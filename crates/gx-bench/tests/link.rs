@@ -158,7 +158,7 @@ fn commander_decks_pass_with_release_statuses() {
             |f| f.legality.get(LegalityField::Commander) == Status::Legal
                 || f.legality.get(LegalityField::Commander) == Status::Restricted
         ),
-        "every pool card is Commander-legal"
+        "every picked Commander deck card is Commander-legal"
     );
 }
 

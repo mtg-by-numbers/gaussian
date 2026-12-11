@@ -21,7 +21,7 @@
 //!
 //! Reasons are strings, one table for [`link`] and the deck-list report
 //! ([`super::lists::report`]): `pool:absent` (not a card of the release's
-//! Commander-legal paper pool, or a name no lowered card has), the front
+//! tracked-format pool, or a name no lowered card has), the front
 //! end's refusal kinds, or the compiler's `engine:` and `compile:` kinds.
 //!
 //! Design: [15-everything-in.md](../../../../docs/hld/15-everything-in.md) ("Legality word"); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).

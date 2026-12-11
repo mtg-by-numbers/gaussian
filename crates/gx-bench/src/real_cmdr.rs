@@ -2,8 +2,9 @@
 //! everything the pipeline compiles, and the counts of what a game of them
 //! reaches (CR 903).
 //!
-//! The pool is every lowered pool card that `gx_compile::layout::compile`
-//! accepts. Decks are chosen by shape and order, never by name:
+//! The pool is every Commander-legal lowered pool card that
+//! `gx_compile::layout::compile` accepts. Decks are chosen by shape and order,
+//! never by name:
 //!
 //! - the four colours are picked as [`crate::real`] picks them (most
 //!   mono-coloured nonland cards by cost, ties in WUBRG order, a basic land
@@ -48,7 +49,7 @@ use gx_front::{lower, ogram, sha256};
 use gx_prog::card::{CardId, DeckFacts, Identity};
 use gx_prog::format::{Deck, DeckError, Entry, FORMATS, FormatId};
 
-use crate::real::{Missing, RealBook, colour_of, deck_facts};
+use crate::real::{Missing, RealBook, colour_of, deck_facts, legality};
 
 /// Nonland cards per deck besides the commander.
 pub const SPELLS: usize = 62;
@@ -284,9 +285,11 @@ pub fn build(excluded: &[&str]) -> Result<RealCmdr, Missing> {
     let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
     let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
     let all = lower::cached(&rel).map_err(|e| broken(&e))?;
+    let legal = rel.legalities().map_err(|e| broken(&e))?;
     let st = gx_compile::filter::Subtypes::default();
     let pool: Vec<PoolCard<'_>> = all
         .iter()
+        .filter(|l| legality::is_commander_legal(legal.get(&l.oracle_id)))
         .filter_map(|l| {
             let row = compile(&l.card, &st).ok()?;
             Some(PoolCard {
@@ -298,7 +301,6 @@ pub fn build(excluded: &[&str]) -> Result<RealCmdr, Missing> {
         })
         .collect();
     let picked = pick(&pool, excluded)?;
-    let legal = rel.legalities().map_err(|e| broken(&e))?;
     assemble(&pool, &picked, &legal)
 }
 

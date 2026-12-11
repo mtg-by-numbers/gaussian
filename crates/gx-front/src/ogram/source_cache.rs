@@ -16,8 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// The pool rule the cache holds; a new rule renames the file, so a cache built
-/// under an older rule is never read (`p2`: Commander-legal, no paper test).
-const RULE: &str = "p2";
+/// under an older rule is never read (`p3`: any tracked paper format, legal,
+/// restricted or banned, no paper test).
+const RULE: &str = "p3";
 
 /// The cache file for the archive with SHA-256 `sha`, beside the lowered cache.
 pub fn path(dir: &Path, sha: &str) -> PathBuf {

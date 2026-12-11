@@ -1,4 +1,4 @@
-//! The kind census over the Commander-legal pool of the pinned release
+//! The kind census over the tracked-format pool of the pinned release
 //! (gx-front::lower): cards lowerable, refused, and the top refusing kinds.
 //! Counts and kind names only. Skips, saying so, when the release is absent.
 
@@ -20,7 +20,7 @@ fn census_of_the_pool() {
         c.cards,
         c.lowerable + c.refused_by_kind + c.refused_by_shape
     );
-    // The pool is the Commander-legal cards the release parses.
+    // The pool is every tracked-format card the release parses.
     assert!(c.cards > 31_000, "pool {}", c.cards);
     assert!(c.lowerable > 0);
 }

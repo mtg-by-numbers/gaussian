@@ -751,7 +751,10 @@ compiled with the card that grants it.
 **Keyword bits.** The 48 `keywords`
 bits of the signature go to every keyword a rules check reads at speed (33,
 whatever their count), then to the 15 most used of the rest. The census is the
-front end's IR over the 31,597 Commander-legal cards: `cards` counts the
+front end's IR over the census pool (every card with a legal, restricted or
+banned status in any of the seven tracked paper formats, per D23; the table
+below was measured on 2026-11-29 over the then-31,597 Commander-legal cards):
+`cards` counts the
 cards whose IR names the keyword, `asks` the cards with a filter or check that
 asks "has keyword K" (`HasKeyword`, `HasKeywordFamily`). `02-signature.toml`
 holds the rows; `tools/gen/layouts.py` makes them `signature_keywords::<NAME>`
@@ -1841,7 +1844,9 @@ the tests with `--test_env`; `gx-client` is the one crate still to migrate.
 
 The census runs once per release and lowering, not once per test binary.
 `gx-census --release DIR --out DIR` (`crates/gx-front/src/bin/gx-census.rs`)
-lowers the whole pool and writes `lowered.jsonl`, `lowered.idx`, `verdicts.tsv`
+lowers the whole pool (every snapshot card with a `legal`, `restricted` or
+`banned` status in any of the seven tracked paper formats, `ogram::LEGALITY_FORMATS`,
+per D23) and writes `lowered.jsonl`, `lowered.idx`, `verdicts.tsv`
 and `key.txt` under fixed names (`gx_front::lower::census_out`), and the
 `census_table` `genrule` (`tools/build/card_data.bzl`, defined only when the
 release is present) runs it once per (release digest, `gx-front` sources):
@@ -2022,7 +2027,7 @@ plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-13. Status at 
 </details>
 
 Cards whose first refusal is a filter reason, `cargo test --release -p gx-compile --test tests -- --exact census::census_ratchet`
-over <!--num census.cards-->31,593<!--/num--> Commander-legal cards, measured at 0d7724f32: `engine:enchant filter` 35,
+over <!--num census.cards-->31,593<!--/num--> pool cards, measured at 0d7724f32: `engine:enchant filter` 35,
 `engine:filter number` 22, `engine:filter same object` 7 (atom 2, site 5), `engine:static filter zone` 5.
 That is 69 against 120 at 2c8ba9840 (when 104 stopped at compile and 16 at lowering); each count is an
 upper bound, because a card reports only its first refusal. `compile:filter clauses`, `patches`,
