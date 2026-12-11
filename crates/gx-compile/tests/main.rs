@@ -253,6 +253,7 @@ files! {
     reselect_attack_compile = "reselect_attack_compile.rs",
     reselect_trigger = "reselect_trigger.rs",
     retain_mana = "retain_mana.rs",
+    retrace = "retrace.rs",
     reveal_until_rest = "reveal_until_rest.rs",
     reveal_until_twice = "reveal_until_twice.rs",
     routine_filter_operand = "routine_filter_operand.rs",
