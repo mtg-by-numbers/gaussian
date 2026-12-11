@@ -24,6 +24,7 @@ files! {
     affinity = "affinity.rs",
     after_move = "after_move.rs",
     alternative_cost = "alternative_cost.rs",
+    alternative_cost_parts = "alternative_cost_parts.rs",
     anchor_words = "anchor_words.rs",
     annihilator = "annihilator.rs",
     another_card_dies = "another_card_dies.rs",

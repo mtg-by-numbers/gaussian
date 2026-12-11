@@ -1,0 +1,129 @@
+# Real cards with non-mana alternative costs pay sacrifice, discard, hand exile,
+# mana-plus-graveyard exile, and life payments rather than their mana costs
+# (CR 118.3, 118.9, 601.2b, 601.2h).
+# - Cinder Bolt (02f5ceb4-8b9c-4107-972b-6eec365c4a6c): sacrifice a Mountain
+#   rather than pay {2}{R}; deals 3 damage to target creature.
+# - Sun Break (d6d7faa8-ecc9-408b-9c46-a0f62c74f567): discard a Plains card
+#   rather than pay {1}{W}{W}; destroys target artifact or enchantment.
+# - Tide Flick (e88de17c-086d-4e2a-b5b2-2f9f57ca7c0f): exile a blue card from
+#   hand rather than pay {1}{U}; returns target creature to its owner's hand.
+# - Sky Sentinel (b6b4c459-9c8b-4b95-8706-05d972b8daea): pay {1}{W} and exile a
+#   creature card from your graveyard rather than pay {3}{W}.
+# - Mire Lash (475099d9-4743-420a-ada8-3932f5ef9e82): if you control a Swamp,
+#   pay 2 life rather than pay {1}{B}; target creature gets +2/+0 until end of turn.
+scenario a-real-spell-pays-sacrifice-discard-and-exile-alternative-costs
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost alternative sacrifice discard exile life oracle
+def "Cinder Bolt" oracle 02f5ceb4-8b9c-4107-972b-6eec365c4a6c
+def "Sun Break" oracle d6d7faa8-ecc9-408b-9c46-a0f62c74f567
+def "Tide Flick" oracle e88de17c-086d-4e2a-b5b2-2f9f57ca7c0f
+def "Sky Sentinel" oracle b6b4c459-9c8b-4b95-8706-05d972b8daea
+def "Mire Lash" oracle 475099d9-4743-420a-ada8-3932f5ef9e82
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hollow Orb" oracle 08cb8a30-9cb4-4517-bee5-8848aa60d1a2
+def "Tide Runner" oracle 2e150f97-5688-4559-94b8-86c33fda28a0
+
+[setup]
+card p1 hand "Cinder Bolt" as @bolt
+card p1 hand "Sun Break" as @break
+card p1 hand "Tide Flick" as @flick
+card p1 hand "Sky Sentinel" as @sentinel
+card p1 hand "Mire Lash" as @lash
+card p1 hand "White Field" as @plains
+card p1 hand "Tide Runner" as @pitch
+card p1 battlefield "Red Peak" as @mtn tapped
+card p1 battlefield "Black Mire" as @swamp tapped
+card p1 graveyard "Moss Bear" as @dead_bear
+card p2 battlefield "Moss Bear" as @bear1
+card p2 battlefield "Moss Bear" as @bear2
+card p2 battlefield "Hollow Orb" as @orb
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Sacrifice a Mountain rather than paying {2}{R} for Cinder Bolt.
+[actions]
+p1 cast @bolt target @bear1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @mtn
+p1 pass
+p2 pass
+
+[expect]
+zone @mtn graveyard
+zone @bear1 graveyard
+pool p1 2
+
+# Discard a Plains card rather than paying {1}{W}{W} for Sun Break.
+[actions]
+p1 cast @break target @orb
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @plains
+p1 pass
+p2 pass
+
+[expect]
+zone @plains graveyard
+zone @orb graveyard
+pool p1 2
+
+# Exile a blue card from hand rather than paying {1}{U} for Tide Flick.
+[actions]
+p1 cast @flick target @bear2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @pitch
+p1 pass
+p2 pass
+
+[expect]
+zone @pitch exile
+zone @bear2 hand
+pool p1 2
+
+# Pay {1}{W} and exile a creature card from graveyard rather than {3}{W} for Sky Sentinel.
+[actions]
+p1 cast @sentinel
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @dead_bear
+p1 pass
+p2 pass
+
+[expect]
+zone @dead_bear exile
+zone @sentinel battlefield
+pool p1 0
+
+# Control a Swamp and pay 2 life rather than {1}{B} for Mire Lash.
+[actions]
+p1 cast @lash target @sentinel
+p1 pass
+p2 pass
+
+[expect]
+life p1 18
+power @sentinel 5
+toughness @sentinel 2

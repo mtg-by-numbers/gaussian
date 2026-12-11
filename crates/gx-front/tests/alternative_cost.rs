@@ -85,11 +85,11 @@ fn a_mana_only_alternative_cost_lowers() {
     assert!(matches!(cost.parts[0], CostPart::Mana(_)));
 }
 
-/// A part that is neither mana nor a tap is refused by shape.
+/// A part outside the supported alternative-cost parts is refused by shape.
 #[test]
 fn an_alternative_cost_with_another_part_is_refused() {
-    let sac = r#"{"AlternativeCost":{"parts":[{"Mana":[{"Color":"White"}]},{"Sacrifice":{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"kind":"Any"}}}]}}"#;
-    assert_eq!(refusal(sac), "shape:alternative cost parts");
+    let treasure = r#"{"AlternativeCost":{"parts":[{"Mana":[{"Color":"White"}]},{"ManaFromTreasure":[{"Color":"Red"}]}]}}"#;
+    assert_eq!(refusal(treasure), "shape:alternative cost parts");
 }
 
 /// A tap that is not one "exactly n" of a set is refused by shape.

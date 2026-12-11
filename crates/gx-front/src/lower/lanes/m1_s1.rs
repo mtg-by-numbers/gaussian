@@ -65,6 +65,7 @@ fn destination(d: &Value) -> Result<Destination, Refusal> {
     let Some([(k, a)]) = d.obj() else {
         return Err(format!("MovementDestination::{}", d.str().unwrap_or("?")));
     };
+    crate::fields::read(a);
     let arrival = a.get("arrival").unwrap_or(a);
     if !(empty(arrival.get("counters")) && empty(arrival.get("states"))) {
         return Err(shape("cost move arrival"));
