@@ -391,7 +391,7 @@ fn finish(
                 };
                 def
             } else {
-                shield_def()
+                shield_def(sh.source_filter)
             };
             b.add(&entry_of(&def, sh.recipient, row as u16), def.zq, None)?;
         }

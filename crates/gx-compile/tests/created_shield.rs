@@ -384,3 +384,72 @@ fn to_and_by_pair_emits_indexed_shields() {
     assert_eq!((row.created[1].affected, row.created[1].source), (filter::ANY, filter::SELF));
     assert_eq!((row.created[0].qualifier, row.created[1].qualifier), (qual::COMBAT, qual::COMBAT));
 }
+
+/// CR 120.7, 608.2d, 609.7a, 615.1, 615.6, 615.8:
+/// `Effect::PreventNextFromChosenSource` compiles to `CHOOSE_OBJS` with
+/// `SOURCE_WORD` (`65024`) plus `FOR_EACH_IN s0` staging a `ONCE` shield
+/// (`#129` fixed, `#130` any), with no created `ReplDef`, and refuses in mana abilities.
+#[test]
+fn prevent_next_from_chosen_source_compiles_for_all_recipient_shapes() {
+    use gx_ir::filter::Colour;
+    let st = Subtypes::default();
+    let act = |effects| Ability::Activated {
+        cost: gx_ir::cost::Cost::default(),
+        limits: gx_ir::ability::Limits::default(),
+        body: Body {
+            effects,
+            ..Default::default()
+        },
+    };
+    let dis = |ops: &[_]| {
+        let mut s = String::new();
+        disassemble(ops, &mut s).unwrap();
+        s
+    };
+    let eff = |sources, to| Effect::PreventNextFromChosenSource { sources, to };
+    let you = Some(Recipient::Players(PlayerSet::One(PlayerRef::You)));
+    let host = Some(Recipient::Objects(ObjSet::One(ObjRef::AttachedToSourceLki)));
+    let br = Filter::AnyOf(vec![Filter::Colour(Colour::B), Filter::Colour(Colour::R)]);
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        abilities: vec![
+            act(vec![eff(Filter::Colour(Colour::R), you)]),
+            act(vec![eff(Filter::Any, host)]),
+            act(vec![eff(br, None)]),
+        ],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &st).unwrap();
+    let (t0, t1, t2) = (
+        dis(&row.abilities[0].ops),
+        dis(&row.abilities[1].ops),
+        dis(&row.abilities[2].ops),
+    );
+    assert!(t0.contains("#65024") && t0.contains("CHOOSE_OBJS"));
+    assert!(t0.contains("SHIELD ctx.controller, r") && t0.contains(", #129"));
+    assert!(t1.contains("GET r") && t1.contains(", #129") && row.abilities[0].created.is_empty());
+    assert!(t2.contains("SHIELD #0, r") && t2.contains(", #130"));
+
+    let mut sp = spell(vec![eff(
+        Filter::Type(CardType::Artifact),
+        Some(Recipient::Target(0)),
+    )]);
+    if let Some(Ability::Spell(b)) = sp.abilities.first_mut() {
+        b.targets = vec![creature_target()];
+    }
+    let ts = dis(&layout::compile(&sp, &st).unwrap().ops);
+    assert!(ts.contains("SHIELD r0, r") && ts.contains(", #129"));
+
+    let mana = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![act(vec![
+            Effect::AddMana(vec![(Mana::W, 1)]),
+            eff(Filter::Any, None),
+        ])],
+        ..Card::default()
+    };
+    assert_eq!(
+        layout::compile(&mana, &st).unwrap_err(),
+        "engine:prevent next from chosen source in a mana ability"
+    );
+}

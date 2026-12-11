@@ -59,7 +59,40 @@ impl CoreEngine {
     }
 }
 
+impl CoreEngine {
+    /// `(cast_open, activate_closable)`: whether a `Cast` frame waits at its
+    /// announce or target stage, and whether an `Activate` frame waits at its
+    /// target stage with `DONE` listed (CR 601.2b, 601.2c, 602.2b).
+    pub fn open_stage(&mut self) -> Option<Result<(bool, bool), Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.open_stage()),
+            Some(Either::N4(g)) => Some(g.open_stage()),
+            Some(Either::N8(g)) => Some(g.open_stage()),
+            None => None,
+        }
+    }
+}
+
 impl<G: Layout> Game<G> {
+    fn open_stage(&mut self) -> Result<(bool, bool), Refusal> {
+        // A hybrid or Phyrexian symbol still to announce is the adapter's to answer
+        // (CR 107.4e), not a spell left incomplete.
+        let symbols = match self.pending_cast_info(cast::stage::ANNOUNCE)? {
+            Some((card, face, _, _)) => !self.prog.flex_pips(card, face).is_empty(),
+            None => false,
+        };
+        let cast = !symbols
+            && matches!(
+                self.pending_kind()?,
+                Some((
+                    FrameKind::Cast,
+                    cast::stage::ANNOUNCE | cast::stage::TARGETS
+                ))
+            );
+        let targets = self.pending_kind()? == Some((FrameKind::Activate, activate::stage::TARGETS));
+        Ok((cast, targets && self.listed(code(class::DONE, 0))?))
+    }
+
     fn cost_args<'a>(&mut self, a: &'a Action) -> Result<(Vec<CostPick<'a>>, bool), Refusal> {
         let (mut costs, mut cost_mana) = (Vec::new(), false);
         let mut it = a.args.get(1..).unwrap_or(&[]).iter();
@@ -281,7 +314,9 @@ impl<G: Layout> Game<G> {
         Ok(n)
     }
 
-    fn pending_kind(&mut self) -> Result<Option<(FrameKind, u16)>, Refusal> {
+    pub(in crate::run::engine) fn pending_kind(
+        &mut self,
+    ) -> Result<Option<(FrameKind, u16)>, Refusal> {
         let Some(dec) = self.pending()? else {
             return Ok(None);
         };
@@ -299,5 +334,48 @@ impl<G: Layout> Game<G> {
             Some((FrameKind::Cast, cast::stage::MANA)) => !costs_only,
             _ => false,
         })
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// Answers the hybrid and Phyrexian symbols an `Activate` frame asks at its
+    /// announce stage, before its targets (CR 107.4e, 107.4f, 602.2b, 601.2b),
+    /// each with the first payment the engine lists: it lists only those some
+    /// completion of the cost pays. Returns the answers given.
+    pub(in crate::run::engine) fn answer_activate_flex(
+        &mut self,
+        a: &Action,
+    ) -> Result<u32, Refusal> {
+        let mut n = 0;
+        while self.pending_kind()? == Some((FrameKind::Activate, activate::stage::ANNOUNCE)) {
+            let mut last = None;
+            let before = n;
+            for opt in 0..4 {
+                match self.answer(a, Answer::of(Kind::Announce, code(class::CHOOSE, opt))) {
+                    Ok(k) => {
+                        n += k;
+                        break;
+                    }
+                    Err(e) => last = Some(e),
+                }
+            }
+            if n == before {
+                return Err(last.unwrap_or_else(|| refused("no payment for the symbol")));
+            }
+        }
+        Ok(n)
+    }
+}
+
+impl CoreEngine {
+    /// Has `activate` answer the hybrid and Phyrexian symbols of the ability's
+    /// cost itself, each with the first payment the engine lists.
+    pub fn set_auto_flex(&mut self, on: bool) {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.auto_flex = on,
+            Some(Either::N4(g)) => g.auto_flex = on,
+            Some(Either::N8(g)) => g.auto_flex = on,
+            None => {}
+        }
     }
 }

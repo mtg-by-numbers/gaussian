@@ -424,6 +424,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
             recipient(to, seen);
             value(amount, seen);
         }
+        Effect::PreventNextFromChosenSource { sources, to } => {
+            filter(sources, seen);
+            if let Some(to) = to {
+                recipient(to, seen);
+            }
+        }
         Effect::DamageFrom { source, to, amount } => {
             obj_ref(*source, seen);
             recipient(to, seen);

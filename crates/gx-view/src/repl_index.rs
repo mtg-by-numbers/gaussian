@@ -273,6 +273,10 @@ pub mod filter {
     pub const YOUR_OBJECT: u16 = 22;
     /// A nontoken creature card owned by an opponent (CR 614.1a, 614.6).
     pub const OPPONENT_OWNED_NONTOKEN_CREATURE: u16 = 23;
+    /// Chosen damage source in `Shield::source`, fixed recipient (CR 615.6).
+    pub const SHIELD_SOURCE: u16 = 24;
+    /// Chosen damage source in `Shield::source`, any recipient (CR 615.6).
+    pub const SHIELD_SOURCE_ANY: u16 = 25;
 
     /// The WUBRG bit a colour source filter names, if `f` is one.
     pub const fn colour_bit(f: u16) -> Option<u8> {
@@ -707,8 +711,13 @@ pub const DAMAGE_KIND: EventKind = EventKind::DamageDealt;
 
 /// The shield entry of a row: prevention of damage to its recipient, an
 /// object or a seat (CR 615.7); [`routine::SHIELD`] prevents up to the row's
-/// remaining amount.
-fn shield_def() -> ReplDef {
+/// remaining amount. `SHIELD_SOURCE` / `SHIELD_SOURCE_ANY` key on `Shield::source`.
+fn shield_def(source_filter: u16) -> ReplDef {
+    let (affected, source) = match source_filter {
+        filter::SHIELD_SOURCE => (filter::SELF, filter::SHIELD_SOURCE),
+        filter::SHIELD_SOURCE_ANY => (filter::ANY, filter::SHIELD_SOURCE),
+        _ => (filter::SELF, filter::ANY),
+    };
     ReplDef {
         kind: DAMAGE_KIND,
         zq: 0,
@@ -716,8 +725,8 @@ fn shield_def() -> ReplDef {
         class: class::OTHER,
         flags: flags::PREVENTION | flags::RULES,
         routine: routine::code(routine::SHIELD, 0),
-        affected: filter::SELF,
-        source: filter::ANY,
+        affected,
+        source,
     }
 }
 

@@ -47,5 +47,12 @@ pub const CHOICE_TYPE: u16 = 1;
 pub const OPTION_MAX: u16 = 8;
 /// `SHIELD`'s `form` operand (02 "Op catalogue"; CR 615.7): `0x00..=0x7F` stages
 /// a body row (definition index on the creating routine); `SHIELD_PLAIN` (`0x80`)
-/// stages a plain prevention shield row (`flags = 0`, `rider = 0`).
+/// stages a plain prevention shield row (`flags = 0`, `rider = 0`);
+/// `SHIELD_ONCE_SOURCE` (`0x81`) and `SHIELD_ONCE_SOURCE_ANY` (`0x82`) stage a
+/// `ONCE` all-damage shield row keyed to chosen source `b` (`0x81`: fixed
+/// recipient `a`; `0x82`: any recipient).
 pub const SHIELD_PLAIN: u16 = 0x80;
+/// `SHIELD` form: single-event (`ONCE`) chosen-source shield for fixed recipient `a` (CR 615.6, 615.8).
+pub const SHIELD_ONCE_SOURCE: u16 = 0x81;
+/// `SHIELD` form: single-event (`ONCE`) chosen-source shield for any recipient (CR 615.6, 615.8).
+pub const SHIELD_ONCE_SOURCE_ANY: u16 = 0x82;

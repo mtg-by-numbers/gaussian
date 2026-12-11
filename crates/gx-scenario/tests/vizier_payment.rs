@@ -150,3 +150,23 @@ fn defs_spend_from_activate_cancel_and_sticky_mana() {
         &["A.life = 20", "$b.power = 2"],
     );
 }
+
+const PHYREXIAN_SPELL: &str = "c17b9e5b-58b6-4ccf-8283-945ba77429e7";
+const SPELL_TARGET: &str = "39780477-01ba-40c6-8fe6-2178efb10b92";
+
+#[test]
+fn a_cast_answers_a_phyrexian_symbol_with_life_when_no_mana_pays() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "player A {{ life = 20; }}\nmana A = {{ green: 0 }};\n\
+         card oracle \"{SPELL_TARGET}\" as $target {{ owner = A; zone = battlefield; }}\n\
+         card oracle \"{PHYREXIAN_SPELL}\" as $subject {{ owner = A; zone = A.hand; }}"
+    );
+    check(
+        &state,
+        "A cast $subject targeting $target;",
+        &["A.life = 18", "$subject.zone = A.graveyard"],
+    );
+}

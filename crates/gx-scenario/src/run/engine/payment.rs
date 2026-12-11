@@ -72,6 +72,11 @@ impl CoreEngine {
     pub fn add_pool_mana(&mut self, s: u8, u: &[u32; unit::TYPES]) -> Option<Result<(), Refusal>> {
         on_game!(self, g => g.add_pool_mana(s, u))
     }
+    /// Puts the printed starting loyalty (CR 306.5b) on the planeswalker `handle`
+    /// names; `None` before a game, `Ok` and no counters for any other object.
+    pub fn seed_printed_loyalty(&mut self, handle: &str) -> Option<Result<(), Refusal>> {
+        on_game!(self, g => g.seed_printed_loyalty(handle))
+    }
     pub fn mark_battlefield_echo(&mut self) -> Option<Result<(), Refusal>> {
         on_game!(self, g => g.mark_battlefield_echo())
     }
@@ -185,6 +190,19 @@ impl<G: Layout> Game<G> {
             let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             ctl::priority::after_injected(&mut cx)
         })
+    }
+
+    fn seed_printed_loyalty(&mut self, handle: &str) -> Result<(), Refusal> {
+        let obj = self.handle(handle)?;
+        let s = self.g.regions().slots[obj.slot as usize];
+        let is_pw =
+            gx_view::ce::part::Program::face(&self.prog, s.card, s.face).types & (1 << 11) != 0;
+        let n = gx_view::ce::part::Program::printed_loyalty(&self.prog, s.card, s.face);
+        if !is_pw || n <= 0 {
+            return Ok(());
+        }
+        let kind = "loyalty".to_string();
+        self.flags(obj, &[crate::dsl::Flag::Counter(kind, n as u32)])
     }
 
     fn mark_battlefield_echo(&mut self) -> Result<(), Refusal> {

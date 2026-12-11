@@ -327,7 +327,7 @@ fn object_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if n == 0 {
         return 0;
     }
-    let picked = super::cast::modes::range(cx.g, prog, spell, o);
+    let picked = super::cast::modes::range_with(cx.g, prog, spell, o, cx.env.has_casting);
     let mut m = 0;
     for (i, spec) in spell.targets.iter().enumerate().take(n) {
         if spec.zones != 0 && picked.has(i) {

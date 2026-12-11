@@ -441,7 +441,7 @@ fn more_than_the_cap_of_layer_two_entries_is_a_capacity_stall() {
     let mut d = Box::new(Dv::ZERO);
     let mut w = Box::new(Scratch::ZERO);
     let mut host = create(&mut g, &mut d, 0, 1, 0);
-    let n = 33; // one over `chars::dep::MAX`
+    let n = 65; // one over `chars::dep::MAX_GROUPS`
     for i in 0..n {
         let aura = create(&mut g, &mut d, 1 + i as u32, 14, 1 + (i % 3) as u8);
         attach_to(&mut g, &mut d, aura, host);

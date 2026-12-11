@@ -126,3 +126,27 @@ fn vizier_setup_state_end_to_end() {
     );
     check(&cz, "A cast $cz;", "$cz.zone = battlefield");
 }
+
+const WALKER: &str = "882619f7-69b4-4ce0-be4e-1e34e608f925";
+
+#[test]
+fn battlefield_planeswalkers_start_with_printed_loyalty_unless_the_fixture_says_otherwise() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_state: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    let walker = |extra: &str| {
+        format!(
+            "card oracle \"{WALKER}\" as $w {{ owner = A; controller = A; zone = battlefield; {extra} }}"
+        )
+    };
+    let (code, seeded) = run_once(&walker(""), "A pass priority;");
+    assert_eq!(code, Code::Legal, "{seeded}");
+    assert!(seeded.contains("$w.zone = battlefield;"), "{seeded}");
+    assert!(seeded.contains("$w.counter[\"loyalty\"] = "), "{seeded}");
+    let (code, zero) = run_once(&walker("counters = {\"loyalty\": 0};"), "A pass priority;");
+    assert_eq!(code, Code::Legal, "{zero}");
+    assert!(zero.contains("$w.zone = A.graveyard;"), "{zero}");
+    let (_, three) = run_once(&walker("counters = {\"loyalty\": 3};"), "A pass priority;");
+    assert!(three.contains("$w.counter[\"loyalty\"] = 3;"), "{three}");
+}

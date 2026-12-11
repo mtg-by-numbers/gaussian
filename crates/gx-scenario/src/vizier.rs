@@ -9,6 +9,7 @@
 //! engine cannot state is an `unsupported` refusal under a counted kind,
 //! never a guessed value.
 
+mod alias;
 mod assign;
 mod cast;
 mod choice;
@@ -226,6 +227,9 @@ struct Driver<'a> {
     next_handle: usize,
     /// Last numeric suffix used for auto-named `$created_token_N` tokens.
     next_token: usize,
+    /// The auto-named `created_token_N` handles: action handles only, never
+    /// observation aliases (those number the survivors at the end).
+    auto_tokens: Vec<String>,
     /// Attack declarations with at least one attacker, per seat.
     attacks: Vec<u32>,
     conceded: Vec<bool>,
@@ -269,12 +273,14 @@ impl<'a> Driver<'a> {
             RunRefusal::Refused(m) => Refusal::unsupported(setup_refusal_kind(&m), m),
         })?;
         eng.enable_autopay();
+        eng.set_auto_flex(true);
         if let Some(Err(e)) = eng.mark_battlefield_echo() {
             return Err(match e {
                 RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
                 RunRefusal::Refused(m) => Refusal::fault(m),
             });
         }
+        seed_loyalty(&mut eng, case, &handles)?;
         let primary = handles
             .iter()
             .map(|(a, h)| (h.clone(), a.clone()))
@@ -298,6 +304,7 @@ impl<'a> Driver<'a> {
             primary,
             next_handle,
             next_token: 0,
+            auto_tokens: Vec::new(),
             attacks: vec![0; n],
             conceded: vec![false; n],
             defending: Vec::new(),
@@ -391,8 +398,9 @@ impl<'a> Driver<'a> {
         }
     }
 
-    /// Assigns `$created_token_N` aliases to any battlefield tokens not yet
-    /// named by `creating`, so subsequent actions can target or attack with them.
+    /// Assigns `$created_token_N` action handles to any battlefield tokens not
+    /// yet named by `creating`, so subsequent actions can target or attack
+    /// with them.
     fn bind_unnamed_tokens(&mut self) {
         for slot in self.eng.unbound_tokens() {
             let alias = loop {
@@ -402,8 +410,23 @@ impl<'a> Driver<'a> {
                     break name;
                 }
             };
-            self.bind_created(&alias, slot);
+            let h = format!("v{}", self.next_handle);
+            self.next_handle += 1;
+            if self.eng.bind_slot(&h, slot) {
+                self.handles.insert(alias.clone(), h);
+                self.auto_tokens.push(alias);
+            }
         }
+    }
+
+    /// The fixture's and `creating`'s aliases: handles minus the auto-named
+    /// tokens, whose observed numbers are assigned at the end.
+    fn named_handles(&self) -> BTreeMap<String, String> {
+        let mut m = self.handles.clone();
+        for a in &self.auto_tokens {
+            m.remove(a);
+        }
+        m
     }
 
     /// Answers one decision with a scenario action.
@@ -421,6 +444,31 @@ impl<'a> Driver<'a> {
         })?;
         self.sync_sticky_mana(before_step)
     }
+}
+
+/// CR 306.5b: a planeswalker the fixture places on the battlefield without an
+/// explicit loyalty counter starts with its printed loyalty.
+fn seed_loyalty(
+    eng: &mut CoreEngine,
+    case: &Case,
+    handles: &BTreeMap<String, String>,
+) -> Result<(), Refusal> {
+    for c in &case.cards {
+        let explicit = c
+            .counters
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("loyalty"));
+        if c.zone == Zone::Battlefield
+            && !explicit
+            && let Some(Err(e)) = eng.seed_printed_loyalty(&handles[&c.alias])
+        {
+            return Err(match e {
+                RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
+                RunRefusal::Refused(m) => Refusal::fault(m),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Deterministic FNV-1a 64-bit seed from a case's starting scenario text,

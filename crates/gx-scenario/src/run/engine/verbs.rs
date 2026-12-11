@@ -31,6 +31,8 @@ pub enum CastPending {
     X,
     Target,
     CostLeg,
+    /// A hybrid or Phyrexian symbol's payment (CR 107.4e, 107.4f, 601.2b).
+    Flex,
     Mana,
 }
 
@@ -69,6 +71,10 @@ impl Answer {
     pub(super) fn done() -> Self {
         Self::of(Kind::Verb, code(class::DONE, 0))
     }
+    /// `DONE` only if the picks left a target stage open with `DONE` legal.
+    pub(super) fn done_if_open() -> Self {
+        Self::of(Kind::Verb, DONE_IF_OPEN)
+    }
     fn of(kind: Kind, want: u32) -> Self {
         Self {
             want,
@@ -81,6 +87,10 @@ impl Answer {
 /// `target done` in a cast: `DONE` at a target stage, leaving the rest of an
 /// "up to" word unchosen (601.2c).
 const TARGET_DONE: u32 = u32::MAX;
+
+/// An answer that closes a still-open target stage with `DONE`, or does
+/// nothing when the picks already filled it (CR 601.2c, 603.3d).
+pub(super) const DONE_IF_OPEN: u32 = u32::MAX - 1;
 
 /// The parsed pairs of one `cast` or `activate` action.
 #[derive(Default)]
@@ -415,6 +425,16 @@ impl<G: Layout> Game<G> {
         Ok(CastInfo(lay, fl, k, m0, nm))
     }
 
+    /// Whether the announce stage's open decision is a hybrid or Phyrexian
+    /// symbol's payment choice: the face has such symbols and the decision
+    /// lists only numbered choices.
+    fn flex_pending(&mut self, card: u16, face: u8) -> Result<bool, Refusal> {
+        if self.prog.flex_pips(card, face).is_empty() {
+            return Ok(false);
+        }
+        Ok(self.listed(code(class::CHOOSE, 0))? || self.listed(code(class::CHOOSE, 1))?)
+    }
+
     fn cast_probe(&mut self, h: &str) -> Result<(CastPending, bool, bool, bool), Refusal> {
         use core::mem::offset_of as off;
         use gx_state::store::d05_cast_resolve::CastFrame as CF;
@@ -479,6 +499,7 @@ impl<G: Layout> Game<G> {
                     Some(cast::Asked::Mode) => CastPending::Mode,
                     Some(cast::Asked::X) => CastPending::X,
                     Some(cast::Asked::Mana(..)) => CastPending::Mana,
+                    _ if self.flex_pending(card, face)? => CastPending::Flex,
                     _ => CastPending::None,
                 }
             };

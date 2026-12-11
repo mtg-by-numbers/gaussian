@@ -37,6 +37,11 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
         TargetKind::KickedOnly(b) => (base(b), true),
         k => (k, false),
     };
+    // CR 118.9, 702.96a, 702.148a: an alternative-branch target compiles as its plain base.
+    let kind = match kind {
+        TargetKind::UnpaidAltOnly(b) | TargetKind::PaidAltOnly(b) => base(b),
+        k => k,
+    };
     let mut out = match kind {
         TargetKind::Player if t.filter == Filter::Any => spell::Target::plain(0, opp, true),
         TargetKind::Any if t.filter == Filter::Any => {
@@ -63,7 +68,11 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
                 ..spell::Target::plain(1 << zone_code(a) | 1 << zone_code(b), types, false)
             }
         }
-        TargetKind::GiftOnly(_) | TargetKind::KickedOnly(_) | TargetKind::UpTo(..) => {
+        TargetKind::GiftOnly(_)
+        | TargetKind::KickedOnly(_)
+        | TargetKind::UnpaidAltOnly(_)
+        | TargetKind::PaidAltOnly(_)
+        | TargetKind::UpTo(..) => {
             unreachable!("unwrapped above")
         }
     };
@@ -90,7 +99,7 @@ pub(super) fn targets(
     st: &Subtypes,
 ) -> Result<Vec<spell::Target>, Refusal> {
     let mut out = Vec::with_capacity(ts.len());
-    let (mut gift, mut kicked) = (false, false);
+    let (mut gift, mut kicked, mut alt) = (false, false, false);
     let moved = filter::move_forward_exclusions(ts);
     let ts = moved.as_deref().unwrap_or(ts);
     for (k, t) in ts.iter().enumerate() {
@@ -98,6 +107,14 @@ pub(super) fn targets(
         if filter::forward_ref(&t.filter, k) {
             return Err("engine:filter same object forward target".into());
         }
+        let is_alt = matches!(
+            t.kind,
+            TargetKind::UnpaidAltOnly(_) | TargetKind::PaidAltOnly(_)
+        );
+        if is_alt && site != Site::SpellTarget {
+            return Err("compile:alt target outside a spell".into());
+        }
+        alt |= is_alt;
         let x = target(t, site, st)?;
         if x.kicked_only && site != Site::SpellTarget {
             return Err("compile:kicked target outside a spell".into());
@@ -116,6 +133,9 @@ pub(super) fn targets(
     }
     if gift && kicked {
         return Err("compile:kicked target with gift".into());
+    }
+    if alt && (gift || kicked) {
+        return Err("compile:alt target with conditional target".into());
     }
     Ok(out)
 }
@@ -398,6 +418,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.targets = xtarget::spell_targets(&b.targets, st)?;
     row.up_to = super::upto::mask(&b.targets);
     super::kicked::check(b)?;
+    super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;
     let r = routine::compile(b, st)?;
     if usize::from(r.targets) > row.targets.len() {

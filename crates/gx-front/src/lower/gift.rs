@@ -139,7 +139,11 @@ pub(super) fn base(k: TargetKind) -> Option<TargetBase> {
         TargetKind::Object(z) => Some(TargetBase::Object(z)),
         TargetKind::Any => Some(TargetBase::Any),
         // The parser never nests a conditional target; keep its base.
-        TargetKind::GiftOnly(b) | TargetKind::KickedOnly(b) | TargetKind::UpTo(b, _) => Some(b),
+        TargetKind::GiftOnly(b)
+        | TargetKind::KickedOnly(b)
+        | TargetKind::UnpaidAltOnly(b)
+        | TargetKind::PaidAltOnly(b)
+        | TargetKind::UpTo(b, _) => Some(b),
         TargetKind::Either(..) => None,
     }
 }

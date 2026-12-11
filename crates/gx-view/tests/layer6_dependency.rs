@@ -473,7 +473,7 @@ fn more_than_thirty_two_layer_six_entries_returns_capacity_error() {
     let mut d = Box::new(Dv::ZERO);
     let mut w = Box::new(Scratch::ZERO);
     create(&mut g, &mut d, 0, CARD_WIDE_HUSH, 0);
-    for i in 0..32u32 {
+    for i in 0..64u32 {
         create(&mut g, &mut d, 1 + i, CARD_CAPTAIN, 0);
     }
     let r = derive::pull(&*g, &mut *d, &Prog, &mut *w, ViewId::Chars);
