@@ -4,7 +4,7 @@
 
 gx_alloc::install!();
 
-use gx_compile::cycling::{CYCLING, HAND};
+use gx_compile::cycling::{self, CYCLING, HAND, REINFORCE};
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_front::json;
@@ -68,6 +68,7 @@ fn reinforce_lowers_to_hand_scoped_ability_and_compiles() {
     };
     assert_eq!(scoped.zone, ScopeZone::Hand);
     assert!(!scoped.cycling);
+    assert!(scoped.reinforce);
     let Ability::Activated { cost, limits, body } = &scoped.ability else {
         panic!("expected activated ability");
     };
@@ -94,8 +95,15 @@ fn reinforce_lowers_to_hand_scoped_ability_and_compiles() {
     );
     let row = layout::compile(&card, &Subtypes::default()).expect("reinforce compiles");
     assert_eq!(row.abilities.len(), 1);
-    assert_eq!(row.abilities[0].zone, HAND);
+    assert_eq!(row.abilities[0].zone, HAND | REINFORCE);
     assert_eq!(row.abilities[0].zone & CYCLING, 0);
+    assert_eq!(cycling::hand_mask(&row.abilities), 1);
+    assert!(!cycling::graveyard_any(&row.abilities));
+    // CR 702.77b: reinforce exists in every zone (`Program::printed_abilities`).
+    assert_eq!(
+        cycling::printed_mask(&row.abilities),
+        gx_prog::filter::atom::printed::REINFORCE
+    );
     assert_eq!(row.abilities[0].targets.len(), 1);
     // CR 903.4: colour identity includes both {R} (bit 3) and {G} (bit 4).
     assert_eq!(row.identity, (1 << 3) | (1 << 4));
@@ -152,4 +160,28 @@ fn reinforce_with_non_constant_amount_or_x_cost_refuses() {
         lower::lower(&x_cost).unwrap_err(),
         "engine:mechanic Reinforce"
     );
+}
+
+#[test]
+fn printed_mask_distinguishes_plain_cycling_and_reinforce() {
+    use gx_compile::layout::AbilityRow;
+    use gx_prog::filter::atom::printed;
+    let row_with = |zone| AbilityRow {
+        zone,
+        ..AbilityRow::default()
+    };
+    assert_eq!(cycling::printed_mask(&[row_with(HAND)]), 0);
+    assert_eq!(
+        cycling::printed_mask(&[row_with(HAND | CYCLING)]),
+        printed::CYCLING
+    );
+    assert_eq!(
+        cycling::printed_mask(&[row_with(HAND | REINFORCE)]),
+        printed::REINFORCE
+    );
+    assert_eq!(
+        cycling::printed_mask(&[row_with(HAND | CYCLING), row_with(HAND | REINFORCE)]),
+        printed::CYCLING | printed::REINFORCE
+    );
+    assert!(!cycling::graveyard_any(&[row_with(HAND | REINFORCE)]));
 }

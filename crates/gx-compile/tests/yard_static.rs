@@ -37,6 +37,7 @@ fn card(s: StaticAbility, zone: ScopeZone) -> Card {
         abilities: vec![Ability::Scoped(Box::new(Scoped {
             zone,
             cycling: false,
+            reinforce: false,
             ability: Ability::Static(s),
         }))],
         ..Card::default()

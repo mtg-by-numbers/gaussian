@@ -37,6 +37,7 @@ fn hand_pump() -> Ability {
     Ability::Scoped(Box::new(Scoped {
         zone: ScopeZone::Hand,
         cycling: false,
+        reinforce: false,
         ability: Ability::Activated {
             cost: Cost {
                 parts: vec![mana(1), discard_self()],
@@ -72,6 +73,7 @@ fn hand_token() -> Ability {
     Ability::Scoped(Box::new(Scoped {
         zone: ScopeZone::Hand,
         cycling: false,
+        reinforce: false,
         ability: Ability::Activated {
             cost: Cost {
                 parts: vec![mana(2), discard_self()],
@@ -178,6 +180,7 @@ fn yard_return() -> Ability {
     Ability::Scoped(Box::new(Scoped {
         zone: ScopeZone::Graveyard,
         cycling: false,
+        reinforce: false,
         ability: Ability::Activated {
             cost: Cost {
                 parts: vec![mana(2)],

@@ -46,6 +46,9 @@ use super::{Afford, operand, try_ready_in};
 /// discard the ability's cost pays is a cycling (CR 702.29c).
 pub(super) const CYCLING: u8 = 1 << 7;
 
+/// `Ability.zone` bit for reinforce (`gx_compile::cycling::REINFORCE`, CR 702.77b).
+const REINFORCE: u8 = 1 << 6;
+
 /// `Ability.zone` of an ability its owner's graveyard works
 /// (`gx_compile::cycling::GRAVEYARD`, CR 702.84a).
 const GRAVEYARD: u8 = 2;
@@ -68,7 +71,7 @@ pub(super) fn zone_of(zone: u8, bf: u8) -> u8 {
 /// Whether an ability whose row zone is `ab_zone` works from a card in
 /// `zone` (CR 113.6b: an ability that says where it works works only there).
 pub(super) fn zone_ok(ab_zone: u8, zone: u8, bf: u8) -> bool {
-    let want = ab_zone & !CYCLING;
+    let want = ab_zone & !(CYCLING | REINFORCE);
     if want == HAND && gx_state::mutant::on("hand-ability-battlefield-only") {
         return zone_of(zone, bf) == 0;
     }

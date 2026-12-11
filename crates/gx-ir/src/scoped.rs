@@ -32,4 +32,8 @@ pub struct Scoped {
     pub cycling: bool,
     /// The activated ability (CR 602.1).
     pub ability: Ability,
+    // #2967 (D-LABEL append)
+    /// Whether it is a reinforce ability (CR 702.77a, 702.77b): the ability
+    /// exists in every zone (`gx_prog::filter::atom::printed::REINFORCE`).
+    pub reinforce: bool,
 }

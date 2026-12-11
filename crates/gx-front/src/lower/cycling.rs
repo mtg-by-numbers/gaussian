@@ -229,6 +229,7 @@ fn yard_max_speed(inner: &Value) -> Result<Ability, Refusal> {
     Ok(Ability::Scoped(Box::new(Scoped {
         zone: ScopeZone::Graveyard,
         cycling: false,
+        reinforce: false,
         ability: lowered,
     })))
 }
@@ -255,6 +256,7 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
         return Ok(Ability::Scoped(Box::new(Scoped {
             zone,
             cycling: false,
+            reinforce: false,
             ability: super::ability::ability(inner)?,
         })));
     }
@@ -311,6 +313,7 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     Ok(Ability::Scoped(Box::new(Scoped {
         zone,
         cycling,
+        reinforce: false,
         ability: lowered,
     })))
 }

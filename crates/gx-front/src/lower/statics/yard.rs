@@ -30,6 +30,7 @@ pub(in crate::lower) fn scoped(x: &Value, inner: &Value) -> Result<Ability, Refu
     Ok(Ability::Scoped(Box::new(Scoped {
         zone: ScopeZone::Graveyard,
         cycling: false,
+        reinforce: false,
         ability: Ability::Static(s),
     })))
 }
