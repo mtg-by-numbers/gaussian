@@ -59,11 +59,27 @@ pub const fn is_tax(x: &Rule) -> bool {
     matches!(x, Rule::AttackTax { .. } | Rule::BlockTax(_))
 }
 
-/// Whether `x` is a static "all creatures able to block it do so" check
-/// (CR 509.1c), and so a [`Kind::LureRequire`] combat check rather than a
-/// layer part.
+/// Whether `x` is a static "all creatures [matching filter] able to block it
+/// do so" check (CR 509.1c), and so a [`Kind::LureRequire`] combat check
+/// rather than a layer part.
 pub const fn is_lure(x: &Rule) -> bool {
-    matches!(x, Rule::MustBeBlockedByAll)
+    matches!(
+        x,
+        Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_)
+    )
+}
+
+/// Whether `x` is a non-lure combat-requirement check ([`Rule::MustBeBlocked`]
+/// or [`Rule::MustAttackHostController`]) that compiles to a [`Check`] rather
+/// than a layer part (CR 508.1d, 509.1c).
+pub const fn is_other_req(x: &Rule) -> bool {
+    matches!(x, Rule::MustBeBlocked | Rule::MustAttackHostController)
+}
+
+/// Whether `x` is any static combat-requirement rule that compiles to a
+/// [`Check`] rather than a layer part (CR 508.1d, 509.1c).
+pub const fn is_combat_req(x: &Rule) -> bool {
+    is_lure(x) || is_other_req(x)
 }
 
 /// Whether `sc` is every creature (or creatures, the battlefield, any
@@ -311,27 +327,64 @@ fn plain_creatures_scope(f: &IrFilter) -> Option<CheckScope> {
     })
 }
 
-/// The check a [`Rule::MustBeBlockedByAll`] over static scope `sc` compiles
-/// to (CR 509.1c), gated by `flags` (CR 611.3a).
-pub fn lure_require(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {
-    let scope = match sc {
-        IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => CheckScope::SelfOnly,
+/// The creature scope of a combat-requirement check (`LureRequire`,
+/// `BeBlockedRequire`, `AttackHostController`), refusing with `err` for any
+/// unsupported scope.
+fn req_scope(sc: &IrScope, err: &str) -> Result<CheckScope, Refusal> {
+    match sc {
+        IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => Ok(CheckScope::SelfOnly),
         IrScope::Attached | IrScope::Objects(ObjSet::One(ObjRef::AttachedToSource)) => {
-            CheckScope::Attached
+            Ok(CheckScope::Attached)
         }
         IrScope::Objects(ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
             filter,
-        }) => plain_creatures_scope(filter).ok_or_else(|| "engine:lure scope".to_owned())?,
-        _ => return Err("engine:lure scope".to_owned()),
+        }) => plain_creatures_scope(filter).ok_or_else(|| err.to_owned()),
+        _ => Err(err.to_owned()),
+    }
+}
+
+/// The check a static combat-requirement rule (`MustBeBlockedByAll`,
+/// `MustBeBlockedByAllMatching`, `MustBeBlocked`, `MustAttackHostController`)
+/// over static scope `sc` compiles to (CR 508.1d, 509.1c), gated by `flags`
+/// (CR 611.3a).
+pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Check, Refusal> {
+    let (kind, scope, by) = match x {
+        Rule::MustBeBlockedByAll => (
+            Kind::LureRequire,
+            req_scope(sc, "engine:lure scope")?,
+            Filter::ANY,
+        ),
+        Rule::MustBeBlockedByAllMatching(f) => (
+            Kind::LureRequire,
+            req_scope(sc, "engine:lure scope")?,
+            crate::filter::compile_with(f, Site::Combat, st, crate::filter::fills::COMBAT)?,
+        ),
+        Rule::MustBeBlocked => (
+            Kind::BeBlockedRequire,
+            req_scope(sc, "engine:must be blocked scope")?,
+            Filter::ANY,
+        ),
+        Rule::MustAttackHostController => (
+            Kind::AttackHostController,
+            req_scope(sc, "engine:attack host controller scope")?,
+            Filter::ANY,
+        ),
+        _ => return Err("engine:combat req scope".to_owned()),
     };
     Ok(Check {
-        kind: Kind::LureRequire,
+        kind,
         scope,
         flags,
         pips: [0; 8],
         who: Filter::ANY,
-        by: Filter::ANY,
+        by,
     })
+}
+
+/// The check a [`Rule::MustBeBlockedByAll`] over static scope `sc` compiles
+/// to (CR 509.1c), gated by `flags` (CR 611.3a).
+pub fn lure_require(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {
+    combat_req(&Rule::MustBeBlockedByAll, sc, flags, &Subtypes::default())
 }

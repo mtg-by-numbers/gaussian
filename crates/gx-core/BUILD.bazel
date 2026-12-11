@@ -34,6 +34,7 @@ gx_tests(
         "entry_choice_copy_remove_all": ["tests/entry_choice_copy_support/mod.rs"],
         "exec_legend_stall": ["tests/common/mod.rs", "tests/common/view_stall.rs"],
         "listing_view_stall": ["tests/common/mod.rs", "tests/common/view_stall.rs"],
+        "require_combat": ["tests/combat_support/mod.rs"],
         "saga_ahead": ["tests/saga_support/mod.rs"],
         "saga_chapters": ["tests/saga_support/mod.rs"],
         "saga_sba": ["tests/saga_support/mod.rs"],

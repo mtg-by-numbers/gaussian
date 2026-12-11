@@ -268,7 +268,7 @@ fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     scan: &Scan,
     unless: &mut super::rule::UnlessCache,
 ) -> Option<usize> {
-    if !possible(cx, scan.seat) {
+    if !possible(cx, scan.seat, &scan.active) {
         return None;
     }
     super::members(field, from)
@@ -276,26 +276,34 @@ fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether a CR 508.1d requirement can stand in the way at all: the program
-/// has a rule, and the attacking seat has a live opponent to attack.
+/// has a rule or active attack-requirement check, and the attacking seat has a
+/// live opponent to attack.
 fn possible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    active: &Active,
 ) -> bool {
-    cx.env.derive.prog.has_rules() && cx.live_mask() & !(1 << seat) != 0
+    (cx.env.derive.prog.has_rules() || active.has_attack_reqs())
+        && cx.live_mask() & !(1 << seat) != 0
 }
 
-/// CR 508.1d: `u` must attack now, and (once attack costs exist) has at least
-/// one tax-free legal target.
+/// CR 508.1d: `u` must attack now, and has at least one tax-free legal target
+/// that obeys a requirement.
 fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     scan: &Scan,
     unless: &mut super::rule::UnlessCache,
 ) -> bool {
-    candidate(cx, u, scan.seat, unless)
-        && super::require::must_attack(cx, u)
-        && (!scan.active.has_attack_costs()
-            || super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active).has_free())
+    if !candidate(cx, u, scan.seat, unless) {
+        return false;
+    }
+    let must = super::require::must_attack(cx, u);
+    if !must && !scan.active.has_attack_reqs() {
+        return false;
+    }
+    (must && !scan.active.has_attack_costs())
+        || super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active).has_free()
 }
 
 /// Every `ATTACK` code from the cursor, ignoring CR 508.1d's ordering cut, and
@@ -314,7 +322,7 @@ pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let field = super::field(cx);
     let scan = Scan::build(cx, seat, &field);
     let mut unless = super::rule::UnlessCache::EMPTY;
-    let req = possible(cx, seat);
+    let req = possible(cx, seat, &scan.active);
     for slot in super::members(&field, from) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
@@ -393,7 +401,7 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = cx.live_mask();
     let n = cx.seats();
     // CR 508.1d, 701.15b: a required attacker goes where it obeys the most.
-    let pref = super::require::must_attack(cx, u)
+    let pref = (super::require::must_attack(cx, u) || scan.active.has_attack_reqs())
         .then(|| super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active));
     let ok = |t: u32| pref.as_ref().is_none_or(|p| p.allows(t));
     for s in 0..n as u8 {
@@ -460,7 +468,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if required(cx, &field, from, &scan, &mut unless).is_some_and(|o| slot as usize > o) {
         return Ok(false);
     }
-    if super::require::must_attack(cx, &u)
+    if (super::require::must_attack(cx, &u) || scan.active.has_attack_reqs())
         && !super::require::pref(cx, &u, seat, &scan.walkers, &scan.active).allows(t)
     {
         return Ok(false);

@@ -49,7 +49,6 @@ fn random_problem(rng: &mut Rng, big_boards: &mut usize) -> BlockProblem {
     }
     for a in 0..na {
         prob.att_rew[a] = rng.usize(3) as u16;
-        prob.lure_rew[a] = rng.usize(3) as u16;
         match rng.usize(3) {
             1 => prob.a_owed_menace[a] = true,
             2 => prob.a_fresh_menace[a] = true,
@@ -59,7 +58,7 @@ fn random_problem(rng: &mut Rng, big_boards: &mut usize) -> BlockProblem {
     for b in 0..nb {
         for a in 0..na {
             if rng.bool() {
-                prob.set_edge(b, a, rng.bool());
+                prob.set_edge(b, a, rng.bool(), rng.usize(3) as u16);
             }
         }
     }
@@ -103,7 +102,7 @@ fn oracle_dfs(
         if prob.free[b] & bit == 0 {
             continue;
         }
-        let delta = i32::from(prob.blk_req[b]) + i32::from(prob.lure_rew[a]);
+        let delta = i32::from(prob.blk_req[b]) + i32::from(prob.pair_lure(b, a));
         counts[a] += 1;
         oracle_dfs(prob, b + 1, counts, pair_reward + delta, best);
         counts[a] -= 1;
@@ -131,12 +130,11 @@ fn max_reward_matches_exhaustive_enumeration() {
         assert_eq!(
             got,
             want,
-            "seed={SEED:#x} board_idx={board_idx} nb={} na={} blk_req={:?} att_rew={:?} lure_rew={:?} owed={:?} fresh={:?} legal={:?} free={:?}",
+            "seed={SEED:#x} board_idx={board_idx} nb={} na={} blk_req={:?} att_rew={:?} owed={:?} fresh={:?} legal={:?} free={:?}",
             prob.nb,
             prob.na,
             &prob.blk_req[..prob.nb],
             &prob.att_rew[..prob.na],
-            &prob.lure_rew[..prob.na],
             &prob.a_owed_menace[..prob.na],
             &prob.a_fresh_menace[..prob.na],
             &prob.legal[..prob.nb],
@@ -151,7 +149,6 @@ fn step_problem(prob: &BlockProblem, b: usize, a: usize) -> BlockProblem {
     for j in 0..prob.na {
         next.a_row[j] = prob.a_row[j];
         next.att_rew[j] = prob.att_rew[j];
-        next.lure_rew[j] = prob.lure_rew[j];
         next.a_owed_menace[j] = prob.a_owed_menace[j];
         next.a_fresh_menace[j] = prob.a_fresh_menace[j];
     }
@@ -169,6 +166,7 @@ fn step_problem(prob: &BlockProblem, b: usize, a: usize) -> BlockProblem {
         let dst = next.nb;
         next.b_slot[dst] = prob.b_slot[i];
         next.blk_req[dst] = prob.blk_req[i];
+        next.pair_lure[dst] = prob.pair_lure[i];
         next.legal[dst] = prob.legal[i];
         next.free[dst] = prob.free[i];
         next.nb += 1;

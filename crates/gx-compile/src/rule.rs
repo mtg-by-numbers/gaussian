@@ -36,7 +36,12 @@ pub const fn bits(x: &Rule) -> Option<u8> {
         Rule::CantBeBlocked => CANT_BE_BLOCKED,
         Rule::MustAttack => MUST_ATTACK,
         Rule::CantUntap => CANT_UNTAP,
-        Rule::AttackTax { .. } | Rule::BlockTax(_) | Rule::MustBeBlockedByAll => return None,
+        Rule::AttackTax { .. }
+        | Rule::BlockTax(_)
+        | Rule::MustBeBlockedByAll
+        | Rule::MustBeBlocked
+        | Rule::MustBeBlockedByAllMatching(_)
+        | Rule::MustAttackHostController => return None,
         // A rule of a seat is no layer bit: it is a player rule
         // (`crate::player_rule`, CR 402.2, 305.2, 702.11c).
         Rule::NoMaxHandSize | Rule::ExtraLands(_) | Rule::Hexproof => return None,
@@ -59,6 +64,8 @@ pub fn part(x: &Rule, sc: &Scope) -> Result<PartRow, Refusal> {
             "engine:player rule part".to_owned()
         } else if crate::combat::is_lure(x) {
             "engine:lure part".to_owned()
+        } else if crate::combat::is_other_req(x) {
+            "engine:combat req part".to_owned()
         } else {
             "engine:combat tax part".to_owned()
         }

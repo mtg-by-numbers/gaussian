@@ -253,6 +253,8 @@ fn parts(
                             "engine:player rule effect"
                         } else if crate::combat::is_lure(x) {
                             "engine:lure effect"
+                        } else if crate::combat::is_other_req(x) {
+                            "engine:combat req effect"
                         } else {
                             "engine:combat tax effect"
                         }

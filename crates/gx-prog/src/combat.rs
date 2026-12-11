@@ -29,7 +29,8 @@ pub enum Kind {
     BlockRequire = 1,
     /// Attackers in scope must be blocked by at least one creature if able (CR 509.1c).
     BeBlockedRequire = 2,
-    /// All creatures able to block an attacker in scope do so (CR 509.1c).
+    /// All creatures passing [`Check::by`] that are able to block an attacker
+    /// in scope do so (CR 509.1c): [`Filter::ANY`] for every creature.
     LureRequire = 3,
     /// Per-creature mana cost to attack (CR 508.1g-508.1j).
     AttackCost = 4,
@@ -42,6 +43,9 @@ pub enum Kind {
     /// than `n` creatures (CR 509.1b): `n` is the check's first pip byte
     /// ([`Check::pips`]`[0]`, at least 1).
     MaxBlockers = 7,
+    /// Creatures in scope attack the controller of the permanent the source is
+    /// attached to each combat if able (CR 508.1d).
+    AttackHostController = 8,
 }
 
 /// Which creatures or pairs a combat check applies to, relative to its source
@@ -86,8 +90,11 @@ pub struct Check {
     /// tested on their current characteristics with the source's controller
     /// as "you" (CR 109.5, 509.1b): [`Filter::ANY`] for all of them.
     pub who: Filter,
-    /// Which blockers may not block them (CR 509.1b), tested the same way:
-    /// [`Filter::ANY`] for every blocker, which is "can't be blocked".
+    /// Blocker filter (tested with the source's controller as "you" and the
+    /// source as `ctx.self`, CR 109.5): for [`Kind::CantBeBlockedBy`], which
+    /// blockers may not block (`Filter::ANY` = can't be blocked, CR 509.1b);
+    /// for [`Kind::LureRequire`], which blockers are required to block
+    /// (`Filter::ANY` = all creatures able to block, CR 509.1c).
     pub by: Filter,
 }
 
