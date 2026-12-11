@@ -1,6 +1,8 @@
 //! `gx-scenario::run::engine::payment`: payment queries and window-close
 //! answers on [`CoreEngine`] (CR 118.12, 601.2g, 601.2h).
 
+mod ordered;
+
 use super::verbs::{Answer, Kind};
 use super::{Counts, Full, Game, Layout, ScenarioTape, not_impl, refused};
 use crate::dsl::{Action, Seat, Verb};
@@ -276,6 +278,7 @@ impl<G: Layout> Game<G> {
         let legal = self.legal_codes(dec)?;
         if let Some(info) = self.mana_window_info(seat, dec.frame)? {
             if let Some(c) = auto_step_code(info.4, &legal) {
+                let c = self.free_before_sacrifice(seat, &info.1, &legal, c)?;
                 return self.send(seat, c, Kind::Pay);
             }
             if self.try_window_helper(seat, &info, &legal, tried)? {

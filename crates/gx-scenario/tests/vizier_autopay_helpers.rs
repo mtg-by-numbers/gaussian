@@ -229,3 +229,31 @@ fn dsl_pay_window_auto_combines_delve_convoke_and_dual_use_sources() {
     assert!(r.zones.iter().find(|z| z.0 == Zone::Stack).unwrap().2.iter().any(|o| o.handles.iter().any(|n| n == "c")));
     assert!(r.zones.iter().find(|z| z.0 == Zone::Battlefield).unwrap().2.iter().all(|o| o.tapped()));
 }
+
+const SACRIFICE_MANA: &str = "32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5";
+const METALCRAFT_MANA: &str = "de2440de-e948-4811-903c-0bbe376ff64d";
+const SPARE_ARTIFACT: &str = "39451b4d-cd7a-40da-b457-cb51b609173f";
+const TARGETING_SPELL: &str = "a7e97fa9-4b72-4548-b854-5be5f18a6f1a";
+
+#[test]
+fn autopay_orders_a_conditional_source_before_the_sacrifice_that_disables_it() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ white: 0 }};\n{}{}{}{}{}",
+        bf(SACRIFICE_MANA, "petal"),
+        bf(METALCRAFT_MANA, "opal"),
+        card(SPARE_ARTIFACT, "seat", "battlefield", " controller = A; tapped = true;"),
+        card(SPARE_ARTIFACT, "target", "battlefield", " controller = B;").replace("owner = A", "owner = B"),
+        card(TARGETING_SPELL, "spell", "A.hand", ""),
+    );
+    let want = [
+        "$opal.tapped = true",
+        "$petal.zone = A.graveyard",
+        "$target.zone = B.graveyard",
+        "$spell.zone = A.graveyard",
+    ];
+    check(&state, "A cast $spell targeting $target;", &want);
+    check(&state, "A cast $spell targeting $target;\nA payment auto;", &want);
+}
