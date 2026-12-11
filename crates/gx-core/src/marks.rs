@@ -354,6 +354,10 @@ pub mod routine {
     /// names is exiled and marked [`super::link::WARPED`] for a later-turn
     /// cast from exile by its owner.
     pub const WARP_EXILE: u16 = 0x7F3D;
+    /// Speed's inherent triggered ability (CR 702.179d): "Whenever one or more
+    /// opponents lose life during your turn, if your speed is less than 4,
+    /// your speed increases by 1. This ability triggers only once each turn."
+    pub const SPEED_UP: u16 = 0x7F3E;
     /// Suspend's upkeep trigger, "remove a time counter from it" (CR 702.62a).
     pub const SUSPEND_UPKEEP: u16 = 0x7F38;
     /// Suspend's last-counter trigger, "you may play it without paying its
@@ -401,6 +405,7 @@ pub mod routine {
         (DASH_RETURN, DASH_RETURN, "DASH_RETURN"),
         (BLITZ_SAC, BLITZ_SAC, "BLITZ_SAC"),
         (WARP_EXILE, WARP_EXILE, "WARP_EXILE"),
+        (SPEED_UP, SPEED_UP, "SPEED_UP"),
         (SUSPEND_UPKEEP, SUSPEND_UPKEEP, "SUSPEND_UPKEEP"),
         (SUSPEND_CAST, SUSPEND_CAST, "SUSPEND_CAST"),
         (COST_KEY, COST_KEY, "COST_KEY"),

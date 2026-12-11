@@ -124,7 +124,7 @@ pub(super) fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     seat: u8,
     slot: u16,
     lost: Option<&Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let _ = source_tracked_with_want(cx, seat, slot, None, lost, budget, s)?;
@@ -138,7 +138,7 @@ pub(super) fn source_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     slot: u16,
     want: u8,
     lost: Option<&Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let _ = source_tracked_with_want(cx, seat, slot, Some(want), lost, budget, s)?;
@@ -164,7 +164,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     slot: u16,
     want: Option<u8>,
     lost: Option<&Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
 ) -> Result<ScanOut<'e>, StepError> {
     let prog = cx.env.derive.prog;
     // A face-down permanent has no face, only granted abilities (CR 708.2a).
@@ -298,7 +298,7 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     seat: u8,
     slot: u16,
     lost: Option<&Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<SourceKind, StepError> {
     source_tracked_with_want(cx, seat, slot, None, lost, budget, s)
@@ -310,7 +310,7 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     slot: u16,
     want: Option<u8>,
     lost: Option<&Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<SourceKind, StepError> {
     let (scanned, pool_mask, at) = scan_source(cx, seat, slot, want, lost, budget)?;

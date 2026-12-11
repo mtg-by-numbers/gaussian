@@ -138,6 +138,9 @@ pub mod dyn_code {
     /// source's attach link (`ATTACH`), so a pull rebuilds only when one of
     /// them moved.
     pub const HOST_CHARS: u16 = 1 << 12;
+    /// `static_cond::MAX_SPEED`: reads the controller's `speed` byte (seat
+    /// facet `DESIGNATION`, CR 702.178a, 702.179e).
+    pub const MAX_SPEED: u16 = 1 << 13;
 
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
@@ -157,7 +160,8 @@ pub mod dyn_code {
             static_cond::LINKED_CREATURE_CARD => LINKED_CREATURE_CARD,
             static_cond::TURN_HISTORY => TURN_HISTORY,
             static_cond::HOST_MATCHES => HOST_CHARS,
-            static_cond::UNLESS_OTHER_POWER => 0,
+            static_cond::MAX_SPEED => MAX_SPEED,
+            static_cond::UNLESS_OTHER_POWER | static_cond::START_YOUR_ENGINES => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,
         }

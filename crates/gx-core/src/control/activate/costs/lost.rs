@@ -24,8 +24,9 @@ use gx_view::derive::Buffer;
 
 use super::super::super::{Ctx, GameStore, StepError};
 use super::super::bar::{self, Lost};
+use super::super::potential::has_tap_pool;
 use super::super::{SLOT_WORDS, ability_of, bits, try_controlled};
-use super::{needs_candidates, payable_without, removes_self, tap};
+use super::{Who, each_unordered, needs_candidates, payable_without, removes_self, tap};
 
 /// The mana sources of `seat` whose bit of a [`Lost`] set some reader acts on:
 /// those with a mana ability that takes it away (the first set) and those with
@@ -149,7 +150,44 @@ pub(in super::super) fn lost_with<
             any = true;
         }
     }
+    if tap_leg && has_tap_pool(cx, seat)? {
+        any |= mark_tap_helpers(cx, (seat, slot), ab, &mut out)?;
+    }
     Ok(any.then_some(out))
+}
+
+/// Marks non-mana permanents needed by `ab`'s tap legs in half 1 of `out` when
+/// `seat` controls a `leg::TAP_UNTAPPED` mana source (CR 601.2h, 118.10).
+#[cold]
+fn mark_tap_helpers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    out: &mut Lost,
+) -> Result<bool, StepError> {
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let who: Who = (seat, slot, removes_self(ab), ab.tap.then_some(slot), None);
+    let mut cands = [0u32; SLOT_WORDS];
+    for l in ab.costs.iter().filter(|l| tap::taps(l.kind)) {
+        each_unordered(cx, l, who, |c| {
+            if !bar::lost_bit(out, 1, c)
+                && let Some(w) = cands.get_mut(usize::from(c) / 32)
+            {
+                *w |= 1 << (c % 32);
+            }
+            true
+        });
+    }
+    let mut any = false;
+    for c in bits(&cands) {
+        if !payable_without(cx, seat, slot, ab, (None, Some(c)))
+            && let Some(w) = out.get_mut(SLOT_WORDS + usize::from(c) / 32)
+        {
+            *w |= 1 << (c % 32);
+            any = true;
+        }
+    }
+    Ok(any)
 }
 
 /// [`lost_with`] with nothing cached: the whole answer, as

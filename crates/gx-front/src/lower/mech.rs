@@ -60,8 +60,9 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 29] = [
+pub const MECHANICS: [&str; 30] = [
     renown::NAME,
+    "Annihilator",
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -525,6 +526,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
         // CR 702.164a: printed toxic N (granted toxic stays refused).
         "Toxic" => kw2::toxic(x, &refused),
+        // CR 702.86a: printed or granted annihilator N.
+        "Annihilator" => kw2::annihilator(x, &refused),
         // CR 702.75a: "When this permanent enters, look at the top N cards
         // of your library, exile one of them face down, put the rest on the
         // bottom in a random order." The first link id is 0: the face's own

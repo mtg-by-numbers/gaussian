@@ -111,7 +111,8 @@ impl<B: MarkOps> Regions<'_, B> {
             if let (Some((_, ch_at, _)), Some(off)) = (choices, group_off)
                 && let Some(w) = self.choices.get_mut(ch_at + off)
             {
-                *w = triggers::encode_group(stack_word::at(at, n), has_lki);
+                let named = *w & triggers::GROUP_NAMED_BIT;
+                *w = triggers::encode_group(stack_word::at(at, n), has_lki) | named;
             }
         }
         self.copy_lki_put(&lki, o.base);

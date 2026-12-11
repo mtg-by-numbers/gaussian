@@ -1,0 +1,43 @@
+# An Aura (by Oracle id; the name here is invented): "When enchanted creature
+# dies, this Aura deals damage equal to that creature's toughness to that
+# creature's controller" (CR 303.4, 603.10a, 608.2h). p1's 2/2 carrying a
+# +1/+1 counter (toughness 3) is controlled by p2 via a control Aura and
+# enchanted by p1's dies-trigger Aura. When the creature dies, both Auras go to
+# the graveyard as SBAs, and the trigger still deals 3 damage (LKI toughness) to
+# p2 (the creature's last-known controller, not its owner p1).
+scenario an-aura-dies-trigger-deals-lki-toughness-to-dying-creatures-controller
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger attach lki oracle
+def "Dusk Tether" oracle 70492e32-ba4d-4314-b016-892fb15f7a23
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mind Tether" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p1 battlefield "Ash Bear" as @bear counter +1/+1 1
+card p2 battlefield "Mind Tether" attached @bear as @ctrl
+card p1 battlefield "Dusk Tether" attached @bear as @bond
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+
+[expect]
+zone @bear graveyard
+events TriggerPend 1
+life p2 20
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bond graveyard
+life p2 17
+life p1 20

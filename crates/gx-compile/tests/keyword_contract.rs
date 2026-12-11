@@ -133,6 +133,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::SplitSecond => None, // 702.61a
         // CR 702.37b: megamorph arrives as a `Mechanic` node with its cost.
         K::Megamorph(_) => None, // 702.37b: the turn-face-up mana cost
+        K::Annihilator(_) => None, // 702.86a: the sacrifice count
     }
 }
 
@@ -197,6 +198,7 @@ fn a_parameterised_keyword_has_no_front_name_and_no_row() {
         Keyword::Ward(gx_ir::cost::ManaCost::default()),
         Keyword::WardLife(1),
         Keyword::Toxic(1),
+        Keyword::Annihilator(1),
     ];
     for k in parameterised {
         assert_eq!(front_name(&k), None, "{k:?} takes a parameter");
