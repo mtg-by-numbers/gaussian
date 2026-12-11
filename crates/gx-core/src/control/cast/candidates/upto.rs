@@ -32,8 +32,27 @@ pub(crate) fn optional(mask: u16, i: usize) -> bool {
 }
 
 /// Whether target `i` continues the word of target `i - 1` under `mask`.
-fn continues(mask: u16, i: usize) -> bool {
+pub(crate) fn continues(mask: u16, i: usize) -> bool {
     i < 8 && mask >> (8 + i) & 1 != 0
+}
+
+/// Whether `mask` has any required target continuing an earlier target's word
+/// (CR 115.3, 601.2c: continuation bit set in the high byte, optional bit clear).
+#[inline]
+pub(crate) fn has_required_distinct(mask: u16) -> bool {
+    ((mask >> 8) & !mask & 0xFF) != 0
+}
+
+/// Whether `mask` has any required continuing target inside `range`.
+#[inline]
+pub(crate) fn has_required_distinct_in(mask: u16, range: core::ops::Range<usize>) -> bool {
+    let lo = range.start.min(8);
+    let hi = range.end.min(8);
+    if hi <= lo {
+        return false;
+    }
+    let rmask = ((1u16 << hi) - 1) & !((1u16 << lo) - 1);
+    (((mask >> 8) & !mask) & rmask) != 0
 }
 
 /// One past the last target of the word of target `i`, among `n` targets.

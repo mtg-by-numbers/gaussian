@@ -308,9 +308,19 @@ fn shifted_filter_refs_and_mixed_up_to_with_fixed_word() {
 /// more than `MAX_TARGETS = 8` total targets, and modal modes (PR 2).
 #[test]
 fn out_of_scope_fixed_counts_keep_their_refusal() {
-    for count in [exactly(0), exactly(5), exactly(6)] {
+    for count in [exactly(0), exactly(9)] {
         let a = spell(&[perm_spec(0, &count, CREATURE)], &[destroy(&targets(0))]);
         assert_eq!(refusal(&a), "shape:target count", "count {count}");
+    }
+    for n in [5usize, 6, 8] {
+        let b = lowered_body(&spell(
+            &[perm_spec(0, &exactly(n as i64), CREATURE)],
+            &[destroy(&targets(0))],
+        ));
+        assert_eq!(b.targets.len(), n);
+        let mut want = vec![Filter::Type(CardType::Creature)];
+        want.extend((0..(n - 1) as u8).map(not_target));
+        assert_eq!(b.targets[n - 1].filter, Filter::AllOf(want));
     }
     let var = spell(
         &[perm_spec(0, r#"{"Exactly":{"kind":"AnnouncedX"}}"#, CREATURE)],
@@ -346,8 +356,7 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
         "SelectionConstraint::DifferentFromTarget"
     );
 
-    // Player and DamageRecipient targets stay refused (SameObject filter does
-    // not enforce distinct seats in the engine).
+    // Player and DamageRecipient fixed multi-target specs spread into distinct slots.
     let player_two = format!(
         r#"{{"chooser":null,"constraints":[],"count":{},"distribute":null,
         "filter":{{"kind":"Any"}},"kind":"Player","players":null,"slot":0}}"#,
@@ -355,10 +364,8 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
     );
     let draw = r#"{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},
         "players":{"args":0,"kind":"Targets"}},"kind":"Draw"},"result":4294967295},"kind":"Effect"}"#;
-    assert_eq!(
-        refusal(&spell(&[player_two], &[draw.to_owned()])),
-        "shape:target count"
-    );
+    let pb = lowered_body(&spell(&[player_two], &[draw.to_owned()]));
+    assert_eq!((pb.targets.len(), pb.targets[0].kind, &pb.targets[1].filter), (2, TargetKind::Player, &not_target(0)));
 
     let dmg_two = format!(
         r#"{{"chooser":null,"constraints":[],"count":{},"distribute":null,
@@ -368,10 +375,8 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
     let deal = r#"{"args":{"operation":{"args":{"additional":[],"amount":{"args":2,"kind":"Constant"},
         "preventable":true,"recipients":{"args":0,"kind":"Targets"},"rider":null,
         "source":{"kind":"Source"}},"kind":"DealDamage"},"result":4294967295},"kind":"Effect"}"#;
-    assert_eq!(
-        refusal(&spell(&[dmg_two], &[deal.to_owned()])),
-        "shape:target count"
-    );
+    let db = lowered_body(&spell(&[dmg_two], &[deal.to_owned()]));
+    assert_eq!((db.targets.len(), db.targets[0].kind, &db.targets[1].filter), (2, TargetKind::Any, &not_target(0)));
 
     // Over MAX_TARGETS = 8 total targets stays refused.
     let nine = spell(
@@ -384,7 +389,7 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
     );
     assert_eq!(refusal(&nine), "shape:target count");
 
-    // Modal mode with Exactly(2) stays refused in PR 1 (deferred to PR 2).
+    // Modal mode with Exactly(2) spreads and shifts exclusions by mode offset.
     let modal = json(&format!(
         r#"{{"kind":"Spell","args":{{"announcement":{{"modes":{{"budget":null,
         "count":{{"maximum":{{"args":1,"kind":"Constant"}},"minimum":{{"args":1,"kind":"Constant"}}}},
@@ -397,10 +402,12 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
         ],
         "rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach",
         "surcharge":null,"targets":"MayShare"}}}},"targets":[]}},"body":{{"instructions":[]}}}}}}"#,
-        perm_spec(0, &exactly(2), CREATURE),
-        destroy(&targets(0)),
         perm_spec(0, &exactly(1), ENCHANTMENT),
         destroy(&targets(0)),
+        perm_spec(0, &exactly(2), CREATURE),
+        destroy(&targets(0)),
     ));
-    assert_eq!(refusal(&modal), "shape:target count");
+    let mb = lowered_body(&modal);
+    assert_eq!(mb.targets.len(), 3);
+    assert_eq!(mb.targets[2].filter, Filter::AllOf(vec![Filter::Type(CardType::Creature), not_target(1)]));
 }

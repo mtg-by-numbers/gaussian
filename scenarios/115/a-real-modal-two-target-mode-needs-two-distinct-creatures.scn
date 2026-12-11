@@ -1,0 +1,63 @@
+# Real modal instant (d1a665f1-b06f-4775-bcb1-c57a476fa651): mode 1 pumps two
+# target creatures. Mode 1 is unavailable with one creature (CR 115.3, 601.2c)
+# and requires distinct targets with two; separate target words may share.
+scenario a-real-modal-two-target-mode-needs-two-distinct-creatures
+cites 115.3 601.2c
+source cr-rule 115.3
+seats 2
+format duel
+tag modes target oracle
+def "Twin Surge" oracle d1a665f1-b06f-4775-bcb1-c57a476fa651
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Split" oracle 377c217b-ddad-4e1a-9122-f347113d3dfa
+[setup]
+card p1 hand "Dusk Split" as @split
+card p1 hand "Twin Surge" as @first
+card p1 hand "Twin Surge" as @second
+card p1 battlefield "Ash Bear" as @b1
+card p1 hand "Ash Bear" as @b2
+mana p1 {2}{R}{R}{U}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+[actions]
+p1 cast @first
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+[actions]
+p1 choose 0
+p1 choose target @b1
+p1 pass
+p2 pass
+[expect]
+power @b1 6
+[actions]
+p1 op MOVE @b2 battlefield
+p1 cast @second
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+[actions]
+p1 choose 1
+p1 choose target @b1
+[expect]
+decision p1 choose
+not-offered target @b1
+offered target @b2
+[actions]
+p1 choose target @b2
+p1 pass
+p2 pass
+[expect]
+power @b1 8
+power @b2 4
+[actions]
+p1 cast @split target @b2 target @b2
+p1 pass
+p2 pass
+[expect]
+zone @b2 graveyard

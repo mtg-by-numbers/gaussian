@@ -127,10 +127,30 @@ fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     let rg = mode_targets(cx, t, m);
-    for spec in t.effect.targets.get(rg).unwrap_or(&[]) {
-        if first_candidate(cx, spec, slot, by)?.is_none() {
+    let up_to = cx.env.derive.prog.up_to_targets(t.effect.routine);
+    for (off, spec) in t
+        .effect
+        .targets
+        .get(rg.clone())
+        .unwrap_or(&[])
+        .iter()
+        .enumerate()
+    {
+        let i = rg.start + off;
+        if upto::optional(up_to, i) {
+            continue;
+        }
+        let found = if spec.filter.needs & gx_prog::filter::needs::TARGETS != 0 {
+            joint::feasible_at(cx, t.effect.targets, i, (slot, by))?
+        } else {
+            first_candidate(cx, spec, slot, by)?.is_some()
+        };
+        if !found {
             return Ok(false);
         }
+    }
+    if upto::has_required_distinct_in(up_to, rg.clone()) {
+        return joint::distinct_words(cx, t.effect.targets, rg, up_to, 0, slot, by);
     }
     Ok(true)
 }
@@ -265,9 +285,26 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(Stage::Done);
     };
     // CR 601.2c: an "up to" target lists `DONE` even with no candidate.
-    if first_candidate(cx, spec, o.slot, by)?.is_some()
-        || upto::optional(upto::mask_of(cx, o.slot), i)
-    {
+    let mask = upto::mask_of(cx, o.slot);
+    let has = if upto::optional(mask, i) {
+        true
+    } else if upto::continues(mask, i) {
+        let mut found = false;
+        listed(
+            cx,
+            (t.effect.targets, i),
+            (o.slot, t.effect.modes == 0),
+            by,
+            |_| {
+                found = true;
+                false
+            },
+        )?;
+        found
+    } else {
+        first_candidate(cx, spec, o.slot, by)?.is_some()
+    };
+    if has {
         return Ok(Stage::Ask(by.0));
     }
     removed(cx, f, o)

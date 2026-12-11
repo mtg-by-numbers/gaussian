@@ -220,6 +220,7 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         return Ok(false);
     }
     let gift_only = promised != Some(true) && spell.gift;
+    let ignores = gx_state::mutant::on("mode-ignores-own-targets");
     for (off, t) in spell
         .targets
         .get(r.clone())
@@ -233,11 +234,32 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         if (gift_only && t.gift_only) || t.kicked_only || upto::optional(up_to, i) {
             continue;
         }
-        if first_candidate(cx, t, slot, (seat, 0))?.is_none()
-            && !gx_state::mutant::on("mode-ignores-own-targets")
-        {
+        let found = if t.filter.needs & gx_prog::filter::needs::TARGETS != 0 {
+            super::candidates::feasible::joint::feasible_at(
+                cx,
+                spell.targets,
+                i,
+                (slot, (seat, 0)),
+            )?
+        } else {
+            first_candidate(cx, t, slot, (seat, 0))?.is_some()
+        };
+        if !found && !ignores {
             return Ok(false);
         }
+    }
+    if upto::has_required_distinct_in(up_to, r.clone()) && !ignores {
+        let sk =
+            super::candidates::feasible::joint::inactive_mask(spell.targets, gift_only, true, 0);
+        return super::candidates::feasible::joint::distinct_words(
+            cx,
+            spell.targets,
+            r,
+            up_to,
+            sk,
+            slot,
+            (seat, 0),
+        );
     }
     Ok(true)
 }
@@ -348,6 +370,22 @@ fn feasible_modal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     ))
 }
 
+fn copy_distinct_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    up_to: u16,
+    (g, k, alt): (bool, bool, u8),
+    (slot, seat): (u16, u8),
+) -> Result<bool, StepError> {
+    use super::candidates::feasible::joint;
+    if !upto::has_required_distinct(up_to) {
+        return Ok(true);
+    }
+    let sk = joint::inactive_mask(spell.targets, g, k, alt);
+    let rg = 0..spell.targets.len().min(8);
+    joint::distinct_words(cx, spell.targets, rg, up_to, sk, slot, (seat, 0))
+}
+
 /// [`feasible`] for stack object `o`, a copy that already has its modes
 /// (CR 707.10: it keeps them): only those modes' targets are to be chosen.
 pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -378,7 +416,13 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 return Ok(false);
             }
         }
-        return Ok(true);
+        return copy_distinct_ok(
+            cx,
+            spell,
+            up_to,
+            (promised != Some(true), !kicked, alt_skip),
+            (o.slot, seat),
+        );
     }
     if spell.divide > 0
         && count(cx.g, prog, spell, o, cx.env.has_casting) > usize::from(spell.divide)

@@ -12,6 +12,8 @@
 //! for a row whose mask is 0.
 
 use gx_ir::effect::{Target, TargetBase, TargetKind};
+use gx_ir::filter::{Filter, ObjRef};
+use gx_prog::filter::MAX_TARGET_REFS;
 
 /// The plain kind of `k`: an up-to target's base, any other kind as it is.
 pub(super) fn plain(k: TargetKind) -> TargetKind {
@@ -35,6 +37,87 @@ pub fn mask(ts: &[Target]) -> u16 {
         }
     }
     m
+}
+
+fn accepts_player(k: TargetKind) -> bool {
+    matches!(
+        plain(k),
+        TargetKind::Player
+            | TargetKind::Any
+            | TargetKind::GiftOnly(TargetBase::Player | TargetBase::Any)
+            | TargetKind::KickedOnly(TargetBase::Player | TargetBase::Any)
+            | TargetKind::UnpaidAltOnly(TargetBase::Player | TargetBase::Any)
+            | TargetKind::PaidAltOnly(TargetBase::Player | TargetBase::Any)
+    )
+}
+
+fn flatten_conjuncts(f: &Filter, out: &mut Vec<Filter>) {
+    match f {
+        Filter::Any => {}
+        Filter::AllOf(v) => v.iter().for_each(|x| flatten_conjuncts(x, out)),
+        other => out.push(other.clone()),
+    }
+}
+
+fn excl_target(f: &Filter) -> Option<u8> {
+    if let Filter::Not(b) = f
+        && let Filter::SameObject(ObjRef::Target(k)) = &**b
+    {
+        return Some(*k);
+    }
+    None
+}
+
+/// Promotes contiguous required pairwise-distinct words (`lo..hi`, `hi - lo >= 2`,
+/// none `UpTo`) to continuation bits (`1 << (8 + i)`, low bit `0`, CR 115.3,
+/// 601.2c) when the word exceeds `MAX_TARGET_REFS`, accepts players, is modal,
+/// or overflows `MAX_ATOMS`.
+pub(super) fn promote_fixed_distinct(
+    ts: &[Target],
+    in_modal: bool,
+    atoms_overflow: impl Fn(&Target) -> bool,
+) -> (Option<Vec<Target>>, u16) {
+    let (n, mut out, mut extra, mut lo, mut parts) =
+        (ts.len().min(8), None::<Vec<Target>>, 0u16, 0, Vec::new());
+    while lo + 1 < n {
+        if matches!(ts[lo].kind, TargetKind::UpTo(..)) {
+            lo += 1;
+            continue;
+        }
+        let mut hi = lo + 1;
+        while hi < n && !matches!(ts[hi].kind, TargetKind::UpTo(..)) {
+            parts.clear();
+            flatten_conjuncts(&ts[hi].filter, &mut parts);
+            if !(lo..hi).all(|k| parts.iter().any(|p| excl_target(p) == Some(k as u8))) {
+                break;
+            }
+            hi += 1;
+        }
+        let promote = hi - lo >= 2
+            && (in_modal
+                || hi - lo > MAX_TARGET_REFS
+                || ts[lo..hi].iter().any(|t| accepts_player(t.kind))
+                || (lo + 1..hi).any(|i| atoms_overflow(&ts[i])));
+        if promote {
+            let buf = out.get_or_insert_with(|| ts.to_vec());
+            for (i, slot) in buf.iter_mut().enumerate().take(hi).skip(lo + 1) {
+                parts.clear();
+                flatten_conjuncts(&slot.filter, &mut parts);
+                parts
+                    .retain(|p| !excl_target(p).is_some_and(|k| (lo..i).contains(&usize::from(k))));
+                slot.filter = match parts.len() {
+                    0 => Filter::Any,
+                    1 => parts.swap_remove(0),
+                    _ => Filter::AllOf(core::mem::take(&mut parts)),
+                };
+                extra |= 1 << (8 + i);
+            }
+            lo = hi;
+        } else {
+            lo += 1;
+        }
+    }
+    (out, extra)
 }
 
 /// Whether `v` is the greatest power among the creatures its caster controls

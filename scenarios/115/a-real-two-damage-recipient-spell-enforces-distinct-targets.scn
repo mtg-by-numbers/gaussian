@@ -1,0 +1,50 @@
+# Real sorcery (38e1ab26-95f9-43dd-9bda-13c7d8ba47ea): deals 2 damage to each
+# of two targets. Seat distinctness is enforced (CR 115.3, 601.2c); separate
+# target words may share one object.
+scenario a-real-two-damage-recipient-spell-enforces-distinct-targets
+cites 115.3 601.2c
+source cr-rule 115.3
+seats 2
+format duel
+tag target damage oracle
+def "Forked Ember" oracle 38e1ab26-95f9-43dd-9bda-13c7d8ba47ea
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Split" oracle 377c217b-ddad-4e1a-9122-f347113d3dfa
+[setup]
+card p1 hand "Forked Ember" as @ember
+card p1 hand "Dusk Split" as @split
+card p2 hand "Ash Bear" as @bear
+mana p1 {3}{R}{U}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+[expect]
+castable @ember
+[actions]
+p1 cast @ember
+[expect]
+decision p1 choose
+offered choose p1
+offered choose p2
+[actions]
+p1 choose target p2
+[expect]
+decision p1 choose
+not-offered choose p2
+offered choose p1
+[actions]
+p1 choose target p1
+p1 pass
+p2 pass
+[expect]
+life p1 18
+life p2 18
+zone @ember graveyard
+[actions]
+p1 op MOVE @bear battlefield
+p1 cast @split target @bear target @bear
+p1 pass
+p2 pass
+[expect]
+zone @bear graveyard
