@@ -1,0 +1,63 @@
+# Four seats. "Cleave [cost]" means "You may cast this spell by paying [cost]
+# rather than its mana cost" and removes the bracketed text (CR 702.148a,
+# 601.2b, 601.2c). A real {U} instant with cleave {1}{U} that returns target
+# nonland permanent [you control] to its owner's hand (Oracle id
+# 8651da8e-9b2c-4530-a521-aea490ad88d4): cast for {U} it targets p1's own
+# creature; cast cleaved for {1}{U} it targets p2's creature instead, and once
+# p1 controls no nonland permanent the cleave cost is taken automatically.
+scenario a-real-cleave-spell-changes-its-target-filter-when-cleaved
+cites 702.148 702.148a
+source cr-rule 702.148a
+seats 4
+format commander
+tag keyword cost alternative target oracle multiplayer
+def "Tide Snatch" oracle 8651da8e-9b2c-4530-a521-aea490ad88d4
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Tide Snatch" as @snatch1
+card p1 hand "Tide Snatch" as @snatch2
+card p1 battlefield "Plain Bear" as @own
+card p2 battlefield "Plain Bear" as @foe
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Cast @snatch1 for its printed cost {U}: targets p1's own creature.
+[actions]
+p1 cast @snatch1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+p1 choose @own
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own hand
+zone @foe battlefield
+pool p1 2
+
+# Now p1 controls no nonland permanent: @snatch2 can only be cast cleaved for
+# {1}{U}, skips the cost choice, and bounces p2's creature.
+[actions]
+p1 cast @snatch2
+p1 choose @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe hand
+pool p1 0
+zone @snatch2 graveyard

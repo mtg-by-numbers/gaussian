@@ -63,6 +63,7 @@ files! {
     convoke = "convoke.rs",
     copy_of = "copy_of.rs",
     copy_tokens = "copy_tokens.rs",
+    cost_branch = "cost_branch.rs",
     cost_object_power = "cost_object_power.rs",
     counted_statics = "counted_statics.rs",
     counter_filter = "counter_filter.rs",
