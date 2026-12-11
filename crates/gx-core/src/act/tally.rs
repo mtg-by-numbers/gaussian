@@ -31,13 +31,24 @@
 //!   702.173a) by an Assassin (including changeling, CR 702.73a) or a commander
 //!   (CR 903.3) counts once for the seat that controlled the source when the
 //!   damage was dealt.
+//! - [`NONCREATURE_SPELLS_CAST`] (14): a committed spell cast (`CastCommitted`,
+//!   CR 601.2i) whose spell on the stack does not have card type creature
+//!   (CR 205.2a) counts once for its controller, beside `CASTS`.
+//! - [`INSTANT_SORCERY_SPELLS_CAST`] (15): a committed spell cast whose spell
+//!   has card type instant or sorcery (CR 205.2a) counts once for its
+//!   controller, beside `CASTS`.
+//! - [`SACRIFICES`] (16): a permanent moved off the battlefield by
+//!   `Cause::Sacrifice` (CR 701.21a, even if redirected by a replacement, CR
+//!   614.6) counts once for the seat that controlled it on the battlefield
+//!   (CR 608.2h).
 //!
-//! Cost: a batch with neither a `ZoneMove` nor combat `DamageDealt` to a player
-//! pays one kind test per row; a batch whose moves neither die nor enter pays a
-//! slot lookup per move. `chars` is pulled only for a batch that holds such a
-//! move or combat damage to a player; a land play is not one.
+//! Cost: a batch with no `ZoneMove`, `CastCommitted`, or combat `DamageDealt`
+//! to a player pays one kind test per row; a batch whose moves neither die nor
+//! enter pays a slot lookup per move. `chars` is pulled only for a batch that
+//! holds such a move, committed spell cast, or combat damage to a player; a
+//! land play is not one.
 
-use gx_prog::subtype_kinds::ty::{CREATURE, LAND};
+use gx_prog::subtype_kinds::ty::{CREATURE, INSTANT, LAND, SORCERY};
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, tally};
 use gx_state::journal::{FullLog, Journal};
@@ -83,6 +94,24 @@ const _: () = assert!(FREERUNNING_DAMAGE == gx_prog::spell::tally::FREERUNNING_D
 pub(crate) const SPEED_TRIGGERED: usize = tally::FIRST + 5;
 const _: () = assert!(SPEED_TRIGGERED == gx_prog::spell::tally::SPEED_TRIGGERED as usize);
 
+/// Noncreature spells a seat cast this turn: the row's seventh open id
+/// (`gx_prog::spell::tally::NONCREATURE_SPELLS_CAST`).
+pub(crate) const NONCREATURE_SPELLS_CAST: usize = tally::FIRST + 6;
+const _: () =
+    assert!(NONCREATURE_SPELLS_CAST == gx_prog::spell::tally::NONCREATURE_SPELLS_CAST as usize);
+
+/// Instant and sorcery spells a seat cast this turn: the row's eighth open id
+/// (`gx_prog::spell::tally::INSTANT_SORCERY_SPELLS_CAST`).
+pub(crate) const INSTANT_SORCERY_SPELLS_CAST: usize = tally::FIRST + 7;
+const _: () = assert!(
+    INSTANT_SORCERY_SPELLS_CAST == gx_prog::spell::tally::INSTANT_SORCERY_SPELLS_CAST as usize
+);
+
+/// Permanents a seat sacrificed this turn: the row's ninth open id
+/// (`gx_prog::spell::tally::SACRIFICES`).
+pub(crate) const SACRIFICES: usize = tally::FIRST + 8;
+const _: () = assert!(SACRIFICES == gx_prog::spell::tally::SACRIFICES as usize);
+
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT_FLAG: u8 = 1;
 
@@ -101,6 +130,9 @@ pub(super) struct Pre {
     left: [u16; SEATS],
     creature_left: [u16; SEATS],
     freerunning: [u16; SEATS],
+    noncreature_cast: [u16; SEATS],
+    instant_sorcery_cast: [u16; SEATS],
+    sacrifices: [u16; SEATS],
     enter: [u64; WORDS],
     any: bool,
 }
@@ -113,6 +145,9 @@ impl Pre {
         left: [0; SEATS],
         creature_left: [0; SEATS],
         freerunning: [0; SEATS],
+        noncreature_cast: [0; SEATS],
+        instant_sorcery_cast: [0; SEATS],
+        sacrifices: [0; SEATS],
         enter: [0; WORDS],
         any: false,
     };
@@ -135,7 +170,7 @@ pub(super) fn scan<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    if !scan_combat_damage(g, d, pcx, rows, pre)? {
+    if !scan_cast_and_damage(g, d, pcx, rows, pre)? {
         return Ok(());
     }
     let n = g.regions().n;
@@ -150,30 +185,11 @@ where
             .and_then(|si| g.regions().slots.get(usize::from(si)))
             .map_or((zone::NONE, 0), |s| (s.zone, s.owner()));
         let to = unpack_dest(ev.c()).0;
-        // CR 400.7: a permanent leaves the battlefield for any other zone; its
-        // controller there is the pre-batch `chars`'s (CR 608.2h).
-        // Engine point: a departure is not tallied (revolt never holds).
         if from == bf
             && to != bf
-            && !gx_state::mutant::on("left-battlefield-untallied")
             && let Some(si) = si
         {
-            if !pulled {
-                pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-                pulled = true;
-            }
-            let e = chars::get(&d.view(), usize::from(si));
-            let ctl = e.as_ref().map(|e| usize::from(e.controller()));
-            // Engine point: a creature's departure is not told apart.
-            let creature = e.as_ref().is_some_and(|e| chars::types(e) & CREATURE != 0)
-                && !gx_state::mutant::on("creature-left-untallied");
-            if let Some(c) = ctl.and_then(|c| pre.left.get_mut(c)) {
-                *c = c.saturating_add(1);
-                pre.any = true;
-            }
-            if creature && let Some(c) = ctl.and_then(|c| pre.creature_left.get_mut(c)) {
-                *c = c.saturating_add(1);
-            }
+            tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
         }
         match zone::zone_class(ev.cause, from, to, n) {
             // A played land enters as a land (CR 305.1, 712.9: its played
@@ -208,6 +224,54 @@ where
             }
             _ => {}
         }
+    }
+    Ok(())
+}
+
+/// CR 400.7, 701.21a: tallies a permanent leaving the battlefield (`LEFT_BATTLEFIELD`,
+/// `CREATURE_LEFT_BATTLEFIELD`, and `SACRIFICES` when `cause` is `Sacrifice`,
+/// even if a replacement redirects it away from the graveyard, CR 614.6) for
+/// its pre-batch controller (CR 608.2h).
+fn tally_leave<G: EmitStore + Source>(
+    g: &G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    pulled: &mut bool,
+    (si, cause): (usize, u8),
+    pre: &mut Pre,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    // Engine point: a departure is not tallied (revolt never holds).
+    let track_left = !gx_state::mutant::on("left-battlefield-untallied");
+    let sacrificed = cause == zone::Cause::Sacrifice as u8;
+    if !track_left && !sacrificed {
+        return Ok(());
+    }
+    if !*pulled {
+        pcx.pull(g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        *pulled = true;
+    }
+    let Some(e) = chars::get(&d.view(), si) else {
+        return Ok(());
+    };
+    let ctl = usize::from(e.controller());
+    if track_left {
+        // Engine point: a creature's departure is not told apart.
+        let creature =
+            chars::types(&e) & CREATURE != 0 && !gx_state::mutant::on("creature-left-untallied");
+        if let Some(c) = pre.left.get_mut(ctl) {
+            *c = c.saturating_add(1);
+            pre.any = true;
+        }
+        if creature && let Some(c) = pre.creature_left.get_mut(ctl) {
+            *c = c.saturating_add(1);
+        }
+    }
+    if sacrificed && let Some(c) = pre.sacrifices.get_mut(ctl) {
+        *c = c.saturating_add(1);
+        pre.any = true;
     }
     Ok(())
 }
@@ -265,6 +329,9 @@ where
         let died_ctl = pre.died_ctl.get(s).copied().unwrap_or(0);
         let creature_came = creatures.get(s).copied().unwrap_or(0);
         let freerunning = pre.freerunning.get(s).copied().unwrap_or(0);
+        let noncreature_cast = pre.noncreature_cast.get(s).copied().unwrap_or(0);
+        let instant_sorcery_cast = pre.instant_sorcery_cast.get(s).copied().unwrap_or(0);
+        let sacrifices = pre.sacrifices.get(s).copied().unwrap_or(0);
         for (id, n) in [
             (tally::CREATURES_DIED, died),
             (CREATURE_DIED_CONTROLLED, died_ctl),
@@ -273,6 +340,9 @@ where
             (LEFT_BATTLEFIELD, left),
             (CREATURE_LEFT_BATTLEFIELD, creature_left),
             (FREERUNNING_DAMAGE, freerunning),
+            (NONCREATURE_SPELLS_CAST, noncreature_cast),
+            (INSTANT_SORCERY_SPELLS_CAST, instant_sorcery_cast),
+            (SACRIFICES, sacrifices),
         ] {
             if n == 0 {
                 continue;
@@ -288,10 +358,11 @@ where
     Ok(())
 }
 
-/// CR 702.173a, 510.2: scans `rows` for combat `DamageDealt` rows dealing
-/// positive damage to a player and tallies those from an Assassin or commander.
-/// The batch's one kind pass: returns whether `rows` hold a `ZoneMove`.
-fn scan_combat_damage<G: EmitStore + Source>(
+/// CR 601.2i, 702.173a, 510.2: scans `rows` for committed spell casts
+/// (`CastCommitted`) and combat `DamageDealt` rows dealing positive damage to
+/// a player. The batch's one kind pass: returns whether `rows` hold a
+/// `ZoneMove`.
+fn scan_cast_and_damage<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -305,6 +376,25 @@ where
     for ev in rows.iter().take(MAX_ROWS) {
         let k = kind_of(ev.kind);
         moves |= k == Some(K::ZoneMove);
+        if k == Some(K::CastCommitted) {
+            let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(ev.a))
+            else {
+                continue;
+            };
+            if g.regions()
+                .slots
+                .get(usize::from(si))
+                .is_none_or(|sl| sl.stack_source != 0)
+            {
+                continue;
+            }
+            if !pulled {
+                pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+                pulled = true;
+            }
+            tally_cast(d, usize::from(si), pre);
+            continue;
+        }
         if k != Some(K::DamageDealt)
             || ev.flags() & COMBAT_FLAG == 0
             || ev.c() == 0
@@ -320,6 +410,30 @@ where
         tally_freerunning(g, d, pcx.prog, ev.a, pre);
     }
     Ok(moves)
+}
+
+/// CR 601.2i, 205.2a: counts a committed spell cast in its controller's
+/// filtered spell-cast tallies (`NONCREATURE_SPELLS_CAST` when the spell is not
+/// a creature, `INSTANT_SORCERY_SPELLS_CAST` when it is an instant or sorcery).
+/// Assumes `d` holds fresh `chars`.
+fn tally_cast<D: Buffer>(d: &D, si: usize, pre: &mut Pre) {
+    let Some(e) = chars::get(&d.view(), si) else {
+        return;
+    };
+    let ty = chars::types(&e);
+    let ctl = usize::from(e.controller());
+    if ty & CREATURE == 0
+        && let Some(c) = pre.noncreature_cast.get_mut(ctl)
+    {
+        *c = c.saturating_add(1);
+        pre.any = true;
+    }
+    if ty & (INSTANT | SORCERY) != 0
+        && let Some(c) = pre.instant_sorcery_cast.get_mut(ctl)
+    {
+        *c = c.saturating_add(1);
+        pre.any = true;
+    }
 }
 
 /// CR 702.173a, 510.2: counts combat damage dealt to a player by `src` for

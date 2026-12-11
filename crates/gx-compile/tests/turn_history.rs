@@ -232,3 +232,60 @@ fn a_compared_tally_notes_its_cap_for_the_loop_fingerprint() {
     assert_eq!(c.tally.of(died_id), u16::MAX, "against another tally");
     assert_eq!(c.tally.of(usize::from(tally::LIFE_GAINED)), u16::MAX);
 }
+
+/// CR 500.4, 601.2i, 701.21a: spell-cast and sacrifice `History` variants
+/// compile to `GET_TALLY` (own seat and `EVERY_SEAT`), trigger rows
+/// (`TURN_HISTORY` including `ANY_OPPONENT`), opponent loops, and loop-clamp
+/// entries.
+#[test]
+fn spell_cast_and_sacrifice_histories_compile() {
+    let st = Subtypes::default();
+    let cases = [
+        (History::SpellsCast, tally::CASTS),
+        (
+            History::NoncreatureSpellsCast,
+            tally::NONCREATURE_SPELLS_CAST,
+        ),
+        (
+            History::InstantSorcerySpellsCast,
+            tally::INSTANT_SORCERY_SPELLS_CAST,
+        ),
+        (History::Sacrifices, tally::SACRIFICES),
+    ];
+    for (h, id) in cases {
+        let own = Cond::Compare(
+            Value::Expr(Box::new(Expr::TurnHistory(
+                PlayerSet::One(PlayerRef::You),
+                h,
+            ))),
+            Cmp::Ge,
+            Value::Fixed(2),
+        );
+        let c = compile(&branch(own.clone()), &st).expect("own compiles");
+        assert!(reads(&c, id), "{h:?} own: {:?}", c.ops);
+        assert_eq!(c.tally.of(usize::from(id)), 3, "{h:?} clamp");
+        let row = trigger_cond(&intervening(own), &st).expect("own row");
+        assert_eq!(row, spell::turn_history(id, gxcmp::GE, 2));
+
+        let all = Cond::Compare(
+            Value::Expr(Box::new(Expr::TurnHistory(PlayerSet::All, h))),
+            Cmp::Ge,
+            Value::Fixed(3),
+        );
+        let every = id | tally::EVERY_SEAT;
+        let c_all = compile(&branch(all.clone()), &st).expect("all compiles");
+        assert!(reads(&c_all, every), "{h:?} all: {:?}", c_all.ops);
+        assert_eq!(c_all.tally.of(usize::from(id)), 4, "{h:?} all clamp");
+        let row_all = trigger_cond(&intervening(all), &st).expect("all row");
+        assert_eq!(row_all, spell::turn_history(every, gxcmp::GE, 3));
+
+        let opp = Cond::OpponentHistory(h, Cmp::Ge, Value::Fixed(1));
+        let c_opp = compile(&branch(opp.clone()), &st).expect("opp compiles");
+        assert!(reads(&c_opp, id), "{h:?} opp: {:?}", c_opp.ops);
+        let row_opp = trigger_cond(&intervening(opp), &st).expect("opp row");
+        assert_eq!(
+            row_opp,
+            spell::turn_history(id | tally::ANY_OPPONENT, gxcmp::GE, 1)
+        );
+    }
+}
