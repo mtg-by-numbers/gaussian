@@ -131,43 +131,8 @@ fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     if !c.adds.is_empty() {
         return Err("engine:sacrifice in a mana ability".into());
     }
-    if !*one && *set == ObjSet::One(ObjRef::Source) {
-        return source(players, t);
-    }
-    if !*one
-        && matches!(
-            (set, players),
-            (
-                ObjSet::One(ObjRef::AttachedToSourceLki),
-                PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSourceLki))
-            ) | (
-                ObjSet::One(ObjRef::AttachedToSource),
-                PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource))
-            )
-        )
-    {
-        let host = super::host_lki(t)?;
-        t.lines.push(format!("MOVE {host}, #3, #2"));
-        return Ok(());
-    }
     if !*one {
-        return match players {
-            PlayerSet::One(PlayerRef::You) if !requires_you(set) => {
-                Err("engine:sacrifice players".into())
-            }
-            PlayerSet::All | PlayerSet::One(PlayerRef::You) => {
-                let ObjSet::Zone {
-                    zone: Zone::Battlefield,
-                    players: None,
-                    ..
-                } = set
-                else {
-                    return Err("engine:sacrifice set".into());
-                };
-                each_obj(set, t.batched, true, t, c, |o| format!("MOVE {o}, #3, #2"))
-            }
-            _ => Err("engine:sacrifice players".into()),
-        };
+        return line_fixed(players, set, c, t);
     }
     if t.batched {
         return Err("engine:sacrifice choice in a batch".into());
@@ -213,6 +178,50 @@ fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Resu
         capture(set_reg, false, t)?;
     }
     Ok(())
+}
+
+/// A sacrifice with no choice (CR 701.21a): the source itself, an aura's host, or every
+/// matching permanent.
+fn line_fixed(
+    players: &PlayerSet,
+    set: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if *set == ObjSet::One(ObjRef::Source) {
+        return source(players, t);
+    }
+    if matches!(
+        (set, players),
+        (
+            ObjSet::One(ObjRef::AttachedToSourceLki),
+            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSourceLki))
+        ) | (
+            ObjSet::One(ObjRef::AttachedToSource),
+            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource))
+        )
+    ) {
+        let host = super::host_lki(t)?;
+        t.lines.push(format!("MOVE {host}, #3, #2"));
+        return Ok(());
+    }
+    match players {
+        PlayerSet::One(PlayerRef::You) if !requires_you(set) => {
+            Err("engine:sacrifice players".into())
+        }
+        PlayerSet::All | PlayerSet::One(PlayerRef::You) => {
+            let ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                ..
+            } = set
+            else {
+                return Err("engine:sacrifice set".into());
+            };
+            each_obj(set, t.batched, true, t, c, |o| format!("MOVE {o}, #3, #2"))
+        }
+        _ => Err("engine:sacrifice players".into()),
+    }
 }
 
 /// The seat operand of a sacrifice choice: every seat's bare `255` (the count

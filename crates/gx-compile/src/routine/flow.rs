@@ -274,50 +274,58 @@ fn try_may_pick(
             if !c.adds.is_empty() {
                 return Some(Err("engine:discard in a mana ability".into()));
             }
-            (|| -> Result<(), Refusal> {
-                let set = super::sacrifice::free_set(t, "discard")?;
-                let mark = t.next;
-                let f = filter_ref_regs(c, &Filter::Any, t)?;
-                let seat = super::player(&PlayerRef::You, t)?;
-                let k = t.reg()?;
-                let w = super::put_from_hand::choose_word(1, true, false);
-                t.lines.push(format!("ADD r{k}, {seat}, #{w}"));
-                t.lines.push(format!("CHOOSE_HAND r{set}, {f}, r{k}"));
-                t.next = mark;
-                t.lines.push(format!("MOVE_SET s{set}, #3, #4"));
-                Ok(())
-            })()
+            may_discard_one(c, t)
         }
         _ => return None,
     };
-    Some(run.and_then(|()| {
-        if rest.is_empty() {
-            return Ok(());
-        }
-        if matches!(rest, [Effect::Reflexive { after: 0, .. }]) {
-            return super::line(&rest[0], c, t);
-        }
-        let Some(set) = t.lines.iter().rev().find_map(|l| {
-            l.strip_prefix("MOVE_SET s")?
-                .split(',')
-                .next()?
-                .parse::<u8>()
-                .ok()
-        }) else {
-            return Err("engine:flow".into());
-        };
-        let d = t.reg()?;
-        t.lines.push(format!("COUNT_SET r{d}, s{set}, #0"));
-        let jump = hole(t);
-        let found_before = t.found_live;
-        for i in 0..rest.len() {
-            super::reflexive::step(rest, i, c, t)?;
-        }
-        t.found_live |= found_before;
-        let end = t.pc();
-        fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
-        Ok(())
-    }))
+    Some(run.and_then(|()| may_pick_rest(rest, c, t)))
+}
+
+/// The optional pick's discard of one card from the caster's hand (CR 701.9a): a hand pick
+/// of up to one, then the move.
+fn may_discard_one(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let set = super::sacrifice::free_set(t, "discard")?;
+    let mark = t.next;
+    let f = filter_ref_regs(c, &Filter::Any, t)?;
+    let seat = super::player(&PlayerRef::You, t)?;
+    let k = t.reg()?;
+    let w = super::put_from_hand::choose_word(1, true, false);
+    t.lines.push(format!("ADD r{k}, {seat}, #{w}"));
+    t.lines.push(format!("CHOOSE_HAND r{set}, {f}, r{k}"));
+    t.next = mark;
+    t.lines.push(format!("MOVE_SET s{set}, #3, #4"));
+    Ok(())
+}
+
+/// The steps after an optional pick run only when the pick moved an object (CR 608.2d): a
+/// lone reflexive trigger runs as itself, anything else behind a count of the moved set.
+fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if rest.is_empty() {
+        return Ok(());
+    }
+    if matches!(rest, [Effect::Reflexive { after: 0, .. }]) {
+        return super::line(&rest[0], c, t);
+    }
+    let Some(set) = t.lines.iter().rev().find_map(|l| {
+        l.strip_prefix("MOVE_SET s")?
+            .split(',')
+            .next()?
+            .parse::<u8>()
+            .ok()
+    }) else {
+        return Err("engine:flow".into());
+    };
+    let d = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{d}, s{set}, #0"));
+    let jump = hole(t);
+    let found_before = t.found_live;
+    for i in 0..rest.len() {
+        super::reflexive::step(rest, i, c, t)?;
+    }
+    t.found_live |= found_before;
+    let end = t.pc();
+    fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
+    Ok(())
 }
 
 /// Folds `Effect::May` wrapping a single payment (optionally followed by its
