@@ -177,6 +177,9 @@ impl super::Mutation {
             Self::Effects(super::effects::M::ReturnsEvenIfSourceGone) => {
                 Some("until-exile-unguarded")
             }
+            Self::Cr2Combat(super::cr2_combat::M::MustAttackAsCant) => {
+                Some("must-attack-as-cant")
+            }
             _ => None,
         }
     }

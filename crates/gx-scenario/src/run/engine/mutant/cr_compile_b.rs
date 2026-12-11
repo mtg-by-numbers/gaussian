@@ -166,6 +166,14 @@ group! {
     /// Required additional spell cost lowering drops tap-untapped non-mana
     /// parts (wrong, CR 601.2b, 601.2h).
     RequiredAdditionalTapDropped,
+    /// Filtered lure (`BeBlocked` with a blocker filter and `Each`) drops its
+    /// blocker filter and lowers as unrestricted `MustBeBlockedByAll`, forcing
+    /// non-matching creatures to block too (wrong, CR 509.1c).
+    FilteredLureDropsFilter,
+    /// Host-controller attack requirement (`MustAttackHostController`) lowers
+    /// as plain `MustAttack`, allowing attackers to attack other opponents
+    /// instead of the enchanted permanent's controller (wrong, CR 508.1d).
+    MustAttackHostControllerAsAny,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -441,6 +449,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["601.2g"],
         &["a-real-spell-pays-required-tap-additional-cost"],
     ),
+    (
+        M::FilteredLureDropsFilter,
+        &["509.1c"],
+        &["a-real-creature-lures-all-flyers-to-block-it"],
+    ),
+    (
+        M::MustAttackHostControllerAsAny,
+        &["508.1d"],
+        &["a-real-aura-forces-all-creatures-to-attack-hosts-controller"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -540,6 +558,8 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::RequiredAdditionalTapDropped,
         "gx-front::lower::casting",
     ),
+    (M::FilteredLureDropsFilter, "gx-front::lower::rule"),
+    (M::MustAttackHostControllerAsAny, "gx-front::lower::rule"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -591,5 +611,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DamageGroupingSourcePerPair => "dmgtrig-source-as-source-recipient",
         M::RequiredAdditionalLifeMoveDropped => "required-additional-life-move-dropped",
         M::RequiredAdditionalTapDropped => "required-additional-tap-dropped",
+        M::FilteredLureDropsFilter => "filtered-lure-drops-filter",
+        M::MustAttackHostControllerAsAny => "must-attack-host-as-any",
     }
 }

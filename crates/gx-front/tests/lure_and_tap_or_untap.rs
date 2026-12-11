@@ -37,13 +37,11 @@ fn be_blocked_by_each_creature_lowers_to_must_be_blocked_by_all() {
 }
 
 #[test]
-fn filtered_or_non_lure_each_requirements_keep_refusal() {
+fn non_lure_each_requirements_keep_refusal() {
     for body in [
-        r#"{"action":{"BeBlocked":{"kind":"Subtype","args":"Golem"}},"amount":"Each"}"#,
-        r#"{"action":{"BeBlocked":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"HasKeyword","args":{"kind":"Flying"}}]}},"amount":"Each"}"#,
         r#"{"action":{"Block":{"kind":"Any"}},"amount":"Each"}"#,
         r#"{"action":{"Attack":"Any"},"amount":"Each"}"#,
-        r#"{"action":{"BeBlocked":{"kind":"CardType","args":"Creature"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
+        r#"{"action":{"BeBlocked":{"kind":"CardType","args":"Creature"}},"amount":{"AtLeast":{"kind":"Constant","args":2}}}"#,
         r#"{"action":{"BeBlocked":{"kind":"CardType","args":"Creature"}},"amount":"Each","extra":true}"#,
     ] {
         assert_eq!(

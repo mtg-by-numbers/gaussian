@@ -34,11 +34,22 @@
 //! A `RuleChange::RequireCombat` with `action: {"Attack":"Any"}` and
 //! `amount: {"AtLeast":{"kind":"Constant","args":1}}` lowers to
 //! [`Rule::MustAttack`] ("attacks each combat if able", CR 508.1d); one with
+//! `action: {"Attack":{"Players": One(ControllerOf(AttachedTo(Source)))}}` and
+//! `amount: {"AtLeast":{"kind":"Constant","args":1}}` lowers to
+//! [`Rule::MustAttackHostController`] ("attacks enchanted permanent's
+//! controller each combat if able", CR 508.1d); one with
+//! `action: {"BeBlocked": <Any | CardType(Creature)>}` and
+//! `amount: {"AtLeast":{"kind":"Constant","args":1}}` lowers to
+//! [`Rule::MustBeBlocked`] ("must be blocked if able", CR 509.1c); one with
 //! `action: {"BeBlocked": <Any | CardType(Creature)>}` and `amount: "Each"`
 //! lowers to [`Rule::MustBeBlockedByAll`] ("all creatures able to block it do
-//! so", CR 509.1c). Every other `RequireCombat` shape (filtered blocking
-//! requirements, per-blocker requirements, attacking a specific player, other
-//! amounts or unread keys) keeps its `RuleChange::RequireCombat` refusal.
+//! so", CR 509.1c); and one with `action: {"BeBlocked": <filter>}` and
+//! `amount: "Each"` lowers to [`Rule::MustBeBlockedByAllMatching`] ("all
+//! creatures matching the filter able to block it do so", CR 509.1c) when
+//! [`super::filter::filter`] lowers `<filter>`. Every other `RequireCombat`
+//! shape (per-blocker requirements, other attack targets, other amounts,
+//! unlowered blocker filters or unread keys) keeps its
+//! `RuleChange::RequireCombat` refusal.
 //! `RuleChange::RequireCombat`, `RequirementAmount::AtLeast` and
 //! `RequirementAmount::Each` are in [`KINDS`] for this position alone
 //! (`RequirementAmount` appears only in `RuleChange::RequireCombat` in the
@@ -87,7 +98,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/9";
+pub const VERSION: &str = "rule/10";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -161,7 +172,10 @@ fn you(set: &Value) -> Result<(), Refusal> {
 /// The one key of a one-entry object, and its value.
 fn single(v: &Value) -> Option<(&str, &Value)> {
     match v.obj()? {
-        [(k, x)] => Some((k.as_str(), x)),
+        [(k, x)] => {
+            crate::fields::read(x);
+            Some((k.as_str(), x))
+        }
         _ => None,
     }
 }
@@ -202,10 +216,76 @@ fn combat_cost(v: &Value) -> Result<Rule, Refusal> {
 /// The keys a `RequireCombat` reads; any other non-inert key refuses.
 const REQUIRE_KEYS: [&str; 2] = ["action", "amount"];
 
+/// Whether `body` is the unrestricted creature blocker filter (`Any` or
+/// `CardType(Creature)`).
+fn unrestricted_creatures(body: &Value) -> bool {
+    any(body) || (tagged(body, "CardType") && args(body).str() == Some("Creature"))
+}
+
+/// Whether `body` is `Players(One(ControllerOf(AttachedTo(Source))))` with no
+/// extra keys (CR 508.1d).
+fn host_controller(body: &Value) -> bool {
+    let Some(("Players", players)) = single(body) else {
+        return false;
+    };
+    let who = args(players);
+    let host = args(who);
+    let src = args(host);
+    tagged(players, "One")
+        && tagged(who, "ControllerOf")
+        && tagged(host, "AttachedTo")
+        && kind(src) == Some("Source")
+        && src.obj().is_some_and(|p| p.len() == 1)
+}
+
+/// Attack branch of `RuleChange::RequireCombat` (CR 508.1d).
+fn require_attack(body: &Value) -> Result<Rule, Refusal> {
+    if any(body) {
+        return Ok(if crate::toggle::on("must-attack-as-cant") {
+            Rule::CantAttack
+        } else {
+            Rule::MustAttack
+        });
+    }
+    if host_controller(body) {
+        return Ok(if crate::toggle::on("must-attack-as-cant") {
+            Rule::CantAttack
+        } else if crate::toggle::on("must-attack-host-as-any") {
+            Rule::MustAttack
+        } else {
+            Rule::MustAttackHostController
+        });
+    }
+    Err("RuleChange::RequireCombat".into())
+}
+
+/// BeBlocked branch of `RuleChange::RequireCombat` (CR 509.1c).
+fn require_be_blocked(body: &Value, amount: &Value, at_least_one: bool) -> Result<Rule, Refusal> {
+    if at_least_one && unrestricted_creatures(body) {
+        return Ok(Rule::MustBeBlocked);
+    }
+    if amount.str() != Some("Each") {
+        return Err("RuleChange::RequireCombat".into());
+    }
+    if unrestricted_creatures(body) {
+        return Ok(Rule::MustBeBlockedByAll);
+    }
+    let f = super::filter::filter(body).map_err(|_| "RuleChange::RequireCombat".to_owned())?;
+    Ok(if crate::toggle::on("filtered-lure-drops-filter") {
+        Rule::MustBeBlockedByAll
+    } else {
+        Rule::MustBeBlockedByAllMatching(f)
+    })
+}
+
 /// The rule a `RequireCombat` body `v` lowers to (CR 508.1d, 509.1c):
 /// `Attack: Any` with `AtLeast(Constant 1)` becomes [`Rule::MustAttack`];
-/// `BeBlocked: Any | CardType(Creature)` with `Each` becomes
-/// [`Rule::MustBeBlockedByAll`]; every other shape keeps its
+/// `Attack: Players(One(ControllerOf(AttachedTo(Source))))` with
+/// `AtLeast(Constant 1)` becomes [`Rule::MustAttackHostController`];
+/// `BeBlocked: Any | CardType(Creature)` with `AtLeast(Constant 1)` becomes
+/// [`Rule::MustBeBlocked`]; `BeBlocked: Any | CardType(Creature)` with `Each`
+/// becomes [`Rule::MustBeBlockedByAll`]; `BeBlocked: <filter>` with `Each`
+/// becomes [`Rule::MustBeBlockedByAllMatching`]; every other shape keeps its
 /// `RuleChange::RequireCombat` refusal.
 fn require_combat(v: &Value) -> Result<Rule, Refusal> {
     let Some(pairs) = v.obj() else {
@@ -218,22 +298,14 @@ fn require_combat(v: &Value) -> Result<Rule, Refusal> {
     }
     let action = v.get("action").unwrap_or(&Value::Null);
     let amount = v.get("amount").unwrap_or(&Value::Null);
-    let attack_any = matches!(single(action), Some(("Attack", body)) if any(body));
     let at_least_one = matches!(
         single(amount),
-        Some(("AtLeast", expr)) if kind(expr) == Some("Constant") && args(expr).int() == Some(1)
+        Some(("AtLeast", expr)) if tagged(expr, "Constant") && args(expr).int() == Some(1)
     );
-    let be_blocked_all = matches!(
-        single(action),
-        Some(("BeBlocked", body))
-            if any(body) || (tagged(body, "CardType") && args(body).str() == Some("Creature"))
-    );
-    if attack_any && at_least_one {
-        Ok(Rule::MustAttack)
-    } else if be_blocked_all && amount.str() == Some("Each") {
-        Ok(Rule::MustBeBlockedByAll)
-    } else {
-        Err("RuleChange::RequireCombat".into())
+    match single(action) {
+        Some(("Attack", body)) if at_least_one => require_attack(body),
+        Some(("BeBlocked", body)) => require_be_blocked(body, amount, at_least_one),
+        _ => Err("RuleChange::RequireCombat".into()),
     }
 }
 
@@ -310,19 +382,13 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("Rule") {
         return None;
     }
-    Some(match args(c).obj() {
-        Some([(k, v)]) if k.as_str() == "Prohibit" => prohibit(v),
-        Some([(k, v)]) if k.as_str() == "CombatCost" => {
-            combat_cost(v).map(|r| Change::Rule(Box::new(r)))
-        }
-        Some([(k, v)]) if k.as_str() == "RequireCombat" => {
-            require_combat(v).map(|r| Change::Rule(Box::new(r)))
-        }
-        Some([(k, v)]) if k.as_str() == "CombatGroup" => combat_group(v),
-        Some([(k, v)]) if k.as_str() == "UntapStep" => {
-            untap_step(v).map(|r| Change::Rule(Box::new(r)))
-        }
-        Some([(k, _)]) => Err(format!("RuleChange::{k}")),
+    Some(match single(args(c)) {
+        Some(("Prohibit", v)) => prohibit(v),
+        Some(("CombatCost", v)) => combat_cost(v).map(|r| Change::Rule(Box::new(r))),
+        Some(("RequireCombat", v)) => require_combat(v).map(|r| Change::Rule(Box::new(r))),
+        Some(("CombatGroup", v)) => combat_group(v),
+        Some(("UntapStep", v)) => untap_step(v).map(|r| Change::Rule(Box::new(r))),
+        Some((k, _)) => Err(format!("RuleChange::{k}")),
         _ => Err(shape("rule change")),
     })
 }

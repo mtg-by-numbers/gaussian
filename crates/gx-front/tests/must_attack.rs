@@ -36,7 +36,7 @@ fn attacks_each_combat_if_able_lowers_to_must_attack() {
 fn other_require_combat_shapes_keep_kind_refusal() {
     for args in [
         r#"{"RequireCombat":{"action":{"Block":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}}"#,
-        r#"{"RequireCombat":{"action":{"BeBlocked":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}}"#,
+        r#"{"RequireCombat":{"action":{"BeBlocked":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":2}}}}"#,
         r#"{"RequireCombat":{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"AbilityController"}}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}}"#,
         r#"{"RequireCombat":{"action":{"Attack":"Any"},"amount":{"AtLeast":{"kind":"Constant","args":2}}}}"#,
         r#"{"RequireCombat":{"action":{"Attack":"Any"},"amount":"Each"}}"#,
