@@ -44,6 +44,10 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --train-pol-min-sims N with --train-record: gate root policy targets (cands)
                         on searches with at least N simulations (default 0: off);
                         faster searches still record state and value targets
+  --train-record-leaves N with --train-record: record N mid-game leaf positions
+                        per seat per game (uniform over the game, seeded; default 0)
+  --train-samples-per-seat K with --train-record: cap root samples at K per seat
+                        per game (uniform over the game, seeded; default: uncapped)
 
 SETTINGS of the sequential read (report only; with --seats each arm's, the run
 stopping once every arm has a verdict), each as its flag or as its key in the
@@ -160,6 +164,8 @@ struct RawFlags {
     encoder: Option<String>,
     train_all_seats: bool,
     train_pol_min_sims: Option<u32>,
+    train_record_leaves: Option<u32>,
+    train_samples_per_seat: Option<u32>,
     jobs: usize,
     rotations: usize,
     settings: seq::rule::Given,
@@ -186,6 +192,8 @@ impl Default for RawFlags {
             encoder: None,
             train_all_seats: false,
             train_pol_min_sims: None,
+            train_record_leaves: None,
+            train_samples_per_seat: None,
             jobs: 1,
             rotations: super::ROTATIONS,
             settings: seq::rule::Given::default(),
@@ -237,6 +245,18 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
                     .map_err(|_| format!("--train-pol-min-sims {value}: integer >= 0 expected"))?,
             );
         }
+        "--train-record-leaves" => {
+            raw.train_record_leaves =
+                Some(value.parse::<u32>().map_err(|_| {
+                    format!("--train-record-leaves {value}: integer >= 0 expected")
+                })?);
+        }
+        "--train-samples-per-seat" => {
+            raw.train_samples_per_seat =
+                Some(value.parse::<u32>().map_err(|_| {
+                    format!("--train-samples-per-seat {value}: integer >= 0 expected")
+                })?);
+        }
         "--self-check" => raw.self_check = Some(value.clone()),
         "--seats" => raw.seats = Some(parse_seats(value)?),
         "--report" => match value.as_str() {
@@ -252,6 +272,48 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
         }
         other if raw.settings.take(other, value)? => {}
         other => return Err(format!("{other}: not an option\n{}", usage())),
+    }
+    Ok(())
+}
+
+fn validate_raw(raw: &RawFlags, self_check: bool) -> Result<(), String> {
+    if raw.decks.is_some() && raw.lists.is_none() {
+        return Err("--decks names four lists of --lists DIR".to_owned());
+    }
+    if raw.train.is_none() {
+        for (set, msg) in [
+            (
+                raw.encoder.is_some(),
+                "--train-encoder names the encoder of --train-record DIR",
+            ),
+            (
+                raw.train_all_seats,
+                "--train-all-seats requires --train-record DIR",
+            ),
+            (
+                raw.train_pol_min_sims.is_some(),
+                "--train-pol-min-sims requires --train-record DIR",
+            ),
+            (
+                raw.train_record_leaves.is_some(),
+                "--train-record-leaves requires --train-record DIR",
+            ),
+            (
+                raw.train_samples_per_seat.is_some(),
+                "--train-samples-per-seat requires --train-record DIR",
+            ),
+        ] {
+            if set {
+                return Err(msg.to_owned());
+            }
+        }
+    }
+    if self_check && raw.rotations != super::ROTATIONS {
+        return Err(format!(
+            "--self-check requires all {} rotations (cannot combine with --rotations {})",
+            super::ROTATIONS,
+            raw.rotations
+        ));
     }
     Ok(())
 }
@@ -274,37 +336,20 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
     }
     let commit = raw
         .commit
+        .take()
         .ok_or_else(|| format!("--commit SHA is required\n{}", usage()))?;
     let seeds = raw
         .seeds
         .ok_or_else(|| format!("--seeds A..B is required\n{}", usage()))?;
-    let read = raw.settings.read(seeds.1 - seeds.0 + 1)?;
+    let read = core::mem::take(&mut raw.settings).read(seeds.1 - seeds.0 + 1)?;
     let (candidate, field, self_check, seats) = resolve_arms(
-        raw.candidate,
-        raw.field,
-        raw.self_check,
-        raw.seats,
+        raw.candidate.take(),
+        raw.field.take(),
+        raw.self_check.take(),
+        raw.seats.take(),
         raw.defaults.as_deref(),
     )?;
-    if raw.decks.is_some() && raw.lists.is_none() {
-        return Err("--decks names four lists of --lists DIR".to_owned());
-    }
-    if raw.encoder.is_some() && raw.train.is_none() {
-        return Err("--train-encoder names the encoder of --train-record DIR".to_owned());
-    }
-    if raw.train_all_seats && raw.train.is_none() {
-        return Err("--train-all-seats requires --train-record DIR".to_owned());
-    }
-    if raw.train_pol_min_sims.is_some() && raw.train.is_none() {
-        return Err("--train-pol-min-sims requires --train-record DIR".to_owned());
-    }
-    if self_check.is_some() && raw.rotations != super::ROTATIONS {
-        return Err(format!(
-            "--self-check requires all {} rotations (cannot combine with --rotations {})",
-            super::ROTATIONS,
-            raw.rotations
-        ));
-    }
+    validate_raw(&raw, self_check.is_some())?;
     // `--self-check` reads no sequence: the null is its only verdict.
     let checking = self_check.is_some();
     Ok(Args {
@@ -332,6 +377,8 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         encoder: raw.encoder.unwrap_or_else(|| train::ENCODER.to_owned()),
         train_all_seats: raw.train_all_seats,
         train_pol_min_sims: raw.train_pol_min_sims.unwrap_or(0),
+        train_record_leaves: raw.train_record_leaves.unwrap_or(0),
+        train_samples_per_seat: raw.train_samples_per_seat,
         jobs: raw.jobs,
         rotations: raw.rotations,
     })
