@@ -92,12 +92,12 @@ fn each_opponent_reveals_until_a_land_all_to_the_graveyard() {
 
 /// The ops of a discover of 5 up to the found card's hand move: every card
 /// exiled as it is taken from the top (CR 701.57a), the found one's mana
-/// value kept in `r2` (608.2h), the cast or the hand.
+/// value kept in `r2` (608.2h), the gated optional cast or the hand.
 const DISCOVER: &str = "SET_OP s1, s1, #0; LOAD r2, #0; LOAD r0, #256; MUL r0, r0, #256; \
-    ADD r0, r0, #1; TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #18; \
+    ADD r0, r0, #1; TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #16; \
     TEST r2, #0, r1; MOVE r1, #5, #0; SET_ADD s1, r1, #0; JUMP_IF_NOT r2, #5; \
-    SET_ADD s1, r1, #1; GET r2, r1, #3; SET_ADD s0, r1, #0; CHOOSE_MAY r0, ctx.controller; \
-    JUMP_IF_NOT r0, #17; CAST s0, #1, #5; MOVE_SET s0, #1, #0";
+    SET_ADD s1, r1, #1; GET r2, r1, #3; SET_ADD s0, r1, #0; CAST s0, #3, #5; \
+    MOVE r1, #1, #0";
 
 /// CR 701.57a, 118.9, 601.2: every card taken is exiled; the found card may be
 /// cast without paying its mana cost (mana value at most the limit), else goes
@@ -134,10 +134,9 @@ fn cascade_casts_under_a_computed_cap_else_bottoms_the_found_card_too() {
     )]);
     let text = "GET r0, ctx.self, #3; SUB r1, r0, #1; MAX r1, r1, #0; SET_OP s1, s1, #0; \
         LOAD r4, #0; LOAD r2, #256; MUL r2, r2, #256; ADD r2, r2, #1; \
-        TAKE_TOP s0, ctx.controller, r2; FOR_EACH_IN r3, s0, #19; TEST r4, #0, r3; \
+        TAKE_TOP s0, ctx.controller, r2; FOR_EACH_IN r3, s0, #17; TEST r4, #0, r3; \
         MOVE r3, #5, #0; SET_ADD s1, r3, #0; JUMP_IF_NOT r4, #8; GET r4, r3, #3; \
-        SET_ADD s0, r3, #0; CHOOSE_MAY r2, ctx.controller; JUMP_IF_NOT r2, #19; \
-        CAST s0, #1, r1; MOVE_SET s1, #1024, #0; RET";
+        SET_ADD s0, r3, #0; CAST s0, #3, r1; MOVE_SET s1, #1024, #0; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 

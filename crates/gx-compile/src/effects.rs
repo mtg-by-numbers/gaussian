@@ -72,6 +72,10 @@ pub const LIVE_SCOPE: u16 = 1 << 12;
 /// `CAST`'s `b` bit: cast without paying its mana cost
 /// (`gx_core::exec::cast_flag::FREE`, CR 118.9).
 pub const CAST_FREE: u16 = 1;
+/// `CAST`'s `b` bit: "you may cast" (`gx_core::exec::cast_flag::MAY`, CR
+/// 608.2g): `begin_cast::check_may` poses `YES`/`NO` only when at least one
+/// face is legally and affordably castable.
+pub const CAST_MAY: u16 = 2;
 /// `CAST`'s `b` bit: cast at most one of the set's candidates, its caster's
 /// choice when there are two or more (`gx_core::exec::cast_flag::ONE`;
 /// CR 608.2g, 608.2d).

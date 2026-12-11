@@ -13,7 +13,7 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::INSTANT;
+use gx_compile::layout::types::{CREATURE, INSTANT};
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, cast, step,
@@ -22,7 +22,7 @@ use gx_core::legal::{Sink, class, code};
 use gx_prog::filter::{Clause, Filter, patch, sig};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{GENERIC, Spell, Timing};
+use gx_prog::spell::{GENERIC, Spell, Target, Timing};
 use gx_state::event::Event;
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -41,21 +41,25 @@ const PRICEY: u16 = 3;
 const DISCOVER: u16 = 4;
 const SWEEP: u16 = 5;
 const STAY: u16 = 6;
+const TARGETED: u16 = 7;
+
+/// One battlefield creature target, unsatisfiable on an empty board.
+const CREATURE_TARGET: [Target; 1] = [Target::plain(1 << 2, CREATURE, false)];
 
 /// "Discover 5", as `routine::m1p_reveal` compiles it.
 const DISCOVER_OPS: &str = "SET_OP s1, s1, #0\nLOAD r2, #0\nLOAD r0, #256\nMUL r0, r0, #256\n\
-    ADD r0, r0, #1\nTAKE_TOP s0, ctx.controller, r0\nFOR_EACH_IN r1, s0, #18\n\
+    ADD r0, r0, #1\nTAKE_TOP s0, ctx.controller, r0\nFOR_EACH_IN r1, s0, #16\n\
     TEST r2, #0, r1\nMOVE r1, #5, #0\nSET_ADD s1, r1, #0\nJUMP_IF_NOT r2, #5\n\
-    SET_ADD s1, r1, #1\nGET r2, r1, #3\nSET_ADD s0, r1, #0\nCHOOSE_MAY r0, ctx.controller\n\
-    JUMP_IF_NOT r0, #17\nCAST s0, #1, #5\nMOVE_SET s0, #1, #0\nMOVE_SET s1, #1024, #0\nRET";
+    SET_ADD s1, r1, #1\nGET r2, r1, #3\nSET_ADD s0, r1, #0\nCAST s0, #3, #5\n\
+    MOVE r1, #1, #0\nMOVE_SET s1, #1024, #0\nRET";
 
 /// Exile until an instant, cast it free or to hand; the rest stay in exile
 /// (`Rest::Exile`: the discover's ops with no last move).
 const STAY_OPS: &str = "SET_OP s1, s1, #0\nLOAD r2, #0\nLOAD r0, #256\nMUL r0, r0, #256\n\
-    ADD r0, r0, #1\nTAKE_TOP s0, ctx.controller, r0\nFOR_EACH_IN r1, s0, #18\n\
+    ADD r0, r0, #1\nTAKE_TOP s0, ctx.controller, r0\nFOR_EACH_IN r1, s0, #16\n\
     TEST r2, #0, r1\nMOVE r1, #5, #0\nSET_ADD s1, r1, #0\nJUMP_IF_NOT r2, #5\n\
-    SET_ADD s1, r1, #1\nGET r2, r1, #3\nSET_ADD s0, r1, #0\nCHOOSE_MAY r0, ctx.controller\n\
-    JUMP_IF_NOT r0, #17\nCAST s0, #1, #5\nMOVE_SET s0, #1, #0\nRET";
+    SET_ADD s1, r1, #1\nGET r2, r1, #3\nSET_ADD s0, r1, #0\nCAST s0, #3, #5\n\
+    MOVE r1, #1, #0\nRET";
 
 /// "Each opponent reveals cards until an instant, then puts them into their graveyard."
 const SWEEP_OPS: &str = "FOR_EACH_SEAT r0, #1, #13\nSET_OP s1, s1, #0\nLOAD r1, #256\n\
@@ -123,16 +127,18 @@ impl Book {
         if face != 0 {
             return None;
         }
-        let (ops, cost) = match card {
-            HIT => (&self.ret[..], cost(0)),
-            PRICEY => (&self.ret[..], cost(6)),
-            DISCOVER => (&self.discover[..self.discover_len], cost(0)),
-            SWEEP => (&self.sweep[..self.sweep_len], cost(0)),
-            STAY => (&self.stay[..self.stay_len], cost(0)),
+        let (ops, cost, targets): (&[Op], [u8; 8], &[Target]) = match card {
+            HIT => (&self.ret[..], cost(0), &[]),
+            PRICEY => (&self.ret[..], cost(6), &[]),
+            DISCOVER => (&self.discover[..self.discover_len], cost(0), &[]),
+            SWEEP => (&self.sweep[..self.sweep_len], cost(0), &[]),
+            STAY => (&self.stay[..self.stay_len], cost(0), &[]),
+            TARGETED => (&self.ret[..], cost(1), &CREATURE_TARGET),
             _ => return None,
         };
         Some(Spell {
             cost,
+            targets,
             timing: Timing::Instant,
             ops,
             consts: &self.consts,
@@ -446,19 +452,38 @@ fn the_rest_stay_in_exile() {
     assert_eq!(w.library(s).first(), Some(&cards[2].slot));
 }
 
-/// CR 701.57a, 601.2h: a found card whose mana value is over the cap cannot be
-/// cast, so it goes to the hand even when its owner says yes.
+/// CR 701.57a, 601.2h, 608.2g: a found card whose mana value is over the cap
+/// cannot be cast, so no choice is posed and it goes straight to the hand.
 #[test]
 fn a_found_card_over_the_cap_goes_to_the_hand() {
     let mut w = World::new(1703);
     let s = w.seat;
     let cards = w.stack_library(s, &[PRICEY, FILLER]);
     let (c, d) = ready(&mut w, DISCOVER);
-    let ask = cast_and_pass(&mut w, c, d);
-    let q = decision(w.apply(&ask, 1));
+    let q = cast_and_pass(&mut w, c, d);
     assert_eq!(q.kind, DecisionKind::Priority);
     assert_eq!(w.zone(cards[0]), zone::hand(usize::from(s)));
     assert_eq!(w.stack_len(), 0);
+}
+
+/// CR 701.57a, 601.2c, 608.2g: a found card with no legal target cannot be
+/// cast, so no yes/no choice is posed and it goes straight to the hand.
+#[test]
+fn a_found_card_without_legal_target_goes_to_the_hand_without_prompt() {
+    let mut w = World::new(1706);
+    let s = w.seat;
+    let cards = w.stack_library(s, &[FILLER, TARGETED, FILLER]);
+    let (c, d) = ready(&mut w, DISCOVER);
+    let q = cast_and_pass(&mut w, c, d);
+    assert_eq!(q.kind, DecisionKind::Priority);
+    assert_eq!(w.zone(cards[1]), zone::hand(usize::from(s)));
+    assert_eq!(w.stack_len(), 0);
+    let lib = w.library(s);
+    assert_eq!(
+        lib.last(),
+        Some(&cards[0].slot),
+        "the card revealed first is on the bottom"
+    );
 }
 
 /// CR 701.20a: no card passes the filter, so the whole library is revealed,

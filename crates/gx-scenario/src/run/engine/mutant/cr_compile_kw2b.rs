@@ -63,6 +63,10 @@ group! {
     /// not only less (wrong, CR 702.85a).
     CascadeAtMost,
     CascadeInstancesMerged,
+    /// Cascade/discover cast leg emits an unconditional `CHOOSE_MAY` before
+    /// `CAST` instead of `cast_flag::MAY`, posing a dead-end choice when no
+    /// face is legally castable (wrong, CR 702.85a, 608.2g, 601.2c).
+    CascadeCastChooseMay,
     /// Evoke's enters trigger sacrifices the permanent whether or not its
     /// evoke cost was paid (wrong, CR 702.74a).
     EvokeIfDropped,
@@ -263,6 +267,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-two-cascade-instances-trigger-separately"],
     ),
     (
+        M::CascadeCastChooseMay,
+        &["702.85a"],
+        &["a-real-cascade-skips-cast-choice-without-legal-target"],
+    ),
+    (
         M::EvokeIfDropped,
         &["702.74a"],
         &["a-real-evoke-creature-cast-for-its-mana-cost-stays"],
@@ -416,6 +425,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CascadeUncastToHand, "gx-front::lower::mech::kw3::cascade"),
     (M::CascadeAtMost, "gx-front::lower::mech::kw3::cascade"),
     (M::CascadeInstancesMerged, "gx-front::lower::dedup"),
+    (M::CascadeCastChooseMay, "gx-compile::routine::m1p_reveal"),
     (M::EvokeIfDropped, "gx-front::lower::mech::kw2::evoke"),
     (M::EvokeTriggerDropped, "gx-front::lower::mech::kw2::evoke"),
     (M::EvokeSacrificerIsYou, "gx-front::lower::mech::kw2::evoke"),
@@ -474,6 +484,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CascadeUncastToHand => "cascade-uncast-to-hand",
         M::CascadeAtMost => "cascade-at-most",
         M::CascadeInstancesMerged => "cascade-instances-merged",
+        M::CascadeCastChooseMay => "cascade-cast-choose-may",
         M::EvokeIfDropped => "evoke-if-dropped",
         M::EvokeTriggerDropped => "evoke-trigger-dropped",
         M::EvokeSacrificerIsYou => "evoke-sacrificer-is-you",
