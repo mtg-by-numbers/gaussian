@@ -184,22 +184,13 @@ fn printed<
         && (!FLEX || cx.env.derive.prog.flex_pips(card, face).is_empty())
         && list_help::cells_first(cx, memo, seat, spell.x != 0)
     {
-        return list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(
-            cx,
-            memo,
-            seat,
-            (slot, card, face),
-            spell,
-        );
+        let at = (slot, card, face);
+        return list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, at, spell);
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still
     // have a mode whose targets are.
     let mut spell = *spell;
-    let skip = if CASTING && !spell.targets.is_empty() {
-        origin::inactive_alt_mask_for(prog, card, face, false)
-    } else {
-        0
-    };
+    let skip = origin::alt_skip::<CASTING>(prog, (card, face), &spell);
     if !candidates::feasible_priced::<_, _, _, _, CASTING>(cx, &mut spell, slot, seat, skip)? {
         return Ok(false);
     }

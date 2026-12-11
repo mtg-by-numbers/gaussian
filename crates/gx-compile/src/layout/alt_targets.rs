@@ -79,11 +79,10 @@ pub(super) fn apply(row: &mut Row, b: &Body) -> Result<(), Refusal> {
     }
     let mut out = [0u8; 2];
     walk(&b.effects, OUTSIDE, &mut out);
-    if out[0] & paid != 0 {
-        return Err("compile:alt target outside paid branch".into());
-    }
-    if out[1] & unpaid != 0 {
-        return Err("compile:alt target outside unpaid branch".into());
+    match (out[0] & paid != 0, out[1] & unpaid != 0) {
+        (true, _) => return Err("compile:alt target outside paid branch".into()),
+        (_, true) => return Err("compile:alt target outside unpaid branch".into()),
+        _ => {}
     }
     (rec.unpaid_targets, rec.paid_targets) = (unpaid, paid);
     Ok(())

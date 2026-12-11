@@ -286,11 +286,9 @@ pub(super) fn pay_first<
     if !ok {
         return Ok(false);
     }
-    if CASTING && !spell.targets.is_empty() {
-        let skip = origin::inactive_alt_mask_for(cx.env.derive.prog, card, face, false);
-        if skip != 0 {
-            return super::candidates::targets_skip(cx, spell, slot, seat, skip);
-        }
+    let skip = origin::alt_skip::<CASTING>(cx.env.derive.prog, (card, face), spell);
+    if CASTING && skip != 0 {
+        return super::candidates::targets_skip(cx, spell, slot, seat, skip);
     }
     super::candidates::targets_feasible(cx, spell, slot, seat)
 }

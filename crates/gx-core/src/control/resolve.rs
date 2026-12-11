@@ -181,8 +181,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if ability && triggered && cx.env.derive.prog.has_cases() {
                 apply_case_solve(cx, si, source)?;
             }
-            let n = cast::modes::range_with(cx.g, prog, &spell, o, !ability && cx.env.has_casting)
-                .len();
+            let n = cast::modes::count(cx.g, prog, &spell, o, !ability && cx.env.has_casting);
             finish(cx, f, o, n, false)
         }
         Err(ExecError::Suspended { pc, .. }) => {

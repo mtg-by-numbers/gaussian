@@ -121,13 +121,15 @@ fn modal_range<G: EmitStore + ?Sized>(
 }
 
 /// How many targets stack object `o` has: its chosen modes' (CR 608.2b).
+#[inline]
 pub(crate) fn count<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     spell: &Spell<'_>,
     o: ObjRef,
+    check_alt: bool,
 ) -> usize {
-    range(g, prog, spell, o).len()
+    range_with(g, prog, spell, o, check_alt).len()
 }
 
 /// The first target index of mode `mode` of `spell` (where the cursor of
@@ -328,7 +330,9 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         return Ok(true);
     }
-    if spell.divide > 0 && count(cx.g, prog, spell, o) > usize::from(spell.divide) {
+    if spell.divide > 0
+        && count(cx.g, prog, spell, o, cx.env.has_casting) > usize::from(spell.divide)
+    {
         return Ok(false);
     }
     // An unwritten word reads as one mode past any (`pick::Ranges::new`).

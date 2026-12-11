@@ -146,7 +146,7 @@ mod yard;
 
 pub(crate) use alt_ask::inactive_alt_mask;
 pub(in crate::control::cast) use alt_ask::{
-    alt_answer, alt_list, announce, designate_alt, inactive_alt_mask_for, wants_announce,
+    alt_answer, alt_list, alt_skip, announce, designate_alt, inactive_alt_mask_for, wants_announce,
 };
 use alt_ask::{alt_record, face_of};
 

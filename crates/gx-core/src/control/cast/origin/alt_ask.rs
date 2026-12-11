@@ -188,8 +188,21 @@ pub(in crate::control::cast) fn alt_answer<
     Ok(true)
 }
 
-/// Inactive target mask of `(card, face)` for `alt_paid` (CR 118.9, 601.2c):
-/// callers gate on `has_casting`; out of line so listing hot paths stay small.
+/// Alt-branch inactive target mask for the printed branch of `(card, face)`.
+#[inline(always)]
+pub(in crate::control::cast) fn alt_skip<const CASTING: bool>(
+    prog: &dyn Program,
+    (card, face): (u16, u8),
+    spell: &Spell<'_>,
+) -> u8 {
+    if CASTING && !spell.targets.is_empty() {
+        inactive_alt_mask_for(prog, card, face, false)
+    } else {
+        0
+    }
+}
+
+/// Inactive target mask of `(card, face)` for `alt_paid` (CR 118.9, 601.2c).
 #[cold]
 #[inline(never)]
 pub(in crate::control::cast) fn inactive_alt_mask_for(
@@ -210,9 +223,8 @@ pub(in crate::control::cast) fn alt_paid_of<G: EmitStore + ?Sized>(g: &mut G, o:
     gx_state::facts::get(crate::facts::of(g, None, o.to_u32()), gx_state::facts::ALT) != 0
 }
 
-/// Inactive alt-branch target mask of stack object `o` (0 for abilities or
-/// faces without alt-gated targets; CR 118.9, 601.2c, 702.96a, 702.148a).
-/// Callers gate on `has_casting`.
+/// Inactive alt-branch target mask of stack object `o` (CR 118.9, 601.2c,
+/// 702.96a, 702.148a); callers gate on `has_casting`.
 #[cold]
 #[inline(never)]
 pub(crate) fn inactive_alt_mask<G: EmitStore + ?Sized>(
