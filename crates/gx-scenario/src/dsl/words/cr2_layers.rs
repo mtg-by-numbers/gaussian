@@ -190,9 +190,12 @@ fn cda_set_pt(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 }
 fn cda_pt_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
-    let (arg, ext) = super::statics::count_arg(c, false)?;
+    let (arg, ext, sub) = super::statics::count_arg(c, false)?;
     if ext != 0 {
         return err(line, "a counted size cannot name a supertype");
+    }
+    if !sub.is_empty() {
+        return err(line, "a counted size cannot name a subtype");
     }
     push(
         d,

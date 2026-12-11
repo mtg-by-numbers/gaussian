@@ -79,6 +79,37 @@ fn granted_protection(
     Ok((layer::L6, Op::AddKeywords, arg, 0, 0))
 }
 
+/// The packed count argument of a `pump-per` static, with its optional subtype
+/// and active mutation applied (CR 613.4c, 107.1a).
+fn pump_per_arg(arg: u64, sub: &str, ids: &mut Ids, m: Mutation) -> u64 {
+    let base = match m {
+        // CR 611.3a, 109.2: the set's "other" and "other than the host" are dropped.
+        Mutation::CountOtherIgnored => {
+            arg & !(gx_view::ce::part::COUNT_OTHER_SOURCE | gx_view::ce::part::COUNT_OTHER_ATTACHED)
+        }
+        // CR 110.5: the set's "untapped" is dropped.
+        Mutation::CountUntappedIgnored => arg & !gx_view::ce::part::COUNT_UNTAPPED,
+        // CR 301.5f, 402.1: the hand read is the controller's, not its host's controller's.
+        Mutation::CountHandHostIgnored => arg & !gx_view::ce::part::COUNT_HAND_HOST,
+        // CR 702, 205.2: the set's keyword and negated card types are dropped.
+        Mutation::CountFilterIgnored => {
+            arg & !((0x3Fu64 << gx_view::ce::part::COUNT_KEYWORD_SHIFT)
+                | (0xFFFFu64 << gx_view::ce::part::COUNT_TYPES_NOT_SHIFT))
+        }
+        Mutation::CountSkipsYards => arg & !gx_view::ce::part::COUNT_YARDS,
+        // CR 903.3c: two partner commanders' mana values are added instead of the greatest.
+        Mutation::CommanderMvSums if arg & gx_view::ce::part::COUNT_CMDR_MV != 0 => {
+            arg | gx_view::ce::part::COUNT_CMDR_MV_SUM
+        }
+        _ => arg,
+    };
+    if sub.is_empty() {
+        base
+    } else {
+        base | (u64::from(ids.id(sub)) << 32)
+    }
+}
+
 /// The layer, op, argument and numbers of one `static` word's part (CR 613).
 fn part_shape(
     (d, s): (&StaticWords, &SubStatic),
@@ -137,32 +168,7 @@ fn part_shape(
         SubOp::PumpPer(p, t, arg, _) => (
             layer::L7C,
             Op::ModPtCount,
-            match m {
-                // CR 611.3a, 109.2: the set's "other" and "other than the
-                // host" are dropped.
-                Mutation::CountOtherIgnored => {
-                    arg & !(gx_view::ce::part::COUNT_OTHER_SOURCE
-                        | gx_view::ce::part::COUNT_OTHER_ATTACHED)
-                }
-                // CR 110.5: the set's "untapped" is dropped.
-                Mutation::CountUntappedIgnored => arg & !gx_view::ce::part::COUNT_UNTAPPED,
-                // CR 301.5f, 402.1: the hand read is the controller's, not
-                // its host's controller's.
-                Mutation::CountHandHostIgnored => arg & !gx_view::ce::part::COUNT_HAND_HOST,
-                // CR 702, 205.2: the set's keyword and negated card types
-                // are dropped.
-                Mutation::CountFilterIgnored => {
-                    arg & !((0x3Fu64 << gx_view::ce::part::COUNT_KEYWORD_SHIFT)
-                        | (0xFFFFu64 << gx_view::ce::part::COUNT_TYPES_NOT_SHIFT))
-                }
-                Mutation::CountSkipsYards => arg & !gx_view::ce::part::COUNT_YARDS,
-                // CR 903.3c: two partner commanders' mana values are added
-                // instead of the greatest being read.
-                Mutation::CommanderMvSums if arg & gx_view::ce::part::COUNT_CMDR_MV != 0 => {
-                    arg | gx_view::ce::part::COUNT_CMDR_MV_SUM
-                }
-                _ => arg,
-            },
+            pump_per_arg(arg, &s.name, ids, m),
             p,
             t,
         ),
