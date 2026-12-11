@@ -173,6 +173,7 @@ files! {
     reselect_trigger = "reselect_trigger.rs",
     resolution_choices = "resolution_choices.rs",
     retain_mana = "retain_mana.rs",
+    retrace = "retrace.rs",
     reveal_until_rest = "reveal_until_rest.rs",
     rule_untap = "rule_untap.rs",
     s239_spellings = "s239_spellings.rs",

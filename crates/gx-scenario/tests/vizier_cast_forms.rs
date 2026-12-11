@@ -114,6 +114,25 @@ fn cast_forms_and_choosing_choices_drive() {
     for (s, a) in [(h(afm, all) + &va, m2c), (d2, m1), (bb0, bt)] {
         assert_eq!(once(&s, a).0, Code::Illegal);
     }
+    let rt = "05eccdee-84f8-42d5-b79c-36d081656915";
+    let land = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
+    let rt_ok = c(rt, "graveyard", "red: 1") + &card(land, "l", "A", "hand");
+    let rt_act = "A cast $s targeting B choosing { discard = $l; target_group 1 = [B]; };";
+    let out = ok(&rt_ok, rt_act, "$s.zone = A.graveyard");
+    assert!(out.contains("$l.zone = A.graveyard;\n"), "land discarded");
+    assert!(out.contains("B.life = 19;\n"), "retrace damage dealt");
+    let rt_nonland = c(rt, "graveyard", "red: 1") + &card(VAN, "l", "A", "hand");
+    let rt_foreign_land = c(rt, "graveyard", "red: 1") + &card(land, "l", "B", "hand");
+    let rt_foreign_spell =
+        card(rt, "s", "B", "graveyard") + &card(land, "l", "A", "hand") + "mana A = { red: 1 };";
+    for (s, a) in [
+        (c(rt, "graveyard", "red: 1"), "A cast $s targeting B;"),
+        (rt_nonland, rt_act),
+        (rt_foreign_land, rt_act),
+        (rt_foreign_spell, rt_act),
+    ] {
+        assert_eq!(once(&s, a).0, Code::Illegal);
+    }
 }
 
 #[test]
