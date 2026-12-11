@@ -29,6 +29,10 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
             }
         }
         Effect::PutAttacking { from } => filter(from, seen),
+        Effect::PutPlayerCounters { players, count, .. } => {
+            player_set(players, seen);
+            value(count, seen);
+        }
         Effect::PutSelfAttacking { paid } => {
             if *paid < 8 {
                 seen.paid_attacked |= 1 << *paid;

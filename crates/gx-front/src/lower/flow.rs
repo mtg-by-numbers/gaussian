@@ -232,7 +232,10 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::SubjectCounters(..)
             | Cond::EventSubjectIs(_) => false,
             // Seam M1-combat (M1Z-8): the turn's step, not the source.
-            Cond::DuringStep(_) | Cond::ActivePlayerIs(_) | Cond::OpponentHistory(..) => false,
+            Cond::DuringStep(_)
+            | Cond::ActivePlayerIs(_)
+            | Cond::OpponentHistory(..)
+            | Cond::OpponentCounters(..) => false,
             // CR 702.30a: the source's echo-due mark.
             Cond::EchoDue => true,
             // CR 702.112b: the source's renowned designation.

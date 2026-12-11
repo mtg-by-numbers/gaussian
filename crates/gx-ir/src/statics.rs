@@ -114,6 +114,11 @@ pub enum StaticCond {
     /// Applies only while the static's controller has max speed (`speed >= 4`,
     /// CR 702.178a, 702.179e, 611.3a).
     MaxSpeed,
+    // #3950 (D-LABEL append)
+    /// Applies only while some living opponent of the static's controller
+    /// has at least `u8` seat counters of kind `Counter` (CR 122.1f,
+    /// 611.3a, 102.2, 800.4a; corrupted: `OpponentCountersAtLeast(Poison, 3)`).
+    OpponentCountersAtLeast(crate::effect::Counter, u8),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

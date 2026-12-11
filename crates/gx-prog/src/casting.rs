@@ -93,6 +93,14 @@ pub mod flag {
     /// by discarding a land card as an additional cost to cast it; it is not
     /// exiled when it leaves the stack.
     pub const RETRACE: u32 = 262144;
+    /// With [`AT_LEAST`] on a [`REDUCE`] or [`ALTERNATIVE`] record (CR 122.1f,
+    /// 601.2f, 118.7, 118.9): the condition reads a seat counter
+    /// (`gx_state::event::counter` id in [`super::Casting::subtype`], with
+    /// [`crate::spell::tally::ANY_OPPONENT`] for some living opponent, CR
+    /// 102.2, 800.4a) instead of counting permanents; the reduction or
+    /// alternative cost applies while that count reaches
+    /// [`super::Casting::at_least`].
+    pub const SEAT_COUNTER: u32 = 524288;
 }
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
@@ -270,6 +278,12 @@ impl Casting {
     /// ([`flag::TALLY`]) instead of counting permanents (CR 702.137a).
     pub const fn tally(&self) -> bool {
         self.flags & flag::TALLY != 0
+    }
+
+    /// Whether an [`flag::AT_LEAST`] condition reads a seat counter
+    /// ([`flag::SEAT_COUNTER`]) instead of counting permanents (CR 122.1f).
+    pub const fn seat_counter(&self) -> bool {
+        self.flags & flag::SEAT_COUNTER != 0
     }
 
     /// Whether a counted reduction ([`flag::PER_TYPE`], not an alternative cost)

@@ -53,6 +53,11 @@ pub(super) fn line(
             counter,
             count,
         } => counter::move_counters(*from, *to, *counter, count.as_ref(), c, t),
+        Effect::PutPlayerCounters {
+            players,
+            counter,
+            count,
+        } => counter::add_player_counters(players, *counter, count, alone, c, t),
         _ => Err("compile:not a counters line".into()),
     }
 }

@@ -463,6 +463,11 @@ fn cond_arg(
                 (cond::MAX_SPEED, (0, 0))
             }
         }
+        // CR 122.1f, 611.3a, 102.2, 800.4a: living opponent seat counter id and threshold.
+        Some(&StaticCond::OpponentCountersAtLeast(k, n)) => {
+            let id = crate::routine::counter::seat_of(k)?;
+            (cond::OPPONENT_SEAT_COUNTERS, (u16::from(id), n))
+        }
     })
 }
 

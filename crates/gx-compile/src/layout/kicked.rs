@@ -28,7 +28,10 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::SubjectCounters(..)
         | Cond::EventSubjectIs(_) => false,
         // Seam M1-combat (M1Z-8), M1P-0b: the turn's step and its active player.
-        Cond::DuringStep(_) | Cond::ActivePlayerIs(_) | Cond::OpponentHistory(..) => false,
+        Cond::DuringStep(_)
+        | Cond::ActivePlayerIs(_)
+        | Cond::OpponentHistory(..)
+        | Cond::OpponentCounters(..) => false,
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost read no kick.
         Cond::EchoDue | Cond::AltCostPaid | Cond::Renowned | Cond::DefenderHasMostLife => false,
     }

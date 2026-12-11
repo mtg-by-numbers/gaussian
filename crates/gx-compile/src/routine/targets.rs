@@ -392,7 +392,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             // M1P-0b (seam M1P): a tally of this turn names no target.
-            Expr::TurnHistory(p, _) => player_set(p, seen),
+            Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
             // CR 122.1, 608.2h: a count of the counters on an object reads it.
             Expr::CountersOn(k, o) => {
                 obj_ref(*o, seen);
@@ -462,7 +462,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-0b (seam M1P).
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
-        Cond::OpponentHistory(_, _, n) => value(n, seen),
+        Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
         Cond::EchoDue | Cond::AltCostPaid | Cond::Renowned | Cond::DefenderHasMostLife => {}
     }

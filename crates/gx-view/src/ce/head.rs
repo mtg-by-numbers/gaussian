@@ -141,6 +141,9 @@ pub mod dyn_code {
     /// `static_cond::MAX_SPEED`: reads the controller's `speed` byte (seat
     /// facet `DESIGNATION`, CR 702.178a, 702.179e).
     pub const MAX_SPEED: u16 = 1 << 13;
+    /// `static_cond::OPPONENT_SEAT_COUNTERS`: reads seat counters and seat
+    /// departure status (`SEAT_COUNTERS`, `SEAT_STATUS`, CR 122.1f, 800.4a).
+    pub const OPPONENT_SEAT_COUNTERS: u16 = 1 << 14;
 
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
@@ -161,6 +164,7 @@ pub mod dyn_code {
             static_cond::TURN_HISTORY => TURN_HISTORY,
             static_cond::HOST_MATCHES => HOST_CHARS,
             static_cond::MAX_SPEED => MAX_SPEED,
+            static_cond::OPPONENT_SEAT_COUNTERS => OPPONENT_SEAT_COUNTERS,
             static_cond::UNLESS_OTHER_POWER | static_cond::START_YOUR_ENGINES => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,
