@@ -63,7 +63,7 @@ with no reviewed selection, an IR construct has no op pattern, or a keyword has 
 contract row. Making a card work means removing its refusal.
 
 ```sh
-cargo test -p gx-compile --test census -- --nocapture   # cards that lower and compile, and the top refusing kinds
+cargo test -p gx-compile --test tests census:: -- --nocapture   # cards that lower and compile, and the top refusing kinds
 ```
 
 The census prints the counts and the kinds that refuse the most cards: that list ranks
@@ -142,7 +142,7 @@ change; a scenario that passes there did not need the change. [How a rule is pro
 
 **Production mutants** are the other direction: `cargo-mutants` edits the engine's own
 source and asks whether any test notices. `tools/static/report.sh mutants` runs it over
-your diff, judged by `cargo test -p gx-scenario --test real`. It reports and never fails
+your diff, judged by `cargo test -p gx-scenario --test tests real::`. It reports and never fails
 the gate.
 
 ## 4. The IR

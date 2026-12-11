@@ -68,7 +68,7 @@ nothing runs them except the census table's build. Use Cargo for every binary yo
 | replay one seed | `bash tools/repro/seed.sh SEED` | `fast` | none |
 | a test that fails under load | `bash tools/repro/flake.sh CRATE TEST 20` | `dev` | none |
 | the rule ledger | `cargo run -p gx-scenario --bin gx-ledger` | `dev`, always | none |
-| the card census | `cargo test -p gx-compile --test census -- --nocapture` | `dev` | none |
+| the card census | `cargo test -p gx-compile --test tests census:: -- --nocapture` | `dev` | none |
 | a gated bench row | `python3 tools/bench/regress.py` | `release` | none |
 | where a bench row's instructions go | `bash tools/repro/cost.sh ROW@SEATS` | `release` | none |
 | the fastest `play` binary | `bash tools/repro/fast.sh` | `release` plus profile-guided optimisation | `--bin gx-bench` builds the bench binary the same way |

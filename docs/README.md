@@ -19,7 +19,7 @@ every rule id has exactly one home.
 
 1. [hld/00-invariants.md](hld/00-invariants.md): the fourteen invariants every change keeps, and what enforces each.
 2. [glossary.md](glossary.md): the vocabulary, facet catalogue, chars fields, frames and event kinds. Every doc uses these words and no synonyms.
-3. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D24. Where a topic disagrees, the decision wins.
+3. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D30. Where a topic disagrees, the decision wins.
 4. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
 5. `hld/` design docs: the hard mechanisms, each from the overview down to the bytes.
 6. `rules/`: one doc per CR rule group, mapping every rule id to its home ([compliance](compliance.md)).
