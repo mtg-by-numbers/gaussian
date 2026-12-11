@@ -59,3 +59,168 @@ fn a_permit_reads_its_rule_from_the_program() {
     assert_eq!(*gone.rule(&Stub), PlayerRule::NONE);
     assert!(core::mem::size_of::<Src>() <= 16);
 }
+
+const SUB_DRAGON: u16 = 41;
+const SUB_GOBLIN: u16 = 42;
+const SUB_AURA: u16 = 43;
+
+const fn sub_filter(id: u16) -> Filter {
+    let mut atoms = [gx_prog::filter::Atom {
+        kind: 0,
+        cmp: 0,
+        value: 0,
+        clauses: 0,
+    }; gx_prog::filter::MAX_ATOMS];
+    atoms[0] = gx_prog::filter::Atom {
+        kind: gx_prog::filter::atom::SUBTYPE,
+        cmp: gx_prog::filter::cmp::EQ,
+        value: id as i16,
+        clauses: 0,
+    };
+    Filter {
+        atoms,
+        atoms_n: 1,
+        needs: gx_prog::filter::needs::SUBTYPES,
+        ..Filter::ANY
+    }
+}
+
+const fn chosen_type_filter() -> Filter {
+    let mut atoms = [gx_prog::filter::Atom {
+        kind: 0,
+        cmp: 0,
+        value: 0,
+        clauses: 0,
+    }; gx_prog::filter::MAX_ATOMS];
+    atoms[0] = gx_prog::filter::Atom {
+        kind: gx_prog::filter::atom::CHOSEN_TYPE,
+        cmp: gx_prog::filter::cmp::EQ,
+        value: 1,
+        clauses: 0,
+    };
+    Filter {
+        atoms,
+        atoms_n: 1,
+        needs: gx_prog::filter::needs::SUBTYPES | gx_prog::filter::needs::CHOSEN,
+        ..Filter::ANY
+    }
+}
+
+const SUB_RULES: [PlayerRule; 3] = [
+    PlayerRule {
+        kind: kind::PLAY_FROM_TOP,
+        n: 0,
+        filter: sub_filter(SUB_DRAGON),
+    },
+    PlayerRule {
+        kind: kind::PLAY_FROM_TOP,
+        n: 0,
+        filter: sub_filter(SUB_AURA),
+    },
+    PlayerRule {
+        kind: kind::PLAY_FROM_TOP,
+        n: 0,
+        filter: chosen_type_filter(),
+    },
+];
+
+struct SubStub;
+
+impl Program for SubStub {
+    fn face(&self, card: u16, _: u8) -> Face {
+        let mut f = Face {
+            types: ty::CREATURE,
+            ..Face::default()
+        };
+        if card == 3 {
+            f.keywords = chars::kw::CHANGELING;
+        }
+        f
+    }
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
+        match card {
+            1 => [SUB_DRAGON, 0, 0, 0],
+            2 => [SUB_GOBLIN, 0, 0, 0],
+            _ => [0; 4],
+        }
+    }
+    fn subtype_types(&self, id: u16) -> u16 {
+        match id {
+            SUB_DRAGON | SUB_GOBLIN => ty::CREATURE,
+            SUB_AURA => ty::ENCHANTMENT,
+            _ => 0,
+        }
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
+        if (card, face) == (9, 0) {
+            &SUB_RULES
+        } else {
+            &[]
+        }
+    }
+}
+
+/// CR 601.3, 607.2, 702.73a: `passes` fills subtypes, expands changeling for
+/// creature subtypes (and not non-creature subtypes), and reads a source's
+/// chosen creature type.
+#[test]
+fn passes_checks_printed_subtypes_changeling_and_chosen_type() {
+    use gx_state::store::d06_layers::ChEntry;
+    use gx_state::store::n2;
+    let mut g = n2::Store::EMPTY;
+    let mut d = n2::Derived::ZERO;
+    let mut log = ();
+    let src_obj = ObjRef {
+        slot: 4,
+        incarnation: 1,
+    };
+    let mk = |idx| Src {
+        obj: src_obj,
+        seat: 0,
+        kind: kind::PLAY_FROM_TOP,
+        n: 0,
+        face: 0,
+        idx,
+        card: 9,
+    };
+    let dragon_rule = mk(0);
+    let aura_rule = mk(1);
+    let chosen_rule = mk(2);
+    let mut ch = ChEntry::ZERO;
+    ch.flags = ch_flag::ALL_CREATURE_TYPES;
+
+    // Printed subtype matches; other subtype does not.
+    assert!(passes(&SubStub, &mut g, 0, 1, None, &dragon_rule));
+    assert!(!passes(&SubStub, &mut g, 0, 2, None, &dragon_rule));
+    // Changeling matches creature subtype (via printed keyword and via ChEntry),
+    // and never matches a non-creature subtype.
+    assert!(passes(&SubStub, &mut g, 0, 3, None, &dragon_rule));
+    assert!(passes(&SubStub, &mut g, 0, 3, Some(ch), &dragon_rule));
+    assert!(!passes(&SubStub, &mut g, 0, 3, None, &aura_rule));
+    assert!(!passes(&SubStub, &mut g, 0, 3, Some(ch), &aura_rule));
+
+    // Chosen creature type (CR 607.2): record Goblin on `src_obj`.
+    g.slots[usize::from(src_obj.slot)].incarnation = src_obj.incarnation;
+    g.slots[usize::from(src_obj.slot)].zone = zone::battlefield(2);
+    let ev = Event::new(K::LinkSet, 1)
+        .with_a(src_obj.to_u32())
+        .with_b(u32::from(crate::marks::link::CHOSEN_TYPE) | (u32::from(SUB_GOBLIN) << 16));
+    gx_state::event::emit::emit::<gx_state::journal::Undo, (), _>(
+        &mut g,
+        &mut d,
+        &mut log,
+        &ev,
+        &[],
+    )
+    .expect("link set");
+    assert!(!passes(&SubStub, &mut g, 0, 1, None, &chosen_rule));
+    assert!(passes(&SubStub, &mut g, 0, 2, None, &chosen_rule));
+    assert!(passes(&SubStub, &mut g, 0, 3, None, &chosen_rule));
+    assert!(passes(&SubStub, &mut g, 0, 3, Some(ch), &chosen_rule));
+}

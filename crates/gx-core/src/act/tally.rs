@@ -77,6 +77,12 @@ const _: () = assert!(CREATURE_ENTERED == gx_prog::spell::tally::CREATURE_ENTERE
 pub(crate) const FREERUNNING_DAMAGE: usize = tally::FIRST + 4;
 const _: () = assert!(FREERUNNING_DAMAGE == gx_prog::spell::tally::FREERUNNING_DAMAGE as usize);
 
+/// Whether the seat's CR 702.179d inherent speed-up trigger has already
+/// triggered this turn: the row's sixth open id
+/// (`gx_prog::spell::tally::SPEED_TRIGGERED`).
+pub(crate) const SPEED_TRIGGERED: usize = tally::FIRST + 5;
+const _: () = assert!(SPEED_TRIGGERED == gx_prog::spell::tally::SPEED_TRIGGERED as usize);
+
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT_FLAG: u8 = 1;
 

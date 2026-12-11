@@ -10,21 +10,40 @@ group! {
     /// A host-controller step row's event group names the Aura itself, not the
     /// object it is attached to (CR 303.4, 603.2 broken).
     StepGroupNamesSource,
+    /// A compiled trigger's event-group member 0 shadows its event player seat
+    /// in `ctx.event_a` (CR 303.4, 503.1, 603.10a, 608.2h broken).
+    GroupOverridesEventPlayer,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::StepGroupNamesSource, "step-group-names-source")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::StepGroupNamesSource, "step-group-names-source"),
+    (M::GroupOverridesEventPlayer, "group-overrides-event-player"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::StepGroupNamesSource,
-    &["503.1"],
-    &["an-aura-upkeep-trigger-puts-a-counter-on-the-creature-it-enchants"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::StepGroupNamesSource,
+        &["503.1"],
+        &["an-aura-upkeep-trigger-puts-a-counter-on-the-creature-it-enchants"],
+    ),
+    (
+        M::GroupOverridesEventPlayer,
+        &["503.1", "608.2h"],
+        &[
+            "an-aura-dies-trigger-deals-lki-toughness-to-dying-creatures-controller",
+            "an-aura-upkeep-trigger-damages-controller-and-taps-enchanted-creature",
+        ],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::StepGroupNamesSource, "gx-core::trigger::subject")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::StepGroupNamesSource, "gx-core::trigger::subject"),
+    (M::GroupOverridesEventPlayer, "gx-core::control::resolve"),
+];

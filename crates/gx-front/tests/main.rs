@@ -25,6 +25,7 @@ files! {
     after_move = "after_move.rs",
     alternative_cost = "alternative_cost.rs",
     anchor_words = "anchor_words.rs",
+    annihilator = "annihilator.rs",
     another_card_dies = "another_card_dies.rs",
     any_player_activation = "any_player_activation.rs",
     attached_to = "attached_to.rs",
