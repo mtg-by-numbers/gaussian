@@ -1,6 +1,6 @@
 # Copy, undo or play it out
 
-*Building a bot · part 2 of 16*
+*Building a bot · part 2 of 5*
 
 
 A search bot thinks by trying lines of play in its head, thousands of them for every move it
@@ -540,8 +540,8 @@ count of self-play games per core-hour are still to come.
 
 The lesson for the rest of the series: the way back to the root is a real design choice, but
 it is not where most of the cost lives. The cost lives in each decision a search plays through,
-and in how many decisions it stops at. The [next article](14-search-lessons-and-direction.md)
-takes the search primer's open questions and answers them with measurements from gorge's search.
+and in how many decisions it stops at. The [search bot page](../search-bot.md)
+says what the search is today and what is still to be tested.
 
 <!-- gen:stands -->
 <details>
@@ -570,7 +570,7 @@ takes the search primer's open questions and answers them with measurements from
 | gaussian's count of one-option decisions in the measured game | a count in `real_game` |
 | self-play games per core-hour, measured end to end | a search driver |
 
-*Next in this series: [What gorge's search taught us, and where gx-search goes](14-search-lessons-and-direction.md).*
+*Where the search is today: [The search bot and its nets](../search-bot.md).*
 
 ## References
 

@@ -16,7 +16,7 @@ that is safe: does it change how the bot plays?
 > - Resume cuts the seat's instructions by up to 47% (measured at `3fc761daa`).
 > - A seat with four held worlds played as well as the default on fresh seeds, but no default has changed: that call is the owner's.
 
-*Previously in this series: [One turn ahead](26-one-turn-ahead.md) measured what the search
+*Previously in this series: One turn ahead measured what the search
 seat sees and what a game costs.*
 
 ![Measured at 81a3d865b, replaying known paths is 58% of a search seat's instructions. Today a simulation deals a fresh world and replays about 3.5 known edges before it plays a new one; in a held world with resume it restores the deepest point its world reached and plays on.](img/28-replay.svg)
@@ -382,14 +382,14 @@ play (fewer guesses at the hidden cards) is separated from the change that saves
 (resume), and the second is proved not to touch a single game. Whether held worlds become the
 default is now a question of strength alone, and the evidence so far says "no loss shown".
 
-*Next in this series: [Where the search loses](29-where-the-search-loses.md) asks where the
+*Next in this series: Where the search loses asks where the
 search's remaining mistakes come from: not the hidden cards, it turns out, but its opponents'
 choices.*
 
 ## References
 
-- [One turn ahead](26-one-turn-ahead.md) and [part 2 of cheaper decisions](27-cheaper-decisions-2.md):
+- One turn ahead and [part 2 of cheaper decisions](27-cheaper-decisions-2.md):
   the search seat's measure and where its instructions go.
-- [What makes the search fast](17-search-knobs.md): every knob of the search, `worlds` among them.
+- What makes the search fast: every knob of the search, `worlds` among them.
 - [Allocation](../hld/14-speed-alloc.md): the live-bytes fork, the scratch area, and the
   `search.fork` sign-off a snapshot pool is allocated under.

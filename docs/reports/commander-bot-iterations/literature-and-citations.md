@@ -1,6 +1,6 @@
 # Literature & Citation Synthesis: 4-Player Commander Neural-MCTS (`gaussian`)
 
-*Companion report to [Commander Bot Iterations](./commander-bot-iterations.md). See also [MCTS Matrix & Deep-Search Scaling](./mcts-matrix.md), [Architecture & `rows/3` Design](./arch-and-rows3-design.md), and [Offline Net & Architecture Benchmarks](./offline-net-architectures.md).*
+*Companion report to Commander Bot Iterations. See also MCTS Matrix & Deep-Search Scaling, Architecture & `rows/3` Design, and Offline Net & Architecture Benchmarks.*
 
 **Already referenced in `docs/hld/` and `docs/blog/`:**
 - **Weil et al. (2023)** ([arXiv:2305.13206](https://arxiv.org/abs/2305.13206)) — *Know Your Enemy* (TP-MCTS / SP-MCTS in Pommerman; inspired `gaussian`'s 1-opp focus-leader paranoid TP-MCTS).
@@ -24,7 +24,7 @@
 - **Schadd & Winands (2011)** — *Best Reply Search for Multiplayer Games* ([IEEE TCIAIG 2011](https://doi.org/10.1109/TCIAIG.2010.2102759)) & **Esser, Gras, Winands, Schadd, Lanctot (2013)** — *Improving Best-Reply Search (BRS+)* ([CG 2013 / Maastricht](https://dke.maastrichtuniversity.nl/m.winands/documents/BRS+_CG2013.pdf))
   - Instead of branching all 3 opponents (Max-n) or letting all 3 cooperate against you (Paranoid), **BRS** lets only *one* opponent reply per ply (the one with the strongest counter-move). **BRS+** fixes invalid skipped turns by substituting fast heuristic/policy moves for the non-focused opponents—exact theoretical justification for `gaussian`'s `opponent_focus=leader` + fast moves for the other 2 seats.
 - **Nijssen & Winands (2011)** — *Enhancements for Multi-Player Monte-Carlo Tree Search* ([CG 2010 / Springer](https://doi.org/10.1007/978-3-642-17928-8_22)) & **Sturtevant (2008)** — *An Analysis of UCT in Multi-Player Games* ([ICGA / CG 2008](https://doi.org/10.1007/978-3-540-87608-3_4))
-  - Analyzes UCT convergence to mixed-strategy equilibria in multiplayer games vs Max-n pure-strategy anomalies, and compares **Paranoid-MCTS, Max-n-MCTS, and BRS-MCTS**. (In `gaussian`'s [MCTS matrix](./mcts-matrix.md), true 4-player **Max-n** beat both Paranoid and Leader-focused TP-MCTS by +5–6 pp at `sims=200`.)
+  - Analyzes UCT convergence to mixed-strategy equilibria in multiplayer games vs Max-n pure-strategy anomalies, and compares **Paranoid-MCTS, Max-n-MCTS, and BRS-MCTS**. (In `gaussian`'s MCTS matrix, true 4-player **Max-n** beat both Paranoid and Leader-focused TP-MCTS by +5–6 pp at `sims=200`.)
 - **Petosa & Balch (2019)** — *Multiplayer AlphaZero* ([arXiv:1910.13012](https://arxiv.org/abs/1910.13012))
   - Extends AlphaZero to $N$-player general-sum games using a vector value head $v \in \mathbb{R}^N$ (matching `gaussian`'s 4-seat share vector) and shows that **ranking/placement-shaped value targets** stabilize multiplayer self-play compared to binary winner-only targets.
 - **Bakhtin et al. (Science 2022, Meta AI)** — *Human-level play in the game of Diplomacy (Cicero)* ([Science / DOI](https://doi.org/10.1126/science.ade9097))
@@ -51,7 +51,7 @@
 
 ### 2.2 Permutation-Invariant Entity Encoders & Pointer/Cross-Attention Policy Heads
 - **Lee, Lee, Kim, Kosiorek, Choi, Teh (ICML 2019)** — *Set Transformer* ([arXiv:1810.00825](https://arxiv.org/abs/1810.00825))
-  - **Hidden gem for CPU `int8` SIMD:** Full self-attention over $N=40\text{–}100$ MTG permanents is $O(N^2)$, too slow for CPU MCTS leaves. **ISAB (Induced Set Attention Block)** uses $M \ll N$ learned inducing points (e.g., $M=4\text{ or }8$), reducing complexity to **$O(N \cdot M)$** while remaining scale-invariant in $N$ and modeling pairwise entity interactions. (Validated in `gaussian`'s [offline benchmark](./offline-net-architectures.md): `Perceiver/ISAB K=4, d=32` achieved the best `T1–12` Brier of `0.7122` at `~15 µs/eval`.)
+  - **Hidden gem for CPU `int8` SIMD:** Full self-attention over $N=40\text{–}100$ MTG permanents is $O(N^2)$, too slow for CPU MCTS leaves. **ISAB (Induced Set Attention Block)** uses $M \ll N$ learned inducing points (e.g., $M=4\text{ or }8$), reducing complexity to **$O(N \cdot M)$** while remaining scale-invariant in $N$ and modeling pairwise entity interactions. (Validated in `gaussian`'s offline benchmark: `Perceiver/ISAB K=4, d=32` achieved the best `T1–12` Brier of `0.7122` at `~15 µs/eval`.)
 - **Vinyals et al. (Nature 2019)** — *Grandmaster level in StarCraft II (AlphaStar)* ([Nature / DOI](https://doi.org/10.1038/s41586-019-1724-z)) & **Vinyals, Fortunato, Jaitly (NeurIPS 2015)** — *Pointer Networks* ([arXiv:1506.03134](https://arxiv.org/abs/1506.03134))
   - **Entity Transformer + Cross-Attention / Pointer Action Head:** Each legal action option attends to (or takes a bilinear dot-product with) the contextualized embeddings of its **subject card**, **target entity**, and **global board summary**.
 - **ByteDance AI Lab (IEEE CoG 2023)** — *Mastering Strategy Card Game (Hearthstone) with Improved Techniques* ([arXiv:2303.05197](https://arxiv.org/abs/2303.05197))

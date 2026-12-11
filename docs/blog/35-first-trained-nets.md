@@ -27,7 +27,7 @@ showed about where the time actually goes.
 >   not a CPU speedup. Five single-core fixes cut steady-state single-core CPU by `23.5%`
 >   (`1.74` to `1.33` CPU-seconds a game, `1.31x` per core) with bit-for-bit identical games.
 
-*Previously in this series: [Nets that plug in](34-nets-plug-in.md).*
+*Previously in this series: Nets that plug in.*
 
 ![Win share of one seat at a four-player table on unseen seeds 101 to 150. Uncalibrated arms lose (0.120 to 0.230). With calibrated prior and weight 16, v1 scores 0.310 against the same-knobs search, v2 scores 0.295 against the default search, 0.280 against the same-knobs search, 0.265 against v1, and 0.380 against three heuristic bots.](img/35-results.svg)
 
@@ -261,5 +261,5 @@ Four large single-core and playing-strength opportunities remain open:
    scaling self-play beyond two 128-game rounds—is what will tell us how far a learned net can
    pull ahead of the hand-written leaf.
 
-*Next in this series: [Commander nets: a results log](36-commander-nets-results.md), five
+*Next in this series: Commander nets: a results log, five
 generations, deep search, a matrix of search types, and a card-aware encoder tried offline.*

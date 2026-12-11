@@ -24,9 +24,9 @@ opinion is blended with the hand-written counts, and works one real position thr
 
 *Previously in this series: [Cheaper decisions, same games, part 3](30-cheaper-decisions-3.md).*
 
-This article builds on two earlier ones: [One interface for many nets](24-one-interface-for-nets.md)
+This article builds on two earlier ones: One interface for many nets
 set out the contract (an encoder turns one seat's view into rows of integers, a model turns the
-rows into scores), and [What a position is worth](25-belief-signals-mixing.md) set out how the
+rows into scores), and What a position is worth set out how the
 search's leaf (the score it gives a position where a look-ahead stops) is built from named signals, a mixer and a normaliser.
 
 ![From the engine's state to the search: the seat's view, the rows/2 encoder, the mlp/1 model, and its value and policy entering the search. The dashed box, the net as the tree's prior, was planned when the figure was drawn and is now built (N2).](img/34-interface.svg)
@@ -593,4 +593,4 @@ All on `side/nets`; every chunk kept to one pull request's size, every default b
 4. Should the behaviour census block a default flip when a timing measure regresses past its
    band?
 
-*Next in this series: [First trained nets](35-first-trained-nets.md), calibrating the tree, a two-round Commander loop, and where the single-core CPU went.*
+*Next in this series: First trained nets, calibrating the tree, a two-round Commander loop, and where the single-core CPU went.*

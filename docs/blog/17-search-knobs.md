@@ -20,7 +20,7 @@ the uncomfortable part: none of them has yet made the bot win more.
 > - Every committed search setting still loses to the plain heuristic bot it is built
 >   on. The scoring at the end of each imagined game, not the search, is the first suspect.
 
-*Previously in this series: [What a search remembers, and how it pays](15-search-memory-and-payment.md),
+*Previously in this series: What a search remembers, and how it pays,
 on recognising a position reached twice and choosing how a spell is paid.*
 
 ![The five steps of one simulation (budget, world, select, walk, leaf) with every knob that shapes each, coloured by status: on by default, built but off, designed only, or dropped.](img/17-knob-map.svg)
@@ -137,9 +137,9 @@ Three fixes, at three stages:
 - **`worlds = K` holds K worlds** (up to 64), each dealt once and copied after. At `worlds = 8`
   the same ten searches fell 1,382 M to 949.5 M instructions (-31%), with identical outcomes
   (measured at `acaf4d4fa`; built as #2046). Off by default: no four-seat strength run has
-  picked K, and gorge's evidence is mixed ([part 3](14-search-lessons-and-direction.md)).
+  picked K, and gorge's evidence is mixed (part 3).
 - **A held world is never replayed.** The flat strategy rotates to fresh worlds once every
-  (candidate, world) pair has played ([part 4](15-search-memory-and-payment.md#duplicate-simulations)).
+  (candidate, world) pair has played (part 4).
   Caching a repeat's result was rejected: it is a sample with no information.
 - **The 4 KB zeroing is gone.** It was 7.2% of a search in instructions (measured at
   `acaf4d4fa`); one buffer is reused. Far less on hardware, since Callgrind counts per byte.
@@ -204,7 +204,7 @@ against how little it has been tried. Three choices matter:
   before, 0.838 after (measured at `85481eb33a`). 1.25 has no sweep on record.
 - **`max-n` backup, opponents as nodes.** A scalar would make three opponents one team; nodes
   also made gorge's simulations about three times cheaper
-  ([part 3](14-search-lessons-and-direction.md)). Paranoid backup is not built.
+  (part 3). Paranoid backup is not built.
 - **`diverge_siblings = true`.** An opponent's point can exist in one world and not another:
   21.6% of simulations at 100 and 36.9% at 400 (measured at `acaf4d4fa`). The world adds a
   sibling child, so its value reaches the edge's Q.
@@ -250,7 +250,7 @@ It is also off, because it barely ever hits. Across ten test positions at 400 si
 only about 3% of lookups found a match, while copying and fingerprinting a position costs about a sixth
 of a simulation each time. The design set its own bar: at least 5% hits plus a measured
 strength gain to keep going, under 2% to stop. At 3.3% it sits in between, and no strength
-run has been made, so the question stays open. [Part 4](15-search-memory-and-payment.md#the-position-cache-an-experiment-first)
+run has been made, so the question stays open. Part 4
 has the full write-up.
 
 <details>
@@ -323,7 +323,7 @@ is empty (or the turn ends) before scoring. No game run has chosen it yet.
 - **The leaf is the bottleneck.** Setting the leaf's hand weight to 0 moved a tree-100 seat
   from 0.025 to 0.296 win share on forty games (measured at `85481eb33a`, not committed,
   interval 0.133 to 0.458). A land drop scored as a loss: a land in hand was worth 2, on the
-  battlefield 1. What replaces the leaf is designed on [part 6](25-belief-signals-mixing.md).
+  battlefield 1. What replaces the leaf is designed on part 6.
 
 </details>
 
@@ -441,7 +441,7 @@ search only finds the wrong answer more confidently.
 
 So the next step is not another knob. It is a better way to say what a position is worth.
 
-*Next in this series: [What a position is worth: belief, signals and mixing](25-belief-signals-mixing.md),
+*Next in this series: What a position is worth: belief, signals and mixing,
 on replacing the hand-written leaf one measured step at a time.*
 
 ## Engineering notes

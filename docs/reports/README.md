@@ -8,7 +8,6 @@ requests and of main are [history](../history/README.md).
 |---|---|
 | [Games on real hardware](wall-clock-2026-12-02.md) | the same games on four engines, in wall-clock time and machine instructions |
 | [Scaling to 32 cores](scaling-32.md) | games per second against worker count on one 32-core machine |
-| [Policy A/B](policy-ab.md) | paired seat runs of one bot policy against another, with intervals |
 | [Review of main at 870b6c6](review-main-870b6c6.md) | a review, history; it moves to `docs/history/reports/` once the pins bot regenerates `docs/analytics/bench-reviews.md`, which links it |
 
 ## Adding a report

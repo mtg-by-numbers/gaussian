@@ -15,7 +15,7 @@ the nets can, and that shape is simple enough for one interface to hold all of t
 > - So gaussian defines the meeting point, rows of integers, and a net file that names the encoder it was trained under. Loading refuses anything else.
 > - A private model plugs in as a file or as a separate crate, never as a binary library or a remote call inside the search.
 
-*Previously in this series: [What a position is worth](25-belief-signals-mixing.md), which
+*Previously in this series: What a position is worth, which
 designs the evaluation a net becomes one part of.*
 
 ![An encoder and a model meet at rows of integers. A net file loads only when its header names the encoder and the vocabulary it was trained under.](img/24-contract.svg)
@@ -193,7 +193,7 @@ here.
 | Encoder | reads a seat view, writes rows into the caller's buffer | schema hash; the conformance kit |
 | Vocabulary | maps a card to a token a net can embed | its hash, in the net header |
 | Model | reads rows, writes a logit per option and a share per seat | a model kit |
-| Evaluator | encoders, models and other [signals](25-belief-signals-mixing.md), mixed | what a policy and a search hold |
+| Evaluator | encoders, models and other signals, mixed | what a policy and a search hold |
 
 **The encoder writes blocks of rows.** A schema is a name, a version and a list of blocks, and
 a block is a list of named columns. A column is a number, a bit set, an id or a reference to a
@@ -218,7 +218,7 @@ same bytes in Rust and in Go.
   at all: it is today's hand-written leaf score behind the same interface, so a search can be
   shown to play exactly as before with the seam in place. A net is then one part of it, a
   learned value beside a belief about hidden cards and a mixer that combines them;
-  [part 6](25-belief-signals-mixing.md) designs those.
+  part 6 designs those.
 
 <details>
 <summary>Engineering notes: the model and evaluator, in prose</summary>
@@ -409,7 +409,7 @@ options, and that is what gaussian makes its contract: a hashed schema on one si
 that keeps the search's rules on the other, and a net file that says which encoder it belongs
 to.
 
-*Next in this series: [One turn ahead](26-one-turn-ahead.md), back to the search itself: what it
+*Next in this series: One turn ahead, back to the search itself: what it
 sees one turn ahead.*
 
 <details>

@@ -1,6 +1,6 @@
 # Offline Net & Architecture Ablation Results (`gaussian` 4p Commander)
 
-*Companion report to [Commander Bot Iterations](./commander-bot-iterations.md). See also [Architecture & `rows/3` Design](./arch-and-rows3-design.md), [MCTS Matrix & Deep-Search Scaling](./mcts-matrix.md), and [Literature & Citations](./literature-and-citations.md).*
+*Companion report to Commander Bot Iterations. See also Architecture & `rows/3` Design, MCTS Matrix & Deep-Search Scaling, and Literature & Citations.*
 
 **Date:** 2026-12-07
 **Compute Budget:** Strictly enforced `<= 4 vCPU` (`taskset -c 0-3`, `CARGO_BUILD_JOBS=4`, `OMP_NUM_THREADS=4`, `MKL_NUM_THREADS=4`) on the remote training runner.

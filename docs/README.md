@@ -54,7 +54,7 @@ The living pages sit beside the design:
 |---|---|
 | [roadmap](roadmap.md) | the buildout chart, one row per workstream, as of the newest merge |
 | [analytics](analytics.md), [proving](proving.md), [coverage](coverage.md) | rule ids followed, proof strength, census and coverage floors |
-| [policies](policies.md), [policy-cost](policy-cost.md), [seeding](seeding.md) | bot policies, what each costs per decision, how seeds are drawn |
+| [policies](policies.md), [search bot](search-bot.md), [policy-cost](policy-cost.md), [seeding](seeding.md) | bot policies, the search bot and its open hypotheses, what each costs per decision, how seeds are drawn |
 | [encoders](hld/22-encoders.md), [compliance](compliance.md) | the built seat view and rows, and the cross-engine comparison |
 | [bench](bench/README.md), [profiling](bench/profiling.md) | instruction counts, the engine comparison and the profiling tools |
 

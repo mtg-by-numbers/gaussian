@@ -8,8 +8,7 @@ one bot and seats it at a four-seat table through gaussian's own interface: the
 `gx_policy::Policy` trait, the encoder registry and the net header. What a bot is, its
 trait and its determinism rules are on [Bots and policies](policies.md#what-a-bot-is);
 the design is [Policies](hld/26-policies.md), [Encoders](hld/22-encoders.md),
-[One interface for many nets](blog/24-one-interface-for-nets.md) and, for what an evaluation
-is made of, [What a position is worth](blog/25-belief-signals-mixing.md).
+and, for the leaf evaluator and the net contract, [The search bot and its nets](search-bot.md).
 
 There are two tracks. In **track A** the bot lives in the gaussian tree, as a contributor's
 does. In **track B** it lives in a crate of your own, built against a pinned gaussian commit.
@@ -134,7 +133,7 @@ are ranked, how blocks are planned) and the board tables they share are private 
 module. You can replace a whole kind of decision, as above; you cannot replace one stage's
 ranking and keep the rest of that stage, or reuse its tables in your own rule. The seam
 that would allow it, public stage hooks on the default bot that read shared signals, is
-proposed and not on main ([page 25](blog/25-belief-signals-mixing.md) has the signals).
+proposed and not on main ([the leaf evaluator](search-bot.md#the-leaf-evaluator) has the signals).
 
 ## Track A: a bot in the gaussian tree
 
@@ -496,15 +495,15 @@ weights and the scoring loop and keeps the shape: fixed buffers, integers, no al
 A search does not ask a bot what to play; it asks an **evaluator** what a position is
 worth and which options look promising. The evaluator is a composition: a belief about
 hidden cards, a set of named signals, and a mixer
-([page 25](blog/25-belief-signals-mixing.md)). A net is one possible part.
+([the leaf evaluator](search-bot.md#the-leaf-evaluator)). A net is one possible part.
 
 | Part | State | Where |
 |---|---|---|
 | `SeatEncoder`, `Schema`, `Registry`, the conformance kit, the reference encoder `rows/1` | on main | [Encoders](hld/22-encoders.md) |
 | `NetHeader`: a net names its encoder and schema hash, checked at load | on main, types only | `crates/gx-infer/src/net.rs` |
-| Evaluator interface | an empty module; a [roadmap](roadmap.md) row | `crates/gx-infer/src/evaluator.rs` |
-| Signals, mixers, belief, the model trait, the net file format | designed | pages [24](blog/24-one-interface-for-nets.md) and [25](blog/25-belief-signals-mixing.md) |
-| Net as a search leaf and prior; `[seat.net]` and `[seat.eval]` keys | planned; roadmap rows | [roadmap](roadmap.md) |
+| Leaf evaluator: seven signals, the `fixed` mixer, the `shares` normaliser; belief reserved | on main | `crates/gx-search/src/eval.rs`, [the leaf evaluator](search-bot.md#the-leaf-evaluator) |
+| The `Model` trait, the `gxnet/2` file, `mlp/1` and `attn/1`, the trainer | on main | `crates/gx-infer`, `crates/gx-train`, [nets](search-bot.md#nets-the-model-contract) |
+| Net as a search leaf signal and prior; `[seat.eval]` keys | on main, opt-in | [runs/README.md](../runs/README.md#search-settings) |
 
 **What works today: your own encoder.** Implement `SeatEncoder`, describe its output in a
 `Schema`, and register it into a `Registry` you are handed. The repository's own test does

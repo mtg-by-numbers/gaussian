@@ -1,6 +1,6 @@
 # Cheaper decisions, same games
 
-*Building a bot · part 11 of 16 · Cheaper decisions, same games, part 1 of 3*
+*Building a bot · part 3 of 5 · Cheaper decisions, same games, part 1 of 3*
 
 A bot that learns by playing itself is only as fast as the engine under it, and the engine's
 unit of work is the decision: every time a seat must choose, the engine works out the legal
@@ -21,8 +21,7 @@ game must play out exactly as it did before, byte for byte.**
 >   compiler trick (profile-guided builds) that measured 19% fewer instructions with no code change
 >   (measured at `1958b659f`).
 
-*Previously in this series: [Where the search loses](29-where-the-search-loses.md), where the
-search's mistakes come from.*
+*What the search is, and what is still to be tested: [The search bot and its nets](../search-bot.md).*
 
 ![Rounds 1 and 2, measured at a0b96366d, took a decision on the R/G mirror from 20,473 to 14,884 instructions; the open options are estimated at 11,500 to 12,600, and the target is about 10,600.](img/23-progress.svg)
 

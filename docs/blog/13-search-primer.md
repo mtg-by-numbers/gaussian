@@ -1,6 +1,6 @@
 # How a search looks ahead: a primer
 
-*Building a bot · part 1 of 16*
+*Building a bot · part 1 of 5*
 
 A good player thinks a few moves ahead: "if I cast this, what can they do about it?"
 A search bot does the same thing by brute force. It plays out many possible futures in
@@ -28,14 +28,14 @@ Commander game, and what it costs.
 Everything here is read from gorge's code and measurements; dirac is gorge's fast
 second engine, which runs the same search far cheaper. A number marked "toy" comes from
 a small model on this page, not from gorge. A note marked **Added** is a correction or
-measurement from the [follow-on article](14-search-lessons-and-direction.md).
+measurement from a later four-seat reading of gorge.
 
 <details>
 <summary>Engineering notes: how this page was read</summary>
 
 Read from gorge at commit `28d54c578e` (2026-12-01). Every claim about gorge links
 its source at that commit. "Toy" marks a number from a small model on this page,
-not from gorge. **Added** marks what the [follow-on article](14-search-lessons-and-direction.md)
+not from gorge. **Added** marks what a later reading
 measured or corrected on 2026-12-04; its open-question answers are summarised
 [at the end](#8-open-questions-and-their-answers). Search terms are in the
 [glossary](../glossary.md#tree-search).
@@ -291,8 +291,7 @@ IS-MCTS cost 2.8-3.6 times one-world PIMC and scored within noise of it
 ([`search.md:45-60`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/docs/site/research/search.md#L45-L60)). Without a network, one deal per decision
 was within noise of a fresh deal per simulation
 ([`2026-09-28-spellbench-agent-design.md:1438-1444`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/docs/design/2026-09-28-spellbench-agent-design.md#L1438-L1444)). **Added:** with a
-network the two results that exist disagree; see the
-[follow-on](14-search-lessons-and-direction.md#the-open-questions-answered), Q4.
+network the two results that exist disagree; see Q4 of the open questions below.
 
 Strategy fusion: in gorge's shared tree your later decision is one node for every world,
 so fusion is avoided for your own moves
@@ -318,7 +317,7 @@ What the redeal does not model:
 
 - **Inference from opponents' play:** a pass with open mana changes nothing.
 - **What my play reveals:** no seat forms a belief about my hand from my actions
-  (**Added:** confirmed in code, see the [errata](14-search-lessons-and-direction.md#what-the-primer-got-wrong)).
+  (**Added:** confirmed in code).
 - **dirac knows less:** it keeps the seat's hand and public zones, not the known-card
   tracker ([`doc.go:95-99`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/dirac/search/doc.go#L95-L99)).
 - **The price:** on two seats at 1,600 simulations, knowing the opponent's list was
@@ -586,8 +585,8 @@ down. Nodes per depth at four options and 400 simulations: 4, 16, 53, 120, 156, 
 
 **Added, measured:** at four seats with opponents in the tree, gorge's mean leaf sits
 about four tree edges below the root at 400 simulations, but most of a turn later in
-game time, because the base policy plays dozens of decisions between edges. Numbers
-and method are in the [follow-on](14-search-lessons-and-direction.md#measured-at-four-seats).
+game time, because the base policy plays dozens of decisions between edges. That was
+measured on one gorge game a row, so it is a direction, not a statistic.
 
 A tree edge is one searched decision; between two edges the base policy may make many
 moves. gorge keeps three depth clocks apart: engine decisions, tree edges and turn
@@ -724,8 +723,8 @@ The leak lesson in code: the evaluator reads only a view masked to what the seat
 - **Too few worlds:** one world makes the tree confident about cards nobody has seen.
 - **Four players with one number:** a single value turns the opponents into one team.
 - **Weak leaf scores:** with a formula leaf, agreement with strong players stayed flat
-  from 100 to 10,000 simulations; with a trained leaf it grew. gaussian's design for the
-  leaf, as signals over a belief, is [part 6](25-belief-signals-mixing.md).
+  from 100 to 10,000 simulations; with a trained leaf it grew. gaussian's leaf, as
+  signals, is on the [search bot page](../search-bot.md#the-leaf-evaluator).
 - **Noise:** 400 simulations over five options is about 80 each if spread evenly, and
   PUCT does not spread them evenly.
 - **A search against a bot:** with the base policy playing opponents, the search finds a
@@ -747,9 +746,8 @@ The leak lesson in code: the evaluator reads only a view masked to what the seat
 
 ## 8. Open questions, and their answers
 
-The primer ended with eleven questions. **Added:** the
-[follow-on](14-search-lessons-and-direction.md#the-open-questions-answered) answers each
-from gorge's code, history and a four-seat measurement, or designs the experiment.
+The primer ended with eleven questions. **Added:** the questions
+gaussian still has open, and the experiment for each, are on the [search bot page](../search-bot.md#what-we-want-to-test-and-why).
 
 <!-- main-table -->
 
@@ -805,5 +803,4 @@ score at the leaf matters as much as the budget.
 
 *Next in this series: [Copy, undo or play it out](09-search-copy-undo-playout.md), what one step of a
 search costs each way in gaussian: copying the state, undoing a line, or replaying it.
-After that, [What gorge's search taught us, and where gx-search goes](14-search-lessons-and-direction.md)
-answers this page's open questions.*
+After that, [The search bot and its nets](../search-bot.md) is where gaussian's search stands.*
