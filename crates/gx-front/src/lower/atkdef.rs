@@ -9,11 +9,12 @@
 //! another `by` (`shape:attack by`), another defaulter set
 //! (`shape:attack defenders`) and an unread key (`shape:attack key`).
 //!
-//! The body of such a trigger is lowered with [`body`], so that "its
-//! controller" — `PlayerRef::ControllerOf(EventSubject)`, of the one object the
-//! event names — lowers to [`PlayerRef::ActivePlayer`] (CR 102.1, 508.1a: only
-//! the active player declares attackers). Anywhere else `ControllerOf` of the
-//! event's object keeps its kind refusal.
+//! The body of such a trigger is lowered through [`super::evsubj`], so that
+//! "its controller" — `PlayerRef::ControllerOf(EventSubject)`, of the one
+//! attacking creature the event names — lowers to
+//! `PlayerRef::ControllerOf(ObjRef::EventSubject)` and resolves the creature's
+//! controller at resolution time, or its last-known controller if it departed
+//! (CR 508.3a, 608.2h).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -30,15 +31,15 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 pub const KINDS: &[&str] = &["EventSpec::Attack"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "atkdef/1";
+pub const VERSION: &str = "atkdef/2";
 
 /// The keys an `Attack` event reads; any other non-inert key refuses
 /// (`shape:attack key`).
 const KEYS: [&str; 3] = ["attackers", "by", "defenders"];
 
 std::thread_local! {
-    /// Whether the ability being lowered hears a creature attack its
-    /// controller (CR 508.3a): read only by `ControllerOf(EventSubject)`.
+    /// Whether the ability being lowered is a batched attack-defender trigger
+    /// (CR 508.3a, 603.2c): read only by `ControllerOf(EventSubject)`.
     static IN_BODY: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -52,26 +53,26 @@ impl Drop for InBodyGuard {
     }
 }
 
-/// Runs `f`, the lowering of an attack trigger's body, with
-/// `ControllerOf(EventSubject)` lowered when `event` names a defender
-/// ([`reads_event_subject`]).
+/// Runs `f`, the lowering of a batched attack-defender trigger's body, with
+/// `ControllerOf(EventSubject)` lowered as [`PlayerRef::ActivePlayer`]
+/// ([`reads_event_subject`]). Single-creature `AttacksDefender` triggers go
+/// through [`super::evsubj`] instead so controller is read at resolution time
+/// (CR 608.2h).
 pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
-    let on = match event {
-        TriggerEvent::AttacksDefender { .. } => true,
-        TriggerEvent::Batch(inner) => matches!(**inner, TriggerEvent::AttacksDefender { .. }),
-        _ => false,
-    };
+    let on = matches!(
+        event,
+        TriggerEvent::Batch(inner) if matches!(**inner, TriggerEvent::AttacksDefender { .. })
+    );
     let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));
     f()
 }
 
-/// Whether the body being lowered is an attack trigger's, so
+/// Whether the body being lowered is a batched attack-defender trigger's, so
 /// `ControllerOf(EventSubject)` is the attacking player
 /// ([`PlayerRef::ActivePlayer`]).
 pub fn reads_event_subject() -> bool {
     IN_BODY.with(Cell::get)
 }
-
 /// The event an `EventSpec` `v` of kind `Attack` lowers to, or `None` for
 /// today's `EventSpec::Attack` refusal (`super::ability::trigger_event`).
 pub fn event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {

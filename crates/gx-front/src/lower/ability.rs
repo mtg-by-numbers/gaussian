@@ -462,9 +462,9 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // name the triggering event's player (`ControllerOf(EventStackObject)`).
     let mut b = super::evsubj::body(&event, || {
         let ann = announcement(x.get("announcement"));
-        // CR 508.3a: an attack trigger's body reads "its controller" as the
-        // attacking player (the active player); any other body reads it as
-        // refused.
+        // CR 508.3a, 603.2c: a batched attack trigger reads "their controller"
+        // as the attacking player (the active player); single-creature attack
+        // triggers go through `evsubj` to resolve controller at resolution time.
         super::atkdef::body(&event, || {
             super::dmgtrig::body(&event, || {
                 if !null(field(x, "announcement").get("modes")) {

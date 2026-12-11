@@ -1,0 +1,61 @@
+# A real enchantment (Oracle id e257d8e0-06e9-433d-a750-1962db399388):
+# "Whenever a creature attacks you, its controller loses 1 life." When seat 1
+# attacks seat 2 with a creature and seat 2 takes control of that creature
+# before the trigger resolves, the trigger reads the creature's controller at
+# resolution time (CR 508.3a, 608.2h), so seat 2 loses 1 life and seat 1 loses
+# none.
+scenario an-attack-trigger-reads-the-attacking-creatures-controller-on-resolution
+cites 608.2h 508.3a
+source cr-rule 608.2h
+seats 2
+format duel
+tag combat trigger oracle
+def "Thorny Veil" oracle e257d8e0-06e9-433d-a750-1962db399388
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mind Snatch" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Red Field" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Ash Bear" as @ox
+card p2 battlefield "Thorny Veil"
+card p2 battlefield "Red Field" as @m1
+card p2 battlefield "Red Field" as @m2
+card p2 battlefield "Red Field" as @m3
+card p2 battlefield "Red Field" as @m4
+card p2 battlefield "Red Field" as @m5
+card p2 hand "Mind Snatch" as @snatch
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @ox p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 activate @m1
+p2 activate @m2
+p2 activate @m3
+p2 activate @m4
+p2 activate @m5
+p2 cast @snatch target @ox
+p2 pass
+p1 pass
+
+[expect]
+controller @ox p2
+life p1 20
+life p2 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+life p2 19
