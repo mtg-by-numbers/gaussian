@@ -486,7 +486,11 @@ pub(super) fn build(
                     .collect()
             })
             .collect();
-        let (subtypes, mana_spent) = subtype_ids(&refs);
+        let mana_spent = reads_mana_spent(&refs);
+        // The program's own table: it numbers the subtypes of every face too (CR 205.3m).
+        let subtypes: BTreeMap<String, u16> = (1..Program::subtype_id_end(&book))
+            .filter_map(|id| Some((Program::subtype_name(&book, id)?.to_string(), id)))
+            .collect();
         let printed = cards
             .iter()
             .map(|l| {
@@ -497,7 +501,12 @@ pub(super) fn build(
                         let st = gx_compile::filter::Subtypes::default();
                         let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
                         let groups = opened.keyword_groups(l, fi, c);
-                        Some(lines::printed_lines(c, &rows, &groups))
+                        let bars: Vec<u16> = if fi == 0 {
+                            l.levels.iter().map(|b| b.first).collect()
+                        } else {
+                            Vec::new()
+                        };
+                        Some(lines::printed_lines(c, &rows, &groups, &bars))
                     })
                     .collect()
             })
@@ -596,17 +605,11 @@ fn face_names(
     out
 }
 
-/// The subtype id of each subtype name `cards` use, as the real program numbers
-/// them, and whether any compiled row reads mana spent (`Program::has_mana_spent`).
-fn subtype_ids(cards: &[&Lowered]) -> (BTreeMap<String, u16>, bool) {
+/// Whether any compiled row of `cards` reads mana spent (`Program::has_mana_spent`).
+fn reads_mana_spent(cards: &[&Lowered]) -> bool {
     let st = gx_compile::filter::Subtypes::default();
-    match gx_bench::real::case::compile_all(cards, &st) {
-        Ok((rows, _)) => (
-            st.names().into_iter().collect(),
-            rows.iter().any(gx_compile::layout::Row::reads_mana_spent),
-        ),
-        Err(_) => (BTreeMap::new(), false),
-    }
+    gx_bench::real::case::compile_all(cards, &st)
+        .is_ok_and(|(rows, _)| rows.iter().any(gx_compile::layout::Row::reads_mana_spent))
 }
 
 /// The deck check's facts of def `i`: identity, produced colours and land

@@ -175,3 +175,19 @@ fn upcoming_turns_out_of_seat_order_are_queued_extra_turns() {
     assert_eq!(code, Code::Legal, "{plain}");
     assert!(plain.contains("turn.active_player = B;"), "{plain}");
 }
+
+const TWO_FACED: &str = "0272ca81-e727-4f4b-b06e-072d70bb5558";
+
+#[test]
+fn a_back_face_subtype_is_observed() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_state: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    let state = format!(
+        "card oracle \"{TWO_FACED}\" as $d {{ owner = A; controller = A; zone = battlefield; face = back; }}"
+    );
+    let (code, out) = run_once(&state, "A pass priority;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$d.subtypes = [\"Eldrazi\", \"Werewolf\"];"), "{out}");
+}

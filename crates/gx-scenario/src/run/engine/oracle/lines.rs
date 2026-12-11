@@ -66,16 +66,27 @@ fn keyword_line(line: &str, names: &[String]) -> Option<usize> {
 /// (`rows`, one per `c.abilities` entry). A colour indicator and the
 /// commander permission print no ability line; keywords that share a text
 /// line share one (`groups`, in order; none means one line each); an entry
-/// replacement counts one per clause it holds (`entry_lines`).
+/// replacement counts one per clause it holds (`entry_lines`). A Class's level
+/// bar prints before the first ability of its level (`bars`: those abilities'
+/// indices); its row follows the activated rows of the abilities (CR 717.2a).
 pub(super) fn printed_lines(
     c: &gx_front::ir::card::Card,
     rows: &[core::ops::Range<usize>],
     groups: &[usize],
+    bars: &[u16],
 ) -> Vec<core::ops::Range<usize>> {
     use gx_front::ir::ability::Ability;
     let mut out: Vec<core::ops::Range<usize>> = Vec::new();
     let (mut groups, mut skip) = (groups.iter(), 0usize);
-    for (a, r) in c.abilities.iter().zip(rows) {
+    let base = rows.last().map_or(0, |r| r.end);
+    for (idx, (a, r)) in c.abilities.iter().zip(rows).enumerate() {
+        for (j, _) in bars
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| usize::from(**b) == idx)
+        {
+            out.push(base + j..base + j + 1);
+        }
         let lines = match a {
             Ability::ColourIndicator(_) | Ability::CanBeCommander => continue,
             Ability::Keyword(_) if skip > 0 => {
