@@ -64,6 +64,13 @@ impl Matches {
     pub fn as_slice(&self) -> &[Match] {
         self.m.as_ref().and_then(|m| m.get(..self.n)).unwrap_or(&[])
     }
+    /// The matches so far, mutably.
+    pub(super) fn as_mut_slice(&mut self) -> &mut [Match] {
+        self.m
+            .as_mut()
+            .and_then(|m| m.get_mut(..self.n))
+            .unwrap_or(&mut [])
+    }
     pub(super) fn push(&mut self, x: Match) -> Result<(), TrigError> {
         let m = self.m.get_or_insert([NO_MATCH; MAX_MATCHES]);
         let slot = m.get_mut(self.n).ok_or(TrigError::Full)?;

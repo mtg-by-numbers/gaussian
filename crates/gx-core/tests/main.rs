@@ -110,6 +110,7 @@ files! {
     departure_walks = "departure_walks.rs",
     designation_triggers = "designation_triggers.rs",
     divided_distinct_answer = "divided_distinct_answer.rs",
+    dmgtrig_per_source = "dmgtrig_per_source.rs",
     echo = "echo.rs",
     end_turn_combat = "end_turn_combat.rs",
     end_turn_stack = "end_turn_stack.rs",
