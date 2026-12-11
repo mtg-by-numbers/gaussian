@@ -577,6 +577,80 @@ fn flex_split_takes_each_symbols_first_payable_way() {
     assert_eq!(flex_split(&one, &[Flex::hybrid(G, U)], &islands[..1], 20), None);
 }
 
+/// A multi-mana source is not spent last (`canon.rs` grain rule 2): a {1} cost with a two-mana rock at the lower
+/// ref and a land takes the rock alone, as gaussian's planner does, and the surplus stays in the pool.
+#[test]
+fn payment_does_not_spend_multi_mana_sources_last() {
+    let c = |source| PaySource { source, produces: COLORLESS, opt: true, creature: false };
+    // The rock's two units (the second past every permanent's ref, as the glue gives it) and a land.
+    let sources = [c(0x10), c(0xE001), c(0x11)];
+    let owed = Owed { generic: 1, ..Owed::default() };
+    assert_eq!(plan_payment(&owed, &sources), Some(vec![(0, None)]));
+}
+
+/// A cost with two hybrid symbols is split once: step by step, the sources tapped are the ones the whole-cost
+/// split pays with (CR 107.4e), and the engine's remaining cost after each tap gives the same ones.
+#[test]
+fn hybrid_cost_is_split_once() {
+    let none = Owed::default();
+    let (b, r) = (2, R);
+    let lands = [src(16, &[b]), src(17, &[r]), src(18, &[b])];
+    let pips = [Flex::hybrid(b, r); 2];
+    let (owed, life) = flex_split(&none, &pips, &lands, 20).unwrap();
+    assert_eq!((owed.colored, life), ([0, 0, 2, 0, 0], 0));
+    assert_eq!(plan_payment(&owed, &lands), Some(vec![(0, Some(b)), (2, Some(b))]));
+    // After the first tap the engine's remaining cost is one hybrid and the lands left are 17 and 18.
+    let (rest, _) = flex_split(&none, &pips[..1], &lands[1..], 20).unwrap();
+    assert_eq!(plan_payment(&rest, &lands[1..]), Some(vec![(1, Some(b))]));
+}
+
+/// Every source pays as though its mana were of another kind where a static ability says so (CR 609.4b).
+#[test]
+fn spend_as_any_type_widens_every_source() {
+    let forests = [src(10, &[G]), src(11, &[G])];
+    // {B}{G}: no black source.
+    let owed = Owed { colored: [0, 0, 1, 0, 1], ..Owed::default() };
+    assert_eq!(plan_payment(&owed, &forests), None);
+    let mut any = forests;
+    widen(&mut any, Some(true));
+    assert_eq!(plan_payment(&owed, &any), Some(vec![(0, Some(2)), (1, Some(G))]).map(|mut v| {
+        // The lowest ref pays the first symbol it can: black.
+        v.sort();
+        v
+    }));
+    // Any type pays `{C}` too; any colour does not.
+    let c = Owed { colorless: 1, ..Owed::default() };
+    assert_eq!(plan_payment(&c, &forests), None);
+    let mut col = forests;
+    widen(&mut col, Some(false));
+    assert_eq!(plan_payment(&c, &col), None);
+    assert!(plan_payment(&owed, &col).is_some());
+    let mut ty = forests;
+    widen(&mut ty, Some(true));
+    assert!(plan_payment(&c, &ty).is_some());
+    // No static ability: nothing changes; a source that makes nothing stays so.
+    let mut same = forests;
+    widen(&mut same, None);
+    assert_eq!(same, forests);
+    let mut nothing = [PaySource { produces: 0, ..src(12, &[]) }];
+    widen(&mut nothing, Some(true));
+    assert_eq!(nothing[0].produces, 0);
+}
+
+/// The ways the flex symbols take, for the answer to partner B's question which Phyrexian symbols to pay with life.
+#[test]
+fn flex_split_ways_names_the_symbols_paid_with_life() {
+    let none = Owed::default();
+    let swamps = [src(10, &[2]), src(11, &[2])];
+    // {B/P}{B/P}{B/P} with two Swamps: the first two take black, the third life.
+    let (o, life, ways) = flex_split_ways(&none, &[Flex::Phyrexian(2); 3], &swamps, 20).unwrap();
+    assert_eq!((o.colored, life, ways), ([0, 0, 2, 0, 0], 2, vec![0, 0, 1]));
+    // No black source: every symbol takes life; too little life pays nothing.
+    let (_, life, ways) = flex_split_ways(&none, &[Flex::Phyrexian(2); 2], &[src(10, &[G])], 20).unwrap();
+    assert_eq!((life, ways), (4, vec![1, 1]));
+    assert_eq!(flex_split_ways(&none, &[Flex::Phyrexian(2); 2], &[src(10, &[G])], 3), None);
+}
+
 /// A kicked cast is its own option: the plain cast's code with `FLAG_KICKED` (`canon.rs`, flags bit 4).
 #[test]
 fn kicked_cast_record_carries_the_kicked_flag() {

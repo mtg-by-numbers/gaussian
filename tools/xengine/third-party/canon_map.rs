@@ -397,6 +397,16 @@ pub struct PaySource {
     pub creature: bool,
 }
 
+/// Lets every source pay as though its mana were of another kind (CR 609.4b): `Some(true)` any type (a source
+/// pays every symbol, `{C}` included), `Some(false)` any colour (a source pays every colour, and keeps its
+/// `{C}`); a source that makes nothing stays so.
+pub fn widen(sources: &mut [PaySource], any: Option<bool>) {
+    let Some(any_type) = any else { return };
+    for s in sources.iter_mut().filter(|s| s.produces != 0) {
+        s.produces |= if any_type { ALL_MANA } else { 0b1_1111 };
+    }
+}
+
 /// What is owed: colored symbols in `W, U, B, R, G` order, then `{C}` symbols, then generic.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Owed {
@@ -736,7 +746,13 @@ fn completes(owed: Owed, life: u32, rest: &[Flex], sources: &[PaySource], have: 
 /// way that some completion of the cast pays, a Phyrexian symbol's life way only while `have` covers the life
 /// locked so far plus 2 (CR 118.3, 119.4). The owed mana and the life, or `None` when no split pays.
 pub fn flex_split(base: &Owed, pips: &[Flex], sources: &[PaySource], have: i64) -> Option<(Owed, u32)> {
+    flex_split_ways(base, pips, sources, have).map(|(o, l, _)| (o, l))
+}
+
+/// `flex_split` with the way each symbol took (0 its first way, 1 its second), in the order of `pips`.
+pub fn flex_split_ways(base: &Owed, pips: &[Flex], sources: &[PaySource], have: i64) -> Option<(Owed, u32, Vec<u8>)> {
     let (mut owed, mut life) = (*base, 0u32);
+    let mut ways = Vec::new();
     for (i, &f) in pips.iter().enumerate() {
         let way = (0..2).find(|&w| {
             let (mut o, mut l) = (owed, life);
@@ -744,8 +760,9 @@ pub fn flex_split(base: &Owed, pips: &[Flex], sources: &[PaySource], have: i64) 
             completes(o, l, &pips[i + 1..], sources, have)
         })?;
         f.apply(way, &mut owed, &mut life);
+        ways.push(way);
     }
-    Some((owed, life))
+    Some((owed, life, ways))
 }
 
 /// The contract's creature-type list (`tools/xengine/parity/golden/creature_types.tsv`, `|`-separated here; the
