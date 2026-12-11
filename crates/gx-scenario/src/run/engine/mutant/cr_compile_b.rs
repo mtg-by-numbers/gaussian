@@ -140,6 +140,13 @@ group! {
     /// (`PlayerSet::All`) instead of only the named player's (wrong, CR 500.4,
     /// 701.21a).
     SacrificeHistoryEverySeat,
+    /// Battlefield `Move` arrival lowering drops entering counters and lowers
+    /// to a plain `Library::Put` instead of `PutOntoBattlefieldWithCounters`
+    /// (wrong, CR 122.6, 614.1c).
+    BattlefieldArrivalDropsCounters,
+    /// Battlefield `Move` arrival lowering with counters drops the `tapped`
+    /// flag so the permanent enters untapped (wrong, CR 400.6, 614.1d).
+    BattlefieldArrivalIgnoresTapped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -377,6 +384,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["500.4"],
         &["a-real-card-reads-this-turns-sacrifice-count-and-resets"],
     ),
+    (
+        M::BattlefieldArrivalDropsCounters,
+        &["122.6"],
+        &["a-real-return-enters-with-counters-and-keyword-counters"],
+    ),
+    (
+        M::BattlefieldArrivalIgnoresTapped,
+        &["400.7e"],
+        &["a-real-arrival-enters-tapped-with-counters-or-under-target-player"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -448,6 +465,14 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::SacrificeHistoryEverySeat,
         "gx-front::lower::lanes::m1p_history",
     ),
+    (
+        M::BattlefieldArrivalDropsCounters,
+        "gx-front::lower::library",
+    ),
+    (
+        M::BattlefieldArrivalIgnoresTapped,
+        "gx-front::lower::library",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -492,5 +517,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DealtDamageThisTurnFilterInverted => "dealt-damage-this-turn-filter-inverted",
         M::SpellCastHistoryDropsFilter => "spell-cast-history-drops-filter",
         M::SacrificeHistoryEverySeat => "sacrifice-history-every-seat",
+        M::BattlefieldArrivalDropsCounters => "bf-arrival-drops-counters",
+        M::BattlefieldArrivalIgnoresTapped => "bf-arrival-ignores-tapped",
     }
 }

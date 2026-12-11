@@ -1,0 +1,81 @@
+# Returning cards from graveyards to the battlefield with entering counters
+# places +1/+1, -1/-1, and keyword counters on each new permanent as it enters
+# under the named controller (CR 122.6, 122.1b, 110.2a, 400.6).
+# Three real cards exercise single-target +1/+1, keyword-counter, and per-player
+# zone-set -1/-1 returns:
+# - Crypt Recall (264f944b-386b-4378-9764-4a8bde246809): returns target creature
+#   card from your graveyard to the battlefield with two +1/+1 counters.
+# - Bloodbound Rite (36cfdbd6-f971-4ee5-aa1b-fa3ddad5b4b1): returns target
+#   creature card from your graveyard to the battlefield with a lifelink counter.
+# - Mass Recall (e8daf155-1fc9-4a0e-a7b5-69a50bc23576): each player returns each
+#   creature card from their graveyard to the battlefield with a -1/-1 counter.
+scenario a-real-return-enters-with-counters-and-keyword-counters
+cites 122.6
+source cr-rule 122.6
+seats 2
+format duel
+tag entry counters keyword graveyard oracle
+def "Crypt Recall" oracle 264f944b-386b-4378-9764-4a8bde246809
+def "Bloodbound Rite" oracle 36cfdbd6-f971-4ee5-aa1b-fa3ddad5b4b1
+def "Mass Recall" oracle e8daf155-1fc9-4a0e-a7b5-69a50bc23576
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Crypt Recall" as @recall
+card p1 hand "Bloodbound Rite" as @rite
+card p1 hand "Mass Recall" as @mass
+card p1 graveyard "Moss Bear" as @bear1
+card p1 graveyard "Moss Bear" as @bear2
+card p1 graveyard "Moss Bear" as @bear3
+card p2 graveyard "Moss Bear" as @opp_bear
+mana p1 {11}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Crypt Recall returns @bear1 untapped with two +1/+1 counters (2/2 -> 4/4).
+[actions]
+p1 cast @recall target @bear1
+p1 pass
+p2 pass
+
+[expect]
+zone @bear1 battlefield
+untapped @bear1
+now-counter @bear1 +1/+1 2
+power @bear1 4
+toughness @bear1 4
+
+# Bloodbound Rite returns @bear2 untapped with a lifelink counter (CR 122.1b).
+[actions]
+p1 cast @rite target @bear2
+p1 pass
+p2 pass
+
+[expect]
+zone @bear2 battlefield
+untapped @bear2
+has-keyword @bear2 lifelink
+
+# Mass Recall returns every creature card from each player's graveyard under
+# that player's control with a -1/-1 counter (2/2 -> 1/1).
+[actions]
+p1 cast @mass
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+zone @bear3 battlefield
+controller @bear3 p1
+now-counter @bear3 -1/-1 1
+power @bear3 1
+toughness @bear3 1
+zone @opp_bear battlefield
+controller @opp_bear p2
+now-counter @opp_bear -1/-1 1
+power @opp_bear 1
+toughness @opp_bear 1
