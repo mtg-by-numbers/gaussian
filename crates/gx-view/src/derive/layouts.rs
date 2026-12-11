@@ -115,8 +115,6 @@ macro_rules! layout {
                     lki: &self.lki,
                     combat: &self.combat,
                     combatants: &self.combatants,
-                    piles: &self.piles,
-                    piles_free: &self.piles_free,
                 }
             }
         }

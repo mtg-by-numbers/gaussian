@@ -86,8 +86,4 @@ pub mod pool {
     pub const PATCHES: u16 = 14;
     /// The patch pool free mask (u32 words).
     pub const PATCHES_FREE: u16 = 15;
-    /// The pile pool rows (48 bytes each, at `48 x row`; 11, CR 713, 731).
-    pub const PILES: u16 = 16;
-    /// The pile pool free mask (u32 words).
-    pub const PILES_FREE: u16 = 17;
 }

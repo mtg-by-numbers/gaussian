@@ -51,7 +51,6 @@ mod moves;
 mod objects;
 pub mod patch;
 mod phase;
-pub mod pile;
 mod random;
 mod regions;
 mod resolves;
@@ -239,10 +238,6 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub patches: &'a mut [crate::store::d11_copy_faces::Patch],
     /// The patch pool free mask (set = free).
     pub patches_free: &'a mut [u32],
-    /// The pile pool: melded and merged permanents (11, CR 713, 731).
-    pub piles: &'a mut [crate::store::d11_copy_faces::Pile],
-    /// The pile pool free mask (set = free).
-    pub piles_free: &'a mut [u32],
     /// This-turn tallies per seat.
     pub history: &'a mut [[u16; 64]],
     /// The control header and decision record.
@@ -289,8 +284,6 @@ pub(crate) mod header_at;
 #[derive(Clone, Copy, Default)]
 struct Touched {
     slot: Option<u16>,
-    extra_slots: [u16; pile::MAX_EXTRA],
-    extra_len: u8,
     seats: u16,
     library: Option<u8>,
     /// The set tail's sweep ran: `CONTROL` was written (02 "Set registers").
@@ -635,7 +628,9 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     if matches!(kind, K::CeAdd | K::CeEnd) || t.rekeyed {
         dr.bump_ce_records();
     }
-    pile::mark_slots(&mut dr, &t, w);
+    if let Some(s) = t.slot {
+        dr.set_dirty_slot(s as usize, w);
+    }
     // Hosts of a moved/attached/unattached object only changed their attach
     // chain, not their own zone/chars/timestamp/ce bytes (CR 613.7e, 704.5m):
     // match rollback (`marks.rs`) and the cease walk above with `ATTACH` only.
