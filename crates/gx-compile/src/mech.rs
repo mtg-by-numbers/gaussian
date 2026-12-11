@@ -71,6 +71,7 @@ use crate::filter::{Refusal, Site, Subtypes, compile, zone_code};
 use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
+pub(crate) mod annihilator;
 mod dethrone;
 mod foretell;
 mod plot;
@@ -528,6 +529,8 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::HexproofFrom(f) => return hexproof_from(f, row),
         // CR 702.105a, 702.105b: one trigger row per instance.
         Keyword::Dethrone => return dethrone::keyword(row, st),
+        // CR 702.86a, 702.86b: one attack trigger row per instance.
+        Keyword::Annihilator(n) => return annihilator::keyword(*n, row),
         Keyword::Myriad => return crate::routine::m1p::combat::not_built(),
         Keyword::Rebound => return rebound(c, row),
         _ => return Ok(()),

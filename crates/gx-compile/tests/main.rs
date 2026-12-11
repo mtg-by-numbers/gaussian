@@ -29,6 +29,7 @@ files! {
     afterlife = "afterlife.rs",
     alternative_cost = "alternative_cost.rs",
     anchor_words = "anchor_words.rs",
+    annihilator = "annihilator.rs",
     another_card_dies = "another_card_dies.rs",
     another_target = "another_target.rs",
     any_player_activation = "any_player_activation.rs",

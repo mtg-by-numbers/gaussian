@@ -540,6 +540,7 @@ pub(crate) fn lost_keyword_bits(k: Keyword) -> Result<u64, Refusal> {
         Keyword::Ward(_) | Keyword::WardLife(_) => Err("engine:lose ward cost".to_owned()),
         Keyword::HexproofFrom(_) => Err("engine:lose hexproof quality".to_owned()),
         Keyword::Toxic(_) => Err("engine:lose toxic".to_owned()),
+        Keyword::Annihilator(_) => Err("engine:lose annihilator".to_owned()),
         k => match crate::layout::keyword_bit(k) {
             0 => Err("engine:keyword bit".to_owned()),
             m => Ok(m),
@@ -565,6 +566,12 @@ pub fn row_with(
                 power: Amount::Fixed(p),
                 toughness: Amount::Fixed(t),
             } => Op::ModPt { p, t },
+            Change::GrantKeyword(Keyword::Annihilator(n)) => {
+                let ab = gx_ir::ability::Ability::Keyword(Keyword::Annihilator(n));
+                let ops = crate::layout::granted::grant_all(&ab, st, granted)?;
+                parts.extend(ops.into_iter().map(|op| PartRow::plain(op, sc)));
+                continue;
+            }
             Change::GrantKeyword(k) => Op::AddKeywords(granted_keyword_bits(k, st)?),
             Change::LoseKeyword(k) => Op::RemoveKeywords(lost_keyword_bits(k)?),
             Change::Control if sc.attached => Op::Control,

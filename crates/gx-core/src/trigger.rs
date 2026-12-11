@@ -266,6 +266,18 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         // attacker's blockers in `c`, the amount the trigger tests at
         // resolution (`ctx.event_n`).
         Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED => ev.c(),
+        // CR 508.5: the defending player at declaration time (`def + 1`), kept
+        // on the trigger so it still resolves if the attacker leaves combat or
+        // the battlefield (CR 113.7a).
+        Some(K::DeclareAttacker) => {
+            if ev.c() != 0 {
+                ev.c()
+            } else if ev.b < crate::exec::SEAT_LIMIT {
+                ev.b + 1
+            } else {
+                0
+            }
+        }
         // CR 603.10a: what the look-back match kept (`carry`).
         Some(K::ZoneMove) => u32::from(x.amount),
         _ => 0,

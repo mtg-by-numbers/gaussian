@@ -52,11 +52,51 @@ pub struct Granted {
 /// leaves-the-battlefield trigger compiles too: it looks back (CR 603.10a)
 /// through the pre-batch index, which the engine proves for a granted row in
 /// `gx-core/tests/granted_leaves_trigger.rs`.
+/// Compiles a granted `Keyword::Annihilator(n)` into `list`, reusing an
+/// identical granted trigger row already in `list` so multi-target per-player
+/// effects share one routine id while still attaching a separate CE per target.
+fn grant_annihilator(n: u8, list: &mut Vec<Granted>) -> Result<Vec<Op>, Refusal> {
+    let tr = if crate::toggle::on("annihilator-grant-dropped") {
+        TriggerRow {
+            ops: crate::routine::assemble_text("RET")?,
+            regs: 1,
+            ..TriggerRow::default()
+        }
+    } else {
+        crate::mech::annihilator::trigger_row(n)?
+    };
+    let mut trig_idx = 0u8;
+    for g in list.iter() {
+        if let Kind::Trigger(existing) = &g.row {
+            if existing.on == tr.on
+                && existing.seat == tr.seat
+                && existing.this == tr.this
+                && existing.ops == tr.ops
+                && existing.words == tr.words
+                && g.effects.is_empty()
+                && g.tokens.is_empty()
+            {
+                return Ok(vec![Op::GrantTrigger(trig_idx)]);
+            }
+            trig_idx = trig_idx.checked_add(1).ok_or("engine:granted triggers")?;
+        }
+    }
+    list.push(Granted {
+        row: Kind::Trigger(Box::new(tr)),
+        effects: Table::new(),
+        tokens: Vec::new(),
+    });
+    Ok(vec![Op::GrantTrigger(trig_idx)])
+}
+
 pub(crate) fn grant_all(
     a: &Ability,
     st: &Subtypes,
     list: &mut Vec<Granted>,
 ) -> Result<Vec<Op>, Refusal> {
+    if let Ability::Keyword(gx_ir::keyword::Keyword::Annihilator(n)) = a {
+        return grant_annihilator(*n, list);
+    }
     let body = match a {
         Ability::Triggered { body, .. } | Ability::Activated { body, .. } => body,
         _ => return Err("engine:granted ability kind".into()),
