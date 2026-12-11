@@ -92,16 +92,25 @@ fn base(b: TargetBase) -> TargetKind {
 
 /// Compiles a target list, refusing a gift-only target before a plain one
 /// (CR 702.174m, 601.2c), a kicked-only target before a plain one or outside
-/// a spell, and a body with both kinds (CR 702.33g).
+/// a spell, and a body with both kinds (CR 702.33g). Returns the compiled
+/// targets and any extra continuation bits promoted from required
+/// pairwise-distinct words (`upto::promote_fixed_distinct`).
 pub(super) fn targets(
     ts: &[IrTarget],
     site: Site,
+    in_modal: bool,
     st: &Subtypes,
-) -> Result<Vec<spell::Target>, Refusal> {
+) -> Result<(Vec<spell::Target>, u16), Refusal> {
     let mut out = Vec::with_capacity(ts.len());
     let (mut gift, mut kicked, mut alt) = (false, false, false);
     let moved = filter::move_forward_exclusions(ts);
     let ts = moved.as_deref().unwrap_or(ts);
+    let (promoted, extra) = super::upto::promote_fixed_distinct(
+        ts,
+        in_modal,
+        |t| matches!(target(t, site, st), Err(ref e) if e == "compile:filter atoms"),
+    );
+    let ts = promoted.as_deref().unwrap_or(ts);
     for (k, t) in ts.iter().enumerate() {
         // CR 601.2c: "another target" names an earlier one.
         if filter::forward_ref(&t.filter, k) {
@@ -137,7 +146,7 @@ pub(super) fn targets(
     if alt && (gift || kicked) {
         return Err("compile:alt target with conditional target".into());
     }
-    Ok(out)
+    Ok((out, extra))
 }
 
 /// The activation leg of condition `cond` (CR 602.5b): never paid, tested when
@@ -416,8 +425,13 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if b.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
-    row.targets = xtarget::spell_targets(&b.targets, st)?;
-    row.up_to = super::upto::mask(&b.targets);
+    let in_modal = matches!(
+        b.effects.as_slice(),
+        [gx_ir::effect::Effect::Modal(_)] | [gx_ir::effect::Effect::ModalPick(_)]
+    );
+    let (ts, extra) = xtarget::spell_targets(&b.targets, in_modal, st)?;
+    row.targets = ts;
+    row.up_to = super::upto::mask(&b.targets) | extra;
     super::kicked::check(b)?;
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;

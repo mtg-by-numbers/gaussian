@@ -145,6 +145,31 @@ fn arm_reg(t: &mut Text<'_>, i: usize) -> Result<u8, Refusal> {
     Ok(r)
 }
 
+fn has_not_target(f: &Filter, lo: u8) -> bool {
+    match f {
+        Filter::Not(b) => matches!(&**b, Filter::SameObject(ObjRef::Target(k)) if *k == lo),
+        Filter::AllOf(v) => v.iter().any(|x| has_not_target(x, lo)),
+        _ => false,
+    }
+}
+
+fn targets_distinct(targets: &[gx_ir::effect::Target], a: ObjRef, b: ObjRef) -> bool {
+    match (a, b) {
+        (ObjRef::Target(i), ObjRef::Target(j)) if i != j => targets
+            .get(usize::from(i.max(j)))
+            .is_some_and(|t| has_not_target(&t.filter, i.min(j))),
+        _ => false,
+    }
+}
+
+fn needs_target_copy(t: &Text<'_>, oref: ObjRef) -> bool {
+    matches!(oref, ObjRef::Target(_))
+        && (u16::from(t.next) < gx_prog::op::REGS
+            || t.batch_zone_skip
+                .iter()
+                .any(|&other| other != oref && !targets_distinct(t.targets, oref, other)))
+}
+
 /// Emits `op` for one single-object arm. Inside a simultaneous union batch
 /// (`alone`), skips if `oref` matches an earlier single-object arm (live
 /// equality only, so an illegal earlier target's dead register never skips a
@@ -201,10 +226,15 @@ pub(super) fn one_obj_ops(
     let mut skips = Vec::new();
     let dead_prev_skips = crate::toggle::on("union-batch-dead-prev-skips");
     let mut cmp_reg = None;
-    if !t.batch_ones.is_empty() {
+    let prevs: Vec<ObjRef> = t
+        .batch_ones
+        .iter()
+        .copied()
+        .filter(|&p| !targets_distinct(t.targets, oref, p))
+        .collect();
+    if !prevs.is_empty() {
         let k = arm_reg(t, 0)?;
         cmp_reg = Some(k);
-        let prevs = t.batch_ones.clone();
         for prev in prevs {
             let p = resolve_obj(prev, t)?;
             if prev == ObjRef::AttachedToSource {
@@ -220,8 +250,7 @@ pub(super) fn one_obj_ops(
             }
         }
     }
-    let need_copy =
-        (moves && matches!(oref, ObjRef::Target(_))) || (batch_one && !o.starts_with('r'));
+    let need_copy = (moves && needs_target_copy(t, oref)) || (batch_one && !o.starts_with('r'));
     let operand = if need_copy {
         let tmp = arm_reg(t, 1)?;
         t.lines.push(format!("LOAD r{tmp}, {o}"));

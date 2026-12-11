@@ -20,12 +20,21 @@ group! {
     /// 601.2c). Engine point `up-to-done-not-offered` in
     /// `gx-core::control::cast::candidates::upto::offer_done`.
     UpToDoneNotOffered,
+    /// Fixed multi-target castability does not require distinct candidates
+    /// across a required continuation word (CR 115.3, 601.2c). Engine point
+    /// `fixed-targets-castability-counts-repeats` in
+    /// `gx-core::control::cast::candidates::feasible::joint::distinct_words`.
+    FixedTargetsCastabilityCountsRepeats,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::UpToTargetMayRepeat, "up-to-target-may-repeat"),
     (M::UpToDoneNotOffered, "up-to-done-not-offered"),
+    (
+        M::FixedTargetsCastabilityCountsRepeats,
+        "fixed-targets-castability-counts-repeats",
+    ),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -37,11 +46,14 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UpToTargetMayRepeat,
-        &["601.2c"],
+        &["601.2c", "115.3"],
         &[
             "a-real-up-to-two-targets-word-chooses-each-object-once",
             "a-real-up-to-two-other-targets-word-never-repeats-the-first",
             "a-real-modal-up-to-two-targets-word-takes-zero-one-or-two",
+            "a-real-six-target-spell-requires-six-distinct-creatures",
+            "a-real-modal-two-target-mode-needs-two-distinct-creatures",
+            "a-real-two-damage-recipient-spell-enforces-distinct-targets",
         ],
     ),
     (
@@ -55,6 +67,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-up-to-player-target-left-unchosen-names-no-player",
         ],
     ),
+    (
+        M::FixedTargetsCastabilityCountsRepeats,
+        &["601.2c", "115.3"],
+        &[
+            "a-real-six-target-spell-requires-six-distinct-creatures",
+            "a-real-modal-two-target-mode-needs-two-distinct-creatures",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -66,6 +86,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::UpToDoneNotOffered,
         "gx-core::control::cast::candidates::upto",
+    ),
+    (
+        M::FixedTargetsCastabilityCountsRepeats,
+        "gx-core::control::cast::candidates::feasible::joint",
     ),
 ];
 

@@ -1,0 +1,54 @@
+# Real sorcery (89457fa8-b0e2-4277-b6a9-c6601c59b46d): destroy six target
+# creatures. Uncastable with five creatures, castable with six distinct
+# creatures (CR 115.3, 601.2c), never repeating a chosen target.
+scenario a-real-six-target-spell-requires-six-distinct-creatures
+cites 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag cast target oracle
+def "Sixfold Doom" oracle 89457fa8-b0e2-4277-b6a9-c6601c59b46d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+card p1 hand "Sixfold Doom" as @doom
+card p2 battlefield "Ash Bear" as @b1
+card p2 battlefield "Ash Bear" as @b2
+card p2 battlefield "Ash Bear" as @b3
+card p2 battlefield "Ash Bear" as @b4
+card p2 battlefield "Ash Bear" as @b5
+card p2 hand "Ash Bear" as @b6
+mana p1 {4}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+[expect]
+not-castable @doom
+[actions]
+p1 op MOVE @b6 battlefield
+[expect]
+castable @doom
+[actions]
+p1 cast @doom
+p1 choose target @b1
+[expect]
+decision p1 choose
+not-offered target @b1
+offered target @b2
+offered target @b6
+[actions]
+p1 choose target @b2
+p1 choose target @b3
+p1 choose target @b4
+p1 choose target @b5
+p1 choose target @b6
+p1 pass
+p2 pass
+[expect]
+zone @b1 graveyard
+zone @b2 graveyard
+zone @b3 graveyard
+zone @b4 graveyard
+zone @b5 graveyard
+zone @b6 graveyard
+zone @doom graveyard

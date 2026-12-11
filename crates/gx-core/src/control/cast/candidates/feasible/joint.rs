@@ -74,6 +74,90 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return Ok(false);
         }
     }
+    if specs.len() > 1 {
+        let up_to = cx.env.derive.prog.up_to_targets(routine);
+        if upto::has_required_distinct(up_to) {
+            return distinct_words(cx, specs, 0..specs.len().min(8), up_to, 0, me, by_source);
+        }
+    }
+    Ok(true)
+}
+
+/// Bitmask of inactive targets (`gift_only`, `kicked_only`, or `mask`).
+pub(crate) fn inactive_mask(specs: &[Target], skip_gift: bool, skip_kicked: bool, mut m: u8) -> u8 {
+    for (i, t) in specs.iter().take(8).enumerate() {
+        if (skip_gift && t.gift_only) || (skip_kicked && t.kicked_only) {
+            m |= 1 << i;
+        }
+    }
+    m
+}
+
+/// Whether spec `k` of `specs` has a legal assignment of earlier specs it reads.
+pub(crate) fn feasible_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    specs: &[Target],
+    k: usize,
+    me_by: (u16, (u8, u32)),
+) -> Result<bool, StepError> {
+    feasible(cx, specs, k, me_by, (0, &mut [0; MAX_TARGET_REFS]))
+}
+
+/// Whether every required continuation word in `specs[range]` (CR 115.3, 601.2c)
+/// has pairwise-distinct legal targets.
+#[cold]
+#[inline(never)]
+pub(crate) fn distinct_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    specs: &[Target],
+    range: core::ops::Range<usize>,
+    up_to: u16,
+    skip_mask: u8,
+    me: u16,
+    by_source: (u8, u32),
+) -> Result<bool, StepError> {
+    if gx_state::mutant::on("fixed-targets-castability-counts-repeats") {
+        return Ok(true);
+    }
+    let end = range.end.min(specs.len()).min(8);
+    let mut lo = range.start.min(end);
+    while lo < end {
+        let hi = upto::word_end(up_to, lo, end);
+        let req: u8 = (lo..hi)
+            .filter(|&k| skip_mask >> k & 1 == 0 && !upto::optional(up_to, k))
+            .fold(0, |m, k| m | 1 << k);
+        let need = req.count_ones() as usize;
+        if need >= 2 {
+            let first = req.trailing_zeros() as usize;
+            let Some(first_spec) = specs.get(first) else {
+                lo = hi;
+                continue;
+            };
+            let uniform = first_spec.filter.needs & needs::TARGETS == 0
+                && (lo..hi).all(|k| req >> k & 1 == 0 || specs.get(k) == Some(first_spec));
+            if uniform {
+                let mut count = 0usize;
+                candidates(cx, first_spec, me, by_source, |_| {
+                    count += 1;
+                    count < need
+                })?;
+                if count < need {
+                    return Ok(false);
+                }
+            } else if let Some(slice) = specs.get(lo..hi)
+                && !distinct_from(
+                    cx,
+                    (slice, u16::from(!(req >> lo))),
+                    0,
+                    (me, by_source),
+                    (&mut [u32::MAX; 8], &mut [0u32; MAX_TARGET_REFS]),
+                )?
+            {
+                return Ok(false);
+            }
+        }
+        lo = hi;
+    }
     Ok(true)
 }
 
@@ -160,9 +244,12 @@ pub(crate) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// Whether candidate `c` names an object or seat already in `taken` (target
 /// values as [`cast::targets_of`] writes them): CR 115.3.
 fn repeats(c: u32, taken: &[u32]) -> bool {
-    taken.iter().any(|&v| match c.checked_sub(OBJECT_BASE) {
-        Some(slot) => v >= SEAT_LIMIT && v & 0xffff == slot,
-        None => v == c,
+    taken.iter().any(|&v| {
+        v != u32::MAX
+            && match c.checked_sub(OBJECT_BASE) {
+                Some(slot) => v >= SEAT_LIMIT && v & 0xffff == slot,
+                None => v == c,
+            }
     })
 }
 

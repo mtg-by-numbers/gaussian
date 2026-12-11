@@ -3,7 +3,7 @@
 //! | Release shape | IR | CR |
 //! |---|---|---|
 //! | a `TargetSpec` with `count: UpTo(Constant n)`, `1 <= n <= 4`, no chooser, constraints or division, in a spell, activated or triggered ability with no modes | `n` targets, each `TargetKind::UpTo(base, k)` at its place `k` in the word | 115.1, 601.2c |
-//! | a plain object `TargetSpec` with `count: Exactly(Constant n)`, `2 <= n <= 4`, no chooser, constraints or division, in a spell, activated or triggered ability with no modes | `n` required targets, each later target `start + p` filtered with `Not(SameObject(Target(k)))` for `start <= k < start + p` | 115.1, 115.3, 601.2c |
+//! | a plain `TargetSpec` with `count: Exactly(Constant n)`, `2 <= n <= 8`, no chooser, constraints or division, in a spell, activated, triggered, or modal ability | `n` required targets, each later target `start + p` filtered with `Not(SameObject(Target(k)))` for `start <= k < start + p` | 115.1, 115.3, 601.2c |
 //! | `Targets(s)` of that word, `n > 1` | `ObjSet::Union` of its `n` targets (one batch, `routine::members`) | 608.2c, 608.2b |
 //! | `Target { slot: s, index: i }` of that word | target `start(s) + i` | 115.1 |
 //! | such a word with the one constraint `DifferentFromTarget(s - 1)` ("up to two other targets"), the spec before it one plain target | its places start at 1, so the word continues target `s - 1`'s and none of its targets may be that target again | 115.3, 601.2c |
@@ -72,8 +72,11 @@ fn fixed_multi(t: &Value) -> Option<i64> {
     let c = t.get("count")?.get("Exactly")?;
     let n = (c.get("kind")?.str()? == "Constant").then(|| c.get("args")?.int())??;
     let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
-    ((2..=MAX_WORD).contains(&n)
-        && t.get("kind").and_then(|k| k.get("Object")).is_some()
+    let ok = t.get("kind").is_some_and(|k| {
+        k.get("Object").is_some() || matches!(k.str(), Some("Player" | "DamageRecipient"))
+    });
+    ((2..=MAX_TARGETS as i64).contains(&n)
+        && ok
         && plain("chooser")
         && plain("constraints")
         && plain("distribute"))
@@ -363,17 +366,31 @@ fn spread_specs(
     Some(out)
 }
 
+/// Spread announcement, body, up-to places, and fixed distinctness ranges of a mode.
+pub type ModeSpread = (Value, Value, Vec<Option<u8>>, Vec<(u8, u8)>);
+
 /// One mode of a modal spell (CR 700.2c) with "up to" words: its announcement
 /// and body (each a mode option's member) with the words spread as for an
 /// ability (module table), and each spread target's place. `None`: the mode
 /// has no word this lane lowers, so the family lowers it as it is.
-pub fn spread_mode(ann: &Value, body: &Value) -> Option<(Value, Value, Vec<Option<u8>>)> {
+pub fn spread_mode(ann: &Value, body: &Value) -> Option<ModeSpread> {
     let specs = ann.get("targets")?.arr()?;
-    let spread = spread_specs(specs, false, false)?;
+    let spread = spread_specs(specs, false, true)?;
     let (mut ann, mut body) = (ann.clone(), body.clone());
     *field_mut(&mut ann, "targets")? = Value::Arr(spread.specs);
     rewrite(&mut body, &spread.map);
-    Some((ann, body, spread.places))
+    Some((ann, body, spread.places, spread.distinct))
+}
+
+/// Attaches pairwise `Not(SameObject(Target(base + k)))` distinctness filters (CR 115.3).
+pub fn apply_distinct(ts: &mut [gx_ir::effect::Target], distinct: &[(u8, u8)], base: u8) {
+    for (t, &(lo, hi)) in ts.iter_mut().zip(distinct) {
+        for k in lo..hi {
+            let prev = core::mem::replace(&mut t.filter, Filter::Any);
+            let excl = Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(base + k))));
+            t.filter = super::super::filter::and(prev, excl);
+        }
+    }
 }
 
 /// Marks each target of `ts` with its place in its "up to" word, as the
@@ -467,13 +484,7 @@ fn ability(a: &Value) -> Answer<Ability> {
                 };
             }
         }
-        for (t, &(lo, hi)) in body.targets.iter_mut().zip(&s.distinct) {
-            for k in lo..hi {
-                let prev = core::mem::replace(&mut t.filter, Filter::Any);
-                let excl = Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(k))));
-                t.filter = super::super::filter::and(prev, excl);
-            }
-        }
+        apply_distinct(&mut body.targets, &s.distinct, 0);
         Ok(ab)
     }))
 }

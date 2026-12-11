@@ -320,6 +320,22 @@ fn feasible_loop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource,
             return Ok(false);
         }
     }
+    if spell.targets.len() > 1 {
+        let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
+        if upto::has_required_distinct(up_to) {
+            let skip_mask =
+                feasible::joint::inactive_mask(spell.targets, true, true, if S { skip } else { 0 });
+            return feasible::joint::distinct_words(
+                cx,
+                spell.targets,
+                0..spell.targets.len().min(8),
+                up_to,
+                skip_mask,
+                slot,
+                (seat, 0),
+            );
+        }
+    }
     Ok(true)
 }
 

@@ -25,9 +25,9 @@
 //! `min != 1`), another shape (`shape:modes rules`, `shape:modes budget`,
 //! `shape:modes outer`, `shape:mode requires`), more than [`MAX_MODES`] modes
 //! (`engine:modes`) and more than [`MAX_TARGETS`] targets in all
-//! (`engine:mode targets`). A mode's "up to N target" words (`1 <= N <= 4`)
-//! spread as in [`lanes::m1_t4`] (CR 601.2c). An activated modal ability keeps today's
-//! `ModeSelection`.
+//! (`engine:mode targets`). A mode's "up to N target" (`1 <= N <= 4`) and fixed
+//! multi-target (`2 <= N <= 8`) words spread as in [`lanes::m1_t4`] (CR 601.2c).
+//! An activated modal ability keeps today's `ModeSelection`.
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -52,7 +52,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/5";
+pub const VERSION: &str = "modal/6";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -172,17 +172,22 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
             .get("announcement")
             .zip(o.get("body"))
             .and_then(|(a, b)| lanes::m1_t4::spread_mode(a, b));
-        let (ann, mode_body, places) = match &spread {
-            Some((a, b, p)) => (Some(a), Some(b), Some(p)),
-            None => (o.get("announcement"), o.get("body"), None),
+        let (ann, mode_body, places, distinct) = match &spread {
+            Some((a, b, p, d)) => (Some(a), Some(b), Some(p), Some(d)),
+            None => (o.get("announcement"), o.get("body"), None, None),
         };
+        let first = u8::try_from(targets.len()).map_err(|_| "engine:mode targets".to_owned())?;
+        let shifted_ann = (first > 0).then(|| ann.map(|a| shift_ann(a, i64::from(first))));
+        let ann = shifted_ann.as_ref().map_or(ann, Option::as_ref);
         let mut own = super::dmgtrig::outside(|| announcement(ann))?;
         if let Some(p) = places {
             lanes::m1_t4::mark(&mut own, p)?;
         }
-        let first = u8::try_from(targets.len()).map_err(|_| "engine:mode targets".to_owned())?;
         if targets.len() + own.len() > MAX_TARGETS {
             return Err("engine:mode targets".into());
+        }
+        if let Some(d) = distinct {
+            lanes::m1_t4::apply_distinct(&mut own, d, first);
         }
         let shifted = mode_body.map(|b| shift(b, i64::from(first)));
         let effects = body(shifted.as_ref(), Vec::new())?.effects;
@@ -208,6 +213,24 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         effects: vec![effect],
         ..Default::default()
     })
+}
+
+/// Shifts target references inside each target spec's `filter` of a mode
+/// announcement `ann` by `by`, leaving each spec's own `slot` mode-local.
+fn shift_ann(ann: &Value, by: i64) -> Value {
+    let mut out = ann.clone();
+    if let Value::Obj(m) = &mut out
+        && let Some((_, Value::Arr(ts))) = m.iter_mut().find(|(n, _)| n == "targets")
+    {
+        for t in ts {
+            if let Value::Obj(tm) = t
+                && let Some((_, f)) = tm.iter_mut().find(|(k, _)| k == "filter")
+            {
+                *f = shift(f, by);
+            }
+        }
+    }
+    out
 }
 
 /// `v` with every target slot it names moved up by `by`: a mode's body is

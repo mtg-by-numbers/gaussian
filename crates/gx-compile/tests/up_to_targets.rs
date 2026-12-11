@@ -186,3 +186,31 @@ fn other_targets_this_lane_does_not_lower_still_refuse() {
     );
     assert!(compile(&after_optional).is_err());
 }
+
+/// CR 115.1, 115.3, 601.2c: fixed multi-target counts `2..=8` compile; words
+/// past `MAX_TARGET_REFS`, `DamageRecipient`/`Player`, and modal modes promote
+/// pairwise exclusions to required continuation bits (high byte set, low byte 0).
+#[test]
+fn fixed_multi_targets_up_to_eight_modal_player_and_triggered_compile() {
+    let ex = |n: u8| format!(r#"{{"Exactly":{{"args":{n},"kind":"Constant"}}}}"#);
+    let destroy = |s: u8| format!(r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Destroy","args":{{"objects":{{"args":{s},"kind":"Targets"}},"regeneration":true}}}}}}}}"#);
+    let six = compile(&sorcery(&[spec(0, &ex(6))], &[destroy(0)])).expect("6");
+    let eight = compile(&sorcery(&[spec(0, &ex(8))], &[destroy(0)])).expect("8");
+    assert_eq!((six.targets.len(), six.up_to, eight.targets.len(), eight.up_to), (6, 0x3E00, 8, 0xFE00));
+    let modes = format!(
+        r#"{{"budget":null,"count":{{"maximum":{{"args":1,"kind":"Constant"}},"minimum":{{"args":1,"kind":"Constant"}}}},"mechanism":{{"Announced":{{"chooser":"Controller","method":"PlayerChoice"}}}},"options":[{{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{}]}},"requires":null,"weight":1}},{{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{}]}},"requires":null,"weight":1}}],"rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach","surcharge":null,"targets":"MayShare"}}}}"#,
+        spec(0, &ex(4)), destroy(0), spec(0, &ex(2)), destroy(0),
+    );
+    let ms = compile(&format!(r#"{{"characteristics":{{"card_types":["Sorcery"],"supertypes":[],"subtypes":[],"mana_cost":[{{"Generic":3}}],"power_toughness":null,"loyalty":null}},"abilities":[{{"kind":"Spell","args":{{"announcement":{{"modes":{modes},"targets":[]}},"body":{{"instructions":[]}}}}}}]}}"#)).expect("modal");
+    assert_eq!((ms.modes, ms.mode_targets, ms.up_to), (2, vec![0, 4, 6], 0x2E00));
+    let dmg = format!(r#"{{"chooser":null,"constraints":[],"count":{},"distribute":null,"filter":{{"kind":"Any"}},"kind":"DamageRecipient","players":null,"slot":0}}"#, ex(2));
+    let deal = r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"DealDamage","args":{"additional":[],"amount":{"args":2,"kind":"Constant"},"preventable":true,"recipients":{"args":0,"kind":"Targets"},"rider":null,"source":{"kind":"Source"}}}}}"#;
+    let dr = compile(&sorcery(&[dmg], &[deal.into()])).expect("dmg");
+    assert_eq!((dr.targets.len(), dr.targets[0].players, dr.up_to), (2, true, 1 << 9));
+    let pl = format!(r#"{{"chooser":null,"constraints":[],"count":{},"distribute":null,"filter":{{"kind":"Any"}},"kind":"Player","players":{{"kind":"All"}},"slot":0}}"#, ex(2));
+    let draw = r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"Draw","args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":0,"kind":"Targets"}}}}}"#;
+    let pr = compile(&sorcery(&[pl], &[draw.into()])).expect("player");
+    assert_eq!((pr.targets.len(), pr.targets[0].zones, pr.up_to), (2, 0, 1 << 9));
+    let tr = compile(&enters(&[spec(0, &ex(6))], &[destroy(0)])).expect("triggered");
+    assert_eq!((tr.triggers[0].targets.len(), tr.triggers[0].up_to), (6, 0x3E00));
+}

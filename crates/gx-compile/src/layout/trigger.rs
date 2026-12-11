@@ -61,11 +61,11 @@ pub(super) fn trigger_row_with(
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
-    let targets = parts::trigger_targets(&body.targets, st)?;
+    let (modes, mode_targets) = parts::trigger_modes(body, body.targets.len())?;
+    let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
     let (mut this, rest) = this_of(objects);
     let rest = library::from_library(ev, rest);
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
-    let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;
     let mode_history = routine::m1p::fight::mode_history(body)?;
     let c = if held {
         routine::compile_trigger_held(body, st, routine::became_in(ev))?
@@ -116,7 +116,7 @@ pub(super) fn trigger_row_with(
         batch,
         modes,
         mode_targets,
-        up_to: upto::mask(&body.targets),
+        up_to: upto::mask(&body.targets) | extra_up_to,
         mode_history,
         zone: 0,
         created: crate::replace::finish_ability(c.created, for_mana)?,

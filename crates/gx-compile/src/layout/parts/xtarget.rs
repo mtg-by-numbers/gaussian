@@ -23,11 +23,12 @@ pub(in crate::layout) fn announces_x(l: &spell::Leg) -> bool {
 /// A spell's targets: none may read the triggering event's player (CR 603.2).
 pub(in crate::layout) fn spell_targets(
     ts: &[IrTarget],
+    in_modal: bool,
     st: &Subtypes,
-) -> Result<Vec<spell::Target>, Refusal> {
-    let out = targets(ts, Site::SpellTarget, st)?;
+) -> Result<(Vec<spell::Target>, u16), Refusal> {
+    let (out, extra) = targets(ts, Site::SpellTarget, in_modal, st)?;
     no_event_player(&out)?;
-    Ok(out)
+    Ok((out, extra))
 }
 
 /// Refuses a target that reads the triggering event's player (CR 603.2):
@@ -50,26 +51,27 @@ pub(in crate::layout) fn ability_targets(
     ts: &[IrTarget],
     legs: &[spell::Leg],
     st: &Subtypes,
-) -> Result<Vec<spell::Target>, Refusal> {
-    let out = targets(ts, Site::Other, st)?;
+) -> Result<(Vec<spell::Target>, u16), Refusal> {
+    let (out, extra) = targets(ts, Site::Other, false, st)?;
     if reads(&out) && !legs.iter().any(announces_x) {
         return Err(NUMBER.into());
     }
     no_event_player(&out)?;
-    Ok(out)
+    Ok((out, extra))
 }
 
 /// A triggered ability's targets: none may read X, which a trigger does not
 /// announce (CR 603.3d).
 pub(in crate::layout) fn trigger_targets(
     ts: &[IrTarget],
+    in_modal: bool,
     st: &Subtypes,
-) -> Result<Vec<spell::Target>, Refusal> {
-    let out = targets(ts, Site::Other, st)?;
+) -> Result<(Vec<spell::Target>, u16), Refusal> {
+    let (out, extra) = targets(ts, Site::Other, in_modal, st)?;
     if reads(&out) {
         return Err(NUMBER.into());
     }
-    Ok(out)
+    Ok((out, extra))
 }
 
 /// A modal spell's targets are judged mode by mode, which does not mask X
