@@ -1,0 +1,53 @@
+# A real Oracle Corrupted triggered ability checks whether an opponent has
+# three or more poison counters when its enter trigger resolves (CR 122.1f,
+# 608.2c): with three poison counters on yourself and only two on your
+# opponent, the trigger forces a creature sacrifice; after giving the opponent
+# a third poison counter, a second copy enters and stays on the battlefield.
+scenario real-corrupted-trigger-branches-on-opponent-poison
+cites 122.6
+source cr-rule 122.6
+seats 2
+format duel
+tag counters poison oracle
+def "Corrupted Beast" oracle 90109cb4-1e16-4d54-9332-b5fb1e71042c
+def "Venom Draft" oracle 3f661b58-e8ca-412c-bdac-af151162de12
+
+[setup]
+poison p1 3
+poison p2 2
+card p1 hand "Corrupted Beast" as @beast1
+card p1 hand "Corrupted Beast" as @beast2
+card p1 hand "Venom Draft" as @draft
+mana p1 {5}{U}{B}{B}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+# Own 3 poison does not count while p2 has 2: @beast1's ETB trigger resolves
+# its negated-Corrupted branch and sacrifices @beast1 (only creature).
+[actions]
+p1 cast @beast1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @beast1
+
+[expect]
+zone @beast1 graveyard
+
+# Venom Draft pushes p2 to 3 poison; @beast2's ETB trigger skips the sacrifice.
+[actions]
+p1 cast @draft
+p1 pass
+p2 pass
+p1 cast @beast2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+poison p2 3
+zone @beast2 battlefield

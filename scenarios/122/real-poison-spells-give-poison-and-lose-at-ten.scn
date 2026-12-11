@@ -1,0 +1,73 @@
+# Real Oracle spells that place poison counters on players (CR 122.1f, 122.6,
+# 704.5c): each opponent gets a poison counter (leaving the caster at zero), a
+# destroyed flier's last-known controller gets a poison counter, and a targeted
+# spell pushes one opponent to ten poison counters so that seat loses at the
+# next state-based check while the third seat at nine stays alive. Three seats.
+scenario real-poison-spells-give-poison-and-lose-at-ten
+cites 122.1f 122.6
+source cr-rule 122.1f
+seats 3
+format commander
+tag counters poison oracle multiplayer
+def "Venom Draft" oracle 3f661b58-e8ca-412c-bdac-af151162de12
+def "Blight Pact" oracle 8253fcac-0c07-41e8-afa4-34021f9ef6f4
+def "Sky Venom" oracle 138f9daa-19d4-4290-94a7-09e00dbcebb0
+def "Sky Scout" oracle d56f1543-2b2d-4ce3-bcfe-41224a0cece4
+
+[setup]
+poison p2 5
+poison p3 8
+card p1 hand "Venom Draft" as @draft
+card p1 hand "Sky Venom" as @sky
+card p1 hand "Blight Pact" as @pact
+card p2 battlefield "Sky Scout" as @flier
+mana p1 {6}{U}{G}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Venom Draft gives each opponent one poison counter (p2: 5 -> 6, p3: 8 -> 9)
+# and leaves the caster p1 at 0.
+[actions]
+p1 cast @draft
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+poison p1 0
+poison p2 6
+poison p3 9
+alive p2
+alive p3
+
+# Sky Venom destroys @flier and gives its last-known controller p2 one poison
+# counter (p2: 6 -> 7).
+[actions]
+p1 cast @sky target @flier
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @flier graveyard
+poison p2 7
+poison p3 9
+alive p2
+
+# Blight Pact targets p2 and gives three poison counters (p2: 7 -> 10), so p2
+# loses on the next state-based check while p3 at 9 remains in the game.
+[actions]
+p1 cast @pact target p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+poison p1 0
+poison p2 10
+poison p3 9
+lost p2
+alive p3

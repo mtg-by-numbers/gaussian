@@ -36,6 +36,27 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("PlayerState") if crate::lower::lanes::m1_l17::is_max_speed_you(a) => {
             Ok(StaticCond::MaxSpeed)
         }
+        // CR 122.1f, 611.3a: "As long as an opponent has N or more poison
+        // counters, ..." (corrupted).
+        Some("ExistsPlayer") => {
+            let Some(res) = crate::lower::lanes::m1_l17::opponent_counters_exists(c) else {
+                return Err(refuse());
+            };
+            match res? {
+                gx_ir::flow::Cond::OpponentCounters(
+                    k,
+                    gx_ir::value::Cmp::Ge,
+                    gx_ir::value::Value::Fixed(n),
+                ) => {
+                    let n = u8::try_from(n)
+                        .ok()
+                        .filter(|&n| n >= 1)
+                        .ok_or_else(refuse)?;
+                    Ok(StaticCond::OpponentCountersAtLeast(k, n))
+                }
+                _ => Err(refuse()),
+            }
+        }
         // The `Not` around that count is the "unless" lift of the static's own
         // attack and block restrictions (CR 508.1c, 509.1b).
         Some("Not") => {

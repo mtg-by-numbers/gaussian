@@ -14,6 +14,7 @@
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
+//! | `CountCounters` of `PoisonCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
@@ -68,7 +69,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/11";
+pub const VERSION: &str = "arith/12";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -136,6 +137,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         }
         "ObjectProperty" => Ok(object_property(args(v))?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
+        "CountCounters" => player_counters(args(v)),
         _ => return None,
     };
     Some(e.and_then(|e| {
@@ -291,6 +293,26 @@ fn mana_spent(a: &Value) -> Option<Expr> {
         "MaximumPerColor" if plain => Some(Expr::ManaSpentMaxColour(o)),
         _ => None,
     }
+}
+
+/// `CountCounters` on players (CR 122.1f): poison counters on a player or
+/// summed across a player set.
+fn player_counters(a: &Value) -> Result<Expr, Refusal> {
+    if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown") {
+        return Err(shape("counter information"));
+    }
+    let rec = a.get("recipients").unwrap_or(&Value::Null);
+    if kind(rec) != Some("Players") {
+        return Err(shape("counted counters' object"));
+    }
+    let k = match a.get("kind").unwrap_or(&Value::Null) {
+        Value::Null => return Err(shape("player counter kind")),
+        k => super::counter::kind(k)?,
+    };
+    if k != gx_ir::effect::Counter::Poison {
+        return Err(shape("player counter kind"));
+    }
+    Ok(Expr::PlayerCounters(k, player_set(args(rec))?))
 }
 
 /// `Moved(i)` when `v` is `Query { index: 0, objects: Transition }` whose

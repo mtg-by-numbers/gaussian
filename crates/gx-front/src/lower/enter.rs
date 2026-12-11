@@ -501,7 +501,7 @@ fn change(c: Option<&Value>, e: &mut Entry) -> Result<(), Refusal> {
 /// A counter kind (CR 122.1), as `PutCounters` reads it: `±1/±1` and the
 /// named kinds the counter lowering knows (`lower::counter::kind`).
 fn counter(k: &Value) -> Result<Counter, Refusal> {
-    super::counter::kind(k)
+    super::counter::object_kind(k)
 }
 
 /// Whether `n` counts the cards of the entering permanent's controller's own
