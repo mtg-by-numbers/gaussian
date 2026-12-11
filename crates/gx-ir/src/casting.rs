@@ -128,4 +128,11 @@ pub enum Casting {
     /// land card as an additional cost to cast it; it is not exiled when it
     /// leaves the stack.
     Retrace,
+    // #3942 (D-LABEL append)
+    /// CR 702.96a: overload alternative mana cost paid instead of the spell's
+    /// mana cost (CR 118.9, 601.2b).
+    Overload(Pips),
+    /// CR 702.148a: cleave alternative mana cost paid instead of the spell's
+    /// mana cost (CR 118.9, 601.2b).
+    Cleave(Pips),
 }

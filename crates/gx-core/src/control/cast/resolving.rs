@@ -252,7 +252,7 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         if !super::modes::feasible_copy(cx, prog, spell, copy, seat)? {
             return Ok(());
         }
-        start = super::modes::range(cx.g, prog, spell, copy).start();
+        start = super::modes::range_with(cx.g, prog, spell, copy, cx.env.has_casting).start();
     }
     // The frame names the copy's face, which the copy already shows.
     let face =

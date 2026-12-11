@@ -49,11 +49,25 @@ pub(crate) fn target_range(offsets: &[u8], n: usize, mode: u32) -> Range<usize> 
 
 /// The target indices of stack object `o`'s chosen modes (CR 601.2b: the
 /// set bits of its mode word), all of a spell's that is not modal.
+#[inline]
 pub(crate) fn range<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     spell: &Spell<'_>,
     o: ObjRef,
+) -> Picked {
+    range_with(g, prog, spell, o, prog.has_casting())
+}
+
+/// [`range`] with explicit `check_alt` (cached `cx.env.has_casting`, or false
+/// for abilities and triggers).
+#[inline(always)]
+pub(crate) fn range_with<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    check_alt: bool,
 ) -> Picked {
     let p = if spell.modes == 0 {
         Picked::all(spell.targets.len())
@@ -61,18 +75,25 @@ pub(crate) fn range<G: EmitStore + ?Sized>(
         modal_range(g, prog, spell, o)
     };
     let p = super::gift::restrict(g, spell, o, p);
-    super::announce::restrict_kicked(g, spell, o, p)
+    let p = super::announce::restrict_kicked(g, spell, o, p);
+    if check_alt && p.len() != 0 {
+        p.without(super::origin::inactive_alt_mask(g, prog, o))
+    } else {
+        p
+    }
 }
 
 /// [`range`] at stage 3 (CR 601.2d): only the targets chosen. An "up to"
 /// target left unchosen (`UNCHOSEN`, CR 601.2c) is given no share.
+#[inline]
 pub(crate) fn divided<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     spell: &Spell<'_>,
     o: ObjRef,
+    check_alt: bool,
 ) -> Picked {
-    let p = range(g, prog, spell, o);
+    let p = range_with(g, prog, spell, o, check_alt);
     let t = super::targets_of(g, o, spell.targets.len().min(8));
     let gone = t.iter().enumerate().fold(0u8, |m, (i, &w)| {
         m | u8::from(w == gx_state::event::stack_word::UNCHOSEN) << i
@@ -100,13 +121,15 @@ fn modal_range<G: EmitStore + ?Sized>(
 }
 
 /// How many targets stack object `o` has: its chosen modes' (CR 608.2b).
+#[inline]
 pub(crate) fn count<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     spell: &Spell<'_>,
     o: ObjRef,
+    check_alt: bool,
 ) -> usize {
-    range(g, prog, spell, o).len()
+    range_with(g, prog, spell, o, check_alt).len()
 }
 
 /// The first target index of mode `mode` of `spell` (where the cursor of
@@ -287,10 +310,16 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let promised = Some(super::gift::promised(cx.g, o));
     if spell.modes == 0 {
         let kicked = gx_prog::casting::kick::total(super::announce::kicks_of(cx.g, o)) != 0;
+        let alt_skip = if cx.env.has_casting && !spell.targets.is_empty() {
+            super::origin::inactive_alt_mask(cx.g, prog, o)
+        } else {
+            0
+        };
         let up_to = prog.up_to_targets(spell.routine);
         for (i, t) in spell.targets.iter().enumerate() {
             if (t.gift_only && promised != Some(true))
                 || (t.kicked_only && !kicked)
+                || (i < 8 && (alt_skip >> i) & 1 != 0)
                 || upto::optional(up_to, i)
             {
                 continue;
@@ -301,7 +330,9 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         return Ok(true);
     }
-    if spell.divide > 0 && count(cx.g, prog, spell, o) > usize::from(spell.divide) {
+    if spell.divide > 0
+        && count(cx.g, prog, spell, o, cx.env.has_casting) > usize::from(spell.divide)
+    {
         return Ok(false);
     }
     // An unwritten word reads as one mode past any (`pick::Ranges::new`).
@@ -334,7 +365,7 @@ pub(super) fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     spell: &Spell<'_>,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    let rg = range(cx.g, prog, spell, o);
+    let rg = range_with(cx.g, prog, spell, o, cx.env.has_casting);
     let t = targets_of(cx.g, o, rg.end());
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
@@ -367,11 +398,11 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let at = f.at as usize;
     let i = cx.read(at + CURSOR, 1) as usize;
     let prog = cx.env.derive.prog;
-    let rg = range(cx.g, prog, spell, o);
+    let rg = range_with(cx.g, prog, spell, o, cx.env.has_casting);
     let Some(next) = rg.next_from(i) else {
         // 601.2d follows the targets when the spell divides and has chosen targets.
         if spell.divide > 0
-            && let Some(first) = divided(cx.g, prog, spell, o).next_from(0)
+            && let Some(first) = divided(cx.g, prog, spell, o, cx.env.has_casting).next_from(0)
         {
             cx.set(at + CURSOR, 1, first as u64)?;
             cx.set_pc(f.at, stage::DIVIDE)?;

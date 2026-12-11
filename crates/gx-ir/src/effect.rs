@@ -55,6 +55,13 @@ pub enum TargetKind {
     /// spell or permanent", one target whose legal set is the union of both
     /// zones rather than a mode announced first.
     Either(Zone, Zone),
+    // #3942 (D-LABEL append)
+    /// Chosen only when the spell's alternative cost was not paid (CR 118.9,
+    /// 601.2c, 702.96a, 702.148a).
+    UnpaidAltOnly(TargetBase),
+    /// Chosen only when the spell's alternative cost was paid (CR 118.9,
+    /// 601.2c, 702.148a).
+    PaidAltOnly(TargetBase),
 }
 
 /// Which players a target that may name a player may name (CR 102.2, 115.1c).

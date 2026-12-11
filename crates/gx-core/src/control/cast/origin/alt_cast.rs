@@ -34,10 +34,10 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::{
-    FLAGS, Listing, SEAT, SlotWalk, UNCASTABLE, affinity, ask, costmods, costs, flag, kick, total,
-    turn_bound,
+    FLAGS, Listing, SEAT, SlotWalk, UNCASTABLE, affinity, ask, candidates, costmods, costs, flag,
+    kick, total, turn_bound,
 };
-use super::{alt_record, face_of, printed_testable};
+use super::{alt_record, face_of, printed_testable_for};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, commander};
 
 /// The listing's alternative-cost test, out of line, asked by
@@ -96,9 +96,9 @@ pub(in crate::control::cast) fn alt_castable<
         0
     };
     spell.cost = total::with_generic(rec.cost(spell.cost), tax);
-    // CR 118.3, 118.8, 118.9d: `printed_testable` enforces required additional
+    // CR 118.3, 118.8, 118.9d: `printed_testable_for` enforces required additional
     // costs and prices any unpayable cost-choice mana surcharge into `spell`.
-    if !printed_testable(cx, seat, (slot, card), &spell, memo, false, face)? {
+    if !printed_testable_for(cx, seat, (slot, card, face), &spell, memo, (false, true))? {
         return Ok(false);
     }
     if rec.alt.kind == 0 {
@@ -207,7 +207,7 @@ fn keeps_mana<
         let a = m.active.insert(costmods::Active::NONE);
         costmods::Active::collect(cx, seat, a)?;
     }
-    printed_testable(cx, seat, (slot, card), spell, &mut m, false, face)
+    printed_testable_for(cx, seat, (slot, card, face), spell, &mut m, (false, true))
 }
 
 /// Whether the face of stack object `o` has an alternative-cost record whose
@@ -239,10 +239,9 @@ pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// The announce stage's alternative-cost question for spell `o` (CR 601.2b,
-/// 118.9, 601.2f): asked only while both ways can be paid. When only the
-/// printed cost can be paid the cast takes it with no question; when it cannot
-/// be paid the cast takes the alternative with no question (05 "no dead
-/// end"); `None` goes on with the stage.
+/// 118.9, 601.2f): asked only while both ways can be paid and have feasible
+/// targets. When only one way works, the cast takes it with no question (05
+/// "no dead end"); `None` goes on with the stage.
 pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -250,7 +249,16 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     seat: u8,
     spell: &Spell<'_>,
 ) -> Result<Option<Flow>, StepError> {
-    let printed = kick::Pay::build(cx, f, seat, spell, o)?.is_some_and(|p| p.pays_extra([0; 8]));
+    let rec = face_of(cx.g, o)
+        .and_then(|(c, fa)| alt_record(cx.env.derive.prog, c, fa))
+        .map(|(_, r)| *r)
+        .filter(|r| r.has_alt_targets());
+    let printed_tgts = match rec {
+        Some(r) => candidates::targets_skip(cx, spell, o.slot, seat, r.paid_targets)?,
+        None => true,
+    };
+    let printed = printed_tgts
+        && kick::Pay::build(cx, f, seat, spell, o)?.is_some_and(|p| p.pays_extra([0; 8]));
     // The wrong engine (scoped point `AltPrintedOfferedUnpayable`) asks
     // whatever the printed cost's payability.
     if gx_state::mutant::on("alt-printed-offered-unpayable") {
@@ -259,10 +267,14 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let at = f.at as usize + FLAGS;
     let fl = cx.read(at, 1) as u8;
     if printed {
+        let alt_tgts = match rec {
+            Some(r) => candidates::targets_skip(cx, spell, o.slot, seat, r.unpaid_targets)?,
+            None => true,
+        };
         // The wrong engine (scoped point `AltOfferedUnpayable`) asks though
         // the alternative cannot be paid.
         if gx_state::mutant::on("alt-offered-unpayable")
-            || alt_payable::<_, _, _, _>(cx, f, o, seat, spell)?
+            || (alt_tgts && alt_payable::<_, _, _, _>(cx, f, o, seat, spell)?)
         {
             return Ok(Some(ask(seat)));
         }
@@ -270,6 +282,7 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(None);
     }
     cx.set(at, 1, u64::from(fl | flag::ALT_ASKED | flag::ALT))?;
+    super::designate_alt(cx, o)?;
     Ok(None)
 }
 
