@@ -309,6 +309,16 @@ pub enum Filter {
     /// blocker declared for it, after blockers are declared (declare blockers,
     /// combat damage, and end of combat steps).
     Unblocked,
+    // #3607 per-object this-turn history (D-LABEL append)
+    /// The object entered the battlefield this turn (CR 400.7, 403.4).
+    EnteredThisTurn,
+    /// The object was dealt damage this turn, regardless of whether damage is
+    /// still marked on it (CR 120.3, 120.3d, 701.15a).
+    WasDealtDamageThisTurn,
+    /// The object was declared as an attacker this turn (CR 508.4, 508.6).
+    AttackedThisTurn,
+    /// The object dealt damage this turn (CR 120.2a, 120.3).
+    DealtDamageThisTurn,
 }
 
 /// A set of objects (CR 109).

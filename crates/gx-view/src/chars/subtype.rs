@@ -266,6 +266,9 @@ pub fn candidate(
         counters: 0,
         // CR 702.29b: read from the program by a caller ([`fill_printed`]).
         printed: 0,
+        // Per-object this-turn history bits live in the store's facts word;
+        // filled by callers with the store when `reads_defender` holds.
+        turn_history: 0,
     }
 }
 

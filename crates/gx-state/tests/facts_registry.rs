@@ -124,7 +124,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&45));
+    assert_eq!(sorted.last(), Some(&49));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -341,4 +341,128 @@ fn attacked_seat_is_an_uncarried_battlefield_value_in_the_reserve() {
         .with_a(o)
         .with_c(u32::from(des::ATTACKED_SEAT) | 5 << 8);
     assert!(emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &five, &[]).is_err());
+}
+
+/// CR 120.2a, 120.3, 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a: the four
+/// per-object this-turn history flags sit in `RESERVE` bits 53..=56 (ids 46 to
+/// 49), are `carry: false` battlefield flags tiled by `TURN_HISTORY`, clear on
+/// zone move, survive in the LKI facts spill, and roll back byte-equally.
+#[test]
+fn turn_history_bits_are_registered_in_reserve_bits_53_to_56() {
+    use gx_state::event::emit::{
+        NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, lki_row_facts, pend,
+        pending_to_bytes,
+    };
+    use gx_state::journal::Undo;
+    use gx_state::store::d08_triggers::Pending;
+
+    let flags = [
+        (facts::ENTERED_THIS_TURN, 53u8, des::ENTERED_THIS_TURN, 46u8),
+        (
+            facts::WAS_DEALT_DAMAGE_THIS_TURN,
+            54,
+            des::WAS_DEALT_DAMAGE_THIS_TURN,
+            47,
+        ),
+        (
+            facts::ATTACKED_THIS_TURN,
+            55,
+            des::ATTACKED_THIS_TURN,
+            48,
+        ),
+        (
+            facts::DEALT_DAMAGE_THIS_TURN,
+            56,
+            des::DEALT_DAMAGE_THIS_TURN,
+            49,
+        ),
+    ];
+    let mut union = 0u64;
+    for (f, shift, id, want_id) in flags {
+        assert_eq!(id, want_id);
+        assert_eq!((f.shift, f.width, f.carry), (shift, 1, false));
+        let m = mask(f);
+        assert_eq!(m & mask(facts::RESERVE), m, "outside reserve");
+        assert_eq!(m & mask(facts::MARK_SRC), 0);
+        assert_eq!(m & mask(facts::ATTACKED_SEAT), 0);
+        assert_eq!(m & CARRY_MASK, 0, "must not carry across zones");
+        assert_eq!(union & m, 0, "bits must not overlap");
+        union |= m;
+        let e = facts::object_entry(id).expect("turn history id registered");
+        assert!(!e.value && e.at == At::Battlefield && e.field == f);
+        assert!(facts::seat_entry(id).is_none());
+    }
+    assert_eq!(union, mask(facts::TURN_HISTORY));
+    const { assert!(!facts::TURN_HISTORY.carry) };
+
+    type St = n4::Store;
+    type Dv = n4::Derived;
+    let mut g = Box::new(St::EMPTY);
+    g.set_rng(&Xoshiro256::from_seed(7));
+    let mut d = Box::new(Dv::ZERO);
+    let create = Event::zone_move(
+        0,
+        0,
+        pack_dest(zone::battlefield(4), Pos::Bottom),
+        Cause::Create,
+    )
+    .with_b(100);
+    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &create, &[]).unwrap();
+    let o = g.obj(0).unwrap().to_u32();
+
+    // Designate, Undesignate, and rollback on each flag.
+    for (f, _, id, _) in flags {
+        let snap = *g;
+        let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+        let ev = |k| Event::new(k, 1).with_a(o).with_c(u32::from(id));
+        emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev(K::Designate), &[]).unwrap();
+        assert_eq!(g.facts[0], mask(f));
+        emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev(K::Undesignate), &[]).unwrap();
+        assert_eq!(g.facts[0], 0);
+        emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev(K::Designate), &[]).unwrap();
+        assert_eq!(g.facts[0], mask(f));
+        rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+        assert!(*g == snap, "rollback is byte-equal");
+    }
+
+    // Set all four flags, spill into LKI (CR 608.2h), then move to graveyard (CR 400.7).
+    for (_, _, id, _) in flags {
+        let ev = Event::new(K::Designate, 1).with_a(o).with_c(u32::from(id));
+        emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    }
+    assert_eq!(facts::get(g.facts[0], facts::TURN_HISTORY), 0b1111);
+    let saved_word = g.facts[0];
+
+    let mut payload = [0u16; TRIG_RECORD_WORDS + TRIG_LKI_WORDS + facts::WORDS];
+    let p = Pending {
+        source: o,
+        subject: o,
+        ability: 1,
+        source_lki: NO_LKI,
+        subject_lki: NO_LKI,
+        ..Pending::ZERO
+    };
+    assert!(bytes_to_words(&pending_to_bytes(&p), &mut payload));
+    payload[TRIG_RECORD_WORDS..TRIG_RECORD_WORDS + TRIG_LKI_WORDS].fill(1);
+    payload[TRIG_RECORD_WORDS + TRIG_LKI_WORDS..].copy_from_slice(&facts::to_words(saved_word));
+    let pend_ev = Event::new(K::TriggerPend, 1)
+        .with_a(0)
+        .with_cause(pend::SUBJECT_LKI | pend::SUBJECT_FACTS);
+    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &pend_ev, &payload).unwrap();
+    let row = g.pending[0].subject_lki;
+    assert_ne!(row, NO_LKI);
+
+    // Move to graveyard: CR 400.7 clears all non-carried bits on the new object,
+    // while the LKI facts spill retains all four bits.
+    let to_gy = Event::zone_move(
+        1,
+        o,
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Effect,
+    );
+    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &to_gy, &[]).unwrap();
+    assert_eq!(g.facts[0], 0, "CR 400.7: zone move clears turn-history bits");
+    let spilled = lki_row_facts(&g.lki[usize::from(row)], &g.lki_spill).expect("LKI facts spill");
+    assert_eq!(spilled, saved_word, "LKI spill preserves all four bits");
+    assert_eq!(facts::get(spilled, facts::TURN_HISTORY), 0b1111);
 }

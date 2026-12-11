@@ -299,6 +299,7 @@ impl Active {
             // refuses `engine:counter filter site`) reads no count.
             counters: 0,
             printed: 0,
+            turn_history: 0,
         }
     }
 
@@ -344,6 +345,7 @@ impl Active {
             // CR 122.1: a cost modifier's filter compiles no counters atom.
             counters: 0,
             printed: 0,
+            turn_history: 0,
         };
         Ok((cand, Some(e)))
     }

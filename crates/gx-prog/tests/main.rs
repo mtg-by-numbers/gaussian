@@ -36,5 +36,6 @@ files! {
     sat_i16 = "sat_i16.rs",
     smoke = "smoke.rs",
     table_names = "table_names.rs",
+    turn_history_atom = "turn_history_atom.rs",
     x_mask = "x_mask.rs",
 }

@@ -309,6 +309,7 @@ files! {
     transform_rows = "transform_rows.rs",
     trigger_adds_mana = "trigger_adds_mana.rs",
     turn_history = "turn_history.rs",
+    turn_history_filter = "turn_history_filter.rs",
     turns_begun = "turns_begun.rs",
     two_faced_rows = "two_faced_rows.rs",
     two_searches = "two_searches.rs",
