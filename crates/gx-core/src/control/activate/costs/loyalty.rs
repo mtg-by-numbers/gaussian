@@ -42,9 +42,18 @@ pub const OBJECT_MARKS: [u16; 2] = [crate::marks::link::MODES_GAME, crate::marks
 /// the engine mark registry.
 pub use crate::marks::link::LOYALTY as LOYALTY_LINK;
 
-/// Link id for a non-loyalty once-each-turn ability with `routine` (CR 602.5b).
-pub const fn once_link(routine: u16) -> u16 {
-    let lo = routine & 0x7FFF;
+/// Link id for a non-loyalty once-each-turn ability key (CR 602.5b).
+///
+/// An unsplit ability passes its routine id (`< ACT_LIMIT_BIT`). A split mana
+/// ability's compiler-assigned shared key has bit 15 set (`0x8000 | idx` for
+/// printed rows, `0x8100 | base` for granted rows) and maps into
+/// `0xF800..=0xFBFF`, disjoint from both low routine ids (`0, 1, ...`) and
+/// [`LOYALTY_LINK`] (`0xFFFF`).
+pub const fn once_link(key: u16) -> u16 {
+    if key & ACT_LIMIT_BIT != 0 {
+        return ACT_LIMIT_BIT | 0x7800 | (key & 0x03FF);
+    }
+    let lo = key & 0x7FFF;
     ACT_LIMIT_BIT | if lo == 0x7FFF { 0x7FFE } else { lo }
 }
 
@@ -156,10 +165,10 @@ pub(super) fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,
-    routine: u16,
+    key: u16,
     next: u8,
 ) -> Result<Paid, StepError> {
-    let link = once_link(routine);
+    let link = once_link(key);
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
     if !live || used(cx.g, src.slot, link) {
         return Ok(Paid::Fail);

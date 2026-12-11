@@ -7,7 +7,10 @@
 //! in six bits: the spell use in bits 3 to 5, the ability use in bits 0 to 2,
 //! each one of the eight [`group`] codes. For a spell cast, the mask holds
 //! each class whose spell use admits the spell's card types; for an ability
-//! activated, each class whose ability use admits its source's, except a
+//! activated, each class whose ability use admits its source's (requiring the
+//! source to be a permanent on the battlefield for every card-type or subtype
+//! ability restriction, CR 109.2, while `Use::Any` admits abilities in any
+//! zone such as cycling in hand, CR 702.29a), except a
 //! cost-only frame (Ward, a `PAY_COST`, a turn-face-up), which pays a cost an
 //! instruction makes and is no activated ability (CR 116.2b, 118.12, 708.7):
 //! its mask is 0, so an ability-only restriction admits no unit for it.
@@ -71,12 +74,32 @@ pub const fn group(code: u8, types: u16) -> bool {
     }
 }
 
+/// Whether an ability use `code` (`gx_ir::mana::Use::code`) admits an
+/// activated ability whose source has card types `types` and is on the
+/// battlefield iff `on_bf` (CR 106.6, 109.2, 602.2b): `Use::Any` (1) admits
+/// abilities in any zone (e.g., cycling in hand, CR 702.29a), while card-type
+/// uses describe permanents on the battlefield only.
+pub const fn ability_group(code: u8, types: u16, on_bf: bool) -> bool {
+    match code {
+        1 => true,
+        _ if !on_bf => false,
+        _ => group(code, types),
+    }
+}
+
 /// The classes a payment admits: a spell of card types `spell` and printed
-/// subtypes `subs`, or an ability whose source has `ability` (CR 106.6a). Bit
-/// c is class c; class `64 + k` is the subtype id `list[k]` of the program's
-/// restricted-mana subtypes (`Program::mana_subtypes`).
+/// subtypes `subs`, or an ability of a battlefield permanent whose source has
+/// `ability` (CR 106.6a, 109.2). Bit c is class c; class `64 + k` is the
+/// subtype id `list[k]` of the program's restricted-mana subtypes
+/// (`Program::mana_subtypes`).
 pub fn mask(spell: Option<u16>, ability: Option<u16>, subs: &[u16], list: &[u16]) -> u128 {
-    mask_with(spell, ability, subs, list, false, None)
+    mask_with(spell, ability, true, subs, list, false, None)
+}
+
+/// Like [`mask`] for an activated ability whose source is on the battlefield
+/// iff `on_bf` (CR 106.6, 109.2, 602.2b).
+pub fn mask_ability(types: u16, on_bf: bool, subs: &[u16], list: &[u16]) -> u128 {
+    mask_with(None, Some(types), on_bf, subs, list, false, None)
 }
 
 /// [`mask`] with optional changeling (`all_creature`) support via `prog`
@@ -91,6 +114,7 @@ fn mask_for(
     mask_with(
         spell,
         ability,
+        true,
         subs,
         prog.mana_subtypes(),
         all_creature,
@@ -101,6 +125,7 @@ fn mask_for(
 fn mask_with(
     spell: Option<u16>,
     ability: Option<u16>,
+    on_bf: bool,
     subs: &[u16],
     list: &[u16],
     all_creature: bool,
@@ -111,7 +136,7 @@ fn mask_with(
     while c < 64 {
         let ok = match (spell, ability) {
             (Some(t), _) => group(c >> 3, t),
-            (_, Some(t)) => group(c & 7, t),
+            (_, Some(t)) => ability_group(c & 7, t, on_bf),
             _ => false,
         };
         if ok {
@@ -121,8 +146,9 @@ fn mask_with(
     }
     // A subtype restriction admits a spell whose face has the subtype (or
     // every creature type via changeling), and an ability only when its entry
-    // is flagged `MANA_SUB_ABILITY` and the source has the subtype too
-    // (CR 106.6, 602.2b); `subs` are then the source's.
+    // is flagged `MANA_SUB_ABILITY` and the source is a permanent on the
+    // battlefield with the subtype (CR 106.6, 109.2, 602.2b); `subs` are then
+    // the source's.
     if spell.is_some() || ability.is_some() {
         for (k, &e) in list.iter().take(64).enumerate() {
             let id = entry_id(e);
@@ -130,7 +156,7 @@ fn mask_with(
             let has = id != 0 && (subs.contains(&id) || creature_all);
             let ok = match spell {
                 Some(types) => has && entry_admits(e, types),
-                None => has && entry_pays_ability(e),
+                None => on_bf && has && entry_pays_ability(e),
             };
             if ok {
                 out |= 1u128 << (64 + k as u32);
@@ -161,13 +187,22 @@ pub fn entry_admits(e: u16, types: u16) -> bool {
         || gx_state::mutant::on("mana-subtype-creature-ignored")
 }
 
-/// The mask the ability of the permanent in `slot` pays: its card types
-/// and, for a subtype class, its subtypes now, a changeling's every creature
-/// type included (CR 702.73a, 106.6). Propagates a `Chars` stall (D5).
+/// The mask the ability of the object in `slot` pays: its zone (battlefield
+/// for permanent-type and subtype ability restrictions, CR 109.2), its card
+/// types and, for a subtype class, its subtypes now, a changeling's every
+/// creature type included (CR 702.73a, 106.6). Propagates a `Chars` stall (D5).
 fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> Result<u128, StepError> {
+    let on_bf = {
+        let r = cx.g.regions();
+        let Some(s) = r.slots.get(usize::from(slot)) else {
+            return Ok(0);
+        };
+        s.zone == gx_state::zone::battlefield(r.n)
+            || gx_state::mutant::on("mana-ability-zone-ignored")
+    };
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let prog = cx.env.derive.prog;
     let Some(e) = gx_view::chars::get(&cx.d.view(), usize::from(slot)) else {
@@ -178,6 +213,7 @@ fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(mask_with(
         None,
         Some(gx_view::chars::types(&e)),
+        on_bf,
         &subs,
         prog.mana_subtypes(),
         all_creature,
@@ -408,5 +444,33 @@ mod tests {
         assert!(group(5, ty::SORCERY) && group(5, ty::INSTANT) && !group(5, ty::CREATURE));
         assert!(group(6, ty::LAND) && !group(6, ty::CREATURE));
         assert!(group(7, ty::LAND) && !group(7, ty::ARTIFACT));
+    }
+
+    /// CR 109.2, 106.6, 702.29a: off the battlefield (e.g., cycling an artifact
+    /// card in hand), only `Use::Any` (code 1) admits an ability; permanent-type
+    /// and subtype ability restrictions require the source to be on the battlefield.
+    #[test]
+    fn off_battlefield_ability_rejects_permanent_type_and_subtype_uses() {
+        let list = [9u16 | gx_prog::spell::MANA_SUB_ABILITY];
+        let all_types = ty::ARTIFACT | ty::CREATURE | ty::PLANESWALKER | ty::LAND;
+        let off = mask_ability(all_types, false, &[9], &list);
+        assert_ne!(off & (1u128 << 1), 0, "Use::Any admits off-battlefield");
+        for code in 2u32..=7 {
+            assert_eq!(
+                off & (1u128 << code),
+                0,
+                "card-type ability use {code} must reject off-battlefield source"
+            );
+        }
+        assert_eq!(
+            off & (1u128 << 64),
+            0,
+            "subtype ability restriction must reject off-battlefield source"
+        );
+
+        let on = mask_ability(ty::ARTIFACT, true, &[9], &list);
+        assert_ne!(on & (1u128 << 1), 0);
+        assert_ne!(on & (1u128 << 3), 0, "artifact permanent on battlefield");
+        assert_ne!(on & (1u128 << 64), 0, "subtype permanent on battlefield");
     }
 }

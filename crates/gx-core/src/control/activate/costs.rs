@@ -126,6 +126,19 @@ fn once_ever_key(n: u16, routine: u16) -> u16 {
     if n > 1 { n } else { routine }
 }
 
+/// The per-object key for a `ONCE_PER_TURN` mark: a split mana ability shares
+/// its `n` (> 1) across every colour row so activating one blocks every other
+/// colour for the rest of the turn (CR 602.5b, 605.1a); a single row keeps its
+/// routine id.
+#[inline]
+fn once_per_turn_key(n: u16, routine: u16) -> u16 {
+    if n > 1 && !gx_state::mutant::on("once-per-turn-shared-key-ignored") {
+        n
+    } else {
+        routine
+    }
+}
+
 /// [`payable`] with the permanent in slot `gone` counted as no candidate:
 /// what is left to pay with once a mana ability has sacrificed it.
 fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -139,7 +152,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return false;
     }
     let (mut life, mut picks) = (0i64, 0usize);
-    let (mut has_loyalty, mut remove_loyalty, mut once) = (false, 0u32, false);
+    let (mut has_loyalty, mut remove_loyalty) = (false, 0u32);
     let who = (seat, slot, removes_self(ab), gone, tapped);
     for l in ab.costs {
         match l.kind {
@@ -159,7 +172,16 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 has_loyalty = true;
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
-            leg::ONCE_PER_TURN => once = true,
+            leg::ONCE_PER_TURN
+                if loyalty::used(
+                    cx.g,
+                    slot,
+                    loyalty::once_link(once_per_turn_key(l.n, ab.effect.routine)),
+                ) =>
+            {
+                return false;
+            }
+            leg::ONCE_PER_TURN => {}
             spell_legs::ONCE_EVER
                 if loyalty::spent(cx.g, slot, once_ever_key(l.n, ab.effect.routine)) =>
             {
@@ -214,9 +236,6 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     if has_loyalty && !loyalty::ready(cx.g, seat, slot, remove_loyalty) {
-        return false;
-    }
-    if once && loyalty::used(cx.g, slot, loyalty::once_link(ab.effect.routine)) {
         return false;
     }
     // CR 119.4, 119.8, 118.12, 614.17c: paying life is loss of life, so a
@@ -309,7 +328,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             let x = u16::from(super::xcost::announced(cx, f)).saturating_mul(l.n);
             return loyalty::pay_loyalty(cx, f, src, false, x, nx);
         }
-        leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),
+        leg::ONCE_PER_TURN => {
+            return loyalty::pay_once(cx, f, src, once_per_turn_key(l.n, ab.effect.routine), nx);
+        }
         spell_legs::ONCE_EVER => {
             return loyalty::pay_once_ever(cx, f, src, once_ever_key(l.n, ab.effect.routine), nx);
         }

@@ -105,7 +105,7 @@ pub fn asked_admit<G: EmitStore>(
     if !prog.has_restricted_mana() {
         return 0;
     }
-    let (kind, slot, s, flags) = {
+    let (kind, slot, s, flags, on_bf) = {
         let r = g.regions();
         let Some(f) = super::super::frame_at(r.frames, r.control.used, at) else {
             return 0;
@@ -123,7 +123,8 @@ pub fn asked_admit<G: EmitStore>(
             return 0;
         };
         let flags = r.frames.get(usize::from(at) + FLAGS).copied().unwrap_or(0);
-        (f.kind, o.slot, s, flags)
+        let on_bf = s.zone == gx_state::zone::battlefield(r.n);
+        (f.kind, o.slot, s, flags, on_bf)
     };
     let list = prog.mana_subtypes();
     match kind {
@@ -164,7 +165,7 @@ pub fn asked_admit<G: EmitStore>(
                     || prog.face(s.card, s.face).types,
                     |e| gx_view::chars::types(&e),
                 );
-            crate::control::admit::mask(None, Some(t), &[], list)
+            crate::control::admit::mask_ability(t, on_bf, &[], list)
         }
         _ => 0,
     }
