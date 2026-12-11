@@ -11,6 +11,7 @@
 
 mod assign;
 mod cast;
+mod choice;
 mod drive;
 mod observe;
 mod payment;
