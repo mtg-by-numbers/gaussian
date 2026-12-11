@@ -134,13 +134,24 @@ impl<G: Layout> Game<G> {
         if paused {
             self.set_autopay(true);
         }
-        if self.window_open()? {
+        let hold_mana = a
+            .args
+            .iter()
+            .any(|x| matches!(x, Arg::Word(w) if w == "hold-mana"));
+        if !hold_mana && self.window_open()? {
             n += self.answer(a, Answer::done())?;
+        } else if paused
+            && !hold_mana
+            && self
+                .pending()?
+                .is_some_and(|d| d.topic == Topic::Mana && d.answerer == a.seat.0)
+        {
+            self.pay_window_auto(a.seat.0)?;
         }
         if !paid {
             n += self.pay_cast_costs(a, costs)?;
         }
-        if !costs.is_empty() && self.cast_stage_open(false)? {
+        if !costs.is_empty() && !hold_mana && self.cast_stage_open(false)? {
             return Err(refused("cast cost payment incomplete"));
         }
         Ok(n)
