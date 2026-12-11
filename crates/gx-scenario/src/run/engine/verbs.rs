@@ -210,7 +210,7 @@ impl<G: Layout> Game<G> {
                         return Err(refused("cost names an object @h"));
                     }
                 }
-                "cost-mana" => {}
+                "cost-mana" | "hold-mana" => {}
                 other => return Err(not_impl(format!("{:?} {other}: not built", a.verb))),
             }
         }

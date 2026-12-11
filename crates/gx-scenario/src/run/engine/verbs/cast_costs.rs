@@ -166,7 +166,7 @@ impl<G: Layout> Game<G> {
         pause
     }
 
-    fn set_autopay(&mut self, on: bool) {
+    pub(in crate::run::engine) fn set_autopay(&mut self, on: bool) {
         if let Some(b) = self.g.regions().header.seat_fields.get_mut(SEAT_FLAGS) {
             *b = if on {
                 *b | verify::AUTOPAY

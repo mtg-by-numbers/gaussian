@@ -317,6 +317,7 @@ impl Driver<'_> {
             Act::ChooseNumber { by, n } => self.apply(*by, Verb::Choose, vec![Arg::Int(*n)]),
             Act::ChooseWord { by, word } => self.apply(*by, Verb::Choose, vec![word_arg(word)]),
             Act::Payment { by, kind } => self.payment(*by, kind),
+            Act::Cancel(by) => self.cancel(*by),
             Act::Cast { .. } => self.cast(at, a),
             Act::Activate { .. } => self.activate(at, a),
             Act::Attack {
