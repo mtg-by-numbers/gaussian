@@ -274,6 +274,7 @@ impl<'a> Driver<'a> {
                 RunRefusal::Refused(m) => Refusal::fault(m),
             });
         }
+        seed_loyalty(&mut eng, case, &handles)?;
         let primary = handles
             .iter()
             .map(|(a, h)| (h.clone(), a.clone()))
@@ -420,6 +421,31 @@ impl<'a> Driver<'a> {
         })?;
         self.sync_sticky_mana(before_step)
     }
+}
+
+/// CR 306.5b: a planeswalker the fixture places on the battlefield without an
+/// explicit loyalty counter starts with its printed loyalty.
+fn seed_loyalty(
+    eng: &mut CoreEngine,
+    case: &Case,
+    handles: &BTreeMap<String, String>,
+) -> Result<(), Refusal> {
+    for c in &case.cards {
+        let explicit = c
+            .counters
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("loyalty"));
+        if c.zone == Zone::Battlefield
+            && !explicit
+            && let Some(Err(e)) = eng.seed_printed_loyalty(&handles[&c.alias])
+        {
+            return Err(match e {
+                RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
+                RunRefusal::Refused(m) => Refusal::fault(m),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Deterministic FNV-1a 64-bit seed from a case's starting scenario text,
