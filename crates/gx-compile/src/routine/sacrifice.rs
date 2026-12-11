@@ -98,8 +98,22 @@ pub(super) fn free_set(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
 /// Set registers a routine may name (`s0` to `s5`, `effects::sets`).
 const MAX_SET: u8 = 6;
 
+/// `CHOOSE_OBJ`'s seat-word "up to" bit (`gx-core::exec::choice`): `min` 0 so
+/// `DONE` is offered immediately (CR 608.2d).
+pub(super) const CHOOSE_OBJ_UPTO: u32 = 1 << 15;
+
 /// Compiles an `Effect::Sacrifice` instruction `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    line_with(e, false, c, t)
+}
+
+/// Compiles an optional single-permanent `Effect::Sacrifice` (`min` 0, `max` 1,
+/// CR 608.2d) into `t`.
+pub(super) fn line_optional(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    line_with(e, true, c, t)
+}
+
+fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let (players, set, one, count) = match e {
         Effect::Sacrifice { players, set, one } => (players, set, one, 1),
         // CR 701.21a: each chooser picks `count` (the op packs it in the
@@ -184,7 +198,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     // choice op alone: their registers are free again after it.
     let mark = t.next;
     let f = filter_ref_regs(c, chosen_filter, t)?;
-    let seat = seat_operand(players, count, t)?;
+    let seat = seat_operand(players, count, upto, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     t.next = mark;
     let one = count == 1 && matches!(players, PlayerSet::One(_));
@@ -202,8 +216,19 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 }
 
 /// The seat operand of a sacrifice choice: every seat's bare `255` (the count
-/// above it when more than one), or the one player's seat plus the count.
-fn seat_operand(players: &PlayerSet, count: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+/// above it when more than one), or the one player's seat plus the count/upto.
+fn seat_operand(
+    players: &PlayerSet,
+    count: u8,
+    upto: bool,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    if upto {
+        let s = player(&PlayerRef::You, t)?;
+        let k = t.reg()?;
+        t.lines.push(format!("ADD r{k}, {s}, #{CHOOSE_OBJ_UPTO}"));
+        return Ok(format!("r{k}"));
+    }
     Ok(match players {
         PlayerSet::All | PlayerSet::Opponents(PlayerRef::You) => {
             let k = t.reg()?;
@@ -311,6 +336,24 @@ pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Res
     if let Effect::ChooseCards(x) = e {
         return super::put_from_hand::cards(x, c, t);
     }
+    choose_move_with(e, false, c, t)
+}
+
+/// Compiles an optional `Effect::ChooseMove` (`min` 0, `max` 1, CR 608.2d) into `t`.
+pub(super) fn choose_move_optional(
+    e: &Effect,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    choose_move_with(e, true, c, t)
+}
+
+fn choose_move_with(
+    e: &Effect,
+    upto: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let Effect::ChooseMove { player, set, to } = e else {
         return Ok(());
     };
@@ -332,9 +375,18 @@ pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Res
         return Err("engine:choose move set".into());
     };
     let set_reg = free_set(t, "choose move")?;
+    let mark = t.next;
     let f = filter_ref_regs(c, filter, t)?;
     let seat = super::player(player, t)?;
-    t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
+    if upto {
+        let k = t.reg()?;
+        t.lines
+            .push(format!("ADD r{k}, {seat}, #{CHOOSE_OBJ_UPTO}"));
+        t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, r{k}"));
+        t.next = mark;
+    } else {
+        t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
+    }
     t.lines.push(format!("MOVE_SET s{set_reg}, #1, #0"));
     Ok(())
 }

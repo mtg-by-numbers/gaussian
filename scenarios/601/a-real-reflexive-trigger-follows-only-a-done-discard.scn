@@ -3,8 +3,8 @@
 # damage to any target." The reflexive trigger is made only when a card was
 # discarded (CR 603.12, 701.9a). The first copy is cast with a card to spare:
 # it is discarded, the trigger goes on the stack and takes its target then
-# (CR 601.2c). The second is cast with an empty hand: its controller says yes,
-# nothing is discarded and nothing triggers.
+# (CR 601.2c). The second is cast with an empty hand: with no card to pick, no
+# choice is posed and nothing triggers (CR 608.2d).
 scenario a-real-reflexive-trigger-follows-only-a-done-discard
 cites 601.2c
 source cr-rule 601.2c
@@ -37,10 +37,10 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose yes
 
 [expect]
 decision p1 choose
+offered choose @spare
 
 [actions]
 p1 choose @spare
@@ -71,7 +71,6 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose yes
 
 [expect]
 zone @second battlefield
