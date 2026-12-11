@@ -145,7 +145,7 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, want): (u8, u16, u8),
     lost: Option<&super::super::bar::Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
     s: &mut mana::Supply,
     memo: &mut plain::Memo,
 ) -> Result<(), StepError> {

@@ -1,0 +1,94 @@
+# CR 702.86a, 702.86b: casting the real 10/10 annihilator creature (Oracle id
+# 1e9053b5-5cca-486c-9dd8-b198a7b666bf) grants annihilator 2 until end of turn
+# to a real creature with printed annihilator 1 (Oracle id
+# 25a73cfc-a40d-47ea-a7b1-61c7b62a9e6c). Attacking that turn triggers both
+# instances separately (3 permanents sacrificed in total). On p1's next turn,
+# after cleanup expires the temporary grant, attacking triggers only the
+# printed annihilator 1 instance.
+scenario a-real-granted-annihilator-triggers-stacks-and-expires
+cites 702.86a 702.86b
+source cr-rule 702.86b
+seats 2
+format duel
+tag combat keyword trigger oracle continuous
+def "Void Titan" oracle 1e9053b5-5cca-486c-9dd8-b198a7b666bf
+def "Void Scout" oracle 25a73cfc-a40d-47ea-a7b1-61c7b62a9e6c
+def "Pale Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Void Titan" as @titan
+mana p1 {8}{C}{C}
+card p1 battlefield "Void Scout" as @scout
+card p2 battlefield "Pale Flat" as @r1
+card p2 battlefield "Pale Flat" as @r2
+card p2 battlefield "Pale Flat" as @r3
+card p2 battlefield "Pale Flat" as @r4
+card p2 battlefield "Pale Flat" as @r5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+
+[actions]
+p1 cast @titan
+p1 choose target @scout
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @scout p2
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @r1
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @r2
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @r3
+
+[expect]
+zone @r1 graveyard
+zone @r2 graveyard
+zone @r3 graveyard
+zone @r4 battlefield
+zone @r5 battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @scout p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @r4
+
+[expect]
+zone @r4 graveyard
+zone @r5 battlefield

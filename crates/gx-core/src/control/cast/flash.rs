@@ -13,13 +13,15 @@ use crate::control::{Ctx, GameStore, StepError, player_rules};
 
 /// The candidate of a spell not yet cast on the stack: face `face` of card
 /// `card` as `caster` would cast it, with no cost modifiers, no face-down
-/// profile and no commander marker (the filter reads printed characteristics).
+/// profile and no commander marker (the filter reads printed characteristics
+/// and changeling, CR 702.73a).
 fn candidate(
     prog: &dyn Program,
     caster: u8,
     (card, face): (u16, u8),
+    filter: &gx_prog::filter::Filter,
 ) -> gx_prog::filter::Candidate {
-    costmods::Active::NONE.face_candidate(prog, caster, (card, face), None, None, false)
+    costmods::filter_candidate(prog, caster, (card, face), None, filter)
 }
 
 /// Whether the spells `seat`'s permanents let it cast as though they had
@@ -32,15 +34,16 @@ pub(super) fn ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     seat: u8,
     (card, face): (u16, u8),
 ) -> Result<bool, StepError> {
-    if !cx.env.derive.prog.has_player_rules() || gx_state::mutant::on("as-though-flash-ignored") {
+    let prog = cx.env.derive.prog;
+    if !prog.has_player_rules() || gx_state::mutant::on("as-though-flash-ignored") {
         return Ok(false);
     }
-    let cand = candidate(cx.env.derive.prog, seat, (card, face));
     let fx = gx_prog::filter::FilterCx {
         controller: seat,
         ..gx_prog::filter::FilterCx::default()
     };
     for r in player_rules::active(cx, seat, gx_prog::player_rule::kind::FLASH_FOR)? {
+        let cand = candidate(prog, seat, (card, face), &r.filter);
         if gx_prog::filter::test(&r.filter, &cand, &fx) {
             return Ok(true);
         }

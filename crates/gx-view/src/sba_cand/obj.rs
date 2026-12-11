@@ -49,3 +49,6 @@ pub const COMMANDER_RETURN: usize = 21;
 /// its final chapter number (the `Sba` frame filters out any Saga that is the
 /// source of a pending or stacked chapter ability).
 pub const SAGA_FINAL: usize = 13;
+/// CR 702.179a: a phased-in, face-up battlefield permanent with Start your
+/// engines! whose live controller currently has no speed (`speed == 0`).
+pub const START_ENGINES: usize = 17;

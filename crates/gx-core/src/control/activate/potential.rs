@@ -14,6 +14,7 @@ mod slot;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
 use legs::Budget;
+pub(crate) use legs::{claimed_pools, has_tap_pool};
 pub(crate) use slot::{SlotMana, life_cost, slot_mana, unmerge_unit};
 use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
@@ -135,9 +136,9 @@ pub(super) fn single_add(ab: &Ability<'_>, chosen: u8) -> SingleAdd {
     }
 }
 
-/// Whether `ab` is counted by the potential: no mana cost and no cost part
-/// past `{T}` except self-sacrifice, chosen battlefield sacrifice, a control
-/// restriction, or fixed life (CR 118.3, 119.4, 601.2g, 605.1a).
+/// Whether `ab` is counted by the potential: no mana cost and no cost past
+/// `{T}` except self-sacrifice, pool legs, control restriction, or fixed life
+/// (CR 118.3, 119.4, 406.2, 601.2g, 605.1a).
 pub(super) fn free(ab: &Ability<'_>) -> bool {
     use gx_prog::spell::leg;
     ab.cost == [0; 8]
@@ -307,14 +308,13 @@ impl SlotPot {
         self.fixed_sac_len = 0;
         self.contributed = [0; super::SLOT_WORDS];
         self.flex_contributed = [0; super::SLOT_WORDS];
-        // CR 106.12a: with a "tapped for mana" trigger the supply is not the
-        // sum of its sources, so every `without_slot` recomputes.
+        // CR 106.12a: mana triggers prevent O(1) removal; `without_slot` recomputes.
         self.overflowed = cx.env.derive.prog.has_mana_trigger();
         let skip = bar.reserved();
         let lost = bar.lost.as_ref();
         let has_flex = cx.env.derive.prog.features().flex_mana;
         let note = coupled::begin(cx);
-        let mut budget = Budget::new(0);
+        let mut budget = Budget::with_skip(0, &skip);
         each(cx, seat, true, |cx, slot| {
             if skip == Some(slot) {
                 return Ok(true);
@@ -366,7 +366,7 @@ impl SlotPot {
         seat: u8,
         slot: u16,
         lost: Option<&super::bar::Lost>,
-        budget: &mut Budget,
+        budget: &mut Budget<'_>,
     ) -> Result<(), StepError> {
         let before_approx = cx.env.mana_approx;
         let kind = source_tracked(cx, seat, slot, lost, budget, &mut self.full)?;
@@ -667,7 +667,7 @@ pub(crate) fn try_potential_into_without_life<
     s.multi.len = 0;
     s.coupled.len = 0;
     let note = coupled::begin(cx);
-    let mut budget = Budget::new(extra_life);
+    let mut budget = Budget::with_skip(extra_life, &skip);
     if !cx.env.derive.prog.features().flex_mana {
         let mut memo = super::plain::Memo::new();
         walk(cx, seat, true, true, |cx, slot, mut want| {

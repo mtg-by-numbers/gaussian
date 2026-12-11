@@ -501,6 +501,7 @@ impl Walk<'_, '_> {
         let ctl = effect_controller(self.f, self.walk, e);
         match e.reserve as u8 {
             static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
+            static_cond::MAX_SPEED => crate::ce::seat_max_speed(self.f, ctl),
             static_cond::CONTROLS_AT_LEAST => {
                 let src = e.src as u16 as usize;
                 let Some(slot) = self.f.slots.get(src) else {
@@ -615,6 +616,7 @@ impl Walk<'_, '_> {
         let ctl = effect_controller(self.f, self.walk, e);
         match e.reserve as u8 {
             static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
+            static_cond::MAX_SPEED => crate::ce::seat_max_speed(self.f, ctl),
             static_cond::CONTROLS_AT_LEAST => self
                 .controls_over(e, over, trial::ALL)
                 .is_some_and(|(have, need)| need == 0 || have >= need),

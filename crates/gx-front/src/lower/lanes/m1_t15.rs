@@ -78,6 +78,9 @@ struct Pair<'a> {
     /// Where the move sends the pick: to its owner's hand, onto the
     /// battlefield (tapped or not), or another zone.
     to: To<'a>,
+    /// `ChooseObjects` carried `CanMoveTo` for the battlefield destination
+    /// (CR 608.2d, 304.4, 307.4): restrict the pick filter to permanent cards.
+    can_move_battlefield: bool,
 }
 
 /// What the pair's `Move` names.
@@ -202,12 +205,11 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     let (Some(res), "ChooseObjects", ca) = effect_op(ins.get(at)?)? else {
         return None;
     };
-    if !field(ca, "constraints")
-        .arr()
-        .is_some_and(<[Value]>::is_empty)
-    {
-        return None;
-    }
+    let can_move_dest = match field(ca, "constraints").arr()? {
+        [] => None,
+        [one] => Some(one.get("CanMoveTo")?.get("destination")?),
+        _ => return None,
+    };
     let player = field(ca, "player");
     let you = kind(player) == Some("AbilityController");
     let count = pick_count(field(ca, "count"))?;
@@ -226,6 +228,12 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
         return None;
     }
     let dest = field(ma, "destination");
+    if let Some(cd) = can_move_dest
+        && (cd != dest || plain_arrival(dest).is_none())
+    {
+        return None;
+    }
+    let can_move_battlefield = can_move_dest.is_some();
     let objects = field(ca, "objects");
     // The set each destination is a pair with: a permanent the ability's
     // controller controls, or a card of their own hand. Any other set keeps
@@ -248,6 +256,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             count,
             cards: true,
             to,
+            can_move_battlefield,
         });
     }
     if players_cards(objects)
@@ -265,6 +274,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             count,
             cards: true,
             to,
+            can_move_battlefield,
         });
     }
     if !(you && one) {
@@ -299,6 +309,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
         count,
         cards: false,
         to,
+        can_move_battlefield,
     })
 }
 
@@ -455,7 +466,11 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
             },
             To::Battlefield { tapped },
         ) => Ok(Effect::PutFromHand {
-            filter: filter.clone(),
+            filter: if p.can_move_battlefield {
+                crate::lower::library::look::restrict_to_permanent(filter.clone())
+            } else {
+                filter.clone()
+            },
             upto: 1,
             tapped,
         }),
@@ -480,7 +495,24 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
 /// own zone; anything else refuses by shape.
 fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     let player = player_ref(p.player)?;
-    let set = set(p.objects)?;
+    let mut set = set(p.objects)?;
+    if p.can_move_battlefield {
+        use crate::lower::library::look::restrict_to_permanent;
+        set = match set {
+            ObjSet::Zone {
+                zone,
+                players,
+                filter,
+            } => ObjSet::Zone {
+                zone,
+                players,
+                filter: restrict_to_permanent(filter),
+            },
+            ObjSet::Moved(i) => ObjSet::MovedWhere(i, Box::new(restrict_to_permanent(Filter::Any))),
+            ObjSet::MovedWhere(i, f) => ObjSet::MovedWhere(i, Box::new(restrict_to_permanent(*f))),
+            other => other,
+        };
+    }
     let own = match &set {
         ObjSet::Zone {
             zone: Zone::Hand | Zone::Graveyard,
@@ -595,6 +627,9 @@ fn attacking_only_in_arrival(v: &Value) -> bool {
 fn exempt(a: &Value, k: &str) -> bool {
     match k {
         "Operation::ChooseObjects" => all_paired(a),
+        // CR 608.2d, 304.4, 307.4: `CanMoveTo` lowers only inside a paired
+        // `ChooseObjects` + battlefield `Move` (`matched`).
+        "SelectionConstraint::CanMoveTo" => can_move_only_in_paired(a),
         // CR 701.21a, 608.2d: a count of "any number" lowers only as the
         // controller's sacrifice of battlefield permanents.
         "Count::AnyNumber" => any_number_only_in_sacrifice(a),
@@ -604,6 +639,31 @@ fn exempt(a: &Value, k: &str) -> bool {
         "BattlefieldState::Attacking" => attacking_only_in_arrival(a),
         _ => false,
     }
+}
+
+/// Whether every `CanMoveTo` constraint in `v` sits in a `ChooseObjects` that
+/// [`matched`] pairs with its following battlefield `Move`.
+fn can_move_only_in_paired(v: &Value) -> bool {
+    if let Some(xs) = v.arr() {
+        let mut i = 0;
+        while i < xs.len() {
+            if matches!(effect_op(&xs[i]), Some((_, "ChooseObjects", _)))
+                && matched(xs, i).is_some()
+            {
+                i += 2;
+                continue;
+            }
+            if !can_move_only_in_paired(&xs[i]) {
+                return false;
+            }
+            i += 1;
+        }
+        return true;
+    }
+    v.obj().is_none_or(|kv| {
+        kv.iter()
+            .all(|(k, x)| k != "CanMoveTo" && can_move_only_in_paired(x))
+    })
 }
 
 fn all_paired(v: &Value) -> bool {

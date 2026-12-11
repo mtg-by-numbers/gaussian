@@ -4,10 +4,13 @@
 //!
 //! Design: [09-sba.md](../../../../docs/hld/09-sba.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{OBJ_CHECKS, SEAT_CHECKS};
-use crate::derive::{Facts, Refresh, Source, seat_bit};
+use super::{Layout, OBJ_CHECKS, SEAT_CHECKS, battle, obj, put_bit};
+use crate::chars::{self, ch_flag};
+use crate::derive::{Facts, Program, Refresh, Source, View, seat_bit};
 use gx_state::event::facet::{self, FacetSet};
-use gx_state::zone::DREW_EMPTY;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d06_layers::ChEntry;
+use gx_state::zone::{self, DREW_EMPTY, status};
 
 /// A seat SBA check: its index among the seat masks, in 09's order.
 #[repr(u8)]
@@ -167,9 +170,10 @@ pub(super) fn seat_masks(
     n: usize,
     masks: &mut [u8; SEAT_CHECKS],
     taken: &mut [FacetSet; 8],
-) -> (u32, bool) {
+) -> (u32, bool, bool) {
     let mut entries = 0;
     let mut status_dirty = false;
+    let mut desig_dirty = false;
     for seat in 0..n {
         let dirty = if r.full {
             SEAT_INPUTS
@@ -179,9 +183,8 @@ pub(super) fn seat_masks(
         if dirty == 0 {
             continue;
         }
-        if dirty & facet::SEAT_STATUS != 0 {
-            status_dirty = true;
-        }
+        status_dirty |= dirty & facet::SEAT_STATUS != 0;
+        desig_dirty |= dirty & facet::DESIGNATION != 0;
         let bits = seat_bits(r.facts, seat);
         for chk in SeatCheck::ALL {
             if chk.built() && chk.reads() & dirty != 0 {
@@ -204,5 +207,78 @@ pub(super) fn seat_masks(
         }
         entries += 1;
     }
-    (entries, status_dirty)
+    (entries, status_dirty, desig_dirty)
+}
+
+/// CR 702.179a: `1 << obj::START_ENGINES` when phased-in battlefield slot `si`
+/// has Start your engines! and its live controller has no speed (`speed == 0`).
+pub(super) fn start_engines_bit(
+    f: &Facts<'_>,
+    v: &View<'_>,
+    prog: &dyn Program,
+    s: &Slot,
+    si: usize,
+    e: &ChEntry,
+) -> u32 {
+    let ctl = usize::from(e.controller());
+    if !prog.has_static_conds()
+        || s.status & status::FACE_DOWN != 0
+        || e.flags & ch_flag::LOST_ALL != 0
+        || ctl >= f.n_seats.min(8)
+        || f.left & seat_bit(ctl) != 0
+        || f.seats.get(ctl).is_none_or(|seat| seat.speed != 0)
+    {
+        return 0;
+    }
+    let Some((card, face)) = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si)
+    else {
+        return 0;
+    };
+    let n = prog.statics(card, face).len().min(usize::from(u8::MAX));
+    let has = (0..n).any(|i| {
+        prog.static_cond(card, face, i as u8) == crate::ce::part::static_cond::START_YOUR_ENGINES
+    });
+    u32::from(has) << obj::START_ENGINES
+}
+
+/// Re-tests seat-driven object SBAs on seat status/designation change
+/// (departed battle protectors 704.5x/y; Start your engines! 702.179a).
+pub(super) fn retest_seat_driven(
+    f: &Facts<'_>,
+    sc: &mut [u8],
+    v: &View<'_>,
+    lay: Layout,
+    prog: &dyn Program,
+    live: &mut u32,
+    (status_dirty, desig_dirty): (bool, bool),
+) -> u32 {
+    let mut tested = if status_dirty {
+        battle::retest_departed(f, sc, v, lay, prog, live)
+    } else {
+        0
+    };
+    if !(status_dirty || desig_dirty) || !prog.has_static_conds() {
+        return tested;
+    }
+    let any_zero = (0..f.n_seats.min(f.n).min(8))
+        .any(|s| f.left & seat_bit(s) == 0 && f.seats.get(s).is_some_and(|x| x.speed == 0));
+    if *live & (1 << obj::START_ENGINES) == 0 && !(desig_dirty && any_zero) {
+        return tested;
+    }
+    for &si_u16 in zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n)) {
+        let si = usize::from(si_u16);
+        let bit = f
+            .slots
+            .get(si)
+            .filter(|s| s.status & status::PHASED_OUT == 0)
+            .zip(chars::get(v, si))
+            .map_or(0, |(s, e)| start_engines_bit(f, v, prog, s, si, &e));
+        if let Some(set) = sc.get_mut(lay.obj(obj::START_ENGINES)..lay.obj(obj::START_ENGINES + 1))
+        {
+            put_bit(set, si, bit != 0);
+        }
+        *live |= bit;
+        tested += 1;
+    }
+    tested
 }

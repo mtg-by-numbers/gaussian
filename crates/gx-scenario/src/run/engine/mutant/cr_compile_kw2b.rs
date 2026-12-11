@@ -120,6 +120,15 @@ group! {
     /// Freerunning drops its combat-damage condition, offering the alternative
     /// cost unconditionally (wrong, CR 702.173a).
     FreerunningConditionDropped,
+    /// Printed annihilator N is not compiled into an attack trigger (wrong,
+    /// CR 702.86a).
+    AnnihilatorNotCompiled,
+    /// Annihilator N always sacrifices 1 permanent instead of N (wrong,
+    /// CR 702.86a).
+    AnnihilatorCountOne,
+    /// Granted annihilator N compiles to an inert row that never triggers
+    /// (wrong, CR 702.86a, 702.86b).
+    AnnihilatorGrantDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -320,6 +329,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-freerunning-spell-is-enabled-by-commander-combat-damage",
         ],
     ),
+    (
+        M::AnnihilatorNotCompiled,
+        &["702.86", "702.86a"],
+        &[
+            "a-real-annihilator-creature-makes-the-defender-sacrifice-n",
+            "a-real-annihilator-trigger-resolves-when-attacker-leaves",
+        ],
+    ),
+    (
+        M::AnnihilatorCountOne,
+        &["702.86", "702.86a"],
+        &["a-real-annihilator-creature-makes-the-defender-sacrifice-n"],
+    ),
+    (
+        M::AnnihilatorGrantDropped,
+        &["702.86a", "702.86b"],
+        &["a-real-granted-annihilator-triggers-stacks-and-expires"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -368,6 +395,9 @@ pub const HOMES: &[(M, &str)] = &[
         M::FreerunningConditionDropped,
         "gx-front::lower::mech::kw2::freerunning",
     ),
+    (M::AnnihilatorNotCompiled, "gx-compile::mech::annihilator"),
+    (M::AnnihilatorCountOne, "gx-compile::mech::annihilator"),
+    (M::AnnihilatorGrantDropped, "gx-compile::layout::granted"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -412,5 +442,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::NinjutsuEntersUntapped => "ninjutsu-enters-untapped",
         M::NinjutsuNotAttacking => "ninjutsu-not-attacking",
         M::FreerunningConditionDropped => "freerunning-condition-dropped",
+        M::AnnihilatorNotCompiled => "annihilator-not-compiled",
+        M::AnnihilatorCountOne => "annihilator-count-one",
+        M::AnnihilatorGrantDropped => "annihilator-grant-dropped",
     }
 }

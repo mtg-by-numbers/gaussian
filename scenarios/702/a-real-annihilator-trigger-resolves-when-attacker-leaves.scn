@@ -1,0 +1,42 @@
+# CR 702.86a, 508.5: once a real annihilator creature (Oracle id
+# 25a73cfc-a40d-47ea-a7b1-61c7b62a9e6c) attacks and its trigger is on the
+# stack, destroying the attacker in response does not stop the trigger: the
+# player it was attacking when it became an attacking creature still sacrifices
+# a permanent.
+scenario a-real-annihilator-trigger-resolves-when-attacker-leaves
+cites 702.86a 508.5
+source cr-rule 702.86a
+seats 2
+format duel
+tag combat keyword trigger oracle
+def "Void Scout" oracle 25a73cfc-a40d-47ea-a7b1-61c7b62a9e6c
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Void Scout" as @scout
+card p2 battlefield "Field Hound" as @relic
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @scout p2
+p1 op DESTROY @scout
+
+[expect]
+zone @scout graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @relic
+
+[expect]
+zone @relic graveyard

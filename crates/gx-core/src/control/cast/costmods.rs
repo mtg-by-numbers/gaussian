@@ -263,44 +263,15 @@ impl Active {
         chars_pt: Option<(i16, i16)>,
         commander: bool,
     ) -> Candidate {
-        let f = match face_down {
-            Some(profile) => prog.face_down(profile),
-            None => prog.face(card, face),
-        };
-        let (power, toughness) = match (face_down, chars_pt) {
-            (None, Some(pt)) => pt,
-            _ => (f.power, f.toughness),
-        };
-        let at = |v: u64, lo: u32| u128::from(v) << lo;
-        let seat = u64::from(seat_bit(usize::from(caster)));
-        let signature = at(u64::from(f.types), sig::TYPES)
-            | at(u64::from(f.supertypes), sig::SUPER)
-            | at(chars::colour_byte(u64::from(f.colours)), sig::COLOURS)
-            | at(seat, sig::CTL)
-            | at(seat, sig::OWNER)
-            | at(u64::from(gx_view::ce::part::zone_bit::STACK), sig::ZONE)
-            | at(SPELL_CARD, sig::STATUS)
-            | at(f.keywords, sig::KEYWORDS);
-        Candidate {
-            sig: signature,
-            power,
-            toughness,
-            mana_value: f.mana_value,
-            subtypes: if self.subtypes && face_down.is_none() {
-                gx_prog::filter::object_subtypes(prog.subtypes(card, face))
-            } else {
-                [0; gx_prog::filter::OBJECT_SUBTYPE_CELLS]
-            },
-            obj: 0,
+        face_candidate(
+            prog,
+            caster,
+            (card, face),
+            face_down,
+            chars_pt,
             commander,
-            // A spell on the stack is not attacking (CR 508.1b).
-            defender: pf::defender::NONE,
-            // CR 122.1: a site that compiles no counters atom (`filter::compile`
-            // refuses `engine:counter filter site`) reads no count.
-            counters: 0,
-            printed: 0,
-            turn_history: 0,
-        }
+            self.subtypes,
+        )
     }
 
     /// The candidate of the spell `o` on the stack: its `chars` entry
@@ -349,6 +320,87 @@ impl Active {
         };
         Ok((cand, Some(e)))
     }
+}
+
+/// The candidate of a spell not yet cast: face `face` of card `card` as
+/// `caster` would cast it (or face-down profile `face_down`, CR 708.2a), with
+/// optional derived all-zone CDA power/toughness `chars_pt` (CR 604.3, 613.4a),
+/// commander marker `commander` (CR 903.3), and printed subtypes when `subtypes`
+/// is true.
+pub(super) fn face_candidate(
+    prog: &dyn Program,
+    caster: u8,
+    (card, face): (u16, u8),
+    face_down: Option<u8>,
+    chars_pt: Option<(i16, i16)>,
+    commander: bool,
+    subtypes: bool,
+) -> Candidate {
+    let f = match face_down {
+        Some(profile) => prog.face_down(profile),
+        None => prog.face(card, face),
+    };
+    let (power, toughness) = match (face_down, chars_pt) {
+        (None, Some(pt)) => pt,
+        _ => (f.power, f.toughness),
+    };
+    let at = |v: u64, lo: u32| u128::from(v) << lo;
+    let seat = u64::from(seat_bit(usize::from(caster)));
+    let signature = at(u64::from(f.types), sig::TYPES)
+        | at(u64::from(f.supertypes), sig::SUPER)
+        | at(chars::colour_byte(u64::from(f.colours)), sig::COLOURS)
+        | at(seat, sig::CTL)
+        | at(seat, sig::OWNER)
+        | at(u64::from(gx_view::ce::part::zone_bit::STACK), sig::ZONE)
+        | at(SPELL_CARD, sig::STATUS)
+        | at(f.keywords, sig::KEYWORDS);
+    Candidate {
+        sig: signature,
+        power,
+        toughness,
+        mana_value: f.mana_value,
+        subtypes: if subtypes && face_down.is_none() {
+            gx_prog::filter::object_subtypes(prog.subtypes(card, face))
+        } else {
+            [0; gx_prog::filter::OBJECT_SUBTYPE_CELLS]
+        },
+        obj: 0,
+        commander,
+        // A spell on the stack is not attacking (CR 508.1b).
+        defender: pf::defender::NONE,
+        // CR 122.1: a site that compiles no counters atom (`filter::compile`
+        // refuses `engine:counter filter site`) reads no count.
+        counters: 0,
+        printed: 0,
+        turn_history: 0,
+    }
+}
+
+/// Candidate for a static spell-filter check on face `(card, face)` before it
+/// is on the stack, filling subtypes, CDA P/T, and changeling / all-creature
+/// types when `filter` reads subtypes (CR 205.3m, 601.3, 601.3e, 702.73a).
+pub(super) fn filter_candidate(
+    prog: &dyn Program,
+    caster: u8,
+    (card, face): (u16, u8),
+    entry: Option<gx_state::store::d06_layers::ChEntry>,
+    filter: &pf::Filter,
+) -> Candidate {
+    let subs = filter.reads_subtypes();
+    let pt = entry.map(|e| (e.power, e.toughness));
+    let mut cand = face_candidate(prog, caster, (card, face), None, pt, false, subs);
+    if subs {
+        let base = match entry {
+            Some(e) if e.flags & ch_flag::SUBTYPES != 0 => e.subtypes,
+            _ => cand.subtypes,
+        };
+        let all_creature = match entry {
+            Some(e) => e.flags & ch_flag::ALL_CREATURE_TYPES != 0,
+            None => cand.sig & (u128::from(chars::kw::CHANGELING) << sig::KEYWORDS) != 0,
+        };
+        cand.subtypes = chars::filter_subtypes(prog, base, all_creature, filter);
+    }
+    cand
 }
 
 /// The (increase, reduction) pips of the spell `o` on the stack, read at

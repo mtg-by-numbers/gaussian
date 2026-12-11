@@ -4,7 +4,7 @@
 //! | Instruction pair | Lowers to | CR |
 //! |---|---|---|
 //! | `ChooseObjects { player: you, objects: cards of your hand, count: AnyNumber }` then `DiscardObjects { Selected(r) }` | `Effect::Discard(Discard::AnyNumber)` | 701.9b, 608.2d |
-//! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: AnyNumber }` then `SetTapped { Selected(r), tapped: true }` (with `CountObjects(Transition(Before, r1))` and `Not(Tapped)`) | `Effect::TapAnyNumber { set, bind }` + `Value::Bound(bind)` | 701.26a, 608.2d, 608.2c |
+//! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: AnyNumber }` then `SetTapped { Selected(r), tapped: true }` (with `CountObjects(Transition(Before, r1))`, `Not(Tapped)`, and `ControlledBy(You)`) | `Effect::TapAnyNumber { set, bind }` + `Value::Bound(bind)` | 109.5, 110.2, 701.26a, 608.2d, 608.2c |
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: AnyNumber \| UpTo n }` then `SetTapped { Selected(r), tapped }` (no `Transition` read) | `Effect::Tap` / `Effect::Untap` (`ObjSet::ChosenUpTo`) | 701.26a, 701.26b, 608.2d |
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: AnyNumber \| UpTo n }` then `Move { Selected(r) -> off-battlefield dest }` | `Effect::Move(ObjSet::ChosenUpTo, dest)` | 608.2d, 400.3, 608.2c, 610.3a |
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: AnyNumber \| UpTo n }` then `Destroy { Selected(r), regeneration }` | `Effect::Destroy` / `Effect::DestroyNoRegen` (`ObjSet::ChosenUpTo`) | 701.8a, 608.2d, 608.2c |
@@ -32,7 +32,7 @@ use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ChosenUpTo, ObjSet, PlayerRef, Zone};
+use gx_ir::filter::{ChosenUpTo, Filter, ObjSet, PlayerRef, Relation, Zone};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none, each
 /// pair is accepted through [`exempt`] so a lone `ChooseObjects` still refuses.
@@ -474,15 +474,28 @@ fn bf_set(v: &Value) -> Result<ObjSet, Refusal> {
     .ok_or_else(|| shape("choose objects set"))
 }
 
+/// Whether `f` conjoins `Filter::Controller(Relation::You)` (CR 109.5, 110.2).
+fn controlled_by_you(f: &Filter) -> bool {
+    match f {
+        Filter::Controller(Relation::You) => true,
+        Filter::AllOf(xs) => xs.iter().any(controlled_by_you),
+        _ => false,
+    }
+}
+
 fn lower_tap_any(a: &Value) -> Result<Effect, Refusal> {
     let bind = field(a, "bind")
         .int()
         .and_then(|n| u8::try_from(n).ok())
         .ok_or_else(|| shape("tap any bind"))?;
-    Ok(Effect::TapAnyNumber {
-        set: bf_set(field(a, "objects"))?,
-        bind,
-    })
+    let set = bf_set(field(a, "objects"))?;
+    let ObjSet::Zone { filter, .. } = &set else {
+        return Err(shape("choose objects set"));
+    };
+    if !controlled_by_you(filter) {
+        return Err(shape("tap any controller"));
+    }
+    Ok(Effect::TapAnyNumber { set, bind })
 }
 
 fn lower_choose_act(a: &Value) -> Result<Effect, Refusal> {

@@ -428,6 +428,25 @@ fn active_holds<G: EmitStore + ?Sized>(
     }
 }
 
+/// CR 702.179e, 603.4: `value` 0=controller, 1=event seat, 2=active; `cmp != 0` negates.
+fn max_speed_holds<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    c: &Cond,
+    ctl: u8,
+    ev: Option<&Event>,
+) -> bool {
+    let seat = match c.value {
+        1 => event_seat(g, v, ev),
+        2 => Some(g.regions().turn_plan.active),
+        _ => Some(ctl),
+    };
+    seat.is_some_and(|s| {
+        let r = g.regions();
+        r.seats.get(usize::from(s)).is_some_and(|x| x.speed >= 4) != (c.cmp != 0)
+    })
+}
+
 /// Whether a life condition holds (CR 119.1, 603.4): the controller's life
 /// total for [`cond::LIFE`], or for [`cond::EVENT_LIFE`] that of the seat the
 /// event names ("that player"; a step names the active seat), compared with
@@ -691,6 +710,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // "if you didn't" (value 0), when the event occurs.
         cond::ATTACKED_THIS_TURN => attacked_this_turn(g, ctl) == (c.value != 0),
         cond::ACTIVE => active_holds(g, &v, c, ctl, ev),
+        // CR 702.179e, 603.4: max speed (`speed >= 4`) on the tested seat.
+        cond::MAX_SPEED => max_speed_holds(g, &v, c, ctl, ev),
         // CR 115.9b, 603.2: "a spell that targets ...", when the event occurs.
         cond::SPELL_TARGETS => ev.is_some_and(|e| targets::any(g, &v, prog, &c.filter, &cx, e)),
         _ => false,

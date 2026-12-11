@@ -47,7 +47,7 @@ use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use part::{layer, zone_bit};
 use quiet::quiet;
-pub(crate) use quiet::seat_blessed;
+pub(crate) use quiet::{seat_blessed, seat_max_speed};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Ce;
@@ -485,6 +485,7 @@ fn push_static_parts(
             | part::static_cond::HOST_CONTROLLER_NOT_MONARCH
             | part::static_cond::LINKED_CREATURE_CARD
             | part::static_cond::HOST_MATCHES
+            | part::static_cond::MAX_SPEED
     ) || (reserve as u8 == part::static_cond::TURN_HISTORY
         && !gx_state::mutant::on("static-turn-history-not-rewalked"))
         || (reserve as u8 == part::static_cond::YARD_AT_LEAST

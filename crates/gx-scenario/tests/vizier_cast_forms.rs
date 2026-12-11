@@ -115,3 +115,49 @@ fn cast_forms_and_choosing_choices_drive() {
         assert_eq!(once(&s, a).0, Code::Illegal);
     }
 }
+
+#[test]
+fn library_top_cast_permissions_drive() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let top_dragon = "2ceac1be-32ab-4a04-ade3-852926a5ca45";
+    let dragon = "994db177-03f5-43dd-bf7b-2994e8d430d3";
+    let changeling = "338f0ab6-f744-4e5a-a358-05e71b93758d";
+    let top_haste = "a1602bd0-f346-43cf-86ec-1dd300a7f2ed";
+    let beast_4p = "0ee14128-3bec-4b65-8ee4-619337d4ed45";
+    let top_two_sub = "5fe07a76-f261-4f16-8a15-571bed707261";
+    let human = "0e3099ca-ac2b-4163-bef7-e62a84567744";
+
+    // CR 601.3, 401.2: printed subtype matches static top-of-library cast permission,
+    // and once cast the next matching card underneath becomes castable too.
+    let s1 = card(top_dragon, "src", "A", "battlefield")
+        + &format!(
+            "zone A.library bottom_to_top {{ card oracle \"{dragon}\" as $next; card oracle \"{dragon}\" as $top; }} "
+        );
+    ok(&s1, "A cast $top; A cast $next;", "A.spells_cast = 2");
+    assert_eq!(once(&s1, "A cast $next;").0, Code::Illegal);
+
+    // CR 601.3, 702.73a: changeling matches a subtype-filtered top-of-library permission.
+    let s2 =
+        card(top_dragon, "src", "A", "battlefield") + &card(changeling, "top", "A", "A.library");
+    ok(&s2, "A cast $top;", "$top.zone = battlefield");
+
+    // CR 601.3: a non-matching subtype on top of the library stays illegal.
+    let s3 = card(top_dragon, "src", "A", "battlefield") + &card(VAN, "top", "A", "A.library");
+    assert_eq!(once(&s3, "A cast $top;").0, Code::Illegal);
+
+    // CR 601.3: multi-subtype static top-of-library permission matches one of its subtypes
+    // (without granting haste, so the creature cannot attack on the turn it enters).
+    let s4 = card(top_two_sub, "src", "A", "battlefield") + &card(human, "top", "A", "A.library");
+    ok(&s4, "A cast $top;", "$top.zone = battlefield");
+    assert_eq!(
+        once(&s4, "A cast $top; A attack [$top] at B;").0,
+        Code::Illegal
+    );
+
+    // CR 601.3, 611.2c: granting top-of-library cast mode (face 1, mode 13) is probed
+    // and grants haste, allowing the creature to attack on the turn it enters.
+    let s5 = card(top_haste, "src", "A", "battlefield") + &card(beast_4p, "top", "A", "A.library");
+    ok(&s5, "A cast $top; A attack [$top] at B;", "B.life = 16");
+}

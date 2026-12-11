@@ -73,7 +73,7 @@ pub use crate::marks::routine::UNEARTH_EXILE;
 /// Delayed end-step triggers of dash, blitz and warp (CR 702.109a, 702.152a,
 /// 702.185a), written by `control::cast::origin::rider`. From the engine mark
 /// registry.
-pub use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, WARP_EXILE};
+pub use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, SPEED_UP, WARP_EXILE};
 
 /// Whether `ability` is one of this module's inherent ability codes.
 #[inline]
@@ -92,6 +92,7 @@ pub const fn is_inherent(ability: u16) -> bool {
             | DASH_RETURN
             | BLITZ_SAC
             | WARP_EXILE
+            | SPEED_UP
             | super::siege::SIEGE_DEFEAT
             | super::madness::MADNESS
     ) || matches!(
@@ -260,6 +261,77 @@ fn pend_inherent_amount<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     bytes_to_words(&pending_to_bytes(&p), &mut w);
     emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
     Ok(())
+}
+
+/// O(1) pre-gate for CR 702.179d: true when active seat has speed 1..=3, has
+/// not yet triggered this turn, and `rows` has a positive opponent `LoseLife`.
+#[inline]
+pub fn has_speed_loss<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
+    let r = g.regions();
+    let active = r.turn_plan.active;
+    let speed = r.seats.get(usize::from(active)).map_or(0, |s| s.speed);
+    if speed == 0 || speed >= 4 {
+        return false;
+    }
+    has_speed_loss_cold(&r.header.seat_fields, r.n, r.history, active, rows)
+}
+
+#[cold]
+#[inline(never)]
+fn has_speed_loss_cold(
+    sf: &[u8],
+    n: usize,
+    hist: &[[u16; 64]],
+    active: u8,
+    rows: &[Event],
+) -> bool {
+    let n_seats = sf.first().map_or(n, |&k| usize::from(k).clamp(1, n));
+    let left_off = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
+    let left = sf.get(left_off).copied().unwrap_or(0);
+    let ai = usize::from(active);
+    let tid = usize::from(gx_prog::spell::tally::SPEED_TRIGGERED);
+    let seen = hist.get(ai).and_then(|h| h.get(tid)).copied().unwrap_or(0);
+    if ai >= n_seats || left & (1u8 << (active & 7)) != 0 || seen != 0 {
+        return false;
+    }
+    rows.iter().any(|ev| {
+        ev.event_kind() == Some(K::LoseLife)
+            && ev.b > 0
+            && ev.seat() != active
+            && usize::from(ev.seat()) < n_seats
+            && left & (1u8 << (ev.seat() & 7)) == 0
+    })
+}
+
+/// Pends CR 702.179d's once-per-turn sourceless speed-up trigger and sets
+/// `SPEED_TRIGGERED` in the same batch under its guard.
+#[cold]
+#[inline(never)]
+pub fn pend_speed_up<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    batch: u16,
+) -> Result<(), TrigError> {
+    let r = g.regions();
+    let active = r.turn_plan.active;
+    let ai = usize::from(active);
+    let speed = r.seats.get(ai).map_or(0, |s| s.speed);
+    let tid = usize::from(gx_prog::spell::tally::SPEED_TRIGGERED);
+    let seen = r
+        .history
+        .get(ai)
+        .and_then(|h| h.get(tid))
+        .copied()
+        .unwrap_or(0);
+    if speed == 0 || speed >= 4 || seen != 0 {
+        return Ok(());
+    }
+    let mark = Event::new(K::Tally, batch)
+        .with_seat(active)
+        .with_c(u32::from(gx_prog::spell::tally::SPEED_TRIGGERED) | (1u32 << 8));
+    emit::<J, L, G>(g, d, log, &mark, &[])?;
+    pend_inherent::<J, L, G>(g, d, log, active, 0, SPEED_UP, batch)
 }
 
 /// O(1) pre-gate for Ring combat trigger checks: true when the `ce` pool has
@@ -450,8 +522,8 @@ pub(super) fn resolve_effect(
             k += 1;
         }
     };
-    if ability == MONARCH_DRAW {
-        put(Event::new(K::Draw, 0).with_seat(ctl));
+    if let Some(ev) = seat_inherent_effect(seats, n, left, ctl, ability) {
+        put(ev);
         return k;
     }
     if ability == RING_DAMAGE_LOSE3 {
@@ -534,6 +606,27 @@ pub(super) fn resolve_effect(
     }
     put(Event::new(K::Designate, 0).with_seat(target).with_c(c));
     k
+}
+
+/// Single-event seat inherent effects: monarch draw (726.2) and speed-up (702.179d).
+fn seat_inherent_effect(
+    seats: &[gx_state::store::d01_store_identity_zones::Seat],
+    n: usize,
+    left: u8,
+    ctl: u8,
+    ability: u16,
+) -> Option<Event> {
+    if ability == MONARCH_DRAW {
+        return Some(Event::new(K::Draw, 0).with_seat(ctl));
+    }
+    let cur = seats.get(usize::from(ctl)).map_or(4, |s| s.speed);
+    (ability == SPEED_UP && usize::from(ctl) < n && left & (1u8 << (ctl & 7)) == 0 && cur < 4).then(
+        || {
+            Event::new(K::Designate, 0)
+                .with_seat(ctl)
+                .with_c(u32::from(designation::SPEED) | (u32::from(cur + 1) << 8))
+        },
+    )
 }
 
 /// The move of dash's return or blitz's sacrifice (CR 702.109a, 702.152a):

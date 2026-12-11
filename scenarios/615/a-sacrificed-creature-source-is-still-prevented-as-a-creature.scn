@@ -1,0 +1,36 @@
+# A real creature sacrificed to pay for its own activated ability still counts
+# as a creature when a prevention effect tests the damage source (CR 113.7a,
+# 608.2h, 615.1): its last-known characteristics held on the resolving stack
+# ability identify it as a creature, so "prevent all damage that would be dealt
+# to this creature by creatures" prevents the damage.
+scenario a-sacrificed-creature-source-is-still-prevented-as-a-creature
+cites 615.1 113.7a 608.2h
+source cr-rule 615.1
+seats 2
+format duel
+tag replace damage activated lki oracle
+def "Stand-in Hermit" oracle 44e855a4-95f9-4515-a868-a8ad7a2db751
+def "Ember Mite" oracle 12b5fbe5-a426-4b7e-bef0-abea71170e49
+
+[setup]
+card p1 battlefield "Ember Mite" as @mite
+card p2 battlefield "Stand-in Hermit" as @hermit
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mite target @hermit
+
+[expect]
+zone @mite graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+damage @hermit 0
+zone @hermit battlefield

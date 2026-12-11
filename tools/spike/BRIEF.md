@@ -82,7 +82,7 @@ Reference source checkouts (read freely, link at these shas, copy nothing; `tool
 - Forge (Java) at `06a3c05731cbe807e4a00b957d49c69178fc2076`, game code in `forge-game/src/main/java/forge/game/`
 - XMage (Java) at `7bbfb31587b33f070d5d5efd153ef0d0217afffa`, core in `Mage/src/main/java/mage/`
 - phase.rs (Rust) at `b14f974787d86b6b6ade67aaaed67d32d68d7fd8`, engine in `crates/engine/src/`
-- oracle-grammar at `b2bad48c9095c4fd8bf4003fc9b8f884885c946b`
+- oracle-grammar at `335494e553230b1389e005fe888bbb6fc7cf946b`
 
 Link format: `https://github.com/<org>/<repo>/blob/<full sha>/<path>#L<line>` with
 orgs `adams-shaun/gorge`, `Card-Forge/forge`, `magefree/mage`, `phase-rs/phase`,

@@ -21,6 +21,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
             | Keyword::Toxic(_)
             | Keyword::Exalted
             | Keyword::Flanking
+            | Keyword::Annihilator(_)
     )
 }
 

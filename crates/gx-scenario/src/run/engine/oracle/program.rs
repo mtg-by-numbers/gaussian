@@ -122,6 +122,14 @@ impl Program for OracleBook {
             .map_or(0, i16::from)
     }
 
+    fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
+        let mut t = self.book.trigger(card, face, i)?;
+        if self.mutation == Mutation::AttacksReadAsBlocks && t.on == gx_prog::spell::On::Attacks {
+            t.on = gx_prog::spell::On::Blocks;
+        }
+        Some(t)
+    }
+
     fn trigger_cond(&self, routine: u16) -> Cond {
         let c = self.book.trigger_cond(routine);
         // CR 603.8 (`StateTriggersIgnored`): a state row's condition never holds.
@@ -171,9 +179,17 @@ impl Program for OracleBook {
             self.mutation,
             Mutation::NoReplacements | Mutation::ProgramReplDefsIgnored
         ) {
+            return &[];
+        }
+        let defs = self.book.repl_defs(card, face);
+        if self.mutation == Mutation::PreventionIgnored
+            && defs
+                .iter()
+                .all(|d| d.flags & gx_view::repl_index::flags::PREVENTION != 0)
+        {
             &[]
         } else {
-            self.book.repl_defs(card, face)
+            defs
         }
     }
 
@@ -224,7 +240,6 @@ impl Program for OracleBook {
         fn basic_land_subtypes(&self) -> [u16; 5];
         fn siege_subtype(&self) -> u16;
         fn role_subtype(&self) -> u16;
-        fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>>;
         fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>>;
         fn has_entries(&self) -> bool;
         fn entry(&self, card: u16, face: u8) -> Entry;

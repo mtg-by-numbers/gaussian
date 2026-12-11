@@ -6,10 +6,10 @@
 //!   "creatures your opponents control enter tapped" is
 //!   [`Repl::EntersTapped`];
 //! - active `Battlefield`, event `ZoneChange` from nowhere in particular to
-//!   `Graveyard` of exactly `AllOf[AnyOf[Instant, Sorcery], OwnedBy(All),
-//!   Not(Token)]`, body one `ModifyEvent` `SetDestination Exile`: "an instant
-//!   or sorcery card, not a token, that would be put into a graveyard from
-//!   anywhere is exiled instead" is [`Repl::ToGraveyardInstead`];
+//!   `Graveyard` of an instant or sorcery card (`AllOf[AnyOf[Instant, Sorcery],
+//!   OwnedBy(All), IsCard]` or `Not(Token)`), body one `ModifyEvent`
+//!   `SetDestination Exile`: "an instant or sorcery card that would be put into
+//!   a graveyard from anywhere is exiled instead" is [`Repl::ToGraveyardInstead`];
 //! - active `Everywhere`, event `ZoneChange` from nowhere in particular to
 //!   `Graveyard` of `SameObject(Source)`, body `Reveal One(Source)` then
 //!   `ModifyEvent` `SetDestination OwnersLibraryShuffled`: "if this would be
@@ -152,13 +152,18 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
     if !field(z, "from").is_null() {
         return dies_instead(x, field(z, "from"), objects, ins);
     }
+    let any_card_or_token = Filter::AllOf(vec![
+        Filter::AnyOf(vec![Filter::Card, Filter::Token]),
+        Filter::Any,
+    ]);
     match (field(x, "active").str()?, ins) {
         // sb-run16: "if a card or token would be put into a graveyard from
-        // anywhere, exile it instead" (CR 614.1a).
-        ("Battlefield", [one]) if objects == Filter::Any => {
+        // anywhere, exile it instead" (CR 614.1a). Schema 240 spells this
+        // `AllOf[AnyOf[IsCard, Token], OwnedBy(All)]`.
+        ("Battlefield", [one]) if objects == Filter::Any || objects == any_card_or_token => {
             (change(one)?.get("SetDestination")?.str() == Some("Exile")).then_some(
                 Repl::ToGraveyardInstead {
-                    objects,
+                    objects: Filter::Any,
                     to: Destination::Exile,
                 },
             )
@@ -172,17 +177,39 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
                 Filter::Any,
                 Filter::Not(Box::new(Filter::Token)),
             ]);
+            let spell_cards_s240 = Filter::AllOf(vec![
+                Filter::AnyOf(vec![
+                    Filter::Type(CardType::Instant),
+                    Filter::Type(CardType::Sorcery),
+                ]),
+                Filter::Any,
+                Filter::Card,
+            ]);
             let opp_off_bf_creature = Filter::AllOf(vec![
                 Filter::Type(CardType::Creature),
                 Filter::Not(Box::new(Filter::Zone(Zone::Battlefield))),
                 Filter::Owner(Relation::Opponent),
             ]);
-            ((objects == spell_cards || objects == opp_off_bf_creature)
-                && change(one)?.get("SetDestination")?.str() == Some("Exile"))
-            .then_some(Repl::ToGraveyardInstead {
-                objects,
-                to: Destination::Exile,
-            })
+            let opp_off_bf_creature_s240 = Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Not(Box::new(Filter::Zone(Zone::Battlefield))),
+                Filter::Owner(Relation::Opponent),
+                Filter::Card,
+            ]);
+            let norm = if objects == spell_cards || objects == spell_cards_s240 {
+                Some(spell_cards)
+            } else if objects == opp_off_bf_creature || objects == opp_off_bf_creature_s240 {
+                Some(opp_off_bf_creature)
+            } else {
+                None
+            };
+            let objects = norm?;
+            (change(one)?.get("SetDestination")?.str() == Some("Exile")).then_some(
+                Repl::ToGraveyardInstead {
+                    objects,
+                    to: Destination::Exile,
+                },
+            )
         }
         ("Everywhere", [reveal, shuffle]) => (objects == Filter::SameObject(ObjRef::Source)
             && reveals_source(reveal)

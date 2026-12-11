@@ -60,6 +60,7 @@ const MODES: u16 = leg::LIFE_ABOVE_START
     | leg::YOUR_TURN
     | leg::CARDS_IN
     | leg::SOURCE_MATCHES
+    | leg::MAX_SPEED
     | tally::ACT_HISTORY;
 
 /// [`holds`] for a leg with a mode bit: kept out of line, so the common count
@@ -83,6 +84,15 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if l.n & tally::ACT_HISTORY != 0 {
         return history(cx, seat, l);
+    }
+    // CR 702.178a, 702.179e, 602.5b: "Max speed — ..." activation gate.
+    if l.n & leg::MAX_SPEED != 0 {
+        return cx
+            .g
+            .regions()
+            .seats
+            .get(usize::from(seat))
+            .is_some_and(|s| s.speed >= 4);
     }
     // CR 602.5b: "activate only if this is a creature": the source alone is
     // tested, as the walk tests a permanent (it is the one the seat controls,
