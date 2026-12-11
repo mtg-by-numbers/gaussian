@@ -49,7 +49,7 @@ fn seat_scope(sc: &IrScope) -> bool {
 /// 601.3e, 702.11c).
 fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     Ok(match c {
-        Change::Rule(x) => match **x {
+        Change::Rule(x) => match &**x {
             Rule::NoMaxHandSize => PlayerRule {
                 kind: if crate::toggle::on("no-max-hand-grants-nothing") {
                     kind::NONE
@@ -58,9 +58,9 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 },
                 ..PlayerRule::NONE
             },
-            Rule::ExtraLands(n) if n > 0 => PlayerRule {
+            Rule::ExtraLands(n) if *n > 0 => PlayerRule {
                 kind: kind::EXTRA_LANDS,
-                n,
+                n: *n,
                 ..PlayerRule::NONE
             },
             // Zero more lands is no rule: the compile refuses rather than

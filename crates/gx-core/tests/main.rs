@@ -248,6 +248,7 @@ files! {
     replace_frame = "replace_frame.rs",
     replace_frame_decode = "replace_frame_decode.rs",
     replace_rows_scratch = "replace_rows_scratch.rs",
+    require_combat = "require_combat.rs",
     reselect_attack = "reselect_attack.rs",
     resolve_choice = "resolve_choice.rs",
     resolve_review = "resolve_review.rs",

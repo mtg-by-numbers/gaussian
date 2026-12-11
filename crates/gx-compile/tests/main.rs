@@ -250,6 +250,7 @@ files! {
     regenerate = "regenerate.rs",
     reinforce = "reinforce.rs",
     renown = "renown.rs",
+    require_combat = "require_combat.rs",
     reselect_attack_compile = "reselect_attack_compile.rs",
     reselect_trigger = "reselect_trigger.rs",
     retain_mana = "retain_mana.rs",

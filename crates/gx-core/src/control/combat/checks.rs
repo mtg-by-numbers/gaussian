@@ -39,13 +39,7 @@ pub(super) enum Defending {
 /// Most active combat check records collected from one battlefield.
 const MAX_ACTIVE: usize = 32;
 
-/// The part of a check a declaration reads for every candidate: what it
-/// requires or taxes, whom, its game-state condition and its pips.
-///
-/// A [`Kind::CantBeBlockedBy`] row's two filters are not kept here: a copy of
-/// them would make every row pay for a check it never has, and the collected
-/// table is built for every declaration step. [`Active::blocks_forbidden`]
-/// reads them from the program, once per pair it tests (CR 509.1b).
+/// The declaration's part of a check; `who`/`by` filters stay in `Program`.
 #[derive(Clone, Copy, Debug, Default)]
 struct Summary {
     kind: Kind,
@@ -55,7 +49,6 @@ struct Summary {
 }
 
 impl Summary {
-    /// The summary of a check that does nothing.
     const NONE: Self = Self {
         kind: Kind::None,
         scope: Scope::SelfOnly,
@@ -63,7 +56,6 @@ impl Summary {
         pips: [0; 8],
     };
 
-    /// The declaration's part of `c`.
     const fn of(c: &Check) -> Self {
         Self {
             kind: c.kind,
@@ -80,6 +72,7 @@ struct Row {
     slot: u16,
     attached: u16,
     ctl: u8,
+    host_ctl: u8,
     check: Summary,
     /// Where the check sits: `Program::combat_checks(card, face)[chk]`. Read
     /// only for its two filters (CR 509.1b).
@@ -96,6 +89,7 @@ pub(super) struct Active {
     rows: [Row; MAX_ACTIVE],
     n: usize,
     attack_costs: bool,
+    attack_reqs: bool,
     block_costs: bool,
     block_reqs: bool,
     /// Some collected row is a [`Kind::CantBeBlockedBy`] (CR 509.1b): with
@@ -112,6 +106,7 @@ impl Active {
             slot: 0,
             attached: u16::MAX,
             ctl: 0,
+            host_ctl: u8::MAX,
             check: Summary::NONE,
             card: 0,
             face: 0,
@@ -120,6 +115,7 @@ impl Active {
         }; MAX_ACTIVE],
         n: 0,
         attack_costs: false,
+        attack_reqs: false,
         block_costs: false,
         block_reqs: false,
         block_filters: false,
@@ -182,6 +178,11 @@ impl Active {
             return;
         }
         let attached = store::resolve(slots, ObjRef::from_u32(s.attached)).unwrap_or(u16::MAX);
+        let host_ctl = slots
+            .get(usize::from(attached))
+            .filter(|hs| hs.status & status::PHASED_OUT == 0)
+            .and_then(|_| chars::get(v, usize::from(attached)))
+            .map_or(u8::MAX, |h| h.controller());
         let ctl = e.controller();
         let tapped = s.status & status::TAPPED != 0;
         for (chk, check) in list.iter().enumerate() {
@@ -189,6 +190,7 @@ impl Active {
                 slot: si,
                 attached,
                 ctl,
+                host_ctl,
                 check: Summary::of(check),
                 card,
                 face,
@@ -223,6 +225,7 @@ impl Active {
             k += 1;
             match row.check.kind {
                 Kind::AttackCost if !is_zero(&row.check.pips) => self.attack_costs = true,
+                Kind::AttackHostController if row.host_ctl != u8::MAX => self.attack_reqs = true,
                 Kind::BlockCost if !is_zero(&row.check.pips) => self.block_costs = true,
                 Kind::BlockRequire | Kind::BeBlockedRequire | Kind::LureRequire => {
                     self.block_reqs = true;
@@ -239,6 +242,10 @@ impl Active {
     #[inline]
     pub(super) const fn has_attack_costs(&self) -> bool {
         self.attack_costs
+    }
+
+    pub(super) const fn has_attack_reqs(&self) -> bool {
+        self.attack_reqs
     }
 
     /// Whether any active check imposes a block cost (CR 509.1d-509.1f).
@@ -358,15 +365,45 @@ impl Active {
         self.count_creature(Kind::BeBlockedRequire, a)
     }
 
-    /// Count of "all creatures able to block it do so" checks matching `a` (CR 509.1c).
-    pub(super) fn lure_req(&self, a: &Unit) -> u16 {
-        self.count_creature(Kind::LureRequire, a)
+    /// Count of [`Kind::AttackHostController`] checks matching `u`, by host controller (CR 508.1d).
+    pub(super) fn attack_target_reqs(&self, u: &Unit) -> [u8; 8] {
+        let mut counts = [0u8; 8];
+        let lim = if self.attack_reqs { self.n } else { 0 };
+        for r in self.rows.iter().take(lim) {
+            if r.check.kind == Kind::AttackHostController
+                && matches_creature(r.check.scope, r.slot, r.attached, r.ctl, u)
+                && let Some(c) = counts.get_mut(usize::from(r.host_ctl))
+            {
+                *c = c.saturating_add(1);
+            }
+        }
+        counts
     }
 
-    /// Whether any active check forbids the block of attacker `a` by blocker
-    /// `b` (CR 509.1b): a [`Kind::CantBeBlockedBy`] row whose scope covers
-    /// `a`, whose `who` it passes and whose `by` `b` passes. One bool when the
-    /// declaration holds no such row.
+    /// Count of "all creatures [passing `by`] able to block it do so" checks (CR 509.1c).
+    pub(super) fn lure_req<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        a: &Unit,
+        b: &Unit,
+    ) -> u16 {
+        let mut n = 0u16;
+        let lim = if self.block_reqs { self.n } else { 0 };
+        for r in self.rows.iter().take(lim) {
+            let p = cx.env.derive.prog;
+            if r.check.kind == Kind::LureRequire
+                && matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
+                && let Some(&c) = p.combat_checks(r.card, r.face).get(usize::from(r.chk))
+                && passes(cx, &c.who, a, (r.ctl, r.slot))
+                && passes(cx, &c.by, b, (r.ctl, r.slot))
+            {
+                n = n.saturating_add(1);
+            }
+        }
+        n
+    }
+
+    /// Whether any active [`Kind::CantBeBlockedBy`] check forbids `b` blocking `a` (CR 509.1b).
     pub(super) fn blocks_forbidden<
         J: Journal,
         L: FullLog + ?Sized,

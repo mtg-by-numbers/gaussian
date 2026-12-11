@@ -69,7 +69,8 @@ pub(super) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
                 break;
             };
             if pair_may_block(cx, a, b, mine, active) {
-                prob.set_edge(i, j, super::super::solver::pair_is_free(active, b, a));
+                let lure = active.lure_req(cx, a, b);
+                prob.set_edge(i, j, super::super::solver::pair_is_free(active, b, a), lure);
             }
         }
     }

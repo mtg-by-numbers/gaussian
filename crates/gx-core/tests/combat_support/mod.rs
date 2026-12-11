@@ -77,6 +77,14 @@ pub const TOWERING_OX: u16 = 121;
 /// locked total needs (the window's "keeps the total payable" test reaches
 /// cost-free abilities only).
 pub const PAIN_WR: u16 = 122;
+/// A 2/2 creature with flying (CR 702.9).
+pub const FLYING_BIRD: u16 = 123;
+/// A 2/2 creature that all creatures with flying able to block it must block
+/// (CR 509.1c).
+pub const FLYING_LURE: u16 = 124;
+/// An Aura whose static requires all creatures to attack the enchanted
+/// permanent's controller each combat if able (CR 508.1d).
+pub const HOST_MARK: u16 = 125;
 
 const MUST_ATK_ROUTINE: u16 = 0x2010;
 const MANA_ROUTINES: u16 = 200;
@@ -236,6 +244,24 @@ const CHK_BLOCKED_BY_SMALL: [Check; 1] = [Check {
     who: gx_prog::filter::Filter::ANY,
     by: SMALL_BLOCKER,
 }];
+/// Creature with flying, tested on the blocker's signature (CR 509.1c, 702.9).
+const FLYING_BLOCKER: gx_prog::filter::Filter = {
+    let bits = (ty::CREATURE as u128) | ((kw::FLYING as u128) << gx_prog::filter::sig::KEYWORDS);
+    let mut f = gx_prog::filter::Filter::ANY;
+    f.clauses[0] = gx_prog::filter::Clause { mask: bits, want: bits, patch: 0 };
+    f.n = 1;
+    f
+};
+const CHK_FLYING_LURE: [Check; 1] = [Check {
+    kind: Kind::LureRequire,
+    by: FLYING_BLOCKER,
+    ..Check::NONE
+}];
+const CHK_ATTACK_HOST_CTL: [Check; 1] = [Check {
+    kind: Kind::AttackHostController,
+    scope: Scope::AllCreatures,
+    ..Check::NONE
+}];
 const MUST_ATK_STATIC: [Static; 1] = [Static {
     routine: MUST_ATK_ROUTINE,
     parts: 1,
@@ -302,10 +328,24 @@ impl Program for Book {
                 name: u32::from(card),
                 ..Face::default()
             },
+            HOST_MARK => Face {
+                types: ty::ENCHANTMENT,
+                attach: gx_view::ce::part::attach::AURA,
+                name: u32::from(card),
+                ..Face::default()
+            },
             TOWERING_OX => Face {
                 types: ty::CREATURE,
                 power: 3,
                 toughness: 3,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            FLYING_BIRD | FLYING_LURE => Face {
+                types: ty::CREATURE,
+                power: 2,
+                toughness: 2,
+                keywords: if card == FLYING_BIRD { kw::FLYING } else { 0 },
                 name: u32::from(card),
                 ..Face::default()
             },
@@ -377,6 +417,8 @@ impl Program for Book {
             GATE_WARD => &CHK_GATED_ATK_1,
             GATE_GUARD => &CHK_GATED_BLK_1,
             VEIL => &CHK_BLOCKED_BY_SMALL,
+            FLYING_LURE => &CHK_FLYING_LURE,
+            HOST_MARK => &CHK_ATTACK_HOST_CTL,
             _ => &[],
         }
     }

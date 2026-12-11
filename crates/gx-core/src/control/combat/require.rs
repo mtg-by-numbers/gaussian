@@ -238,10 +238,14 @@ pub(super) fn must_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// satisfy a requirement).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Pref {
+    /// Base attack requirement (1 if `ch_flag::MUST_ATTACK` is set, else 0).
+    base: u8,
     /// Goads held, per goading seat.
     goads: [u8; SEATS],
     /// Goads held in all.
     total: u8,
+    /// Player-directed attack requirements ("attacks player S if able"), per seat S.
+    target_reqs: [u8; SEATS],
     /// Best requirement count achievable on a tax-free target (0 if none is free).
     best: u8,
 }
@@ -252,23 +256,55 @@ impl Pref {
         self.best > 0
     }
 
+    fn obeyed(&self, t: u32) -> u8 {
+        if t < TARGET_OBJ {
+            let s = t as usize;
+            let goads = self.total - self.goads.get(s).copied().unwrap_or(0);
+            let tgt = self.target_reqs.get(s).copied().unwrap_or(0);
+            self.base.saturating_add(goads).saturating_add(tgt)
+        } else {
+            self.base
+        }
+    }
+
     /// Whether attacking `t` (a seat, or [`TARGET_OBJ`] and a slot) obeys at
     /// least as many requirements as the best tax-free target does.
     pub(super) fn allows(&self, t: u32) -> bool {
-        if self.best <= 1 {
-            return true;
-        }
-        let obeyed = if t < TARGET_OBJ {
-            1 + self.total - self.goads.get(t as usize).copied().unwrap_or(0)
-        } else {
-            1
-        };
-        obeyed >= self.best
+        self.best == 0 || self.obeyed(t) >= self.best
     }
 }
 
-/// The preference of required attacker `u` of `seat`: its goads, read from
-/// the effect records, against the tax-free live opponents and planeswalkers.
+/// Records distinct goaders of `me` from live effect records (CR 701.15b, 701.15d).
+fn collect_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u32,
+    p: &mut Pref,
+) {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    for (k, rec) in r.ce.iter().enumerate() {
+        let free = r
+            .ce_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) != 0);
+        if free || rec.scope != me {
+            continue;
+        }
+        let goad = prog
+            .part(rec.routine, rec.part)
+            .is_some_and(|x| x.op == Op::Rule && x.p == GOAD);
+        if goad
+            && let Some(c) = p.goads.get_mut(usize::from(rec.controller()))
+            && *c == 0
+        {
+            *c = 1;
+            p.total += 1;
+        }
+    }
+}
+
+/// The preference of required attacker `u` of `seat`: its base attack
+/// requirement, goads from effect records, and player-directed combat checks.
 pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
@@ -276,36 +312,18 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     walkers: &SlotSet,
     active: &Active,
 ) -> Pref {
-    let mut p = Pref::default();
-    let prog = cx.env.derive.prog;
-    let me = u.obj.to_u32();
-    {
-        let r = cx.g.regions();
-        for (k, rec) in r.ce.iter().enumerate() {
-            let free = r
-                .ce_free
-                .get(k / 32)
-                .is_some_and(|w| w & (1 << (k % 32)) != 0);
-            if free || rec.scope != me {
-                continue;
-            }
-            let goad = prog
-                .part(rec.routine, rec.part)
-                .is_some_and(|x| x.op == Op::Rule && x.p == GOAD);
-            // CR 701.15d: a second goad by the same player adds nothing.
-            if goad
-                && let Some(c) = p.goads.get_mut(usize::from(rec.controller()))
-                && *c == 0
-            {
-                *c = 1;
-                p.total += 1;
-            }
-        }
+    let mut p = Pref {
+        base: u8::from(must_attack(cx, u)),
+        target_reqs: active.attack_target_reqs(u),
+        ..Pref::default()
+    };
+    if p.base != 0 {
+        collect_goads(cx, u.obj.to_u32(), &mut p);
     }
     let live = cx.live_mask();
     // Engine point (CR 802.3a): the wrong engine reads a requirement that
     // names no player as naming the next opponent in turn order.
-    if gx_state::mutant::on("requirement-names-next-opponent") {
+    if p.base != 0 && gx_state::mutant::on("requirement-names-next-opponent") {
         name_next(&mut p, seat, live, cx.seats().min(SEATS));
     }
     for s in 0..cx.seats().min(SEATS) {
@@ -313,13 +331,12 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             && live & (1 << s) != 0
             && checks::is_zero(&active.attack_cost(u, checks::Defending::Player(s as u8)))
         {
-            let obeyed = 1 + p.total - p.goads.get(s).copied().unwrap_or(0);
-            p.best = p.best.max(obeyed);
+            p.best = p.best.max(p.obeyed(s as u32));
         }
     }
     // CR 508.1d: a free planeswalker or battle target obeys the base attack
-    // requirement (1) even when every player target is taxed.
-    if p.best == 0 {
+    // requirement (`p.base`) even when every player target is taxed.
+    if p.base > p.best {
         for slot in super::members(walkers, 0) {
             if let Some(w) = super::unit(cx, slot)
                 && checks::is_zero(&active.attack_cost(
@@ -330,7 +347,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     },
                 ))
             {
-                p.best = 1;
+                p.best = p.base;
                 break;
             }
         }

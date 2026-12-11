@@ -60,7 +60,9 @@ pub(super) struct BlockProblem {
     blk_req: [u16; MAX_SIDE],
     a_row: [u16; MAX_SIDE],
     att_rew: [u16; MAX_SIDE],
-    lure_rew: [u16; MAX_SIDE],
+    /// Lure requirement weight for legal pair `(b_idx, a_idx)` (CR 509.1c),
+    /// per pair so filtered lures (`Check::by`) compel only matching blockers.
+    pair_lure: [[u8; MAX_SIDE]; MAX_SIDE],
     a_owed_menace: [bool; MAX_SIDE],
     a_fresh_menace: [bool; MAX_SIDE],
     /// Bit `j` set iff blocker `i` can legally block attacker `j` (`pair_may_block`).
@@ -79,7 +81,7 @@ impl BlockProblem {
             blk_req: [0; MAX_SIDE],
             a_row: [0; MAX_SIDE],
             att_rew: [0; MAX_SIDE],
-            lure_rew: [0; MAX_SIDE],
+            pair_lure: [[0; MAX_SIDE]; MAX_SIDE],
             a_owed_menace: [false; MAX_SIDE],
             a_fresh_menace: [false; MAX_SIDE],
             legal: [0; MAX_SIDE],
@@ -127,9 +129,6 @@ impl BlockProblem {
                 0
             };
         }
-        if let Some(l) = self.lure_rew.get_mut(j) {
-            *l = active.lure_req(a).min(MAX_WEIGHT);
-        }
         if let Some(o) = self.a_owed_menace.get_mut(j) {
             *o = menace && counts == (1, 1);
         }
@@ -140,8 +139,10 @@ impl BlockProblem {
         Some(j)
     }
 
-    /// Records legal pair `(b_idx, a_idx)` and whether its block cost is zero.
-    pub(super) fn set_edge(&mut self, b_idx: usize, a_idx: usize, is_free: bool) {
+    /// Records legal pair `(b_idx, a_idx)`, whether its block cost is zero,
+    /// and how many lure checks (`Kind::LureRequire`) compel `b_idx` to block
+    /// `a_idx` (CR 509.1c).
+    pub(super) fn set_edge(&mut self, b_idx: usize, a_idx: usize, is_free: bool, lure: u16) {
         if a_idx >= MAX_SIDE {
             return;
         }
@@ -152,6 +153,18 @@ impl BlockProblem {
         if is_free && let Some(m) = self.free.get_mut(b_idx) {
             *m |= bit;
         }
+        if let Some(dst) = self.pair_lure.get_mut(b_idx).and_then(|r| r.get_mut(a_idx)) {
+            *dst = lure.min(MAX_WEIGHT) as u8;
+        }
+    }
+
+    /// Lure requirement weight for pair `(b_idx, a_idx)`.
+    fn pair_lure(&self, b_idx: usize, a_idx: usize) -> u8 {
+        self.pair_lure
+            .get(b_idx)
+            .and_then(|r| r.get(a_idx))
+            .copied()
+            .unwrap_or(0)
     }
 
     /// Blocker index for `slot`.
@@ -177,7 +190,7 @@ impl BlockProblem {
     /// Direct requirement gain of declaring `(b_idx, a_idx)` (CR 509.1c).
     fn gain(&self, b_idx: usize, a_idx: usize) -> i32 {
         let br = self.blk_req.get(b_idx).copied().unwrap_or(0);
-        let lr = self.lure_rew.get(a_idx).copied().unwrap_or(0);
+        let lr = self.pair_lure(b_idx, a_idx);
         let ar = self.att_rew.get(a_idx).copied().unwrap_or(0);
         i32::from(br) + i32::from(lr) + i32::from(ar)
     }
@@ -243,15 +256,14 @@ impl BlockProblem {
             }
             let bit = 1u64 << j;
             let mut free_cnt = 0usize;
-            let mut touched = self.att_rew.get(j).copied().unwrap_or(0) > 0
-                || self.lure_rew.get(j).copied().unwrap_or(0) > 0;
+            let mut touched = self.att_rew.get(j).copied().unwrap_or(0) > 0;
             for i in 0..self.nb {
                 if skip_b == Some(i) {
                     continue;
                 }
                 if self.free.get(i).copied().unwrap_or(0) & bit != 0 {
                     free_cnt += 1;
-                    if self.blk_req.get(i).copied().unwrap_or(0) > 0 {
+                    if self.blk_req.get(i).copied().unwrap_or(0) > 0 || self.pair_lure(i, j) > 0 {
                         touched = true;
                     }
                 }
@@ -554,16 +566,15 @@ fn add_pair_arcs(
     skip_b: Option<usize>,
 ) -> bool {
     let bit = 1u64 << j;
-    // Fits: `lure_rew` is capped at MAX_WEIGHT (16) in `push_attacker`.
-    let lr = prob.lure_rew.get(j).copied().unwrap_or(0) as i16;
     for i in 0..prob.nb {
         if skip_b == Some(i) {
             continue;
         }
         if prob.free.get(i).copied().unwrap_or(0) & bit != 0 {
             let b_node = (2 + i) as u16;
-            // Fits: `blk_req` is capped at MAX_WEIGHT (16) in `push_blocker`.
+            // Fits: `blk_req` and `pair_lure` are capped at MAX_WEIGHT (16).
             let br = prob.blk_req.get(i).copied().unwrap_or(0) as i16;
+            let lr = i16::from(prob.pair_lure(i, j));
             if !g.add_edge(b_node, a_node, 1, -(br + lr)) {
                 return false;
             }
