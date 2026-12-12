@@ -19,9 +19,13 @@ import core_seconds as cs  # noqa: E402
 import ladder as ld  # noqa: E402
 
 FAKE_PAIR = '''
-import json, sys
+import json, os, sys, time
 a = sys.argv[1:]
 arg = lambda k: a[a.index(k) + 1]
+open(os.path.join(os.path.dirname(arg("--out")), "order"), "a").write(
+    arg("--candidate") + " " + arg("--seeds") + " " + " ".join(a) + "\\n")
+if "HANG" in arg("--candidate") and arg("--seeds").startswith("3"):
+    time.sleep(60)
 if "FAIL" in arg("--candidate"):
     sys.exit(3)
 open(arg("--out") + ".calls", "a").write("x")
@@ -117,6 +121,34 @@ class D25(unittest.TestCase):
         self.assertNotIn("D25:", text)
 
 
+class Chunks(unittest.TestCase):
+    def test_seed_ranges_split_inclusively(self):
+        self.assertEqual(ld.chunks("1..10", 4), ["1..4", "5..8", "9..10"])
+        self.assertEqual(ld.chunks("1..=3", 0), ["1..3"])
+
+    def test_rungs_split_outside_brackets(self):
+        self.assertEqual(ld.split_top("hbot,t[a=1,b=2],u"), ["hbot", "t[a=1,b=2]", "u"])
+
+    def test_fixed_decks_and_record_flags(self):
+        cfg = dict(CFG, lists="fixed")
+        cmd = ld.pair_command("p", cfg, "a", "hbot", "1..2", "c", 1, "target/rec")
+        for flag in ("--lists", "--decks", "--standins"):
+            self.assertNotIn(flag, cmd)
+        self.assertEqual(cmd[cmd.index("--record") + 1], "target/rec")
+        self.assertIn("--lists", ld.pair_command("p", CFG, "a", "hbot", "1..2", "c", 1))
+        self.assertNotIn("--record", ld.pair_command("p", CFG, "a", "hbot", "1..2", "c", 1))
+
+    def test_merge_joins_blocks_and_weights_cpu_by_games(self):
+        a = dict(mk(blocks=[0.5, 0.0], cpu=1.0), cpu_seconds=20.0, chunks=1)
+        b = dict(mk(blocks=[0.25, 0.25], cpu=3.0), cpu_seconds=60.0, chunks=1)
+        m = ld.merge([a, b])
+        self.assertEqual(m["games"], 400)
+        self.assertEqual(m["blocks"], [0.5, 0.0, 0.25, 0.25])
+        self.assertAlmostEqual(m["win_share"], 0.25)
+        self.assertAlmostEqual(m["cpu_per_game"], 0.2)
+        self.assertEqual(m["chunks"], 2)
+
+
 class Report(unittest.TestCase):
     def test_table_worst_rung_and_footer(self):
         cells = {("a", "hbot"): mk(win=0.40, lo=0.35, hi=0.45, name="a"),
@@ -144,7 +176,7 @@ class EndToEnd(unittest.TestCase):
                      '[[rung]]\nname = "t[a=1;b=2]"\ntoday = true\n')
         self.out = os.path.join(self.tmp.name, "out")
 
-    def run_ladder(self, *arms):
+    def run_ladder(self, *arms, extra=()):
         cmd = [sys.executable, "-I", self.fake]
         # the binary is a script: wrap through a shell-free launcher script
         launcher = os.path.join(self.tmp.name, "pair")
@@ -156,6 +188,7 @@ class EndToEnd(unittest.TestCase):
                 "--out", self.out, "--config", self.cfg]
         for a in arms:
             argv += ["--arm", a]
+        argv += list(extra)
         o, e = io.StringIO(), io.StringIO()
         with redirect_stdout(o), redirect_stderr(e):
             code = ld.main(argv)
@@ -176,6 +209,38 @@ class EndToEnd(unittest.TestCase):
         for n in calls:
             with open(os.path.join(self.out, n)) as fh:
                 self.assertEqual(fh.read(), "x")
+
+    def test_chunks_interleave_arms_and_rungs_choose(self):
+        code, _, _ = self.run_ladder("a", "b", extra=["--chunk", "2", "--rungs", "hbot",
+                                                      "--fixed-decks", "--record", "target/r"])
+        self.assertEqual(code, 0)
+        with open(os.path.join(self.out, "order")) as fh:
+            lines = [ln.split() for ln in fh]
+        self.assertEqual([ln[:2] for ln in lines],
+                         [["a", "1..2"], ["b", "1..2"], ["a", "3..4"], ["b", "3..4"]])
+        self.assertIn("--record", lines[0])
+        self.assertNotIn("--lists", lines[0])
+        with open(os.path.join(self.out, "ladder.json")) as fh:
+            rep = json.load(fh)
+        self.assertEqual([(c["arm"], c["rung"], c["games"], c["chunks"]) for c in rep["cells"]],
+                         [("a", "hbot", 32, 2), ("b", "hbot", 32, 2)])
+
+    def test_a_timed_out_chunk_is_reported_and_the_rest_resumes(self):
+        extra = ["--chunk", "2", "--rungs", "hbot", "--timeout", "2"]
+        code, text, err = self.run_ladder("HANG", "a", extra=extra)
+        self.assertEqual(code, 1)
+        self.assertIn("timed out", err)
+        self.assertIn("- `HANG` against `hbot`, seeds 3..4", text)
+        with open(os.path.join(self.out, "ladder.json")) as fh:
+            rep = json.load(fh)
+        self.assertEqual(rep["timed_out"], [["HANG", "hbot", "3..4"]])
+        cell = [c for c in rep["cells"] if c["arm"] == "HANG"][0]
+        self.assertEqual((cell["games"], cell["chunks"]), (16, 1))
+        with open(os.path.join(self.out, "order")) as fh:
+            before = len(fh.readlines())
+        self.run_ladder("HANG", "a", extra=extra)
+        with open(os.path.join(self.out, "order")) as fh:
+            self.assertEqual(len(fh.readlines()) - before, 1)  # only the hung chunk starts again
 
     def test_a_failing_pair_stops_the_run(self):
         code, text, err = self.run_ladder("FAIL")
