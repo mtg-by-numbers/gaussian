@@ -267,8 +267,8 @@ snow pip accepts any unit with `snow`.
 - `mana::plan` (`crates/gx-core/src/mana.rs:450`) matches the pips to the
   pool's twelve cells; `mana::pays` (`mana.rs:560`) to a whole `Supply`: the
   cells, then each flexible bucket as a node whose capacity is its unit count,
-  by augmenting paths, and the multi-unit buckets by enumerating each bucket's
-  split. A restricted unit pays only when the cost admits its class (CR 106.6).
+  by augmenting paths; a `Supply` with multi-unit buckets by one table over the
+  cost's pips (below). A restricted unit pays only when the cost admits its class (CR 106.6).
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.
@@ -418,10 +418,14 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   which holds up to `mana::MULTI` distinct counted buckets (each up to
   `mana::ALTS` alternatives and `u8::MAX` identical sources). When
   `s.multi.len != 0`, `mana::pays` calls `mana::multi::pays_multi`, which
-  checks the upper bound `s.units()` against the pips' total and then
-  enumerates every split of each bucket's count across its alternatives
-  in lexicographic order (fixed stack cursors, no allocation), merging the
-  chosen yields into a copy of `s.cells` and testing fixed plus flexible
+  checks the upper bound `s.units()` against the pips' total and the group-set
+  bound, then fills one table (`mana::multi::table`, fixed array, no
+  allocation). It holds, for each number of pips paid of each typed and `{S}`
+  group, the most generic pips the sources so far pay beside them; every
+  source, fixed and flexible units included, updates it once. The work is
+  sources x states x one source's choices, never the product of the sources'
+  choices (#4205). A cost past the table's 4,096 states (over twenty typed pips
+  of five types) is decided by trying every split. That is exact
   payability; when `s.multi.len == 0` it costs one byte test. `SlotPot` marks
   itself overflowed whenever a source enters `s.multi`, so removing a
   sacrificing source falls back to `try_potential_into_without` for an exact
@@ -435,8 +439,8 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   with multiple types at amount `> 1` ("two mana of any one colour") becomes
   one `ONE_TYPE` alternative whose units are all of one type the source picks
   among the mask's bits, single-type groups stay fixed keys and single-unit
-  multi-type groups become flexible masks, and `pays_multi` tries each multiset
-  of picks per bucket, at most one source per pip (CR 106.1), and (3) non-constant,
+  multi-type groups become flexible masks, and the table offers such a source
+  each type its mask has (CR 106.1), and (3) non-constant,
   branched, or multi-`ADD_MANA`-op alternatives that are not a single
   unbranched constant `ADD_MANA` word.
 - **A mana ability with a mana cost converts mana.** A mana ability is one
