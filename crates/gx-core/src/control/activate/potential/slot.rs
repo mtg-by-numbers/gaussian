@@ -153,7 +153,7 @@ pub(super) enum SourceKind {
     Fixed { ab_idx: u8, single_sac: bool },
 }
 
-pub(super) type Scanned<'e> = (Ability<'e>, u8, u8, Alts, Option<u8>);
+pub(super) type Scanned<'e> = (Ability<'e>, u8, u8, Alts, Option<u16>);
 type ScanOut<'e> = (Option<Scanned<'e>>, u64, Option<(u16, u8)>);
 
 /// Scans `slot`'s ready cost-free mana abilities, separating tap/non-pool
@@ -403,7 +403,7 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 pub(super) fn emit_pool_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
-    (ab, n, alt, chosen): (&Ability<'_>, u8, &Alts, Option<u8>),
+    (ab, n, alt, chosen): (&Ability<'_>, u8, &Alts, Option<u16>),
     s: &mut Supply,
 ) {
     let mut bk = [(0u16, 0u8); unit::TYPES];

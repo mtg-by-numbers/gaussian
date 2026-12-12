@@ -171,7 +171,16 @@ impl Exec<'_> {
         } else {
             None
         };
-        let Some(w) = crate::mana::resolved(w, colour) else {
+        // CR 607.2d, 106.6: mana limited to creature spells of the chosen type
+        // takes the rank of the creature type the source chose; none adds
+        // nothing (CR 106.5).
+        let rank = if mana::attr(mana::key_of(w)) & mana::OF_TYPE != 0 {
+            let ty = crate::chosen::marks(g, self.ctx_of(Ctx::Source)).ty;
+            self.work.derive.prog.creature_rank(ty)
+        } else {
+            0
+        };
+        let Some(w) = crate::mana::resolved_for(w, colour, rank) else {
             return Ok(());
         };
         let w = crate::mana::with_snow(w, self.source_is_snow(g, d, pc)?);

@@ -138,6 +138,96 @@ fn chosen_row(mutation: Mutation) -> Result<AbilityRow, String> {
     })
 }
 
+/// A `mana chosen-type` def's ability (CR 607.2d, 106.6): `{T}`: add `{C}`,
+/// spent only to cast a creature spell of the type the permanent chose as it
+/// entered (and, with `ability`, to activate an ability of a creature of it).
+/// The word's class byte 1 is the placeholder `ADD_MANA` replaces with the
+/// rank of that type (`gx_state::event::mana::OF_TYPE`).
+fn chosen_type_row(ability: bool, mutation: Mutation) -> Result<AbilityRow, String> {
+    let ops = routine(Some("ADD_MANA ctx.controller, k0; RET"))?;
+    let attr = mana::GENERIC | mana::OF_TYPE | if ability { mana::OF_TYPE_ABILITY } else { 0 };
+    let word = mana::word(mana::key(1, (mana::TYPES - 1) as u8, attr), 1);
+    Ok(AbilityRow {
+        tap: true,
+        mana: mana_ability(&ops, false, mutation),
+        consts: vec![word],
+        regs: 1,
+        ops,
+        ..AbilityRow::default()
+    })
+}
+
+/// The program's mana of the chosen creature type (`Program::chosen_type_mana`,
+/// `creature_rank`): whether any ability adds it, and the rank, from 1, of each
+/// creature subtype id (CR 205.3m).
+#[derive(Default)]
+pub(super) struct Typed {
+    on: bool,
+    ranks: Vec<u8>,
+}
+
+impl Typed {
+    /// Reads the table once built: a program with such mana ranks its creature
+    /// types, at most 127, and keeps at most 26 restricted-mana subtypes beside
+    /// it, else `compile:chosen mana types`.
+    pub(super) fn build(p: &ScenarioProgram) -> Result<Self, String> {
+        let typed = |ops: &[Op], consts: &[u32]| {
+            ops.iter().any(|&op| {
+                let ins = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana);
+                matches!(ins.as_ref().and_then(|i| i.args.get(1)),
+                    Some(Arg::Const(k)) if consts.get(usize::from(*k)).is_some_and(
+                        |w| mana::attr(mana::key_of(*w)) & mana::OF_TYPE != 0))
+            })
+        };
+        let on = p.rows.iter().any(|r| {
+            typed(&r.ops, &r.consts) || r.abilities.iter().any(|a| typed(&a.ops, &a.consts))
+        });
+        let mut out = Self::default();
+        if !on {
+            return Ok(out);
+        }
+        out.on = true;
+        if p.mana_subtypes.len() > gx_core::mana::typed::FIXED_MAX {
+            return Err("compile:chosen mana types: more than 26 restricted subtypes".into());
+        }
+        out.ranks = vec![0; usize::from(p.ids.end())];
+        let mut n = 0u8;
+        for id in 1..p.ids.end() {
+            if p.ids.is_creature_subtype(id) {
+                n += 1;
+                if n > mana::MAX_RANK {
+                    return Err("compile:chosen mana types: more than 127 creature types".into());
+                }
+                out.ranks[usize::from(id)] = n;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether the program has such mana.
+    pub(super) fn on(&self) -> bool {
+        self.on
+    }
+
+    /// The rank of creature subtype `id`, 0 for none.
+    pub(super) fn rank(&self, id: u16) -> u8 {
+        self.ranks.get(usize::from(id)).copied().unwrap_or(0)
+    }
+}
+
+/// The program's one mana rider: the haste rider of
+/// `mana-spent-on-a-creature-spell-gives-it-haste` (`Program::mana_riders`).
+pub(super) fn riders() -> &'static [gx_prog::mana_rider::Row] {
+    use gx_prog::mana_rider::{ANY_CREATURE, HASTE_EOT, Row};
+    const R: Row = Row {
+        test: ANY_CREATURE,
+        arg: 0,
+        grant: HASTE_EOT,
+        routine: 0,
+    };
+    std::slice::from_ref(&R)
+}
+
 /// `mana-choice`'s abilities, after `equip`'s; `subtype` is this def's place in
 /// the program's restricted-mana subtypes (`Program::mana_subtypes`).
 pub(super) fn abilities(
@@ -149,6 +239,9 @@ pub(super) fn abilities(
     out.extend(choice_rows(w.choice, m)?);
     if w.chosen {
         out.push(chosen_row(m)?);
+    }
+    if w.chosen_type != 0 {
+        out.push(chosen_type_row(w.chosen_type == 2, m)?);
     }
     if let Some(k) = subtype {
         // One ability per colour for "any colour" (CR 106.1), else `{W}`.

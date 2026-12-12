@@ -46,7 +46,7 @@ pub(super) fn shape(ab: &Ability<'_>, snow: bool) -> Option<Each> {
         if op.is(Opcode::ChooseValue) {
             choices += 1;
         } else if op.is(Opcode::AddMana) {
-            let w = yield_chosen(op, ab.effect.consts, (unit::NO_TYPE, snow))?;
+            let w = yield_chosen(op, ab.effect.consts, (u16::from(unit::NO_TYPE), snow))?;
             let k = unit::key_of(w);
             let ty = unit::ty(k);
             let rest = k & REST;

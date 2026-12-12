@@ -21,6 +21,7 @@ pub mod multi;
 pub use coupled::{COUPLED, COUPLED_WORDS, Coupled};
 pub use multi::{ALTS, MULTI, Multi};
 pub mod rider;
+pub mod typed;
 pub(crate) use spent::spend;
 pub(crate) mod spent;
 
@@ -69,7 +70,15 @@ pub(crate) const fn with_snow(w: u32, snow: bool) -> u32 {
 #[inline]
 pub fn admits(admit: u128, key: u16) -> bool {
     let c = mana::class(key);
-    c == 0 || rider::is_rider(c) || (admit != 0 && admit & (1 << c) != 0)
+    if c == 0 || rider::is_rider(c) {
+        return true;
+    }
+    // A class byte that is a creature type's rank (CR 106.6, 205.3m): the one
+    // gate of such mana, off the common path.
+    if mana::attr(key) & mana::OF_TYPE != 0 {
+        return typed::admits(admit, key);
+    }
+    admit != 0 && admit & (1 << c) != 0
 }
 
 /// Demand groups of a payment: one per mana type (coloured and colourless
@@ -678,6 +687,13 @@ pub fn resolved(w: u32, chosen: Option<u8>) -> Option<u32> {
     let ty = chosen.filter(|&c| usize::from(c) < mana::TYPES)?;
     let k = mana::key(mana::class(key), ty, mana::attr(key));
     Some(mana::word(k, ((w >> 16) & 0xff) as u8))
+}
+
+/// [`resolved`], then the type rank `rank` of a word limited to creature spells
+/// of the chosen type ([`typed::resolved`], CR 607.2d); a word with neither
+/// placeholder is returned as it is.
+pub fn resolved_for(w: u32, chosen: Option<u8>, rank: u8) -> Option<u32> {
+    typed::resolved(resolved(w, chosen)?, rank)
 }
 
 /// Pays `pips` from `seat`'s pool: one `SpendMana` per cell used, in one
