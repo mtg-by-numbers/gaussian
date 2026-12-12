@@ -1,5 +1,6 @@
 //! `gx-encode::rows`: the reference encoders `rows/1` and, in `rows::v2`,
-//! `rows/2` (`rows/1`'s columns, then keywords, colours and relations).
+//! `rows/2` (`rows/1`'s columns, then keywords, colours and relations) and,
+//! in `rows::v4`, `rows/4` (`rows/2` with stable card keys).
 //!
 //! Design: [22-encoders.md](../../../docs/hld/22-encoders.md) ("The
 //! reference encoder"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -40,12 +41,14 @@ use crate::view::{Act, Named, Object, Pending, SeatFacts, SeatView};
 
 mod v2;
 pub mod v3;
+mod v4;
 pub use v2::{MAX_TARGETS, OBJECT2_W, OPTION2_W, ROWS_2, Rows2, SEAT2_W, TARGET_W};
 pub use v3::{
     ATTACHMENTS3, EncodedV3, FRONT_V3, GAME3_DIM, GROUPS3, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM,
     OutV3, PLACES3, PLACES3_6, ROWS_3_NAME, RowsVersion, SEAT3_DIM, SEATS3, encode_obs_v3,
     encode_view_v3, place_bucket_6, pool_group_3,
 };
+pub use v4::{LIBRARY_CARD, ROWS_4, Rows4, key_options, key_state};
 
 const GAME_COLS: [Col; 7] = [
     Col::new("turn", Elem::Num),
@@ -183,7 +186,7 @@ fn named(n: Named) -> (i32, i32) {
         Named::Seat(s) => (SEAT, i32::from(s)),
         Named::Object(i) => (OBJECT, i32::from(i)),
         Named::Unlisted => (3, -1),
-        Named::Card { card, nth } => (4, i32::from(card) | i32::from(nth) << 16),
+        Named::Card { card, nth } => (LIBRARY_CARD, i32::from(card) | i32::from(nth) << 16),
         Named::NameRange { first, .. } => (NAME_RANGE, first as i32),
     }
 }

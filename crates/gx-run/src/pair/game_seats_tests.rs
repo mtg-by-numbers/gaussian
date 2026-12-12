@@ -214,3 +214,60 @@ fn four_seat_output_is_byte_identical_with_and_without_flag() {
     let d4 = format!("{pod} --game-seats 4");
     assert_eq!(body(&c), body(&run_to(&d4, "target/pair-tests/f4-d.json")));
 }
+
+/// A card has one key in every pairing, though its number in the program
+/// changes, and a `rows/4` training record is the `rows/2` one but for the
+/// card cells.
+#[test]
+fn card_keys_do_not_depend_on_the_pairing() {
+    let c = gx_bench::real_cmdr::load_fixed().unwrap_or_else(|_| panic!("the card release"));
+    let dir = std::path::Path::new("target/pair-tests/keys");
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir).unwrap();
+    let id = |card: u16| &c.oracle_ids[usize::from(card) - 1];
+    for (k, stem) in ["a", "b", "c"].into_iter().enumerate() {
+        let mut t = format!("1\t{}\tcommander\n", id(c.commanders[k]));
+        for &card in &c.decks[k] {
+            t += &format!("1\t{}\tdeck\n", id(card));
+        }
+        std::fs::write(dir.join(format!("{stem}.ids.tsv")), t).unwrap();
+    }
+    let pairing = |a: &str, b: &str| {
+        let stems = [a.to_owned(), b.to_owned()];
+        game::lists_for(dir, Some(&stems), 2, false).unwrap()
+    };
+    let (ab, bc) = (pairing("a", "b"), pairing("b", "c"));
+    let (x, y) = (&ab.decks[1], &bc.decks[0]);
+    assert_eq!(x.len(), y.len());
+    assert!(x.iter().zip(y).any(|(p, q)| p != q), "other card numbers");
+    for (k, (&p, &q)) in x.iter().zip(y).enumerate() {
+        let want = gx_encode::facts::card_key(id(c.decks[1][k]));
+        assert_eq!((ab.facts.key(p), bc.facts.key(q)), (want, want), "card {k}");
+    }
+
+    let record = |enc: &str| {
+        let base = "--seats search-tree-4,search-tree-4 --game-seats 2 --rotations 1 --seeds 1..1";
+        let at = dir.join(enc.replace('/', "-"));
+        let at = at.to_string_lossy();
+        let more = format!("--cap 150 --train-record {at} --train-all-seats --train-encoder {enc}");
+        run_to(&format!("{base} {more}"), &format!("{at}/out.json"));
+        let bytes = std::fs::read(format!("{at}/out.gxtrain")).unwrap();
+        gx_log::train::read(&bytes).unwrap()
+    };
+    let (two, four) = (record("rows/2"), record("rows/4"));
+    let t = game::fixed().unwrap();
+    let (game_w, seat_w, w) = (7, 21, 30);
+    let mut keyed = 0;
+    for (p, q) in two.games[0].samples.iter().zip(&four.games[0].samples) {
+        let (mut want, at) = (p.cells.clone(), game_w + usize::from(p.rows[1]) * seat_w);
+        for row in want[at..].chunks_mut(w).take(usize::from(p.rows[2])) {
+            row[2] = t.facts.key(row[2] as u16);
+            keyed += u32::from(row[2] != 0);
+        }
+        assert_eq!(want, q.cells);
+        assert_eq!((&p.rows, &p.cands, &p.value), (&q.rows, &q.cands, &q.value));
+    }
+    assert_eq!(two.games[0].samples.len(), four.games[0].samples.len());
+    assert!(keyed > 100, "{keyed} known cards");
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -11,7 +11,7 @@ carries, and resolved by that name and hash before a net reads a single row.
 | schema | `gx-encode::schema` | name, version, output blocks, hidden flag; `hash()` |
 | contract | `gx-encode::encoder`, `view` | `SeatEncoder` over a `SeatView`; `HiddenEncoder` over the whole `Board` |
 | registry | `gx-encode::registry` | a value the edge builds; `register`, `lookup`, `list`, `resolve` |
-| reference | `gx-encode::rows` | `rows/1`, a plain baseline; `rows/2`, `rows/1` then keywords, colours and relations |
+| reference | `gx-encode::rows` | `rows/1`, a plain baseline; `rows/2`, `rows/1` then keywords, colours and relations; `rows/4`, `rows/2` with stable card keys |
 | checks | `gx-encode::kit`, `gx-infer::net`, `gx-infer::file`, `gx-infer::kit` | the conformance kit; the net header and its resolve; `gx_infer::load`, the one net loader; the model kit |
 
 ## Rules designed here
@@ -147,7 +147,7 @@ length then UTF-8:
 Test vector (`tests/schema.rs`): name `t`, version 1, one block `a` (columns `x` Num,
 `y` Bits; fixed 1), options `o` (column `c` Id; max 4), not hidden:
 `0x4bfc49487f05cb54`. `rows/1` at version 4 is `0x8f2595e0fb2ef216`; `rows/2` at version 1 is
-`0x583ee65cf6c69437`. There is no
+`0x583ee65cf6c69437`; `rows/4` at version 1 is `0xc8ae553f1a3e7d91`. There is no
 pinned-hash escape: a changed layout, column name, column kind, row reference or column
 order is a new version and a new hash. The one move without a version: `gxenc/3`
 added the row reference (under `gxenc/2`, `rows/1` was `0x36c6c0e08873293c` and the
@@ -165,7 +165,8 @@ references, a column kind change and so a new version under the same `gxenc/3` b
 A `Registry` is a value, never a global: the edge that owns it (a server, a search
 driver, a test) builds it and hands it on. `register_seat` and `register_hidden` refuse
 an empty name, a duplicate, a malformed schema or a hidden flag that disagrees with the
-trait, each as an error. `list` is sorted by name. `Registry::builtin()` holds `rows/1` and `rows/2`.
+trait, each as an error. `list` is sorted by name. `Registry::builtin()` holds `rows/1`, `rows/2`
+and `rows/4`.
 A downstream crate implements a trait and registers into the registry it is handed;
 `tests/conformance.rs` does exactly that with `plugin/counts`. [Writing a bot](../bot-howto.md)
 walks an outside author through it.
@@ -235,6 +236,16 @@ amount (the blocker the amount goes to, in the `CombatDamage` frame) and a targe
 spell or ability choosing, on the stack). Both are a future column of the decision, not of an
 option. A choice of several objects is posed one pick at a time (a `Choose` frame's `picked`);
 the picks so far reach a row only in an open APNAP round (`status` bit 15).
+
+`rows/4` (`rows::v4`, version 1) is `rows/2` with the same blocks, widths and bounds, and the
+card's **key** where `rows/2` writes the card's number in the linked program: the `objects`
+column `card` (named `card_key`) and the subject of an option that names a library card. A
+program numbers its cards densely over one game's decks, so a card's number differs between
+pairings; its key (`gx_encode::facts::card_key`, 31 bits hashed from the Oracle id, never 0) does
+not. The key is looked up from the number the view already fenced, so a card the seat does not
+know has key 0, and so has a token. The keys travel with the card facts attached to the view
+(`CardFacts::with_keys`); without them every key is 0. A training record takes it with
+`pair --train-encoder rows/4`. (`rows/3` is a feature set over `rows/2`'s cells, not an encoder.)
 
 ### Conformance kit
 

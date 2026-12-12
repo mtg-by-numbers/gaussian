@@ -22,7 +22,7 @@ use gx_bench::real_cmdr::{self};
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
 use gx_core::legal;
-use gx_encode::facts::CardFacts;
+use gx_encode::facts::{CardFacts, card_key};
 use gx_policy::Ctx as PolCtx;
 use gx_policy::seed::decision_seed;
 use gx_prog::format::{FORMATS, FormatId};
@@ -78,10 +78,26 @@ pub struct Tables {
     pub facts: CardFacts,
 }
 
-/// The facts table of `book`, one allocation pair for the run.
-fn facts_of(book: &RealBook) -> CardFacts {
+/// The facts table of `book`, built once for the run, with each card's
+/// stable key (`rows/4`): `ids[i]` is card `i + 1`'s Oracle id.
+fn facts_of<S: AsRef<str>>(book: &RealBook, ids: &[S]) -> Result<CardFacts, String> {
     let cards = u16::try_from(book.len()).unwrap_or(u16::MAX);
-    CardFacts::build(book, cards)
+    let keys: Vec<i32> = ids.iter().map(|id| card_key(id.as_ref())).collect();
+    let f = CardFacts::build(book, cards).with_keys(&keys)?;
+    Ok(f)
+}
+
+/// The Oracle ids of the program `link::link` makes of `lists`, by card id
+/// (index = id - 1): the distinct cards its lines name, in Oracle-id order.
+fn oracle_ids<'a>(pool: &'a Pool, lists: &'a [List]) -> Vec<&'a str> {
+    let mut ids: Vec<&str> = lists
+        .iter()
+        .flat_map(|l| l.main.iter().map(|(c, _)| c).chain(&l.commanders))
+        .filter_map(|line| pool.resolve(line))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
 }
 
 /// What a played game left behind, in the form the scoring reads it.
@@ -118,7 +134,7 @@ fn missing(m: &Missing) -> String {
 pub fn fixed() -> Result<Tables, String> {
     let c = real_cmdr::load_fixed().map_err(|m| missing(&m))?;
     Ok(Tables {
-        facts: facts_of(&c.book),
+        facts: facts_of(&c.book, &c.oracle_ids)?,
         book: c.book,
         decks: c.decks,
         commanders: c.commanders,
@@ -294,7 +310,7 @@ fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, S
     let decks: [Vec<u16>; N] = core::array::from_fn(|k| linked.decks[k.min(seats - 1)].clone());
     let commanders: [u16; N] = core::array::from_fn(|k| linked.commanders[k.min(seats - 1)][0]);
     Ok(Tables {
-        facts: facts_of(&linked.book),
+        facts: facts_of(&linked.book, &oracle_ids(&pool, &deck_lists))?,
         book: linked.book,
         decks,
         commanders,
