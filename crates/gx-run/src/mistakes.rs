@@ -11,11 +11,12 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use gx_core::control::{Decision, DecisionKind, step::id};
-use gx_core::legal::operand::{Action, decode};
+use gx_core::legal::operand::{Action, Ref, decode};
 use gx_encode::facts::{CardFacts, kind};
 use gx_log::game::{End, Game, Header};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::mana;
+use gx_state::facts;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, status};
@@ -45,6 +46,15 @@ pub struct SeatCounts {
     pub unspent_mana: u64,
     /// Own turns ended with a playable land in hand and a land drop unused.
     pub missed_land: u64,
+    /// Own turns where attackers could have dealt lethal damage to an opponent
+    /// with no untapped creature, and no declared attack was lethal.
+    pub lethal_missed: u64,
+    /// Own turns where nobody attacked although an opponent with no untapped
+    /// creature could have been.
+    pub open_attack: u64,
+    /// Declarations where this seat took no block with an untapped creature
+    /// able to, facing an unblocked attacker total at least its life.
+    pub missed_block: u64,
 }
 
 impl SeatCounts {
@@ -57,6 +67,9 @@ impl SeatCounts {
         self.held_creature += other.held_creature;
         self.unspent_mana += other.unspent_mana;
         self.missed_land += other.missed_land;
+        self.lethal_missed += other.lethal_missed;
+        self.open_attack += other.open_attack;
+        self.missed_block += other.missed_block;
     }
 }
 
@@ -77,6 +90,13 @@ struct TurnState {
     main_pool: u64,
     last_sources: u64,
     last_hand: Vec<u16>,
+    /// The first attack list of the turn: `(attacker, seat attacked)`.
+    atk_opts: Vec<(u16, u8)>,
+    atk_seen: bool,
+    atk_done: bool,
+    /// Defenders whose declaration is lethal and open, and defenders seen.
+    blk_pending: u8,
+    blk_seen: u8,
 }
 
 /// Per-game tracker over decisions and store transitions.
@@ -115,6 +135,7 @@ impl Tracker {
         if step != id::CLEANUP {
             snapshot_active(g, prog, facts, tn);
         }
+        scan_combat(g, prog, dec, codes, tn, &mut self.counts);
         let own_pri = dec.kind == DecisionKind::Priority && usize::from(dec.answerer) == active;
         if !own_pri || !g.zone_slots(zone::stack(N)).is_empty() {
             return;
@@ -252,6 +273,136 @@ fn scan_main(g: &St, prog: &dyn Program, codes: &[u32], tn: &mut TurnState) {
         .sum();
 }
 
+fn base_power(g: &St, prog: &dyn Program, slot: usize) -> i32 {
+    let sl = &g.slots[slot];
+    i32::from(prog.face(sl.card, sl.face).power).max(0)
+}
+
+fn on_field(sl: &Slot, ctl: usize) -> bool {
+    sl.card != 0 && sl.zone == zone::battlefield(N) && usize::from(sl.controller()) == ctl
+}
+
+fn has_untapped_creature(g: &St, prog: &dyn Program, seat: usize) -> bool {
+    g.slots.iter().any(|sl| {
+        on_field(sl, seat)
+            && sl.status & (status::TAPPED | status::PHASED_OUT) == 0
+            && prog.face(sl.card, sl.face).types & ty::CREATURE != 0
+    })
+}
+
+/// Total base power of `ctl`'s attacking creatures declared at `target`.
+fn declared_power(g: &St, prog: &dyn Program, ctl: usize, target: usize) -> i32 {
+    (0..g.slots.len())
+        .filter(|&i| {
+            on_field(&g.slots[i], ctl)
+                && g.slots[i].status & status::ATTACKING != 0
+                && facts::get(g.facts[i], facts::ATTACKED_SEAT) == target as u64 + 1
+        })
+        .map(|i| base_power(g, prog, i))
+        .sum()
+}
+
+/// Combat counters, counted when their combat's declarations are settled.
+fn scan_combat(
+    g: &St,
+    prog: &dyn Program,
+    dec: &Decision,
+    codes: &[u32],
+    tn: &mut TurnState,
+    counts: &mut [SeatCounts; N],
+) {
+    let seat = usize::from(dec.answerer).min(N - 1);
+    match dec.kind {
+        DecisionKind::DeclareAttackers if seat == tn.active => note_attacks(codes, tn),
+        DecisionKind::DeclareBlockers => note_blocks(g, prog, seat, codes, tn),
+        _ => settle_combat(g, prog, tn, counts),
+    }
+}
+
+fn note_attacks(codes: &[u32], tn: &mut TurnState) {
+    if std::mem::replace(&mut tn.atk_seen, true) {
+        return;
+    }
+    for &code in codes {
+        if let Action::Attack {
+            slot,
+            target: Ref::Seat(s),
+        } = decode(code)
+        {
+            tn.atk_opts.push((slot, s));
+        }
+    }
+}
+
+fn note_blocks(g: &St, prog: &dyn Program, seat: usize, codes: &[u32], tn: &mut TurnState) {
+    let bit = 1u8 << seat;
+    if tn.blk_seen & bit != 0 {
+        return;
+    }
+    tn.blk_seen |= bit;
+    let can_block = codes
+        .iter()
+        .any(|&c| matches!(decode(c), Action::Block { .. }));
+    let hit = declared_power(g, prog, tn.active, seat);
+    let life = g.seats[seat].life;
+    if can_block && life > 0 && hit >= life {
+        tn.blk_pending |= bit;
+    }
+}
+
+fn settle_combat(g: &St, prog: &dyn Program, tn: &mut TurnState, counts: &mut [SeatCounts; N]) {
+    for (d, c) in counts.iter_mut().enumerate() {
+        if tn.blk_pending & (1 << d) != 0 {
+            tn.blk_pending &= !(1 << d);
+            let blocked = g
+                .slots
+                .iter()
+                .any(|sl| on_field(sl, d) && sl.status & status::BLOCKING != 0);
+            c.missed_block += u64::from(!blocked);
+        }
+    }
+    if !tn.atk_seen || std::mem::replace(&mut tn.atk_done, true) {
+        return;
+    }
+    let declared = g
+        .slots
+        .iter()
+        .filter(|sl| on_field(sl, tn.active) && sl.status & status::ATTACKING != 0)
+        .count();
+    let (mut open, mut lethal_open, mut lethal_made) = (false, false, false);
+    for o in (0..N).filter(|&o| o != tn.active) {
+        let life = g.seats[o].life;
+        lethal_made |= life > 0 && declared_power(g, prog, tn.active, o) >= life;
+        if life <= 0 || has_untapped_creature(g, prog, o) {
+            continue;
+        }
+        let avail = option_power(g, prog, tn, o);
+        open |= avail.is_some();
+        lethal_open |= avail.is_some_and(|p| p >= life);
+    }
+    let c = &mut counts[tn.active];
+    c.open_attack += u64::from(open && declared == 0);
+    c.lethal_missed += u64::from(lethal_open && !lethal_made);
+}
+
+/// Total base power of the distinct attackers the first attack list offered
+/// against `target`, or `None` when it offered none.
+fn option_power(g: &St, prog: &dyn Program, tn: &TurnState, target: usize) -> Option<i32> {
+    let mut mine: Vec<u16> = tn
+        .atk_opts
+        .iter()
+        .filter(|&&(_, s)| usize::from(s) == target)
+        .map(|&(slot, _)| slot)
+        .collect();
+    mine.sort_unstable();
+    mine.dedup();
+    (!mine.is_empty()).then(|| {
+        mine.iter()
+            .map(|&s| base_power(g, prog, usize::from(s)))
+            .sum()
+    })
+}
+
 /// Replays recorded game `g` of run `h` (the caller has verified it with
 /// [`record::replay`]) and returns each seat's [`SeatCounts`].
 pub fn count(t: &Tables, h: &Header, g: &Game) -> Result<[SeatCounts; N], String> {
@@ -296,7 +447,7 @@ fn per(n: u64, d: u64, k: f64) -> Option<f64> {
     (d > 0).then(|| k * n as f64 / d as f64)
 }
 
-const METRICS: [Metric; 5] = [
+const METRICS: [Metric; 8] = [
     ("held_creature (/100 turns)", |c| {
         per(c.held_creature, c.own_turns, 100.0)
     }),
@@ -305,6 +456,15 @@ const METRICS: [Metric; 5] = [
     }),
     ("missed_land (/100 turns)", |c| {
         per(c.missed_land, c.own_turns, 100.0)
+    }),
+    ("lethal_missed (/100 turns)", |c| {
+        per(c.lethal_missed, c.own_turns, 100.0)
+    }),
+    ("missed_block (/100 turns)", |c| {
+        per(c.missed_block, c.own_turns, 100.0)
+    }),
+    ("open_attack (/100 turns)", |c| {
+        per(c.open_attack, c.own_turns, 100.0)
     }),
     ("rounds_per_game", |c| per(c.rounds, c.games, 1.0)),
     ("capped_share (%)", |c| per(c.capped, c.games, 100.0)),

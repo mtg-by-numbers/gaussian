@@ -6,8 +6,8 @@ gx_alloc::install!();
 use std::collections::BTreeMap;
 
 use gx_core::control::game::{self, Options, Setup};
-use gx_core::control::{Ctx, Env, Outcome, StoreRng, apply, step};
-use gx_core::legal::operand::{Action, decode};
+use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::legal::operand::{Action, Ref, decode};
 use gx_core::legal::{self};
 use gx_encode::facts::CardFacts;
 use gx_prog::op::assemble;
@@ -131,6 +131,32 @@ fn run_position(
     capped: bool,
     mut pick: impl FnMut(&[u32]) -> u16,
 ) -> (usize, [SeatCounts; N]) {
+    let foe = Foe {
+        bf: &[],
+        life: 40,
+    };
+    run_full(bf, hand, foe, target_turns, capped, |me, _, _, codes| {
+        if me { pick(codes) } else { 0 }
+    })
+}
+
+/// Every other seat's battlefield and life.
+#[derive(Clone, Copy)]
+struct Foe<'a> {
+    bf: &'a [u16],
+    life: i32,
+}
+
+/// `pick(is_seeded_seat, seeded_seat, decision kind, codes)` answers every
+/// turn-1 decision; later decisions take option 0.
+fn run_full(
+    bf: &[u16],
+    hand: &[u16],
+    foe: Foe<'_>,
+    target_turns: u32,
+    capped: bool,
+    mut pick: impl FnMut(bool, usize, DecisionKind, &[u32]) -> u16,
+) -> (usize, [SeatCounts; N]) {
     let book = Book::new();
     let facts = CardFacts::build(&book, 5);
     let deck = [BIG; 20];
@@ -187,15 +213,26 @@ fn run_position(
                 let _ = cx.emit(&ev);
             }
             let mut next_slot = 300u32;
-            for &(z, cards) in &[(h0, hand), (zone::battlefield(N), bf)] {
+            for seat in (0..N).filter(|&q| q != s0) {
+                cx.g.seats[seat].life = foe.life;
+            }
+            let mut items = vec![(h0, hand, s0), (zone::battlefield(N), bf, s0)];
+            items.extend(
+                (0..N)
+                    .filter(|&q| q != s0)
+                    .map(|q| (zone::battlefield(N), foe.bf, q)),
+            );
+            for &(z, cards, own) in &items {
                 for &c in cards {
                     let b = cx.batch().unwrap();
                     let ev =
                         Event::zone_move(b, next_slot, pack_dest(z, Pos::Bottom), Cause::Create)
                             .with_b(u32::from(c));
                     let o = cx.emit(&ev).unwrap();
-                    cx.g.slots[usize::from(o.slot)].set_owner(s0 as u8);
-                    cx.g.slots[usize::from(o.slot)].set_controller(s0 as u8);
+                    let sl = &mut cx.g.slots[usize::from(o.slot)];
+                    sl.set_owner(own as u8);
+                    sl.set_controller(own as u8);
+                    sl.status &= !gx_state::zone::status::SICK;
                     next_slot += 1;
                 }
             }
@@ -214,8 +251,9 @@ fn run_position(
                 out
             });
         tr.observe(&g, &book, &facts, &dec, &codes);
-        let idx = if seeded == Some(usize::from(dec.answerer)) && g.turn_plan.turn_no == 1 {
-            pick(&codes)
+        let idx = if g.turn_plan.turn_no == 1 {
+            let s0 = seeded.unwrap_or(0);
+            pick(s0 == usize::from(dec.answerer), s0, dec.kind, &codes)
         } else {
             0
         };
@@ -289,7 +327,6 @@ fn missed_land_fires_and_does_not_fire() {
         find_action(codes, |a| matches!(a, Action::PlayLand { .. }))
     });
     assert_eq!(played[s].missed_land, 0);
-
 }
 
 #[test]
@@ -309,4 +346,89 @@ fn rounds_and_capped_share_fire_and_do_not_fire() {
     );
     let out = table(&arms);
     assert!(out.contains("held_creature (/100 turns)"), "{out}");
+    assert!(out.contains("missed_block (/100 turns)"), "{out}");
+}
+
+fn first(codes: &[u32], pred: impl Fn(Action) -> bool) -> u16 {
+    find_action(codes, pred)
+}
+
+/// The seeded seat declares one attack at `target(s0)` (or none when `at` is
+/// `None`); the defender answers blocks with `block`.
+fn fight(
+    bf: &[u16],
+    foe: Foe<'_>,
+    attack: bool,
+    block: bool,
+) -> (usize, [SeatCounts; N]) {
+    run_full(bf, &[], foe, 1, false, |me, s0, kind, codes| match kind {
+        DecisionKind::DeclareAttackers if me => {
+            if attack {
+                let at = (s0 + 1) % N;
+                first(codes, |a| {
+                    matches!(a, Action::Attack { target: Ref::Seat(t), .. } if usize::from(t) == at)
+                })
+            } else {
+                first(codes, |a| a == Action::Done)
+            }
+        }
+        DecisionKind::DeclareBlockers if !me && block => {
+            first(codes, |a| matches!(a, Action::Block { .. }))
+        }
+        DecisionKind::DeclareBlockers if !me => first(codes, |a| a == Action::Done),
+        _ => 0,
+    })
+}
+
+#[test]
+fn lethal_missed_fires_and_does_not_fire() {
+    let open = Foe { bf: &[], life: 2 };
+    let (s, held) = fight(&[BEAR], open, false, true);
+    assert_eq!(held[s].lethal_missed, 1);
+
+    let (s, hit) = fight(&[BEAR], open, true, true);
+    assert_eq!(hit[s].lethal_missed, 0);
+
+    let guarded = Foe { bf: &[BEAR], life: 2 };
+    let (s, blocked) = fight(&[BEAR], guarded, false, true);
+    assert_eq!(blocked[s].lethal_missed, 0);
+
+    let healthy = Foe { bf: &[], life: 5 };
+    let (s, short) = fight(&[BEAR], healthy, false, true);
+    assert_eq!(short[s].lethal_missed, 0);
+}
+
+#[test]
+fn open_attack_fires_and_does_not_fire() {
+    let open = Foe { bf: &[], life: 5 };
+    let (s, idle) = fight(&[BEAR], open, false, true);
+    assert_eq!(idle[s].open_attack, 1);
+
+    let (s, hit) = fight(&[BEAR], open, true, true);
+    assert_eq!(hit[s].open_attack, 0);
+
+    let guarded = Foe { bf: &[BEAR], life: 5 };
+    let (s, g) = fight(&[BEAR], guarded, false, true);
+    assert_eq!(g[s].open_attack, 0);
+
+    let (s, none) = fight(&[], open, false, true);
+    assert_eq!(none[s].open_attack, 0);
+}
+
+#[test]
+fn missed_block_fires_and_does_not_fire() {
+    let foe = Foe { bf: &[BEAR], life: 2 };
+    let (s, skip) = fight(&[BEAR], foe, true, false);
+    assert_eq!(skip[(s + 1) % N].missed_block, 1);
+
+    let (s, took) = fight(&[BEAR], foe, true, true);
+    assert_eq!(took[(s + 1) % N].missed_block, 0);
+
+    let bare = Foe { bf: &[], life: 2 };
+    let (s, none) = fight(&[BEAR], bare, true, false);
+    assert_eq!(none[(s + 1) % N].missed_block, 0);
+
+    let healthy = Foe { bf: &[BEAR], life: 5 };
+    let (s, small) = fight(&[BEAR], healthy, true, false);
+    assert_eq!(small[(s + 1) % N].missed_block, 0);
 }
