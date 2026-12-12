@@ -379,6 +379,8 @@ pub const fn color_bit(color: usize) -> u8 {
 }
 /// `produces` bit of colorless mana.
 pub const COLORLESS: u8 = 1 << 5;
+/// `produces` bit of a non-mana `{1}`-only source (improvise, delve, colorless convoke; CR 702.51a, 702.66a, 702.126a).
+pub const GENERIC_ONLY: u8 = 1 << 6;
 /// Ref a mana pool entry is paid from: ahead of every source (it is already made).
 pub const POOL_REF: u16 = 0;
 
@@ -402,7 +404,7 @@ pub struct PaySource {
 /// `{C}`); a source that makes nothing stays so.
 pub fn widen(sources: &mut [PaySource], any: Option<bool>) {
     let Some(any_type) = any else { return };
-    for s in sources.iter_mut().filter(|s| s.produces != 0) {
+    for s in sources.iter_mut().filter(|s| (s.produces & ALL_MANA) != 0) {
         s.produces |= if any_type { ALL_MANA } else { 0b1_1111 };
     }
 }
@@ -457,6 +459,7 @@ pub enum Pick {
 }
 
 const ALL_MANA: u8 = 0b0011_1111;
+const ALL_PAY: u8 = ALL_MANA | GENERIC_ONLY;
 const PLAN_BUDGET: u32 = 200_000;
 
 struct PermCand {
@@ -494,7 +497,7 @@ fn can_pay_masks(need: &[u32; 6], total_owed: u32, counts: &[u32; 64], total_sou
 fn group_sources(sources: &[PaySource], used: &[bool]) -> (Vec<usize>, Vec<PermCand>) {
     let (mut pool, mut non_pool) = (Vec::new(), Vec::new());
     for (i, s) in sources.iter().enumerate() {
-        if !used.get(i).copied().unwrap_or(false) && (s.produces & ALL_MANA) != 0 {
+        if !used.get(i).copied().unwrap_or(false) && (s.produces & ALL_PAY) != 0 {
             if s.source == POOL_REF { pool.push(i); } else { non_pool.push(i); }
         }
     }
@@ -502,7 +505,7 @@ fn group_sources(sources: &[PaySource], used: &[bool]) -> (Vec<usize>, Vec<PermC
     non_pool.sort_by_key(|&i| (sources[i].source, !sources[i].opt, i));
     let mut perms: Vec<PermCand> = Vec::new();
     for i in non_pool {
-        let (s, m) = (sources[i], sources[i].produces & ALL_MANA);
+        let (s, m) = (sources[i], sources[i].produces & ALL_PAY);
         if let Some(last) = perms.last_mut().filter(|p| p.source == s.source) {
             last.creature |= s.creature;
             last.produces |= m;
@@ -522,7 +525,7 @@ fn can_pay(owed: &Owed, sources: &[PaySource]) -> bool {
     let (pool, perms) = group_sources(sources, &[]);
     let mut counts = [0u32; 64];
     for &i in &pool { counts[usize::from(sources[i].produces & ALL_MANA)] += 1; }
-    for p in &perms { counts[usize::from(p.produces)] += 1; }
+    for p in &perms { counts[usize::from(p.produces & ALL_MANA)] += 1; }
     can_pay_masks(&need, total_owed, &counts, (pool.len() + perms.len()) as u32)
 }
 
@@ -553,11 +556,12 @@ impl<'a> PaySearch<'a> {
         }
         self.budget -= 1;
         let p = &self.perms[idx];
-        let cls = (usize::from(p.creature) << 6) | usize::from(p.produces);
+        let m = usize::from(p.produces & ALL_MANA);
+        let cls = (usize::from(p.creature) << 6) | m;
         let want = if p.creature { rem_c > 0 } else { rem_nc > 0 };
         // Include first for strict ascending ref order; skip if an identical `(creature, produces)` was excluded.
         if want && !self.skipped[cls] {
-            self.counts[usize::from(p.produces)] += 1;
+            self.counts[m] += 1;
             self.cur_total += 1;
             for t in 0..6 { if p.produces & (1 << t) != 0 { self.cur_ty[t] += 1; } }
             self.picked.push(idx);
@@ -567,7 +571,7 @@ impl<'a> PaySearch<'a> {
             self.picked.pop();
             for t in 0..6 { if p.produces & (1 << t) != 0 { self.cur_ty[t] -= 1; } }
             self.cur_total -= 1;
-            self.counts[usize::from(p.produces)] -= 1;
+            self.counts[m] -= 1;
         }
         let prev = self.skipped[cls];
         self.skipped[cls] = true;
@@ -578,7 +582,7 @@ impl<'a> PaySearch<'a> {
 }
 
 fn try_drop(need: &[u32; 6], total_owed: u32, counts: &mut [u32; 64], cur_total: &mut u32, mask: u8) -> bool {
-    let m = usize::from(mask);
+    let m = usize::from(mask & ALL_MANA);
     counts[m] -= 1;
     *cur_total -= 1;
     if can_pay_masks(need, total_owed, counts, *cur_total) {
@@ -591,7 +595,7 @@ fn try_drop(need: &[u32; 6], total_owed: u32, counts: &mut [u32; 64], cur_total:
 
 fn fallback_set(need: &[u32; 6], total_owed: u32, pool_counts: &[u32; 64], pool_total: u32, perms: &[PermCand]) -> Vec<usize> {
     let mut counts = *pool_counts;
-    for p in perms { counts[usize::from(p.produces)] += 1; }
+    for p in perms { counts[usize::from(p.produces & ALL_MANA)] += 1; }
     let (mut cur_total, mut keep) = (pool_total + perms.len() as u32, vec![true; perms.len()]);
     for drop_c in [true, false] {
         for i in (0..perms.len()).rev().filter(|&i| perms[i].creature == drop_c) {
@@ -634,7 +638,7 @@ fn plan_unused(owed: &Owed, sources: &[PaySource], used: &[bool]) -> Option<Vec<
     }
     let pool_total = pool.len() as u32;
     let mut all_counts = pool_counts;
-    for p in &perms { all_counts[usize::from(p.produces)] += 1; }
+    for p in &perms { all_counts[usize::from(p.produces & ALL_MANA)] += 1; }
     if !can_pay_masks(&need, total_owed, &all_counts, pool_total + perms.len() as u32) {
         return None;
     }
@@ -673,22 +677,22 @@ fn plan_unused(owed: &Owed, sources: &[PaySource], used: &[bool]) -> Option<Vec<
 
     // Keep highest-priority pool entries (`opt: true`, then lowest index) needed alongside `picked_perms`.
     let mut counts = pool_counts;
-    for &pi in &picked_perms { counts[usize::from(perms[pi].produces)] += 1; }
+    for &pi in &picked_perms { counts[usize::from(perms[pi].produces & ALL_MANA)] += 1; }
     let (mut cur_total, mut keep_pool) = (pool_total + picked_perms.len() as u32, vec![true; pool.len()]);
     for j in (0..pool.len()).rev() {
-        if try_drop(&need, total_owed, &mut counts, &mut cur_total, sources[pool[j]].produces & ALL_MANA) {
+        if try_drop(&need, total_owed, &mut counts, &mut cur_total, sources[pool[j]].produces) {
             keep_pool[j] = false;
         }
     }
     let chosen_pool: Vec<usize> = pool.into_iter().zip(keep_pool).filter(|&(_, k)| k).map(|(i, _)| i).collect();
 
     // Order chosen sources (pool first, then permanents in ascending ref order) and match each to a symbol.
-    let mut masks: Vec<u8> = chosen_pool.iter().map(|&i| sources[i].produces & ALL_MANA).collect();
+    let mut masks: Vec<u8> = chosen_pool.iter().map(|&i| sources[i].produces & ALL_PAY).collect();
     masks.extend(picked_perms.iter().map(|&pi| perms[pi].produces));
     let mut slots: Vec<(Option<usize>, u8)> = Vec::with_capacity(total_owed as usize);
     for c in 0..5 { slots.extend(std::iter::repeat_n((Some(c), color_bit(c)), need[c] as usize)); }
     slots.extend(std::iter::repeat_n((None, COLORLESS), need[5] as usize));
-    slots.extend(std::iter::repeat_n((None, ALL_MANA), owed.generic as usize));
+    slots.extend(std::iter::repeat_n((None, ALL_PAY), owed.generic as usize));
     let mut match_slot: Vec<Option<usize>> = vec![None; slots.len()];
     for u in 0..masks.len() {
         let mut seen = vec![false; slots.len()];
@@ -727,6 +731,79 @@ pub fn next_payment(owed: &Owed, sources: &[PaySource], used: &[bool]) -> Pick {
 /// A permanent (a non-pool ref) pays once, however many abilities it lists.
 pub fn plan_payment(owed: &Owed, sources: &[PaySource]) -> Option<Vec<(usize, Option<usize>)>> {
     plan_unused(owed, sources, &[])
+}
+
+/// Tracks floating mana across consecutive payment prompts of one cast or activation (CR 601.2g-h):
+/// separates pool units still unapplied to `remaining` from units already deducted from `remaining`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PayPool {
+    active: bool,
+    prev_pool: [u32; 6],
+    prev_rem_total: u32,
+    prev_rem_sym: [u32; 6],
+    unapplied: [u32; 6],
+}
+
+impl PayPool {
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn observe(&mut self, pool: [u32; 6], rem_sym: [u32; 6], rem_total: u32, start_cost_total: Option<u32>) -> [u32; 6] {
+        if !self.active {
+            *self = Self { active: true, prev_pool: pool, prev_rem_total: rem_total, prev_rem_sym: rem_sym, unapplied: [0; 6] };
+            let total_pool: u32 = pool.iter().sum();
+            if total_pool > 0 && let Some(start) = start_cost_total {
+                let mut left = total_pool.saturating_sub(start.saturating_sub(rem_total));
+                for i in 0..6 {
+                    self.unapplied[i] = pool[i].min(left);
+                    left -= self.unapplied[i];
+                }
+            }
+            return self.unapplied;
+        }
+        let mut added = [0u32; 6];
+        for i in 0..6 {
+            self.unapplied[i] = self.unapplied[i].saturating_sub(self.prev_pool[i].saturating_sub(pool[i]));
+            added[i] = pool[i].saturating_sub(self.prev_pool[i]);
+        }
+        let total_added: u32 = added.iter().sum();
+        if total_added > 0 {
+            let mut to_apply = self.prev_rem_total.saturating_sub(rem_total).min(total_added);
+            for i in 0..6 {
+                let take = added[i].min(self.prev_rem_sym[i].saturating_sub(rem_sym[i])).min(to_apply);
+                added[i] -= take;
+                to_apply -= take;
+            }
+            for a in &mut added {
+                let take = (*a).min(to_apply);
+                *a -= take;
+                to_apply -= take;
+            }
+            for i in 0..6 { self.unapplied[i] = self.unapplied[i].saturating_add(added[i]); }
+        }
+        for i in 0..6 { self.unapplied[i] = self.unapplied[i].min(pool[i]); }
+        (self.prev_pool, self.prev_rem_total, self.prev_rem_sym) = (pool, rem_total, rem_sym);
+        self.unapplied
+    }
+}
+
+/// Next step of a payment plan (`canon.rs`, grain rule 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PayDecision {
+    Act(usize, Option<usize>),
+    Confirm,
+    Short,
+}
+
+/// Picks the first actionable step of `plan_payment(owed, sources)` (`actionable[i] == true`); returns
+/// `Confirm` when unapplied pool entries (or zero owed) cover the plan.
+pub fn next_pay_decision(owed: &Owed, sources: &[PaySource], actionable: &[bool]) -> PayDecision {
+    let Some(steps) = plan_payment(owed, sources) else { return PayDecision::Short };
+    match steps.into_iter().find(|&(i, _)| actionable.get(i).copied().unwrap_or(false)) {
+        Some((i, sym)) => PayDecision::Act(i, sym),
+        None => PayDecision::Confirm,
+    }
 }
 
 /// One hybrid, monocolored hybrid or Phyrexian symbol (CR 107.4e, 107.4f) as gaussian's flex pip

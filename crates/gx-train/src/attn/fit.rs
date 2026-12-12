@@ -15,7 +15,7 @@ use crate::attn::quant;
 use crate::batch::SHARDS;
 use crate::export::Agreement;
 use crate::finite;
-use crate::fit::{LrDecay, shuffle};
+use crate::fit::{LrDecay, Policy, Value, shuffle};
 
 /// All hyperparameters for an `attn/1` training run.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,7 +34,19 @@ pub struct AttnSettings {
     pub best_epoch: bool,
     pub threads: usize,
     pub agree: usize,
+    /// Explicit per-seat value target (`None` derives from `cfg.val_mix`).
+    pub value: Option<Value>,
+    /// Policy target (`Visits`, `CompletedQ`, or `None`).
+    pub policy: Policy,
     pub cfg: AttnTrainCfg,
+}
+
+impl AttnSettings {
+    /// Effective per-seat value target (`self.value`, else derived from `cfg.val_mix`).
+    pub fn resolved_value(&self) -> Value {
+        self.value
+            .unwrap_or_else(|| Value::from_root_mix(self.cfg.val_mix))
+    }
 }
 
 impl Default for AttnSettings {
@@ -52,6 +64,8 @@ impl Default for AttnSettings {
             best_epoch: true,
             threads: 1,
             agree: 1_000,
+            value: None,
+            policy: Policy::Visits,
             cfg: AttnTrainCfg::default(),
         }
     }
@@ -95,8 +109,8 @@ fn first_max(x: &[f32]) -> usize {
     (0..x.len()).fold(0, |b, i| if x[i] > x[b] { i } else { b })
 }
 
-fn oos_score(m: &EvalMetrics) -> f64 {
-    match (m.val_samples > 0, m.pol_samples > 0) {
+fn oos_score(m: &EvalMetrics, pol_active: bool) -> f64 {
+    match (m.val_samples > 0, pol_active && m.pol_samples > 0) {
         (true, true) => m.brier_all + 0.5 * m.pol_xe,
         (true, false) => m.brier_all,
         (false, true) => m.pol_xe,
@@ -505,8 +519,8 @@ fn step_parallel(
     Ok(())
 }
 
-/// One training step over `batch`: the mean gradient into `grad` and the
-/// summed losses returned.
+/// One training step over `batch`, averaging each active head over its own
+/// non-empty samples so leaf or policy-gated samples never dilute gradients.
 fn step_batch(
     x: StepCtx<'_>,
     batch: &[usize],
@@ -514,12 +528,42 @@ fn step_batch(
     threads: usize,
     b: StepBufs<'_>,
     grad: &mut AttnParams,
-) -> Result<AttnLoss, Error> {
+) -> Result<(AttnLoss, usize, usize), Error> {
     let threads = threads.clamp(1, SHARDS);
     let n = batch.len();
     if n == 0 {
         return Err(Error::Input("an empty batch"));
     }
+    let cnt = |f: fn(&AttnData, &SampleTargets) -> bool| {
+        batch.iter().filter(|&&i| f(x.d, &x.d.targets[i])).count()
+    };
+    let (n_val, n_pol) = (cnt(|_, t| t.value_len > 0), cnt(|_, t| t.policy_len > 0));
+    let aux_n = if x.c.aux {
+        [
+            cnt(|_, t| t.place2_len > 0),
+            cnt(|_, t| t.surv_len > 0),
+            cnt(|_, t| t.lead4_len > 0),
+            cnt(|d, t| d.opt_q_slice(t).1.iter().any(|&ok| ok)),
+        ]
+    } else {
+        [n; 4]
+    };
+    let uniform = n_val == n && n_pol == n && aux_n.iter().all(|&c| c == n);
+    let div = |w: f32, c: usize| if c > 0 { w / c as f32 } else { 0.0 };
+    let c_eff = if uniform {
+        *x.c
+    } else {
+        AttnTrainCfg {
+            val_w: div(x.c.val_w, n_val),
+            pol_w: div(x.c.pol_w, n_pol),
+            aux_place2_w: div(x.c.aux_place2_w, aux_n[0]),
+            aux_surv_w: div(x.c.aux_surv_w, aux_n[1]),
+            aux_lead4_w: div(x.c.aux_lead4_w, aux_n[2]),
+            aux_opt_q_w: div(x.c.aux_opt_q_w, aux_n[3]),
+            ..*x.c
+        }
+    };
+    let x = StepCtx { c: &c_eff, ..x };
     grad.data.fill(0.0);
     let mut total = AttnLoss::default();
 
@@ -529,9 +573,10 @@ fn step_batch(
         step_parallel(x, batch, step_seed, threads, b, grad, &mut total)?;
     }
 
-    let inv = 1.0 / n as f32;
-    k::scale(x.lv, inv, &mut grad.data);
-    Ok(total)
+    if uniform {
+        k::scale(x.lv, 1.0 / n as f32, &mut grad.data);
+    }
+    Ok((total, n_val, n_pol))
 }
 
 /// Trains `attn/1` for `s.epochs`, calling `on_epoch` after each epoch.
@@ -562,6 +607,7 @@ pub fn fit(
     let mut step_idx = 0u64;
 
     let track_best = s.best_epoch && !d.held.is_empty();
+    let pol_active = s.policy != Policy::None && s.cfg.pol_w > 0.0;
     let mut best_score = f64::INFINITY;
     let mut best_params: Option<AttnParams> = None;
 
@@ -570,7 +616,8 @@ pub fn fit(
         opt.lr = s.lr_decay.lr(s.lr, epoch, s.epochs);
         let mut tr_val = 0.0f64;
         let mut tr_pol = 0.0f64;
-        let mut tr_n = 0usize;
+        let mut tr_n_val = 0usize;
+        let mut tr_n_pol = 0usize;
 
         for chunk in order.chunks(s.batch) {
             step_idx += 1;
@@ -588,19 +635,20 @@ pub fn fit(
                 works: &mut works,
                 scratches: &mut scratches,
             };
-            let bl = step_batch(x, chunk, step_seed, threads, b, &mut grad)?;
+            let (bl, n_val, n_pol) = step_batch(x, chunk, step_seed, threads, b, &mut grad)?;
             clip_grad_slice(&mut grad.data, s.grad_clip)?;
             opt.step(&mut p.data, &grad.data)?;
             p.clamp_latents();
             tr_val += f64::from(bl.value);
             tr_pol += f64::from(bl.policy);
-            tr_n += chunk.len();
+            tr_n_val += n_val;
+            tr_n_pol += n_pol;
         }
 
         let eval = evaluate_with_work(lv, &p, d, &d.held, threads, &mut works, &mut scratches)?;
         let mut is_best = false;
         if track_best {
-            let score = oos_score(&eval);
+            let score = oos_score(&eval, pol_active);
             if score < best_score {
                 best_score = score;
                 best_params = Some(p.clone());
@@ -610,8 +658,8 @@ pub fn fit(
         let ep = AttnEpoch {
             epoch: epoch + 1,
             lr: opt.lr,
-            train_val: tr_val / tr_n.max(1) as f64,
-            train_pol: tr_pol / tr_n.max(1) as f64,
+            train_val: tr_val / tr_n_val.max(1) as f64,
+            train_pol: tr_pol / tr_n_pol.max(1) as f64,
             eval,
             best: is_best,
         };

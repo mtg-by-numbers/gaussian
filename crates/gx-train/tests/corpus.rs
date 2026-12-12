@@ -22,10 +22,10 @@ use gx_log::train::{self as rec, Cand, Decision, Ending, Header, Refused, Shape,
 use gx_simd::Level;
 use gx_train::corpus::{self, Corpus, Why};
 use gx_train::export;
-use gx_train::fit::{self, Data, Epoch, LrDecay, Settings, Value};
+use gx_train::fit::{self, Data, Epoch, LrDecay, Policy, Settings, Value};
 use gx_train::init::{self, InitError};
 use gx_train::net::Config;
-use gx_train::param::Params;
+use gx_train::param::{Layer, Params};
 use gx_train::quant::Quant;
 use std::path::PathBuf;
 
@@ -550,4 +550,149 @@ fn streaming_load_matches_corpus_load_to_the_bit() {
     assert_eq!(p.digest(), FIT);
     let r = fit::report_data(Level::detect(), &s, &ds, &p, "stream").expect("report");
     assert_eq!(r.integer.observations as usize, ds.held.len());
+}
+
+fn write_mixed_corpus(path: &std::path::Path) {
+    let (h, p) = (header(ENCODER, ROWS_2.hash(), 4), (POT / 3) as u32);
+    let c = |o, v, q| Cand {
+        option: o,
+        visits: v,
+        prior: p,
+        q,
+    };
+    let cands = [c(0, 10, 39_321), c(1, 20, 9_830), c(2, 0, 0)];
+    let (root, zero) = ([19_660, 15_000, 15_000, 15_000], [0i64; 4]);
+    let (mut out, mut w) = (Vec::new(), Writer::default());
+    rec::header(&h, &mut out);
+    for g in 0..8u64 {
+        for s in 0..4u8 {
+            let mut x = observation((g * 8 + u64::from(s)) * 2);
+            x.n = 4;
+            x.options.truncate(ROWS_2.option_cells(4));
+            let pairs = [(&cands[..], &root[..]), (&[][..], &zero[..])];
+            for (k, (cs, val)) in pairs.into_iter().enumerate() {
+                let d = Decision {
+                    at: u64::from(s) * 2 + k as u64,
+                    turn: 2 + u32::from(s) + (k as u32) * 4,
+                    seat: s,
+                    choice: 0,
+                    rows: &x.rows,
+                    cells: &x.cells,
+                    options: &x.options,
+                    cands: cs,
+                    value: val,
+                };
+                w.sample(&h, &d).expect("sample");
+            }
+        }
+        let shares = match g {
+            6 => vec![POT / 2, 0, POT / 2, 0],
+            7 => vec![0; 4],
+            _ => (0..4)
+                .map(|s| if s == (g as usize + 2) % 4 { POT } else { 0 })
+                .collect(),
+        };
+        let end = if g == 7 { End::Stalled } else { End::Over };
+        let e = Ending {
+            seed: 100 + g,
+            rotation: 0,
+            end,
+            turn: 14,
+            place2: vec![4, 6, 2, 8],
+            shares,
+            left: vec![0; 4],
+        };
+        w.finish(&h, &e, &mut out).expect("finish");
+    }
+    std::fs::write(path, out).expect("write");
+}
+
+#[test]
+fn completed_q_and_per_seat_targets_work_for_mlp() {
+    let dir = scratch("targets");
+    let (path, cache) = (dir.join("mixed.gxtrain"), dir.join("cache"));
+    write_mixed_corpus(&path);
+    let paths = vec![path];
+    let cold = corpus::load(&paths, Some(&cache)).expect("cold");
+    let warm = corpus::load(&paths, Some(&cache)).expect("warm");
+    assert!(warm.cached && cold.records == warm.records);
+
+    let (p, r0) = ((POT / 3) as u32, &cold.records[0]);
+    assert_eq!(r0.opt_prior, vec![p, p, p, 0]);
+    let vis = fit::policy_target(r0, POT, Policy::Visits).expect("visits");
+    let cq = fit::policy_target(r0, POT, Policy::completed_q()).expect("cq");
+    assert!(vis[1] > vis[0] && vis[2] == 0.0 && vis[3] == 0.0);
+    assert!((cq.iter().sum::<f32>() - 1.0).abs() < 1e-6);
+    assert!(cq[0] > cq[2] && cq[2] > cq[1] && cq[1] > 0.0 && cq[3] == 0.0);
+    let mut rf = r0.clone();
+    rf.opt_prior = vec![30_000, 20_000, 15_536, 0];
+    rf.opt_q = vec![20_000, 20_000, 0, 0];
+    rf.root = vec![20_000; 4];
+    let fp = fit::policy_target(&rf, POT, Policy::completed_q()).expect("flat");
+    for (i, pr) in [30_000.0, 20_000.0, 15_536.0, 0.0].into_iter().enumerate() {
+        assert!((fp[i] - pr / POT as f32).abs() < 1e-5);
+    }
+    let ok = [
+        "visits",
+        "completed-q",
+        "completed-q:0.25",
+        "completed-q:30:0.2",
+        "none",
+    ];
+    for s in ok {
+        let p = Policy::parse(s).expect(s);
+        assert_eq!(Policy::parse(&p.to_string()), Some(p));
+    }
+    let bad = [
+        "",
+        "bogus",
+        "completed-q:-0.1",
+        "completed-q:nan",
+        "completed-q:1:2:3",
+    ];
+    assert!(bad.into_iter().all(|s| Policy::parse(s).is_none()));
+
+    let mlp = |policy, holdout, threads| Settings {
+        holdout,
+        threads,
+        value: Value::Outcome,
+        policy,
+        ..small()
+    };
+    let dm = Data::new(&cold, &mlp(Policy::completed_q(), 0.0, 1)).expect("mlp");
+    for s in 0..4usize {
+        let (mut win, mut tie) = (vec![0.0f32; 4], vec![0.0f32; 4]);
+        win[(2 + 4 - s) % 4] = 1.0;
+        tie[(4 - s) % 4] = 0.5;
+        tie[(2 + 4 - s) % 4] = 0.5;
+        assert!(dm.value[s * 2] == win && dm.value[s * 2 + 1] == win);
+        assert!(dm.policy[s * 2].len() == 4 && dm.policy[s * 2 + 1].is_empty());
+        assert_eq!(dm.value[48 + s * 2], tie);
+    }
+    assert!((56..64).all(|i| dm.value[i].is_empty()));
+    let dnm = Data::new(&cold, &mlp(Policy::None, 0.0, 1)).expect("mlp none");
+    assert!(dnm.policy.iter().all(Vec::is_empty) && dnm.value == dm.value);
+
+    let (lv, s_vo) = (Level::SCALAR, mlp(Policy::None, 0.25, 1));
+    let run = |s: &Settings, d: &Data| fit::fit(lv, s, d, &mut |_| {}).expect("fit");
+    let (_, d_vo) = Data::load_stream(&paths, &s_vo).expect("stream vo");
+    let (p0, p1) = (Params::init(s_vo.seed), run(&s_vo, &d_vo));
+    assert_eq!(
+        p1.digest(),
+        run(&mlp(Policy::None, 0.25, 4), &d_vo).digest()
+    );
+    assert!(p1.layer(Layer::Policy) == p0.layer(Layer::Policy));
+    assert_ne!(p1.layer(Layer::Value), p0.layer(Layer::Value));
+    let r_vo = fit::report_data(lv, &s_vo, &d_vo, &p1, "mlp-vo").expect("report vo");
+    let m_vo = export::load(&r_vo.file, lv).expect("load");
+    assert_eq!(r_vo.top1, (0, 0));
+    kit::check(m_vo.as_ref(), &ROWS_2, &[]).expect("kit");
+
+    let s_cq = mlp(Policy::completed_q(), 0.25, 1);
+    let (_, d_cq) = Data::load_stream(&paths, &s_cq).expect("stream cq");
+    assert_eq!(Data::new(&cold, &s_cq).expect("c").policy, d_cq.policy);
+    let cq1 = run(&s_cq, &d_cq).digest();
+    let sv = mlp(Policy::Visits, 0.25, 1);
+    let pv = run(&sv, &Data::new(&cold, &sv).expect("v")).digest();
+    assert!(cq1 == run(&mlp(Policy::completed_q(), 0.25, 4), &d_cq).digest() && cq1 != pv);
 }

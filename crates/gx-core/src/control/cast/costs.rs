@@ -38,7 +38,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{ADDL_AT, CURSOR, FLAGS, PLAN, SEAT, abandon, ask, flag, obj, stage};
+use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
 use crate::act::Acted;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana::{self, Supply};
@@ -338,7 +338,7 @@ fn keeps_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     skip: [Option<u16>; 4],
 ) -> Result<bool, StepError> {
-    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let t = cx.read_plan(f.at as usize);
     let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
     super::super::activate::try_potential_into_without(cx, seat, (skip, None), &mut s)?;
     let admit = super::super::admit::admit(cx, f)?;

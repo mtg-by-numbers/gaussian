@@ -273,7 +273,8 @@ pub struct Config {
     /// changes the tree or the choice against the same search without it
     /// (with a `Stop` that counts simulations, as [`Never`] does); armed only
     /// with `world_seeds` and `worlds` in `1..=64` (else
-    /// `Outcome::resume_unarmed`). `0` is off (the default). The flat
+    /// `Outcome::resume_unarmed`). `256` is the default (inert at
+    /// `worlds == 0` or `!world_seeds`); `0` is off. The flat
     /// strategy ignores it.
     pub node_cache: u16,
     /// Root visit-sampling temperature in Q16 (`0` = greedy argmax, default).
@@ -314,7 +315,8 @@ impl Config {
     /// once), the public-state digest in the edge keys, and mana payment left
     /// to the base policy (one plan), opponents' points as nodes capped at six
     /// candidates, no skipped passes, lands searched, the played leaf (docs/hld/00-decisions.md, D25),
-    /// per-simulation seeds, no snapshots, and 160 settle decisions a turn
+    /// per-simulation seeds, up to 256 snapshot slots (inert at
+    /// `worlds == 0`), and 160 settle decisions a turn
     /// boundary (read only by the turn horizon).
     pub const DEFAULT: Config = Config {
         sims: 100,
@@ -339,7 +341,7 @@ impl Config {
         land_first: false,
         leaf: Leaf::Played,
         world_seeds: false,
-        node_cache: 0,
+        node_cache: 256,
         temp: 0,
         noise: 0,
         sims_pool: [0; 8],

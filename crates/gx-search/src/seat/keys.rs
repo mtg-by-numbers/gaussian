@@ -199,7 +199,7 @@ pub const KEYS: &[Key] = &[
     Key { name: "fpu", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, decimal(k, v)?, 0.0), label: |_| None },
     Key { name: "rollout_random", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
     Key { name: "dedupe_rollouts", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
-    Key { name: "node_cache", section: Search, state: Built, default: "0", set: |s, k, v| { s.config.node_cache = int(k, v, 0, u16::MAX as i64)? as u16; if s.config.node_cache > 0 { s.config.world_seeds = true; } Ok(()) }, label: |s| num("node_cache", s.config.node_cache.into(), D.node_cache.into()) },
+    Key { name: "node_cache", section: Search, state: Built, default: "256", set: |s, k, v| { s.config.node_cache = int(k, v, 0, u16::MAX as i64)? as u16; if s.config.node_cache > 0 { s.config.world_seeds = true; } Ok(()) }, label: |s| num("node_cache", s.config.node_cache.into(), D.node_cache.into()) },
     Key { name: "tt_entries", section: Search, state: Reserved, default: "4096", set: |_, k, v| reserved(k, int(k, v, 0, MAX)?, 4096), label: |_| None },
     Key { name: "name_keys", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
     Key { name: "noise", section: Search, state: Built, default: "0.0", set: set_noise, label: |s| num("noise_q16", s.config.noise, D.noise) },

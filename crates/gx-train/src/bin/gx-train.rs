@@ -21,7 +21,7 @@ use gx_infer::file::Archs;
 use gx_simd::Level;
 use gx_train::attn::{self, AttnData, AttnEpoch, AttnSettings, AttnTrainCfg};
 use gx_train::corpus;
-use gx_train::fit::{self, CLAMPED_NAMES, Data, LrDecay, Settings, Value};
+use gx_train::fit::{self, CLAMPED_NAMES, Data, LrDecay, Policy, Settings, Value};
 use gx_train::init;
 use gx_train::param::{Layer, Params};
 use gx_train::quant::Quant;
@@ -54,7 +54,8 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --holdout F        the fraction of games held out (0.1)
   --stride N         subsample every Nth training sample per game (1, attn)
   --best-epoch / --no-best-epoch  export best OOS epoch instead of final (enabled, attn)
-  --value T          outcome | root | mix:W, the value target (outcome, mlp)
+  --value T          outcome | root | mix:W, per-seat value target (outcome for mlp, mix:0.75 for attn)
+  --policy T         visits | completed-q[:[V:]S] | none, policy target (visits)
   --val-drop F       attn M4 value trunk dropout (0.35)
   --val-smooth F     attn M4 value label smoothing (0.15)
   --val-mix F        attn M4 root-value blend weight (0.25)
@@ -82,6 +83,8 @@ struct Args {
     epochs_set: bool,
     lr_decay_set: bool,
     val_w_set: bool,
+    value_set: bool,
+    val_mix_set: bool,
     grad_clip_set: bool,
     wd_set: bool,
     out: PathBuf,
@@ -111,6 +114,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
         epochs_set: false,
         lr_decay_set: false,
         val_w_set: false,
+        value_set: false,
+        val_mix_set: false,
         grad_clip_set: false,
         wd_set: false,
         out: PathBuf::new(),
@@ -133,7 +138,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         let v = it.next().ok_or_else(|| format!("{f}: needs a value"))?;
         if !(set_path_flag(&mut a, f, v)?
             || set_train_flag(&mut a, f, v)?
-            || set_attn_flag(&mut a.attn_cfg, f, v)?)
+            || set_attn_flag(&mut a, f, v)?)
         {
             return Err(format!("unknown flag {f}"));
         }
@@ -237,7 +242,11 @@ fn set_train_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
         }
         "--agree" => s.agree = num(f, v)?,
         "--threads" => s.threads = num(f, v)?,
-        "--value" => s.value = Value::parse(v).ok_or(format!("--value: {v}"))?,
+        "--value" => {
+            s.value = Value::parse(v).ok_or(format!("--value: {v}"))?;
+            a.value_set = true;
+        }
+        "--policy" => s.policy = Policy::parse(v).ok_or(format!("--policy: {v}"))?,
         _ => return Ok(false),
     }
     Ok(true)
@@ -245,11 +254,15 @@ fn set_train_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
 
 /// Applies an `attn/1` value-regularisation or aux-weight flag; `false`
 /// when `f` is not one.
-fn set_attn_flag(c: &mut AttnTrainCfg, f: &str, v: &str) -> Result<bool, String> {
+fn set_attn_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
+    let c = &mut a.attn_cfg;
     match f {
         "--val-drop" => c.val_drop = num(f, v)?,
         "--val-smooth" => c.val_smooth = num(f, v)?,
-        "--val-mix" => c.val_mix = num(f, v)?,
+        "--val-mix" => {
+            c.val_mix = num(f, v)?;
+            a.val_mix_set = true;
+        }
         "--aux-place2" => c.aux_place2_w = num(f, v)?,
         "--aux-surv" => c.aux_surv_w = num(f, v)?,
         "--aux-lead4" => c.aux_lead4_w = num(f, v)?,
@@ -358,14 +371,16 @@ fn load_facts(fixed: bool) -> Result<Option<CardFacts>, String> {
     Ok(Some(CardFacts::build(&c.book, cards)))
 }
 
-fn run_attn(a: &Args) -> Result<(), String> {
-    let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
+fn attn_settings(a: &Args) -> Result<AttnSettings, String> {
+    if a.value_set && a.val_mix_set {
+        return Err("--value and --val-mix cannot both be set".to_owned());
+    }
     let mut cfg = a.attn_cfg;
     if !a.val_w_set {
         cfg.val_w = AttnTrainCfg::default().val_w;
     }
     let def = AttnSettings::default();
-    let s = AttnSettings {
+    Ok(AttnSettings {
         seed: a.s.seed,
         epochs: if a.epochs_set { a.s.epochs } else { def.epochs },
         batch: a.s.batch,
@@ -390,8 +405,15 @@ fn run_attn(a: &Args) -> Result<(), String> {
         best_epoch: a.best_epoch,
         threads: a.s.threads,
         agree: a.s.agree,
+        value: a.value_set.then_some(a.s.value),
+        policy: a.s.policy,
         cfg,
-    };
+    })
+}
+
+fn run_attn(a: &Args) -> Result<(), String> {
+    let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
+    let s = attn_settings(a)?;
     let facts = load_facts(a.cards_fixed)?;
     let has_facts = facts.is_some();
     let d = if !a.eval_files.is_empty() {
@@ -413,7 +435,7 @@ fn run_attn(a: &Args) -> Result<(), String> {
         mem_mb,
     );
     println!(
-        "  seed {}, epochs {}, batch {}, stride {}, best-epoch {}, lr {} ({}), wd {}, grad-clip {}, val_w {}, pol_w {}, val_drop {}, val_smooth {}, val_mix {}, aux {}; level {}, threads {}",
+        "  seed {}, epochs {}, batch {}, stride {}, best-epoch {}, lr {} ({}), wd {}, grad-clip {}, val_w {}, pol_w {}, value {}, policy {}, val_drop {}, val_smooth {}, aux {}; level {}, threads {}",
         s.seed,
         s.epochs,
         s.batch,
@@ -425,9 +447,10 @@ fn run_attn(a: &Args) -> Result<(), String> {
         s.grad_clip,
         s.cfg.val_w,
         s.cfg.pol_w,
+        s.resolved_value(),
+        s.policy,
         s.cfg.val_drop,
         s.cfg.val_smooth,
-        s.cfg.val_mix,
         s.cfg.aux,
         lv.name(),
         s.threads,
@@ -481,7 +504,7 @@ fn run(a: &Args) -> Result<(), String> {
     }
     let (p0, warm_msg) = load_init(a.init.as_ref(), seats, s)?;
     println!(
-        "  seed {}, epochs {} ({} float), batch {}, lr {} ({}), wd {}, weights v={} p={}, grad-clip {}, holdout {}, value {}, agree {}; level {}, threads {}; init {:#018x}",
+        "  seed {}, epochs {} ({} float), batch {}, lr {} ({}), wd {}, weights v={} p={}, grad-clip {}, holdout {}, value {}, policy {}, agree {}; level {}, threads {}; init {:#018x}",
         s.seed,
         s.epochs,
         s.float_epochs.min(s.epochs),
@@ -494,6 +517,7 @@ fn run(a: &Args) -> Result<(), String> {
         s.grad_clip,
         s.holdout,
         s.value,
+        s.policy,
         s.agree,
         lv.name(),
         s.threads,

@@ -16,6 +16,7 @@ use gx_view::derive::ViewId;
 
 use super::super::upto;
 use crate::control::{Ctx, GameStore, StepError};
+use crate::legal::{Sink, class, code};
 use crate::target;
 
 /// The 64-value windows of X an `x_max` of a byte spans.
@@ -53,7 +54,9 @@ fn spec_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (slot, seat, src): (u16, u8, u32),
     w: u16,
 ) -> Result<u64, StepError> {
-    let base = w * 64;
+    let Some(base) = w.checked_mul(64) else {
+        return Ok(0);
+    };
     if !t.filter.reads_x() {
         let any = super::super::first_candidate(cx, t, slot, (seat, src))?.is_some();
         return Ok(if any { !0 } else { 0 });
@@ -147,6 +150,45 @@ pub(in crate::control) fn allowed<
         }
     }
     Ok(out)
+}
+
+/// Whether `x` is allowed by `spell`'s X-reading target specs (CR 601.2b, 601.2c).
+pub(in crate::control) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    x: u16,
+) -> Result<bool, StepError> {
+    Ok(!reads(cx.env.derive.prog, spell) || (window(cx, spell, at, x / 64)? >> (x % 64)) & 1 != 0)
+}
+
+/// Pushes every allowed X in `0..=hi` into `sink`, 64 values per window.
+pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    hi: u16,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    for w in 0..=hi / 64 {
+        let base = u32::from(w) * 64;
+        let span = (u32::from(hi) - base + 1).min(64);
+        let mut m = window(cx, spell, at, w)? & if span < 64 { (1u64 << span) - 1 } else { !0 };
+        if m == !0 {
+            if !sink.push_range(code(class::CHOOSE, base), 64) {
+                return Ok(());
+            }
+            continue;
+        }
+        while m != 0 {
+            let b = m.trailing_zeros();
+            m &= m - 1;
+            if !sink.push(code(class::CHOOSE, base + b)) {
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The least X that leaves every X-reading target spec a legal candidate, if

@@ -393,13 +393,28 @@ fn adds_more_than_it_costs(a: &ActivatedDef) -> bool {
     spent == 0 || mana_added(a) > spent
 }
 
-/// What tapping permanent `c` for convoke pays: a colour it has, or generic (CR 702.51a).
+/// What tapping permanent `c` for convoke pays: a colour it has, or generic only (CR 702.51a).
 fn tap_pays(game: &Game, c: ObjectId) -> u8 {
     let mut m = 0u8;
     for col in game.chars(c).colors.iter() {
         m |= bit(col as usize);
     }
-    if m == 0 { COLORLESS } else { m }
+    if m == 0 { GENERIC_ONLY } else { m }
+}
+
+/// Seat `me`'s mana pool counts in `W, U, B, R, G, C` order.
+fn pool_counts(game: &Game, me: PlayerId) -> [u32; 6] {
+    let mut out = [0u32; 6];
+    for (dst, &n) in out.iter_mut().zip(game.state.player(me).pool.0.iter()) { *dst = n as u32; }
+    out
+}
+
+/// Per-symbol counts (`W, U, B, R, G, C`) and total pip count of `m`.
+fn cost_pips(m: &ManaCost) -> ([u32; 6], u32) {
+    let mut sym = [0u32; 6];
+    for (dst, &n) in sym.iter_mut().zip(m.symbols.iter()) { *dst = n; }
+    let total = m.generic + m.symbols.iter().sum::<u32>() + m.hybrid.iter().count() as u32 + m.twobrid.iter().sum::<u32>() + m.phyrexian.iter().sum::<u32>();
+    (sym, total)
 }
 
 /// Whether `o` activates an ability whose cost includes `{T}` of its own permanent.
@@ -515,6 +530,10 @@ pub struct Canon {
     /// The single object already chosen in a collapsed optional or unless pick list, waiting for partner B's
     /// follow-up `ChooseCards` request (CR 608.2d, 118.12).
     pub(crate) pending_pick: Option<PendingPick<ObjectId>>,
+    /// Floating mana produced during the active payment that partner B has not yet deducted from `remaining`.
+    pay_pool: PayPool,
+    /// Total pips of the chosen non-X, non-kicked cast/activation cost, for first-prompt pool accounting.
+    start_cost_total: Option<u32>,
 }
 
 impl Canon {
@@ -529,7 +548,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None }
+        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, pay_pool: PayPool::default(), start_cost_total: None }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -604,6 +623,10 @@ impl Canon {
     }
 
     fn pool_and_sources<'a>(&mut self, game: &Game, me: PlayerId, options: &'a [ActionOption]) -> (Vec<PaySource>, Vec<Option<&'a ActionOption>>) {
+        self.pool_and_sources_for(game, me, options, None)
+    }
+
+    fn pool_and_sources_for<'a>(&mut self, game: &Game, me: PlayerId, options: &'a [ActionOption], paying_obj: Option<ObjectId>) -> (Vec<PaySource>, Vec<Option<&'a ActionOption>>) {
         let mut srcs = Vec::new();
         let mut opts = Vec::new();
         let mut extra = 0u16;
@@ -622,7 +645,7 @@ impl Canon {
                 continue;
             }
             for _ in 0..(*n as usize) {
-                srcs.push(PaySource { source: POOL_REF, produces: bit(i), opt: false, creature: false });
+                srcs.push(PaySource { source: POOL_REF, produces: bit(i), opt: o.is_some(), creature: false });
                 opts.push(o);
             }
         }
@@ -679,19 +702,31 @@ impl Canon {
                         }
                     }
                 }
-                // A creature tapped for convoke or an artifact for improvise (CR 702.51a, 702.126a).
+                _ => {}
+            }
+        }
+        // Second pass for convoke/improvise/delve so a permanent with both a mana ability (e.g. a multi-mana
+        // artifact) and `TapToPay` always lists its mana ability first.
+        let convoke = paying_obj
+            .and_then(|s| game.state.objects.get(s.index()))
+            .map_or(true, |o| game.cards.get(o.card).pay_with.convoke);
+        for o in options {
+            match o.kind {
+                // A creature tapped for convoke (its colours or generic) or an artifact for improvise (generic only; CR 702.51a, 702.126a).
                 ActionKind::TapToPay => {
                     if let Some(c) = o.source {
                         let source = self.r(Some(c));
-                        srcs.push(PaySource { source, produces: tap_pays(game, c), opt: true, creature: is_creature(game, c) });
+                        let creature = is_creature(game, c);
+                        let made = if convoke && creature { tap_pays(game, c) } else { GENERIC_ONLY };
+                        srcs.push(PaySource { source, produces: made, opt: true, creature });
                         opts.push(Some(o));
                     }
                 }
-                // A card exiled from the graveyard for delve pays {1} (CR 702.66a).
+                // A card exiled from the graveyard for delve pays generic {1} only (CR 702.66a).
                 ActionKind::ExileToPay => {
                     if let Some(c) = o.source {
                         let source = self.r(Some(c));
-                        srcs.push(PaySource { source, produces: COLORLESS, opt: true, creature: false });
+                        srcs.push(PaySource { source, produces: GENERIC_ONLY, opt: true, creature: false });
                         opts.push(Some(o));
                     }
                 }
@@ -718,15 +753,15 @@ impl Canon {
                 out.push(PaySource { source, produces: tap_pays(game, c), opt: false, creature: true });
             } else if with.improvise && types.has(CardType::Artifact) {
                 let source = self.r(Some(c));
-                out.push(PaySource { source, produces: COLORLESS, opt: false, creature: types.has(CardType::Creature) });
+                out.push(PaySource { source, produces: GENERIC_ONLY, opt: false, creature: types.has(CardType::Creature) });
             }
         }
-        // Delve (CR 702.66a): each card exiled from the graveyard pays {1}.
+        // Delve (CR 702.66a): each card exiled from the graveyard pays generic {1} only.
         if with.delve {
             for &c in game.state.zone(Zone::graveyard(me)) {
                 if c != s {
                     let source = self.r(Some(c));
-                    out.push(PaySource { source, produces: COLORLESS, opt: false, creature: false });
+                    out.push(PaySource { source, produces: GENERIC_ONLY, opt: false, creature: false });
                 }
             }
         }
@@ -876,12 +911,8 @@ impl Canon {
     /// The largest `X` the pool and the mana abilities on offer can pay for the option's cost; `None` when the
     /// cost has no `{X}` or is outside the rule.
     fn max_x(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Option<u32> {
-        let cost = cost_of(game, o).filter(|c| c.x > 0)?;
-        let (mut srcs, _) = self.pool_and_sources(game, me, options);
-        if taps_itself(game, o) {
-            let me_ref = self.r(o.source);
-            srcs.retain(|s| s.source != me_ref);
-        }
+        let cost = cost_of(game, o).filter(|c| c.x > 0).map(|c| changed_cost(game, me, o, c))?;
+        let srcs = self.pay_sources(game, me, options, o);
         let mut best = None;
         for x in 0..=MAX_X {
             if split(game, me, &cost, Some(x), &srcs)?.is_none() {
@@ -986,6 +1017,8 @@ impl Canon {
         self.own_tap = None;
         self.life_ways.clear();
         self.x_announced = None;
+        self.pay_pool.reset();
+        self.start_cost_total = None;
         self.follow(game);
         let turn = game.state.turn.number;
         let at = at(game);
@@ -1065,7 +1098,7 @@ impl Canon {
                 && let Some(kc) = kicker_cost(game, me, o)
                 && let Some(cost) = cost_of(game, o)
             {
-                let (srcs, _) = self.pool_and_sources(game, me, options);
+                let srcs = self.pay_sources(game, me, options, o);
                 if matches!(split_all(game, me, &[&cost, &kc], Some(0), &srcs), Some(Some((_, 0)))) {
                     recs.push(OptRec { kind: k, source, ability, owner, kicked: true, ..OptRec::default() });
                     from.push(Some(o));
@@ -1090,6 +1123,9 @@ impl Canon {
             }
         }
         self.x_max = if matches!(recs[i].kind, act::CAST | act::ACTIVATE) { self.max_x(game, me, options, o) } else { None };
+        self.start_cost_total = (!self.kick_pending)
+            .then(|| cost_of(game, o).filter(|c| c.x == 0).map(|c| cost_pips(&changed_cost(game, me, o, c)).1))
+            .flatten();
         let purpose = self.paying_purpose(game, p);
         // X is announced before the targets the action names (CR 601.2b, 601.2c), as gaussian poses it.
         if self.x_max.is_some() && !o.target_candidates.is_empty() {
@@ -1152,30 +1188,26 @@ impl Canon {
         if remaining.is_zero()
             && let Some(o) = find(options, ActionKind::ConfirmCasting)
         {
+            self.pay_pool.reset();
             return Answer::Act(Action::of(o));
         }
         self.follow(game);
-        // Mana made during this payment that the engine keeps in the pool, offering no `AssignMana` for it, is
-        // spent by confirming: when the pool alone pays what remains, confirm rather than tap more (a convoke
-        // cast would otherwise tap a creature for a symbol the pool already pays, CR 601.2h).
-        if !options.iter().any(|o| o.kind == ActionKind::AssignMana)
-            && let Some(o) = find(options, ActionKind::ConfirmCasting)
-        {
-            let pool = game.state.player(me).pool.0;
-            let floating: Vec<PaySource> = pool
-                .iter()
-                .enumerate()
-                .flat_map(|(i, &n)| std::iter::repeat_n(PaySource { source: POOL_REF, produces: bit(i), opt: true, creature: false }, n as usize))
-                .collect();
-            // The engine keeps `remaining` net of the mana a tap made, so while a mana ability can still be tapped
-            // the pool is already counted: confirming then would be asked to assign a cost the pool does not cover.
-            let taps_left = options.iter().any(|o| mana_ability(game, o).is_some());
-            if !taps_left && !floating.is_empty() && matches!(split(game, me, remaining, Some(0), &floating), Some(Some(_))) {
-                return Answer::Act(Action::of(o));
+        let pool = pool_counts(game, me);
+        let (rem_sym, rem_total) = cost_pips(remaining);
+        let mut has_assign = [false; 6];
+        for o in options.iter().filter(|o| o.kind == ActionKind::AssignMana) {
+            if let Some(m) = o.mana.filter(|&m| (m as usize) < 6) { has_assign[m as usize] = true; }
+        }
+        let unapplied = self.pay_pool.observe(pool, rem_sym, rem_total, self.start_cost_total.take());
+        // An announced `{X}` is already in `generic`; the symbol stays in the engine's remaining cost.
+        let (mut srcs, mut opts) = self.pool_and_sources_for(game, me, options, p.paying);
+        // Unapplied floating mana kept in the pool without `AssignMana` counts toward `remaining` and confirms (CR 601.2g-h).
+        for (i, &n) in unapplied.iter().enumerate().filter(|&(i, _)| !has_assign[i]) {
+            for _ in 0..(n as usize) {
+                srcs.push(PaySource { source: POOL_REF, produces: bit(i), opt: false, creature: false });
+                opts.push(None);
             }
         }
-        // An announced `{X}` is already in `generic`; the symbol stays in the engine's remaining cost.
-        let (mut srcs, mut opts) = self.pool_and_sources(game, me, options);
         // The permanent whose ability is being paid taps for its own `{T}`, not for mana (CR 602.2b).
         if let Some(own) = self.own_tap {
             let keep: Vec<bool> = srcs.iter().map(|s| s.source != own).collect();
@@ -1192,7 +1224,14 @@ impl Canon {
         srcs.retain(|_| *it.next().unwrap_or(&true));
         let mut it = keep.iter();
         opts.retain(|_| *it.next().unwrap_or(&true));
-        widen(&mut srcs, spend_any(game, me, purpose));
+        // Only mana sources (pool and mana abilities), never convoke/improvise/delve, widen under CR 609.4b.
+        if let Some(any) = spend_any(game, me, purpose) {
+            for (s, q) in srcs.iter_mut().zip(&opts) {
+                if !q.is_some_and(|q| matches!(q.kind, ActionKind::TapToPay | ActionKind::ExileToPay)) {
+                    widen(std::slice::from_mut(s), Some(any));
+                }
+            }
+        }
         // A source whose mana ability costs `{T}` and sacrificing itself and makes two or more (a land sacrificed
         // for two) is a candidate only when no set without one pays (`canon.rs`, grain rule 2): the plan without
         // such taps when it pays, else with them in place of the same permanents' one-mana taps. A multi-mana
@@ -1225,30 +1264,27 @@ impl Canon {
         }
         match split(game, me, remaining, Some(0), &srcs) {
             Some(Some((ow, _))) => {
-                let step = first_step(&ow, &srcs);
-                // The mana is paid and what is left is the life the split locked (CR 119.4): confirm.
-                if step == Pick::Done
-                    && let Some(o) = find(options, ActionKind::ConfirmCasting)
-                {
-                    return Answer::Act(Action::of(o));
-                }
-                if let Pick::Source(i, sym) = step {
-                    if let Some(o) = opts[i] {
-                        return Answer::Act(mana_action(o, sym));
+                let actionable: Vec<bool> = opts.iter().map(Option::is_some).collect();
+                match next_pay_decision(&ow, &srcs, &actionable) {
+                    // The mana is paid (unapplied pool or Phyrexian life locked by the split, CR 119.4): confirm.
+                    PayDecision::Confirm => {
+                        if let Some(o) = find(options, ActionKind::ConfirmCasting) {
+                            self.pay_pool.reset();
+                            return Answer::Act(Action::of(o));
+                        }
                     }
-                    // A bare pool entry carries no action: the rule cannot pay through it, so stop rather
-                    // than give the cast up as unaffordable.
-                    self.sess.exception(ExceptionClass::Error, "payment source has no option");
-                    // Given up like an unaffordable cast, so the policy does not pose it again this turn.
-                    if let Some(s) = p.paying.take() {
-                        p.given_up.push((turn, s));
+                    PayDecision::Act(i, sym) => {
+                        if let Some(o) = opts[i] {
+                            return Answer::Act(mana_action(o, sym));
+                        }
                     }
-                    return Answer::Cancel;
+                    PayDecision::Short => {}
                 }
             }
             Some(None) => {}
             None => self.sess.exception(ExceptionClass::Unencodable, "remaining cost outside the payment rule"),
         }
+        self.pay_pool.reset();
         if let Some(s) = p.paying.take() {
             p.given_up.push((turn, s));
         }
@@ -1279,7 +1315,7 @@ impl Canon {
         perms.sort_by_key(|e| e.1);
         let n = perms.len();
         let mut best: Option<(u32, u32, Vec<u16>, u32)> = None;
-        for m in 1u32..(1 << n) {
+        for m in 0u32..(1 << n) {
             let creatures = (0..n).filter(|&i| m & (1 << i) != 0 && perms[i].0).count() as u32;
             let size = m.count_ones();
             let keys: Vec<u16> = (0..n).filter(|&i| m & (1 << i) != 0).map(|i| perms[i].1).collect();

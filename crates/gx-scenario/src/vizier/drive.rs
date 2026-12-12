@@ -244,7 +244,7 @@ impl Driver<'_> {
                 | Act::ChooseWord { .. }
         );
         match resume {
-            Some(b) if chose && self.next_action_acts(at) => self.resolve(b),
+            Some(b) if chose && self.next_action_acts(at) => self.resolve(Some(at), b),
             _ => Ok(()),
         }
     }
@@ -287,7 +287,8 @@ impl Driver<'_> {
         let res = match a {
             Act::Pass(p) => {
                 let before = self.pass_snapshot()?;
-                self.apply(*p, Verb::Pass, Vec::new())?;
+                self.apply(*p, Verb::Pass, Vec::new())
+                    .map_err(|e| self.classify_pass_skew(*p, e))?;
                 if self.pass_started_resolution(before)? {
                     self.auto_declined = true;
                 }
@@ -308,27 +309,7 @@ impl Driver<'_> {
                 let h = self.handle(card)?;
                 self.apply(*by, Verb::Play, vec![h])
             }
-            Act::Choose { by, value } => {
-                let one = std::slice::from_ref(value);
-                if self.already_auto_chosen(*by, one)? {
-                    return Ok(());
-                }
-                let v = self.target(value)?;
-                if let Arg::Handle(h) = &v
-                    && self.yes_no_accepts(h)?
-                {
-                    self.apply(*by, Verb::Choose, vec![Arg::Word("yes".into())])
-                } else if let Arg::Handle(h) = &v
-                    && self.unlisted_for_done(h)?
-                {
-                    self.apply(*by, Verb::Choose, vec![Arg::Word("done".into())])
-                } else {
-                    let picked = self.object_slots(one);
-                    self.apply(*by, Verb::Choose, vec![v])?;
-                    self.note_explicit_slots(&picked);
-                    Ok(())
-                }
-            }
+            Act::Choose { by, value } => self.choose_one(*by, value),
             Act::ChooseMany { by, picks } => self.choose_many(at, *by, picks),
             Act::ChooseOrdered { by, picks } => self.choose_ordered(*by, picks),
             Act::ChooseNumber { by, n } => self.choose_number(*by, *n),
@@ -351,9 +332,34 @@ impl Driver<'_> {
                 hold,
             } => self.assign(*by, source, shares, *hold),
         };
-        res.and_then(|()| self.resume_settling(at, a, resume))?;
+        res.and_then(|()| self.settle_choose_mana(at, a))
+            .and_then(|()| self.resume_settling(at, a, resume))?;
         self.bind_unnamed_tokens();
         Ok(())
+    }
+
+    /// `choose for $x choice 0 = $v` (CR 101.3, 608.2d, 701.25a, 702.35a).
+    fn choose_one(&mut self, by: usize, value: &Target) -> Result<(), Refusal> {
+        let one = std::slice::from_ref(value);
+        if self.already_auto_chosen(by, one)? {
+            return Ok(());
+        }
+        let v = self.target(value)?;
+        if let Arg::Handle(h) = &v
+            && self.yes_no_accepts(h)?
+        {
+            self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])
+        } else if let Arg::Handle(h) = &v
+            && self.unlisted_for_done(h)?
+        {
+            self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])
+        } else {
+            let picked = self.object_slots(one);
+            self.apply(by, Verb::Choose, vec![v.clone()])
+                .map_err(|e| self.classify_choose_skew(by, std::slice::from_ref(&v), e))?;
+            self.note_explicit_slots(&picked);
+            Ok(())
+        }
     }
 
     fn activate(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
@@ -407,7 +413,8 @@ impl Driver<'_> {
             args,
             prep.is_none() && costs.is_empty(),
             costs.is_empty(),
-        )?;
+        )
+        .map_err(|e| self.classify_activate_skew(*by, &src, index, e))?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }
@@ -419,7 +426,7 @@ impl Driver<'_> {
             self.mana_floor = (!*hold).then_some(before);
             res_to = res_to.map(|_| self.stack_count()).transpose()?;
         }
-        self.finish_or_resolve(prep, res_to)?;
+        self.finish_or_resolve(at, prep, res_to)?;
         if res_to == Some(0) && !mana {
             self.settle_combat_after_cast(at)?;
         }
@@ -547,7 +554,7 @@ impl Driver<'_> {
             self.done(by, "attackers", Verb::Attack)?;
             manual = prep.is_some();
             if prep.is_some() {
-                self.finish_or_resolve(prep, None)?;
+                self.finish_or_resolve(idx, prep, None)?;
             } else if self.read()?.decision == Some((by as u8, "attackers")) {
                 self.auto_declined = true;
             }
@@ -582,7 +589,7 @@ impl Driver<'_> {
             self.done(by, "blockers", Verb::Block)?;
             self.blockers_declared = true;
             if prep.is_some() {
-                self.finish_or_resolve(prep, None)?;
+                self.finish_or_resolve(idx, prep, None)?;
             } else if self.read()?.decision == Some((by as u8, "blockers")) {
                 self.auto_declined = true;
             }
@@ -615,7 +622,7 @@ impl Driver<'_> {
     }
 
     /// Passes priority until the stack is back to `before` objects.
-    pub(super) fn resolve(&mut self, before: usize) -> Result<(), Refusal> {
+    pub(super) fn resolve(&mut self, at: Option<usize>, before: usize) -> Result<(), Refusal> {
         let mut resolved = false;
         for _ in 0..PASSES {
             let r = self.read()?;
@@ -627,9 +634,14 @@ impl Driver<'_> {
             let passes = r.priority_passes;
             match r.decision {
                 Some((p, "priority")) if stack > before => {
+                    let log_before = self.eng.auto_choice_log().map_or(0, |(t, _)| t);
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?;
                     if self.pass_started_resolution((stack, passes))? {
                         resolved = true;
+                        if self.forced_discard_choose_follows(at, before, log_before)? {
+                            self.resume_to = Some(before);
+                            return Ok(());
+                        }
                     }
                 }
                 other => {

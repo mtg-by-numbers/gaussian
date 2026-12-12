@@ -508,8 +508,7 @@ impl<G: Layout> Game<G> {
         self.control(|g, d, log, env| {
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
-            Ok((0..u32::from(dec.count))
-                .any(|i| legal::nth(&mut cx, posing, dec.kind, i) == Some(want)))
+            Ok(find_code(&mut cx, posing, dec, want, None).is_some())
         })
     }
 
@@ -565,10 +564,7 @@ impl<G: Layout> Game<G> {
                     }
                     _ => want,
                 };
-                Ok((0..u32::from(dec.count)).find(|&i| {
-                    let c = legal::nth(&mut cx, posing, dec.kind, i);
-                    c == Some(want) || (alt.is_some() && c == alt)
-                }))
+                Ok(find_code(&mut cx, posing, dec, want, alt))
             })?,
         };
         let index = index.ok_or_else(|| {
@@ -610,6 +606,32 @@ impl<G: Layout> Game<G> {
         })?;
         Ok(1)
     }
+}
+
+/// Binary search for `want` (or `alt`) in the canonical ascending legal list.
+fn find_code<G: Layout>(
+    cx: &mut Ctx<'_, '_, Full, Counts, G, ScenarioTape>,
+    posing: ctl::FrameRef,
+    dec: ctl::Decision,
+    want: u32,
+    alt: Option<u32>,
+) -> Option<u32> {
+    let mut hit = None;
+    for target in [Some(want), alt].into_iter().flatten() {
+        let (mut lo, mut hi) = (0u32, u32::from(dec.count));
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            match legal::nth(cx, posing, dec.kind, mid)? {
+                c if c < target => lo = mid + 1,
+                c if c > target => hi = mid,
+                _ => {
+                    hit = Some(hit.map_or(mid, |i: u32| i.min(mid)));
+                    break;
+                }
+            }
+        }
+    }
+    hit
 }
 
 /// The candidate entry of the open `Replace` frame `f` whose source is the

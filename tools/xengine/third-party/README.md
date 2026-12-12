@@ -73,9 +73,9 @@ another permanent) counts one unit per mana, and the plan counts it like any sou
 stays in the pool); one that sacrifices itself for them is a candidate only when no set without one pays (`canon.rs`, grain rule 2). A source whose colour was chosen as it entered
 offers that colour only. Restricted mana counts, in the affordability test and in each payment step, only for what its restriction allows:
 card types, subtypes and source types are read through the engine's own `may_pay`, and a static ability that
-lets the seat spend mana as though it were of any type or colour (CR 609.4b) widens every source. A convoke or improvise cast counts the seat's
-untapped creatures (their colours) or artifacts (generic), paid through the engine's `TapToPay` options; a
-delve cast counts each other card in the seat's graveyard as `{1}`, paid through its `ExileToPay` options.
+lets the seat spend mana as though it were of any type or colour (CR 609.4b) widens every mana source (never convoke, improvise or delve). A convoke or improvise cast counts the seat's
+untapped creatures (their colours, or `GENERIC_ONLY` if colourless) or artifacts (`GENERIC_ONLY`), paid through the engine's `TapToPay` options; a
+delve cast counts each other card in the seat's graveyard as `GENERIC_ONLY` (`{1}` only, never `{C}`), paid through its `ExileToPay` options.
 When multi-mana taps (`EXTRA_REF`) remain after the single-mana plan cannot pay, `plan_set` groups each
 permanent's units under its object id first (up to 14 permanents) so a multi-mana permanent still counts as one
 source; all single-mana payments go straight through `canon_map::plan_payment` with no 14-permanent limit. A
@@ -85,8 +85,10 @@ candidate target. A cast whose text ties `{X}` to a target's mana value is offer
 the most payable) before its targets, as gaussian does (CR 601.2b). A counted yield ("Add {G} for each
 creature you control", or "Elf on the battlefield") counts the permanents it names, and is no source when they are none. An unless payment
 spends through the same plan, and mana the engine has already taken off its remaining cost is no source there.
-Mana made during a payment that the engine keeps in the pool without an `AssignMana` option is spent by
-confirming when the pool alone pays what remains (a convoke cast does not tap a creature for it).
+Mana made during a payment that the engine keeps in the pool without an `AssignMana` option is tracked by
+`canon_map::PayPool` (distinguishing unapplied pool mana from mana already deducted from `remaining`), so
+`next_pay_decision` counts unapplied pool mana in the plan, avoids tapping creatures while lands pay, never
+confirms early before convoke/improvise/delve steps finish, and confirms once unapplied pool covers what remains.
 
 Purpose (`canon.rs`, grain rule 10; `canon_map::purpose_of`): a target choice made while a cast or activation
 is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)` — the asking act, its

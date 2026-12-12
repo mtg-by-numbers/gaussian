@@ -205,3 +205,48 @@ impl Flex {
         true
     }
 }
+
+use crate::cost::{PipCost, WidePips};
+
+/// Cold [`super::plan`] path for `generic > u8::MAX` (CR 107.3a).
+#[cold]
+pub(super) fn plan_wide(c: &[u32; 12], p: &impl PipCost, a: u128) -> Option<[u16; 12]> {
+    let mut m = super::Match::of(c, a);
+    m.fill_wide(&p.wide()).then(|| m.spent())
+}
+
+impl<const N: usize> super::Match<N> {
+    /// Matches every pip of `p`, taking the byte-lane path when `generic <= 255`.
+    #[inline(always)]
+    pub(super) fn fill_cost(&mut self, p: &impl PipCost) -> bool {
+        match p.as_pips() {
+            Some(q) => self.fill(&q),
+            None => self.fill_wide(&p.wide()),
+        }
+    }
+
+    /// Bulk-allocating [`super::Match::fill`] for `generic > u8::MAX` (CR 107.3a).
+    #[cold]
+    pub(super) fn fill_wide(&mut self, pips: &WidePips) -> bool {
+        for g in 0..super::GROUPS {
+            let mut need = pips.count(super::pip_of(g));
+            while need > 0 {
+                if let Some(c) = self.direct(g) {
+                    let k = need.min(self.free(c));
+                    if let Some(l) = self.left.get_mut(c) {
+                        *l -= k;
+                    }
+                    if let Some(t) = self.take.get_mut(g).and_then(|t| t.get_mut(c)) {
+                        *t += k;
+                    }
+                    need -= k;
+                } else if self.augment_path(g) {
+                    need -= 1;
+                } else {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}

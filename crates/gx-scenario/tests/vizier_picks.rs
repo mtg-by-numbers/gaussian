@@ -155,3 +155,173 @@ fn an_empty_decline_at_priority_with_no_choice_open_is_a_no_op() {
     let (code, out) = run(&state, "A choose for $c choice 0 = [$c];");
     assert_eq!(code, Code::Illegal, "{out}");
 }
+
+/// A creature with madness {2}{B}.
+const MADNESS_CREATURE: &str = "378110e9-62d6-4dcf-a2e3-813081c82ec4";
+/// A sorcery that creates two tokens, with madness {2}{B}.
+const MADNESS_SORCERY: &str = "0abc993b-18c7-4bb8-aa58-0d06a41cb48f";
+/// A modal black instant whose mode 1 makes target player discard a card.
+const MODAL_DISCARD: &str = "8866272d-89cb-478c-82ae-20e1d510eab7";
+/// An artifact creature with a `{2}, {Q}` counter-adding activation (printed 2).
+const UNTAP_ACTIVATOR: &str = "e26f7255-8b18-47d6-aafa-22ca22c35d2e";
+/// A blue sorcery: proliferate, then draw a card.
+const PROLIFERATE_DRAW: &str = "2fc6de19-9d04-422b-90bc-eee2f9f8c84c";
+/// A modal green instant whose mode 2 destroys target enchantment.
+const MODAL_ENCHANT_DESTROY: &str = "fa99cf82-ebf1-4526-ab9c-b24eb2970f2a";
+/// An Aura enchanting a creature.
+const CREATURE_AURA: &str = "5f5e0b10-c8cf-450c-bfd3-bcb0528ec330";
+/// A green creature with converge and no `{X}` in its mana cost.
+const CONVERGE_CREATURE: &str = "ac87cc33-4a71-471b-917d-6a92721ea0b9";
+
+#[test]
+fn opponent_turn_madness_wrong_pass_order_is_corpus_skew() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    for mad in [MADNESS_CREATURE, MADNESS_SORCERY] {
+        let state = format!(
+            "turn {{ number = 2; active = B; phase = precombat_main; step = none; }}\n\
+             priority {{ holder = B; }}\n\
+             mana A = {{ black: 1, colorless: 2 }};\n\
+             mana B = {{ black: 1 }};\n\
+             card oracle \"{mad}\" as $mad {{ owner = A; zone = A.hand; }}\n\
+             card oracle \"{MODAL_DISCARD}\" as $disc {{ owner = B; zone = B.hand; }}"
+        );
+        // Fixture assumes CR 117.3c (caster A passes first); CR 117.3b gives active player B priority.
+        let (code, out) = run(
+            &state,
+            "B cast $disc targeting A choosing { mode_group 1 = [mode 1]; };\n\
+             A choose for $mad choice 0 = true;\n\
+             A pass priority;\n\
+             B pass priority;",
+        );
+        assert_eq!(code, Code::Unsupported, "{out}");
+        assert!(out.contains("corpus:madness-turn-priority"), "{out}");
+
+        // CR-compliant order (active player B passes first) stays legal and resolves.
+        let (code, out) = run(
+            &state,
+            "B cast $disc targeting A choosing { mode_group 1 = [mode 1]; };\n\
+             A choose for $mad choice 0 = true;\n\
+             B pass priority;\n\
+             A pass priority;",
+        );
+        assert_eq!(code, Code::Legal, "{out}");
+        has(&out, &["stack.objects = []"]);
+    }
+
+    // Unrelated wrong-player pass on opponent's turn stays illegal.
+    let plain = format!(
+        "turn {{ number = 2; active = B; phase = precombat_main; step = none; }}\n\
+         priority {{ holder = B; }}\n\
+         card oracle \"{BEAR}\" as $b {{ owner = A; zone = A.hand; }}"
+    );
+    let (code, out) = run(&plain, "A pass priority;");
+    assert_eq!(code, Code::Illegal, "{out}");
+}
+
+#[test]
+fn negative_untap_symbol_activation_boundary_is_corpus_skew() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // Untapped creature cannot pay `{Q}` (CR 107.6).
+    let untapped = format!(
+        "mana A = {{ colorless: 2 }};\n\
+         card oracle \"{UNTAP_ACTIVATOR}\" as $c {{ owner = A; controller = A; \
+         zone = battlefield; controlled_since = before_current_turn; }}"
+    );
+    let (code, out) = run(&untapped, "A activate $c ability printed 2;");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("corpus:untap-symbol-negative"), "{out}");
+
+    // Summoning-sick tapped creature cannot pay `{Q}` (CR 107.6, 302.6).
+    let sick = format!(
+        "mana A = {{ colorless: 2 }};\n\
+         card oracle \"{UNTAP_ACTIVATOR}\" as $c {{ owner = A; controller = A; \
+         zone = battlefield; tapped = true; controlled_since = current_turn; }}"
+    );
+    let (code, out) = run(&sick, "A activate $c ability printed 2;");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("corpus:untap-symbol-negative"), "{out}");
+
+    // Tapped and not summoning-sick activates legally with `{2}`.
+    let legal = format!(
+        "mana A = {{ colorless: 2 }};\n\
+         card oracle \"{UNTAP_ACTIVATOR}\" as $c {{ owner = A; controller = A; \
+         zone = battlefield; tapped = true; controlled_since = before_current_turn; }}"
+    );
+    let (code, out) = run(&legal, "A activate $c ability printed 2;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$c.tapped = false", "$c.counter[\"+1/+1\"] = 1"]);
+
+    // Tapped and not summoning-sick without mana stays illegal.
+    let broke = format!(
+        "mana A = {{}};\n\
+         card oracle \"{UNTAP_ACTIVATOR}\" as $c {{ owner = A; controller = A; \
+         zone = battlefield; tapped = true; controlled_since = before_current_turn; }}"
+    );
+    let (code, out) = run(&broke, "A activate $c ability printed 2;");
+    assert_eq!(code, Code::Illegal, "{out}");
+}
+
+#[test]
+fn unmarked_proliferate_choice_is_corpus_skew() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ blue: 1, colorless: 1 }};\n\
+         card oracle \"{PROLIFERATE_DRAW}\" as $p {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BEAR}\" as $draw {{ owner = A; zone = A.library; }}\n\
+         card oracle \"{BEAR}\" as $marked {{ owner = A; controller = A; zone = battlefield; \
+         counters = {{\"+1/+1\": 1}}; }}\n\
+         card oracle \"{BEAR}\" as $plain {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $yard {{ owner = A; zone = A.graveyard; }}"
+    );
+    for picks in ["[$plain]", "[$marked, $plain]", "$plain", "[B]"] {
+        let (code, out) = run(
+            &state,
+            &format!("A cast $p;\nA choose for $p choice 0 = {picks};"),
+        );
+        assert_eq!(code, Code::Unsupported, "{picks}\n{out}");
+        assert!(out.contains("corpus:proliferate-unmarked"), "{picks}\n{out}");
+    }
+
+    // Choosing a marked permanent stays legal.
+    let (code, out) = run(&state, "A cast $p;\nA choose for $p choice 0 = [$marked];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$marked.counter[\"+1/+1\"] = 2", "$draw.zone = A.hand"]);
+
+    // Choosing an off-battlefield card or duplicate marked permanent stays illegal.
+    for bad in ["[$yard]", "[$marked, $marked]"] {
+        let (code, out) = run(&state, &format!("A cast $p;\nA choose for $p choice 0 = {bad};"));
+        assert_eq!(code, Code::Illegal, "{bad}\n{out}");
+    }
+}
+
+#[test]
+fn modal_cast_targeting_unattached_aura_and_converge_x_are_corpus_skew() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let aura_state = format!(
+        "mana A = {{ green: 1, colorless: 1 }};\n\
+         card oracle \"{MODAL_ENCHANT_DESTROY}\" as $s {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{CREATURE_AURA}\" as $aura {{ owner = B; controller = B; zone = battlefield; }}"
+    );
+    let (code, out) = run(
+        &aura_state,
+        "A cast $s targeting $aura choosing { mode_group 1 = [mode 2]; };",
+    );
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("corpus:unattached-aura"), "{out}");
+
+    let converge_state = format!(
+        "mana A = {{ green: 1, colorless: 2 }};\n\
+         card oracle \"{CONVERGE_CREATURE}\" as $c {{ owner = A; zone = A.hand; }}"
+    );
+    let (code, out) = run(&converge_state, "A cast $c choosing { variable x = 1; };");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("corpus:variable-x-unused"), "{out}");
+}

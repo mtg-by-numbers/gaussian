@@ -322,7 +322,7 @@ impl Driver<'_> {
         }
     }
 
-    fn target_slots(&mut self, named: &[Target]) -> Option<Vec<usize>> {
+    pub(super) fn target_slots(&mut self, named: &[Target]) -> Option<Vec<usize>> {
         let mut out = Vec::with_capacity(named.len());
         for t in named {
             let Target::Object(alias) = t else {
@@ -338,9 +338,15 @@ impl Driver<'_> {
         Some(out)
     }
 
-    fn consume_forced_discard(&mut self, by: usize, read: &GameRead, want: &[usize]) -> bool {
+    pub(super) fn matching_forced_discard_batch(
+        &self,
+        by: usize,
+        read: &GameRead,
+        want: &[usize],
+        since: u64,
+    ) -> Option<u16> {
         let mut by_batch: Vec<(u16, Vec<usize>)> = Vec::new();
-        for (batch, slot) in self.eng.discarded_since(self.auto_choice.log_tail) {
+        for (batch, slot) in self.eng.discarded_since(since) {
             let si = usize::from(slot);
             if self.auto_choice.explicit_slots.contains(&si)
                 || self.auto_choice.consumed_batches.contains(&(batch, by))
@@ -366,11 +372,20 @@ impl Driver<'_> {
             slots.sort_unstable();
             slots.dedup();
             if slots == want {
-                self.auto_choice.consumed_batches.push((batch, by));
-                return true;
+                return Some(batch);
             }
         }
-        false
+        None
+    }
+
+    fn consume_forced_discard(&mut self, by: usize, read: &GameRead, want: &[usize]) -> bool {
+        let Some(batch) =
+            self.matching_forced_discard_batch(by, read, want, self.auto_choice.log_tail)
+        else {
+            return false;
+        };
+        self.auto_choice.consumed_batches.push((batch, by));
+        true
     }
 
     fn consume_singleton_army(&mut self, by: usize, read: &GameRead, alias: &str) -> bool {
@@ -504,40 +519,6 @@ impl Driver<'_> {
             }
         }
         Ok(())
-    }
-}
-
-impl Driver<'_> {
-    /// An illegal action in a case whose setup put an Aura on the battlefield
-    /// attached to nothing: the Aura went to its owner's graveyard before any
-    /// action (CR 704.5m), so the fixture's own setup, not the action, is
-    /// what diverges from the rules, and the case is corpus skew.
-    pub(super) fn classify_skew(&mut self, e: Refusal) -> Refusal {
-        let Ok(read) = self.read() else {
-            return e;
-        };
-        let dead_aura = read
-            .zones
-            .iter()
-            .filter(|z| z.0 == crate::dsl::Zone::Graveyard)
-            .flat_map(|z| z.2.iter())
-            .filter(|o| o.subtypes.iter().any(|s| s == "Aura"))
-            .any(|o| {
-                self.case.cards.iter().any(|c| {
-                    c.zone == gx_oracle::vizier::case::Zone::Battlefield
-                        && self
-                            .handles
-                            .get(c.alias.as_str())
-                            .is_some_and(|h| o.handles.contains(h))
-                })
-            });
-        if dead_aura {
-            return Refusal::unsupported(
-                "corpus:unattached-aura",
-                "an Aura set up on the battlefield attached to nothing",
-            );
-        }
-        e
     }
 }
 
@@ -689,8 +670,9 @@ impl Driver<'_> {
         let word = if ordered { "ordered-list" } else { "list" };
         let mut args = Vec::with_capacity(items.len() + 1);
         args.push(Arg::Word(word.into()));
-        args.extend(items);
-        self.apply(by, Verb::Choose, args)?;
+        args.extend(items.iter().cloned());
+        self.apply(by, Verb::Choose, args)
+            .map_err(|e| self.classify_choose_skew(by, &items, e))?;
         self.note_explicit_slots(picked);
         Ok(())
     }

@@ -18,7 +18,6 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#payment-order-6012h),
 //! [04-control-stack.md](../../../../../docs/hld/04-control-stack.md) ("Decisions").
 
-use gx_prog::spell::GENERIC;
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -30,7 +29,7 @@ use gx_view::repl_index;
 
 use super::super::choose::{self, kind};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{PLAN, SlotWalk, convoke};
+use super::{SlotWalk, convoke};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// The window's one delve action, `CHOOSE | OPEN`: the largest operand, so
@@ -166,7 +165,7 @@ pub(crate) fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !cx.env.has_casting || delve_face(cx, f).is_none() {
         return Ok(false);
     }
-    if cx.read(f.at as usize + PLAN, 8).to_le_bytes()[GENERIC] == 0 {
+    if cx.read_plan(f.at as usize).generic == 0 {
         return Ok(false);
     }
     let r = cx.g.regions();
@@ -206,7 +205,7 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if !is_code(action) || !any(cx, f, seat)? {
         return Err(StepError::OutOfRange);
     }
-    let generic = cx.read(f.at as usize + PLAN, 8).to_le_bytes()[GENERIC];
+    let generic = cx.read_plan(f.at as usize).saturating_pips()[7];
     let spec = choose::Spec {
         kind: kind::OBJECT | kind::GRAVE_ZONE,
         seat,
@@ -230,12 +229,9 @@ pub(crate) fn paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     dest: u16,
     n: u8,
 ) -> Result<(), StepError> {
-    let at = usize::from(dest) + PLAN;
-    let mut plan = cx.read(at, 8).to_le_bytes();
-    if let Some(g) = plan.get_mut(GENERIC) {
-        *g = g.saturating_sub(n);
-    }
-    cx.set(at, 8, u64::from_le_bytes(plan))
+    let mut plan = cx.read_plan(usize::from(dest));
+    plan.generic = plan.generic.saturating_sub(u16::from(n));
+    cx.write_plan(usize::from(dest), plan)
 }
 
 /// The exile row of a picked graveyard card `o` (CR 702.66a).

@@ -189,3 +189,255 @@ fn a_cast_trigger_choice_resumes_settling_the_non_hold_cast() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["$first.zone = battlefield", "$second.zone = stack"]);
 }
+
+/// A `{B}` sorcery: target player discards a card.
+const DISCARD_ONE: &str = "a21c85f3-482b-47e5-9321-0ca21e110bd8";
+/// A creature with madness `{2}{B}`.
+const MADNESS_VAMP: &str = "378110e9-62d6-4dcf-a2e3-813081c82ec4";
+/// A sorcery with madness `{1}{R}` that deals 4 damage to target creature.
+const MADNESS_BURN: &str = "9aaf0df7-5e2d-4f49-a8cb-66523be15ad6";
+/// A sorcery with madness `{1}{B}` that destroys target tapped creature.
+const MADNESS_KILL: &str = "8fd8b4ef-69c8-43aa-9cbe-c46dba845ba8";
+/// A creature with convoke and madness `{2}{B}`.
+const MADNESS_CONVOKE: &str = "bafc2e11-5f1c-46f1-a852-2330e099b8e2";
+/// A creature with survival: at postcombat main if tapped, may put a permanent card from hand onto battlefield.
+const SURVIVAL_PERM: &str = "76372327-41ec-4516-abff-3b612e073629";
+
+#[test]
+fn empty_optional_declines_after_auto_skipped_madness_and_survival() {
+    if !have_release() {
+        return;
+    }
+    // Unpayable madness (no mana): discard, pass pair resolves trigger, empty decline at priority.
+    let no_mana = format!(
+        "mana A = {{ black: 1 }};\nmana B = {{}};\n\
+         card oracle \"{DISCARD_ONE}\" as $disc {{ owner = A; zone = hand; }}\n\
+         card oracle \"{MADNESS_VAMP}\" as $mad {{ owner = B; zone = hand; }}\n\
+         card oracle \"{BEAR}\" as $extra {{ owner = B; zone = hand; }}"
+    );
+    let (code, out) = run(
+        &no_mana,
+        "A cast $disc targeting B;\nB choose for $disc choice 0 = $mad;\n\
+         A pass priority;\nB pass priority;\nB choose for $mad choice 0 = [];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$mad.zone = B.graveyard", "turn.phase = precombat_main"]);
+
+    // Unpayable madness (mana available, no legal creature target).
+    let no_tgt = format!(
+        "mana A = {{ black: 1 }};\nmana B = {{ colorless: 1, red: 1 }};\n\
+         card oracle \"{DISCARD_ONE}\" as $disc {{ owner = A; zone = hand; }}\n\
+         card oracle \"{MADNESS_BURN}\" as $mad {{ owner = B; zone = hand; }}\n\
+         card oracle \"{BEAR}\" as $extra {{ owner = B; zone = hand; }}"
+    );
+    let (code, out) = run(
+        &no_tgt,
+        "A cast $disc targeting B;\nB choose for $disc choice 0 = $mad;\n\
+         A pass priority;\nB pass priority;\nB choose for $mad choice 0 = [];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$mad.zone = B.graveyard", "turn.phase = precombat_main"]);
+
+    // Survival trigger at postcombat main with only a non-permanent card in hand.
+    let surv = format!(
+        "turn {{ number = 1; active = A; phase = combat; step = end_of_combat; }}\n\
+         priority {{ holder = A; }}\n\
+         card oracle \"{SURVIVAL_PERM}\" as $s {{ owner = A; controller = A; zone = battlefield; tapped = true; }}\n\
+         card oracle \"{JAB}\" as $inst {{ owner = A; zone = hand; }}"
+    );
+    let (code, out) = run(
+        &surv,
+        "A pass priority;\nB pass priority;\nA pass priority;\nB pass priority;\n\
+         A choose for $s choice 0 = [];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$inst.zone = A.hand", "turn.phase = postcombat_main"]);
+}
+
+#[test]
+fn forced_discard_stops_before_auto_resolving_madness_trigger() {
+    if !have_release() {
+        return;
+    }
+    // 1-card hand forces discard of madness card; adapter stops at priority with madness
+    // trigger on stack so explicit discard choose + pass pair + madness cast succeed.
+    let state = format!(
+        "mana A = {{ black: 1 }};\nmana B = {{ colorless: 1, black: 1 }};\n\
+         card oracle \"{DISCARD_ONE}\" as $disc {{ owner = A; zone = hand; }}\n\
+         card oracle \"{MADNESS_KILL}\" as $mad {{ owner = B; zone = hand; }}\n\
+         card oracle \"{BEAR}\" as $tapped {{ owner = A; controller = A; zone = battlefield; tapped = true; }}"
+    );
+    for pick in ["$mad", "[$mad]"] {
+        let (code, out) = run(
+            &state,
+            &format!(
+                "A cast $disc targeting B;\nB choose for $disc choice 0 = {pick};\n\
+                 A pass priority;\nB pass priority;\n\
+                 B choose for $mad choice 0 = $mad;\nB choose for $mad choice 1 = $tapped;\n\
+                 A pass priority;\nB pass priority;"
+            ),
+        );
+        assert_eq!(code, Code::Legal, "{pick}\n{out}");
+        has(
+            &out,
+            &[
+                "$tapped.zone = A.graveyard",
+                "$mad.zone = B.graveyard",
+                "stack.objects = []",
+                "turn.phase = precombat_main",
+            ],
+        );
+    }
+
+    // Active player self-discard of sole madness card, followed by explicit discard choose + pass pair.
+    let self_disc = format!(
+        "mana A = {{ colorless: 1, black: 2 }};\n\
+         card oracle \"{DISCARD_ONE}\" as $disc {{ owner = A; zone = hand; }}\n\
+         card oracle \"{MADNESS_KILL}\" as $mad {{ owner = A; zone = hand; }}\n\
+         card oracle \"{BEAR}\" as $tapped {{ owner = B; controller = B; zone = battlefield; tapped = true; }}"
+    );
+    let (code, out) = run(
+        &self_disc,
+        "A cast $disc targeting A;\nA choose for $disc choice 0 = $mad;\n\
+         A pass priority;\nB pass priority;\n\
+         A choose for $mad choice 0 = $mad;\nA choose for $mad choice 1 = $tapped;\n\
+         A pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$tapped.zone = B.graveyard",
+            "$mad.zone = A.graveyard",
+            "stack.objects = []",
+        ],
+    );
+
+    // Same forced 1-card discard when madness is unpayable: pass pair resolves the trigger
+    // (staying in precombat_main), then empty decline is accepted at priority.
+    let unpayable = format!(
+        "mana A = {{ black: 1 }};\nmana B = {{}};\n\
+         card oracle \"{DISCARD_ONE}\" as $disc {{ owner = A; zone = hand; }}\n\
+         card oracle \"{MADNESS_VAMP}\" as $mad {{ owner = B; zone = hand; }}"
+    );
+    let (code, out) = run(
+        &unpayable,
+        "A cast $disc targeting B;\nB choose for $disc choice 0 = $mad;\n\
+         A pass priority;\nB pass priority;\nB choose for $mad choice 0 = [];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$mad.zone = B.graveyard",
+            "stack.objects = []",
+            "turn.phase = precombat_main",
+        ],
+    );
+
+    // If a sorcery-speed cast follows the forced discard choose directly, settling resumes.
+    let resume = format!(
+        "mana A = {{ black: 1, green: 1 }};\nmana B = {{}};\n\
+         card oracle \"{DISCARD_ONE}\" as $disc {{ owner = A; zone = hand; }}\n\
+         card oracle \"{RUNE}\" as $rune {{ owner = A; zone = hand; }}\n\
+         card oracle \"{MADNESS_VAMP}\" as $mad {{ owner = B; zone = hand; }}"
+    );
+    let (code, out) = run(
+        &resume,
+        "A cast $disc targeting B;\nB choose for $disc choice 0 = $mad;\nA cast $rune;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$mad.zone = B.graveyard",
+            "$rune.zone = battlefield",
+            "stack.objects = []",
+        ],
+    );
+}
+
+#[test]
+fn resolving_madness_cast_with_convoke_autopays_mana_window() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ black: 1 }};\nmana B = {{ black: 1 }};\n\
+         card oracle \"{DISCARD_ONE}\" as $disc {{ owner = A; zone = hand; }}\n\
+         card oracle \"{MADNESS_CONVOKE}\" as $mad {{ owner = B; zone = hand; }}\n\
+         card oracle \"{BEAR}\" as $extra {{ owner = B; zone = hand; }}\n\
+         {}\n{}",
+        bear("h1", "B"),
+        bear("h2", "B")
+    );
+    for accept in ["$mad", "[$mad]", "true"] {
+        let (code, out) = run(
+            &state,
+            &format!(
+                "A cast $disc targeting B;\nB choose for $disc choice 0 = $mad;\n\
+                 A pass priority;\nB pass priority;\n\
+                 B choose for $mad choice 0 = {accept};\n\
+                 A pass priority;\nB pass priority;"
+            ),
+        );
+        assert_eq!(code, Code::Legal, "{accept}\n{out}");
+        has(
+            &out,
+            &[
+                "$mad.zone = battlefield",
+                "$h1.tapped = true",
+                "$h2.tapped = true",
+                "stack.objects = []",
+            ],
+        );
+    }
+
+    // Explicit payment after accepting a resolving madness convoke cast is not overridden.
+    let (code, out) = run(
+        &state,
+        "A cast $disc targeting B;\nB choose for $disc choice 0 = $mad;\n\
+         A pass priority;\nB pass priority;\n\
+         B choose for $mad choice 0 = $mad;\n\
+         B payment spend black;\nB payment activate $h1;\nB payment activate $h2;\n\
+         B payment commit;\n\
+         A pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$mad.zone = battlefield",
+            "$h1.tapped = true",
+            "$h2.tapped = true",
+            "stack.objects = []",
+        ],
+    );
+
+    // Combined forced 1-card self-discard + resolving madness convoke.
+    let self_convoke = format!(
+        "mana A = {{ black: 2 }};\n\
+         card oracle \"{DISCARD_ONE}\" as $disc {{ owner = A; zone = hand; }}\n\
+         card oracle \"{MADNESS_CONVOKE}\" as $mad {{ owner = A; zone = hand; }}\n\
+         {}\n{}",
+        bear("h1", "A"),
+        bear("h2", "A")
+    );
+    let (code, out) = run(
+        &self_convoke,
+        "A cast $disc targeting A;\nA choose for $disc choice 0 = $mad;\n\
+         A pass priority;\nB pass priority;\n\
+         A choose for $mad choice 0 = $mad;\n\
+         A pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$mad.zone = battlefield",
+            "$h1.tapped = true",
+            "$h2.tapped = true",
+            "stack.objects = []",
+        ],
+    );
+}

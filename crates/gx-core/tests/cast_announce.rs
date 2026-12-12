@@ -41,6 +41,7 @@ const TWO: [Target; 2] = [PLAYER, PLAYER];
 struct Book {
     ops: [Op; 8],
     n: usize,
+    cost: [u8; 8],
     targets: &'static [Target],
     modes: u8,
     /// How many `{X}` the cost has.
@@ -55,6 +56,7 @@ impl Book {
         Self {
             ops,
             n,
+            cost: [0, 0, 0, 1, 0, 0, 0, 0],
             targets,
             modes: 0,
             x: 0,
@@ -63,7 +65,7 @@ impl Book {
     }
     fn spell(&self) -> Spell<'_> {
         Spell {
-            cost: [0, 0, 0, 1, 0, 0, 0, 0],
+            cost: self.cost,
             additional: [0; 8],
             targets: self.targets,
             timing: Timing::Instant,
@@ -471,4 +473,61 @@ fn two_xs_at_two_count_four_in_the_stack_mana_value() {
     let ch = gx_view::chars::get(&gx_view::derive::Buffer::view(&*w.d), usize::from(o.slot))
         .expect("chars entry");
     assert_eq!(ch.mana_value, 4);
+}
+
+/// CR 107.3a, 121.4, 601.2b, 601.2f, 601.2h: wide X = 1198 on `{X}{U}{U}`
+/// with 1200 `{U}` lists, locks, pays, and resolves `DRAW` in bounded work.
+#[test]
+fn wide_x_above_u8_announces_pays_and_resolves_draw() {
+    let mut book = Book::new("DRAW r0, ctx.x\nRET", &ONE);
+    (book.cost, book.x) = ([0, 2, 0, 0, 0, 0, 0, 0], 1);
+    let mut w = World::new(book);
+    let mut d = decision(w.step());
+    while !(d.kind == DecisionKind::Priority && d.count > 1) {
+        if d.kind == DecisionKind::Priority {
+            w.with(|cx| {
+                let (b, k) = (cx.batch().unwrap(), mana::key(0, 1, mana::GENERIC));
+                for n in [255, 255, 255, 255, 180] {
+                    let ev = Event::new(K::AddMana, b).with_seat((d.seat + 1) % 4);
+                    cx.emit_with(&ev.with_c(mana::word(k, n)), &[]).unwrap();
+                }
+            });
+        }
+        d = decision(w.apply(&d, 0));
+    }
+    let (seat, tgt) = (d.seat, (d.seat + 1) % 4);
+    let lib = u32::from(w.g.zones[zone::library(usize::from(tgt)) as usize].len);
+    let armed = gx_alloc::check::arm();
+    let xd = decision(w.apply(&d, 1));
+    assert_eq!((xd.count, arg_of(w.code(&xd, 1198))), (1199, 1198));
+    let td = decision(w.apply(&xd, 1198));
+    let mut cur = decision(w.apply(&td, u16::from(tgt)));
+    assert_eq!(w.g.slots[usize::from(top(&mut w).slot)].cast_x, 1198);
+    assert_eq!(w.pool_units(usize::from(seat)), 0);
+    struct CountDraws(u32);
+    impl FullLog for CountDraws {
+        fn append(&mut self, ev: &Event) {
+            self.0 += u32::from(ev.kind == K::Draw as u8);
+        }
+        fn mark(&self) -> FullMark {
+            FullMark::ZERO
+        }
+        fn check(&self, _: FullMark) -> Result<(), FullLogError> {
+            Ok(())
+        }
+        fn restore(&mut self, _: FullMark) -> Result<(), FullLogError> {
+            Ok(())
+        }
+    }
+    let mut log = CountDraws(0);
+    for _ in 0..4 {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+        let r = apply::<gx_state::journal::Full, _, St, StoreRng>(
+            &mut w.g, &mut w.d, &mut log, &mut env, cur.tag, 0,
+        );
+        cur = decision(r.unwrap());
+    }
+    assert_eq!((w.stack_len(), log.0, armed.disarm()), (0, lib + 1, 0));
+    assert_ne!(w.g.header.seat_fields[4] & (1 << tgt), 0);
 }

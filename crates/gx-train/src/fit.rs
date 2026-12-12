@@ -15,15 +15,21 @@
 //! a setting that can change a weight.
 //!
 //! **Targets.** A sample's input is its record's observation through
-//! `Input::new`, the only entry point. Its policy target is each option's
-//! share of the root visits (none when nothing was visited). Its value target
+//! `Input::new`, the only entry point. Its policy target is selected by
+//! [`Policy`]: `visits` (the default), each option's share of the root visits;
+//! `completed-q`, the Gumbel completed-Q improvement over the recorded prior
+//! and option Q values; or `none` (value-only training). Its value target
 //! is a share per seat row, read from the absolute seat the row's relative
 //! seat names, by [`Value`]: `outcome` (the default), the game's final shares;
 //! `root`, the search's root value per seat (negative parts as 0); or a mix.
 //! Each is normalised to sum to 1 over the rows; a sample with nothing to
-//! normalise (a stalled game's zero shares) trains no value head. The first
-//! net stands as a leaf where a longer walk would stand (article 34 section
-//! 1); a target labelled by a deeper search a fixed horizon on is later work.
+//! normalise (a stalled game's zero shares, or a leaf/gated sample's zero
+//! visits) skips that head.
+
+mod target;
+pub use target::{
+    COMPLETED_Q_SCALE, COMPLETED_Q_VISIT, Policy, outcome_target, policy_target, value_target,
+};
 
 use crate::batch::{self, BatchWork, Sample};
 use crate::corpus::{self, Corpus, CorpusMeta, Record};
@@ -63,6 +69,18 @@ impl Value {
                 let w: f32 = s.strip_prefix("mix:")?.parse().ok()?;
                 (0.0..=1.0).contains(&w).then_some(Value::Mix(w))
             }
+        }
+    }
+
+    /// Converts an `attn` root-value blend weight (`0` = outcome, `1` = root) into [`Value`].
+    pub fn from_root_mix(val_mix: f32) -> Value {
+        let r = val_mix.clamp(0.0, 1.0);
+        if r <= 0.0 {
+            Value::Outcome
+        } else if r >= 1.0 {
+            Value::Root
+        } else {
+            Value::Mix(1.0 - r)
         }
     }
 }
@@ -149,6 +167,8 @@ pub struct Settings {
     pub threads: usize,
     /// The value target.
     pub value: Value,
+    /// The policy target.
+    pub policy: Policy,
     /// The net's shifts and the losses' weights (`quant` is the schedule's).
     pub net: Config,
     /// Held-out samples the post-fit report reads, at most.
@@ -173,6 +193,7 @@ impl Default for Settings {
             holdout: 0.1,
             threads: 1,
             value: Value::Outcome,
+            policy: Policy::Visits,
             net: Config::default(),
             agree: 1_000,
         }
@@ -208,36 +229,26 @@ pub fn shuffle(order: &mut [usize], seed: u64, epoch: u32) {
     }
 }
 
-/// `v` over its sum, rounded once to `f32`; none when the sum is not
-/// positive.
-fn norm(v: &[f64]) -> Option<Vec<f32>> {
-    let sum: f64 = v.iter().sum();
-    (sum > 0.0).then(|| v.iter().map(|x| (x / sum) as f32).collect())
+/// `r`'s value and policy targets over `x`'s seat and option rows, under
+/// `value` and `policy` (`seats` seats a game, `one` pot units).
+pub fn targets_with(
+    r: &Record,
+    x: &Input,
+    seats: usize,
+    one: u64,
+    value: Value,
+    policy: Policy,
+) -> (Vec<f32>, Vec<f32>) {
+    let v = value_target(r, x.seats, value, |row| {
+        (usize::from(r.seat) + x.ids[row].unwrap_or(row)) % seats.max(1)
+    });
+    let p = policy_target(r, one, policy);
+    (v.unwrap_or_default(), p.unwrap_or_default())
 }
 
-/// `r`'s value and policy targets over `x`'s seat and option rows (module
-/// doc), `seats` seats a game.
+/// `r`'s value and visit-share policy targets over `x`'s seat and option rows.
 pub fn targets(r: &Record, x: &Input, seats: usize, value: Value) -> (Vec<f32>, Vec<f32>) {
-    let rows = |abs: &dyn Fn(usize) -> f64| -> Option<Vec<f32>> {
-        let at = |row: usize| (usize::from(r.seat) + x.ids[row].unwrap_or(row)) % seats.max(1);
-        norm(&(0..x.seats).map(|row| abs(at(row))).collect::<Vec<_>>())
-    };
-    let outcome = || rows(&|s| r.shares.get(s).map_or(0.0, |&v| v as f64));
-    let root = || rows(&|s| r.root.get(s).map_or(0.0, |&v| v.max(0) as f64));
-    let v = match value {
-        Value::Outcome => outcome(),
-        Value::Root => root(),
-        Value::Mix(w) => match (outcome(), root()) {
-            (Some(o), Some(q)) => {
-                let w = f64::from(w);
-                let mix = |(a, b): (&f32, &f32)| f64::from(*a) * w + f64::from(*b) * (1.0 - w);
-                norm(&o.iter().zip(&q).map(mix).collect::<Vec<_>>())
-            }
-            (o, q) => o.or(q),
-        },
-    };
-    let visits: Vec<f64> = r.visits.iter().map(|&v| f64::from(v)).collect();
-    (v.unwrap_or_default(), norm(&visits).unwrap_or_default())
+    targets_with(r, x, seats, 1, value, Policy::Visits)
 }
 
 /// A corpus made ready: each record's input and targets, and its side.
@@ -255,9 +266,9 @@ pub struct Data {
     pub train: Vec<usize>,
     /// Indexes of the held-out records, in corpus order.
     pub held: Vec<usize>,
-    /// Held-out observations and visit counts saved for [`report_data`]
+    /// Held-out observations and policy targets saved for [`report_data`]
     /// (at most `s.agree`), so the raw [`Corpus`] can be dropped before fit.
-    agree_obs: Vec<(Owned, Vec<u32>)>,
+    agree_obs: Vec<(Owned, Vec<f32>)>,
 }
 
 impl Data {
@@ -277,13 +288,13 @@ impl Data {
         for (i, r) in c.records.iter().enumerate() {
             let owned = r.obs();
             let x = Input::new(&owned.obs(), seats)?;
-            let (v, p) = targets(r, &x, seats, s.value);
+            let (v, p) = targets_with(r, &x, seats, c.one, s.value, s.policy);
             d.inputs.push(x);
             d.value.push(v);
             d.policy.push(p);
             if held_out(r.seed, s.holdout) {
                 if d.agree_obs.len() < s.agree {
-                    d.agree_obs.push((owned, r.visits.clone()));
+                    d.agree_obs.push((owned, d.policy[i].clone()));
                 }
                 d.held.push(i);
             } else {
@@ -297,6 +308,7 @@ impl Data {
     /// are freed as each compact `u7` [`Input`] is built.
     pub fn from_corpus(c: Corpus, s: &Settings) -> Result<Data, Error> {
         let seats = usize::from(c.seats);
+        let one = c.one;
         let total = c.records.len();
         let mut d = Data {
             seats: c.seats,
@@ -310,13 +322,13 @@ impl Data {
         for (i, r) in c.records.into_iter().enumerate() {
             let owned = r.obs();
             let x = Input::new(&owned.obs(), seats)?;
-            let (v, p) = targets(&r, &x, seats, s.value);
+            let (v, p) = targets_with(&r, &x, seats, one, s.value, s.policy);
             d.inputs.push(x);
             d.value.push(v);
             d.policy.push(p);
             if held_out(r.seed, s.holdout) {
                 if d.agree_obs.len() < s.agree {
-                    d.agree_obs.push((owned, r.visits));
+                    d.agree_obs.push((owned, d.policy[i].clone()));
                 }
                 d.held.push(i);
             } else {
@@ -340,7 +352,7 @@ impl Data {
             agree_obs: Vec::with_capacity(s.agree),
         };
         let mut cells = vec![0i32; ROWS_2.cells()];
-        let meta = corpus::stream(paths, |seats, r| -> Result<(), Error> {
+        let meta = corpus::stream(paths, |seats, one, r| -> Result<(), Error> {
             d.seats = seats;
             let i = d.inputs.len();
             r.write_cells(&mut cells);
@@ -351,7 +363,7 @@ impl Data {
                 n: r.n,
             };
             let x = Input::new(&obs, usize::from(seats))?;
-            let (v, p) = targets(&r, &x, usize::from(seats), s.value);
+            let (v, p) = targets_with(&r, &x, usize::from(seats), one, s.value, s.policy);
             d.inputs.push(x);
             d.value.push(v);
             d.policy.push(p);
@@ -364,7 +376,7 @@ impl Data {
                             options: r.options,
                             n: r.n,
                         },
-                        r.visits,
+                        d.policy[i].clone(),
                     ));
                 }
                 d.held.push(i);
@@ -669,15 +681,15 @@ pub fn report_data(
     let pol = info.offset(1);
     let (mut sc, mut cells) = (Scratch::new(info), vec![0; info.out_cells()]);
     let mut top1 = (0, 0);
-    for (x, (_, visits)) in xs.iter().zip(&d.agree_obs) {
+    for (x, (_, policy)) in xs.iter().zip(&d.agree_obs) {
         let n = usize::from(x.n);
-        if n < 2 || visits.iter().all(|&v| v == 0) {
+        if n < 2 || policy.len() != n {
             continue;
         }
         m.eval(x, info.all(), &mut sc, &mut Out { cells: &mut cells })
             .map_err(|_| Error::Input("the integer net refused an observation"))?;
         top1.1 += 1;
-        top1.0 += u32::from(first_max(&cells[pol..pol + n]) == first_max(visits));
+        top1.0 += u32::from(first_max(&cells[pol..pol + n]) == first_max(policy));
     }
     finite("weights", &p.data)?;
     Ok(Report {

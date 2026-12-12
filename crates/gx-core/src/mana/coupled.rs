@@ -25,6 +25,7 @@ use gx_prog::spell::Pips;
 use gx_state::event::mana;
 
 use super::{FLEX, GROUPS, Supply, TYPE_BITS, accepts, pays_base, pip_of, type_mask};
+use crate::cost::{PipCost, WidePips};
 
 /// Distinct coupled sources a supply holds (identical ones are counted).
 pub const COUPLED: usize = 4;
@@ -215,7 +216,7 @@ impl Yields {
 /// Whether `s` pays `pips` with some of its coupled sources activated (CR
 /// 601.2g, 605.3a, 601.2h): their costs paid from its cells and flexible
 /// units, their yields added to what is left.
-pub(crate) fn pays(s: &Supply, pips: &Pips, admit: u128) -> bool {
+pub(crate) fn pays(s: &Supply, pips: &WidePips, admit: u128) -> bool {
     let (base, mut search) = Search::new(s, pips, admit);
     let st = (&base, &Yields::EMPTY, &Yields::EMPTY, s.coupled.count);
     search.entry((0, 1), 0, st, false)
@@ -225,10 +226,11 @@ pub(crate) fn pays(s: &Supply, pips: &Pips, admit: u128) -> bool {
 pub(crate) fn pays_after(
     s: &Supply,
     (cost, added): (&Pips, &[u32; mana::CELLS]),
-    pips: &Pips,
+    pips: &impl PipCost,
     admit: u128,
 ) -> bool {
-    let (base, mut search) = Search::new(s, pips, admit);
+    let pips = pips.wide();
+    let (base, mut search) = Search::new(s, &pips, admit);
     let cur = Yields(*added, [(0, 0, 0); COUPLED], 0);
     let st = (&base, &Yields::EMPTY, &cur, s.coupled.count);
     search.cost((usize::MAX, 0), st, *cost, 0, None)
@@ -237,13 +239,13 @@ pub(crate) fn pays_after(
 /// One search over the coupled entries of a supply.
 struct Search<'a> {
     c: &'a Coupled,
-    pips: &'a Pips,
+    pips: &'a WidePips,
     admit: u128,
     budget: u32,
 }
 
 impl<'a> Search<'a> {
-    fn new(s: &'a Supply, pips: &'a Pips, admit: u128) -> (Supply, Self) {
+    fn new(s: &'a Supply, pips: &'a WidePips, admit: u128) -> (Supply, Self) {
         let mut base = *s;
         base.coupled.len = 0;
         let search = Self {

@@ -411,7 +411,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::COSTS => costs::run(cx, f, o, seat),
         stage::MANA => pay::open(cx, f, seat),
         stage::PAY => {
-            let t = cx.read(at + PLAN, 8).to_le_bytes();
+            let t = cx.read_plan(at);
             let admit = super::admit::admit(cx, f)?;
             let Some((cells, take)) = mana::pay_cells(cx, seat, &t, admit)? else {
                 return abandon(cx, f);
@@ -686,5 +686,5 @@ pub use super::pay::ABANDON;
 mod asked;
 mod castable;
 use asked::ask;
-pub use asked::{Asked, asked, asked_admit};
+pub use asked::{Asked, asked, asked_admit, asked_plan};
 use castable::castable_card;

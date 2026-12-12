@@ -24,7 +24,7 @@ use crate::Error;
 use crate::attn::fit::AttnSettings;
 use crate::attn::input::{AttnTarget, InputScratch, InputV3};
 use crate::corpus::{self, Corpus, CorpusMeta, Record};
-use crate::fit::held_out;
+use crate::fit::{Policy, Value, held_out, outcome_target, policy_target, value_target};
 
 /// Maximum seats stored inline in [`SampleTargets`].
 pub const MAX_SEATS: usize = 8;
@@ -222,7 +222,7 @@ fn ingest_game<R: Borrow<Record>>(
         if !is_held && pos % stride != 0 {
             continue;
         }
-        ingest_sample(data, (records, pos), one_f, s, is_held, &work.meta)?;
+        ingest_sample(data, (records, pos), one, one_f, s, is_held, &work.meta)?;
     }
     Ok(())
 }
@@ -272,6 +272,7 @@ fn game_meta<R: Borrow<Record>>(
 fn ingest_sample<R: Borrow<Record>>(
     data: &mut AttnData,
     (records, pos): (&[R], usize),
+    one: u64,
     one_f: f64,
     s: &AttnSettings,
     is_held: bool,
@@ -291,8 +292,8 @@ fn ingest_sample<R: Borrow<Record>>(
         (usize::from(r.seat) + rel) % seats.max(1)
     };
 
-    let (outcome_opt, value_opt) = value_targets(r, m, s.cfg.val_mix, &abs_at);
-    let (policy_off, policy_len) = push_policy(data, r)?;
+    let (outcome_opt, value_opt) = value_targets(r, m, s.resolved_value(), &abs_at);
+    let (policy_off, policy_len) = push_policy(data, r, one, s.policy)?;
     let (place2, place2_len) = place2_target(r, (m, seats), &abs_at);
     let (surv, surv_len) = surv_target(r, (m, seats), &abs_at);
     let (lead4, lead4_len) = lead4_target((records, pos), meta, m, &abs_at);
@@ -329,51 +330,44 @@ fn ingest_sample<R: Borrow<Record>>(
     Ok(())
 }
 
-/// The outcome shares and the value target (outcome blended with the root
-/// values by `val_mix`) of `m` seat rows, each normalised, when present.
+/// Packs `v` (up to `MAX_SEATS`) into an inline `[f32; MAX_SEATS]` array.
+fn pack8(v: Option<Vec<f32>>) -> Option<[f32; MAX_SEATS]> {
+    let v = v?;
+    let mut out = [0.0f32; MAX_SEATS];
+    let n = v.len().min(MAX_SEATS);
+    out[..n].copy_from_slice(&v[..n]);
+    Some(out)
+}
+
+/// The outcome shares and the value target under `value` of `m` seat rows,
+/// each normalised, when present.
 fn value_targets(
     r: &Record,
     m: usize,
-    val_mix: f32,
+    value: Value,
     abs_at: &impl Fn(usize) -> usize,
 ) -> (Option<[f32; MAX_SEATS]>, Option<[f32; MAX_SEATS]>) {
-    let mut raw_out = [0.0f64; MAX_SEATS];
-    let mut raw_root = [0.0f64; MAX_SEATS];
-    for row in 0..m {
-        let a = abs_at(row);
-        raw_out[row] = r.shares.get(a).map_or(0.0, |&v| v as f64);
-        raw_root[row] = r.root.get(a).map_or(0.0, |&v| v.max(0) as f64);
-    }
-    let outcome_opt = norm8(&raw_out, m);
-    let root_opt = norm8(&raw_root, m);
-    let value_opt = match (outcome_opt, root_opt) {
-        (Some(o), Some(q)) if val_mix > 0.0 => {
-            let w_root = f64::from(val_mix.clamp(0.0, 1.0));
-            let w_out = 1.0 - w_root;
-            let mut blended = [0.0f64; MAX_SEATS];
-            for row in 0..m {
-                blended[row] = f64::from(o[row]) * w_out + f64::from(q[row]) * w_root;
-            }
-            norm8(&blended, m)
-        }
-        (Some(o), _) => Some(o),
-        (None, Some(q)) => Some(q),
-        (None, None) => None,
+    let outcome_opt = pack8(outcome_target(r, m, abs_at));
+    let value_opt = match value {
+        Value::Outcome => outcome_opt,
+        _ => pack8(value_target(r, m, value, abs_at)),
     };
     (outcome_opt, value_opt)
 }
 
-/// Pushes the record's visit distribution onto the policy arena; its
-/// offset and length (`0` without visits).
-fn push_policy(data: &mut AttnData, r: &Record) -> Result<(u32, u16), Error> {
+/// Pushes the record's policy distribution under `policy` onto the policy
+/// arena; its offset and length (`0` when absent).
+fn push_policy(
+    data: &mut AttnData,
+    r: &Record,
+    one: u64,
+    policy: Policy,
+) -> Result<(u32, u16), Error> {
     let policy_off = u32::try_from(data.policy_arena.len())
         .map_err(|_| Error::Input("policy_arena offset overflow"))?;
-    let visit_sum: f64 = r.visits.iter().map(|&v| f64::from(v)).sum();
-    let policy_len = if visit_sum > 0.0 {
-        for &v in &r.visits {
-            data.policy_arena.push((f64::from(v) / visit_sum) as f32);
-        }
-        u16::try_from(r.visits.len()).map_err(|_| Error::Input("policy length exceeds u16"))?
+    let policy_len = if let Some(p) = policy_target(r, one, policy) {
+        data.policy_arena.extend_from_slice(&p);
+        u16::try_from(p.len()).map_err(|_| Error::Input("policy length exceeds u16"))?
     } else {
         0
     };

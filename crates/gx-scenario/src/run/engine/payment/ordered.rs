@@ -13,6 +13,7 @@ use crate::run::Refusal;
 use gx_core::control::activate;
 use gx_core::control::cast::autopay::{self, plan};
 use gx_core::control::{Ctx, GameStore};
+use gx_core::cost::WidePips;
 use gx_core::legal::{arg_of, class, class_of, code};
 use gx_core::mana;
 use gx_prog::spell::{Ability, Leg, leg};
@@ -179,7 +180,7 @@ fn supply_from(
 pub(super) fn plan_and_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    pips: &Pips,
+    pips: &WidePips,
     (bar, admit): (activate::Bar, u128),
     (legal, avoid, defer_avoid): (&[u32], &[u16], bool),
 ) -> (autopay::Auto, mana::Supply) {
@@ -188,8 +189,10 @@ pub(super) fn plan_and_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         .then(|| collect_legal(cx, seat, (bar, admit), legal, &mut cands))
         .flatten();
     let pool = mana::pool(cx.g, seat);
+    let narrow = (pips.generic <= u8::MAX as u16).then(|| pips.saturating_pips());
     let auto = collected
-        .and_then(|n| choose_avoiding(&pool, pips, &mut cands[..n], admit, avoid, defer_avoid))
+        .zip(narrow)
+        .and_then(|(n, p)| choose_avoiding(&pool, &p, &mut cands[..n], admit, avoid, defer_avoid))
         .unwrap_or_else(|| autopay::next_except(cx, seat, pips, bar, admit));
     let mut supply = mana::Supply::of([0; unit::CELLS]);
     if auto == autopay::Auto::Ask {

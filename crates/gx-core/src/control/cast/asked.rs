@@ -50,6 +50,9 @@ pub fn asked<G: EmitStore>(
         ob.copy_from_slice(bytes(OBJ, 4)?);
         let mut plan = [0u8; 8];
         plan.copy_from_slice(bytes(PLAN, 8)?);
+        if *bytes(PLAN + 8, 1)?.first()? != 0 {
+            plan[gx_prog::spell::GENERIC] = u8::MAX;
+        }
         let seat = *bytes(SEAT, 1)?.first()?;
         let part = *bytes(PART, 1)?.first()?;
         let cursor = *bytes(CURSOR, 1)?.first()?;
@@ -88,6 +91,15 @@ pub fn asked<G: EmitStore>(
         }
         _ => Asked::Other,
     })
+}
+
+/// Full 16-bit-generic locked cost plan for the `Cast` or `Activate` frame at `at`.
+pub fn asked_plan<G: EmitStore>(g: &mut G, at: u16) -> Option<crate::cost::WidePips> {
+    let r = g.regions();
+    let f = super::super::frame_at(r.frames, r.control.used, at)?;
+    matches!(f.kind, FrameKind::Cast | FrameKind::Activate).then_some(())?;
+    let i = usize::from(at) + PLAN;
+    crate::cost::WidePips::from_slice(r.frames.get(i..i + 9))
 }
 
 /// The restricted-mana `admit` mask for the `Cast` or `Activate` frame at
