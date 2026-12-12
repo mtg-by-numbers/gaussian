@@ -301,13 +301,17 @@ impl Driver<'_> {
                 self.conceded[*p] = true;
                 self.apply(*p, Verb::Concede, Vec::new())
             }
-            Act::Play { by, card } => {
+            Act::Play { by, card, back } => {
                 let at = step_index(self.read()?.step);
                 if (step_index("blockers")..=step_index("end-combat")).contains(&at) {
                     self.finish_combat()?;
                 }
                 let h = self.handle(card)?;
-                self.apply(*by, Verb::Play, vec![h])
+                let mut args = vec![h];
+                if *back {
+                    args.extend([Arg::Word("face".into()), Arg::Int(1)]);
+                }
+                self.apply(*by, Verb::Play, args)
             }
             Act::Choose { by, value } => self.choose_one(*by, value),
             Act::ChooseMany { by, picks } => self.choose_many(at, *by, picks),

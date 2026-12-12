@@ -305,3 +305,37 @@ fn entwine_mana_and_sacrifice_casts_drive() {
         + &bf(land, "l2", "A");
     assert_eq!(once(&two_lands, sac_act).0, Code::Illegal);
 }
+
+#[test]
+fn play_back_face_land_and_direct_cast_without_alias_drive() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 712.9: a modal double-faced card played with its back-face land up enters the battlefield.
+    let mdfc_land = "144119bc-7fd1-45c5-9e29-f742e7c255ac";
+    let out = ok(
+        &card(mdfc_land, "s", "A", "hand"),
+        "A play $s face back;",
+        "$s.zone = battlefield",
+    );
+    assert!(out.contains("$s.face = \"back\";\n"), "{out}");
+
+    // CR 305.1, 712.9: `face front` plays a single-faced land; `face back` on one is illegal.
+    let basic_land = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
+    let hand_land = card(basic_land, "s", "A", "hand");
+    ok(&hand_land, "A play $s face front;", "$s.zone = battlefield");
+    assert_eq!(once(&hand_land, "A play $s face back;").0, Code::Illegal);
+
+    // Direct cast with no alias deals its damage and completes mana normally.
+    let jab = "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d";
+    ok(
+        "",
+        &format!("A cast oracle \"{jab}\" targeting B;"),
+        "B.life = 18",
+    );
+    ok(
+        "mana A = { red: 2 };",
+        &format!("A cast oracle \"{jab}\" targeting B; A cast oracle \"{jab}\" targeting B;"),
+        "B.life = 16",
+    );
+}

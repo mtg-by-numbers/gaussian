@@ -66,3 +66,102 @@ fn choosing_choice_and_cast_costs_read_and_refuse() {
         assert_eq!((e.code, e.kind), (code, kind));
     }
 }
+
+#[test]
+fn play_face_and_direct_cast_without_alias_read_and_refuse() {
+    let id = "00000000-0000-4000-8000-000000000002";
+    let c = parse(&format!(
+        "A play $a;\n\
+         A play $a face front;\n\
+         A play $a face back;\n\
+         A cast oracle \"{id}\" targeting B;\n\
+         A cast oracle \"{id}\" as $explicit targeting B;\n\
+         A cast oracle \"{id}\";"
+    ))
+    .expect("reads");
+    assert_eq!(
+        c.actions[0],
+        Act::Play {
+            by: 0,
+            card: "a".into(),
+            back: false,
+        }
+    );
+    assert_eq!(
+        c.actions[1],
+        Act::Play {
+            by: 0,
+            card: "a".into(),
+            back: false,
+        }
+    );
+    assert_eq!(
+        c.actions[2],
+        Act::Play {
+            by: 0,
+            card: "a".into(),
+            back: true,
+        }
+    );
+    let Act::Cast {
+        by: 0,
+        card: c1,
+        alias: None,
+        targets: t1,
+        ..
+    } = &c.actions[3]
+    else {
+        panic!("expected direct cast without alias");
+    };
+    assert_eq!(t1, &[Target::Player(1)]);
+    let Act::Cast {
+        by: 0,
+        card: c2,
+        alias: None,
+        targets: t2,
+        ..
+    } = &c.actions[4]
+    else {
+        panic!("expected direct cast with explicit alias");
+    };
+    assert_eq!(c2, "explicit");
+    assert_eq!(t2, &[Target::Player(1)]);
+    let Act::Cast {
+        by: 0,
+        card: c3,
+        alias: None,
+        targets: t3,
+        ..
+    } = &c.actions[5]
+    else {
+        panic!("expected second direct cast without alias");
+    };
+    assert!(t3.is_empty());
+    assert_ne!(c1, c3, "distinct generated aliases");
+    assert_ne!(c1, "a");
+    assert_ne!(c1, "explicit");
+    assert!(c.cards.iter().any(|card| card.alias == *c1 && card.oracle == id));
+    assert!(c.cards.iter().any(|card| card.alias == *c3 && card.oracle == id));
+
+    // A generated alias skips any alias declared later in the case.
+    let collide = parse(&format!(
+        "A cast oracle \"{id}\" targeting B;\n\
+         A cast oracle \"{id}\" as ${c1} targeting B;"
+    ))
+    .expect("skips colliding later alias");
+    let Act::Cast { card: skipped, .. } = &collide.actions[0] else {
+        panic!();
+    };
+    assert_ne!(skipped, c1);
+
+    for bad in [
+        "A play $a face side;",
+        "A play $a face;",
+        "A play $a face 1;",
+        "A cast oracle \"not-a-uuid\" targeting B;",
+    ] {
+        assert_eq!(parse(bad).expect_err(bad).code, Inv, "{bad}");
+    }
+    let e = parse("A play $a hold;").expect_err("refused");
+    assert_eq!((e.code, e.kind), (Uns, "action:play-form"));
+}
