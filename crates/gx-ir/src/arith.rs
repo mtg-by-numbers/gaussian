@@ -160,6 +160,28 @@ pub enum Expr {
     /// (CR 107.1: "the number of different powers among creatures you
     /// control"); no member gives 0.
     Distinct(ObjSet, DistinctProp),
+    // #4400 (D-LABEL append)
+    /// The permanents this turn that crossed the `edge` under the controller's
+    /// control and pass `filter` (CR 603.4, 608.2h, 700.4: "a Phyrexian died
+    /// under your control this turn", "an artifact entered under your control
+    /// this turn"): a tally the program declares, one per distinct watch. The
+    /// filter holds no controller; the count is always the controller's.
+    Watched {
+        /// Which crossing counts.
+        edge: WatchEdge,
+        /// What the permanent must be, read as it last was on the battlefield
+        /// for a death and as it is just after it entered for an entry.
+        filter: Box<crate::filter::Filter>,
+    },
+}
+
+/// The crossing a [`Expr::Watched`] tally counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum WatchEdge {
+    /// A permanent entering the battlefield (CR 603.6a).
+    Entered,
+    /// A permanent put into a graveyard from the battlefield (CR 700.4).
+    Died,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

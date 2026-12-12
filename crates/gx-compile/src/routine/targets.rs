@@ -397,7 +397,8 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::EventAmount
             | Expr::Devotion(_)
             | Expr::TimesMutated
-            | Expr::SubjectCountersLki(_) => {}
+            | Expr::SubjectCountersLki(_)
+            | Expr::Watched { .. } => {}
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::StartingLife(p) => player_ref(*p, seen),

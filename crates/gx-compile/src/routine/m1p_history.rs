@@ -7,6 +7,7 @@
 //! | `Expr::TurnHistory(One(p), h)` | `GET_TALLY` of `h` for the seat `p` names |
 //! | `Expr::TurnHistory(All, h)` | `GET_TALLY` of `h` with `tally::EVERY_SEAT`: the sum over every seat, a seat that left included (CR 700.4, 800.4a) |
 //! | `Compare(TurnHistory(..), op, n)` as a trigger's intervening if | the row `cond::TURN_HISTORY` of the same tally, tested when the event occurs (CR 603.4); the routine tests the read again on resolution |
+//! | `Expr::Watched { edge, filter }` | `GET_TALLY` of the controller's watch tally: the routine lists the watch (`Compiled::watches`) and the op names it by its routine-local id (`tally::watch_local`); the program's link gives it the program's id |
 //! | `ActivePlayerIs(p)` | `EQ` of the active seat with the seat `p` names; as an event condition (or its `Not`) the row `cond::ACTIVE` (CR 102.1, 603.2) |
 //!
 //! The seat loop walks only opponents still in the game (CR 800.4a), so a
@@ -16,11 +17,13 @@
 
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text, amount, players};
+use gx_ir::arith::WatchEdge;
 use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{cmp, seats};
+use gx_prog::spell::tally::{self as watch_tally, Watch};
 use gx_prog::spell::{self, tally};
 
 /// The lane's refusal: a tally no compile path reads yet.
@@ -66,6 +69,75 @@ fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> 
             Err("engine:turn history over opponents".into())
         }
     }
+}
+
+/// A watched filter is tested by the core on the permanent's characteristics
+/// alone (`gx-core` `act::tally::watch_hits` fills no counters, tapped or
+/// combat status, attachments or turn history), so any other clause refuses
+/// by name here rather than counting wrong.
+fn reads_characteristics(f: &gx_ir::filter::Filter) -> Result<(), Refusal> {
+    use gx_ir::filter::Filter as F;
+    match f {
+        F::Any
+        | F::Type(_)
+        | F::Subtype(_)
+        | F::Supertype(_)
+        | F::Colour(_)
+        | F::Colourless
+        | F::Multicoloured
+        | F::Token
+        | F::Card
+        | F::Permanent => Ok(()),
+        F::Not(x) => reads_characteristics(x),
+        F::AllOf(xs) | F::AnyOf(xs) => xs.iter().try_for_each(reads_characteristics),
+        other => {
+            let d = format!("{other:?}");
+            let name = d.split(['(', ' ', '{']).next().unwrap_or("filter");
+            Err(format!("engine:watched filter reads {name}"))
+        }
+    }
+}
+
+/// The routine-local id of the watch of `edge` over `f` (#4400): lists it in
+/// `c.watches` once, whatever the number of reads. The filter holds no
+/// controller test (the tally is the controller's, CR 109.4).
+pub(crate) fn watch(
+    edge: WatchEdge,
+    f: &gx_ir::filter::Filter,
+    c: &mut Compiled,
+    t: &Text<'_>,
+) -> Result<u16, Refusal> {
+    reads_characteristics(f)?;
+    let w = Watch {
+        edge: match edge {
+            WatchEdge::Entered => watch_tally::edge::ENTERED,
+            WatchEdge::Died => watch_tally::edge::DIED,
+        },
+        filter: crate::filter::compile(f, crate::filter::Site::Other, t.st)?,
+    };
+    let k = match c.watches.iter().position(|x| *x == w) {
+        Some(k) => k,
+        None if c.watches.len() < watch_tally::MAX_WATCHES => {
+            c.watches.push(w);
+            c.watches.len() - 1
+        }
+        None => return Err("engine:watched filters in one routine".into()),
+    };
+    Ok(watch_tally::watch_local(k))
+}
+
+/// The register holding the controller's tally of the watch (CR 603.4, 608.2h).
+pub(in crate::routine) fn watched(
+    edge: WatchEdge,
+    f: &gx_ir::filter::Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let id = watch(edge, f, c, t)?;
+    let d = t.reg()?;
+    t.lines
+        .push(format!("GET_TALLY r{d}, ctx.controller, #{id}"));
+    Ok(format!("r{d}"))
 }
 
 /// The tally id an activation condition reads (CR 602.5b, 500.4): the
@@ -132,6 +204,17 @@ pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     let Cond::Compare(Value::Expr(e), op, Value::Fixed(n)) = k else {
         return Err("engine:intervening if".into());
     };
+    // #4400: the condition's watch is its routine's first (the intervening
+    // "if" compiles first); a compound condition refuses
+    // (`flow::row::compound`).
+    if matches!(&**e, Expr::Watched { .. }) {
+        let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
+        return Ok(spell::turn_history(
+            watch_tally::watch_local(0),
+            code(*op),
+            n,
+        ));
+    }
     let Expr::TurnHistory(p, h) = &**e else {
         return Err("engine:intervening if".into());
     };
@@ -148,10 +231,11 @@ pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
 /// a constant caps at that constant plus one; against anything else it is
 /// kept whole, and so is every tally a side computes with (a sum, a product)
 /// without being one itself.
-pub(in crate::routine) fn compares(l: &Value, r: &Value, clamp: &mut gx_prog::spell::tally::Clamp) {
-    let direct = |v: &Value| match v {
+pub(in crate::routine) fn compares(l: &Value, r: &Value, c: &mut Compiled, t: &Text<'_>) {
+    let direct = |v: &Value, c: &mut Compiled| match v {
         Value::Expr(e) => match &**e {
             Expr::TurnHistory(p, h) => Some(read(p, *h).map(|(id, _)| id).ok()),
+            Expr::Watched { edge, filter } => Some(watch(*edge, filter, c, t).ok()),
             _ => None,
         },
         _ => None,
@@ -159,18 +243,21 @@ pub(in crate::routine) fn compares(l: &Value, r: &Value, clamp: &mut gx_prog::sp
     let sides = [(l, r), (r, l)];
     let mut seen = false;
     for (v, other) in sides {
-        let Some(id) = direct(v) else { continue };
+        let Some(id) = direct(v, c) else { continue };
         seen = true;
         match (id, other) {
-            (Some(id), Value::Fixed(n)) => clamp.compares(id, *n),
-            (Some(id), _) => clamp.unbounded(id),
-            (None, _) => clamp.unbounded_all(),
+            (Some(id), Value::Fixed(n)) => c.tally.compares(id, *n),
+            (Some(id), _) => c.tally.unbounded(id),
+            (None, _) => c.tally.unbounded_all(),
         }
     }
     // Some other expression holds a tally read: which one is not known.
-    let holds = |v: &Value| format!("{v:?}").contains("TurnHistory");
+    let holds = |v: &Value| {
+        let d = format!("{v:?}");
+        d.contains("TurnHistory") || d.contains("Watched")
+    };
     if !seen && (holds(l) || holds(r)) {
-        clamp.unbounded_all();
+        c.tally.unbounded_all();
     }
 }
 
