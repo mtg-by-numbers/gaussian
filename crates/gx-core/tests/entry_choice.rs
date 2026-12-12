@@ -40,6 +40,8 @@ const FLAG: u16 = 320;
 const TINT: u16 = 321;
 /// "Stand-in Exile Gate": redirects any entering non-token permanent to exile.
 const EXILE_GATE: u16 = 322;
+/// "Stand-in Dusk Flag": an artifact whose entry chooses a colour other than black.
+const DUSK: u16 = 323;
 
 const EXILE_GATE_DEFS: [ReplDef; 1] = [ReplDef {
     kind: K::ZoneMove,
@@ -64,7 +66,7 @@ struct Book;
 impl Program for Book {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (types, pt) = match card {
-            FLAG | TINT => (gx_compile::layout::types::ARTIFACT, 0),
+            FLAG | TINT | DUSK => (gx_compile::layout::types::ARTIFACT, 0),
             _ => (gx_compile::layout::types::CREATURE, 2),
         };
         Face {
@@ -92,6 +94,12 @@ impl Program for Book {
             },
             TINT => Entry {
                 flags: flags::CHOOSE_COLOUR,
+                ..Entry::NONE
+            },
+            DUSK => Entry {
+                flags: flags::CHOOSE_COLOUR,
+                // CR 105.1: black is index 2; the field holds the index plus 1.
+                except: gx_core::chosen::colour::BLACK + 1,
                 ..Entry::NONE
             },
             _ => Entry::NONE,
@@ -387,6 +395,39 @@ fn the_colour_is_chosen_from_the_five() {
         chosen_type(&mut *w.g, tint.slot as usize),
         None,
         "not a type"
+    );
+}
+
+/// CR 614.1c, 105.1: "choose a colour other than black" offers the four other
+/// colours, each at its own number (W 0, U 1, R 3, G 4), never black (2), and
+/// the mark holds the one chosen.
+#[test]
+fn the_excluded_colour_is_not_offered() {
+    use gx_core::chosen::colour;
+    use gx_core::legal::{class, code};
+    let mut w = W::new(12);
+    let lib = zone::library(0);
+    let dusk = w.card(DUSK, 0, lib);
+    assert!(matches!(w.move_to_bf(dusk), Acted::Suspended { .. }));
+    let d = decision(w.step());
+    assert_eq!(d.kind, DecisionKind::Choose);
+    assert_eq!(d.count, 4, "W U R G");
+    let offered = |w: &mut W, c: u8| {
+        w.index_where(&d, |x| x == code(class::CHOOSE, u32::from(c)))
+            .is_some()
+    };
+    assert!(offered(&mut w, colour::WHITE));
+    assert!(offered(&mut w, colour::BLUE));
+    assert!(!offered(&mut w, colour::BLACK), "black is not offered");
+    assert!(offered(&mut w, colour::RED));
+    assert!(offered(&mut w, colour::GREEN));
+    let r = w
+        .index_where(&d, |c| c == code(class::CHOOSE, u32::from(colour::RED)))
+        .expect("R is offered");
+    let _ = w.apply(&d, r);
+    assert_eq!(
+        chosen_colour(&mut *w.g, dusk.slot as usize),
+        Some(colour::RED)
     );
 }
 

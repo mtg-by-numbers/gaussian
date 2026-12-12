@@ -19,9 +19,10 @@
 //! which the compile splits into one ability per colour (CR 106.1, 605.1a).
 //! A card-type restriction outside that set, riders on spending (`shape:mana
 //! when spent`), mana that lasts past its step (`shape:mana persists`), the
-//! creature type its source chose (`shape:mana restriction chosen type`), a
-//! choice of other than the five colours, and the colour its source chose are
-//! each refused by their own name; a fixed colour lowers with any restriction,
+//! creature type its source chose (`shape:mana restriction chosen type`) and a
+//! choice of other than the five colours are each refused by their own name;
+//! the colour its source chose is one member of a choice beside fixed types
+//! (CR 607.2: "add {B} or one mana of the chosen colour"), once; a fixed colour lowers with any restriction,
 //! since the colour identity reads the production (`gx-compile`
 //! `layout::produced`).
 //!
@@ -56,7 +57,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/10";
+pub const VERSION: &str = "mana/11";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -108,7 +109,9 @@ fn count(r: &Value) -> Result<u8, Refusal> {
 /// same positive amount, scaled by `times`.
 fn choose_one(xs: &[Value], times: u8) -> Result<(Vec<Mana>, u8), Refusal> {
     let alts = xs.iter().map(amount).collect::<Result<Vec<_>, _>>()?;
-    if alts.iter().any(|a| a.0 == Mana::Chosen) {
+    // CR 607.2, 106.1: the colour its source chose may be one member, once,
+    // beside fixed types ("add {B} or one mana of the chosen colour").
+    if alts.iter().filter(|a| a.0 == Mana::Chosen).count() > 1 {
         return Err(shape("mana choice"));
     }
     let n = alts.first().map_or(0, |a| a.1);
