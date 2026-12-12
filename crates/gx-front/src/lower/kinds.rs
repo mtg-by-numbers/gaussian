@@ -48,6 +48,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::Blocks",
     // "Becomes blocked" (CR 509.3c), `TriggerEvent::BecomesBlocked`.
     "ObjectEvent::BecomesBlocked",
+    // "Attacks and isn't blocked" (CR 508.3f), `TriggerEvent::AttacksUnblocked`.
+    "ObjectEvent::AttacksAndIsNotBlocked",
     "ObjectEvent::BecomesTapped",
     "ObjectEvent::LeavesBattlefield",
     // "When this phases out" (CR 603.10b), `TriggerEvent::PhasesOut`.
