@@ -394,6 +394,18 @@ impl Config {
 }
 
 impl Config {
+    /// The snapshot slots a search of `sims` simulations (the decision's
+    /// budget, a pool's maximum) keeps: `node_cache`, except that exactly the
+    /// default `256` is raised to `1024` above 5,000 simulations (a slot is
+    /// about 220 KB). Clamped to `tree::MAX_SNAPS` by the caller.
+    pub const fn snap_slots(&self, sims: u32) -> u32 {
+        if self.node_cache == 256 && sims > 5000 {
+            1024
+        } else {
+            self.node_cache as u32
+        }
+    }
+
     /// The decisions a leaf settle may answer after a walk that answered
     /// `spent`: `settle_cap` a boundary for [`Settle::Turns`], else what the
     /// walk cap has left (every other mode, as before the turn horizon).
