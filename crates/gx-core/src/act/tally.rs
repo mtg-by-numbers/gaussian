@@ -55,6 +55,10 @@
 //!   token included, counts once for the seat that controls it there (CR
 //!   110.2a). A land play is tested too once the program watches anything.
 //!
+//!   A watch of edge `ATTACKED` (#4402) counts a declared attacker (the
+//!   `ATTACKS_TURN` mark of the declaration batch) that passes the filter, for
+//!   the seat that controls it, as it is then (CR 508.1a, 608.2h).
+//!
 //! Cost: a program that watches nothing pays one length test a batch that holds
 //! an enter or a die. A batch with no `ZoneMove`, `CastCommitted`, or combat `DamageDealt`
 //! to a player pays one kind test per row; a batch whose moves neither die nor
@@ -472,6 +476,55 @@ fn tally_watch_die(
     );
 }
 
+/// Counts the declared attacker `obj`, as it is now (CR 508.1a, 608.2h), for
+/// each watch of the program it passes, for its controller.
+fn tally_watch_attack<G: EmitStore + Source>(
+    g: &mut G,
+    d: &G::Derived,
+    prog: &dyn gx_view::derive::Program,
+    obj: u32,
+    pre: &mut Pre<'_>,
+) where
+    G::Derived: Buffer,
+{
+    let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(obj)) else {
+        return;
+    };
+    let Some(e) = chars::get(&d.view(), usize::from(si)) else {
+        return;
+    };
+    let by = e.controller();
+    let slot = g.regions().slots.get(usize::from(si));
+    let mut count = |k: usize| {
+        if let Some(c) = pre
+            .watch_died
+            .get_or_insert(NO_WATCH_DIED)
+            .get_mut(usize::from(by))
+            .and_then(|r| r.get_mut(k))
+        {
+            *c = c.saturating_add(1);
+            pre.any = true;
+        }
+    };
+    // Engine point: every declared attacker counts, whatever the filter.
+    if gx_state::mutant::on("attack-watch-counts-any-attacker") {
+        for (k, w) in prog.history_watches().iter().enumerate().take(MAX_WATCHES) {
+            if w.edge == edge::ATTACKED {
+                count(k);
+            }
+        }
+        return;
+    }
+    watch_hits(
+        prog,
+        prog.history_watches(),
+        edge::ATTACKED,
+        (&e, obj, slot),
+        by,
+        count,
+    );
+}
+
 /// Calls `hit(k)` for each watch `k` of `edge` that `e` (the permanent `obj`
 /// in `slot`) passes for the controlling seat `ctl` (CR 109.4).
 fn watch_hits(
@@ -604,6 +657,10 @@ where
             tally_cast(d, usize::from(si), pre);
             continue;
         }
+        if k == Some(K::LinkSet) {
+            attack_mark(g, d, pcx, ev, &mut pulled, pre)?;
+            continue;
+        }
         if k != Some(K::DamageDealt)
             || ev.flags() & COMBAT_FLAG == 0
             || ev.c() == 0
@@ -619,6 +676,35 @@ where
         tally_freerunning(g, d, pcx.prog, ev.a, pre);
     }
     Ok(moves)
+}
+
+/// #4402: the mark of a declared attacker (CR 508.1a) counts for the program's
+/// attack watches; a creature put onto the battlefield attacking never gets
+/// one (CR 508.4). `pulled` is whether `chars` is already fresh.
+#[cold]
+#[inline(never)]
+fn attack_mark<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+    pulled: &mut bool,
+    pre: &mut Pre<'_>,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    if ev.b & 0xFFFF != u32::from(crate::marks::link::ATTACKS_TURN)
+        || pcx.prog.history_watches().is_empty()
+    {
+        return Ok(());
+    }
+    if !*pulled {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        *pulled = true;
+    }
+    tally_watch_attack(g, d, pcx.prog, ev.a, pre);
+    Ok(())
 }
 
 /// CR 601.2i, 205.2a: counts a committed spell cast in its controller's

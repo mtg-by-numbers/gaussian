@@ -131,6 +131,10 @@ pub mod edge {
     /// A permanent put into a graveyard from the battlefield (CR 700.4): read
     /// as it last was there (CR 608.2h).
     pub const DIED: u8 = 1;
+    /// A creature declared as an attacker (CR 508.1a): counted as the
+    /// declaration is made, as it was then; not one put onto the battlefield
+    /// attacking (CR 508.4).
+    pub const ATTACKED: u8 = 2;
 }
 
 /// One watched filter: the permanents that cross `edge` under a seat's control
@@ -138,7 +142,7 @@ pub mod edge {
 /// filter holds no controller test.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Watch {
-    /// [`edge::ENTERED`] or [`edge::DIED`].
+    /// [`edge::ENTERED`], [`edge::DIED`] or [`edge::ATTACKED`].
     pub edge: u8,
     /// What the permanent must be.
     pub filter: crate::filter::Filter,
