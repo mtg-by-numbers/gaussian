@@ -48,8 +48,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EntersUnderItsOwner,
-        &["110.2a"],
-        &["a-card-put-onto-the-battlefield-under-your-control"],
+        &["110.2a", "601.1"],
+        &[
+            "a-card-put-onto-the-battlefield-under-your-control",
+            "a-cast-only-permission-over-another-library-offers-no-land-play",
+        ],
     ),
 ];
 

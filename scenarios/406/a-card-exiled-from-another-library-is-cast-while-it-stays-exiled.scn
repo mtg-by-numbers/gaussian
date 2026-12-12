@@ -1,0 +1,123 @@
+# "Exile the top card of target player's library. You may cast it for as long as
+# it remains exiled, and you may spend mana of any type to cast it" (CR 611.2a,
+# 400.7, 609.4b, 406.3), at four seats. p1 exiles the top card of p3's library.
+# The permission is p1's alone: p2 and p3 are never offered the card. It has no
+# window, so it outlives the source that made it and a whole round of turns,
+# and p1 casts the green creature with red mana. The spell is p1's and the
+# creature p1 controls, but the card stays p3's: it dies into p3's graveyard
+# (CR 400.3, 110.2). Mana of any type is that card's alone: a second card exiled
+# with a plain permission is still paid for in green.
+scenario a-card-exiled-from-another-library-is-cast-while-it-stays-exiled
+cites 406.1 609.4b
+source cr-rule 406.1
+seats 4
+format commander
+tag exile cast mana
+def "Seizing Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #54; RET"
+def "Plain Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #38; RET"
+def "Verdant Imp" creature 2/2 colour G cost {G}
+def "Verdant Cub" creature 2/2 colour G cost {G}
+def "Break Bolt" instant cost {0} target permanent does "DESTROY r0; RET"
+def "Ember Plot" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 battlefield "Seizing Brazier" as @brazier
+card p1 battlefield "Plain Brazier" as @plain
+card p1 battlefield "Ember Plot" as @plot
+card p1 hand "Break Bolt" as @bolt1
+card p1 hand "Break Bolt" as @bolt2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Verdant Imp" as @imp
+card p3 library "Verdant Cub" as @cub
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @brazier
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @imp exile
+castable-as @imp held-any
+count p3 library 9
+
+[actions]
+p1 activate @plain
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cub exile
+not-castable-as @cub held-any
+not-castable-impulse @cub
+
+# The source is destroyed: the permission is the player's, not the source's.
+[actions]
+p1 cast @bolt1 target @brazier
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @brazier graveyard
+zone @imp exile
+castable-as @imp held-any
+
+# No other seat is offered it, the owner included.
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+not-castable-as @imp held-any
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+decision p3 priority main1
+not-castable-as @imp held-any
+
+# A round on, p1 still may.
+[actions]
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+zone @imp exile
+castable-as @imp held-any
+
+# Red mana pays {G}; the creature is p1's.
+[actions]
+p1 cast @imp face 3 as impulse pay @plot 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @imp battlefield
+controller @imp p1
+
+# It dies into p3's graveyard.
+[actions]
+p1 cast @bolt2 target @imp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @imp graveyard
+count p3 graveyard 1
+count p1 graveyard 3

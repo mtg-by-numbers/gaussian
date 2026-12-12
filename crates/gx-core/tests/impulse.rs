@@ -8,6 +8,10 @@
 //! - "Stub Bear": a creature costing `{1}` at sorcery timing.
 //! - "Stub Flash": a creature with flash costing `{1}`, so its listing
 //!   depends on the permission and the pool alone, never on the step.
+//! - "Stub Green": the same costing `{G}`.
+//!
+//! A permission held while the card stays in exile (window 3, bit 5 the
+//! controller's, bit 3 cast only, bit 4 mana of any type) is at the end.
 
 gx_alloc::install!();
 
@@ -42,13 +46,15 @@ const FILL: u16 = 1;
 const STUB_LAND: u16 = 2;
 const BEAR: u16 = 3;
 const FLASH: u16 = 4;
+const GREEN: u16 = 5;
 
 /// The cast-as mode of a cast from exile by a card's permission
 /// (`cast::origin::EXILE_PERMIT`).
 const EXILE_PERMIT: u8 = 12;
 
-/// `{1}`.
+/// `{1}` and `{G}`.
 const ONE: Pips = [0, 0, 0, 0, 0, 0, 0, 1];
+const G: Pips = [0, 0, 0, 0, 1, 0, 0, 0];
 
 /// The window operands of `IMPULSE_EXILE`: this turn, the end of the seat's
 /// next turn, its next end step.
@@ -63,7 +69,7 @@ struct Guide {
 impl Guide {
     fn spell(&self, card: u16) -> Spell<'_> {
         Spell {
-            cost: ONE,
+            cost: if card == GREEN { G } else { ONE },
             timing: Timing::Sorcery,
             ops: &self.ret,
             regs: 1,
@@ -78,7 +84,7 @@ impl Program for Guide {
         let (types, keywords) = match card {
             STUB_LAND => (LAND, 0),
             BEAR => (CREATURE, 0),
-            FLASH => (CREATURE, kw::FLASH),
+            FLASH | GREEN => (CREATURE, kw::FLASH),
             _ => (0, 0),
         };
         Face {
@@ -100,10 +106,10 @@ impl Program for Guide {
         None
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        matches!(card, BEAR | FLASH).then(|| self.spell(card))
+        matches!(card, BEAR | FLASH | GREEN).then(|| self.spell(card))
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        matches!(r, 103 | 104).then(|| self.spell(r - 100))
+        matches!(r, 103..=105).then(|| self.spell(r - 100))
     }
 }
 
@@ -195,12 +201,18 @@ impl World {
 
     /// [`World::impulse`], giving the run's result.
     fn try_impulse(&mut self, seat: u8, n: u16, window: u16) -> Result<(), ExecError> {
+        self.run_op(seat, &format!("IMPULSE_EXILE ctx.controller, #{n}, #{window}"))
+    }
+
+    /// `seat` (the controller) runs `IMPULSE_EXILE` on `owner`'s library.
+    fn held(&mut self, seat: u8, owner: u8, n: u16, window: u16) {
+        let op = format!("LOAD r0, #{owner}\nIMPULSE_EXILE r0, #{n}, #{window}");
+        self.run_op(seat, &op).expect("IMPULSE_EXILE runs");
+    }
+
+    fn run_op(&mut self, seat: u8, op: &str) -> Result<(), ExecError> {
         let mut ops = [Op::ZERO; 8];
-        let len = assemble(
-            &format!("IMPULSE_EXILE ctx.controller, #{n}, #{window}\nRET"),
-            &mut ops,
-        )
-        .unwrap();
+        let len = assemble(&format!("{op}\nRET"), &mut ops).unwrap();
         let routine = Routine {
             ops: &ops[..len + 1],
             consts: &[],
@@ -227,16 +239,23 @@ impl World {
     }
 
     fn rows(&self) -> usize {
+        self.rows_of(link::EXILE_PERMIT)
+    }
+
+    /// The live rows of link `id`.
+    fn rows_of(&self, id: u16) -> usize {
         (0..self.g.links.len())
-            .filter(|&i| {
-                self.g.links_free[i / 32] & (1 << (i % 32)) == 0
-                    && self.g.links[i].link == link::EXILE_PERMIT
-            })
+            .filter(|&i| self.g.links_free[i / 32] & (1 << (i % 32)) == 0 && self.g.links[i].link == id)
             .count()
     }
 
     fn pool(&mut self, seat: u8) {
-        let key = mana::key(0, 5, mana::GENERIC);
+        self.mana(seat, 5);
+    }
+
+    /// One unit of mana of type `ty` (0 to 5: W U B R G C) for `seat`.
+    fn mana(&mut self, seat: u8, ty: u8) {
+        let key = mana::key(0, ty, mana::GENERIC);
         let b = self.with(|cx| cx.batch().unwrap());
         self.emit(
             Event::new(K::AddMana, b)
@@ -620,4 +639,76 @@ fn a_count_past_the_batch_fails_by_name() {
     let r = w.try_impulse(1, 40, THIS_TURN);
     assert!(matches!(r, Err(ExecError::Staging(_))), "{r:?}");
     assert_eq!(w.g.zones[usize::from(zone::library(1))].len, before);
+}
+
+/// Held window operands: `until` 3, the controller's (bit 5), mana of any type (bit 4).
+const HELD: u16 = 3 << 1 | 1 << 5;
+const ANY: u16 = 1 << 4;
+
+/// CR 406.3, 108.3, 611.2a, 400.7: the controller plays a card exiled from
+/// another seat's library for as long as it stays, with no window: it is still
+/// theirs three turns on, no other seat has it, and the card stays its owner's
+/// until it leaves exile, which frees the row.
+#[test]
+fn a_held_card_of_another_seat_lasts_across_turns() {
+    let mut w = World::new();
+    let (turn, _, _) = w.main1();
+    let o = w.on_top(3, FLASH);
+    w.held(1, 3, 1, HELD);
+    let o = w.now(o);
+    assert_eq!(w.g.slots[usize::from(o.slot)].owner(), 3, "still seat 3's");
+    for t in 1..=3 {
+        w.go(|(n, _, s)| n >= turn + 4 * t && s == gx_core::control::step::id::MAIN1);
+        w.pool(1);
+        assert_eq!(w.casts(1), [exile_cast(o)], "seat 1 still may, round {t}");
+        assert!(w.casts(2).is_empty() && w.casts(3).is_empty());
+    }
+    let b = w.with(|cx| cx.batch().unwrap());
+    w.emit(Event::zone_move(b, o.to_u32(), pack_dest(zone::graveyard(3), Pos::Top), Cause::Effect));
+    let at = w.at().0;
+    w.go(|(n, _, s)| n > at && s == gx_core::control::step::id::MAIN1);
+    assert_eq!(w.rows_of(link::EXILE_HELD), 0, "freed with the next turn's sweep");
+}
+
+/// CR 609.4b: red mana pays `{G}` for the card whose permission says so and
+/// for no other, the spell is the caster's and the card its owner's; a card
+/// with both marks is listed once.
+#[test]
+fn any_type_pays_for_this_cast_alone() {
+    let mut w = World::new();
+    let plain = w.on_top(3, GREEN);
+    w.held(1, 3, 1, HELD);
+    w.mana(1, 3);
+    assert!(w.casts(1).is_empty(), "red does not pay {{G}} without the bit");
+    let o = w.on_top(3, GREEN);
+    w.held(1, 3, 1, HELD | ANY);
+    let o = w.now(o);
+    let face = gx_core::control::cast::operand(o.slot, 3, EXILE_PERMIT);
+    assert_eq!(w.casts(1), [code(class::CAST, face)], "only the card with the bit");
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let ev = Event::new(K::LinkSet, b).with_a(o.to_u32());
+        let v = 1u16 | (cx.g.turn_plan.turn_no as u16 & 0x7FF) << 5;
+        cx.emit_with(&ev.with_b(u32::from(link::EXILE_PERMIT) | u32::from(v) << 16), &[]).unwrap();
+    });
+    assert_eq!(w.casts(1).len(), 1, "two marks, one listing");
+    w.with(|cx| {
+        cast::begin(cx, 1, face).unwrap();
+        while let Some(top) = cx.top().filter(|f| f.kind == FrameKind::Cast) {
+            assert!(matches!(cast::run(cx, top).unwrap(), Flow::Continue));
+        }
+    });
+    let s = &w.g.slots[usize::from(o.slot)];
+    assert_eq!((s.zone, s.controller(), s.owner()), (zone::stack(4), 1, 3));
+    assert_eq!(w.zone_of(w.now(plain)), zone::exile(4));
+}
+
+/// 32 held cards at four seats leave the links pool (320 rows) far from full.
+#[test]
+fn thirty_two_held_cards_fit_the_pool() {
+    let mut w = World::new();
+    for seat in 0..4 {
+        w.held(seat, seat, 8, HELD | ANY);
+    }
+    assert_eq!(w.rows_of(link::EXILE_HELD), 32);
 }
