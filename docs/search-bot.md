@@ -145,8 +145,21 @@ mistakes target/rec/*.gxgame --commit "$(git rev-parse HEAD)"
 ```
 
 `mistakes` replays `gxgame/1` files, checks every turn hash and prints per-arm board-fact counters (`held_creature`,
-`unspent_mana`, `missed_land` per 100 own turns; `rounds_per_game`, `capped_share`). A counter is a fact, not a
-judgement; the report passes or fails nothing, and `pair` pays nothing for it.
+`unspent_mana`, `missed_land`, `lethal_missed`, `missed_block`, `open_attack` per 100 own turns; `rounds_per_game`,
+`capped_share`). A counter is a fact, not a judgement; the report passes or fails nothing, and `pair` pays nothing for it.
+
+The combat counters count only the clear case; when in doubt a position does not count. Power is the card's printed
+power (no pump, no damage prevention), a blocker is an untapped, phased-in creature, and a seat's life is read at the
+declaration.
+
+- `lethal_missed`: at the attack declaration an opponent has no untapped creature, the attack options aimed at it sum to
+  at least its life, and no attack declared this turn was lethal to any opponent.
+- `open_attack`: an opponent has no untapped creature and could be attacked, and no creature was declared as an
+  attacker at all.
+- `missed_block` (counted for the defender): attackers declared at it sum to at least its life, it was offered a
+  block, and it declared none.
+
+A position where the attack is lethal but a blocker stands, or where the defender took any block, does not count.
 
 Arm names and suffixes are documented in `crates/gx-run/src/pair/search_arm.rs`; `--lists DIR
 --standins true` plays other decks; `--seq` adds a sequential read (report only,
