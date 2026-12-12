@@ -1,0 +1,41 @@
+# Four seats. A real planeswalker (Oracle id 51eae7ff-fed9-4afe-8053-7690379449dd)
+# with 4 loyalty pays all of it to give its controller an emblem whose
+# ability pumps their creatures (CR 114.1, 606.4): the planeswalker goes to
+# the graveyard with no loyalty left (CR 704.5i), yet the emblem, in the
+# command zone, keeps buffing p1's creature and not p2's (CR 114.4, 113.6p).
+scenario a-real-planeswalkers-static-emblem-outlives-its-maker
+cites 606.4
+source cr-rule 606.4
+seats 4
+format duel
+tag activate loyalty token layer oracle
+def "Banner Warden" oracle 51eae7ff-fed9-4afe-8053-7690379449dd
+def "Plain Bear" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
+
+[setup]
+card p1 battlefield "Banner Warden" as @pw counter loyalty 4
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @theirs
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+stats @mine 3 2
+count p1 command 0
+
+[actions]
+p1 activate @pw ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pw graveyard
+count p1 command 1
+stats @mine 4 3
+stats @theirs 3 2
