@@ -209,9 +209,10 @@ fn library_random_bottom_replays() {
 }
 
 /// `Reveal` (CR 701.20) and `LookAt` OR a seat mask into the `known` byte
-/// of a library card (known to no seat before).
+/// of a library card (known to no seat before); `Conceal` (CR 406.3) takes a
+/// seat out of it.
 #[test]
-fn reveal_and_look_at_replay() {
+fn reveal_look_at_and_conceal_replay() {
     big(|| {
         let mut b = Bench::new();
         let (o, o2) = (b.obj(0), b.obj(1));
@@ -219,6 +220,11 @@ fn reveal_and_look_at_replay() {
         b.check(1, ev.with_b(0b0100), &[], "seat mask");
         let ev = b.emit(|id| Event::new(K::LookAt, id).with_a(o).with_b(0b1000), &[]);
         b.check(2, ev.with_a(o2), &[], "object");
+        let known = |b: &Bench| b.live.slots.iter().find(|s| s.known != 0).map(|s| s.known);
+        assert_eq!(known(&b), Some(0b1010));
+        let ev = b.emit(|id| Event::new(K::Conceal, id).with_a(o).with_b(0b0010), &[]);
+        assert_eq!(known(&b), Some(0b1000));
+        b.check(3, ev.with_b(0b1000), &[], "seat mask");
     });
 }
 
@@ -380,6 +386,7 @@ const COVERED_HERE: &[&str] = &[
     "LibraryRandomBottom",
     "Reveal",
     "LookAt",
+    "Conceal",
     "PhaseOut",
     "PhaseIn",
     "TurnFaceUp",

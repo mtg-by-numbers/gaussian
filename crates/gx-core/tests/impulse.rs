@@ -712,3 +712,6 @@ fn thirty_two_held_cards_fit_the_pool() {
     }
     assert_eq!(w.rows_of(link::EXILE_HELD), 32);
 }
+
+#[path = "impulse/face_down.rs"]
+mod face_down;

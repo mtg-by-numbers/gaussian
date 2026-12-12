@@ -534,7 +534,7 @@ ops! {
         emits [ZoneMove];
     // M1P-0b (seam M1P)
     ImpulseExile = 0xA6 "IMPULSE_EXILE" Overflow [Obj Val Index] reads [ZONE LINK] chars []
-        emits [ZoneMove LinkSet];
+        emits [ZoneMove TurnFaceDown Conceal LookAt LinkSet];
     LookArrange = 0xA7 "LOOK_ARRANGE" Overflow [Set Index None] reads [ZONE] chars []
         emits [ZoneMove];
     AddCombat = 0xA9 "ADD_COMBAT" Overflow [Step Obj None] reads [TURN TURN_PLAN] chars []
