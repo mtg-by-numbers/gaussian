@@ -96,6 +96,8 @@ first printed (`next_pay_decision`; what each takes is read off a copy of the ga
 A mana ability that sacrifices or taps other permanents ("Sacrifice an artifact: Add {C}{C}") counts as often as there
 are such permanents, and one that sacrifices is used only when nothing else pays. Partner B lets the action name those
 permanents and asks nothing: `canon_map::given_up` picks them by the contract's rule, and each is a `G` record.
+`{X}` is offered over the values that
+can be paid and, where a target's mana value is `X`, have a target. An unless payment that cannot be made is not asked.
 While mana abilities are on offer, the engine's remaining cost is net of the mana made, so the pool is never
 counted again. A convoke, improvise or delve cast is paid in two phases (`canon_map::PayPhase`): first mana
 abilities only, with the creatures, artifacts and graveyard cards planned though not listed yet and `ConfirmCasting`

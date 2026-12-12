@@ -286,7 +286,9 @@ pub(super) fn row(
                 mutation
                     == Mutation::M1L22(crate::run::engine::mutant::m1_l22::M::MaxBlockersIgnored)
             }
-            CheckKind::AttackHostController => false,
+            CheckKind::AttackHostController
+            | CheckKind::CantAttackYou
+            | CheckKind::CantAttackUnless => false,
             CheckKind::None => true,
         };
         if drop {

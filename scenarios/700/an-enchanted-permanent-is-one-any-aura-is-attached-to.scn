@@ -1,0 +1,36 @@
+# Four seats. A real spell that targets an enchanted permanent (Oracle id
+# 127ce189-2758-4789-9e02-4aa71d013431). A permanent is enchanted while an Aura
+# is attached to it, whoever controls the Aura (CR 303.4, 700.9): it has no
+# target for the one creature wearing an opponent's Aura, and none again when
+# that Aura is gone.
+scenario an-enchanted-permanent-is-one-any-aura-is-attached-to
+cites 700.9
+source cr-rule 700.9
+seats 4
+format commander
+tag filter attach target oracle
+def "Veil Snare" oracle 127ce189-2758-4789-9e02-4aa71d013431
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Thorn Ward" oracle 15397a59-70a8-441f-abf7-230405a1602b
+
+[setup]
+card p1 hand "Veil Snare" as @snare
+card p2 battlefield "Field Hound" as @hound
+card p3 battlefield "Thorn Ward" attached @hound as @ward
+card p4 battlefield "Field Hound" as @bare
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @snare
+
+[actions]
+p3 op DESTROY @ward
+
+[expect]
+not-castable @snare

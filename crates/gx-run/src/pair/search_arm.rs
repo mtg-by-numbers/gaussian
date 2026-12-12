@@ -207,6 +207,9 @@ static SETTLED: AtomicU64 = AtomicU64::new(0);
 /// base code's class and of the chosen code's class (`legal::class`).
 static CHANGED: [[AtomicU64; 16]; 16] = [const { [const { AtomicU64::new(0) }; 16] }; 16];
 
+/// Declarations the tree chose a variant for: base, none, all, attack focus.
+static DECLARED: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
 mod names;
 #[cfg(test)]
 pub use names::config;
@@ -358,7 +361,8 @@ pub fn report() -> Option<String> {
                 u => format!(", {u} searches unarmed with worlds > 0"),
             },
         ) + &leaves()
-            + &changed(),
+            + &changed()
+            + &declared(),
     )
 }
 
@@ -392,6 +396,30 @@ fn changed() -> String {
         out += " none";
     }
     out
+}
+
+/// Counts a declaration the tree chose variant `v` for.
+fn count_declared(v: Option<Variant>) {
+    let slot = match v {
+        Some(Variant::Base) => 0,
+        Some(Variant::None) => 1,
+        Some(Variant::All) => 2,
+        Some(v) if v.focus().is_some() => 3,
+        _ => return,
+    };
+    DECLARED[slot].fetch_add(1, Ordering::Relaxed);
+}
+
+/// The declarations the tree decided, by variant (counts only).
+fn declared() -> String {
+    let n = |i: usize| DECLARED[i].load(Ordering::Relaxed);
+    format!(
+        "; declarations chosen: {} base, {} none, {} all, {} at",
+        n(0),
+        n(1),
+        n(2),
+        n(3)
+    )
 }
 
 /// The share of probes that hit, in percent; `0.0` when nothing probed.
@@ -519,6 +547,7 @@ impl Seat {
         }
         if decl && o.searched {
             self.decl = o.variant;
+            count_declared(o.variant);
         }
         self.follow = Follow::start(&o, dec);
         if self.follow.holds() {

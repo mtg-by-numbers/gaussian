@@ -1,0 +1,28 @@
+# Two seats. A spell reads, as it resolves, whether it was cast from a
+# graveyard (CR 608.2c, 601.2a). A real sorcery {3}{W}{W} with flashback
+# (Oracle id 7a5ff4d4-27b7-47d4-ba88-970c63c4e3fb) creates five 1/1 tokens,
+# or ten if it was cast from a graveyard. Cast from p1's hand it makes five.
+scenario a-real-spell-asking-if-it-was-cast-from-a-graveyard-makes-the-smaller-effect-from-hand
+cites 608 601
+source cr-rule 608
+seats 2
+format duel
+tag cast flashback oracle
+def "Echo Devotion" oracle 7a5ff4d4-27b7-47d4-ba88-970c63c4e3fb
+
+[setup]
+card p1 hand "Echo Devotion" as @devotion
+mana p1 {W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @devotion
+p1 pass
+p2 pass
+
+[expect]
+zone @devotion graveyard
+count p1 battlefield 5

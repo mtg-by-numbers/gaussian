@@ -391,3 +391,38 @@ fn a_keyword_count_lowers() {
     };
     assert_eq!(limits(&controls_where(f)).cond, Some(want));
 }
+
+/// "Activate only during your upkeep" (CR 602.5b, 503.1): a `PlayerState` of
+/// the controller's upkeep lowers to `YourUpkeep`; another player's upkeep or
+/// another state still refuses.
+#[test]
+fn your_upkeep_lowers_and_other_player_states_refuse() {
+    let state = |p: &str, s: &str| {
+        format!(r#"{{"kind":"PlayerState","args":{{"player":{{"kind":"{p}"}},"state":"{s}"}}}}"#)
+    };
+    assert_eq!(
+        limits(&state("AbilityController", "InTheirUpkeep")).cond,
+        Some(ActCond::YourUpkeep)
+    );
+    assert!(lower(&state("AbilityController", "BeingAttacked")).is_err());
+    assert!(lower(&state("EachOpponent", "InTheirUpkeep")).is_err());
+}
+
+/// The real card with the upkeep limit lowers whole, and the kinds are
+/// exempt only inside an activated ability whose limit is exactly that test.
+#[test]
+fn a_real_upkeep_limited_ability_lowers() {
+    let Some(dir) = gx_front::ogram::default_dir() else {
+        println!("activate_only_if: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let rel = gx_front::ogram::Release::open(&dir).expect("pinned release");
+    let ix = gx_front::lower::index::Index::open(&rel).expect("index");
+    let l = ix
+        .lower_one("2493fe65-2ecb-418f-8e4e-797f83475c73")
+        .expect("lowers")
+        .expect("should lower");
+    assert!(l.card.abilities.iter().any(
+        |a| matches!(a, Ability::Activated { limits, .. } if limits.cond == Some(ActCond::YourUpkeep))
+    ));
+}

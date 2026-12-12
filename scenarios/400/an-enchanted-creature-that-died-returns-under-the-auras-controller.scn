@@ -1,0 +1,33 @@
+# "When enchanted creature dies, return that card to the battlefield under your
+# control" (CR 400.7e, 603.6c): the trigger finds the card the creature became
+# in its owner's graveyard, and p1, the Aura's controller, gets it. The Aura
+# itself falls off as a state-based action (CR 704.5m) and stays in the graveyard.
+# Real Oracle cards, by Oracle id; the names here are invented:
+# - an Aura with that trigger; - a 2/2 creature.
+scenario an-enchanted-creature-that-died-returns-under-the-auras-controller
+cites 400.7e
+source cr-rule 400.7e
+seats 2
+format duel
+tag trigger attach zone control oracle
+def "Revival Wrap" oracle 50ffa9f0-fb3b-4de4-b463-6d7ee8b5e93a
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Cub" as @host
+card p1 battlefield "Revival Wrap" attached @host as @wrap
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @host
+p1 pass
+p2 pass
+
+[expect]
+zone @wrap graveyard
+count p1 stack 0
+zone @host battlefield
+controller @host p1

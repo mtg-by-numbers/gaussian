@@ -431,6 +431,12 @@ impl Program for ScenarioProgram {
     fn role_subtype(&self) -> u16 {
         self.ids.get("Role").unwrap_or(0)
     }
+    fn attachment_subtypes(&self) -> [u16; 2] {
+        [
+            self.ids.get("Equipment").unwrap_or(0),
+            self.ids.get("Aura").unwrap_or(0),
+        ]
+    }
     fn subtype_name(&self, id: u16) -> Option<&str> {
         self.ids.name_of(id)
     }

@@ -117,7 +117,7 @@ pub mod fills {
     pub const ROUTINE: u16 =
         needs::X | operand_reg::AT_ROUTINE | relation::AT_ROUTINE | counters::AT_ROUTINE;
     /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
-    pub const TRIGGER: u16 = operand_read::AT_TRIGGER;
+    pub const TRIGGER: u16 = operand_read::AT_TRIGGER | counters::AT_TRIGGER;
     /// A static's program scope, as the layer walk tests a member (CR 611.3a).
     pub const SCOPE: u16 = counters::AT_SCOPE;
     /// A state trigger's condition on its own source (CR 603.8).
@@ -247,6 +247,15 @@ fn attached_to_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     }
 }
 
+/// The attachment-state atom for `mask` (`neg`: the opposite).
+fn worn_lit(mask: u8, neg: bool) -> Lit {
+    Lit::Atom(
+        atom::WORN,
+        [cmp::EQ, cmp::NE][usize::from(neg)],
+        i16::from(mask),
+    )
+}
+
 /// Compiles a per-object this-turn history filter literal (CR 120.2a, 120.3,
 /// 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a).
 fn turn_history_lit(f: &Filter, neg: bool) -> Option<Lit> {
@@ -317,6 +326,11 @@ pub(super) fn literal(
         Filter::Transformed => st(status::TRANSFORMED),
         // CR 509.1h, 702.49c: unblocked attacking creature (declare blockers through end of combat).
         Filter::Unblocked => Lit::Atom(atom::UNBLOCKED, if neg { cmp::NE } else { cmp::EQ }, 1),
+        // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
+        // engine fills it (it shares the counters' sites).
+        Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
+        Filter::Equipped => worn_lit(atom::worn::EQUIPPED, neg),
+        Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
         // Handled by `turn_history_lit` above.
         Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn

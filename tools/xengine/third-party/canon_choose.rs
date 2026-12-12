@@ -15,14 +15,21 @@ impl Canon {
     /// may be added now (the engine's own rule says which) and `DONE` once the cards chosen are an answer;
     /// it ends at `DONE` or when nothing more may be added. `None` (an `X` written) when the list can
     /// neither grow nor close.
-    pub(crate) fn picks(&mut self, game: &Game, me: PlayerId, purpose: u64, request: &Request) -> Option<Answer> {
+    /// `paid`: the cards are a cost of the spell or ability being announced.
+    pub(crate) fn picks(&mut self, game: &Game, me: PlayerId, purpose: u64, request: &Request, paid: bool) -> Option<Answer> {
+        let why = match &request.kind {
+            RequestKind::ChooseCards { purpose, .. } => format!("{purpose:?}"),
+            _ => String::new(),
+        };
         self.follow(game);
         let at = at(game);
         // "Untap up to two lands": only a tapped permanent can be untapped (CR 701.26b, 608.2d).
         let untaps = matches!(&request.kind, RequestKind::ChooseCards { purpose, .. } if format!("{purpose:?}") == "Untap");
         // A pick that must take every candidate has one outcome: no decision (grain rule 3, as gaussian elides
-        // it: "each player sacrifices N" with N on the battlefield, a cost that taps the only two).
-        if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapForPower { .. })
+        // it: "each player sacrifices N" with N on the battlefield, a cost that taps the only two). gaussian asks a
+        // sacrifice that is a cost card by card.
+        if !(paid && why == "SacrificeCost")
+            && !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapForPower { .. })
             && let Some(all) = forced_pick(game, request)
         {
             return Some(Answer::Cards(all));
@@ -59,7 +66,7 @@ impl Canon {
             }
             if recs.is_empty() {
                 if complete {
-                    return Some(Answer::Cards(chosen));
+                    return Some(Answer::Cards(self.put_order(game, me, &why, chosen)));
                 }
                 self.sess.exception(ExceptionClass::Unencodable, "pick list cannot close");
                 return None;
@@ -69,10 +76,26 @@ impl Canon {
             }
             let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at).unwrap_or(0);
             if recs[i].kind == act::DONE {
-                return Some(Answer::Cards(chosen));
+                return Some(Answer::Cards(self.put_order(game, me, &why, chosen)));
             }
             chosen.push(ids[i]);
         }
+    }
+
+    /// Cards put together on top of a library, or on its bottom, are ordered by their owner (CR 401.4): one `PICK` per
+    /// card, the first put first, so that the last ends outermost.
+    fn put_order(&mut self, game: &Game, me: PlayerId, why: &str, mut cards: Vec<ObjectId>) -> Vec<ObjectId> {
+        if !matches!(why, "PutOnTop" | "PutOnBottom") {
+            return cards;
+        }
+        let mut put = Vec::with_capacity(cards.len());
+        while cards.len() > 1 {
+            let recs: Vec<OptRec> = cards.iter().map(|&c| OptRec { kind: act::PICK, source: self.r(Some(c)), owner: owner_of(game, c), ..OptRec::default() }).collect();
+            let i = self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)).unwrap_or(0);
+            put.push(cards.remove(i));
+        }
+        put.extend(cards);
+        put
     }
 
     /// A scry or surveil (CR 701.22, 701.25) as the contract's `ARRANGE`: one decision per card in ascending
@@ -208,14 +231,21 @@ impl Canon {
 
     /// The modes of a modal spell or ability (CR 700.2) as gaussian's: one `CHOOSE` of `MODE` options per mode,
     /// `x` the mode's printed ordinal, a mode already chosen not offered again.
-    pub(crate) fn modes(&mut self, game: &Game, me: PlayerId, purpose: u64, eligible: &[u32], count: usize) -> Option<Answer> {
+    pub(crate) fn modes(&mut self, game: &Game, me: PlayerId, purpose: u64, eligible: &[u32], least: usize, most: usize) -> Option<Answer> {
         let mut left: Vec<u32> = eligible.to_vec();
         left.sort_unstable();
         left.dedup();
         let mut chosen = Vec::new();
-        for _ in 0..count.min(left.len()) {
-            let recs: Vec<OptRec> = left.iter().map(|&m| OptRec { mode: m as u16, ..OptRec::new(act::MODE) }).collect();
+        for n in 0..most.max(least).min(left.len()) {
+            let mut recs: Vec<OptRec> = left.iter().map(|&m| OptRec { mode: m as u16, ..OptRec::new(act::MODE) }).collect();
+            // "Choose one or more": the choice may stop once it has the fewest (CR 700.2d).
+            if n >= least {
+                recs.push(OptRec::new(act::DONE));
+            }
             let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game))?;
+            if recs[i].kind == act::DONE {
+                break;
+            }
             chosen.push(left.remove(i));
         }
         Some(Answer::Modes(chosen.into_iter().map(|m| m as u8).collect()))

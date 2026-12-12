@@ -1,0 +1,46 @@
+# "Whenever a nontoken Zombie you control enters, create a token that's a copy
+# of that creature" (Oracle id d36acdfe-2b1b-4c19-8b81-0b3127e480fe; the
+# creature is a real Zombie under an invented title). The Zombie is destroyed
+# while the trigger waits on the stack: the copy is made from the creature as
+# it last existed on the battlefield, a 3/2, and the card in the graveyard is
+# left alone (CR 603.2, 608.2h, 707.2).
+scenario a-copy-of-a-creature-that-left-is-made-from-its-last-state
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger copy oracle
+def "Grave Echo" oracle d36acdfe-2b1b-4c19-8b81-0b3127e480fe
+def "Mire Ghoul" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+card p1 battlefield "Grave Echo"
+card p1 hand "Mire Ghoul" as @ghoul
+await-copy @copy @ghoul
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @ghoul battlefield
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op DESTROY @ghoul
+
+[expect]
+zone @ghoul graveyard
+tokens p1 0 creature
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @ghoul graveyard
+tokens p1 1 creature
+power @copy 3
+toughness @copy 2

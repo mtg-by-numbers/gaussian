@@ -168,7 +168,9 @@ fn may_by(
             one: true,
             ..
         }) => p == who,
-        Some(Effect::ChooseMove { player: p, .. }) => p == who,
+        Some(Effect::ChooseMove { player: p, .. } | Effect::AttachToChosen { player: p, .. }) => {
+            p == who
+        }
         Some(Effect::Discard(x)) => matches!(
             **x,
             gx_ir::discard::Discard::Cards { players: gx_ir::filter::PlayerSet::One(p), .. } if p == *who
@@ -327,6 +329,10 @@ fn try_may_pick(
                 },
             to: Destination::Hand,
         } => super::sacrifice::choose_move_optional(first, c, t),
+        Effect::AttachToChosen {
+            player: PlayerRef::You,
+            ..
+        } => super::attach::choose_host(first, true, c, t),
         Effect::Discard(x)
             if !t.this_way.read()
                 && matches!(
@@ -670,7 +676,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
         // CR 122.1f, 102.2, 800.4a: some living opponent's seat counters.
         C::OpponentCounters(k, op, n) => super::counter::opponent_counters(*k, *op, n, c, t)?,
-        C::EchoDue | C::AltCostPaid | C::Renowned => row::source_test(k, t)?,
+        C::EchoDue | C::AltCostPaid | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
     })
 }
 

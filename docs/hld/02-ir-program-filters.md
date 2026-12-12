@@ -300,6 +300,18 @@ compare. Three readings of the design above:
   `engine:counter filter kinds`, and a routine that tests the count of an
   object that may have left refuses `engine:counter test of a gone object`
   (CR 122.2: the last-known information keeps no count).
+- **Attachment state** (`Filter::Modified`, `Filter::Equipped`, `Filter::Enchanted`,
+  `atom::WORN`; CR 700.9, 301.5, 303.4): `value` is a mask (`atom::worn`:
+  equipped 1, enchanted 2, modified 4) over `Candidate::worn`, filled by
+  `gx_view::chars::fill_worn` from the host's attachment chain
+  (`emit::attach::attached_to`), each attachment's subtypes as layer 4 leaves
+  them and its phasing, and the host's counters. Modified is a counter of any
+  kind, an Equipment, or an Aura the host's own controller controls. The atom
+  shares `needs::COUNTERS` (so `Filter` keeps its size): the sites that fill
+  counters fill it too (`fills::TARGET`, `ROUTINE`, `TRIGGER`, `STATE`), and any
+  other refuses `engine:counter filter site`. A static's scope refuses
+  `engine:attachment state in a static scope` and a damage row's subject
+  `engine:attachment state of a gone object`.
 - **The chosen creature type or colour** (`atom::CHOSEN_TYPE`, `atom::CHOSEN_COLOUR`;
   CR 607.2): the choice an entering permanent's controller made for it
   (614.1c, 614.12) is a linked-ability mark on that object

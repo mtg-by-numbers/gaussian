@@ -14,7 +14,7 @@
 use crate::ability::Step;
 use crate::arith::History;
 use crate::effect::Counter;
-use crate::filter::{Filter, ObjRef, PlayerRef, Prop};
+use crate::filter::{Filter, ObjRef, PlayerRef, Prop, Zone};
 use crate::value::{Cmp, Value};
 
 /// A condition tested when the instruction runs (CR 608.2c) or when a
@@ -115,6 +115,14 @@ pub enum Cond {
     /// Some living opponent has seat counters of kind `Counter` comparing as
     /// stated with `Value` (CR 122.1f, 102.2, 800.4a; `OpponentCounters(Poison, Ge, Fixed(3))`).
     OpponentCounters(Counter, Cmp, Value),
+    // #2733 (D-LABEL append)
+    /// The source's spell, or the permanent it became, was cast (`None`) or
+    /// cast from that zone (`Some`: hand, graveyard or exile; CR 601.2a,
+    /// 603.4): "if you cast it from your hand". A copy or a permanent put onto
+    /// the battlefield was not cast (CR 707.10, 400.7). Tested when the event
+    /// occurs and again on resolution; the caster is not recorded, so "you" is
+    /// the controller.
+    SourceCast(Option<Zone>),
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

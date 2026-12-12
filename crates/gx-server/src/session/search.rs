@@ -181,6 +181,12 @@ impl<P: Program> Session<P> {
             if v == Variant::Base {
                 return self.base_choose(seat, s);
             }
+            if macros::needs_base(v) {
+                // The variant moves the base's attack: ask the base once,
+                // then apply the rule to its answer.
+                let base = self.base_choose(seat, s)?;
+                return Some(self.refocus_answer(&d, v, base));
+            }
             let Some(i) = self.macro_answer(&d, v) else {
                 return self.base_choose(seat, s);
             };
@@ -207,6 +213,29 @@ impl<P: Program> Session<P> {
     /// Cards of the program: ids 1 to this (`names` holds id - 1).
     fn cards(&self) -> u16 {
         u16::try_from(self.names.len()).unwrap_or(u16::MAX)
+    }
+
+    /// `base` after attack-focus variant `v`'s rule: the listed attack of the
+    /// same creature at the variant's seat, else `base` itself.
+    fn refocus_answer(&self, d: &Decision, v: Variant, base: Answer) -> Answer {
+        let State::Posed(p) = &self.state else {
+            return base;
+        };
+        let at = base
+            .ids
+            .first()
+            .and_then(|id| p.codes.iter().position(|c| c == id));
+        let Some(at) = at.and_then(|i| u16::try_from(i).ok()) else {
+            return base;
+        };
+        let step = macros::macro_step(v, &self.g, d, &p.codes, at);
+        match p.codes.get(usize::from(step)) {
+            Some(&id) if step != NO_STEP => Answer {
+                tag: d.tag,
+                ids: vec![id],
+            },
+            _ => base,
+        }
     }
 
     /// Option id of the first legal step of macro variant `v` at `d`, or

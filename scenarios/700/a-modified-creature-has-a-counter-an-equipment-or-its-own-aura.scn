@@ -1,0 +1,78 @@
+# Four seats. A real trigger: "whenever a modified creature you control dies"
+# (Oracle id 8df42f4a-022c-4fcb-a953-fb165fdbfc13). A creature is modified when
+# it has a counter, an Equipment attached, or an Aura its own controller
+# controls (CR 700.9): an opponent's Aura makes it enchanted and not modified,
+# an opponent's Equipment makes it modified, a counter alone does, and a
+# creature with none of them is not. The creature is read as it was when it
+# left (CR 603.10a): one that died wearing the gear is heard, one whose
+# Equipment was moved off before it died is not. Pending triggers are counted
+# as they pile up on the stack.
+scenario a-modified-creature-has-a-counter-an-equipment-or-its-own-aura
+cites 700.9
+source cr-rule 700.9
+seats 4
+format commander
+tag filter attach counters trigger oracle
+def "Pyre Marshal" oracle 8df42f4a-022c-4fcb-a953-fb165fdbfc13
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Thorn Ward" oracle 15397a59-70a8-441f-abf7-230405a1602b
+def "Iron Spur" oracle d669ed30-efe9-4455-813a-c747b123333f
+
+[setup]
+card p1 battlefield "Pyre Marshal" as @marshal
+card p1 battlefield "Field Hound" as @enchanted
+card p1 battlefield "Field Hound" as @equipped
+card p1 battlefield "Field Hound" as @counted
+card p1 battlefield "Field Hound" as @own
+card p1 battlefield "Field Hound" as @bare
+card p1 battlefield "Field Hound" as @stripped
+card p3 battlefield "Iron Spur" attached @stripped as @spare
+card p2 battlefield "Thorn Ward" attached @enchanted as @ward
+card p3 battlefield "Iron Spur" attached @equipped as @spur
+card p1 battlefield "Thorn Ward" attached @own as @mine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @counted +1/+1 1
+p1 op DESTROY @enchanted
+
+[expect]
+zone @enchanted graveyard
+events TriggerPend 0
+
+[actions]
+p1 op DESTROY @bare
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op UNATTACH @spare
+p1 op DESTROY @stripped
+
+[expect]
+zone @stripped graveyard
+events TriggerPend 0
+
+[actions]
+p1 op DESTROY @equipped
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op DESTROY @own
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 op DESTROY @counted
+
+[expect]
+events TriggerPend 3

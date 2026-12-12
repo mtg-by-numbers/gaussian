@@ -133,6 +133,11 @@ pub struct Mech {
     /// Rebound (CR 702.88a), on an instant or sorcery face, served by
     /// `Program::rebound`.
     pub rebound: bool,
+    /// Some trigger condition or routine of the face reads the zone its spell
+    /// was cast from (`Cond::SourceCast`, CR 601.2a), served by
+    /// `Program::reads_cast_from`: set by `Row::reads_cast_from` as the face
+    /// finishes.
+    pub cast_from: bool,
     /// Face-down turn-face-up cost and whether it is Disguise (ward `{2}`,
     /// CR 702.37a, 702.37b, 702.168a). Not the face-down cast cost (`{3}`, CR 708.4).
     pub morph: Option<(Pips, bool)>,

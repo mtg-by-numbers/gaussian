@@ -29,7 +29,14 @@ pub(super) fn each(
     let member = t.reg()?;
     let head = t.lines.len();
     t.lines.push(String::new());
-    body(c, t, &format!("r{member}"))?;
+    // Scoped wrong compile (CR 603.2, 608.2h): the effect reads the source in
+    // place of the event's object.
+    let operand = if crate::toggle::on("event-subject-reads-source") {
+        "ctx.self".to_string()
+    } else {
+        format!("r{member}")
+    };
+    body(c, t, &operand)?;
     t.lines.push(format!("NEXT #{head}"));
     let end = t.lines.len();
     if let Some(l) = t.lines.get_mut(head) {

@@ -84,13 +84,15 @@ impl super::Mutation {
             Self::CrCompileD(m) => Some(super::cr_compile_d::toggle(m)),
             Self::CrCompileFramesA(m) => Some(super::cr_compile_frames_a::toggle(m)),
             Self::CrCompileR8(m) => Some(super::cr_compile_r8::toggle(m)),
+            Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
+            Self::CastFromCond(m) => super::cast_from_cond::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
-            // The rule-wide "restricted mana carries no restriction" (CR
-            // 106.6) breaks a real card's restricted unit the same way.
+            // The rule-wide "restricted mana carries no restriction" (CR 106.6)
+            // breaks a real card's restricted unit the same way.
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
                 Some("mana-restriction-ignored")
             }
@@ -106,13 +108,7 @@ impl super::Mutation {
             | Self::ManaBitIgnored => Some("mana-ability-on-stack"),
             // "A search for a quantity may find fewer" (CR 701.23c, 701.23d)
             // and the 701.23a search mutants break a real search the same way.
-            Self::Cr701Search(super::cr_701_search::M::SearchIgnored) => Some("search-ignored"),
-            Self::Cr701Search(super::cr_701_search::M::SearchFilterIgnored) => {
-                Some("search-filter-ignored")
-            }
-            Self::Cr701Search(super::cr_701_search::M::SearchQuantityMayFail) => {
-                Some("search-a-card-may-fail")
-            }
+            Self::Cr701Search(m) => super::cr_701_search::compile_toggle(m),
             // "A choice made as the effect applies is not asked" (`flow`'s
             // `MayForced`, CR 608.2d) breaks a real search's split of the
             // found cards the same way (`gx-compile::routine::library`), and a

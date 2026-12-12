@@ -29,7 +29,7 @@ use crate::sim::{
 
 use super::Outcome;
 use super::key::Cands;
-use super::macros::{Variant, declaration, macro_candidates};
+use super::macros::{Variant, declaration};
 use super::node::{NONE, Priors, Tree};
 use super::pay::{self, Ask, Buf, Plans};
 use super::tt::Tt;
@@ -527,7 +527,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         }
         let mut plans = Plans::default();
         let rc = if declaration(&root.dec) {
-            macro_candidates(&self.world.g, &root.dec, seat, root.codes, out.base, cap)
+            self.decl_cands(&root.dec, root.codes, (seat, out.base), (cap, cfg))
         } else {
             let ask = Ask {
                 dec: &root.dec,

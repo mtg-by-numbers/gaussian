@@ -148,3 +148,7 @@ pub const MANA_SPENT: u8 = 36;
 /// tests the controller, 1 tests the event's seat ("that player"), 2 tests the
 /// active player; a non-zero `cmp` negates the test.
 pub const MAX_SPEED: u8 = 37;
+/// The source's spell, or the permanent it became, was cast (CR 601.2a,
+/// 603.4): `value` 0 holds when the `facts` word's cast-from zone is not 0,
+/// else when it is `value` (the zone code + 1).
+pub const CAST_FROM: u8 = 38;

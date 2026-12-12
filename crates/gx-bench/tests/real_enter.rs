@@ -8,6 +8,8 @@
 
 gx_alloc::install!();
 
+mod pinned_cards;
+
 use gx_bench::real::RealBook;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
@@ -17,7 +19,7 @@ use gx_front::ir::ability::Ability;
 use gx_front::ir::cost::CostPart;
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::CardType;
-use gx_front::lower::{self, Lowered};
+use gx_front::lower::Lowered;
 use gx_front::ogram;
 use gx_prog::enter::flags;
 use gx_state::journal::NoJournal;
@@ -31,10 +33,10 @@ type St = n4::Store;
 type Dv = n4::Derived;
 type J = NoJournal;
 
-fn pool() -> Option<Vec<Lowered>> {
+fn pool(ids: &[&str]) -> Option<Vec<Lowered>> {
     let dir = ogram::default_dir()?;
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    Some(lower::cached(&rel).expect("the faces decode"))
+    Some(pinned_cards::lower_ids(&rel, ids))
 }
 
 /// A land whose abilities are one tapped-only entry and `{T}` mana
@@ -121,7 +123,7 @@ impl List {
 
 #[test]
 fn a_real_land_that_enters_tapped_plays_tapped_in_a_four_seat_game() {
-    let Some(pool) = pool() else {
+    let Some(pool) = pool(&[LAND]) else {
         println!("real_enter: SKIP: {}", ogram::ABSENT);
         return;
     };

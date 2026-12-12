@@ -52,11 +52,16 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::AttacksAndIsNotBlocked",
     "ObjectEvent::BecomesTapped",
     "ObjectEvent::LeavesBattlefield",
+    // "Whenever a card leaves your graveyard" (CR 603.10a), `TriggerEvent::LeavesGraveyard`.
+    "ObjectEvent::LeavesGraveyard",
     // "When this phases out" (CR 603.10b), `TriggerEvent::PhasesOut`.
     "ObjectEvent::PhasesOut",
     // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.
     "ObjectEvent::Transforms",
     "ObjectState::Transformed",
+    // Attachment state (CR 301.5, 303.4, 700.9), `lower::transform::state`.
+    "ObjectState::Equipped",
+    "ObjectState::Enchanted",
     "KeywordAction::Transform",
     "KeywordAction::Convert",
     "PlayerEvent::GainsLife",
@@ -191,6 +196,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::Property",
     "ObjectFilter::Token",
     "ObjectFilter::Tapped",
+    // CR 700.9, `Filter::Modified`.
+    "ObjectFilter::Modified",
     "ObjectFilter::Attacking",
     "ObjectFilter::Blocking",
     "ObjectFilter::IsCard",

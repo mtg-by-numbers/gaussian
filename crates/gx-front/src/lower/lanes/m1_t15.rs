@@ -426,6 +426,10 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     if let Some(r) = super::sb_affected::untap(ins, at) {
         return Some(r);
     }
+    // "That land's controller attaches this to a land of their choice."
+    if let Some(r) = super::sb_host::pair(ins, at) {
+        return Some(r);
+    }
     if create_and_attach(ins, at) {
         return Some((3, token_and_attach(field(args(&ins[at]), "operation"))));
     }
@@ -701,6 +705,7 @@ fn all_paired(v: &Value) -> bool {
             if matches!(effect_op(&xs[i]), Some((_, "ChooseObjects", _))) {
                 if matched(xs, i).is_none()
                     && untap_up_to(xs, i).is_none()
+                    && !super::sb_host::is_pair(xs, i)
                     && !i.checked_sub(1).is_some_and(|j| create_and_attach(xs, j))
                 {
                     return false;
