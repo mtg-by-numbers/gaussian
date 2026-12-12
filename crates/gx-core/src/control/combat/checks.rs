@@ -20,21 +20,12 @@ use gx_state::zone::{self, status};
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program};
 
-use super::{Unit, kw, ty};
+use super::{Unit, kw};
+
+mod attack_where;
 use crate::control::{Ctx, GameStore, StepError, activate};
 use crate::mana;
-
-/// What an attacker is attacking (CR 508.1b): a seat, or a planeswalker or
-/// battle and the seat that defends it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Defending {
-    /// A player seat.
-    Player(u8),
-    /// A planeswalker or battle: the seat that defends it (CR 506.3b, 310.9d),
-    /// and whether it is a planeswalker, which a
-    /// [`Scope::AttackingYouOrYours`] tax covers (CR 508.1h), unlike a battle.
-    Permanent { seat: u8, walker: bool },
-}
+pub(super) use attack_where::{Defending, defending};
 
 /// Most active combat check records collected from one battlefield.
 const MAX_ACTIVE: usize = 32;
@@ -97,6 +88,8 @@ pub(super) struct Active {
     block_filters: bool,
     /// Some collected row is a [`Kind::MaxBlockers`] (CR 509.1b).
     max_blockers: bool,
+    /// Some collected row is a [`Kind::CantAttackYou`] or [`Kind::CantAttackUnless`] (CR 508.1c).
+    attack_where: bool,
 }
 
 impl Active {
@@ -120,6 +113,7 @@ impl Active {
         block_reqs: false,
         block_filters: false,
         max_blockers: false,
+        attack_where: false,
     };
 
     /// Collects active combat checks from the battlefield (`chars` already pulled).
@@ -232,6 +226,7 @@ impl Active {
                 }
                 Kind::CantBeBlockedBy => self.block_filters = true,
                 Kind::MaxBlockers => self.max_blockers = true,
+                Kind::CantAttackYou | Kind::CantAttackUnless => self.attack_where = true,
                 _ => {}
             }
         }
@@ -567,23 +562,6 @@ pub(super) fn add_pips(a: &mut Pips, b: &Pips) {
 #[inline]
 pub(super) fn is_zero(p: &Pips) -> bool {
     *p == [0; 8]
-}
-
-/// What a combatant row's attack target names (CR 508.1b): a seat, or a
-/// planeswalker or battle and the seat that defends it. `None` for a target
-/// that is gone (CR 506.4c) or a battle with no protector (CR 310.9d).
-pub(super) fn defending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    n: usize,
-    target: u32,
-) -> Option<Defending> {
-    let seat = super::target_seat(cx, n, target)?;
-    if (target as usize) < n {
-        return Some(Defending::Player(seat));
-    }
-    let slot = usize::from(ObjRef::from_u32(target).slot);
-    let walker = super::unit(cx, slot).is_some_and(|w| w.types & ty::PLANESWALKER != 0);
-    Some(Defending::Permanent { seat, walker })
 }
 
 /// Sum of attack costs over every declared attacker in the combatant table (CR 508.1h).
