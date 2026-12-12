@@ -51,6 +51,7 @@ files! {
     bushido = "bushido.rs",
     cant_be_countered = "cant_be_countered.rs",
     cascade = "cascade.rs",
+    cascade_given = "cascade_given.rs",
     case_layout = "case_layout.rs",
     cast_from = "cast_from.rs",
     cast_given = "cast_given.rs",
