@@ -908,7 +908,8 @@ impl Canon {
                 opts.push(o);
             }
         }
-        // "Whenever you tap a permanent for {C}, add {C}" (CR 605.4a): what a tap adds is read off a copy then. A
+        // A permanent may add mana of its own each time another is tapped for some (CR 605.4a): what a tap adds is read off a
+        // copy then. A
         // payment counts on it only where nothing else pays (`canon.rs`, grain rule 2): else it plans again after a
         // tap that made more.
         let more = (!paying || self.count_taps) && more_for_a_tap(game, me);
@@ -957,7 +958,7 @@ impl Canon {
                             }
                             continue;
                         }
-                        // A tap that adds mana of two or more kinds ("{T}: Add {W}{B}") makes one unit of each, and not
+                        // A tap that adds mana of two or more kinds makes one unit of each, and not
                         // two of either (CR 605.3a).
                         if let Some(units) = mixed_units(game, me, o.source, a) {
                             let creature = o.source.is_some_and(|s| is_creature(game, s));
@@ -993,7 +994,7 @@ impl Canon {
                         opts.push(Some(o));
                         // A tap that adds two or more (a land sacrificed for two, CR 605.3a) is one unit per
                         // mana: the units past the first take refs of their own, after every permanent's.
-                        // One paid with counters of its own ("Remove a counter: add {C}{C}") is activated as long as they last.
+                        // One without {T} that is paid with counters of its own source is activated as long as they last.
                         let again = if !a.cost.tap && mana_spent(a) == 0 && a.cost.permanents.is_none() && pays_with_counters(card_text) {
                             uses_on_a_copy(game, me, o, o.color_choices.iter().next().map(|c| c as usize))
                         } else {
@@ -2414,7 +2415,7 @@ impl Canon {
                     _ => Answer::No,
                 }
             }
-            // "You may shuffle up to four target cards into your library" with no target chosen: there is nothing to do, and
+            // An offer to put targets back into the library, made when none was chosen: there is nothing to do, and
             // gaussian does not ask (CR 608.2d).
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "ShuffleIntoLibrary" && !yes_empties_graveyard(game, me, request) => Answer::No,
             // "You may reveal it" of a card looked at, where it is not one that may be: partner B asks either way, gaussian

@@ -1352,7 +1352,7 @@ fn a_crew_cost_is_a_choice_only_where_a_creature_can_stay_untapped() {
     assert_eq!(needed_power(&[0, 0], 1), None);
 }
 
-/// "Add {W}{B}" is one white and one black, not two of either.
+/// A tap that adds two colours makes one mana of each, not two of either.
 #[test]
 fn a_yield_of_two_kinds_is_one_unit_of_each() {
     assert_eq!(stated_units(&[1, 0, 1, 0, 0, 0], 1), Some(vec![color_bit(0), color_bit(2)]));
@@ -1370,23 +1370,23 @@ fn a_yield_of_two_kinds_is_one_unit_of_each() {
 /// A mana ability paid with its source's counters, and no other ability that removes some.
 #[test]
 fn mana_for_counters_is_read_from_the_cost() {
-    assert!(pays_with_counters("Remove a +1/+1 counter from this creature: Add {C}{C}. Spend this mana only to activate abilities."));
-    assert!(pays_with_counters("{T}: Add one mana of any color.\n{T}, Remove two charge counters from this artifact: Add {C}{C}."));
-    assert!(!pays_with_counters("{T}: Add {C}.\nRemove a charge counter from this artifact: Draw a card."));
+    assert!(pays_with_counters("Remove three brick counters from this artifact: Add {U}{R}. You lose 4 life."));
+    assert!(pays_with_counters("{T}: Add {G}.\n{3}, {T}, Remove five mire counters from this land: Add {B}{B}{B}{B}."));
+    assert!(!pays_with_counters("{T}: Add {G}.\nRemove six mire counters from this land: Each player mills nine cards."));
 }
 
 /// "You may X. If you do, A. Otherwise, B" is an unless ask; without the second part it is a may.
 #[test]
 fn a_may_with_an_otherwise_is_an_unless() {
-    assert!(declining_does_something("At your upkeep, you may tap two creatures. If you do, draw a card. Otherwise, sacrifice this."));
-    assert!(!declining_does_something("At your upkeep, you may tap two creatures. If you do, draw a card."));
-    assert!(!declining_does_something("You may tap a creature. If you do, draw a card.\nOtherwise, nothing."));
+    assert!(declining_does_something("As the moon rises, you may tap seven Goats. If you do, gain 9 life. Otherwise, exile five Goats."));
+    assert!(!declining_does_something("As the moon rises, you may tap seven Goats. If you do, gain 9 life."));
+    assert!(!declining_does_something("You may tap seven Goats. If you do, gain 9 life.\nOtherwise, exile five Goats."));
 }
 
 /// A permanent that adds mana whenever another is tapped for some.
 #[test]
 fn more_mana_for_a_tap_is_read_from_the_text() {
-    assert!(taps_add_more("Creatures get +2/+2.\nWhenever you tap a permanent for {C}, add an additional {C}."));
-    assert!(taps_add_more("Whenever you tap a Swamp for mana, add an additional {B}."));
-    assert!(!taps_add_more("Whenever you tap an untapped creature, draw a card."));
+    assert!(taps_add_more("Goats get +5/-1.\nWhenever you tap a Goat for {R}, add {G}{G}{G}."));
+    assert!(taps_add_more("Whenever you tap seven Goats for mana, add {U}{R}."));
+    assert!(!taps_add_more("Whenever you tap seven Goats, gain 9 life."));
 }

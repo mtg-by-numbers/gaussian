@@ -460,8 +460,7 @@ pub fn stated_units(adds: &[u32], times: u32) -> Option<Vec<u8>> {
     (adds.iter().filter(|&&n| n > 0).count() > 1).then(|| one.repeat(times as usize))
 }
 
-/// Whether a mana ability of the text is paid with counters of its own source ("Remove a +1/+1 counter from this
-/// creature: Add {C}{C}", CR 118.3).
+/// Whether a mana ability of the text is paid with counters of its own source (CR 118.3).
 pub fn pays_with_counters(text: &str) -> bool {
     text.lines().filter_map(|l| l.split_once(": Add ")).any(|(cost, _)| {
         let cost = cost.to_ascii_lowercase();
@@ -469,8 +468,7 @@ pub fn pays_with_counters(text: &str) -> bool {
     })
 }
 
-/// Whether a text adds mana whenever its controller taps something for mana ("Whenever you tap a permanent for {C}, add
-/// an additional {C}", CR 605.1b).
+/// Whether a text adds mana each time its controller taps something for mana (CR 605.1b).
 pub fn taps_add_more(text: &str) -> bool {
     text.lines().any(|l| l.split_once("henever you tap ").and_then(|(_, rest)| rest.split_once(", add ")).is_some_and(|(tapped, _)| tapped.contains(" for ")))
 }
