@@ -48,6 +48,7 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // What the choice offers: a search's cards that pass the filter its op
     // names, or a scry's or surveil's top cards still to place (the op's
     // own state, kept in `aux`).
+    let mut pair = 0;
     let (filter, mask, source, ctl, within) = match posed_op(cx, f, last) {
         Some(op @ (Opcode::Scry | Opcode::Surveil)) => {
             let st = crate::exec::library::ScryState::decode(kept[1] as u32);
@@ -61,7 +62,9 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         // CR 701.62a: manifest dread offers the top two cards of the library.
         Some(Opcode::Manifest) => (None, 0b11, 0, 0, None),
         _ => {
-            let Some((filter, source, ctl, x)) = posed_filter(cx, f, last, Opcode::Search) else {
+            let Some((filter, source, ctl, x)) =
+                posed_filter_nth(cx, f, last, Opcode::Search, (0, &mut pair))
+            else {
                 return Err(exec_error(e, last));
             };
             let Ok(within) = look_set(cx, f, last, regs) else {
@@ -70,9 +73,14 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             (Some((filter, x)), 0, source, ctl, within)
         }
     };
+    let pair = (2..=5).contains(&pair).then_some(pair);
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
-        kind,
+        kind: if pair.is_some() {
+            kind | crate::control::choose::library::PAIR
+        } else {
+            kind
+        },
         seat,
         min,
         max,
@@ -82,37 +90,61 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
-    if let Some((filter, x)) = filter {
-        let mut fcx = FilterCx {
-            controller: ctl,
-            source,
-            attached: if filter.reads_attached() {
-                crate::trigger::attached_of(cx.g.regions().slots, source)
-            } else {
-                0
-            },
-            source_card: if filter.reads_source_card() {
-                crate::act::lki::source_card_for_resolving(cx.g, source)
-            } else {
-                0
-            },
-            protector: crate::chosen::protector_cx(cx.g, &filter, source),
-            // CR 510.2: the source's damage seats, read only for the history atom.
-            mark: crate::target::mark_of(cx.g, &filter, source),
-            // CR 107.3a: the X the resolving spell or ability announced.
-            x,
-            ..FilterCx::default()
-        };
-        // CR 607.2: the ability's source's own choice, read only for an atom
-        // that asks for it.
-        if filter.reads_chosen() {
-            crate::chosen::fill_cx(cx.g, &mut fcx);
+    if let Some(n) = pair {
+        // CR 701.23b: each filter marks the cards that pass it.
+        crate::control::choose::library::pair_head(cx, frame, n)?;
+        for j in 0..usize::from(n) {
+            let Some((filter, source, ctl, x)) =
+                posed_filter_nth(cx, f, last, Opcode::Search, (j, &mut 0))
+            else {
+                return Err(exec_error(e, last));
+            };
+            let fcx = filter_cx(cx, &filter, (source, ctl, x));
+            crate::control::choose::library::mark_filter(cx, frame, seat, j, (&filter, &fcx))?;
         }
+        crate::control::choose::library::look_at_library(cx, seat)?;
+    } else if let Some((filter, x)) = filter {
+        let fcx = filter_cx(cx, &filter, (source, ctl, x));
         crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx, within)?;
     } else {
         crate::control::choose::library::begin_top(cx, frame, seat, mask)?;
     }
     Ok(Flow::Continue)
+}
+
+/// The context `filter` is tested in for a search posed by the ability whose
+/// source is `source` and controller `ctl`, with the announced `x` (CR 107.3a).
+fn filter_cx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    filter: &pf::Filter,
+    (source, ctl, x): (u32, u8, i16),
+) -> FilterCx {
+    let mut fcx = FilterCx {
+        controller: ctl,
+        source,
+        attached: if filter.reads_attached() {
+            crate::trigger::attached_of(cx.g.regions().slots, source)
+        } else {
+            0
+        },
+        source_card: if filter.reads_source_card() {
+            crate::act::lki::source_card_for_resolving(cx.g, source)
+        } else {
+            0
+        },
+        protector: crate::chosen::protector_cx(cx.g, filter, source),
+        // CR 510.2: the source's damage seats, read only for the history atom.
+        mark: crate::target::mark_of(cx.g, filter, source),
+        // CR 107.3a: the X the resolving spell or ability announced.
+        x,
+        ..FilterCx::default()
+    };
+    // CR 607.2: the ability's source's own choice, read only for an atom
+    // that asks for it.
+    if filter.reads_chosen() {
+        crate::chosen::fill_cx(cx.g, &mut fcx);
+    }
+    fcx
 }
 
 /// The opcode of the instruction at `last` of the `Resolve` frame `f`'s routine.
@@ -187,6 +219,19 @@ pub(super) fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     last: u16,
     op: Opcode,
 ) -> Option<(pf::Filter, u32, u8, i16)> {
+    posed_filter_nth(cx, f, last, op, (0, &mut 0))
+}
+
+/// [`posed_filter`] of the `nth` of the consecutive filter rows from the one
+/// the instruction names (a pair search's filters, CR 701.23b); `head` is set to
+/// the pair's filter count, 0 for any other search.
+pub(super) fn posed_filter_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+    op: Opcode,
+    (nth, head): (usize, &mut u8),
+) -> Option<(pf::Filter, u32, u8, i16)> {
     use gx_state::store::d04_control_stack::FrameResolve;
     let at = usize::from(f.at);
     let o = ObjRef::from_u32(cx.read(at + core::mem::offset_of!(FrameResolve, obj), 4) as u32);
@@ -225,10 +270,17 @@ pub(super) fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     if found_op != op {
         return None;
     }
-    let filter = spell
-        .consts
-        .get(usize::from(k)..)
-        .and_then(pf::Filter::decode)?;
+    let mut at = usize::from(k);
+    // A pair search's header word comes first (`exec::library::PAIR_HEAD`).
+    if let Some(w) = spell.consts.get(at)
+        && w & 0xff == crate::exec::library::PAIR_HEAD
+    {
+        (at, *head) = (at + 1, (w >> 8 & 7) as u8);
+    }
+    for _ in 0..nth {
+        at += pf::Filter::decode(spell.consts.get(at..)?)?.words();
+    }
+    let filter = spell.consts.get(at..).and_then(pf::Filter::decode)?;
     let source = if src != 0 { src } else { o.to_u32() };
     Some((filter, source, ctl, x))
 }

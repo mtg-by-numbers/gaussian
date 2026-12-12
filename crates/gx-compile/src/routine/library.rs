@@ -3,6 +3,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Search { max, exact, filter }` | `LOAD rK, #max \| min << 8`; `SEARCH rK, #filter, ctx.controller` | 701.23 |
+//! | `SearchPair { pair, .. }` | [`pair`]: `LOAD rK, #n`; `SET_OP s<n>, s<n>, #0`; `SEARCH rK, #head, ctx.controller` (header word, `n` filter rows) | 701.23b |
 //! | `Shuffle(players)` | `SHUFFLE p` per player | 701.24a |
 //! | `Put { Selected, Battlefield, tapped }` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `PUT_ONTO_BATTLEFIELD r, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 400.6, 614.1d |
 //! | `Put { Selected, .. }` of a one-card search that a later `Moved(k)` reads | the put as below, then `LOAD rN, #0` (before it) and, after it, `TEST rY, #zone, rN`; `JUMP_IF rY`; `LOAD rN, #0`: `rN` holds the card as the object it became, or 0 when none was found or it did not reach the zone the put names (`put_read`; the register a draw's drawn card uses) | 400.7, 608.2c, 614.1 |
@@ -33,6 +34,7 @@
 //! overwrite the found cards in `s0`).
 
 pub(in crate::routine) mod look;
+mod pair;
 
 use super::{Compiled, Text, each_obj, each_seat, filter_ref, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
@@ -45,6 +47,34 @@ use gx_ir::value::Value;
 /// look's choice (`look`).
 pub(in crate::routine) fn searched(t: &Text<'_>) -> bool {
     t.lines.iter().any(|l| l.starts_with("SEARCH ")) && !look::looked(t)
+}
+
+/// The checks every search makes before it compiles (CR 701.23): one seat
+/// searching its own library, one result, no other found set live.
+fn guards(
+    searcher: &PlayerRef,
+    owner: &PlayerRef,
+    into: u8,
+    c: &Compiled,
+    t: &Text<'_>,
+) -> Result<(), Refusal> {
+    // The seat searches its own library: `SEARCH` takes the one seat.
+    if owner != searcher {
+        return Err("engine:search another library".into());
+    }
+    if into != 0 {
+        return Err("engine:search result".into());
+    }
+    if look::looked(t) {
+        return Err("engine:two library sets".into());
+    }
+    if t.found_live {
+        return Err("engine:two searches".into());
+    }
+    if !c.adds.is_empty() {
+        return Err("engine:search in a mana ability".into());
+    }
+    Ok(())
 }
 
 /// Compiles a `Library::Search` instruction into `t` (CR 701.23).
@@ -60,22 +90,7 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     else {
         return Err("compile:search".into());
     };
-    // The seat searches its own library: `SEARCH` takes the one seat.
-    if owner != searcher {
-        return Err("engine:search another library".into());
-    }
-    if *into != 0 {
-        return Err("engine:search result".into());
-    }
-    if look::looked(t) {
-        return Err("engine:two library sets".into());
-    }
-    if t.found_live {
-        return Err("engine:two searches".into());
-    }
-    if !c.adds.is_empty() {
-        return Err("engine:search in a mana ability".into());
-    }
+    guards(searcher, owner, *into, c, t)?;
     let filter = if crate::toggle::on("search-filter-ignored") {
         &Filter::Any
     } else {
@@ -107,6 +122,7 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
 pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x {
         Library::Search { .. } => search(x, c, t)?,
+        Library::SearchPair { .. } => pair::search(x, c, t)?,
         Library::Shuffle(p) => {
             c.library = true;
             if t.batched {
