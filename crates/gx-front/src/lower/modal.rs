@@ -22,11 +22,17 @@
 //! `min < 1`, `min > max`, `max > modes`, conditional count, or triggered
 //! count other than 1), an unsupported surcharge (`shape:modes surcharge`:
 //! non-mana or multi-part surcharge, `{X}`/flex pips, or surcharge with
-//! `min != 1`), another shape (`shape:modes rules`, `shape:modes budget`,
+//! `min != 1`), another shape (`shape:modes rules`, `shape:modes budget`: not a constant, or a mode that fits no copy,
 //! `shape:modes outer`, `shape:mode requires`), more than [`MAX_MODES`] modes
 //! (`engine:modes`) and more than [`MAX_TARGETS`] targets in all
 //! (`engine:mode targets`). A mode's "up to N target" (`1 <= N <= 4`) and fixed
 //! multi-target (`2 <= N <= 8`) words spread as in [`lanes::m1_t4`] (CR 601.2c).
+//! A pick with a budget (CR 107.18, 700.2i; `min` may be 0) or with repetition
+//! `MayRepeat` (CR 700.2d; `max > 1`) lowers to one [`Effect::ModalWeighted`]: each
+//! mode is written as copies next to each other (as many as its weight fits in the
+//! budget, else `max`), every copy with its own targets and marked as the same as
+//! the one before; more than [`MAX_MODES`] copies refuse by name. A weight other
+//! than 1 needs a budget.
 //! An activated modal ability keeps today's `ModeSelection`.
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -38,7 +44,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick};
+use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -47,12 +53,13 @@ pub const KINDS: &[&str] = &[
     "ModeAvailability::Any",
     "ModePicking::PlayerChoice",
     "ModeRepetition::OnceEach",
+    "ModeRepetition::MayRepeat",
     "ModeAcceptance::Required",
     "ModeTargetPolicy::MayShare",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/8";
+pub const VERSION: &str = "modal/9";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -84,6 +91,18 @@ fn constant(v: Option<&Value>) -> Option<i64> {
         return None;
     }
     args(v).int()
+}
+
+/// The budget `v` names (CR 107.18, 700.2i), 0 for none; a budget that is not a
+/// constant of 1 to 255 refuses by shape.
+fn budget(v: Option<&Value>) -> Result<u8, Refusal> {
+    if null(v) {
+        return Ok(0);
+    }
+    constant(v)
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|&n| n > 0)
+        .ok_or_else(|| shape("modes budget"))
 }
 
 /// Whether member `k` of `v` is the string `want`.
@@ -120,7 +139,8 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     ) else {
         return Err(shape("modes count"));
     };
-    if min < 1 || min > max || (!allow_pick && (min != 1 || max != 1)) {
+    let budget = budget(modes.get("budget"))?;
+    if (min < 1 && budget == 0) || min > max || (!allow_pick && (min != 1 || max != 1)) {
         return Err(shape("modes count"));
     }
     if let Some(body) = lanes::m1p_implied::lower(x, modes, min, max, allow_pick) {
@@ -135,17 +155,19 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     if !announced
         || !rule("acceptance", "Required")
         || !rule("availability", "Any")
-        || !rule("repetition", "OnceEach")
+        || !(rule("repetition", "OnceEach")
+            || (allow_pick && max > 1 && rule("repetition", "MayRepeat")))
         || !rule("targets", "MayShare")
     {
         return Err(shape("modes rules"));
     }
-    let surcharge = surcharge(rules.and_then(|r| r.get("surcharge")))?;
-    if surcharge.is_some() && (!allow_pick || min != 1 || max == 1) {
-        return Err(shape("modes surcharge"));
+    let repeat = rule("repetition", "MayRepeat");
+    if budget > 0 && !allow_pick {
+        return Err(shape("modes rules"));
     }
-    if !null(modes.get("budget")) {
-        return Err(shape("modes budget"));
+    let surcharge = surcharge(rules.and_then(|r| r.get("surcharge")))?;
+    if surcharge.is_some() && (!allow_pick || min != 1 || max == 1 || budget > 0 || repeat) {
+        return Err(shape("modes surcharge"));
     }
     // The ability's own targets and instructions are the modes' alone.
     let outer = x
@@ -164,21 +186,33 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         return Err("engine:modes".into());
     }
     let (mut targets, mut list) = (Vec::new(), Vec::new());
+    let (mut weights, mut same) = (Vec::new(), Vec::new());
+    let shape_of = Copies {
+        budget,
+        repeat,
+        max,
+    };
     for o in options {
-        if !null(o.get("requires")) || o.get("weight").and_then(Value::int) != Some(1) {
-            return Err(shape("mode requires"));
-        }
-        list.push(one_mode(
-            o.get("announcement"),
-            o.get("body"),
-            &mut targets,
-        )?);
+        shape_of.add(o, (&mut targets, &mut list), (&mut weights, &mut same))?;
     }
     if list.len() < 2 || usize::from(max) > list.len() {
         return Err(shape("modes count"));
     }
     let modal = Modal { modes: list };
-    let effect = if min == 1 && max == 1 {
+    let effect = if budget > 0 || repeat {
+        Effect::ModalWeighted(Box::new(ModalWeighted {
+            pick: ModalPick {
+                modal,
+                min,
+                max,
+                surcharge: Default::default(),
+            },
+            budget,
+            weights: if budget > 0 { weights } else { Vec::new() },
+            same,
+            costs: Vec::new(),
+        }))
+    } else if min == 1 && max == 1 {
         Effect::Modal(Box::new(modal))
     } else {
         Effect::ModalPick(Box::new(ModalPick {
@@ -193,6 +227,52 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         effects: vec![effect],
         ..Default::default()
     })
+}
+
+/// How a mode's copies are counted (CR 700.2d, 107.18, 700.2i): the budget (0:
+/// none), whether a mode may repeat, and the most modes chosen.
+struct Copies {
+    budget: u8,
+    repeat: bool,
+    max: u8,
+}
+
+impl Copies {
+    /// Lowers option `o` as its copies, each with its own targets, onto
+    /// `(targets, list)`, with each copy's weight and same-as-before mark.
+    fn add(
+        &self,
+        o: &Value,
+        (targets, list): (&mut Vec<gx_ir::effect::Target>, &mut Vec<(u8, Vec<Effect>)>),
+        (weights, same): (&mut Vec<u8>, &mut Vec<bool>),
+    ) -> Result<(), Refusal> {
+        let weight = o
+            .get("weight")
+            .and_then(Value::int)
+            .and_then(|w| u8::try_from(w).ok());
+        let w = weight.filter(|&w| w == 1 || (self.budget > 0 && w > 1));
+        if !null(o.get("requires")) || w.is_none() {
+            return Err(shape("mode requires"));
+        }
+        let w = w.unwrap_or(1);
+        let copies = match (self.repeat, self.budget) {
+            (false, _) => 1,
+            (true, 0) => self.max,
+            (true, b) => (b / w).min(self.max),
+        };
+        if copies == 0 || (self.budget > 0 && w > self.budget) {
+            return Err(shape("modes budget"));
+        }
+        for c in 0..copies {
+            list.push(one_mode(o.get("announcement"), o.get("body"), targets)?);
+            weights.push(w);
+            same.push(c > 0);
+        }
+        if list.len() > MAX_MODES {
+            return Err("engine:modes".into());
+        }
+        Ok(())
+    }
 }
 
 /// One mode (CR 700.2c): its targets join `targets`; its effects, shifted past
