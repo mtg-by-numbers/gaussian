@@ -93,6 +93,14 @@
 //! `UNLESS` (`kind::UNLESS`, CR 118.12) is the two-option election: `PAY`
 //! (`act::PAY`) or `DECLINE` (`act::DECLINE`). The payment a `PAY` leads
 //! to is the ordinary payment decisions; nothing about it is new here.
+//! Where an optional or "unless" resolution effect lets its controller
+//! choose one object (sacrifice, discard, tap or move, CR 608.2d, 118.12,
+//! 701.21a, 701.9a), the choice is one `CHOOSE` pick list (`PICK` per
+//! candidate, then `DONE` to decline, purpose `0`, skipped with no decision
+//! when there is no candidate) rather than `YES` / `NO` or `UNLESS`;
+//! `YES` / `NO` and `UNLESS` stay for payments that choose no object
+//! (mana, life, the source itself) or more than one, and for another
+//! player's payment.
 //!
 //! `purpose` (rule 10) for these kinds is the purpose of the decision they
 //! replace: `pack(CAST or ACTIVATE, ...)` for a `DIVISION` that is part of

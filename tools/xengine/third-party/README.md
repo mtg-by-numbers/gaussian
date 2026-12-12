@@ -102,10 +102,14 @@ and puts the rest on the bottom is one `PICK` per card set aside, then `DONE`; f
 that may reveal a card as it enters are two `MODE`s (0 yes, 1 no), the land's asked only when the hand holds a
 card it could reveal, and which card it reveals is not a decision. A gift is `TARGET` of the opponent or
 `DECLINE`. A pick that must take every candidate is no decision. A non-modal card's either-or additional
-cost takes its first way without a decision, as gaussian does. A "you may sacrifice" of up to one card is
-`YES` / `NO`, then the pick without `DONE`. A payment asked through the engine's unless request is `YES` /
-`NO` when it reads "pay {cost} to <effect>?" and `PAY` / `DECLINE` otherwise (a bare "pay {cost}?", or
-"..., or ..."); it is not asked when it cannot be paid now (gaussian's `exec/pay.rs`), a ward's excepted. A
+cost takes its first way without a decision, as gaussian does. A "you may" or "unless" single-object choice
+by the source's controller (sacrifice, discard, tap or move; CR 608.2d, 118.12) is collapsed into one `CHOOSE`
+pick list (`PICK` per candidate, plus `DONE`, purpose `0`, skipped with no decision when there is no candidate),
+remembering the pick to answer partner B's follow-up `ChooseCards` request unposed (`canon_map::decide_optional_pick`,
+`PendingPick`). A payment without a single object pick (mana, life, multi-object or another player's) asked
+through the engine's unless request is `YES` / `NO` when it reads "pay {cost} to <effect>?" and `PAY` /
+`DECLINE` otherwise (a bare "pay {cost}?", or "..., or ..."); it is not asked when it cannot be paid now
+(gaussian's `exec/pay.rs`), a ward's excepted. A
 madness may-cast (`Purpose::CastForMadness`, CR 702.35a-b) is posed as `YES` / `NO` only when its madness cost
 has a payable plan (`canon_map::has_payable_plan`, `decide_madness_may`), otherwise declined inside the glue
 without surfacing a decision (matching gaussian's `check_may` gate, CR 608.2g). A

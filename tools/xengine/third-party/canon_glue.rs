@@ -527,6 +527,9 @@ pub struct Canon {
     /// For each Phyrexian symbol of the chosen cast or activation, whether gaussian pays it with life, for
     /// partner B's question which symbols to pay with 2 life (CR 107.4f).
     life_ways: Vec<bool>,
+    /// The single object already chosen in a collapsed optional or unless pick list, waiting for partner B's
+    /// follow-up `ChooseCards` request (CR 608.2d, 118.12).
+    pub(crate) pending_pick: Option<PendingPick<ObjectId>>,
     /// Floating mana produced during the active payment that partner B has not yet deducted from `remaining`.
     pay_pool: PayPool,
     /// Total pips of the chosen non-X, non-kicked cast/activation cost, for first-prompt pool accounting.
@@ -545,7 +548,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pay_pool: PayPool::default(), start_cost_total: None }
+        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, pay_pool: PayPool::default(), start_cost_total: None }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -1460,6 +1463,7 @@ impl Canon {
         match &request.kind {
             RequestKind::Priority { options } => {
                 self.unless_paying = None;
+                self.pending_pick = None;
                 self.priority(game, p, me, options, st)
             }
             RequestKind::PayCosts { announcing: true, options, .. } if self.kick_pending => {
@@ -1504,6 +1508,11 @@ impl Canon {
                     crate::decide(game, p, request, st)
                 }
             },
+            RequestKind::ChooseCards { source, .. }
+                if let Some(card) = PendingPick::take_for(&mut self.pending_pick, me.0, *source) =>
+            {
+                Answer::Cards(vec![card])
+            }
             RequestKind::ChooseCards { source, .. } if self.revealing.take() == Some(*source) => crate::decide(game, p, request, st),
             RequestKind::ChooseCards { source, .. } | RequestKind::SearchLibrary { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
@@ -1551,24 +1560,50 @@ impl Canon {
                 let card = game.cards.get(game.state.obj(*source).card);
                 let is_modal = card.modal.is_some() || card.text.contains('\u{2022}');
                 let paying = self.is_paying(game, p, *source);
+                let text_lo = card.text.to_ascii_lowercase();
                 // Non-modal two-way "unless" resolution asks (CR 118.12: "discard two cards unless you discard...",
-                // "loses 3 life unless they sacrifice...") are posed by gaussian as `UNLESS` (`PAY` / `DECLINE`).
-                if !paying
-                    && !is_modal
-                    && *count == 1
-                    && eligible.len() == 2
-                    && card.text.to_ascii_lowercase().contains("unless")
-                {
+                // "sacrifice this unless you tap...", "loses 3 life unless they sacrifice..."): a single-object
+                // choice by the controller is posed as one `PICK` / `DONE` list (CR 608.2d, 118.12); any other
+                // stays `UNLESS` (`PAY` / `DECLINE`).
+                if !paying && !is_modal && *count == 1 && eligible.len() == 2 && text_lo.contains("unless") {
+                    let (m0, m1) = (eligible[0], eligible[1]);
+                    if let Some(ans) = self.collapse_optional_pick(
+                        game,
+                        request,
+                        *source,
+                        move || Answer::Modes(vec![m0]),
+                        Answer::Modes(vec![m1]),
+                    ) {
+                        return ans;
+                    }
                     let recs = [OptRec::new(act::PAY), OptRec::new(act::DECLINE)];
                     let pick = self.sess.decide(me.0, kind::UNLESS, 0, &recs, &at(game));
                     return match pick {
-                        Some(0) => Answer::Modes(vec![eligible[0]]),
-                        Some(_) => Answer::Modes(vec![eligible[1]]),
+                        Some(0) => Answer::Modes(vec![m0]),
+                        Some(_) => Answer::Modes(vec![m1]),
                         None => {
                             self.sess.native += 1;
                             crate::decide(game, p, request, st)
                         }
                     };
+                }
+                if !paying
+                    && !is_modal
+                    && *count == 1
+                    && eligible.len() == 2
+                    && !is_optional_or_cost(card.text)
+                    && text_lo.contains("you may ")
+                {
+                    let (m0, m1) = (eligible[0], eligible[1]);
+                    if let Some(ans) = self.collapse_optional_pick(
+                        game,
+                        request,
+                        *source,
+                        move || Answer::Modes(vec![m0]),
+                        Answer::Modes(vec![m1]),
+                    ) {
+                        return ans;
+                    }
                 }
                 if !paying
                     && !is_modal
@@ -1621,6 +1656,20 @@ impl Canon {
             RequestKind::UnlessPays { options, question, remaining, source, .. } => {
                 if self.unless_paying == Some(*source) {
                     return self.unless_pay(game, me, remaining, options);
+                }
+                if !self.is_paying(game, p, *source)
+                    && remaining.is_zero()
+                    && let Some(pay_opt) = find(options, ActionKind::PayCost)
+                    && let Some(dec_opt) = find(options, ActionKind::DeclineCost)
+                    && let Some(ans) = self.collapse_optional_pick(
+                        game,
+                        request,
+                        *source,
+                        || Answer::Act(Action::of(pay_opt)),
+                        Answer::Act(Action::of(dec_opt)),
+                    )
+                {
+                    return ans;
                 }
                 // This engine asks a "you may pay ... to" (a payment for an effect) through the same request as an
                 // "unless" (a payment or a loss); only the latter, worded "pay ..., or ...", is gaussian's
@@ -1716,6 +1765,11 @@ impl Canon {
                 }
             }
             RequestKind::May { source, .. } => {
+                if !self.is_paying(game, p, *source)
+                    && let Some(ans) = self.collapse_optional_pick(game, request, *source, || Answer::Yes, Answer::No)
+                {
+                    return ans;
+                }
                 let purpose = self.asked_purpose(game, p, *source);
                 self.native_unless(game, p, request, st, |c| c.may(game, me, purpose))
             }

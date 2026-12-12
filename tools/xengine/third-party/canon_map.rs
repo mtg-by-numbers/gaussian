@@ -903,6 +903,53 @@ pub fn decide_madness_may(sess: &mut Session, seat: u8, purpose: u64, payable: b
     recs[i].kind == act::YES
 }
 
+/// One object already chosen in a collapsed optional or unless pick list, waiting to answer partner B's
+/// follow-up `ChooseCards` request without posing a second decision (CR 608.2d, 118.12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PendingPick<K> {
+    pub seat: u8,
+    pub source: K,
+    pub card: K,
+}
+
+impl<K: Copy + Eq> PendingPick<K> {
+    /// Consumes the remembered card when the follow-up request matches `seat` and `source`.
+    pub fn take_for(slot: &mut Option<Self>, seat: u8, source: K) -> Option<K> {
+        if slot.is_some_and(|p| p.seat == seat && p.source == source) {
+            slot.take().map(|p| p.card)
+        } else {
+            None
+        }
+    }
+}
+
+/// Poses an optional or unless single-object choice (CR 608.2d, 118.12, 701.21a, 701.9a) as one `CHOOSE`
+/// pick list (`PICK` per candidate, plus `DONE` to decline) and returns the index in `candidates` of the
+/// picked object, or `None` when declined or when there are no candidates.
+///
+/// With zero candidates, returns `None` without posing a decision or incrementing `elided`, matching
+/// gaussian's `Choose` frame (`gx-core::control::choose::run` delivers an empty set when no candidate is
+/// left). With one or more candidates, `DONE` sits beside the picks so even a lone candidate poses a
+/// two-option `CHOOSE` (`PICK`, `DONE`) rather than eliding.
+pub fn decide_optional_pick(
+    sess: &mut Session,
+    seat: u8,
+    purpose: u64,
+    candidates: &[(u16, Option<u8>)],
+    at: &At,
+) -> Option<usize> {
+    if candidates.is_empty() {
+        return None;
+    }
+    let mut recs: Vec<OptRec> = candidates
+        .iter()
+        .map(|&(source, owner)| OptRec { kind: act::PICK, source, owner, ..OptRec::default() })
+        .collect();
+    recs.push(OptRec::new(act::DONE));
+    let i = sess.decide(seat, kind::CHOOSE, purpose, &recs, at)?;
+    (i < candidates.len()).then_some(i)
+}
+
 /// The contract's creature-type list (`tools/xengine/parity/golden/creature_types.tsv`, `|`-separated here; the
 /// engine-neutral test checks the two agree): a chosen creature type's `MODE` is its place in it.
 pub const CREATURE_TYPES: &str = "Advisor|Aenar|Aetherborn|Alien|Ally|Andorian|Android|Angel|Antelope|Ape|Archer|Archon|Armadillo|Army|\
@@ -1201,8 +1248,27 @@ pub fn modal_purpose_act(in_stack: bool, is_spell_type: bool) -> u8 {
     if in_stack || is_spell_type { act::CAST } else { act::ORDER }
 }
 
+/// Cost verbs that begin the second alternative of an either-or resolution cost (`CostPart::OneOf`),
+/// distinguishing "sacrifice an artifact or discard a card" from a single-object compound type filter
+/// ("sacrifice an artifact or creature").
+const OR_COST_VERBS: &[&str] = &[
+    "pay ",
+    "sacrifice ",
+    "discard ",
+    "tap ",
+    "exile ",
+    "return ",
+    "remove ",
+    "reveal ",
+    "mill ",
+    "put ",
+    "lose ",
+    "behold ",
+];
+
 /// Whether card text holds an optional two-way resolution cost ("you may X or Y. If you do, ...", CR 118.12,
-/// 608.2d) that gaussian poses as sequential optional `PAY_COST` asks rather than a multi-mode pick.
+/// 608.2d) that gaussian poses as sequential optional `PAY_COST` asks rather than a multi-mode pick or a
+/// single-object pick list.
 pub fn is_optional_or_cost(text: &str) -> bool {
     let lo = text.to_ascii_lowercase();
     let Some(start) = lo.find("you may ") else {
@@ -1213,7 +1279,11 @@ pub fn is_optional_or_cost(text: &str) -> bool {
         return false;
     };
     let clause = &rest[..end];
-    clause.contains(" or ")
+    let two_costs = clause
+        .split(" or ")
+        .skip(1)
+        .any(|alt| OR_COST_VERBS.iter().any(|v| alt.starts_with(v)));
+    two_costs
         && !clause.contains("unless")
         && !clause.contains("choose")
         && !clause.contains("add {")
