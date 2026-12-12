@@ -1,5 +1,5 @@
-# "{T}: add {C}. Spend this mana only to cast a creature spell of the chosen
-# type" (CR 106.6, 205.3m, 607.2d): the permanent chose Goblin as it entered, so
+# A permanent taps for one colourless mana that pays creature spells of its
+# chosen type alone (CR 106.6, 205.3m, 607.2d). It chose Goblin as it entered, so
 # its unit pays a Goblin creature spell and a changeling creature spell (a
 # changeling has every creature type, CR 702.73a). It pays no creature spell of
 # another type, no noncreature spell and no Kindred spell of the type, which is
