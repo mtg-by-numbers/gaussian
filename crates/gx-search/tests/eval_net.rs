@@ -250,3 +250,61 @@ fn two_seat_net_leaf_scores_only_in_game_seats() {
     let four = eval.value(&mut g4, &mut d, &NoProgram, &mut x, 0);
     assert_eq!(z, four, "four-seat net leaf must stay byte-identical");
 }
+
+/// `normalise = "direct"` on a net leaf: the two live seats sum to the pot,
+/// absent seats read 0, it moves the value off the `shares` read, a material
+/// signal is refused, and a finished game is still the rule.
+#[test]
+fn direct_net_leaf() {
+    let path = file("direct-net", &test_net(7, 4, None));
+    let mut s = Settings::DEFAULT;
+    set(&mut s, "leaf", word("mix")).unwrap();
+    set(&mut s, "net", word(&path)).unwrap();
+    set(&mut s, "signals", word("net:value")).unwrap();
+    set(&mut s, "weights", Value::Row(vec![64])).unwrap();
+    let shares = s.eval.resolve();
+    set(&mut s, "normalise", word("direct")).unwrap();
+    keys::check(&s).unwrap();
+    assert_ne!(s.eval.resolve().hash(), shares.hash());
+    let mut eval = s.eval.resolve();
+    let mut shares = shares;
+
+    let mut g = Box::new(lay::Store::EMPTY);
+    g.set_rng(&Xoshiro256::from_seed(19));
+    let mut d = Box::new(lay::Derived::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let deck = [1u16; 10];
+    let decks: [&[u16]; 2] = [&deck, &deck];
+    let setup = Setup { decks: &decks, life: 20, format: 0 };
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+        let mut log = ();
+        let mut cx =
+            Ctx::<NoJournal, (), lay::Store, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+        game::start(&mut cx, &setup).expect("two-seat start");
+    }
+    let v = eval.value(&mut g, &mut d, &NoProgram, &mut x, 0);
+    assert_eq!((v[2], v[3]), (0, 0), "{v:?}");
+    assert!(v[0] > 0 && v[1] > 0, "{v:?}");
+    assert!((POT - 2..=POT).contains(&(v[0] + v[1])), "{v:?}");
+    let w = shares.value(&mut g, &mut d, &NoProgram, &mut x, 0);
+    assert_ne!(v, w, "direct is not the rounded softmax");
+
+    // A finished game (seat 1 left) is the rule, not the net.
+    g.header.seat_fields[offset_of!(SeatHeader, left)] = 0b10;
+    let f = eval.value(&mut g, &mut d, &NoProgram, &mut x, 0);
+    assert_eq!(f, [POT, 0, 0, 0]);
+    assert_eq!(f, shares.value(&mut g, &mut d, &NoProgram, &mut x, 0));
+
+    // A material signal at weight is refused by name.
+    let mut m = Settings::DEFAULT;
+    set(&mut m, "leaf", word("mix")).unwrap();
+    set(&mut m, "net", word(&path)).unwrap();
+    set(&mut m, "normalise", word("direct")).unwrap();
+    set(&mut m, "signals", word("life,net:value")).unwrap();
+    set(&mut m, "weights", Value::Row(vec![1, 64])).unwrap();
+    let (_, e) = keys::check(&m).unwrap_err();
+    assert!(e.contains("life"), "{e}");
+    assert!(set(&mut m, "normalise", word("soft")).is_err());
+}

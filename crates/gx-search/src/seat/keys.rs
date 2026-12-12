@@ -13,7 +13,7 @@
 
 use core::fmt;
 
-use crate::eval::{Net, Prior, Spec};
+use crate::eval::{Net, Normalise, Prior, Spec};
 use crate::sim::leaf::Weights;
 use crate::sim::{Config, Leaf, MAX_CANDIDATES, Settle};
 use crate::tree::node::ONE;
@@ -224,7 +224,7 @@ pub const KEYS: &[Key] = &[
     Key { name: "signals", section: Eval, state: Built, default: "all seven", set: |s, k, v| s.eval.set_signal_names(&names(k, v)?), label: |_| None },
     Key { name: "weights", section: Eval, state: Built, default: "[1, 2, 3, 1, -2, 0, 3]", set: |s, k, v| s.eval.set_weights(&eval_weights(k, v)?), label: |_| None },
     Key { name: "mixer", section: Eval, state: Built, default: "\"fixed\"", set: |_, k, v| reserved(k, text(k, v)?, "fixed"), label: |_| None },
-    Key { name: "normalise", section: Eval, state: Built, default: "\"shares\"", set: |_, k, v| reserved(k, text(k, v)?, "shares"), label: |_| None },
+    Key { name: "normalise", section: Eval, state: Built, default: "\"shares\"", set: set_normalise, label: |_| None },
     Key { name: "belief", section: Eval, state: Reserved, default: "\"even\"", set: |_, k, v| reserved(k, text(k, v)?, "even"), label: |_| None },
     // N2: the tree's prior, PUCT's uniform one or the net's policy head; read
     // under any leaf, so its label part is its own.
@@ -533,6 +533,14 @@ fn set_net(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
 fn set_prior(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
     let p = Prior::of(text(k, v)?).ok_or_else(|| format!("`{k}` is \"uniform\" or \"net\""))?;
     s.eval.set_prior(p);
+    Ok(())
+}
+
+/// `normalise`: `"shares"` or `"direct"`.
+fn set_normalise(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    let n =
+        Normalise::of(text(k, v)?).ok_or_else(|| format!("`{k}` is \"shares\" or \"direct\""))?;
+    s.eval.set_normalise(n);
     Ok(())
 }
 

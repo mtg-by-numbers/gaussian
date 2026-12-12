@@ -90,8 +90,12 @@ A leaf is scored by `gx-search::eval`: each signal is one number per seat read f
 seat's view (never the world's store, so a dealt guess is never counted as known), the mixer turns
 signals into a score per seat, and the normaliser turns scores into a value per seat. Seven signals
 are built: `life`, `hand`, `permanents`, `stats`, `commander`, `stack` and `mana`, at default weights
-`[1, 2, 3, 1, -2, 0, 3]`. One mixer (`fixed`, a weight row) and one normaliser (`shares`, the integer
-softmax of the pot) are built; `belief` is reserved at `even`. With the default spec, `leaf = "mix"`
+`[1, 2, 3, 1, -2, 0, 3]`. One mixer (`fixed`, a weight row) and two normalisers are built: `shares` (the integer
+softmax of the pot, on net slots rounded to whole points first) and `direct`, off by default, which
+takes the net slots' weighted shares unrounded and returns each live seat's part of their sum as
+shares of the pot (equal shares when the sum is 0). `direct` refuses a material signal at any weight
+but 0 and needs a `net:` signal of positive weight, so a net value reaches the tree with neither the
+softmax's stretch nor its whole-point steps; `belief` is reserved at `even`. With the default spec, `leaf = "mix"`
 scores bit for bit as `leaf = "played"`.
 
 A net's heads join as signals: a spec names a net (`net = PATH`) and lists a head as `"net:<head>"`,
