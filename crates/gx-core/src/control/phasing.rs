@@ -80,6 +80,27 @@ fn put_indirect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// CR 723.3c: stages the copy of the prepare spell of the prepared permanent in
+/// `slot` that phases in with this batch, when it has none; `floor` is the first
+/// slot the batch may still create in.
+fn remake_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: &mut usize,
+    slot: u16,
+    floor: &mut usize,
+) -> Result<(), StepError> {
+    let Some((made, rows)) = crate::exec::remake_prepared_copy(cx.g, usize::from(slot), *floor)
+    else {
+        return Ok(());
+    };
+    for ev in rows {
+        stage(cx, *n, ev)?;
+        *n += 1;
+    }
+    *floor = made + 1;
+    Ok(())
+}
+
 /// The slot at entry `i` of the battlefield `bf`.
 fn seen<G: EmitStore>(g: &mut G, bf: u8, i: usize) -> Option<Seen> {
     let r = g.regions();
@@ -161,6 +182,7 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx.pull(ViewId::Chars)?;
     let mut n = 0;
     let mut i = 0;
+    let mut floor = 0;
     while let Some(s) = seen(cx.g, bf, i) {
         i += 1;
         if s.status & status::PHASED_OUT != 0 {
@@ -173,6 +195,8 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             }
             put(cx, &mut n, K::PhaseIn, s.slot)?;
             put_indirect(cx, &mut n, s.slot, false)?;
+            // CR 723.3c: a prepared permanent has its copy again as it phases in.
+            remake_copy(cx, &mut n, s.slot, &mut floor)?;
             let mut at = [0u16; 8];
             let k = attachments(cx.g, s.slot, true, &mut at);
             for x in at.iter().take(k) {
