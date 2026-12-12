@@ -228,6 +228,18 @@ fn host_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Some((g, super::super::replace::host_choice(cx, g)?))
 }
 
+/// Whether the `Choose` frame `f` asks what an Aura enchants as it enters
+/// (CR 303.4f): a pick of a permanent in the creature-type kind's frame.
+/// Read-only: nothing in the engine calls it.
+#[cold]
+#[inline(never)]
+pub fn asks_host<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    f.kind == FrameKind::Choose && host_of(cx, usize::from(f.at)).is_some()
+}
+
 /// Answers frame `f` with `action`: `CHOOSE | id` for a legal subtype id or
 /// colour index records `id` in the pick set and counts the pick; anything
 /// else (including `DONE`) is out of range.
