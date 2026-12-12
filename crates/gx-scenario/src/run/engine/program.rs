@@ -488,6 +488,9 @@ impl Program for ScenarioProgram {
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))
     }
+    fn has_crimes(&self) -> bool {
+        self.has.crimes
+    }
     fn has_graveyard_triggers(&self) -> bool {
         self.has.yard_triggers
     }

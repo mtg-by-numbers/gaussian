@@ -471,6 +471,12 @@ pub trait Program {
     fn suspend_flex(&self, _card: u16) -> &[gx_prog::spell::Leg] {
         &[]
     }
+    /// Whether some card has a "commits a crime" trigger (CR 700.13): a fact of
+    /// the program, so a spell or ability with its targets chosen looks for a
+    /// crime only when it is true. False by default.
+    fn has_crimes(&self) -> bool {
+        false
+    }
     /// Whether some face has madness (CR 702.35a): a fact of the program, so
     /// a batch looks for a madness exile only when it is true. False by default.
     fn has_madness(&self) -> bool {
