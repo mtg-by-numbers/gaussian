@@ -295,4 +295,7 @@ pub(super) enum EntryMatch {
     None,
     Leader(u8),
     GroupMember(u8),
+    /// A later placement of counters on an object a counters row already
+    /// matched in this batch: its count joins that match (CR 603.2c, 608.2h).
+    Fold,
 }
