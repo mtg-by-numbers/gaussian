@@ -326,9 +326,9 @@ impl Exec<'_> {
     }
 
     /// The number of different values of property `prop` (0 powers, 1 basic
-    /// land types, 2 card types, 3 colours) among the objects passing `f`.
+    /// land types, 2 card types, 3 colours, 4 names) among the objects passing `f`.
     /// Types and colours fold to a bit mask, powers to a fixed list that
-    /// refuses past 64 distinct values.
+    /// refuses past 64 distinct powers or 128 distinct names.
     fn count_distinct<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -345,6 +345,7 @@ impl Exec<'_> {
         let basics = self.work.derive.prog.basic_land_subtypes();
         let (mut mask, mut n) = (0u32, 0usize);
         let mut powers = [0i16; 64];
+        let mut names = [0u32; 128];
         let mut from = 0usize;
         while let Some(o) = self.query_next(g, d, f, from) {
             from = usize::from(ObjRef::from_u32(o).slot) + 1;
@@ -366,15 +367,8 @@ impl Exec<'_> {
                         .power;
                     }
                     // Engine point: counts objects, not their values (CR 208.1).
-                    let seen = !gx_state::mutant::on("distinct-counts-objects")
-                        && powers.iter().take(n).any(|&x| x == power);
-                    if !seen {
-                        let Some(cell) = powers.get_mut(n) else {
-                            return Err(bad);
-                        };
-                        *cell = power;
-                        n += 1;
-                    }
+                    let every = gx_state::mutant::on("distinct-counts-objects");
+                    note_distinct(&mut powers, &mut n, power, every, bad)?;
                 }
                 // CR 305.6: the basic land types it has; one land can have several.
                 1 => {
@@ -387,10 +381,20 @@ impl Exec<'_> {
                 // CR 205.2a: the card types it has.
                 2 => mask |= (sig >> pf::sig::TYPES) as u32 & 0xFFFF,
                 // CR 105.2: WUBRG; colourless is no colour.
-                _ => mask |= (sig >> pf::sig::COLOURS) as u32 & 0x1F,
+                3 => mask |= (sig >> pf::sig::COLOURS) as u32 & 0x1F,
+                // CR 201.2: the names; none (id 0) counts for nothing.
+                4 => {
+                    // Engine point: counts the named objects, not their
+                    // different names (CR 201.2).
+                    let every = gx_state::mutant::on("distinct-names-counts-objects");
+                    if e.name != 0 {
+                        note_distinct(&mut names, &mut n, e.name, every, bad)?;
+                    }
+                }
+                _ => return Err(bad),
             }
         }
-        if prop == 0 {
+        if prop == 0 || prop == 4 {
             return Ok(n as u32);
         }
         Ok(mask.count_ones())
@@ -520,4 +524,22 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+/// Adds `v` to the first `*n` entries of `list` unless it is there (or `every`
+/// is set: a mutant that counts each object); a full list refuses, never wraps.
+fn note_distinct<T: Copy + PartialEq>(
+    list: &mut [T],
+    n: &mut usize,
+    v: T,
+    every: bool,
+    bad: ExecError,
+) -> Result<(), ExecError> {
+    if !every && list.iter().take(*n).any(|&x| x == v) {
+        return Ok(());
+    }
+    let cell = list.get_mut(*n).ok_or(bad)?;
+    *cell = v;
+    *n += 1;
+    Ok(())
 }
