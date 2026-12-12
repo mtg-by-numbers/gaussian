@@ -373,6 +373,13 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
             i += used;
             continue;
         }
+        // "You may [do something]; if you do, ..." where the thing done is an
+        // action of the controller (`super::lanes::pay_by_doing`).
+        if let Some((used, res)) = super::lanes::pay_by_doing::pair(ins, i) {
+            out.extend(res?);
+            i += used;
+            continue;
+        }
         let inst = &ins[i];
         super::library::look::note_search(inst, &mut searched);
         super::library::note_live(inst);

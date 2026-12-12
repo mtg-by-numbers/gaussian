@@ -251,6 +251,7 @@ files! {
     paid_numbers = "paid_numbers.rs",
     paid_record = "paid_record.rs",
     pay_any = "pay_any.rs",
+    pay_by_doing = "pay_by_doing.rs",
     pay_chosen = "pay_chosen.rs",
     pay_counters = "pay_counters.rs",
     pay_one_of = "pay_one_of.rs",
