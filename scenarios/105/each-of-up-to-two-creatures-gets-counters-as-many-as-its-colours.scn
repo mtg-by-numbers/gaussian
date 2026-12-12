@@ -1,0 +1,63 @@
+# A real planeswalker (Oracle id f9485c76-122d-4faf-9194-b84ed9c41378) has a
+# minus ability that puts +1/+1 counters on each of up to two target
+# creatures, each getting as many as the number of its own colours (CR 122.1,
+# 608.2c, 105.2). A three-colour creature gets three and a one-colour one gets
+# one. A second use, by another player, shows a colourless creature gets none and no counters are
+# put on it, while the other target still gets its own number (CR 122.6,
+# 608.2b). Four seats.
+scenario each-of-up-to-two-creatures-gets-counters-as-many-as-its-colours
+cites 105.2
+source cr-rule 105.2
+seats 4
+format commander
+tag counters oracle activated multiplayer
+def "Jared Stand-in" oracle f9485c76-122d-4faf-9194-b84ed9c41378
+def "Tri Drake" oracle 220bfa3b-0e17-4350-a967-cfcf05b754ef
+def "Mono Imp" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Plain Golem" oracle 29b925e9-1e98-471c-9b23-e0372ac86485
+
+[setup]
+card p1 battlefield "Jared Stand-in" as @jared1 counter loyalty 5
+card p2 battlefield "Jared Stand-in" as @jared2 counter loyalty 5
+card p1 battlefield "Tri Drake" as @tri
+card p1 battlefield "Mono Imp" as @mono
+card p2 battlefield "Mono Imp" as @mono2
+card p2 battlefield "Plain Golem" as @plain
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @jared1 ability 1 target @tri target @mono
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @tri +1/+1 3
+counter @mono +1/+1 1
+counter @plain +1/+1 0
+events AddCounters 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @jared2 ability 1 target @plain target @mono2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @plain +1/+1 0
+counter @mono2 +1/+1 1
+events AddCounters 3

@@ -96,6 +96,7 @@ files! {
     counter_spell = "counter_spell.rs",
     counter_stages = "counter_stages.rs",
     countered_trigger = "countered_trigger.rs",
+    counters_each = "counters_each.rs",
     counters_lki = "counters_lki.rs",
     counters_on = "counters_on.rs",
     counters_put_trigger = "counters_put_trigger.rs",

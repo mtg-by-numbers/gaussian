@@ -17,9 +17,10 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Step, TriggerEvent};
+use gx_ir::arith::Expr;
 use gx_ir::casting::Pips;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 use std::cell::RefCell;
@@ -345,7 +346,8 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     }
     Ok(match kind(c) {
         Some("Compare") => compare_cond(a)?,
-        Some("ObjectMatches") => object_matches(a)?,
+        Some("ObjectMatches") => colours_of_result(field(a, "object"), field(a, "filter"))
+            .unwrap_or_else(|| object_matches(a))?,
         Some("Not") => Cond::Not(Box::new(condition(a)?)),
         Some("AllOf") => Cond::All(all(a)?),
         Some("AnyOf") => Cond::Any(all(a)?),
@@ -514,6 +516,30 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
         return Err(shape("cast test of another object"));
     }
     Ok(Cond::Is(obj_ref(o)?, filter(f)?))
+}
+
+/// CR 105.2, 608.2c: "if it had N colours" of the card an earlier move took,
+/// as it was before the move: the number of colours of that object compared as
+/// stated (no colour-count filter atom names every N). `None` for any other
+/// object or test.
+fn colours_of_result(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
+    if kind(o) != Some("Result") || kind(f) != Some("Property") {
+        return None;
+    }
+    let p = args(f);
+    let t = field(p, "test");
+    if p.get("property").and_then(Value::str) != Some("ColorCount") || kind(t) != Some("Compare") {
+        return None;
+    }
+    Some((|| {
+        let n = Num::Expr(Box::new(Expr::Of(Prop::ColorCount, obj_ref(o)?)));
+        let ta = args(t);
+        Ok(Cond::Compare(
+            n,
+            comparison(field(ta, "comparison"))?,
+            number(field(ta, "value"))?,
+        ))
+    })())
 }
 
 /// "If you cast this spell during your main phase": it was cast, the active

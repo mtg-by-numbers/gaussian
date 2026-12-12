@@ -76,6 +76,9 @@ pub const HOOKS: Hooks = Hooks {
 /// The member a resolved `Result` carries: the target its move named.
 const BECAME: &str = "became";
 
+/// The member a `Before` `Result` of a move to a hand carries: the target moved.
+const BEFORE: &str = "before";
+
 /// The member an event-destination node of a self-dying trigger carries.
 const OF_SOURCE: &str = "became_source";
 
@@ -168,7 +171,14 @@ fn obj_ref(v: &Value) -> Answer<ObjRef> {
 /// The object a resolved `Result` node names.
 fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
     if args(v).get("phase").and_then(Value::str) != Some("After") {
-        return Err(shape("result before"));
+        // CR 608.2c: the card a move to a hand took, as it was before it moved:
+        // the target itself, whose characteristics a hand keeps.
+        return v
+            .get(BEFORE)
+            .and_then(Value::int)
+            .and_then(|i| u8::try_from(i).ok())
+            .map(ObjRef::Target)
+            .ok_or_else(|| shape("result before"));
     }
     v.get(BECAME)
         .and_then(Value::int)
@@ -194,8 +204,10 @@ fn refers(v: &Value, to: Leaves) -> bool {
     match v {
         Value::Obj(m) => {
             (kind(v) == Some("Result")
-                && args(v).get("phase").and_then(Value::str) == Some("After")
-                && v.get(BECAME).is_none())
+                && match args(v).get("phase").and_then(Value::str) {
+                    Some("After") => v.get(BECAME).is_none(),
+                    _ => v.get(BEFORE).is_none(),
+                })
                 || to.is_some_and(|z| of_source(v, z.zone).is_some_and(|x| !marked(x)))
                 || m.iter().any(|(_, x)| refers(x, to))
         }
@@ -279,9 +291,10 @@ fn moved_to(ev: &Value) -> Leaves {
     Some(Moved { zone, own })
 }
 
-/// A move seen so far: the `result` id of its instruction and the target it
-/// moved.
-type Seen = Vec<(i64, u8)>;
+/// A move seen so far: the `result` id of its instruction, the target it
+/// moved, and whether it moved it to a hand (no object a later instruction can
+/// find; only the `Before` of it can be read).
+type Seen = Vec<(i64, u8, bool)>;
 
 /// The rewrite for an ability whose event moved an object to `to`.
 fn rewrite_for(to: Leaves) -> fn(&[Value]) -> Swap<Vec<Value>> {
@@ -364,16 +377,21 @@ fn mark(v: &Value, seen: &Seen, to: Leaves) -> Swap<Value> {
 /// earlier move, else `None`.
 fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
     let a = args(v);
+    let before = a.get("phase").and_then(Value::str) == Some("Before");
     if kind(v) != Some("Result")
         || v.get(BECAME).is_some()
-        || a.get("phase").and_then(Value::str) != Some("After")
+        || v.get(BEFORE).is_some()
         || a.get("index").and_then(Value::int) != Some(0)
     {
         return None;
     }
     let r = a.get("result").and_then(Value::int)?;
-    let &(_, target) = seen.iter().rev().find(|(id, _)| *id == r)?;
-    Some(with(v, BECAME, Value::Int(i64::from(target))))
+    let &(_, target, hand) = seen.iter().rev().find(|(id, ..)| *id == r)?;
+    match (a.get("phase").and_then(Value::str)?, hand) {
+        ("After", false) => Some(with(v, BECAME, Value::Int(i64::from(target)))),
+        ("Before", true) if before => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
+        _ => None,
+    }
 }
 
 /// The marked copy of an event-destination reference `v` in a trigger of the
@@ -436,20 +454,21 @@ fn single_marked(a: &Value) -> Value {
 
 /// The `result` id and target of an instruction that moves one target to a
 /// public zone: exile (face up), a graveyard or the battlefield (CR 400.2).
-fn moved_target(inst: &Value) -> Option<(i64, u8)> {
+fn moved_target(inst: &Value) -> Option<(i64, u8, bool)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
     let a = args(inst);
     let op = a.get("operation")?;
     let m = args(op);
-    let public = match m.get("destination")?.obj()? {
+    let (public, hand) = match m.get("destination")?.obj()? {
         [(k, d)] => match k.as_str() {
-            "OwnersGraveyard" | "Battlefield" => true,
-            "Exile" => d.get("visibility").and_then(Value::str) == Some("FaceUp"),
-            _ => false,
+            "OwnersGraveyard" | "Battlefield" => (true, false),
+            "Exile" => (d.get("visibility").and_then(Value::str) == Some("FaceUp"), false),
+            "OwnersHand" => (true, true),
+            _ => (false, false),
         },
-        _ => false,
+        _ => (false, false),
     };
     let one = m.get("objects")?;
     let target = args(one);
@@ -462,7 +481,7 @@ fn moved_target(inst: &Value) -> Option<(i64, u8)> {
         (Some("Targets"), _) if one.get(SINGLE).is_some() => u8::try_from(args(one).int()?).ok()?,
         _ => return None,
     };
-    Some((a.get("result")?.int()?, slot))
+    Some((a.get("result")?.int()?, slot, hand))
 }
 
 /// The target slot of a `Target { index: 0, slot }` reference.

@@ -599,7 +599,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 filter(f, seen);
             }
         },
-        Effect::Reveal(s) => obj_set(s, seen),
+        Effect::Reveal(s) | Effect::AddCountersEach { on: s, .. } => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
         Effect::KeywordAct(a) => match &**a {

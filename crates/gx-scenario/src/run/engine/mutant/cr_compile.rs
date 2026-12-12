@@ -113,6 +113,7 @@ impl super::Mutation {
             Self::CrCompileKeywordAct(m) => Some(super::cr_compile_keyword_act::toggle(m)),
             Self::CrCompileManifest(m) => Some(super::cr_compile_manifest::toggle(m)),
             Self::CrCompilePopulate(m) => Some(super::cr_compile_populate::toggle(m)),
+            Self::CrCompileCountersEach(m) => Some(super::cr_compile_counters_each::toggle(m)),
             Self::CrCompileFirstAttack(m) => Some(super::cr_compile_first_attack::toggle(m)),
             Self::CrCompileIncubate(m) => Some(super::cr_compile_incubate::toggle(m)),
             Self::GoadReal(m) => super::goad_real::toggle(m),

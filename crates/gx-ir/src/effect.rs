@@ -605,6 +605,21 @@ pub enum Effect {
     /// is recorded as the controller is asked and says yes. Not
     /// `TriggerEvent::OnceEachTurn`, which limits the triggering.
     MayOnceEachTurn(Vec<Effect>),
+    // #4685 (D-LABEL append)
+    /// Each object of `on` gets as many counters of `counter` as its own `count`
+    /// property (CR 122.1, 608.2c, 608.2f): "put a counter for each colour it
+    /// has on each of those creatures". Every number is read before the first
+    /// counter is put (one instruction); a number of zero or less puts none, and
+    /// no counters-were-put event happens for it (CR 122.6); an object that left
+    /// or became illegal gets nothing (CR 608.2b).
+    AddCountersEach {
+        /// The objects that get the counters.
+        on: crate::filter::ObjSet,
+        /// The kind put.
+        counter: Counter,
+        /// The property of each object that is its own number.
+        count: crate::filter::Prop,
+    },
 }
 
 /// An ability's announced targets and its effects in order.
