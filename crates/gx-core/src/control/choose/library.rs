@@ -59,6 +59,7 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
 
 /// Whether slot `i` is a candidate of the frame at `at` for `seat`: marked
 /// by [`begin`] and still in the seat's library (CR 701.23a).
+#[inline]
 pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, seat: u8, i: usize) -> bool {
     let s = g.regions().slots.len();
     let marked = byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0;
@@ -79,6 +80,8 @@ fn passes<G: EmitStore>(g: &mut G, dest: usize, n: usize, s: usize, slot: usize)
 }
 
 /// Whether the picks of the pair frame at `at`, and slot `i`, fit (CR 701.23b).
+#[cold]
+#[inline(never)]
 fn fits<G: EmitStore>(g: &mut G, at: usize, s: usize, i: usize) -> bool {
     let n = usize::from(byte(g, at + FILTER));
     let dest = usize::from(byte(g, at + DEST)) | usize::from(byte(g, at + DEST + 1)) << 8;
@@ -206,10 +209,12 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let lib = zone::library(usize::from(seat));
     let mut word = 0u64;
     for i in 0..s {
-        let looked = within.is_none_or(|w| byte(cx.g, w + i / 8) & (1 << (i % 8)) != 0);
+        // Most slots hold another seat's card or one that is in no library.
+        let here = cx.g.regions().slots.get(i).is_some_and(|sl| sl.zone == lib);
+        let looked = here && within.is_none_or(|w| byte(cx.g, w + i / 8) & (1 << (i % 8)) != 0);
         // CR 508.1b: a card in a library is not attacking, and the atom is
         // read from the combat table once per slot anyway.
-        let defender = if f.reads_defender() {
+        let defender = if looked && f.reads_defender() {
             crate::control::combat::defender_code(&cx.g.regions(), i, fcx.controller, f)
         } else {
             gx_prog::filter::defender::NONE
@@ -222,19 +227,18 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     slot: i as u16,
                     incarnation: sl.incarnation,
                 };
-                sl.zone == lib
-                    && chars::get(&v, i).is_some_and(|e| {
-                        let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
-                        c.defender = defender;
-                        crate::facts::fill_turn_history(&mut c, f, &r, i);
-                        // CR 122.1: the count of counters on the card.
-                        chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
-                        chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), i);
-                        // CR 702.29b: a card in a library "has cycling".
-                        chars::fill_printed(&mut c, f, prog, Some(sl));
-                        chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
-                        pf::test(f, &c, fcx)
-                    })
+                chars::get(&v, i).is_some_and(|e| {
+                    let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
+                    c.defender = defender;
+                    crate::facts::fill_turn_history(&mut c, f, &r, i);
+                    // CR 122.1: the count of counters on the card.
+                    chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
+                    chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), i);
+                    // CR 702.29b: a card in a library "has cycling".
+                    chars::fill_printed(&mut c, f, prog, Some(sl));
+                    chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
+                    pf::test(f, &c, fcx)
+                })
             })
         };
         word |= u64::from(hit) << (i % 64);
