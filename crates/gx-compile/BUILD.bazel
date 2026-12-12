@@ -28,6 +28,13 @@ rust_library(
 gx_tests(
     lib = ":gx_compile",
     card_data = [
+        "annihilator",
+        "attacks_player",
+        "chosen_value",
+        "granted_trigger",
+        "nth_each_turn",
+        "pool_digital_default",
+        "start_engines",
         "backup",
         "boast",
         "adventure_rows",
