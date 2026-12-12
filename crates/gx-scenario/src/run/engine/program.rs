@@ -9,6 +9,7 @@
 //! armed engine never allocates through the program.
 
 mod ability;
+mod again;
 mod attach;
 mod build;
 mod cr2_choose;
@@ -119,6 +120,7 @@ ext_program! {
     cr2_layouts,
     saga,
     player_rule,
+    again,
 }
 
 /// The card table of one scenario.
@@ -658,6 +660,13 @@ impl Program for ScenarioProgram {
     }
     fn has_ascend(&self) -> bool {
         self.has.ascend
+    }
+    fn has_trigger_again(&self) -> bool {
+        self.has.again
+    }
+    fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
+        self.face_at(card, face)
+            .and_then(|r| r.again.get(usize::from(k)).copied())
     }
     fn has_any_player_abilities(&self) -> bool {
         self.has.any_player

@@ -31,6 +31,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, condition, filter, flags};
+mod again;
 mod attack;
 pub(crate) mod becomes_target;
 pub use attack::observe_batch;
