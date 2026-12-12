@@ -124,6 +124,23 @@ fn legal(prog: &dyn Program, link: u16, idx: u32) -> bool {
     u32::from(idx) < u32::from(type_end(prog)) && is_type(prog, idx)
 }
 
+/// CR 614.1c: lists "copy nothing" and each permanent a pending copy choice offers; false if none.
+fn list_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    sink: &mut Sink,
+) -> bool {
+    let Some((g, copy)) = copy_of(cx, at) else {
+        return false;
+    };
+    if sink.push(code(class::CHOOSE, 0)) {
+        let _ = super::super::replace::copy_options(cx, g, copy, |h| {
+            sink.push(code(class::CHOOSE, OBJECT_BASE + h as u32))
+        });
+    }
+    true
+}
+
 /// The legal list of an entry choice: `CHOOSE | id` per creature-type
 /// subtype id, ascending (CR 205.3m), `CHOOSE | 0..4` for W U B R G
 /// (CR 105.1), or `CHOOSE | 0..1` for the two words (CR 607.2f), with no
@@ -143,6 +160,9 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 return;
             }
         }
+        return;
+    }
+    if list_copy(cx, at, sink) {
         return;
     }
     // CR 303.4f: an Aura's host is one of the permanents it could enchant.
@@ -228,8 +248,25 @@ fn host_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Some((g, super::super::replace::host_choice(cx, g)?))
 }
 
+/// The `Replace` frame and pending copy row and chooser the frame at `at` answers, if it is one.
+fn copy_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<(FrameRef, (usize, u8))> {
+    if byte(cx.g, at + super::CKIND) & 0x0f != kind::TYPE {
+        return None;
+    }
+    let dest = cx.read(at + DEST, 2) as u16;
+    let g = cx.frame(dest)?;
+    if g.kind != FrameKind::Replace {
+        return None;
+    }
+    Some((g, super::super::replace::copy_choice(cx, g)?))
+}
+
 /// Whether the `Choose` frame `f` asks what an Aura enchants as it enters
-/// (CR 303.4f): a pick of a permanent in the creature-type kind's frame.
+/// (CR 303.4f) or which permanent a permanent may enter as a copy of (CR 614.1c, 707.2): a pick
+/// of a permanent in the creature-type kind's frame (for the copy, answer 0 is none).
 /// Read-only: nothing in the engine calls it.
 #[cold]
 #[inline(never)]
@@ -237,7 +274,8 @@ pub fn asks_host<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> bool {
-    f.kind == FrameKind::Choose && host_of(cx, usize::from(f.at)).is_some()
+    f.kind == FrameKind::Choose
+        && (host_of(cx, usize::from(f.at)).is_some() || copy_of(cx, usize::from(f.at)).is_some())
 }
 
 /// Answers frame `f` with `action`: `CHOOSE | id` for a legal subtype id or
@@ -254,6 +292,29 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             return Err(StepError::OutOfRange);
         }
         cx.set(at + SET, 4, u64::from(arg_of(action)))?;
+        return cx.set(at + PICKED, 1, 1);
+    }
+    if let Some((g, copy)) = copy_of(cx, at) {
+        if class_of(action) != class::CHOOSE {
+            return Err(StepError::OutOfRange);
+        }
+        // The answer is the slot plus 1, or 0 for no permanent.
+        let Some(want) = arg_of(action).checked_sub(OBJECT_BASE).map(|h| h as usize) else {
+            if arg_of(action) != 0 {
+                return Err(StepError::OutOfRange);
+            }
+            cx.set(at + SET, 4, 0)?;
+            return cx.set(at + PICKED, 1, 1);
+        };
+        let mut legal = false;
+        let _ = super::super::replace::copy_options(cx, g, copy, |h| {
+            legal |= h == want;
+            !legal
+        });
+        if !legal {
+            return Err(StepError::OutOfRange);
+        }
+        cx.set(at + SET, 4, want as u64 + 1)?;
         return cx.set(at + PICKED, 1, 1);
     }
     if let Some((g, host)) = host_of(cx, at) {

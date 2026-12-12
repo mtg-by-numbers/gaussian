@@ -52,6 +52,9 @@ pub use crate::marks::link::RIOT as RIOT_LINK;
 /// registry.
 pub use crate::marks::link::REVEAL as REVEAL_LINK;
 
+/// `LinkSet` link id of a staged "may enter as a copy" choice (CR 614.1c, 707.2), from the registry.
+pub use crate::marks::link::ENTRY_COPY as ENTRY_COPY_LINK;
+
 /// The reveal-land answer that declines the reveal: it enters tapped.
 pub const REVEAL_DECLINE: u16 = 1;
 

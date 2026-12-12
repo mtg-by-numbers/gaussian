@@ -141,6 +141,7 @@ impl Rows {
                 }
                 _ => 0,
             },
+            copy: Cond::NONE,
         }
     }
 }
