@@ -71,8 +71,8 @@ There is no merge queue (off by owner decision, D29; do not propose it). A chang
 1. **The `pr` check**, on a non-draft pull request to main from this repository: `static`, `lint` and
    the tests of the crates the diff touches (a diff of the gate's own machinery runs every test).
    `tools/ci/verdict.py` joins the jobs into the one status: `success` only when every group ran and
-   passed; a skipped group is never green. It does not run the bench: a diff on a benched path needs
-   the label `benched=true` (see Protected paths).
+   passed; a skipped group is never green. It does not run the bench: a diff on a benched path is
+   measured and labelled by opsd (see Protected paths).
 2. **The sweeper** (operator tooling, outside this repository) merges every non-draft pull request
    that is green on its own `pr` check, every 60 seconds, and updates a branch only when it is
    `CONFLICTING`. A `pr` check that is red because of main gets `gh pr update-branch`, never a re-run.
@@ -153,11 +153,11 @@ A pull request that changes one of them needs the label `owner-ok`: `tools/ci/ow
 naming each protected file it refuses, and the pins bot's `bot/pins` may change the derived pins only.
 
 A pull request that touches a path the gated bench rows read (the crates `gx-bench` builds, the generator's
-inputs and the layout and spec TOMLs; `python3 tools/ci/benched.py --list`) needs the label `benched=true`: the
+inputs and the layout and spec TOMLs; `python3 tools/ci/benched.py --list`) carries the label `benched=true`: the
 pull request set skips the bench, so `tools/ci/benched.py` fails the `benched` step of the `pr` check without
-it (`bot/pins` is exempt; the 2-hourly run on main runs the bench itself). Run `tools/gate.sh --group bench` on
-the head, paste the rows over +0.1% (or "all <= +0.1%") into the pull request body, add the label and re-run
-the failed job; labels are read live.
+it (`bot/pins` is exempt; the 2-hourly run on main runs the bench itself). opsd measures the pull request's
+head and adds the label; an author never adds it and never runs the bench. Line 1 of the body is
+`Bench: opsd to measure head <full sha>`. A new head is measured again.
 
 ## Signing
 

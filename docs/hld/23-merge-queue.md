@@ -90,7 +90,7 @@ the shards of a group are disjoint and cover it.
 Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. A
 group is split (more shards) when its 95th-percentile time passes 6 minutes. The `pr`
 check does not run the bench, so its `benched` step (`tools/ci/benched.py`) fails a pull
-request that touches a benchmarked path unless it carries the label `benched=true`.
+request that touches a benchmarked path unless it carries the label `benched=true`, which only opsd adds, after it measures the head.
 
 Pools and shard counts are repository variables (`GX_PR_RUNS_ON`, `GX_BATCH_RUNS_ON`,
 `GX_TEST_SHARDS`, `GX_PR_TEST_SHARDS`, `GX_BENCH_SHARDS`); a change is a setting, never a
@@ -152,7 +152,7 @@ rename, a removal, a reorder, a changed type or attribute, an edited comment, a 
 line of code (a new match arm included), an added, removed or renamed file or a read that fails,
 needs the label; the step prints `exempt` or `not exempt` with the reason for every IR file. An
 append changes `IR_VERSION` (a hash of the sources, computed at build time) and needs no derived
-re-pin; it still needs `benched=true`, since `crates/gx-ir/` is a benched path.
+re-pin; it still needs the `benched=true` label (added by opsd), since `crates/gx-ir/` is a benched path.
 
 **`test-times`** (`tools/static/test_times.py`): timed-out tests, then tests over half their
 Bazel timeout, from the run's build events; over 60% fails the `pr` check and is a report in a
@@ -221,7 +221,7 @@ they sit beside the lead decisions D1 to D24, which they never override.
 | L8 | **A timeout is not a red test.** A job that timed out or lost its runner is re-run once, alone; the status stays pending meanwhile. A failed check is never re-run. The queue's own whole-batch retry is off. | Retrying whole batches doubles the cost of every real failure. Not retrying sends a lost runner into a split that ejects the batch's last member unheard. |
 | L9 | **Two runner pools, named by repository variables.** `GX_BATCH_RUNS_ON` and `GX_PR_RUNS_ON` hold the label lists the batch jobs and the `pr` jobs run on; changing a pool is a settings change, never a pull request. A low-priority runner on a shared machine serves `pr` only. Each runner states its core budget, `GX_JOBS`, and every build obeys it. | One pool let draft and stacked pull requests hold the queue's runners, and let a starved runner time out batches. |
 | L10 | **Hotfix.** A `hotfix/*` branch goes to the front of the next batch. Only the label `hotfix` interrupts a running batch, and only when main is red. | If every hotfix branch interrupts, a run of small fixes cancels more batches than it lands. |
-| L11 | **Bench: every gated row, in the batch.** `Ir` only, rows across the `bench` shards, skipped when the batch's diff touches no benchmarked path. The five-row `queue` list and the after-merge run go away. The pull request check does not run the bench, so its `benched` step (`tools/ci/benched.py`) fails a pull request that touches a benchmarked path unless it carries the label `benched=true`, which the author adds after running the bench on the head. | Five rows in the queue and the rest after the merge finds a regression only once it is on main. |
+| L11 | **Bench: every gated row, in the batch.** `Ir` only, rows across the `bench` shards, skipped when the batch's diff touches no benchmarked path. The five-row `queue` list and the after-merge run go away. The pull request check does not run the bench, so its `benched` step (`tools/ci/benched.py`) fails a pull request that touches a benchmarked path unless it carries the label `benched=true`, which opsd adds after it measures the head (a new head is measured again); an author never adds it. | Five rows in the queue and the rest after the merge finds a regression only once it is on main. |
 | L12 | **Squash, one commit per pull request, in batch order.** After a batch merges, main's tree must equal the gated tree; the monitor checks it. | One merge commit per batch keeps the tested commit itself but loses the one-commit-per-change history. |
 | L13 | **Never fix forward on the queue.** A queued pull request is not pushed to. A culprit leaves, is fixed and checked on its own, and is queued again; one that leaves twice stops for a person. | Pushing to a queued pull request restarts every batch that holds it. |
 | L14 | **Tuning, cutover and rollback are settings, not code.** Pools and shard counts are repository variables ([below](#settings)). One variable picks which status a pull request needs, and one ruleset edit swaps the queues ([Migration](#migration-and-rollback)). The gate workflow serves both queues at all times. | A cutover that needs a workflow change cannot be undone inside one batch's time. |
