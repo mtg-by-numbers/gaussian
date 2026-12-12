@@ -46,8 +46,13 @@ impl Canon {
                         .iter()
                         .filter_map(|c| cards.iter().position(|x| x == c).map(|i| i32::from(powers[i])))
                         .sum();
-                    let complete = total >= i32::from(*minimum);
-                    (cards.clone(), cards.iter().map(|c| !chosen.contains(c)).collect(), complete)
+                    // Only a creature of positive power helps, and while every one left is needed there is no choice.
+                    let left: Vec<i32> = cards.iter().zip(powers).map(|(c, &p)| if chosen.contains(c) { 0 } else { i32::from(p).max(0) }).collect();
+                    if let Some(needed) = needed_power(&left, i32::from(*minimum) - total) {
+                        chosen.extend(needed.into_iter().map(|i| cards[i]));
+                        continue;
+                    }
+                    (cards.clone(), left.iter().map(|&p| p > 0).collect(), total >= i32::from(*minimum))
                 }
                 _ => {
                     let (cards, v) = selection_verdict(game, request, &chosen)?;

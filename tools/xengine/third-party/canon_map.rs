@@ -1658,3 +1658,12 @@ pub fn unless_way_at(text: &str, verb: Option<&str>) -> usize {
     let from = text.rfind("unless").unwrap_or(0);
     verb.and_then(|v| text[from..].find(v)).map_or(usize::MAX, |i| from + i)
 }
+
+/// The creatures still to tap for a cost paid with power (crew, CR 702.122a), by place in `left` (the power each would
+/// add, 0 for one that does not help), when every one that helps is needed for the `owed` power; `None` where some choice
+/// is left, or nothing is owed or left.
+pub fn needed_power(left: &[i32], owed: i32) -> Option<Vec<usize>> {
+    let helps: Vec<usize> = (0..left.len()).filter(|&i| left[i] > 0).collect();
+    let least = helps.iter().map(|&i| left[i]).min()?;
+    (owed > 0 && left.iter().sum::<i32>() - least < owed).then_some(helps)
+}
