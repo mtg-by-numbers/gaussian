@@ -221,3 +221,95 @@ fn optional_single_object_picks_avoid_yes_no() {
     let km = codes(&compile(vec![Effect::May(vec![mv])]).unwrap());
     assert!(!km.contains(&may) && km.contains(&cobj));
 }
+
+/// Issue #4214 (CR 608.2d, 118.12): an "unless" or optional single-object
+/// payment with a filter disjunction — `Filter::AnyOf` or `CostPart::OneOf` of
+/// the same single-object pick action in one zone — folds into one pick list
+/// with `DONE` and no `PAY_COST`; mixed actions or zones keep `PAY_COST`.
+#[test]
+fn unless_one_of_same_kind_single_object_folds_to_one_pick_list() {
+    use gx_ir::filter::{Relation, Zone};
+    use gx_ir::keyword::Keyword;
+
+    let op = |s| assemble_text(s).unwrap()[0].code();
+    let (ask, cobj, chand) = (
+        op("PAY_COST r0, #0, #0"),
+        op("CHOOSE_OBJ r0, #0, r0"),
+        op("CHOOSE_HAND r0, #0, r0"),
+    );
+    let (cnt, tap, mdisc) = (
+        op("COUNT_SET r0, s0, #0"),
+        op("TAP r0"),
+        op("MOVE_SET s0, #3, #4"),
+    );
+    let disc = |f| CostPart::Discard { count: 1, filter: f, random: false };
+    let bf = |t| ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Type(t), Filter::Controller(Relation::You)]),
+    };
+    let one_of = |a, b| CostPart::OneOf(vec![Cost { parts: vec![a] }, Cost { parts: vec![b] }]);
+    let unless = |part| vec![
+        Effect::Pay(Box::new(Pay { cost: Cost { parts: vec![part] } })),
+        Effect::If {
+            cond: Cond::Not(Box::new(Cond::Paid(0))),
+            then: vec![Effect::Discard(Box::new(gx_ir::discard::Discard::Cards {
+                players: PlayerSet::One(PlayerRef::You),
+                count: Value::Fixed(2),
+                random: false,
+            }))],
+            otherwise: vec![],
+        },
+    ];
+    let (art, cre) = (Filter::Type(CardType::Artifact), Filter::Type(CardType::Creature));
+    let inst_sorc = Filter::AnyOf(vec![
+        Filter::Type(CardType::Instant),
+        Filter::Type(CardType::Sorcery),
+    ]);
+    let flying_cre = Filter::AllOf(vec![cre.clone(), Filter::Keyword(Keyword::Flying)]);
+
+    for (part, want) in [
+        (disc(Filter::AnyOf(vec![art.clone(), cre.clone()])), [chand, mdisc, cnt]),
+        (one_of(disc(art.clone()), disc(cre.clone())), [chand, mdisc, cnt]),
+        (one_of(disc(inst_sorc), disc(flying_cre)), [chand, mdisc, cnt]),
+        (
+            one_of(
+                CostPart::Sacrifice { set: bf(CardType::Artifact), count: 1 },
+                CostPart::Sacrifice { set: bf(CardType::Creature), count: 1 },
+            ),
+            [cobj, op("MOVE_SET s0, #3, #2"), cnt],
+        ),
+        (
+            one_of(
+                CostPart::TapUntapped { count: 1, set: bf(CardType::Artifact) },
+                CostPart::TapUntapped { count: 1, set: bf(CardType::Land) },
+            ),
+            [cobj, cnt, tap],
+        ),
+        (
+            one_of(
+                CostPart::Move { set: bf(CardType::Artifact), count: 1, to: Destination::Hand },
+                CostPart::Move { set: bf(CardType::Creature), count: 1, to: Destination::Hand },
+            ),
+            [cobj, op("MOVE_SET s0, #1, #0"), cnt],
+        ),
+    ] {
+        let k = codes(&compile(unless(part)).expect("compiles"));
+        assert!(!k.contains(&ask) && want.iter().all(|w| k.contains(w)), "{k:?}");
+    }
+
+    let gy_art = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: art,
+    };
+    for part in [
+        one_of(CostPart::Sacrifice { set: bf(CardType::Artifact), count: 1 }, disc(Filter::Any)),
+        one_of(
+            CostPart::Move { set: bf(CardType::Artifact), count: 1, to: Destination::Exile },
+            CostPart::Move { set: gy_art, count: 1, to: Destination::Exile },
+        ),
+    ] {
+        assert!(codes(&compile(unless(part)).expect("compiles")).contains(&ask));
+    }
+}

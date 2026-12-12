@@ -1,0 +1,53 @@
+# Two seats. A real creature (Oracle id 0fb9a928-9adb-4dc1-9761-857df7e6c643):
+# when it enters, draw two cards, then discard two cards unless you discard an
+# instant or sorcery card or a creature card with flying. Even though the
+# clause lowers as a two-way choice of single-card discards, both arms pick one
+# card from hand, so it poses one pick list of every matching card plus done
+# and never an unless yes/no (CR 608.2d, 118.12). Picking a matching card skips
+# the two-card discard.
+scenario a-real-unless-discard-or-filter-is-one-pick-list
+cites 118.12 608.2d
+source cr-rule 118.12
+seats 2
+format duel
+tag trigger choice oracle
+def "Archive Scribe" oracle 0fb9a928-9adb-4dc1-9761-857df7e6c643
+def "Pale Edict" oracle 3f16dc14-3d3f-4ffa-90bc-9abc67db75cf
+def "Gear Wing" oracle 062c8e40-dea7-4df7-bcaa-f1d696fe61c3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {2}{U}
+card p1 hand "Archive Scribe" as @scribe
+card p1 hand "Pale Edict" as @inst
+card p1 hand "Gear Wing" as @flyer
+card p1 hand "Ash Bear" as @bear
+card p1 library "Ash Bear" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @scribe
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @inst
+offered choose @flyer
+offered choose done
+not-offered choose @bear
+
+[actions]
+p1 choose @flyer
+
+[expect]
+decision p1 priority main1
+zone @flyer graveyard
+zone @inst hand
+zone @bear hand
+count p1 hand 4
+count p1 library 3

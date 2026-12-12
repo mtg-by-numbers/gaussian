@@ -460,3 +460,131 @@ fn attack_trigger_optional_tap_poses_one_pick_list_with_done() {
         }
     }
 }
+
+/// Issue #4214 (CR 608.2d, 118.12): "draw a card, then discard two cards
+/// unless you discard an artifact or creature card" (`OneOf` or `AnyOf`) poses
+/// `[CHOOSE(artifact), DONE]` with 1 artifact + 1 land in hand (no `UNLESS`),
+/// and poses no `Choose` when no matching card is in hand.
+#[test]
+fn unless_discard_two_types_poses_one_pick_list_or_skips_when_empty() {
+    use gx_front::ir::discard::Discard;
+
+    let disc = |f| CostPart::Discard { count: 1, filter: f, random: false };
+    let sp = |id: u8, part: CostPart| lowered(
+        &format!("00000000-0000-0000-0000-0000000000{id:02}"),
+        Card {
+            types: vec![CardType::Instant],
+            cost: Some(ManaCost::default()),
+            abilities: vec![Ability::Spell(Body {
+                effects: vec![
+                    Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
+                    Effect::Pay(Box::new(Pay { cost: Cost { parts: vec![part] } })),
+                    Effect::If {
+                        cond: Cond::Not(Box::new(Cond::Paid(0))),
+                        then: vec![Effect::Discard(Box::new(Discard::Cards {
+                            players: PlayerSet::One(PlayerRef::You),
+                            count: Value::Fixed(2),
+                            random: false,
+                        }))],
+                        otherwise: vec![],
+                    },
+                ],
+                ..Default::default()
+            })],
+            ..Card::default()
+        },
+    );
+    let (art, cre) = (Filter::Type(CardType::Artifact), Filter::Type(CardType::Creature));
+    let cards = [
+        sp(11, CostPart::OneOf(vec![Cost { parts: vec![disc(art.clone())] }, Cost { parts: vec![disc(cre.clone())] }])),
+        sp(12, disc(Filter::AnyOf(vec![art, cre]))),
+        lowered("00000000-0000-0000-0000-000000000013", Card { types: vec![CardType::Artifact], cost: Some(ManaCost::default()), ..Card::default() }),
+        lowered("00000000-0000-0000-0000-000000000014", Card { types: vec![CardType::Land], ..Card::default() }),
+    ];
+    let refs: Vec<&Lowered> = cards.iter().collect();
+    let book = RealBook::of(&refs).expect("compiles");
+    let go = |g: &mut St, d: &mut Dv, x: &mut Scratch, a: Option<(u32, u16)>| {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &book, x);
+        let o = match a {
+            None => step::<J, (), St, StoreRng>(g, d, &mut (), &mut env).unwrap(),
+            Some((t, i)) => apply::<J, (), St, StoreRng>(g, d, &mut (), &mut env, t, i).unwrap(),
+        };
+        let Outcome::Decision(dec) = o else { panic!("expected decision: {o:?}"); };
+        dec
+    };
+    let list = |g: &mut St, d: &mut Dv, x: &mut Scratch, dec: &Decision| {
+        let (mut out, mut src, mut log) = ([0u32; 64], StoreRng, ());
+        let mut env = Env::new(&mut src, &book, x);
+        let mut cx = Ctx::<J, (), St, StoreRng>::new(g, d, &mut log, &mut env);
+        let f = cx.frame(dec.frame).unwrap();
+        let mut sink = legal::Sink::all(&mut out);
+        legal::enumerate(&mut cx, f, dec.kind, &mut sink);
+        let n = sink.count() as usize;
+        out[..n].to_vec()
+    };
+
+    // mode 0: pick artifact (1 left); 1: DONE (discards 2); 2: 2 lands (no Choose).
+    for (spell_cid, mode) in [(1u16, 0u8), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2)] {
+        let (mut g, mut d, mut x) = (Box::new(St::EMPTY), Box::new(Dv::ZERO), Box::new(Scratch::ZERO));
+        g.set_rng(&Xoshiro256::from_seed(23));
+        let mut deck = vec![4u16; 60];
+        deck[..2].copy_from_slice(&[spell_cid, if mode < 2 { 3 } else { 4 }]);
+        let decks: [&[u16]; 4] = [&deck; 4];
+        {
+            use gx_core::control::game::{Options, Setup, start_with};
+            let (mut src, mut log) = (StoreRng, ());
+            let mut env = Env::new(&mut src, &book, &mut *x);
+            let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+            let s = Setup { decks: &decks, life: 20, format: 0 };
+            start_with(&mut cx, &s, Options { autopay: false }).unwrap();
+        }
+        let mut dec = go(&mut g, &mut d, &mut x, None);
+        while dec.kind != DecisionKind::Priority {
+            let k = list(&mut g, &mut d, &mut x, &dec).iter().position(|&c| class_of(c) == class::KEEP).unwrap_or(0) as u16;
+            dec = go(&mut g, &mut d, &mut x, Some((dec.tag, k)));
+        }
+        let (seat, hz, lz, gz) = (dec.seat, zone::hand(usize::from(dec.seat)), zone::library(usize::from(dec.seat)), zone::graveyard(usize::from(dec.seat)));
+        let art_slot = {
+            let (mut src, mut log) = (StoreRng, ());
+            let mut env = Env::new(&mut src, &book, &mut *x);
+            let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+            let mv = |cx: &mut Ctx<'_, '_, J, (), St, StoreRng>, s: u16, z: u8, pos: Pos| {
+                let o = Ref { slot: s, incarnation: cx.g.regions().slots[usize::from(s)].incarnation };
+                let b = cx.batch().unwrap();
+                cx.emit_with(&Event::zone_move(b, o.to_u32(), pack_dest(z, pos), Cause::Effect), &[]).unwrap();
+            };
+            let hand: Vec<u16> = (0..cx.g.regions().slots.len()).filter(|&s| cx.g.regions().slots[s].zone == hz).map(|s| s as u16).collect();
+            for s in hand { mv(&mut cx, s, lz, Pos::Bottom); }
+            let find = |cx: &mut Ctx<'_, '_, J, (), St, StoreRng>, cid: u16| -> u16 {
+                let r = cx.g.regions();
+                (0..r.slots.len()).find(|&s| r.slots[s].card == cid && r.slots[s].owner() == seat && r.slots[s].zone == lz).unwrap() as u16
+            };
+            let sp_s = find(&mut cx, spell_cid);
+            mv(&mut cx, sp_s, hz, Pos::Top);
+            let top = find(&mut cx, if mode < 2 { 3 } else { 4 });
+            mv(&mut cx, top, lz, Pos::Top);
+            (mode < 2).then_some(top)
+        };
+        for _ in 0..4 { dec = go(&mut g, &mut d, &mut x, Some((dec.tag, 0))); }
+        let cast_i = list(&mut g, &mut d, &mut x, &dec).iter().position(|&c| {
+            class_of(c) == class::CAST && g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == spell_cid
+        }).unwrap() as u16;
+        dec = go(&mut g, &mut d, &mut x, Some((dec.tag, cast_i)));
+        if let Some(art) = art_slot {
+            while dec.kind != DecisionKind::Choose { dec = go(&mut g, &mut d, &mut x, Some((dec.tag, 0))); }
+            assert_eq!((dec.kind, dec.topic), (DecisionKind::Choose, Topic::Permanent), "{dec:?}");
+            assert_eq!(list(&mut g, &mut d, &mut x, &dec), vec![legal::code(class::CHOOSE, OBJECT_BASE + u32::from(art)), legal::code(class::DONE, 0)]);
+            dec = go(&mut g, &mut d, &mut x, Some((dec.tag, u16::from(mode))));
+            assert_eq!((dec.kind, g.zones[usize::from(hz)].len), (DecisionKind::Priority, u16::from(mode == 0)));
+            if mode == 0 { assert_eq!(g.slots[usize::from(art)].zone, gz); }
+        } else {
+            for _ in 0..10 {
+                assert_ne!(dec.kind, DecisionKind::Choose, "{dec:?}");
+                if g.zones[usize::from(zone::stack(4))].len == 0 { break; }
+                dec = go(&mut g, &mut d, &mut x, Some((dec.tag, 0)));
+            }
+            assert_eq!((dec.kind, g.zones[usize::from(hz)].len), (DecisionKind::Priority, 0));
+        }
+    }
+}

@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | `Pay` of one `Move { MovedWhere(i, f), 1, Hand }` after the controller's mill `i` | the pick of `ChooseCards { You, MovedWhere(i, f), 1, up to, Hand }` (`put_from_hand::cards`: one `CHOOSE_HAND` pick list with the milled cards that pass `f`, or none, then `MOVE_SET`); `COUNT_SET rK, sN, #0` after it, so `rK` is 1 when a card moved and 0 when none did | 118.12, 608.2c, 701.17a |
 //! | `Pay` of one `Discard { 1, f, random: false }` (CR 701.9a: "you may discard a card. If you do, ...") | one `CHOOSE_HAND` pick list of the controller's hand cards that pass `f`, a pick each, and a decline ("up to one"); `MOVE_SET sN, #3, #4` discards the pick; `COUNT_SET rK, sN, #0` | 118.12, 608.2d, 701.9a |
+//! | `Pay` of `OneOf` whose options are all the same single-object pick action in the same zone (CR 118.12, 608.2d: "unless you discard an X or Y card") | the same single pick list over `Filter::AnyOf` of every option's filter, with `DONE` and no `PAY_COST` | 118.12, 608.2d |
 //! | `Cond::Paid(n)`, `n` this payment's effect index | a copy of `rK` (`pay::cond`) | 608.2c |
 //!
 //! The payment has no `PAY_COST` ops: what is paid is the pick, which the
@@ -19,6 +20,7 @@ use gx_ir::cost::CostPart;
 use gx_ir::effect::{ChooseCards, Destination};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::pay::Pay;
+use std::borrow::Cow;
 
 /// Compiles `x` when it is an optional single-object choice payment (milled
 /// card, discard, tap, sacrifice, or single-object move; CR 118.12, 608.2d);
@@ -26,6 +28,7 @@ use gx_ir::pay::Pay;
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
     if let [part] = x.cost.parts.as_slice()
         && !crate::toggle::on("may-set-yes-no")
+        && !crate::toggle::on("split-found-choice-skipped")
         && c.adds.is_empty()
         && !t.batched
         && let Some(r) = single_pick(part, c, t)
@@ -56,9 +59,20 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
     Some(emit(&pick, c, t))
 }
 
-/// Single-object optional payments compiled as one pick list with `DONE`
-/// (CR 118.12, 608.2d): discard, tap untapped, sacrifice, or zone move of 1.
-fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+/// Which single-object optional pick action and zone a cost part performs,
+/// so a `CostPart::OneOf` whose options all share one kind folds into a single
+/// pick list over the disjunction of their filters (CR 118.12, 608.2d).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PickKind {
+    Tap,
+    Discard,
+    Sacrifice,
+    Move(&'static str, u32, (u16, u8)),
+}
+
+/// Maps a single-object cost part to its [`PickKind`] and filter, or `None`
+/// when it is not a controller single-object choice in one zone.
+fn pick_spec(part: &CostPart) -> Option<(PickKind, &Filter)> {
     let you = |p: &Option<PlayerSet>| p.is_none() || *p == Some(PlayerSet::One(PlayerRef::You));
     let hw = |gy| put_from_hand::choose_word(1, true, gy);
     let ow = sacrifice::CHOOSE_OBJ_UPTO;
@@ -69,7 +83,7 @@ fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Re
             (5, 3)
         }
     };
-    let spec = match part {
+    Some(match part {
         CostPart::TapUntapped {
             count: 1,
             set:
@@ -78,12 +92,12 @@ fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Re
                     players,
                     filter,
                 },
-        } if you(players) => return Some(tap_one(filter, c, t)),
+        } if you(players) => (PickKind::Tap, filter),
         CostPart::Discard {
             count: 1,
             filter,
             random: false,
-        } => (filter, "CHOOSE_HAND", hw(false), (3, 4), "discard"),
+        } => (PickKind::Discard, filter),
         CostPart::Sacrifice {
             set:
                 ObjSet::Zone {
@@ -92,7 +106,7 @@ fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Re
                     filter,
                 },
             count: 1,
-        } if you(players) => (filter, "CHOOSE_OBJ", ow, (3, 2), "sacrifice"),
+        } if you(players) => (PickKind::Sacrifice, filter),
         CostPart::Move {
             set:
                 ObjSet::Zone {
@@ -102,7 +116,7 @@ fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Re
                 },
             count: 1,
             to: to @ (Destination::Hand | Destination::Exile),
-        } if you(players) => (filter, "CHOOSE_OBJ", ow, dst(*to), "move"),
+        } if you(players) => (PickKind::Move("CHOOSE_OBJ", ow, dst(*to)), filter),
         CostPart::Move {
             set:
                 ObjSet::Zone {
@@ -113,15 +127,60 @@ fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Re
             count: 1,
             to: to @ (Destination::Exile | Destination::Hand),
         } if *z == Zone::Graveyard || *to == Destination::Exile => (
+            PickKind::Move("CHOOSE_HAND", hw(*z == Zone::Graveyard), dst(*to)),
             filter,
-            "CHOOSE_HAND",
-            hw(*z == Zone::Graveyard),
-            dst(*to),
-            "move",
         ),
         _ => return None,
+    })
+}
+
+/// Single-object optional payments compiled as one pick list with `DONE`
+/// (CR 118.12, 608.2d): discard, tap untapped, sacrifice, zone move of 1, or
+/// a `OneOf` whose options are all the same single-object pick in one zone.
+fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    let (kind, filter) = match part {
+        CostPart::OneOf(opts) if opts.len() >= 2 => {
+            let mut kind = None;
+            let mut filters = Vec::with_capacity(opts.len());
+            for opt in opts {
+                let [p] = opt.parts.as_slice() else {
+                    return None;
+                };
+                let (k, f) = pick_spec(p)?;
+                if *kind.get_or_insert(k) != k {
+                    return None;
+                }
+                filters.push(f.clone());
+            }
+            (kind?, Cow::Owned(Filter::AnyOf(filters)))
+        }
+        other => {
+            let (k, f) = pick_spec(other)?;
+            (k, Cow::Borrowed(f))
+        }
     };
-    Some(move_one(spec.0, spec.1, spec.2, spec.3, spec.4, c, t))
+    Some(match kind {
+        PickKind::Tap => tap_one(&filter, c, t),
+        PickKind::Discard => move_one(
+            &filter,
+            "CHOOSE_HAND",
+            put_from_hand::choose_word(1, true, false),
+            (3, 4),
+            "discard",
+            c,
+            t,
+        ),
+        PickKind::Sacrifice => move_one(
+            &filter,
+            "CHOOSE_OBJ",
+            sacrifice::CHOOSE_OBJ_UPTO,
+            (3, 2),
+            "sacrifice",
+            c,
+            t,
+        ),
+        PickKind::Move(op, word, to) => move_one(&filter, op, word, to, "move", c, t),
+    })
 }
 
 /// Emits an optional single-object pick (`CHOOSE_OBJ` or `CHOOSE_HAND` up to 1)
