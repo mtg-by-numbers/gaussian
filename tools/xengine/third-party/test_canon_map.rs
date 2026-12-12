@@ -1330,3 +1330,14 @@ fn x_is_fixed_by_a_target_only_where_the_text_ties_it() {
     assert_eq!(fixed_x_values("Counter target spell with mana value X.", &[3, 1, 3]), Some(vec![3, 1]));
     assert_eq!(fixed_x_values("Counter target spell with mana value X.", &[]), None);
 }
+
+/// The ways of an unless payment are listed as printed, whatever the verb's ending; mana and life come last.
+#[test]
+fn unless_ways_come_in_printed_order() {
+    let at = |t: &str, v: &str| unless_way_at(t, Some(v));
+    let theirs = "sacrifice this: that player loses 3 life unless they sacrifice a permanent or discard a card.";
+    assert!(at(theirs, "sacrifice") < at(theirs, "discard"));
+    let other = "loses 5 life unless that player discards two cards or sacrifices a creature.";
+    assert!(at(other, "discard") < at(other, "sacrifice"));
+    assert!(at(other, "sacrifice") < unless_way_at(other, None));
+}
