@@ -61,6 +61,7 @@ pub struct Env<'a, C> {
     /// `Program::has_casting`, read once with it: cast listings and the payment
     /// window test a bool instead of a dyn call per card or window.
     pub has_casting: bool,
+    pub has_mode_costs: bool,
     /// `Program::has_unless_rules`, read once with it: combat's attack and
     /// block tests read a bool instead of a dyn call per candidate
     /// (CR 508.1c, 509.1b).
@@ -147,6 +148,7 @@ macro_rules! core_scratch {
                     flex_pips: prog.has_flex_pips()
                         && !gx_state::mutant::on("real-flex-pips-unread"),
                     has_casting: prog.has_casting(),
+                    has_mode_costs: prog.has_mode_costs(),
                     has_unless_rules: prog.has_unless_rules(),
                     any_player: prog.has_any_player_abilities(),
                 }

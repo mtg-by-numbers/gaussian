@@ -401,21 +401,20 @@ impl Program for ScenarioProgram {
             .then(|| self.ability_row(k / ABILITIES, k % ABILITIES))
             .flatten()
     }
-    fn has_triggers(&self) -> bool {
-        self.triggers
-    }
-    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
-        cr2_costs::mode_pick(self, routine)
-    }
+    #[rustfmt::skip]
+    fn has_triggers(&self) -> bool { self.triggers }
+    #[rustfmt::skip]
+    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { cr2_costs::mode_pick(self, routine) }
     fn mode_weights(&self, routine: u16) -> &[u8] {
         cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.0)
     }
     fn mode_costs(&self, routine: u16) -> &[Pips] {
         cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.1)
     }
-    fn mode_same(&self, routine: u16) -> u32 {
-        cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2)
-    }
+    #[rustfmt::skip]
+    fn mode_same(&self, routine: u16) -> u32 { cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2) }
+    #[rustfmt::skip]
+    fn has_mode_costs(&self) -> bool { self.rows.iter().any(|r| !r.mode_extra.1.is_empty()) }
     #[rustfmt::skip]
     fn has_flex_mana(&self) -> bool { self.flex }
     fn has_flex_pips(&self) -> bool {

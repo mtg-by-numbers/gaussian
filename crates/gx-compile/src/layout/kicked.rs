@@ -113,6 +113,11 @@ fn walk_kicked_targets(
                     walk_kicked_targets(v, in_kicked, kicked, uncond);
                 }
             }
+            Effect::ModalWeighted(p) => {
+                for (_, v) in &p.pick.modal.modes {
+                    walk_kicked_targets(v, in_kicked, kicked, uncond);
+                }
+            }
             other => {
                 let m = routine::targets::mask(core::slice::from_ref(other));
                 if in_kicked {
@@ -202,6 +207,11 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
                     walk_only(v, ctx, outside, with);
                 }
             }
+            Effect::ModalWeighted(p) => {
+                for (_, v) in &p.pick.modal.modes {
+                    walk_only(v, ctx, outside, with);
+                }
+            }
             other => put(
                 ctx,
                 outside,
@@ -215,7 +225,7 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
 /// Whether any effect at any depth of `list` is a modal choice.
 fn has_modes(list: &[Effect]) -> bool {
     list.iter().any(|e| match e {
-        Effect::Modal(_) | Effect::ModalPick(_) => true,
+        Effect::Modal(_) | Effect::ModalPick(_) | Effect::ModalWeighted(_) => true,
         Effect::If {
             then, otherwise, ..
         } => has_modes(then) || has_modes(otherwise),

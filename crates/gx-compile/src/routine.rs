@@ -378,6 +378,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         Effect::Modal(x) => modal::line(x, c, t)?,
         Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
+        Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
         Effect::Pay(_) | Effect::PayMust(_) | Effect::PayBy(_) | Effect::PayPerCounter(..) => {
             pay_line(e, c, t)?
         }

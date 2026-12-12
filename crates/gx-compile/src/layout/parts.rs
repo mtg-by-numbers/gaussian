@@ -211,10 +211,10 @@ pub(super) fn could_produce(
 }
 
 /// Whether `effects` (or any nested effect) holds an [`gx_ir::effect::Effect::ModalPick`].
+#[rustfmt::skip]
 pub(super) fn has_modal_pick(effects: &[gx_ir::effect::Effect]) -> bool {
-    crate::walk::all(effects)
-        .iter()
-        .any(|e| matches!(e, gx_ir::effect::Effect::ModalPick(_)))
+    use gx_ir::effect::Effect as E;
+    crate::walk::all(effects).iter().any(|e| matches!(e, E::ModalPick(_) | E::ModalWeighted(_)))
 }
 
 /// Populates a spell row's `modes`, `mode_targets` and `mode_pick` from `b`,
@@ -231,37 +231,57 @@ pub(super) fn spell_modes(row: &mut super::Row, b: &gx_ir::effect::Body) -> Resu
             row.mode_targets = m.modes.iter().map(|(first, _)| *first).collect();
             row.mode_targets.push(row.targets.len() as u8);
         }
-        [Effect::ModalPick(p)] => {
-            if p.modal.modes.iter().any(|(_, v)| has_modal_pick(v)) {
-                return Err("engine:modes pick".into());
+        [Effect::ModalPick(p)] => pick_modes(row, p, 0)?,
+        [Effect::ModalWeighted(w)] => {
+            pick_modes(row, &w.pick, w.budget)?;
+            if w.costs.iter().any(|c| c.x > 0 || !c.flex.is_empty()) {
+                return Err("engine:modes cost".into());
             }
-            if p.surcharge.x > 0 || !p.surcharge.flex.is_empty() {
-                return Err("engine:modes surcharge".into());
-            }
-            let n = u8::try_from(p.modal.modes.len()).map_err(|_| "engine:modes")?;
-            if n < 2 {
-                return Err("engine:modes".into());
-            }
-            if p.min < 1 || p.min > p.max || p.max > n {
-                return Err("engine:modes pick".into());
-            }
-            let surcharge = super::pips(&p.surcharge);
-            if (p.min != 1 || p.max == 1) && surcharge != [0; 8] {
-                return Err("engine:modes surcharge".into());
-            }
-            row.modes = n;
-            row.mode_targets = p.modal.modes.iter().map(|(first, _)| *first).collect();
-            row.mode_targets.push(row.targets.len() as u8);
-            row.mode_pick = spell::ModePick {
-                min: p.min,
-                max: p.max,
-                surcharge,
-                budget: 0,
-            };
+            let same = (0..w.pick.modal.modes.len()).filter(|&m| w.same.get(m) == Some(&true));
+            row.mode_extra = (
+                w.weights.clone(),
+                w.costs.iter().map(super::pips).collect(),
+                same.fold(0u32, |a, m| a | 1 << m),
+            );
         }
         _ if has_modal_pick(&b.effects) => return Err("engine:modes pick".into()),
         _ => {}
     }
+    Ok(())
+}
+
+/// Fills `row`'s modes, offsets and pick from `p` under `budget` (0: none).
+fn pick_modes(
+    row: &mut super::Row,
+    p: &gx_ir::modal::ModalPick,
+    budget: u8,
+) -> Result<(), Refusal> {
+    if p.modal.modes.iter().any(|(_, v)| has_modal_pick(v)) {
+        return Err("engine:modes pick".into());
+    }
+    if p.surcharge.x > 0 || !p.surcharge.flex.is_empty() {
+        return Err("engine:modes surcharge".into());
+    }
+    let n = u8::try_from(p.modal.modes.len()).map_err(|_| "engine:modes")?;
+    if n < 2 {
+        return Err("engine:modes".into());
+    }
+    if p.min > p.max || p.max > n || (p.min < 1 && budget == 0) {
+        return Err("engine:modes pick".into());
+    }
+    let surcharge = super::pips(&p.surcharge);
+    if (p.min != 1 || p.max == 1) && surcharge != [0; 8] {
+        return Err("engine:modes surcharge".into());
+    }
+    row.modes = n;
+    row.mode_targets = p.modal.modes.iter().map(|(first, _)| *first).collect();
+    row.mode_targets.push(row.targets.len() as u8);
+    row.mode_pick = spell::ModePick {
+        min: p.min,
+        max: p.max,
+        surcharge,
+        budget,
+    };
     Ok(())
 }
 
@@ -420,6 +440,11 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
                     walk_gift_targets(v, in_gift, outside);
                 }
             }
+            Effect::ModalWeighted(p) => {
+                for (_, v) in &p.pick.modal.modes {
+                    walk_gift_targets(v, in_gift, outside);
+                }
+            }
             other => {
                 if !in_gift {
                     *outside |= routine::targets::mask(core::slice::from_ref(other));
@@ -456,7 +481,9 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     }
     let in_modal = matches!(
         b.effects.as_slice(),
-        [gx_ir::effect::Effect::Modal(_)] | [gx_ir::effect::Effect::ModalPick(_)]
+        [gx_ir::effect::Effect::Modal(_)]
+            | [gx_ir::effect::Effect::ModalPick(_)]
+            | [gx_ir::effect::Effect::ModalWeighted(_)]
     );
     let (ts, extra) = xtarget::spell_targets(&b.targets, in_modal, st)?;
     row.targets = ts;

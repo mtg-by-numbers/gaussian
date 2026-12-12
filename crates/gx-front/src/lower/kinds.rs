@@ -21,6 +21,7 @@ pub const LOWERED: &[&str] = &[
     "Ability::Prototype",
     // Backup N (CR 702.165a), `lower::backup`.
     "Ability::Backup",
+    "Ability::Spree",
     // Trigger events (CR 603.1, 603.6, 500.1).
     "EventSpec::ZoneChange",
     "EventSpec::Turn",

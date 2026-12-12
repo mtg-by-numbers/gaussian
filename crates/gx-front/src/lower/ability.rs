@@ -617,6 +617,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("TriggerRule") => super::again::ability(x),
         Some("Prototype") => super::proto::ability(x),
         Some("Backup") => super::backup::ability(x),
+        Some("Spree") => super::spree::ability(x),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
     }
 }

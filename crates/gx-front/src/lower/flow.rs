@@ -274,6 +274,12 @@ fn tests_source(e: &Effect) -> bool {
             .modes
             .iter()
             .any(|(_, v)| v.iter().any(tests_source)),
+        Effect::ModalWeighted(p) => p
+            .pick
+            .modal
+            .modes
+            .iter()
+            .any(|(_, v)| v.iter().any(tests_source)),
         _ => false,
     }
 }
