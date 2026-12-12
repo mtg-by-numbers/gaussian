@@ -288,6 +288,19 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
             exact: *exact,
             into: *into,
         },
+        Library::SearchUpTo {
+            searcher,
+            owner,
+            filter,
+            max,
+            into,
+        } => Library::SearchUpTo {
+            searcher: player(searcher, k, r),
+            owner: player(owner, k, r),
+            filter: filter.clone(),
+            max: number(max, k, r),
+            into: *into,
+        },
         Library::SearchPair {
             searcher,
             owner,

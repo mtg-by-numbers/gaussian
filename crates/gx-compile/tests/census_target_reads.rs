@@ -352,6 +352,18 @@ fn library(l: &Library, seen: &mut Seen) {
             pair: Pair::OfEach(fs),
             ..
         } => fs.iter().for_each(|f| filter(f, seen)),
+        Library::SearchUpTo {
+            searcher,
+            owner,
+            filter: f,
+            max,
+            ..
+        } => {
+            player_ref(*searcher, seen);
+            player_ref(*owner, seen);
+            filter(f, seen);
+            value(max, seen);
+        }
         Library::Shuffle(p) => player_set(p, seen),
         Library::Put {
             from, controller, ..

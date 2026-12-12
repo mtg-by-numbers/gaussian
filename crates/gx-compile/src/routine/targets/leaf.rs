@@ -65,17 +65,33 @@ fn held(owner: gx_ir::filter::PlayerRef, n: &Value, seen: &mut Seen) {
     value(n, seen);
 }
 
-/// The seats and objects a pair search reads: its players and filters.
-fn pair_reads(l: &Library, pair: &Pair, seen: &mut Seen) {
-    if let Library::SearchPair {
-        searcher, owner, ..
-    } = l
-    {
-        player_ref(*searcher, seen);
-        player_ref(*owner, seen);
+/// The seats, filters and count a pair or counted search reads.
+fn pair_reads(l: &Library, seen: &mut Seen) {
+    match l {
+        Library::SearchPair {
+            searcher,
+            owner,
+            pair: Pair::OfEach(fs),
+            ..
+        } => {
+            player_ref(*searcher, seen);
+            player_ref(*owner, seen);
+            fs.iter().for_each(|f| filter(f, seen));
+        }
+        Library::SearchUpTo {
+            searcher,
+            owner,
+            filter: f,
+            max,
+            ..
+        } => {
+            player_ref(*searcher, seen);
+            player_ref(*owner, seen);
+            filter(f, seen);
+            value(max, seen);
+        }
+        _ => {}
     }
-    let Pair::OfEach(fs) = pair;
-    fs.iter().for_each(|f| filter(f, seen));
 }
 
 pub(super) fn library(l: &Library, seen: &mut Seen) {
@@ -90,7 +106,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             player_ref(*owner, seen);
             filter(f, seen);
         }
-        Library::SearchPair { pair, .. } => pair_reads(l, pair, seen),
+        Library::SearchPair { .. } | Library::SearchUpTo { .. } => pair_reads(l, seen),
         Library::Shuffle(p) => player_set(p, seen),
         Library::Put {
             from,

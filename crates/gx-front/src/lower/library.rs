@@ -3,6 +3,7 @@
 //! | Operation | Lowers to |
 //! |---|---|
 //! | `Search` of one choice of up to or exactly N constant cards from your library, searched by you | `Library::Search` (`UpTo(n)`: `max n`, not exact; `Exactly(n)`: exact; `AnyNumber`: `max 255`, not exact, CR 701.23a, 701.23b) |
+//! | `Search` of one choice of up to a counted number of cards (X, or a count of objects), searched by you | `Library::SearchUpTo` (CR 107.3, 701.23a); an exact counted number keeps `shape:search count` |
 //! | `Search` of two to five choices, each up to one card | `Library::SearchPair` ([`pair`], CR 701.23b) |
 //! | `Shuffle` of players, excluding none | `Library::Shuffle` |
 //! | `Scry` or `Surveil` of a constant 0 to 6 for you | `Library::Scry`, `Library::Surveil` |
@@ -71,7 +72,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/9";
+pub const VERSION: &str = "library/10";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -265,7 +266,11 @@ fn search(a: &Value) -> Result<Library, Refusal> {
     if !empty(choice.get("constraints")) {
         return Err(shape("search constraint"));
     }
-    let (max, exact) = count(field(choice, "count"))?;
+    let c = field(choice, "count");
+    if let Some(n) = c.get("UpTo").filter(|n| kind(n) != Some("Constant")) {
+        return search_up_to(a, choice, n);
+    }
+    let (max, exact) = count(c)?;
     let (searcher, owner) = seats(a)?;
     Ok(Library::Search {
         searcher,
@@ -273,6 +278,20 @@ fn search(a: &Value) -> Result<Library, Refusal> {
         filter: filter(field(choice, "filter"))?,
         max,
         exact,
+        into: 0,
+    })
+}
+
+/// A search for up to a counted number of cards (CR 107.3, 701.23a): "up to"
+/// only; an exact counted number keeps `shape:search count`. The number is the
+/// shared number lowering's, so one it does not know keeps its own refusal.
+fn search_up_to(a: &Value, choice: &Value, n: &Value) -> Result<Library, Refusal> {
+    let (searcher, owner) = seats(a)?;
+    Ok(Library::SearchUpTo {
+        searcher,
+        owner,
+        filter: filter(field(choice, "filter"))?,
+        max: number(n)?,
         into: 0,
     })
 }

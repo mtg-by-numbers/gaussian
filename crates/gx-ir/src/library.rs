@@ -350,4 +350,23 @@ pub enum Library {
         /// The result register the found cards are kept in.
         into: u8,
     },
+    // SIGN: #2913 slice A, appended
+    /// `searcher` searches `owner`'s library for up to `max` cards passing
+    /// `filter`, where `max` is read once before the search (CR 107.3, 701.23a):
+    /// a count below 0 is 0, one above 254 is 254 (255 means any number). A
+    /// search of 0 cards finds none and the instruction still ends in the
+    /// shuffle that follows it (CR 701.24a). The found cards go to result
+    /// register `into`, as for [`Library::Search`].
+    SearchUpTo {
+        /// Who searches and chooses.
+        searcher: PlayerRef,
+        /// Whose library.
+        owner: PlayerRef,
+        /// What a found card must be.
+        filter: Filter,
+        /// The most cards found, read before the search.
+        max: Value,
+        /// The result register the found cards are kept in.
+        into: u8,
+    },
 }
