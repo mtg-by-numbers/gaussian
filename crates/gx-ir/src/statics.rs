@@ -180,8 +180,14 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::PlayFromTop {
             look,
             any_mana_type,
+            any_colour,
             ..
-        } => (15, i32::from(*look), i32::from(*any_mana_type), None),
+        } => (
+            15,
+            i32::from(*look),
+            i32::from(*any_mana_type) | i32::from(*any_colour) << 1,
+            None,
+        ),
         Change::CastFromHandFree(_) => (16, 0, 0, None),
         Change::PlayFromGraveyardPerType => (17, 0, 0, None),
         Change::RetainMana(c) => (18, *c as i32, 0, None),
@@ -191,12 +197,13 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::PlayFromTopGrant {
             look,
             any_mana_type,
+            any_colour,
             grant,
             ..
         } => (
             21,
             i32::from(*look),
-            i32::from(*any_mana_type),
+            i32::from(*any_mana_type) | i32::from(*any_colour) << 1,
             Some(grant.clone()),
         ),
         Change::LoseKeyword(k) => (22, 0, 0, Some(k.clone())),

@@ -15,7 +15,8 @@
 //! `until` 3 holds the permission while the card stays in exile, in its own mark
 //! `marks::link::EXILE_HELD` (CR 611.2a, 400.7); bit 3 cast only, bit 4 mana of
 //! any type (CR 609.4b), bit 5 the controller plays, not the library's owner
-//! (CR 108.3). Bits 3 and 4 with another window, or any higher bit, fail.
+//! (CR 108.3), bit 6 any colour (not with 4). Bits 3, 4, 6 with another window, or
+//! any higher bit, fail.
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`
 //! and `super::super` is `exec`.
@@ -32,6 +33,7 @@ use gx_view::derive::Source;
 use super::super::{Exec, ExecError};
 use super::At;
 use crate::control::cast::origin::exile_permit;
+use crate::control::cast::origin::spend::Spend;
 use crate::marks::link::{EXILE_HELD, EXILE_PERMIT};
 
 impl Exec<'_> {
@@ -56,7 +58,11 @@ impl Exec<'_> {
         let window = Self::imm(c);
         let until = (window >> 1 & 3) as u8;
         let held = until == 3;
-        if window & 1 != 0 || window >> 6 != 0 || (!held && window & 0b1_1000 != 0) {
+        if window & 1 != 0
+            || window >> 7 != 0
+            || window & 0b101_0000 == 0b101_0000
+            || (!held && window & 0b101_1000 != 0)
+        {
             return Err(bad);
         }
         // The wrong engine (`held-permit-for-the-owner`) gives it to the owner.
@@ -79,7 +85,11 @@ impl Exec<'_> {
         let (id, value) = if held {
             (
                 EXILE_HELD,
-                exile_permit::held_value(player, window & 1 << 3 != 0, window & 1 << 4 != 0),
+                exile_permit::held_value(
+                    player,
+                    window & 1 << 3 != 0,
+                    Spend::of(window & 1 << 4 != 0, window & 1 << 6 != 0),
+                ),
             )
         } else {
             (

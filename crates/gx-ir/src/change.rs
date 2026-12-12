@@ -63,7 +63,7 @@ pub enum Change {
     // and mana rules live here, where Change already boxes its filters.
     /// The seat may play the cards on top of their library passing `filter`,
     /// and look at the top card when `look`, spending mana as any type when
-    /// `any_mana_type` (CR 601.3, 305.1, 401.5).
+    /// `any_mana_type` or `any_colour` (CR 601.3, 305.1, 401.5, 609.4b).
     PlayFromTop {
         /// What a playable card must be.
         filter: Box<crate::filter::Filter>,
@@ -71,6 +71,8 @@ pub enum Change {
         look: bool,
         /// Mana of any type may be spent to cast it.
         any_mana_type: bool,
+        /// Mana of any colour, not {C}, may be spent (CR 609.4b, 107.4c).
+        any_colour: bool,
     },
     /// The seat may cast spells passing the filter from their hand without
     /// paying their mana costs (CR 601.3, 118.9).
@@ -99,6 +101,8 @@ pub enum Change {
         look: bool,
         /// Mana of any type may be spent to cast it.
         any_mana_type: bool,
+        /// As [`Change::PlayFromTop`]'s `any_colour`.
+        any_colour: bool,
         /// The keyword the permanent the spell becomes has until end of turn.
         grant: Keyword,
     },
