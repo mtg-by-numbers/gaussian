@@ -35,6 +35,7 @@ files! {
     random = "random.rs",
     random_uniform = "random_uniform.rs",
     seed = "seed.rs",
+    turn_repeat = "turn_repeat.rs",
     with_facts = "with_facts.rs",
     x_target_no_abandon_loop = "x_target_no_abandon_loop.rs",
 }

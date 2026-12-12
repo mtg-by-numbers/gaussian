@@ -100,6 +100,7 @@ use gx_encode::{Pending, SeatView};
 
 use crate::heuristic::Heuristic;
 use crate::obs::Note;
+use crate::repeat::TurnHistory;
 use crate::{Ctx, Info, Policy, Tier};
 
 use core::cell::RefCell;
@@ -260,6 +261,8 @@ struct Memory {
     /// The blocker stage's plan for the combat this decision belongs to
     /// (HB6), served one pick at a time.
     plan: block::Plan,
+    /// Per-turn priority repeat history (CR 732.2a, 104.4b).
+    repeat: TurnHistory,
 }
 
 impl Memory {
@@ -273,6 +276,7 @@ impl Memory {
         combat: (NEVER, 0),
         declared: 0,
         plan: block::Plan::NEW,
+        repeat: TurnHistory::NEW,
     };
 }
 
@@ -335,10 +339,10 @@ impl Hbot {
             return v.stack_len() == 0
                 && v.step() == stepid::END
                 && self.m.no_cast != t
-                && cast_listed(v, p, true);
+                && cast_listed(v, p, true, None);
         }
         if v.stack_len() != 0 {
-            return self.m.no_cast != t && cast_listed(v, p, false);
+            return self.m.no_cast != t && cast_listed(v, p, false, None);
         }
         let step = v.step();
         if step != stepid::MAIN1 && step != stepid::MAIN2 {
@@ -348,17 +352,32 @@ impl Hbot {
     }
 
     /// Priority (CR 117): land, cast, ability, pass, in gorge's order
-    /// (`policy.go:518-633`).
+    /// (`policy.go:518-633`), dropping any action that led back to a state key
+    /// already seen this turn (CR 732.2a, 104.4b).
     fn priority(&mut self, v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usize> {
         let t = v.turn();
+        let key = self.m.repeat.observe(v);
+        let chosen = self.priority_pick(v, p, b, t, key);
+        self.m.repeat.finish(v, p, key, chosen)
+    }
+
+    /// Priority's stage dispatch at turn `t` and state key `key`.
+    fn priority_pick(
+        &mut self,
+        v: &SeatView<'_>,
+        p: &Pending<'_>,
+        b: &Board,
+        t: u32,
+        key: u64,
+    ) -> Option<usize> {
         if v.active() != 0 {
             // CR 513.1: an opponent's end step, an instant only.
             if v.stack_len() == 0
                 && v.step() == stepid::END
                 && self.m.no_cast != t
-                && cast_listed(v, p, true)
+                && cast_listed(v, p, true, Some((&self.m.repeat, key)))
             {
-                return cast_or_pass(v, p, b);
+                return cast_or_pass(v, p, b, &self.m.repeat, key);
             }
             return pass(p);
         }
@@ -367,8 +386,8 @@ impl Hbot {
         // gorge casts in every priority window; off its own turn this lane
         // keeps `heuristic-v0`.
         if v.stack_len() != 0 {
-            if self.m.no_cast != t && cast_listed(v, p, false) {
-                return cast_or_pass(v, p, b);
+            if self.m.no_cast != t && cast_listed(v, p, false, Some((&self.m.repeat, key))) {
+                return cast_or_pass(v, p, b, &self.m.repeat, key);
             }
             return pass(p);
         }
@@ -377,17 +396,19 @@ impl Hbot {
             return pass(p);
         }
         // CR 305.1: the land drop ranks before the cast (gorge's own order).
-        if let Some(i) = land::choose(v, p, b) {
+        if let Some(i) = land::choose(v, p, b)
+            && !self.m.repeat.is_banned_at(p, key, i)
+        {
             return Some(i);
         }
         if self.m.no_cast == t {
             return pass(p);
         }
-        if cast_listed(v, p, false) {
-            return cast_or_pass(v, p, b);
+        if cast_listed(v, p, false, Some((&self.m.repeat, key))) {
+            return cast_or_pass(v, p, b, &self.m.repeat, key);
         }
         if activate_listed(p) {
-            return ability::choose(v, p, b, &mut self.m.acts);
+            return ability::choose(v, p, b, &mut self.m.acts, &self.m.repeat, key);
         }
         pass(p)
     }
@@ -407,6 +428,33 @@ impl Hbot {
             self.m.no_cast = turn;
         }
         Some(i)
+    }
+    /// Runs the board-backed stages via the thread-local scratch [`Board`].
+    fn choose_with_board(&mut self, v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
+        SCRATCH_BOARD.with(|cell| {
+            let mut b = cell.borrow_mut();
+            match p.kind {
+                DecisionKind::Priority => b.priority(v, p),
+                DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => {
+                    b.combat(v, p);
+                }
+                DecisionKind::Choose => b.target(v, p),
+                DecisionKind::TriggerOrder => b.trigger(v, p),
+                DecisionKind::Mulligan => unreachable!(),
+            }
+            if b.overflow {
+                self.m.overflow = true;
+                return None;
+            }
+            match p.kind {
+                DecisionKind::Priority => self.priority(v, p, &b),
+                DecisionKind::DeclareAttackers => combat::choose(v, p, &b, &mut self.m),
+                DecisionKind::DeclareBlockers => block::choose(v, p, &b, &mut self.m),
+                DecisionKind::Choose => target::choose(v, p, &b),
+                DecisionKind::TriggerOrder => choose::choose(v, p, &b),
+                DecisionKind::Mulligan => unreachable!(),
+            }
+        })
     }
 }
 
@@ -428,8 +476,14 @@ fn pass(p: &Pending<'_>) -> Option<usize> {
 
 /// The cast stage's listed pick, else a pass: a cast the stage refuses is not
 /// handed to `heuristic-v0`, which would cast it (C5, C6).
-fn cast_or_pass(v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usize> {
-    cast::choose(v, p, b).or_else(|| pass(p))
+fn cast_or_pass(
+    v: &SeatView<'_>,
+    p: &Pending<'_>,
+    b: &Board,
+    repeat: &TurnHistory,
+    key: u64,
+) -> Option<usize> {
+    cast::choose(v, p, b, repeat, key).or_else(|| pass(p))
 }
 
 /// The object `n` names, if the seat lists it.
@@ -452,17 +506,23 @@ fn play_land_listed(p: &Pending<'_>) -> bool {
         .any(|&c| matches!(decode(c), Action::PlayLand { .. }))
 }
 
-/// Whether the list holds a cast the gate takes: an instant while
-/// `instants_only`, else any cast.
-fn cast_listed(v: &SeatView<'_>, p: &Pending<'_>, instants_only: bool) -> bool {
+/// Whether the list holds a cast the gate takes (optionally skipping codes
+/// `ban` dropped): an instant while `instants_only`, else any cast.
+fn cast_listed(
+    v: &SeatView<'_>,
+    p: &Pending<'_>,
+    instants_only: bool,
+    ban: Option<(&TurnHistory, u64)>,
+) -> bool {
     if !cast_code_listed(p) {
         return false;
     }
     let Ok(o) = v.options(p) else {
         return false;
     };
-    o.iter().any(|a| {
+    o.iter().enumerate().any(|(i, a)| {
         a.class == class::CAST
+            && !ban.is_some_and(|(r, k)| r.is_banned_at(p, k, i))
             && object(v, a.subject).is_some_and(|c| !instants_only || c.types & INSTANT != 0)
     })
 }
@@ -498,7 +558,10 @@ impl Policy for Hbot {
     /// listed, `ability` never counts one in the turn's table. No board is
     /// filled here, so no table overflows. Every other kind asks.
     fn forced(&mut self, kind: DecisionKind) -> bool {
-        if kind != DecisionKind::Priority || !self.fallback.forced(kind) {
+        if kind != DecisionKind::Priority
+            || self.m.repeat.has_pending()
+            || !self.fallback.forced(kind)
+        {
             return false;
         }
         self.m.overflow = false;
@@ -517,36 +580,19 @@ impl Policy for Hbot {
         self.m.acts.spill = false;
         let i = match p.kind {
             DecisionKind::Mulligan => self.mulligan(v, p),
-            DecisionKind::Priority if !self.priority_needs_board(v, p) => pass(p),
+            DecisionKind::Priority if !self.priority_needs_board(v, p) => {
+                self.m.repeat.settle_if_pending(v);
+                pass(p)
+            }
             DecisionKind::DeclareAttackers if self.m.no_attack == v.turn() => first(p, class::DONE),
             DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
             DecisionKind::Choose if p.topic != Topic::Target => choose::choose(v, p, &EMPTY_BOARD),
-            _ => SCRATCH_BOARD.with(|cell| {
-                let mut b = cell.borrow_mut();
-                match p.kind {
-                    DecisionKind::Priority => b.priority(v, p),
-                    DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => {
-                        b.combat(v, p);
-                    }
-                    DecisionKind::Choose => b.target(v, p),
-                    DecisionKind::TriggerOrder => b.trigger(v, p),
-                    DecisionKind::Mulligan => unreachable!(),
-                }
-                if b.overflow {
-                    self.m.overflow = true;
-                    return None;
-                }
-                match p.kind {
-                    DecisionKind::Priority => self.priority(v, p, &b),
-                    DecisionKind::DeclareAttackers => combat::choose(v, p, &b, &mut self.m),
-                    DecisionKind::DeclareBlockers => block::choose(v, p, &b, &mut self.m),
-                    DecisionKind::Choose => target::choose(v, p, &b),
-                    DecisionKind::TriggerOrder => choose::choose(v, p, &b),
-                    DecisionKind::Mulligan => unreachable!(),
-                }
-            }),
+            _ => self.choose_with_board(v, p),
         };
         if self.m.overflow {
+            if p.kind == DecisionKind::Priority {
+                self.m.repeat.settle_if_pending(v);
+            }
             return fallback.unwrap_or_else(|| self.fallback.choose(v, p, cx));
         }
         self.m.overflow |= self.m.acts.spill;

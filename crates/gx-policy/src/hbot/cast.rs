@@ -48,6 +48,7 @@ use gx_encode::{Pending, SeatView};
 use gx_state::event::emit::cast_as;
 
 use super::board::{Board, CastCard};
+use crate::repeat::TurnHistory;
 
 /// gorge `DefaultCastWeights.CreatureBase` (`bots/botpolicy/cast.go`).
 const CREATURE_BASE: i32 = 30;
@@ -72,19 +73,26 @@ const FLASHBACK_MODE: u8 = 8;
 /// at its own mana cost (CR 601.3, `gx_core::control::cast::origin::YARD`).
 const YARD_MODE: u8 = 9;
 
-/// The listed cast C1 to C8 pick, or `None` when the rules refuse every one.
-pub(super) fn choose(v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usize> {
+/// The listed cast C1 to C8 pick (skipping any code `repeat` dropped at `key`),
+/// or `None` when the rules refuse every one.
+pub(super) fn choose(
+    v: &SeatView<'_>,
+    p: &Pending<'_>,
+    b: &Board,
+    repeat: &TurnHistory,
+    key: u64,
+) -> Option<usize> {
     // C7: off the seat's own turn the stage keeps `heuristic-v0`'s end-step
     // rule, so behaviour off its own turn does not change in this lane.
     if v.active() != 0 {
-        return instant(v, p, b);
+        return instant(v, p, b, repeat, key);
     }
     let o = v.options(p).ok()?;
     // CR 903.8: the seat's highest command-zone cast count, the tax per cast.
     let casts = i32::from(v.seat_facts(0).commander_casts);
     let mut best: Option<(i32, usize)> = None;
     for (i, a) in o.iter().enumerate() {
-        if a.class != class::CAST {
+        if a.class != class::CAST || repeat.is_banned_at(p, key, i) {
             continue;
         }
         let Named::Object(at) = a.subject else {
@@ -154,11 +162,17 @@ fn premium(mode: u8) -> i32 {
 /// the highest mana value, the first listed on a tie (CR 513.1). The object's
 /// current mana value and card types are the board's row, so the rule reads
 /// the same facts `heuristic-v0` reads, without a per-option walk.
-fn instant(v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usize> {
+fn instant(
+    v: &SeatView<'_>,
+    p: &Pending<'_>,
+    b: &Board,
+    repeat: &TurnHistory,
+    key: u64,
+) -> Option<usize> {
     let o = v.options(p).ok()?;
     let mut best: Option<(u8, usize)> = None;
     for (i, a) in o.iter().enumerate() {
-        if a.class != class::CAST {
+        if a.class != class::CAST || repeat.is_banned_at(p, key, i) {
             continue;
         }
         let Named::Object(at) = a.subject else {
