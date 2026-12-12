@@ -1,3 +1,4 @@
+// group: EngPrepare + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_prepare`: engine points for prepared
 //! permanents (CR 723.3, 723.3a, 723.3c; `docs/rules/723-prepare.md`). A variant is
 //! a one-line wrong branch in `gx-core` behind `gx_state::mutant::on("name")`;
@@ -14,6 +15,9 @@ group! {
     /// The copy of a prepare spell is offered to its owner, not to the
     /// permanent's controller (CR 723.3c).
     PreparedCopyCastableByOwner,
+    /// A card with a prepare spell lists a cast of the spell from its own
+    /// card in hand (wrong, CR 723.3, 723.4).
+    PrepareSpellCastFromHand,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::PreparedCopyCastableByOwner,
         "prepared-copy-castable-by-owner",
     ),
+    (M::PrepareSpellCastFromHand, "prepare-spell-cast-from-hand"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -39,7 +44,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PreparedStaysAfterCast,
-        &["601.2i", "723.3c"],
+        &["723.3c"],
         &[
             "the-controller-casts-the-prepare-spell-copy-and-the-permanent-is-unprepared",
         ],
@@ -48,6 +53,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PreparedCopyCastableByOwner,
         &["723.3c"],
         &["a-prepare-spell-copy-is-offered-to-its-permanents-controller-and-nobody-else"],
+    ),
+    (
+        M::PrepareSpellCastFromHand,
+        &["723.3", "723.4"],
+        &["the-prepare-spell-is-never-cast-from-its-card"],
     ),
 ];
 
@@ -61,5 +71,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::PreparedCopyCastableByOwner,
         "gx-core::control::cast::origin::prepared",
+    ),
+    (
+        M::PrepareSpellCastFromHand,
+        "gx-core::control::cast::faces",
     ),
 ];
