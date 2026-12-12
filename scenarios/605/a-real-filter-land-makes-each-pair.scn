@@ -1,0 +1,68 @@
+# A real filter land: "{W/B}, {T}: Add {W}{W}, {W}{B}, or {B}{B}" (Oracle id
+# 42bf259d-4bb9-49c3-b4ec-223dca62f4d6), beside its {C} ability. The choice of
+# a pair is the choice of an ability, and the hybrid pip is paid by one of its
+# halves in the same activation (CR 106.1, 107.4e, 605.3b): the land has seven
+# abilities, {C}, then three pairs for each half. A floating {W} pays the
+# white half and the land makes {W}{B}, which pays a {W}{B} spell; a second
+# land fed a floating {B} makes {B}{B}, which pays a {B}{B} spell. Both
+# colours float when the pair is made, so each ability is legal either way
+# and what it makes is told by the spell it pays.
+scenario a-real-filter-land-makes-each-pair
+cites 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+tag cast mana oracle
+def "Fetid Heath" oracle 42bf259d-4bb9-49c3-b4ec-223dca62f4d6
+def "Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Dire Tactics" oracle 0c8cb2ec-5b58-497c-a6e7-2d25512d5a44
+def "Pharikas Cure" oracle 06d77149-52b6-4d2c-bfb9-1c25f6b1b0bb
+def "Ember Sprite" oracle 1a668cef-bdc5-410b-b9e3-044e4203a0aa
+
+[setup]
+card p1 hand "Dire Tactics" as @twin
+card p1 hand "Pharikas Cure" as @dusk
+card p1 battlefield "Fetid Heath" as @h1
+card p1 battlefield "Fetid Heath" as @h2
+card p1 battlefield "Plains" as @s1
+card p1 battlefield "Swamp" as @s2
+card p1 battlefield "Swamp" as @s3
+card p2 battlefield "Ember Sprite" as @prey
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+p1 activate @h1 ability 2
+
+[expect]
+tapped @h1
+pool p1 3
+castable @twin
+
+[actions]
+p1 cast @twin target @prey
+
+[expect]
+pool p1 1
+zone @twin stack
+
+[actions]
+p1 activate @s3
+p1 activate @h2 ability 6
+
+[expect]
+tapped @h2
+pool p1 3
+castable @dusk
+
+[actions]
+p1 cast @dusk target @prey
+
+[expect]
+pool p1 1
+zone @dusk stack

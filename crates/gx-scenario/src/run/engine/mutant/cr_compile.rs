@@ -87,6 +87,7 @@ impl super::Mutation {
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
+            Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
             // The rule-wide "restricted mana carries no restriction" (CR
             // 106.6) breaks a real card's restricted unit the same way.
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {

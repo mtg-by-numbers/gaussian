@@ -198,6 +198,7 @@ files! {
     loses_phases_trigger = "loses_phases_trigger.rs",
     loyalty_costs = "loyalty_costs.rs",
     lure_and_tap_or_untap = "lure_and_tap_or_untap.rs",
+    mana_bundles = "mana_bundles.rs",
     mana_choice_resolution = "mana_choice_resolution.rs",
     mana_choices_if = "mana_choices_if.rs",
     mana_counted = "mana_counted.rs",

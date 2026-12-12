@@ -49,7 +49,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/8";
+pub const VERSION: &str = "mana/9";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -116,6 +116,32 @@ fn choose_one(xs: &[Value], times: u8) -> Result<(Vec<Mana>, u8), Refusal> {
         return Err(shape("mana choice"));
     }
     Ok((colours, scaled))
+}
+
+/// CR 106.1: a choice among bundles ("two of A, one each of A and B, or two
+/// of B"): each member one fixed amount or a list of them, none the colour
+/// its source chose. One `AddMana` per bundle, in printed order, as the arms
+/// of `Effect::ChooseAmong` (the compile splits it into one ability per
+/// bundle, CR 605.1a). `None` for any other shape, so `choose_one`'s refusal
+/// stands.
+fn bundles(xs: &[Value]) -> Option<Effect> {
+    if xs.len() < 2 {
+        return None;
+    }
+    let mut arms = Vec::with_capacity(xs.len());
+    for x in xs {
+        let list: Vec<(Mana, u8)> = match x.get("All").and_then(Value::arr) {
+            Some(ys) => ys.iter().map(amount).collect::<Result<_, _>>().ok()?,
+            None => vec![amount(x).ok()?],
+        };
+        if list.is_empty() || list.iter().any(|(m, n)| *m == Mana::Chosen || *n == 0) {
+            return None;
+        }
+        arms.push(vec![Effect::AddMana(list)]);
+    }
+    // A choice among equal bundles is no choice (CR 106.1).
+    let distinct = arms.iter().enumerate().all(|(i, a)| !arms[..i].contains(a));
+    distinct.then_some(Effect::ChooseAmong(arms))
 }
 
 /// A production of one type or a choice of types, its units scaled by
@@ -415,13 +441,16 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
     } else if let Some(xs) = m.get("All").and_then(Value::arr) {
         xs.iter().map(amount).collect::<Result<_, _>>()?
     } else if let Some(xs) = m.get("ChooseOne").and_then(Value::arr) {
-        // CR 106.1, 106.4: one type among several, each the same amount.
-        let (colours, amount) = choose_one(xs, 1)?;
-        return Ok(Effect::AddManaChoice {
-            colours,
-            amount,
-            identity: false,
-        });
+        // CR 106.1, 106.4: one type among several, each the same amount; else
+        // a choice among bundles of fixed mana.
+        return match choose_one(xs, 1) {
+            Ok((colours, amount)) => Ok(Effect::AddManaChoice {
+                colours,
+                amount,
+                identity: false,
+            }),
+            Err(e) => bundles(xs).ok_or(e),
+        };
     } else {
         if let Some(r) = production(m).or_else(|| super::cmdr::mana(m)) {
             return r;
