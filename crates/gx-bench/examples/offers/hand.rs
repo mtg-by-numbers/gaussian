@@ -174,11 +174,11 @@ impl Arena for Hand {
         legal::enumerate(&mut cx, f, d.kind, &mut legal::Sink::all(&mut out));
         out
     }
-    fn answer(&mut self, d: &Decision, i: u16) -> Option<Outcome> {
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         apply::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
-            .ok()
+            .map_err(|e| format!("{e:?}"))
     }
     fn same(&self, other: &Self) -> bool {
         *self.g == *other.g

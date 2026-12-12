@@ -7,9 +7,12 @@
 //! answer path ends at an unchanged priority decision (the cost stage failed and the cast was
 //! rolled back), or at a question with `ABANDON` as its only answer. A path that spends the
 //! budget is counted as over the limit, never as a pass or a failure. A report only: the exit
-//! status is 0 whatever it finds, except with `--strict`.
+//! status is 0 whatever it finds, except with `--strict`. An engine error while answering is its
+//! own count and line (`ERROR`), never an over-the-limit path. `--lists DIR`: the `.ids.tsv`
+//! lists of DIR, four at a time (`lists.rs`), instead of the fixed decks.
 
 mod hand;
+mod lists;
 
 use std::collections::BTreeSet;
 
@@ -25,8 +28,8 @@ pub trait Arena {
     fn restore(&mut self, from: &Self);
     /// The legal list of `d`.
     fn list(&mut self, d: &Decision) -> Vec<u32>;
-    /// Answers `d` with entry `i`; `None` on an engine error.
-    fn answer(&mut self, d: &Decision, i: u16) -> Option<Outcome>;
+    /// Answers `d` with entry `i`; the error text on an engine error.
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String>;
     /// Whether the two stores are equal.
     fn same(&self, other: &Self) -> bool;
     /// The card in slot `slot`.
@@ -44,8 +47,9 @@ impl Arena for RealWorld {
         let n = self.posed(d, &mut buf).3;
         buf[..n].to_vec()
     }
-    fn answer(&mut self, d: &Decision, i: u16) -> Option<Outcome> {
-        self.play_at::<gx_state::journal::NoJournal>(d, i).ok()
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        self.play_at::<gx_state::journal::NoJournal>(d, i)
+            .map_err(dbg)
     }
     fn same(&self, other: &Self) -> bool {
         self.position().0 == other.position().0
@@ -73,7 +77,7 @@ impl Arena for RealWorld {
 }
 
 /// How one action ended.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Verdict {
     /// Some answers reach a changed priority decision (or the game's end).
     Completed,
@@ -81,6 +85,8 @@ pub enum Verdict {
     Failed,
     /// The budget ended the search with no way found.
     OverLimit,
+    /// No way found, and an answer on some path was an engine error (the first one's text).
+    Error(String),
 }
 
 /// Whether `code` is `ABANDON` (the cast's way out, never a way to finish).
@@ -105,9 +111,9 @@ pub fn search<A: Arena>(
     let mut d = *d0;
     for &i in path.iter() {
         match work.answer(&d, i) {
-            Some(Outcome::Decision(n)) => d = n,
-            Some(_) => return Verdict::Completed,
-            None => return Verdict::OverLimit,
+            Ok(Outcome::Decision(n)) => d = n,
+            Ok(_) => return Verdict::Completed,
+            Err(e) => return Verdict::Error(e),
         }
     }
     if d.kind == DecisionKind::Priority {
@@ -123,18 +129,21 @@ pub fn search<A: Arena>(
         .filter(|&i| !abandon(codes[usize::from(i)]))
         .collect();
     order.sort_by_key(|&i| class_of(codes[usize::from(i)]) != class::DONE);
-    let mut over = false;
+    let (mut over, mut err) = (false, None);
     for i in order {
         path.push(i);
         let v = search(live, work, d0, path, left);
         path.pop();
         match v {
             Verdict::Completed => return v,
+            Verdict::Error(e) => err = err.or(Some(e)),
             Verdict::OverLimit => over = true,
             Verdict::Failed => {}
         }
     }
-    if over {
+    if let Some(e) = err {
+        Verdict::Error(e)
+    } else if over {
         Verdict::OverLimit
     } else {
         Verdict::Failed
@@ -148,6 +157,10 @@ pub struct Fault {
     pub code: u32,
     pub card: u16,
     pub board: String,
+    /// The engine's error text; empty for a dead end.
+    pub error: String,
+    /// The `--lists` table it happened at.
+    pub table: Option<usize>,
 }
 
 /// What a run tried: the coverage.
@@ -158,9 +171,15 @@ pub struct Report {
     pub completed: u64,
     pub failed: u64,
     pub over_limit: u64,
+    /// Actions where no way completed and an answer was an engine error.
+    pub errored: u64,
     /// The different abilities tried: (class, card, ability or face, mode).
     pub abilities: BTreeSet<(u8, u16, u8, u8)>,
     pub faults: Vec<Fault>,
+    /// The engine errors, one per action counted in `errored`.
+    pub errors: Vec<Fault>,
+    /// The `--lists` table being played, if any.
+    pub table: Option<usize>,
 }
 
 /// Tries every listed cast and activation of priority decision `d` of `live`.
@@ -184,40 +203,60 @@ pub fn check_decision<A: Arena>(
         r.tried += 1;
         r.abilities.insert((class_of(c), card, ab, mode));
         let mut left = budget;
+        let table = r.table;
+        let fault = |error: String| Fault {
+            seed: at.0,
+            decision: at.1,
+            code: c,
+            card,
+            board: live.board(),
+            error,
+            table,
+        };
         match search(live, work, d, &mut vec![i as u16], &mut left) {
             Verdict::Completed => r.completed += 1,
             Verdict::OverLimit => r.over_limit += 1,
             Verdict::Failed => {
                 r.failed += 1;
-                r.faults.push(Fault {
-                    seed: at.0,
-                    decision: at.1,
-                    code: c,
-                    card,
-                    board: live.board(),
-                });
+                r.faults.push(fault(String::new()));
+            }
+            Verdict::Error(e) => {
+                r.errored += 1;
+                r.errors.push(fault(e));
             }
         }
     }
 }
 
-/// One seeded Commander game: every `every`th priority decision with an offer is checked, or
-/// only decision number `only`. `Ok(false)` when the release is absent.
+/// One seeded Commander game of the fixed decks: see [`play_from`]. `Ok(false)` when the
+/// release is absent.
 fn play_seed(
     seed: u64,
-    (every, turns, budget): (u64, u32, u32),
+    knobs: (u64, u32, u32),
     only: Option<u64>,
     r: &mut Report,
 ) -> Result<bool, String> {
     let e = dbg;
-    let Some((mut w, mut d, _)) = RealWorld::commander_game(seed, Options::DEFAULT).map_err(e)?
-    else {
+    let Some((mut w, d, _)) = RealWorld::commander_game(seed, Options::DEFAULT).map_err(e)? else {
         return Ok(false);
     };
     let Some((mut work, _, _)) = RealWorld::commander_game(seed, Options::DEFAULT).map_err(e)?
     else {
         return Ok(false);
     };
+    play_from(seed, knobs, only, r, (&mut w, &mut work, d))?;
+    Ok(true)
+}
+
+/// Plays a started game: every `every`th priority decision with an offer is checked, or only
+/// decision number `only`. `work` is a world of the same program.
+fn play_from(
+    seed: u64,
+    (every, turns, budget): (u64, u32, u32),
+    only: Option<u64>,
+    r: &mut Report,
+    (w, work, mut d): (&mut RealWorld, &mut RealWorld, Decision),
+) -> Result<(), String> {
     let mut offers = 0u64;
     while w.stats.turns <= turns {
         let at = w.stats.decisions;
@@ -228,39 +267,62 @@ fn play_seed(
                 .any(|&c| matches!(class_of(c), class::CAST | class::ACTIVATE));
             offers += u64::from(any);
             if any && (only.is_some() || offers.is_multiple_of(every)) {
-                check_decision(&mut w, &mut work, &d, (seed, at), budget, r);
+                check_decision(w, work, &d, (seed, at), budget, r);
             }
         }
-        match w.play(&d).map_err(e)? {
+        match w.play(&d).map_err(dbg)? {
             Outcome::Decision(n) => d = n,
             _ => break,
         }
     }
-    Ok(true)
+    Ok(())
 }
 
 fn dbg<E: std::fmt::Debug>(e: E) -> String {
     format!("{e:?}")
 }
 
-fn print(r: &Report) {
+fn print(r: &Report, dir: Option<&str>) {
+    let replay = |f: &Fault| match (f.seed, f.table, dir) {
+        (u64::MAX, ..) => "offers --hand".to_owned(),
+        (seed, Some(t), Some(d)) => {
+            format!(
+                "offers --lists {d} --table {t} --seed {seed} --decision {}",
+                f.decision
+            )
+        }
+        (seed, ..) => format!("offers --seed {seed} --decision {}", f.decision),
+    };
     for f in &r.faults {
-        let how = if f.seed == u64::MAX {
-            "offers --hand".into()
-        } else {
-            format!("offers --seed {} --decision {}", f.seed, f.decision)
-        };
         println!(
-            "FAIL seed={} decision={} action={:#010x} card={} board=[{}]\n  replay: {how}",
-            f.seed, f.decision, f.code, f.card, f.board
+            "FAIL seed={} decision={} action={:#010x} card={} board=[{}]\n  replay: {}",
+            f.seed,
+            f.decision,
+            f.code,
+            f.card,
+            f.board,
+            replay(f)
+        );
+    }
+    for f in &r.errors {
+        println!(
+            "ERROR seed={} decision={} action={:#010x} card={} error={} board=[{}]\n  replay: {}",
+            f.seed,
+            f.decision,
+            f.code,
+            f.card,
+            f.error,
+            f.board,
+            replay(f)
         );
     }
     println!(
-        "offers: decisions={} tried={} completed={} failed={} over_limit={} abilities={}",
+        "offers: decisions={} tried={} completed={} failed={} errored={} over_limit={} abilities={}",
         r.decisions,
         r.tried,
         r.completed,
         r.failed,
+        r.errored,
         r.over_limit,
         r.abilities.len()
     );
@@ -288,6 +350,44 @@ pub fn run_games(
     Ok(true)
 }
 
+/// Every seed on every table of `--lists` (or only table `only_table`), the tables named on stdout.
+fn run_tables(
+    pool: &gx_bench::real_cmdr::link::Pool,
+    groups: &[Vec<(String, String)>],
+    (first, seeds, only_table): (u64, u64, Option<usize>),
+    knobs: (u64, u32, u32),
+    only: Option<u64>,
+    r: &mut Report,
+) -> Result<(), String> {
+    for (k, group) in groups
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| only_table.is_none_or(|t| t == *k))
+    {
+        let stems: Vec<&str> = group.iter().map(|(s, _)| s.as_str()).collect();
+        println!("table {k}: {}", stems.join(" "));
+        let mut t = match lists::table(pool, group) {
+            Ok(t) => t,
+            Err(e) => {
+                let e: String = e.chars().take(200).collect();
+                println!("table {k}: SKIP, the lists do not link: {e}");
+                continue;
+            }
+        };
+        r.table = Some(k);
+        let range = if only.is_some() {
+            first..first + 1
+        } else {
+            first..first + seeds
+        };
+        for seed in range {
+            let d = t.start(seed)?;
+            play_from(seed, knobs, only, r, (&mut t.live, &mut t.work, d))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn cli(args: &[String]) -> std::process::ExitCode {
     let get = |k: &str, d: u64| -> u64 {
         args.iter()
@@ -297,16 +397,41 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
             .unwrap_or(d)
     };
     let has = |k: &str| args.iter().any(|a| a == k);
+    let dir = args
+        .iter()
+        .position(|a| a == "--lists")
+        .and_then(|i| args.get(i + 1))
+        .map(String::as_str);
     let knobs = (
         get("--every", 16).max(1),
         get("--turns", 6) as u32,
         get("--budget", 300) as u32,
     );
     let mut r = Report::default();
+    let only = has("--decision").then(|| get("--decision", 0));
     if has("--hand") {
         run_hand(knobs.2, &mut r);
-    } else if has("--decision") {
-        match play_seed(get("--seed", 1), knobs, Some(get("--decision", 0)), &mut r) {
+    } else if let Some(dir) = dir {
+        let mut go = || -> Result<bool, String> {
+            let groups = lists::read(std::path::Path::new(dir))?;
+            let pool = match gx_bench::real_cmdr::link::Pool::load() {
+                Ok(p) => p,
+                Err(gx_bench::real::Missing::Absent) => return Ok(false),
+                Err(e) => return Err(format!("{e:?}")),
+            };
+            let table = has("--table").then(|| get("--table", 0) as usize);
+            let seeds = (get("--first", 1), get("--seeds", 4), table);
+            let seeds = (only.map_or(seeds.0, |_| get("--seed", 1)), seeds.1, seeds.2);
+            run_tables(&pool, &groups, seeds, knobs, only, &mut r)?;
+            Ok(true)
+        };
+        match go() {
+            Ok(true) => {}
+            Ok(false) => return skip(),
+            Err(e) => return fail(&e),
+        }
+    } else if only.is_some() {
+        match play_seed(get("--seed", 1), knobs, only, &mut r) {
             Ok(true) => {}
             Ok(false) => return skip(),
             Err(e) => return fail(&e),
@@ -318,8 +443,10 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
             Err(e) => return fail(&e),
         }
     }
-    print(&r);
-    std::process::ExitCode::from(u8::from(has("--strict") && !r.faults.is_empty()))
+    print(&r, dir);
+    std::process::ExitCode::from(u8::from(
+        has("--strict") && !(r.faults.is_empty() && r.errors.is_empty()),
+    ))
 }
 
 fn skip() -> std::process::ExitCode {

@@ -19,6 +19,8 @@ use offers::{Arena, Report, Verdict};
 struct Toy {
     trail: Vec<u16>,
     dead: fn(&[u16]) -> bool,
+    /// Whether the answer path `[1, 1]` is an engine error.
+    boom: bool,
 }
 
 const DEPTH: usize = 3;
@@ -39,9 +41,12 @@ impl Arena for Toy {
         v.extend((1..FAN).map(|i| code(class::CHOOSE, u32::from(i))));
         v
     }
-    fn answer(&mut self, _: &Decision, i: u16) -> Option<Outcome> {
+    fn answer(&mut self, _: &Decision, i: u16) -> Result<Outcome, String> {
         self.trail.push(i);
-        Some(Outcome::Decision(dec(DEPTH.saturating_sub(self.trail.len()))))
+        if self.boom && self.trail == [1, 1] {
+            return Err("toy fault".into());
+        }
+        Ok(Outcome::Decision(dec(DEPTH.saturating_sub(self.trail.len()))))
     }
     fn same(&self, other: &Self) -> bool {
         (self.dead)(&self.trail) && other.trail.is_empty()
@@ -55,7 +60,11 @@ impl Arena for Toy {
 }
 
 fn verdict(dead: fn(&[u16]) -> bool, budget: u32) -> Verdict {
-    let (live, mut work) = (Toy { trail: vec![], dead }, Toy { trail: vec![], dead });
+    verdict_with(dead, false, budget)
+}
+
+fn verdict_with(dead: fn(&[u16]) -> bool, boom: bool, budget: u32) -> Verdict {
+    let (live, mut work) = (Toy { trail: vec![], dead, boom }, Toy { trail: vec![], dead, boom });
     let mut left = budget;
     offers::search(&live, &mut work, &dec(0), &mut vec![1], &mut left)
 }
@@ -67,6 +76,10 @@ fn the_search_tells_a_way_from_a_dead_end_from_the_limit() {
     assert_eq!(verdict(|t| t != [1, 2, 2], 1000), Verdict::Completed);
     // The same board with a budget of three nodes: neither a pass nor a failure.
     assert_eq!(verdict(|t| t != [1, 2, 2], 3), Verdict::OverLimit);
+    // An engine error on one path, no way on the others: its own verdict, with the text; a way
+    // that completes still wins.
+    assert_eq!(verdict_with(|_| true, true, 1000), Verdict::Error("toy fault".into()));
+    assert_eq!(verdict_with(|t| t != [1, 2, 2], true, 1000), Verdict::Completed);
 }
 
 /// On the first position of the issue, an invented creature whose activation needs `{1}`, its own
@@ -77,7 +90,7 @@ fn the_search_tells_a_way_from_a_dead_end_from_the_limit() {
 fn the_hand_made_first_position_lists_no_dead_end() {
     let mut r = Report::default();
     offers::run_hand(300, &mut r);
-    assert_eq!((r.decisions, r.failed, r.over_limit), (1, 0, 0), "{:?}", r.faults.iter().map(|f| f.code).collect::<Vec<_>>());
+    assert_eq!((r.decisions, r.failed, r.over_limit + r.errored), (1, 0, 0), "{:?}", r.faults.iter().map(|f| f.code).collect::<Vec<_>>());
     assert_eq!(r.tried, r.completed);
 }
 
@@ -90,8 +103,9 @@ fn a_few_seeded_games_are_checked() {
         Err(e) => panic!("{e}"),
     }
     assert!(r.tried > 0 && r.abilities.len() > 1, "{} tried", r.tried);
-    assert_eq!(r.tried, r.completed + r.failed + r.over_limit);
+    assert_eq!(r.tried, r.completed + r.failed + r.over_limit + r.errored);
     assert_eq!(r.faults.len() as u64, r.failed);
+    assert_eq!(r.errors.len() as u64, r.errored);
     eprintln!(
         "offers_complete: decisions={} tried={} completed={} failed={} over_limit={} abilities={}",
         r.decisions, r.tried, r.completed, r.failed, r.over_limit, r.abilities.len()
