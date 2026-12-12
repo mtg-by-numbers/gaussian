@@ -51,6 +51,17 @@ p2 pass
 p3 pass
 p4 pass
 
+# The return waits at the end step as a delayed trigger (CR 603.7): it goes on
+# the stack and resolves, and finds the card is not the object it names.
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
 [expect]
 zone @pup exile
 count p2 battlefield 0
