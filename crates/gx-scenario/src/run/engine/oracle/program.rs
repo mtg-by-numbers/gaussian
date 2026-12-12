@@ -390,5 +390,6 @@ impl Program for OracleBook {
         fn enters_prepared(&self, card: u16, face: u8) -> bool;
         fn has_mutate(&self) -> bool;
         fn mutate_target(&self, card: u16) -> Option<&Filter>;
+        fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept;
     }
 }
