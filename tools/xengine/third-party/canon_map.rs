@@ -163,6 +163,12 @@ pub fn shuffled_cards(before: &[u16], after: &[u16]) -> Option<Vec<u16>> {
     (old.len() == after.len() && !after.contains(&REF_NONE)).then_some(old)
 }
 
+/// The `N` line of a play left out of the option list at decision `k` because the payment rule finds no plan for it:
+/// game, `k`, turn, seat, act, source ref, `x`, 1 for a kicked cast, 1 where a copy of the game found a payment.
+pub fn left_out_line(game: u32, k: u32, turn: u16, seat: u8, rec: &OptRec, found: bool) -> String {
+    format!("N\t{game}\t{k}\t{turn}\t{seat}\t{}\t{}\t{}\t{}\t{}", rec.kind, rec.source, rec.ability, u8::from(rec.kicked), u8::from(found))
+}
+
 /// The `R` line of a library shuffle the engine made (CR 701.24a), in gaussian's format (`canon_chance.rs`
 /// `r_line`), for gaussian to follow (`--shuffles`; #3733): `before` is the seat's library by ref, top first,
 /// before the answer that shuffled it, and `after` the same library after it; [`shuffled_cards`] gives the old

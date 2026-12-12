@@ -1454,6 +1454,15 @@ fn discarded_cards_are_written_for_the_other_side_to_follow() {
     assert_eq!(line(&[16, 17, 18], &[30, u16::MAX]), None);
 }
 
+/// A play left out as unpayable is written with what a copy of the game found.
+#[test]
+fn a_play_left_out_is_written_with_what_the_copy_found() {
+    let rec = OptRec { kind: act::CAST, source: 16, ability: 2, kicked: true, ..OptRec::default() };
+    assert_eq!(left_out_line(7, 3, 9, 1, &rec, true), format!("N\t7\t3\t9\t1\t{}\t16\t2\t1\t1", act::CAST));
+    let plain = OptRec { kicked: false, ..rec };
+    assert!(left_out_line(7, 3, 9, 1, &plain, false).ends_with("\t16\t2\t0\t0"));
+}
+
 /// A crew cost asks nothing while every creature that helps is needed, and none that does not help is listed.
 #[test]
 fn a_crew_cost_is_a_choice_only_where_a_creature_can_stay_untapped() {
