@@ -26,6 +26,19 @@ impl CoreEngine {
         }
     }
 
+    /// The mana cost of ability `index` on `handle` as pips, each hybrid or
+    /// Phyrexian symbol of its cost counted as one generic pip; `None` when it
+    /// has no single exact cost (snow, `{X}`, no such ability). Outer `None`
+    /// before a setup.
+    pub fn printed_ability_pips(&mut self, handle: &str, index: u8) -> Option<Option<Pips>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.printed_ability_pips(handle, index)),
+            Some(Either::N4(g)) => Some(g.printed_ability_pips(handle, index)),
+            Some(Either::N8(g)) => Some(g.printed_ability_pips(handle, index)),
+            None => None,
+        }
+    }
+
     pub fn pending_flex(&mut self) -> Option<Result<Option<PendingFlex>, Refusal>> {
         match &mut self.game {
             Some(Either::N2(g)) => Some(g.pending_flex()),
@@ -63,6 +76,21 @@ impl<G: Layout> Game<G> {
         }
         let spell = self.prog.spell(s.card, face)?;
         super::snapshot::unique_normal_pips(&spell, 0, None, x).map(|(_, pips)| pips)
+    }
+
+    fn printed_ability_pips(&mut self, handle: &str, index: u8) -> Option<Pips> {
+        use gx_prog::spell::{GENERIC, SNOW, leg};
+        let slot = self.live_slot(handle)?;
+        let at = self.ability_face(slot)?;
+        let v = gx_view::derive::Buffer::view(&*self.d);
+        let ab = gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot, index)?;
+        if ab.cost[SNOW] != 0 || ab.effect.x != 0 {
+            return None;
+        }
+        let mut pips = ab.cost;
+        let flex = ab.costs.iter().filter(|l| l.kind == leg::FLEX_PIP).count();
+        pips[GENERIC] = pips[GENERIC].checked_add(u8::try_from(flex).ok()?)?;
+        Some(pips)
     }
 
     fn pending_flex(&mut self) -> Result<Option<PendingFlex>, Refusal> {

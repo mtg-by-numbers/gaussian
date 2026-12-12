@@ -99,12 +99,102 @@ impl Driver<'_> {
         let Some(held) = held_back(&pool, &cost, &later) else {
             return Ok(None);
         };
+        self.hold_pool(by, held)
+    }
+
+    /// Holds back the units of `by`'s pool a later cast needs, before the
+    /// ability `index` of `source` pays its mana cost; as [`Driver::hold_back`].
+    pub(super) fn hold_back_ability(
+        &mut self,
+        (at, by): (usize, usize),
+        (source, index): (&str, u8),
+    ) -> Result<Option<(Pool, Pool)>, Refusal> {
+        let later = self.later_pips(at, by);
+        let pool = self.pool_of(by)?;
+        if later == [0; 6] || pool == [0; 6] {
+            return Ok(None);
+        }
+        let crate::dsl::Arg::Handle(h) = self.handle(source)? else {
+            return Ok(None);
+        };
+        let Some(Some(cost)) = self.eng.printed_ability_pips(&h, index) else {
+            return Ok(None);
+        };
+        match held_back(&pool, &cost, &later) {
+            Some(held) => self.hold_pool(by, held),
+            None => Ok(None),
+        }
+    }
+
+    /// What an activation holds back before it pays: the units not named by
+    /// the `payment spend` lines that follow (`prep`), else what a later cast
+    /// needs when no payment follows and the ability is not a mana ability;
+    /// with whether the units were named, for [`Driver::settle_held`].
+    pub(super) fn hold_activation(
+        &mut self,
+        prep: Option<&super::payment::Prep>,
+        mana: bool,
+        (at, by): (usize, usize),
+        (source, index): (&str, u8),
+    ) -> Result<(Option<(Pool, Pool)>, bool), Refusal> {
+        match prep {
+            Some(p) if !p.2 => Ok((self.hold_unnamed(by, &p.3)?, true)),
+            None if !mana => Ok((self.hold_back_ability((at, by), (source, index))?, false)),
+            _ => Ok((None, false)),
+        }
+    }
+
+    /// Takes `held` out of `by`'s pool; the units with `by`'s sticky mana as it
+    /// stood, for [`Driver::put_back`]. `None` when the engine holds nothing.
+    fn hold_pool(&mut self, by: usize, held: Pool) -> Result<Option<(Pool, Pool)>, Refusal> {
         let saved = self.sticky_mana.get(by).copied().unwrap_or([0; 6]);
         match self.eng.hold_back_pool(by as u8, &held) {
             Some(Ok(true)) => Ok(Some((held, saved))),
             Some(Ok(false)) | None => Ok(None),
             Some(Err(_)) => Err(Refusal::fault("holding back floating mana")),
         }
+    }
+
+    /// Holds back every unit of `by`'s pool the player did not name for the
+    /// payment that follows (`named`: the units of the `payment spend` lines and
+    /// of the mana the `payment activate` lines produced; CR 601.2h), so the
+    /// engine's order can only spend what was named. `None` when nothing is
+    /// named or nothing is left over.
+    pub(super) fn hold_unnamed(
+        &mut self,
+        by: usize,
+        named: &Pool,
+    ) -> Result<Option<(Pool, Pool)>, Refusal> {
+        if *named == [0; 6] {
+            return Ok(None);
+        }
+        let pool = self.pool_of(by)?;
+        let held: Pool = core::array::from_fn(|t| pool[t].saturating_sub(named[t]));
+        if held == [0; 6] {
+            return Ok(None);
+        }
+        self.hold_pool(by, held)
+    }
+
+    /// Puts back what a payment held (`named`: the units named for it, not the
+    /// ones a later cast needs), then returns its result. A payment still open
+    /// after the units not named were held out means the named units cannot
+    /// pay the cost: illegal (CR 601.2h).
+    pub(super) fn settle_held(
+        &mut self,
+        by: usize,
+        (held, named): (Option<(Pool, Pool)>, bool),
+        res: Result<(), Refusal>,
+    ) -> Result<(), Refusal> {
+        let held_any = held.is_some();
+        if let Some(held) = held {
+            self.put_back(by, held)?;
+        }
+        res?;
+        if named && held_any && self.mana_window_for(by)? {
+            return Err(Refusal::illegal("the mana chosen cannot pay the cost"));
+        }
+        Ok(())
     }
 
     /// Returns what [`Driver::hold_back`] held to `by`'s pool, and its sticky

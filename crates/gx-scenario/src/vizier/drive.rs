@@ -420,15 +420,18 @@ impl Driver<'_> {
         for (k, o) in costs {
             args.extend([Arg::Word((*k).into()), self.handle(o)?]);
         }
-        self.apply_activate(
-            at,
-            *by,
-            &src,
-            args,
-            prep.is_none() && costs.is_empty(),
-            costs.is_empty(),
-        )
-        .map_err(|e| self.classify_activate_skew(*by, &src, index, e))?;
+        let held = self.hold_activation(prep.as_ref(), mana, (at, *by), (source, index))?;
+        let res = self
+            .apply_activate(
+                at,
+                *by,
+                &src,
+                args,
+                prep.is_none() && costs.is_empty(),
+                costs.is_empty(),
+            )
+            .map_err(|e| self.classify_activate_skew(*by, &src, index, e));
+        self.settle_held(*by, held, res)?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }

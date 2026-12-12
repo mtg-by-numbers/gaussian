@@ -594,3 +594,105 @@ fn one_of_mana_payment_selects_matching_alternative() {
         Code::Illegal
     );
 }
+
+const REGEN: &str = "2e6d3120-d41d-4e48-b33f-0f73c876fe69";
+const BB_SHRINK: &str = "494c819d-7d73-432b-8c96-4cb9dcd31094";
+
+/// The `(kind, amount)` rows of `A`'s pool in an observation.
+fn pool_rows(out: &str) -> Vec<(String, u32)> {
+    let field = |n: usize, f: &str| {
+        let key = format!("A.mana[{n}].{f} = ");
+        out.lines().find_map(|l| l.strip_prefix(&key)).map(|v| v.trim_end_matches(';').to_string())
+    };
+    (0..8)
+        .map_while(|n| Some((field(n, "kind")?, field(n, "amount")?.parse().ok()?)))
+        .collect()
+}
+
+fn left(state: &str, actions: &str) -> Vec<(String, u32)> {
+    check(state, actions, &[]);
+    pool_rows(&run_once(state, actions).1)
+}
+
+fn row(kind: &str, n: u32) -> (String, u32) {
+    (kind.to_string(), n)
+}
+
+#[test]
+fn a_payment_spends_the_units_the_player_named() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let pool = format!(
+        "mana A = {{ green: 2, colorless: 2 }};\n\
+         card oracle \"{BEAR}\" as $b {{ owner = A; zone = A.hand; }}"
+    );
+    let two_green = "A cast $b;\nA payment spend green;\nA payment spend green;\nA payment commit;";
+    assert_eq!(left(&pool, two_green), [row("colorless", 2)]);
+    let mixed = "A cast $b;\nA payment spend green;\nA payment spend colorless;\nA payment commit;";
+    assert_eq!(left(&pool, mixed), [row("green", 1), row("colorless", 1)]);
+    // Units that cannot pay the cost are illegal, not a different payment.
+    let short = "A cast $b;\nA payment spend green;\nA payment commit;";
+    assert_eq!(run_once(&pool, short).0, Code::Illegal);
+    let both_colourless = "A cast $b;\nA payment spend colorless;\nA payment spend colorless;\nA payment commit;";
+    assert_eq!(run_once(&pool, both_colourless).0, Code::Illegal);
+}
+
+#[test]
+fn two_casts_in_a_row_each_spend_their_own_named_units() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let pool = format!(
+        "mana A = {{ green: 3, colorless: 2 }};\n\
+         card oracle \"{BEAR}\" as $b1 {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BEAR}\" as $b2 {{ owner = A; zone = A.hand; }}"
+    );
+    let acts = "A cast $b1;\nA payment spend green;\nA payment spend green;\nA payment commit;\n\
+                A cast $b2;\nA payment spend green;\nA payment spend colorless;\nA payment commit;";
+    assert_eq!(left(&pool, acts), [row("colorless", 1)]);
+}
+
+#[test]
+fn an_activation_spends_the_units_the_player_named() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let pool = format!(
+        "mana A = {{ green: 2, colorless: 1 }};\n{}",
+        bf(REGEN, "r", "")
+    );
+    let acts = "A activate $r ability printed 1;\nA payment spend green;\nA payment spend green;\nA payment commit;";
+    assert_eq!(left(&pool, acts), [row("colorless", 1)]);
+}
+
+#[test]
+fn an_unscripted_activation_leaves_the_colours_a_later_cast_needs() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let pool = format!(
+        "mana A = {{ black: 2, red: 1, green: 1 }};\n{}\
+         card oracle \"{BB_SHRINK}\" as $s {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BEAR}\" as $t {{ owner = B; controller = B; zone = battlefield; }}",
+        bf(REGEN, "r", "")
+    );
+    check(
+        &pool,
+        "A activate $r ability printed 1;\nA cast $s targeting $t;",
+        &["$s.zone = A.graveyard", "$t.zone = B.graveyard"],
+    );
+}
+
+#[test]
+fn named_units_that_cannot_pay_are_illegal() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let pool = format!(
+        "mana A = {{ green: 2, colorless: 2 }};\n{}",
+        bf(REGEN, "r", "")
+    );
+    let acts = "A activate $r ability printed 1;\nA payment spend green;\nA payment commit;";
+    assert_eq!(run_once(&pool, acts).0, Code::Illegal);
+}
