@@ -90,6 +90,8 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         "ChargeCounter" => Ok(Counter::Charge),
         // CR 306.5b, 122.1: the loyalty lane (`lanes::m1p_loyalty`) owns the kind.
         "LoyaltyCounter" => Ok(Counter::Loyalty),
+        // CR 310.4c, 122.1: the loyalty lane's `intrinsic_defense` writes the entry.
+        "DefenseCounter" => Ok(Counter::Defense),
         // CR 122.1f, 704.5c: poison is a player counter.
         "PoisonCounter" => Ok(Counter::Poison),
         // CR 122.1: a kind with no rules meaning of its own, by its index;

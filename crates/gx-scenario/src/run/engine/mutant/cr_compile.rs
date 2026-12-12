@@ -146,6 +146,9 @@ impl super::Mutation {
             Self::Cr2Pwbattle(super::cr2_pwbattle::M::NoLoyaltyEntry) => {
                 Some("printed-loyalty-dropped")
             }
+            Self::Cr2Pwbattle(super::cr2_pwbattle::M::NoDefenseEntry) => {
+                Some("printed-defense-dropped")
+            }
             Self::Rules(super::rules::M::NoLoyaltyCheck) => Some("no-loyalty-check"),
             // M1P-6: the token-copy lane's wrong compiles; the rule-wide
             // "create N tokens creates one" (CR 701.7a) breaks a real token

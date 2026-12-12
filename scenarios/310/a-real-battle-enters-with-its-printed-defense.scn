@@ -1,0 +1,38 @@
+# Four seats. A real battle (Oracle id 1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c), a Siege with
+# printed defense 4. Cast from hand, it enters with defense counters equal to its
+# printed defense (CR 310.4b) and stays: the intrinsic entry the lowering gives
+# every battle face. With none it would be put into the graveyard (CR 704.5v).
+scenario a-real-battle-enters-with-its-printed-defense
+cites 310.4b 310.4 210.1
+source cr-rule 310.4b
+seats 4
+format commander
+tag cast defense oracle
+def "Real Siege" oracle 1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c
+
+[setup]
+card p1 hand "Real Siege" as @x
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose main1
+
+[actions]
+p1 choose p2
+
+[expect]
+zone @x battlefield
+now-counter @x defense 4
