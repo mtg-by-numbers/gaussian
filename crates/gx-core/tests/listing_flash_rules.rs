@@ -37,6 +37,8 @@ struct Book {
     walks: Cell<u32>,
     /// Whether the program has play permissions (`Program::has_play_permits`).
     plays: bool,
+    /// Whether the program says it has casting records (`Program::has_casting`).
+    casting: bool,
 }
 
 impl Program for Book {
@@ -78,6 +80,9 @@ impl Program for Book {
     fn has_play_permits(&self) -> bool {
         self.plays
     }
+    fn has_casting(&self) -> bool {
+        self.casting
+    }
     fn player_rules(&self, card: u16, _: u8) -> &[PlayerRule] {
         self.walks.update(|n| n + u32::from(card == IDLE));
         if card == PERMIT { &self.rule } else { &[] }
@@ -89,11 +94,12 @@ impl Program for Book {
 /// permit on the battlefield: the walks for permissions, and the casts listed
 /// as (creatures, artifacts).
 fn list_once(permit: bool, n: u16) -> (u32, (usize, usize)) {
-    list_once_with(kind::FLASH_FOR, permit, n)
+    list_once_with((kind::FLASH_FOR, false), permit, n)
 }
 
-/// [`list_once`] with the permit's rule of kind `rule` over creature cards.
-fn list_once_with(rule: u8, permit: bool, n: u16) -> (u32, (usize, usize)) {
+/// [`list_once`] with the permit's rule of kind `rule` over creature cards, in
+/// a program that has casting records or none.
+fn list_once_with((rule, casting): (u8, bool), permit: bool, n: u16) -> (u32, (usize, usize)) {
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
     let (mut x, mut ops) = (Box::new(Scratch::ZERO), [Op::ZERO; 1]);
     assemble("RET", &mut ops).unwrap();
@@ -114,6 +120,7 @@ fn list_once_with(rule: u8, permit: bool, n: u16) -> (u32, (usize, usize)) {
         }],
         walks: Cell::new(0),
         plays: kind::is_permit(rule),
+        casting,
     };
     g.set_rng(&Xoshiro256::from_seed(7));
     let (mut src, mut log) = (StoreRng, ());
@@ -191,15 +198,20 @@ fn a_listing_looks_for_flash_permissions_once() {
     }
 }
 
-/// CR 601.3, 609.4b: the play permissions come from the same walk, whichever
-/// listing asks first (the printed casts or the ones by another way), however
-/// many cards ask, and whether the permission is on the battlefield or not.
+/// CR 601.3, 609.4b: the play permissions come from the same walk, however many
+/// cards ask, and whether the permission is on the battlefield or not. The casts
+/// by another way and the printed ones are two listings: in a program with
+/// casting records the first hands its walk to the second, in one without them
+/// each makes its own.
 #[test]
 fn a_listing_looks_for_play_permissions_once() {
     for rule in [kind::SPEND_ANY_TYPE, kind::CAST_FROM_HAND_FREE] {
-        for (permit, n) in [(false, 1), (false, 5), (true, 1), (true, 5)] {
-            let (walks, casts) = list_once_with(rule, permit, n);
-            assert_eq!((walks, casts), (1, (0, 0)), "rule {rule}, permit {permit}, {n} each");
+        for (casting, want) in [(true, 1), (false, 2)] {
+            for (permit, n) in [(false, 1), (false, 5), (true, 1), (true, 5)] {
+                let (walks, casts) = list_once_with((rule, casting), permit, n);
+                let at = format!("rule {rule}, casting {casting}, permit {permit}, {n} each");
+                assert_eq!((walks, casts), (want, (0, 0)), "{at}");
+            }
         }
     }
 }

@@ -554,8 +554,7 @@ pub trait Program {
         false
     }
     /// Whether any face carries a play permission player rule (CR 601.3): a
-    /// program with none pays one flag test in the cast listing. True only with
-    /// [`has_player_rules`](Self::has_player_rules). False by default.
+    /// program with none pays one flag test in the cast listing. False by default.
     fn has_play_permits(&self) -> bool {
         false
     }

@@ -40,40 +40,63 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // fact, so a live row there asks the same listing (one bitmap test when
     // the pool is empty, the hot path of every program without one), and so
     // is an impulse permission or a foretold card (CR 702.143a).
-    let mut other = (cx.env.has_casting
+    if cx.env.has_casting
         || cx.env.derive.prog.has_aftermath()
         || cx.env.derive.prog.has_play_permits()
         || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
-        || origin::exile_permit::any(cx.g))
-    .then(Held::new);
+        || origin::exile_permit::any(cx.g)
+    {
+        return list_both(cx, seat, sink);
+    }
+    list_printed(cx, seat, sink, None, None);
+}
+
+/// [`list`] with the casts by another way or from another zone: those first,
+/// held, then the printed ones, which take the held ones in by slot. Out of
+/// line, so a listing without such casts makes no room for either.
+#[inline(never)]
+fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+) {
+    let mut other = Held::new();
     // The player rules the first of the two listings finds serve the second:
     // nothing writes the store between them.
     let mut rules = None;
-    let merged = other
-        .as_mut()
-        .is_some_and(|h| h.fill(|s| origin::list(cx, seat, s, &mut rules)));
-    let held = other.as_mut().filter(|_| merged);
+    if other.fill(|s| origin::list(cx, seat, s, &mut rules)) {
+        if list_printed(cx, seat, sink, Some(&mut other), rules.as_ref()) {
+            other.flush(u32::MAX, sink);
+        }
+    } else {
+        list_printed(cx, seat, sink, None, rules.as_ref());
+        origin::list(cx, seat, sink, &mut rules);
+    }
+}
+
+/// The printed casts of [`list`], merged with the `held` ones; false when the
+/// sink takes no more. `rules` is what the first listing found: only the copies
+/// for a program with casting records take it over (nearly every real deck has
+/// such a card), so the others stay the code they were and walk for themselves.
+#[inline(always)]
+fn list_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    held: Option<&mut Held>,
+    rules: Option<&Sources>,
+) -> bool {
     // 601.2f, 118.7: one copy of the listing for a program with cost
     // modifiers, one for a program with none (one program read).
     // 118.13, 601.2b: likewise for hybrid and Phyrexian pips, read once.
-    let prog = cx.env.derive.prog;
     // A program with casting records has its own copy too (`castable`), so
     // one without them lists with every casting-record test compiled out.
-    let more = if cx.env.flex_pips || cx.env.has_casting {
-        list_other(cx, seat, sink, held, rules.as_ref())
-    } else if prog.has_cost_mods() {
+    if cx.env.flex_pips || cx.env.has_casting {
+        list_other(cx, seat, sink, held, rules)
+    } else if cx.env.derive.prog.has_cost_mods() {
         list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held, None)
     } else {
         list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held, None)
-    };
-    match other {
-        Some(mut h) if merged => {
-            if more {
-                h.flush(u32::MAX, sink);
-            }
-        }
-        Some(_) => origin::list(cx, seat, sink, &mut rules),
-        None => {}
     }
 }
 
@@ -127,8 +150,6 @@ fn list_with<
     rules: Option<&Sources>,
 ) -> bool {
     let mut memo = Listing::<MODS, FLEX>::new();
-    // Only the copies for a program with casting records take the rules over: the
-    // others are the code they were, and walk for themselves.
     if CASTING && let Some(found) = rules {
         memo.sources = Some(*found);
     }

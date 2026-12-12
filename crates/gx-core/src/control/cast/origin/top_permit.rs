@@ -204,7 +204,9 @@ impl Permits {
 }
 
 /// The permissions of `seat` a listing reads: from the player rules it holds
-/// (`Listing::sources`), or [`gather`]ed when those are more than it keeps.
+/// (`Listing::sources`), or [`gather`]ed when those are more than it keeps. A
+/// program with play permissions (`Program::has_play_permits`) says that it has
+/// player rules too (`Program::has_player_rules`): they are some of them.
 fn listed<
     J: Journal,
     L: FullLog + ?Sized,
