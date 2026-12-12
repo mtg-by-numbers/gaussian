@@ -333,6 +333,22 @@ pub enum Filter {
     Equipped,
     /// An Aura is attached to the permanent (CR 303.4, 700.9).
     Enchanted,
+    // #4398 keyword families with no signature bit (D-LABEL append)
+    /// The object has the keyword family (CR 702.51a): read from the face the
+    /// object has (its copy value), in every zone, so a copy of a spell that has
+    /// it has it and a face-down one has not. Granting the family to an object
+    /// ("the next spell you cast this turn has convoke") is not lowered yet;
+    /// when it is, it must set this fact too.
+    HasFamily(KeywordFamily),
+}
+
+/// A keyword family a filter asks about that no signature bit holds, one fact
+/// of the object's face ([`Filter::HasFamily`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum KeywordFamily {
+    /// Convoke (CR 702.51a): the face has a casting record that taps creatures
+    /// to pay.
+    Convoke,
 }
 
 /// A set of objects (CR 109).

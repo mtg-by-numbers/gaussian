@@ -8,12 +8,12 @@ source cr-rule 115.3
 seats 2
 format duel
 tag target stack
-def "Twin Bolt" instant cost {R} target creature target creature does "DESTROY r0; DESTROY r1; RET"
+def "Stand-in BA" instant cost {R} target creature target creature does "DESTROY r0; DESTROY r1; RET"
 def "Count Probe" instant cost {U} target spell does "TARGET_COUNT r1, r0; GAIN_LIFE ctx.controller, r1; RET"
 def "Grove Elf" creature 1/1
 
 [setup]
-card p1 hand "Twin Bolt" as @bolt
+card p1 hand "Stand-in BA" as @bolt
 card p1 hand "Count Probe" as @probe
 card p2 battlefield "Grove Elf" as @elf
 mana p1 {R}{U}

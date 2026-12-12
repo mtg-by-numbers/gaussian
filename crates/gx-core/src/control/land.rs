@@ -226,6 +226,23 @@ pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     true
 }
 
+/// Adds to `walk`, which holds the hand, the other slots whose land plays
+/// `seat` is offered while a land play is open: the cards on an adventure in
+/// exile (CR 716.3d), the lands exiled for the seat to play (CR 305.1) and the
+/// lands the static play permissions offer (CR 305.1, 601.3). The one place
+/// these sources are joined, for every listing that holds land plays. Inlined,
+/// and the walk passed by reference: this is on the path of every listing.
+#[inline(always)]
+pub(super) fn beyond_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    walk: &mut super::cast::SlotWalk,
+) -> Result<(), StepError> {
+    super::cast::faces::adventures(cx.g, seat, walk);
+    exile_permit::lands(cx, seat, walk);
+    super::cast::origin::top_permit::lands(cx, seat, walk)
+}
+
 /// Appends `seat`'s play-land actions assuming the stack is already known
 /// empty (`priority::enumerate` checked it once for both lands and split
 /// second). The rule read can fail to pull the views, so the error reaches
@@ -240,12 +257,7 @@ pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     }
     let faced = cx.env.derive.prog.features().faces;
     let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
-    // CR 716.3d: a land on an adventure in exile may be played too.
-    super::cast::faces::adventures(cx.g, seat, &mut walk);
-    // CR 305.1: and a land exiled for the seat to play.
-    exile_permit::lands(cx, seat, &mut walk);
-    // CR 305.1, 601.3: a land the static play permissions offer.
-    super::cast::origin::top_permit::lands(cx, seat, &mut walk)?;
+    beyond_hand(cx, seat, &mut walk)?;
     while let Some(slot) = walk.pop() {
         if !push_slot(cx, faced, slot, sink) {
             return Ok(());

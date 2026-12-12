@@ -193,6 +193,9 @@ macro_rules! forward_program {
         fn has_graveyard_triggers(&$s) -> bool {
             $inner.has_graveyard_triggers()
         }
+        fn has_command_triggers(&$s) -> bool {
+            $inner.has_command_triggers()
+        }
         fn trigger_zone(&$s, card: u16, face: u8, i: u8) -> u8 {
             $inner.trigger_zone(card, face, i)
         }

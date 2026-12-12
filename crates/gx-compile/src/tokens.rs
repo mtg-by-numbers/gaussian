@@ -11,7 +11,10 @@
 //! 105.2, 202.2: a token has no mana cost, CR 111.3), its mana value 0 and
 //! its name its subtypes plus "Token" (CR 111.4, [`TokenFace::name`]).
 //!
-//! Refusals: `engine:token makes tokens` (a token whose ability makes
+//! A transforming token's other face ([`TokenFace::back`], CR 111.10i) is
+//! compiled too ([`Face::back`]).
+//!
+//! Refusals: `engine:token back face` (a back with a back), `engine:token makes tokens` (a token whose ability makes
 //! tokens: one level of faces) and `engine:token ability` (a token ability
 //! the card path refuses).
 //!
@@ -41,6 +44,9 @@ pub struct Face {
     pub name: String,
     /// Its row, as a card's.
     pub row: Box<Row>,
+    /// The other face of a transforming token (CR 111.10i, 712.1), compiled
+    /// as a face of its own: the same object turned over keeps its identity.
+    pub back: Option<Box<Face>>,
 }
 
 /// The token faces of one card's routines, each in effect order.
@@ -102,6 +108,12 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
     if nested {
         return Err("engine:token makes tokens".into());
     }
+    // One back face: a back's own back refuses.
+    let back = match &f.back {
+        None => None,
+        Some(b) if b.back.is_some() => return Err("engine:token back face".into()),
+        Some(b) => Some(Box::new(made(b, false, st)?)),
+    };
     let card = Card {
         types: f.types.clone(),
         supertypes: f.supertypes.clone(),
@@ -121,6 +133,7 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
         tapped,
         name: f.name(),
         row: Box::new(row),
+        back,
     })
 }
 

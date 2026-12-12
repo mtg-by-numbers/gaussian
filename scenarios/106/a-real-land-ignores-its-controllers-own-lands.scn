@@ -10,17 +10,17 @@ seats 2
 format duel
 tag cast mana oracle
 def "Mirror Grove" oracle 27b047e3-0d41-45e2-98e9-9391d7923a1e
-def "Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
-def "Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in R" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in AJ" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
 def "Defense Aggressor" oracle 8f1a39bf-7597-4655-b7af-4b1332edf529
 def "Sword Centaur" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
 
 [setup]
 card p1 battlefield "Mirror Grove"
-card p1 battlefield "Forest"
+card p1 battlefield "Stand-in R"
 card p1 hand "Sword Centaur" as @twin
 card p1 hand "Defense Aggressor" as @red
-card p2 battlefield "Mountain"
+card p2 battlefield "Stand-in AJ"
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1

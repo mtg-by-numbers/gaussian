@@ -1,0 +1,61 @@
+# A seat's "until the next end step" return and its "at the beginning of each
+# end step" trigger both wait at the beginning of the end step: it chooses
+# their order (CR 603.3b, 603.7).
+scenario a-return-and-an-each-end-step-trigger-are-ordered
+cites 603.3b
+source cr-rule 603.3b
+seats 2
+format duel
+tag trigger delayed order
+def "Vault Seal" artifact activated {0} "RET" target creature until end exile
+def "Field Hound" creature 2/2
+def "Dusk Lamp" enchantment triggered each-end-step "GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 battlefield "Vault Seal" as @seal
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Dusk Lamp"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p2 battlefield "Dusk Lamp"
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @seal target @a
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+# The other seat's trigger went on the stack after the seat's own, so it
+# resolves first (CR 603.3b).
+[expect]
+zone @a exile
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 25
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 25
+zone @a battlefield
+life p1 25

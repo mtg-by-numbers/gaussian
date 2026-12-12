@@ -256,6 +256,9 @@ fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(
     if filter.reads_worn() {
         return Err("engine:attachment state of a gone object".into());
     }
+    if filter.reads_family() {
+        return Err("engine:keyword family of a gone object".into());
+    }
     if filter.reads_counters() {
         return Err("engine:counter filter site".into());
     }

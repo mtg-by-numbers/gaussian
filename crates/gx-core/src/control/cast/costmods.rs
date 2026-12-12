@@ -319,6 +319,7 @@ impl Active {
             turn_history: 0,
             attached_to: 0,
             worn: 0,
+            family: 0,
         };
         Ok((cand, Some(e)))
     }
@@ -377,6 +378,7 @@ pub(super) fn face_candidate(
         turn_history: 0,
         attached_to: 0,
         worn: 0,
+        family: 0,
     }
 }
 

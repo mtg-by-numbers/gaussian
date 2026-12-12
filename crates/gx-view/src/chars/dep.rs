@@ -280,9 +280,34 @@ pub(super) fn layer(
     };
     let mut applied = 0u32;
     let mut first: Option<[u32; MAX]> = None;
-    let mut waits = [0u32; MAX];
     while applied != all {
-        fill_waits(w, entries, &groups, (ng, applied), provider, &mut waits)?;
+        // The earliest open group is the pick when it waits for nothing,
+        // whatever the later ones wait for (CR 613.7, 613.8a): their pairs are
+        // tried only when it waits.
+        let earliest = (!applied).trailing_zeros() as usize;
+        let mut waits = [0u32; MAX];
+        fill_waits(
+            w,
+            entries,
+            &groups,
+            (ng, applied),
+            provider,
+            (earliest, &mut waits),
+        )?;
+        if waits_once() || waits.get(earliest).is_some_and(|&m| m != 0) {
+            for gx in (earliest + 1)..ng {
+                if applied & (1 << gx) == 0 {
+                    fill_waits(
+                        w,
+                        entries,
+                        &groups,
+                        (ng, applied),
+                        provider,
+                        (gx, &mut waits),
+                    )?;
+                }
+            }
+        }
         if waits_once() {
             waits = *first.get_or_insert(waits);
         }
@@ -294,32 +319,25 @@ pub(super) fn layer(
     Ok(())
 }
 
-/// Computes the `waits` bitmasks over `0..ng` for the hot `u32` layer pass.
+/// Decides which unapplied groups group `gx` waits for, for the hot `u32`
+/// layer pass: row `gx` of `waits`.
 fn fill_waits(
     w: &Walk<'_, '_>,
     entries: &[Entry],
     groups: &[u32; MAX],
     (ng, applied): (usize, u32),
     provider: Provider,
-    waits: &mut [u32; MAX],
+    (gx, waits): (usize, &mut [u32; MAX]),
 ) -> Result<(), DeriveError> {
-    if let Some(ws) = waits.get_mut(..ng) {
-        ws.fill(0);
-    }
-    for gx in 0..ng {
-        if applied & (1 << gx) != 0 {
-            continue;
-        }
-        let x_mask = groups.get(gx).copied().unwrap_or(0);
-        for gy in 0..ng {
-            if gy != gx
-                && applied & (1 << gy) == 0
-                && let Some(&y_mask) = groups.get(gy)
-                && provider(w, entries, y_mask, x_mask)?
-                && let Some(wx) = waits.get_mut(gx)
-            {
-                *wx |= 1 << gy;
-            }
+    let x_mask = groups.get(gx).copied().unwrap_or(0);
+    for gy in 0..ng {
+        if gy != gx
+            && applied & (1 << gy) == 0
+            && let Some(&y_mask) = groups.get(gy)
+            && provider(w, entries, y_mask, x_mask)?
+            && let Some(wx) = waits.get_mut(gx)
+        {
+            *wx |= 1 << gy;
         }
     }
     Ok(())

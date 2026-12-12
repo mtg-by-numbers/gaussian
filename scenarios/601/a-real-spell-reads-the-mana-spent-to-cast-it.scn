@@ -1,14 +1,14 @@
 # Mana spent to cast a spell is recorded as its total cost is paid (CR 601.2h)
 # and carried onto the permanent it becomes as it enters (CR 400.7, 614.1c).
 # Four real cards exercise all three mana-spent aggregations:
-# - Sky Warden (1965ca0e-1357-4437-82d3-1a78353ab5f1, {3}{U} 2/2): enters with
+# - Stand-in CH (1965ca0e-1357-4437-82d3-1a78353ab5f1, {3}{U} 2/2): enters with
 #   a +1/+1 counter if at least three blue mana was spent (Count, Blue).
 # - Prism Beast (83865eee-709a-4a34-94f1-9b818f31323f, {4}{G} 2/3): enters with
 #   a +1/+1 counter for each colour of mana spent (DistinctColors).
 # - Mono Golem (d4c13349-2faa-46ec-bd8e-80a4e59ef407, {3} 2/2): enters with a
 #   +1/+1 counter if at least three mana of the same colour was spent
 #   (MaximumPerColor).
-# - Converging Call (1f514b02-7827-4087-a6b7-bd6a3f520a64, {3}{W} sorcery):
+# - Stand-in CI (1f514b02-7827-4087-a6b7-bd6a3f520a64, {3}{W} sorcery):
 #   creates a 1/1 token for each colour of mana spent (DistinctColors in a
 #   spell routine).
 scenario a-real-spell-reads-the-mana-spent-to-cast-it

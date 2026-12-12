@@ -64,4 +64,9 @@ impl RealWorld {
         let n = self.list(d, out);
         (&*self.g, &*self.d, &self.real.book, n)
     }
+
+    /// The live position, with nothing listed or refreshed.
+    pub fn position(&self) -> (&St, &Dv) {
+        (&self.g, &self.d)
+    }
 }

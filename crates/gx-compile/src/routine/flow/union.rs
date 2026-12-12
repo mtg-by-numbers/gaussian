@@ -17,6 +17,32 @@ pub(super) fn is_batch(k: &C, otherwise: &[Effect]) -> bool {
         && matches!(k, C::OnEvent(inner) if matches!(&**inner, C::All(v) if v.is_empty()))
 }
 
+/// Compiles arm `x` of an open batch. An arm that is itself a batch is an act
+/// of its own ("a counter on this and a counter on that", CR 608.2c, 122.1):
+/// the members of its union act once each, whatever a sibling arm names, so an
+/// object two acts name gets both. Any other arm is a member of the open
+/// batch's union and skips what an earlier member handled.
+pub(super) fn act(x: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Effect::If {
+        cond,
+        then,
+        otherwise,
+    } = x
+    else {
+        return super::super::line(x, c, t);
+    };
+    // Wrong compile (scenario mutant): the acts are one union.
+    if !is_batch(cond, otherwise) || crate::toggle::on("separate-acts-are-one-union") {
+        return super::super::line(x, c, t);
+    }
+    let ones = core::mem::take(&mut t.batch_ones);
+    let seats = core::mem::take(&mut t.batch_seats);
+    let skip = core::mem::replace(&mut t.batch_zone_skip, batch_ones_of(then));
+    let res = super::super::line(x, c, t);
+    (t.batch_ones, t.batch_seats, t.batch_zone_skip) = (ones, seats, skip);
+    res
+}
+
 /// Every single-object arm in `arms`, deduplicated, so zone loops in the same
 /// simultaneous batch skip objects already handled by a single-object arm.
 pub(super) fn batch_ones_of(arms: &[Effect]) -> Vec<ObjRef> {

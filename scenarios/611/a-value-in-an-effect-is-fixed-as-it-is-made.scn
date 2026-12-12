@@ -10,13 +10,13 @@ tag effect duration multiplayer
 def "Borrowed Might" instant cost {G} target creature target creature lasting next-turn pump x
 def "Unbind" instant cost {W} target permanent does "DESTROY r0; RET"
 def "Field Hound" creature 2/2 keywords defender
-def "Stone Giant" creature 3/3 keywords defender
+def "Stand-in AX" creature 3/3 keywords defender
 
 [setup]
 card p1 hand "Borrowed Might" as @might
 card p1 hand "Unbind" as @unbind
 card p1 battlefield "Field Hound" as @hound
-card p1 battlefield "Stone Giant" as @giant
+card p1 battlefield "Stand-in AX" as @giant
 mana p1 {G}{W}
 card p1 library "Filler Card" x 8
 card p2 library "Filler Card" x 8

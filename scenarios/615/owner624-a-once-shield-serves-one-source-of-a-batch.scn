@@ -9,11 +9,11 @@ source cr-rule 615.7
 seats 2
 format duel
 tag replace combat damage
-def "Large Bear" creature 3/3
+def "Stand-in AG" creature 3/3
 def "Small Bear" creature 2/2
 
 [setup]
-card p1 battlefield "Large Bear" as @large
+card p1 battlefield "Stand-in AG" as @large
 card p1 battlefield "Small Bear" as @small
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5

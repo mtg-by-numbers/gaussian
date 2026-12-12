@@ -24,7 +24,7 @@ return happens at once; the card returns under its owner's control (610.3c).
 | `ZONE`, `PHASING` | the ops | `ZoneMove`, `PhaseOut`, `PhaseIn` |
 
 Cost per transition: one delayed-trigger record (16 bytes) per "until"
-effect; an "until" return is a pending row that is never placed: the trigger-order step runs every return of one event into one held zone-move batch (`control::trigger::until`), with no stack object and no order decision (610.3d). The returns still wait for the trigger step, after state-based actions (follow-up SLOP-2161B). No allocation.
+effect; an "until" return that hears a zone move is a pending row that is never placed (a return at the beginning of a step is a delayed trigger, 603.7: it is placed and ordered like any trigger, 603.3b; engine point `step-return-is-one-shot`): the trigger-order step runs every return of one event into one held zone-move batch (`control::trigger::until`), with no stack object and no order decision (610.3d). The returns still wait for the trigger step, after state-based actions (follow-up SLOP-2161B). No allocation.
 
 ## Rule map
 

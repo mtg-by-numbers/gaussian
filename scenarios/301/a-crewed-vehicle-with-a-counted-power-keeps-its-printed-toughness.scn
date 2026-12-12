@@ -1,0 +1,30 @@
+# A real Vehicle printed */4 whose characteristic-defining ability makes its
+# power the number of lands its controller has (CR 301.7b, 604.3): the ability
+# defines power alone, so once crewed it is a creature with the printed
+# toughness 4 and stays on the battlefield (CR 704.5f).
+scenario a-crewed-vehicle-with-a-counted-power-keeps-its-printed-toughness
+cites 301.7b
+source cr-rule 301.7b
+seats 2
+format duel
+tag x oracle
+def "Wagon" oracle 7e60a641-1f2d-45ff-b3f2-d389be938b22
+def "Big" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+
+[setup]
+card p1 battlefield "Wagon" as @wagon
+card p1 battlefield "Big" as @big
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @wagon
+p1 choose @big
+p1 pass
+p2 pass
+
+[expect]
+zone @wagon battlefield
+toughness @wagon 4

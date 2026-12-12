@@ -11,7 +11,7 @@ tag token faces triggers
 def "Shadow Veil" sorcery cost {U} does "MANIFEST r0, ctx.controller, #1; RET"
 def "Unveil" sorcery cost {U} target creature does "TURN_FACE_UP r0; RET"
 def "Turn Watcher" creature 1/1 triggered turned-face-up "GAIN_LIFE ctx.controller, #5; RET"
-def "Spark Jolt" instant cost {R} does "RET"
+def "Stand-in AV" instant cost {R} does "RET"
 def "Hidden Colossus" creature 5/6
 
 [setup]
@@ -21,7 +21,7 @@ card p1 hand "Shadow Veil" as @veil2
 card p1 hand "Unveil" as @unveil1
 card p1 hand "Unveil" as @unveil2
 mana p1 {U}{U}{U}{U}
-card p1 library "Spark Jolt" as @bolt
+card p1 library "Stand-in AV" as @bolt
 card p1 library "Hidden Colossus" as @colossus
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5

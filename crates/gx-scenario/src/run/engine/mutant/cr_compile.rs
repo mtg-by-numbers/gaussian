@@ -106,6 +106,7 @@ impl super::Mutation {
             Self::CrCompileD(m) => Some(super::cr_compile_d::toggle(m)),
             Self::CrCompileFramesA(m) => Some(super::cr_compile_frames_a::toggle(m)),
             Self::CrCompileR8(m) => Some(super::cr_compile_r8::toggle(m)),
+            Self::CrCompileIncubate(m) => Some(super::cr_compile_incubate::toggle(m)),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),
             Self::EngGrantedMechanic(m) => Some(super::eng_granted_mechanic::toggle(m)),
             Self::EngCostFilter(m) => Some(super::eng_cost_filter::toggle(m)),
@@ -116,6 +117,14 @@ impl super::Mutation {
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
+            _ => self.rule_wide_toggle(),
+        }
+    }
+
+    /// [`Self::compile_toggle`] for the rule-wide groups, whose wrong engine
+    /// breaks a real card's compile too, and for the lanes listed after them.
+    const fn rule_wide_toggle(self) -> Option<&'static str> {
+        match self {
             // The rule-wide "restricted mana carries no restriction" (CR 106.6)
             // breaks a real card's restricted unit the same way.
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {

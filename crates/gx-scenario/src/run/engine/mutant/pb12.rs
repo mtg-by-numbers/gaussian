@@ -78,7 +78,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::VehicleSizeZero,
         &["301.7b"],
-        &["a-crewed-vehicle-has-its-printed-size"],
+        &[
+            "a-crewed-vehicle-has-its-printed-size",
+            "a-crewed-vehicle-with-a-counted-power-keeps-its-printed-toughness",
+        ],
     ),
     (
         M::FaceDownKeepsName,

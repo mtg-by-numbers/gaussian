@@ -312,6 +312,26 @@ compare. Three readings of the design above:
   other refuses `engine:counter filter site`. A static's scope refuses
   `engine:attachment state in a static scope` and a damage row's subject
   `engine:attachment state of a gone object`.
+- **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
+  convoke". A family with a signature bit is that bit: decayed is
+  `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered
+  bit, so a granted toxic counts and the number is not asked). Hexproof stays refused
+  `KeywordFamily::Hexproof`, since its family includes "hexproof from" (CR 702.11d),
+  which has a bit of its own. A family with no bit is one fact of the face the
+  object has: `value` is a mask (`atom::family`: convoke 1) over `Candidate::family`,
+  filled by `gx_view::chars::fill_family` from the entry's copy value
+  (`ChEntry::copy`) through `Program::casting` (a record of `TAP_PAY` over creatures
+  is convoke), in every zone: a copy of a spell that has convoke has it, a face-down
+  object has none (CR 708.2a), and the face is the one the object shows (an
+  Adventure, split or modal double-faced card's cast face; CR 709.3a, 715.3a). It is
+  a fact of the face, never of how the spell was paid. Granting a family ("the next
+  spell you cast this turn has convoke") is not lowered; when it is, it sets this
+  fact too. The atom shares `needs::PRINTED`, so a site fills it where it fills the
+  printed kinds (`fills::TARGET`, `ROUTINE`, `TRIGGER`); a static's scope, a cost, a
+  blocking rule, a state condition and a cost reduction refuse
+  `engine:keyword family site`. Every other family keeps its refusal
+  `KeywordFamily::<name>`; flashback, unearth, morph and suspend are the next
+  facts of this atom.
 - **The chosen creature type or colour** (`atom::CHOSEN_TYPE`, `atom::CHOSEN_COLOUR`;
   CR 607.2): the choice an entering permanent's controller made for it
   (614.1c, 614.12) is a linked-ability mark on that object

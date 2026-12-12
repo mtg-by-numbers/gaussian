@@ -11,13 +11,13 @@ seats 4
 format commander
 tag choice subtype activate oracle
 def "Tide Reckoner" oracle e1c6e606-c4e4-4067-8cb9-46753785dfeb
-def "Goblin Piker" oracle 50608184-90d3-43d2-a221-deb186c78323
-def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in X" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Stand-in AA" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
 card p1 battlefield "Tide Reckoner" as @rip
-card p1 battlefield "Goblin Piker" as @piker tapped
-card p2 battlefield "Grizzly Bears" as @bears tapped
+card p1 battlefield "Stand-in X" as @piker tapped
+card p2 battlefield "Stand-in AA" as @bears tapped
 mana p1 {U}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5

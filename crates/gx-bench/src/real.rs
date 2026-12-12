@@ -59,9 +59,9 @@ const ABILITIES: u16 = 0x2800;
 /// [`keyword::ENGINE_BASE`] for up to 1,023 cards.
 pub const TRIGGERS: u16 = 0x4800;
 
-// The program's four windows (D-1459-29): spells are card ids (`1..`), statics `0x0800`,
-// abilities `0x2800`, triggers `0x4800`, each 8 per card over at most 1,023 cards, all below the
-// engine's `keyword::ENGINE_BASE..=0x7FFF` (CR 118.12, 608.2c; `tests/keyword_routine_window.rs`).
+// The program's four windows, all below the engine's (D-1459-29): spells are
+// card ids (`1..`), statics `0x0800`, abilities `0x2800`, triggers
+// `0x4800`, each 8 per card over 1,023 cards; the engine's `keyword::ENGINE_BASE..=0x7FFF` never meets them (`tests/keyword_routine_window.rs`).
 const _: () = assert!(keyword::ENGINE_BASE == 0x7C00);
 const _: () = assert!(statics::BASE < statics::END);
 const _: () = assert!(statics::END == ABILITIES);
@@ -430,6 +430,9 @@ impl Program for RealBook {
     fn has_graveyard_triggers(&self) -> bool {
         self.hand.yard_triggers()
     }
+    fn has_command_triggers(&self) -> bool {
+        self.hand.command_triggers()
+    }
     fn trigger_zone(&self, card: u16, f: u8, i: u8) -> u8 {
         self.trigger_zone_of(self.dfc.row_of(card, f), i)
     }
@@ -581,7 +584,7 @@ impl RealBook {
         let linked = tokens::link(&mut compiled, &mut backs)?;
         let copy = copyex::link(&mut compiled, &mut backs)?;
         let (token_names, riders) = (linked.names, linked.riders);
-        let mut dfc = faces::Faces::of(cards, &compiled, compiled.len());
+        let mut dfc = faces::Faces::of(cards, &compiled, compiled.len(), &linked.has_back);
         compiled.extend(backs);
         dfc.siege = faces::siege(&compiled, &st)?;
         // A row's id is its spell routine (the card id): every row must stay

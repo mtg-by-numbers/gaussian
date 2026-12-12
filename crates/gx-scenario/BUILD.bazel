@@ -98,6 +98,7 @@ gx_tests(
         "optional_discard_pick",
         "oracle_face",
         "real",
+        "stand_in_names",
         "vizier",
         "vizier_aliases",
         "vizier_assign",
@@ -127,6 +128,7 @@ gx_tests(
         "optional_discard_pick",
         "oracle_face",
         "real",
+        "stand_in_names",
         "vizier",
         "vizier_aliases",
         "vizier_assign",
@@ -184,6 +186,7 @@ gx_tests(
         "proliferate_mutants": LEDGER_DATA,
         "revfix_b1_mutants": LEDGER_DATA,
         "sagas_mutants": LEDGER_DATA,
+        "stand_in_names": LEDGER_DATA,
     },
     deps = [
         "//crates/gx-blob:gx_blob",

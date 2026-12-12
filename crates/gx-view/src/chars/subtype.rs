@@ -21,7 +21,7 @@ use super::{ChEntry, ID, ch_flag};
 use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::DeriveError;
 use gx_prog::filter::{
-    self as pf, ALL_CREATURE_TYPES, Candidate, OBJECT_SUBTYPE_CELLS, ObjectSubtypes,
+    self as pf, ALL_CREATURE_TYPES, Candidate, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, atom::family,
     object_subtypes,
 };
 use gx_prog::subtype_kinds::ty;
@@ -313,6 +313,7 @@ pub fn candidate(
             0
         },
         worn: 0,
+        family: 0,
     }
 }
 
@@ -373,4 +374,48 @@ pub(super) fn retain_fitting(prog: &dyn Program, x: &mut ChEntry, types: u16) {
         x.subtypes = cur;
         x.flags |= ch_flag::SUBTYPES;
     }
+}
+
+// Keyword families (CR 702.51a): see `fill_family`; every site that fills the
+// printed kinds fills these too, since the two atoms share one need bit.
+
+/// The [`family`] bits of the face `(card, face)` has.
+fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
+    let mut out = 0;
+    // CR 702.51a: a record that taps creatures to pay.
+    if super::level::casting_active(prog, card, face)
+        .any(|c| c.tap_pay() && c.per_types & super::CREATURE != 0)
+    {
+        out |= family::CONVOKE;
+    }
+    out
+}
+
+/// Fills `c.family` from the copy value of `e`, the object's entry (live, or
+/// held by last-known information), when `f` tests a keyword family
+/// (CR 702.51a): one bit test for a filter that does not. A face-down object
+/// has the profile's face, which has none (CR 708.2a).
+#[inline]
+pub fn fill_family(c: &mut Candidate, f: &pf::Filter, prog: &dyn Program, e: &ChEntry) {
+    if f.reads_family() && !gx_state::mutant::on("family-filter-reads-nothing") {
+        let face = copy_val::face(e.copy);
+        if face & copy_val::PROFILE == 0 {
+            let card = copy_val::card(e.copy);
+            c.family = bits(prog, card, super::printed_face(prog, card, face));
+        }
+    }
+}
+
+/// [`fill_printed`] and [`fill_family`] for a candidate whose entry is `e`:
+/// the two atoms share one need bit, so a site that fills one fills both.
+#[inline]
+pub fn fill_face(
+    c: &mut Candidate,
+    f: &pf::Filter,
+    prog: &dyn Program,
+    slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
+    e: &ChEntry,
+) {
+    fill_printed(c, f, prog, slot);
+    fill_family(c, f, prog, e);
 }

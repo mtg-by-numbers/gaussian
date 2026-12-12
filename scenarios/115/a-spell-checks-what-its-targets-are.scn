@@ -11,7 +11,7 @@ seats 2
 format duel
 tag target query stack
 def "Mixed Bolt" instant cost {R} target creature target player does "DESTROY r0; LOSE_LIFE r1, #1; RET"
-def "Twin Bolt" instant cost {R} target creature target creature does "DESTROY r0; DESTROY r1; RET"
+def "Stand-in BA" instant cost {R} target creature target creature does "DESTROY r0; DESTROY r1; RET"
 def "Any Probe" instant cost {U} target spell filter "creature" does "TARGETS_ANY r1, r0, #0; GAIN_LIFE ctx.controller, r1; RET"
 def "Only Probe" instant cost {U} target spell filter "creature" does "TARGETS_ONLY r1, r0, #0; MUL r2, r1, #10; GAIN_LIFE ctx.controller, r2; RET"
 def "Grove Elf" creature 1/1
@@ -19,7 +19,7 @@ def "Field Hound" creature 2/2
 
 [setup]
 card p1 hand "Mixed Bolt" as @mixed
-card p1 hand "Twin Bolt" as @twin
+card p1 hand "Stand-in BA" as @twin
 card p1 hand "Any Probe" as @any
 card p1 hand "Only Probe" as @only1
 card p1 hand "Only Probe" as @only2

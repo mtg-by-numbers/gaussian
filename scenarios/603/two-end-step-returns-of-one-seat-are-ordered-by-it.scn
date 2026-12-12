@@ -1,0 +1,67 @@
+# A seat that used "exile target creature until the next end step" twice has
+# two returns waiting at the beginning of the end step: it chooses the order
+# of the two, as for any two of its triggers that wait together (CR 603.3b,
+# 603.7).
+scenario two-end-step-returns-of-one-seat-are-ordered-by-it
+cites 603.3b
+source cr-rule 603.3b
+seats 2
+format duel
+tag trigger delayed order
+def "Vault Seal" artifact activated {0} "RET" target creature until end exile
+def "Field Hound" creature 2/2
+def "Dusk Lamp" enchantment triggered each-end-step "GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 battlefield "Vault Seal" as @seal
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Field Hound" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p2 battlefield "Dusk Lamp"
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @seal target @a
+p1 pass
+p2 pass
+p1 activate @seal target @b
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 3
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+
+# The other seat's trigger went on the stack after the seat's own, so it
+# resolves first (CR 603.3b).
+[expect]
+zone @a exile
+zone @b exile
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 25
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 25
+zone @a battlefield
+zone @b battlefield
+life p1 20

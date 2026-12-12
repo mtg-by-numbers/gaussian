@@ -1,4 +1,4 @@
-# "Brief Absence" (Oracle id 631f04d6-5693-4414-a378-fd839c3b6f6d): "Exile
+# "Stand-in G" (Oracle id 631f04d6-5693-4414-a378-fd839c3b6f6d): "Exile
 # target creature. Return that card to the battlefield under its owner's
 # control at the beginning of the next end step." Four seats. p1 exiles p2's
 # creature, then concedes in the same main phase. The delayed return is p1's
@@ -10,11 +10,11 @@ source cr-rule 800.4d
 seats 4
 format commander
 tag effect delayed multiplayer leave oracle
-def "Brief Absence" oracle 631f04d6-5693-4414-a378-fd839c3b6f6d
+def "Stand-in G" oracle 631f04d6-5693-4414-a378-fd839c3b6f6d
 def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
 
 [setup]
-card p1 hand "Brief Absence" as @spell
+card p1 hand "Stand-in G" as @spell
 mana p1 {1}{W}
 card p2 battlefield "Fire Pup" as @pup
 card p1 library "Filler Card" x 5

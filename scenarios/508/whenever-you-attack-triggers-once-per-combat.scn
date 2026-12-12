@@ -11,13 +11,13 @@ format duel
 tag combat trigger multiplayer
 def "Drum Rider" creature 2/2
 def "Stout Hound" creature 2/2
-def "War Horn" enchantment triggered you-attack "GAIN_LIFE ctx.controller, #1; RET"
+def "Stand-in BC" enchantment triggered you-attack "GAIN_LIFE ctx.controller, #1; RET"
 
 [setup]
 card p1 battlefield "Drum Rider" as @rider
 card p1 battlefield "Stout Hound" as @hound
-card p1 battlefield "War Horn"
-card p3 battlefield "War Horn"
+card p1 battlefield "Stand-in BC"
+card p3 battlefield "Stand-in BC"
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
