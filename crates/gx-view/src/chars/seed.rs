@@ -259,19 +259,10 @@ pub(super) struct Seeded {
     pub listed: usize,
 }
 
-/// Puts the source of every static layer-2 entry in R ([`seed`], W6-2) and
-/// lists it when R is listed. Skips `CeRecord` entries (their controller comes
-/// from the store record, never `walk[src]`) and sources at or past `hi`.
-/// True when the list overflowed.
-fn layer2_sources(
-    ents: &[u8],
-    orders: &[u8],
-    set: &mut [u32],
-    hi: usize,
-    out: &mut Seeded,
-    lists: bool,
-) -> bool {
-    let mut over = false;
+/// Puts the source of every static layer-2 entry in R ([`widened`], W6-2).
+/// Skips `CeRecord` entries (their controller comes from the store record,
+/// never `walk[src]`) and sources at or past `hi`.
+fn layer2_sources(ents: &[u8], orders: &[u8], set: &mut [u32], hi: usize) {
     for i in 0..ce::count_raw(orders) {
         let l = ce::layer_at(ents, i);
         if l > layer::L2 {
@@ -281,19 +272,10 @@ fn layer2_sources(
             continue;
         }
         let src = ce::src_at(ents, i) as u16 as usize;
-        if src >= hi || derive::has(set, src) {
-            continue;
-        }
-        derive::put(set, src, true);
-        match out.list.get_mut(out.listed) {
-            Some(at) if lists => {
-                *at = src as u16;
-                out.listed += 1;
-            }
-            _ => over = true,
+        if src < hi {
+            derive::put(set, src, true);
         }
     }
-    over
 }
 
 /// Clears `set` once on the first non-status-only dirty slot; cold so
@@ -536,6 +518,54 @@ fn counted_reach(
     }
 }
 
+/// Adds to R what `reach` holds past the dirty slots and the delta set, if
+/// something it is for moved: what a counted size or a condition reads, or an
+/// object a removal of abilities or a dependency pair may treat otherwise.
+/// Else the dirty slots are all there is to walk, and a status-only change is
+/// patched. Out of line: a board with no such entry never comes here.
+#[cold]
+#[inline(never)]
+fn widened(
+    prog: &dyn Program,
+    (facts, parts): (&Facts<'_>, &derive::Parts<'_>),
+    (reach, added): (Reach, bool),
+    (hi, words): (usize, usize),
+    set: &mut [u32],
+    out: &mut Seeded,
+) {
+    let orders = &*parts.ce_orders;
+    let moved = unread::counts_moved(prog, facts, parts, set, (out.nonempty, added));
+    // A walked stack object may itself have a counted size, so a walk of any
+    // slot loads the entries a count reads, whatever it adds to R.
+    out.counted =
+        ce::special(orders) & ce::head::special::FULL_WALK_ANY != 0 && (moved || out.nonempty);
+    if !moved {
+        return;
+    }
+    if reach == Reach::Battlefield {
+        // A counted size (CR 604.3, 613.4a): the battlefield and the counting
+        // objects.
+        history::counted(prog, (facts, parts), set, words, out);
+    } else {
+        // A live removal of abilities (CR 613.1f) or a dependency pair: every
+        // slot an entry can reach, which holds whatever a counted size reads
+        // but the graveyards (their committed entries, `seed_walk`).
+        reached(facts, (orders, &*parts.ce_entries), (hi, words), set, out);
+    }
+    // Layer 2's sources (CR 613.1b): a control effect's "you" is its
+    // source's controller as the layers stand when it applies, which an
+    // effect later in layer 2 may change, so only a walked entry holds
+    // it. A walk with any member walks them too, as the full walk does:
+    // both read the same walked value (06 "The walk over R", W6-2).
+    // Only a source another control entry can reach may have a walked
+    // controller that differs from its committed one (#353): the header
+    // bit says whether one exists, so one control effect adds nothing.
+    if out.nonempty && ce::special(orders) & ce::head::special::CONTROL_REACHED != 0 {
+        layer2_sources(&*parts.ce_entries, orders, set, hi);
+    }
+    drop_walked_patches(set, out);
+}
+
 /// Seeds R (set 0 of `sets`) and the status patches.
 pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     let s = r.parts.dr.s;
@@ -578,17 +608,7 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         // counted P/T part counting untapped objects (CR 110.5, 604.3), may
         // reach or leave a slot whose status alone moved: walk it.
         let walks = added || ce::special(r.parts.ce_orders) & ce::head::special::STATUS_SCOPE != 0;
-        let mut over = dirty_reach(&r.parts.dr, facts, set, &mut out, walks, lists);
-        // Whether something a counted size or a condition reads moved; then
-        // its members are walked again, and their patches dropped.
-        let counted = reach == Reach::Battlefield
-            && unread::counts_moved(r.prog, facts, &*r.parts, set, (out.nonempty, added));
-        let has_full_walk = ce::special(r.parts.ce_orders) & ce::head::special::FULL_WALK_ANY != 0;
-        // A walked stack object may itself have a counted size, so a walk of
-        // any slot loads the entries a count reads, whatever it adds to R.
-        out.counted = has_full_walk
-            && (reach == Reach::Reached
-                || reach == Reach::Battlefield && (counted || out.nonempty));
+        let over = dirty_reach(&r.parts.dr, facts, set, &mut out, walks, lists);
         // The slots static entries added since the last walk may reach.
         if added {
             for si in ce::delta_slots(r.parts.ce_orders, s) {
@@ -599,47 +619,19 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
                 derive::put(set, si, true);
             }
         }
-        // A counted size (CR 604.3, 613.4a) adds the battlefield and the
-        // counting objects to R.
-        if counted {
-            history::counted(r.prog, (facts, &*r.parts), set, words, &mut out);
-        }
-        // A live removal of abilities (CR 613.1f): every slot an entry can
-        // reach, which holds whatever a counted size reads but the graveyards
-        // (their committed entries, `seed_walk`).
-        if reach == Reach::Reached {
-            reached(
-                facts,
-                (r.parts.ce_orders, r.parts.ce_entries),
-                (hi, words),
+        if reach != Reach::None {
+            let at = (hi, words);
+            widened(
+                r.prog,
+                (facts, &*r.parts),
+                (reach, added),
+                at,
                 set,
                 &mut out,
-            );
-        }
-        // Layer 2's sources (CR 613.1b): a control effect's "you" is its
-        // source's controller as the layers stand when it applies, which an
-        // effect later in layer 2 may change, so only a walked entry holds
-        // it. A walk with any member walks them too, as the full walk does:
-        // both read the same walked value (06 "The walk over R", W6-2).
-        // Only a source another control entry can reach may have a walked
-        // controller that differs from its committed one (#353): the header
-        // bit says whether one exists, so one control effect adds nothing.
-        let reached = ce::special(r.parts.ce_orders) & ce::head::special::CONTROL_REACHED != 0;
-        if out.nonempty && reached {
-            over |= layer2_sources(
-                r.parts.ce_entries,
-                r.parts.ce_orders,
-                set,
-                hi,
-                &mut out,
-                lists,
             );
         }
         if over || added {
             out.listed = 0;
-        }
-        if counted || reach == Reach::Reached {
-            drop_walked_patches(set, &mut out);
         }
     }
     out
