@@ -11,7 +11,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
-use gx_prog::player_rule::kind;
+use gx_prog::player_rule::{kind, permit};
 use gx_prog::subtype_kinds::ty;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -49,7 +49,12 @@ pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     };
     if let Some((s, card)) = top_land {
         let entry = chars::get(&cx.d.view(), usize::from(s));
+        // CR 305.9: a cast permission never offers a land.
         if p.of_kind(kind::PLAY_FROM_TOP)
+            .filter(|src| {
+                src.n & permit::LANDS != 0
+                    || gx_state::mutant::on("permit-top-land-ignores-cast-only")
+            })
             .any(|src| passes(prog, cx.g, seat, card, entry, src))
         {
             walk.insert(s);

@@ -161,7 +161,9 @@ numbering and name no code in common: `lki_spill_kind::FACTS` is 0 and
 records the part's routine in walk order; a `RemoveAll` part applied to that
 member drops every grant recorded for it so far (113.10b), and a grant applied
 after that adds again (113.10c). At the end of the walk the pool is rewritten
-canonically: entry 0 is the pool header, its u16 high-water mark (one past the
+canonically, unless every walked slot got the list the pool already holds for
+it, when the rewrite would write the same bytes (`granted::lists_kept`): entry 0
+is the pool header, its u16 high-water mark (one past the
 last used entry) at bytes 0-1; chains follow from entry 1 in ascending slot
 order, six routines an entry, routines in walk order; each `ChEntry.spill`
 names its chain's head and `ChEntry.granted` counts its routines. A game with
@@ -763,6 +765,13 @@ counters keep reading `walk`. A status-only patch on a battlefield slot the
 scope does not reach is kept. A reach the seed cannot decide before the walk (a
 started multi-part effect's fixed set, 613.6; a dependency among layer-2 control
 entries, see "Header bits") still puts the whole segment in R.
+
+**A linked card.** The row that links an exiled card to its source (607.2a) may
+be written after the walk that saw the card enter exile, and it marks its owner
+in facet `LINK`, which is in no stamp of `chars`. While a condition reads those
+cards, the pull tests the facet itself (`dynamic::link_moved`), for the rows such
+a condition can read; the walk takes the bits, which owes the slots to
+`repl_index`.
 
 **Layer 2's "you".** A control effect's controller (the "you" of "you
 control enchanted creature", CR 613.1b) is read from its source's walked entry

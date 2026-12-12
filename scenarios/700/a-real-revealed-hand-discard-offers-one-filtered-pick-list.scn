@@ -12,7 +12,7 @@ tag choose discard oracle
 def "Hand Probe" oracle 33d405ea-7a9a-4970-b70f-9c05d90dd6f0
 def "Root Path" oracle 8b755881-a72d-4e21-a369-d2924eb4585a
 def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
-def "Deep Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in J" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
 
 [setup]
 card p1 hand "Hand Probe" as @probe1
@@ -21,7 +21,7 @@ card p1 hand "Hand Probe" as @probe3
 card p2 hand "Root Path" as @spell_a
 card p2 hand "Root Path" as @spell_b
 card p2 hand "Ash Bear" as @bear
-card p2 hand "Deep Wood" as @land
+card p2 hand "Stand-in J" as @land
 mana p1 {B}{B}{B}
 card p1 library "Ash Bear" x 5
 card p2 library "Ash Bear" x 5

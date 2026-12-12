@@ -9,12 +9,12 @@ seats 2
 format duel
 tag size query
 def "Marsh Vole" creature 2/3
-def "Battle Hymn" enchantment static pump +2/+0 your-creatures
+def "Stand-in C" enchantment static pump +2/+0 your-creatures
 def "Size Probe" instant cost {U} target creature does "BASE_PT r1, r0, #0; GAIN_LIFE ctx.controller, r1; RET"
 
 [setup]
 card p1 battlefield "Marsh Vole" as @vole counter +1/+1 1
-card p1 battlefield "Battle Hymn"
+card p1 battlefield "Stand-in C"
 card p1 hand "Size Probe" as @probe
 mana p1 {U}
 card p1 library "Filler Card" x 5

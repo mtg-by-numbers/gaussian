@@ -202,6 +202,7 @@ files! {
     legendary_spell = "legendary_spell.rs",
     legendary_spell_may = "legendary_spell_may.rs",
     link_turn_class = "link_turn_class.rs",
+    listing_flash_rules = "listing_flash_rules.rs",
     listing_rebuilds = "listing_rebuilds.rs",
     listing_view_stall = "listing_view_stall.rs",
     lki_canonical_bytes = "lki_canonical_bytes.rs",

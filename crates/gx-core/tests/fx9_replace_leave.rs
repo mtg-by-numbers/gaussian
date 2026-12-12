@@ -466,7 +466,7 @@ fn wipe(seed: u64) -> (W, Decision, [ObjRef; 4]) {
     let (mut w, _) = W::new(seed);
     w.bf(stub::DIE_TO_EXILE, 2);
     w.bf(stub::DIE_TO_EXILE, 3);
-    w.bf(stub::DIE_TO_EXILE, 3);
+    w.bf(stub::DIE_TO_EXILE_TOO, 3);
     let v = [w.bf(CARD, 0), w.bf(CARD, 1), w.bf(CARD, 1), w.bf(CARD, 2)];
     for o in v {
         w.damage(o, 2);
@@ -507,7 +507,7 @@ fn a_bystanders_concession_inside_a_wipe_finishes_the_batch() {
 fn a_leaver_conceding_inside_a_wipe_of_its_creatures_errs_nowhere() {
     let (mut w, _) = W::new(33);
     w.bf(stub::DIE_TO_EXILE, 3);
-    w.bf(stub::DIE_TO_EXILE, 3);
+    w.bf(stub::DIE_TO_EXILE_TOO, 3);
     let v = [w.bf(CARD, 1), w.bf(CARD, 1)];
     for o in v {
         w.damage(o, 2);

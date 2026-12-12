@@ -6,10 +6,10 @@ source cr-rule 606.3
 seats 2
 format duel
 tag activate loyalty
-def "Cinder Seer" planeswalker loyalty-ability +1 "GAIN_LIFE ctx.controller, #1; RET" loyalty-ability -2 "GAIN_LIFE ctx.controller, #2; RET"
+def "Stand-in H" planeswalker loyalty-ability +1 "GAIN_LIFE ctx.controller, #1; RET" loyalty-ability -2 "GAIN_LIFE ctx.controller, #2; RET"
 
 [setup]
-card p1 battlefield "Cinder Seer" as @seer counter loyalty 3
+card p1 battlefield "Stand-in H" as @seer counter loyalty 3
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1

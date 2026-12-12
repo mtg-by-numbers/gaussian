@@ -363,7 +363,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::DealtDamageThisTurn
         | Filter::Modified
         | Filter::Equipped
-        | Filter::Enchanted => {}
+        | Filter::Enchanted
+        | Filter::HasFamily(_) => {}
     }
 }
 
@@ -532,86 +533,98 @@ fn for_each_player(body: &[Effect], seen: &mut Seen) {
 
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
-        match e {
-            Effect::Damage { to, amount } | Effect::PreventNext { to, amount } => {
-                recipient(to, seen);
-                value(amount, seen);
-            }
-            Effect::PreventNextFromChosenSource { sources, to } => {
-                filter(sources, seen);
-                if let Some(to) = to {
-                    recipient(to, seen);
-                }
-            }
-            Effect::DamageFrom { source, to, amount } => damage_from(*source, to, amount, seen),
-            Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
-            Effect::Destroy(s)
-            | Effect::DestroyNoRegen(s)
-            | Effect::Counter(s)
-            | Effect::Move(s, _) => {
-                note_moved(s, seen);
-                obj_set(s, seen);
-            }
-            Effect::Tap(s)
-            | Effect::Untap(s)
-            | Effect::Regenerate(s)
-            | Effect::Transform(s)
-            | Effect::Convert(s)
-            | Effect::UnlockDoor(s)
-            | Effect::LockOrUnlockDoor(s)
-            | Effect::Prepare(s)
-            | Effect::Unprepare(s)
-            | Effect::TapAnyNumber { set: s, .. }
-            | Effect::PutWithCounter { set: s, .. }
-            | Effect::Reveal(s) => obj_set(s, seen),
-            Effect::ReselectAttack(o) | Effect::Explore(o) => obj_ref(*o, seen),
-            Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
-                obj_set(on, seen);
-                value(count, seen);
-            }
-            Effect::Draw(p, n)
-            | Effect::GainLife(p, n)
-            | Effect::LoseLife(p, n)
-            | Effect::Mill(p, n) => {
-                player_set(p, seen);
-                value(n, seen);
-            }
-            Effect::AddMana(_)
-            | Effect::AddManaChoice { .. }
-            | Effect::AddManaMore(_)
-            | Effect::AddManaRider(_) => {}
-            Effect::AddManaCounted { count, .. } => value(count, seen),
-            Effect::CreateTokens(k)
-            | Effect::CreateTokenAndAttach(k)
-            | Effect::CreateTokensTapped(k) => tokens(k, seen),
-            Effect::Continuous(ce) => continuous(ce, seen),
-            Effect::If {
-                cond: c,
-                then,
-                otherwise,
-            } => branches(c, then, otherwise, seen),
-            Effect::May(v) => effects(v, seen),
-            Effect::MayBy(p, v) => may_by(*p, v, seen),
-            // CR 608.2d: one of the two lists happens, as a modal spell's mode does.
-            Effect::ChooseOne(arms) => exclusive_lists(&arms[..], seen),
-            Effect::ChooseAmong(lists) => exclusive_lists(lists, seen),
-            Effect::Intervening(c) => cond(c, seen),
-            Effect::Library(l) => library(l, seen),
-            Effect::Modal(m) => exclusive_modes(&m.modes, seen),
-            Effect::ModalPick(p) => modal_pick(p, seen),
-            Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => {
-                cost(&p.cost, seen)
-            }
-            Effect::PayBy(p) => paid_by::reads(p, seen),
-            Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
-            Effect::Discard(d) => discard(d, seen),
-            Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
-            Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
-            Effect::PlayCards(p) => obj_set(&p.set, seen),
-            // Seam and M1P effects live in `targets::seam` (`census_target_reads`
-            // keeps an exhaustive match over `Effect`).
-            other => seam::other(other, seen),
+        effect(e, seen);
+    }
+}
+
+/// One effect's reads: damage, object moves, counters, life, mana and tokens;
+/// the rest are in `effect_rest`.
+fn effect(e: &Effect, seen: &mut Seen) {
+    match e {
+        Effect::Damage { to, amount } | Effect::PreventNext { to, amount } => {
+            recipient(to, seen);
+            value(amount, seen);
         }
+        Effect::PreventNextFromChosenSource { sources, to } => {
+            filter(sources, seen);
+            if let Some(to) = to {
+                recipient(to, seen);
+            }
+        }
+        Effect::DamageFrom { source, to, amount } => damage_from(*source, to, amount, seen),
+        Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
+        Effect::Destroy(s)
+        | Effect::DestroyNoRegen(s)
+        | Effect::Counter(s)
+        | Effect::Move(s, _) => {
+            note_moved(s, seen);
+            obj_set(s, seen);
+        }
+        Effect::Tap(s)
+        | Effect::Untap(s)
+        | Effect::Regenerate(s)
+        | Effect::Transform(s)
+        | Effect::Convert(s)
+        | Effect::UnlockDoor(s)
+        | Effect::LockOrUnlockDoor(s)
+        | Effect::Prepare(s)
+        | Effect::Unprepare(s)
+        | Effect::TapAnyNumber { set: s, .. }
+        | Effect::PutWithCounter { set: s, .. }
+        | Effect::Reveal(s) => obj_set(s, seen),
+        Effect::ReselectAttack(o) | Effect::Explore(o) => obj_ref(*o, seen),
+        Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
+            obj_set(on, seen);
+            value(count, seen);
+        }
+        Effect::Draw(p, n)
+        | Effect::GainLife(p, n)
+        | Effect::LoseLife(p, n)
+        | Effect::Mill(p, n) => {
+            player_set(p, seen);
+            value(n, seen);
+        }
+        Effect::AddMana(_)
+        | Effect::AddManaChoice { .. }
+        | Effect::AddManaMore(_)
+        | Effect::AddManaRider(_) => {}
+        Effect::AddManaCounted { count, .. } => value(count, seen),
+        Effect::CreateTokens(k)
+        | Effect::CreateTokenAndAttach(k)
+        | Effect::CreateTokensTapped(k) => tokens(k, seen),
+        other => effect_rest(other, seen),
+    }
+}
+
+/// The reads of the effects that follow `effect`'s: continuous effects, branches,
+/// choices, costs, discards and values.
+fn effect_rest(e: &Effect, seen: &mut Seen) {
+    match e {
+        Effect::Continuous(ce) => continuous(ce, seen),
+        Effect::If {
+            cond: c,
+            then,
+            otherwise,
+        } => branches(c, then, otherwise, seen),
+        Effect::May(v) => effects(v, seen),
+        Effect::MayBy(p, v) => may_by(*p, v, seen),
+        // CR 608.2d: one of the two lists happens, as a modal spell's mode does.
+        Effect::ChooseOne(arms) => exclusive_lists(&arms[..], seen),
+        Effect::ChooseAmong(lists) => exclusive_lists(lists, seen),
+        Effect::Intervening(c) => cond(c, seen),
+        Effect::Library(l) => library(l, seen),
+        Effect::Modal(m) => exclusive_modes(&m.modes, seen),
+        Effect::ModalPick(p) => modal_pick(p, seen),
+        Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
+        Effect::PayBy(p) => paid_by::reads(p, seen),
+        Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
+        Effect::Discard(d) => discard(d, seen),
+        Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
+        Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::PlayCards(p) => obj_set(&p.set, seen),
+        // Seam and M1P effects live in `targets::seam` (`census_target_reads`
+        // keeps an exhaustive match over `Effect`).
+        other => seam::other(other, seen),
     }
 }
 

@@ -185,6 +185,7 @@ files! {
     ir_seam_m1z = "ir_seam_m1z.rs",
     ir_seam_noregen = "ir_seam_noregen.rs",
     keyword_contract = "keyword_contract.rs",
+    keyword_family_filter = "keyword_family_filter.rs",
     keyword_grant = "keyword_grant.rs",
     kicked_cond = "kicked_cond.rs",
     kicked_target = "kicked_target.rs",

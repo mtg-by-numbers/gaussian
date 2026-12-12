@@ -1,0 +1,131 @@
+# "Whenever you cast a spell that has convoke" asks what the spell has, never
+# how it was paid (CR 702.51a): the real 5/4 flying, vigilance, haste legend
+# (Oracle id b2d4ce3c-00b1-4a72-b652-4c129475080f, convoke) scries 2 then draws
+# a card when its controller casts a convoke spell with all the mana and no
+# creature tapped (CR 601.2i, 603.2); a spell without convoke, and a convoke
+# spell another seat casts, wake nothing. The trigger is independent of the
+# spell, so a convoke spell countered while it waits still lets it resolve
+# (CR 603.3, 608.2b). Four seats.
+scenario a-real-cast-trigger-hears-a-spell-that-has-convoke-however-it-is-paid
+cites 702.51
+source cr-rule 702.51a
+seats 4
+format commander
+tag keyword trigger cast oracle multiplayer
+def "Halo Angel" oracle b2d4ce3c-00b1-4a72-b652-4c129475080f
+def "Pale Crier" oracle edcf36b4-dea4-4314-94da-e0ee5e30cd37
+def "Quick Mend" oracle 072288da-5ba0-4176-b0e6-b3e43ecab2ec
+def "Quick Fox" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Hush Snare" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Halo Angel" as @angel
+card p1 hand "Pale Crier" as @paid
+card p1 hand "Quick Fox" as @plain
+card p1 hand "Pale Crier" as @doomed
+card p2 hand "Quick Mend" as @theirs
+card p2 hand "Hush Snare" as @snare
+mana p1 {W}{W}{W}{W}{W}{W}{W}{U}{B}{R}{G}
+mana p2 {G}{G}{G}{U}{U}{U}{U}
+card p1 library "Top Card" as @a
+card p1 library "Next Card" as @b
+card p1 library "Third Card" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# A plain spell and another seat's convoke spell, in response to it: nothing
+# is heard, so the library is untouched and the hand is the two held cards.
+[actions]
+p1 cast @plain
+p1 pass
+p2 cast @theirs target @angel
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 1
+zone @a library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p1 stack 0
+zone @plain battlefield
+zone @a library
+
+# Its controller's convoke spell, paid with mana alone: scry 2, then draw.
+[actions]
+p1 cast @paid
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+events LookAt 2
+
+[actions]
+p1 choose done
+p1 choose @a
+
+[expect]
+zone @a hand
+count p1 hand 2
+count p1 stack 1
+zone @paid stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @paid battlefield
+count p1 stack 0
+
+# A convoke spell countered while its trigger waits: the trigger resolves
+# anyway (it does not depend on the spell, CR 603.3, 608.2b).
+[actions]
+p1 cast @doomed
+p1 pass
+p2 cast @snare target @doomed
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @doomed graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+p1 choose @b
+
+[expect]
+zone @b hand
+count p1 hand 2
+count p1 stack 0
+

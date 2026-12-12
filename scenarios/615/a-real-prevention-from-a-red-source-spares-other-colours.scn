@@ -11,14 +11,14 @@ source cr-rule 615.10
 seats 4
 format commander
 tag replace damage oracle
-def "Red Ward" oracle a8da7c57-c60f-42b1-b611-64a0a43295f2
-def "Blue Ward" oracle de85c961-622d-4d70-8cd7-f722c1ac5ed1
+def "Stand-in AO" oracle a8da7c57-c60f-42b1-b611-64a0a43295f2
+def "Stand-in F" oracle de85c961-622d-4d70-8cd7-f722c1ac5ed1
 def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
-card p1 battlefield "Red Ward"
-card p2 battlefield "Blue Ward"
+card p1 battlefield "Stand-in AO"
+card p2 battlefield "Stand-in F"
 card p3 battlefield "Ember Drake" as @drake
 card p3 battlefield "Moss Bear" as @bear
 card p1 library "Filler Card" x 5

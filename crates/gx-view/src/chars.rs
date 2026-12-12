@@ -116,10 +116,10 @@ mod granted;
 pub use granted::{high_water as granted_high_water, landwalks as granted_landwalks};
 pub(crate) use granted::{protections as granted_protections, routines as granted_routines};
 mod members;
+use members::{counter_pt_pass, seed_walk};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
-pub use members::words_visited;
-use members::{counter_pt_pass, seed_walk};
+pub use {granted::pool_writes, members::words_visited};
 mod patch;
 mod protect;
 pub use protect::{face_entry, protected_from};
@@ -146,8 +146,8 @@ use patch::{diff, patch_status};
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
-    candidate, fill_counters, fill_printed, fill_worn, fill_worn_walk, filter_subtypes,
-    has_subtype, is_basic_land_set, keeps_abilities, of as subtypes,
+    candidate, fill_counters, fill_face, fill_family, fill_printed, fill_worn, fill_worn_walk,
+    filter_subtypes, has_subtype, is_basic_land_set, keeps_abilities, of as subtypes,
 };
 pub use trace::{L6Step, has_layer6, layer6_trace};
 

@@ -33,6 +33,8 @@ const ART_CREATURE: u16 = 9; // Vanilla artifact creature
 const RELIC: u16 = 10; // Vanilla non-creature artifact
 const ACT_TAP: u16 = 11; // Creature: "{1}, {T}: RET"
 const ACT_TAP_LEG: u16 = 12; // Artifact: "{1}, Tap an untapped creature: RET"
+const ACT_TAP_BOTH: u16 = 13; // Creature: "{1}, {T}, Tap an untapped creature: RET"
+const SPAWN: u16 = 14; // Creature: "Sacrifice this: Add {G}"
 const PLAIN: u8 = 0;
 const DELVE: u8 = 1;
 const CONVOKE: u8 = 2;
@@ -52,11 +54,12 @@ const fn leg_of(kind: u8, n: u16, bits: u16) -> Leg {
     }
     Leg { kind, n, filter: f }
 }
-const LEGS: [Leg; 4] = [
+const LEGS: [Leg; 5] = [
     leg_of(leg::TAP_UNTAPPED, 1, 0),
     leg_of(leg::TAP_UNTAPPED, 2, ty::CREATURE),
     leg_of(spell_legs::EXILE_FROM_GRAVEYARD, 1, 0),
     leg_of(leg::TAP_UNTAPPED, 1, ty::CREATURE),
+    leg_of(leg::SACRIFICE_SELF, 0, 0),
 ];
 const CASTS: [Casting; 2] = [
     Casting { flags: flag::DELVE, pips: [0, 0, 0, 0, 0, 0, 0, 1], ..Casting::NONE },
@@ -88,7 +91,7 @@ impl Program for Book {
         let mut f = Face::default();
         f.types = match c {
             TAP_OTHER_ANY | EXILE_YARD_R | EXILE_YARD_FREE | RELIC | ACT_TAP_LEG => ty::ARTIFACT,
-            TAP_TWO_ANY | DORK | BODY | ACT_TAP => ty::CREATURE,
+            TAP_TWO_ANY | DORK | BODY | ACT_TAP | ACT_TAP_BOTH | SPAWN => ty::CREATURE,
             ART_CREATURE => ty::ARTIFACT | ty::CREATURE,
             FOREST => ty::LAND,
             _ => return f,
@@ -121,6 +124,8 @@ impl Program for Book {
             (FOREST | DORK, 0) => self.mana(r, true, 4, &[]),
             (ACT_TAP, 0) => self.act(r, true, &[]),
             (ACT_TAP_LEG, 0) => self.act(r, false, &LEGS[3..4]),
+            (ACT_TAP_BOTH, 0) => self.act(r, true, &LEGS[3..4]),
+            (SPAWN, 0) => self.mana(r, false, 4, &LEGS[4..5]),
             _ => None,
         }
     }
@@ -247,4 +252,49 @@ fn tap_and_graveyard_exile_mana_potential_rules() {
     ] {
         assert_eq!(check(bf, gy, cost, (true, mode, act)), want, "{bf:?} gy={gy} {cost:?}");
     }
+}
+
+/// CR 107.5, 601.2h: the source an ability's own `{T}` taps pays no tap leg of
+/// that ability, also once a mana ability has sacrificed the other candidate
+/// (CR 601.2g): the one creature left to tap is then the tapped source.
+#[test]
+fn the_tapped_source_replaces_no_sacrificed_candidate() {
+    let (a, s, b, f) = (ACT_TAP_BOTH, SPAWN, BODY, FOREST);
+    for (bf, want) in [(&[a, s][..], false), (&[a, s, s], true), (&[a, s, b], true), (&[a, s, f], true)] {
+        let cost = p(0, 0, 0, 0, 0);
+        assert_eq!(check(bf, 0, cost, (false, PLAIN, true)), want, "{bf:?}");
+    }
+}
+
+/// What is offered can be paid, and the reverse (CR 601.2g, 601.2h, 602.2b):
+/// `{1}` plus tapping an untapped creature, with and without the source's own
+/// `{T}`, over every board of up to three creatures and lands, against the
+/// plain question whether some source makes the mana and leaves a creature.
+#[test]
+fn an_offered_tap_cost_can_be_paid_on_every_small_board() {
+    const IDS: [u16; 4] = [SPAWN, DORK, BODY, FOREST];
+    let mut boards: Vec<Vec<u16>> = vec![vec![]];
+    for size in 0..3 {
+        for b in boards.clone().into_iter().filter(|b| b.len() == size) {
+            let from = b.last().copied();
+            for &id in IDS.iter().skip_while(|&&i| from.is_some_and(|f| f != i)) {
+                boards.push([&b[..], &[id]].concat());
+            }
+        }
+    }
+    let mut offered = 0;
+    for ability in [ACT_TAP_LEG, ACT_TAP_BOTH] {
+        for board in &boards {
+            // The source is no creature, or its own `{T}` has tapped it.
+            let want = board.iter().enumerate().any(|(i, &source)| {
+                let rest = board.iter().enumerate().filter(|&(j, _)| j != i);
+                source != BODY && rest.map(|(_, &c)| c).any(|c| c != FOREST)
+            });
+            let all = [&[ability][..], board].concat();
+            let cost = p(0, 0, 0, 0, 0);
+            assert_eq!(check(&all, 0, cost, (false, PLAIN, true)), want, "{all:?}");
+            offered += u32::from(want);
+        }
+    }
+    assert_eq!((boards.len(), offered > 20), (35, true), "{offered}");
 }

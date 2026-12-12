@@ -11,14 +11,14 @@ def "Gather Rite" sorcery cost {G} does "LOAD r0, #257; SEARCH r0, #0, ctx.contr
 def "Gather Pair" sorcery cost {G} does "LOAD r0, #514; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #1, #0; RET" filter "in-library"
 def "Moor Hound" creature 2/2
 def "Stone Idol" artifact
-def "Lone Wolf" creature 2/2
+def "Stand-in AI" creature 2/2
 
 [setup]
 card p1 hand "Gather Rite" as @one
 card p1 hand "Gather Pair" as @two
 card p1 library "Moor Hound" as @hound
 card p1 library "Stone Idol" as @idol
-card p1 library "Lone Wolf" as @wolf
+card p1 library "Stand-in AI" as @wolf
 card p1 library "Filler Card" x 3
 card p2 library "Filler Card" x 5
 mana p1 {G}{G}

@@ -75,7 +75,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/13";
+pub const VERSION: &str = "arith/14";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -304,7 +304,7 @@ fn mana_spent(a: &Value) -> Option<Expr> {
 
 /// `CountDistinct`: how many different powers, basic land types, card types
 /// or colours the objects have (CR 208.1, 305.6, 205.2a, 105.2). Any other
-/// property (names, controllers, owners, creature types) gives `None`: its
+/// property (controllers, owners, creature types) gives `None`: its
 /// refusal by kind.
 fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
     let p = match a.get("property").and_then(Value::str)? {
@@ -312,6 +312,7 @@ fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
         "BasicLandTypes" => DistinctProp::BasicLandTypes,
         "CardTypes" => DistinctProp::CardTypes,
         "Colors" | "Colours" => DistinctProp::Colours,
+        "Names" => DistinctProp::Names,
         _ => return None,
     };
     Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| Expr::Distinct(s, p)))

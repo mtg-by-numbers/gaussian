@@ -7,13 +7,13 @@ source cr-rule 701.15c
 seats 4
 format duel
 tag combat designation multiplayer
-def "Provoke" instant cost {R} target creature goad
+def "Stand-in AN" instant cost {R} target creature goad
 def "Filler Ox" creature 3/3
 
 [setup]
 card p3 battlefield "Filler Ox" as @ox
-card p2 hand "Provoke" as @one
-card p4 hand "Provoke" as @two
+card p2 hand "Stand-in AN" as @one
+card p4 hand "Stand-in AN" as @two
 mana p2 {R}
 mana p4 {R}
 card p1 library "Filler Card" x 5

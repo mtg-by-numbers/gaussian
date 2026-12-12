@@ -11,13 +11,13 @@ seats 2
 format duel
 tag replace damage life
 def "Twin Brazier" artifact replacement damage multiply 2 affected=opponent
-def "Blood Tithe" artifact replacement lose-life add 1 affected=controller
+def "Stand-in E" artifact replacement lose-life add 1 affected=controller
 def "Ember Dart" instant cost {0} target any does "DEAL_DAMAGE ctx.self, r0, #2; RET"
 
 [setup]
 card p1 battlefield "Twin Brazier" as @brazier
 card p1 hand "Ember Dart" as @dart
-card p2 battlefield "Blood Tithe" as @tithe
+card p2 battlefield "Stand-in E" as @tithe
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1

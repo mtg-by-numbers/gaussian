@@ -1,0 +1,94 @@
+//! Lowering of "that has <keyword family>" (CR 702.51a, 702.147, 702.164;
+//! #4398): `ObjectFilter::HasKeywordFamily` is the signature bit where the
+//! family has one (decayed, toxic), one fact of the face for convoke, and a
+//! refusal by name for every other family.
+
+gx_alloc::install!();
+
+use gx_front::fields;
+use gx_front::json::{Value, parse};
+use gx_front::lower::filter::filter;
+use gx_front::lower::index::Index;
+use gx_front::ogram::{self, Release};
+use gx_ir::filter::{Filter, KeywordFamily};
+use gx_ir::keyword::Keyword;
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+fn family(name: &str) -> String {
+    format!(r#"{{"kind":"HasKeywordFamily","args":"{name}"}}"#)
+}
+
+/// A family with a bit, or a face fact, lowers to its own leaf and reads every field.
+#[test]
+fn mapped_families_lower_and_read_every_field() {
+    let cases = [
+        ("Decayed", Filter::Keyword(Keyword::Decayed)),
+        ("Toxic", Filter::Keyword(Keyword::Toxic(0))),
+        ("Convoke", Filter::HasFamily(KeywordFamily::Convoke)),
+    ];
+    for (name, want) in cases {
+        let v = json(&family(name));
+        let (res, ledger) = fields::armed(&v, || filter(&v));
+        assert_eq!(res.expect("the family lowers"), want, "{name}");
+        let unread = ledger.unread(&v);
+        assert!(unread.is_empty(), "unread fields for {name}: {unread:?}");
+    }
+}
+
+/// The negation lowers around the leaf.
+#[test]
+fn a_negated_family_lowers() {
+    let v = json(&format!(r#"{{"kind":"Not","args":{}}}"#, family("Convoke")));
+    assert_eq!(
+        filter(&v).expect("lowers"),
+        Filter::Not(Box::new(Filter::HasFamily(KeywordFamily::Convoke)))
+    );
+}
+
+/// A family with no bit and no fact keeps its refusal, named; hexproof stays
+/// refused because its family includes "hexproof from" (CR 702.11d).
+#[test]
+fn other_families_refuse_by_name() {
+    for name in ["Flashback", "Suspend", "Hexproof", "Morph", "Unearth"] {
+        let err = filter(&json(&family(name))).expect_err("refused");
+        assert_eq!(err, format!("KeywordFamily::{name}"));
+    }
+}
+
+/// Real pool cards whose only reason was the family now lower, and the ones
+/// with another reason keep that one.
+#[test]
+fn release_family_cards() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("keyword_family_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let lowers = [
+        ("b2d4ce3c-00b1-4a72-b652-4c129475080f", "HasFamily(Convoke)"),
+        ("06d219ff-0083-4c2a-b5b3-2b84bb58f57e", "Toxic"),
+        ("1c832491-6b78-49c6-baf2-63f17847f5f5", "Toxic"),
+        ("4c11bda3-903f-4b7c-9e5e-f6c5c91977cf", "Toxic"),
+    ];
+    for (id, needle) in lowers {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        let dbg = format!("{:?}", lowered.card.abilities);
+        assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
+    }
+    // Another reason keeps these two out of the lowered index: a count of
+    // abilities resolved this turn, and a "protected by" filter.
+    for id in [
+        "3a1be8b3-16e2-4fae-bea7-3a98f2f9db38",
+        "39867856-c1f3-442a-abe9-53f8f73777d0",
+    ] {
+        let got = ix.lower_one(id).expect("the index answers");
+        assert!(got.is_none(), "{id} still refuses for its other reason");
+    }
+}

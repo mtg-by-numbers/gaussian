@@ -12,14 +12,14 @@ tag cast cost keyword oracle
 def "Grand Smith" oracle 9deced63-80d0-419e-a5ac-71b06ba1459e
 def "Plain Relic" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
 def "Plain Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
-def "Iron Golem" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in AB" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
 
 [setup]
 card p1 hand "Grand Smith" as @smith
-card p1 battlefield "Iron Golem" as @golem
+card p1 battlefield "Stand-in AB" as @golem
 card p1 battlefield "Plain Relic"
 card p1 battlefield "Plain Hound"
-card p2 battlefield "Iron Golem" x 2
+card p2 battlefield "Stand-in AB" x 2
 mana p1 {W}{U}{B}{G}{G}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5

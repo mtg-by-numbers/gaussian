@@ -1,0 +1,22 @@
+//! `gx-compile::filter::family`: "that has convoke" (CR 702.51a), the
+//! [`atom::FAMILY`](gx_prog::filter::atom::FAMILY) atom: a fact of the face the
+//! candidate has, read from the program where the engine fills it. The atom
+//! shares the printed kinds' need bit ([`needs::PRINTED`]), so a site that
+//! fills one fills the other; anywhere else (a static's scope, a cost, a
+//! blocking rule) it refuses `engine:keyword family site` rather than answer
+//! no for an object it never asked about.
+
+use gx_prog::filter::needs;
+
+/// The [`needs`] bit a target spec fills for this atom: at choice, at
+/// castability and on resolution (`gx-core::target`).
+pub(super) const AT_TARGET: u16 = needs::PRINTED;
+/// The [`needs`] bit a routine site fills: `FOR_EACH_OBJ`, `COUNT`, a choice
+/// and a search read the candidate's face.
+pub(super) const AT_ROUTINE: u16 = needs::PRINTED;
+/// The [`needs`] bit a trigger's subject filter fills, as the event is seen
+/// (CR 603.2, 601.2i): a cast event's spell is on the stack.
+pub(super) const AT_TRIGGER: u16 = needs::PRINTED;
+
+/// The refusal of a family atom at a site that does not fill it.
+pub(super) const SITE: &str = "engine:keyword family site";

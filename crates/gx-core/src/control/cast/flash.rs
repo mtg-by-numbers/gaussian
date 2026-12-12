@@ -4,6 +4,7 @@
 //! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md)
 //! (cast timing); the rule table is `gx-compile::player_rule`.
 
+use gx_prog::player_rule::PlayerRule;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::Program;
@@ -32,24 +33,57 @@ fn candidate(
 pub(super) fn ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (card, face): (u16, u8),
+    card_face: (u16, u8),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    if !prog.has_player_rules() || gx_state::mutant::on("as-though-flash-ignored") {
+    if !prog.has_player_rules() {
         return Ok(false);
+    }
+    let rules = player_rules::active(cx, seat, gx_prog::player_rule::kind::FLASH_FOR)?;
+    Ok(any_covers(prog, rules, seat, card_face))
+}
+
+/// [`ok`] from the permanents a listing found once (`Listing::sources`): which
+/// rules the seat has is the same for every card of the listing, only the
+/// filter test is the card's own.
+pub(super) fn ok_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    found: &player_rules::Sources,
+    seat: u8,
+    card_face: (u16, u8),
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let Some(rules) = found.rules(prog) else {
+        return ok(cx, seat, card_face);
+    };
+    let flash = rules
+        .filter(|(_, _, r)| r.kind == gx_prog::player_rule::kind::FLASH_FOR)
+        .map(|(_, _, r)| *r);
+    Ok(any_covers(prog, flash, seat, card_face))
+}
+
+/// Whether one of the `FLASH_FOR` rules covers the face.
+fn any_covers(
+    prog: &dyn Program,
+    rules: impl Iterator<Item = PlayerRule>,
+    seat: u8,
+    (card, face): (u16, u8),
+) -> bool {
+    if gx_state::mutant::on("as-though-flash-ignored") {
+        return false;
     }
     let fx = gx_prog::filter::FilterCx {
         controller: seat,
         ..gx_prog::filter::FilterCx::default()
     };
-    for r in player_rules::active(cx, seat, gx_prog::player_rule::kind::FLASH_FOR)? {
+    for r in rules {
         let cand = candidate(prog, seat, (card, face), &r.filter);
         if gx_prog::filter::test(&r.filter, &cand, &fx) {
-            return Ok(true);
+            return true;
         }
         if gx_state::mutant::on("second-as-though-flash-ignored") {
             break;
         }
     }
-    Ok(false)
+    false
 }

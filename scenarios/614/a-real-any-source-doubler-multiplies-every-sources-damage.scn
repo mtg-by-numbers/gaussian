@@ -1,7 +1,7 @@
 # Four seats. A real enchantment (Oracle id 68715465-6cf9-4006-87e9-31f227fe9ed3):
 # "if a source would deal damage to a permanent or player, it deals double that
 # damage to that permanent or player instead" (CR 614.1a). Two copies on the
-# battlefield each apply once for x4; with one left, a source of its controller
+# battlefield each apply once for x4, in no order anyone is asked for; with one left, a source of its controller
 # and an opponent's source both deal double damage to a creature or a player.
 scenario a-real-any-source-doubler-multiplies-every-sources-damage
 cites 614.1a
@@ -35,7 +35,6 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p3 choose @one
 
 [expect]
 life p3 32

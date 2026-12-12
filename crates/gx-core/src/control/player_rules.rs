@@ -9,7 +9,9 @@
 //! through `chars::ability_face` and the layer-2 controller. It yields the
 //! rules of one kind as they stand at that moment: the readers (the maximum
 //! hand size, the land limit, cast timing and player hexproof) each take one
-//! walk instead of scanning the battlefield again.
+//! walk instead of scanning the battlefield again. A legal listing asks about
+//! many cards and writes nothing between them: it keeps one [`Sources`], the
+//! permanents whose rules are active, and each reader filters that.
 
 use gx_prog::player_rule::{self, PlayerRule};
 use gx_state::event::EmitStore;
@@ -89,6 +91,36 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
     if !prog.has_player_rules() {
         return out;
     }
+    walk(prog, g, v, seat, |(card, face), list| {
+        for (idx, rule) in list.iter().enumerate() {
+            if rule.kind != kind {
+                continue;
+            }
+            let Some(slot) = out.rows.get_mut(out.n) else {
+                break;
+            };
+            *slot = Hit {
+                card,
+                face,
+                idx: idx as u8,
+            };
+            out.n += 1;
+        }
+    });
+    out
+}
+
+/// Calls `each` for every permanent whose player rules `seat` has now, in
+/// battlefield order, with the card and face whose rules count and their list
+/// (never empty): phased in, the seat the layer-2 controller, its abilities
+/// not all lost (CR 613.1f, 702.26b).
+fn walk<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    seat: u8,
+    mut each: impl FnMut((u16, u8), &[PlayerRule]),
+) {
     let copies = chars::copies(v.ce_orders);
     let r = g.regions();
     let bf = zone::battlefield(r.n);
@@ -119,22 +151,75 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
         {
             continue;
         }
-        for (idx, rule) in list.iter().enumerate() {
-            if rule.kind != kind {
-                continue;
-            }
-            let Some(slot) = out.rows.get_mut(out.n) else {
-                break;
-            };
-            *slot = Hit {
-                card,
-                face,
-                idx: idx as u8,
-            };
+        each((card, face), list);
+    }
+}
+
+/// One permanent whose player rules are active, as the card and face they are
+/// read from.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Source {
+    /// `Program::player_rules(card, face)` are its rules.
+    pub(crate) card: u16,
+    /// Their face.
+    pub(crate) face: u8,
+}
+
+/// The permanents whose player rules a seat has, of every kind, in
+/// battlefield order: one walk, for a caller with several questions about one
+/// board. It stays right until the store is written.
+#[derive(Clone, Copy)]
+pub(crate) struct Sources {
+    rows: [Source; MAX_ACTIVE],
+    n: u8,
+    over: bool,
+}
+
+impl Sources {
+    /// Each active rule with its source and its place in the source's list,
+    /// in battlefield order; `None` when the seat has more such permanents
+    /// than fit, and the caller must walk for itself.
+    pub(crate) fn rules<'a>(
+        &'a self,
+        prog: &'a dyn Program,
+    ) -> Option<impl Iterator<Item = (Source, usize, &'a PlayerRule)>> {
+        let rows = self.rows.get(..usize::from(self.n))?;
+        (!self.over).then(|| {
+            rows.iter().flat_map(move |s| {
+                let list = prog.player_rules(s.card, s.face).iter().enumerate();
+                list.map(move |(i, r)| (*s, i, r))
+            })
+        })
+    }
+}
+
+/// The [`Sources`] of `seat` now: one battlefield walk, none at all when the
+/// program has no player rule.
+pub(crate) fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<Sources, StepError> {
+    let mut out = Sources {
+        rows: [Source::default(); MAX_ACTIVE],
+        n: 0,
+        over: false,
+    };
+    let prog = cx.env.derive.prog;
+    if !prog.has_player_rules() {
+        return Ok(out);
+    }
+    cx.pull(ViewId::Chars)?;
+    walk(prog, cx.g, &cx.d.view(), seat, |(card, face), _| match out
+        .rows
+        .get_mut(usize::from(out.n))
+    {
+        Some(row) => {
+            *row = Source { card, face };
             out.n += 1;
         }
-    }
-    out
+        None => out.over = true,
+    });
+    Ok(out)
 }
 
 /// A walk that reads nothing: the program has no player rule.

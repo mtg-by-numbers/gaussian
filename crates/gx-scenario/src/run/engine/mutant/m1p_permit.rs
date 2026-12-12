@@ -29,6 +29,11 @@ group! {
     /// Mana of any type pays only the types of the cost (CR 609.4b). Engine
     /// point `permit-any-mana-ignored`.
     AnyManaIgnored,
+    /// A permission to cast spells from the top also offers the land on top as
+    /// a land play (CR 305.1, 305.9). Engine point
+    /// `permit-top-land-ignores-cast-only` in
+    /// `gx-core::control::cast::origin::top_permit::lands`.
+    TopLandIgnoresCastOnly,
     /// A creature spell cast from the top gains the permission's haste whether
     /// or not the permission that offered the cast grants it (CR 611.2c).
     /// Engine point `top-grant-ignores-mode` in
@@ -61,6 +66,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FreeKeepsCost, "permit-free-keeps-cost"),
     (M::GraveTypeUnspent, "permit-grave-type-unspent"),
     (M::YardLandIgnoresFilter, "permit-yard-land-ignores-filter"),
+    (M::TopLandIgnoresCastOnly, "permit-top-land-ignores-cast-only"),
     (M::AnyManaIgnored, "permit-any-mana-ignored"),
     (M::TopGrantIgnoresMode, "top-grant-ignores-mode"),
     (M::TopHasteIgnored, "top-haste-ignored"),
@@ -102,6 +108,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["play-lands-from-your-graveyard"],
     ),
     (
+        M::TopLandIgnoresCastOnly,
+        &["601.3b"],
+        &["a-cast-permission-from-the-top-does-not-offer-a-land-play"],
+    ),
+    (
         M::AnyManaIgnored,
         &["609.4b"],
         &["spend-mana-of-any-type-on-spells-cast-from-the-top"],
@@ -124,7 +135,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LimitedNeverBurned,
         &["601.3"],
-        &["one-spell-each-turn-from-your-graveyard"],
+        &[
+            "one-spell-each-turn-from-your-graveyard",
+            "a-free-once-each-turn-cast-pays-no-mana",
+            "a-once-each-turn-cast-from-the-top-and-from-the-hand",
+            "a-second-source-gives-a-second-use-of-a-once-each-turn-cast",
+            "a-source-that-leaves-and-returns-gives-a-new-use-of-a-once-each-turn-cast",
+            "a-once-each-turn-cast-is-free-again-next-turn",
+            "a-reversed-once-each-turn-cast-gives-the-use-back",
+        ],
     ),
     (
         M::LimitedAnyTurn,
