@@ -1,0 +1,46 @@
+# Four seats. A real land (Oracle id 0c85b8f7-0bd0-4680-9ec5-d4b110460a54):
+# "{T}, sacrifice this land: search your library for a basic land card, put it
+# onto the battlefield tapped, then shuffle. Then if you control four or more
+# lands, untap that land." The found land is a new object (CR 400.7) that the
+# last instruction finds (CR 608.2c): with four lands in play it is untapped,
+# with fewer it stays tapped.
+scenario a-land-found-by-its-own-search-is-read-by-the-next-instruction-as-the-new-object
+cites 701.23
+source cr-rule 701.23
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Passage" oracle 0c85b8f7-0bd0-4680-9ec5-d4b110460a54
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 battlefield "Stand-in Passage" as @pass
+card p1 battlefield "Green Wood" x 3
+card p1 library "Green Wood" as @wood
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @wood
+
+[actions]
+p1 choose @wood
+
+[expect]
+zone @pass graveyard
+zone @wood battlefield
+untapped @wood
+count p1 battlefield 4
