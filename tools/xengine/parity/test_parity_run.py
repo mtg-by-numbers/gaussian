@@ -779,7 +779,8 @@ class ParityRunTests(unittest.TestCase):
         self.assertTrue(runs[1].startswith(go + " "), runs)
         self.assertIn("-pay-trace", runs[1])
         self.assertTrue(runs[2].startswith(di + " "), runs)
-        self.assertNotIn("pay-", runs[2])
+        # The flags only: the checkout's own path may hold "pay-".
+        self.assertEqual([a for a in runs[2].split() if a.startswith("-") and "pay-" in a], [], runs[2])
         gorge_trace = os.path.join(out, "parity", "gorge.fixed.trace")
         gaussian_trace = os.path.join(out, "parity", "gaussian.fixed.trace")
         self.assertTrue(runs[3].startswith(gx + " "), runs)
