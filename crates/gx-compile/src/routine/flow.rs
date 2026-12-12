@@ -168,7 +168,9 @@ fn may_by(
             one: true,
             ..
         }) => p == who,
-        Some(Effect::ChooseMove { player: p, .. }) => p == who,
+        Some(Effect::ChooseMove { player: p, .. } | Effect::AttachToChosen { player: p, .. }) => {
+            p == who
+        }
         Some(Effect::Discard(x)) => matches!(
             **x,
             gx_ir::discard::Discard::Cards { players: gx_ir::filter::PlayerSet::One(p), .. } if p == *who
@@ -327,6 +329,10 @@ fn try_may_pick(
                 },
             to: Destination::Hand,
         } => super::sacrifice::choose_move_optional(first, c, t),
+        Effect::AttachToChosen {
+            player: PlayerRef::You,
+            ..
+        } => super::attach::choose_host(first, true, c, t),
         Effect::Discard(x)
             if !t.this_way.read()
                 && matches!(

@@ -60,6 +60,7 @@ files! {
     charge_counters = "charge_counters.rs",
     choose_among = "choose_among.rs",
     choose_cards = "choose_cards.rs",
+    choose_host = "choose_host.rs",
     choose_move = "choose_move.rs",
     choose_one_resolution = "choose_one_resolution.rs",
     chosen_value = "chosen_value.rs",
