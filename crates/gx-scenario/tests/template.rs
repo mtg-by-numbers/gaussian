@@ -226,3 +226,91 @@ fn the_relation_can_fail() {
         assert!(matches!(verdict(by), Verdict::Finding(_)), "by {by}: {:?}", verdict(by));
     }
 }
+
+// Templates (docs/hld/16-scenarios.md, "Templates and relations"): cards chosen by the shape of
+// their printed record, expected facts worked out from it.
+
+use gx_scenario::template::SPECS;
+use gx_scenario::template::expand::{self, Bindings};
+use gx_scenario::template::face::{Corpus, Face};
+use std::sync::OnceLock;
+
+/// The release, read once per process; `None` (and the test returns) when it is not linked.
+fn corpus() -> Option<&'static Corpus> {
+    static C: OnceLock<Option<Corpus>> = OnceLock::new();
+    let c = C.get_or_init(|| Corpus::open().expect("release opens"));
+    if c.is_none() {
+        eprintln!("template: no .cards/oracle-grammar; skipped");
+    }
+    c.as_ref()
+}
+
+fn bare(id: &str) -> Face {
+    Face { oracle_id: id.to_string(), ..Face::default() }
+}
+
+#[test]
+fn fill_refuses_an_unknown_or_an_unused_hole() {
+    let b: Bindings = [("a", "1".to_string())].into();
+    assert_eq!(expand::fill("x {{a}} y {{a}}", &b).as_deref(), Ok("x 1 y 1"));
+    assert!(expand::fill("{{a}} {{b}}", &b).unwrap_err().contains("unknown hole"));
+    assert!(expand::fill("none", &b).unwrap_err().contains("unused binding"));
+    assert!(expand::fill("{{a", &b).is_err());
+}
+
+#[test]
+fn pick_respects_the_caps_and_is_the_same_twice() {
+    let faces: Vec<Face> = (0..60).map(|i| bare(&format!("{i:08}"))).collect();
+    let run = |per, cap| {
+        let class = |f: &Face| (f.oracle_id.parse::<u32>().unwrap() % 5).to_string();
+        let p = expand::pick(faces.iter(), class, |_| true, per, cap);
+        p.faces.iter().map(|f| f.oracle_id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(run(3, 500).len(), 15, "five classes of three");
+    assert_eq!(run(3, 7).len(), 7);
+    assert_eq!(run(3, 500), run(3, 500));
+    // A refused card is counted, and the next one of its class takes the place.
+    let mut seen = 0;
+    let p = expand::pick(faces.iter(), |_| String::new(), |_| { seen += 1; seen % 2 == 0 }, 3, 500);
+    assert_eq!((p.faces.len(), p.unsupported), (3, 3));
+    for i in 0..12 {
+        let (c, s) = expand::seats(i);
+        assert!((1..=4).contains(&c) && (1..=4).contains(&s) && c != s, "case {i}");
+    }
+}
+
+#[test]
+fn two_expansions_of_every_template_give_the_same_bytes() {
+    let Some(corpus) = corpus() else { return };
+    for spec in SPECS {
+        let (a, b) = ((spec.expand)(corpus), (spec.expand)(corpus));
+        assert!(!a.cases.is_empty() && a.cases.len() <= expand::CAP, "{}", spec.name);
+        assert_eq!(a.cases, b.cases, "{}", spec.name);
+        assert_eq!(a.unsupported, b.unsupported, "{}", spec.name);
+    }
+}
+
+#[test]
+fn each_template_passes_clean_and_fails_under_its_wrong_engine() {
+    let Some(corpus) = corpus() else { return };
+    let pin = pin();
+    for spec in SPECS {
+        let cases = (spec.expand)(corpus).cases;
+        let clean = gx_scenario::template::run_cases(&cases[..3], &pin, Mutation::None);
+        assert!(clean.iter().all(|v| *v == Verdict::Pass), "{}: {clean:?}", spec.name);
+        for &wrong in spec.wrong {
+            let reach = &cases;
+            let verdicts = gx_scenario::template::run_cases(reach, &pin, wrong);
+            let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
+            assert!(
+                found > 0,
+                "{} under {wrong:?}: every case still passes ({} run); it may act only on \
+                 hand-written cards (docs/agents/do-not.md item 8)",
+                spec.name,
+                reach.len()
+            );
+            let misfits = verdicts.iter().filter(|v| matches!(v, Verdict::Misfit(_))).count();
+            assert_eq!(misfits, 0, "{} under {wrong:?}: misfits", spec.name);
+        }
+    }
+}
