@@ -147,6 +147,7 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
+    (M::KickerFlagLost, &["702.33e"]),
     (
         M::ZeroCostCharged,
         &["107.4d", "118.5", "118.5a", "118.3c", "202.1b"],

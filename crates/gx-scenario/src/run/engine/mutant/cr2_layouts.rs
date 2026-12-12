@@ -143,6 +143,9 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
+    (M::TransformNoop, &["701.27a"]),
+    (M::TransformNoop, &["701.27c"]),
+    (M::PlainCardsTurn, &["712.7"]),
     (M::TransformNoop, &["701.27", "701.27a", "701.27c", "712.15"]),
     (M::ConvertNoop, &["701.28", "701.28a", "701.28c"]),
     (M::PlainCardsTurn, &["701.27d", "701.28d", "712.7"]),

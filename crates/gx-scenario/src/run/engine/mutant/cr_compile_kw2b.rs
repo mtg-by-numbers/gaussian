@@ -183,6 +183,26 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
+        M::PartnerTextAsPartner,
+        &["702.124f"],
+        &["only-the-same-partner-text-pairs-two-real-commanders"],
+    ),
+    (
+        M::PartnerDropped,
+        &["702.124h"],
+        &["two-real-partner-commanders-make-a-legal-hundred-card-deck"],
+    ),
+    (
+        M::StartEnginesNotCompiled,
+        &["702.179b"],
+        &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
+    ),
+    (
+        M::StartEnginesNotCompiled,
+        &["702.179c"],
+        &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
+    ),
+    (
         M::AfterlifeTokenNoFlying,
         &["702.135a"],
         &["a-dying-afterlife-creature-leaves-flying-spirits"],
