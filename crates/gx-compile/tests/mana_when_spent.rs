@@ -65,3 +65,21 @@ fn a_rider_gets_a_row_and_a_granted_trigger() {
         Some("compile:mana riders".to_owned())
     );
 }
+
+/// The rider for a type shared with a commander is refused by name, in the engine,
+/// until the engine reads it (CR 903.3, 205.3m).
+#[test]
+fn a_rider_for_a_commander_type_refuses_by_name() {
+    let mut card = stone(2);
+    let Ability::Activated { body, .. } = &mut card.abilities[0] else {
+        unreachable!()
+    };
+    let Effect::AddManaWhenSpent(w) = &mut body.effects[0] else {
+        unreachable!()
+    };
+    w.spells = SpentOn::SharesCommanderType;
+    assert_eq!(
+        compile(&card, &Subtypes::default()).err(),
+        Some("engine:mana rider commander type".to_owned())
+    );
+}
