@@ -59,7 +59,7 @@ fn rows_2_is_rows_1_then_its_own_columns_and_its_hash_is_pinned() {
     assert_eq!(widths, [21, 30, 4, 12]);
     let reg = Registry::builtin();
     let listed: Vec<&str> = reg.list().iter().map(|e| e.schema().name).collect();
-    assert_eq!(listed, ["rows/1", "rows/2"]);
+    assert_eq!(listed, ["rows/1", "rows/2", "rows/4"]);
     assert!(reg.resolve_seat("rows/2", ROWS_2_HASH).is_ok());
     assert_eq!(kw::COUNT, 48, "two Bits columns hold 48 keyword bits");
     let mut b = Vec::new();

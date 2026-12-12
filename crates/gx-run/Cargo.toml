@@ -33,6 +33,10 @@ path = "examples/census.rs"
 name = "regret"
 path = "examples/regret.rs"
 
+[[bin]]
+name = "mistakes"
+path = "examples/mistakes.rs"
+
 [dependencies]
 # The `Policy` trait a bot implements and the one call every driver makes.
 gx-policy = { path = "../gx-policy" }

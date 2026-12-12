@@ -35,6 +35,15 @@ class Parse(unittest.TestCase):
         with self.assertRaises(ValueError):
             cs.parse_time("\n")
 
+    def test_the_peak_memory_field_is_read_and_a_three_field_line_still_parses(self):
+        self.assertEqual(cs.parse_time("12.20 0.14 12.40 833000\n"), (12.2, 0.14, 12.4))
+        self.assertEqual(cs.parse_peak_kb("12.20 0.14 12.40 2048\n"), 2048)
+        self.assertIsNone(cs.parse_peak_kb("12.20 0.14 12.40\n"))
+        m = cs.measure(1.0, 0.0, 1.0, 2, 10, peak_kb=2560)
+        self.assertEqual(m["peak_rss_mb"], 2.5)
+        self.assertTrue(cs.render(m).endswith("; peak 2.5 MB"))
+        self.assertIsNone(cs.measure(1.0, 0.0, 1.0, 2, 10)["peak_rss_mb"])
+
     def test_cpu_seconds_divide_by_games_and_decisions(self):
         m = cs.measure(12.0, 0.5, 13.0, 16, 5000)
         self.assertEqual(m["cpu_seconds"], 12.5)
@@ -68,6 +77,7 @@ class EndToEnd(unittest.TestCase):
                 m = json.load(f)
             self.assertEqual((m["games"], m["decisions"]), (16, 4567))
             self.assertGreaterEqual(m["cpu_seconds"], 0)
+            self.assertGreater(m["peak_rss_mb"], 0)
 
     def test_a_run_with_no_summary_fails(self):
         fake = [sys.executable, "-I", "-c", "print('hello')"]

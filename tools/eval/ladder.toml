@@ -1,0 +1,26 @@
+# The fixed ladder `tools/eval/ladder.py` plays every arm against (docs/eval/README.md, "The ladder").
+# The fields never change because an arm did well: a rung leaves this file only when it can no
+# longer be played, and a new rung is added beside the old ones, never in their place.
+# A fixed weak field can be exploited, so the ladder holds more than one field.
+
+# tuning block: how each `pair` run is set up (the seeds are given on the command line)
+cap = 8000
+lists = "crates/gx-bench/tests/m1"
+decks = ["001", "002", "004", "005"]
+standins = true
+game_seats = 4
+seeds = "1..50"         # used when --seeds is not given
+
+# the default-move rule's reference: the rung marked `today` is the current default
+[[rung]]
+name = "hbot"
+
+[[rung]]
+name = "search-tree-100"
+today = true
+
+[[rung]]
+name = "search-tree-100[base_prior_own=0.7]"
+
+[[rung]]
+name = "search-tree-400"

@@ -619,6 +619,8 @@ impl<P: Program> CanonSession<'_, P> {
         ) {
             return Err("assign");
         }
+        let pay = (&pool, &pips, admit);
+        self.least_life(codes, pay, (&cands[..n], &chosen[..n]), &mut assigned[..n]);
         let (c, ch, a) = (&cands[..n], &chosen[..n], &assigned[..n]);
         if !self.store_mana_plan(d.frame, (c, ch, a), &[]) {
             return Err("store");

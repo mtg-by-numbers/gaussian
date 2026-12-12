@@ -1,10 +1,13 @@
 //! Life-cost mana ability budgeting for `canon_mana.rs` (CR 118.3, 119.4,
-//! 119.8, 601.2g, 605.1a). Zero heap allocations.
+//! 119.8, 601.2g, 605.1a), and the choice of the abilities that cost the payer
+//! the least life (`canon.rs` grain rule 2, #4228). Zero heap allocations.
 
+use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS, Yield};
 use gx_core::control::{Ctx, Env};
 use gx_core::legal::operand::{Action, decode};
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::{Ability, leg};
-use gx_state::event::{EmitStore, Event, EventKind};
+use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, ViewId};
@@ -21,6 +24,31 @@ pub(super) fn life_cost(ab: &Ability<'_>) -> u32 {
         .filter(|l| l.kind == leg::LIFE)
         .fold(0u32, |a, l| a.saturating_add(u32::from(l.n)))
 }
+
+/// What `ab` takes from its controller's life: its life cost, and the constant
+/// damage it deals or life it makes them lose as it adds mana (CR 119.4, 120.3a;
+/// a mana ability has no target, CR 605.1a, so the player is its controller).
+fn pain(ab: &Ability<'_>) -> u32 {
+    ab.effect.ops.iter().fold(life_cost(ab), |sum, &op| {
+        let at = if op.is(Opcode::DealDamage) || op.is(Opcode::DealDamageUnpreventable) {
+            2
+        } else if op.is(Opcode::LoseLife) {
+            1
+        } else {
+            return sum;
+        };
+        let n = match Instr::decode(op).ok().and_then(|i| i.args.get(at).copied()) {
+            Some(Arg::Imm(v)) => u32::from(v),
+            Some(Arg::Const(k)) => ab.effect.consts.get(usize::from(k)).copied().unwrap_or(0),
+            _ => 0,
+        };
+        sum.saturating_add(n)
+    })
+}
+
+/// Most chosen sources with a painful and a cheaper ability that
+/// [`CanonSession::least_life`] weighs; any past them keep every ability.
+const MAX_PAINFUL: usize = 6;
 
 /// Remaining life a candidate scan may commit to `leg::LIFE` mana abilities.
 #[derive(Clone, Copy, Default)]
@@ -92,6 +120,115 @@ impl<P: Program> CanonSession<'_, P> {
         rem
     }
 
+    /// Re-assigns the chosen sources' abilities (`assigned`, as
+    /// `plan::assign_admit` left it) so that the payment costs its payer the
+    /// least life, then by the first printed ability, source by source in
+    /// ascending key order (`canon.rs` grain rule 2). The sources stay the same.
+    pub(super) fn least_life(
+        &mut self,
+        codes: &[u32],
+        (pool, pips, admit): (&[u32; unit::CELLS], &[u8; 8], u128),
+        (cands, chosen): (&[PlanCand], &[bool]),
+        assigned: &mut [u8],
+    ) {
+        let mut cost = [[0u32; unit::TYPES]; MAX_CANDS];
+        let (mut order, mut n) = ([0usize; MAX_CANDS], 0);
+        let (mut painful, mut k) = ([(0usize, 0u8); MAX_PAINFUL], 0);
+        for (i, c) in cands.iter().enumerate().filter(|&(i, _)| chosen[i]) {
+            let Yield::Flex { mask, abil, .. } = c.yield_ else {
+                continue;
+            };
+            (order[n], n) = (i, n + 1);
+            let types = || (0..unit::TYPES).filter(move |&t| mask & (1 << t) != 0);
+            for t in types() {
+                cost[i][t] = self.ability_pain(codes, c.key, abil[t]);
+            }
+            let least = types().map(|t| cost[i][t]).min().unwrap_or(0);
+            let cheap = types()
+                .filter(|&t| cost[i][t] == least)
+                .fold(0u8, |m, t| m | 1 << t);
+            if cheap != mask && k < MAX_PAINFUL {
+                (painful[k], k) = ((i, cheap), k + 1);
+            }
+        }
+        if k == 0 {
+            return;
+        }
+        order[..n].sort_unstable_by_key(|&i| cands[i].key);
+        let m = cands.len();
+        let mut best: Option<(u32, [u8; MAX_CANDS], [u8; MAX_CANDS])> = None;
+        for set in 0u32..1 << k {
+            let mut work = [PlanCand::EMPTY; MAX_CANDS];
+            work[..m].copy_from_slice(cands);
+            for (_, &(i, cheap)) in painful[..k]
+                .iter()
+                .enumerate()
+                .filter(|&(j, _)| set & (1 << j) == 0)
+            {
+                narrow(&mut work[i], cheap);
+            }
+            let mut out = [unit::NO_TYPE; MAX_CANDS];
+            let mut pays = |w: &[PlanCand; MAX_CANDS]| {
+                plan::assign_admit(pool, pips, &w[..m], chosen, admit, &mut out[..m]).then_some(out)
+            };
+            let Some(mut got) = pays(&work) else { continue };
+            // The first printed ability that still pays, source by source.
+            let mut used = [u8::MAX; MAX_CANDS];
+            for (slot, &i) in used.iter_mut().zip(&order[..n]) {
+                let Yield::Flex { mask, abil, .. } = work[i].yield_ else {
+                    continue;
+                };
+                for a in 0..abil
+                    .iter()
+                    .filter(|&&a| a != u8::MAX)
+                    .max()
+                    .map_or(0, |&a| a + 1)
+                {
+                    let of = (0..unit::TYPES)
+                        .filter(|&t| abil[t] == a)
+                        .fold(0u8, |m, t| m | 1 << t)
+                        & mask;
+                    if of == 0 {
+                        continue;
+                    }
+                    let kept = work[i];
+                    narrow(&mut work[i], of);
+                    if let Some(g) = pays(&work) {
+                        (got, *slot) = (g, a);
+                        break;
+                    }
+                    work[i] = kept;
+                }
+            }
+            let life = order[..n]
+                .iter()
+                .map(|&i| cost[i].get(usize::from(got[i])).copied().unwrap_or(0))
+                .sum();
+            if best.as_ref().is_none_or(|b| (life, &used) < (b.0, &b.1)) {
+                best = Some((life, used, got));
+            }
+        }
+        if let Some((_, _, got)) = best {
+            assigned.copy_from_slice(&got[..m]);
+        }
+    }
+
+    /// The [`pain`] of ability `ability` of the source with ref `key`, offered in `codes`.
+    fn ability_pain(&mut self, codes: &[u32], key: u32, ability: u8) -> u32 {
+        codes
+            .iter()
+            .find_map(|&c| match decode(c) {
+                Action::Mana { slot, ability: a }
+                    if a == ability
+                        && self.refs.ref_of(self.g, slot).map(u32::from) == Some(key) =>
+                {
+                    self.slot_ability(slot, a).map(|ab| pain(&ab))
+                }
+                _ => None,
+            })
+            .unwrap_or(0)
+    }
+
     /// Combined `leg::LIFE` cost of the steps currently stored in `mana_plan`.
     pub(super) fn plan_life_cost(&mut self, codes: &[u32]) -> u32 {
         (0..usize::from(self.mana_plan.len)).fold(0u32, |acc, i| {
@@ -106,5 +243,12 @@ impl<P: Program> CanonSession<'_, P> {
             });
             acc.saturating_add(step.unwrap_or(0))
         })
+    }
+}
+
+/// Leaves `c` only the mana types of `keep`.
+const fn narrow(c: &mut PlanCand, keep: u8) {
+    if let Yield::Flex { mask, .. } = &mut c.yield_ {
+        *mask &= keep;
     }
 }

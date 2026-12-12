@@ -164,6 +164,9 @@ pub struct AttnTarget<'a> {
     pub value: &'a [f32],
     /// Policy visit distribution per option row (empty = skip policy loss).
     pub policy: &'a [f32],
+    /// Option rows the policy softmax runs over (the search's root candidates);
+    /// empty uses every row.
+    pub policy_mask: &'a [bool],
     /// `aux_place2` soft distribution per seat row (empty = skip).
     pub place2: &'a [f32],
     /// `aux_surv` normalized survival fraction `[0, 1]` per seat row (empty = skip).
