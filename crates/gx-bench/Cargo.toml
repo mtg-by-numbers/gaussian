@@ -24,6 +24,11 @@ path = "examples/play.rs"
 name = "xengine"
 path = "examples/xengine.rs"
 
+# The whole-game check that no listed cast or activation is a dead end (#4458); sources under examples/offers/.
+[[bin]]
+name = "offers"
+path = "examples/offers.rs"
+
 # A one-off probe, called by tools/bench/policy_cost.py and docs/policy-cost.md only.
 [[example]]
 name = "policy_cost"
