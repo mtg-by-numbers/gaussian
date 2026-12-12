@@ -136,25 +136,10 @@ impl EffectPart {
 }
 
 impl Rows {
-    /// Whether some part of any of the card's routines is a "can't be blocked
-    /// by" effect's (`Program::has_combat_checks`).
-    pub fn any_block(&self) -> bool {
-        std::iter::once(&self.spell)
-            .chain(&self.abilities)
-            .chain(&self.triggers)
-            .any(|t| t.iter().flatten().any(|p| p.block.is_some()))
-    }
-
     /// Part `part` of the table `t`.
     pub fn part(t: &Table, part: u8) -> Option<EffectPart> {
         let p = usize::from(part);
         t.get(p / SLOT)?.get(p % SLOT).cloned()
-    }
-
-    /// Part `part` of the table `t`, by reference.
-    pub fn part_ref(t: &Table, part: u8) -> Option<&EffectPart> {
-        let p = usize::from(part);
-        t.get(p / SLOT)?.get(p % SLOT)
     }
 }
 
