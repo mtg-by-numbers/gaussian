@@ -215,22 +215,24 @@ fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, R
         t.push('\n');
     }
     for (p, units) in &case.mana {
-        let mut m = String::new();
         for (c, n) in units {
             let sym = ["W", "U", "B", "R", "G"]
                 .get(case::COLOURS.iter().position(|k| k == c).unwrap_or(5));
-            match sym {
-                Some(s) => (0..*n).for_each(|_| {
-                    let _ = write!(m, "{{{s}}}");
-                }),
-                None if *n > 0 => {
-                    let _ = write!(m, "{{{n}}}");
+            let mut rem = *n;
+            while rem > 0 {
+                let chunk = rem.min(255);
+                rem -= chunk;
+                let _ = write!(t, "mana {} ", seat(*p));
+                match sym {
+                    Some(s) => (0..chunk).for_each(|_| {
+                        let _ = write!(t, "{{{s}}}");
+                    }),
+                    None => {
+                        let _ = write!(t, "{{{chunk}}}");
+                    }
                 }
-                None => {}
+                t.push('\n');
             }
-        }
-        if !m.is_empty() {
-            let _ = writeln!(t, "mana {} {m}", seat(*p));
         }
     }
     write_turn(&mut t, case)?;

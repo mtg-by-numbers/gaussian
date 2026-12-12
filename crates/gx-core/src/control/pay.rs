@@ -37,7 +37,6 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
 
 const SEAT: usize = offset_of!(CastFrame, seat);
-const PLAN: usize = offset_of!(CastFrame, plan);
 
 /// The `DONE` operand that abandons a payment the window can never make:
 /// the payment fails and the frame rolls back to its mark (601.2h, 734.1).
@@ -68,7 +67,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(ViewId::SbaCand)?;
     // 05 "Automatic payment": the option's rule pays when it can.
     if autopay::autopay_on(cx.g) {
-        let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+        let t = cx.read_plan(f.at as usize);
         let admit = super::admit::admit(cx, f)?;
         match autopay::try_next_except(cx, seat, &t, bar, admit)? {
             autopay::Auto::Pay => {
@@ -108,7 +107,7 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(ViewId::SbaCand)?;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let bar = bar(cx, f)?;
-    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let t = cx.read_plan(f.at as usize);
     let admit = super::admit::admit(cx, f)?;
     let tap_pay = super::cast::convoke::tap_pay_face(cx, f);
     activate::try_list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), sink)?;
@@ -132,14 +131,12 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     bar: &activate::Bar,
 ) -> Result<bool, StepError> {
-    let mut t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let mut t = cx.read_plan(f.at as usize);
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::try_potential_into_bar(cx, seat, bar, &mut s)?;
     let admit = super::admit::admit(cx, f)?;
     let gen_only = super::cast::convoke::frame_units(cx, f, seat, admit, &mut s)?;
-    if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-        *g = g.saturating_sub(gen_only);
-    }
+    t.generic = t.generic.saturating_sub(u16::from(gen_only));
     Ok(!mana::pays(&s, &t, admit))
 }
 
@@ -149,7 +146,7 @@ pub fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     f: FrameRef,
     seat: u8,
 ) -> Result<bool, StepError> {
-    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let t = cx.read_plan(f.at as usize);
     let cells = mana::pool(cx.g, seat);
     let admit = super::admit::admit(cx, f)?;
     Ok(mana::plan(&cells, &t, admit).is_some())
@@ -177,7 +174,7 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             // Only as `window` lists it: an ability that gives its source up
             // and leaves the total unpayable is not an answer (601.2g).
-            let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+            let t = cx.read_plan(f.at as usize);
             let admit = super::admit::admit(cx, f)?;
             let tap_pay = super::cast::convoke::tap_pay_face(cx, f);
             if !activate::try_lists(cx, seat, bar, &t, (admit, tap_pay), (slot, i))? {

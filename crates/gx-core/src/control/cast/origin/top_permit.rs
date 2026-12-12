@@ -55,6 +55,7 @@ use gx_view::derive::{Buffer, Program, View, ViewId};
 use super::super::{Listing, SlotWalk, header_byte, operand};
 use super::{FREE_HAND, GRAVE_TYPE, TOP, TOP_GRANT, printed_testable};
 use crate::control::{Ctx, GameStore, StepError};
+use crate::cost::WidePips;
 use crate::legal::{Sink, class, code};
 use crate::marks::{link::PERMIT_TYPES as TYPES, used_rows};
 
@@ -243,10 +244,14 @@ fn passes<G: EmitStore + ?Sized>(
     gx_prog::filter::test(&rule.filter, &cand, &fx)
 }
 
+fn any_mana_off() -> bool {
+    gx_state::mutant::on("permit-any-mana-ignored")
+}
+
 /// `cost` with every coloured and colourless pip made generic (CR 609.4b: mana
 /// of any type pays any of them); snow pips stay, they ask for a snow source.
 pub(in crate::control::cast) fn generic(cost: Pips) -> Pips {
-    if gx_state::mutant::on("permit-any-mana-ignored") {
+    if any_mana_off() {
         return cost;
     }
     let mut out = cost;
@@ -260,6 +265,16 @@ pub(in crate::control::cast) fn generic(cost: Pips) -> Pips {
         *g = g.saturating_add(sum);
     }
     out
+}
+
+/// [`generic`] over a 16-bit generic pip count (CR 609.4b, 107.3a).
+pub(in crate::control::cast) fn generic_wide(mut cost: WidePips) -> WidePips {
+    if !any_mana_off() {
+        for p in cost.typed.iter_mut().take(gx_prog::spell::SNOW) {
+            cost.generic = cost.generic.saturating_add(u16::from(core::mem::take(p)));
+        }
+    }
+    cost
 }
 
 /// What a listing offers: the slots with a play permission and the
@@ -539,8 +554,8 @@ pub(in crate::control::cast) fn any_mana<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
-    t: Pips,
-) -> Result<Pips, StepError> {
+    t: crate::cost::WidePips,
+) -> Result<crate::cost::WidePips, StepError> {
     let Some((card, caster)) =
         cx.g.regions()
             .slots
@@ -550,7 +565,7 @@ pub(in crate::control::cast) fn any_mana<
         return Ok(t);
     };
     let any = spends_any(cx, caster, card)?;
-    Ok(if any { generic(t) } else { t })
+    Ok(if any { generic_wide(t) } else { t })
 }
 
 /// Whether `seat` may spend mana of any type on the spell `card` (CR 609.4b):

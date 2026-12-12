@@ -52,6 +52,7 @@ use gx_state::event::{mana as unit, verify};
 
 use super::*;
 use crate::control::activate::{self as act_, Bar, SLOT_WORDS};
+use crate::cost::{PipCost, WidePips};
 
 pub mod plan;
 
@@ -201,7 +202,8 @@ pub fn pure_ops_admit(ab: &Ability<'_>, admit: u128) -> u8 {
 /// Whether adding a unit of one of the types in `mask` to `cells` helps pay
 /// `pips`: when some type has fewer admitted units than pips, only such
 /// a type does; with none short, any type does (the generic pips).
-pub fn useful(cells: &[u32; unit::CELLS], pips: &Pips, mask: u8, admit: u128) -> bool {
+pub fn useful(cells: &[u32; unit::CELLS], pips: &impl PipCost, mask: u8, admit: u128) -> bool {
+    let pips = pips.wide();
     let short = |t: u8| {
         let have: u32 = cells
             .iter()
@@ -211,7 +213,8 @@ pub fn useful(cells: &[u32; unit::CELLS], pips: &Pips, mask: u8, admit: u128) ->
             })
             .map(|&c| u32::from(unit::count(c)))
             .sum();
-        pips.get(usize::from(t))
+        pips.typed
+            .get(t as usize)
             .is_some_and(|&n| u32::from(n) > have)
     };
     let any = (0..unit::TYPES as u8).any(short);
@@ -268,7 +271,7 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The first coloured type whose pips outnumber the admitted units of
 /// that type in `cells`.
-fn short_colour(cells: &[u32; unit::CELLS], pips: &Pips, admit: u128) -> Option<u8> {
+fn short_colour(cells: &[u32; unit::CELLS], pips: &WidePips, admit: u128) -> Option<u8> {
     (0..unit::TYPES as u8).find(|&t| {
         let have: u32 = cells
             .iter()
@@ -278,14 +281,15 @@ fn short_colour(cells: &[u32; unit::CELLS], pips: &Pips, admit: u128) -> Option<
             })
             .map(|&c| u32::from(unit::count(c)))
             .sum();
-        pips.get(usize::from(t))
+        pips.typed
+            .get(t as usize)
             .is_some_and(|&n| u32::from(n) > have)
     })
 }
 
 /// Whether `{S}` pips outnumber the admitted snow units in `cells`.
-fn short_snow(cells: &[u32; unit::CELLS], pips: &Pips, admit: u128) -> bool {
-    let need = u32::from(pips.get(gx_prog::spell::SNOW).copied().unwrap_or(0));
+fn short_snow(cells: &[u32; unit::CELLS], pips: &WidePips, admit: u128) -> bool {
+    let need = u32::from(pips.typed.get(gx_prog::spell::SNOW).copied().unwrap_or(0));
     if need == 0 {
         return false;
     }
@@ -434,7 +438,7 @@ fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    pips: &Pips,
+    pips: &WidePips,
     cells: [u32; unit::CELLS],
     reserved: Option<u16>,
     admit: u128,
@@ -515,7 +519,7 @@ pub fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub fn next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    pips: &Pips,
+    pips: &impl PipCost,
     bar: Bar,
     admit: u128,
 ) -> Auto {
@@ -526,18 +530,19 @@ pub fn next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 pub(crate) fn try_next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    pips: &Pips,
+    pips: &impl PipCost,
     bar: Bar,
     admit: u128,
 ) -> Result<Auto, StepError> {
-    match mechanical_step(cx, seat, pips, bar.reserved(), admit)? {
+    let pips = pips.wide();
+    match mechanical_step(cx, seat, &pips, bar.reserved(), admit)? {
         // After free mechanical sources cannot pay alone, try life-cost mana
         // sources (CR 118.3, 119.4) before sacrificing a permanent.
         Auto::Ask => {
-            if let Some((s, i)) = act_::try_first_life(cx, seat, bar, pips, admit)? {
+            if let Some((s, i)) = act_::try_first_life(cx, seat, bar, &pips, admit)? {
                 return Ok(Auto::Activate(s, i));
             }
-            Ok(act_::try_first_sacrificing(cx, seat, bar, pips, admit)?
+            Ok(act_::try_first_sacrificing(cx, seat, bar, &pips, admit)?
                 .map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i)))
         }
         a => Ok(a),
@@ -608,7 +613,7 @@ fn canonical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    pips: &Pips,
+    pips: &WidePips,
     reserved: Option<u16>,
     admit: u128,
 ) -> Result<Auto, StepError> {
@@ -618,7 +623,9 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     // The canonical plan first, flexible sources included (D-XPAR1); the
     // flexible step and the greedy loop are its fallback.
-    if let Some(a) = canonical_step(cx, seat, pips, &cells, reserved, admit)? {
+    if let Some(p) = pips.as_pips()
+        && let Some(a) = canonical_step(cx, seat, &p, &cells, reserved, admit)?
+    {
         return Ok(a);
     }
     // A program with no flexible source never builds the supply.

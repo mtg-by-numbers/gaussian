@@ -143,7 +143,6 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let at = f.at as usize;
     let seat = cx.read(at + SEAT, 1) as u8;
     let mut modal = false;
-    let mut xs = None;
     let (lo, hi) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
         let total = divide::total(cx, &spell, seat)?;
@@ -174,8 +173,11 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 // CR 601.2b, 601.2c, 734: only an X that leaves every target
                 // spec a legal candidate; the rest would be reversed.
                 let hi = x_max(cx, f, seat, &spell, o)?;
-                xs = Some(x::allowed(cx, &spell, (o.slot, seat, 0), hi)?);
-                (0, u32::from(hi))
+                if !x::reads(prog, &spell) || gx_state::mutant::on("announce-x-unfiltered") {
+                    sink.push_range(code(class::CHOOSE, 0), u32::from(hi) + 1);
+                    return Ok(());
+                }
+                return x::list(cx, &spell, (o.slot, seat, 0), hi, sink);
             }
             None => return flex::list(cx, f, seat, o, &spell, sink),
         }
@@ -183,9 +185,6 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     for v in lo..=hi.min(lo + crate::legal::LIST as u32) {
         // 601.2b, 601.2c: only a mode whose targets can be chosen is listed.
         if modal && !modes::feasible_mode(cx, prog, &spell, o.slot, seat, v, None)? {
-            continue;
-        }
-        if xs.is_some_and(|s| !s.has(v)) && !gx_state::mutant::on("announce-x-unfiltered") {
             continue;
         }
         if !sink.push(code(class::CHOOSE, v)) {
@@ -271,8 +270,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                     Some(Announce::X) => {
                         let hi = x_max(cx, f, seat, &spell, o)?;
                         // CR 601.2b, 601.2c: not an X that leaves a target spec empty.
-                        if v > u32::from(hi)
-                            || !x::allowed(cx, &spell, (o.slot, seat, 0), hi)?.has(v)
+                        if v > u32::from(hi) || !x::allows(cx, &spell, (o.slot, seat, 0), v as u16)?
                         {
                             return Err(StepError::OutOfRange);
                         }
@@ -398,7 +396,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     spell: &Spell<'_>,
     o: ObjRef,
-) -> Result<u8, StepError> {
+) -> Result<u16, StepError> {
     // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
         return Ok(0);
@@ -416,7 +414,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     };
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut own);
-    let generic = own.get(GENERIC).copied().unwrap_or(0).saturating_add(tax);
+    let generic = u16::from(own.get(GENERIC).copied().unwrap_or(0)) + u16::from(tax);
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let kick_sum = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
     let chosen = required_cost::pips(cx.g, cx.env.derive.prog, o.slot, addl);
@@ -426,12 +424,12 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let units = cells.units().saturating_add(u32::from(gen_only));
     let more_adds = [kick_sum, more, chosen];
     // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
-    let per = spell.x.max(1);
-    let pays = |x: u8| {
-        let mut b = own;
-        if let Some(g) = b.get_mut(GENERIC) {
-            *g = generic.saturating_add(x.saturating_mul(per));
-        }
+    let per = u32::from(spell.x.max(1));
+    let pays = |x: u16| {
+        let Ok(g) = u16::try_from(u32::from(generic) + u32::from(x) * per) else {
+            return false;
+        };
+        let b = crate::cost::WidePips::with_generic(own, g);
         if let Some(fp) = flex_pay.as_ref() {
             return fp.pays(
                 &b,
@@ -440,10 +438,12 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 (&inc, &red),
             );
         }
-        let mut t = crate::cost::total(&b, &[spell.additional, kick_sum, more, chosen], &inc, &red);
-        if let Some(g) = t.get_mut(GENERIC) {
-            *g = g.saturating_sub(gen_only);
-        }
+        let Some(mut t) =
+            crate::cost::total_wide(&b, &[spell.additional, kick_sum, more, chosen], &inc, &red)
+        else {
+            return false;
+        };
+        t.generic = t.generic.saturating_sub(u16::from(gen_only));
         mana::pays(&cells, &t, admit)
     };
     // Reductions let X pass the mana the seat can make: the generic one and
@@ -454,8 +454,9 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         .take(5)
         .chain(red.get(GENERIC))
         .fold(0u32, |a, &r| a.saturating_add(u32::from(r)));
-    let cap = u32::from(u8::MAX - generic) / u32::from(per);
-    let (mut lo, mut hi) = (0u8, units.saturating_add(removed).min(cap) as u8);
+    // `0..=u16::MAX - 2` has `u16::MAX - 1` entries, fitting `Decision.count`.
+    let cap = (u32::from(u16::MAX - generic) / per).min(u32::from(u16::MAX - 2));
+    let (mut lo, mut hi) = (0u16, units.saturating_add(removed).min(cap) as u16);
     while lo < hi {
         let mid = lo + (hi - lo).div_ceil(2);
         if pays(mid) {

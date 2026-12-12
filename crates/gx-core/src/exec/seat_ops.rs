@@ -103,6 +103,12 @@ impl Exec<'_> {
                     }
                     .to_u32()
                 });
+            // CR 121.4: once an unreplaced draw finds an empty library, the
+            // seat's empty-draw flag is set and repeating it would do nothing
+            // more (no card drawn, no draw trigger, no draw tally).
+            if top.is_none() && self.result == 0 {
+                break;
+            }
         }
         Ok(())
     }

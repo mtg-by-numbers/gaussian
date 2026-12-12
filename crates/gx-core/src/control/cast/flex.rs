@@ -20,8 +20,9 @@ use super::super::pay::{can_pay_life, spare_life};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::origin::FLASHBACK;
 use super::{FLAGS, PLAN, flag, total};
+use crate::cost::{self, PipCost, WidePips};
 use crate::legal::{Sink, arg_of, class, class_of, code};
-use crate::{cost, mana};
+use crate::mana;
 
 /// `CostPlan.life` (05-cost-plan.toml, offset 16): locked life payment (CR 119.4).
 pub(super) const LIFE_AT: usize = PLAN + 16;
@@ -257,7 +258,7 @@ impl PayCx<'_> {
     /// Whether at least one legal assignment of `rest` (respecting `life`,
     /// CR 118.3) yields a total cost payable from `self.cells` (CR 107.4e,
     /// 107.4f, 118.7e, 118.7f). Zero allocations; callers cap at [`MAX_FLEX`].
-    fn search(&self, base: &Pips, rest: &[FlexPip], life: i32) -> bool {
+    fn search(&self, base: &WidePips, rest: &[FlexPip], life: i32) -> bool {
         let Some((&pip, tail)) = rest.split_first() else {
             let red = if reductions_off() { &[0; 8] } else { self.red };
             let mut adds = [*self.additional; 4];
@@ -265,23 +266,24 @@ impl PayCx<'_> {
                 *a = *m;
             }
             let n = 1 + self.more.len().min(3);
-            let mut t = cost::total(base, adds.get(..n).unwrap_or(&adds), self.inc, red);
+            let Some(mut t) = cost::total_wide(base, adds.get(..n).unwrap_or(&adds), self.inc, red)
+            else {
+                return false;
+            };
             if self.any {
-                t = super::origin::top_permit::generic(t);
+                t = super::origin::top_permit::generic_wide(t);
             }
-            if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-                *g = g.saturating_sub(self.gen_only);
-            }
+            t.generic = t.generic.saturating_sub(u16::from(self.gen_only));
             return mana::pays(self.cells, &t, self.admit);
         };
         for opt in 0..pip.options() {
             if pip.is_life(opt) && life < 2 {
                 continue;
             }
-            let mut next_base = *base;
             let mut paid = 0u16;
-            pip.apply(opt, &mut next_base, &mut paid);
-            if self.search(&next_base, tail, life - i32::from(paid)) {
+            if let Some(next_base) = apply_wide(pip, opt, *base, &mut paid)
+                && self.search(&next_base, tail, life - i32::from(paid))
+            {
                 return true;
             }
         }
@@ -337,7 +339,7 @@ impl<'p> XPay<'p> {
     /// paid from `(cells, gen_only, admit)` and `self.life`.
     pub(super) fn pays(
         &self,
-        base: &Pips,
+        base: &WidePips,
         (cells, gen_only, admit): (&mana::Supply, u8, u128),
         (additional, more): (&Pips, &[Pips]),
         (inc, red): (&Pips, &Pips),
@@ -365,7 +367,7 @@ struct Judge<'p> {
     cells: mana::Supply,
     gen_only: u8,
     admit: u128,
-    base: Pips,
+    base: WidePips,
     more: [Pips; 4],
     inc: Pips,
     red: Pips,
@@ -412,10 +414,10 @@ impl<'p> Judge<'p> {
         super::flash_for::add(cx.g, prog, o.slot, fl, &mut b);
         let tax = super::announce::command_tax(cx, f, o);
         // CR 107.3a: X once per `{X}` symbol.
-        let x = (cx.read(at + super::X_AT, 2) as u8).saturating_mul(spell.x.max(1));
-        if let Some(g) = b.get_mut(gx_prog::spell::GENERIC) {
-            *g = g.saturating_add(tax).saturating_add(x);
-        }
+        let x = cx.read(at + super::X_AT, 2) * u64::from(spell.x.max(1));
+        let g = u16::try_from(u64::from(b[gx_prog::spell::GENERIC]) + u64::from(tax) + x)
+            .unwrap_or(u16::MAX);
+        let b = WidePips::with_generic(b, g);
         let addl = cx.read(at + super::ADDL_AT, 2) as u16;
         let kick_sum = super::kick::sum(cx.g, prog, o.slot, addl);
         let chosen = super::required_cost::pips(cx.g, prog, o.slot, addl);
@@ -452,9 +454,10 @@ impl<'p> Judge<'p> {
         if !self.on {
             return true;
         }
-        let mut next = self.base;
         let mut paid = 0u16;
-        self.pip.apply(opt, &mut next, &mut paid);
+        let Some(next) = apply_wide(self.pip, opt, self.base, &mut paid) else {
+            return false;
+        };
         let pay = PayCx {
             cells: &self.cells,
             gen_only: self.gen_only,
@@ -542,7 +545,17 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         any,
     };
     let cap = flex.len().min(MAX_FLEX);
-    Some(pay.search(&base, flex.get(..cap).unwrap_or(flex), life))
+    Some(pay.search(&base.wide(), flex.get(..cap).unwrap_or(flex), life))
+}
+
+fn apply_wide(pip: FlexPip, opt: u8, mut base: WidePips, life: &mut u16) -> Option<WidePips> {
+    let mut d: Pips = [0; 8];
+    pip.apply(opt, &mut d, life);
+    for (x, y) in base.typed.iter_mut().zip(d) {
+        *x = x.saturating_add(y);
+    }
+    base.generic = base.generic.checked_add(u16::from(d[7]))?;
+    Some(base)
 }
 
 /// Plain-path wrapper around [`listing_pays`] that also updates `memo.paid`.

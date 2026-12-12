@@ -93,7 +93,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
         let (card, face) = frame_card(self.0, cf)?;
         let (recs, nr) = collect_records(self.0.env.derive.prog, card, face);
         let rs = recs.get(..nr).filter(|r| !r.is_empty())?;
-        let plan = self.0.read(cf.at as usize + PLAN, 8).to_le_bytes();
+        let plan = self.0.read_plan(cf.at as usize).saturating_pips();
         let (mut al, mut n) = ([0u8; MAX + 1], 0usize);
         for i in 0..self.0.g.regions().slots.len() {
             if picked(self.0.g, at, i) {

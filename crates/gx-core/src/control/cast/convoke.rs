@@ -175,11 +175,12 @@ fn sub_plan_pips<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     f: FrameRef,
     delta: &Pips,
 ) -> Result<(), StepError> {
-    let mut plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    for (p, &d) in plan.iter_mut().zip(delta.iter()) {
+    let mut plan = cx.read_plan(f.at as usize);
+    for (p, &d) in plan.typed.iter_mut().zip(delta.iter()) {
         *p = p.saturating_sub(d);
     }
-    cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(plan))
+    plan.generic = plan.generic.saturating_sub(u16::from(delta[GENERIC]));
+    cx.write_plan(f.at as usize, plan)
 }
 
 /// Bitmask of pips `0..8` that a permanent of `types` and `colours` may pay
@@ -236,7 +237,7 @@ fn any_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> Result<bool, StepError> {
     let (records, n) = collect_records(cx.env.derive.prog, card, face);
-    let plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let plan = cx.read_plan(f.at as usize).saturating_pips();
     let needed = needed_mask(&plan);
     if n == 0 || needed == 0 {
         return Ok(false);
@@ -317,7 +318,7 @@ fn list_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let (records, n) = collect_records(cx.env.derive.prog, card, face);
     let recs = records.get(..n).unwrap_or(&[]);
-    let plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let plan = cx.read_plan(f.at as usize).saturating_pips();
     let needed = needed_mask(&plan);
     if recs.is_empty() || needed == 0 {
         return Ok(());
@@ -381,7 +382,7 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let (card, face) = frame_card(cx, f).ok_or(StepError::OutOfRange)?;
     let (records, n) = collect_records(cx.env.derive.prog, card, face);
     let recs = records.get(..n).unwrap_or(&[]);
-    let plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let plan = cx.read_plan(f.at as usize).saturating_pips();
     let (needed, rm) = (needed_mask(&plan), allowed_pips(recs, u16::MAX, 0x1f));
     let max = (0..8).filter(|&k| rm & (1 << k) != 0).fold(0u8, |a, k| {
         a.saturating_add(plan.get(k).copied().unwrap_or(0))
