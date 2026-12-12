@@ -34,6 +34,9 @@ group! {
     /// A permanent spell's target is not rechecked as it resolves: an Aura
     /// with an illegal target enters anyway (CR 608.3b).
     AuraTargetNotRechecked,
+    /// The card table's equip ability can't target its own Equipment: the
+    /// source is left out of its targets (CR 702.6a, 115.4).
+    EquipExcludesSource,
     /// The card table's equip ability unattaches first: attaching to the same host attaches again (CR 701.3c).
     EquipReattaches,
     /// The Role SBA keeps the oldest Role per controller on a permanent instead
@@ -80,6 +83,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-aura-enchants-only-a-creature-its-controller-controls"],
     ),
     (
+        M::EquipExcludesSource,
+        &["702.6a"],
+        &["an-equipment-creature-is-a-target-of-its-own-equip"],
+    ),
+    (
         M::EquipFirstOnly,
         &["702.6d"],
         &["an-equipment-with-two-equip-abilities-activates-each-on-its-own"],
@@ -116,6 +124,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraHostControllerIgnored, "gx-view::sba_cand"),
     (M::AuraHostControllerIgnored, "gx-compile::keyword"),
     // Only the first equip or fortify ability reaches the card table (`program::attach`).
+    (M::EquipExcludesSource, "gx-compile::keyword"),
     (M::EquipFirstOnly, "gx-compile::keyword"),
     (M::EquipRestrictionShared, "gx-compile::keyword"),
     (M::FortifyFirstOnly, "gx-compile::keyword"),
