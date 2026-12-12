@@ -1,0 +1,71 @@
+# The raptor (Oracle id c598d97f-fec6-4238-8eed-8051e9541d31) puts a +1/+1
+# counter on each flying creature of its controller that dealt combat damage to
+# a player, and draws a card (CR 603.2c, 608.2c, 608.2h). Whose creature it was
+# is asked as the damage is dealt, not as the trigger resolves: in response p4's
+# Aura (Oracle id cd0d7141-46d2-4aa3-bc77-6b3b4513803e) is moved onto one sprite
+# and takes it, and that sprite gets its counter all the same, under p4's
+# control.
+scenario a-member-taken-by-another-player-still-gets-its-counter
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat damage trigger control counters multiplayer oracle
+def "Sky Raptor" oracle c598d97f-fec6-4238-8eed-8051e9541d31
+def "Dawn Sprite" oracle 04fbb7aa-0dd4-4ac6-837d-822227fb6356
+def "Dusk Sprite" oracle 11f77158-0240-4882-94a4-6bd6b3d94bcc
+def "Mind Leash" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p1 battlefield "Sky Raptor" as @raptor
+card p1 battlefield "Dawn Sprite" as @dawn
+card p4 battlefield "Dusk Sprite" as @host
+card p4 battlefield "Mind Leash" as @leash attached @host
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raptor p2
+p1 attack @dawn p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+count p1 stack 1
+events TriggerPend 1
+
+[actions]
+p1 op ATTACH_TO @leash @dawn
+p1 pass
+
+[expect]
+controller @dawn p4
+controller @raptor p1
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+controller @dawn p4
+power @dawn 2
+power @raptor 3
+power @host 1
+count p1 hand 1

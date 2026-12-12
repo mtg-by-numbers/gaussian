@@ -1,0 +1,82 @@
+# The raptor (Oracle id c598d97f-fec6-4238-8eed-8051e9541d31) puts a +1/+1
+# counter on each flying creature of its controller that dealt combat damage to
+# a player, and draws a card (CR 510.4, 603.2c, 608.2c). A sprite with a double
+# strike counter (CR 122.1b) and the raptor hit p2. The first damage step is a
+# batch of its own: its trigger names the sprite alone, and resolves before the
+# second step. The second batch names both, so the sprite gets two counters and
+# the raptor one, and p1 draws two cards.
+scenario a-double-striker-is-named-alone-and-then-beside-a-plain-attacker
+cites 510.4
+source cr-rule 510.4
+seats 4
+format commander
+tag combat damage trigger counters multiplayer oracle
+def "Sky Raptor" oracle c598d97f-fec6-4238-8eed-8051e9541d31
+def "Dusk Sprite" oracle 11f77158-0240-4882-94a4-6bd6b3d94bcc
+
+[setup]
+card p1 battlefield "Sky Raptor" as @raptor
+card p1 battlefield "Dusk Sprite" as @dusk counter double-strike 1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raptor p2
+p1 attack @dusk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# The first damage step: the sprite's 1.
+[expect]
+life p2 39
+count p1 stack 1
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @dusk 2
+power @raptor 2
+count p1 hand 1
+
+# The second damage step: the sprite's 2 and the raptor's 2.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+count p1 stack 1
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @dusk 3
+power @raptor 3
+count p1 hand 2
