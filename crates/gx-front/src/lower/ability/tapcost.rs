@@ -6,6 +6,7 @@
 //! | Parser shape | Lowers to |
 //! |---|---|
 //! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(Constant n)] }` | `TapUntapped { count, set }` |
+//! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(AnnouncedX)] }` | `TapX { set }` (the X no mana symbol shows, CR 107.3a, 601.2b) |
 //! | `Constrained { constraints: [one total power >= N], part: the ChangeTapState above with `AnyNumber` }` | `TapPower { power, set }` |
 //!
 //! The `Not Tapped` atom goes: the leg taps untapped permanents only
@@ -141,6 +142,11 @@ fn count_refusal(c: &Value) -> Refusal {
 fn tap(a: &Value) -> Result<CostPart, Refusal> {
     let sel = one_selection(a)?;
     let choose = field(sel, "choose");
+    if choose.get("Exactly").and_then(kind) == Some("AnnouncedX") {
+        return Ok(CostPart::TapX {
+            set: tap_set(field(sel, "objects"), true)?,
+        });
+    }
     let Some(count) = constant(choose.get("Exactly").unwrap_or(&Value::Null)) else {
         return Err(count_refusal(choose));
     };

@@ -16,7 +16,7 @@
 //! have one, once per listing, and [`lost_with`] asks the payment test of those
 //! alone.
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
@@ -150,10 +150,79 @@ pub(in super::super) fn lost_with<
     if to_ask != 0 {
         any |= mark(cx, (seat, slot), ab, (&sources, &among, taps), &mut out);
     }
+    if tap_leg && tap_total(ab) > 1 {
+        any |= reserve(cx, (seat, slot), ab, tapped, &mut out)?;
+    }
     if tap_leg && has_tap_pool(cx, seat)? {
         any |= mark_tap_helpers(cx, (seat, slot), ab, &mut out)?;
     }
     Ok(any.then_some(out))
+}
+
+/// How many permanents `ab`'s [`leg::TAP_UNTAPPED`] legs take together.
+fn tap_total(ab: &Ability<'_>) -> u32 {
+    ab.costs
+        .iter()
+        .filter(|l| l.kind == leg::TAP_UNTAPPED)
+        .map(|l| u32::from(l.n))
+        .sum()
+}
+
+/// Marks in the tapped half of `out` the `{T}` mana sources `ab`'s tap legs must
+/// keep (CR 601.2g), lowest slots first: [`payable_without`] asks of one at a time.
+#[cold]
+#[inline(never)]
+fn reserve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    tapped: &[u32],
+    out: &mut Lost,
+) -> Result<bool, StepError> {
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let who: Who = (seat, slot, removes_self(ab), ab.tap.then_some(slot), None);
+    // Paying `m` units taps at most `m` permanents: `m` spare candidates keep none.
+    let (taking, m) = (
+        tap_total(ab),
+        ab.cost.iter().map(|&p| u32::from(p)).sum::<u32>(),
+    );
+    let (mut cands, mut seen) = ([0u32; SLOT_WORDS], 0u32);
+    for l in ab.costs.iter().filter(|l| l.kind == leg::TAP_UNTAPPED) {
+        each_unordered(cx, l, who, |c| {
+            if let Some(w) = cands.get_mut(usize::from(c) / 32)
+                && *w >> (c % 32) & 1 == 0
+            {
+                *w |= 1 << (c % 32);
+                seen += 1;
+            }
+            seen < taking.saturating_add(m)
+        });
+    }
+    if seen >= taking.saturating_add(m) {
+        return Ok(false);
+    }
+    let kept = out.split_at_mut(SLOT_WORDS).1;
+    let has = |set: &[u32], c: u16| {
+        set.get(usize::from(c) / 32)
+            .is_some_and(|w| w >> (c % 32) & 1 != 0)
+    };
+    let free = bits(&cands).filter(|&c| !has(tapped, c) || has(kept, c));
+    let mut need = taking.saturating_sub(free.count() as u32);
+    let mut any = false;
+    for c in bits(&cands) {
+        if need == 0 {
+            break;
+        }
+        if !has(tapped, c) || has(kept, c) {
+            continue;
+        }
+        need -= 1;
+        any = true;
+        if let Some(w) = kept.get_mut(usize::from(c) / 32) {
+            *w |= 1 << (c % 32);
+        }
+    }
+    Ok(any)
 }
 
 /// Marks in `out` the mana sources `ab` cannot spare: of `sources`, those of

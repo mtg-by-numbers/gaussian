@@ -317,6 +317,7 @@ fn cost(c: &Cost, seen: &mut Seen) {
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
+            | CostPart::TapX { set }
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }

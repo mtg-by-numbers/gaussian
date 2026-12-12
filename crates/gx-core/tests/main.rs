@@ -334,6 +334,7 @@ files! {
     tap_any_controller = "tap_any_controller.rs",
     tap_cost_dead_end = "tap_cost_dead_end.rs",
     tap_legs = "tap_legs.rs",
+    tap_x_legs = "tap_x_legs.rs",
     tapped_skip = "tapped_skip.rs",
     target_cost_view_stall = "target_cost_view_stall.rs",
     target_lki = "target_lki.rs",

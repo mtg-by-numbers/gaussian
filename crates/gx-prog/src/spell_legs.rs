@@ -80,3 +80,7 @@ pub const DISCARD_HAND: u8 = 41;
 /// costs, timing and tapped state ignored (CR 106.7, 602.5b). A permanent whose
 /// own ability carries this leg is followed once; a cycle adds nothing.
 pub const COULD_PRODUCE: u8 = 42;
+/// Tap as many untapped permanents of the filter as the announced X (CR 602.2b,
+/// 107.3a), which no mana symbol shows. `n` is how many each X taps (1); the
+/// cost stage pays it as the [`crate::spell::leg::TAP_UNTAPPED`] leg of `n` times X.
+pub const TAP_UNTAPPED_X: u8 = 43;

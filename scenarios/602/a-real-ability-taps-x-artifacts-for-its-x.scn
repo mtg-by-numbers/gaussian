@@ -1,0 +1,51 @@
+# A real artifact creature (Oracle id 2c0de95f-4269-439c-a1bc-faa11348b185): {X}, its own {T} and a tap of X
+# untapped artifacts you control make a target opponent lose X life (CR 602.2b). Real artifacts
+# c97361b5-af16-4a7b-af85-a429dbaf4ad2 (twice) and bd9e416a-89b3-4912-be9b-49fce6a93dc9 are the others.
+# With mana for {4} X runs to 3, not 4: the source taps by its own symbol. X = 2 taps two of them.
+scenario a-real-ability-taps-x-artifacts-for-its-x
+cites 602.3
+source cr-rule 602.3
+seats 4
+format commander
+tag activate cost x tap oracle multiplayer
+def "Stand-in RM" oracle 2c0de95f-4269-439c-a1bc-faa11348b185
+def "Two Idol" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Three Idol" oracle bd9e416a-89b3-4912-be9b-49fce6a93dc9
+
+[setup]
+card p1 battlefield "Stand-in RM" as @engine
+card p1 battlefield "Two Idol" as @a
+card p1 battlefield "Two Idol" as @b
+card p1 battlefield "Three Idol" as @c
+mana p1 {C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine
+
+[expect]
+decision p1 choose
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+p1 choose target p2
+p1 choose @a
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @engine
+tapped @a
+tapped @b
+untapped @c
+life p2 38
