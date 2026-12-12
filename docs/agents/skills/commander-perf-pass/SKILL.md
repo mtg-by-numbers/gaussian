@@ -40,6 +40,8 @@ Look at the share *with callees* as well as the own share. A function that costs
 3. the same question asked once per source, per ability or per layer entry;
 4. a slow body.
 
+The `pulls` figure on each table's line counts view pulls a decision and the idle ones: many idle pulls mean that a kept answer is missing or is read too late.
+
 Read `rejected.md` first. Then look for the function in open pull requests: `gh pr list --search NAME`.
 
 ## 3. Find the cause
