@@ -187,6 +187,7 @@ gx_tests(
         "revfix_b1_mutants": LEDGER_DATA,
         "sagas_mutants": LEDGER_DATA,
         "stand_in_names": LEDGER_DATA,
+        "tap_own_mutant": LEDGER_DATA,
     },
     deps = [
         "//crates/gx-blob:gx_blob",
