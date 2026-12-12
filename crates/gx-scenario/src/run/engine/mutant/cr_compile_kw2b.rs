@@ -2,7 +2,7 @@
 //! and enters keywords (Afterlife, Soulshift, Living weapon), and (rules chunk
 //! r12) of the partner abilities, the gift kinds and typecycling, and (rules
 //! chunk r21) of bushido and "becomes blocked", and (rules chunk r23) of
-//! unearth, (rules chunk r27) of madness, (rules chunk r30) of cascade, (rules chunk r32) of evoke, (rules chunk r33) of dash and blitz, and (rules chunk r36) of buyback. A variant is a one-line wrong branch in `gx-front` or
+//! unearth, (rules chunk r27) of madness, (rules chunk r30) of cascade, (rules chunk r32) of evoke, (rules chunk r33) of dash and blitz, (rules chunk r36) of buyback, and (cast-keywords) of squad. A variant is a one-line wrong branch in `gx-front` or
 //! `gx-compile` behind `toggle::on("name")`, turned on
 //! while the scenario's `oracle` card table is built ([`toggle`] names it).
 
@@ -88,6 +88,9 @@ group! {
     /// Buyback lowers the optional additional cost only: a bought-back spell
     /// goes to its owner's graveyard (wrong, CR 702.27a).
     BuybackRiderDropped,
+    /// Squad makes one token copy however many times its cost was paid (wrong,
+    /// CR 702.157a).
+    SquadMakesOne,
     /// Scavenge drops sorcery timing so it may be activated any time (wrong,
     /// CR 702.97a).
     ScavengeAnyTime,
@@ -294,6 +297,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::BlitzRiderDropped, &["702.152", "702.152a"], &["a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card"]),
     (M::BlitzDrawDropped, &["702.152a"], &["a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card"]),
     (M::BuybackRiderDropped, &["702.27", "702.27a"], &["a-real-bought-back-spell-returns-to-its-owners-hand"]),
+    (M::SquadMakesOne, &["702.157a"], &["a-real-squad-creature-paid-twice-makes-two-token-copies"]),
     (
         M::ScavengeAnyTime,
         &["702.97a"],
@@ -442,6 +446,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlitzRiderDropped, "gx-front::lower::mech::kw2::dash"),
     (M::BlitzDrawDropped, "gx-front::lower::mech::kw2::dash"),
     (M::BuybackRiderDropped, "gx-front::lower::mech::kw2::buyback"),
+    (M::SquadMakesOne, "gx-front::lower::mech::kw2::squad"),
     (M::ScavengeAnyTime, "gx-front::lower::mech::kw3::scavenge"),
     (M::ScavengeOneCounter, "gx-front::lower::mech::kw3::scavenge"),
     (M::ScavengeFromHand, "gx-front::lower::mech::kw3::scavenge"),
@@ -502,6 +507,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::BlitzRiderDropped => "blitz-rider-dropped",
         M::BlitzDrawDropped => "blitz-draw-dropped",
         M::BuybackRiderDropped => "buyback-rider-dropped",
+        M::SquadMakesOne => "squad-makes-one",
         M::ScavengeAnyTime => "scavenge-any-time",
         M::ScavengeOneCounter => "scavenge-one-counter",
         M::ScavengeFromHand => "scavenge-from-hand",

@@ -1,0 +1,29 @@
+# Squad paid once (CR 702.157a): the token copies number the times the squad
+# cost was paid, so one payment makes one token. The same real creature (Oracle
+# id 74cd099c-8476-4f75-bc1a-8b166f696163), cast with the cost paid once.
+scenario a-real-squad-creature-paid-once-makes-one-token-copy
+cites 702.157a
+source cr-rule 702.157a
+seats 2
+format duel
+tag keyword cost kicker multikicker oracle copy token
+def "Rank Warden" oracle 74cd099c-8476-4f75-bc1a-8b166f696163
+
+[setup]
+card p1 hand "Rank Warden" as @warden
+mana p1 {W}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @warden kick 1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+count p1 battlefield 2
