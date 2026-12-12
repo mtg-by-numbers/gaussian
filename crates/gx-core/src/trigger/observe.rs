@@ -5,7 +5,7 @@
 //! (qualifier, subject filter, "one or more", the intervening "if") and the
 //! match list they fill. Moved out of `trigger.rs` unchanged.
 
-use super::group::{EntryMatch, batch_in_matches, batch_in_pending};
+use super::group::{EntryMatch, batch_in_matches, batch_in_pending, same_ability};
 use super::subject::subject_of;
 use super::{
     Match, Matches, TrigError, bits, carry, dmgtrig, group, last_turn, link, program, slot_of,
@@ -320,6 +320,19 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if kind_of(ev.kind) == Some(K::AddCounters)
         && e.qualifier != 0
         && ev.c() & 0xff != u32::from(e.qualifier)
+    {
+        return EntryMatch::None;
+    }
+    // CR 603.2c, 608.2f: the counters one instruction puts on one object are
+    // one event, so a counters row already matched for this object in the
+    // batch hears no second placement; another object's placement, or another
+    // kind's (its own row), is an event of its own.
+    if kind_of(ev.kind) == Some(K::AddCounters)
+        && m.as_slice()
+            .iter()
+            .any(|x| x.subject == at.subject && same_ability(&idx.entry(x.entry as usize), e))
+        // Engine point (CR 603.2c): each placement of one object triggers.
+        && !gx_state::mutant::on("counter-placements-trigger-each")
     {
         return EntryMatch::None;
     }
