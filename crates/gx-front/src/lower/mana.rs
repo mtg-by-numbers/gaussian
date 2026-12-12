@@ -41,11 +41,14 @@
 use super::filter::{number, player_set};
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
+use commander::shares_commander_type;
 use gx_ir::effect::{Effect, Mana};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::mana::{ManaMore, ManaRider, ManaWhenSpent, RiderUntil, SpentOn, Use};
 use gx_ir::value::Value as Num;
+
+mod commander;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -351,6 +354,7 @@ pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
             ability: Use::Any,
             spell_subtype: None,
             ability_subtype: None,
+            ability_any_zone: false,
         })),
         Prod::Counted(mana, per, count) => Effect::AddManaCounted { mana, per, count },
     }))
@@ -421,10 +425,22 @@ fn clause(
     ability: &mut Use,
     subtype: &mut Option<String>,
     ability_sub: &mut Option<String>,
+    any_zone: &mut Option<bool>,
 ) -> Result<(), Refusal> {
     let Some([(k, a)]) = c.obj() else {
         return Err(shape("mana restriction"));
     };
+    // "an ability of an artifact" reads `permanents_only`: true is the
+    // battlefield's permanents, false a source in any zone (CR 109.2c, 113.7,
+    // 602.2b). A source filter of `Any` has no zone to name. Clauses that
+    // disagree on the zone are refused.
+    if k.as_str() == "ActivateAbility" && kind(field(a, "sources")) != Some("Any") {
+        let here = matches!(field(a, "permanents_only"), Value::Bool(false));
+        if any_zone.is_some_and(|z| z != here) {
+            return Err(shape("mana restriction"));
+        }
+        *any_zone = Some(here);
+    }
     let (slot, u) = match k.as_str() {
         "CastSpell" if kind(a) == Some("Subtype") => {
             let Some(name) = args(a).str() else {
@@ -466,33 +482,6 @@ fn clause(
     }
     *slot = u;
     Ok(())
-}
-
-/// Whether `f` is the spell filter "shares a creature type with a commander
-/// you own": `SharesWithAny` on the creature types alone (CR 205.3m) against
-/// `AnyZone` of the objects that are commanders (CR 903.3) owned by the
-/// ability's controller. Any other set, property or owner is not it.
-fn shares_commander_type(f: &Value) -> bool {
-    let a = args(f);
-    if kind(f) != Some("SharesWithAny")
-        || a.get("property").and_then(Value::str) != Some("CreatureTypes")
-    {
-        return false;
-    }
-    let set = field(a, "with");
-    let Some([x, y]) = (kind(set) == Some("AnyZone"))
-        .then(|| args(args(set)).arr())
-        .flatten()
-        .filter(|_| kind(args(set)) == Some("AllOf"))
-    else {
-        return false;
-    };
-    let commander = |v: &Value| kind(v) == Some("State") && args(v).str() == Some("Commander");
-    let mine = |v: &Value| {
-        kind(v) == Some("OwnedBy")
-            && matches!(player_set(args(v)), Ok(PlayerSet::One(PlayerRef::You)))
-    };
-    (commander(x) && mine(y)) || (commander(y) && mine(x))
 }
 
 /// The spells a rider's trigger is made for (CR 106.6, 205.3): a creature spell
@@ -638,13 +627,23 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
     }
     let (mut spell, mut ability) = (Use::None, Use::None);
     let (mut subtype, mut ability_sub) = (None, None);
+    let mut any_zone = None;
     let clauses = match r.get("Either").and_then(Value::arr) {
         Some(cs) => cs,
         None => std::slice::from_ref(r),
     };
     let lowered = clauses
         .iter()
-        .try_for_each(|c| clause(c, &mut spell, &mut ability, &mut subtype, &mut ability_sub))
+        .try_for_each(|c| {
+            clause(
+                c,
+                &mut spell,
+                &mut ability,
+                &mut subtype,
+                &mut ability_sub,
+                &mut any_zone,
+            )
+        })
         .and_then(|()| mana_of(field(a, "mana")))
         .and_then(|mana| {
             // A subtype class and an ability class are two restrictions: the
@@ -669,6 +668,7 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
                 ability,
                 spell_subtype: subtype,
                 ability_subtype: ability_sub,
+                ability_any_zone: any_zone == Some(true),
             })))
         });
     Some(lowered)
