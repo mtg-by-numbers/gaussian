@@ -114,6 +114,10 @@ pub struct TurnHistory {
     /// `(from_key, code, from_stack_len)` of a non-pass priority action awaiting
     /// resolution or rollback.
     pending: Option<(u64, u32, u16)>,
+    /// Untracked: [`Self::observe`] hashes no view and nothing is recorded or
+    /// dropped. A search's walk policies are untracked (the searcher's own
+    /// root history guards the real game); [`Self::clear`] keeps it.
+    off: bool,
 }
 
 impl TurnHistory {
@@ -127,7 +131,27 @@ impl TurnHistory {
         ban_len: 0,
         ban_full: false,
         pending: None,
+        off: false,
     };
+
+    /// Stops (or resumes) tracking; an untracked history never hashes a view.
+    #[inline]
+    pub fn track(&mut self, on: bool) {
+        self.off = !on;
+        self.clear();
+    }
+
+    /// Forgets everything, writing the header only (the arrays are never read
+    /// past their lengths), so a clear is a few stores, not a 400-byte copy.
+    #[inline]
+    pub fn clear(&mut self) {
+        self.turn = NEVER;
+        self.seen_len = 0;
+        self.seen_next = 0;
+        self.ban_len = 0;
+        self.ban_full = false;
+        self.pending = None;
+    }
 
     /// Whether a chosen non-pass priority action still awaits its outcome.
     #[inline]
@@ -147,6 +171,9 @@ impl TurnHistory {
 
     /// Observes priority point `v` and returns its state key.
     pub fn observe(&mut self, v: &SeatView<'_>) -> u64 {
+        if self.off {
+            return 0;
+        }
         let key = state_key(v);
         self.observe_key(v.turn(), v.stack_len(), key);
         key
@@ -155,7 +182,8 @@ impl TurnHistory {
     /// Key-level core of [`Self::observe`].
     pub fn observe_key(&mut self, turn: u32, stack_len: usize, key: u64) {
         if self.turn != turn {
-            *self = Self { turn, ..Self::NEW };
+            self.clear();
+            self.turn = turn;
         }
         if let Some((fk, fc, fstack)) = self.pending
             && stack_len <= usize::from(fstack)
@@ -173,8 +201,12 @@ impl TurnHistory {
 
     /// Records a non-pass priority action `code` chosen at `(turn, stack_len)`.
     pub fn record(&mut self, turn: u32, stack_len: usize, key: u64, code: u32) {
+        if self.off {
+            return;
+        }
         if self.turn != turn {
-            *self = Self { turn, ..Self::NEW };
+            self.clear();
+            self.turn = turn;
         }
         if !self.contains_key(key) {
             self.push_key(key);

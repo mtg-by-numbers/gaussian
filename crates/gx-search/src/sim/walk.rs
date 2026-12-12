@@ -33,12 +33,16 @@
 //! `hbot` walk, such passes are 88% of the decisions walked, and skipping their
 //! asks saves 6.8% of a search's instructions with every answer unchanged.
 
+use gx_core::control::DecisionKind as Kind;
 use gx_core::control::step::id as step_id;
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, Topic, apply, step,
 };
 use gx_core::legal;
 use gx_core::legal::operand::{Action, decode};
+use gx_core::legal::{class, class_of};
+use gx_encode::{Board, SeatView};
+use gx_policy::repeat::TurnHistory;
 use gx_policy::seed::{self, tag};
 use gx_policy::{Ctx as PolCtx, Policy, answer_with_names};
 use gx_state::event::EmitStore;
@@ -152,6 +156,76 @@ pub(crate) struct Parts<'a> {
     pub(crate) g: &'a mut St,
     pub(crate) d: &'a mut Dv,
     pub(crate) x: &'a mut Scratch,
+}
+
+/// A searched root's place in the searching seat's turn history (CR 732.2a,
+/// 104.4b): the turn, the stack depth and the seat-view state key it was
+/// observed at.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RootKey {
+    turn: u32,
+    stack: usize,
+    key: u64,
+}
+
+impl RootKey {
+    /// Observes the priority root `dec` of the world `w` in `hist` and returns
+    /// where it stands; `None` for any other decision. The searched seat's
+    /// walk policies start every simulation empty, so this history, kept by
+    /// the searcher across a game's roots, is the only one that sees the
+    /// seat's real choices: a candidate that led back to a state seen this
+    /// turn is dropped ([`Self::banned`]), however often an action that
+    /// changes the state is chosen.
+    pub(crate) fn observe(
+        w: &mut World,
+        program: &dyn Program,
+        hist: &mut TurnHistory,
+        dec: &Decision,
+    ) -> Option<Self> {
+        if dec.kind != Kind::Priority {
+            return None;
+        }
+        let chars = match gx_view::chars::pull(&*w.g, &mut *w.d, &program, &mut *w.x) {
+            Ok(_) => Some(gx_view::derive::Buffer::view(&*w.d)),
+            Err(_) => None,
+        };
+        let v = SeatView::new(Board::new(&mut *w.g, chars), dec.answerer);
+        let key = hist.observe(&v);
+        Some(Self {
+            turn: v.turn(),
+            stack: v.stack_len(),
+            key,
+        })
+    }
+
+    /// Whether `code` returned to a state seen this turn.
+    pub(crate) fn banned(&self, hist: &TurnHistory, code: u32) -> bool {
+        hist.is_banned(self.key, code)
+    }
+
+    /// The base answer `base` (an index of `codes`), or the pass when it is
+    /// banned.
+    pub(crate) fn lead(&self, hist: &TurnHistory, codes: &[u32], base: u16) -> u16 {
+        let banned = codes
+            .get(usize::from(base))
+            .is_some_and(|&c| self.banned(hist, c));
+        if !banned {
+            return base;
+        }
+        codes
+            .iter()
+            .position(|&c| class_of(c) == class::PASS)
+            .map_or(base, |i| i as u16)
+    }
+
+    /// Records the root's final `choice` when it is an action, not the pass.
+    pub(crate) fn record(&self, hist: &mut TurnHistory, codes: &[u32], choice: u16) {
+        if let Some(&c) = codes.get(usize::from(choice))
+            && class_of(c) != class::PASS
+        {
+            hist.record(self.turn, self.stack, self.key, c);
+        }
+    }
 }
 
 /// Asks `pol` for one decision, pulling `chars` first when the policy reads

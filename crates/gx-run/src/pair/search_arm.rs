@@ -240,11 +240,16 @@ pub fn of<'p>(
             .resolve()
             .with_facts(std::sync::Arc::new(facts.clone()));
         let s = match (kind, walk) {
-            (Kind::Flat, _) => {
-                Engine::Flat(flat::Searcher::new(program).with_eval(resolved_eval).into())
-            }
+            (Kind::Flat, _) => Engine::Flat(
+                flat::Searcher::new(program)
+                    .with_eval(resolved_eval)
+                    .with_repeat_guard()
+                    .into(),
+            ),
             (Kind::Tree, Walk::Heuristic) => {
-                let mut s = tree::Searcher::new(program).with_eval(resolved_eval);
+                let mut s = tree::Searcher::new(program)
+                    .with_eval(resolved_eval)
+                    .with_repeat_guard();
                 if cfg.tt {
                     // The table's only allocation, before the first run.
                     s.tt_reserve(TT_ENTRIES);
@@ -253,7 +258,9 @@ pub fn of<'p>(
             }
             (Kind::Tree, Walk::Hbot) => {
                 let pol = WithFacts::new(Hbot::new(), facts);
-                let mut s = tree::Searcher::with_policy(program, pol).with_eval(resolved_eval);
+                let mut s = tree::Searcher::with_policy(program, pol)
+                    .with_eval(resolved_eval)
+                    .with_repeat_guard();
                 if cfg.tt {
                     s.tt_reserve(TT_ENTRIES);
                 }

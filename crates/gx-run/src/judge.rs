@@ -285,11 +285,16 @@ impl<'p> Searcher<'p> {
             .resolve()
             .with_facts(std::sync::Arc::new(t.facts.clone()));
         let engine = match (spec.kind, spec.walk) {
-            (Kind::Flat, _) => {
-                Engine::Flat(flat::Searcher::new(&t.book).with_eval(resolved_eval).into())
-            }
+            (Kind::Flat, _) => Engine::Flat(
+                flat::Searcher::new(&t.book)
+                    .with_eval(resolved_eval)
+                    .with_repeat_guard()
+                    .into(),
+            ),
             (Kind::Tree, Walk::Heuristic) => {
-                let mut s = tree::Searcher::new(&t.book).with_eval(resolved_eval);
+                let mut s = tree::Searcher::new(&t.book)
+                    .with_eval(resolved_eval)
+                    .with_repeat_guard();
                 if spec.cfg.tt {
                     s.tt_reserve(TT_ENTRIES);
                 }
@@ -297,7 +302,9 @@ impl<'p> Searcher<'p> {
             }
             (Kind::Tree, Walk::Hbot) => {
                 let pol = WithFacts::new(Hbot::new(), &t.facts);
-                let mut s = tree::Searcher::with_policy(&t.book, pol).with_eval(resolved_eval);
+                let mut s = tree::Searcher::with_policy(&t.book, pol)
+                    .with_eval(resolved_eval)
+                    .with_repeat_guard();
                 if spec.cfg.tt {
                     s.tt_reserve(TT_ENTRIES);
                 }
