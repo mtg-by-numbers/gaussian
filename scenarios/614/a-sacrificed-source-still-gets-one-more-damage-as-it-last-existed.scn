@@ -1,0 +1,38 @@
+# A real creature sacrificed to pay for its own ability still deals damage
+# as a source its controller controls: the real artifact "another source you
+# control deals 1 more damage to a permanent an opponent controls" (Oracle id
+# 44c2fefb-5de3-4406-955a-3fabc46357d0) reads the departed source as it last
+# existed (CR 113.7a, 608.2h, 609.7), so its controller still counts and the
+# damage to the opponent's creature is one more (CR 614.1a).
+scenario a-sacrificed-source-still-gets-one-more-damage-as-it-last-existed
+cites 614.1a 113.7a 608.2h
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace damage activated lki oracle
+def "Stand-in Pyre" oracle 44c2fefb-5de3-4406-955a-3fabc46357d0
+def "Ember Mite" oracle 12b5fbe5-a426-4b7e-bef0-abea71170e49
+def "Filler Brute" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+
+[setup]
+card p1 battlefield "Ember Mite" as @mite
+card p1 battlefield "Stand-in Pyre"
+card p2 battlefield "Filler Brute" as @brute
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mite target @brute
+
+[expect]
+zone @mite graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+damage @brute 3
