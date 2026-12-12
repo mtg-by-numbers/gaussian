@@ -543,7 +543,7 @@ fn reserved_keys_accept_exactly_the_default() {
         "\n[seat.search]\nmax_n = false\nnode_cache = 1\nopponent_nodes = true\nname_keys = false\n",
     );
     assert!(RunFile::parse(Path::new("f.toml"), &ok, play::policies()).is_ok());
-    for t in ["name_keys = true", "fpu = 1.0", "dedupe_rollouts = true"] {
+    for t in ["name_keys = true", "discount = 0.5", "dedupe_rollouts = true"] {
         let bad = search_file(&format!("\n[seat.search]\n{t}\n"));
         assert!(
             RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err(),
@@ -569,9 +569,9 @@ fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
         ),
         (
             "reserved float off its default",
-            search_file("\n[seat.search]\nfpu = 1.0\n"),
+            search_file("\n[seat.search]\ndiscount = 0.5\n"),
             11,
-            "`fpu` = 1 is not built yet",
+            "`discount` = 0.5 is not built yet",
         ),
         (
             "unknown search key",
