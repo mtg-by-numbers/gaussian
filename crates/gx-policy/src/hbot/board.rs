@@ -331,6 +331,7 @@ impl Board {
                 .map_or(0, |c| c.1),
             attached: full.attached,
             bearer_own: false,
+            animated: o.types & CREATURE != 0 && ff.kind & kind::CREATURE == 0,
             ab: ff.abilities,
             n_ab: ff.n_abilities,
         };
