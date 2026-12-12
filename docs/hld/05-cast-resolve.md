@@ -316,7 +316,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   each consumed at most once per walk and excluded from convoke/improvise
   re-counting (CR 702.51a, 702.126a). Graveyard cards are claimed at most once
   per walk and excluded from delve affordability (`delve::units_slow`, CR
-  702.66a). `potential_cells_only` hands off to the full walk when one is met
+  702.66a). A `{T}` mana ability with a one-permanent tap leg that finds no
+  helper but counted `{T}` sources is counted after the walk
+  (`potential::legs::convert`, CR 605.1a, 601.2g, 118.10): one counted source
+  is the helper, its unit leaves the supply, and the ability adds its own in
+  its place, so a permanent tapped for the cost never also pays with its own
+  mana. `potential_cells_only` hands off to the full walk when one is met
   and `SlotPot` marks overflowed so `without_slot` recomputes accurately.
 - **A fixed life payment counts while the seat has life to pay.** A mana
   ability whose only extra cost past `{T}` (and optional self-sacrifice or
