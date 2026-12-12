@@ -49,8 +49,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::SourceNotTested,
-        &["611.3a"],
-        &["a-static-gated-on-its-own-counters"],
+        &["611.3a", "722.2a"],
+        &[
+            "a-static-gated-on-its-own-counters",
+            "a-station-band-applies-at-its-charge-count",
+        ],
     ),
 ];
 

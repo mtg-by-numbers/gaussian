@@ -33,6 +33,7 @@ pub mod play;
 pub mod proto;
 pub mod saga;
 pub mod split;
+pub mod stages;
 pub mod statics;
 pub mod tokens;
 pub mod transform;

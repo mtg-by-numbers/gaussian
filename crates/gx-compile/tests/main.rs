@@ -89,6 +89,7 @@ files! {
     counted_statics = "counted_statics.rs",
     counter_filter = "counter_filter.rs",
     counter_spell = "counter_spell.rs",
+    counter_stages = "counter_stages.rs",
     countered_trigger = "countered_trigger.rs",
     counters_lki = "counters_lki.rs",
     counters_on = "counters_on.rs",

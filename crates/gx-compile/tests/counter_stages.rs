@@ -1,0 +1,98 @@
+//! A counter band (CR 722.2a, 722.2b, 611.3a): `CounterStages` lowers to one
+//! static per band ability, each gated on the source's own counters, and the
+//! rows compile. Invented faces only (no card text, no card names).
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+use gx_ir::ability::Ability;
+use gx_ir::change::Change;
+use gx_ir::filter::Filter;
+use gx_ir::keyword::Keyword;
+use gx_ir::statics::StaticCond;
+
+fn face(abilities: &str) -> FaceRec {
+    let src = format!(
+        r#"{{"characteristics":{{"card_types":["Artifact"],"supertypes":[],"subtypes":["Vessel"],
+        "mana_cost":[{{"Generic":3}}],"power_toughness":null}},"abilities":[{abilities}]}}"#
+    );
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Test".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json::parse(src.as_bytes()).expect("valid json"),
+    }
+}
+
+fn stages(level_up: &str, stage: &str) -> String {
+    format!(
+        r#"{{"kind":"CounterStages","args":{{"counter":{{"Named":"ChargeCounter"}},"level_up":{level_up},"stages":[{stage}]}}}}"#
+    )
+}
+
+fn stage(minimum: &str, maximum: &str, animates: bool, pt: &str, abilities: &str) -> String {
+    format!(
+        r#"{{"abilities":[{abilities}],"animates":{animates},"maximum":{maximum},"minimum":{minimum},"power_toughness":{pt}}}"#
+    )
+}
+
+const FLYING: &str = r#"{"args":{"kind":"Flying"},"kind":"Keyword"}"#;
+const FIRST_STRIKE: &str = r#"{"args":{"kind":"FirstStrike"},"kind":"Keyword"}"#;
+
+/// CR 722.2a, 722.2b: the band is one animation static and one static per
+/// keyword, all gated on "at least nine charge counters".
+#[test]
+fn a_band_is_gated_statics() {
+    let band = stages("null", &stage("9", "null", true, "[3,4]", &format!("{FLYING},{FIRST_STRIKE}")));
+    let card = lower::lower(&face(&band)).expect("lowers");
+    let [animate, fly, first] = &card.abilities[..] else {
+        panic!("three statics, got {:?}", card.abilities);
+    };
+    for a in [animate, fly, first] {
+        let Ability::Static(s) = a else { panic!("a static, got {a:?}") };
+        let Some(StaticCond::SourceMatches(f)) = &s.cond else {
+            panic!("gated on the source, got {:?}", s.cond)
+        };
+        assert!(matches!(**f, Filter::Counters { .. }));
+    }
+    let Ability::Static(fly) = fly else { unreachable!() };
+    assert_eq!(fly.changes, vec![Change::GrantKeyword(Keyword::Flying)]);
+    let Ability::Static(animate) = animate else { unreachable!() };
+    assert_eq!(animate.changes.len(), 2);
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.statics.len(), 3);
+}
+
+/// A band the front end does not read refuses by name, never drops a part.
+#[test]
+fn what_is_not_read_refuses_by_name() {
+    let refused = |band: String| lower::lower(&face(&band)).unwrap_err();
+    assert_eq!(
+        refused(stages("null", &stage("3", "5", false, "null", FLYING))),
+        "shape:counter stages maximum"
+    );
+    assert_eq!(
+        refused(stages("null", &stage("3", "null", true, "null", FLYING))),
+        "shape:counter stages animation"
+    );
+    assert_eq!(
+        refused(stages("null", &format!("{0},{0}", stage("3", "null", false, "null", FLYING)))),
+        "shape:counter stages count"
+    );
+    assert_eq!(
+        refused(stages("{}", &stage("3", "null", false, "null", FLYING))),
+        "shape:counter stages level up"
+    );
+    // A triggered or activated ability of a band is a later slice: it refuses.
+    let triggered = r#"{"kind":"Triggered","args":{}}"#;
+    assert!(lower::lower(&face(&stages("null", &stage("3", "null", false, "null", triggered)))).is_err());
+}
