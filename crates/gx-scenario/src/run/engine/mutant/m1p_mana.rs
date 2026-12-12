@@ -72,6 +72,9 @@ group! {
     /// Coupled potential reads only the first colour row of a multi-unit
     /// colour choice (wrong, CR 106.1, 605.1a).
     CoupledFilterFirstColourOnlyN,
+    /// Coupled potential counts only the first bundle of a source whose peers
+    /// are each a whole bundle of mana (wrong, CR 106.1, 605.1a, 601.2g).
+    CoupledBundlesFirstOnly,
     /// Potential omits zero-mana counter-removing mana abilities (wrong, CR 122.6, 605.3a).
     CounterManaPotentialIgnored,
 }
@@ -102,6 +105,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::CoupledFilterFirstColourOnlyN,
         "coupled-filter-first-colour-only-n",
+    ),
+    (
+        M::CoupledBundlesFirstOnly,
+        "coupled-bundles-first-only",
     ),
     (
         M::CounterManaPotentialIgnored,
@@ -197,6 +204,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-two-mana-of-one-chosen-colour-behind-a-cost-pays-a-cast"],
     ),
     (
+        M::CoupledBundlesFirstOnly,
+        &["605.3a", "601.2g"],
+        &["a-paid-source-of-whole-bundles-pays-a-cast-with-any-of-them"],
+    ),
+    (
         M::CounterManaPotentialIgnored,
         &["605.3a", "601.2g"],
         &["a-counter-removing-mana-ability-pays-per-counter"],
@@ -240,6 +252,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::coupled",
     ),
     (
+        M::CoupledBundlesFirstOnly,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
         M::CounterManaPotentialIgnored,
         "gx-core::control::activate::potential::legs",
     ),
@@ -264,6 +280,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledFilterTapOnly
         | M::CoupledFilterFirstColourOnly
         | M::CoupledFilterFirstColourOnlyN
+        | M::CoupledBundlesFirstOnly
         | M::CounterManaPotentialIgnored => None,
     }
 }

@@ -69,6 +69,11 @@ pub(crate) fn flex_word(key: u16, mask: u8, n: u8) -> u32 {
         | (u32::from(mask & TYPE_BITS) << 24)
 }
 
+/// A colour-choice word's bit: its units are each chosen on their own (CR
+/// 106.1: the bundles of one ability per way to make them), not one type for
+/// all of them.
+pub(crate) const INDEPENDENT: u32 = 1 << 30;
+
 impl Coupled {
     /// Zeroed literal for [`Supply::of`]: zeroed in place.
     #[inline(always)]
@@ -194,7 +199,12 @@ impl Yields {
     fn add(&mut self, ws: [u32; COUPLED_WORDS]) {
         let m = (ws[0] >> 24) as u8 & TYPE_BITS;
         if m != 0 {
-            self.push_f(mana::key_of(ws[0]), m, 1);
+            let n = if ws[0] & INDEPENDENT != 0 {
+                ((ws[0] >> 16) & 0xff) as u8
+            } else {
+                1
+            };
+            self.push_f(mana::key_of(ws[0]), m, n);
         } else {
             ws.into_iter().for_each(|w| super::merge(&mut self.0, w));
         }
@@ -291,7 +301,7 @@ impl<'a> Search<'a> {
             (ws[0] >> 24) as u8 & TYPE_BITS,
             ((ws[0] >> 16) & 0xff) as u8,
         );
-        if m == 0 || n < 2 {
+        if m == 0 || n < 2 || ws[0] & INDEPENDENT != 0 {
             return ([ws; mana::TYPES], 1);
         }
         let key = mana::key_of(ws[0]) & 0xf0ff;

@@ -28,7 +28,7 @@ use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, free, is_flow_op, lost_ab,
     try_ready, walk, yield_chosen,
 };
-use crate::mana::coupled::{REPEAT, flex_word};
+use crate::mana::coupled::{INDEPENDENT, REPEAT, flex_word};
 use crate::mana::{COUPLED_WORDS, Supply};
 
 /// Whether `ab` has the coupled shape: a mana ability with a mana cost,
@@ -212,6 +212,7 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     let first = const_words(ab0, src)?;
+    let all = peers;
     if peers == 0 || gx_state::mutant::on("coupled-filter-first-colour-only") {
         return Some(first);
     }
@@ -234,6 +235,12 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
+    if !ok
+        && !gx_state::mutant::on("coupled-bundles-first-only")
+        && let Some(w) = bundle_word(cx, slot, src, ab0, all)
+    {
+        return Some([w, 0]);
+    }
     if !ok {
         cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
     }
@@ -242,6 +249,68 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         [flex_word(rest, ty_mask, n), 0]
     })
+}
+
+/// Most whole bundles one source's peers may offer ([`bundle_word`]).
+const BUNDLES: usize = 8;
+
+/// The yield of a source whose peers are every way to make `n` units from
+/// a set of types (two of A, one each of A and B, or two of B: CR 106.1,
+/// 605.1a, 605.3b): `n` units, each of one type of the set chosen on its own,
+/// as one flex word ([`INDEPENDENT`]). `ab0` and the `peers` (ability bits)
+/// must be constant, of one key but the type, of one total, all different,
+/// and as many as the ways there are to choose, at most [`BUNDLES`]; any
+/// other set of bundles is `None` and the caller keeps its first bundle.
+fn bundle_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    src: (u8, bool),
+    ab0: &Ability<'_>,
+    mut peers: u64,
+) -> Option<u32> {
+    let prog = cx.env.derive.prog;
+    let (mut seen, mut len, mut rest, mut total) =
+        ([[0u8; unit::TYPES]; BUNDLES], 0usize, None, 0u8);
+    let mut one = |ab: &Ability<'_>| -> Option<()> {
+        let v = seen.get_mut(len)?;
+        let mut sum = 0u8;
+        for w in const_words(ab, src)? {
+            let (k, n) = (unit::key_of(w), ((w >> 16) & 0xff) as u8);
+            if n == 0 {
+                continue;
+            }
+            if *rest.get_or_insert(k & 0xf0ff) != k & 0xf0ff {
+                return None;
+            }
+            *v.get_mut(usize::from(unit::ty(k)))? = n;
+            sum = sum.checked_add(n)?;
+        }
+        if len > 0 && sum != total {
+            return None;
+        }
+        (total, len) = (sum, len + 1);
+        Some(())
+    };
+    one(ab0)?;
+    while peers != 0 {
+        let j = peers.trailing_zeros() as u8;
+        peers &= peers - 1;
+        one(&ability_of(cx.g, &*cx.d, prog, slot, j)?)?;
+    }
+    let found = seen.get(..len)?;
+    let mask = found
+        .iter()
+        .flat_map(|v| v.iter().enumerate())
+        .fold(0u8, |m, (t, &n)| m | u8::from(n > 0) << t);
+    let (n, k) = (usize::from(total), mask.count_ones() as usize);
+    // C(n + k - 1, n) ways to choose n units among k types.
+    let ways = (1..=n).fold(1usize, |c, i| c * (k + i - 1) / i);
+    let distinct = found
+        .iter()
+        .enumerate()
+        .all(|(i, a)| found.iter().take(i).all(|b| a != b));
+    let rest = rest?;
+    (k >= 2 && ways == len && distinct).then(|| flex_word(rest, mask, total) | INDEPENDENT)
 }
 
 /// What the walks merged into the cells for `slot`'s ready cost-free mana
