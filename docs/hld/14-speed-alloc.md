@@ -362,6 +362,19 @@ request body.
 - **New scan paths.** A change that adds a path with its own board or slot scan (such as a combat check, optional cost, or state trigger) not exercised by the sweep's existing board adds a matching `(op, axis)` pair and ceiling row in `tools/bench/gate-slopes.json` (and the op or board shape needed to exercise it).
 - **Refresh.** `python3 tools/bench/slope.py --refresh` updates baselines from a fresh measurement and refuses when any gated pair exceeds its ceiling unless the owner passes `--force`. Without `valgrind`, `slope.py` prints a skip locally and fails under `CI=true`.
 
+## Commander table set
+
+`cmdr_<table>@4` (`crates/gx-bench/src/cmdr_set.rs`) plays whole four-seat Commander games of pinned real decks, one
+table per mechanic. Report-only: the pins workflow measures the rows on its schedule and no pull request
+check runs them (`tools/bench/run.py --only cmdr_mix@4` by hand).
+
+| Rule | Detail |
+|---|---|
+| what is counted | setup plays each seed once with `hbot` and automatic payment and keeps the answers; a unit plays every seed again with them: engine only, no policy |
+| two numbers | instructions per unit over `work_per_unit` is the cost of a decision; `work_per_unit` over the seeds is the length of a game. A longer game is not a slower engine |
+| same game or not | each game prints `play=`, a hash of every legal list and answer. Counts compare only between games with equal hashes: one table's cost per decision moves by 30% or more from seed to seed |
+| lists | Oracle ids of cards that compile. A list never changes in place: a better deck is a new version beside the old one for one baseline |
+
 ## How the reference engines do it
 
 dirac's and gorge's instructions per transition, per fork and per search action,

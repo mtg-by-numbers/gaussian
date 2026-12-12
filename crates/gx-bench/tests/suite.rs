@@ -13,7 +13,9 @@ use gx_bench::suite;
 const PARTS: usize = 9;
 
 fn run_part(part: usize) {
-    for b in suite::all().skip(part).step_by(PARTS) {
+    // The Commander table set plays whole games of heavy decks: `cmdr_set.rs` runs it on one seed.
+    let rows = suite::all().filter(|b| !b.name.starts_with("cmdr_"));
+    for b in rows.skip(part).step_by(PARTS) {
         let r = (b.run)(3);
         if b.waiting.is_empty() {
             let r = r.unwrap_or_else(|e| panic!("{}@{}: {e:?}", b.name, b.seats));
