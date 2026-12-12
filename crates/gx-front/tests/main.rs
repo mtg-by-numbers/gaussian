@@ -86,6 +86,7 @@ files! {
     destroy_no_regeneration = "destroy_no_regeneration.rs",
     devoid_cda = "devoid_cda.rs",
     dies_exile_instead = "dies_exile_instead.rs",
+    discard_hand_cost = "discard_hand_cost.rs",
     divided_share = "divided_share.rs",
     dmgtrig_per_source = "dmgtrig_per_source.rs",
     dmgtrig_target_filter = "dmgtrig_target_filter.rs",

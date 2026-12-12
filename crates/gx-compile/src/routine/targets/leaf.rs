@@ -26,7 +26,8 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             CostPart::Mana(_)
             | CostPart::ManaAnyNumberOfTimes(_)
             | CostPart::Tap
-            | CostPart::Untap => {}
+            | CostPart::Untap
+            | CostPart::DiscardHand => {}
             // Counters on the source name no target (CR 118.3).
             CostPart::PutCountersOnSource { .. } => {}
             CostPart::Sacrifice { set, .. } => obj_set(set, seen),

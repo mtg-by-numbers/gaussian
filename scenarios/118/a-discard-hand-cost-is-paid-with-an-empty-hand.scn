@@ -1,0 +1,44 @@
+# "Discard your hand" asks only for what the cost names (CR 118.3): a player
+# with no cards in hand still pays it, discarding nothing, and the ability is
+# offered and resolves. The one card in hand is discarded first (it costs more
+# than the one mana in the pool, so it was never castable).
+scenario a-discard-hand-cost-is-paid-with-an-empty-hand
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag activate cost discard
+def "Spark Jab" instant cost {2}
+def "Spent Idol" artifact activated {1} "GAIN_LIFE ctx.controller, #2; RET" cost discard-hand
+
+[setup]
+card p1 hand "Spark Jab" as @jab
+card p1 battlefield "Spent Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @jab
+
+[actions]
+p1 op DISCARD p1 1 0
+
+[expect]
+count p1 hand 0
+offered activate @idol
+
+[actions]
+p1 activate @idol
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 0
+count p1 graveyard 1
+life p1 22
+
+# CR 118.3: the {1} was paid too, so nothing is left to pay it again.
+not-offered activate @idol
