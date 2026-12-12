@@ -59,7 +59,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 733.5 | No one is forced to break a loop except by its own objects | `gx-core::control::game` loop detection never forces an action | `check` | n/a |
 | 733.6 | "[A] unless [B]" loops: no one is forced to do B | `gx-core::control::choose` optional B stays optional across repeats | `decision` | deviates: panics on a mandatory loop; gx not-impl: no scenario cites it |
 | 734 | Group title | none | `definition` | none |
-| 734.1 | An illegal action is reversed entirely; payments cancelled; no triggers; library actions not reversible | `gx-state::journal` rollback to the Cast or Activate undo mark (`scenarios/734/an-illegal-cast-is-reversed-and-its-payments-undone.scn`, `IllegalActionKeepsCard`) | `event` | follows |
+| 734.1 | An illegal action is reversed entirely; payments cancelled; no triggers; library actions not reversible | `gx-state::journal` rollback to the Cast or Activate undo mark (`scenarios/734/an-illegal-cast-is-reversed-and-its-payments-undone.scn`, `IllegalActionKeepsCard`) | `event` | follows; gx follows |
 | 734.2 | The player keeps priority and may redo legally or act otherwise | `gx-core::control::priority` holder unchanged after rollback (`scenarios/734/an-illegal-cast-is-reversed-and-its-payments-undone.scn`) | `frame` | partial: hold-out ends with the window; gx follows (1 scn) |
 
 ## How the reference engines do it

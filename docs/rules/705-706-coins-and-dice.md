@@ -33,21 +33,21 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 705 | Group title | none | `definition` | none |
-| 705.1 | A coin flip is a two-sided random object | `gx-state::rng` `FLIP` op | `op` | follows: seeded stream |
-| 705.2 | Effects that care only about heads or tails | `gx-compile::routine` branch on the flip result | `compile` | follows |
+| 705.1 | A coin flip is a two-sided random object | `gx-state::rng` `FLIP` op | `op` | follows: seeded stream; gx follows |
+| 705.2 | Effects that care only about heads or tails | `gx-compile::routine` branch on the flip result | `compile` | follows; gx follows |
 | 705.3 | An effect states a flip's result or its winner | `gx-core::replace` instead routine on `Chance` (coin) | `index` | follows; gx not-impl: no scenario cites it |
 | 706 | Group title | none | `definition` | none |
-| 706.1 | The effect names the die and how many | `gx-core::exec` `ROLL` operands (`scenarios/706/a-roll-names-its-die-and-how-many.scn`, `DieResultMisread`) | `op` | follows |
-| 706.1a | "N-sided die" and "dN" | `gx-ir::value` die kind (same scenario, `DieResultMisread`) | `front` | follows |
-| 706.1b | An agreed alternate method is allowed | `gx-state::rng` the seeded stream is the method | `op` | follows |
-| 706.2 | The natural result and modified result | `gx-state::event` `Chance` (die) carries both | `event` | follows |
+| 706.1 | The effect names the die and how many | `gx-core::exec` `ROLL` operands (`scenarios/706/a-roll-names-its-die-and-how-many.scn`, `DieResultMisread`) | `op` | follows; gx partial (706.1 partial) |
+| 706.1a | "N-sided die" and "dN" | `gx-ir::value` die kind (same scenario, `DieResultMisread`) | `front` | follows; gx partial (706.1a partial) |
+| 706.1b | An agreed alternate method is allowed | `gx-state::rng` the seeded stream is the method | `op` | follows; gx n/a |
+| 706.2 | The natural result and modified result | `gx-state::event` `Chance` (die) carries both | `event` | follows; gx partial (706.2 partial) |
 | 706.2a | Optional modifiers and their costs | `gx-core::control::replace` optional entry with a cost | `decision` | unknown; gx not-impl: no optional die-result modifier entries with costs found |
 | 706.2b | The roller orders several modifiers | `gx-core::control::replace` decider is the roller | `decision` | unknown; gx not-impl: no ordering of several die modifiers by the roller |
 | 706.3 | Results tables | `gx-compile::routine` branch on the final result | `compile` | partial: results tables only |
 | 706.3a | Striations and their ranges | `gx-compile::routine` range table (`scenarios/706/a-die-roll-result-is-read-by-a-results-table.scn`, `DieResultMisread`) | `compile` | partial; gx follows (1 scn) |
 | 706.3b | The roll, its modifiers and the table are one ability | `gx-compile::routine` one routine | `compile` | partial; gx not-impl: no scenario cites it |
 | 706.3c | "Roll again" uses the same kind and number of dice | `gx-compile::routine` loop back to `ROLL` (`scenarios/706/a-roll-again-rolls-the-same-die-again.scn`, `RollAgainIgnored`) | `compile` | partial; gx follows (1 scn) |
-| 706.4 | Rolls with no results table | `gx-compile::routine` result register read by the routine | `compile` | follows |
+| 706.4 | Rolls with no results table | `gx-compile::routine` result register read by the routine | `compile` | follows; gx partial (706.4 partial) |
 | 706.5 | Celebr-8000: two dice with an added effect on a match | `gx-compile::routine` card-specific branch | `compile` | unknown; gx not-impl: no two-dice match effect |
 | 706.6 | An ignored roll never happened | `gx-core::control::replace` instead routine drops `Chance` (die) | `frame` | partial: drops results; gx not-impl: no scenario cites it |
 | 706.7 | Planechase: the planar die | `gx-core::exec` `ROLL` planar kind, a `Chance` (planar) event ([15](../hld/15-everything-in.md)) | `deferred` | n/a |

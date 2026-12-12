@@ -145,6 +145,11 @@ class Findings(unittest.TestCase):
     def test_no_tail_on_an_open_row_fails_and_a_lead_follows_is_reported(self):
         root = tree(["| 700.8 | Party | `gx-core::exec` | `op` | follows |"])
         self.assertEqual(classes(root), ["untailed-follows", "untailed-open"])
+        self.assertEqual(len(gx_claims.check(root)), 2)
+
+    def test_a_lead_follows_without_a_tail_fails_alone(self):
+        root = tree(["| 700.8 | Party | `gx-core::exec` | `op` | follows |"], ["700.8"], ["700.8"])
+        self.assertEqual(classes(root), ["untailed-follows"])
         self.assertEqual(len(gx_claims.check(root)), 1)
 
     def test_a_tail_that_says_unbuilt_passes(self):
