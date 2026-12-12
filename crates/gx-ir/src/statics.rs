@@ -126,6 +126,13 @@ pub enum StaticCond {
     /// reads a characteristic it must be final by the static's own layer
     /// (CR 613.8).
     SourceMatches(Box<Filter>),
+    // #4582 PR 1 (D-LABEL append)
+    /// Applies only while the condition inside does not hold ("can't attack
+    /// unless you control three or more creatures", "as long as you don't
+    /// control a commander"; CR 611.3a, 508.1c, 509.1b): one level, over a
+    /// condition read in the layer walk. Where that condition cannot hold for
+    /// want of a subject, its negation does not hold either.
+    Not(Box<StaticCond>),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

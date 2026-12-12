@@ -73,3 +73,7 @@ pub const OPPONENT_SEAT_COUNTERS: u8 = 20;
 /// row ([`super::StaticRow::cond_filter`], CR 611.3a, 122.1): decided in the
 /// layer walk against the source's walk entry, counters and status.
 pub const SOURCE_MATCHES: u8 = 21;
+/// The flag of a negated gate: the top bit of the count byte of
+/// [`super::StaticRow::arg`] (CR 611.3a, 508.1c, 509.1b). The code stays the
+/// inner gate's.
+pub const NOT: u8 = 0x80;

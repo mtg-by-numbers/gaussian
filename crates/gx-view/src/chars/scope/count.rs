@@ -217,9 +217,7 @@ impl Walk<'_, '_> {
             return false;
         };
         let face = crate::chars::printed_face(self.prog, slot.card, slot.face);
-        let (mask, n) = self
-            .prog
-            .static_cond_arg(slot.card, face, (e.reserve >> 8) as u8);
+        let (mask, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
         // Engine points: every seat's graveyard counts, not only the
         // controller's own (CR 404.1); a card of any type counts (CR 205.2a).
         let rel = if gx_state::mutant::on("static-yard-count-any-owner") {
