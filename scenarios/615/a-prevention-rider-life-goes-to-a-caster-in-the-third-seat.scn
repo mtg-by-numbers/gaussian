@@ -1,0 +1,43 @@
+# Combat only, no op line. A spell's controller gains what its shield
+# prevented (CR 615.5, 109.5), whichever seat that is: p3 of four casts it, p4's
+# creature hits p1 and is prevented, and p3 (not the first seat) gains 2.
+scenario a-prevention-rider-life-goes-to-a-caster-in-the-third-seat
+cites 615.5
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage oracle
+def "Spirit Chant" oracle e245a736-5f65-4159-8e39-e279e1f8794f
+def "Pale Cub" oracle 1adc4691-20cf-4f55-af85-3132fe1ff2a8
+
+[setup]
+card p3 hand "Spirit Chant" as @chant
+mana p3 {6}{W}{W}
+card p4 battlefield "Pale Cub" as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 begin-combat
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 cast @chant
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 attack @cub p1
+p4 pass-to p4 main2
+
+[expect]
+life p1 40
+life p2 40
+life p3 42
+life p4 40
