@@ -25,6 +25,7 @@ use crate::filter::Refusal;
 use gx_ir::filter::ObjRef;
 use gx_ir::tokens::CreateTokens;
 use gx_ir::value::Value;
+use gx_prog::filter::{prop, seats};
 
 /// Fixed counts up to this are unrolled; past it, a loop.
 pub const UNROLL: u16 = 4;
@@ -218,6 +219,95 @@ pub(super) fn line_attached(
     }
     if !alone {
         t.lines.push("BATCH_CLOSE".into());
+    }
+    Ok(())
+}
+
+/// "Create N tokens that enter attacking" (CR 508.4, 506.3, 111.1): the
+/// creation ops of [`line`], collected into `s0` (`COLLECT_NEXT`) so the
+/// tokens exist before any is put into the combat, then per token
+/// `ENTER_ATTACKING` and `RESELECT`:
+///
+/// | `at` | per token |
+/// |---|---|
+/// | `Some(p)` | `ENTER_ATTACKING t, p` (the loop's seat) |
+/// | `None` | `GET #ATTACKED` of the source, `ENTER_ATTACKING t, that`, `ENTER_ATTACKING t, first opponent`, `RESELECT t` |
+///
+/// The token is never declared (CR 508.4). When the source attacks nothing (an
+/// enchantment, a spell), `GET` leaves its register dead and the op skips, so
+/// the second `ENTER_ATTACKING` starts the token at the first live opponent,
+/// and `RESELECT` asks the controller (one defender: no question, CR 101.3). A
+/// token that may not attack only enters (CR 506.3, 508.4a). Not in a batch:
+/// the objects do not exist until it closes.
+pub(super) fn line_attacking(
+    k: &CreateTokens,
+    at: Option<&gx_ir::filter::PlayerRef>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:token attacking in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:token attacking in a batch".into());
+    }
+    if k.count == Value::Fixed(0) {
+        return Ok(());
+    }
+    const COLLECT: &str = "COLLECT_NEXT s0";
+    if t.lines.last().map(String::as_str) != Some(COLLECT) {
+        t.lines.push(COLLECT.into());
+    }
+    let mark = t.next;
+    line(k, c, t)?;
+    t.release(mark, c);
+    // The first live opponent in turn order, ahead of the loop.
+    let first = match at {
+        Some(_) => None,
+        None => {
+            let (f, s, x) = (t.reg()?, t.reg()?, t.reg()?);
+            t.lines.push(format!("LOAD r{f}, #255"));
+            let head = t.pc();
+            t.lines.push(String::new());
+            t.lines.push(format!("EQ r{x}, r{f}, #255"));
+            t.lines.push(format!("JUMP_IF_NOT r{x}, #{}", head + 4));
+            t.lines.push(format!("LOAD r{f}, r{s}"));
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            if let Some(l) = t.lines.get_mut(head) {
+                *l = format!("FOR_EACH_SEAT r{s}, #{}, #{end}", seats::OPPONENTS);
+            }
+            t.release(f + 1, c);
+            Some(f)
+        }
+    };
+    let (r, seat) = (t.reg()?, at.map(|p| player(p, t)).transpose()?);
+    let head = t.pc();
+    t.lines.push(String::new());
+    // Scoped wrong compile (CR 508.4): the token enters and never attacks.
+    if !crate::toggle::on("attacking-token-not-attacking") {
+        match (seat, first) {
+            (Some(seat), _) => t.lines.push(format!("ENTER_ATTACKING r{r}, {seat}")),
+            (None, f) => {
+                let d = t.reg()?;
+                t.lines
+                    .push(format!("GET r{d}, ctx.self, #{}", prop::ATTACKED));
+                t.lines.push(format!("ENTER_ATTACKING r{r}, r{d}"));
+                if let Some(f) = f {
+                    t.lines.push(format!("ENTER_ATTACKING r{r}, r{f}"));
+                }
+                // Scoped wrong compile (CR 508.4): the token attacks what the
+                // source does; the controller is never asked.
+                if !crate::toggle::on("attacking-token-follows-source") {
+                    t.lines.push(format!("RESELECT r{r}"));
+                }
+            }
+        }
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
     }
     Ok(())
 }

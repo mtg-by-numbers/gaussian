@@ -345,6 +345,7 @@ files! {
     target_word_set = "target_word_set.rs",
     this_way = "this_way.rs",
     times_kicked = "times_kicked.rs",
+    token_attacking = "token_attacking.rs",
     token_back = "token_back.rs",
     token_count = "token_count.rs",
     token_target_reg = "token_target_reg.rs",

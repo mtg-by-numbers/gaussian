@@ -389,6 +389,14 @@ declared, 508.4), and a once-only delayed record of the engine routine
 `MYRIAD_EXILE` at the end of combat step (603.7a), one per token. The token
 attacks the player; a planeswalker the opponent controls is not offered.
 
+A defined token that enters attacking (`Effect::CreateTokensAttacking`,
+`gx-compile::routine::tokens`, 508.4, 506.3) is collected (`COLLECT_NEXT`), then
+each token is `ENTER_ATTACKING` what its source attacks (`GET #ATTACKED`, dead
+for an enchantment), again at the first live opponent, and `RESELECT`ed. Inside
+a for-each-opponent loop it is `ENTER_ATTACKING` at the loop's seat, with no
+choice. The token is never declared; one that may not attack only enters. Each
+opponent's token of such a loop is made in its own step, not one batch.
+
 ### Read-sets and write-sets
 
 <details>
