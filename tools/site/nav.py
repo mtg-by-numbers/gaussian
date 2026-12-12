@@ -267,7 +267,7 @@ def plan(exists, titles, reports):
         rels += [r for k in keys for r in pages if "/" not in r and r[:-3] == k]  # top-level pages named in the group
         design.append(Group(heading, [item(r) for r in take(rels)]))
     design[0].items += [item(r) for r in take(["glossary.md"])]
-    contributing = take(["README.md", "agents/README.md", "agents/do-not.md", "agents/repo-map.md"] + [r for r in pages if r.startswith("templates/")])
+    contributing = take(["README.md", "agents/README.md", "agents/do-not.md", "agents/repo-map.md", "agents/coverage.md"] + [r for r in pages if r.startswith("templates/")])
     design.append(Group("Contributing", [item(r) for r in contributing], closed=True))
     # Current measurements stay in Design; reports/ holds nothing else.
     measured = [item(r) for r in take(["reports/README.md"] + [r for r in pages if r.startswith("reports/")])]
