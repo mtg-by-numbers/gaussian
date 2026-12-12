@@ -239,12 +239,19 @@ fn seats_takes_four_names_and_no_two_arm_flag() {
     }
 }
 
-/// C06: one arm at every seat scores every arm exactly the null with no
-/// width (the run's own check fails otherwise), in a document of its kind.
+/// C06: one arm at every seat with `--seats-self-check` scores every arm
+/// exactly the null with no width (the run's own check fails otherwise), in a
+/// document of its kind.
 #[test]
 fn one_arm_at_every_seat_scores_exactly_the_null() {
     let text = run_to(
-        &["--seats", "hbot,hbot,hbot,hbot", "--seeds", "1..2"],
+        &[
+            "--seats",
+            "hbot,hbot,hbot,hbot",
+            "--seats-self-check",
+            "--seeds",
+            "1..2",
+        ],
         "target/pair-tests/seats-self.json",
     );
     assert!(text.contains("\"kind\": \"seats\""), "{text}");

@@ -247,14 +247,35 @@ pub fn play(
     cap: u64,
     s: &mut Sinks,
 ) -> Result<Played, String> {
+    play_rotated(t, seed, rotation, 0, arms, cap, s)
+}
+
+/// [`play`] with `t`'s decks cyclically rotated by `deck_shift` across seats.
+pub fn play_rotated(
+    t: &Tables,
+    seed: u64,
+    rotation: usize,
+    deck_shift: usize,
+    arms: &mut [Box<dyn Arm + '_>; N],
+    cap: u64,
+    s: &mut Sinks,
+) -> Result<Played, String> {
     if s.game.is_none() && s.train.is_none() {
-        return game::play(t, seed, arms, cap);
+        return game::play_rotated(t, seed, deck_shift, arms, cap, None, None);
     }
     let mut tape = s.game.is_some().then(Tape::default);
     if let Some(tr) = s.train.as_mut() {
         tr.start(seed, rotation);
     }
-    let r = game::play_on(t, seed, arms, cap, tape.as_mut(), s.train.as_mut());
+    let r = game::play_rotated(
+        t,
+        seed,
+        deck_shift,
+        arms,
+        cap,
+        tape.as_mut(),
+        s.train.as_mut(),
+    );
     if let (Some(w), Some(tape)) = (s.game.as_mut(), tape) {
         w.write(&tape.game(seed, rotation, &r));
     }
@@ -281,14 +302,42 @@ pub fn check(h: &Header, t: &Tables, commit: &str) -> Result<(), rec::Refused> {
     h.check(commit, cards(), &decks(t))
 }
 
+/// The deck shift used when `g` was recorded: `0` unless `h` is an
+/// identical-arm pod whose recorded opening hash matches `deck_shift` rather
+/// than `0`.
+pub(crate) fn replay_shift(t: &Tables, h: &Header, g: &Game) -> usize {
+    if h.arms.len() != N || !h.arms.iter().all(|a| *a == h.arms[0]) {
+        return 0;
+    }
+    let cand = super::seats::deck_shift(g.seed, usize::from(g.rotation));
+    if cand == 0 {
+        return 0;
+    }
+    let Some(want) = g.marks.first().map(|m| m.hash) else {
+        return 0;
+    };
+    let mut buf = vec![0u8; St::MAX_BYTES];
+    let mut start_hash = |shift: usize| {
+        game::Live::begin_rotated(t, g.seed, shift)
+            .ok()
+            .map(|live| state_hash(&live.g, &mut buf))
+    };
+    if start_hash(0) != Some(want) && start_hash(cand) == Some(want) {
+        cand
+    } else {
+        0
+    }
+}
+
 /// Plays `g` again from its choices and compares it with the record: every
 /// turn hash, the end hash and the end. `Err` names the first difference.
 pub fn replay(t: &Tables, h: &Header, g: &Game) -> Result<(), String> {
+    let shift = replay_shift(t, h, g);
     let r = Rc::new(RefCell::new(Replay::new(&g.choices)));
     let mut arms: [Box<dyn Arm + '_>; N] =
         core::array::from_fn(|_| Box::new(Replayed(Rc::clone(&r))) as Box<dyn Arm + '_>);
     let mut tape = Tape::default();
-    let got = game::play_on(t, g.seed, &mut arms, h.cap, Some(&mut tape), None);
+    let got = game::play_rotated(t, g.seed, shift, &mut arms, h.cap, Some(&mut tape), None);
     let again = tape.game(g.seed, usize::from(g.rotation), &got);
     let (used, out) = (r.borrow().used(), r.borrow().ran_out());
     agree(g, &again, used, out)

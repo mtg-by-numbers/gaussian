@@ -501,7 +501,8 @@ impl<'t> Census<'t> {
 /// `Full` journal and counts it: each seat's counters, by seat. `Err` is a
 /// replay that differs from the record, named as [`record::replay`] names it.
 pub fn count(t: &Tables, h: &Header, g: &Game) -> Result<[Counts; N], String> {
-    let mut live = Live::begin(t, g.seed)?;
+    let shift = record::replay_shift(t, h, g);
+    let mut live = Live::begin_rotated(t, g.seed, shift)?;
     let mut c = Census::new(&live.g, t);
     let mut w = Watch::default();
     let mut tape = Tape::default();

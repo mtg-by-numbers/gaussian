@@ -22,7 +22,10 @@
 //! `--seats W,X,Y,Z` seats four arms instead (`seats.rs`): the
 //! arm listed `i`-th sits at seat `(i + r) % 4` in rotation `r`, so each
 //! arm takes every seat on each seed's deal, and every arm is scored as the
-//! candidate is here. Its document is a kind of its own (`"kind": "seats"`).
+//! candidate is here. When all four arms are identical (a self-play pod),
+//! decks rotate across seats by `(seed + r) % 4` instead unless
+//! `--seats-self-check` asks for the pairing check. Its document is a kind of
+//! its own (`"kind": "seats"`).
 //!
 //! A game still posing decisions at `--cap` is a draw among the live seats
 //! (CR 104.4a); a game that stalls (an `apply` error, a `Halt`) is excluded
@@ -95,6 +98,9 @@ struct Args {
     rule: Option<seq::rule::Source>,
     /// `--seats W,X,Y,Z`: the four arms of a four-arm run, in listed order.
     seats: Option<[String; N]>,
+    /// `--seats-self-check`: with `--seats X,X,X,X`, skip deck rotation and
+    /// check the pairing as `--self-check` does.
+    seats_self_check: bool,
     /// `--report qgap`: print each tree arm's root Q-gap histograms.
     qgap: bool,
     /// `--record DIR`: where the run's game record goes.
