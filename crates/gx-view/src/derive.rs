@@ -695,6 +695,9 @@ fn refresh_closure(
             }
         }
         set_view_generation(&mut parts.dr, i, sealed(now));
+        if x == ViewId::Chars {
+            dynamic::take_turn(&mut parts.dr, parts.ce_orders, dynamic::live_seats(facts));
+        }
         fresh |= x.bit();
         *views |= x.bit();
         if x != ViewId::Chars || parts.dr.view_generation(CHARS_OUT) != out {

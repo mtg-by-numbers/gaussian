@@ -25,28 +25,30 @@ fn same(a: &Dv, b: &Dv) -> bool {
         && a.ce_orders == b.ce_orders
 }
 
-/// Slots used by the walk: fourteen permanents, some of which leave and return.
-const SLOTS: u16 = 14;
+/// Slots used by the walk: fifteen permanents, some of which leave and return.
+const SLOTS: u16 = 15;
 
 /// The cards the walk deals, by slot.
 const DEAL: [u16; SLOTS as usize] = [
     HOST, HOST, TAPPER, BYSTANDER, UNLESS, WHILE, UNLESS, SENTRY, SENTRY, RAIDER, TURNCOAT, WHILE,
-    CROWD, LIFER,
+    CROWD, LIFER, TURNER,
 ];
 
 fn is_aura(card: u16) -> bool {
     matches!(card, UNLESS | WHILE)
 }
 
-/// One random event, or `None` when the pick does not apply to the board.
-fn step(w: &mut World, rng: &mut Xoshiro256) -> Option<()> {
+/// One random event of a game of `seats` seats, or `None` when the pick does
+/// not apply to the board.
+fn step(w: &mut World, rng: &mut Xoshiro256, seats: u32) -> Option<()> {
     let bf = zone::battlefield(N);
     let s = rng.below(u32::from(SLOTS)) as u16;
     let slot = w.g.slots[usize::from(s)];
     let live = slot.zone == bf;
     let o = w.g.obj(s).map(|o| o.to_u32());
-    let seat = rng.below(4) as u8;
-    let ev = match rng.below(16) {
+    let seat = rng.below(seats) as u8;
+    let ev = match rng.below(17) {
+        16 => Event::new(EventKind::TurnBegin, 0).with_seat(seat),
         0 | 1 => Event::new(EventKind::Tap, 0).with_a(live.then_some(o?)?),
         2 | 3 => Event::new(EventKind::Untap, 0).with_a(live.then_some(o?)?),
         4 => {
@@ -130,7 +132,7 @@ fn step(w: &mut World, rng: &mut Xoshiro256) -> Option<()> {
 /// from a zeroed `derived`: no skipped rebuild would have written anything
 /// else. Some pulls are of `ce` alone first, as the control follow's are, and
 /// some events are played under a mark, pulled, and rolled back, as a search
-/// plays them.
+/// plays them. Every other game has two seats in the four-seat store.
 #[test]
 fn incremental_views_equal_a_rebuild_through_random_events() {
     let mut full = Box::new(Dv::ZERO);
@@ -138,13 +140,15 @@ fn incremental_views_equal_a_rebuild_through_random_events() {
     for seed in 1..=6u64 {
         let mut rng = Xoshiro256::from_seed(seed);
         let mut w = World::new();
+        let seats = if seed % 2 == 0 { 2 } else { 4 };
+        w.setup(seats);
         for (s, &card) in DEAL.iter().enumerate() {
-            w.create(rng.below(4) as u8, s as u32, card);
+            w.create(rng.below(seats) as u8, s as u32, card);
         }
         for step_no in 0..600 {
             // One to three events between pulls.
             for _ in 0..=rng.below(3) {
-                events += u32::from(step(&mut w, &mut rng).is_some());
+                events += u32::from(step(&mut w, &mut rng, seats).is_some());
             }
             if rng.below(4) == 0 {
                 // A search's look ahead: events under a mark, some pulled,
@@ -155,10 +159,11 @@ fn incremental_views_equal_a_rebuild_through_random_events() {
                 let h = open_mark::<Undo, (), St>(&mut *w.g, &()).expect("mark");
                 w.marked = true;
                 for _ in 0..=rng.below(4) {
-                    undone += u32::from(step(&mut w, &mut rng).is_some());
-                    match rng.below(3) {
+                    undone += u32::from(step(&mut w, &mut rng, seats).is_some());
+                    match rng.below(4) {
                         0 => drop(w.rebuilds()),
                         1 => drop(w.pt(0)),
+                        2 => drop(w.pull_sba()),
                         _ => {}
                     }
                 }
@@ -170,6 +175,9 @@ fn incremental_views_equal_a_rebuild_through_random_events() {
                 let did = w.rebuilds();
                 rebuilt += u32::from(did);
                 kept += u32::from(!did);
+            }
+            if rng.below(2) == 0 {
+                let _ = w.pull_sba();
             }
             let _ = w.pt(0);
             *full = Dv::ZERO;
