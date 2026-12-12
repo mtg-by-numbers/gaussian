@@ -10,6 +10,7 @@
 //! | `Sub(a, b)` | `SUB d, a, b`, `MAX d, d, #0` (a negative amount is 0) | 107.1b |
 //! | `Div(a, b, r)` | `LOAD d, #0`, `EQ z, b, #0`, `JUMP_IF z, #end`, `DIV` or `DIV_UP d, a, b` (a divisor that is a nonzero constant needs no guard; a zero one gives 0) | 107.1a, 107.2 |
 //! | `Most(p, s)`, `Sum(p, s)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end`, `GET v, o, #p`, `MAX` or `ADD acc, acc, v`, `NEXT` (no member: 0) | 208.1, 202.3 |
+//! | `Distinct(s, p)` | `COUNT_DISTINCT d, #f, #p` over the set's filter (no owner, skip or comparison guard) | 208.1, 305.6, 205.2a, 105.2 |
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
@@ -32,7 +33,7 @@ use super::{
     filter_ref, owner_needs_live_guard, patch_guards, player, set_filter_owner, targets,
 };
 use crate::filter::Refusal;
-use gx_ir::arith::{Expr, Round};
+use gx_ir::arith::{DistinctProp, Expr, Round};
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
@@ -109,6 +110,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
             mana_spent(*o, gx_prog::filter::mana_spent::MAX_COLOUR, c, t)
         }
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
+        Expr::Distinct(s, p) => distinct(*p, s, c, t),
     }
 }
 
@@ -311,6 +313,32 @@ fn fold(
     patch_guards(&skips, next, t);
     t.next = mark;
     Ok(format!("r{acc}"))
+}
+
+/// The number of different powers, basic land types, card types or colours
+/// among a set (CR 208.1, 305.6, 205.2a, 105.2): one `COUNT_DISTINCT` over its
+/// filter. A set that needs a loop guard (an owner, an excluded object, a
+/// dynamic comparison, the event group) is refused.
+fn distinct(
+    p: DistinctProp,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let zs = set_filter_owner(s)?;
+    if zs.event_group || zs.owner.is_some() || !zs.excluded.is_empty() || !zs.guards.is_empty() {
+        return Err("compile:distinct set".into());
+    }
+    let f = filter_ref(c, &zs.filter, t.st)?;
+    let code = match p {
+        DistinctProp::Powers => 0,
+        DistinctProp::BasicLandTypes => 1,
+        DistinctProp::CardTypes => 2,
+        DistinctProp::Colours => 3,
+    };
+    let d = t.reg()?;
+    t.lines.push(format!("COUNT_DISTINCT r{d}, {f}, #{code}"));
+    Ok(format!("r{d}"))
 }
 
 /// The number of seats in a set: one per seat the loop visits.
