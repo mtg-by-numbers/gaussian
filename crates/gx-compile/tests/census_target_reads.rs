@@ -239,7 +239,7 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) | Expr::PartySize(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::Performed(_)
@@ -570,11 +570,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 effects(v, seen);
             }
         }
-        Effect::ModalPick(p) => {
-            for (_, v) in &p.modal.modes {
-                effects(v, seen);
-            }
-        }
+        #[rustfmt::skip]
+        Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
+        #[rustfmt::skip]
+        Effect::ModalWeighted(p) => p.pick.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => {
             player_ref(p.payer, seen);

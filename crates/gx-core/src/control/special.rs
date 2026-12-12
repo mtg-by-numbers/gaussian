@@ -252,15 +252,17 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// Whether `seat` can pay `cost` for turning `slot` face up, from its pool
 /// or mana potential (cached across a listing in `pot`). A turn-face-up is a
 /// special action, no activated ability, so ability-only restrictions admit
-/// no unit for it (CR 106.6, 116.2b, 708.7): `admit` is 0.
+/// no unit for it and a prohibition of spells does (CR 106.6, 116.2b, 708.7),
+/// as the cost-only frame that pays it (`admit::cost_only`).
 fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     cost: Pips,
     pot: &mut Option<Supply>,
 ) -> Result<bool, StepError> {
+    let admit = super::admit::cost_only(cx);
     let cells = mana::pool(cx.g, seat);
-    if mana::plan(&cells, &cost, 0).is_some() {
+    if mana::plan(&cells, &cost, admit).is_some() {
         return Ok(true);
     }
     let s = match pot.as_ref() {
@@ -271,7 +273,7 @@ fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             s
         }
     };
-    Ok(mana::pays(s, &cost, 0))
+    Ok(mana::pays(s, &cost, admit))
 }
 
 /// [`affordable`] for a turn-up: a cost with hybrid or Phyrexian symbols

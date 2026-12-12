@@ -25,6 +25,7 @@ fn well(subtype: Option<&str>) -> Card {
         spell_subtype: subtype.map(str::to_owned),
         ability_subtype: None,
         ability_any_zone: false,
+        prohibition: false,
     }));
     Card {
         types: vec![CardType::Artifact],
@@ -85,6 +86,7 @@ fn a_subtype_with_an_ability_restriction_refuses() {
         spell_subtype: Some("Soldier".into()),
         ability_subtype: None,
         ability_any_zone: false,
+        prohibition: false,
     }));
     let mut card = well(Some("Soldier"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -108,6 +110,7 @@ fn a_card_type_restriction_keeps_its_own_class() {
         spell_subtype: None,
         ability_subtype: None,
         ability_any_zone: false,
+        prohibition: false,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -132,6 +135,7 @@ fn mana_more_refuses_subtype_with_non_any_spell_and_none_none() {
         spell_subtype: Some("Angel".into()),
         ability_subtype: None,
         ability_any_zone: false,
+        prohibition: false,
     }));
     let mut card = well(Some("Angel"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -149,6 +153,7 @@ fn mana_more_refuses_subtype_with_non_any_spell_and_none_none() {
         spell_subtype: None,
         ability_subtype: None,
         ability_any_zone: false,
+        prohibition: false,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -176,6 +181,7 @@ fn any_colour_for_a_creature_spell_of_a_subtype_splits_per_colour() {
         spell_subtype: Some("Dragon".into()),
         ability_subtype: None,
         ability_any_zone: false,
+        prohibition: false,
     }));
     let mut card = well(Some("Dragon"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -213,6 +219,7 @@ fn any_colour_outside_a_mana_ability_refuses() {
         spell_subtype: None,
         ability_subtype: None,
         ability_any_zone: false,
+        prohibition: false,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -237,6 +244,7 @@ fn a_subtype_that_pays_abilities_is_its_own_flagged_class() {
                 spell_subtype: Some(spell.into()),
                 ability_subtype: Some(ability.into()),
                 ability_any_zone: false,
+                prohibition: false,
             }))];
         }
         card
@@ -324,6 +332,7 @@ fn barge(any_zone: bool) -> Card {
         spell_subtype: None,
         ability_subtype: None,
         ability_any_zone: any_zone,
+        prohibition: false,
     }))];
     c
 }
@@ -377,4 +386,57 @@ fn a_subtype_ability_entry_of_any_zone_is_its_own_place() {
         compile(&none, &Subtypes::default()).err(),
         Some("compile:mana any zone with no ability use".to_owned())
     );
+}
+
+/// An artifact with "`{T}`: add one {C}, which can't be spent to cast a spell outside `spell`'s
+/// use", the shape a prohibition lowers to (CR 106.6, 118.12).
+fn ban(spell: Use, change: impl FnOnce(&mut ManaMore)) -> Card {
+    let mut c = well(None);
+    let Ability::Activated { body, .. } = &mut c.abilities[0] else {
+        unreachable!()
+    };
+    let mut m = ManaMore {
+        mana: vec![(Mana::C, 1)],
+        spell,
+        ability: Use::Any,
+        spell_subtype: None,
+        ability_subtype: None,
+        ability_any_zone: false,
+        prohibition: true,
+    };
+    change(&mut m);
+    body.effects = vec![Effect::AddManaMore(Box::new(m))];
+    c
+}
+
+/// CR 106.6, 118.12: a prohibition takes a place of its own in the list, a pair entry flagged
+/// `MANA_SUB_PROHIBIT` whose low bits are the use it still pays; the same one keeps its place and
+/// a different use takes the next. An "only" restriction of the same use has no such entry.
+#[test]
+fn a_prohibition_takes_a_flagged_place() {
+    use gx_prog::spell::{MANA_SUB_PAIR, MANA_SUB_PROHIBIT};
+    let st = Subtypes::default();
+    let art = compile(&ban(Use::Artifact, |_| {}), &st).expect("a prohibition compiles");
+    assert_eq!(class(&art), 64);
+    let again = compile(&ban(Use::Artifact, |_| {}), &st).expect("again");
+    assert_eq!(class(&again), 64, "one place for the same prohibition");
+    let cre = compile(&ban(Use::Creature, |_| {}), &st).expect("another use");
+    assert_eq!(class(&cre), 65);
+    let flag = MANA_SUB_PAIR | MANA_SUB_PROHIBIT;
+    assert_eq!(
+        st.mana_subtypes().unwrap(),
+        vec![Use::Artifact.code() as u16 | flag, Use::Creature.code() as u16 | flag]
+    );
+}
+
+/// A prohibition that is not one this class can carry refuses by name.
+#[test]
+fn a_prohibition_that_carries_more_refuses() {
+    let refused = Some("compile:mana prohibition".to_owned());
+    let st = Subtypes::default();
+    let any = ban(Use::Any, |_| {});
+    assert_eq!(compile(&any, &st).err(), refused);
+    let narrow = ban(Use::Artifact, |m| m.ability = Use::Artifact);
+    assert_eq!(compile(&narrow, &st).err(), refused);
+    assert!(st.mana_subtypes().unwrap().is_empty());
 }

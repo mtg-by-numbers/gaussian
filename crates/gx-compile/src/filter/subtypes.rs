@@ -40,6 +40,8 @@ struct ManaEntry {
     any_zone: bool,
     /// The card-type restriction's pair class (1 to 63) for a pair entry, else 0.
     pair: u8,
+    /// A prohibition (`MANA_SUB_PROHIBIT`): the `Use` code of the spells it still pays, else 0.
+    allow: u8,
 }
 
 /// What names a row of the program's mana riders (CR 106.6): the spells it counts
@@ -87,6 +89,7 @@ impl Subtypes {
             ability,
             any_zone,
             pair: 0,
+            allow: 0,
         })
     }
 
@@ -102,6 +105,21 @@ impl Subtypes {
             ability: false,
             any_zone: true,
             pair,
+            allow: 0,
+        })
+    }
+
+    /// The restriction class of a prohibition (CR 106.6, 118.12): mana that
+    /// pays the spells of `Use` code `allow` (1 to 7), every ability and every
+    /// cost-only frame; its place in the list is flagged `MANA_SUB_PROHIBIT`.
+    pub fn mana_prohibit_class(&self, allow: u8) -> Result<u8, Refusal> {
+        self.place(ManaEntry {
+            name: String::new(),
+            creature: false,
+            ability: false,
+            any_zone: false,
+            pair: 0,
+            allow,
         })
     }
 
@@ -160,11 +178,15 @@ impl Subtypes {
     pub fn mana_subtypes(&self) -> Result<Vec<u16>, Refusal> {
         use gx_prog::spell::{
             MANA_SUB_ABILITY, MANA_SUB_ANY_ZONE, MANA_SUB_CREATURE, MANA_SUB_PAIR,
+            MANA_SUB_PROHIBIT,
         };
         let entries = self.mana.borrow().clone();
         entries
             .iter()
             .map(|e| {
+                if e.allow != 0 {
+                    return Ok(u16::from(e.allow) | MANA_SUB_PAIR | MANA_SUB_PROHIBIT);
+                }
                 let zone = if e.any_zone { MANA_SUB_ANY_ZONE } else { 0 };
                 if e.pair != 0 {
                     return Ok(u16::from(e.pair) | MANA_SUB_PAIR | zone);

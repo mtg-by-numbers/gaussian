@@ -443,6 +443,10 @@ pub trait Program {
     fn has_when_attacked(&self) -> bool {
         self.has_casting()
     }
+    /// Whether some spell has a mode with a cost of its own (CR 700.2h). False by default.
+    fn has_mode_costs(&self) -> bool {
+        false
+    }
     /// Whether some card has suspend (CR 702.62a), so the special action's
     /// listing, the upkeep and the counter watch look. False by default.
     fn has_suspend(&self) -> bool {

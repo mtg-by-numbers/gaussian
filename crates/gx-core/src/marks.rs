@@ -613,9 +613,11 @@ pub fn once_taken<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u32
         link::ONCE_TAKEN + u16::from(idx),
         crate::trigger::link::tag(source),
     );
+    // Wrong on purpose under a mutant: every copy of the card shares one limit.
+    let any = gx_state::mutant::on("do-once-shared-by-copies");
     used_rows(r.links_free, r.links.len())
         .filter_map(|i| r.links.get(i))
-        .any(|rec| rec.link == id && rec.value == want)
+        .any(|rec| rec.link == id && (any || rec.value == want))
 }
 
 /// The value of `source`'s live link row `id`, zero when it has none (one

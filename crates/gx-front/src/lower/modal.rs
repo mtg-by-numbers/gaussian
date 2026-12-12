@@ -52,7 +52,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/7";
+pub const VERSION: &str = "modal/8";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -168,31 +168,11 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         if !null(o.get("requires")) || o.get("weight").and_then(Value::int) != Some(1) {
             return Err(shape("mode requires"));
         }
-        let spread = o
-            .get("announcement")
-            .zip(o.get("body"))
-            .and_then(|(a, b)| lanes::m1_t4::spread_mode(a, b));
-        let (ann, mode_body, places, distinct) = match &spread {
-            Some((a, b, p, d)) => (Some(a), Some(b), Some(p), Some(d)),
-            None => (o.get("announcement"), o.get("body"), None, None),
-        };
-        let first = u8::try_from(targets.len()).map_err(|_| "engine:mode targets".to_owned())?;
-        let shifted_ann = (first > 0).then(|| ann.map(|a| shift_ann(a, i64::from(first))));
-        let ann = shifted_ann.as_ref().map_or(ann, Option::as_ref);
-        let mut own = super::dmgtrig::outside(|| announcement(ann))?;
-        if let Some(p) = places {
-            lanes::m1_t4::mark(&mut own, p)?;
-        }
-        if targets.len() + own.len() > MAX_TARGETS {
-            return Err("engine:mode targets".into());
-        }
-        if let Some(d) = distinct {
-            lanes::m1_t4::apply_distinct(&mut own, d, first);
-        }
-        let shifted = mode_body.map(|b| shift(b, i64::from(first)));
-        let effects = body(shifted.as_ref(), Vec::new())?.effects;
-        targets.extend(own);
-        list.push((first, effects));
+        list.push(one_mode(
+            o.get("announcement"),
+            o.get("body"),
+            &mut targets,
+        )?);
     }
     if list.len() < 2 || usize::from(max) > list.len() {
         return Err(shape("modes count"));
@@ -213,6 +193,39 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         effects: vec![effect],
         ..Default::default()
     })
+}
+
+/// One mode (CR 700.2c): its targets join `targets`; its effects, shifted past
+/// the earlier modes' targets, come back with its first target's index.
+pub(super) fn one_mode(
+    ann: Option<&Value>,
+    mode_body: Option<&Value>,
+    targets: &mut Vec<gx_ir::effect::Target>,
+) -> Result<(u8, Vec<Effect>), Refusal> {
+    let spread = ann
+        .zip(mode_body)
+        .and_then(|(a, b)| lanes::m1_t4::spread_mode(a, b));
+    let (ann, mode_body, places, distinct) = match &spread {
+        Some((a, b, p, d)) => (Some(a), Some(b), Some(p), Some(d)),
+        None => (ann, mode_body, None, None),
+    };
+    let first = u8::try_from(targets.len()).map_err(|_| "engine:mode targets".to_owned())?;
+    let shifted_ann = (first > 0).then(|| ann.map(|a| shift_ann(a, i64::from(first))));
+    let ann = shifted_ann.as_ref().map_or(ann, Option::as_ref);
+    let mut own = super::dmgtrig::outside(|| announcement(ann))?;
+    if let Some(p) = places {
+        lanes::m1_t4::mark(&mut own, p)?;
+    }
+    if targets.len() + own.len() > MAX_TARGETS {
+        return Err("engine:mode targets".into());
+    }
+    if let Some(d) = distinct {
+        lanes::m1_t4::apply_distinct(&mut own, d, first);
+    }
+    let shifted = mode_body.map(|b| shift(b, i64::from(first)));
+    let effects = body(shifted.as_ref(), Vec::new())?.effects;
+    targets.extend(own);
+    Ok((first, effects))
 }
 
 /// Shifts target references inside each target spec's `filter` of a mode

@@ -605,6 +605,9 @@ pub enum Effect {
     /// is recorded as the controller is asked and says yes. Not
     /// `TriggerEvent::OnceEachTurn`, which limits the triggering.
     MayOnceEachTurn(Vec<Effect>),
+    // #3500 modes with a cost of their own (D-LABEL append)
+    /// A modal spell whose modes weigh, repeat or cost (CR 107.18, 700.2d-i, 702.172a).
+    ModalWeighted(Box<crate::modal::ModalWeighted>),
 }
 
 /// An ability's announced targets and its effects in order.

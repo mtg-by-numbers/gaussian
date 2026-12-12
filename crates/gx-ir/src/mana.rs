@@ -90,6 +90,15 @@ pub struct ManaMore {
     /// beside `Use::None` or `Use::Any` (which already admit every zone).
     /// Appended at IR 3538 (D-LABEL append).
     pub ability_any_zone: bool,
+    /// The restriction is a prohibition (CR 106.6, 118.12): the mana may not
+    /// be spent to cast a spell that `spell` does not admit, and pays anything
+    /// else, every ability and every cost an instruction makes. `spell` is the
+    /// one use it still pays ("can't cast a nonartifact spell" is
+    /// [`Use::Artifact`]); `ability` is [`Use::Any`], and no subtype or zone
+    /// flag is set (the compile refuses `compile:mana prohibition` otherwise).
+    /// False, the default, is a spending restriction ("only"). Appended at
+    /// IR 2366 (D-LABEL append).
+    pub prohibition: bool,
 }
 
 impl ManaMore {
@@ -176,6 +185,7 @@ mod tests {
             spell_subtype: None,
             ability_subtype: None,
             ability_any_zone: false,
+            prohibition: false,
         };
         assert_eq!(m(Use::Creature, Use::None).class(), 0b010_000);
         assert_eq!(m(Use::Artifact, Use::Artifact).class(), 0b011_011);

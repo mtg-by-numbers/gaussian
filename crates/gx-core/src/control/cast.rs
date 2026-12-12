@@ -66,6 +66,7 @@ mod kick;
 mod kick_cost;
 pub(crate) mod legend;
 mod list_help;
+mod mode_cost;
 pub(crate) mod modes;
 pub(crate) mod origin;
 mod required_cost;

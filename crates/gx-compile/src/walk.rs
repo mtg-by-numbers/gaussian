@@ -53,6 +53,11 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
                     push(effects, out);
                 }
             }
+            Effect::ModalWeighted(p) => {
+                for (_, effects) in &p.pick.modal.modes {
+                    push(effects, out);
+                }
+            }
             _ => {}
         }
     }

@@ -413,3 +413,63 @@ fn real_book_serves_mode_pick_and_trigger_modes() {
     assert_eq!(book.mode_targets(trig.effect.routine), &[0, 0, 1]);
     assert_eq!(book.mode_pick(trig.effect.routine), ModePick::ONE);
 }
+
+fn cost(generic: u8, red: u8) -> gx_front::ir::cost::ManaCost {
+    gx_front::ir::cost::ManaCost {
+        generic,
+        pips: [0, 0, 0, red, 0, 0],
+        ..Default::default()
+    }
+}
+
+/// CR 700.2h, 702.172a: a spree spell's modes' own costs reach the program
+/// (`RealBook::mode_costs`), the pick takes one or more and no budget.
+#[test]
+fn real_book_serves_the_own_costs_of_a_spree_spells_modes() {
+    use gx_front::ir::card::Card;
+    use gx_front::ir::effect::Body;
+    use gx_front::ir::filter::{PlayerRef, PlayerSet};
+    use gx_front::ir::modal::{Modal, ModalPick, ModalWeighted};
+    use gx_front::ir::value::Value;
+    use gx_view::ce::part::Program;
+
+    let gain = |n| Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(n));
+    let spree = Lowered {
+        oracle_id: "standin-spree".into(),
+        name: "Standin Spree".into(),
+        card: Card {
+            types: vec![CardType::Instant],
+            cost: Some(cost(1, 0)),
+            abilities: vec![Ability::Spell(Body {
+                effects: vec![Effect::ModalWeighted(Box::new(ModalWeighted {
+                    pick: ModalPick {
+                        modal: Modal {
+                            modes: vec![(0, vec![gain(1)]), (0, vec![gain(2)]), (0, vec![gain(3)])],
+                        },
+                        min: 1,
+                        max: 3,
+                        surcharge: Default::default(),
+                    },
+                    budget: 0,
+                    weights: Vec::new(),
+                    same: Vec::new(),
+                    costs: vec![cost(1, 0), cost(0, 1), cost(2, 0)],
+                }))],
+                ..Default::default()
+            })],
+            ..Card::default()
+        },
+        ..Lowered::default()
+    };
+    let book = RealBook::of(&[&spree]).expect("links");
+    let sp = book.spell(1, 0).expect("spree spell");
+    assert_eq!((book.mode_pick(sp.routine).min, book.mode_pick(sp.routine).max), (1, 3));
+    assert_eq!(
+        book.mode_costs(sp.routine),
+        &[
+            [0, 0, 0, 0, 0, 0, 0, 1],
+            [0, 0, 0, 1, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 0, 0, 2]
+        ]
+    );
+}

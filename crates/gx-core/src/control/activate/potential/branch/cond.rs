@@ -314,6 +314,15 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 u8::try_from(k).ok()?,
             ))
         }
+        // CR 500.4, 508.6: the controller's this-turn tally (the opponents
+        // it attacked), read as the ability resolves.
+        Opcode::GetTally => {
+            let (Arg::Ctx(OpCtx::Controller), Arg::Imm(id)) = (ins.args[1], ins.args[2]) else {
+                return None;
+            };
+            gx_prog::spell::tally::assert_read(cx.env.derive.prog.tally_reads(), id);
+            crate::exec::tally::read(cx.g, usize::from(seat), id)
+        }
         Opcode::Get => {
             let (Arg::Ctx(OpCtx::Source), Arg::Imm(k)) = (ins.args[1], ins.args[2]) else {
                 return None;
@@ -353,6 +362,7 @@ fn source_read(ops: &[Op], me: u16, at: usize) -> Option<u16> {
             Opcode::Count,
             Opcode::CountCounters,
             Opcode::Get,
+            Opcode::GetTally,
             Opcode::ForEachObj,
             Opcode::Next,
             Opcode::AddMana,

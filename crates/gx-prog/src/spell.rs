@@ -45,6 +45,14 @@ pub const MANA_SUB_ANY_ZONE: u16 = 0x2000;
 /// (CR 106.6). A subtype id is below this flag.
 pub const MANA_SUB_PAIR: u16 = 0x1000;
 
+/// The flag, with [`MANA_SUB_PAIR`], on an entry of `Program::mana_subtypes` whose
+/// class is a prohibition (CR 106.6, 118.12: "can't be spent to cast a
+/// nonartifact spell"): its low three bits are the `gx_ir::mana::Use` code of
+/// the spells it still pays. It pays those spells, every ability of any
+/// source and every cost an instruction makes (Ward, a `PAY_COST`), which a
+/// plain "only" restriction does not.
+pub const MANA_SUB_PROHIBIT: u16 = 0x0800;
+
 mod flex;
 
 pub use flex::{FlexKind, FlexPip};
