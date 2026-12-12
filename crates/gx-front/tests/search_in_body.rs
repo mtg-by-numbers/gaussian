@@ -9,6 +9,7 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::Effect;
+use gx_front::ir::filter::ObjSet;
 use gx_front::ir::library::{Chosen, Library};
 use gx_front::json::{self, Value};
 use gx_front::lower::ability;
@@ -131,5 +132,41 @@ fn a_nested_search_is_not_live_after_its_body() {
     assert_eq!(
         ability::ability(&spell(&body)).unwrap_err(),
         "shape:selected"
+    );
+}
+
+/// "... then untap that land": the found card read after it was put.
+fn untap_found(res: u32, of: u32) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"result":{res},"operation":{{"kind":"SetTapped","args":{{"objects":{{"kind":"One","args":{{"kind":"Result","args":{{"index":0,"phase":"After","result":{of}}}}}}},"tapped":false}}}}}}}}"#
+    )
+}
+
+fn untapped_set(a: &Ability) -> Option<ObjSet> {
+    let Ability::Spell(b) = a else {
+        panic!("not a spell: {a:?}");
+    };
+    b.effects.iter().find_map(|e| match e {
+        Effect::Untap(s) => Some(s.clone()),
+        _ => None,
+    })
+}
+
+/// The found card read after its put is the objects that put moved (CR 400.7,
+/// 608.2c), named by the put's effect index.
+#[test]
+fn a_found_card_read_after_its_put_is_that_puts_moved_set() {
+    let body = [search(0), put(1, 0), shuffle(2), untap_found(3, 1)].join(",");
+    let a = ability::ability(&spell(&body)).expect("lowers");
+    assert_eq!(untapped_set(&a), Some(ObjSet::Moved(1)));
+}
+
+/// A read of a result that is not a found card's move keeps the refusal.
+#[test]
+fn a_read_of_a_result_that_moved_nothing_found_refuses() {
+    let body = [search(0), put(1, 0), untap_found(2, 0)].join(",");
+    assert_eq!(
+        ability::ability(&spell(&body)).unwrap_err(),
+        "shape:result after"
     );
 }

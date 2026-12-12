@@ -485,6 +485,15 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
     each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))
 }
 
+/// The register holding the one card an earlier effect left, for `ObjSet::Moved(k)`:
+/// a drawn card or a found card put by `library::put_read`.
+pub(crate) fn found_reg(s: &ObjSet, t: &Text<'_>) -> Option<u8> {
+    let ObjSet::Moved(k) = s else {
+        return None;
+    };
+    sacrifice::drawn_reg(*k, t)
+}
+
 /// `DRAW seat, #1; DRAWN rN` for a single-card draw whose drawn card a later
 /// instruction reads (CR 121.6c, 614.11b).
 fn drawn_line(
