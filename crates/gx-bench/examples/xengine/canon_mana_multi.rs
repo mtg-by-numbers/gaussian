@@ -22,7 +22,7 @@ use gx_view::ce::part::Program;
 
 use super::CanonSession;
 use super::objects::ABIL_REPEAT;
-use super::tap_once::{self, MAX_TAPPERS, TapOnce, TapSet, Tapper};
+use super::tap_once::{self, MAX_TAPPERS, Taken, TapOnce, Tapper};
 use super::yield_::LinearYield;
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
@@ -41,7 +41,7 @@ struct Alt {
     abil: u8,
     words: [u32; MAX_WORDS],
     len: u8,
-    /// How many other permanents its activations tap as their cost.
+    /// How many permanents its activations tap or sacrifice as their cost.
     taps: u8,
 }
 
@@ -71,8 +71,8 @@ pub(super) struct SlotYield {
     big: bool,
     /// The fewest times a noted ability can pay the objects it takes.
     uses: u8,
-    /// The permanents its abilities could tap as their cost.
-    pub(super) tapped: TapSet,
+    /// The permanents its abilities could tap or sacrifice as their cost.
+    pub(super) taken: Taken,
     /// Some ability has `{T}`.
     pub(super) tap: bool,
 }
@@ -85,7 +85,7 @@ impl SlotYield {
             all: true,
             big: false,
             uses: 1,
-            tapped: TapSet::EMPTY,
+            taken: Taken::EMPTY,
             tap: false,
         }
     }
@@ -116,7 +116,7 @@ impl SlotYield {
     }
 
     /// Ability `abil`, just noted, takes objects, can be activated `n` times
-    /// and taps `taps` other permanents each time.
+    /// and taps or sacrifices `taps` permanents each time.
     pub(super) fn uses(&mut self, abil: u8, n: u8, taps: u8) {
         self.uses = if self.n == 1 { n } else { self.uses.min(n) };
         if let Some(a) = self.alts[..self.n].iter_mut().find(|a| a.abil == abil) {
@@ -124,8 +124,8 @@ impl SlotYield {
         }
     }
 
-    /// The source as one that taps others for its cost, for candidate `at`.
-    /// With no alternative for each ability the fewest any of them taps.
+    /// The source as one that taps or sacrifices others for its cost, for
+    /// candidate `at`. With no alternative for each ability the fewest any takes.
     fn tapper(&self, at: usize) -> Option<Tapper> {
         let mut t = Tapper {
             at,
@@ -135,7 +135,7 @@ impl SlotYield {
                 .map(|a| a.taps)
                 .min()
                 .unwrap_or(0),
-            tapped: self.tapped,
+            taken: self.taken,
         };
         for (to, a) in t.taps.iter_mut().zip(&self.alts[..self.n]) {
             *to = a.taps;
@@ -382,7 +382,7 @@ impl Rank {
 /// The canonical paying subset of `cands` over every combination of `multi`'s
 /// abilities: leaves the winning combination's candidates in `cands` and its
 /// set in `chosen`, and returns the set's size, as [`plan::best`] does. No set
-/// taps a permanent twice (`canon_mana_tap_once.rs`).
+/// taps or sacrifices a permanent twice (`canon_mana_tap_once.rs`).
 pub(super) fn best_over(
     pool: &[u32; unit::CELLS],
     pips: &[u8; 8],

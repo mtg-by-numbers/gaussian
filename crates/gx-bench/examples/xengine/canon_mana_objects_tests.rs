@@ -362,6 +362,14 @@ fn a_permanent_is_not_planned_to_be_tapped_twice() {
     );
 }
 
+/// Two sources that each sacrifice a creature do not count on the same one: `{3}` with two creatures is two sacrifices
+/// and a land, not three sacrifices.
+#[test]
+fn a_permanent_is_not_planned_to_be_sacrificed_twice() {
+    let board = [PYRE, PYRE, DRONE, DRONE, WASTE];
+    assert_eq!(pay(SP_3, &board, false), paid(&[4], &[2, 3], 0));
+}
+
 /// `{3}`: the first land makes two, so one more mana is needed, and the lowest land that makes one is tapped, not the
 /// one that makes two of the first plan.
 #[test]
