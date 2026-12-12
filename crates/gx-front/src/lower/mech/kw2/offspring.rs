@@ -1,7 +1,7 @@
-//! Offspring (CR 702.175a): "You may pay an additional [cost] as you cast this
-//! spell" and "When this permanent enters, if its offspring cost was paid,
-//! create a 1/1 token that's a copy of it." The optional cost is the kicker
-//! record and the trigger is built in [`super::kickcopy`]: one token copy whose
+//! Offspring (CR 702.175a): an optional extra cost of the spell; when it was
+//! paid, the permanent makes one token copy of itself as it enters, and the
+//! copy is 1/1. The optional cost is the kicker record and the trigger is built
+//! in [`super::kickcopy`]: one token copy whose
 //! size is an exception of the copy (CR 707.9b), so it is copiable and an
 //! anthem or a counter still adds to 1/1. The wrong compile (`cr_compile_kw2b`)
 //! leaves the copy at the card's own size.
