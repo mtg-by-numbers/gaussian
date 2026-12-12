@@ -44,12 +44,13 @@ use crate::routine::{
     Compiled, Text, emit_guards, emit_skips, eval_guards, event_group_filter_ref, filter_ref_regs,
     patch_skips, set_filter, set_filter_seats,
 };
+use crate::rule::Ring;
 use crate::statics::{Op, Scope};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
-use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_prog::op::REGS;
 
@@ -350,6 +351,7 @@ pub(crate) fn table_with(
                     | Effect::AddManaWhenSpent(_)
                     | Effect::Reflexive { .. }
                     | Effect::Amass { .. }
+                    | Effect::KeywordAct(_)
             )
         {
             return Err("engine:effect count".into());
@@ -361,6 +363,9 @@ pub(crate) fn table_with(
             }
             let regs = (doubles || x_pump(x)?.is_some()).then_some(X_REGS);
             t.push(live::scope(x, st, parts(x, regs, st, granted)?)?);
+        }
+        if let Some(parts) = ring_parts(e) {
+            t.push(parts);
         }
         // CR 701.47a, 613.1d: the Army amass chooses becomes the subtype
         // (`routine::seam::amass`'s `ADD_EFFECT`).
@@ -398,6 +403,27 @@ pub(crate) fn table_with(
         }
     }
     Ok(t)
+}
+
+/// The Ring-bearer's two parts of a tempt (CR 701.54a, 701.54c): the marked
+/// legendary part first (`replace_ring_bearer` reads the first), then the
+/// rules mark; `None` for any other effect.
+fn ring_parts(e: &Effect) -> Option<Vec<EffectPart>> {
+    let Effect::KeywordAct(a) = e else {
+        return None;
+    };
+    if !matches!(**a, KeywordAct::RingTempts(_)) {
+        return None;
+    }
+    let first = if crate::toggle::on("ring-tempt-real-keeps-old-bearer") {
+        Ring::Unmarked
+    } else {
+        Ring::Legendary
+    };
+    Some(vec![
+        EffectPart::new(Op::RingBearer(first), false),
+        EffectPart::new(Op::RingBearer(Ring::Rule), false),
+    ])
 }
 
 /// The indefinite layer-4 effect amass gives the Army it chooses: it

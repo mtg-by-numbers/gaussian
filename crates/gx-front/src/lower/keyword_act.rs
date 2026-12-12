@@ -183,6 +183,12 @@ pub(super) fn manifest(a: &Value) -> Result<Effect, Refusal> {
     })))
 }
 
+/// `KeywordAction::ManifestDread` and `KeywordAction::RingTempts` (CR 701.62a,
+/// 701.54a); `None` for any other action.
+pub(super) fn dread_or_ring(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    manifest_dread(a, act).or_else(|| ring_tempts(a, act))
+}
+
 /// "Manifest dread": once, by the actor (CR 701.62a); `None` for any other action.
 pub(super) fn manifest_dread(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     let x = act.get("ManifestDread")?;
@@ -197,5 +203,19 @@ pub(super) fn manifest_dread(a: &Value, act: &Value) -> Option<Result<Vec<Effect
         }))]),
         Ok(_) => Err(shape("manifest dread actor")),
         Err(e) => Err(e),
+    })
+}
+
+/// `KeywordAction::RingTempts` (CR 701.54a): the Ring tempts the ability's
+/// controller; `None` for any other action. Any other actor refuses by its
+/// shape.
+pub(super) fn ring_tempts(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    act.str().filter(|s| *s == "RingTempts")?;
+    Some(if is_you(field(a, "actor")) {
+        Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::RingTempts(
+            gx_ir::filter::PlayerRef::You,
+        )))])
+    } else {
+        Err(shape("ring tempts actor"))
     })
 }
