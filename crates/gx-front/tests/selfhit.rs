@@ -10,7 +10,7 @@ use gx_front::json;
 use gx_front::lower::{self, selfhit};
 use gx_front::ogram::FaceRec;
 
-const GRAPPLE: &str = "6b4f1569-2025-46a8-89ba-79859208b04e";
+const NAMED: &str = "6b4f1569-2025-46a8-89ba-79859208b04e";
 const OTHER: &str = "00000000-0000-0000-0000-000000000000";
 
 fn slot(n: i64) -> String {
@@ -26,8 +26,13 @@ fn target(slot: i64) -> String {
 /// An instant with `slots` targets whose one instruction has the dealer
 /// (slot 1) hit target slot `recipient`.
 fn card(id: &str, slots: i64, recipient: i64) -> FaceRec {
+    dealt(id, slots, recipient, 1)
+}
+
+/// [`card`] with the dealer in slot `dealer`.
+fn dealt(id: &str, slots: i64, recipient: i64, dealer: i64) -> FaceRec {
     let targets: Vec<_> = (0..slots).map(slot).collect();
-    let (rec, src) = (target(recipient), target(1));
+    let (rec, src) = (target(recipient), target(dealer));
     let body = format!(
         r#"{{"characteristics":{{"card_types":["Instant"],"supertypes":[],"subtypes":[],"mana_cost":[{{"Generic":1}}]}},"abilities":[{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"DealDamage","args":{{"additional":[],"amount":{{"kind":"Constant","args":2}},"preventable":true,"recipients":{{"kind":"Objects","args":{{"kind":"One","args":{rec}}}}},"rider":null,"source":{src}}}}}}}}}]}}}}}}]}}"#,
         targets.join(",")
@@ -49,12 +54,12 @@ fn card(id: &str, slots: i64, recipient: i64) -> FaceRec {
 /// target and lowers; the same shape on another id is left as read.
 #[test]
 fn the_named_card_is_corrected_and_others_are_not() {
-    let f = card(GRAPPLE, 2, 1);
+    let f = card(NAMED, 2, 1);
     assert!(selfhit::has_shape(f.card.get("abilities").unwrap()));
     let fixed = selfhit::fix(&f).expect("two slots").expect("corrected");
     let abs = fixed.card.get("abilities").unwrap();
     assert!(!selfhit::has_shape(abs), "no self-hit remains");
-    let only_slot0 = card(GRAPPLE, 2, 0);
+    let only_slot0 = card(NAMED, 2, 0);
     assert_eq!(abs, only_slot0.card.get("abilities").unwrap());
     assert!(lower::lower(&f).is_ok());
     assert!(selfhit::fix(&card(OTHER, 2, 1)).unwrap().is_none());
@@ -64,11 +69,13 @@ fn the_named_card_is_corrected_and_others_are_not() {
 /// go); one with the shape but not two slots is refused.
 #[test]
 fn a_right_reading_is_untouched_and_a_wrong_shape_is_refused() {
-    assert!(selfhit::fix(&card(GRAPPLE, 2, 0)).unwrap().is_none());
+    assert!(selfhit::fix(&card(NAMED, 2, 0)).unwrap().is_none());
     for n in [1, 3] {
-        let err = selfhit::fix(&card(GRAPPLE, n, 1)).err().expect("refused");
+        let err = selfhit::fix(&card(NAMED, n, 1)).err().expect("refused");
         assert!(err.starts_with("shape:"), "{err}");
     }
+    let err = selfhit::fix(&dealt(NAMED, 2, 0, 0)).err().expect("slot 0 deals to itself");
+    assert!(err.starts_with("shape:"), "{err}");
 }
 
 /// The real card still has the shape in the pinned data (else its entry can

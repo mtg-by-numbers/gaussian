@@ -1,8 +1,7 @@
 //! A damage instruction whose source is a target and whose recipient is that
-//! same target (CR 608.2c, 120.3). The pinned grammar release reads "target
-//! creature you control deals damage equal to its power to that permanent"
-//! with the recipient as the dealer's own target slot, not the first target;
-//! lowering that as read would have the creature hit itself (#4417). For the
+//! same target (CR 608.2c, 120.3). In one card the pinned grammar release
+//! names the dealer's own target slot as the recipient where the first target
+//! is meant; lowering that as read would have the creature hit itself (#4417). For the
 //! Oracle ids in [`MISREAD`] the recipient is corrected to the other target
 //! (slot 0, index 0) on the decoded abilities, before they are lowered. A
 //! face of the list whose data no longer has the shape is left alone (the
@@ -119,6 +118,10 @@ pub fn fix(f: &FaceRec) -> Result<Option<FaceRec>, Refusal> {
         kv.iter_mut()
             .filter(|(k, _)| k == "abilities")
             .for_each(|(_, a)| correct(a));
+    }
+    // A dealer in slot 0 would be pointed at itself again: not this misreading.
+    if card.get("abilities").is_some_and(has_shape) {
+        return Err(shape("source target deals damage to itself without itself"));
     }
     Ok(Some(FaceRec {
         oracle_id: f.oracle_id.clone(),

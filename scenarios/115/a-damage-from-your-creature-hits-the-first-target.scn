@@ -9,12 +9,12 @@ source cr-rule 115.7
 seats 2
 format duel
 tag target damage oracle
-def "Grapple Stand-in" oracle 6b4f1569-2025-46a8-89ba-79859208b04e
+def "Stand-in Duel" oracle 6b4f1569-2025-46a8-89ba-79859208b04e
 def "Red Ox Stand-in" oracle 679841ad-f3ac-48e2-ba11-2cf6d78642b4
 def "Elf Stand-in" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
 
 [setup]
-card p1 hand "Grapple Stand-in" as @s
+card p1 hand "Stand-in Duel" as @s
 card p2 battlefield "Red Ox Stand-in" as @ox
 card p1 battlefield "Elf Stand-in" as @elf
 mana p1 {G}
