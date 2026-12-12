@@ -31,19 +31,25 @@ const KEPT: &[(&str, &str)] = &[
     ("features", "derived from the flag methods, which RealBook answers itself"),
     ("is_creature_subtype", "reads `subtype_types`, which RealBook overrides from its subtype table"),
     ("attachment_subtypes", "finds Equipment and Aura by name through `subtype_id_end` and `subtype_name`, both overridden"),
-];
-
-/// The defaulted methods `RealBook` leaves at the default and for which no reason is shown
-/// that the default is right: the compiler lowers a card of that kind, or the stand-in
-/// program overrides it, and `RealBook` has no source for it. Each is a possible second
-/// wrong default (reported on #4687, not fixed here); an audit moves a name to `KEPT`
-/// with its reason, or fixes it and drops the line.
-const UNAUDITED: &[&str] = &[
-    "face_down", "meld_pair", "tally_reads", "printed_loyalty", "printed_defense",
-    "entry_counter_seat",
-    "trigger_batch", "has_ascend", "choosable_names", "has_mutate", "mutate_target",
-    "record_min_level", "has_rooms", "trigger_door", "has_bands", "trigger_band",
-    "ability_band", "has_prepare", "enters_prepared",
+    ("tally_reads", "derived from `tally_clamp`, which RealBook overrides from its rows"),
+    ("face_down", "the plain, cloak and disguise profiles are fixed by the rules (CR 708.2, 701.58a, 702.168b); the default builds exactly those, and the stand-in differs only for a wrong engine"),
+    ("printed_loyalty", "derived from `entry`, which RealBook overrides; `a_real_book_prints_the_loyalty_the_card_enters_with` shows the value"),
+    ("printed_defense", "derived from `entry`, which RealBook overrides, as `printed_loyalty` is"),
+    ("entry_counter_seat", "the controller the object enters under is the rule (CR 122.6a); only a wrong engine of the scenario runner answers the owner"),
+    ("trigger_batch", "a compiled trigger carries the mark as `this::BATCH`, which `program_entry` reads: `a_real_batch_trigger_is_marked_by_its_row`"),
+    ("meld_pair", "no meld card lowers (a Meld layout is in no pool card): `no_pool_card_needs_a_default_of_a_kind_that_is_refused`"),
+    ("has_ascend", "the front builds no Ascend permanent, so no row has one: the same test"),
+    ("has_mutate", "mutate and a mutates trigger are refused by the compiler: the same test"),
+    ("mutate_target", "as `has_mutate`"),
+    ("has_rooms", "a Room layout and the door triggers lower to nothing: the same test"),
+    ("trigger_door", "as `has_rooms`"),
+    ("has_bands", "a counter band is refused by the compiler: the same test"),
+    ("trigger_band", "as `has_bands`"),
+    ("ability_band", "as `has_bands`"),
+    ("has_prepare", "the engine does not ask; a prepared card says so in its `entry` row: `a_real_card_that_enters_prepared_says_so_in_its_entry`"),
+    ("enters_prepared", "as `has_prepare`"),
+    ("record_min_level", "`ClassRows` gates only statics, triggers and activated abilities, and the compiler refuses a level-gated record of any other list: `a_class_level_record_outside_the_gated_tables_is_refused`"),
+    ("choosable_names", "the shortlist only prefaces the name universe (`name_count`, overridden), which holds every legal name (CR 201.4); an empty one changes no legal action, only what a bot sees first"),
 ];
 
 /// `src` without its `//` comments.
@@ -143,7 +149,7 @@ fn every_default_is_overridden_or_listed() {
     let (over, kept) = (overridden(), KEPT);
     let missing: Vec<String> = defaulted()
         .into_iter()
-        .filter(|m| !over.contains(m) && !kept.iter().any(|k| k.0 == m) && !UNAUDITED.contains(&m.as_str()))
+        .filter(|m| !over.contains(m) && !kept.iter().any(|k| k.0 == m))
         .collect();
     assert!(
         missing.is_empty(),
@@ -154,11 +160,6 @@ fn every_default_is_overridden_or_listed() {
 #[test]
 fn kept_lines_are_live() {
     let (over, def) = (overridden(), defaulted());
-    for name in UNAUDITED {
-        assert!(def.iter().any(|d| d == name), "UNAUDITED `{name}` is not a defaulted method");
-        assert!(!over.iter().any(|o| o == name), "UNAUDITED `{name}` is overridden by RealBook: drop it");
-        assert!(!KEPT.iter().any(|k| k.0 == *name), "`{name}` is in KEPT and UNAUDITED");
-    }
     for (name, why) in KEPT {
         assert!(def.iter().any(|d| d == name), "KEPT `{name}` is not a defaulted method");
         assert!(!over.iter().any(|o| o == name), "KEPT `{name}` is overridden by RealBook: drop the line");
