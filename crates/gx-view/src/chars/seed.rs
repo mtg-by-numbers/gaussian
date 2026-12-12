@@ -33,14 +33,14 @@ fn scope_dirty(
     scope != ce_scope::NONE && f.resolve(scope).is_some_and(dirty)
 }
 
-/// `SPECIAL` header bits that always widen R to every slot: a layer-4,
-/// layer-5, layer-6 keyword or layer-7 dependency pair (CR 613.8a: the trial
-/// must see every object a provider reaches, not only dirty slots). A live
-/// removal of abilities (CR 613.1f) widens R to every slot an entry can reach
-/// ([`Reach::Reached`]); a full-walk entry
-/// ([`ce::head::special::FULL_WALK_ANY`]) widens it to the battlefield and its
-/// own source ([`Reach::Battlefield`]).
-const WIDEN_ALL: u32 = ce::head::special::TYPES_REACHED
+/// `SPECIAL` header bits that widen R to every slot an entry can reach
+/// ([`Reach::Reached`]): a live removal of abilities (CR 613.1f), and a
+/// layer-4, layer-5, layer-6 keyword or layer-7 dependency pair (CR 613.8a:
+/// the trial must see every object a provider reaches, not only dirty slots).
+/// A full-walk entry ([`ce::head::special::FULL_WALK_ANY`]) widens it to the
+/// battlefield and its own source ([`Reach::Battlefield`]).
+const WIDEN_REACHED: u32 = ce::head::special::REMOVE_ALL
+    | ce::head::special::TYPES_REACHED
     | ce::head::special::COLOUR_REACHED
     | ce::head::special::PT_REACHED
     | ce::head::special::ABILITY_REACHED;
@@ -74,7 +74,8 @@ enum Reach {
     /// battlefield segment (a filtered scope passes only battlefield objects,
     /// CR 611.3a), each entry's source and its attached object, and each
     /// locked set's members and named object (611.2c). What a live removal
-    /// of abilities can change (CR 613.1f, 613.6; [`reached()`]).
+    /// of abilities can change (CR 613.1f, 613.6) and what a dependency
+    /// pair's trial reads (613.8a; [`reached()`]).
     Reached,
     /// Every slot.
     All,
@@ -155,8 +156,9 @@ fn widen_reach(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
 /// What the entries' reach can have moved objects outside the dirty slots
 /// (06 "Incremental behaviour"): [`Reach::All`] when R is every slot.
 ///
-/// A removal of abilities, a layer-2 control change near a dirty object and a
-/// dirty source whose controller moved widen it to every slot. An entry that
+/// A layer-2 control change near a dirty object and a dirty source whose
+/// controller moved widen it to every slot; a removal of abilities and a
+/// dependency pair widen it to [`Reach::Reached`]. An entry that
 /// reaches other objects by filter widens it when its source's controller
 /// (the "you" of its filter) may differ from the one `chars` last walked
 /// with: the source's committed controller against the store's, and any
@@ -177,9 +179,6 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> Reach {
         return Reach::None;
     }
     let special = ce::special(orders);
-    if special & WIDEN_ALL != 0 {
-        return Reach::All;
-    }
     let all = if special & ce::head::special::CONTROL_ENTRY != 0 {
         widen_control(r, s)
     } else {
@@ -190,8 +189,10 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> Reach {
     }
     // A live removal of abilities (CR 613.1f) can change which statics are
     // present (613.6) at any source it reaches, and so any object those
-    // statics reach: R is every slot an entry can reach ([`reached`]).
-    if special & ce::head::special::REMOVE_ALL != 0 {
+    // statics reach; a dependency pair (613.8a) is ordered by a trial over
+    // every object its provider reaches. Both are inside the slots an entry
+    // can reach, so R is those ([`reached`]), never the libraries.
+    if special & WIDEN_REACHED != 0 {
         return Reach::Reached;
     }
     // A dependency among layer-2 control entries (CR 613.8a) is decided by
