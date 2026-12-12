@@ -653,6 +653,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(*player, seen);
             obj_set(set, seen);
         }
+        Effect::ChooseAct(x) => {
+            player_ref(x.player, seen);
+            obj_set(&x.set, seen);
+        }
     }
 }
 

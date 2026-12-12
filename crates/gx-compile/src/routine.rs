@@ -48,6 +48,7 @@ mod tokens;
 mod arith;
 mod attach;
 mod cast_permit;
+mod choose_act;
 mod choose_among;
 mod choose_type;
 mod chosen;
@@ -369,6 +370,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
+        Effect::ChooseAct(x) => choose_act::line(x, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
         Effect::MayCastThisTurn(_)

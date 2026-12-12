@@ -53,6 +53,7 @@ files! {
     census = "census.rs",
     census_out = "census_out.rs",
     charge_counters = "charge_counters.rs",
+    choose_act = "choose_act.rs",
     choose_cards = "choose_cards.rs",
     choose_host = "choose_host.rs",
     choose_move = "choose_move.rs",

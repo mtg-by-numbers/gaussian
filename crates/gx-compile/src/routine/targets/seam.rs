@@ -117,6 +117,10 @@ fn planned(e: &Effect, seen: &mut Seen) {
             player_ref(*player, seen);
             obj_set(set, seen);
         }
+        Effect::ChooseAct(x) => {
+            player_ref(x.player, seen);
+            obj_set(&x.set, seen);
+        }
         // CR 603.7c: the target a delayed trigger's event follows or the set it
         // holds; its body is its own routine's (`routine::delayed_trigger`).
         Effect::DelayedTrigger(d) => {

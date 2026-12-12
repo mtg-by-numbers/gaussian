@@ -59,6 +59,7 @@ files! {
     census_target_reads = "census_target_reads.rs",
     changeling = "changeling.rs",
     charge_counters = "charge_counters.rs",
+    choose_act = "choose_act.rs",
     choose_among = "choose_among.rs",
     choose_cards = "choose_cards.rs",
     choose_host = "choose_host.rs",

@@ -81,24 +81,15 @@ fn a_move_of_another_result_is_not_the_pair() {
     assert!(got.is_err(), "{got:?}");
 }
 
-/// A choice of a count past one, another chooser, a filter that does not say
-/// the chooser controls the permanents, or another destination keeps refusing.
+/// A filter that does not say the chooser controls the permanents, a chooser
+/// the filter does not name, or no move keeps refusing. A count past one and a
+/// move to the library lower as `Effect::ChooseAct` (`choose_act.rs`).
 #[test]
 fn every_other_shape_keeps_its_refusal() {
-    let two = r#"{"AsManyAsCan":{"kind":"Constant","args":2}}"#;
     let any = r#"{"kind":"CardType","args":"Land"}"#;
-    let library = r#"{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Top"}}"#;
     let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
     for (label, got) in [
-        (
-            "count two",
-            body(&[choose(YOU, &land_you_control(), two, 0), mv(0, HAND)]),
-        ),
         ("any land", body(&[choose(YOU, any, ONE, 0), mv(0, HAND)])),
-        (
-            "to the library",
-            body(&[choose(YOU, &land_you_control(), ONE, 0), mv(0, library)]),
-        ),
         (
             "a target chooser",
             body(&[choose(target, &land_you_control(), ONE, 0), mv(0, HAND)]),

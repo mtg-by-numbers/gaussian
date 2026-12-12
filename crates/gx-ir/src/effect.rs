@@ -17,6 +17,8 @@ mod destination;
 pub use destination::Destination;
 mod mana;
 pub use mana::Mana;
+mod choose_act;
+pub use choose_act::{ChooseAct, ChooseActKind};
 mod choose_cards;
 pub use choose_cards::ChooseCards;
 mod recipient;
@@ -557,6 +559,10 @@ pub enum Effect {
         /// The permanents to choose among: a battlefield `Zone` set.
         set: ObjSet,
     },
+    /// A player chooses `n` permanents they control, as the effect resolves, and
+    /// the whole choice then moves, is destroyed, taps or untaps (CR 608.2d,
+    /// 609.3). Appended variant.
+    ChooseAct(Box<ChooseAct>),
 }
 
 /// An ability's announced targets and its effects in order.
