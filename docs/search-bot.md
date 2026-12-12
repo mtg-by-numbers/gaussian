@@ -164,7 +164,7 @@ can save those first generations. Nothing here says that it would lift the level
 <details>
 <summary>Full numbers: strength by generation against `hbot`, 8 rows</summary>
 
-Share of games won at two seats and 100 simulations, where 0.5 is even. Each number pools two loops, 1,792 seed blocks
+Share of games won at two seats and 100 simulations, where 0.5 is even, measured at `bb15fc544`. Each number pools two loops, 1,792 seed blocks
 on the eight real lists and 1,919 or 1,920 on the 16 unseen ones. Every 95% interval is at most 0.014 wide on each
 side; it holds the luck of the deals, not the spread between loops. The two loops behind a number differ by up to 0.06.
 Later generations use more simulations and fewer games (8,000 games at 8 simulations first, 2,500 at 100 last).
@@ -226,12 +226,12 @@ the luck of the deals, not the spread between training runs.
 
 | Question | Result | Where it comes from |
 |---|---|---|
-| How good is a random net? | 0.376 [0.350, 0.401] in one loop, 0.007 [0.002, 0.012] in another, against `hbot` | 448 blocks each, eight real lists, one set of random weights each |
-| How good is the hand-written search against the same bot? | 0.653 [0.630, 0.677] with an even prior, 0.693 [0.669, 0.717] with the 0.7 prior | 448 blocks each, the same eight lists |
+| How good is a random net? | 0.376 [0.350, 0.401] in one loop, 0.007 [0.002, 0.012] in another, against `hbot` | 448 blocks each, eight real lists, one set of random weights each, `3d6e1e9b5` |
+| How good is the hand-written search against the same bot? | 0.653 [0.630, 0.677] with an even prior, 0.693 [0.669, 0.717] with the 0.7 prior | 448 blocks each, the same eight lists, `3d6e1e9b5` |
 | Is the 0.7 prior worth having in play? | yes: 0.549 [0.538, 0.560] for the hand-written leaf with it against the same without it | 1,792 blocks, eight real lists, `bb15fc544` |
-| Does a hand start without a loop reach the teacher? | no: 0.472 [0.458, 0.486] against the hand-written leaf, the 0.7 prior on both, equal simulations | three nets fit on 62,656 games that search had made at 8 simulations; 1,439 blocks on 16 lists no net had seen |
-| Does a gate on later generations help? | 0.529 [0.518, 0.540] on the old eight lists, 0.510 [0.499, 0.523] on 16 unseen ones, against the same loop without it (99.4% intervals) | two loops of 10 generations; by loop 0.530 and 0.528, and 0.527 and 0.494 |
-| Does the net's own prior help? | 0.525 [0.514, 0.537] and 0.532 [0.519, 0.544], against an even prior (99.4% intervals) | two loops; by loop 0.525 and 0.525, and 0.540 and 0.523 |
+| Does a hand start without a loop reach the teacher? | no: 0.472 [0.458, 0.486] against the hand-written leaf, the 0.7 prior on both, equal simulations | three nets fit on 62,656 games that search had made at 8 simulations; 1,439 blocks on 16 lists no net had seen, `bb15fc544` |
+| Does a gate on later generations help? | 0.529 [0.518, 0.540] on the old eight lists, 0.510 [0.499, 0.523] on 16 unseen ones, against the same loop without it (99.4% intervals) | two loops of 10 generations; by loop 0.530 and 0.528, and 0.527 and 0.494; `bb15fc544` |
+| Does the net's own prior help? | 0.525 [0.514, 0.537] and 0.532 [0.519, 0.544], against an even prior (99.4% intervals) | two loops; by loop 0.525 and 0.525, and 0.540 and 0.523; `bb15fc544` |
 
 </details>
 
