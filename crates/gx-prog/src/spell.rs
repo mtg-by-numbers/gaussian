@@ -32,6 +32,19 @@ pub const MANA_SUB_CREATURE: u16 = 0x8000;
 /// `0x4000`.
 pub const MANA_SUB_ABILITY: u16 = 0x4000;
 
+/// The flag on an entry of `Program::mana_subtypes` whose class pays an ability
+/// of a source in any zone, not only a permanent on the battlefield (CR 109.2c,
+/// 113.7, 602.2b: "an ability of an artifact" read as any source, so cycling
+/// from a hand is paid, CR 702.29a). Without it the class needs the source on
+/// the battlefield (CR 109.2).
+pub const MANA_SUB_ANY_ZONE: u16 = 0x2000;
+
+/// The flag on an entry of `Program::mana_subtypes` that is no subtype: its low
+/// six bits are a card-type restriction's pair class (`gx_ir::mana::ManaMore::class`,
+/// 1 to 63), which needs an entry of its own only to carry [`MANA_SUB_ANY_ZONE`]
+/// (CR 106.6). A subtype id is below this flag.
+pub const MANA_SUB_PAIR: u16 = 0x1000;
+
 mod flex;
 
 pub use flex::{FlexKind, FlexPip};
