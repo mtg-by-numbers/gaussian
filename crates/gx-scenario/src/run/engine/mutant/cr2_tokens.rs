@@ -176,6 +176,7 @@ pub const ALL: &[(M, &[&str])] = &[
     // a real card's Clue is made from its printed face, which never reads
     // the kind table; "investigate N times" is proven by the `cr_compile_c`
     // investigate mutants.
+    (M::KindTypesLost, &["701.16"]),
     (
         M::KindTypesLost,
         &[
