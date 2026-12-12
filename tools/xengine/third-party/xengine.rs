@@ -148,6 +148,7 @@ struct GameStats {
 }
 
 /// The fixed policy's state through one game.
+#[derive(Clone)]
 struct Policy {
     /// Dealt slot of each object, followed through zone changes (`Obj::became`).
     rank: HashMap<ObjectId, u32>,

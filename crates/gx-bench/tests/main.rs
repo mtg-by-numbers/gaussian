@@ -33,6 +33,7 @@ files! {
     link = "link.rs",
     m1_precons = "m1_precons.rs",
     m1_standins = "m1_standins.rs",
+    mana_spent = "mana_spent.rs",
     may_pay_reflexive = "may_pay_reflexive.rs",
     name_universe = "name_universe.rs",
     offers_complete = "offers_complete.rs",
