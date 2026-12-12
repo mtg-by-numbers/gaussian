@@ -24,6 +24,14 @@ fn part_of(e: EffectPart, routine: u16) -> Part {
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         COp::RemoveKeywords(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0),
         COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
+        // A goad (CR 701.15b): the must-attack bit, marked by `p`.
+        COp::Rule(b) if b == gx_compile::rule::GOAD => (
+            layer::RULES,
+            Op::Rule,
+            u64::from(gx_compile::rule::MUST_ATTACK),
+            gx_core::control::combat::require::GOAD,
+            0,
+        ),
         COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0),
         COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t),
         COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0),

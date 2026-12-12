@@ -206,7 +206,7 @@ fn designated(objs: &Value) -> bool {
 }
 
 /// The recipient of one designated set.
-fn recipient(s: ObjSet) -> Recipient {
+pub(crate) fn recipient(s: ObjSet) -> Recipient {
     match s {
         // Wrong on purpose under a mutant: the effect lands on its source.
         ObjSet::One(ObjRef::Target(_)) if crate::toggle::on("targets-effect-on-source") => {
@@ -248,7 +248,7 @@ fn live_rules(a: &Value) -> bool {
 
 /// `on` read under the effect's evaluation: a rules-only live set is
 /// [`Recipient::Live`], every other recipient is as [`on`] gives.
-fn read_as(a: &Value, on: Recipient) -> Recipient {
+pub(crate) fn read_as(a: &Value, on: Recipient) -> Recipient {
     match on {
         Recipient::Objects(s)
             if a.get("evaluation").and_then(Value::str) == Some("LiveObjects")
