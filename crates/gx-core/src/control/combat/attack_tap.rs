@@ -1,0 +1,111 @@
+//! `gx-core::control::combat::attack_tap`: the declaration's tap batch
+//! (CR 508.1f, 508.7a, 603.2).
+//!
+//! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
+
+use gx_state::event::Event;
+use gx_state::event::emit::{combat_flag, combat_role};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::zone::status;
+
+use crate::control::step::{Proposed, propose, stage};
+use crate::control::{Ctx, GameStore, StepError};
+
+use super::kw;
+
+/// Which of a declared attacker's rows [`stage_attackers`] stages: the tap
+/// (CR 508.1f) and the bookkeeping (CR 508.7a's declared seat, CR 603.2's
+/// attack count), or one kind of them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    All,
+    Taps,
+    Book,
+}
+
+/// CR 508.1f: every declared attacker taps, in one batch through `act`,
+/// except one with vigilance (702.20b). The declared seat and the attack
+/// count ride in that batch while it fits the staged rows. A declaration
+/// with more rows than that (three rows an attacker: over 106 attackers at
+/// four seats) writes the bookkeeping first, in batches of their own: no
+/// trigger reads those kinds, and the taps stay one batch, so what a tap
+/// trigger sees is the same.
+pub(super) fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> Result<(), StepError> {
+    // One pull for the whole batch: nothing is emitted until `propose` (F39).
+    super::pull(cx)?;
+    match stage_attackers(cx, 0, Part::All) {
+        Ok((k, _)) => {
+            propose(cx, at, k)?;
+            return Ok(());
+        }
+        Err(StepError::Stall(_)) => {}
+        Err(e) => return Err(e),
+    }
+    let mut from = 0;
+    while from < super::n_rows(cx.g) {
+        let (k, next) = stage_attackers(cx, from, Part::Book)?;
+        if next == from {
+            return Err(StepError::BadFrame(at));
+        }
+        // Bookkeeping kinds have no replacement: a batch that waits in a
+        // `Replace` frame would lose the parts after it.
+        if propose(cx, at, k)? == Proposed::Suspended {
+            return Err(StepError::BadFrame(at));
+        }
+        from = next;
+        super::pull(cx)?;
+    }
+    let (k, _) = stage_attackers(cx, 0, Part::Taps)?;
+    propose(cx, at, k)?;
+    Ok(())
+}
+
+/// Stages the rows `part` names of the declared attackers from combat row
+/// `from` on, at slot 0 of `env.staged`. `Part::Book` stops before the
+/// attacker whose two rows would not fit, and says where to go on; any other
+/// part past the staged rows is the caller's capacity stall. Returns the rows
+/// staged and the next combat row.
+fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    from: usize,
+    part: Part,
+) -> Result<(usize, usize), StepError> {
+    let mut k = 0;
+    let n = super::n_rows(cx.g);
+    for i in from..n {
+        let Some(c) = super::row(cx.g, i) else {
+            continue;
+        };
+        let declared = c.flags & combat_flag::ENTERED == 0;
+        if !declared || !super::is(cx.g, &c, combat_role::ATTACKER) {
+            continue;
+        }
+        if part == Part::Book && k + 2 > cx.env.staged.len() {
+            return Ok((k, i));
+        }
+        let slot = ObjRef::from_u32(c.obj).slot as usize;
+        let Some(u) = super::unit(cx, slot) else {
+            continue;
+        };
+        if part != Part::Book && u.status & status::TAPPED == 0 && !u.any(kw::VIGILANCE) {
+            stage(cx, k, Event::tap(0, c.obj))?;
+            k += 1;
+        }
+        if part == Part::Taps {
+            continue;
+        }
+        // CR 508.7a: the player it was declared against, kept for the combat.
+        if let Some(ev) = super::declared::designation(c.obj, c.declared_target) {
+            stage(cx, k, ev)?;
+            k += 1;
+        }
+        // CR 603.2, 508.1: per-object this-turn count of declared attacks.
+        k = super::attack_count::stage_count(cx, k, c.obj)?;
+    }
+    Ok((k, n))
+}
