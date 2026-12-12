@@ -42,7 +42,7 @@ use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{Effect, Mana};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
-use gx_ir::mana::{ManaMore, Use};
+use gx_ir::mana::{ManaMore, ManaWhenSpent, SpentOn, Use};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -53,11 +53,13 @@ pub const KINDS: &[&str] = &[
     "ManaUse::CastSpell",
     "ManaUse::ActivateAbility",
     "ManaUse::Either",
+    "ManaUse::WhenSpent",
+    "Operand::Program",
     "ManaProduction::CouldProduce",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/11";
+pub const VERSION: &str = "mana/12";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -429,6 +431,63 @@ fn clause(
     Ok(())
 }
 
+/// The spells a rider's trigger is made for (CR 106.6, 205.3): a creature spell
+/// of one subtype. Any other filter is `shape:mana rider filter`.
+fn spent_on(f: &Value) -> Result<SpentOn, Refusal> {
+    match creature_of(f)? {
+        Some(name) => Ok(SpentOn::CreatureSubtype(
+            super::filter::subtype(name).to_owned(),
+        )),
+        None => Err(shape("mana rider filter")),
+    }
+}
+
+/// Whether `e` is an effect a rider's trigger may run: it reads its controller
+/// only, never the spell, the mana's source or a target (CR 603.7a).
+fn controller_only(e: &Effect) -> bool {
+    use gx_ir::library::Library;
+    let you = |p: &PlayerSet| matches!(p, PlayerSet::One(PlayerRef::You));
+    match e {
+        Effect::Draw(p, _) | Effect::GainLife(p, _) | Effect::LoseLife(p, _) => you(p),
+        Effect::Library(l) => matches!(
+            **l,
+            Library::Scry(PlayerRef::You, _) | Library::Surveil(PlayerRef::You, _)
+        ),
+        _ => false,
+    }
+}
+
+/// Lowers `AddMana` with a `WhenSpent` rider `w` (CR 106.6, 603.7a): a fixed
+/// production whose units make the trigger `body` when spent on a spell `spent_on`
+/// names. A rider for abilities or this turn only, a body that reads more than
+/// its controller, and any other production are refused by name.
+fn when_spent(a: &Value, w: &Value) -> Result<Effect, Refusal> {
+    let flag = |k: &str| match w.get(k) {
+        Some(Value::Bool(b)) => Ok(*b),
+        _ => Err(shape("mana when spent")),
+    };
+    if flag("abilities")? || flag("this_turn")? {
+        return Err(shape("mana when spent"));
+    }
+    let body = super::ability::body(w.get("body").map(args), Vec::new())?;
+    if !body.targets.is_empty() || !body.effects.iter().all(controller_only) {
+        return Err(shape("mana when spent"));
+    }
+    let spells = spent_on(field(w, "spells"))?;
+    let mana = mana_of(field(a, "mana"))?;
+    if mana
+        .iter()
+        .any(|(m, _)| matches!(m, Mana::Any | Mana::Chosen))
+    {
+        return Err(shape("mana rider colour"));
+    }
+    Ok(Effect::AddManaWhenSpent(Box::new(ManaWhenSpent {
+        mana,
+        spells,
+        body,
+    })))
+}
+
 /// The effect an `AddMana` operation's arguments `a` with a non-null `restriction` (`ManaUse`, `SpendAs`) lower to, or `None` for today's `shape:add mana` refusal (`add_mana`).
 pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
     // Only the controller's own mana (CR 106.3); else today's refusal.
@@ -439,6 +498,9 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
         return None;
     }
     let r = field(a, "restriction");
+    if let Some(w) = r.get("WhenSpent") {
+        return Some(when_spent(a, w));
+    }
     // A restriction of no kind this family knows keeps today's refusal.
     let known = [
         "CastSpell",

@@ -432,6 +432,17 @@ impl Program for ScenarioProgram {
     fn mana_subtypes(&self) -> &[u16] {
         &self.mana_subtypes
     }
+    /// Row 0: the haste rider of `mana-spent-on-a-creature-spell-gives-it-haste`.
+    fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
+        use gx_prog::mana_rider::{ANY_CREATURE, HASTE_EOT, Row};
+        const R: Row = Row {
+            test: ANY_CREATURE,
+            arg: 0,
+            grant: HASTE_EOT,
+            routine: 0,
+        };
+        std::slice::from_ref(&R)
+    }
     fn has_landwalk(&self) -> bool {
         self.landwalk
     }

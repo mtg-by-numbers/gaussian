@@ -344,6 +344,7 @@ pub(crate) fn table_with(
                 e,
                 Effect::Continuous(_)
                     | Effect::DelayedTrigger(_)
+                    | Effect::AddManaWhenSpent(_)
                     | Effect::Reflexive { .. }
                     | Effect::Amass { .. }
             )
@@ -375,6 +376,12 @@ pub(crate) fn table_with(
             } else {
                 crate::layout::granted::compile(&a, st, granted)?
             };
+            t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
+        }
+        // CR 603.7a: the trigger of mana spent on a spell, a granted row; noted for `layout::riders`.
+        if let Effect::AddManaWhenSpent(w) = e {
+            let k = crate::routine::reflexive::row(&w.body, None, st, granted)?;
+            st.rider_note(w, k);
             t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
         }
         // CR 603.12: a reflexive trigger's row, put by `REFLEX` alone. The
