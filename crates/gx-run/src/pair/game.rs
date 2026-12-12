@@ -259,22 +259,37 @@ pub fn parse_decks(text: &str) -> Result<Vec<String>, String> {
 /// One deck pass over `found` (stem, path), then the link.
 fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, String> {
     let pool = Pool::load().map_err(|m| missing(&m))?;
-    let stock = if standins {
-        Some(Stock::load(&pool).map_err(|m| missing(&m))?)
+    link_in(&pool, found, standins)
+}
+
+/// [`link_found`] over a loaded `pool`. The stand-in stock lowers the whole
+/// release, so it is loaded only when a line of a list cannot be linked as it
+/// is; lists that need none give the tables `standins = false` gives (a deck
+/// with no stand-in stamps as one not stood in).
+pub(crate) fn link_in(
+    pool: &Pool,
+    found: Vec<(String, PathBuf)>,
+    standins: bool,
+) -> Result<Tables, String> {
+    let mut texts = Vec::with_capacity(found.len());
+    for (_, path) in &found {
+        texts.push(std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?);
+    }
+    let stock = if standins && texts.iter().any(|t| needs_stand_in(pool, t)) {
+        Some(Stock::load(pool).map_err(|m| missing(&m))?)
     } else {
         None
     };
     let mut deck_lists = Vec::with_capacity(N);
     let mut stood_all = Vec::with_capacity(N);
-    for (stem, path) in &found {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    for ((stem, _), text) in found.iter().zip(&texts) {
         deck_lists.push(match &stock {
             None => {
                 stood_all.push(None);
-                list_from_tsv(&text)
+                list_from_tsv(text)
             }
             Some(stock) => {
-                let stood = stand_in(&resolved(&text), &pool, stock);
+                let stood = stand_in(&resolved(text), pool, stock);
                 if !stood.complete() {
                     return Err(format!(
                         "deck {stem}: {} card(s) have no stand-in",
@@ -287,7 +302,7 @@ fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, S
             }
         });
     }
-    let linked = link::link(&pool, &deck_lists).map_err(|r| refused(&r))?;
+    let linked = link::link(pool, &deck_lists).map_err(|r| refused(&r))?;
     let seats = found.len();
     if linked.decks.len() != seats {
         return Err(format!(
@@ -312,7 +327,7 @@ fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, S
     let decks: [Vec<u16>; N] = core::array::from_fn(|k| linked.decks[k.min(seats - 1)].clone());
     let commanders: [u16; N] = core::array::from_fn(|k| linked.commanders[k.min(seats - 1)][0]);
     Ok(Tables {
-        facts: facts_of(&linked.book, &oracle_ids(&pool, &deck_lists))?,
+        facts: facts_of(&linked.book, &oracle_ids(pool, &deck_lists))?,
         book: linked.book,
         decks,
         commanders,
@@ -320,6 +335,14 @@ fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, S
         source: Source::Lists(found.into_iter().map(|(stem, _)| stem).collect()),
         standins: Stamp::of(&stood_all.iter().map(Option::as_ref).collect::<Vec<_>>()),
     })
+}
+
+/// Whether a line of the `.ids.tsv` text cannot be linked as it is (the test
+/// `stand_in` replaces on); lowers only the cards the list names.
+fn needs_stand_in(pool: &Pool, text: &str) -> bool {
+    names::ids_tsv(text)
+        .iter()
+        .any(|(_, id, _)| !pool.reasons(id).is_empty())
 }
 
 /// A `.ids.tsv` file's lines as resolved lines, the form a stand-in pass
