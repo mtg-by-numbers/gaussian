@@ -1,6 +1,8 @@
 //! `Filter::only_zone`: whether the compiled clauses, not the card, let only
 //! one zone's objects pass (CR 109.2, 400.1).
 
+gx_alloc::install!();
+
 use gx_prog::filter::{Candidate, Clause, Filter, FilterCx, sig, test};
 
 const ON_FIELD: u8 = 4;
