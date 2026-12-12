@@ -1,0 +1,21 @@
+//! The zone a filter's signature clauses name (CR 109.2, 400.1).
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
+
+use super::{Filter, sig};
+
+impl Filter {
+    /// Whether only an object in the zone with one-hot bit `bit` can pass:
+    /// every clause wants that bit of the signature's zone field. A filter
+    /// with no clause says nothing about zones. A caller that scans may then
+    /// walk that zone alone; a `false` says only that it must walk them all.
+    pub fn only_zone(&self, bit: u8) -> bool {
+        let z = u128::from(bit) << sig::ZONE;
+        self.n != 0
+            && self
+                .clauses
+                .iter()
+                .take(usize::from(self.n))
+                .all(|c| c.mask & c.want & z != 0)
+    }
+}

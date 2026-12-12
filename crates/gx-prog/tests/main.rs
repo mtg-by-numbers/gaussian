@@ -23,6 +23,7 @@ files! {
     filter_anyclause = "filter_anyclause.rs",
     filter_operand = "filter_operand.rs",
     filter_record = "filter_record.rs",
+    filter_zone = "filter_zone.rs",
     format_deck = "format_deck.rs",
     format_deck_commander = "format_deck_commander.rs",
     format_rules = "format_rules.rs",

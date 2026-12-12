@@ -136,6 +136,7 @@ pub mod needs;
 pub mod operand;
 mod subs;
 mod worn;
+mod zone;
 pub use codec::MAX_WORDS;
 pub use codes::{mana_spent, prop, seats};
 pub use operand::Operand;
