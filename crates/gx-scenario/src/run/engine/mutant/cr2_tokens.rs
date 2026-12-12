@@ -164,13 +164,12 @@ group! {
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::KindTypesLost, &["111.10d"]),
-    (M::KindTypesLost, &["111.10i"]),
     (
         M::KindEffectsLost,
         &[
-            "111.10a", "111.10b", "111.10c", "111.10f", "111.10e", "111.10g", "111.10i", "111.10j",
-            "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10s",
-            "111.10u", "111.10v", "111.10x", "701.53b",
+            "111.10a", "111.10b", "111.10c", "111.10f", "111.10e", "111.10g", "111.10j", "111.10k",
+            "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10s", "111.10u", "111.10v",
+            "111.10x", "701.53b",
         ],
     ),
     // Not 701.16a: the mutation breaks the predefined Clue kind's types, and
@@ -181,9 +180,8 @@ pub const ALL: &[(M, &[&str])] = &[
         M::KindTypesLost,
         &[
             "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10e", "111.10f", "111.10g",
-            "111.10i", "111.10j", "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r",
-            "111.10s", "111.10u", "111.10v", "111.10x", "701.16", "701.53", "701.53a", "701.53b",
-            "701.7",
+            "111.10j", "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10s",
+            "111.10u", "111.10v", "111.10x", "701.16", "701.53b", "701.7",
         ],
     ),
     (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),
@@ -228,14 +226,30 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LanderEntersUntapped, &["111.10u"]),
     (M::LanderAtSorcerySpeed, &["111.10u"]),
     (M::ExploreCounterOnLand, &["111.10s"]),
-    (M::IncubateNoCounters, &["701.53", "701.53a"]),
-    (M::IncubatorTransformLost, &["111.10i", "701.53", "701.53b"]),
-    (M::IncubatorAtSorcerySpeed, &["111.10i", "701.53b"]),
 ];
+
+/// The scenario whose hand-built Incubator token the incubate mutants break.
+const HAND: &str = "incubate-creates-an-incubator-with-counters";
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hand-built token only; a real card's is `cr_compile_incubate`'s.
+    (
+        M::IncubateNoCounters,
+        &["701.53", "701.53a"],
+        &[HAND],
+    ),
+    (
+        M::IncubatorTransformLost,
+        &["111.10i", "701.53", "701.53b"],
+        &[HAND],
+    ),
+    (
+        M::IncubatorAtSorcerySpeed,
+        &["111.10i", "701.53b"],
+        &[HAND],
+    ),
     (
         M::StaleTokenCopyCreates,
         &["111.12"],

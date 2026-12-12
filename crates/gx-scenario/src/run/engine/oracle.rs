@@ -12,6 +12,7 @@
 mod lines;
 pub(super) mod printed;
 mod program;
+mod token_names;
 
 pub use lines::Special;
 
@@ -597,8 +598,7 @@ fn face_names(
             if let std::collections::btree_map::Entry::Vacant(e) = seen.entry(key) {
                 next += 1;
                 e.insert(next);
-                let name_id = book.face(next, 0).name;
-                out.entry(name_id).or_insert_with(|| f.name.clone());
+                token_names::add(book, next, f, &mut out);
             }
         }
     };

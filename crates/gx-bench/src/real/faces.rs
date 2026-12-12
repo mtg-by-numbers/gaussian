@@ -134,9 +134,11 @@ pub struct Faces {
 }
 
 impl Faces {
-    /// The faces of `cards` (`fronts` are their compiled face-0 rows), whose
-    /// extra rows start after the `base` card and token rows, in card order.
-    pub fn of(cards: &[&Lowered], fronts: &[Row], base: usize) -> Self {
+    /// The faces of `cards` (`fronts` are their compiled face-0 rows, the token
+    /// rows after them), whose extra rows start after the `base` card and token
+    /// rows, in card order, then those of the transforming tokens (`token_backs`:
+    /// per token row, whether it has a back row; CR 111.10i).
+    pub fn of(cards: &[&Lowered], fronts: &[Row], base: usize, token_backs: &[bool]) -> Self {
         let mut next = base;
         let splits: Vec<u8> = fronts.iter().map(|r| r.split).collect();
         let aftermath = splits
@@ -153,6 +155,19 @@ impl Faces {
                     *slot = u16::try_from(next).unwrap_or(0);
                 }
                 lay = l.layout as u8;
+            }
+            rows.push(row);
+            layouts.push(lay);
+        }
+        // A transforming token (CR 111.10i) has the layout and a back row of
+        // its own; a token of one face reads as face 0 (`row_of`).
+        for (k, &back) in token_backs.iter().enumerate() {
+            let mut row = [u16::try_from(cards.len() + k + 1).unwrap_or(0), 0, 0];
+            let mut lay = 0;
+            if back {
+                next += 1;
+                row[1] = u16::try_from(next).unwrap_or(0);
+                lay = Layout::Transforming as u8;
             }
             rows.push(row);
             layouts.push(lay);
