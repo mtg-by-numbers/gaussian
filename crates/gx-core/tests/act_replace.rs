@@ -236,7 +236,8 @@ fn two_draw_replacements_the_player_orders_them() {
 }
 
 /// Two draw-two effects: draw 1 becomes 4, not an endless loop (CR 614.5,
-/// 616.1f); "instead" children inherit the applied set.
+/// 616.1f); "instead" children inherit the applied set. The two are one
+/// ability twice over, so their order is not asked.
 #[test]
 fn each_replacement_applies_once_per_event() {
     let mut t = Game::new();
@@ -245,10 +246,49 @@ fn each_replacement_applies_once_per_event() {
     t.bf(stub::DRAW_TWO, 0);
     assert!(matches!(
         t.act::<NoJournal>(&[Event::draw(0, 0, 0)], &[]),
-        Acted::Suspended { .. }
+        Acted::Done { .. }
     ));
-    t.choose::<NoJournal>(1);
     assert_eq!(t.in_zone(zone::hand(0)), 4);
+}
+
+/// An order is asked for unless the candidates are one ability several times
+/// over (CR 616.1; 07 "Replace frame step"): one card, one controller, mandatory,
+/// with no state of its own. Each case breaks one of those.
+#[test]
+fn only_one_ability_several_times_over_is_not_ordered() {
+    let asks = |sources: &[(u16, u8)], shields: usize, ev: fn(ObjRef) -> Event| {
+        let mut t = Game::new();
+        t.library(0, 6);
+        for &(card, seat) in sources {
+            t.bf(card, seat);
+        }
+        let c = t.bf(7, 0);
+        for i in 0..shields {
+            t.shield(i, c.to_u32(), 2);
+        }
+        matches!(
+            t.act::<NoJournal>(&[ev(c)], &[]),
+            Acted::Suspended { .. }
+        )
+    };
+    let die = |c: ObjRef| {
+        let to = pack_dest(zone::graveyard(0), Pos::Top);
+        Event::zone_move(0, c.to_u32(), to, Cause::Destroy)
+    };
+    let draw = |_: ObjRef| Event::draw(0, 0, 0);
+    let damage = |c: ObjRef| gx_core::exec::damage(0, c.to_u32(), 3, false);
+    let exile = stub::DIE_TO_EXILE;
+    assert!(!asks(&[(exile, 0), (exile, 0)], 0, die), "the same twice");
+    assert!(asks(&[(exile, 0), (exile, 1)], 0, die), "two controllers");
+    let other = stub::DIE_TO_EXILE_TOO;
+    assert!(asks(&[(exile, 0), (other, 0)], 0, die), "two cards");
+    assert!(
+        asks(&[(exile, 0), (exile, 0), (other, 0)], 0, die),
+        "a third effect in the choice"
+    );
+    let may = stub::MAY_DRAW_TWO;
+    assert!(asks(&[(may, 0), (may, 0)], 0, draw), "optional");
+    assert!(asks(&[], 2, damage), "two shields with amounts left");
 }
 
 /// Two counter doublers: one counter becomes four (CR 614.5, 616.1f).
@@ -263,9 +303,8 @@ fn two_counter_doublers_make_four() {
         .with_c(1 | 1 << 8);
     assert!(matches!(
         t.act::<NoJournal>(&[add], &[]),
-        Acted::Suspended { .. }
+        Acted::Done { .. }
     ));
-    t.choose::<NoJournal>(0);
     assert_eq!(counters(&t.g, c), 4);
 }
 

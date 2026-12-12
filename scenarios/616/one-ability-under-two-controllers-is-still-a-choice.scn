@@ -1,0 +1,36 @@
+# Two copies of one real card under two controllers: if a nontoken creature an
+# opponent controls would die, exile it instead and create a Zombie. p2's
+# creature would die, so both apply; which one does decides who gets the
+# Zombie, and p2 chooses (CR 616.1).
+scenario one-ability-under-two-controllers-is-still-a-choice
+cites 616.1
+source cr-rule 616.1
+seats 3
+format duel
+tag replace token multiplayer oracle
+def "Grave Baron" oracle e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grave Baron" as @near
+card p3 battlefield "Grave Baron" as @far
+card p2 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @far
+
+[expect]
+zone @bear exile
+tokens p3 1 creature
+tokens p1 0 creature

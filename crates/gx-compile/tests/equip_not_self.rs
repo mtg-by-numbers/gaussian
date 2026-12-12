@@ -1,7 +1,8 @@
-//! The equip and fortify abilities (CR 702.6a, 702.67a): an Equipment or
-//! Fortification can't be attached to itself (CR 301.5c, 701.3b), so the
-//! ability's target spec excludes the source ("another"), also when the
-//! source is itself a creature or a land.
+//! The equip and fortify abilities (CR 702.6a, 702.67a): equip targets a
+//! creature its controller controls, the Equipment itself when it is one
+//! (CR 115.4; CR 301.5c stops the attaching at resolution, not the targeting),
+//! so its target spec has no source exclusion. A Fortification can't be
+//! attached to itself (CR 701.3b), so fortify's spec excludes the source.
 
 gx_alloc::install!();
 
@@ -35,14 +36,17 @@ fn target_atoms(k: Keyword, subtype: &str) -> Vec<(u8, u8, i16)> {
 }
 
 #[test]
-fn equip_target_is_another_object() {
-    let want = vec![(atom::SOURCE, cmp::NE, 1)];
+fn equip_target_includes_the_source() {
     assert_eq!(
         target_atoms(Keyword::Equip(ManaCost::default()), "Equipment"),
-        want
+        vec![]
     );
+}
+
+#[test]
+fn fortify_target_is_another_object() {
     assert_eq!(
         target_atoms(Keyword::Fortify(ManaCost::default()), "Fortification"),
-        want
+        vec![(atom::SOURCE, cmp::NE, 1)]
     );
 }

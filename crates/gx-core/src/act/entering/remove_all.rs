@@ -262,6 +262,7 @@ fn part_filter_ok<B: ?Sized>(
         turn_history: 0,
         attached_to: 0,
         worn: 0,
+        family: 0,
     };
     let attached = src_slot
         .filter(|_| f.reads_attached())

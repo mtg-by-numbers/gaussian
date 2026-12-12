@@ -12,14 +12,14 @@ source cr-rule 601.2c
 seats 2
 format duel
 tag cast x filter
-def "Weigh Down" instant cost {B} x target creature where mv=x does "DESTROY r0; RET"
+def "Stand-in BD" instant cost {B} x target creature where mv=x does "DESTROY r0; RET"
 def "Reach Down" instant cost {B}{B}{B} x target creature where mv=x does "DESTROY r0; RET"
 def "Pair Pup" creature 2/2 cost {2}
 def "Pair Pup Twin" creature 2/2 cost {2}
 def "Drain Pulse" instant cost {R} x target player does "LOSE_LIFE r0, ctx.x; RET"
 
 [setup]
-card p1 hand "Weigh Down" as @fit
+card p1 hand "Stand-in BD" as @fit
 card p1 hand "Reach Down" as @miss
 card p2 battlefield "Pair Pup" as @pup
 card p2 battlefield "Pair Pup Twin" as @twin

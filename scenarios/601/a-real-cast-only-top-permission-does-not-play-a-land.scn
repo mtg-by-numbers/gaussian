@@ -1,0 +1,23 @@
+# A real permission to cast some spells from the
+# top of the library (CR 601.3) is not a permission to play lands (CR 305.1):
+# the land on top is not played.
+scenario a-real-cast-only-top-permission-does-not-play-a-land
+cites 601.3b
+source cr-rule 601.3b
+seats 2
+format duel
+tag x oracle
+def "Stand-in Lens" oracle b1e0841d-b004-40f9-a644-aecb422f6ad5
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Lens"
+card p1 library "Stand-in Wood" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @top
+zone @top library

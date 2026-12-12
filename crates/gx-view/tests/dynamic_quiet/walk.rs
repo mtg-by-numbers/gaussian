@@ -25,13 +25,17 @@ fn same(a: &Dv, b: &Dv) -> bool {
         && a.ce_orders == b.ce_orders
 }
 
-/// Slots used by the walk: eighteen permanents, some of which leave and return.
-const SLOTS: u16 = 18;
+/// Slots of permanents in the walk, some of which leave and return.
+const SLOTS: u16 = 20;
+/// The slots after them: abilities and tokens that come and cease to exist, and
+/// cards with a counted size that move between a hand, the stack, the
+/// battlefield and a graveyard.
+const EXTRA: u16 = 5;
 
 /// The cards the walk deals, by slot.
 const DEAL: [u16; SLOTS as usize] = [
     HOST, HOST, TAPPER, BYSTANDER, UNLESS, WHILE, UNLESS, SENTRY, SENTRY, RAIDER, TURNCOAT, WHILE,
-    CROWD, LIFER, TURNER, HISTORIAN, VETERAN, MEDIC,
+    CROWD, LIFER, TURNER, HISTORIAN, VETERAN, MEDIC, LEGION, BANNER,
 ];
 
 fn is_aura(card: u16) -> bool {
@@ -49,6 +53,40 @@ fn history(o: u32, on: bool) -> Event {
     Event::new(kind, 0).with_a(o).with_c(c)
 }
 
+/// A change of one of the [`EXTRA`] slots.
+fn extra(w: &World, rng: &mut Xoshiro256, seat: u8) -> Option<Event> {
+    let s = SLOTS + rng.below(u32::from(EXTRA)) as u16;
+    let slot = w.g.slots[usize::from(s)];
+    let (bf, stack) = (zone::battlefield(N), zone::stack(N));
+    let swarm = s < SLOTS + 2;
+    if slot.zone == zone::NONE {
+        let (card, to) = match (swarm, rng.below(3)) {
+            (true, _) => (SWARM, zone::hand(usize::from(seat))),
+            (false, 0) => (HOST, bf),
+            (false, _) => (HOST, stack),
+        };
+        return Some(
+            Event::zone_move(0, u32::from(s), pack_dest(to, Pos::Top), Cause::Create)
+                .with_b(u32::from(card) | (u32::from(seat) << 24)),
+        );
+    }
+    let o = w.g.obj(s)?.to_u32();
+    let owner = usize::from(slot.owner());
+    let (to, cause) = if !swarm {
+        (zone::NONE, Cause::Cease)
+    } else if slot.zone == stack {
+        match rng.below(3) {
+            0 => (zone::graveyard(owner), Cause::Counter),
+            _ => (bf, Cause::Resolve),
+        }
+    } else if slot.zone == zone::hand(owner) {
+        (stack, Cause::Play)
+    } else {
+        (zone::hand(owner), Cause::Effect)
+    };
+    Some(Event::zone_move(0, o, pack_dest(to, Pos::Top), cause))
+}
+
 /// One random event of a game of `seats` seats, or `None` when the pick does
 /// not apply to the board.
 fn step(w: &mut World, rng: &mut Xoshiro256, seats: u32) -> Option<()> {
@@ -58,7 +96,8 @@ fn step(w: &mut World, rng: &mut Xoshiro256, seats: u32) -> Option<()> {
     let live = slot.zone == bf;
     let o = w.g.obj(s).map(|o| o.to_u32());
     let seat = rng.below(seats) as u8;
-    let ev = match rng.below(20) {
+    let ev = match rng.below(26) {
+        20..=25 => extra(w, rng, seat)?,
         19 => {
             // Damage from `s` to another permanent (CR 120.3).
             let to = w.g.obj(rng.below(u32::from(SLOTS)) as u16)?.to_u32();

@@ -12,7 +12,7 @@ source cr-rule 105.2b
 seats 4
 format commander
 tag multiplayer cast trigger oracle colour
-def "Dragon Engine" oracle 3ed41d2d-211b-4013-8562-8c64d54cc43a
+def "Stand-in M" oracle 3ed41d2d-211b-4013-8562-8c64d54cc43a
 def "Two-Tone Captain" oracle 070d22cf-2eed-4d04-b932-4b8339ea9b7a
 def "Brass Shell" oracle 7af75024-6c9b-4844-aeb6-81de25464822
 
@@ -25,7 +25,7 @@ commander p1 "Hound Captain" as @c1
 commander p2 "Feline Regent" as @c2
 commander p3 "Goblin Foreman" as @c3
 commander p4 "Sphinx Archivist" as @c4
-card p1 battlefield "Dragon Engine" as @engine
+card p1 battlefield "Stand-in M" as @engine
 card p1 hand "Two-Tone Captain" as @gw
 card p1 hand "Brass Shell" as @shell
 card p1 library "Chalk Flat" x 10

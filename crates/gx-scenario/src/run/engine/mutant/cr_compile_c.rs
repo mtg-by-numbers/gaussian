@@ -8,6 +8,9 @@
 
 group! {
     CrCompileC;
+    /// A token face with a basic land type gets no mana ability (wrong,
+    /// CR 305.6).
+    TokenBasicLandManaDropped,
     /// A basic land type's intrinsic mana ability counts as printed text for
     /// colour identity: a Forest has identity G (wrong, CR 903.4c).
     ReminderManaAbilityCounts,
@@ -207,6 +210,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-opponent-dealt-seven-damage-in-two-events-enables-the-play"],
     ),
     (
+        M::TokenBasicLandManaDropped,
+        &["305.6"],
+        &["a-forest-creature-token-taps-for-green"],
+    ),
+    (
         M::SplitTypesLeftOnly,
         &["709.4c"],
         &["a-split-card-has-the-types-of-both-halves"],
@@ -357,6 +365,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnionDamageSourceIsSpell, "gx-front::lower::ability::unions"),
     (M::OpponentHistoryStrict, "gx-compile::routine::m1p_history"),
     (M::OpponentHistoryEvery, "gx-compile::routine::m1p_history"),
+    (M::TokenBasicLandManaDropped, "gx-front::lower::tokens"),
     (M::SplitTypesLeftOnly, "gx-front::lower::split"),
     (M::IdentityFirstFaceOnly, "gx-compile::layout"),
     (M::PlayerAttacksPerAttacker, "gx-front::lower::lanes::m1p_raid"),
@@ -401,6 +410,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::UnionDamageSourceIsSpell => "damage-union-source-is-spell",
         M::OpponentHistoryStrict => "opponent-history-strict",
         M::OpponentHistoryEvery => "opponent-history-every",
+        M::TokenBasicLandManaDropped => "token-basic-land-mana-dropped",
         M::SplitTypesLeftOnly => "split-types-left-only",
         M::IdentityFirstFaceOnly => "identity-first-face-only",
         M::PlayerAttacksPerAttacker => "player-attacks-per-attacker",

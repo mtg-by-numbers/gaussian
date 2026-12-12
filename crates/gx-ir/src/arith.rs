@@ -176,4 +176,9 @@ pub enum DistinctProp {
     CardTypes,
     /// The colours among the objects, 0 to 5 (CR 105.2): colourless is none.
     Colours,
+    // #4251 (D-LABEL append)
+    /// The names among the objects (CR 201.2): an object with no name counts
+    /// for nothing, two objects of one name count once (a token of one kind
+    /// shares its name, CR 111.4).
+    Names,
 }

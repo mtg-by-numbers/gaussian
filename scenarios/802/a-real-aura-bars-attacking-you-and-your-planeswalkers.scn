@@ -1,7 +1,7 @@
 # A real Aura's "can't attack you or planeswalkers you control" (CR 508.1c,
 # 802.3a): four seats. p3 enchants p1's creature; it may attack p2, p4 and
 # p4's planeswalker, and neither p3 nor p3's planeswalker.
-# - Vow of Duty (1e7bddbd-e448-4aea-9d18-b44bd45837c5): enchant creature;
+# - Stand-in BB (1e7bddbd-e448-4aea-9d18-b44bd45837c5): enchant creature;
 #   +2/+2, vigilance, and can't attack you or planeswalkers you control.
 scenario a-real-aura-bars-attacking-you-and-your-planeswalkers
 cites 802.3a
@@ -9,15 +9,15 @@ source cr-rule 802.3a
 seats 4
 format duel
 tag combat multiplayer oracle
-def "Vow of Duty" oracle 1e7bddbd-e448-4aea-9d18-b44bd45837c5
+def "Stand-in BB" oracle 1e7bddbd-e448-4aea-9d18-b44bd45837c5
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
-def "Jace Beleren" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in AC" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
 
 [setup]
 card p1 battlefield "Moss Bear" as @bear
-card p3 battlefield "Vow of Duty" attached @bear as @vow
-card p3 battlefield "Jace Beleren" as @jace3 counter loyalty 3
-card p4 battlefield "Jace Beleren" as @jace4 counter loyalty 3
+card p3 battlefield "Stand-in BB" attached @bear as @vow
+card p3 battlefield "Stand-in AC" as @jace3 counter loyalty 3
+card p4 battlefield "Stand-in AC" as @jace4 counter loyalty 3
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5

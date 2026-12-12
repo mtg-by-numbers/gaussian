@@ -1,0 +1,105 @@
+//! Compilation of `Filter::HasFamily` (CR 702.51a; #4398): one `FAMILY` atom
+//! over a mask, sharing the printed kinds' need, so only the sites that fill
+//! `Candidate::family` accept it and every other refuses by name.
+
+gx_alloc::install!();
+
+use gx_compile::filter::{Site, Subtypes, compile, compile_with, fills};
+use gx_compile::layout::compile as compile_card;
+use gx_compile::statics;
+use gx_front::lower::index::Index;
+use gx_front::ogram::{self, Release};
+use gx_ir::change::Change;
+use gx_ir::filter::{CardType, Filter, KeywordFamily, ObjSet, Zone};
+use gx_ir::keyword::Keyword;
+use gx_ir::statics::{Scope as IrScope, StaticAbility};
+use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, atom::family, cmp, needs};
+
+const SITE: &str = "engine:keyword family site";
+
+fn convoke() -> Filter {
+    Filter::HasFamily(KeywordFamily::Convoke)
+}
+
+fn with(family: u8) -> Candidate {
+    Candidate { family, ..Candidate::default() }
+}
+
+/// The leaf is one masked atom, the negation flips the comparison, and the
+/// atom reads the candidate's family byte only.
+#[test]
+fn the_leaf_compiles_to_one_masked_atom_and_evaluates() {
+    let st = Subtypes::default();
+    let cx = FilterCx::default();
+    let pos = compile_with(&convoke(), Site::SpellTarget, &st, fills::TARGET).expect("target site");
+    let a = pos.atoms[0];
+    assert_eq!(
+        (pos.atoms_n, a.kind, a.cmp, a.value),
+        (1, atom::FAMILY, cmp::EQ, i16::from(family::CONVOKE))
+    );
+    assert_eq!(pos.needs, needs::PRINTED);
+    assert!(pos.reads_family() && pos.reads_printed() && !pos.reads_worn());
+    assert!(pf::test(&pos, &with(family::CONVOKE), &cx));
+    assert!(!pf::test(&pos, &with(0), &cx));
+    let neg_ir = Filter::Not(Box::new(convoke()));
+    let neg = compile_with(&neg_ir, Site::SpellTarget, &st, fills::TARGET).expect("negated");
+    assert_eq!(neg.atoms[0].cmp, cmp::NE);
+    assert!(!pf::test(&neg, &with(family::CONVOKE), &cx));
+    assert!(pf::test(&neg, &with(0), &cx));
+}
+
+/// A target, a routine's filter operand and a trigger's subject take the atom;
+/// a cost, a blocking rule, a state condition and a site that fills nothing
+/// (a cost reduction's spell filter among them) refuse by name.
+#[test]
+fn sites_that_do_not_fill_it_refuse() {
+    let st = Subtypes::default();
+    let f = Filter::AllOf(vec![Filter::Spell, convoke()]);
+    for fills in [fills::TARGET, fills::ROUTINE, fills::TRIGGER] {
+        compile_with(&f, Site::Other, &st, fills).expect("a filling site takes it");
+    }
+    for fills in [fills::COST, fills::COMBAT, fills::STATE, fills::SCOPE] {
+        assert_eq!(compile_with(&f, Site::Other, &st, fills).unwrap_err(), SITE);
+    }
+    assert_eq!(compile(&f, Site::Other, &st).unwrap_err(), SITE);
+}
+
+/// A static's scope does not read a family: it refuses by name.
+#[test]
+fn a_static_scope_refuses() {
+    let st = Subtypes::default();
+    let ab = StaticAbility {
+        scope: IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![Filter::Type(CardType::Creature), convoke()]),
+        }),
+        changes: vec![Change::GrantKeyword(Keyword::Haste)],
+        cond: None,
+    };
+    let err = statics::row(&ab, &st, &mut Vec::new()).expect_err("refused");
+    assert!(err.contains("keyword family"), "{err}");
+}
+
+/// The commander whose only refusal was "another spell that has convoke"
+/// compiles to a trigger row whose subject filter reads the family.
+#[test]
+fn the_real_cast_trigger_compiles() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("keyword_family_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let ix = Index::open(&rel).expect("lowered index opens");
+    let lowered = ix
+        .lower_one("b2d4ce3c-00b1-4a72-b652-4c129475080f")
+        .expect("lower_one succeeds")
+        .expect("the card lowers");
+    let row = compile_card(&lowered.card, &Subtypes::default()).expect("the card compiles");
+    let family_triggers = row
+        .triggers
+        .iter()
+        .filter(|t| t.filter.reads_family())
+        .count();
+    assert_eq!(family_triggers, 1, "one trigger asks about convoke");
+}

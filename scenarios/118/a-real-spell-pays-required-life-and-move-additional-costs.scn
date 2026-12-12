@@ -3,7 +3,7 @@
 # (CR 118.3, 118.8, 601.2b, 601.2h).
 # Four real cards exercise fixed life payment, battlefield bounce, battlefield
 # exile, and graveyard exile:
-# - Blood Ruin (a9e33138-e1c0-4b69-b868-1ce8493c073d): {3}{B}{R} Sorcery; pay
+# - Stand-in CA (a9e33138-e1c0-4b69-b868-1ce8493c073d): {3}{B}{R} Sorcery; pay
 #   3 life as an additional cost; destroy target creature and target land.
 # - Tide Glider (0ee28549-5909-4372-8376-34010b7b6654): {1}{U} Enchantment
 #   Creature; return a permanent you control to its owner's hand as an
@@ -51,7 +51,7 @@ castable @ruin
 castable @glider
 castable @toll
 
-# Blood Ruin pays 3 life as it is cast and destroys @foe1 and @foe_land.
+# Stand-in CA pays 3 life as it is cast and destroys @foe1 and @foe_land.
 [actions]
 p1 cast @ruin target @foe1 target @foe_land
 

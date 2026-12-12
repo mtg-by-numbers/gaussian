@@ -78,6 +78,24 @@ pub(crate) fn status_source(f: &Facts<'_>, prog: &dyn Program, si: usize) -> boo
     })
 }
 
+/// Whether a row owned by the object in slot `si` can link an exiled card to
+/// the source of a `LINKED_CREATURE_CARD` condition (CR 607.2a): its owner is
+/// the card, in exile, or the source itself (`ce::linked`). Any other row, such
+/// as a once-each-turn mark, is read by no condition. An owner that has left
+/// either place changed its zone, which the condition's facets hold.
+#[cold]
+#[inline(never)]
+pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
+    let Some(slot) = f.slots.get(si) else {
+        return true;
+    };
+    let face = crate::chars::printed_face(prog, slot.card, slot.face);
+    slot.zone == gx_state::zone::exile(f.n)
+        || (0..prog.statics(slot.card, face).len()).any(|idx| {
+            prog.static_cond(slot.card, face, idx as u8) == static_cond::LINKED_CREATURE_CARD
+        })
+}
+
 /// Packs `CeEntry.reserve` for a walk-time static condition
 /// (`CITYS_BLESSING`, `CONTROLS_AT_LEAST`, `CONTROLS_COMMANDER`,
 /// `LIFE_AT_LEAST` or `LIFE_OVER_START`, CR 611.3a, 613.1b, 702.131c): the low

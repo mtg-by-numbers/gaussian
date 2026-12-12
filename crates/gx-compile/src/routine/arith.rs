@@ -360,6 +360,7 @@ fn distinct(
         DistinctProp::BasicLandTypes => 1,
         DistinctProp::CardTypes => 2,
         DistinctProp::Colours => 3,
+        DistinctProp::Names => 4,
     };
     let d = t.reg()?;
     t.lines.push(format!("COUNT_DISTINCT r{d}, {f}, #{code}"));

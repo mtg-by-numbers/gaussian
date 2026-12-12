@@ -67,7 +67,12 @@ pub(super) fn row(
                 kind: kind::PLAY_FROM_TOP,
                 n: if *look { permit::LOOK } else { 0 }
                     | if *any_mana { permit::ANY_MANA } else { 0 }
-                    | if *grant_haste { permit::GRANT_HASTE } else { 0 },
+                    | if *grant_haste { permit::GRANT_HASTE } else { 0 }
+                    | if filter.types & gx_prog::subtype_kinds::ty::LAND != 0 {
+                        permit::LANDS
+                    } else {
+                        0
+                    },
                 filter: words::words_filter(filter, zone_bit::STACK, ids, mutation)?,
             },
             RuleWord::CastFromHandFree(f) => PlayerRule {

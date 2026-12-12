@@ -12,13 +12,13 @@ source cr-rule 606.4
 seats 4
 format commander
 tag activate loyalty x oracle
-def "Relic Seeker" oracle 4aeafdf3-7828-4114-8c74-3bd46357caec
+def "Stand-in AP" oracle 4aeafdf3-7828-4114-8c74-3bd46357caec
 def "Two Idol" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
 def "Three Idol" oracle bd9e416a-89b3-4912-be9b-49fce6a93dc9
 
 [setup]
 tape shuffle p1 4 3 2 1
-card p1 battlefield "Relic Seeker" as @seeker counter loyalty 4
+card p1 battlefield "Stand-in AP" as @seeker counter loyalty 4
 card p1 library "Two Idol" as @two
 card p1 library "Three Idol" as @three
 card p1 library "Filler Card" x 3

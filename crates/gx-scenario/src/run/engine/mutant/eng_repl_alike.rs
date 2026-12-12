@@ -1,0 +1,35 @@
+// group: EngReplAlike + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::eng_repl_alike`: the engine point for a
+//! replacement order that is not asked because every candidate is one ability
+//! over again (CR 616.1). The variant is a one-line wrong branch in `gx-core`
+//! behind `gx_state::mutant::on("name")` (docs/hld/16-scenarios.md, "Engine
+//! points"). Compiled in a debug build only.
+
+group! {
+    EngReplAlike;
+    /// No replacement order is asked: the first candidate applies, whatever
+    /// the others do, whoever controls them and whatever they spend.
+    ReplacementsNeverOrdered,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[(M::ReplacementsNeverOrdered, "replacements-never-ordered")];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::ReplacementsNeverOrdered,
+    &["616.1"],
+    &[
+        "two-damage-doublers-apply-in-order",
+        "one-ability-beside-another-effect-is-still-a-choice",
+        "one-ability-under-two-controllers-is-still-a-choice",
+        "two-copies-of-an-effect-that-spends-its-source-are-a-choice",
+    ],
+)];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[(M::ReplacementsNeverOrdered, "gx-core::replace::alike")];

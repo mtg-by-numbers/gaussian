@@ -33,24 +33,7 @@ pub(super) fn trigger_row_with(
     st: &Subtypes,
     held: bool,
 ) -> Result<TriggerRow, Refusal> {
-    use TriggerEvent as T;
-    let batch = matches!(ev, T::Batch(_));
-    let ev = if let T::Batch(inner) = ev {
-        inner.as_ref()
-    } else {
-        ev
-    };
-    // CR 603.2: "the Nth time this turn" is the inner event's row plus a
-    // trigger-time count of the seat's this-turn tally; CR 603.2h: "only
-    // once each turn" is the inner row with the once-each-turn mark.
-    let (ev, nth, once) = match ev {
-        T::NthEachTurn(inner, n) => (inner.as_ref(), Some(*n), false),
-        T::OnceEachTurn(inner) => (inner.as_ref(), Some(1), true),
-        other => (other, None, false),
-    };
-    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if *spells != Filter::Any) {
-        return Err("engine:nth each turn".into());
-    }
+    let (ev, batch, nth, once) = peel_event(ev)?;
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
@@ -79,21 +62,7 @@ pub(super) fn trigger_row_with(
     manatrig::row_shape(&c, targets.len(), for_mana)?;
     routine::counters_lki(ev, batch || nth.is_some(), &c)?;
     routine::source_counters(ev, &c)?;
-    // A damage row reads a group of one object; a batch of damage or damage
-    // grouped by its sources has none built.
-    let damage_groups = !matches!(ev, T::Damage(x) if batch || !crate::dmgtrig::groups(x));
-    // CR 303.4, 603.2: a step row about the enchanted object's controller names
-    // that object, "that creature" (`gx-core::trigger::subject::step_host`).
-    let host_step = seat == seat::HOST_CONTROLLER && !batch;
-    if c.reads_group && !((routine::carries_group(&on) && damage_groups) || host_step || held) {
-        return Err("engine:event group without a batch of objects".into());
-    }
-    // Every event kind a trigger row listens for names a player (its seat, or
-    // the controller of the object it is about, CR 603.2, 603.10a); a batch
-    // row does not: one row fires once for the whole batch (CR 603.2c).
-    if c.reads_event_subject && batch {
-        return Err("engine:event subject on a batch trigger".into());
-    }
+    check_event_reads(ev, &c, (&on, seat), batch, held)?;
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
     // not a batch of the event's objects: its row carries no `GROUP` mark.
     this |= event_bits(ev, batch, nth, c.reads_group && !held);
@@ -125,6 +94,58 @@ pub(super) fn trigger_row_with(
         created: crate::replace::finish_ability(c.created, for_mana)?,
         copy_excepts: c.copy_excepts,
     })
+}
+
+/// A trigger event without its wrappers: the batch, "the Nth time this turn" and
+/// "only once each turn" layers, as `(inner event, batch, nth, once)`.
+fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, bool), Refusal> {
+    use TriggerEvent as T;
+    let batch = matches!(ev, T::Batch(_));
+    let ev = if let T::Batch(inner) = ev {
+        inner.as_ref()
+    } else {
+        ev
+    };
+    // CR 603.2: "the Nth time this turn" is the inner event's row plus a
+    // trigger-time count of the seat's this-turn tally; CR 603.2h: "only
+    // once each turn" is the inner row with the once-each-turn mark.
+    let (ev, nth, once) = match ev {
+        T::NthEachTurn(inner, n) => (inner.as_ref(), Some(*n), false),
+        T::OnceEachTurn(inner) => (inner.as_ref(), Some(1), true),
+        other => (other, None, false),
+    };
+    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if *spells != Filter::Any) {
+        return Err("engine:nth each turn".into());
+    }
+    Ok((ev, batch, nth, once))
+}
+
+/// The refusals for a routine that reads the event's group or subject, given
+/// the row's `(on, seat)`.
+fn check_event_reads(
+    ev: &TriggerEvent,
+    c: &routine::Compiled,
+    (on, seat): (&On, u8),
+    batch: bool,
+    held: bool,
+) -> Result<(), Refusal> {
+    use TriggerEvent as T;
+    // A damage row reads a group of one object; a batch of damage or damage
+    // grouped by its sources has none built.
+    let damage_groups = !matches!(ev, T::Damage(x) if batch || !crate::dmgtrig::groups(x));
+    // CR 303.4, 603.2: a step row about the enchanted object's controller names
+    // that object, "that creature" (`gx-core::trigger::subject::step_host`).
+    let host_step = seat == seat::HOST_CONTROLLER && !batch;
+    if c.reads_group && !((routine::carries_group(on) && damage_groups) || host_step || held) {
+        return Err("engine:event group without a batch of objects".into());
+    }
+    // Every event kind a trigger row listens for names a player (its seat, or
+    // the controller of the object it is about, CR 603.2, 603.10a); a batch
+    // row does not: one row fires once for the whole batch (CR 603.2c).
+    if c.reads_event_subject && batch {
+        return Err("engine:event subject on a batch trigger".into());
+    }
+    Ok(())
 }
 
 /// The `this` bits of an event row: batch, group read, and the event kind's own (CR 603.2).
@@ -255,6 +276,9 @@ fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(
     }
     if filter.reads_worn() {
         return Err("engine:attachment state of a gone object".into());
+    }
+    if filter.reads_family() {
+        return Err("engine:keyword family of a gone object".into());
     }
     if filter.reads_counters() {
         return Err("engine:counter filter site".into());

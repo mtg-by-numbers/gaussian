@@ -87,7 +87,7 @@ fn pt(v: &Value) -> Result<Option<(i16, i16)>, Refusal> {
 }
 
 /// One `Defined` recipe as a face.
-fn face(d: &Value) -> Result<TokenFace, Refusal> {
+pub(super) fn face(d: &Value) -> Result<TokenFace, Refusal> {
     // CR 111.4: a token the effect names keeps that name.
     let name = match d.get("name") {
         Some(Value::Str(s)) if s == "FromSubtypes" => None,
@@ -142,6 +142,14 @@ fn face(d: &Value) -> Result<TokenFace, Refusal> {
         if !redundant || !f.abilities.contains(&ab) {
             f.abilities.push(ab);
         }
+    }
+    // CR 305.6: a land token's basic land types give it their mana abilities,
+    // as they do a card.
+    if !crate::toggle::on("token-basic-land-mana-dropped") {
+        f.abilities.extend(super::basic_land_abilities(
+            f.types.contains(&CardType::Land),
+            &f.subtypes,
+        ));
     }
     Ok(f)
 }
@@ -260,7 +268,76 @@ fn clue_face() -> TokenFace {
                 ..Default::default()
             },
         }],
+        back: None,
     }
+}
+
+/// The Incubator token of `KeywordAction::Incubate` (CR 111.10i): "{2}:
+/// Transform this token" on the front face only, a 0/0 Phyrexian artifact
+/// creature on the back.
+fn incubator_face() -> TokenFace {
+    TokenFace {
+        types: vec![CardType::Artifact],
+        subtypes: vec!["Incubator".to_owned()],
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![CostPart::Mana(ManaCost {
+                    generic: 2,
+                    ..ManaCost::default()
+                })],
+            },
+            limits: Limits::default(),
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![Effect::Transform(ObjSet::One(ObjRef::Source))],
+                ..Default::default()
+            },
+        }],
+        // Scoped wrong lowering (CR 111.10i): one face, which cannot turn.
+        back: (!crate::toggle::on("incubate-token-one-face")).then(|| {
+            Box::new(TokenFace {
+                types: vec![CardType::Artifact, CardType::Creature],
+                subtypes: vec!["Phyrexian".to_owned()],
+                pt: Some((0, 0)),
+                ..TokenFace::default()
+            })
+        }),
+        ..TokenFace::default()
+    }
+}
+
+/// Lowers `KeywordAction::Incubate` (CR 701.53a): the one actor creates an
+/// Incubator token ([`incubator_face`]), then N +1/+1 counters go on it, N
+/// read once. A set of players, an unknown amount or an extra field refuses.
+fn incubate(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    if super::statics::check_keys(x, &["amount"]).is_err() {
+        return Err(super::shape("incubate"));
+    }
+    let who = match player_set(field(a, "actor"))? {
+        PlayerSet::One(p) => p,
+        _ => return Err(super::shape("incubate actor")),
+    };
+    let amount = number(field(x, "amount"))?;
+    // Scoped wrong lowering (CR 701.53a): the caster gets the token.
+    let who = if crate::toggle::on("incubate-for-the-caster") {
+        PlayerRef::You
+    } else {
+        who
+    };
+    let mut out = vec![Effect::CreateTokens(Box::new(CreateTokens {
+        count: Num::Fixed(1),
+        who,
+        face: incubator_face(),
+    }))];
+    // No counters to put (CR 701.53a); scoped wrong lowering: none ever put.
+    if amount != Num::Fixed(0) && !crate::toggle::on("incubate-counters-lost") {
+        out.push(Effect::AddCounters {
+            on: ObjSet::Created(0),
+            counter: gx_ir::effect::Counter::PlusOne,
+            count: amount,
+        });
+    }
+    Ok(out)
 }
 
 /// Lowers `KeywordAction::Explore` (CR 701.44a): the one permanent named
@@ -294,6 +371,7 @@ fn amass(x: &Value) -> Result<Vec<Effect>, Refusal> {
         colours: vec![Colour::B],
         pt: Some((0, 0)),
         abilities: Vec::new(),
+        back: None,
     };
     let make = Effect::CreateTokens(Box::new(CreateTokens {
         count: Num::Fixed(1),
@@ -391,6 +469,9 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     }
     if let Some(x) = act.get("Amass") {
         return amass(x);
+    }
+    if let Some(x) = act.get("Incubate") {
+        return incubate(a, x);
     }
     if let Some(x) = act.get("TapOrUntap") {
         return tap_or_untap(a, x).map(|e| vec![e]);

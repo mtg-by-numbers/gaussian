@@ -18,7 +18,7 @@ use gx_compile::layout::Row;
 use gx_compile::replace as c;
 use gx_state::event::EventKind;
 use gx_state::zone::ZoneClass;
-use gx_view::repl_index::{ReplDef, class, filter, flags, qual, routine};
+use gx_view::repl_index::{ReplDef, class, filter, flags, program, qual, routine};
 
 const _: () = assert!(c::kind::DAMAGE_DEALT == EventKind::DamageDealt as u8);
 const _: () = assert!(c::kind::GAIN_LIFE == EventKind::GainLife as u8);
@@ -41,6 +41,11 @@ const _: () = assert!(c::filter::SELF == filter::SELF);
 const _: () = assert!(c::filter::YOU == filter::YOU);
 const _: () = assert!(c::filter::OPPONENT == filter::OPPONENT);
 const _: () = assert!(c::filter::NON_SUBTYPE_CREATURE == filter::NON_SUBTYPE_CREATURE);
+const _: () = assert!(c::filter::PROGRAM == program::PROGRAM);
+const _: () = assert!(c::filter::PLAYER_BIT == program::PLAYER_BIT);
+const _: () = assert!(c::filter::PLAYER_YOU == program::PLAYER_YOU);
+const _: () = assert!(c::filter::PLAYER_OPPONENT == program::PLAYER_OPPONENT);
+const _: () = assert!(c::filter::PLAYER_ANY == program::PLAYER_ANY);
 const _: () = assert!(c::routine::SHIELD == routine::SHIELD);
 const _: () = assert!(c::routine::PREVENT == routine::PREVENT);
 const _: () = assert!(c::routine::ADD == routine::ADD);
@@ -164,6 +169,14 @@ impl Replaces {
             .and_then(|i| self.by_card.get(i))
             .map_or(&[], Vec::as_slice)
     }
+}
+
+/// Compiled replacement filter row `k` of card id `card` (`Program::repl_filter`).
+pub fn filter(rows: &[Row], card: u16, k: u16) -> Option<&gx_prog::filter::Filter> {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .and_then(|r| r.repl_filters.get(usize::from(k)))
 }
 
 /// Maps each ability or trigger row's created definitions, returning an empty

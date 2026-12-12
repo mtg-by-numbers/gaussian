@@ -1,0 +1,52 @@
+# A permission to cast a creature spell from the graveyard for free, with one
+# use a turn (CR 601.3, 118.9): the free cast is offered with no mana, its use
+# is spent as it begins, and the card still waits for an empty stack.
+scenario a-free-once-each-turn-cast-pays-no-mana
+cites 601.3
+source cr-rule 601.3
+seats 2
+format duel
+tag cast zones limit
+def "Free Lens" enchantment player-rule play-limited grave "creature" free your-turn
+def "Wanderer Bear" creature 2/2 colour G cost {3}{G}
+def "Second Bear" creature 2/2 colour G cost {1}
+def "Quick Charm" instant cost {0}
+
+[setup]
+card p1 battlefield "Free Lens" as @lens
+card p1 graveyard "Wanderer Bear" as @bear
+card p1 graveyard "Second Bear" as @bear2
+card p1 hand "Quick Charm" as @charm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @charm
+
+[expect]
+not-castable-as @bear grave-limited-free
+
+[actions]
+p1 pass
+p2 pass
+
+# No mana is held: only the free cast is offered, not the one for its cost.
+[expect]
+castable-as @bear grave-limited-free
+not-castable-as @bear grave-limited
+
+[actions]
+p1 cast @bear as grave-limited-free
+
+[expect]
+zone @bear stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+not-castable-as @bear2 grave-limited-free

@@ -7,10 +7,10 @@ source cr-rule 608.2
 seats 4
 format duel
 tag resolve
-def "Fresh Start" instant cost {W} does "SET_LIFE ctx.controller, #10; GAIN_LIFE ctx.controller, #3; RET"
+def "Stand-in S" instant cost {W} does "SET_LIFE ctx.controller, #10; GAIN_LIFE ctx.controller, #3; RET"
 
 [setup]
-card p2 hand "Fresh Start" as @start
+card p2 hand "Stand-in S" as @start
 mana p2 {W}
 life p2 25
 card p1 library "Filler Card" x 5

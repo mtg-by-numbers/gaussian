@@ -1,7 +1,8 @@
 # Two "if a source would deal damage to an opponent, it deals double" effects
 # and a third that adds one, all on one damage event: the damaged player chooses
 # which applies first (CR 616.1), and each applies once. Adding first makes it
-# (2 + 1) x 2 x 2 = 12; any other order gives less. The doublers name opponents
+# (2 + 1) x 2 x 2 = 12; any other order gives less. The two doublers are two
+# cards, so their order is asked too. The doublers name opponents
 # only: damage the same spell deals to its own controller is dealt as it was,
 # with no choice to make.
 scenario two-damage-doublers-apply-in-order
@@ -33,7 +34,17 @@ p1 activate @spring1
 p1 cast @dart1 target p2
 p1 pass
 p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
 p2 choose @plug
+
+[expect]
+decision p2 choose
+
+[actions]
 p2 choose @one
 
 [expect]

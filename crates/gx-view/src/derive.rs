@@ -696,7 +696,7 @@ fn refresh_closure(
         }
         set_view_generation(&mut parts.dr, i, sealed(now));
         if x == ViewId::Chars {
-            dynamic::take_read(parts, facts);
+            dynamic::take_read(parts, facts, prog);
         }
         fresh |= x.bit();
         *views |= x.bit();

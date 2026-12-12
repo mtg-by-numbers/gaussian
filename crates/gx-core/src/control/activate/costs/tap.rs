@@ -37,11 +37,12 @@
 //!
 //! Cost: only an ability that carries one of the legs reaches this module;
 //! the listing reads one walk of the battlefield segment for such an ability,
-//! plus one replacement probe per candidate while a tap replacement is in
-//! play.
+//! or one for all its crew costs with the same filter ([`Crew`]), plus one
+//! replacement probe per candidate while a tap replacement is in play.
 
 use core::mem::offset_of;
 
+use gx_prog::filter::Clause;
 use gx_prog::spell::{Leg, leg};
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
@@ -101,6 +102,64 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         have += power(cx, si).max(0);
     }
     have >= need
+}
+
+/// What the crew costs of one listing share (CR 702.122a): the creatures `seat`
+/// may tap that pass a filter, and the sum of their positive powers. Each cost
+/// leaves out its own source, so its answer is the total less the source's own
+/// share.
+///
+/// # Why one walk serves them all
+///
+/// A filter of one clause and no atom tests signature bits against the seat
+/// alone (`gx_prog::filter::test`), never its ability's source, and the other
+/// tests of a candidate ([`super::pick`]) read the store, `chars` and the
+/// replacement index for the candidate and the seat. Nothing writes those while
+/// a listing is walked, so two such costs with equal clauses have equal
+/// candidates but for the sources they leave out. Any other filter is walked
+/// each time.
+pub(in super::super) struct Crew {
+    seat: u8,
+    clause: Clause,
+    all: SlotSet,
+    total: i64,
+}
+
+/// [`payable`] for the crew cost `l` of the permanent in `me` when it is its
+/// ability's only cost part, with the listing's [`Crew`].
+pub(in super::super) fn crew_payable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, me): (u8, u16),
+    l: &Leg,
+    crew: &mut Option<Crew>,
+) -> bool {
+    let [clause, ..] = l.filter.clauses;
+    if l.filter.n != 1 || l.filter.atoms_n != 0 {
+        return payable(cx, l, (seat, me, false, None, None));
+    }
+    let c = match crew {
+        Some(c) if c.seat == seat && c.clause == clause => &*c,
+        _ => {
+            // No slot has this number, so no source is left out.
+            let all = fit_set(cx, l, (seat, u16::MAX, false, None, None));
+            let total = members(&all, 0).map(|si| power(cx, si).max(0)).sum();
+            crew.insert(Crew {
+                seat,
+                clause,
+                all,
+                total,
+            })
+        }
+    };
+    let me = usize::from(me);
+    let listed = c.all.get(me / 32).is_some_and(|w| w >> (me % 32) & 1 != 0);
+    let own = if listed { power(cx, me).max(0) } else { 0 };
+    c.total - own >= i64::from(l.n)
 }
 
 /// The creatures a [`leg::TAP_POWER`] leg may tap next (CR 702.122a, 107.1b),

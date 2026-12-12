@@ -13,16 +13,16 @@ format commander
 tag commander deck oracle
 def "Grove Warden" oracle 659dfdbf-5e9d-4828-a967-348cb3bcf05a
 def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
-def "Deep Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in J" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
 def "Deep Tide" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
 
 [setup]
 commander p1 "Grove Warden"
-card p1 library "Deep Wood" x 99
+card p1 library "Stand-in J" x 99
 commander p2 "Mind Sage"
 card p2 library "Deep Tide" x 99
-card p3 library "Deep Wood" x 5
-card p4 library "Deep Wood" x 5
+card p3 library "Stand-in J" x 5
+card p4 library "Stand-in J" x 5
 turn p1 main1
 priority p1
 
