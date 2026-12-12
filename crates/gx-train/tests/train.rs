@@ -67,6 +67,7 @@ fn batch(xs: &[Owned]) -> Vec<Sample<'_>> {
             target: Target {
                 value: &x.value,
                 policy: &x.policy,
+                policy_mask: &[],
             },
         })
         .collect()
@@ -188,6 +189,7 @@ fn head_averaging_does_not_dilute_missing_targets_and_is_thread_invariant() {
             target: Target {
                 value: &x.value,
                 policy: &[],
+                policy_mask: &[],
             },
         });
     }
@@ -197,6 +199,7 @@ fn head_averaging_does_not_dilute_missing_targets_and_is_thread_invariant() {
             target: Target {
                 value: &[],
                 policy: &x.policy,
+                policy_mask: &[],
             },
         });
     }

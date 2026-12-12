@@ -227,3 +227,67 @@ pub fn softmax_xent(
     }
     Ok(loss)
 }
+
+/// Masked softmax cross-entropy: [`softmax_xent`] over rows where `mask[i]` is
+/// `true`. Masked rows get `p[i] = 0`, `dz[i] = 0`, and are excluded from the
+/// normaliser and loss. Empty or all-`true` `mask` calls [`softmax_xent`] bit
+/// for bit; all-`false` returns `0.0` with zeroed `p` and `dz`.
+pub fn softmax_xent_masked(
+    lv: Level,
+    z: &[f32],
+    t: &[f32],
+    mask: &[bool],
+    p: &mut [f32],
+    dz: &mut [f32],
+) -> Result<f32, ShapeError> {
+    if mask.is_empty() {
+        return softmax_xent(lv, z, t, p, dz);
+    }
+    let n = z.len();
+    for (what, len) in [
+        ("t", t.len()),
+        ("mask", mask.len()),
+        ("p", p.len()),
+        ("dz", dz.len()),
+    ] {
+        if len != n {
+            return Err(ShapeError::Len {
+                what,
+                want: n,
+                got: len,
+            });
+        }
+    }
+    if mask.iter().all(|&m| m) {
+        return softmax_xent(lv, z, t, p, dz);
+    }
+    let Some(max) = z
+        .iter()
+        .zip(mask)
+        .filter_map(|(&v, &m)| m.then_some(v))
+        .reduce(f32::max)
+    else {
+        p.fill(0.0);
+        dz.fill(0.0);
+        return Ok(0.0);
+    };
+    k::gate(lv, t, mask, p)?;
+    let total = k::sum(lv, p);
+    for ((d, &v), &m) in dz.iter_mut().zip(z).zip(mask) {
+        *d = if m { v - max } else { 0.0 };
+    }
+    let dot = k::dot(lv, p, dz)?;
+    k::exp_all(lv, dz, p)?;
+    k::gate(lv, p, mask, dz)?;
+    p.copy_from_slice(dz);
+    let s = k::sum(lv, p);
+    let loss = total * k::ln(s) - dot;
+    for (((d, pr), &ti), &m) in dz.iter_mut().zip(p.iter_mut()).zip(t).zip(mask) {
+        (*pr, *d) = if m {
+            (*pr / s, (*pr / s) * total - ti)
+        } else {
+            (0.0, 0.0)
+        };
+    }
+    Ok(loss)
+}

@@ -160,6 +160,8 @@ fn cold_and_cached_reads_give_the_same_records() {
     for (r, x) in cold.records.iter().zip(&xs) {
         assert_eq!(&r.obs(), x, "the observation recorded");
         assert_eq!(r.visits.len(), 8);
+        assert_eq!(r.cand.len(), 8);
+        assert!(r.cand.iter().any(|&c| c));
     }
     let warm = corpus::load(&paths, Some(&cache)).expect("a cached read");
     assert!(warm.cached);
@@ -250,9 +252,14 @@ fn digest(lv: Level, c: &Corpus, threads: usize) -> (u64, Vec<Epoch>) {
     (p.digest(), epochs)
 }
 
-/// The fixture corpus's weights under `small()`: a change is a change of
-/// the corpus reading, the targets, the split, the shuffle or the trainer.
-const FIT: u64 = 0x7d5a_cf81_44b1_5bdf;
+/// The fixture corpus's weights under `small()` (candidate-masked default):
+/// a change is a change of the corpus reading, the targets, the split, the
+/// shuffle or the trainer.
+const FIT: u64 = 0x5667_6c5e_17e4_6b9b;
+
+/// The fixture corpus's weights without candidate masking (unmarked or all
+/// rows marked): pinned to today's unmasked digest bit for bit.
+const FIT_UNMASKED: u64 = 0x7d5a_cf81_44b1_5bdf;
 
 #[test]
 fn a_fit_gives_one_digest_cold_or_cached_at_threads_1_3_8_and_every_level() {
@@ -278,6 +285,19 @@ fn a_fit_gives_one_digest_cold_or_cached_at_threads_1_3_8_and_every_level() {
     for lv in Level::detect().available() {
         assert_eq!(digest(lv, &cold, 3), want, "{}", lv.name());
     }
+    // Unmarked, all-marked, and cand_mask=false all match FIT_UNMASKED bit for bit.
+    let fit_d = |c: &Corpus, cand_mask| {
+        let s = Settings { cand_mask, ..small() };
+        fit::fit(Level::SCALAR, &s, &Data::new(c, &s).expect("d"), &mut |_| {})
+            .expect("fit")
+            .digest()
+    };
+    assert_eq!(fit_d(&cold, false), FIT_UNMASKED);
+    let mut alt = cold;
+    alt.records.iter_mut().for_each(|r| r.cand.clear());
+    assert_eq!(fit_d(&alt, true), FIT_UNMASKED);
+    alt.records.iter_mut().for_each(|r| r.cand = vec![true; usize::from(r.n)]);
+    assert_eq!(fit_d(&alt, true), FIT_UNMASKED);
 
     // The export loads, passes the kit, and the integer pass is the net to
     // softmax_q16's table.
@@ -508,8 +528,12 @@ fn eval_losses_uniform_baseline_and_cosine_clip_fit_are_deterministic() {
     let d = Data::new(&c, &s).expect("inputs");
     let base = fit::uniform_baseline(&s.net, &d, &d.held);
     assert!(base.value > 0.0 && base.policy > 0.0, "{base:?}");
-    // Every observation in the fixture has 8 options -> ln(8).
-    assert!((base.policy - 8f64.ln()).abs() < 1e-6, "{base:?}");
+    let want_pol = d.held.iter().map(|&i| (c.records[i].cand.iter().filter(|&&m| m).count() as f64).ln()).sum::<f64>()
+        / d.held.len() as f64;
+    assert!((base.policy - want_pol).abs() < 1e-6, "{base:?}");
+    let s_all = Settings { cand_mask: false, ..s };
+    let base_all = fit::uniform_baseline(&s_all.net, &Data::new(&c, &s_all).expect("all"), &d.held);
+    assert!((base_all.policy - 8f64.ln()).abs() < 1e-6, "{base_all:?}");
 
     let mut e1 = Vec::new();
     let p1 = fit::fit(Level::SCALAR, &s, &d, &mut |e| e1.push(*e)).expect("fit 1");
@@ -544,6 +568,7 @@ fn streaming_load_matches_corpus_load_to_the_bit() {
     assert_eq!(ds.inputs, dc.inputs);
     assert_eq!(ds.value, dc.value);
     assert_eq!(ds.policy, dc.policy);
+    assert_eq!(ds.policy_mask, dc.policy_mask);
     assert_eq!(ds.train, dc.train);
     assert_eq!(ds.held, dc.held);
     let p = fit::fit(Level::SCALAR, &s, &ds, &mut |_| {}).expect("fit");
@@ -695,4 +720,20 @@ fn completed_q_and_per_seat_targets_work_for_mlp() {
     let sv = mlp(Policy::Visits, 0.25, 1);
     let pv = run(&sv, &Data::new(&cold, &sv).expect("v")).digest();
     assert!(cq1 == run(&mlp(Policy::completed_q(), 0.25, 4), &d_cq).digest() && cq1 != pv);
+}
+
+#[test]
+fn non_candidate_option_row_does_not_affect_policy_loss() {
+    let dir = scratch("cand_mask");
+    let path = dir.join("mixed.gxtrain");
+    write_mixed_corpus(&path);
+    let c1 = corpus::load(&[path], None).expect("cold");
+    assert_eq!(c1.records[0].cand, vec![true, true, true, false]);
+    let (mut c2, w, p) = (c1.clone(), ROWS_2.options.width(), Params::init(3));
+    c2.records[0].options[3 * w..4 * w].iter_mut().for_each(|v| *v = if *v == 0 { 7 } else { 0 });
+    for policy in [Policy::Visits, Policy::completed_q()] {
+        let s = Settings { holdout: 0.0, policy, ..Settings::default() };
+        let l = |c: &Corpus| fit::eval_losses(Level::SCALAR, &s.net, &p, &Data::new(c, &s).expect("d"), &[0]).expect("e").loss.policy.to_bits();
+        assert_eq!(l(&c1), l(&c2), "{policy}");
+    }
 }

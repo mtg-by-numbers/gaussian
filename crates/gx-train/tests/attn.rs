@@ -66,6 +66,7 @@ fn synthetic_corpus(games: u64) -> Corpus {
                 left: left.clone(),
                 opt_q,
                 opt_prior: vec![(one / n_opts.max(1) as u64) as u32; n_opts],
+                cand: vec![true; n_opts],
             });
         }
     }

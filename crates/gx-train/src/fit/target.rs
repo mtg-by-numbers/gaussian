@@ -202,3 +202,37 @@ fn completed_q(r: &Record, one: u64, c_visit: f32, c_scale: f32) -> Option<Vec<f
     }
     norm(&buf)
 }
+
+/// Candidate mask for `r`'s policy softmax: `r.cand` when `cand_mask` is
+/// enabled and `r.cand` marks `r`'s `n` option rows (with at least one
+/// candidate); empty otherwise (all option rows participate).
+pub fn policy_mask(r: &Record, n: usize, cand_mask: bool) -> Vec<bool> {
+    if cand_mask && n > 0 && r.cand.len() == n && r.cand.iter().any(|&c| c) {
+        r.cand.clone()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Active option count: `mask`'s `true` count when non-empty, else `n`.
+pub(crate) fn active_count(mask: &[bool], n: usize) -> usize {
+    if mask.is_empty() {
+        n
+    } else {
+        mask.iter().filter(|&&m| m).count()
+    }
+}
+
+/// Index of the first largest value in `x`, restricted to `mask` when non-empty.
+pub(crate) fn first_max_masked<T: PartialOrd + Copy>(x: &[T], mask: &[bool]) -> usize {
+    if mask.is_empty() {
+        return (0..x.len()).fold(0, |b, i| if x[i] > x[b] { i } else { b });
+    }
+    let mut best = None;
+    for (i, (&v, &m)) in x.iter().zip(mask).enumerate() {
+        if m && best.is_none_or(|b| v > x[b]) {
+            best = Some(i);
+        }
+    }
+    best.unwrap_or(0)
+}

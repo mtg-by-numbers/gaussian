@@ -49,7 +49,7 @@ pub fn files_in(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 /// The cache format's version: a change of [`Record`] or its layout.
-pub const CACHE_VERSION: u16 = 3;
+pub const CACHE_VERSION: u16 = 4;
 
 /// The cache file's first bytes.
 const MAGIC: &[u8; 8] = b"gxtcache";
@@ -89,6 +89,9 @@ pub struct Record {
     pub opt_q: Vec<i64>,
     /// Each option row's search prior, summed over the candidates that play it (pot units).
     pub opt_prior: Vec<u32>,
+    /// Whether each option row was a candidate at the search's root (`s.cands` names it).
+    /// Empty when unmarked (every option row participates in the policy softmax).
+    pub cand: Vec<bool>,
 }
 
 impl Record {
@@ -97,9 +100,11 @@ impl Record {
         let mut visits = vec![0u32; n_opts];
         let mut opt_prior = vec![0u32; n_opts];
         let mut q_weighted = vec![0i128; n_opts];
+        let mut cand = vec![false; n_opts];
         for c in &s.cands {
             let idx = usize::from(c.option);
             if idx < n_opts {
+                cand[idx] = true;
                 visits[idx] = visits[idx].saturating_add(c.visits);
                 opt_prior[idx] = opt_prior[idx].saturating_add(c.prior);
                 if c.visits > 0 {
@@ -135,6 +140,7 @@ impl Record {
             left: g.left.clone(),
             opt_q,
             opt_prior,
+            cand,
         }
     }
 
@@ -427,6 +433,11 @@ fn put_u8s(b: &mut Vec<u8>, x: &[u8]) {
     b.extend_from_slice(x);
 }
 
+fn put_bools(b: &mut Vec<u8>, x: &[bool]) {
+    b.extend_from_slice(&(x.len() as u32).to_le_bytes());
+    b.extend(x.iter().map(|&v| u8::from(v)));
+}
+
 fn put_u16s(b: &mut Vec<u8>, x: &[u16]) {
     b.extend_from_slice(&(x.len() as u32).to_le_bytes());
     x.iter().for_each(|v| b.extend_from_slice(&v.to_le_bytes()));
@@ -472,6 +483,7 @@ pub fn encode(c: &Corpus) -> Vec<u8> {
         put_u32s(&mut b, &r.left);
         put_64s(&mut b, r.opt_q.iter().map(|v| v.to_le_bytes()));
         put_u32s(&mut b, &r.opt_prior);
+        put_bools(&mut b, &r.cand);
     }
     let check = fnv64(&b);
     b.extend_from_slice(&check.to_le_bytes());
@@ -499,6 +511,30 @@ impl Cur<'_> {
     }
 }
 
+fn decode_record(c: &mut Cur<'_>) -> Option<Record> {
+    let seed = u64::from_le_bytes(c.take()?);
+    let [rotation, seat] = c.take()?;
+    Some(Record {
+        seed,
+        rotation,
+        seat,
+        rows: c.list(u16::from_le_bytes)?,
+        cells: c.list(i32::from_le_bytes)?,
+        n: u16::from_le_bytes(c.take()?),
+        options: c.list(i32::from_le_bytes)?,
+        visits: c.list(u32::from_le_bytes)?,
+        root: c.list(i64::from_le_bytes)?,
+        shares: c.list(u64::from_le_bytes)?,
+        turn: u32::from_le_bytes(c.take()?),
+        end_turn: u32::from_le_bytes(c.take()?),
+        place2: c.list(|b: [u8; 1]| b[0])?,
+        left: c.list(u32::from_le_bytes)?,
+        opt_q: c.list(i64::from_le_bytes)?,
+        opt_prior: c.list(u32::from_le_bytes)?,
+        cand: c.list(|b: [u8; 1]| b[0] != 0)?,
+    })
+}
+
 /// The corpus a cache file holds, when it is whole and of `key` and
 /// `digests`.
 pub fn decode(b: &[u8], key: u64, digests: &[u64]) -> Option<Corpus> {
@@ -521,26 +557,7 @@ pub fn decode(b: &[u8], key: u64, digests: &[u64]) -> Option<Corpus> {
     let n = c.len(1)?;
     let mut records = Vec::with_capacity(n);
     for _ in 0..n {
-        let seed = u64::from_le_bytes(c.take()?);
-        let [rotation, seat] = c.take()?;
-        records.push(Record {
-            seed,
-            rotation,
-            seat,
-            rows: c.list(u16::from_le_bytes)?,
-            cells: c.list(i32::from_le_bytes)?,
-            n: u16::from_le_bytes(c.take()?),
-            options: c.list(i32::from_le_bytes)?,
-            visits: c.list(u32::from_le_bytes)?,
-            root: c.list(i64::from_le_bytes)?,
-            shares: c.list(u64::from_le_bytes)?,
-            turn: u32::from_le_bytes(c.take()?),
-            end_turn: u32::from_le_bytes(c.take()?),
-            place2: c.list(|b: [u8; 1]| b[0])?,
-            left: c.list(u32::from_le_bytes)?,
-            opt_q: c.list(i64::from_le_bytes)?,
-            opt_prior: c.list(u32::from_le_bytes)?,
-        });
+        records.push(decode_record(&mut c)?);
     }
     c.0.is_empty().then(|| Corpus {
         seats,
