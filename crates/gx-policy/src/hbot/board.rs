@@ -324,6 +324,7 @@ impl Board {
             controller: o.controller,
             types: o.types,
             keywords: full.keywords,
+            size: (full.power, full.toughness),
             loyalty: full
                 .counters
                 .iter()
