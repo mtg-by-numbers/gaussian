@@ -36,6 +36,11 @@ pub(super) fn row(
                 costmod::flag::INCREASE
             } else {
                 0
+            }
+            | if x.coloured_only {
+                costmod::flag::COLOURED_ONLY
+            } else {
+                0
             };
         let filter = match &x.filter {
             Some(fw) => words::words_filter(fw, 0, ids, mutation)?,

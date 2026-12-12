@@ -179,6 +179,7 @@ fn a_modifier_of_the_spell_itself_is_refused() {
             pips: vec![(None, 1)],
             increase: false,
             scale: Scale::Fixed,
+            coloured_only: false,
         }))],
     };
     let why = gx_compile::layout::compile(&card, &Default::default()).err();

@@ -25,6 +25,7 @@ files! {
     card_table = "card_table.rs",
     choosable_names = "choosable_names.rs",
     cite_homes = "cite_homes.rs",
+    colour_only_mutants = "colour_only_mutants.rs",
     coloured_mana_mutants = "coloured_mana_mutants.rs",
     core_copy_mutants = "core_copy_mutants.rs",
     core_link_mutants = "core_link_mutants.rs",
