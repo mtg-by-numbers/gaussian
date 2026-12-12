@@ -174,7 +174,7 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         ActCond::SourceMatches(f) => Ok(spell::Leg {
             kind: spell::leg::REQUIRES_CONTROL,
             n: spell::leg::SOURCE_MATCHES,
-            filter: filter::compile(f, Site::Other, st)?,
+            filter: filter::compile_with(f, Site::Other, st, filter::fills::ACTIVATION)?,
         }),
         // CR 702.142a: boast activates only if the source attacked this turn
         // (paired with `leg::ONCE_PER_TURN` from `limits.once_each_turn`);
