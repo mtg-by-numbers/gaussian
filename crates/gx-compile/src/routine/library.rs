@@ -153,6 +153,14 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             choose_one,
             until,
         } => super::m1p::impulse::line(player, n, *choose_one, *until, c, t)?,
+        Library::ExileHeld {
+            owner,
+            n,
+            player,
+            until,
+            cast_only,
+            any_mana,
+        } => super::m1p::impulse::held((owner, player), n, *until, (*cast_only, *any_mana), c, t)?,
         Library::LookArrange { .. } | Library::RevealArrange { .. } => {
             super::m1p::look::arrange(x, c, t)?;
         }
