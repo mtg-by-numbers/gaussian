@@ -1,6 +1,6 @@
 //! Battle protector SBA checks (CR 310.9, 310.11, 310.12a, 704.5x, 704.5y).
 
-use super::{Facts, Layout, Program, View, obj, obj_bits, on_battlefield, put_slot};
+use super::{Facts, Field, Layout, Program, View, obj, obj_bits, on_battlefield, put_slot};
 use crate::chars;
 use crate::derive::seat_bit;
 use gx_state::event::emit::protector_of;
@@ -73,7 +73,7 @@ pub(super) fn retest_departed(
         return 0;
     }
     let mut tested = 0u32;
-    for si in 0..f.slot_high {
+    for si in Field::of(f).slots() {
         let Some(s) = f.slots.get(si) else {
             continue;
         };
