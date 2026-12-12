@@ -250,7 +250,10 @@ that special action with the same payment and settling rules as a cast (and a pl
 from exile on a later turn without paying its mana cost, CR 702.170d). Any other line that is not
 an activated ability is `unsupported action:ability-kind` unless the face has no own activated
 abilities and `N` names a granted activated ability; past the printed lines, N counts on into the
-abilities the face has without printing them (a basic land's, CR 305.6) or is granted.
+abilities the face has without printing them (a basic land's, CR 305.6) or is granted. On a token
+row past the fixture's cards (CR 111.3), `N` counts the token's own activated abilities (with split
+mana abilities of one printed line merged into one) and then any granted or intrinsic abilities,
+honouring `producing`.
 
 The two directives need no answer from a player. `checkpoint` saves and restores the game: the
 store is encoded to its canonical blob ([State blob](hld/12-state-blob.md)), decoded into a fresh
