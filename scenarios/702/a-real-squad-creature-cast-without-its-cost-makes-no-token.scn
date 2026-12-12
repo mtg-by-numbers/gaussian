@@ -1,0 +1,29 @@
+# Squad's trigger reads whether its cost was paid (CR 702.157a): the same real
+# creature (Oracle id 74cd099c-8476-4f75-bc1a-8b166f696163) cast for its mana
+# cost alone enters and makes no token copy.
+scenario a-real-squad-creature-cast-without-its-cost-makes-no-token
+cites 702.157a
+source cr-rule 702.157a
+seats 2
+format duel
+tag keyword cost kicker multikicker oracle copy token
+def "Rank Warden" oracle 74cd099c-8476-4f75-bc1a-8b166f696163
+
+[setup]
+card p1 hand "Rank Warden" as @warden
+mana p1 {W}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @warden kick 0
+p1 pass
+p2 pass
+
+[expect]
+zone @warden battlefield
+count p1 stack 0
+tokens p1 0 creature
+count p1 battlefield 1
