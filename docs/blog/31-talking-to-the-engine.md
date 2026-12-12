@@ -7,7 +7,7 @@ is how to change it: cards, rules, the IR and the pull request path. Each part n
 way in per job. Where the tree still has several, it names the one to use and the issue
 that removes the rest.
 
-[How players and bots talk to an engine](19-engine-interface-differences.md) compared
+[Engine interfaces compared: how players and bots talk to one](19-engine-interface-differences.md) compared
 gaussian with other engines. This page is gaussian only. Read from gaussian `origin/main`
 at `a4b6c7f91` (2026-12-06).
 
