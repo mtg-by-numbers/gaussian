@@ -111,13 +111,53 @@ pub(super) fn words(rows: &[Row]) -> Words {
     out
 }
 
+/// Facts of a program that only a few cards make true, read once from its rows.
+pub(crate) struct Rare {
+    /// `Program::has_crimes` ([`crimes`]).
+    pub(crate) crimes: bool,
+    /// `Program::has_turn_rules` ([`turn_rules`]).
+    pub(crate) turn_rules: bool,
+}
+
+impl Rare {
+    /// The facts of `rows`.
+    pub(crate) fn of(rows: &[Row]) -> Self {
+        Self {
+            crimes: crimes(rows),
+            turn_rules: turn_rules(rows),
+        }
+    }
+}
+
+/// The `Program` methods of [`Rare`], read from `$s.rare`.
+macro_rules! rare_methods {
+    ($s:ident) => {
+        fn has_crimes(&$s) -> bool {
+            $s.rare.crimes
+        }
+        fn has_turn_rules(&$s) -> bool {
+            $s.rare.turn_rules
+        }
+    };
+}
+pub(crate) use rare_methods;
+
 /// Whether some card has a "commits a crime" trigger, or a condition or count
 /// that reads the `CRIMES` tally (`Program::has_crimes`, CR 700.13): the
 /// tally's cap is set by any such read, a trigger row's event by the trigger.
-pub(crate) fn crimes(rows: &[Row]) -> bool {
+fn crimes(rows: &[Row]) -> bool {
     let on = gx_prog::spell::On::CommitsCrime;
     tally(rows).of(usize::from(gx_prog::spell::tally::CRIMES)) > 0
         || rows.iter().any(|r| r.triggers.iter().any(|t| t.on == on))
+}
+
+/// Whether some row's ops give a seat a rule for the turn
+/// (`Program::has_turn_rules`, CR 611.2a).
+fn turn_rules(rows: &[Row]) -> bool {
+    let g = gx_prog::player_rule::grants;
+    rows.iter().any(|r| {
+        g(&r.ops) || r.abilities.iter().any(|a| g(&a.ops)) || r.triggers.iter().any(|t| g(&t.ops))
+    })
 }
 
 /// The loop fingerprint's tally caps over every row (`Program::tally_clamp`).
