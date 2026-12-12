@@ -114,21 +114,21 @@ impl Modes {
 }
 
 /// `Program`'s mode facts (weights, own costs, repeat marks) from the
-/// [`Modes`] field `$m` of `self`, for [`super::RealBook`]'s impl.
-macro_rules! mode_facts {
-    ($m:ident) => {
-        fn has_mode_costs(&self) -> bool {
-            self.$m.any_costs()
+/// [`Modes`] of [`super::RealBook`], for its impl.
+macro_rules! mode_methods {
+    ($s:ident) => {
+        fn has_mode_costs(&$s) -> bool {
+            $s.modes.any_costs()
         }
-        fn mode_weights(&self, r: u16) -> &[u8] {
-            self.$m.extra_of_routine(r).map_or(&[], |e| &e.0)
+        fn mode_weights(&$s, r: u16) -> &[u8] {
+            $s.modes.extra_of_routine(r).map_or(&[], |e| &e.0)
         }
-        fn mode_costs(&self, r: u16) -> &[gx_prog::spell::Pips] {
-            self.$m.extra_of_routine(r).map_or(&[], |e| &e.1)
+        fn mode_costs(&$s, r: u16) -> &[gx_prog::spell::Pips] {
+            $s.modes.extra_of_routine(r).map_or(&[], |e| &e.1)
         }
-        fn mode_same(&self, r: u16) -> u32 {
-            self.$m.extra_of_routine(r).map_or(0, |e| e.2)
+        fn mode_same(&$s, r: u16) -> u32 {
+            $s.modes.extra_of_routine(r).map_or(0, |e| e.2)
         }
     };
 }
-pub(crate) use mode_facts;
+pub(crate) use mode_methods;

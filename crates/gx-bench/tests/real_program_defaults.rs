@@ -21,6 +21,7 @@ const REAL: &str = include_str!("../src/real.rs");
 const MACROS: &[(&str, &str)] = &[
     ("rare_methods", include_str!("../src/real/rows.rs")),
     ("again_methods", include_str!("../src/real/rule.rs")),
+    ("mode_methods", include_str!("../src/real/modal.rs")),
 ];
 
 /// The defaulted methods `RealBook` leaves at the default, each with why that is right.
@@ -37,7 +38,7 @@ const KEPT: &[(&str, &str)] = &[
 /// with its reason, or fixes it and drops the line.
 const UNAUDITED: &[&str] = &[
     "face_down", "meld_pair", "tally_reads", "printed_loyalty", "printed_defense",
-    "entry_counter_seat", "mode_weights", "mode_costs", "mode_same", "has_mana_spent",
+    "entry_counter_seat", "has_mana_spent",
     "trigger_batch", "has_ascend", "choosable_names", "has_mutate", "mutate_target",
     "record_min_level", "has_rooms", "trigger_door", "has_bands", "trigger_band",
     "ability_band", "has_prepare", "enters_prepared",
