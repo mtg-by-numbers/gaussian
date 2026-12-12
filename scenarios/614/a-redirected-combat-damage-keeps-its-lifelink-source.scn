@@ -1,0 +1,32 @@
+# Combat damage that is redirected is still dealt by the same source, so its
+# lifelink still gains life (CR 614.9, 120.3, 702.15b): the attacker's
+# controller gains 3, and the creature that took the damage is marked.
+scenario a-redirected-combat-damage-keeps-its-lifelink-source
+cites 614.9 702.15b
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage combat
+def "Filler Ward" creature 2/5 replacement damage to-other 1 affected=controller
+def "Bright Hound" creature 3/3 keywords lifelink
+
+[setup]
+card p1 battlefield "Bright Hound" as @hound
+card p2 battlefield "Filler Ward" as @ward
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @hound p2
+p1 pass
+p2 pass
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 20
+life p1 23
+damage @ward 3

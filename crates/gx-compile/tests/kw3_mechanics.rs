@@ -61,9 +61,6 @@ fn real_keyword_trigger_cards_compile() {
     for (k, n) in &refusals {
         println!("kw3: refusal {k}\t{n}");
     }
-    // #4322: a static scope that tests equipped or enchanted refuses by name
-    // until the layer walk reads the attachment chain (PR 2).
-    refusals.remove("engine:attachment state in a static scope");
     assert!(
         refusals.is_empty(),
         "every lowered card compiles: {refusals:?}"

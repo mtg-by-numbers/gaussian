@@ -1,0 +1,87 @@
+# Four seats. A real static: "modified creatures you control have lifelink"
+# (Oracle id 678ef5e4-800d-4d3a-8761-2abaad70e0c9). A creature is modified with a
+# counter, an Equipment, or an Aura its own controller controls (CR 700.9); the
+# static reaches it, and stops reaching it, as each of those comes and goes,
+# when an Equipment moves, phases out or leaves (CR 611.3a, 702.26b).
+scenario a-modified-static-follows-counters-equipment-and-aura-control
+cites 700.9 611.3a
+source cr-rule 700.9
+seats 4
+format commander
+tag static attach counters filter oracle
+def "Envoy Of Old" oracle 678ef5e4-800d-4d3a-8761-2abaad70e0c9
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Thorn Ward" oracle 15397a59-70a8-441f-abf7-230405a1602b
+def "Iron Spur" oracle d669ed30-efe9-4455-813a-c747b123333f
+
+[setup]
+card p1 battlefield "Envoy Of Old" as @envoy
+card p1 battlefield "Field Hound" as @counted
+card p1 battlefield "Field Hound" as @spurred
+card p1 battlefield "Field Hound" as @warded
+card p1 battlefield "Field Hound" as @bare
+card p3 battlefield "Iron Spur" attached @spurred as @spur
+card p2 battlefield "Thorn Ward" attached @warded as @ward
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# An opponent's Equipment modifies; an opponent's Aura does not; a bare one is not.
+[expect]
+not-keyword @counted lifelink
+has-keyword @spurred lifelink
+not-keyword @warded lifelink
+not-keyword @bare lifelink
+
+# A counter modifies, and stops when the counter is gone.
+[actions]
+p1 op ADD_COUNTERS @counted +1/+1 1
+
+[expect]
+has-keyword @counted lifelink
+
+[actions]
+p1 op REMOVE_COUNTERS @counted +1/+1 1
+
+[expect]
+not-keyword @counted lifelink
+
+# The Equipment phases out (CR 702.26b: it is not attached to anything while
+# phased out) and back in: the static stops on its creature, then starts again.
+[actions]
+p1 op PHASE_OUT @spur
+
+[expect]
+not-keyword @spurred lifelink
+
+[actions]
+p1 op PHASE_IN @spur
+
+[expect]
+has-keyword @spurred lifelink
+
+# It leaves: the static stops on its creature.
+[actions]
+p1 op UNATTACH @spur
+
+[expect]
+not-keyword @spurred lifelink
+
+# An Equipment moved onto the creature wearing the opponent's Aura modifies it; with it
+# gone again the static stops.
+[actions]
+p1 op ATTACH_TO @spur @warded
+
+[expect]
+has-keyword @warded lifelink
+
+[actions]
+p1 op UNATTACH @spur
+p2 op DESTROY @ward
+
+[expect]
+not-keyword @warded lifelink
+

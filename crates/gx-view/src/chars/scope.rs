@@ -13,6 +13,7 @@
 //! most four clause compares; a subtype atom adds one program lookup).
 
 mod count;
+pub(super) mod entries;
 mod host;
 
 use super::dep::trial;
@@ -35,6 +36,7 @@ use gx_state::zone::status;
 /// it).
 pub(super) struct Cx<'a, 'f> {
     pub f: &'a Facts<'f>,
+    pub entries: entries::Entries<'a>,
     pub prog: &'a dyn Program,
     pub words: usize,
     pub stride: usize,
@@ -142,11 +144,8 @@ impl Cx<'_, '_> {
         }
         .to_u32();
         let mut c = super::candidate(self.prog, w, obj, f, Some(slot));
-        // CR 122.1: the member's counters, which its `COUNTERS` slot input
-        // re-walks it on (FILT-14).
-        if !gx_state::mutant::on("static-scope-counters-unread") {
-            super::fill_counters(&mut c, f, facts.counter_spill, Some(slot));
-        }
+        self.entries
+            .fill(&mut c, f, (facts, self.prog), (slot, o, w));
         if f.reads_defender() {
             if !gx_state::mutant::on("static-attacked-seat-unseen") {
                 // CR 508.1b: the seat the combat table says it attacks.
@@ -233,6 +232,7 @@ impl Walk<'_, '_> {
     ) -> bool {
         Cx {
             f: self.f,
+            entries: entries::Entries::Walk(self.walk),
             prog: self.prog,
             words: self.words,
             stride: self.stride,

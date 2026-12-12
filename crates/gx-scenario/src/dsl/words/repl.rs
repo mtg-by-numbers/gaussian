@@ -29,6 +29,8 @@ const ROUTINES: &[(&str, u8)] = &[
     ("redirect", routine::REDIRECT),
     ("repeat", routine::REPEAT),
     ("gain-instead", routine::GAIN_INSTEAD),
+    // Form 15 with a sub-code argument: 1 damage to the source, 2 to the controller (CR 614.9).
+    ("to-other", routine::UMBRA_ARMOR),
 ];
 
 /// The event kinds the general form names, by word: every kind a replacement

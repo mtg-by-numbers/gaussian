@@ -438,6 +438,7 @@ fn counted_members(rd: ReachRead<'_, '_>, e: &CeEntry, p: &Part, set: &mut [u32]
     let chosen = core::cell::Cell::new(None);
     let cx = super::scope::Cx {
         f: facts,
+        entries: super::scope::entries::Entries::Committed(chars),
         prog,
         words: set.len(),
         stride,

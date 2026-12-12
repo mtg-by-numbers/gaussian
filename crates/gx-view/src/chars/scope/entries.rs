@@ -1,0 +1,49 @@
+//! `gx-view::chars::scope::entries`: what a scope test reads of the member it
+//! tests beyond its entry: its counters and its attachments (CR 122.1, 700.9, 611.3a).
+
+use crate::chars::{ChEntry, entry_at};
+use crate::derive::{Facts, Program};
+use gx_prog::filter::{self as pf, Candidate};
+use gx_state::store::d01_store_identity_zones::Slot;
+
+/// Where a scope test reads the entry of another slot (an attachment): the
+/// walk's own entries as it stands, or the committed `chars` bytes.
+#[derive(Clone, Copy)]
+pub(in crate::chars) enum Entries<'a> {
+    /// The walk's own entries, by slot.
+    Walk(&'a [ChEntry]),
+    /// The committed `chars` bytes.
+    Committed(&'a [u8]),
+}
+
+impl Entries<'_> {
+    fn get(&self, x: usize) -> Option<ChEntry> {
+        match self {
+            Entries::Walk(w) => w.get(x).copied(),
+            Entries::Committed(b) => Some(entry_at(b, x)),
+        }
+    }
+
+    /// Fills `c` for the member in slot `o` (`slot`, entry `w`) from what `f`
+    /// reads: its counters, which its `COUNTERS` slot input re-walks it on
+    /// (CR 122.1, FILT-14), and its attachments as the layers stand, which
+    /// `ce::head::special::WORN_SCOPE` re-walks it on (CR 700.9, 611.3a).
+    pub(in crate::chars) fn fill(
+        &self,
+        c: &mut Candidate,
+        f: &pf::Filter,
+        (facts, prog): (&Facts<'_>, &dyn Program),
+        (slot, o, w): (&Slot, usize, &ChEntry),
+    ) {
+        if !gx_state::mutant::on("static-scope-counters-unread") {
+            crate::chars::fill_counters(c, f, facts.counter_spill, Some(slot));
+        }
+        crate::chars::fill_worn_walk(
+            c,
+            f,
+            (&|x| self.get(x), prog),
+            (facts.slots, facts.counter_spill),
+            (o, w),
+        );
+    }
+}

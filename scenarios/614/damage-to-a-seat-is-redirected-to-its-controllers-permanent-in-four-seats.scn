@@ -1,0 +1,29 @@
+# Four seats: damage to the third seat is dealt to its creature; the other seats
+# are untouched (CR 614.9).
+scenario damage-to-a-seat-is-redirected-to-its-controllers-permanent-in-four-seats
+cites 614.9
+source cr-rule 614.9
+seats 4
+format duel
+tag replace damage multiplayer
+def "Filler Ward" creature 2/5 replacement damage to-other 1 affected=controller
+def "Filler Rod" creature 1/1
+
+[setup]
+card p3 battlefield "Filler Ward" as @ward
+card p1 battlefield "Filler Rod" as @rod
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 op DEAL_DAMAGE @rod p3 4
+p1 op DEAL_DAMAGE @rod p2 2
+
+[expect]
+life p3 20
+life p2 18
+damage @ward 4
+events DamageDealt 2

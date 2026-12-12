@@ -1,0 +1,26 @@
+# One entry sends damage to a player to its permanent, another sends damage to
+# that permanent back to the player. Each entry applies once to the event
+# (CR 614.5): the damage ends on the permanent's controller, not in a loop.
+scenario two-redirects-that-point-at-each-other-apply-once-each
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage
+def "Filler Ward" creature 2/5 replacement damage to-other 1 affected=controller replacement damage to-other 2 affected=source
+def "Filler Rod" creature 1/1
+
+[setup]
+card p2 battlefield "Filler Ward" as @ward
+card p1 battlefield "Filler Rod" as @rod
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 op DEAL_DAMAGE @rod p2 3
+
+[expect]
+life p2 17
+damage @ward 0
+events DamageDealt 1
