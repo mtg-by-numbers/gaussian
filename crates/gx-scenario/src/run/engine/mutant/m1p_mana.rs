@@ -27,6 +27,11 @@ group! {
     /// `potential-counted-adds-one` in
     /// `gx-core::control::activate::potential::branch`.
     PotentialCountsOne,
+    /// The mana potential credits a source of several units, each of any
+    /// colour, with one unit (wrong, CR 106.1, 605.3a). Engine point
+    /// `potential-each-unit-counts-one` in
+    /// `gx-core::control::activate::potential::each`.
+    PotentialEachUnitCountsOne,
     /// A seat's retained-mana rule is ignored as a step ends, so its unspent
     /// mana empties with the rest (wrong, CR 500.5, 106.4). Engine point
     /// `retain-mana-ignored` in `gx-core::control::step::pool`.
@@ -87,6 +92,10 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::SubtypeManaPaysNoAbility, "mana-ability-subtype-ignored"),
     (M::PotentialCountsOne, "potential-counted-adds-one"),
+    (
+        M::PotentialEachUnitCountsOne,
+        "potential-each-unit-counts-one",
+    ),
     (M::RetainManaIgnored, "retain-mana-ignored"),
     (M::PayAnyOffersNone, "pay-any-offers-none"),
     (M::PayXIgnored, "pay-x-ignored"),
@@ -142,6 +151,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PotentialCountsOne,
         &["605.3b"],
         &["a-real-counted-mana-source-pays-what-it-counts"],
+    ),
+    (
+        M::PotentialEachUnitCountsOne,
+        &["106.6"],
+        &[
+            "two-mana-in-any-combination-pays-a-spell",
+            "two-mana-in-any-combination-pays-an-ability",
+        ],
     ),
     (
         M::RetainManaIgnored,
@@ -227,6 +244,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::PotentialCountsOne,
         "gx-core::control::activate::potential::branch",
     ),
+    (
+        M::PotentialEachUnitCountsOne,
+        "gx-core::control::activate::potential::each",
+    ),
     (M::RetainManaIgnored, "gx-core::control::step::pool"),
     (M::PayAnyOffersNone, "gx-core::exec::pay"),
     (M::PayXIgnored, "gx-core::exec::pay"),
@@ -270,6 +291,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::PayAnyZeroTriggers => Some("pay-any-zero-triggers"),
         M::ColouredManaPaysAnySpell => Some("mana-restriction-ignored"),
         M::PotentialCountsOne
+        | M::PotentialEachUnitCountsOne
         | M::RetainManaIgnored
         | M::PayAnyOffersNone
         | M::PayXIgnored

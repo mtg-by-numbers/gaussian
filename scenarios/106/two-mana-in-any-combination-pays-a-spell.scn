@@ -1,0 +1,19 @@
+scenario two-mana-in-any-combination-pays-a-spell
+cites 106.6
+source cr-rule 106.6
+seats 2
+format duel
+tag x oracle
+def "Ember Bard" oracle c552bd73-ce75-40fd-9d80-9e90b6f45274
+def "Cat" oracle b3f609b5-fb4e-4e66-a70a-53bbe0fa2b9a
+def "Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+[setup]
+card p1 battlefield "Ember Bard" as @f
+card p1 battlefield "Woods"
+card p1 hand "Cat" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+[expect]
+castable @c
