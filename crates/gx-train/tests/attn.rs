@@ -425,6 +425,10 @@ fn gxtrain_place2_aux_head_outcome_value_and_compat_files() {
         "aux_place2 is training-only and dropped on export"
     );
     check(loaded.as_ref(), &ROWS_2, &[]).expect("kit::check");
+    assert_eq!(loaded.info().front, 5, "trained without card facts");
+    let with = quant::export(&p_with, "facts", 4, true).expect("export");
+    let with = quant::load(&with, Level::SCALAR).expect("loads");
+    assert_eq!(with.info().front, 3, "trained on card facts");
 
     // 3. Files without placement (zeroed place2) load cleanly and skip aux_place2.
     let zeros = [[0u8; 4]; 6];

@@ -457,3 +457,65 @@ fn stage1_entity_cache_is_bit_exact_zero_alloc_and_high_hit_rate() {
     assert_eq!(armed.disarm(), 0, "model switch allocated");
     assert_eq!(out_cached, out_fresh, "model switch diverged");
 }
+
+/// A net trained without card facts (front end 5) reads none in play: a view
+/// with facts attached gives what its rows give. Front end 3 reads them, so
+/// the same net under it answers otherwise: the fault this front end ends.
+#[test]
+fn a_net_trained_without_facts_ignores_the_facts_of_the_view() {
+    use gx_bench::transition::n4::{Dv, RealWorld, St};
+    let start = RealWorld::commander_game(3, gx_core::control::game::Options { autopay: true });
+    let Some((mut w, mut d, _)) = start.expect("starts") else {
+        println!("attn_net: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    for _ in 0..120 {
+        match w.play(&d).expect("plays") {
+            gx_core::control::Outcome::Decision(next) => d = next,
+            _ => break,
+        }
+    }
+    let mut codes = [0u32; 512];
+    let (st, _, prog, _) = w.posed(&d, &mut codes);
+    let (mut g, mut dv): (Box<St>, _) = (Box::new(*st), Box::new(Dv::ZERO));
+    let mut x = Box::new(gx_state::scratch::n4::Scratch::ZERO);
+    assert!(gx_view::chars::pull(&*g, &mut *dv, &prog, &mut *x).is_ok());
+    let facts = CardFacts::build(&prog, 200);
+    let with_front = |front: u32| {
+        let b = test_net(19, 4, None);
+        let (net, _) = gx_infer::file::read(&b, &Registry::builtin()).expect("reads");
+        let mut info = net.info.clone();
+        info.front = front;
+        let layers: Vec<_> = net
+            .layers
+            .iter()
+            .map(|l| (l.kind, l.k, l.n, net.data(l)))
+            .collect();
+        let spec = gx_infer::file::Spec {
+            info: &info,
+            layers: &layers,
+            extra: &[],
+        };
+        loaded(&gx_infer::file::write(&spec), Level::SCALAR).expect("loads")
+    };
+    let mut value = |front: u32, facts: Option<&CardFacts>| {
+        let m = with_front(front);
+        let ch = Some(gx_view::derive::Buffer::view(&*dv));
+        let mut v = SeatView::new(Board::new(&mut *g, ch), 0);
+        if let Some(f) = facts {
+            v = v.with_facts(f);
+        }
+        let mut cells = vec![0i32; m.info().out_cells()];
+        let mut out = Out { cells: &mut cells };
+        let mut s = Scratch::new(m.info());
+        m.eval_view(&v, None, Heads::one(0), &mut s, &mut out)
+            .expect("a live path")
+            .expect("evaluates");
+        cells.truncate(4);
+        cells
+    };
+    let blind = value(3, None);
+    assert_ne!(value(3, Some(&facts)), blind, "front end 3 reads the facts");
+    assert_eq!(value(5, Some(&facts)), blind, "front end 5 reads none");
+    assert_eq!(value(5, None), blind);
+}

@@ -22,12 +22,12 @@ gx_census(
     oracle = ORACLE,
 )
 
-# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl); mlp_game plays the
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl); attn_net and mlp_game play the
 # real Commander decks of gx-bench through the pinned release.
 gx_tests(
     lib = ":gx_infer",
-    card_data = ["mlp_game"],
-    census_data = ["mlp_game"],
+    card_data = ["attn_net", "mlp_game"],
+    census_data = ["attn_net", "mlp_game"],
     oracle = ORACLE,
     deps = [
         "//crates/gx-encode:gx_encode",
