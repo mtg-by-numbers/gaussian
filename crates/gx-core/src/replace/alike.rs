@@ -5,7 +5,7 @@
 //! state of its own, each choice leads to the same game, so the first one
 //! applies and nobody is asked (07 "Replace frame step").
 
-use super::{Bits, EmitStore, NIL, ReplIndex, View, controller_of, repl_index, slot_of};
+use super::{Bits, EmitStore, NIL, ReplEntry, ReplIndex, View, controller_of, repl_index, slot_of};
 use gx_view::repl_index::{flags, routine};
 
 /// Whether a routine's result is a function of the event, the source's card
@@ -26,39 +26,62 @@ fn stateless(id: u16) -> bool {
     )
 }
 
-/// Whether the candidates `sub` (two or more) are one ability several times
-/// over: equal entries but for their source, whose sources are the same card
-/// under the same controller; mandatory, not for one use, and [`stateless`].
-#[cold]
-#[inline(never)]
+/// Whether the candidates `sub` (two or more, `first` the lowest of them) are
+/// one ability several times over: equal entries but for their source, whose
+/// sources are the same card under the same controller; mandatory, not for one
+/// use, and [`stateless`].
+///
+/// Most choices are between two different effects, so the second entry's
+/// routine is compared before anything else is read.
+#[inline]
 pub(super) fn all<G: EmitStore + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
     sub: &Bits,
+    first: (usize, &ReplEntry),
 ) -> bool {
     // The wrong engine orders no two effects, whatever they are.
     if gx_state::mutant::on("replacements-never-ordered") {
         return true;
     }
     let mut m = *sub;
-    let Some(i) = repl_index::first(&m) else {
-        return false;
-    };
-    repl_index::remove(&mut m, i);
-    let e = idx.entry(i);
+    repl_index::remove(&mut m, first.0);
+    repl_index::first(&m).is_some_and(|j| idx.entry(j).routine == first.1.routine)
+        && same(g, idx, ch, m, first.1)
+}
+
+/// [`all`] once the routines of `e` and the lowest of the others, `rest`, are
+/// equal: first the entries, and the sources only when no entry differs.
+#[cold]
+#[inline(never)]
+fn same<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    ch: &View<'_>,
+    rest: Bits,
+    e: &ReplEntry,
+) -> bool {
     if e.shield != NIL || e.flags() & (flags::OPTIONAL | flags::ONCE) != 0 || !stateless(e.routine)
     {
         return false;
     }
-    let Some(whose) = origin(g, ch, e.source) else {
-        return false;
-    };
+    let mut m = rest;
     while let Some(j) = repl_index::first(&m) {
         repl_index::remove(&mut m, j);
         let mut o = idx.entry(j);
-        let source = core::mem::replace(&mut o.source, e.source);
-        if o != e || origin(g, ch, source) != Some(whose) {
+        o.source = e.source;
+        if o != *e {
+            return false;
+        }
+    }
+    let Some(whose) = origin(g, ch, e.source) else {
+        return false;
+    };
+    let mut m = rest;
+    while let Some(j) = repl_index::first(&m) {
+        repl_index::remove(&mut m, j);
+        if origin(g, ch, idx.entry(j).source) != Some(whose) {
             return false;
         }
     }

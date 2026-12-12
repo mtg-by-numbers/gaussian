@@ -76,10 +76,12 @@ where
         }
         let (sub, cant) = narrow(&idx, &cand);
         let first = repl_index::first(&sub).unwrap_or(0);
-        let mandatory = idx.entry(first).flags() & flags::OPTIONAL == 0;
+        let e = idx.entry(first);
+        let mandatory = e.flags() & flags::OPTIONAL == 0;
+        let n = repl_index::count(&sub);
         // A shield two sources contend for is the shield's player's choice
         // (CR 615.7), even when it is the lone candidate.
-        let lone = repl_index::count(&sub) == 1
+        let lone = n == 1
             && mandatory
             && !super::shield_contested(
                 &mut Reads {
@@ -92,17 +94,16 @@ where
                 cursor,
                 first,
             );
-        if cant || lone || (repl_index::count(&sub) > 1 && alike::all(g, &idx, &ch, &sub)) {
+        if cant || lone || (n > 1 && alike::all(g, &idx, &ch, &sub, (first, &e))) {
             apply_entry(g, &idx, &ch, rows, cursor, first, 0)?;
-            rider::after(g, pcx.prog, &ch, rows, cursor, &idx.entry(first))?;
+            rider::after(g, pcx.prog, &ch, rows, cursor, &e)?;
             continue;
         }
         // A lone entry its affected object's owner decides (903.9b) asks
         // that owner; otherwise the 616.1 decider chooses.
-        let owner = (repl_index::count(&sub) == 1
-            && repl_index::commander::owner_decides(&idx.entry(first)))
-        .then(|| owner_of(g, ev.a))
-        .flatten();
+        let owner = (n == 1 && repl_index::commander::owner_decides(&e))
+            .then(|| owner_of(g, ev.a))
+            .flatten();
         let decider = owner.unwrap_or_else(|| super::decider_in(g, &ch, &ev, rows.rows()));
         return Ok(Phase1::Choose {
             cursor,
