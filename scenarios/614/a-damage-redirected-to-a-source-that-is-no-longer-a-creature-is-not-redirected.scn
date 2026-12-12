@@ -1,0 +1,26 @@
+# The destination of a redirect must still be able to take damage (CR 614.9):
+# a source permanent that is not a creature, planeswalker or battle does
+# nothing, so the player takes the damage as if nothing replaced it.
+scenario a-damage-redirected-to-a-source-that-is-no-longer-a-creature-is-not-redirected
+cites 614.9 120.3
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage
+def "Filler Idol" artifact replacement damage to-other 1 affected=controller
+def "Filler Rod" creature 1/1
+
+[setup]
+card p2 battlefield "Filler Idol" as @idol
+card p1 battlefield "Filler Rod" as @rod
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 op DEAL_DAMAGE @rod p2 3
+
+[expect]
+life p2 17
+events DamageDealt 1
+events LoseLife 1

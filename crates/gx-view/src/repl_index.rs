@@ -61,6 +61,7 @@ pub mod commander;
 mod counters;
 mod defs;
 pub mod everywhere;
+pub mod permanent;
 mod same;
 
 pub mod unearth;
@@ -183,7 +184,8 @@ pub mod routine {
     pub const SHIELD_GAIN: u8 = 14;
     /// Umbra armor (CR 702.89a, 614.1a): replace destruction (`ZoneMove` cause
     /// `Destroy`) of the enchanted permanent with `ClearDamage` on it and
-    /// `ZoneMove` (`Cause::Destroy`) on the source Aura (`arg` unused).
+    /// `ZoneMove` (`Cause::Destroy`) on the source Aura (`arg` 0); `arg` 1 and 2
+    /// are damage redirects (`repl_index::permanent`, CR 614.9).
     pub const UMBRA_ARMOR: u8 = 15;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;

@@ -21,6 +21,7 @@ use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flag
 mod apnap;
 mod counters;
 mod damage_amount;
+mod damage_to;
 mod entering;
 mod filters;
 pub(crate) mod lifelink;
@@ -427,6 +428,19 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
         routine::SHIELD | routine::SHIELD_GAIN => use_shield(g, rows, at, &e, amount)?,
         _ if unprev => 0,
         routine::REGENERATE => regen::apply(g, rows, at, &e)?,
+        routine::UMBRA_ARMOR if repl_index::permanent::is_damage_to(e.routine) => {
+            let bit = damage_to::apply(g, ch, rows, at, &e);
+            // CR 614.5: one application per event. The wrong engine forgets
+            // the to-source entry, so it applies once more (and stops: the
+            // to-controller entry is still remembered).
+            if gx_state::mutant::on("redirect-applies-twice")
+                && routine::arg(e.routine) == repl_index::permanent::DAMAGE_TO_SOURCE
+                && let Some(a) = rows.applied.get_mut(at)
+            {
+                repl_index::remove(a, i);
+            }
+            bit
+        }
         routine::UMBRA_ARMOR => regen::apply_umbra(g, ch, rows, at, &e)?,
         _ => rewrite(g, ch, rows, at, e.routine)?,
     };

@@ -1,0 +1,28 @@
+# A replacement that gives damage a new recipient: damage that would be dealt
+# to the controller is dealt to the permanent itself (CR 614.9). The amount and
+# the source stay; the player loses no life and the creature is marked.
+scenario a-damage-to-a-player-is-dealt-to-the-redirecting-creature-instead
+cites 614.9 614.5 120.3
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage
+def "Filler Ward" creature 2/5 replacement damage to-other 1 affected=controller
+def "Filler Rod" creature 1/1
+
+[setup]
+card p2 battlefield "Filler Ward" as @ward
+card p1 battlefield "Filler Rod" as @rod
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 op DEAL_DAMAGE @rod p2 3
+
+[expect]
+life p2 20
+damage @ward 3
+events DamageDealt 1
+events MarkDamage 1
+events LoseLife 0
