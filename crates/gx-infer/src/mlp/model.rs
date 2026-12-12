@@ -1,7 +1,7 @@
 //! `mlp/1`'s trunk and heads, and [`Mlp`], the model.
 //!
 //! After the board stage (`seat_inputs`), each seat row runs the same
-//! layers: the seat layer ([`SEAT_IN`] to [`HID`]), a context (the sum over
+//! layers: the seat layer ([`Dims::seat_in`] to [`HID`]), a context (the sum over
 //! the seat rows of their seat-layer outputs, `narrow`ed), the trunk (its
 //! own output and the context, [`TRUNK_IN`], to [`HID`]) and the value layer
 //! ([`HID`] to one logit); the logits of an observation's seat rows go
@@ -15,11 +15,17 @@
 //! `eval_batch` stacks up to [`STACK`] observations' seat rows into one
 //! `gemm` a layer (a single row is bound by loading the weights); each row
 //! is computed alone, so a batch row equals its observation alone.
+//!
+//! The widths are the net's [`Dims`] ([`HID`], [`TRUNK_IN`] and [`OPT_IN`] are
+//! `mlp/1`'s).
 
 use crate::fixed::softmax_q16;
+use crate::mlp::dims::{Dims, MAX_HID};
 use crate::mlp::front::{self, At};
-use crate::mlp::{Board, Dense, EMB, OBJ, SEAT_IN, seat_inputs};
-use crate::model::{EvalError, Heads, Model, ModelInfo, Obs, Out, Scratch, equal_shares};
+use crate::mlp::{Board, Dense, EMB, OBJ, seat_inputs};
+use crate::model::{
+    EvalError, Heads, LOGIT_SHIFT, Model, ModelInfo, Obs, Out, Scratch, equal_shares,
+};
 use gx_encode::rows::ROWS_2;
 use gx_simd::{Level, narrow};
 
@@ -36,44 +42,42 @@ pub(super) const SEATS: usize = front::SEATS;
 pub(super) const OBJECTS: usize = ROWS_2.blocks[2].rows.max();
 pub(super) const OPTIONS: usize = ROWS_2.options.rows.max();
 
-/// `[bytes, cells]` of each scratch part, in order.
-const BYTES: [usize; 9] = [
-    OBJECTS * OBJ,
-    OBJECTS,
-    STACK * OBJECTS * EMB,
-    STACK * SEATS * SEAT_IN,
-    STACK * SEATS * HID,
-    STACK * SEATS * TRUNK_IN,
-    STACK * SEATS * HID,
-    OPTIONS * OPT_IN,
-    OPTIONS * HID,
-];
-const CELLS: [usize; 5] = [
-    OPTIONS * HID,
-    front::GROUPS * EMB,
-    front::PLACES * EMB,
-    HID,
-    STACK * SEATS,
-];
+/// The bytes of each scratch part, in order.
+fn bytes(d: &Dims) -> [usize; 9] {
+    [
+        OBJECTS * OBJ,
+        OBJECTS,
+        STACK * OBJECTS * d.emb,
+        STACK * SEATS * d.seat_in(),
+        STACK * SEATS * d.hid,
+        STACK * SEATS * d.trunk_in(),
+        STACK * SEATS * d.hid,
+        OPTIONS * d.opt_in(),
+        OPTIONS * d.hid,
+    ]
+}
 
-/// The `i32` cells of scratch an `mlp/1` model asks for.
-pub const SCRATCH: usize = {
-    let (mut b, mut c, mut i) = (0, 0, 0);
-    while i < BYTES.len() {
-        b += BYTES[i];
-        i += 1;
-    }
-    i = 0;
-    while i < CELLS.len() {
-        c += CELLS[i];
-        i += 1;
-    }
-    let b = b.div_ceil(4);
-    if b > c { b } else { c }
-};
+/// The `i32` cells of each scratch part, in order.
+fn cells(d: &Dims) -> [usize; 5] {
+    [
+        (OPTIONS * d.hid).max(OBJECTS * d.emb),
+        front::GROUPS * d.emb,
+        front::PLACES * d.emb,
+        d.hid,
+        STACK * SEATS,
+    ]
+}
 
-/// The layers and shifts of an `mlp/1` net.
+/// The `i32` cells of scratch a model of `d` asks for.
+pub fn scratch(d: &Dims) -> usize {
+    let (b, c) = (bytes(d).iter().sum::<usize>(), cells(d).iter().sum());
+    b.div_ceil(4).max(c)
+}
+
+/// The layers and shifts of an `mlp` net.
 pub struct Layers {
+    /// Its widths.
+    pub dims: Dims,
     /// Object features to an embedding.
     pub obj: Dense,
     /// A seat row's input to its hidden row.
@@ -134,11 +138,11 @@ pub(super) struct Work<'s> {
 }
 
 impl<'s> Work<'s> {
-    pub(super) fn new(s: &'s mut Scratch) -> Work<'s> {
+    pub(super) fn new(s: &'s mut Scratch, d: &Dims) -> Work<'s> {
         let (mut c, mut b) = s.parts();
         let [feats, groups, emb, seat_in, h, trunk_in, t, opt_in, opt_h] =
-            BYTES.map(|n| take(&mut b, n));
-        let [acc, pools, total, ctx, logits] = CELLS.map(|n| take(&mut c, n));
+            bytes(d).map(|n| take(&mut b, n));
+        let [acc, pools, total, ctx, logits] = cells(d).map(|n| take(&mut c, n));
         Work {
             feats,
             groups,
@@ -159,6 +163,25 @@ impl<'s> Work<'s> {
     }
 }
 
+/// Brings a policy layer's sums from `shift` steps a doubling to
+/// [`LOGIT_SHIFT`]'s.
+pub(super) fn rescale_policy_logits(out: &mut [i32], shift: u8) {
+    if shift == 0 || shift == LOGIT_SHIFT {
+        return;
+    }
+    if shift < LOGIT_SHIFT {
+        let up = LOGIT_SHIFT - shift;
+        for z in out.iter_mut() {
+            *z = (i64::from(*z) << up).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        }
+    } else {
+        let down = shift - LOGIT_SHIFT;
+        for z in out.iter_mut() {
+            *z >>= down;
+        }
+    }
+}
+
 impl Mlp {
     /// A model of `info` (its `value` head at `value`, its `policy` head at
     /// `policy`) over `l`, run at `level`.
@@ -169,7 +192,7 @@ impl Mlp {
         policy: Option<usize>,
         level: Level,
     ) -> Mlp {
-        info.scratch = SCRATCH as u32;
+        info.scratch = scratch(&l.dims) as u32;
         Mlp {
             info,
             level,
@@ -194,7 +217,7 @@ impl Mlp {
             self.info.check_call(want, s, o)?;
             x.check(&ROWS_2).map_err(|_| EvalError::Obs)?;
         }
-        let mut w = Work::new(s);
+        let mut w = Work::new(s, &self.l.dims);
         self.trunk(xs, &mut w)?;
         if want.has(self.value) {
             self.values(outs, &mut w)?;
@@ -212,7 +235,8 @@ impl Mlp {
     /// The board stage of each observation, then the seat layer, the
     /// context and the trunk over every seat row at once.
     fn trunk(&self, xs: &[Obs<'_>], w: &mut Work<'_>) -> Result<(), EvalError> {
-        let (lv, l) = (self.level, &self.l);
+        let (lv, l, d) = (self.level, &self.l, self.l.dims);
+        let (emb, hid, seat_in, trunk_in) = (d.emb, d.hid, d.seat_in(), d.trunk_in());
         for (i, x) in xs.iter().enumerate() {
             let m = usize::from(x.rows[1]).min(self.seats());
             let b = Board {
@@ -221,42 +245,43 @@ impl Mlp {
                 acc: &mut *w.acc,
                 pools: &mut *w.pools,
                 total: &mut *w.total,
-                emb: &mut w.emb[i * OBJECTS * EMB..][..OBJECTS * EMB],
-                seat_in: &mut w.seat_in[w.start[i] * SEAT_IN..],
+                emb: &mut w.emb[i * OBJECTS * emb..][..OBJECTS * emb],
+                seat_in: &mut w.seat_in[w.start[i] * seat_in..],
             };
             k(seat_inputs(lv, x, &l.obj, l.pool, m, b))?;
             w.start[i + 1] = w.start[i] + m;
         }
         let rows = w.start[xs.len()];
         let (x, acc, h) = (
-            &w.seat_in[..rows * SEAT_IN],
-            &mut w.acc[..rows * HID],
-            &mut w.h[..rows * HID],
+            &w.seat_in[..rows * seat_in],
+            &mut w.acc[..rows * hid],
+            &mut w.h[..rows * hid],
         );
         k(l.seat.act(lv, x, rows, acc, h))?;
         for i in 0..xs.len() {
             let (a, z) = (w.start[i], w.start[i + 1]);
             w.ctx.fill(0);
-            for hr in w.h[a * HID..z * HID].as_chunks::<HID>().0 {
+            for hr in w.h[a * hid..z * hid].chunks_exact(hid) {
                 w.ctx
                     .iter_mut()
                     .zip(hr)
                     .for_each(|(c, &v)| *c += i32::from(v));
             }
-            let mut ctx_u7 = [0u8; HID];
+            let mut ctx_u7 = [0u8; MAX_HID];
+            let ctx_u7 = &mut ctx_u7[..hid];
             if a < z {
-                k(narrow(lv, w.ctx, l.ctx, &mut ctx_u7))?;
+                k(narrow(lv, w.ctx, l.ctx, ctx_u7))?;
             }
             for r in a..z {
-                let row = &mut w.trunk_in[r * TRUNK_IN..(r + 1) * TRUNK_IN];
-                row[..HID].copy_from_slice(&w.h[r * HID..(r + 1) * HID]);
-                row[HID..].copy_from_slice(&ctx_u7);
+                let row = &mut w.trunk_in[r * trunk_in..(r + 1) * trunk_in];
+                row[..hid].copy_from_slice(&w.h[r * hid..(r + 1) * hid]);
+                row[hid..].copy_from_slice(ctx_u7);
             }
         }
         let (x, acc, t) = (
-            &w.trunk_in[..rows * TRUNK_IN],
-            &mut w.acc[..rows * HID],
-            &mut w.t[..rows * HID],
+            &w.trunk_in[..rows * trunk_in],
+            &mut w.acc[..rows * hid],
+            &mut w.t[..rows * hid],
         );
         k(l.trunk.act(lv, x, rows, acc, t))
     }
@@ -265,12 +290,12 @@ impl Mlp {
     /// shares; cells past its seat rows are 0, and no seat row is equal
     /// shares.
     fn values(&self, outs: &mut [Out<'_>], w: &mut Work<'_>) -> Result<(), EvalError> {
-        let (at, len) = (self.info.offset(self.value), self.seats());
+        let (at, len, hid) = (self.info.offset(self.value), self.seats(), self.l.dims.hid);
         let rows = w.start[outs.len()];
         k(self
             .l
             .value
-            .acc(self.level, &w.t[..rows * HID], rows, &mut w.logits[..rows]))?;
+            .acc(self.level, &w.t[..rows * hid], rows, &mut w.logits[..rows]))?;
         for (i, o) in outs.iter_mut().enumerate() {
             let v = &mut o.cells[at..at + len];
             let (a, z) = (w.start[i], w.start[i + 1]);
@@ -299,59 +324,34 @@ impl Mlp {
         let (n, objs) = (usize::from(x.n), usize::from(x.rows[2]));
         let (a, m) = (w.start[i], w.start[i + 1] - w.start[i]);
         let at = At::default();
-        for (j, row) in w
-            .opt_in
-            .as_chunks_mut::<OPT_IN>()
-            .0
-            .iter_mut()
-            .take(n)
-            .enumerate()
-        {
+        let (lv, l, d) = (self.level, &self.l, self.l.dims);
+        let (emb, hid, opt_in) = (d.emb, d.hid, d.opt_in());
+        for (j, row) in w.opt_in.chunks_exact_mut(opt_in).take(n).enumerate() {
             row.fill(0);
             let (f, rest) = row.split_at_mut(front::OPTION.len());
             let refs = front::option(x, j, objs, f);
-            let (embs, seats) = rest.split_at_mut(3 * EMB);
+            let (embs, seats) = rest.split_at_mut(3 * emb);
             let parts = [refs.subject, refs.target, refs.attacker];
-            for (dst, r) in embs.as_chunks_mut::<EMB>().0.iter_mut().zip(parts) {
+            for (dst, r) in embs.chunks_exact_mut(emb).zip(parts) {
                 if let Some(r) = r {
-                    dst.copy_from_slice(&w.emb[(i * OBJECTS + r) * EMB..][..EMB]);
+                    dst.copy_from_slice(&w.emb[(i * OBJECTS + r) * emb..][..emb]);
                 }
             }
-            for (dst, id) in seats
-                .as_chunks_mut::<HID>()
-                .0
-                .iter_mut()
-                .zip([refs.seat, Some(0)])
-            {
+            for (dst, id) in seats.chunks_exact_mut(hid).zip([refs.seat, Some(0)]) {
                 if let Some(r) = id.and_then(|id| at.seat_row(x, m, id)) {
-                    dst.copy_from_slice(&w.t[(a + r) * HID..][..HID]);
+                    dst.copy_from_slice(&w.t[(a + r) * hid..][..hid]);
                 }
             }
         }
-        let (lv, l) = (self.level, &self.l);
         k(l.option.act(
             lv,
-            &w.opt_in[..n * OPT_IN],
+            &w.opt_in[..n * opt_in],
             n,
-            &mut w.acc[..n * HID],
-            &mut w.opt_h[..n * HID],
+            &mut w.acc[..n * hid],
+            &mut w.opt_h[..n * hid],
         ))?;
-        k(l.policy.acc(lv, &w.opt_h[..n * HID], n, out))?;
-        let shift = l.policy.shift;
-        if shift != 0 && shift != crate::model::LOGIT_SHIFT {
-            if shift < crate::model::LOGIT_SHIFT {
-                let up = crate::model::LOGIT_SHIFT - shift;
-                for z in out.iter_mut() {
-                    *z = (i64::from(*z) << up).clamp(i64::from(i32::MIN), i64::from(i32::MAX))
-                        as i32;
-                }
-            } else {
-                let down = shift - crate::model::LOGIT_SHIFT;
-                for z in out.iter_mut() {
-                    *z >>= down;
-                }
-            }
-        }
+        k(l.policy.acc(lv, &w.opt_h[..n * hid], n, out))?;
+        rescale_policy_logits(out, l.policy.shift);
         Ok(())
     }
 
