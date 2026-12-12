@@ -1,6 +1,6 @@
-# Four seats. Freerunning (CR 702.173, 702.173a): "You may cast this spell by
-# paying [cost] rather than paying its mana cost if a player was dealt combat
-# damage this turn by an Assassin or a commander you controlled." A real {4}{U}
+# Four seats. Freerunning (CR 702.173, 702.173a) lets a spell be cast for an
+# alternative cost once a player was dealt combat damage this turn by an Assassin
+# or by a commander its caster controlled. A real {4}{U}
 # sorcery with Freerunning {1}{U} that draws three cards (Oracle id
 # f96f1b4c-f06a-4374-8d8f-aaa06c6108c3): with only two blue-producing lands,
 # p1 cannot cast it before combat, still cannot cast it after a non-Assassin

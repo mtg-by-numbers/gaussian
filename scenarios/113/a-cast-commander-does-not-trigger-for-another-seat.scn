@@ -1,0 +1,54 @@
+# Four seats. A commander whose trigger works in the command zone or on the
+# battlefield (CR 113.6b, 903.6) is cast, resolves, and then does not trigger
+# when another seat attacks (the ability is its owner's, CR 113.8, 603.3a).
+# p1's is a real commander (Oracle id b229f314-a5e5-41a3-a8c6-217a3c5a61c3):
+# its trigger is on its controller's attack with a Knight, and loots. A real
+# vanilla Knight (Oracle id 920cc1a7-ac6b-44c0-ade7-347f05bba0f2) stands in
+# for each attacker.
+scenario a-cast-commander-does-not-trigger-for-another-seat
+cites 113.8
+source cr-rule 903.6
+seats 4
+format commander
+tag zone oracle trigger multiplayer commander
+def "Stand-in Commander" oracle b229f314-a5e5-41a3-a8c6-217a3c5a61c3
+def "Stand-in Knight" oracle 920cc1a7-ac6b-44c0-ade7-347f05bba0f2
+
+[setup]
+commander p1 "Stand-in Commander" as @cmdr
+card p2 battlefield "Stand-in Knight" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{W}{U}{B}
+turn p1 main1 number 3
+priority p1
+
+# Cast from the command zone and resolve: it is a permanent now.
+[actions]
+p1 cast @cmdr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cmdr battlefield
+count p1 stack 0
+
+# Another seat attacks with a Knight in its own turn: nothing triggers.
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @theirs p3
+
+[expect]
+count p1 stack 0
+count p2 stack 0
+count p3 stack 0
+count p4 stack 0
+count p1 library 5

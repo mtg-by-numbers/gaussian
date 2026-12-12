@@ -15,12 +15,19 @@ group! {
     /// so the second placement of one instruction never happens (CR 608.2f,
     /// 122.1 broken).
     SecondPlacementDropped,
+    /// A counters watcher triggers for each placement on its object in one
+    /// batch, not once (CR 603.2c broken).
+    CounterPlacementsTriggerEach,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CastSubjectReadsSource, "cast-subject-reads-source"),
     (M::SecondPlacementDropped, "second-placement-dropped"),
+    (
+        M::CounterPlacementsTriggerEach,
+        "counter-placements-trigger-each",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -39,10 +46,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2f"],
         &["two-counter-placements-are-one-instruction-reading-power-first"],
     ),
+    (
+        M::CounterPlacementsTriggerEach,
+        &["608.2f"],
+        &["two-counter-placements-on-one-object-trigger-a-counters-watcher-once"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CastSubjectReadsSource, "gx-core::trigger::observe"),
     (M::SecondPlacementDropped, "gx-core::exec::seat_ops"),
+    (M::CounterPlacementsTriggerEach, "gx-core::trigger::observe"),
 ];

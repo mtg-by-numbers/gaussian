@@ -1,11 +1,11 @@
 # Four seats. A real creature (Oracle id cab092f9-b7ff-43b9-935f-310869a4daf8)
-# reads "When this enters, exile any number of other nonland permanents you
-# control until this leaves the battlefield. Create a 1/1 token for each card
-# exiled this way." The controller picks two creatures in one pick list (a land
+# has an enter trigger: it exiles any number of the controller's other nonland
+# permanents until it leaves the battlefield, then makes a 1/1 token per card
+# exiled. The controller picks two creatures in one pick list (a land
 # is not offered); one of them is owned by p2 and controlled by p1. Two tokens
 # are created, the count being what moved (CR 608.2c). When the creature is
 # destroyed both cards return at once, each under its owner's control (CR
-# 610.3a, 610.3c, 400.3).
+# 610.3a, 610.3c, 400.7).
 scenario a-real-exile-any-number-until-this-leaves-returns-them-to-their-owners
 cites 610.3
 source cr-rule 610.3

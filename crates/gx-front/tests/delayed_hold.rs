@@ -208,3 +208,76 @@ fn a_result_or_destination_left_unresolved_refuses() {
     let dest = spell_hold(false, &[delayed(ANY, &[put(DEST)])]);
     assert!(dest.is_err(), "{dest:?}");
 }
+
+/// An intervening "if" (CR 603.4): "at least one creature is on the battlefield".
+const IF_CREATURE: &str = r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{
+    "kind":"Zone","args":{"filter":{"kind":"CardType","args":"Creature"},"kind":"Permanent",
+    "scope":{"Shared":"Battlefield"}}}},"test":{"kind":"Compare","args":{
+    "comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#;
+
+/// A trigger on `event` with the intervening "if" `cond` and a body of `ins`.
+fn triggered_if(event: &str, cond: &str, ins: &[String]) -> Value {
+    json(&format!(
+        r#"{{"kind":"Triggered","args":{{"intervening_if":{cond},"limits":{{}},
+        "announcement":{{"modes":null,"targets":[{TARGET}]}},
+        "body":{{"instructions":[{}]}},"event":{event}}}}}"#,
+        ins.join(",")
+    ))
+}
+
+const TARGET: &str = r#"{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},
+    "distribute":null,"filter":{"args":"Creature","kind":"CardType"},
+    "kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}"#;
+
+/// "Exile target creature (result 0)" as a trigger's first instruction.
+fn exile_target() -> String {
+    r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Move","args":{
+    "destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},
+    "objects":{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}},
+    "qualifiers":[]}}}}"#
+        .to_owned()
+}
+
+/// "Return the exiled card" at the next end step, under its owner's control.
+fn return_exiled() -> String {
+    r#"{"kind":"Effect","args":{"result":4294967294,"operation":{"kind":"CreateDelayedTrigger","args":{
+    "body":{"instructions":[{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"Move","args":{
+        "destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},
+            "controller":"Owner"}},
+        "objects":{"kind":"InZone","args":{"zone":"Exile","objects":{"kind":"Transition","args":{
+            "phase":"After","result":0}}}},"qualifiers":[]}}}}]},
+    "event":{"Turn":{"players":{"kind":"All"},"point":"EndStepBegins"}},
+    "expires":null,"intervening_if":null,"start":"Immediately"}}}}"#
+        .to_owned()
+}
+
+/// CR 603.4, 603.7c: the intervening "if" is the body's first effect, so the
+/// exile the delayed return names is effect 1, not 0.
+#[test]
+fn an_intervening_if_shifts_the_exile_index() {
+    let ev = r#"{"ZoneChange":{"from":null,"objects":{"kind":"SameObject","args":{"kind":"Source"}},"to":"Battlefield"}}"#;
+    let a = triggered_if(ev, IF_CREATURE, &[exile_target(), return_exiled()]);
+    let Ok(Ability::Triggered { body, .. }) = ability::ability(&a) else {
+        panic!("lowers");
+    };
+    assert!(matches!(body.effects.as_slice(), [
+        Effect::Intervening(_),
+        Effect::Move(..),
+        Effect::ReturnAtNextEndStep { set: ObjSet::Moved(1), under_owner: true },
+    ]), "{:?}", body.effects);
+}
+
+/// CR 603.4, 603.7c, 400.7: "when a creature dies, if a creature is on the
+/// battlefield, return that card at the next end step" holds the new card.
+#[test]
+fn an_intervening_if_does_not_stop_the_held_card() {
+    let a = triggered_if(OTHER_DIES, IF_CREATURE, &[delayed(ANY, &[put(QUERY)])]);
+    let Ok(Ability::Triggered { body, .. }) = ability::ability(&a) else {
+        panic!("lowers");
+    };
+    let [Effect::Intervening(_), Effect::DelayedTrigger(d)] = body.effects.as_slice() else {
+        panic!("{:?}", body.effects);
+    };
+    assert_eq!(d.hold, Some(ObjSet::One(ObjRef::EventDestination)));
+    assert!(is_held_move(&d.body.effects), "{:?}", d.body.effects);
+}

@@ -108,7 +108,9 @@ pub(super) fn first<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let ev: &Event = at.ev;
     // "Whenever you attack": the declaration is the controller's own (CR
     // 508.3d); another seat's attack is not one to be the first of.
-    if fl & seat::RELATION == seat::YOU && super::event_seat(g, ev) != ctl {
+    if fl & seat::RELATION == seat::YOU
+        && !super::program::seat_ok(seat::YOU, super::event_seat(g, ev), ctl)
+    {
         return false;
     }
     // "Whenever you attack a player": an attack on a planeswalker or a battle

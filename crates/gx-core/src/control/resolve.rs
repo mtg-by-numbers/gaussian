@@ -388,6 +388,11 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + reg_at(i), 4, u64::from(v))?;
         }
     }
+    // CR 601.2c, 608.2b: a word X bounds keeps the targets still legal.
+    let counted = cx.env.derive.prog.target_counts(spell.routine) != 0;
+    if counted && dead != 0 && gx_state::mutant::on("target-count-any-gone-fizzles") {
+        live = 0;
+    }
     // CR 702.33g, 702.96a, 702.148a: unchosen conditional target registers hold no target.
     let dead = dead | cast::unkicked_mask(cx.g, spell, o) | alt_skip;
     if dead != 0 {
@@ -398,7 +403,11 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // 608.2b: no target legal, it does not resolve: a spell, permanent or
     // not, goes to its owner's graveyard. One whose
     // "up to" targets were all left unchosen has none, and resolves (601.2c).
-    if n > 0 && live == 0 && (chosen > 0 || cast::candidates::upto::mask_of(cx, o.slot) == 0) {
+    let none = counted && gx_state::mutant::on("target-count-none-fizzles");
+    if n > 0
+        && live == 0
+        && (chosen > 0 || none || cast::candidates::upto::mask_of(cx, o.slot) == 0)
+    {
         // CR 702.103e: a bestowed Aura spell resolves as a creature spell.
         let removed = !bestow::ended(cx, o, si)?;
         return finish(cx, f, o, n, removed).map(Some);

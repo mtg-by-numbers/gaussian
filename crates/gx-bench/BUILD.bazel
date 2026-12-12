@@ -88,6 +88,14 @@ rust_binary(
 gx_tests(
     lib = ":gx_bench",
     card_data = [
+        "may_pay_reflexive",
+        "real_class",
+        "real_dies_exile",
+        "real_named_counters",
+        "real_protection",
+        "real_token_back",
+        "real_watches",
+        "reset_commander_reach",
         "activation_listing",
         "autopay_real_game",
         "backup",

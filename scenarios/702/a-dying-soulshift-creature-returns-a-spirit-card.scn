@@ -1,6 +1,5 @@
-# CR 702.46a: "Soulshift N" means "When this permanent is put into a
-# graveyard from the battlefield, you may return target Spirit card with
-# mana value N or less from your graveyard to your hand." The real card is a
+# CR 702.46a: soulshift N is a dies trigger that may return a target Spirit card
+# of mana value N or less from the graveyard to hand. The real card is a
 # Spirit with mana value 4 and Soulshift 3: a Spirit card of mana value 3 in
 # the graveyard is offered, another Soulshift Spirit card (mana value 4,
 # one over N) is not.

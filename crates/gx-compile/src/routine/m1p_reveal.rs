@@ -74,6 +74,9 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     if *into != 0 {
         return Err("engine:reveal until into".into());
     }
+    if *rest == Rest::BottomChosen {
+        return Err("engine:reveal until rest chosen".into());
+    }
     if *rest == Rest::Top {
         return Err("engine:reveal until rest top".into());
     }
@@ -166,7 +169,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Rest::Bottom => random_bottom(t),
         Rest::Graveyard => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
         // CR 701.20a: the rest stay where they are (on top, or in exile).
-        Rest::Top | Rest::Exile => {}
+        Rest::Top | Rest::Exile | Rest::BottomChosen => {}
     }
     Ok(())
 }

@@ -1,6 +1,6 @@
-# "When this creature dies, return another target non-Bear creature card with
-# mana value less than or equal to this creature's power from your graveyard to
-# the battlefield": the creature that died is a card in the graveyard when the
+# A dies trigger returns another non-Bear creature card from the graveyard to
+# the battlefield, limited by mana value against the dying creature's power: the
+# creature that died is a card in the graveyard when the
 # trigger is put on the stack and its targets are chosen, so its power is the
 # last known information of the creature as it last existed on the battlefield
 # (CR 603.10a, 608.2h, 115.1). A 3-power creature that dies finds the mana

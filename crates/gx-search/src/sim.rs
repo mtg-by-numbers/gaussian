@@ -247,6 +247,10 @@ pub struct Config {
     /// The order of a target decision's candidates after the base answer
     /// ([`CandOrder`]); `prior_top_k` widens in this order.
     pub cand_order: CandOrder,
+    /// Whether a root with more moves than `candidates` keeps one drawn at
+    /// random from those the cut leaves out in its last slot
+    /// (`tree::random`; self-play).
+    pub cand_random: bool,
     /// Whether opponent nodes maximise their own share (`true`, default max-n)
     /// or minimise the searching seat's share (`false`, paranoid TP-MCTS).
     pub max_n: bool,
@@ -368,6 +372,7 @@ impl Config {
         opponent_nodes: true,
         opponent_focus: OpponentFocus::All,
         cand_order: CandOrder::Key,
+        cand_random: false,
         max_n: true,
         opponent_limit: MAX_CANDIDATES as u8,
         skip_pass: false,

@@ -1,9 +1,9 @@
-# "If an ability triggers on damage being dealt by a specific source or
-# sources, and the effect refers to the 'damage dealt,' it refers only to the
-# damage dealt by the specified sources and not to any damage dealt at the
-# same time by other sources" (CR 120.9). The artifact creature (2) and the
-# plain creature (3) deal combat damage to the same player together; the
-# watcher triggers on artifact creatures only, so "that much" is 2, not 5.
+# A trigger that watches damage from particular sources, and an effect that then
+# speaks of the damage dealt, counts only what those sources dealt, not damage
+# other sources dealt at the same moment (CR 120.9). The artifact creature (2)
+# and the plain creature (3) deal combat damage to the same player together; the
+# watcher triggers on artifact creatures only, so the amount read back is 2, not
+# 5.
 scenario a-damage-trigger-reads-only-its-own-sources-damage
 cites 120.9
 source cr-rule 120.9
