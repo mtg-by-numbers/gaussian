@@ -76,7 +76,7 @@ pub mod special {
 /// Byte offset of the per-build dynamic static condition word in `ce_orders`
 /// (bytes 12..16, a little-endian u32, before [`DELTA`]): the low 16 bits are
 /// the [`dyn_code`] mask, bits 16 to 23 the monarch seat mask
-/// ([`MONARCH_SEATS_SHIFT`]), the top byte zero.
+/// ([`MONARCH_SEATS_SHIFT`]), the top byte the active player ([`ACTIVE_SHIFT`]).
 pub const DYN_CODES: usize = 12;
 
 /// Shift of the 8-bit monarch seat mask in the [`DYN_CODES`] word: one bit per
@@ -86,6 +86,13 @@ pub const DYN_CODES: usize = 12;
 /// the city's-blessing mask of `SPECIAL`: [`special::MONARCH`] says only
 /// whether some seat is the monarch, and a host-monarch condition reads which.
 pub const MONARCH_SEATS_SHIFT: u32 = 16;
+
+/// Shift of the active player `chars` last walked with in the [`DYN_CODES`]
+/// word: the seat plus one, 0 for none yet (CR 102.1). `chars` writes it, only
+/// while [`dyn_code::DURING_YOUR_TURN`] is recorded; it is zero otherwise. The
+/// pull compares it with the active player now: seat facet `TURN` is written
+/// by every pass of priority, so its dirty bit does not say that the turn moved.
+pub const ACTIVE_SHIFT: u32 = 24;
 
 /// Bits of [`DYN_CODES`] recording which dynamic static condition codes
 /// (`static_cond::DYNAMIC` and above, excluding `UNLESS_OTHER_POWER`) were
@@ -112,8 +119,8 @@ pub mod dyn_code {
     /// `static_cond::SOURCE_ATTACKING`: reads slot facet `COMBAT` of its own
     /// source.
     pub const SOURCE_ATTACKING: u16 = 1 << 5;
-    /// `static_cond::DURING_YOUR_TURN`: reads seat facet `TURN` (the active
-    /// seat).
+    /// `static_cond::DURING_YOUR_TURN`: reads the active player, compared with
+    /// [`super::ACTIVE_SHIFT`].
     pub const DURING_YOUR_TURN: u16 = 1 << 6;
     /// Any unclassified dynamic code (`>= DYNAMIC`): nothing is known of what
     /// it reads, so it forces a rebuild at every pull.
@@ -150,6 +157,13 @@ pub mod dyn_code {
     /// `static_cond::OPPONENT_SEAT_COUNTERS`: reads seat counters and seat
     /// departure status (`SEAT_COUNTERS`, `SEAT_STATUS`, CR 122.1f, 800.4a).
     pub const OPPONENT_SEAT_COUNTERS: u16 = 1 << 14;
+    /// `static_cond::SOURCE_MATCHES`: reads the source's own counters, tapped
+    /// and combat status (`COUNTERS`, `TAPPED`, `COMBAT` of the source slot
+    /// only, [`crate::ce::own_status_reads`]) and its characteristics and
+    /// attachments (slot inputs of `ce`'s stamp: no pull needs forcing). The
+    /// last free bit: the next class widens [`super::DYN_CODES`] to `u32` (bits 24 to 31 of the header
+    /// word are free) or shares a bit with a class that reads the same things.
+    pub const SOURCE_STATE: u16 = 1 << 15;
 
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
@@ -171,6 +185,7 @@ pub mod dyn_code {
             static_cond::HOST_MATCHES => HOST_CHARS,
             static_cond::MAX_SPEED => MAX_SPEED,
             static_cond::OPPONENT_SEAT_COUNTERS => OPPONENT_SEAT_COUNTERS,
+            static_cond::SOURCE_MATCHES => SOURCE_STATE,
             static_cond::UNLESS_OTHER_POWER | static_cond::START_YOUR_ENGINES => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,

@@ -119,6 +119,13 @@ pub enum StaticCond {
     /// has at least `u8` seat counters of kind `Counter` (CR 122.1f,
     /// 611.3a, 102.2, 800.4a; corrupted: `OpponentCountersAtLeast(Poison, 3)`).
     OpponentCountersAtLeast(crate::effect::Counter, u8),
+    // #2736 slice 2 (D-LABEL append)
+    /// Applies only while the static's own source passes the filter ("as long
+    /// as this has four or more charge counters", "as long as it is equipped";
+    /// CR 611.3a, 122.1): never holds with the source gone. Where the filter
+    /// reads a characteristic it must be final by the static's own layer
+    /// (CR 613.8).
+    SourceMatches(Box<Filter>),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
@@ -195,6 +202,22 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::LoseKeyword(k) => (22, 0, 0, Some(k.clone())),
         // The filter holds no bits in the key, as the other permissions'.
         Change::PlayLandsFromGraveyard(_) => (23, 0, 0, None),
+        // `from`, `free` and `your_turn` hold no more than a few bits.
+        Change::PlayLimited {
+            from,
+            free,
+            your_turn,
+            ..
+        } => (
+            24,
+            i32::from(*free) | i32::from(*your_turn) << 1,
+            match from {
+                crate::filter::Zone::Graveyard => 0,
+                crate::filter::Zone::Hand => 1,
+                _ => 2,
+            },
+            None,
+        ),
     }
 }
 

@@ -73,6 +73,11 @@ fn real_keyword_trigger_cards_compile() {
                 println!("kw4: other ability {k}");
                 let mut alone = l.card.clone();
                 alone.abilities.retain(|a| own(m, a));
+                // A spell that only grants the mechanic ("any number of target
+                // creatures gain persist", CR 601.2c) has none of its own.
+                if alone.abilities.is_empty() {
+                    continue;
+                }
                 assert_eq!(alone.abilities.len(), 1, "{m}: one ability of its own");
                 if let Err(k) = compile_card(&[&alone], l.layout, &st) {
                     *refusals.entry(k).or_default() += 1;

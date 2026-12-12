@@ -1,0 +1,47 @@
+# A static gated on its own source applies only while the source passes the
+# test (CR 611.3a, 122.1): "creatures you control get +1/+1 as long as this has
+# three or more page counters on it". Two counters: no bonus. The third counter
+# turns it on for every creature its controller has, at once, and a counter
+# removed turns it off again. Counters on another permanent change nothing.
+scenario a-static-gated-on-its-own-counters
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static layers counters
+def "Page Totem" artifact static pump +1/+1 yours while-source-counters 3
+def "Plain Fox" creature 2/2
+
+[setup]
+card p1 battlefield "Page Totem" as @totem counter page 2
+card p1 battlefield "Plain Fox" as @mine
+card p2 battlefield "Plain Fox" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Two counters are one short.
+[expect]
+power @mine 2
+toughness @mine 2
+
+# The third counter turns the bonus on for its controller's creatures only.
+[actions]
+p1 op ADD_COUNTERS @totem page 1
+
+[expect]
+power @mine 3
+toughness @mine 3
+power @theirs 2
+
+# A counter put on another permanent changes nothing; removing the third from
+# the source turns the bonus off.
+[actions]
+p1 op ADD_COUNTERS @theirs page 1
+p1 op REMOVE_COUNTERS @totem page 1
+
+[expect]
+power @mine 2
+toughness @mine 2
+power @theirs 2

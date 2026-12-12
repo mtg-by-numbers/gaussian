@@ -10,6 +10,7 @@
 //! | `PlayPermission` with terms, `CastSpell` of cards in the hand, `origins` `Hand`, terms `cost` `Free` | `Change::CastFromHandFree(filter)` | 118.9, 601.3 |
 //! | `PlayPermission` with terms, `Either` of cards in the graveyard, `origins` `Graveyard`, terms `during` the controller's turns and `limit` `OnePerCardType` `Permanent` | `Change::PlayFromGraveyardPerType` | 305.2, 601.3, 205.2a |
 //! | `PlayPermission` (bare, or with the normal cost) `PlayLand` of cards in the graveyard, `origins` `Graveyard` | `Change::PlayLandsFromGraveyard(filter)` | 305.1, 305.2, 601.3 |
+//! | `PlayPermission` with terms, `CastSpell` of cards in the graveyard, the hand (`cost` `Free`) or the top card of the library, `origins` that zone, terms `limit` `EachTurn` 1, `during` absent or the controller's turns | `Change::PlayLimited { from, filter, free, your_turn }` | 118.9, 601.3, 514.2 |
 //!
 //! `PlayLand` over the top card of the library is the first row's permission
 //! limited to land cards (the filter and `Type(Land)`), with no look, spend-as
@@ -37,7 +38,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope, StaticAbility};
 
@@ -55,6 +56,7 @@ pub const KINDS: &[&str] = &[
     "ManaPayment::Spells",
     "SpendAs::AnyColor",
     "PlayLimit::OnePerCardType",
+    "PlayLimit::EachTurn",
     "TypeClass::Permanent",
     "ObjectSet::Take",
     "SequenceEnd::Top",
@@ -337,6 +339,58 @@ fn yard_land_rule(p: &Value) -> Result<Change, Refusal> {
     Ok(Change::PlayLandsFromGraveyard(Box::new(spells(node)?)))
 }
 
+/// Whether the permission's terms limit it to one use each turn
+/// (`PlayLimit::EachTurn`, any count: a count but one refuses in [`limited`]).
+fn each_turn(p: &Value) -> bool {
+    permission(p)
+        .1
+        .and_then(|t| t.get("limit"))
+        .is_some_and(|l| l.get("EachTurn").is_some())
+}
+
+/// `PlayLimited` from a lone `CastSpell` permission limited to one use each
+/// turn, over the affected player's graveyard, hand (for free) or the top
+/// card of their library (CR 118.9, 601.3, 514.2); "during each of your
+/// turns" or no `during`. Any other term refuses by shape.
+fn limited(p: &Value) -> Result<Change, Refusal> {
+    let (node, Some(t)) = permission(p) else {
+        return Err(shape("play permission"));
+    };
+    let cards = node.get("cards").unwrap_or(&Value::Null);
+    let from = match origin(node) {
+        Some("Graveyard") if zone_cards(cards, "Graveyard") => Zone::Graveyard,
+        Some("Hand") if zone_cards(cards, "Hand") => Zone::Hand,
+        Some("Library") if top_card(cards) => Zone::Library,
+        _ => return Err(shape("play permission")),
+    };
+    if node.get("action").and_then(Value::str) != Some("CastSpell") {
+        return Err(shape("play permission"));
+    }
+    plain_terms(t, &["cost", "during", "limit"])?;
+    let once = t.get("limit").and_then(|l| l.get("EachTurn")).and_then(Value::int) == Some(1);
+    let free = match t.get("cost").and_then(Value::str) {
+        Some("Normal") => false,
+        Some("Free") => true,
+        _ => return Err(shape("play permission terms")),
+    };
+    let during = t.get("during").unwrap_or(&Value::Null);
+    let your_turn = match during {
+        Value::Null => false,
+        d if kind(d) == Some("One") && kind(args(d)) == Some("AbilityController") => true,
+        _ => return Err(shape("play permission terms")),
+    };
+    // A hand card is cast for its own cost anyway: only the free cast is a permission.
+    if !once || (from == Zone::Hand && !free) {
+        return Err(shape("play permission terms"));
+    }
+    Ok(Change::PlayLimited {
+        from,
+        filter: Box::new(spells(node)?),
+        free,
+        your_turn,
+    })
+}
+
 /// `CastFromHandFree` or `PlayFromGraveyardPerType` from a lone permission
 /// with terms.
 fn with_terms(p: &Value) -> Result<Change, Refusal> {
@@ -412,6 +466,7 @@ fn ability(a: &Value) -> Answer<Ability> {
             .collect::<Result<_, _>>()?;
         parts.iter().try_for_each(|(k, p)| no_extras(k, p))?;
         let change = match parts.as_slice() {
+            [("PlayPermissionWith", p)] if each_turn(p) => limited(p)?,
             [("PlayPermission" | "PlayPermissionWith", p)] if yard_lands(permission(p).0) => {
                 yard_land_rule(p)?
             }

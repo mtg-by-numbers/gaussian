@@ -115,6 +115,7 @@ fn enters(count: Num, except: CopyExcept) -> Ability {
                     who: PlayerRef::You,
                     of: ObjRef::Source,
                     except,
+                    tapped: false,
                 })),
             ],
             ..Default::default()

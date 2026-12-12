@@ -96,6 +96,7 @@ class PreflightTests(unittest.TestCase):
         write_file(os.path.join(repo, "crates", "a", "src", "near.rs"), lines_text(715, "near"))
         write_file(os.path.join(repo, "crates", "gx-ir", "src", "op.rs"), "pub enum Op { Nop }\n")
         write_file(os.path.join(repo, "crates", "gx-compile", "tests", "census.counts"), "ok 1\n")
+        write_file(os.path.join(repo, "crates", "gx-alloc", "tests", "install.rs"), "// the install check\n")
 
     def git(self, cwd, *args):
         env = dict(os.environ, **GIT_ENV)
@@ -316,6 +317,47 @@ class PreflightTests(unittest.TestCase):
         self.assertRegex(r.stdout, r"preflight: test-binaries +FAIL.*one;two;three")
         self.assertNotIn("four", r.stdout)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    # A new test or bench file must start with the allocator install; gx-alloc's test checks it.
+    def run_with_cargo_stub(self, exit_code):
+        home = os.path.join(self.tmp, "home")  # preflight puts $HOME/.cargo/bin first on PATH
+        stub = os.path.join(home, ".cargo", "bin")
+        write_file(os.path.join(stub, "cargo"),
+                   f"#!/bin/sh\necho \"$@\" >> '{self.tmp}/cargo.log'\necho 'error: missing install'\nexit {exit_code}\n")
+        os.chmod(os.path.join(stub, "cargo"), 0o755)
+        return self.run_preflight(HOME=home)
+
+    def cargo_log(self):
+        path = os.path.join(self.tmp, "cargo.log")
+        return open(path).read() if os.path.exists(path) else ""
+
+    def test_added_test_file_runs_install_check(self):
+        write_file(os.path.join(self.wt, "crates", "a", "tests", "new.rs"), "fn t() {}\n")
+        r = self.run_with_cargo_stub(0)
+        self.assertRegex(r.stdout, r"preflight: install-check +PASS")
+        self.assertIn("test -q -p gx-alloc --test tests install::", self.cargo_log())
+
+    def test_added_bench_file_failure_is_reported(self):
+        write_file(os.path.join(self.wt, "crates", "a", "benches", "b.rs"), "fn b() {}\n")
+        r = self.run_with_cargo_stub(1)
+        self.assertRegex(r.stdout, r"preflight: install-check +FAIL.*missing install")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_no_added_test_file_skips_install_check(self):
+        write_file(os.path.join(self.wt, "crates", "a", "src", "extra.rs"), "pub fn ok() {}\n")
+        r = self.run_with_cargo_stub(1)
+        self.assertRegex(r.stdout, r"preflight: install-check +SKIP.*no added")
+        self.assertNotIn("install::", self.cargo_log())
+
+    def test_modified_test_file_skips_install_check(self):
+        write_file(os.path.join(self.seed, "crates", "a", "tests", "old.rs"), "fn t() {}\n")
+        self.git(self.seed, "add", "-A")
+        self.git(self.seed, "commit", "-q", "-m", "old test")
+        self.git(self.seed, "push", "-q", "origin", "main")
+        self.git(self.wt, "pull", "-q", "--ff-only", "origin", "main")
+        write_file(os.path.join(self.wt, "crates", "a", "tests", "old.rs"), "fn t() { let _ = 1; }\n")
+        r = self.run_with_cargo_stub(1)
+        self.assertRegex(r.stdout, r"preflight: install-check +SKIP")
 
     # The docs-site build check runs when docs/ or tools/site/ changes; no markdown package is a SKIP.
     # The CI runners have no markdown package: a test that needs the check to run brings a stub.

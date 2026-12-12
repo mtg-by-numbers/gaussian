@@ -239,7 +239,7 @@ fn others<
         if permitted && !exile_permit::push(cx, seat, (slot, card), sink, memo) {
             return;
         }
-        if offered && !top_permit::push(cx, seat, (slot, card), sink, memo, &offers) {
+        if offered && !top_permit::offer(cx, seat, (slot, card), sink, memo, &offers) {
             return;
         }
     }
@@ -445,6 +445,10 @@ fn printed_testable_for<
     (printed_cost, alt_paid): (bool, bool),
 ) -> Result<bool, StepError> {
     let printed = cx.env.derive.prog.face(card, face);
+    // CR 601.3: the card's own cast restriction binds every way to cast it.
+    if cx.env.has_casting && !super::turn_bound::allows(cx, seat, card, face)? {
+        return Ok(false);
+    }
     // CR 205.4e: a legendary instant or sorcery needs a legendary creature or planeswalker.
     if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(false);

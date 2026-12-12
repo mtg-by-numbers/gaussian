@@ -3,28 +3,118 @@
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
-//! | `CreateTokens` of one `Copy { object, exceptions: [] }` recipe, one player, plain entry | `Effect::CreateTokenCopies { count, who, of }` | 707.2, 701.7a, 111.2 |
+//! | `CreateTokens` of one `Copy { object, exceptions }` recipe, one player, plain or tapped entry | `Effect::CreateTokenCopies { count, who, of, except, tapped }` | 707.2, 701.7a, 111.2 |
+//!
+//! | Exception | `CopyExcept` field | CR |
+//! |---|---|---|
+//! | `SetPowerToughness` of two constants | `set_pt` | 707.9b |
+//! | `Colors { mode: Set, colors: Listed }` | `set_colours` | 707.9b, 202.2f |
+//! | `Subtypes { Add }` (four at most) | `add_subtypes` | 707.9b |
+//! | `AddCardTypes` | `add_types` | 707.9b |
+//! | `RemoveSupertypes` | `remove_supertypes` | 707.9b |
+//! | `AddAbilities` of plain keywords | `add_keywords` | 707.9a |
 //!
 //! The count lowers as any token count does (a constant, X, a count), so a
 //! kicked "create five of those tokens instead" is the kicked branch's own
-//! constant. Refused by name: a copy exception (`CopyException::<kind>`: an
-//! exception is a copiable value, CR 707.9b, and needs the store's patch pool,
-//! held as a follow-up), several recipes (`engine:token several`), a set of
-//! players (`engine:token controller`) and any entry state, counters or
-//! controller (`engine:token entry`). Every other `CreateTokens` answers
-//! `None`, which keeps the shared lowering.
+//! constant. Refused by name: any other exception (`CopyException::<kind>`:
+//! `SetTypes`, `SetCardTypes`, `SetName`, `RemoveManaCost`, a computed size, an
+//! ability that is not a plain keyword), several recipes (`engine:token
+//! several`), a set of players (`engine:token controller`) and any entry
+//! state, counters or controller (`engine:token entry`; "tapped" is allowed).
+//! Every other `CreateTokens` answers `None`, which keeps the shared lowering.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::filter::{number, obj_ref, player_set};
-use crate::lower::{empty, null};
+use crate::lower::filter::{card_type, number, obj_ref, player_set, supertype};
+use crate::lower::{args, empty, kind, null, Refusal};
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerSet;
+use gx_ir::keyword::Keyword;
 use gx_ir::tokens::{CopyExcept, CopyTokens};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): a card
 /// whose copy carries an exception refuses by the exception's kind.
-pub const KINDS: &[&str] = &["TokenRecipe::Copy"];
+pub const KINDS: &[&str] = &[
+    "TokenRecipe::Copy",
+    "CopyException::SetPowerToughness",
+    "CopyException::Colors",
+    "CopyException::Subtypes",
+    "CopyException::AddCardTypes",
+    "CopyException::RemoveSupertypes",
+    "CopyException::AddAbilities",
+    "CopyColors::Listed",
+];
+
+/// The names of an exception's list argument.
+fn names(v: &Value) -> Option<Vec<&str>> {
+    v.arr()?.iter().map(Value::str).collect()
+}
+
+/// One constant size of a "base power and toughness" exception.
+fn size(v: Option<&Value>) -> Option<i16> {
+    let v = v.filter(|v| kind(v) == Some("Constant"))?;
+    i16::try_from(args(v).int()?).ok()
+}
+
+/// The colours of a `Colors { mode: Set, colors: Listed }` exception.
+fn colours(a: &Value) -> Option<Vec<gx_ir::filter::Colour>> {
+    let c = a.get("colors")?;
+    if a.get("mode").and_then(Value::str) != Some("Set") || kind(c) != Some("Listed") {
+        return None;
+    }
+    names(args(c))?.into_iter().map(crate::lower::filter::colour).collect()
+}
+
+/// The one to four subtypes of a `Subtypes { Add }` exception.
+fn subtypes(a: &Value) -> Option<Vec<String>> {
+    let add = names(a.get("Add")?)?;
+    (1..=4).contains(&add.len()).then(|| add.into_iter().map(str::to_owned).collect())
+}
+
+/// The plain keywords of an `AddAbilities` exception, at least one.
+fn keywords(a: &Value) -> Option<Vec<Keyword>> {
+    let l = a.arr().filter(|l| !l.is_empty())?;
+    l.iter()
+        .map(|w| {
+            let n = (kind(w) == Some("Keyword")).then(|| kind(crate::lower::ability::keyword_node(args(w))))??;
+            Keyword::of(n)
+        })
+        .collect()
+}
+
+/// The copy exceptions of one recipe, as the template fields they fill (CR
+/// 707.9b). Each field is set at most once; any other shape refuses by kind.
+fn except(list: &Value) -> Result<CopyExcept, Refusal> {
+    let mut out = CopyExcept::default();
+    for x in list.arr().unwrap_or(&[]) {
+        let k = kind(x).unwrap_or("?");
+        let a = args(x);
+        let no = || format!("CopyException::{k}");
+        match k {
+            "SetPowerToughness" if out.set_pt.is_none() => {
+                let (p, t) = (size(a.get("power")), size(a.get("toughness")));
+                out.set_pt = Some(p.zip(t).ok_or_else(no)?);
+            }
+            "Colors" if out.set_colours.is_none() => out.set_colours = Some(colours(a).ok_or_else(no)?),
+            "Subtypes" if out.add_subtypes.is_empty() => {
+                out.add_subtypes = subtypes(a).ok_or_else(no)?;
+            }
+            "AddCardTypes" if out.add_types.is_empty() => {
+                let t = names(a).filter(|t| !t.is_empty()).ok_or_else(no)?;
+                out.add_types = t.into_iter().map(card_type).collect::<Result<_, _>>()?;
+            }
+            "RemoveSupertypes" if out.remove_supertypes.is_empty() => {
+                let t = names(a).filter(|t| !t.is_empty()).ok_or_else(no)?;
+                out.remove_supertypes = t.into_iter().map(supertype).collect::<Result<_, _>>()?;
+            }
+            "AddAbilities" if out.add_keywords.is_empty() => {
+                out.add_keywords = keywords(a).ok_or_else(no)?;
+            }
+            _ => return Err(no()),
+        }
+    }
+    Ok(out)
+}
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
@@ -45,19 +135,11 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         if tokens.len() != 1 {
             return Err("engine:token several".into());
         }
-        if let Some(x) = copy
-            .get("exceptions")
-            .and_then(Value::arr)
-            .and_then(|x| x.first())
-        {
-            let k = crate::lower::kind(x).unwrap_or("?");
-            return Err(format!("CopyException::{k}"));
-        }
+        let except = except(copy.get("exceptions").unwrap_or(&Value::Null))?;
         let e = a.get("entry").unwrap_or(&Value::Null);
         let plain = null(e.get("controller"))
             && empty(e.get("counters"))
-            && empty(e.get("states"))
-            && !matches!(e.get("tapped"), Some(Value::Bool(true)));
+            && empty(e.get("states"));
         if !plain {
             return Err("engine:token entry".into());
         }
@@ -71,7 +153,8 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             count,
             who,
             of,
-            except: CopyExcept::default(),
+            except,
+            tapped: matches!(e.get("tapped"), Some(Value::Bool(true))),
         })))
     })())
 }

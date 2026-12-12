@@ -93,6 +93,7 @@ fn mana_registers_its_kinds() {
             "ManaUse::CastSpell",
             "ManaUse::ActivateAbility",
             "ManaUse::Either",
+            "ManaProduction::CouldProduce",
         ]
     );
     let f = families::ALL
@@ -102,7 +103,7 @@ fn mana_registers_its_kinds() {
     assert_eq!(f.kinds, mana::KINDS);
     assert_eq!(f.version, mana::VERSION);
     assert!(families::lowered("ManaUse::Either"));
-    assert!(!families::lowered("ManaProduction::CouldProduce"));
+    assert!(families::lowered("ManaProduction::CouldProduce"));
     // M1P-4 lowers a spend-as only beside a play permission of the top of the
     // library (`lanes::m1p_permit`); any other shape refuses by name.
     assert!(families::lowered("SpendAs::AnyColor"));
@@ -454,4 +455,57 @@ fn a_spell_subtype_or_its_sources_ability_lowers_both_halves() {
     );
     let both = format!(r#"{{"Either":[{},{}]}}"#, cast(angel), activate(CREATURE));
     assert_eq!(lower(&two, &both), Err("shape:mana restriction".into()));
+}
+
+const OPP_LANDS: &str = r#"{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},
+    "filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Land"},
+    {"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}]}}}"#;
+
+fn could_ability(colors_only: bool, limits: &str, extra: &str) -> Result<gx_ir::ability::Ability, String> {
+    let a = json(&format!(
+        r#"{{"kind":"Activated","args":{{"origin":"Ordinary","cost":{{"parts":["TapSymbol"]}},
+        "limits":{limits},"announcement":{{"modes":null,"targets":[]}},
+        "body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"AddMana","args":{{
+        "players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"restriction":null,
+        "mana":{{"CouldProduce":{{"colors_only":{colors_only},"objects":{OPP_LANDS}}}}}}}}}}}}}{extra}]}}}}}}"#
+    ));
+    ability::ability(&a)
+}
+
+const PLAIN: &str = r#"{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}"#;
+
+/// CR 106.7, 602.5b: "one mana of any colour a land an opponent controls could
+/// produce" is a choice of the five colours, the ability gated by the lands
+/// read; "any type" adds colourless.
+#[test]
+fn a_could_produce_mana_ability_is_gated_by_the_permanents_read() {
+    use gx_ir::ability::{Ability, ActCond};
+    for (colors_only, n) in [(true, 5), (false, 6)] {
+        let Ok(Ability::Activated { limits, body, .. }) = could_ability(colors_only, PLAIN, "")
+        else {
+            panic!("lowers");
+        };
+        assert!(matches!(limits.cond, Some(ActCond::CouldProduce(_))));
+        let [Effect::AddManaChoice { colours, amount: 1, identity: false }] = body.effects.as_slice()
+        else {
+            panic!("one choice");
+        };
+        assert_eq!(colours.len(), n);
+    }
+}
+
+/// Outside an activated ability the gate has no home: refused by name. So is
+/// a second gate on the same ability.
+#[test]
+fn a_could_produce_production_elsewhere_refuses() {
+    let e = json(&format!(
+        r#"{{"kind":"AddMana","args":{{"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},
+        "restriction":null,"mana":{{"CouldProduce":{{"colors_only":true,"objects":{OPP_LANDS}}}}}}}}}"#
+    ));
+    assert_eq!(ability::effect(&e), Err("shape:mana could produce".into()));
+    let boast = r#"{"activators":null,"condition":null,"keyword":"Boast","modifiers":[],"once":false,"once_each_turn":true,"sorcery":false}"#;
+    assert_eq!(
+        could_ability(true, boast, "").err(),
+        Some("shape:mana could produce".into())
+    );
 }

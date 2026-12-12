@@ -296,6 +296,7 @@ impl Program for OracleBook {
         fn has_count_status(&self) -> bool;
         fn mode_targets(&self, routine: u16) -> &[u8];
         fn up_to_targets(&self, routine: u16) -> u16;
+        fn target_counts(&self, routine: u16) -> u16;
         fn mode_pick(&self, routine: u16) -> ModePick;
         fn mode_history(&self, routine: u16) -> u8;
         fn trigger_cond_members(&self, routine: u16) -> [Cond; 2];

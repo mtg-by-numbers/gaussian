@@ -1,0 +1,66 @@
+# "Once each turn, you may cast a creature spell from your graveyard"
+# (CR 601.3, 118.9): the first cast is offered and pays the card's own mana
+# cost; once it is made the use is spent, so a second creature card is not
+# offered; a card the filter does not pass never is. Two permanents with the
+# permission give two uses, one each (CR 400.7: each is its own source).
+scenario one-spell-each-turn-from-your-graveyard
+cites 601.3
+source cr-rule 601.3
+seats 2
+format duel
+tag cast zones limit
+def "Lens of Return" enchantment player-rule play-limited grave "creature"
+def "Wanderer Bear" creature 2/2 colour G cost {1}
+def "Second Bear" creature 2/2 colour G cost {1}
+def "Third Bear" creature 2/2 colour G cost {1}
+def "Spare Bauble" artifact cost {1}
+def "Quick Charm" instant cost {0}
+
+[setup]
+card p1 battlefield "Lens of Return" as @lens
+card p1 graveyard "Wanderer Bear" as @bear
+card p1 graveyard "Second Bear" as @bear2
+card p1 graveyard "Third Bear" as @bear3
+card p1 graveyard "Spare Bauble" as @bauble
+card p2 graveyard "Wanderer Bear" as @theirs
+card p1 hand "Quick Charm" as @charm
+mana p1 {C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A creature card waits for an empty stack, as the permission gives no flash.
+[actions]
+p1 cast @charm
+
+[expect]
+not-castable-as @bear grave-limited
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+castable-as @bear grave-limited
+castable-as @bear2 grave-limited
+not-castable-as @bear grave-limited-free
+not-castable-as @bauble grave-limited
+not-castable-as @theirs grave-limited
+
+[actions]
+p1 cast @bear as grave-limited
+
+[expect]
+zone @bear stack
+not-castable-as @bear2 grave-limited
+
+[actions]
+p1 pass
+p2 pass
+
+# The use is spent for the rest of the turn.
+[expect]
+zone @bear battlefield
+not-castable-as @bear2 grave-limited
+not-castable-as @bear3 grave-limited

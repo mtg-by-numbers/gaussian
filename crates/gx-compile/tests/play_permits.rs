@@ -12,7 +12,7 @@ use gx_front::ir::card::Card;
 use gx_front::ir::change::Change;
 use gx_front::ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
 use gx_front::ir::statics::{Scope, StaticAbility};
-use gx_prog::player_rule::{PlayerRule, kind, permit};
+use gx_prog::player_rule::{PlayerRule, kind, limited, permit};
 
 /// An enchantment whose one static over `scope` makes `change`.
 fn compile(scope: Scope, change: Change) -> Result<Row, String> {
@@ -141,6 +141,48 @@ fn play_lands_from_graveyard_compiles_to_one_rule() {
     assert!(kind::is_permit(kind::PLAY_LANDS_FROM_GRAVE));
 }
 
+/// CR 118.9, 601.3: one rule, its zone and terms in `n`, the filter in `filter`;
+/// a zone the engine does not read refuses by name.
+#[test]
+fn play_limited_compiles_to_one_rule() {
+    use gx_front::ir::filter::Zone;
+    for (from, free, your_turn, zone) in [
+        (Zone::Graveyard, false, true, limited::GRAVE),
+        (Zone::Library, true, false, limited::TOP),
+        (Zone::Hand, true, true, limited::HAND),
+    ] {
+        let row = compile(
+            you(),
+            Change::PlayLimited {
+                from,
+                filter: Box::new(creature()),
+                free,
+                your_turn,
+            },
+        )
+        .expect("compiles");
+        assert_eq!(
+            row.player_rules,
+            vec![PlayerRule {
+                kind: kind::PLAY_LIMITED,
+                n: limited::bits(zone, free, your_turn),
+                filter: prog(&creature()),
+            }]
+        );
+    }
+    assert!(kind::is_permit(kind::PLAY_LIMITED));
+    let bad = compile(
+        you(),
+        Change::PlayLimited {
+            from: Zone::Exile,
+            filter: Box::new(creature()),
+            free: false,
+            your_turn: false,
+        },
+    );
+    assert_eq!(bad.err().as_deref(), Some("engine:play permission zone"));
+}
+
 /// A permission names its seat: under an object scope it refuses as a player
 /// rule does, and another seat's permission has no reader either.
 #[test]
@@ -149,6 +191,12 @@ fn a_permission_over_objects_or_other_seats_refuses() {
         for change in [
             Change::PlayFromGraveyardPerType,
             Change::PlayLandsFromGraveyard(Box::new(Filter::Any)),
+            Change::PlayLimited {
+                from: gx_front::ir::filter::Zone::Graveyard,
+                filter: Box::new(Filter::Any),
+                free: false,
+                your_turn: false,
+            },
             Change::CastFromHandFree(Box::new(Filter::Any)),
             Change::PlayFromTop {
                 filter: Box::new(Filter::Any),

@@ -24,3 +24,15 @@ pub fn of(rows: &[Row], routine: u16) -> u16 {
     };
     mask.unwrap_or(0)
 }
+
+/// The target-count mask of the spell whose routine is `routine` among `rows`
+/// (`Program::target_counts`); 0 for an ability or any other routine.
+pub fn counts_of(rows: &[Row], routine: u16) -> u16 {
+    if routine >= statics::BASE.min(ABILITIES).min(TRIGGERS) {
+        return 0;
+    }
+    usize::from(routine)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .map_or(0, |r| r.counts)
+}

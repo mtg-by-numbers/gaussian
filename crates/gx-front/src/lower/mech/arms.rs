@@ -11,7 +11,9 @@ use gx_ir::ability::{Ability, Limits, TriggerEvent};
 use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{
+    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone,
+};
 use gx_ir::library::Library;
 use gx_ir::scoped::{ScopeZone, Scoped};
 use gx_ir::tokens::{CreateTokens, TokenFace};
@@ -207,7 +209,8 @@ pub(super) fn reinforce(
     })))
 }
 
-/// The `Affinity` arm of [`mechanic`] (CR 702.41a): card type or subtype.
+/// The `Affinity` arm of [`mechanic`] (CR 702.41a): card type or subtype, else
+/// any filter, over the permanents you control.
 pub(super) fn affinity(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
     if !null(x.get("cost")) || !null(x.get("amount")) {
         return Err(refused());
@@ -228,7 +231,22 @@ pub(super) fn affinity(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Abili
                 .ok_or_else(refused)?;
             Casting::AffinitySubtype(crate::lower::filter::subtype(s).to_owned())
         }
-        _ => return Err(refused()),
+        // CR 702.41a: any other filter counts the permanents you control that
+        // it matches (a filter that does not lower stays refused).
+        _ => {
+            let filter = crate::lower::filter::filter(f).map_err(|_| refused())?;
+            // The wrong compile: every controller's permanents count.
+            let mine = !crate::toggle::on("affinity-filter-counts-any-controller");
+            Casting::ReduceByCount(Box::new(ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: if mine {
+                    Filter::AllOf(vec![Filter::Controller(Relation::You), filter])
+                } else {
+                    filter
+                },
+            }))
+        }
     };
     Ok(Ability::Casting(Box::new(c)))
 }

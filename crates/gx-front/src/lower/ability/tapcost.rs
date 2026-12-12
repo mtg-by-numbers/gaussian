@@ -211,6 +211,12 @@ pub(crate) fn handles(a: &Value) -> bool {
         };
         a = inner;
     }
+    // CR 613.1f, 702.122a: a static that grants exactly one such ability.
+    if kind(a) == Some("Static") {
+        let changes = field(args(a), "changes").arr().unwrap_or(&[]);
+        return matches!(changes, [g] if kind(g) == Some("GrantAbility")
+            && handles(args(g)) && any_number(a) == 1);
+    }
     if kind(a) != Some("Activated") {
         return false;
     }
@@ -242,6 +248,20 @@ mod tests {
     #[test]
     fn a_crew_cost_handles_its_any_number() {
         assert!(handles(&json(CREW)));
+    }
+
+    /// CR 613.1f: a static granting crew lowers its own "any number" too, and
+    /// only when the grant is the static's one change.
+    #[test]
+    fn a_static_granting_crew_handles_it() {
+        let st = format!(
+            r#"{{"kind":"Static","args":{{"affected":null,"changes":[{{"kind":"GrantAbility","args":{CREW}}}],"kind":"Ordinary"}}}}"#
+        );
+        assert!(handles(&json(&st)));
+        let two = format!(
+            r#"{{"kind":"Static","args":{{"changes":[{{"kind":"GrantAbility","args":{CREW}}},{{"kind":"GrantKeyword","args":{{"kind":"Flying"}}}}]}}}}"#
+        );
+        assert!(!handles(&json(&two)), "one change only");
     }
 
     /// Another key, or a second "any number", keeps the count's refusal.

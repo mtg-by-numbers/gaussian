@@ -90,7 +90,9 @@ pub mod link {
     pub const READ_AHEAD: u16 = 0x7E04;
     /// Id on a permanent with the per-type play permission holding the bits of
     /// the permanent types it has spent this turn (CR 601.3, 205.2a): the cast
-    /// operand's type index is the bit. Per-turn: it lasts the turn it was
+    /// operand's type index is the bit; bit 8 + `i` is the use of the `i`th rule
+    /// of its face that casts one spell each turn (`top_permit::each_turn`).
+    /// Per-turn: it lasts the turn it was
     /// written (`control::cast::origin::top_permit`). M1P-4's.
     pub const PERMIT_TYPES: u16 = 0x7E05;
 

@@ -89,6 +89,16 @@ pub(super) fn row(
                 kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
                 ..PlayerRule::NONE
             },
+            RuleWord::PlayLimited {
+                zone,
+                filter,
+                free,
+                your_turn,
+            } => PlayerRule {
+                kind: kind::PLAY_LIMITED,
+                n: gx_prog::player_rule::limited::bits(*zone, *free, *your_turn),
+                filter: words::words_filter(filter, zone_bit::STACK, ids, mutation)?,
+            },
             RuleWord::PlayLandsFromGrave(f) => PlayerRule {
                 kind: kind::PLAY_LANDS_FROM_GRAVE,
                 n: 0,

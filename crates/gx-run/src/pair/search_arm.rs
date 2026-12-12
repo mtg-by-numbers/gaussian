@@ -80,7 +80,7 @@ use gx_policy::Ctx as PolCtx;
 use gx_policy::{Hbot, Policies, Policy, WithFacts};
 use gx_search::sim::flat;
 use gx_search::sim::walk::searched;
-use gx_search::sim::{Config, Never, Root, SearchCtx};
+use gx_search::sim::{Config, Root, SearchCtx};
 use gx_search::tree;
 use gx_search::tree::follow::{Follow, Live};
 use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
@@ -88,6 +88,7 @@ use gx_view::ce::part::Program;
 
 use crate::pair::arm::{Arm, Bot, Pos};
 use crate::pair::clair_arm::ClairPol;
+use crate::pair::live as lv;
 
 /// The walk depth of a `search-flat-<sims>` or `search-tree-<sims>` arm.
 const WALK_CAP: u32 = 48;
@@ -535,7 +536,12 @@ impl Seat {
             return base.unwrap_or_else(|| self.base.answer(pos, dec, codes, cx));
         }
         let root = Root::new(&*pos.g, &*pos.d, pos.program, *dec, codes).after(self.prev.as_ref());
-        let o = s.run(&root, &SearchCtx { seed: cx.seed }, &self.cfg, &mut Never);
+        let o = s.run(
+            &root,
+            &SearchCtx { seed: cx.seed },
+            &self.cfg,
+            &mut lv::sims(self.cfg.sims),
+        );
         count(&o, self.cfg.worlds);
         self.depth.add(&o);
         self.qgap.add(&o);
@@ -588,8 +594,13 @@ impl Arm for SearchArm<'_> {
                     st.prev.map(|p| (p.kind, p.answerer, p.frame));
                 if searched(dec, prev) {
                     let root = Root::new(&*pos.g, &*pos.d, pos.program, *dec, codes);
-                    s.run(&root, &SearchCtx { seed: cx.seed }, &st.cfg, &mut Never)
-                        .choice
+                    s.run(
+                        &root,
+                        &SearchCtx { seed: cx.seed },
+                        &st.cfg,
+                        &mut lv::sims(st.cfg.sims),
+                    )
+                    .choice
                 } else {
                     st.base.answer(pos, dec, codes, cx)
                 }

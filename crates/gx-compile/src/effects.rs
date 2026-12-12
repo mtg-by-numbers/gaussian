@@ -253,7 +253,7 @@ fn parts(
                 // A combat tax is a check of a face's statics, not a layer
                 // part: an effect that made one has no home (`crate::combat`).
                 Change::Rule(ref x) => EffectPart::new(
-                    crate::rule::op(x).ok_or_else(|| {
+                    crate::rule::effect_op(x).ok_or_else(|| {
                         if crate::player_rule::is_seat_rule(x) {
                             "engine:player rule effect"
                         } else if crate::combat::is_lure(x) {
@@ -298,7 +298,8 @@ fn parts(
                 | Change::PlayFromTopGrant { .. }
                 | Change::CastFromHandFree(_)
                 | Change::PlayFromGraveyardPerType
-                | Change::PlayLandsFromGraveyard(_) => {
+                | Change::PlayLandsFromGraveyard(_)
+                | Change::PlayLimited { .. } => {
                     return crate::routine::m1p::permit::not_built();
                 }
                 Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),

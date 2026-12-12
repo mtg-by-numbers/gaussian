@@ -33,6 +33,9 @@ struct FitCtx {
     exclude_me: bool,
     taps: bool,
     exiles: bool,
+    /// Some replacement watches the event that pays the leg, so it may be one
+    /// that can't happen to a candidate (CR 614.17b); asked once, not for each.
+    watched: bool,
 }
 
 fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -73,14 +76,21 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.filter.reads_chosen() {
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
+    let (taps, exiles) = (tap::taps(l.kind), exiles(l.kind));
+    let watched = if taps {
+        tap::watched(cx, EventKind::Tap)
+    } else {
+        (exiles || l.kind == leg::DISCARD) && tap::watched(cx, EventKind::ZoneMove)
+    };
     FitCtx {
         fx,
         n,
         exclude_me: no_me
             || matches!(l.kind, leg::SACRIFICE_OTHER | leg::TAP_POWER)
             || power_x::records(l.kind).is_some_and(|(_, other)| other),
-        taps: tap::taps(l.kind),
-        exiles: exiles(l.kind),
+        taps,
+        exiles,
+        watched,
     }
 }
 
@@ -141,11 +151,16 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // the tap the cost would pay no tap at all, so it is no candidate and adds
     // no power, as `cast::convoke` decides for its own taps.
     // Engine point (CR 614.17b): a cost holding a tap that can't happen is payable.
-    if fcx.taps && tap::cant_tap(cx, si) && !gx_state::mutant::on("cant-tap-cost-payable") {
+    if fcx.watched
+        && fcx.taps
+        && tap::cant_tap(cx, si)
+        && !gx_state::mutant::on("cant-tap-cost-payable")
+    {
         return false;
     }
     // Engine point (CR 614.17b): a cost holding a discard that can't happen is payable.
-    if l.kind == leg::DISCARD
+    if fcx.watched
+        && l.kind == leg::DISCARD
         && tap::cant_discard(cx, si, seat)
         && !gx_state::mutant::on("cant-discard-cost-payable")
     {
@@ -153,7 +168,11 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 614.17b: an exile cost whose exile can't happen is no cost to pay with
     // this object. Engine point: such a cost is still payable.
-    if fcx.exiles && cant_exile(cx, si) && !gx_state::mutant::on("cant-exile-cost-payable") {
+    if fcx.watched
+        && fcx.exiles
+        && cant_exile(cx, si)
+        && !gx_state::mutant::on("cant-exile-cost-payable")
+    {
         return false;
     }
     let v = cx.d.view();

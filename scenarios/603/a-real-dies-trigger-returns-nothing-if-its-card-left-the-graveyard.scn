@@ -1,0 +1,52 @@
+# The same creature (Oracle id e025a714-02da-4b0c-8021-cf3e8dc9b19e) dies, and
+# its card is exiled from the graveyard before the end step. The exile made a
+# new object: the delayed trigger holds the card as it was in the graveyard, so
+# it finds nothing and the card stays in exile (CR 603.7c, 400.7). Four seats.
+scenario a-real-dies-trigger-returns-nothing-if-its-card-left-the-graveyard
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed multiplayer oracle
+def "Returning Giant" oracle e025a714-02da-4b0c-8021-cf3e8dc9b19e
+
+[setup]
+card p1 battlefield "Returning Giant" as @giant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant graveyard
+
+[actions]
+p1 op EXILE @giant
+
+[expect]
+zone @giant exile
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant exile
+count p1 hand 0
+count p1 stack 0
