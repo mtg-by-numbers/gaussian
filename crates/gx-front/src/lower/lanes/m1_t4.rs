@@ -8,6 +8,7 @@
 //! | `Target { slot: s, index: i }` of that word | target `start(s) + i` | 115.1 |
 //! | such a word with the one constraint `DifferentFromTarget(s - 1)` ("up to two other targets"), the spec before it one plain target | its places start at 1, so the word continues target `s - 1`'s and none of its targets may be that target again | 115.3, 601.2c |
 //! | a spell's `TargetSpec` with `count: Exactly(AnnouncedX)`, `UpTo(AnnouncedX)` or `AnyNumber`, an object word with no chooser, constraints or division, no modes | the places the other targets leave of eight, each `TargetKind::UpTo(base, k)`, and for an X a `Body::counts` entry the announce step reads (min X for "X", none for "up to X"; max X) | 115.1d, 601.2c, 107.3a |
+//! | the same word on an activated ability (X announced with its cost), or "any number of" on a triggered one; "X" and "up to X" on a triggered ability are refused (its X is not announced) | 602.2b, 603.3d |
 //! | the same word on a target of a mode of a modal spell | spread as above inside the mode ([`spread_mode`]); the modes' targets stay concatenated in mode order | 700.2c, 601.2c |
 //!
 //! The word's specs stay one per target, so every later target and every
@@ -128,26 +129,37 @@ fn any_numbers(v: &Value) -> usize {
     }
 }
 
-/// The target specs of `a` when it is a spell with no modes.
-fn spell_specs(a: &Value) -> Option<&[Value]> {
+/// The target specs of `a` when it is a spell or ability with no modes.
+fn spell_specs(a: &Value) -> Option<(&str, &[Value])> {
     let mut x = a;
     while x.get("kind").and_then(Value::str) == Some("WithPresentation") {
         x = x.get("args")?.get("ability")?;
     }
-    if x.get("kind").and_then(Value::str) != Some("Spell") {
+    let k = x.get("kind").and_then(Value::str)?;
+    if !matches!(k, "Spell" | "Activated" | "Triggered") {
         return None;
     }
     let ann = x.get("args")?.get("announcement")?;
+    let specs = ann.get("targets")?.arr()?;
     ann.get("modes")
         .is_none_or(Value::is_null)
-        .then(|| ann.get("targets")?.arr())?
+        .then_some((k, specs))
+}
+
+/// Whether `a` is a triggered ability with an "X target" or "up to X target"
+/// word: the X is its event's or source's, never announced, so it is refused
+/// by name (CR 603.3d, 107.3).
+fn trigger_x(a: &Value) -> bool {
+    spell_specs(a).is_some_and(|(k, ts)| {
+        k == "Triggered" && ts.iter().any(|t| variable(t).is_some_and(|v| v != Var::Any))
+    })
 }
 
 /// Whether `k` is `Count::AnyNumber` and every one in spell `a` counts a word
 /// [`variable`] takes (CR 601.2c).
 fn exempt(a: &Value, k: &str) -> bool {
     k == "Count::AnyNumber"
-        && spell_specs(a).is_some_and(|ts| {
+        && spell_specs(a).is_some_and(|(_, ts)| {
             let words = ts.iter().filter(|t| variable(t) == Some(Var::Any)).count();
             words > 0 && words == any_numbers(a)
         })
@@ -352,14 +364,19 @@ struct Allow {
     per_player: bool,
     fixed: bool,
     var: bool,
+    /// Only "any number of": a trigger's X is not one its controller announces.
+    any_only: bool,
+}
+
+/// The variable count of `t` this site lowers.
+fn var_of(t: &Value, allow: Allow) -> Option<Var> {
+    variable(t).filter(|v| allow.var && (!allow.any_only || *v == Var::Any))
 }
 
 fn classify(specs: &[Value], s: usize, allow: Allow, rest: i64) -> Option<SpecKind> {
     let (allow_per_player, allow_fixed) = (allow.per_player, allow.fixed);
     let t = &specs[s];
-    if allow.var
-        && let Some(var) = variable(t)
-    {
+    if let Some(var) = var_of(t, allow) {
         return Some(SpecKind::Var { places: rest, var });
     }
     if allow_per_player && per_player_opponents(t) {
@@ -433,7 +450,7 @@ fn spread_specs(specs: &[Value], allow: Allow) -> Option<SpreadSpecs> {
         up_to(t).is_some()
             || (allow_per_player && per_player_opponents(t))
             || (allow_fixed && fixed_multi(t).is_some())
-            || (allow.var && variable(t).is_some())
+            || var_of(t, allow).is_some()
     }) {
         return None;
     }
@@ -441,14 +458,14 @@ fn spread_specs(specs: &[Value], allow: Allow) -> Option<SpreadSpecs> {
     // engine holds eight targets in all, `MAX_TARGETS`).
     let words = specs
         .iter()
-        .filter(|t| allow.var && variable(t).is_some())
+        .filter(|t| var_of(t, allow).is_some())
         .count();
     if words > 1 {
         return None;
     }
     let mut others = 0;
     for (s, t) in specs.iter().enumerate() {
-        if !(allow.var && variable(t).is_some()) {
+        if var_of(t, allow).is_none() {
             others += places(&classify(specs, s, allow, 0)?);
         }
     }
@@ -498,7 +515,7 @@ pub type ModeSpread = (Value, Value, Vec<Option<u8>>, Vec<(u8, u8)>);
 /// has no word this lane lowers, so the family lowers it as it is.
 pub fn spread_mode(ann: &Value, body: &Value) -> Option<ModeSpread> {
     let specs = ann.get("targets")?.arr()?;
-    let spread = spread_specs(specs, Allow { per_player: false, fixed: true, var: false })?;
+    let spread = spread_specs(specs, Allow { per_player: false, fixed: true, var: false, any_only: false })?;
     let (mut ann, mut body) = (ann.clone(), body.clone());
     *field_mut(&mut ann, "targets")? = Value::Arr(spread.specs);
     rewrite(&mut body, &spread.map);
@@ -566,7 +583,8 @@ fn spread(a: &Value) -> Option<SpreadAbility> {
     let allow = Allow {
         per_player: true,
         fixed: true,
-        var: k == Some("Spell"),
+        var: true,
+        any_only: k == Some("Triggered"),
     };
     let mut spread = spread_specs(&specs, allow)?;
     let Value::Obj(fields) = args else {
@@ -598,6 +616,9 @@ fn ability(a: &Value) -> Answer<Ability> {
     let Some(s) = spread(a) else {
         if names_other(a) {
             return Some(Err(OTHER.into()));
+        }
+        if trigger_x(a) {
+            return Some(Err(shape("trigger target count X")));
         }
         return names_per_player(a).then(|| Err(PER_PLAYER.into()));
     };

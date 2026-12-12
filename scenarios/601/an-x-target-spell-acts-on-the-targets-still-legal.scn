@@ -1,0 +1,41 @@
+# A real spell (Oracle id 049e9963-1b74-476f-9a81-dbfae543e1c5) that taps "X target nonland
+# permanents", cast with X = 3. One of the three chosen leaves the battlefield before it resolves, so
+# that target is illegal as it resolves while the other two stay legal: the spell still resolves and
+# taps the two that remain, and not the permanent it was never aimed at (CR 608.2b, 601.2c, 107.3a).
+scenario an-x-target-spell-acts-on-the-targets-still-legal
+cites 601.2c 107.3a
+source cr-rule 608.2b
+seats 2
+format duel
+tag target x resolve oracle
+def "Frostwind Surge" oracle 049e9963-1b74-476f-9a81-dbfae543e1c5
+def "Relic Stone" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 hand "Frostwind Surge" as @surge
+card p2 battlefield "Relic Stone" as @a
+card p2 battlefield "Relic Stone" as @b
+card p2 battlefield "Relic Stone" as @c
+card p2 battlefield "Relic Stone" as @d
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge x 3
+p1 choose target @a
+p1 choose target @b
+p1 choose target @c
+p1 choose done
+p1 op EXILE @a
+p1 pass
+p2 pass
+
+[expect]
+zone @a exile
+tapped @b
+tapped @c
+untapped @d
+zone @surge graveyard
