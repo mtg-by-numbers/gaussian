@@ -37,6 +37,8 @@
 #               (gx-core/src/marks), event kinds (spec/events.toml, gx-state/src/event) or the op table
 #               (gx-prog/src/op); gx-bench's stall_repro (the stored state blobs) when the diff touches
 #               docs/hld/layouts/ or gx-blob/src/schema.rs; SKIP otherwise
+#   id-clash    WARN id clash: <space> <id> also in #N, for an id the branch adds to a hand-numbered space that
+#               another open pull request adds (tools/orch/id_clash.py, gh; silent offline; never a failure)
 #   downstream  WARN listing the crates that depend on touched gx-ir/front/compile/core/view/prog/state
 #               src (tools/ci/scope.py, as `tools/gate.sh --group test --pr` picks them); prints only
 #
@@ -650,6 +652,17 @@ print(f"{', '.join(touched)} touched; crates that depend on them: {listed}")
 PY
 	)
 	report downstream WARN $((SECONDS - t0)) "$down; run tools/gate.sh --group test --pr before calling the work clean"
+fi
+
+# 11e. id-clash: an id this branch adds to a hand-numbered space (tally, atom kind, needs bit,
+# counted kind, act kind, link id) that another open pull request adds too (#4589). Advisory:
+# never a failure, silent without a network (tools/orch/id_clash.py).
+t0=$SECONDS
+if grep -qE '^crates/gx-(prog/src/(spell/tally|filter/atom|filter/needs|enter)|state/src/event/emit/act_kind|core/src/marks)\.rs$' "$changed_file"; then
+	clash=$(python3 "$HERE/id_clash.py" --base "$mb" --head "$wt_commit" --self "$branch" 2>/dev/null || true)
+	if [ -n "$clash" ]; then
+		report id-clash WARN $((SECONDS - t0)) "$(printf '%s\n' "$clash" | paste -sd ';' -)"
+	fi
 fi
 
 # 12. compile (--compile, or when the diff touches crates/gx-ir/src or adds a field to a pub struct)
