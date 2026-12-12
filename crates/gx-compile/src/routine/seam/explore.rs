@@ -4,6 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Effect::Explore(o)`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `TAKE_TOP s0, rW, #1`; `FOR_EACH_IN rC, s0, #none`; `REVEAL rC, #ALL`; `TEST rY, #land, rC`; `JUMP_IF_NOT rY, #nonland`; `MOVE rC, #HAND, #0`; `JUMP #end`; nonland: `ADD_COUNTERS o, #PLUS_ONE, #1`; `CHOOSE_MAY rY, rW`; `JUMP_IF_NOT rY, #end`; `MOVE rC, #GRAVEYARD, #0`; `JUMP #end`; none: `ADD_COUNTERS o, #PLUS_ONE, #1`; end | 701.44a, 701.44c |
+//! | `Effect::Explore(EventSubject)`, in a trigger body | the same, inside `routine::evmember`'s loop, the member as `o` | 603.2, 608.2h |
 //! | any other object | refused by [`super::super::guards::resolve_obj`]'s name | |
 //!
 //! The exploring permanent's controller reveals, takes the land and decides
@@ -35,7 +36,16 @@ pub(in crate::routine) fn line(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     guard(&PlayerRef::You, c, t)?;
+    // CR 603.2, 608.2h: "that creature explores" is the event's object.
+    if o == ObjRef::EventSubject {
+        return super::super::evmember::each(c, t, |c, t, o| explore(o, c, t));
+    }
     let o = resolve_obj(o, t)?;
+    explore(&o, c, t)
+}
+
+/// The explore of the permanent the operand `o` names.
+fn explore(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let land = filter_ref(c, &Filter::Type(CardType::Land), t.st)?;
     c.library = true;
     let (w, card, yes) = (t.reg()?, t.reg()?, t.reg()?);
