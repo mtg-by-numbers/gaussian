@@ -326,3 +326,86 @@ fn train_record_leaves_flags_and_edge_modes() {
     assert_eq!(leaves, [4; 4]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn train_all_views_records_every_live_seat_with_legal_views_and_jobs_identical() {
+    let base = ["--candidate", SEARCH, "--field", SEARCH, "--seeds", "1..1", "--commit", COMMIT];
+    assert!(run_pair(&[&base[..], &["--train-all-views"]].concat()).is_err());
+
+    let dir = pair_dir("all-views");
+    let dir_s = dir.to_string_lossy().into_owned();
+    let rec = [
+        "--candidate", SEARCH, "--field", SEARCH, "--seeds", "1..2", "--rotations", "1",
+        "--cap", "400", "--commit", COMMIT, "--train-record", &dir_s, "--train-all-seats",
+        "--train-all-views", "--train-samples-per-seat", "2", "--train-record-leaves", "3",
+    ];
+    for (jobs, stem) in [("1", "j1"), ("2", "j2")] {
+        let out = dir.join(format!("{stem}.json")).to_string_lossy().into_owned();
+        run_pair(&[&rec[..], &["--jobs", jobs, "--out", &out]].concat()).expect("pair");
+    }
+    let b1 = std::fs::read(dir.join("j1.gxtrain")).expect("j1.gxtrain");
+    assert_eq!(b1, std::fs::read(dir.join("j2.gxtrain")).expect("j2"), "byte-identical across --jobs");
+
+    let r = tr::read(&b1).expect("gxtrain/1");
+    let (h, seat_w, obj_w) = (&r.header, usize::from(r.header.blocks[1].width), usize::from(r.header.blocks[2].width));
+    let (mut checked_pri, mut checked_hands) = (0usize, 0usize);
+    for g in &r.games {
+        let mut by_at: std::collections::BTreeMap<u64, Vec<&tr::Sample>> = Default::default();
+        for s in &g.samples { by_at.entry(s.at).or_default().push(s); }
+        assert_eq!(by_at.len(), 20, "4 seats * (2 roots + 3 leaves)");
+        for group in by_at.values() {
+            let acting: Vec<&&tr::Sample> = group.iter().filter(|s| s.n > 0).collect();
+            assert_eq!((acting.len(), group.len()), (1, 4));
+            let (act, act_pri) = (*acting[0], acting[0].block(h, 0)[3]);
+            let mut hands = Vec::new();
+            for (k, &s) in group.iter().enumerate() {
+                assert!(k == 0 || s.seat > group[k - 1].seat);
+                if s.seat != act.seat {
+                    assert_eq!((s.n, s.choice, s.options.is_empty(), s.cands.is_empty()), (0, 0, true, true));
+                    assert_eq!(s.value, vec![0; 4]);
+                    if act_pri == 0 {
+                        let rp = s.block(h, 0)[3];
+                        assert!(rp != 0 && (usize::from(s.seat) + rp as usize) % 4 == usize::from(act.seat));
+                        checked_pri += 1;
+                    }
+                }
+                let cards: Vec<i32> = s.block(h, 2).chunks_exact(obj_w).filter(|o| o[0] == 6).map(|o| {
+                    assert!(o[1] == 0 && o[2] != 0, "Hand objects belong only to viewer");
+                    o[2]
+                }).collect();
+                assert_eq!((cards.len() as i32, s.block(h, 1)[0], s.block(h, 1)[1], s.block(h, 1).len()), (s.block(h, 1)[8], 0, 0, 4 * seat_w));
+                if !cards.is_empty() { hands.push(cards); }
+            }
+            if hands.windows(2).any(|w| w[0] != w[1]) { checked_hands += 1; }
+        }
+    }
+    assert!(checked_pri > 0 && checked_hands > 0);
+
+    // Unbuffered mode + eliminated-seat exclusion (seed 1 to completion, plus 2-seat game).
+    for (stem, extra, seats) in [
+        ("unbuf", &["--cap", "6000", "--train-all-views"][..], 4usize),
+        ("two", &["--game-seats", "2", "--cap", "200", "--train-all-views"][..], 2usize),
+    ] {
+        let out = dir.join(format!("{stem}.json")).to_string_lossy().into_owned();
+        let a = ["--candidate", SEARCH, "--field", "hbot", "--seeds", "1..1", "--rotations", "1", "--commit", COMMIT, "--train-record", &dir_s, "--out", &out];
+        run_pair(&[&a[..], extra].concat()).expect(stem);
+        let ru = tr::read(&std::fs::read(dir.join(format!("{stem}.gxtrain"))).expect(stem)).expect("read");
+        let g = &ru.games[0];
+        let mut by_at: std::collections::BTreeMap<u64, Vec<&tr::Sample>> = Default::default();
+        for s in &g.samples { by_at.entry(s.at).or_default().push(s); }
+        assert!(!by_at.is_empty());
+        let mut saw_eliminated = false;
+        for group in by_at.values() {
+            assert!(group.len() <= seats && group.iter().filter(|s| s.n > 0).count() == 1);
+            if group.len() < seats { saw_eliminated = true; }
+            for &s in group {
+                let lt = g.result.left[usize::from(s.seat)];
+                assert!(lt == 0 || lt >= s.turn, "eliminated seat {} at turn {} (left {lt})", s.seat, s.turn);
+            }
+        }
+        if seats == 4 && g.result.left.iter().any(|&lt| lt > 0) {
+            assert!(saw_eliminated || g.samples.iter().all(|s| g.result.left.iter().all(|&lt| lt == 0 || s.turn <= lt)));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

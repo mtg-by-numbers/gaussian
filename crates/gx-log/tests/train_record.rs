@@ -410,3 +410,25 @@ fn minor_version_allows_trailing_bytes_in_header_and_game() {
     assert_eq!(r.games[0].result.place2, vec![2, 4]);
     assert_eq!(r.games[0].samples.len(), 4);
 }
+
+#[test]
+fn zero_option_sample_round_trips_and_rejects_bad_choice_or_cands() {
+    let (h, o) = (head(), owned(0));
+    let acting = decision(&o);
+    let alt = Decision {
+        seat: 1 - acting.seat, choice: 0, options: &[], cands: &[], value: &[0, 0], ..acting
+    };
+    let (mut b, mut w) = (Vec::new(), Writer::default());
+    header(&h, &mut b);
+    w.sample(&h, &acting).expect("acting fits");
+    w.sample(&h, &alt).expect("zero-option view fits");
+    w.finish(&h, &ending(7, End::Over), &mut b).expect("finish");
+    let r = read(&b).expect("reads zero-option sample");
+    let s1 = &r.games[0].samples[1];
+    assert_eq!((s1.at, s1.seat, s1.n, s1.choice), (acting.at, alt.seat, 0, 0));
+    assert!(s1.options.is_empty() && s1.cands.is_empty() && s1.value == [0, 0]);
+    let mut w2 = Writer::default();
+    assert_eq!(w2.sample(&h, &Decision { choice: 1, ..alt }), Err(Refused::Unfit("choice")));
+    let bad = [Cand { option: 0, visits: 1, prior: 0, q: 0 }];
+    assert_eq!(w2.sample(&h, &Decision { cands: &bad, ..alt }), Err(Refused::Unfit("cands")));
+}

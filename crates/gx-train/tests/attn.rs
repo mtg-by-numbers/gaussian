@@ -515,3 +515,40 @@ fn attn_per_seat_outcome_stalled_leaf_and_completed_q_fits() {
     assert!(p_cq.digest() == cq4 && ecq.iter().all(|e| e.train_pol > 0.0));
     assert_ne!(p_cq.digest(), p_vo.digest());
 }
+
+#[test]
+fn all_view_zero_option_samples_rotate_outcomes_and_train_both_archs() {
+    use gx_train::fit::{self, Data, Settings};
+    let (mut c, gw, sw) = (synthetic_corpus(4), ROWS_2.blocks[0].width(), usize::from(gx_encode::rows::SEAT2_W));
+    for mut r in core::mem::take(&mut c.records).into_iter().filter(|r| r.rows[1] == 4) {
+        (0..4).for_each(|s| r.cells[gw + s * sw] = s as i32);
+        for v in 0..4u8 {
+            let mut copy = r.clone();
+            copy.seat = v;
+            if v != 0 {
+                (copy.n, copy.options, copy.visits, copy.opt_q, copy.opt_prior) = (0, vec![], vec![], vec![], vec![]);
+                copy.root = vec![0; 4];
+            }
+            c.records.push(copy);
+        }
+    }
+    assert_eq!(gx_train::corpus::decode(&gx_train::corpus::encode(&c), c.key, &c.digests).expect("cache").records, c.records);
+    let s_mlp = Settings { seed: 3, epochs: 2, float_epochs: 1, batch: 8, holdout: 0.25, value: Value::Mix(0.5), agree: 8, ..Settings::default() };
+    let dm = Data::new(&c, &s_mlp).expect("mlp data");
+    for (i, r) in c.records.iter().enumerate() {
+        let row = (r.shares.iter().position(|&s| s > 0).unwrap() + 4 - usize::from(r.seat)) % 4;
+        if r.seat != 0 { assert!(dm.policy[i].is_empty() && (dm.value[i][row] - 1.0).abs() < 1e-6); } else { assert!(!dm.policy[i].is_empty()); }
+    }
+    let lv = Level::SCALAR;
+    let p_mlp = fit::fit(lv, &s_mlp, &dm, &mut |_| {}).expect("mlp fit");
+    let r_mlp = fit::report_data(lv, &s_mlp, &dm, &p_mlp, "mlp-av").expect("mlp report");
+    check(gx_train::export::load(&r_mlp.file, lv).expect("load").as_ref(), &ROWS_2, &[]).expect("mlp kit");
+    let s_attn = AttnSettings {
+        seed: 3, epochs: 2, batch: 8, holdout: 0.25, agree: 8, value: Some(Value::Mix(0.5)),
+        cfg: AttnTrainCfg { model: Cfg::DEFAULT, ..AttnTrainCfg::default() }, ..AttnSettings::default()
+    };
+    let da = AttnData::from_corpus(&c, &s_attn, None).expect("attn data");
+    let p_attn = fit(lv, &s_attn, &da, |_| {}).expect("attn fit");
+    let r_attn = report(lv, &da, &p_attn, "attn-av").expect("attn report");
+    check(gx_infer::load(&r_attn.file, &Registry::builtin(), &Archs::for_level(lv)).expect("load").as_ref(), &ROWS_2, &[]).expect("attn kit");
+}
