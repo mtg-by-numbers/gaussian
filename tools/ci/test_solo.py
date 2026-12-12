@@ -63,7 +63,7 @@ def decide(api, wait=0, attempt=1, tick=0):
 
 class Paths(unittest.TestCase):
     def test_pipeline_paths(self):
-        for p in (".github/workflows/gate.yml", ".github/dependabot.yml", "tools/ci/solo.py", "tools/ci/labkit/x.sh", "tools/gate.sh"):
+        for p in (".github/workflows/gate.yml", ".github/dependabot.yml", "tools/ci/solo.py", "tools/ci/fixtures/x.sh", "tools/gate.sh"):
             self.assertTrue(solo.is_pipeline(p), p)
         for p in ("tools/gate.sh.md", "tools/static/workflows.py", "tools/cinema/x.py", "crates/gx-core/src/act.rs", "docs/.github/x"):
             self.assertFalse(solo.is_pipeline(p), p)
