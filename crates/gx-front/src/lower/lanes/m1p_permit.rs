@@ -145,19 +145,45 @@ fn origin(p: &Value) -> Option<&str> {
 
 /// Whether `v` is "the affected player's" zone `zone`: any card of it.
 fn zone_cards(v: &Value, zone: &str) -> bool {
+    zone_filter(v, zone).is_some_and(|f| kind(f) == Some("Any"))
+}
+
+/// The filter of a `Zone` of the affected player's cards in `zone`, when it is
+/// that shape (any filter: the caller judges it).
+fn zone_filter<'a>(v: &'a Value, zone: &str) -> Option<&'a Value> {
     if kind(v) != Some("Zone") {
-        return false;
+        return None;
     }
     let z = args(v);
-    kind(z.get("filter").unwrap_or(&Value::Null)) == Some("Any")
-        && kind(z) == Some("Card")
+    let ok = kind(z) == Some("Card")
         && z.get("scope")
             .and_then(|s| s.get("Players"))
             .is_some_and(|p| {
                 p.get("zone").and_then(Value::str) == Some(zone)
                     && kind(p.get("players").unwrap_or(&Value::Null)) == Some("One")
                     && kind(args(p.get("players").unwrap_or(&Value::Null))) == Some("Affected")
-            })
+            });
+    ok.then(|| z.get("filter").unwrap_or(&Value::Null))
+}
+
+/// Land subtypes (CR 205.3i): a `Subtype` filter of one of these passes lands only.
+const LAND_SUBTYPES: &[&str] = &[
+    "Plains", "Island", "Swamp", "Mountain", "Forest", "Desert", "Gate", "Lair", "Locus", "Mine",
+    "Power-Plant", "Tower", "Urza's", "Cave", "Town", "Sphere",
+];
+
+/// Whether `f` (a parser filter) passes only lands: the land type, a land
+/// subtype, or an `AllOf`/`AnyOf` whose every (or, for `AllOf`, some) member does.
+fn only_lands(f: &Value) -> bool {
+    match kind(f) {
+        Some("CardType") => args(f).str() == Some("Land"),
+        Some("Subtype") => args(f).str().is_some_and(|n| LAND_SUBTYPES.contains(&n)),
+        Some("AllOf") => args(f).arr().is_some_and(|m| m.iter().any(only_lands)),
+        Some("AnyOf") => args(f)
+            .arr()
+            .is_some_and(|m| !m.is_empty() && m.iter().all(only_lands)),
+        _ => false,
+    }
 }
 
 /// Whether `v` is the top card of the affected player's library.
@@ -322,12 +348,17 @@ fn granted(effects: Option<&Value>) -> Result<Option<Keyword>, Refusal> {
 }
 
 /// `PlayLandsFromGraveyard` from a lone `PlayLand` permission over the
-/// affected player's graveyard, bare or with the normal cost and nothing else
+/// affected player's graveyard (the zone's own filter must pass lands only), bare or with the normal cost and nothing else
 /// (CR 305.1, 305.2, 601.3): a term that limits or times it refuses by shape.
 fn yard_land_rule(p: &Value) -> Result<Change, Refusal> {
     let (node, terms) = permission(p);
     let cards = node.get("cards").unwrap_or(&Value::Null);
-    if !zone_cards(cards, "Graveyard") {
+    // The release writes "lands from your graveyard" as a zone whose filter
+    // names the land: take it and join it with the permission's own.
+    let Some(zone) = zone_filter(cards, "Graveyard") else {
+        return Err(shape("play permission"));
+    };
+    if kind(zone) != Some("Any") && !only_lands(zone) {
         return Err(shape("play permission"));
     }
     if let Some(t) = terms {
@@ -336,7 +367,15 @@ fn yard_land_rule(p: &Value) -> Result<Change, Refusal> {
             return Err(shape("play permission terms"));
         }
     }
-    Ok(Change::PlayLandsFromGraveyard(Box::new(spells(node)?)))
+    let own = spells(node)?;
+    let joined = if kind(zone) == Some("Any") {
+        own
+    } else if own == Filter::Any {
+        filter(zone)?
+    } else {
+        Filter::AllOf(vec![filter(zone)?, own])
+    };
+    Ok(Change::PlayLandsFromGraveyard(Box::new(joined)))
 }
 
 /// Whether the permission's terms limit it to one use each turn
