@@ -217,6 +217,7 @@ pub(super) fn execute(
     // The arm's own name labels it, as in the two-arm mode.
     let mut labels = Vec::with_capacity(t.seats);
     for name in names {
+        arm::check_seats(name, t.seats)?;
         labels.push(
             arm::arm(policies, name, &t.book, &t.facts)?
                 .name()

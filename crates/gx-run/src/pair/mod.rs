@@ -359,6 +359,9 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     // The arm's own name is the label a result is compared by, so a registry
     // alias cannot make two runs of one arm look like two arms.
     let t = table(a)?;
+    for name in [&a.candidate, &a.field] {
+        arm::check_seats(name, t.seats)?;
+    }
     let candidate = arm::arm(policies, &a.candidate, &t.book, &t.facts)?
         .name()
         .to_owned();

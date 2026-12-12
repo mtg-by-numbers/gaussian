@@ -144,6 +144,8 @@ pair --candidate 'search-tree-100[opponent_limit=1]' --field search-tree-100 --s
 pair --seats hbot,search-tree-25,search-tree-100,'search-tree-100[worlds=8]' --seeds 1..100 --commit SHA
 # a net as a leaf signal and as the prior
 pair --candidate 'search-tree-100[leaf=mix;net=NET.gxn;signals=life,hand,permanents,stats,commander,stack,mana,net:value;prior=net]' --field hbot --seeds 1..250 --commit SHA
+# two seats: record with --game-seats 2 --train-record DIR, fit and export at two seats, play the net there
+pair --candidate 'search-tree-100[leaf=mix;net=NET2.gxn;signals=net:value;weights=64]' --field hbot --game-seats 2 --seeds 1..250 --commit SHA
 # per-arm mistake and game-length counters over `pair --record` files (report only)
 cargo build --release -p gx-run --bin mistakes
 mistakes target/rec/*.gxgame --commit "$(git rev-parse HEAD)"

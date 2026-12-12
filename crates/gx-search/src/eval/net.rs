@@ -247,6 +247,32 @@ impl Net {
     }
 }
 
+impl super::Spec {
+    /// Checks the net heads this spec reads against a game of `seats` seats,
+    /// before the first decision: a per-seat head of fewer cells than the game
+    /// has seats would leave the seats past it unscored, so it is refused,
+    /// naming the net, the head and both counts. A head of more cells than the
+    /// game's seats is read over the game's seats only (`Read::heads`).
+    pub fn check_seats(&self, seats: usize) -> Result<(), String> {
+        let Some(net) = self.net() else {
+            return Ok(());
+        };
+        let info = net.model().info();
+        for h in self.bound().into_iter().flatten() {
+            let len = info.head(h.name()).map(|i| usize::from(info.heads[i].len));
+            if let Some(len) = len.filter(|&len| len < seats) {
+                return Err(format!(
+                    "`net:{}`: the net {:?} has {len} value seats and the game has {seats}; \
+                     fit and export a net at {seats} seats",
+                    h.name(),
+                    info.name,
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Net {
     /// Checks that this net has a per-option [`POLICY`] head a prior can
     /// read; else says so by name.
