@@ -1,0 +1,39 @@
+# Four seats. A real creature (Oracle id 22640b75-8db6-4264-a4aa-9174c159a228, a
+# 4/4) makes, when it attacks, one 2/2 token for each opponent, tapped and
+# attacking that player. p1 attacks p2 with it. One token is made for each of
+# the three opponents, each attacking its own player (CR 508.4, 608.2c) and none
+# asked of the controller: p2 takes the creature's 4 and the token's 2, p3 and
+# p4 the token's 2 each.
+scenario each-opponent-gets-one-token-attacking-that-opponent
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack token oracle multiplayer
+def "Stand-in Surfer" oracle 22640b75-8db6-4264-a4aa-9174c159a228
+
+[setup]
+card p1 battlefield "Stand-in Surfer" as @surfer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @surfer p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 34
+life p3 38
+life p4 38

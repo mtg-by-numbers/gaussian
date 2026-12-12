@@ -14,6 +14,10 @@ group! {
     CrimePerTarget,
     /// A card in an opponent's graveyard is not weighed (CR 700.13, 404.1).
     CrimeIgnoresGraveyard,
+    /// A crime is counted only when some card has a crime trigger, so a card
+    /// that only asks whether one was committed this turn finds none
+    /// (CR 700.13, 500.4).
+    CrimeCountedOnlyWithATrigger,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -21,6 +25,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CrimeNeverEmitted, "crime-never-emitted"),
     (M::CrimePerTarget, "crime-per-target"),
     (M::CrimeIgnoresGraveyard, "crime-ignores-graveyard"),
+    (
+        M::CrimeCountedOnlyWithATrigger,
+        "crime-counted-only-with-a-trigger",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -44,6 +52,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.13"],
         &["a-spell-or-ability-that-targets-an-opponent-side-is-a-crime"],
     ),
+    (
+        M::CrimeCountedOnlyWithATrigger,
+        &["700.13"],
+        &["a-real-crime-reader-is-counted-without-any-crime-trigger"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -51,4 +64,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CrimeNeverEmitted, "gx-core::trigger::becomes_target"),
     (M::CrimePerTarget, "gx-core::trigger::becomes_target"),
     (M::CrimeIgnoresGraveyard, "gx-core::trigger::becomes_target"),
+    (
+        M::CrimeCountedOnlyWithATrigger,
+        "gx-scenario::run::engine::program",
+    ),
 ];

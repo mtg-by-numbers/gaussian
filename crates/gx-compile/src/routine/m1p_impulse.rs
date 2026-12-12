@@ -19,8 +19,9 @@
 //! `Library::ExileHeld { owner, n, player: You, until, cast_only, any_mana, any_colour }` is
 //! `IMPULSE_EXILE owner, #n, #window` too (CR 611.2a, 400.7, 609.4b): the window
 //! adds `until` 3 (while the card stays in exile), bit 3 cast only, bit 4 mana of
-//! any type, bit 5 "the controller plays, not the library's owner" and bit 6 any
-//! colour (not {C}; not with bit 4). Any of them with a window that ends on time
+//! any type, bit 5 "the controller plays, not the library's owner", bit 6 any
+//! colour (not {C}; not with bit 4) and bit 7 face down, with the look for that
+//! player alone (CR 406.3). Any of them but bit 5 with a window that ends on time
 //! refuses `engine:impulse held window`, a player other than the controller `engine:impulse held player`.
 
 use crate::filter::Refusal;
@@ -57,11 +58,13 @@ pub(crate) fn held(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         cast_only,
         any_mana,
         any_colour,
+        face_down,
     } = x
     else {
         return Err("engine:impulse held".into());
     };
     let (until, (cast_only, any_mana, any_colour)) = (*until, (*cast_only, *any_mana, *any_colour));
+    let face_down = *face_down;
     if *player != PlayerRef::You {
         return Err("engine:impulse held player".into());
     }
@@ -71,11 +74,12 @@ pub(crate) fn held(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         HeldUntil::YourNextEndStep => 2,
         HeldUntil::WhileExiled => 3,
     };
-    if until != 3 && (cast_only || any_mana || any_colour) || any_mana && any_colour {
+    let timed = cast_only || any_mana || any_colour || face_down;
+    if until != 3 && timed || any_mana && any_colour {
         return Err("engine:impulse held window".into());
     }
     let flags = u16::from(cast_only) << 3 | u16::from(any_mana) << 4 | u16::from(any_colour) << 6;
-    let window = until << 1 | flags | 1 << 5;
+    let window = until << 1 | flags | 1 << 5 | u16::from(face_down) << 7;
     emit(owner, n, false, window, c, t)
 }
 

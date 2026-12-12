@@ -148,7 +148,9 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
         Effect::Move(_, d) if move_code(*d).is_some() => Ok(()),
         Effect::Mill(PlayerSet::One(_), _) => Ok(()),
         Effect::Draw(PlayerSet::One(_), _) => Ok(()),
-        Effect::CreateTokens(_) | Effect::CreateTokensAttached(..) => Ok(()),
+        Effect::CreateTokens(_)
+        | Effect::CreateTokensAttached(..)
+        | Effect::CreateTokensAttacking(..) => Ok(()),
         Effect::Library(x)
             if matches!(
                 **x,
@@ -343,7 +345,9 @@ pub(super) fn step(
         Effect::Move(s, d) => moved(s, *d, c, t),
         Effect::Discard(_) => discarded(e, c, t),
         Effect::Draw(..) => drawn(e, c, t),
-        Effect::CreateTokens(_) | Effect::CreateTokensAttached(..) => made(e, c, t),
+        Effect::CreateTokens(_)
+        | Effect::CreateTokensAttached(..)
+        | Effect::CreateTokensAttacking(..) => made(e, c, t),
         Effect::Library(x) => library_op(x, e, c, t),
         Effect::AddMana(_)
         | Effect::AddManaMore(_)

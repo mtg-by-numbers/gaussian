@@ -121,6 +121,8 @@ pub struct RealBook {
     replace: replace::Replaces,
     /// The loop fingerprint's tally caps (`Program::tally_clamp`).
     tally: gx_prog::spell::tally::Clamp,
+    /// A crime trigger or a read of the crime tally (`Program::has_crimes`).
+    crimes: bool,
 }
 
 /// The decks and the program they are built from.
@@ -175,6 +177,8 @@ impl Program for RealBook {
     }
     #[rustfmt::skip]
     fn has_aftermath(&self) -> bool { self.dfc.has_aftermath() }
+    #[rustfmt::skip]
+    fn has_crimes(&self) -> bool { self.crimes }
     #[rustfmt::skip]
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
     #[rustfmt::skip]
@@ -493,6 +497,9 @@ impl Program for RealBook {
     fn mana_subtypes(&self) -> &[u16] {
         self.mana.subtypes()
     }
+    fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
+        self.mana.riders()
+    }
     fn has_rules(&self) -> bool {
         self.rules.any()
     }
@@ -631,6 +638,7 @@ impl RealBook {
         let flex_pips = rows.iter().any(|r| !r.flex.is_empty());
         let mana_trigger = rows_of::mana_trigger(&rows);
         Ok(Self {
+            crimes: rows::crimes(&rows),
             tally: rows::tally(&rows),
             statics,
             class,

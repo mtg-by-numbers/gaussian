@@ -149,7 +149,7 @@ pub use keyword::{
     granted_filter_id, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};
-use seed::seed;
+use seed::{Reach, seed};
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
     candidate, fill_counters, fill_face, fill_family, fill_printed, fill_worn, fill_worn_walk,
@@ -442,8 +442,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     // `CHANGED` is cleared only once the walk succeeds, so a failed walk
     // retries in full (F18).
     let changed = ce::changed(r.parts.ce_orders);
-    let full = r.full || ce::wide(r.parts.ce_orders);
-    let seeded = seed(r, full);
+    let wide = r.full || ce::wide(r.parts.ce_orders);
+    let reach = wide.then(|| seed::widen_wide(r));
+    let seeded = seed(r, reach);
     let all = seeded.all;
     if r.full {
         // Rebuilt from zero: every entry may differ from what `sba_cand` read.
@@ -608,7 +609,7 @@ pub(super) fn trace_walk(
     if let Some(n) = r.work.grants.first_mut() {
         *n = 0;
     }
-    let seeded = seed(r, true);
+    let seeded = seed(r, Some(Reach::All));
     if !seeded.nonempty {
         return Ok(());
     }

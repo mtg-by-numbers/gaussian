@@ -1,0 +1,57 @@
+// group: FaceDownHeld + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::face_down_held`: the top card of each
+//! poisoned opponent's library exiled face down for one player to look at and
+//! play (CR 406.3, 608.2c): the wrong lowering that visits every opponent, behind
+//! `toggle::on("name")` in `gx-front::lower::players`, and the wrong branch of
+//! the op that lets the card's owner look. Compiled in a debug build only.
+
+group! {
+    FaceDownHeld;
+    /// A set cut down to the players with enough poison is the whole set (CR
+    /// 608.2c).
+    MatchingPlayersIgnored,
+    /// The player who exiled the card face down may look at it (CR 406.3).
+    FaceDownExileShownToItsOwner,
+}
+
+/// The `gx_state::mutant::on` name the engine point turns on.
+pub const POINTS: &[(M, &str)] = &[(
+    M::FaceDownExileShownToItsOwner,
+    "face-down-exile-shown-to-its-owner",
+)];
+
+/// No mutation here is rule-wide: each applies to its scoped scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped: CR ids and the scenario stems each must fail.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::MatchingPlayersIgnored,
+        &["406.3"],
+        &["a-hidden-card-taken-from-each-poisoned-opponent-is-shown-to-one-player"],
+    ),
+    (
+        M::FaceDownExileShownToItsOwner,
+        &["406.3"],
+        &[
+            "a-card-exiled-face-down-is-shown-to-the-player-who-may-play-it-alone",
+            "a-hidden-card-taken-from-each-poisoned-opponent-is-shown-to-one-player",
+            "a-card-hidden-by-a-granted-damage-trigger-is-shown-to-one-player",
+        ],
+    ),
+];
+
+/// The module each mutation breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::MatchingPlayersIgnored, "gx-front::lower::players"),
+    (M::FaceDownExileShownToItsOwner, "gx-core::exec::m1p_impulse"),
+];
+
+/// The wrong-lowering toggle a variant turns on while the oracle card table is
+/// built (`None` for the engine point).
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::MatchingPlayersIgnored => Some("matching-players-ignored"),
+        M::FaceDownExileShownToItsOwner => None,
+    }
+}

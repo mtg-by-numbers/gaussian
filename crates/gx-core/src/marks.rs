@@ -212,10 +212,16 @@ pub mod link {
     /// (`exec::prepare::holds`, spared by the 704.5e check). An object-lifetime
     /// mark: the owner is the copy, so CR 400.7 ends it with the copy.
     pub const PREPARED_COPY: u16 = 0x7F70;
+    /// Id on a spell paid with rider mana whose row names a trigger (CR 106.6,
+    /// 603.7a): `value` is the row in its low byte and the units spent on it in its
+    /// high byte, one mark for each row (`LINK_BY_VALUE`), read as the spell becomes
+    /// cast (`mana::rider::triggers`). An object-lifetime mark (CR 400.7).
+    pub const MANA_WHEN_SPENT: u16 = 0x7F71;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
         (PREPARED_COPY, "PREPARED_COPY"),
+        (MANA_WHEN_SPENT, "MANA_WHEN_SPENT"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -267,6 +273,7 @@ pub mod link {
     /// id in [`ALL`] to be classified here or in [`TAG_VALUED`].
     pub const NON_TAG_VALUED: &[u16] = &[
         EXERT,
+        MANA_WHEN_SPENT,
         UNEARTHED,
         ECHO,
         CHOSEN_TYPE,

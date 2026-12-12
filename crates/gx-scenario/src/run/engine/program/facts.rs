@@ -44,6 +44,8 @@ pub(super) struct Has {
     pub(super) yard_triggers: bool,
     /// Any def's "whenever you commit a crime" (`Program::has_crimes`, CR 700.13).
     pub(super) crimes: bool,
+    /// Any def's condition or count reads the crime tally (CR 700.13, 500.4).
+    pub(super) crime_reads: bool,
 }
 
 impl ScenarioProgram {
@@ -121,6 +123,7 @@ impl ScenarioProgram {
                     .iter()
                     .any(|t| t.on == gx_prog::spell::On::CommitsCrime)
             }),
+            crime_reads: false,
         };
         self.faced |= any(|r| r.face_down_cast);
         self.triggers = any(|r| !r.triggers.is_empty() || !r.granted.is_empty());

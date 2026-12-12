@@ -87,29 +87,105 @@ impl Exec<'_> {
                 .with_c(des),
             pc,
         )?;
-        self.stage(
-            Event::zone_move(
-                0,
-                slot as u32 | u32::from(card) << 16,
-                pack_dest(exile, Pos::Top),
-                Cause::Create,
-            )
-            .with_b(u32::from(card) | 1 << 16 | u32::from(owner) << 24)
-            .with_flags(CREATE_COPY),
-            pc,
-        )?;
+        for ev in copy_rows(card, owner, target, (slot, inc), exile) {
+            self.stage(ev, pc)?;
+        }
         if self.open {
             self.create_floor = slot + 1;
         }
-        let copy = ObjRef {
-            slot: slot as u16,
-            incarnation: zone::next_incarnation(inc),
-        };
-        self.stage(
-            Event::new(K::LinkSet, 0)
-                .with_a(copy.to_u32())
-                .with_b(u32::from(PREPARED_COPY) | u32::from(tag(target.to_u32())) << 16),
-            pc,
-        )
+        Ok(())
     }
+
+    /// CR 723.3c: a prepared permanent that phases in has a copy of its prepare
+    /// spell again (the copy ceased as it phased out). Stages the copy's two
+    /// rows when the permanent in slot `si` is prepared and no live copy is
+    /// linked to it.
+    pub(super) fn prepare_again<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        si: usize,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let floor = if self.open { self.create_floor } else { 0 };
+        let Some((slot, rows)) = remake(g, si, floor) else {
+            return Ok(());
+        };
+        for ev in rows {
+            self.stage(ev, pc)?;
+        }
+        if self.open {
+            self.create_floor = slot + 1;
+        }
+        Ok(())
+    }
+}
+
+/// The two rows that make the copy of `card`'s prepare spell for the permanent
+/// `target` in the free slot `slot` (whose incarnation is `inc` now): the copy
+/// created in exile, owned by `owner`, and its [`PREPARED_COPY`] link.
+fn copy_rows(
+    card: u16,
+    owner: u8,
+    target: ObjRef,
+    (slot, inc): (usize, u16),
+    exile: u8,
+) -> [Event; 2] {
+    let copy = ObjRef {
+        slot: slot as u16,
+        incarnation: zone::next_incarnation(inc),
+    };
+    [
+        Event::zone_move(
+            0,
+            slot as u32 | u32::from(card) << 16,
+            pack_dest(exile, Pos::Top),
+            Cause::Create,
+        )
+        .with_b(u32::from(card) | 1 << 16 | u32::from(owner) << 24)
+        .with_flags(CREATE_COPY),
+        Event::new(K::LinkSet, 0)
+            .with_a(copy.to_u32())
+            .with_b(u32::from(PREPARED_COPY) | u32::from(tag(target.to_u32())) << 16),
+    ]
+}
+
+/// The free slot at or after `floor` and the rows of a new copy for the
+/// prepared permanent in slot `si`, phasing in with the batch, that has no live copy (CR 723.3c);
+/// `None` when it needs none or no slot is free.
+pub(crate) fn remake<G: EmitStore + ?Sized>(
+    g: &mut G,
+    si: usize,
+    floor: usize,
+) -> Option<(usize, [Event; 2])> {
+    let r = g.regions();
+    let s = r.slots.get(si)?;
+    let prepared = r
+        .facts
+        .get(si)
+        .is_some_and(|&f| facts::get(f, facts::PREPARED) != 0);
+    // It is phasing in with the batch that asks, so it is still out now.
+    if s.zone != zone::battlefield(r.n) || !prepared {
+        return None;
+    }
+    let target = ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    };
+    let (card, owner, exile) = (s.card, s.owner(), zone::exile(r.n));
+    let want = tag(target.to_u32());
+    let live = crate::marks::used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .filter(|rec| rec.link == PREPARED_COPY && rec.value == want)
+        .any(|rec| {
+            let o = ObjRef::from_u32(rec.owner);
+            r.slots
+                .get(usize::from(o.slot))
+                .is_some_and(|c| c.incarnation == o.incarnation && c.zone == exile)
+        });
+    if live {
+        return None;
+    }
+    let slot = free_scan::first_set_from(r.free, floor, r.slots.len())?;
+    let inc = r.slots.get(slot).map_or(0, |x: &Slot| x.incarnation);
+    Some((slot, copy_rows(card, owner, target, (slot, inc), exile)))
 }

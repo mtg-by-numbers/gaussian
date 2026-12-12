@@ -111,6 +111,15 @@ pub(super) fn words(rows: &[Row]) -> Words {
     out
 }
 
+/// Whether some card has a "commits a crime" trigger, or a condition or count
+/// that reads the `CRIMES` tally (`Program::has_crimes`, CR 700.13): the
+/// tally's cap is set by any such read, a trigger row's event by the trigger.
+pub(crate) fn crimes(rows: &[Row]) -> bool {
+    let on = gx_prog::spell::On::CommitsCrime;
+    tally(rows).of(usize::from(gx_prog::spell::tally::CRIMES)) > 0
+        || rows.iter().any(|r| r.triggers.iter().any(|t| t.on == on))
+}
+
 /// The loop fingerprint's tally caps over every row (`Program::tally_clamp`).
 pub(crate) fn tally(rows: &[Row]) -> gx_prog::spell::tally::Clamp {
     let mut all = gx_prog::spell::tally::Clamp::MASKED;

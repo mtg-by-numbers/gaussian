@@ -304,7 +304,10 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   bytes, and `gx-view::seat_view` over the store (`sees`, `hidden`,
   `sees_at` per slot, `redact_slot`, `redact_slots`, `redact_links`). Both
   read only `ZONE` and `KNOWN`: no separate face-down test, since the
-  `TurnFaceDown` fold narrows `known` to the controller (CR 708.5). A hidden
+  `TurnFaceDown` fold narrows `known` to the controller (CR 708.5). A card
+  exiled face down for another player to look at and play (CR 406.3) is known to
+  that one seat and not to its owner: the same batch's `Conceal` and `LookAt`
+  rows move the one bit of the mask. A hidden
   object keeps zone, owner, controller, counters, damage, attachments and
   the public status bits (tapped, face down, phased out, token, copy,
   summoning sick, attacking, blocking; flipped and transformed name a face,

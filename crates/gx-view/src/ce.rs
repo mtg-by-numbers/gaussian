@@ -102,6 +102,8 @@ pub mod flag {
     pub const WALK_MADE: u8 = 32;
     /// One part of an effect with several parts (613.6 fixed members).
     pub const MULTI: u8 = 64;
+    /// Its locked set holds an object off the battlefield (611.2c).
+    pub const OFF_FIELD: u8 = 128;
 }
 
 // ---------------------------------------------------------------- codec
@@ -267,8 +269,8 @@ pub(crate) fn changed(orders: &[u8]) -> bool {
 }
 
 pub(crate) fn take_changed(orders: &mut [u8], s: usize) -> bool {
-    let f = u16_at(orders, head::FLAGS);
-    set_u16(orders, head::FLAGS, f & !(head::CHANGED | head::WIDE));
+    let f = u16_at(orders, head::FLAGS) & !head::ALL_FLAGS;
+    set_u16(orders, head::FLAGS, f);
     if let Some(d) = orders.get_mut(head::DELTA..head::DELTA + s / 4) {
         d.fill(0);
     }
@@ -325,10 +327,15 @@ pub fn has_remove_all(v: &View<'_>) -> bool {
     special(v.ce_orders) & head::special::REMOVE_ALL != 0
 }
 
-/// Whether the change `chars` has not yet consumed is more than static
-/// entries added: `chars` then walks every slot.
+/// Whether the change `chars` has not yet consumed is one it cannot tell apart
+/// entry by entry: `chars` then walks every slot an entry can reach.
 pub(crate) fn wide(orders: &[u8]) -> bool {
     u16_at(orders, head::FLAGS) & head::WIDE != 0
+}
+
+/// Whether nothing says what the last walked entries reached: every slot then.
+pub(crate) fn unknown(orders: &[u8]) -> bool {
+    u16_at(orders, head::FLAGS) & head::UNKNOWN != 0
 }
 
 /// Whether every entry sourced by slot `si` was added since `chars` last
@@ -429,7 +436,7 @@ fn record_parts(rec: &CeRecord, prog: &dyn Program) -> u8 {
 }
 
 fn record_entry(
-    (k, hash): (usize, u32),
+    (k, hash, off): (usize, u32, u8),
     effect: usize,
     rec: &CeRecord,
     i: u8,
@@ -438,7 +445,7 @@ fn record_entry(
 ) -> Option<CeEntry> {
     let part = rec.part.wrapping_add(i);
     let p = part_of(prog, rec.routine, part)?;
-    let mut flags = 0;
+    let mut flags = off;
     if p.cda {
         flags |= flag::CDA;
     }
@@ -489,9 +496,9 @@ fn add_records(
             b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(rec.controller()));
         }
         let parts = record_parts(rec, prog);
-        let hash = sum::record_hash(rec);
+        let at = (k, sum::record_hash(rec), sum::off_field(f, rec));
         for i in 0..parts {
-            if let Some(e) = record_entry((k, hash), effect, rec, i, parts > 1, prog) {
+            if let Some(e) = record_entry(at, effect, rec, i, parts > 1, prog) {
                 let p = part_of(prog, e.routine, e.part);
                 b.mark(prog, p.as_ref(), e.layer);
                 b.push(e)?;
@@ -665,7 +672,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         Some(Err(e)) => return Err(e),
     };
     let diff = match (side, old_n | n) {
-        (false, _) => Diff::Wide,
+        (false, _) => Diff::Lost,
         (true, 0) => Diff::Same,
         (true, _) => compare(r, old_n, n),
     };
@@ -685,15 +692,12 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     }
     let sum = sum::record_sum(r.facts, r.prog, special & sum::RISKY != 0);
     let o = &mut *r.parts.ce_orders;
-    let mut flags = if r.full {
-        head::CHANGED | head::WIDE
-    } else {
-        u16_at(o, head::FLAGS)
-    };
+    let mut flags = if side { u16_at(o, head::FLAGS) } else { 0 };
     flags |= match diff {
         Diff::Same => 0,
         Diff::Narrow => head::CHANGED,
         Diff::Wide => head::CHANGED | head::WIDE,
+        Diff::Lost => head::CHANGED | head::WIDE | head::UNKNOWN,
     };
     if sum != old_sum || (special >> head::special::BLESSING_SHIFT) as u8 != old_blessing {
         flags |= head::CHANGED | head::WIDE;

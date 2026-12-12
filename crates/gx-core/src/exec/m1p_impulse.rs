@@ -15,14 +15,23 @@
 //! `until` 3 holds the permission while the card stays in exile, in its own mark
 //! `marks::link::EXILE_HELD` (CR 611.2a, 400.7); bit 3 cast only, bit 4 mana of
 //! any type (CR 609.4b), bit 5 the controller plays, not the library's owner
-//! (CR 108.3), bit 6 any colour (not with 4). Bits 3, 4, 6 with another window, or
-//! any higher bit, fail.
+//! (CR 108.3), bit 6 any colour (not with 4). Bits 3, 4, 6 and 7 with another
+//! window, or any bit above 7, fail.
+//!
+//! Bit 7 exiles the card face down, and the player who may play it is the one
+//! seat that may look at it (CR 406.3): `TurnFaceDown` leaves the card known to
+//! its owner alone, so when that is another player a `Conceal` takes the owner
+//! out and a `LookAt` puts the player in, all in the batch of the move: no seat
+//! is shown a state in between. The slot's `known` mask is the one thing every
+//! redaction reads (12 "Redact"); the cast or the land play turns the card face
+//! up (CR 406.3a).
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`
 //! and `super::super` is `exec`.
 //!
 //! Cost: none until the op runs; then one walk of the top `n` cards of one
-//! library and two staged rows per card.
+//! library and two staged rows per card (three face down, five when it is
+//! another player's).
 
 use gx_prog::op::{Ctx, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -58,11 +67,8 @@ impl Exec<'_> {
         let window = Self::imm(c);
         let until = (window >> 1 & 3) as u8;
         let held = until == 3;
-        if window & 1 != 0
-            || window >> 7 != 0
-            || window & 0b101_0000 == 0b101_0000
-            || (!held && window & 0b101_1000 != 0)
-        {
+        let down = window & 1 << 7 != 0;
+        if unknown(window) {
             return Err(bad);
         }
         // The wrong engine (`held-permit-for-the-owner`) gives it to the owner.
@@ -73,8 +79,8 @@ impl Exec<'_> {
         };
         self.need_flush(pc)?;
         // One walk of the library's top `n` cards stages their moves and marks
-        // as it goes; the batch's staging holds two rows a card, and an amount
-        // past that fails by name (`ExecError::Staging`), never exiling fewer.
+        // as it goes; an amount whose rows pass the batch's staging fails by
+        // name (`ExecError::Staging`), never exiling fewer.
         let r = g.regions();
         let (turn, active, cursor, exile) = (
             r.turn_plan.turn_no,
@@ -114,6 +120,13 @@ impl Exec<'_> {
                 Event::zone_move(0, o.to_u32(), pack_dest(exile, Pos::Top), Cause::Effect),
                 pc,
             )?;
+            if down {
+                self.stage(Event::new(K::TurnFaceDown, 0).with_a(after.to_u32()), pc)?;
+                for (kind, who) in looks(seat, player).into_iter().flatten() {
+                    let row = Event::new(kind, 0).with_a(after.to_u32());
+                    self.stage(row.with_b(1 << who), pc)?;
+                }
+            }
             self.stage(
                 Event::new(K::LinkSet, 0)
                     .with_a(after.to_u32())
@@ -123,4 +136,23 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+/// Whether the op has no meaning for window operand `w`: choose one, a bit above
+/// 7, any type with any colour, or a held window's flag on another window.
+fn unknown(w: u16) -> bool {
+    let held = w >> 1 & 3 == 3;
+    w & 1 != 0 || w >> 8 != 0 || w & 0b101_0000 == 0b101_0000 || (!held && w & 0b1101_1000 != 0)
+}
+
+/// The rows that leave a card `owner` exiled face down known to `player` alone
+/// (CR 406.3): none when they are one player, whom `TurnFaceDown` leaves.
+fn looks(owner: u8, player: u8) -> [Option<(K, u8)>; 2] {
+    let other = owner != player;
+    // The wrong engine (`face-down-exile-shown-to-its-owner`) lets the owner look.
+    let conceal = other && !gx_state::mutant::on("face-down-exile-shown-to-its-owner");
+    [
+        conceal.then_some((K::Conceal, owner)),
+        other.then_some((K::LookAt, player)),
+    ]
 }
