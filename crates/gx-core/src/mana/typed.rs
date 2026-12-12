@@ -108,7 +108,8 @@ pub fn resolved(w: u32, rank: u8) -> Option<u32> {
     if mana::attr(key) & mana::OF_TYPE == 0 {
         return Some(w);
     }
-    if rank == 0 || rank > mana::MAX_RANK {
+    let unnamed = rank == mana::MAX_RANK && gx_state::mutant::on("chosen-mana-unnamed-type-lost");
+    if rank == 0 || rank > mana::MAX_RANK || unnamed {
         return None;
     }
     let k = mana::key(rank, mana::ty(key), mana::attr(key));

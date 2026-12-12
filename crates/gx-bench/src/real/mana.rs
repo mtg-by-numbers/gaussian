@@ -98,7 +98,8 @@ impl RestrictedMana {
     /// chose (CR 106.6, 205.3m): from 1 to 126, in id order. The types no card or filter
     /// names share the last rank ([`mana::MAX_RANK`]): a player may choose one, and then only an
     /// object of every creature type is of it (CR 702.73a). A program of more than 126 named types
-    /// (the whole pool, no game's program) leaves the rest unranked: such mana adds nothing. At most 26 restricted-mana subtypes beside them, else
+    /// (the whole pool, no game's program) leaves the rest unranked, and their mana is a capacity
+    /// stall. At most 26 restricted-mana subtypes beside them, else
     /// `compile:chosen mana types`. `mech` names each subtype id's card types and the basic lands.
     pub fn typed(mut self, rows: &[Row], mech: &super::mech::Facts) -> Result<Self, String> {
         let typed = |ops: &[Op], adds: usize, words: &[u32]| {
