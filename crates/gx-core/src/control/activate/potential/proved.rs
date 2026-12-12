@@ -53,6 +53,7 @@ pub fn coupled_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// kind of each leg that taps or sacrifices permanents and each of its
 /// candidates. `chars` must be pulled.
 /// Read-only: nothing in the engine calls it.
+/// Counters the cost removes from its own source limit it too (CR 118.3).
 #[cold]
 #[inline(never)]
 pub fn object_reps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -89,5 +90,6 @@ pub fn object_reps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         });
         reps = reps.min(u8::try_from(have / want).unwrap_or(u8::MAX));
     }
-    reps
+    let (counters, _) = costs::remove_reps(cx, slot, ab, 0);
+    reps.min(u8::try_from(counters).unwrap_or(u8::MAX))
 }
