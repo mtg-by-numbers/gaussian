@@ -11,6 +11,7 @@
 
 use gx_bench::transition::n4::{Dv, St};
 use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
+use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{act, kind, unpack};
 use gx_oracle::trace::{Record, parse_line};
 use gx_prog::format::FormatId;
@@ -33,6 +34,8 @@ pub(super) struct DivBook {
     ops: Vec<Op>,
     targets: Vec<Target>,
     divide: u16,
+    /// Which of card 4's targets may be left unchosen (`Program::up_to_targets`).
+    up_to: u16,
     /// Card 4 is "pay {0} unless ..." (an ask marked `PAY_UNLESS`), not a divided spell.
     unless: bool,
     /// Card 4's casting records (a kicker, for `canon_kick_tests.rs`).
@@ -78,6 +81,7 @@ impl DivBook {
             ops,
             targets: if unless { vec![] } else { vec![player, player] },
             divide,
+            up_to: 0,
             unless,
             castings: Vec::new(),
             gift: false,
@@ -121,6 +125,10 @@ impl Program for DivBook {
 
     fn identity(&self, card: u16) -> u8 {
         self.base.identity(card)
+    }
+
+    fn up_to_targets(&self, routine: u16) -> u16 {
+        if routine == 4 { self.up_to } else { 0 }
     }
 
     fn has_casting(&self) -> bool {
@@ -213,8 +221,12 @@ const MAX_SHARE_ROUNDS: usize = 20;
 /// Plays on until the cast's first share ask, answers every share ask of that
 /// cast through the driver, and returns the trace.
 fn divided_cast_trace(divide: u16) -> String {
-    let book = DivBook::new(divide);
-    with_session(&book, |sess, o| {
+    divided_trace_of(&DivBook::new(divide))
+}
+
+/// [`divided_cast_trace`] of `book`; a target that may be left unchosen is.
+fn divided_trace_of(book: &DivBook) -> String {
+    with_session(book, |sess, o| {
         let is_share = |s: &mut CanonSession<'_, DivBook>, d: &Decision| {
             d.kind == DecisionKind::Choose && d.topic == Topic::Announce && s.is_divide_ask(d)
         };
@@ -224,7 +236,13 @@ fn divided_cast_trace(divide: u16) -> String {
             if is_share(sess, &d) {
                 break d;
             }
-            o = sess.handle_decision(d).expect("target");
+            let mut buf = [0u32; 1024];
+            let n = sess.list_codes(&d, &mut buf);
+            let done = buf[..n].iter().position(|&c| decode(c) == Action::Done);
+            o = match done {
+                Some(i) => sess.apply_native(&d, i as u16).expect("no more targets"),
+                None => sess.handle_decision(d).expect("target"),
+            };
         };
         // Every share ask of this cast, the last one (a single option) included.
         for _ in 0..MAX_SHARE_ROUNDS {
@@ -291,6 +309,16 @@ fn the_floor_alone_poses_nothing() {
 fn four_over_two_targets_poses_two_assigns() {
     let trace = divided_cast_trace(4);
     assert_eq!(divisions(&trace).len(), 2, "{trace}");
+}
+
+/// CR 601.2c, 601.2d: one target chosen of "one or two" takes all 3. It is the
+/// only recipient, so nothing is posed, and the empty slot stops nothing.
+#[test]
+fn a_target_left_unchosen_takes_no_share() {
+    let mut book = DivBook::new(3);
+    book.up_to = 1 << 1;
+    let trace = divided_trace_of(&book);
+    assert!(divisions(&trace).is_empty(), "{trace}");
 }
 
 /// Plays on until the unless card's payment ask is posed, answers it through

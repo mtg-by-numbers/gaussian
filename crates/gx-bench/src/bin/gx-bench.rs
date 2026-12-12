@@ -9,8 +9,9 @@
 //! `--search-sim-cmdr` prints the Commander search sim's sameness report, and
 //! `--search-tree-cmdr` the tree's: per root and budget its counters and an
 //! `Outcome` hash.
-//! `gx-bench --cmdr-table <n|check> <seeds> <list.ids.tsv>...` runs the Commander set's
-//! bench (`gx_bench::cmdr_set`) on any one to four lists, repeated to four seats.
+//! `gx-bench --cmdr-table <n|check|turns|turn:T> <seeds> <list.ids.tsv>...` runs the Commander
+//! set's bench (`gx_bench::cmdr_set`) on any one to four lists, repeated to four seats; `turns`
+//! prints a line for each turn and `turn:T` one for each decision of turn T.
 //! `gx-bench --decks <list>... [--play N] [--turns T] [--json <path>]
 //! [--counts] [--top K] [--strip | --standins]` reports whether each Commander deck list (names,
 //! pasted form) is playable and why not, and plays the first four at one
@@ -213,26 +214,31 @@ fn scale(a: &[String]) -> ExitCode {
     }
 }
 
-/// `--cmdr-table <n|check> <seed,seed,...> <list.ids.tsv>...`.
+/// `--cmdr-table <n|check|turns|turn:T> <seed,seed,...> <list.ids.tsv>...`.
 fn cmdr_table(a: &[String]) -> ExitCode {
+    use gx_bench::cmdr_set::{Task, trace::Spans};
     let read = |p: &String| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
     let go = || -> Result<Option<String>, String> {
-        // `check` in place of a count compares the views instead of measuring.
-        let n: Option<Option<u64>> = match a.first().map(String::as_str) {
-            Some("check") => Some(None),
-            x => x.and_then(|x| x.parse().ok()).map(Some),
-        };
+        let task = a.first().and_then(|t| match t.as_str() {
+            "check" => Some(Task::Check),
+            "turns" => Some(Task::Trace(Spans::Turns)),
+            t => match t.strip_prefix("turn:") {
+                Some(t) => Some(Task::Trace(Spans::Decisions(t.parse().ok()?))),
+                None => t.parse().ok().map(Task::Units),
+            },
+        });
         let seeds: Option<Vec<u64>> = a
             .get(1)
             .and_then(|s| s.split(',').map(|x| x.parse().ok()).collect());
         let texts = a.iter().skip(2).map(read).collect::<Result<Vec<_>, _>>()?;
-        let (Some(n), Some(seeds), 1..=4) = (n, seeds, texts.len()) else {
+        let (Some(task), Some(seeds), 1..=4) = (task, seeds, texts.len()) else {
             return Err(
-                "usage: --cmdr-table <n|check> <seed,...> <list.ids.tsv>... (one to four)".into(),
+                "usage: --cmdr-table <n|check|turns|turn:T> <seed,...> <list.ids.tsv>... (one to four)"
+                    .into(),
             );
         };
         let decks = core::array::from_fn(|k| texts[k % texts.len()].as_str());
-        gx_bench::cmdr_set::table(&decks, &seeds, n).map_err(|e| format!("{} {}", e.at, e.what))
+        gx_bench::cmdr_set::table(&decks, &seeds, task).map_err(|e| format!("{} {}", e.at, e.what))
     };
     match go() {
         Ok(r) => report(Ok(r), "cmdr_table"),

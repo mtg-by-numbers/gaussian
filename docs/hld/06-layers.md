@@ -290,7 +290,10 @@ copy, `1b` face-down, `2` control, `3` text, `4` type, `5` colour, `6` ability,
 (613.3). The rules layer's four flags-byte bits are the attack and block
 restrictions and the attack requirement; bit 0 of the signature's `spare`
 byte is "does not untap during its controller's untap step"
-(`gx_view::chars::cant_untap`, CR 502.3).
+(`gx_view::chars::cant_untap`, CR 502.3), and bits 1 and 2 are the block
+requirements an effect sets, "all creatures able to block it do so" and "must
+be blocked if able" (`gx_view::chars::block_reqs`, CR 509.1c). A bit holds no
+number: two effects that say the same count as one requirement.
 
 ![The layer order from sublayer 1a to the signature rebuild, with the live set loop](img/06-layers-sublayers.svg)
 
@@ -645,12 +648,16 @@ recorded class reads moved:
   dirty in a slot input or the seats holding the monarch designation differ from the ones
   the header recorded at the last build (the designation moving from one seat to another
   leaves "some player is the monarch" as it was).
-- **The codes that read a seat** (`LIFE_AT_LEAST`, `LIFE_OVER_START`, `DURING_YOUR_TURN`
-  and the like). The pull tests the seats' dirty bits, of the game's seats only: the setup
-  of a two-seat game in a four-seat store marks all four, and no refresh takes a bit of a
-  seat past the count. `chars` takes `TURN` and the this-turn tallies' facets once it
-  has walked, since no view's refresh reads them; `sba_cand` takes the facets it reads. A
-  seat bit left set rebuilds at every pull.
+- **The codes that read a seat** (`LIFE_AT_LEAST`, `LIFE_OVER_START` and the like). The
+  pull tests the seats' dirty bits, of the game's seats only: the setup of a two-seat game
+  in a four-seat store marks all four, and no refresh takes a bit of a seat past the count.
+  `chars` takes the this-turn tallies' facets once it has walked, since no view's refresh
+  reads them; `sba_cand` takes the facets it reads. A seat bit left set rebuilds at every
+  pull.
+- **`DURING_YOUR_TURN`** is compared as state: the header holds the active player `chars`
+  last walked with (`ce::head::ACTIVE_SHIFT`), and the pull walks again when another
+  player is active. The dirty bit of seat facet `TURN` would not do: every pass of
+  priority writes it.
 - **A scope that reads the per-object history flags** is recorded as `TURN_HISTORY`. A
   fold that writes a flag marks a seat's tallies or the slot, and a rollback marks the
   slot. While a tally bit is set the battlefield is in R: the flag decides whom the

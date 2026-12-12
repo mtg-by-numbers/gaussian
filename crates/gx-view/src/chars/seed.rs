@@ -593,12 +593,9 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
                 || added
                 || (0..facts.n)
                     .any(|seat| r.parts.dr.dirty_seat(seat) & super::HEADER_INPUTS != 0)
-                || crate::derive::dynamic::dirty(
-                    &r.parts.dr,
-                    r.parts.ce_orders,
-                    crate::derive::dynamic::live_seats(facts),
-                    |si| ce::status_source(facts, r.prog, si),
-                ));
+                || crate::derive::dynamic::dirty(&r.parts.dr, r.parts.ce_orders, facts, |si| {
+                    ce::status_source(facts, r.prog, si)
+                }));
         let has_full_walk = ce::special(r.parts.ce_orders) & ce::head::special::FULL_WALK_ANY != 0;
         out.counted = (counted || reach == Reach::Reached) && has_full_walk;
         // The slots static entries added since the last walk may reach.

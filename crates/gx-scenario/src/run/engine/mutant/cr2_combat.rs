@@ -101,6 +101,10 @@ group! {
     PlainTrampleOverflows,
 }
 
+/// The `gx_state::mutant::on` name a variant turns on beside its table: the
+/// requirements an effect sets are rule bits, not rows of the card table.
+pub const POINTS: &[(M, &str)] = &[(M::BlockReqDropped, "effect-block-req-ignored")];
+
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[

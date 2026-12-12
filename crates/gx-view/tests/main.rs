@@ -93,6 +93,7 @@ files! {
     sba_legend_skip = "sba_legend_skip.rs",
     sba_marks_fresh = "sba_marks_fresh.rs",
     smoke = "smoke.rs",
+    source_matches_static = "source_matches_static.rs",
     stack_ability_counters_pt = "stack_ability_counters_pt.rs",
     static_filters = "static_filters.rs",
     stub_ids = "stub_ids.rs",

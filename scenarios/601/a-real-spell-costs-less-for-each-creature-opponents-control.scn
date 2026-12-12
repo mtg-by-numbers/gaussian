@@ -1,0 +1,38 @@
+# CR 601.2f, 118.7a: a real creature spell (Oracle id
+# a9581345-87dc-4fbd-acc1-bb629f2cf40f, {10}{G}) costs {1} less to cast for each
+# creature the caster's opponents control, counted as costs are determined.
+# Seven opponents' creatures (three, three and one across three seats) leave
+# {3}{G}, which four mana pays; the caster's own three creatures do not count.
+# One opposing creature destroyed leaves {4}{G}: not payable.
+scenario a-real-spell-costs-less-for-each-creature-opponents-control
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Mass Avatar" oracle a9581345-87dc-4fbd-acc1-bb629f2cf40f
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Mass Avatar" as @avatar
+card p1 battlefield "Plain Cub" x 3
+card p2 battlefield "Plain Cub" x 3
+card p3 battlefield "Plain Cub" x 3
+card p4 battlefield "Plain Cub" as @p4a
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @avatar
+
+[actions]
+p1 op DESTROY @p4a
+
+[expect]
+zone @p4a graveyard
+not-castable @avatar
