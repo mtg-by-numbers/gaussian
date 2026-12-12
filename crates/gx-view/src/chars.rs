@@ -126,7 +126,7 @@ pub use protect::{face_entry, protected_from};
 mod rules;
 pub use rules::{block_reqs, cant_untap};
 mod scope;
-mod seed;
+pub(crate) mod seed;
 mod subtype;
 mod trace;
 
