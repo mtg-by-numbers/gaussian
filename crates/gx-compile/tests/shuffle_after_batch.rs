@@ -313,3 +313,28 @@ fn library_read_after_batched_shuffle_refuses() {
         Some("engine:library read after a batched shuffle")
     );
 }
+
+/// (d) "Shuffle any number of target cards from your graveyard into your
+/// library", eight targets read as one word: one batch of moves, then one
+/// `SHUFFLE` after `BATCH_CLOSE`.
+#[test]
+fn eight_own_graveyard_targets_shuffle_once_after_the_close() {
+    let body = Body {
+        targets: (0..8).map(target_own_graveyard).collect(),
+        effects: vec![Effect::Move(
+            ObjSet::Union((0..8).map(|i| ObjSet::One(ObjRef::Target(i))).collect()),
+            Destination::LibraryShuffled,
+        )],
+        ..Default::default()
+    };
+    let ops = opcodes(&body);
+    let close = ops
+        .iter()
+        .position(|&o| o == Opcode::BatchClose)
+        .expect("BATCH_CLOSE");
+    let shuffles: Vec<usize> = (0..ops.len())
+        .filter(|&i| ops[i] == Opcode::Shuffle)
+        .collect();
+    assert_eq!(shuffles.len(), 1, "one SHUFFLE: {ops:?}");
+    assert!(shuffles[0] > close, "SHUFFLE after BATCH_CLOSE: {ops:?}");
+}
