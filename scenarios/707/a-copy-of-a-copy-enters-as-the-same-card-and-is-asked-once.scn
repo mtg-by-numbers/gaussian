@@ -1,0 +1,85 @@
+# A permanent that enters as a copy of another permanent that is itself a copy enters as the
+# card both are (CR 707.2: the copiable values include what an earlier copy gave). The copied
+# permanent's own replacement to enter as a copy is not asked again: the second copy is asked once, which
+# permanent to copy, and then enters with the counters and trigger of the card it became
+# (CR 614.12, 707.6, 614.1c).
+scenario a-copy-of-a-copy-enters-as-the-same-card-and-is-asked-once
+cites 707.5 614.12
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry counters trigger oracle
+def "Stand-in Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Stand-in Hulk" oracle b8020a8b-557b-465d-865d-b59fecd7abc1
+
+[setup]
+card p3 battlefield "Stand-in Hulk" as @hulk counter +1/+1 3
+card p1 hand "Stand-in Mimic" as @first
+card p1 hand "Stand-in Mimic" as @second
+mana p1 {U}{U}{6}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hulk
+
+[actions]
+p1 choose @hulk
+
+[expect]
+zone @first battlefield
+new-object @first
+counter @first +1/+1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hulk
+offered choose @first
+
+[actions]
+p1 choose @first
+
+[expect]
+zone @second battlefield
+new-object @second
+counter @second +1/+1 3
+power @second 3
+count p1 stack 1
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 6 creature
