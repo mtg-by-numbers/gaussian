@@ -96,6 +96,9 @@ fn collect_members(
         return (members, 0);
     };
     let mut count = 0usize;
+    let head_row = rows.get(head.row as usize);
+    let head_dmg = head_row.is_some_and(|r| r.kind == K::DamageDealt as u8);
+    let head_to = head_row.map_or(0, |r| r.b);
     for (i, x) in slice.iter().enumerate().skip(leader) {
         let is_head = i == leader;
         let is_cont = !is_head && x.ctl & BATCH_CONT != 0 && same_key(idx, x.entry, head.entry);
@@ -103,6 +106,15 @@ fn collect_members(
             continue;
         }
         if members.iter().take(count).any(|&(s, _, _)| s == x.subject) {
+            continue;
+        }
+        // CR 510.2, 603.2c: one batch of combat damage has a leader for each damaged
+        // recipient; a continuation belongs to the leader of its own recipient.
+        // Engine point: every continuation of the ability joins every leader.
+        if head_dmg
+            && rows.get(x.row as usize).map(|r| r.b) != Some(head_to)
+            && !gx_state::mutant::on("damage-members-of-every-player")
+        {
             continue;
         }
         // Engine point (CR 508.3a, 603.2c): the group holds only its leader.

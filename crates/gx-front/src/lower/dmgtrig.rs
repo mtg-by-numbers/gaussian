@@ -20,7 +20,7 @@ use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::arith::Expr;
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
-use gx_ir::filter::{Filter, PlayerSet};
+use gx_ir::filter::{Filter, ObjSet, PlayerSet};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -38,19 +38,28 @@ pub const KINDS: &[&str] = &[
     "DamageSubject::Source",
     "DamageSubject::Recipient",
     "Expr::EventAmount",
+    "ObjectSet::Damage",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "dmgtrig/4";
+pub const VERSION: &str = "dmgtrig/5";
+
+/// [`IN_BODY`]: not a damage trigger's body.
+const NONE: u8 = 0;
+/// [`IN_BODY`]: a damage trigger's body.
+const DAMAGE: u8 = 1;
+/// [`IN_BODY`]: the body of damage grouped by recipient about the source, whose
+/// "those creatures" is the batch's sources that hit the recipient ([`members`]).
+const MEMBERS: u8 = 2;
 
 std::thread_local! {
-    /// Whether the body being lowered is a damage trigger's.
-    static IN_BODY: Cell<bool> = const { Cell::new(false) };
+    /// What kind of damage trigger's body is being lowered ([`NONE`], [`DAMAGE`], [`MEMBERS`]).
+    static IN_BODY: Cell<u8> = const { Cell::new(NONE) };
 }
 
 /// Restores the previous [`IN_BODY`] flag on drop so a panic inside a trigger
 /// body or announcement cannot leave `EventAmount` enabled on this thread.
-struct InBodyGuard(bool);
+struct InBodyGuard(u8);
 
 impl Drop for InBodyGuard {
     fn drop(&mut self) {
@@ -61,7 +70,18 @@ impl Drop for InBodyGuard {
 /// Runs `f`, the lowering of the body of a trigger on `event`, with
 /// `EventAmount` lowered when `event` is damage ([`amount`]).
 pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
-    let on = matches!(event, TriggerEvent::Damage(_));
+    let on = match event {
+        // CR 510.2, 603.2c: one trigger for each damaged recipient, about the sources.
+        TriggerEvent::Damage(d)
+            if d.per == Per::Recipient
+                && d.subject == Subject::Source
+                && !matches!(&d.recipients, Recipients::Objects(f) if *f != Filter::Any) =>
+        {
+            MEMBERS
+        }
+        TriggerEvent::Damage(_) => DAMAGE,
+        _ => NONE,
+    };
     let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));
     f()
 }
@@ -70,7 +90,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
 /// part of an announcement, is lowered while `EventAmount` is refused
 /// (CR 603.2, 700.2c). Exact mirror of [`body`].
 pub(super) fn outside<T>(f: impl FnOnce() -> T) -> T {
-    let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(false)));
+    let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(NONE)));
     f()
 }
 
@@ -78,9 +98,15 @@ pub(super) fn outside<T>(f: impl FnOnce() -> T) -> T {
 /// recipient's group, CR 603.2, 120.3) inside a damage trigger's body, or
 /// `None` for today's `Expr::EventAmount` refusal anywhere else.
 pub fn amount() -> Option<Num> {
-    IN_BODY
-        .with(Cell::get)
-        .then(|| Num::Expr(Box::new(Expr::EventAmount)))
+    (IN_BODY.with(Cell::get) != NONE).then(|| Num::Expr(Box::new(Expr::EventAmount)))
+}
+
+/// `ObjectSet::Damage` of the sources ("those creatures", CR 510.2, 603.2c, 608.2c):
+/// the event group of a damage trigger grouped by recipient about the source, else
+/// `None` for the refusal by its kind (the recipients, or anywhere else).
+pub fn members(args: &Value) -> Option<ObjSet> {
+    (IN_BODY.with(Cell::get) == MEMBERS && args.str() == Some("Source"))
+        .then_some(ObjSet::EventGroup)
 }
 
 /// The event an `EventSpec` `ev` of damage lowers to, or `None` for today's `<kind>Event::<event>` refusal (`super::ability::trigger_event`).
