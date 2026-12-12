@@ -607,6 +607,13 @@ pub trait Program {
     fn has_player_rules(&self) -> bool {
         false
     }
+    /// Whether some ability or spell gives a seat a rule for the turn
+    /// (`GRANT_RULE`, CR 611.2a): a fact of the program, so the readers of
+    /// `marks::link::TURN_RULE` read the links pool only when it is true. False
+    /// by default.
+    fn has_turn_rules(&self) -> bool {
+        false
+    }
     /// Whether any face carries a play permission player rule (CR 601.3): a
     /// program with none pays one flag test in the cast listing. False by default.
     fn has_play_permits(&self) -> bool {

@@ -1,0 +1,52 @@
+# The source of an ability that gives its controller an additional land play
+# is gone as the ability resolves when its cost sacrificed it (CR 113.7a): the
+# ability still resolves, and the rule is the seat's (CR 611.2a, 305.2), so
+# the limit is two for the turn and not one.
+scenario a-permanent-sacrificed-as-the-cost-still-gives-its-land-plays
+cites 305.2
+source cr-rule 305.2
+seats 4
+format commander
+tag play limit
+def "Thistle Quillmaker" creature 2/2 activated {0} "GRANT_RULE #2, #1; RET" cost sacrifice this
+def "Moss Plot" land
+def "Rock Shelf" land
+def "Ridge Terrace" land
+
+[setup]
+card p1 battlefield "Thistle Quillmaker" as @warden
+card p1 hand "Moss Plot" as @a
+card p1 hand "Rock Shelf" as @b
+card p1 hand "Ridge Terrace" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @warden
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @warden graveyard
+decision p1 priority main1
+playable @a
+
+[actions]
+p1 play @a
+
+[expect]
+lands-played p1 1
+playable @b
+
+[actions]
+p1 play @b
+
+[expect]
+lands-played p1 2
+not-playable @c
