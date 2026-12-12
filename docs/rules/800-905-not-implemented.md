@@ -28,15 +28,15 @@ no allocation.
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 802 | Group title | none | `definition` | none |
-| 802.1 | The active player may attack several players, or one | `gx-core::control::combat` declare attackers | `frame` | follows: the only mode |
-| 802.2 | Every opponent is a defending player | `gx-core::control::combat` defending set = opponents minus left mask | `frame` | follows |
-| 802.2a | "Defending player" means the one an attacker attacks | `gx-compile::filter` ctx operand resolves per attacker | `compile` | follows |
-| 802.3 | Each attacker chooses a player, planeswalker or battle | `gx-core::control::combat` per-attacker target | `decision` | follows |
+| 802.1 | The active player may attack several players, or one | `gx-core::control::combat` declare attackers | `frame` | follows: the only mode; gx follows |
+| 802.2 | Every opponent is a defending player | `gx-core::control::combat` defending set = opponents minus left mask | `frame` | follows; gx partial (802.2 partial) |
+| 802.2a | "Defending player" means the one an attacker attacks | `gx-compile::filter` ctx operand resolves per attacker | `compile` | follows; gx follows |
+| 802.3 | Each attacker chooses a player, planeswalker or battle | `gx-core::control::combat` per-attacker target | `decision` | follows; gx partial (802.3 partial) |
 | 802.3a | Restrictions not naming a player apply to the whole group | `gx-core::control::combat` group check: `combat::require::pref` lets a requirement that names no player ("attacks each combat if able", `ch_flag::MUST_ATTACK`) be obeyed at any defending player or planeswalker; scenario `a-requirement-naming-no-player-is-met-at-any-defender` (four seats), mutant `RequirementNamesNextOpponent` (`rules_r7`) | `check` | partial: known approximation; gx partial: the first sentence (a requirement naming no player) is proven; no restriction names a player (`cant-attack` is per creature) and goad's requirement (701.15b) is the only one that names one (queued as RS-802-3a) |
 | 802.3b | A band attacks one player, planeswalker or battle | `gx-core::control::combat` band check | `check` | follows; gx not-impl: no scenario cites it |
-| 802.4 | Defending players declare blockers in APNAP order | `gx-core::control::combat` APNAP declaration rounds | `frame` | follows |
-| 802.4a | Block only with your creatures, only attackers of you or yours | `gx-core::control::combat` block legality | `check` | follows |
-| 802.4b | Block legality ignores other defenders' combats | `gx-core::control::combat` per-defender check | `check` | follows |
+| 802.4 | Defending players declare blockers in APNAP order | `gx-core::control::combat` APNAP declaration rounds | `frame` | follows; gx partial (802.4 partial) |
+| 802.4a | Block only with your creatures, only attackers of you or yours | `gx-core::control::combat` block legality | `check` | follows; gx partial (802.4a partial) |
+| 802.4b | Block legality ignores other defenders' combats | `gx-core::control::combat` per-defender check | `check` | follows; gx partial (802.4b partial) |
 | 802.5 | Combat damage assigned in APNAP order | `gx-core::control::combat` damage assignment | `frame` | follows; gx n/a: `scenarios/unobservable.txt`, only the attacking seat divides damage (one blocker blocks one attacker), so the APNAP order cannot be seen; reopen when blocking several attackers lands (#2391) |
 
 ### CR 806 Free-for-All
@@ -47,10 +47,10 @@ no range of influence.
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 806 | Group title | none | `definition` | none |
-| 806.1 | Players compete as individuals | `gx-prog::format` multiplayer column (Free-for-All) of every row | `table` | follows |
+| 806.1 | Players compete as individuals | `gx-prog::format` multiplayer column (Free-for-All) of every row | `table` | follows; gx follows |
 | 806.2 | Options are fixed before play | `gx-prog::format` row, read once at game start | `table` | follows; gx follows (free-for-all-attacks-two-seats-across-the-table) |
-| 806.2a | Range of influence usually unused; equal if used | `gx-prog::format`: range of influence never set | `table` | follows |
-| 806.2b | Exactly one of attack left, right or multiple | `gx-prog::format`: attack multiple players | `table` | follows |
+| 806.2a | Range of influence usually unused; equal if used | `gx-prog::format`: range of influence never set | `table` | follows; gx follows |
+| 806.2b | Exactly one of attack left, right or multiple | `gx-prog::format`: attack multiple players | `table` | follows; gx partial (806.2b partial) |
 | 806.2c | No deploy creatures | `gx-prog::format`: deploy never set | `table` | follows; gx n/a: `scenarios/unobservable.txt` (D-PB3) |
 | 806.3 | Random seating | `gx-core::control::game` start: seat order from the table; a random seating travels as a random result | `frame` | deviates: seats not randomised; gx not-impl: no scenario cites it |
 

@@ -15,15 +15,15 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 709 | Group title | none | `definition` | none |
 | 709.1, 709.2 | Two faces on one card; it is one card | `gx-compile::layout` split layout, left and right rows | `compile` | follows: one object, two faces; gx not-impl: no scenario cites them |
-| 709.3 | Choose the half before casting | `gx-core::control::cast` 601.2a half choice; a cast during a resolution (608.2g) asks the half in `gx-core::exec::sets::cast` over the same `cast::face_options` table (`scenarios/608/a-split-card-cast-by-a-resolving-effect-is-cast-as-the-half-its-controller-picks.scn`) | `frame` | follows |
-| 709.3a | Only the chosen half is checked for castability and goes on the stack | `gx-view::cast_cand` per-half candidates; a cast during a resolution tests a mana-value cap and the targets per half (`gx-core::exec::sets::cast`, `gx-core::control::resolve::begin_cast`; `scenarios/608/a-mana-value-cap-is-tested-against-the-half-being-cast.scn`, `scenarios/608/a-half-with-no-legal-target-is-not-offered-to-a-resolving-cast.scn`) | `view` | follows |
-| 709.3b | On the stack only the cast half exists | `gx-view::chars` `CHARS_BASE` read reads `cast_as` half | `view` | follows |
+| 709.3 | Choose the half before casting | `gx-core::control::cast` 601.2a half choice; a cast during a resolution (608.2g) asks the half in `gx-core::exec::sets::cast` over the same `cast::face_options` table (`scenarios/608/a-split-card-cast-by-a-resolving-effect-is-cast-as-the-half-its-controller-picks.scn`) | `frame` | follows; gx partial (709.3 partial) |
+| 709.3a | Only the chosen half is checked for castability and goes on the stack | `gx-view::cast_cand` per-half candidates; a cast during a resolution tests a mana-value cap and the targets per half (`gx-core::exec::sets::cast`, `gx-core::control::resolve::begin_cast`; `scenarios/608/a-mana-value-cap-is-tested-against-the-half-being-cast.scn`, `scenarios/608/a-half-with-no-legal-target-is-not-offered-to-a-resolving-cast.scn`) | `view` | follows; gx follows |
+| 709.3b | On the stack only the cast half exists | `gx-view::chars` `CHARS_BASE` read reads `cast_as` half | `view` | follows; gx partial (709.3b partial) |
 | 709.3c | A cast copy of a split card keeps both halves separately | `gx-core::exec` copy keeps the card | `op` | follows; gx unbuilt |
-| 709.4 | Outside the stack, both halves combined | `gx-view::chars` `CHARS_BASE` read combined row | `view` | follows |
-| 709.4a | A split card has two names; either can be chosen | `gx-core::control::choose` name choice lists both (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |
+| 709.4 | Outside the stack, both halves combined | `gx-view::chars` `CHARS_BASE` read combined row | `view` | follows; gx partial (709.4 partial) |
+| 709.4a | A split card has two names; either can be chosen | `gx-core::control::choose` name choice lists both (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows; gx follows |
 | 709.4b | Combined mana cost; colours and mana value from it | `gx-front::lower::split::combine` sums the halves' costs into face 0; `gx-compile::layout::compile_card` compiles it as the combined row (cost, colours, mana value) | `compile` | partial: off-stack abilities unverified |
 | 709.4c | Every card type and ability of both halves | `gx-front::lower::split::combine`: face 0 has both halves' types and their non-spell abilities; `gx-compile::layout::compile_card` combined row; scenario `a-split-card-has-the-types-of-both-halves`, mutant `SplitTypesLeftOnly` | `compile` | partial |
-| 709.4d | A fused split spell has both halves combined | `gx-view::chars` `CHARS_BASE` read, `cast_as` fused | `view` | follows |
+| 709.4d | A fused split spell has both halves combined | `gx-view::chars` `CHARS_BASE` read, `cast_as` fused | `view` | follows; gx partial (709.4d partial) |
 | 709.5 | Shared type line: two statics, one per half | none built: no Room expansion exists in `gx-compile`; Rooms are refused at lowering (`gx-front::lower::faces`, `Layout::room`) | `compile` | follows; gx unbuilt: Rooms are refused at lowering |
 | 709.5a | Each half has the shared types | none built: `gx-compile::layout` makes no Room rows (the layout code `ROOM` exists in `gx-view::ce::part::codes`); Rooms are refused at lowering (`gx-front::lower::faces`, `Layout::room`) | `compile` | follows; gx unbuilt: Rooms are refused at lowering |
 | 709.5b | Each half's existence is copiable, even on the stack | none built: no Room object exists to copy; Rooms are refused at lowering (`gx-front::lower::faces`, `Layout::room`) | `view` | follows: copy case unverified; gx unbuilt: Rooms are refused at lowering |
@@ -36,15 +36,15 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 710 | Group title | none | `definition` | none |
 | 710.1 | Flip cards: two-part frame, normal right side up | `gx-compile::layout` flip layout, main and flipped rows | `compile` | follows; gx partial; open subrules: 710.1a |
 | 710.1a, 710.1b | Top half normal; bottom half used only when flipped | `gx-compile::layout` flipped row | `compile` | follows; gx partial: no scenario cites 710.1a |
-| 710.1c | Colour and cost do not change on flipping; external effects still apply | `gx-view::chars` layer 0 keeps the front face's mana value | `compile` | follows |
-| 710.2 | Elsewhere, and before flipping, only the normal half | `gx-view::chars` `CHARS_BASE` read | `view` | follows |
+| 710.1c | Colour and cost do not change on flipping; external effects still apply | `gx-view::chars` layer 0 keeps the front face's mana value | `compile` | follows; gx follows |
+| 710.2 | Elsewhere, and before flipping, only the normal half | `gx-view::chars` `CHARS_BASE` read | `view` | follows; gx partial (710.2 partial) |
 | 710.3 | Physical clarity of flipped status | `gx-view::seat_view` flipped bit shown | `view` | n/a: physical |
-| 710.4 | Flipping is one way; a flipped permanent stays the same object | `gx-core::exec` `Flip` check; flag never clears | `op` | follows |
-| 710.5 | Choosing the alternative name | `gx-core::control::choose` name choice (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |
+| 710.4 | Flipping is one way; a flipped permanent stays the same object | `gx-core::exec` `Flip` check; flag never clears | `op` | follows; gx follows |
+| 710.5 | Choosing the alternative name | `gx-core::control::choose` name choice (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows; gx follows |
 | 711 | Group title | none | `definition` | none |
 | 711.1 | Leveler frame: striated text box, three P/T boxes | `gx-compile::keyword` level-up expansion | `compile` | follows; gx not-impl: no scenario cites it |
 | 711.2, 711.2a, 711.2b | Level symbols are statics: band abilities and base P/T while the count is in range | `gx-compile::keyword` statics conditioned on `COUNTERS` level | `compile` | follows; gx not-impl: no scenario cites them |
-| 711.3 | Striations have no other meaning | none | `definition` | follows |
+| 711.3 | Striations have no other meaning | none | `definition` | follows; gx n/a |
 | 711.4 | Other abilities work normally; level up is activated | `gx-compile::keyword` level up as an activated ability | `compile` | follows; gx not-impl: no scenario cites it |
 | 711.5 | Below the first band: uppermost P/T | `gx-compile::layout` printed P/T row | `compile` | follows; gx not-impl: no scenario cites it |
 | 711.6 | Off the battlefield: uppermost P/T | `gx-compile::layout` printed P/T row | `compile` | follows; gx not-impl: no scenario cites it |
