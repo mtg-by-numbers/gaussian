@@ -37,20 +37,20 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 510 | Group title | none | `definition` | none |
-| 510.1 | Active player assigns attackers' damage, then defending players blockers'; no stack | `CombatDamage` frame: attackers in slot order, then defending players in APNAP order | `frame` | follows |
-| 510.1a | Assign damage equal to power; 0 or less assigns nothing | `CombatDamage` reads `chars` power; skips power <= 0 | `frame` | follows |
-| 510.1b | Unblocked: to what it attacks; attacking nothing assigns nothing | `CombatDamage` reads `Combatant.target` | `frame` | follows |
+| 510.1 | Active player assigns attackers' damage, then defending players blockers'; no stack | `CombatDamage` frame: attackers in slot order, then defending players in APNAP order | `frame` | follows; gx partial (510.1 partial) |
+| 510.1a | Assign damage equal to power; 0 or less assigns nothing | `CombatDamage` reads `chars` power; skips power <= 0 | `frame` | follows; gx follows |
+| 510.1b | Unblocked: to what it attacks; attacking nothing assigns nothing | `CombatDamage` reads `Combatant.target` | `frame` | follows; gx partial (510.1b partial) |
 | 510.1c | Blocked: to its blockers; none left assigns nothing; one gets all; several divided as chosen | `gx-core::control::combat` (its `assign`): a `Choose` (kind `DAMAGE`) of 0 to the power left for each blocker but the last, the last the rest | `decision` | partial: D5: trample assignment automatic |
-| 510.1d | Blocking: to the attackers it blocks, divided as chosen when several | per-recipient amount `Choose` when blocked attackers > 1 | `decision` | follows |
+| 510.1d | Blocking: to the attackers it blocks, divided as chosen when several | per-recipient amount `Choose` when blocked attackers > 1 | `decision` | follows; gx follows |
 | 510.1e | The total assignment is checked; illegal assignment is reversed | bounded remainders make every assignment legal; `verify` rechecks the total | `check` | follows; gx n/a: `scenarios/unobservable.txt` (D-PB3) |
 | 510.2 | All assigned combat damage is dealt at once; no priority in between | one `DEAL_DAMAGE` with one event-batch id (CR 120.4); one `DamageDealt` row per source and recipient, so one damage trigger each, or one per recipient for a trigger grouped by recipient (`trigger::dmgtrig`); a filter that asks whose controller was dealt combat damage by the ability's source this turn (CR 120.2a) is `Filter::DealtDamageToControllerBySource`, lowered by `gx-front::lower::lanes::m1_s7` from `ControlledBy` of a matching player set over an event-history count (this turn, occurrences, at least one; a combat window refuses), compiled by `gx-compile::filter` to the `DEALT_TO_CONTROLLER` atom of `gx-prog::filter`, which tests the candidate's controller seat against the source's per-turn seat mask (`gx-core::marks::damage_seats`, filled into `FilterCx::mark` by `gx-core::target::mark_of` only for a filter that reads it; a static's scope refuses it); a blocker dealt lethal damage still deals its own, at two seats and against three defending seats (`scenarios/510/a-blocker-dealt-lethal-damage-still-deals-its-own.scn`, `scenarios/510/combat-damage-against-three-seats-is-dealt-at-once.scn`, mutant `DamageOneAtATime`) | `op` | partial: D14: replacement-order ask splits the pass with SBAs between |
-| 510.3 | Active player gets priority | `gx-core::control::priority` after the frame pops | `frame` | follows |
-| 510.3a | Damage and state-based action triggers go on the stack first | `Sba` frame, then `TriggerOrder`, then `Priority` | `frame` | follows |
+| 510.3 | Active player gets priority | `gx-core::control::priority` after the frame pops | `frame` | follows; gx follows |
+| 510.3a | Damage and state-based action triggers go on the stack first | `Sba` frame, then `TriggerOrder`, then `Priority` | `frame` | follows; gx follows |
 | 510.4 | First or double strike at step start: a first damage step for them, then a second for the rest and double strikers | `CombatHeader.first_strike_snap`; `Step` pushes two `CombatDamage` frames; a first-strike blocker, a first striker beside a double striker, and the first step against one seat of two (`scenarios/510/a-first-strike-blocker-deals-its-damage-first.scn`, `scenarios/510/a-first-striker-and-a-double-striker-share-the-first-step.scn`, `scenarios/510/only-first-strikers-deal-damage-in-the-first-step.scn`, mutant `NoFirstStrike`) | `frame` | partial: D7: one gorge step; StepChange does not name the first-strike step,... |
 | 511 | Group title | none | `definition` | none |
-| 511.1 | End of combat has no turn-based action; priority | `gx-core::control::step` end of combat step | `frame` | follows |
+| 511.1 | End of combat has no turn-based action; priority | `gx-core::control::step` end of combat step | `frame` | follows; gx follows |
 | 511.2 | "At end of combat" triggers; "until end of combat" ends with the phase | step-begin event for triggers; `ce` duration `EndOfCombat` expires at `StepEnd` of end of combat | `event` | partial: continuous effects follow; UntilEndOfCombat delayed triggers still... |
-| 511.3 | All combatants removed from combat as the step ends; postcombat main follows | `StepEnd` (end of combat) clears `COMBAT` | `event` | follows |
+| 511.3 | All combatants removed from combat as the step ends; postcombat main follows | `StepEnd` (end of combat) clears `COMBAT` | `event` | follows; gx follows |
 
 ## How the reference engines do it
 
