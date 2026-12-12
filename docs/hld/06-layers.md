@@ -712,7 +712,7 @@ even though the bonus is older.
 | `AddCounters`, `RemoveCounters` | none | `COUNTERS`, keyword-counter stamps |
 | `CeAdd` (resolution of a continuous effect) | `chars` of the targets (to lock the set) | `CE`, `TIMESTAMP` (its stamp, 613.7b) |
 | `CeEnd` | none | `CE` |
-| `ce` refresh | `ZONE`, `CE`, `COUNTERS` (the CR 122.1j hone counter's built-in part); chars fields `CHARS_ABILITIES`, `CHARS_TEXT` of sources | `ce` entries, layer orders, member sets |
+| `ce` refresh | `ZONE`, `INCARNATION` (an entry names its source as an object), `CE`, `COUNTERS` (the CR 122.1j hone counter's built-in part); chars fields `CHARS_ABILITIES`, `CHARS_TEXT` of sources | `ce` entries, layer orders, member sets |
 | `derive` walk | `CHAR_INPUTS` of R, `ce` | `chars` entries of R: their view generation and changed mask, over the chars fields `CHARS_COPY`, `CHARS_NAME`, `CHARS_TEXT`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER`; no store facet (D12) |
 | an effect part | its filter's `chars_reads`, `self_reads`, `ctx_reads`, `board_reads`; its value's reads | its layer's chars fields only (`chars_writes` in [02](02-ir-program-filters.md)) |
 | duration check in `act` | each "for as long as" condition's reads | emits `CeEnd` through `act` |

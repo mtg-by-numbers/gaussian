@@ -1,0 +1,47 @@
+# A creature card whose size is the number of artifacts its owner controls (CR
+# 604.3: that works in a library) is put on the bottom of the library in a
+# random order, which makes it a new object (CR 400.7). It is still a 3/3
+# there, so a search looks at it and does not offer it as a creature card with
+# power 1 or less: only the 1/1 beside it matches (CR 701.23a).
+scenario a-counted-size-survives-a-random-bottom
+cites 701.23a
+source cr-rule 701.23a
+seats 2
+format duel
+tag decision
+def "Relic Glance" sorcery cost {0} filter "land in-library" does "TAKE_TOP s1, ctx.controller, #2; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; MOVE_SET s0, #1, #0; MOVE_SET s1, #1024, #0; RET"
+def "Small Call" sorcery cost {0} filter "creature in-library power<=1" does "LOAD r0, #1; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #1, #0; RET"
+def "Count Golem" artifact creature 0/0 cda-pt-count artifact yours
+def "Plain Relic" artifact
+def "River Fox" creature 1/1
+
+[setup]
+card p1 hand "Relic Glance" as @glance
+card p1 hand "Small Call" as @call
+card p1 battlefield "Plain Relic" x 3
+card p1 library "Count Golem" as @golem
+card p1 library "River Fox" as @fox
+card p2 library "Filler Card" x 5
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @glance
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+events LibraryRandomBottom 1
+
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @fox
+not-offered choose @golem
+known @golem p1
