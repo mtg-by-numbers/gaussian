@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    act_kind_ids = "act_kind_ids.rs",
     attach_fold = "attach_fold.rs",
     bare_savepoint = "bare_savepoint.rs",
     ce_live_counts = "ce_live_counts.rs",

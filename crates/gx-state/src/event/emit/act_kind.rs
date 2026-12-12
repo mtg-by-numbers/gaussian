@@ -22,3 +22,13 @@ pub const BECOMES_TARGET: u8 = 4;
 /// qualify. `seat` the criminal, the controller of the spell or ability; `b`
 /// the stack object. Observed only, never emitted.
 pub const CRIME: u8 = 5;
+
+/// Every action id, with its name: the registry `tests/act_kind_ids.rs` checks (no id
+/// twice, every id listed).
+pub const ALL: &[(u8, &str)] = &[
+    (MANIFEST_DREAD, "MANIFEST_DREAD"),
+    (RING_TEMPTS, "RING_TEMPTS"),
+    (BLOCKERS_DECLARED, "BLOCKERS_DECLARED"),
+    (BECOMES_TARGET, "BECOMES_TARGET"),
+    (CRIME, "CRIME"),
+];

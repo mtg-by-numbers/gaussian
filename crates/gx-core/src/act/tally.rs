@@ -82,67 +82,32 @@ use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 use super::ActError;
 use crate::replace::{MAX_ROWS, ReplError};
 
-/// Permanents a seat controlled that left the battlefield this turn: the
-/// row's first open id (`gx_prog::spell::tally::LEFT_BATTLEFIELD`).
-pub(crate) const LEFT_BATTLEFIELD: usize = tally::FIRST;
-const _: () = assert!(LEFT_BATTLEFIELD == gx_prog::spell::tally::LEFT_BATTLEFIELD as usize);
+// The ids below are `gx_prog::spell::tally`'s, the one place that numbers them.
+// The open ids start at `tally::FIRST` and run on without a gap.
+const _: () = assert!(gx_prog::spell::tally::LEFT_BATTLEFIELD as usize == tally::FIRST);
 
-/// Creatures a seat controlled that left the battlefield this turn: the
-/// row's second open id (`gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD`).
-pub(crate) const CREATURE_LEFT_BATTLEFIELD: usize = tally::FIRST + 1;
-const _: () =
-    assert!(CREATURE_LEFT_BATTLEFIELD == gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD as usize);
-
-/// Creatures that died under a seat's control this turn: the row's third open
-/// id (`gx_prog::spell::tally::CREATURE_DIED_CONTROLLED`).
-pub(crate) const CREATURE_DIED_CONTROLLED: usize = tally::FIRST + 2;
-const _: () =
-    assert!(CREATURE_DIED_CONTROLLED == gx_prog::spell::tally::CREATURE_DIED_CONTROLLED as usize);
-
-/// Creatures that entered under a seat's control this turn: the row's fourth
-/// open id (`gx_prog::spell::tally::CREATURE_ENTERED`).
-pub(crate) const CREATURE_ENTERED: usize = tally::FIRST + 3;
-const _: () = assert!(CREATURE_ENTERED == gx_prog::spell::tally::CREATURE_ENTERED as usize);
-
-/// Combat damage dealt to a player this turn by an Assassin or a commander a
-/// seat controlled: the row's fifth open id
-/// (`gx_prog::spell::tally::FREERUNNING_DAMAGE`).
-pub(crate) const FREERUNNING_DAMAGE: usize = tally::FIRST + 4;
-const _: () = assert!(FREERUNNING_DAMAGE == gx_prog::spell::tally::FREERUNNING_DAMAGE as usize);
-
-/// Whether the seat's CR 702.179d inherent speed-up trigger has already
-/// triggered this turn: the row's sixth open id
-/// (`gx_prog::spell::tally::SPEED_TRIGGERED`).
-pub(crate) const SPEED_TRIGGERED: usize = tally::FIRST + 5;
-const _: () = assert!(SPEED_TRIGGERED == gx_prog::spell::tally::SPEED_TRIGGERED as usize);
-
-/// Noncreature spells a seat cast this turn: the row's seventh open id
-/// (`gx_prog::spell::tally::NONCREATURE_SPELLS_CAST`).
-pub(crate) const NONCREATURE_SPELLS_CAST: usize = tally::FIRST + 6;
-const _: () =
-    assert!(NONCREATURE_SPELLS_CAST == gx_prog::spell::tally::NONCREATURE_SPELLS_CAST as usize);
-
-/// Instant and sorcery spells a seat cast this turn: the row's eighth open id
-/// (`gx_prog::spell::tally::INSTANT_SORCERY_SPELLS_CAST`).
-pub(crate) const INSTANT_SORCERY_SPELLS_CAST: usize = tally::FIRST + 7;
-const _: () = assert!(
-    INSTANT_SORCERY_SPELLS_CAST == gx_prog::spell::tally::INSTANT_SORCERY_SPELLS_CAST as usize
-);
-
-/// Permanents a seat sacrificed this turn: the row's ninth open id
-/// (`gx_prog::spell::tally::SACRIFICES`).
-pub(crate) const SACRIFICES: usize = tally::FIRST + 8;
-const _: () = assert!(SACRIFICES == gx_prog::spell::tally::SACRIFICES as usize);
-
-/// Crimes a seat committed this turn: the row's tenth open id
-/// (`gx_prog::spell::tally::CRIMES`), written by `trigger::crime`.
-pub(crate) const CRIMES: usize = tally::FIRST + 9;
-const _: () = assert!(CRIMES == gx_prog::spell::tally::CRIMES as usize);
-
-/// Permanent cards a seat owned that were put into its graveyard this turn:
-/// the row's eleventh open id (`gx_prog::spell::tally::DESCENDED`).
-pub(crate) const DESCENDED: usize = tally::FIRST + 10;
-const _: () = assert!(DESCENDED == gx_prog::spell::tally::DESCENDED as usize);
+/// The `gx_prog::spell::tally::LEFT_BATTLEFIELD` id, as an index.
+pub(crate) const LEFT_BATTLEFIELD: usize = gx_prog::spell::tally::LEFT_BATTLEFIELD as usize;
+/// The `gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD` id, as an index.
+pub(crate) const CREATURE_LEFT_BATTLEFIELD: usize =
+    gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD as usize;
+/// The `gx_prog::spell::tally::CREATURE_DIED_CONTROLLED` id, as an index.
+pub(crate) const CREATURE_DIED_CONTROLLED: usize =
+    gx_prog::spell::tally::CREATURE_DIED_CONTROLLED as usize;
+/// The `gx_prog::spell::tally::CREATURE_ENTERED` id, as an index.
+pub(crate) const CREATURE_ENTERED: usize = gx_prog::spell::tally::CREATURE_ENTERED as usize;
+/// The `gx_prog::spell::tally::FREERUNNING_DAMAGE` id, as an index.
+pub(crate) const FREERUNNING_DAMAGE: usize = gx_prog::spell::tally::FREERUNNING_DAMAGE as usize;
+/// The `gx_prog::spell::tally::NONCREATURE_SPELLS_CAST` id, as an index.
+pub(crate) const NONCREATURE_SPELLS_CAST: usize =
+    gx_prog::spell::tally::NONCREATURE_SPELLS_CAST as usize;
+/// The `gx_prog::spell::tally::INSTANT_SORCERY_SPELLS_CAST` id, as an index.
+pub(crate) const INSTANT_SORCERY_SPELLS_CAST: usize =
+    gx_prog::spell::tally::INSTANT_SORCERY_SPELLS_CAST as usize;
+/// The `gx_prog::spell::tally::SACRIFICES` id, as an index.
+pub(crate) const SACRIFICES: usize = gx_prog::spell::tally::SACRIFICES as usize;
+/// The `gx_prog::spell::tally::DESCENDED` id, as an index.
+pub(crate) const DESCENDED: usize = gx_prog::spell::tally::DESCENDED as usize;
 
 /// Card types a permanent card has on its printed front (CR 110.4, 700.11).
 const PERMANENT_TYPES: u16 = ARTIFACT | BATTLE | CREATURE | ENCHANTMENT | LAND | PLANESWALKER;

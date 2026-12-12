@@ -66,6 +66,30 @@ pub const CRIMES: u16 = 17;
 /// (CR 700.11), from any zone: the row's eleventh open id, written beside
 /// `ZoneMove` rows in `gx-core::act::tally`.
 pub const DESCENDED: u16 = 18;
+/// Every this-turn tally id above, with its name: the registry the id
+/// test reads (no id twice, every constant listed, every id under
+/// [`WATCH_FROM`]). A new tally is a line here.
+pub const ALL: &[(u16, &str)] = &[
+    (LIFE_GAINED, "LIFE_GAINED"),
+    (DRAWS, "DRAWS"),
+    (CASTS, "CASTS"),
+    (DAMAGE_TAKEN, "DAMAGE_TAKEN"),
+    (LIFE_LOST, "LIFE_LOST"),
+    (CREATURES_DIED, "CREATURES_DIED"),
+    (NONLAND_ENTERED, "NONLAND_ENTERED"),
+    (LEFT_BATTLEFIELD, "LEFT_BATTLEFIELD"),
+    (CREATURE_LEFT_BATTLEFIELD, "CREATURE_LEFT_BATTLEFIELD"),
+    (CREATURE_DIED_CONTROLLED, "CREATURE_DIED_CONTROLLED"),
+    (CREATURE_ENTERED, "CREATURE_ENTERED"),
+    (FREERUNNING_DAMAGE, "FREERUNNING_DAMAGE"),
+    (SPEED_TRIGGERED, "SPEED_TRIGGERED"),
+    (NONCREATURE_SPELLS_CAST, "NONCREATURE_SPELLS_CAST"),
+    (INSTANT_SORCERY_SPELLS_CAST, "INSTANT_SORCERY_SPELLS_CAST"),
+    (SACRIFICES, "SACRIFICES"),
+    (CRIMES, "CRIMES"),
+    (DESCENDED, "DESCENDED"),
+];
+
 /// The tallies `act` writes only for a program that reads them
 /// (`Program::tally_reads`), a mask by id: [`DESCENDED`].
 pub const GATED: u64 = 1 << DESCENDED;

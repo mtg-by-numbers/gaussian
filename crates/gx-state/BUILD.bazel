@@ -21,6 +21,8 @@ rust_library(
 gx_tests(
     compile_data = [
         "src/lib.rs",
+        # tests/act_kind_ids.rs scans the source for constants missing from ALL.
+        "src/event/emit/act_kind.rs",
         # tests/store_worst_cases.rs reads the byte ledger from doc 01.
         "//:store_ledger_doc",
     ],

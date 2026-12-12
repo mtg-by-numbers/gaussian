@@ -45,6 +45,13 @@ pub mod counted {
     /// Times the entering permanent's spell was kicked (CR 702.33d, 614.1c,
     /// 122.6): "for each time it was kicked". A permanent not cast reads 0.
     pub const KICKS: u8 = 3;
+    /// Every counted-amount kind, with its name: the registry `tests/id_registry.rs` checks.
+    pub const ALL: &[(u8, &str)] = &[
+        (COUNT, "COUNT"),
+        (MAX_POWER, "MAX_POWER"),
+        (MANA_SPENT, "MANA_SPENT"),
+        (KICKS, "KICKS"),
+    ];
 }
 
 /// The bits of [`Entry::flags`].

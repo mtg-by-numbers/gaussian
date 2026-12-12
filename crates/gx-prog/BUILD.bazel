@@ -23,6 +23,11 @@ rust_library(
 gx_tests(
     compile_data = [
         "src/lib.rs",
+        # tests/id_registry.rs scans the id spaces' sources for constants missing from their ALL.
+        "src/enter.rs",
+        "src/filter/atom.rs",
+        "src/filter/needs.rs",
+        "src/spell/tally.rs",
         # tests/op_catalogue.rs parses the Op catalogue against the op table.
         "//:op_catalogue_doc",
         # tests/format_rules.rs parses every rules doc's rule map and checks
