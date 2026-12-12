@@ -44,16 +44,16 @@
 //! played leaf does (`sim::leaf`, CR 104.2a, 104.4a, 800.4a). Integer
 //! arithmetic; no allocation.
 
+mod ask;
 pub mod mix;
 pub mod net;
 pub mod signals;
 
 use std::sync::Arc;
 
-use gx_core::control::Decision;
 use gx_encode::SeatView;
 use gx_encode::facts::CardFacts;
-use gx_encode::view::{Board, Pending};
+use gx_encode::view::Board;
 use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::chars;
@@ -63,10 +63,12 @@ use crate::sim::SEATS;
 use crate::sim::leaf;
 use crate::tree::node::ONE;
 
+pub use ask::Ask;
 pub use mix::{Mixer, Normalise};
 pub use net::{Head, Net, PriorError};
 pub use signals::{COUNT, NETS, PLAYED, SLOTS, Signal};
 
+use ask::pending;
 use mix::net_points;
 use signals::PerSeat;
 
@@ -282,6 +284,11 @@ impl Spec {
         s
     }
 
+    /// Sets the normaliser (`normalise`).
+    pub fn set_normalise(&mut self, n: Normalise) {
+        self.normalise = n;
+    }
+
     /// The head bound to each net slot that is listed.
     fn bound(&self) -> [Option<Head>; NETS] {
         let mut b = [None; NETS];
@@ -312,7 +319,7 @@ impl Spec {
                 self.written, self.listed
             ));
         }
-        Ok(())
+        mix::check_direct(self)
     }
 
     /// The net keys together: a listed `"net:<head>"` needs a net, and
@@ -671,6 +678,9 @@ impl Evaluator {
         }
         let (w, nw) = (self.weights(), self.net_weights());
         let c = &self.core;
+        // `direct` keeps the net's shares as they are; `shares` rounds to points.
+        let direct = c.normalise == Normalise::Direct;
+        let pts = |x| if direct { x } else { net_points(x) };
         let read = signals::read(&v, program, current, c.on);
         let mut rel = c.mixer.score(&read, &w);
         let mut pr = Err(PriorError::NoPolicy);
@@ -697,14 +707,14 @@ impl Evaluator {
                     net.policy(&v, &p, cands, out)
                 };
                 for (r, x) in rel.iter_mut().zip(c.mixer.score(&heads, &nw)) {
-                    *r += net_points(x);
+                    *r += pts(x);
                 }
             }
             (Some(net), None) if current && reads => {
                 let mut heads: [PerSeat; NETS] = [[0; SEATS]; NETS];
                 net.read(&v, &mut heads);
                 for (r, x) in rel.iter_mut().zip(c.mixer.score(&heads, &nw)) {
-                    *r += net_points(x);
+                    *r += pts(x);
                 }
             }
             (_, Some(_)) if !current => pr = Err(PriorError::Chars),
@@ -718,28 +728,6 @@ impl Evaluator {
         }
         (self.core.normalise.value(score, live), pr)
     }
-}
-
-/// What a prior is asked at: the decision, its legal list, each
-/// candidate's first code index into it, and where each candidate's share of
-/// 65,536 is written (as long as `cands`).
-pub struct Ask<'a> {
-    /// The decision; its answerer's view is read.
-    pub dec: &'a Decision,
-    /// Its legal list.
-    pub codes: &'a [u32],
-    /// Each candidate's code index.
-    pub cands: &'a [u16],
-    /// Each candidate's prior.
-    pub out: &'a mut [u32],
-}
-
-/// `dec`'s pending form over `codes` with the program's name shortlist and
-/// count, as the training record encodes a decision's options.
-fn pending<'a>(program: &'a dyn Program, dec: &Decision, codes: &'a [u32]) -> Pending<'a> {
-    Pending::of(dec, codes)
-        .with_names(program.choosable_names())
-        .with_name_count(program.name_count())
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@
 //! normaliser reads the scores and which seats are still in the game.
 
 use super::signals::PerSeat;
+use crate::playout::POT;
 use crate::sim::SEATS;
 use crate::sim::leaf;
 
@@ -27,6 +28,10 @@ pub enum Normalise {
     /// (`normalise = "shares"`, today's leaf).
     #[default]
     Shares,
+    /// The net slots' weighted shares taken as they are (`normalise =
+    /// "direct"`): each live seat's score over the sum across live seats.
+    /// Reads net slots only; the score is not rounded to points.
+    Direct,
 }
 
 impl Mixer {
@@ -59,7 +64,15 @@ impl Normalise {
     pub const fn name(self) -> &'static str {
         match self {
             Normalise::Shares => "shares",
+            Normalise::Direct => "direct",
         }
+    }
+
+    /// The normaliser called `name`.
+    pub fn of(name: &str) -> Option<Normalise> {
+        [Normalise::Shares, Normalise::Direct]
+            .into_iter()
+            .find(|n| n.name() == name)
     }
 
     /// Each absolute seat's value from its score; `live` is the mask of the
@@ -67,6 +80,7 @@ impl Normalise {
     pub fn value(self, score: [i64; SEATS], live: u8) -> [i64; SEATS] {
         match self {
             Normalise::Shares => leaf::shares(score, live),
+            Normalise::Direct => direct(score, live),
         }
     }
 }
@@ -83,4 +97,48 @@ pub(super) fn net_points(score: i64) -> i64 {
         -((-s + HALF) / UNIT)
     };
     r as i64
+}
+
+/// Each live seat's share of [`POT`] in proportion to its score, `0` for a
+/// seat that left; a negative score reads as 0, and when no live seat has a
+/// positive one the live seats share equally. The shares sum to at most `POT`.
+fn direct(score: [i64; SEATS], live: u8) -> [i64; SEATS] {
+    let mut v = [0i64; SEATS];
+    let on = |s: usize| live & (1 << s) != 0;
+    let sum: i64 = (0..SEATS).filter(|&s| on(s)).map(|s| score[s].max(0)).sum();
+    let n = (0..SEATS).filter(|&s| on(s)).count() as i64;
+    for (s, v) in v.iter_mut().enumerate().filter(|&(s, _)| on(s)) {
+        *v = if sum > 0 {
+            POT * score[s].max(0) / sum
+        } else {
+            POT / n
+        };
+    }
+    v
+}
+
+/// `direct` reads net slots only: at least one of positive weight, and every
+/// material signal at weight 0 (refused by name).
+pub(super) fn check_direct(spec: &super::Spec) -> Result<(), String> {
+    if spec.normalise != Normalise::Direct {
+        return Ok(());
+    }
+    let core = spec.core();
+    for s in spec.signals().iter().filter(|s| s.slot().is_none()) {
+        if core.w[*s as usize] != 0 {
+            return Err(format!(
+                "`normalise = \"direct\"` reads net slots only; `{}` has weight {}, give it 0",
+                s.name(),
+                core.w[*s as usize]
+            ));
+        }
+    }
+    let net = spec
+        .signals()
+        .iter()
+        .any(|s| s.slot().is_some() && core.w[*s as usize] > 0);
+    if !net {
+        return Err("`normalise = \"direct\"` needs a `net:` signal of positive weight".into());
+    }
+    Ok(())
 }
