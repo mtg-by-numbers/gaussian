@@ -10,6 +10,7 @@
 //! Parsing is tooling: it allocates.
 
 pub mod ability;
+pub mod again;
 pub mod alt_tap;
 pub mod attach;
 pub mod count_reduce;
@@ -240,6 +241,12 @@ pub const WORD_GROUPS: &[WordGroup] = &[
         triggers: saga::TRIGGERS,
         words: saga::WORDS,
         check: saga::check,
+    },
+    WordGroup {
+        name: "again",
+        triggers: &[],
+        words: again::WORDS,
+        check: no_check,
     },
     WordGroup {
         name: "player_rule",

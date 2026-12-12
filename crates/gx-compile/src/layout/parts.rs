@@ -256,6 +256,7 @@ pub(super) fn spell_modes(row: &mut super::Row, b: &gx_ir::effect::Body) -> Resu
                 min: p.min,
                 max: p.max,
                 surcharge,
+                budget: 0,
             };
         }
         _ if has_modal_pick(&b.effects) => return Err("engine:modes pick".into()),
@@ -487,6 +488,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     modal_check(row.modes, &row.targets)?;
     row.created = r.created;
     row.copy_excepts = r.copy_excepts;
+    row.copy_names = r.copy_names;
     row.watches = r.watches;
     Ok(())
 }

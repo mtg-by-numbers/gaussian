@@ -9,6 +9,7 @@
 //! armed engine never allocates through the program.
 
 mod ability;
+mod again;
 mod attach;
 mod build;
 mod cr2_choose;
@@ -25,6 +26,7 @@ mod cr2_queries;
 mod cr2_status;
 mod cr2_tokens;
 mod cr2_turns;
+mod dungeon;
 mod effects;
 mod either;
 pub(super) mod face;
@@ -119,12 +121,14 @@ ext_program! {
     cr2_layouts,
     saga,
     player_rule,
+    again,
 }
 
 /// The card table of one scenario.
 #[derive(Default)]
 pub struct ScenarioProgram {
     rows: Vec<Row>,
+    dungeons: Vec<gx_prog::dungeon::Dungeon>,
     /// Layer-4 parts of `static` words, by routine.
     parts: BTreeMap<u16, Part>,
     /// Program filters of `static ... where ...` parts, by routine (`Program::part_filter`).
@@ -266,6 +270,7 @@ impl ScenarioProgram {
         tokens::link(&mut p, defs, mutation)?;
         flow::link(&mut p, defs, &mut ids, mutation)?;
         ext_link(&mut p, defs, &mut ids, mutation)?;
+        dungeon::link(&mut p, defs)?;
         p.init_name_universe();
         p.flex = mana::flex(&p, mutation);
         p.restricted = mana::restricted(&p, mutation);
@@ -319,6 +324,9 @@ impl Program for ScenarioProgram {
     }
     fn has_aftermath(&self) -> bool {
         self.aftermath
+    }
+    fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] {
+        &self.dungeons
     }
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
         &self.tally
@@ -396,6 +404,15 @@ impl Program for ScenarioProgram {
     }
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
         cr2_costs::mode_pick(self, routine)
+    }
+    fn mode_weights(&self, routine: u16) -> &[u8] {
+        cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.0)
+    }
+    fn mode_costs(&self, routine: u16) -> &[Pips] {
+        cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.1)
+    }
+    fn mode_same(&self, routine: u16) -> u32 {
+        cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2)
     }
     fn has_flex_mana(&self) -> bool {
         self.flex
@@ -487,6 +504,9 @@ impl Program for ScenarioProgram {
     }
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))
+    }
+    fn has_crimes(&self) -> bool {
+        self.has.crimes
     }
     fn has_graveyard_triggers(&self) -> bool {
         self.has.yard_triggers
@@ -658,6 +678,13 @@ impl Program for ScenarioProgram {
     }
     fn has_ascend(&self) -> bool {
         self.has.ascend
+    }
+    fn has_trigger_again(&self) -> bool {
+        self.has.again
+    }
+    fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
+        self.face_at(card, face)
+            .and_then(|r| r.again.get(usize::from(k)).copied())
     }
     fn has_any_player_abilities(&self) -> bool {
         self.has.any_player

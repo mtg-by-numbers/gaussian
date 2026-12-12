@@ -1,0 +1,57 @@
+# A real card (by Oracle id; the name here is invented): a creature that
+# sacrifices itself once its controller has no other creature is a state
+# trigger over a count of permanents (CR 603.8). The other creature dies: the state holds and the
+# trigger goes on the stack once; while it waits, the state is checked again and
+# it does not trigger again. Another creature then enters, so the state is false
+# again, yet the ability on the stack still resolves (603.8 has no intervening
+# "if") and the source is sacrificed.
+scenario a-state-trigger-over-a-count-pends-once-and-still-resolves
+cites 603.8
+source cr-rule 603.8
+seats 4
+format duel
+tag trigger state oracle
+def "Lone Warden" oracle 26eb7ee3-c0b6-4be0-bc80-92952f55a6f9
+def "Ember Wyrm" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+
+[setup]
+card p1 battlefield "Lone Warden" as @warden
+card p1 battlefield "Ember Wyrm" as @wyrm
+card p1 hand "Ember Wyrm" as @late
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @warden battlefield
+zone @wyrm battlefield
+
+[actions]
+p1 op DESTROY @wyrm
+p1 pass
+
+[expect]
+events TriggerPend 1
+zone @warden battlefield
+
+[actions]
+p2 op GAIN_LIFE p2 1
+p2 pass
+
+[expect]
+events TriggerPend 1
+zone @warden battlefield
+
+[actions]
+p3 op MOVE @late battlefield
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+events TriggerPend 1
+zone @warden graveyard
+zone @late battlefield

@@ -1,0 +1,49 @@
+//! `gx-scenario::run::engine::program::again`: the `triggers-again` word
+//! compiled for the engine (CR 603.2d); the group has no `link` or event word.
+
+use super::{Ids, Row, TriggerWord, words};
+use crate::dsl::CauseOn;
+use crate::dsl::Def;
+use crate::run::engine::Mutation;
+use gx_prog::again::{Again, Cause};
+use gx_prog::spell::{On, seat, this};
+use gx_view::ce::part::zone_bit;
+
+pub(super) const TRIGGERS: &[TriggerWord] = &[];
+
+pub(super) fn link(
+    _p: &mut super::ScenarioProgram,
+    _defs: &[&Def],
+    _ids: &mut Ids,
+    _m: Mutation,
+) -> Result<(), (usize, String)> {
+    Ok(())
+}
+
+/// The group's part of def `i`'s row.
+pub(super) fn row(
+    d: &Def,
+    _i: usize,
+    ids: &mut Ids,
+    mutation: Mutation,
+    row: &mut Row,
+) -> Result<(), String> {
+    for w in &d.again.rows {
+        let sources = words::words_filter(&w.sources, zone_bit::BATTLEFIELD, ids, mutation)?;
+        let cause = match &w.cause {
+            None => None,
+            Some((on, f)) => Some(Cause {
+                on: match on {
+                    CauseOn::Enters => On::Enter,
+                    CauseOn::Dies => On::Die,
+                    CauseOn::Leaves => On::Leave,
+                },
+                seat: seat::ANY,
+                this: this::ANY,
+                filter: words::words_filter(f, zone_bit::BATTLEFIELD, ids, mutation)?,
+            }),
+        };
+        row.again.push(Again { sources, cause });
+    }
+    Ok(())
+}

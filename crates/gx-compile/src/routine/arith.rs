@@ -13,6 +13,7 @@
 //! | `Distinct(s, p)` | `COUNT_DISTINCT d, #f, #p` over the set's filter (no owner, skip or comparison guard) | 208.1, 305.6, 205.2a, 105.2 |
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
+//! | `PartySize(p)` | `GET v, seat, #PARTY`: the most creatures filling distinct roles among Cleric, Rogue, Warrior and Wizard, 0 to 4 | 700.8a, 700.8b, 700.8c |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
 //! | `OpponentsWithFewer(m)` | the same loop with the comparison turned round: adding 1 for each with fewer | 603.4 |
 //! | `Sum(p, Moved(k))` | the register effect `k`'s sacrifice read `p` into before its move (`routine::sacrifice`) | 608.2c, 608.2h |
@@ -114,6 +115,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         }
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
         Expr::Distinct(s, p) => distinct(*p, s, c, t),
+        Expr::PartySize(p) => seat_read(p, prop::PARTY, t),
     }
 }
 
@@ -391,9 +393,15 @@ fn players(p: &PlayerSet, t: &mut Text<'_>) -> Result<String, Refusal> {
 
 /// A seat's life total (CR 119.1).
 fn life(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    seat_read(p, prop::LIFE, t)
+}
+
+/// `GET` of seat property `code` for the seat `p` names: a life total (CR
+/// 119.1) or the size of a party (CR 700.8).
+fn seat_read(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     let seat = player(p, t)?;
     let v = t.reg()?;
-    t.lines.push(format!("GET r{v}, {seat}, #{}", prop::LIFE));
+    t.lines.push(format!("GET r{v}, {seat}, #{code}"));
     Ok(format!("r{v}"))
 }
 

@@ -31,7 +31,8 @@ use crate::canon_state::CountingRng;
 /// The ability index of an alternative made of several activations.
 pub(super) const ABIL_REPEAT: u8 = 252;
 
-/// Whether `ab` is a mana ability that costs no mana and takes other objects.
+/// Whether `ab` is a mana ability that costs no mana and takes other objects,
+/// or counters of its own source: it can be activated as often as they last.
 /// One that sacrifices is admitted only when `sacrifice` is set (the second
 /// pass, CR 601.2g).
 pub(super) fn object_cost(ab: &Ability<'_>, sacrifice: bool) -> bool {
@@ -39,7 +40,10 @@ pub(super) fn object_cost(ab: &Ability<'_>, sacrifice: bool) -> bool {
     let takes = |k| {
         matches!(
             k,
-            leg::TAP_UNTAPPED | leg::DISCARD | spell_legs::EXILE_FROM_GRAVEYARD
+            leg::TAP_UNTAPPED
+                | leg::DISCARD
+                | spell_legs::EXILE_FROM_GRAVEYARD
+                | leg::REMOVE_COUNTERS_SELF
         ) || (sacrifice && sacrifices(k))
     };
     ab.mana

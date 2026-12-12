@@ -1,0 +1,45 @@
+# Four seats: the first and third each control a watcher and a permanent that
+# makes it trigger an additional time. One creature entering pends four
+# triggers; each of the two players orders their own (CR 603.3b, 603.2d).
+scenario four-seats-each-order-their-own-extra-triggers
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format duel
+tag trigger multiplayer apnap
+def "Torch Tally" creature 1/1 triggered enters another "GAIN_LIFE ctx.controller, #1; RET"
+def "Echo Banner" artifact triggers-again "creature you-control"
+def "Lone Recruit" creature 1/1
+
+[setup]
+card p1 battlefield "Torch Tally" as @w1
+card p1 battlefield "Echo Banner" as @b1
+card p3 battlefield "Torch Tally" as @w3
+card p3 battlefield "Echo Banner" as @b3
+card p2 hand "Lone Recruit" as @recruit
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @recruit battlefield
+
+[expect]
+events TriggerPend 4
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p3 trigger-order
+
+[actions]
+p3 order 2
+
+[expect]
+decision p1 priority main1
+count p1 stack 2

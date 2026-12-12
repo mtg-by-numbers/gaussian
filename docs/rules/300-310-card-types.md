@@ -134,19 +134,19 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 308.3 | Tribal was renamed kindred | `gx-front::ogram` reads Oracle types | `front` | follows; gx n/a |
 | 309 | Group title | none | `definition` | none |
 | 309.1 | Dungeon is a nontraditional card type | `gx-prog::table` | `table` | follows; gx n/a |
-| 309.2 | Dungeons start outside the game; venture brings them in | `gx-core::exec` venture op (CR 701) | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
-| 309.2a | Venturing with no dungeon: choose one from outside the game | `gx-core::control::choose` | `decision` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
-| 309.2b | The dungeon goes to the command zone | `gx-state::zone` | `event` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.2 | Dungeons start outside the game; venture brings them in | `gx-core::exec` venture op (CR 701) | `op` | follows; gx partial: `VENTURE` brings a dungeon from the program's list into the command zone (`scenarios/701/a-first-venture-puts-a-dungeon-in-the-command-zone-and-enters-room-1.scn`); real dungeon cards (#3495 part 3) are open |
+| 309.2a | Venturing with no dungeon: choose one from outside the game | `gx-core::control::choose` | `decision` | follows; gx partial: a venture with no dungeon asks among the free ones and takes the only one unasked (`scenarios/701/a-first-venture-puts-a-dungeon-in-the-command-zone-and-enters-room-1.scn`, `scenarios/701/a-venture-from-the-bottom-room-starts-a-new-dungeon.scn`); real dungeon cards are open |
+| 309.2b | The dungeon goes to the command zone | `gx-state::zone` | `event` | follows; gx partial: the dungeon is a card in its venturer's command zone, one object per seat (`scenarios/701/a-first-venture-puts-a-dungeon-in-the-command-zone-and-enters-room-1.scn`, `scenarios/701/each-player-holds-a-dungeon-of-their-own.scn`) |
 | 309.2c | Dungeons are not permanents, cannot be cast, stay in the command zone | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
 | 309.2d | Only venture can bring a dungeon in | `gx-core::exec` move op refuses others | `op` | n/a; gx unbuilt (#3495): no venture op or dungeon machinery |
-| 309.3 | One dungeon per player in the command zone | `gx-core::exec` venture op | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
-| 309.4 | Rooms and the venture marker | `gx-compile::layout` room graph table; `gx-state::store` marker per seat | `table` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
-| 309.4a | The marker starts on the top room | `gx-core::exec` venture op | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.3 | One dungeon per player in the command zone | `gx-core::exec` venture op | `op` | follows; gx partial: a seat holds one dungeon, and a venture from the bottom room replaces it (`scenarios/701/a-venture-from-the-bottom-room-starts-a-new-dungeon.scn`, `scenarios/701/each-player-holds-a-dungeon-of-their-own.scn`) |
+| 309.4 | Rooms and the venture marker | `gx-compile::layout` room graph table; `gx-state::store` marker per seat | `table` | follows; gx partial: the marker is the seat facts `DUNGEON` and `ROOM`, the room graph `Program::dungeons` (`scenarios/701/a-venture-along-a-single-arrow-asks-nothing.scn`); room abilities are open |
+| 309.4a | The marker starts on the top room | `gx-core::exec` venture op | `op` | follows; gx partial: a new dungeon's marker starts on its first room (`scenarios/701/a-first-venture-puts-a-dungeon-in-the-command-zone-and-enters-room-1.scn`) |
 | 309.4b | Room names are flavour | none | `definition` | follows; gx n/a |
 | 309.4c | Room abilities trigger when the marker enters the room | `gx-core::trigger` on `Designate` of the venture marker's room | `index` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
-| 309.5 | Venture moves the marker | `gx-core::exec` venture op | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
-| 309.5a | Venture: move to the next room | `gx-core::exec` venture op, choice when the room branches | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
-| 309.5b | Venture at the bottom: start a new dungeon | `gx-core::exec` venture op | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.5 | Venture moves the marker | `gx-core::exec` venture op | `op` | follows; gx partial: `VENTURE` moves the marker (`scenarios/701/a-venture-along-a-single-arrow-asks-nothing.scn`) |
+| 309.5a | Venture: move to the next room | `gx-core::exec` venture op, choice when the room branches | `op` | follows; gx partial: along one arrow with no choice, and a choice among two or more (`scenarios/701/a-venture-along-a-single-arrow-asks-nothing.scn`) |
+| 309.5b | Venture at the bottom: start a new dungeon | `gx-core::exec` venture op | `op` | follows; gx partial: from the bottom room a new dungeon starts (`scenarios/701/a-venture-from-the-bottom-room-starts-a-new-dungeon.scn`) |
 | 309.6 | A completed dungeon is removed (a state-based action) | `gx-core::control::sba` (704.5t) | `check` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
 | 309.7 | Completing a dungeon | `gx-state::event` `ZoneMove` of the dungeon out of the game, with a `Tally` of completed dungeons | `event` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
 | 310 | Group title | none | `definition` | none |

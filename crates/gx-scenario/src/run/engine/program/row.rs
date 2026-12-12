@@ -75,6 +75,8 @@ pub(super) struct Row {
     pub(super) combat_checks: Vec<CombatCheck>,
     /// Its rules whose subject is a seat (`Program::player_rules`).
     pub(super) player_rules: Vec<gx_prog::player_rule::PlayerRule>,
+    /// Its extra-trigger abilities (`Program::trigger_again`, CR 603.2d).
+    pub(super) again: Vec<gx_prog::again::Again>,
     /// The spell can't be countered (`Program::cant_be_countered`, CR 101.2).
     pub(super) cant_be_countered: bool,
     /// Printed ward mana cost (CR 702.21a).
@@ -111,6 +113,9 @@ pub(super) struct Row {
     pub(super) suspend: Option<(u8, Pips)>,
     /// How many modes it chooses (`Program::mode_pick`); `cr2_costs` fills it.
     pub(super) mode_pick: gx_prog::spell::ModePick,
+    /// Its modes' weights, own costs and repeat marks (`Program::mode_weights`,
+    /// `mode_costs`, `mode_same`); `cr2_costs` fills them.
+    pub(super) mode_extra: (Vec<u8>, Vec<Pips>, u32),
     /// Its replacement definitions (`Program::repl_defs`, 07 "Data").
     pub(super) repl_defs: Vec<ReplDef>,
     /// The token card id of each exile rider (`Program::repl_token`).

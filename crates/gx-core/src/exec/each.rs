@@ -22,7 +22,7 @@ use gx_prog::spell::FlexKind;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::copy_val;
+use gx_view::ce::part::{copy_val, zone_bit};
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, seats};
@@ -139,12 +139,12 @@ impl Exec<'_> {
         let prog = self.work.derive.prog;
         let v = d.view();
         let r = g.regions();
-        let free = zone::NONE;
+        let named = f.only_zone(zone_bit::BATTLEFIELD);
         for (si, s) in r.slots.iter().enumerate().skip(from) {
-            if s.zone == free || s.status & status::PHASED_OUT != 0 {
+            if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
                 continue;
             }
-            let Some(e) = gx_view::chars::get(&v, si) else {
+            let Some(e) = gx_view::chars::get_named(&v, named, si) else {
                 continue;
             };
             let o = ObjRef {
@@ -491,8 +491,7 @@ impl Exec<'_> {
         let s = usize::try_from(v).ok().filter(|&s| s < seats(g))?;
         let bit = 1u8 << gx_state::event::designation::MONARCH;
         let rows = g.regions().seats;
-        // Engine points: the read sees the crown on any seat; never sees it;
-        // takes "no monarch" for the crown (CR 726.3).
+        // Engine points: any-seat, never and none-as-crown reads (CR 726.3).
         let held = if gx_state::mutant::on("monarch-read-any-seat") {
             rows.iter().any(|x| x.designations & bit != 0)
         } else {
@@ -505,8 +504,7 @@ impl Exec<'_> {
         ))
     }
 
-    /// Seat-valued `GET` properties (`LIFE`, `MONARCH`, `ATTACKED_THIS_TURN`,
-    /// `SPEED`, `MAX_SPEED`): `Some(val)` for a seat property, `None` otherwise.
+    /// Seat-valued `GET` properties (`LIFE` to `MAX_SPEED`): `Some(val)`, else `None`.
     fn seat_prop<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: u8) -> Option<Option<u32>> {
         if !matches!(
             p,
@@ -586,8 +584,7 @@ impl Exec<'_> {
         Ok(Some(n))
     }
 
-    /// `GET`: property `p` of the object `v` names; `arg` is the operand's
-    /// high byte, the colour mask of [`PIPS`].
+    /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
     fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
@@ -608,6 +605,9 @@ impl Exec<'_> {
         }
         if p == prop::MANA_SPENT {
             return Ok(Some(crate::mana::spent::read(g, self.group, v, arg)));
+        }
+        if p == prop::PARTY {
+            return self.party_of(g, d, v, pc);
         }
         if p == prop::DEFENDING {
             return defended::get(g, d, &mut self.work.derive, v, self.stack_obj)

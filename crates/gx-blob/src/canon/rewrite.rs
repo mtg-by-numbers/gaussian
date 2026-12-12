@@ -13,12 +13,16 @@ use gx_state::zone::{self, END};
 /// store a 16-bit object tag in `LinkedAbilityRecord.value`.
 const CARD_LINK_MAX: u16 = 0x00FF;
 
+/// `gx_core::marks::link::PREPARED_COPY`: the copy of a prepared permanent's
+/// prepare spell holds the permanent's tag (CR 723.3c).
+const PREPARED_COPY_LINK: u16 = 0x7F70;
+
 /// Whether a link row with id `link` carries a 16-bit object tag in `value`
 /// (mirror of `gx_core::marks::link::is_tag_valued`, pinned equal by
 /// `crates/gx-scenario/tests/blob_link_tag.rs`).
 #[inline]
 pub const fn is_tag_valued_link(link: u16) -> bool {
-    link <= CARD_LINK_MAX
+    link <= CARD_LINK_MAX || link == PREPARED_COPY_LINK
 }
 
 /// Packs an `ObjRef` into the 16-bit link tag held in `LinkedAbilityRecord.value`:

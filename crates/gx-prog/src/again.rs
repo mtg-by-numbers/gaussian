@@ -1,0 +1,30 @@
+//! `gx-prog::again`: an ability that makes another ability trigger an
+//! additional time (CR 603.2d), read by `gx-core::trigger::again`.
+
+use crate::filter::Filter;
+use crate::spell::On;
+
+/// The event an extra trigger is limited to: the compiled trigger row's shape
+/// (event, seat relation, object relation, filter), tested as a trigger row
+/// is, with the permanent's controller as "you".
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Cause {
+    /// The zone change (or other event) the cause names.
+    pub on: On,
+    /// The `spell::seat` relation the event's player must have.
+    pub seat: u8,
+    /// The `spell::this` relation the event's object must have.
+    pub this: u8,
+    /// What the event's object must also be.
+    pub filter: Filter,
+}
+
+/// One "triggers an additional time" row (CR 603.2d).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Again {
+    /// What the triggering ability's source must be, its controller included
+    /// (read with this permanent's controller as "you").
+    pub sources: Filter,
+    /// The event the extra trigger needs; `None`: any trigger of those sources.
+    pub cause: Option<Cause>,
+}

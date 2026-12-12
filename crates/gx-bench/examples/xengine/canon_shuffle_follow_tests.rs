@@ -3,6 +3,8 @@
 //! `crate::canon_shuffle_follow`).
 
 use gx_bench::transition::n4::St;
+use gx_core::control::{DecisionKind, Outcome};
+use gx_core::legal::operand::{Action, decode};
 use gx_state::event::{EmitStore, Event, SourceFlag, emit};
 use gx_state::journal::Full;
 use gx_state::store::ObjRef;
@@ -210,5 +212,47 @@ fn a_found_card_on_top_keeps_its_place_under_the_partner_order() {
         assert_eq!(named, names.iter().map(|&r| Some(r)).collect::<Vec<_>>());
         let trace = &sess.out.trace;
         assert!(!trace.lines().any(|l| l.starts_with("X\t")), "{trace}");
+    });
+}
+
+/// CR 601.3b: a decision's list is filled as it is posed. Where the cards it
+/// reads have moved since, as they do when a library takes the partner's order,
+/// it is posed again from what is there now; an unchanged list stays.
+#[test]
+fn a_list_that_no_longer_holds_is_posed_again() {
+    with_session(CanonKind::Fixed, 7, |sess, o| {
+        let mut o = sess.keep_all_mulligans(o).expect("mulligans");
+        let mut buf = [0u32; 1024];
+        let (d, card) = loop {
+            let Outcome::Decision(d) = o else {
+                panic!("nothing to play: {o:?}");
+            };
+            let n = sess.list_codes(&d, &mut buf);
+            let of = |&c: &u32| match decode(c) {
+                Action::PlayLand { slot, .. } | Action::Cast { slot, .. } => Some(slot),
+                _ => None,
+            };
+            if d.kind == DecisionKind::Priority
+                && let Some(card) = buf[..n].iter().find_map(of)
+            {
+                break (d, card);
+            }
+            o = sess.apply_native(&d, 0).expect("advance");
+        };
+        assert_eq!(sess.pose_again(d), d, "nothing moved");
+        let slot = card;
+        let incarnation = EmitStore::regions(sess.g).slots[usize::from(slot)].incarnation;
+        let obj = ObjRef { slot, incarnation };
+        let to = zone::pack_dest(zone::library(usize::from(d.seat)), Pos::Bottom);
+        let mv = Event::zone_move(0, obj.to_u32(), to, Cause::Effect);
+        emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &mv, &[])
+            .expect("to the bottom");
+        let now = sess.pose_again(d);
+        assert!(now.count < d.count && now.tag != d.tag, "{d:?} {now:?}");
+        let n = sess.list_codes(&now, &mut buf);
+        assert_eq!(n, usize::from(now.count));
+        let gone = |&c: &u32| !matches!(decode(c), Action::PlayLand { slot: s, .. } | Action::Cast { slot: s, .. } if s == slot);
+        assert!(buf[..n].iter().all(gone));
+        sess.apply_native(&now, 0).expect("the new list answers");
     });
 }

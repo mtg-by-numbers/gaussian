@@ -83,7 +83,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/9";
+pub const VERSION: &str = "enter/10";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -604,6 +604,11 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
         },
         // CR 601.2h, 614.1c, 702.44a: counters equal to mana or colours spent
         // to cast the permanent's spell (sunburst, converge-like entry).
+        // CR 702.33d, 614.1c, 122.6: "for each time it was kicked".
+        Some("TimesKicked") => match filter::number(v) {
+            Ok(Num::Kicks) => Ok(Num::Kicks),
+            _ => Err(shape("enter counter amount")),
+        },
         Some("ManaSpent") => match filter::number(v) {
             Ok(Num::Expr(e))
                 if matches!(

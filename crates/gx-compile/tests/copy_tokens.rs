@@ -145,3 +145,20 @@ fn type_supertype_keyword_exceptions_and_tapped_entry_compile() {
         text("CREATE_TOKEN_COPY_TAPPED r0, ctx.self, ctx.controller\nRET")
     );
 }
+
+/// CR 707.9b: a name rides beside its template as a string (the program's link
+/// makes it an id); two names are two templates, no name is the empty string.
+#[test]
+fn a_name_is_carried_beside_its_template() {
+    let named = |n: Option<&str>| CopyExcept {
+        name: n.map(str::to_owned),
+        set_pt: Some((4, 4)),
+        ..CopyExcept::default()
+    };
+    let st = Subtypes::default();
+    let a = routine::compile(&copies_with(1, named(Some("Stand In"))), &st).expect("compiles");
+    assert_eq!((a.copy_excepts.len(), a.copy_names.as_slice()), (1, ["Stand In".to_owned()].as_slice()));
+    let b = routine::compile(&copies_with(1, named(None)), &st).expect("compiles");
+    assert_eq!(b.copy_names, vec![String::new()]);
+    assert_eq!(a.copy_excepts, b.copy_excepts, "the name is not in the template until linked");
+}

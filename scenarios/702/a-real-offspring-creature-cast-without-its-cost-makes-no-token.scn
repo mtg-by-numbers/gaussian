@@ -1,0 +1,31 @@
+# Offspring (CR 702.175a) is an optional cost: a creature cast without paying
+# it enters alone, and its enters trigger, linked to the cost paid (CR 607.2),
+# makes no token. The same real creature (Oracle id
+# 23878990-dcbd-4a2a-b4f7-ee7edb396c71), cast for its mana cost only.
+scenario a-real-offspring-creature-cast-without-its-cost-makes-no-token
+cites 702.175a
+source cr-rule 702.175a
+seats 2
+format duel
+tag keyword cost kicker oracle copy token
+def "Spawn Warden" oracle 23878990-dcbd-4a2a-b4f7-ee7edb396c71
+
+[setup]
+card p1 hand "Spawn Warden" as @warden
+mana p1 {G}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @warden kick 0
+p1 pass
+p2 pass
+
+[expect]
+zone @warden battlefield
+count p1 stack 0
+tokens p1 0 creature
+count p1 battlefield 1
+stats @warden 4 4

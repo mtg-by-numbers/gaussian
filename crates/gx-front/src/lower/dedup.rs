@@ -85,6 +85,12 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         card.abilities.extend(abs?);
         return Ok(());
     }
+    // Offspring: an optional cost and an enters trigger that makes a 1/1 token
+    // copy (CR 702.175a).
+    if let Some(abs) = mech::kw2::offspring::abilities(a) {
+        card.abilities.extend(abs?);
+        return Ok(());
+    }
     // Modular: entry counters and a dies trigger (CR 702.43a).
     if let Some(abs) = mech::kw3::kw4::modular::abilities(a) {
         card.abilities.extend(abs?);

@@ -50,6 +50,7 @@ files! {
     dynamic_quiet = "dynamic_quiet.rs",
     dynamic_static_conds = "dynamic_static_conds.rs",
     enchant_filter = "enchant_filter.rs",
+    entry_sizes = "entry_sizes.rs",
     face_mech_byte = "face_mech_byte.rs",
     features = "features.rs",
     fx8_refresh_stall = "fx8_refresh_stall.rs",

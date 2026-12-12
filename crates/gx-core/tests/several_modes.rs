@@ -53,6 +53,25 @@ const RELIC: u16 = 6;
 const X_CHARM: u16 = 7;
 const TRI_DIV: u16 = 8;
 const PAIR_DIV: u16 = 9;
+const BUDGET: u16 = 10;
+const SPREE: u16 = 11;
+const COPIES: u16 = 12;
+
+/// CR 107.18, 700.2i: a budget of 5; the modes weigh 1, 2 and 3; none needed.
+const PAWS: ModePick = ModePick {
+    min: 0,
+    max: 3,
+    surcharge: [0; 8],
+    budget: 5,
+};
+const WEIGHTS: [u8; 3] = [1, 2, 3];
+/// CR 700.2h: modes 0 and 1 cost {1} and {2}; mode 2 costs nothing.
+const COSTS: [[u8; 8]; 3] = {
+    let (mut one, mut two) = ([0; 8], [0; 8]);
+    one[GENERIC] = 1;
+    two[GENERIC] = 2;
+    [one, two, [0; 8]]
+};
 
 const CREATURE_T: Target = Target::plain(1 << zone_code::BATTLEFIELD, CREATURE, false);
 const PLAYER_T: Target = Target::plain(0, 0, true);
@@ -73,6 +92,7 @@ const TWO: ModePick = ModePick {
     min: 2,
     max: 2,
     surcharge: [0; 8],
+    budget: 0,
 };
 /// "Choose one or more", {1} per mode past the first (CR 702.120a).
 const ESCALATE: ModePick = ModePick {
@@ -83,12 +103,14 @@ const ESCALATE: ModePick = ModePick {
         p[GENERIC] = 1;
         p
     },
+    budget: 0,
 };
 /// "Choose one or more", no surcharge.
 const ONE_OR_MORE: ModePick = ModePick {
     min: 1,
     max: 3,
     surcharge: [0; 8],
+    budget: 0,
 };
 
 /// The routine id of a card's spell.
@@ -168,6 +190,7 @@ impl Book {
             PAIR => (&PAIR_TARGETS, &self.pair, 4, false, 0),
             RISING => (&RISING_TARGETS, &self.rising, 3, false, 0),
             X_CHARM => (&RISING_TARGETS, &self.rising, 3, true, 0),
+            BUDGET | SPREE | COPIES => (&RISING_TARGETS, &self.rising, 3, false, 0),
             TRI_DIV => (&TRI_DIV_TARGETS, &self.pair, 3, false, 2),
             PAIR_DIV => (&PAIR_DIV_TARGETS, &self.pair, 3, false, 2),
             _ => return None,
@@ -216,14 +239,27 @@ impl Program for Book {
     fn mode_targets(&self, r: u16) -> &[u8] {
         match r {
             x if x == routine_of(PAIR) => &PAIR_OFFSETS,
-            x if x == routine_of(RISING) || x == routine_of(X_CHARM) => &RISING_OFFSETS,
+            x if [RISING, X_CHARM, BUDGET, SPREE, COPIES].map(routine_of).contains(&x) => {
+                &RISING_OFFSETS
+            }
             x if x == routine_of(TRI_DIV) => &TRI_DIV_OFFSETS,
             x if x == routine_of(PAIR_DIV) => &PAIR_DIV_OFFSETS,
             _ => &[],
         }
     }
+    fn mode_weights(&self, r: u16) -> &[u8] {
+        if r == routine_of(BUDGET) { &WEIGHTS } else { &[] }
+    }
+    fn mode_costs(&self, r: u16) -> &[[u8; 8]] {
+        if r == routine_of(SPREE) { &COSTS } else { &[] }
+    }
+    fn mode_same(&self, r: u16) -> u32 {
+        if r == routine_of(COPIES) { 0b110 } else { 0 }
+    }
     fn mode_pick(&self, r: u16) -> ModePick {
         match r {
+            x if x == routine_of(BUDGET) || x == routine_of(COPIES) => PAWS,
+            x if x == routine_of(SPREE) => ONE_OR_MORE,
             x if x == routine_of(PAIR) || x == routine_of(PAIR_DIV) => TWO,
             x if x == routine_of(RISING) => ESCALATE,
             x if x == routine_of(X_CHARM) || x == routine_of(TRI_DIV) => ONE_OR_MORE,
@@ -559,6 +595,54 @@ fn escalate_does_not_offer_a_mode_the_surcharge_mana_cannot_pay() {
     let p = w.answer(&third, DONE);
     assert_eq!((p.kind, p.seat), (DecisionKind::Priority, 0));
     assert_eq!(w.pool(0), 0, "the surcharge was paid");
+}
+
+/// CR 107.18, 700.2i: a budget of 5 over weights 1, 2 and 3; no mode is
+/// needed, and after the weights 3 and 2 nothing but `DONE` is offered.
+#[test]
+fn a_budget_refuses_the_mode_that_takes_the_weights_past_it() {
+    let (mut w, _, _) = table();
+    let first = w.cast(BUDGET);
+    assert_eq!(w.codes(&first), [pick(0), pick(1), pick(2), DONE], "none is enough");
+    let second = w.answer(&first, pick(2));
+    assert_eq!(w.codes(&second), [pick(0), pick(1), DONE], "3 + 2 = 5 fits");
+    let third = w.answer(&second, pick(1));
+    assert_eq!(w.codes(&third), [DONE], "5 is the budget");
+    let t = w.answer(&third, DONE);
+    assert_eq!(t.kind, DecisionKind::Choose, "mode 2's target");
+
+    let (mut w, _, _) = table();
+    let first = w.cast(BUDGET);
+    let p = w.answer(&first, DONE);
+    assert_eq!(p.kind, DecisionKind::Priority, "no mode: the spell is cast");
+    w.resolve_all(p);
+    assert_eq!(w.life(0), 40, "and does nothing");
+}
+
+/// CR 700.2h: each chosen mode adds its own cost; with 2 mana, {1} then {2}
+/// is not a pair, and the paid total is the sum of the modes chosen.
+#[test]
+fn a_mode_with_its_own_cost_is_offered_only_while_it_can_be_paid() {
+    let (mut w, _, _) = table();
+    let first = w.cast_with(SPREE, 2);
+    assert_eq!(w.codes(&first), [pick(0), pick(1), pick(2)]);
+    let second = w.answer(&first, pick(0));
+    assert_eq!(w.codes(&second), [pick(2), DONE], "{{1}} + {{2}} is 3 mana");
+    let p = w.answer(&second, DONE);
+    assert_eq!(p.kind, DecisionKind::Priority);
+    assert_eq!(w.pool(0), 1, "the first mode's {{1}} was paid");
+}
+
+/// CR 700.2d: a copy of a mode is offered only after the copy before it.
+#[test]
+fn a_copy_of_a_mode_is_offered_once_the_one_before_it_is_chosen() {
+    let (mut w, _, _) = table();
+    let first = w.cast(COPIES);
+    assert_eq!(w.codes(&first), [pick(0), DONE]);
+    let second = w.answer(&first, pick(0));
+    assert_eq!(w.codes(&second), [pick(1), DONE]);
+    let third = w.answer(&second, pick(1));
+    assert_eq!(w.codes(&third), [pick(2), DONE]);
 }
 
 /// #1397 item 8 (CR 601.2b): once mode selection has finished (`PART == 2`,

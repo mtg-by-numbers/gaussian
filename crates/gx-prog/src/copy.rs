@@ -30,6 +30,8 @@ pub struct CopyExcept {
     pub remove_supertypes: u8,
     /// Signature keyword bits added to the face's (CR 707.9a).
     pub add_keywords: u64,
+    /// The name id the copy has (CR 707.9b, 201.2), `0` for the copied name.
+    pub name: u32,
 }
 
 impl CopyExcept {
@@ -42,6 +44,7 @@ impl CopyExcept {
         add_types: 0,
         remove_supertypes: 0,
         add_keywords: 0,
+        name: 0,
     };
 }
 

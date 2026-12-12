@@ -52,6 +52,8 @@ mod m1p_look;
 mod may_cast;
 #[path = "meld.rs"]
 mod meld;
+#[path = "prepare.rs"]
+mod prepare;
 #[path = "query.rs"]
 mod query;
 #[path = "reselect.rs"]
@@ -64,6 +66,8 @@ mod token_ops;
 mod turns;
 #[path = "unearth.rs"]
 mod unearth;
+#[path = "venture.rs"]
+mod venture;
 
 /// The op being run: its routine, instruction and pc (what `step` holds).
 pub(super) struct At<'a, 'r> {
@@ -166,6 +170,8 @@ impl Exec<'_> {
             Opcode::Foretell => self.foretell_step(g, at)?,
             // CR 702.170a, 116.2k: plot's face-up exile.
             Opcode::Plot => self.plot_step(g, at)?,
+            // CR 701.49: venture into the dungeon.
+            Opcode::Venture => self.venture_step(g, at)?,
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers
@@ -218,5 +224,6 @@ pub(super) fn resumes_itself(op: Opcode) -> bool {
             | Opcode::EndTurn
             | Opcode::EndCombat
             | Opcode::Reselect
+            | Opcode::Venture
     )
 }

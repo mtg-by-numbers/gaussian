@@ -14,6 +14,11 @@ use gx_core::marks::{link, routine, used_rows};
 /// that says why it is not an id. A line the tree no longer has is stale.
 const ALLOWED: &[(&str, &str, &str)] = &[
     (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7F70",
+        "mirror of link::PREPARED_COPY (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
         "gx-core/src/control/activate/costs/loyalty.rs",
         "0x7FFF",
         "mask of the routine field in a once-each-turn key, not an id",
@@ -42,6 +47,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-state/src/event/emit/link.rs",
         "0x7F00",
         "the lowest engine-mark id: a range boundary, not an id",
+    ),
+    (
+        "gx-compile/src/mech/myriad.rs",
+        "0x7F44",
+        "mirror of marks::routine::MYRIAD_EXILE: gx-compile is below gx-core \
+         (gx-scenario tests/until_return_id.rs holds them equal)",
     ),
     (
         "gx-compile/src/routine/until.rs",

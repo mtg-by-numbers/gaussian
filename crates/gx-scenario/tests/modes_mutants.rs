@@ -27,6 +27,21 @@ fn several_modes_mutants_fail_at_the_fact_they_break() {
             "702/escalate-charges-per-extra-mode.scn",
             "Pool",
         ),
+        (
+            "ModeBudgetIgnored",
+            "700/a-budget-bounds-the-weights-of-the-chosen-modes.scn",
+            "Offered",
+        ),
+        (
+            "RepeatedModeRunsOnce",
+            "107/a-repeated-mode-is-offered-after-the-copy-before-it.scn",
+            "Choose",
+        ),
+        (
+            "SpreeFirstModeFree",
+            "700/a-mode-with-its-own-cost-is-offered-only-while-it-can-be-paid.scn",
+            "Pool",
+        ),
     ];
     for (name, file, want) in cases {
         let path = root.join("scenarios").join(file);

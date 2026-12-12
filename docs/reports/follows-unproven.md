@@ -1,11 +1,11 @@
 # Rule-map rows that say `gx follows` where the ledger does not
 
-Measured at commit `a8af5367e`, with `gx-ledger` run twice (Issue #4303, PR 1 of 2 or more): without the pinned Oracle release linked, the run behind the issue's 214, and with it linked (`tools/cards/fetch.sh`). The class is `follows-unproven` of `tools/spike/gx_claims.py --ledger`: a row whose gx tail says `follows` and whose ledger run reads `partial` or `not-impl` for an id it names. Report only: the class does not fail `check.py`.
+Measured at commit `a8af5367e`, with `gx-ledger` run twice (Issue #4303, PR 1 of 3 or more): without the pinned Oracle release linked, the run behind the issue's 214, and with it linked (`tools/cards/fetch.sh`). The class is `follows-unproven` of `tools/spike/gx_claims.py --ledger`: a row whose gx tail says `follows` and whose ledger run reads `partial` or `not-impl` for an id it names. Report only: the class does not fail `check.py`.
 
 | Ledger run | Rows at `a8af5367e` | After the pull requests |
 |---|---:|---:|
-| without the release (the issue's count) | 214 | 198 (PR 1), 181 (PR 2) |
-| with the release linked | 134 | 121 (PR 1), 104 (PR 2) |
+| without the release (the issue's count) | 214 | 198 (PR 1), 181 (PR 2), 169 (PR 3) |
+| with the release linked | 134 | 121 (PR 1), 104 (PR 2), 84 (PR 3) |
 
 ```
 cargo run -p gx-scenario --bin gx-ledger -- --out .spike/ledger.tsv
@@ -77,7 +77,7 @@ Rows are ranked by compiled cards that use the rule, highest first (ties by pool
 
 ## The 214 rows
 
-The first 20 carry the first pull request's decision and rows 21 to 40 the second's (column PR 1 holds both); the rest are for the next pull requests, about 20 rows each, by section.
+The first 20 carry the first pull request's decision, rows 21 to 40 the second's, and rows 41 to 74 the third's, which took the next 20 rows still open with the release linked (column PR 1 holds all three); the rest are for the next pull requests, about 20 rows each, by section.
 
 | # | Row | CR | Cards | Open in the run without the release | Class | PR 1 |
 |---:|---|---|---:|---|---|---|
@@ -121,40 +121,40 @@ The first 20 carry the first pull request's decision and rows 21 to 40 the secon
 | 38 | `702-a-combat-damage.md:51` | 702.2c | 171 | 702.2c partial | shared mutant | fixed: own row for 702.2c |
 | 39 | `702-a-static.md:68` | 702.16-702.16a | 155 | 702.16 partial | shared mutant | claim now `gx partial` (702.16f, 702.16g, 702.16i partial; 702.16k, 702.16n, 702.16p unbuilt) |
 | 40 | `702-a-static.md:70` | 702.16c-702.16d | 155 | 702.16c partial | shared mutant | fixed: own row for 702.16c |
-| 41 | `702-a-static.md:72` | 702.16f | 155 | 702.16f partial | shared mutant |  |
-| 42 | `702-a-costs.md:59` | 702.33-702.33c | 137 | 702.33 partial | subrule open |  |
-| 43 | `702-a-costs.md:60` | 702.33d-702.33g | 137 | 702.33e partial | shared mutant |  |
-| 44 | `712-714-double-faced.md:39` | 712.7 | 119 | 712.7 partial | shared mutant |  |
-| 45 | `702-a-evasion.md:66` | 702.14-702.14b | 104 | 702.14 partial, 702.14b partial | shared mutant |  |
-| 46 | `702-a-evasion.md:67` | 702.14c-702.14d | 104 | 702.14d partial | shared mutant |  |
-| 47 | `701-choices-and-faces.md:32` | 701.27-701.27g, 701.27j | 85 | 701.27 partial, 701.27a partial, 701.27c partial | shared mutant |  |
-| 48 | `701-moving-cards.md:52` | 701.16-701.16a | 82 | 701.16 partial, 701.16a not-impl | no kill |  |
-| 49 | `702-a-costs.md:68` | 702.51-702.51b | 77 | 702.51 not-impl | no kill |  |
-| 50 | `702-a-combat-damage.md:54` | 702.4-702.4a | 71 | 702.4 partial | shared mutant |  |
+| 41 | `702-a-static.md:72` | 702.16f | 155 | 702.16f partial | shared mutant | fixed: own row |
+| 42 | `702-a-costs.md:59` | 702.33-702.33c | 137 | 702.33 partial | subrule open | fixed: follows once 702.33e has its own row |
+| 43 | `702-a-costs.md:60` | 702.33d-702.33g | 137 | 702.33e partial | shared mutant | fixed: own row for 702.33e |
+| 44 | `712-714-double-faced.md:39` | 712.7 | 119 | 712.7 partial | shared mutant | fixed: own row |
+| 45 | `702-a-evasion.md:66` | 702.14-702.14b | 104 | 702.14 partial, 702.14b partial | shared mutant | fixed: own row |
+| 46 | `702-a-evasion.md:67` | 702.14c-702.14d | 104 | 702.14d partial | shared mutant | fixed: own row for 702.14d |
+| 47 | `701-choices-and-faces.md:32` | 701.27-701.27g, 701.27j | 85 | 701.27 partial, 701.27a partial, 701.27c partial | shared mutant | claim now `gx partial` (701.27i unbuilt); own rows for 701.27a, 701.27c |
+| 48 | `701-moving-cards.md:52` | 701.16-701.16a | 82 | 701.16 partial, 701.16a not-impl | no kill | fixed: own row |
+| 49 | `702-a-costs.md:68` | 702.51-702.51b | 77 | 702.51 not-impl | no kill | claim now `gx partial` (702.51c unbuilt) |
+| 50 | `702-a-combat-damage.md:54` | 702.4-702.4a | 71 | 702.4 partial | shared mutant | fixed: own row |
 | 51 | `702-b-triggers.md:81` | 702.108a | 63 | 702.108a not-impl | release only |  |
 | 52 | `702-b-triggers.md:82` | 702.108b | 63 | 702.108b not-impl | release only |  |
 | 53 | `707-copying.md:23` | 707.4 | 60 | 707.4 not-impl | release only |  |
-| 54 | `702-a-static.md:63` | 702.11-702.11a | 60 | 702.11 partial | shared mutant |  |
-| 55 | `702-a-static.md:66` | 702.11f-702.11h | 60 | 702.11f partial | shared mutant |  |
+| 54 | `702-a-static.md:63` | 702.11-702.11a | 60 | 702.11 partial | shared mutant | fixed: own row |
+| 55 | `702-a-static.md:66` | 702.11f-702.11h | 60 | 702.11f partial | shared mutant | fixed: own row for 702.11f |
 | 56 | `702-a-zone-permissions.md:90` | 702.84-702.84a | 46 | 702.84 partial, 702.84a partial | release only |  |
-| 57 | `701-counters-and-marks.md:58` | 701.47-701.47a | 45 | 701.47 partial | subrule open |  |
+| 57 | `701-counters-and-marks.md:58` | 701.47-701.47a | 45 | 701.47 partial | subrule open | claim now `gx partial` (701.47b to 701.47d open) |
 | 58 | `702-a-zone-permissions.md:75` | 702.35-702.35c | 45 | 702.35 not-impl, 702.35a not-impl, 702.35b not-impl, 702.35c not-impl | release only |  |
-| 59 | `702-a-triggered.md:75` | 702.30-702.30b | 44 | 702.30 partial, 702.30a partial | shared mutant |  |
+| 59 | `702-a-triggered.md:75` | 702.30-702.30b | 44 | 702.30 partial, 702.30a partial | shared mutant | fixed: own row for 702.30a |
 | 60 | `702-a-zone-permissions.md:81` | 702.62-702.62b | 35 | 702.62 not-impl, 702.62a not-impl, 702.62b not-impl | release only |  |
 | 61 | `702-a-zone-permissions.md:83` | 702.62d | 35 | 702.62d not-impl | release only |  |
-| 62 | `701-information.md:47` | 701.44-701.44a | 34 | 701.44 partial | subrule open |  |
+| 62 | `701-information.md:47` | 701.44-701.44a | 34 | 701.44 partial | subrule open | claim now `gx partial` (701.44b, 701.44d unbuilt) |
 | 63 | `701-information.md:49` | 701.44c | 34 | 701.44c not-impl | release only |  |
-| 64 | `702-a-evasion.md:75` | 702.28-702.28a | 30 | 702.28 partial, 702.28a partial | shared mutant |  |
+| 64 | `702-a-evasion.md:75` | 702.28-702.28a | 30 | 702.28 partial, 702.28a partial | shared mutant | fixed: own row for 702.28a |
 | 65 | `702-b-multiplayer.md:45` | 702.124a | 29 | 702.124a not-impl | release only |  |
 | 66 | `702-b-multiplayer.md:46` | 702.124b | 29 | 702.124b not-impl | release only |  |
 | 67 | `702-b-multiplayer.md:47` | 702.124c | 29 | 702.124c not-impl | release only |  |
-| 68 | `702-b-multiplayer.md:49` | 702.124f | 29 | 702.124f not-impl | no kill |  |
-| 69 | `702-b-multiplayer.md:51` | 702.124h | 29 | 702.124h not-impl | no kill |  |
+| 68 | `702-b-multiplayer.md:49` | 702.124f | 29 | 702.124f not-impl | no kill | fixed: own scoped row |
+| 69 | `702-b-multiplayer.md:51` | 702.124h | 29 | 702.124h not-impl | no kill | fixed: own scoped row |
 | 70 | `702-b-multiplayer.md:52` | 702.124i | 29 | 702.124i not-impl | release only |  |
 | 71 | `702-b-multiplayer.md:54` | 702.124k | 29 | 702.124k not-impl | release only |  |
-| 72 | `702-b-zones.md:81` | 702.143a-702.143b | 28 | 702.143a not-impl, 702.143b not-impl | no kill |  |
+| 72 | `702-b-zones.md:81` | 702.143a-702.143b | 28 | 702.143a not-impl, 702.143b not-impl | no kill | fixed: own scoped row for 702.143b |
 | 73 | `702-b-state.md:100` | 702.179a | 28 | 702.179a not-impl | release only |  |
-| 74 | `702-b-state.md:101` | 702.179b-702.179c | 28 | 702.179b not-impl, 702.179c not-impl | no kill |  |
+| 74 | `702-b-state.md:101` | 702.179b-702.179c | 28 | 702.179b not-impl, 702.179c not-impl | no kill | fixed: own scoped rows for 702.179b, 702.179c |
 | 75 | `702-b-state.md:102` | 702.179d | 28 | 702.179d not-impl | no kill |  |
 | 76 | `702-b-state.md:103` | 702.179e-702.179f | 28 | 702.179e not-impl, 702.179f not-impl | no kill |  |
 | 77 | `702-b-state.md:99` | 702.179 | 28 | 702.179 not-impl | no kill |  |
@@ -299,6 +299,9 @@ The first 20 carry the first pull request's decision and rows 21 to 40 the secon
 ## Wrong claims that hide a missing rule
 
 - `702-a-static.md` 702.5-702.5b: the row said `gx follows`, but 702.5d (a player Aura with enchant player targets and attaches only to players) is unbuilt, so 702.5 cannot read follows. It now says `gx partial`; 702.5d is the missing rule.
+
+- `701-choices-and-faces.md` 701.27-701.27g, 701.27j: the row said `gx follows`, but 701.27i ("as this transforms" abilities) is not implemented. It now says `gx partial`.
+- `701-counters-and-marks.md` 701.47-701.47a, `701-information.md` 701.44-701.44a and `702-a-costs.md` 702.51-702.51b: each said `gx follows` while a sibling subrule is open (701.47b to 701.47d, 701.44b and 701.44d, 702.51c). Each now says `gx partial`.
 
 ## Not changed
 

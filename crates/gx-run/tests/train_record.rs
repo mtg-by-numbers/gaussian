@@ -28,6 +28,8 @@ struct Counting<'p> {
     inner: Box<dyn Arm + 'p>,
     searched: Rc<Cell<u64>>,
     root: Option<Outcome>,
+    /// Marks each searched root's first candidate as the random one.
+    mark: bool,
 }
 
 impl Arm for Counting<'_> {
@@ -46,6 +48,9 @@ impl Arm for Counting<'_> {
     ) -> u16 {
         let i = self.inner.answer(pos, dec, codes, cx);
         self.root = self.inner.take_root();
+        if let Some(o) = self.root.as_mut().filter(|o| self.mark && o.searched) {
+            o.root_random = Some(0);
+        }
         let n = u64::from(self.root.is_some_and(|o| o.searched));
         self.searched.set(self.searched.get() + n);
         i
@@ -67,6 +72,7 @@ fn seated<'p>(
     p: &Policies,
     rot: usize,
     n: &Rc<Cell<u64>>,
+    mark: bool,
 ) -> [Box<dyn Arm + 'p>; 4] {
     core::array::from_fn(|s| {
         let name = if s == rot { SEARCH } else { "hbot" };
@@ -80,6 +86,7 @@ fn seated<'p>(
             inner,
             searched,
             root: None,
+            mark: mark && s == rot,
         }) as Box<dyn Arm + 'p>
     })
 }
@@ -87,6 +94,16 @@ fn seated<'p>(
 /// Two games recorded both ways: the training file's bytes, the game
 /// record's header and the recorded seat's searched decisions.
 fn run(t: &Tables, name: &str) -> (Vec<u8>, gx_log::game::Header, u64) {
+    run_as(t, name, SEARCH, false)
+}
+
+/// [`run`] with the recorded arm's settings label `label`, marking its roots when `mark`.
+fn run_as(
+    t: &Tables,
+    name: &str,
+    label: &str,
+    mark: bool,
+) -> (Vec<u8>, gx_log::game::Header, u64) {
     let p = Policies::builtin();
     let labels = [SEARCH, "hbot", "hbot", "hbot"].map(String::from);
     let h = record::header(t, COMMIT, labels, CAP);
@@ -95,7 +112,7 @@ fn run(t: &Tables, name: &str) -> (Vec<u8>, gx_log::game::Header, u64) {
     let mut sinks = record::Sinks {
         game: Some(record::Writer::create(&gp, &h).expect("file")),
         train: Some(
-            train::Trainer::create(&tp, train::ENCODER, COMMIT, SEARCH, digest, 4).expect("file"),
+            train::Trainer::create(&tp, train::ENCODER, COMMIT, label, digest, 4).expect("file"),
         ),
     };
     let searched: Rc<Cell<u64>> = Rc::default();
@@ -104,12 +121,12 @@ fn run(t: &Tables, name: &str) -> (Vec<u8>, gx_log::game::Header, u64) {
             t,
             seed,
             rot,
-            &mut seated(t, &p, rot, &searched),
+            &mut seated(t, &p, rot, &searched, mark),
             CAP,
             &mut sinks,
         );
         let (spare, none) = (Rc::default(), &mut record::Sinks::default());
-        let bare = record::play(t, seed, rot, &mut seated(t, &p, rot, &spare), CAP, none);
+        let bare = record::play(t, seed, rot, &mut seated(t, &p, rot, &spare, mark), CAP, none);
         assert_eq!(got, bare, "seed {seed}: recording changed the game");
     }
     let lines = sinks.finish().expect("written");
@@ -447,4 +464,21 @@ fn train_capped_no_winner_records_zero_shares_and_is_jobs_identical() {
         assert!((65_533..=65_536).contains(&sum), "default keeps split shares: {:?}", g.result.shares);
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_cand_random_recording_marks_the_random_candidate() {
+    let t = game::fixed().expect("the pinned card release is present");
+    let (plain, _, _) = run(&t, "train-off");
+    assert_eq!(&plain[7..11], &[1, 0, 0, 0], "the key off writes minor 0");
+    let label = "search-tree-4[cand_random=true]";
+    let (bytes, _, _) = run_as(&t, "train-on", label, true);
+    assert_eq!(&bytes[7..11], &[1, 0, 1, 0], "the key on writes minor 1");
+    let r = tr::read(&bytes).expect("a gxtrain/1.1 file");
+    let samples: Vec<&tr::Sample> = r.games.iter().flat_map(|g| &g.samples).collect();
+    assert!(!samples.is_empty());
+    for s in &samples {
+        assert!(s.random.is_none_or(|i| usize::from(i) < s.cands.len()));
+    }
+    assert!(samples.iter().any(|s| s.random == Some(0)), "a mark is read back");
 }

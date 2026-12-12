@@ -1,0 +1,37 @@
+# CR 702.116a, 508.4: a real creature with myriad (Oracle id
+# 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd) attacks p2 in a two-seat game. There
+# is no opponent but the defending player, so p1 is asked nothing and no
+# token is made; the attacker alone deals its combat damage.
+scenario a-real-myriad-creature-makes-no-token-in-a-two-seat-game
+cites 702.116 702.116a
+source cr-rule 702.116a
+seats 2
+format commander
+tag combat keyword trigger oracle
+def "Void Wing" oracle 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd
+
+[setup]
+card p1 battlefield "Void Wing" as @wing
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @wing p2
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 1
+events DelayedAdd 0
+events DeclareAttacker 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+count p1 battlefield 1

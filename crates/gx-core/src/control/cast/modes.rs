@@ -337,7 +337,10 @@ fn feasible_modal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     slot: u16,
     seat: u8,
 ) -> Result<bool, StepError> {
-    let mut need = prog.mode_pick(spell.routine).min.max(1);
+    let mut need = prog.mode_pick(spell.routine).least();
+    if need == 0 {
+        return Ok(true);
+    }
     if spell.divide == 0 {
         for m in 0..u32::from(spell.modes).min(super::MAX_MODES) {
             if feasible_mode(cx, prog, spell, slot, seat, m, None)? {
@@ -535,10 +538,28 @@ fn surcharge_modal<G: EmitStore + ?Sized>(
     o: ObjRef,
 ) -> Option<gx_prog::spell::Pips> {
     let pick = prog.mode_pick(spell.routine);
-    let extra = mode_of(g, o).count_ones().saturating_sub(1);
-    if extra == 0 || pick.surcharge == [0; 8] {
-        return None;
+    let word = mode_of(g, o);
+    let extra = extra_of(prog, spell.routine, pick, word);
+    (extra != [0; 8]).then_some(extra)
+}
+
+/// What the modes of `word` add to a spell's total (CR 702.120a, 700.2h,
+/// 702.172a, 601.2f): the pick's surcharge once for each mode past the first,
+/// and each chosen mode's own cost (`Program::mode_costs`).
+pub(super) fn extra_of(
+    prog: &dyn Program,
+    routine: u16,
+    pick: gx_prog::spell::ModePick,
+    word: u32,
+) -> gx_prog::spell::Pips {
+    let n = u8::try_from(word.count_ones().saturating_sub(1)).unwrap_or(u8::MAX);
+    let mut sum = pick.surcharge.map(|p| p.saturating_mul(n));
+    for (m, cost) in prog.mode_costs(routine).iter().enumerate() {
+        if word.checked_shr(m as u32).unwrap_or(0) & 1 != 0 {
+            for (s, c) in sum.iter_mut().zip(cost) {
+                *s = s.saturating_add(*c);
+            }
+        }
     }
-    let n = u8::try_from(extra).unwrap_or(u8::MAX);
-    Some(pick.surcharge.map(|p| p.saturating_mul(n)))
+    sum
 }
