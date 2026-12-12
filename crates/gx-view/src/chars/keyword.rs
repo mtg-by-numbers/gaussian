@@ -125,15 +125,17 @@ pub fn protection(e: &ChEntry) -> u8 {
 /// Layer 6's keyword counters (CR 122.1b, 613.1f) stamped in `lo..hi`:
 /// counter id `KEYWORD_FROM + k` grants keyword bit `k` to every member
 /// of `set` (bounded by `high().div_ceil(32)`) that has one. Keyword counters
-/// always live in the spill pool.
+/// always live in the spill pool. Returns whether a member has a keyword
+/// counter of any timestamp.
 pub(super) fn keyword_counters_pass(
     f: &Facts<'_>,
     walk: &mut [ChEntry],
     set: &[u32],
     lo: u32,
     hi: u32,
-) {
+) -> bool {
     use gx_state::event::counter::KEYWORD_FROM;
+    let mut any = false;
     let pool = f.counter_spill;
     #[cfg(debug_assertions)]
     super::members::bump_words_visited(set.len());
@@ -148,8 +150,11 @@ pub(super) fn keyword_counters_pass(
             let id = (c.cell & 0xff) as u8;
             // `hi == u32::MAX` is the last window: it holds `u32::MAX` too (F14).
             let within = (lo..hi).contains(&c.stamp) || (hi == u32::MAX && c.stamp == hi);
-            if c.cell >> 8 != 0 && id >= KEYWORD_FROM && within {
-                add |= 1u64.checked_shl(u32::from(id - KEYWORD_FROM)).unwrap_or(0);
+            if c.cell >> 8 != 0 && id >= KEYWORD_FROM {
+                any = true;
+                if within {
+                    add |= 1u64.checked_shl(u32::from(id - KEYWORD_FROM)).unwrap_or(0);
+                }
             }
             cell = usize::from(c.next);
         }
@@ -160,11 +165,18 @@ pub(super) fn keyword_counters_pass(
             x.signature = sg.to_le_bytes();
         }
     }
+    any
 }
 
 impl Walk<'_, '_> {
+    /// [`keyword_counters_pass`] over R. A walk changes neither R nor a
+    /// counter, so once a pass found no member with a keyword counter, the
+    /// windows of the later layer-6 entries hold nothing either.
     pub(super) fn keyword_counters(&mut self, lo: u32, hi: u32) {
+        if !self.keyword_cells {
+            return;
+        }
         let set = self.sets.get(..self.words).unwrap_or(&[]);
-        keyword_counters_pass(self.f, self.walk, set, lo, hi);
+        self.keyword_cells = keyword_counters_pass(self.f, self.walk, set, lo, hi);
     }
 }

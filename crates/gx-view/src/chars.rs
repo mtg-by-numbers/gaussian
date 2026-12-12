@@ -270,6 +270,9 @@ struct Walk<'w, 'f> {
     bf: [u32; MAX_WORDS],
     /// Whether R holds no battlefield slot: then no filtered scope has a member.
     off_field: bool,
+    /// Whether a member of R may have a keyword counter (CR 122.1b): until a
+    /// pass over R finds none (`keyword_counters`).
+    keyword_cells: bool,
     /// The layer-6 trace ([`layer6_trace`]): the slot whose membership each
     /// applied layer-6 entry reports, and where it reports it. `None` on
     /// every refresh path.
@@ -533,6 +536,7 @@ fn walk_layers<'a>(
         chosen_memo: core::cell::Cell::new(None),
         bf: [0; MAX_WORDS],
         off_field: false,
+        keyword_cells: true,
         visit,
     };
     {
