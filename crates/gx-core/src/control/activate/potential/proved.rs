@@ -33,6 +33,16 @@ pub fn proved_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
 }
 
+/// The units of a mana ability that adds several, each of a type its controller
+/// picks as it resolves (CR 106.1): their restriction key with no type, the
+/// types as a mask, and how many. `None` for any other ability.
+/// Read-only: nothing in the engine calls it.
+#[cold]
+#[inline(never)]
+pub fn each_unit(ab: &Ability<'_>, snow: bool) -> Option<(u16, u8, u8)> {
+    super::each::shape(ab, snow).map(|e| (e.key, e.mask, e.n))
+}
+
 /// Activation budget for a mana-costed mana ability `ab` of `slot` for `seat`
 /// (0 if not ready, 1 if tap/self-sac/once, else counter cap or `REPEAT`).
 #[cold]
