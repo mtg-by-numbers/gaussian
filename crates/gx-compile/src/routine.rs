@@ -365,7 +365,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
         | Effect::AddManaWhenSpent(_)
-        | Effect::AddManaCounted { .. } => mana_line(e, c, t)?,
+        | Effect::AddManaCounted { .. } => mana::line_of(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
         Effect::Continuous(x) => crate::effects::line(x, c, t)?,
@@ -459,24 +459,6 @@ fn pay_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::PayPerCounter(x, k) => pay::line_per(x, *k, c, t),
         _ => Err("compile:not a pay line".into()),
     }
-}
-
-/// Mana-producing effects (CR 106.1, 106.3, 106.6).
-fn mana_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    match e {
-        Effect::AddManaChoice { .. } => flow::mana_pick(e, c, t)?,
-        Effect::AddMana(list) => add_mana(list, c, t),
-        Effect::AddManaMore(x) => mana::line(x, c, t)?,
-        Effect::AddManaRider(x) => mana::haste(x, c, t)?,
-        Effect::AddManaWhenSpent(x) => mana::when_spent(x, c, t)?,
-        Effect::AddManaCounted {
-            mana: m,
-            per,
-            count,
-        } => mana::counted(*m, *per, count, c, t)?,
-        _ => return Err("compile:not a mana line".into()),
-    }
-    Ok(())
 }
 
 /// `DRAW`, `MILL`, `GAIN_LIFE` or `LOSE_LIFE` of `n` for each seat of `p`
