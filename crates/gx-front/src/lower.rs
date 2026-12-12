@@ -39,7 +39,6 @@ pub mod selfhit;
 pub mod split;
 pub mod stages;
 pub mod statics;
-pub mod tapown;
 pub mod tokens;
 pub mod transform;
 
@@ -229,10 +228,6 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
     }
     // #4417: a misread recipient is corrected on the decoded abilities first.
     if let Some(fixed) = selfhit::fix(f)? {
-        return lower_face(&fixed);
-    }
-    // #4441: a choice that lost "you control" gets it back on the decoded abilities.
-    if let Some(fixed) = tapown::fix(f)? {
         return lower_face(&fixed);
     }
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);

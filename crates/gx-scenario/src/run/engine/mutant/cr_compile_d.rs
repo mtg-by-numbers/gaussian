@@ -93,9 +93,9 @@ group! {
     /// `Targets` slots, leaving a later mode's prevention shield targeting
     /// slot 0 instead of its own target slot (wrong, CR 601.2c, 615.7, 700.2a).
     ModalShiftSkipsExternalTarget,
-    /// The "any number of untapped creatures" choice of the card whose pinned
-    /// data lost "you control" is lowered with no controller, so the choice
-    /// offers every seat's creatures (wrong, CR 608.2d, 109.5).
+    /// The "any number of untapped creatures you control" choice is lowered
+    /// with no controller, so it offers every seat's creatures (wrong,
+    /// CR 608.2d, 109.5).
     TapChoiceDropsController,
     /// "Becomes a <creature type>" of the three cards whose pinned data reads
     /// it as an add is lowered as read, so the target keeps its creature
@@ -298,7 +298,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::AlternativeCostNonManaDropped, "gx-front::lower::casting"),
     (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),
-    (M::TapChoiceDropsController, "gx-front::lower::tapown"),
+    (M::TapChoiceDropsController, "gx-front::lower::lanes::m1p_choose"),
     (M::BecomesTypeKeepsOthers, "gx-front::lower::becomes"),
 ];
 
