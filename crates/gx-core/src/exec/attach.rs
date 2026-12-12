@@ -173,6 +173,10 @@ impl Exec<'_> {
         } else {
             false
         };
+        if fits && gx_state::mutant::on("token-enters-unattached") {
+            // Mutant: the created token enters with no host row (CR 303.4f).
+            return Ok(());
+        }
         if let Some((_, host)) = host.filter(|_| fits) {
             let ev = Event::new(K::Attach, 0).with_a(a_val).with_b(host.to_u32());
             return self.stage_after(idx, ev, pc);

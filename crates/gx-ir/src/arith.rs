@@ -155,4 +155,25 @@ pub enum Expr {
     /// Total number of counters of seat kind `Counter` across `PlayerSet`
     /// (CR 122.1f: a player's poison counters, or summed over a player set).
     PlayerCounters(crate::effect::Counter, PlayerSet),
+    // #4251 (D-LABEL append)
+    /// The number of different values of a property among a set of objects
+    /// (CR 107.1: "the number of different powers among creatures you
+    /// control"); no member gives 0.
+    Distinct(ObjSet, DistinctProp),
+}
+
+/// The property whose different values [`Expr::Distinct`] counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DistinctProp {
+    /// Power as it is after every effect (CR 208.1, 613); a negative one is a
+    /// value like any other.
+    Powers,
+    /// The basic land types among the objects (CR 305.6): the five, one land
+    /// can add several.
+    BasicLandTypes,
+    /// The card types among the objects (CR 205.2a), as printed for a card
+    /// in a graveyard.
+    CardTypes,
+    /// The colours among the objects, 0 to 5 (CR 105.2): colourless is none.
+    Colours,
 }

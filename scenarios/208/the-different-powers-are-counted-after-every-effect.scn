@@ -1,0 +1,44 @@
+# The number of different powers among a group counts values, not creatures,
+# and reads each power after every effect (CR 208.1, 613). Creatures of power
+# 1, 2 and 2 show two powers: the spell gains 2 life. A +1/+1 counter on one
+# of the 2s makes it 3: three powers, so the same spell gains 3.
+scenario the-different-powers-are-counted-after-every-effect
+cites 208.1
+source cr-rule 208.1
+seats 2
+format duel
+tag size count
+def "Power Census" instant cost {U} filter "creature" does "COUNT_DISTINCT r3, #0, #0; GAIN_LIFE ctx.controller, r3; RET"
+def "Small Cub" creature 1/1
+def "Plain Bear" creature 2/2
+
+[setup]
+card p1 hand "Power Census" as @one
+card p1 hand "Power Census" as @two
+card p1 battlefield "Small Cub" as @cub
+card p1 battlefield "Plain Bear" as @bear1
+card p1 battlefield "Plain Bear" as @bear2
+mana p1 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+zone @one graveyard
+
+[actions]
+p1 op ADD_COUNTERS @bear2 +1/+1 1
+p1 cast @two
+p1 pass
+p2 pass
+
+[expect]
+life p1 25
+zone @two graveyard

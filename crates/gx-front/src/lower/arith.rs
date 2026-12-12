@@ -14,6 +14,7 @@
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
+//! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
 //! | `CountCounters` of `PoisonCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
@@ -31,7 +32,7 @@
 use super::filter::{number as operand, obj_ref, player_ref, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::arith::{Expr, Round};
+use gx_ir::arith::{DistinctProp, Expr, Round};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::value::Value as Num;
@@ -66,10 +67,15 @@ pub const KINDS: &[&str] = &[
     "SpentManaAggregation::Count",
     "SpentManaAggregation::DistinctColors",
     "SpentManaAggregation::MaximumPerColor",
+    "Expr::CountDistinct",
+    "DistinctProperty::Powers",
+    "DistinctProperty::BasicLandTypes",
+    "DistinctProperty::CardTypes",
+    "DistinctProperty::Colors",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/12";
+pub const VERSION: &str = "arith/13";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -138,6 +144,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "ObjectProperty" => Ok(object_property(args(v))?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
         "CountCounters" => player_counters(args(v)),
+        "CountDistinct" => distinct(args(v))?,
         _ => return None,
     };
     Some(e.and_then(|e| {
@@ -293,6 +300,21 @@ fn mana_spent(a: &Value) -> Option<Expr> {
         "MaximumPerColor" if plain => Some(Expr::ManaSpentMaxColour(o)),
         _ => None,
     }
+}
+
+/// `CountDistinct`: how many different powers, basic land types, card types
+/// or colours the objects have (CR 208.1, 305.6, 205.2a, 105.2). Any other
+/// property (names, controllers, owners, creature types) gives `None`: its
+/// refusal by kind.
+fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
+    let p = match a.get("property").and_then(Value::str)? {
+        "Powers" => DistinctProp::Powers,
+        "BasicLandTypes" => DistinctProp::BasicLandTypes,
+        "CardTypes" => DistinctProp::CardTypes,
+        "Colors" | "Colours" => DistinctProp::Colours,
+        _ => return None,
+    };
+    Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| Expr::Distinct(s, p)))
 }
 
 /// `CountCounters` on players (CR 122.1f): poison counters on a player or

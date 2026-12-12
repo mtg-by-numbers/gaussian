@@ -43,6 +43,9 @@ group! {
     /// An effect that puts an Aura onto the battlefield attached to an
     /// object it can't legally enchant lets it enter (CR 303.4i).
     PutAttachedAuraIllegalHostEnters,
+    /// A token created attached to a host enters with no host row, so it
+    /// enters unattached (CR 701.7a, 303.4f).
+    TokenEntersUnattached,
     /// A `-X` loyalty cost's X is not capped by the loyalty counters: the
     /// announcement offers an X the permanent cannot pay (CR 606.6).
     LoyaltyXUncapped,
@@ -67,6 +70,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StaticRegenerationIgnored, "static-regeneration-ignored"),
     (M::AuraHostNotChosen, "aura-host-not-chosen"),
     (M::LoyaltyXUncapped, "loyalty-x-uncapped"),
+    (M::TokenEntersUnattached, "token-enters-unattached"),
     (
         M::PutAttachedNonAttachmentAttaches,
         "put-attached-non-attachment-attaches",
@@ -141,6 +145,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TokenEntersUnattached,
+        &["303.4f"],
+        &["a-real-spell-creates-a-role-attached-to-its-target"],
+    ),
+    (
         M::LoyaltyXUncapped,
         &["606.6"],
         &["a-real-planeswalker-pays-minus-x-loyalty"],
@@ -176,6 +185,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::PutAttachedAuraIllegalHostEnters,
         "gx-core::exec::library::put_attached",
     ),
+    (M::TokenEntersUnattached, "gx-core::exec::attach"),
+    // The point stages no host row for the created token (the rule row's
+    // home, CR 303.4f, as for `AuraHostNotChosen`).
+    (M::TokenEntersUnattached, "gx-core::control::choose"),
     (
         M::LoyaltyXUncapped,
         "gx-core::control::activate::xcost",

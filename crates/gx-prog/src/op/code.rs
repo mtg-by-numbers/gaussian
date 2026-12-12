@@ -385,6 +385,8 @@ ops! {
     GetTally = 0x2D "GET_TALLY" Query [Dst Obj Index]
         reads [TALLY LIFE_TALLY DRAW_TALLY CAST_TALLY] chars [] emits [];
     CountSet = 0x2E "COUNT_SET" Query [Dst Set Filter] reads [ZONE] chars [] emits [];
+    CountDistinct = 0x2F "COUNT_DISTINCT" Query [Dst Filter Index]
+        reads [ZONE ORDER] chars [CHARS_PT CHARS_TYPES CHARS_COLORS CHARS_SUBTYPES] emits [];
 
     Target = 0x30 "TARGET" Choice [Dst Index None] reads [STACK ZONE] chars [] emits [];
     ChooseMay = 0x31 "CHOOSE_MAY" Choice [Dst Obj None] reads [CONTROL] chars [] emits [ChoiceMade];
