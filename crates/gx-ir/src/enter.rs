@@ -65,6 +65,19 @@ pub enum Choose {
     ColourExcept(Colour),
 }
 
+/// "As this enters, you may have it enter as a copy of a permanent on the battlefield that
+/// passes `filter`" (CR 614.1c, 614.12, 707.2, 707.5): its controller chooses a permanent, not a
+/// target, or none; the copy takes that permanent's copiable values and enters as the card they
+/// name (CR 707.6, 614.12).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CopyEntry {
+    /// The permanents it may copy, read as they are on the battlefield now.
+    pub filter: Filter,
+    /// It enters tapped when it is a copy (the same replacement says so, CR 614.1d); it does not
+    /// when its controller copies nothing.
+    pub tapped: bool,
+}
+
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Entry {
@@ -89,4 +102,7 @@ pub struct Entry {
     /// such a card its controller chooses whether to reveal one (every player
     /// sees it); without, or when they decline, it enters tapped.
     pub reveal: Option<Cond>,
+    /// It may enter as a copy of a permanent on the battlefield (CR 614.1c, 707.2); `None` when
+    /// it may not.
+    pub copy: Option<CopyEntry>,
 }

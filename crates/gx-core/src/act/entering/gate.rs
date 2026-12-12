@@ -37,7 +37,7 @@ pub(super) fn battlefield_grants<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Pr
     // A layer-1a copy gives a permanent another card's face inside `chars`
     // alone (CR 613.2a, 707.2), so while one is in effect any permanent may
     // be a granter: gate every battlefield move in.
-    if copy_effects(&r) {
+    if copy_effects(&r, prog) {
         return true;
     }
     let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
@@ -50,25 +50,36 @@ pub(super) fn battlefield_grants<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Pr
 
 /// Whether the store holds a layer-1a copy effect (CR 613.2a, 707.2): an
 /// in-use record whose first layer part is [`layer::L1A`], found off the
-/// `ce` free mask.
+/// `ce` free mask. A permanent that entered as a copy (`BUILTIN_ENTRY_COPY_ROUTINE`) opens the
+/// gate only when the card it copied carries entry grants, which its record's registers name.
 #[inline(never)]
-fn copy_effects<B: ?Sized>(r: &Regions<'_, B>) -> bool {
+fn copy_effects<B: ?Sized>(r: &Regions<'_, B>, prog: &dyn Program) -> bool {
     let mut at = 0;
     for &word in &*r.ce_free {
         let mut used = !word;
         while used != 0 {
             let bit = used.trailing_zeros() as usize;
             used &= used - 1;
-            if r.ce
-                .get(at + bit)
-                .is_some_and(|rec| rec.layer == layer::L1A)
-            {
+            if r.ce.get(at + bit).is_some_and(|rec| {
+                rec.layer == layer::L1A
+                    && (rec.routine != gx_view::ce::BUILTIN_ENTRY_COPY_ROUTINE
+                        || copied_grants(prog, copy_val::from_regs(rec.regs)))
+            }) {
                 return true;
             }
         }
         at += 32;
     }
     false
+}
+
+/// Whether the card and face the copy value `v` names carry entry grants (CR 614.1c, 707.2).
+fn copied_grants(prog: &dyn Program, v: u32) -> bool {
+    let (card, face) = (copy_val::card(v), copy_val::face(v));
+    face & copy_val::PROFILE == 0
+        && !prog
+            .entry_grants(card, chars::printed_face(prog, card, face))
+            .is_empty()
 }
 
 /// Whether battlefield slot `s`'s face carries entry grants (CR 614.1c,

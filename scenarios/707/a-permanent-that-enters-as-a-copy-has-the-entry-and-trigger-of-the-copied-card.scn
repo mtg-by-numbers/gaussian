@@ -1,0 +1,97 @@
+# A permanent that may enter as a copy of another (CR 614.1c, 707.5): its controller chooses a
+# permanent on the battlefield, which is no target, and it enters with that permanent's copiable
+# values (CR 707.2, 614.12). The counters and the entering trigger of the copied card are the
+# copy's own: it enters with the counters that card enters with (CR 707.6, 614.12) and its trigger
+# sees the copied card as it enters (CR 603.6a). The copied permanent's counters and the size
+# effect on it this turn are no copiable values (CR 707.2): it is a 3/3, not the 7/7 that
+# permanent is. It stays a copy after the copied permanent leaves.
+scenario a-permanent-that-enters-as-a-copy-has-the-entry-and-trigger-of-the-copied-card
+cites 707.5 614.12
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry counters trigger oracle
+def "Stand-in Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Stand-in Hulk" oracle b8020a8b-557b-465d-865d-b59fecd7abc1
+def "Stand-in Surge" oracle 013a465b-7034-45fe-bf62-c3d273131ec5
+
+[setup]
+card p3 battlefield "Stand-in Hulk" as @hulk counter +1/+1 3
+card p1 hand "Stand-in Mimic" as @mimic
+card p1 hand "Stand-in Surge" as @surge
+mana p1 {U}{U}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @hulk
+
+[expect]
+zone @surge stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @hulk 7
+
+[actions]
+p1 cast @mimic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hulk
+zone @mimic stack
+
+[actions]
+p1 choose @hulk
+
+[expect]
+zone @mimic battlefield
+new-object @mimic
+counter @mimic +1/+1 3
+power @mimic 3
+toughness @mimic 3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+power @mimic 3
+
+[actions]
+p1 op MOVE @hulk graveyard
+
+[expect]
+zone @hulk graveyard
+zone @mimic battlefield
+power @mimic 3
+counter @mimic +1/+1 3

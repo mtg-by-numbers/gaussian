@@ -387,7 +387,8 @@ copiable values name (`ChEntry::copy`), else the printed one, and for a permanen
 built-in layer-1a routine `BUILTIN_ENTRY_COPY_ROUTINE`, in the entering batch, lasting while it is on
 the battlefield (CR 603.6a). A copied card's own "may enter as a copy" is not asked again. Cost: the
 read-ahead path of a batch whose move has such an entry; the grant gate (`act::entering::gate`)
-opens for a battlefield move while any layer-1a record lives, this one included.
+opens for a battlefield move while a layer-1a record lives, and for this record only when
+the card it copied carries entry grants.
 
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is

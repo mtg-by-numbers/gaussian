@@ -138,6 +138,7 @@ files! {
     enchant_controller = "enchant_controller.rs",
     enter_from_graveyard = "enter_from_graveyard.rs",
     enter_pair1_if = "enter_pair1_if.rs",
+    entry_copy = "entry_copy.rs",
     entry_grant = "entry_grant.rs",
     equip_not_self = "equip_not_self.rs",
     event_placements = "event_placements.rs",
