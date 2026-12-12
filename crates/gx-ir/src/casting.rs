@@ -27,6 +27,11 @@ pub enum FlashCost {
     Mana(Pips),
     /// The card's own mana cost ("Flashback: its mana cost").
     Printed,
+    // #2913 slice C (D-LABEL append)
+    /// CR 702.34a, 118.3, 601.2h: a written cost whose parts are one `Mana`
+    /// part and one fixed life payment ("Flashback {2}{R}, Pay 3 life"). The
+    /// life is paid only when the permission is used.
+    Cost(Box<crate::cost::Cost>),
 }
 
 /// One way to cast, for the card that has it.

@@ -222,7 +222,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
-        | Filter::DealtDamageThisTurn => {}
+        | Filter::DealtDamageThisTurn
+        | Filter::Modified
+        | Filter::Equipped
+        | Filter::Enchanted => {}
     }
 }
 
@@ -293,7 +296,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid | Cond::Renowned | Cond::DefenderHasMostLife => {}
+        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::Renowned | Cond::DefenderHasMostLife => {}
     }
 }
 
@@ -309,7 +312,8 @@ fn cost(c: &Cost, seen: &mut Seen) {
             CostPart::Mana(_)
             | CostPart::ManaAnyNumberOfTimes(_)
             | CostPart::Tap
-            | CostPart::Untap => {}
+            | CostPart::Untap
+            | CostPart::DiscardHand => {}
             // CR 118.3: counters on the source name no target.
             CostPart::PutCountersOnSource { .. } => {}
             CostPart::Sacrifice { set, .. } => obj_set(set, seen),
@@ -641,6 +645,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(set, seen);
         }
         Effect::ChooseCards(x) => {
+            player_ref(x.player, seen);
+            obj_set(&x.set, seen);
+        }
+        Effect::AttachToChosen { what, player, set } => {
+            obj_ref(*what, seen);
+            player_ref(*player, seen);
+            obj_set(set, seen);
+        }
+        Effect::ChooseAct(x) => {
             player_ref(x.player, seen);
             obj_set(&x.set, seen);
         }

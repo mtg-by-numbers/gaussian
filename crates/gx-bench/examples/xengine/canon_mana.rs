@@ -18,7 +18,8 @@
 //! CR 605.3a); any other branched source counts the unit both arms guarantee
 //! (`branch_unit_of`). A source whose ability sacrifices itself (with or without
 //! `{T}`) is a candidate only in a second pass, tried when the first
-//! finds no set (CR 605.1a, 601.2g).
+//! finds no set (CR 605.1a, 601.2g); so is one that sacrifices other permanents.
+//! Abilities that take other objects are in `canon_mana_objects.rs`.
 
 use std::mem::offset_of;
 
@@ -40,6 +41,7 @@ use gx_view::derive::Buffer;
 use super::CanonSession;
 use life::{LifeBudget, life_cost};
 use multi::{Multi, SlotYield, best_over};
+use objects::object_cost;
 use slot::SlotMech;
 use yield_::LinearYield;
 
@@ -65,6 +67,9 @@ pub(super) struct ManaPlan {
     pub(super) refs: [u16; MAX_CANDS],
     pub(super) abils: [u8; MAX_CANDS],
     pub(super) used: u32,
+    /// The payment window whose last step may still take objects as its cost,
+    /// and the ref of the step's source (`canon_mana_objects.rs`).
+    pub(super) taking: Option<(u16, u16)>,
 }
 
 impl ManaPlan {
@@ -76,6 +81,7 @@ impl ManaPlan {
             refs: [0; MAX_CANDS],
             abils: [u8::MAX; MAX_CANDS],
             used: 0,
+            taking: None,
         }
     }
 
@@ -84,6 +90,7 @@ impl ManaPlan {
         self.fallback = false;
         self.len = 0;
         self.used = 0;
+        self.taking = None;
     }
 }
 
@@ -287,6 +294,7 @@ impl<P: Program> CanonSession<'_, P> {
         if self.follow.on() {
             return self.handle_mana_window_follow(d);
         }
+        self.mana_plan.taking = None;
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
         let codes = &buf[..n];
@@ -325,6 +333,13 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if !self.mana_plan.fallback {
             if let Some(idx) = self.next_planned_mana(codes) {
+                return self.pay_step(&d, idx, codes);
+            }
+            // An object a planned ability's cost took may itself have been
+            // planned: what is left to pay is planned again.
+            if self.compute_mana_plan(&d, codes).is_ok()
+                && let Some(idx) = self.next_planned_mana(codes)
+            {
                 return self.pay_step(&d, idx, codes);
             }
             self.note_mana_fallback(d.frame, "next");
@@ -426,6 +441,7 @@ impl<P: Program> CanonSession<'_, P> {
     fn collect_window_cands(
         &mut self,
         (seat, sacrifice, admit): (u8, bool, u128),
+        again: Option<&[u8; 8]>,
         codes: &[u32],
         out: &mut [PlanCand; MAX_CANDS],
         multi: &mut Multi,
@@ -444,13 +460,15 @@ impl<P: Program> CanonSession<'_, P> {
                 && cm.slot != slot
             {
                 budget.charge(slot_life);
+                cy.repeat(again);
                 self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
                 (cur, cy, slot_life) = (None, SlotYield::new(), 0);
             }
             let Some(ab) = self.slot_ability(slot, ability) else {
                 continue;
             };
-            if !tap_only(&ab, sacrifice) || !ab.effect.targets.is_empty() {
+            let objects = object_cost(&ab, sacrifice);
+            if !(objects || tap_only(&ab, sacrifice)) || !ab.effect.targets.is_empty() {
                 continue;
             }
             let life = life_cost(&ab);
@@ -481,10 +499,14 @@ impl<P: Program> CanonSession<'_, P> {
             let cm = cur.get_or_insert_with(|| SlotMech::new(slot));
             cm.note(ability, unit_key);
             cy.note(ability, y);
+            if objects {
+                cy.uses(self.object_reps(seat, slot, &ab));
+            }
             slot_life = slot_life.max(life);
         }
         if let Some(cm) = cur.as_ref() {
             budget.charge(slot_life);
+            cy.repeat(again);
             self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
         }
         Some(n)
@@ -522,6 +544,7 @@ impl<P: Program> CanonSession<'_, P> {
             n = self
                 .collect_window_cands(
                     (d.seat, sacrifice, admit),
+                    (!costed).then_some(&pips),
                     codes,
                     &mut cands,
                     &mut multi,
@@ -573,8 +596,18 @@ impl<P: Program> CanonSession<'_, P> {
         }
         let pay = (&pool, &pips, admit);
         self.least_life(codes, pay, (&cands[..n], &chosen[..n]), &mut assigned[..n]);
+        let mut steps = [(0u16, u8::MAX); MAX_CANDS];
+        let k = self
+            .repeat_steps(
+                (d.seat, admit),
+                codes,
+                &cands[..n],
+                &mut chosen[..n],
+                &mut steps,
+            )
+            .ok_or("store")?;
         let (c, ch, a) = (&cands[..n], &chosen[..n], &assigned[..n]);
-        if !self.store_mana_plan(d.frame, (c, ch, a), &[]) {
+        if !self.store_mana_plan(d.frame, (c, ch, a), &steps[..k]) {
             return Err("store");
         }
         if budget.saw_life && self.plan_life_cost(codes) > budget.limit {
@@ -660,6 +693,9 @@ impl<P: Program> CanonSession<'_, P> {
 
 #[path = "canon_mana_multi.rs"]
 mod multi;
+
+#[path = "canon_mana_objects.rs"]
+mod objects;
 
 #[path = "canon_mana_slot.rs"]
 mod slot;

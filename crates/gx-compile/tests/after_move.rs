@@ -170,14 +170,23 @@ fn a_read_before_the_move_refuses() {
     assert_eq!(why, "compile:object after a move before the move");
 }
 
-/// The object the event's subject became stays refused: it needs `FOLLOW`.
+/// CR 400.7, 400.7e, 603.6c: the object the event's subject became is read by
+/// `FOLLOW` on the resolving trigger's subject (the named operand, no register
+/// or slot) before the move that names it; outside a trigger there is no
+/// subject, so it refuses.
 #[test]
-fn the_event_destination_stays_refused() {
-    let why = compile(vec![Effect::Move(
+fn the_event_destination_is_read_by_follow() {
+    let b = body(vec![Effect::Move(
         one(ObjRef::EventDestination),
         Destination::Hand,
-    )])
-    .expect_err("no read of an event subject's new object is built");
+    )]);
+    let c = routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard)
+        .expect("a trigger has a subject to follow");
+    let first = c.ops.first().expect("an op").code();
+    assert_eq!(first, Opcode::Follow as u16, "{}", text(&c));
+    let at = |n: usize| gx_prog::op::Instr::decode(c.ops[n]).expect("decodes");
+    assert_eq!(at(0).args[1], gx_prog::op::FOLLOW_SUBJECT);
+    let why = routine::compile(&b, &Subtypes::default()).expect_err("no subject outside a trigger");
     assert_eq!(why, "engine:object after a move not built: operand event");
 }
 

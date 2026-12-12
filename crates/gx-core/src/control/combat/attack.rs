@@ -302,7 +302,13 @@ fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !must && !scan.active.has_attack_reqs() {
         return false;
     }
-    (must && !scan.active.has_attack_costs())
+    // CR 508.1c, 508.1d: a creature with no defender it may attack is not owed.
+    (must
+        && !scan.active.has_attack_costs()
+        && (!scan.active.has_attack_where()
+            // Engine point (CR 508.1d): the wrong engine owes it with nowhere to go.
+            || gx_state::mutant::on("attack-where-owed")
+            || scan.active.has_defender(cx, u, scan.seat, &scan.walkers)))
         || super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active).has_free()
 }
 
@@ -405,7 +411,11 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .then(|| super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active));
     let ok = |t: u32| pref.as_ref().is_none_or(|p| p.allows(t));
     for s in 0..n as u8 {
-        if s == scan.seat || live & (1 << s) == 0 || !ok(s as u32) {
+        if s == scan.seat
+            || live & (1 << s) == 0
+            || !ok(s as u32)
+            || !scan.active.may_attack(cx, u, checks::Defending::Player(s))
+        {
             continue;
         }
         let cost = scan.active.attack_cost(u, checks::Defending::Player(s));
@@ -424,6 +434,9 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(w) = super::unit(cx, p) else {
             continue;
         };
+        if Active::of_walker(&w).is_some_and(|d| !scan.active.may_attack(cx, u, d)) {
+            continue;
+        }
         let cost = scan.active.attack_cost(
             u,
             checks::Defending::Permanent {
@@ -480,6 +493,9 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .active
             .attack_cost(&u, checks::Defending::Player(t as u8));
         return Ok(valid
+            && scan
+                .active
+                .may_attack(cx, &u, checks::Defending::Player(t as u8))
             && checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)?
             && super::solver::attack_extendable(slot, t));
     }
@@ -494,17 +510,14 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     else {
         return Ok(false);
     };
-    let cost = scan.active.attack_cost(
-        &u,
-        checks::Defending::Permanent {
-            seat: d,
-            walker: w.types & ty::PLANESWALKER != 0,
-        },
-    );
-    Ok(
-        checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)?
-            && super::solver::attack_extendable(slot, t),
-    )
+    let def = checks::Defending::Permanent {
+        seat: d,
+        walker: w.types & ty::PLANESWALKER != 0,
+    };
+    let cost = scan.active.attack_cost(&u, def);
+    Ok(scan.active.may_attack(cx, &u, def)
+        && checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)?
+        && super::solver::attack_extendable(slot, t))
 }
 
 /// The answer: `ATTACK` proposes one `DeclareAttacker` (the cursor moves on

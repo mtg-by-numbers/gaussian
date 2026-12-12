@@ -48,6 +48,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             ),
             1,
         )),
+        // CR 700.9, 301.5, 303.4: a state of the candidate's attachment chain.
+        atom::WORN => Some((i16::from(c.worn & a.value as u8 != 0), 1)),
         _ => turn_history_lhs(a.kind, c.turn_history),
     }
 }

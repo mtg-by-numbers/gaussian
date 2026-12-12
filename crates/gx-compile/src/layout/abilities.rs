@@ -2,6 +2,7 @@
 //! its keyword, activated, triggered and static abilities into the [`Row`].
 
 use super::*;
+use gx_ir::ability::ActCond;
 
 fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
     crate::walk::all(effects).iter().any(|e| {
@@ -38,8 +39,10 @@ pub(super) fn ability_row(
             other => legs.push(leg(other, st)?),
         }
     }
-    if let Some(cond) = &limits.cond {
-        legs.push(parts::act_cond(cond, st)?);
+    match &limits.cond {
+        Some(ActCond::CouldProduce(f)) => legs.push(parts::could_produce(f, body, st)?),
+        Some(cond) => legs.push(parts::act_cond(cond, st)?),
+        None => {}
     }
     if limits.once_each_turn && !crate::toggle::on("once-per-turn-dropped") {
         legs.push(spell::Leg {

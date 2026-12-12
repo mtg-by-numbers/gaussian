@@ -16,13 +16,14 @@
 //! 603.6c, 603.10a). Both are public zones; a hand or a library is not, and
 //! refuses `engine:source became <zone>`.
 //!
-//! The object the triggering event's subject became needs the `FOLLOW` op,
-//! which no executor runs yet (`exec_routes`): `ObjRef::EventDestination`
-//! keeps its refusal.
+//! The object the triggering event's subject became is read into a register by
+//! `FOLLOW` on the resolving trigger's subject ([`event_destination`]); the
+//! register is dead when the subject is a token, moved again, or went to a
+//! hidden zone (CR 400.7). A loop's skip list keeps the refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::targets;
+use super::{Text, targets};
 use crate::filter::Refusal;
 use gx_ir::{
     ability::TriggerEvent,
@@ -135,4 +136,17 @@ pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Ref
         return Err("engine:counters as it last existed".into());
     }
     Ok(())
+}
+
+/// `ObjRef::EventDestination` as an operand: `FOLLOW` on the resolving
+/// trigger's subject into a fresh register (CR 400.7, 400.7e, 603.6c). Only a
+/// trigger body has a subject, and a union batch has no one register for it.
+pub(crate) fn event_destination(t: &mut Text<'_>) -> Result<String, Refusal> {
+    if !t.trigger || t.batched {
+        return Err("engine:object after a move not built: operand event".into());
+    }
+    let r = t.reg()?;
+    t.lines
+        .push(format!("FOLLOW r{r}, {}", gx_prog::op::FOLLOW_SUBJECT));
+    Ok(format!("r{r}"))
 }

@@ -17,7 +17,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/3";
+pub const VERSION: &str = "anyof/4";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -200,7 +200,9 @@ fn class(e: &TriggerEvent) -> Class {
             ..
         } => Class::Enter,
         // CR 701.21a: a sacrifice is a move off the battlefield.
-        T::ZoneChange { .. } | T::Leaves(_) | T::Sacrifices { .. } => Class::Moves,
+        T::ZoneChange { .. } | T::Leaves(_) | T::Sacrifices { .. } | T::LeavesGraveyard { .. } => {
+            Class::Moves
+        }
         T::Step { step, .. } => Class::Step(*step as u8),
         T::Attacks(_) => Class::Other(0),
         // The same engine event as a plain attack, so an alternative pair of

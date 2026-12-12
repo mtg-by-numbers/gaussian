@@ -1,0 +1,28 @@
+# Two seats. The same real sorcery as in the neighbouring scenario (Oracle id
+# 7a5ff4d4-27b7-47d4-ba88-970c63c4e3fb), now in p1's graveyard and cast with
+# flashback (CR 702.34a): it was cast from a graveyard, so it reads the fact
+# before it is exiled as it resolves, and creates ten tokens.
+scenario a-real-spell-asking-if-it-was-cast-from-a-graveyard-makes-the-larger-effect-with-flashback
+cites 608 601
+source cr-rule 608
+seats 2
+format duel
+tag cast flashback oracle
+def "Echo Devotion" oracle 7a5ff4d4-27b7-47d4-ba88-970c63c4e3fb
+
+[setup]
+card p1 graveyard "Echo Devotion" as @devotion
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @devotion as flashback
+p1 pass
+p2 pass
+
+[expect]
+zone @devotion exile
+count p1 battlefield 10

@@ -225,7 +225,7 @@ def measure_rows(keys):
 
 
 def build():
-    b = subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench"], cwd=ROOT)
+    b = subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench", "--bin", "gx-bench"], cwd=ROOT)
     return b.returncode == 0
 
 
@@ -384,7 +384,7 @@ def main(argv=None):
                   "install valgrind to run this step (CI never skips it)")
             return 0
         if not a.no_build and not build():
-            print("bench-regress: FAIL: cargo build --release -p gx-bench failed")
+            print("bench-regress: FAIL: cargo build --release -p gx-bench --bin gx-bench failed")
             return 1
         now = measure_rows(gated)
     verdicts = compare(base, now, gated, ci=ci, extra=extra)

@@ -324,6 +324,15 @@ pub enum Filter {
     /// 608.2c): "attached to it", "attached to target creature", "attached to
     /// ~".
     AttachedTo(ObjRef),
+    // #4322 attachment-state filters (D-LABEL append)
+    /// The permanent is modified (CR 700.9): it has a counter of any kind, an
+    /// Equipment attached to it, or an Aura its own controller controls
+    /// attached to it.
+    Modified,
+    /// An Equipment is attached to the permanent (CR 301.5, 700.9).
+    Equipped,
+    /// An Aura is attached to the permanent (CR 303.4, 700.9).
+    Enchanted,
 }
 
 /// A set of objects (CR 109).

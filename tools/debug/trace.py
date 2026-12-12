@@ -1,11 +1,15 @@
 """trace.py: read two parity traces and say where they first differ.
 
-    python3 -I tools/debug/trace.py diff A.tsv B.tsv [--game G] [--json]
+    python3 -I tools/debug/trace.py diff A.tsv B.tsv [--game G] [--after N] [--json]
+    python3 -I tools/debug/trace.py choices A.tsv --game G [--first K] [--last K]
     python3 -I tools/debug/trace.py board A.tsv --game G [--k K]
 
 `diff` prints, per game (or the one named), the first differing record, the decision
 before it (the choice both sides had made), the options only one side lists (when both
-traces carry `O` records) and the board at the last sync point before the difference.
+traces carry `O` records) and the board at the last sync point before the difference;
+`--after N` adds the next N decisions of both sides. A game that a trace stopped on purpose
+(an `X` record) is `excluded`, with the side, the reason and the decision it stopped at.
+`choices` lists the decisions of one trace, a line each, with every option.
 `board` prints the board of one trace at a decision. It reads files only and never runs an
 engine; the reader and the decoders are those of tools/xengine/parity (parity.py,
 botview_diff.py), so a format change lands in one place. Cards are shown as the
@@ -15,6 +19,7 @@ Design: docs/hld/27-decision-api.md; issue #4290 (step 1).
 import argparse
 import json
 import os
+import re
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,8 +31,41 @@ import parity  # noqa: E402  (path set above)
 from botview_diff import BF_FIELDS  # noqa: E402
 
 
+# Records that say how a game went, never a kind of record one engine does not write.
+OUTCOMES = frozenset("XE")
+_CANON = os.path.join(_HERE, "..", "..", "crates", "gx-oracle", "src", "canon.rs")
+
+
 def _ref(x):
     return f"{x:04x}"
+
+
+def _canon_names(module):
+    """{value: name} of the u8 constants in one `pub mod` of canon.rs; {} when it is not there."""
+    try:
+        with open(_CANON, encoding="utf-8") as fh:
+            body = re.search(rf"pub mod {module} \{{(.*?)\n\}}", fh.read(), re.S)
+    except OSError:
+        return {}
+    found = re.findall(r"pub const (\w+): u8 = (\w+);", body.group(1)) if body else []
+    return {int(v, 0): n for n, v in found}
+
+
+ACTS, KINDS = _canon_names("act"), _canon_names("kind")
+
+
+def code_text(code):
+    """A canonical action code (16 hex digits) as `NAME a=REF b=REF x=N flags=F`, zero fields left
+    out (a `b` of 0 is seat 0 where the act names a recipient, so it stays)."""
+    v = int(code, 16)
+    act, a, b, x, flags = v >> 56, v >> 40 & 0xFFFF, v >> 24 & 0xFFFF, v >> 8 & 0xFFFF, v & 0xFF
+    name = ACTS.get(act, f"{act:02x}")
+    parts = [name]
+    parts += [f"a={_ref(a)}"] if a else []
+    parts += [f"b={_ref(b)}"] if b or name in ("TARGET", "ASSIGN", "ATTACK") else []
+    parts += [f"x={x}"] if x else []
+    parts += [f"flags={flags:02x}"] if flags else []
+    return " ".join(parts)
 
 
 def _projection_at(game, idx, k):
@@ -73,7 +111,8 @@ def _decision(rec):
     if rec is None or rec[0] != "D":
         return None
     return {"k": rec[2], "seat": rec[3], "kind": rec[4], "purpose": rec[5],
-            "n_options": rec[6], "options_hash": rec[7], "chosen": rec[8]}
+            "n_options": rec[6], "options_hash": rec[7], "chosen": rec[8],
+            "chosen_code": rec[9]}
 
 
 def _choice_before(stream, idx):
@@ -112,10 +151,12 @@ def _restrict(game, drop):
     return out, keep
 
 
-def diff_game(ga, gb, drop=frozenset()):
-    """One game: {"status": "identical"|"diverged", ...} with the context of the first difference.
+def diff_game(ga, gb, drop=frozenset(), after=0):
+    """One game: {"status": "identical"|"diverged"|"excluded", ...} with the context of the first
+    difference, or where and why a trace stopped.
 
     drop: record kinds only one trace carries; they are left out of the comparison.
+    after: how many decisions of each side to add, from the first difference on.
     """
     oa, ob = ga, gb
     if drop:
@@ -124,10 +165,12 @@ def diff_game(ga, gb, drop=frozenset()):
     else:
         ka, kb = None, None
     res = parity.compare_game(ga, gb)
-    if res["status"] != "diverged":
-        return {"status": res["status"], **({"reason": res["reason"]} if "reason" in res else {})}
-    idx = res["_idx"]
     sa, sb = ga["stream"], gb["stream"]
+    if res["status"] == "excluded":
+        return _excluded(res, sa, sb)
+    if res["status"] != "diverged":
+        return {"status": res["status"]}
+    idx = res["_idx"]
     out = {
         "status": "diverged", "class": res["class"], "field": res["field"], "k": res["k"],
         "index": idx,
@@ -145,16 +188,39 @@ def diff_game(ga, gb, drop=frozenset()):
         proj = _projection_at(g, at, res["k"])
         if proj is not None:
             out.setdefault("board", {})[side] = board(proj)
+    if after:
+        out["after"] = {side: choices(g, res["k"], res["k"] + after - 1)
+                        for side, g in (("left", oa), ("right", ob))}
+    return out
+
+
+def _excluded(res, sa, sb):
+    """An excluded game: the reason, and the side and decision of the `X` record when one names it."""
+    out = {"status": "excluded", "reason": res["reason"]}
+    for side, s in (("left", sa), ("right", sb)):
+        rec = s[res["_idx"]] if res["_idx"] < len(s) else None
+        if rec is not None and rec[0] == "X":
+            out.update(side=side, k=rec[2], detail=rec[4])
+            break
+    return out
+
+
+def choices(game, first=0, last=None):
+    """The decisions first..last of one game, each with its options when the trace has them."""
+    out = []
+    for i, rec in enumerate(game["stream"]):
+        if rec[0] == "D" and rec[2] >= first and (last is None or rec[2] <= last):
+            out.append(dict(_decision(rec), options=game["O_at"].get(i)))
     return out
 
 
 def one_sided(ta, tb):
-    """(kinds only ta carries, kinds only tb carries)."""
-    ka, kb = kinds(ta), kinds(tb)
+    """(kinds only ta carries, kinds only tb carries); an outcome record is never one of them."""
+    ka, kb = kinds(ta) - OUTCOMES, kinds(tb) - OUTCOMES
     return sorted(ka - kb), sorted(kb - ka)
 
 
-def diff_traces(ta, tb, game=None):
+def diff_traces(ta, tb, game=None, after=0):
     """{game: diff_game} over the games both traces hold (or the one named).
 
     Kinds only one trace carries anywhere are left out of every comparison.
@@ -163,7 +229,7 @@ def diff_traces(ta, tb, game=None):
     if game is not None:
         ids = [g for g in ids if g == game]
     drop = frozenset(k for side in one_sided(ta, tb) for k in side)
-    return {g: diff_game(ta["games"][g], tb["games"][g], drop) for g in ids}
+    return {g: diff_game(ta["games"][g], tb["games"][g], drop, after) for g in ids}
 
 
 def header_line(ta, tb):
@@ -209,14 +275,24 @@ def _fmt_choice(c):
     if c is None:
         return "none"
     return (f"k={c['k']} seat={c['seat']} kind={c['kind']} purpose={c['purpose']} "
-            f"options={c['n_options']} chosen={c['chosen']}")
+            f"options={c['n_options']} chosen={c['chosen']} ({code_text(c['chosen_code'])})")
+
+
+def _fmt_decision(c):
+    """One decision a line: what was chosen, then every option."""
+    opts = c["options"]
+    listed = (f"{c['n_options']} options, not recorded" if opts is None
+              else " | ".join(code_text(o) for o in opts))
+    return (f"k={c['k']} seat={c['seat']} {KINDS.get(c['kind'], c['kind'])} "
+            f"=> {code_text(c['chosen_code'])}   [{listed}]")
 
 
 def format_diff(results):
     lines = []
     for g, r in results.items():
         if r["status"] != "diverged":
-            lines.append(f"game {g}: {r['status']}" + (f" ({r['reason']})" if "reason" in r else ""))
+            where = f" at k={r['k']}, {r['side']}: {r['detail']}" if "side" in r else ""
+            lines.append(f"game {g}: {r['status']}" + (f" ({r['reason']})" if "reason" in r else "") + where)
             continue
         lines.append(f"game {g}: {r['class']} ({r['field']}) at k={r['k']}, record {r['index']}")
         lines.append(f"  left : {r['left']}")
@@ -226,11 +302,14 @@ def format_diff(results):
         if "detail" in r:
             lines.append(f"  detail: {r['detail']}")
         if "only_left" in r:
-            lines.append(f"  only left lists : {' '.join(r['only_left']) or '-'}")
-            lines.append(f"  only right lists: {' '.join(r['only_right']) or '-'}")
+            for side, key in (("left ", "only_left"), ("right", "only_right")):
+                lines.append(f"  only {side} lists: {' | '.join(code_text(c) for c in r[key]) or '-'}")
         for side, b in r.get("board", {}).items():
             lines.append(f"  board ({side}):")
             lines.extend(_fmt_board(b))
+        for side, ds in r.get("after", {}).items():
+            lines.append(f"  from there on ({side}):")
+            lines.extend("    " + _fmt_decision(c) for c in ds)
     return "\n".join(lines)
 
 
@@ -241,7 +320,13 @@ def main(argv=None):
     d.add_argument("left")
     d.add_argument("right")
     d.add_argument("--game", type=int)
+    d.add_argument("--after", type=int, default=0, metavar="N")
     d.add_argument("--json", action="store_true")
+    c = sub.add_parser("choices", help="the decisions of one trace, a line each")
+    c.add_argument("trace")
+    c.add_argument("--game", type=int, required=True)
+    c.add_argument("--first", type=int, default=0)
+    c.add_argument("--last", type=int)
     b = sub.add_parser("board", help="the board of one trace at a decision")
     b.add_argument("trace")
     b.add_argument("--game", type=int, required=True)
@@ -251,7 +336,7 @@ def main(argv=None):
     try:
         if args.cmd == "diff":
             ta, tb = parity.parse_trace(args.left), parity.parse_trace(args.right)
-            res = diff_traces(ta, tb, args.game)
+            res = diff_traces(ta, tb, args.game, args.after)
             if not res:
                 print("no game in common", file=sys.stderr)
                 return 2
@@ -263,6 +348,11 @@ def main(argv=None):
                 head = header_line(ta, tb)
                 print((head + "\n" if head else "") + format_diff(res))
             return 0
+        if args.cmd == "choices":
+            game = parity.parse_trace(args.trace)["games"].get(args.game)
+            rows = choices(game, args.first, args.last) if game else []
+            print("\n".join(map(_fmt_decision, rows)) or "no decision there")
+            return 0 if rows else 2
         bd = board_at(parity.parse_trace(args.trace), args.game, args.k)
         if bd is None:
             print("no state recorded there", file=sys.stderr)

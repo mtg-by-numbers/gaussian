@@ -52,18 +52,42 @@ fn alt_tap(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `N` after `alt-life`.
+fn alt_life(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if d.cr2_costs.alt_life.is_some() {
+        return err(line, "a def has at most one alt-life");
+    }
+    let n = c.uint("a life amount")?;
+    if n == 0 {
+        return err(line, "alt-life: an amount of at least 1");
+    }
+    d.cr2_costs.alt_life = Some(n.try_into().unwrap_or(u16::MAX));
+    Ok(())
+}
+
 /// The group's words.
-pub const WORDS: &[Word] = &[Word {
-    name: "alt-tap",
-    parse: alt_tap,
-    help: "alt-tap \"FILTER\" N [\"{1}\"]: an alternative cost of that mana and tapping N untapped permanents you control that pass the filter (CR 118.9, 601.2b, 601.2h)",
-}];
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "alt-tap",
+        parse: alt_tap,
+        help: "alt-tap \"FILTER\" N [\"{1}\"]: an alternative cost of that mana and tapping N untapped permanents you control that pass the filter (CR 118.9, 601.2b, 601.2h)",
+    },
+    Word {
+        name: "alt-life",
+        parse: alt_life,
+        help: "alt-life N: the flashback cost (alt-cost) also pays N life, only when it is cast with flashback (CR 702.34a, 118.3)",
+    },
+];
 
 /// The group's check after the whole `def` line: the engine pays one leg a face.
 pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     let w = &d.cr2_costs;
     if w.alt_tap.is_some() && (w.kicker_sac.is_some() || w.addl_leg.is_some()) {
         return err(line, "alt-tap cannot share a def with another cost leg");
+    }
+    if w.alt_life.is_some() && w.alt.is_none() {
+        return err(line, "alt-life needs an alt-cost to add its life to");
     }
     Ok(())
 }

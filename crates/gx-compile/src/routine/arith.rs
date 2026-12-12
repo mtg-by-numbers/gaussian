@@ -17,6 +17,7 @@
 //! | `OpponentsWithFewer(m)` | the same loop with the comparison turned round: adding 1 for each with fewer | 603.4 |
 //! | `Sum(p, Moved(k))` | the register effect `k`'s sacrifice read `p` into before its move (`routine::sacrifice`) | 608.2c, 608.2h |
 //! | `Of(p, o)` | `GET v, o, #p`, through the target's copy register when the body reads its information (CR 608.2h) | 608.2h, 208.1, 202.3 |
+//! | `Of(p, EventSubject)`, in a trigger body | `LOAD acc, #0`, `routine::evmember`'s loop around `GET acc, member, #p`; `acc` is allocated before the loop and kept after it (no member: 0) | 603.2, 608.2h, 208.1 |
 //! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
 //! | `Performed(CARRIED)` in a reflexive trigger's body (`reflexive::CARRIED`) | `ctx.event_n`, the amount the payment of any amount it follows paid, carried by `REFLEX` (`routine::pay_any`) | 603.12, 107.1c |
 //! | `Performed(i)`, effect `i` a life loss or gain, a draw, or damage to players (the life it took) | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
@@ -75,7 +76,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
             c.x = true;
             Ok("ctx.x".into())
         }
-        Expr::Of(p, o) => of(*p, *o, t),
+        Expr::Of(p, o) => of(*p, *o, c, t),
         Expr::EventAmount => Ok("ctx.event_n".into()),
         // CR 903.4f: the corpus names an identity only as a life cost, which
         // the activation leg pays (`layout::parts::leg`), never as a routine's
@@ -170,7 +171,7 @@ pub(super) fn bind(id: u8, v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Res
 
 /// One object's power, toughness or mana value, current or last known
 /// (CR 608.2h, 208.1, 202.3).
-fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     let src = match o {
         // CR 608.2h: the copy register holds the original reference, so a
         // read after the target moved is its last known information.
@@ -185,21 +186,45 @@ fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 400.7, 400.7j: the register the move of target `i` left holds the
         // object it made (`exec::moved`), not the pre-move copy register.
         ObjRef::TargetBecame(i) => format!("r{i}"),
-        ObjRef::SourceBecame | ObjRef::EventDestination => {
+        ObjRef::SourceBecame => {
             return Err("engine:object after a move not built: number".into());
         }
-        // SK-E1 (seam 12-04): built by that lane.
-        ObjRef::EventSubject => return Err("engine:event subject".into()),
+        ObjRef::EventDestination => super::event_destination(t)?,
+        // CR 603.2, 608.2h: the one member of the trigger's event group, read
+        // in `evmember`'s loop into a register that outlives it.
+        ObjRef::EventSubject => return of_subject(p, c, t),
     };
-    let code = match p {
+    let code = prop_code(p);
+    let d = t.reg()?;
+    t.lines.push(format!("GET r{d}, {src}, #{code}"));
+    Ok(format!("r{d}"))
+}
+
+/// The `GET` property code of `p`.
+fn prop_code(p: Prop) -> u16 {
+    u16::from(match p {
         Prop::Power => prop::POWER,
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
-    };
-    let d = t.reg()?;
-    t.lines.push(format!("GET r{d}, {src}, #{code}"));
-    Ok(format!("r{d}"))
+    })
+}
+
+/// A characteristic of the trigger's event object, as it is or as it last
+/// existed (CR 603.2, 608.2h, 208.1): `GET` of the loop's member into a
+/// register allocated before the loop, which the register release after the
+/// loop keeps. A trigger whose group holds no member reads 0.
+fn of_subject(p: Prop, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let acc = t.reg()?;
+    let mark = t.next;
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let code = prop_code(p);
+    super::evmember::each(c, t, |_, t, member| {
+        t.lines.push(format!("GET r{acc}, {member}, #{code}"));
+        Ok(())
+    })?;
+    t.next = mark;
+    Ok(format!("r{acc}"))
 }
 
 /// `name d, a, b` over two numbers.

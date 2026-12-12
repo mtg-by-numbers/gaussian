@@ -17,6 +17,8 @@ mod destination;
 pub use destination::Destination;
 mod mana;
 pub use mana::Mana;
+mod choose_act;
+pub use choose_act::{ChooseAct, ChooseActKind};
 mod choose_cards;
 pub use choose_cards::ChooseCards;
 mod recipient;
@@ -542,6 +544,25 @@ pub enum Effect {
     /// The named player chooses whether the steps happen: "target opponent may ..."
     /// (CR 608.2d; D-LABEL append). The steps name their own players.
     MayBy(crate::filter::PlayerRef, Vec<Effect>),
+    // #3755 (D-LABEL append)
+    /// `player` chooses one permanent of the battlefield set `set`, as the
+    /// instruction runs, and `what` is attached to it (CR 608.2d, 701.3a):
+    /// "that land's controller attaches this to a land of their choice". The
+    /// pick is no target (CR 115.10) and the chooser need not control `what`.
+    /// With no candidate nothing is attached; what cannot be attached to the
+    /// pick stays where it is (CR 701.3b).
+    AttachToChosen {
+        /// The Aura, Equipment or Fortification attached.
+        what: ObjRef,
+        /// Who chooses the host.
+        player: crate::filter::PlayerRef,
+        /// The permanents to choose among: a battlefield `Zone` set.
+        set: ObjSet,
+    },
+    /// A player chooses `n` permanents they control, as the effect resolves, and
+    /// the whole choice then moves, is destroyed, taps or untaps (CR 608.2d,
+    /// 609.3). Appended variant.
+    ChooseAct(Box<ChooseAct>),
 }
 
 /// An ability's announced targets and its effects in order.

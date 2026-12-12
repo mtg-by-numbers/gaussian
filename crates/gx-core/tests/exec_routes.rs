@@ -105,7 +105,7 @@ fn game_end_ops_are_unsupported() {
 /// them).
 #[test]
 fn query_ops_are_unsupported() {
-    all_unsupported(&[Opcode::WasSorceryTiming, Opcode::Follow, Opcode::Note]);
+    all_unsupported(&[Opcode::WasSorceryTiming, Opcode::Note]);
 }
 
 // `exec/token_ops.rs` builds CREATE_EMBLEM and MANIFEST: `tests/exec_ops.rs`.

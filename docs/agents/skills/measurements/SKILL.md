@@ -37,6 +37,8 @@ Counts are instructions per unit under Callgrind on the optimised release profil
 | report mode | `gate.mode = "report"` prints the table and passes; `enforce` fails |
 | rows that cannot run | a row needing card data prints `not run` locally (run `tools/cards/fetch.sh`) and fails under CI |
 
+**Whole Commander games.** The `cmdr_*` rows replay whole games of pinned Commander lists (most are preconstructed decks with some cards replaced by stand-ins): read them as instructions per decision, and only between builds that played the same game ([commander-perf-pass](../commander-perf-pass/SKILL.md)).
+
 **Finding a regression.** Measure main's tip; if a gated row is over, make one detached worktree and run `python3 tools/bench/regress.py` at each merge since the last clean measurement, oldest first. The first commit over tolerance is the cause; its handoff's cost section says what it expected. Fix forward with a perf brief, or revert if the cause is unclear.
 
 ## The census

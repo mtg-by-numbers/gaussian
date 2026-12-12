@@ -23,7 +23,7 @@ const PAIRS_SMOKE: &str = include_str!("../../../runs/pairs-smoke.toml");
 const EVIDENCE: &str = include_str!("../../../runs/evidence-nostall.toml");
 const STALL_1994: &str = include_str!("../../../runs/stall-1994.toml");
 const CONTINUOUS: &str = include_str!("../../../runs/continuous.toml");
-const SUITES: [(&str, &str); 9] = [
+const SUITES: [(&str, &str); 10] = [
     ("smoke.toml", SMOKE),
     ("search-smoke.toml", SEARCH_SMOKE),
     ("pairs-smoke.toml", PAIRS_SMOKE),
@@ -37,6 +37,7 @@ const SUITES: [(&str, &str); 9] = [
         "m1-soak-names.toml",
         include_str!("../../../runs/m1-soak-names.toml"),
     ),
+    ("hbot-m1.toml", include_str!("../../../runs/hbot-m1.toml")),
     ("stall-1994.toml", STALL_1994),
     ("evidence-nostall.toml", EVIDENCE),
 ];

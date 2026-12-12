@@ -12,6 +12,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::compile;
+use gx_front::{census::Schema, lower, ogram};
 use gx_compile::statics::Op;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
@@ -111,4 +112,45 @@ fn own_plus_granted_past_eight_refuses() {
     abilities.push(grant(attacks()));
     let e = compile(&card(abilities), &Subtypes::default()).expect_err("refused");
     assert_eq!(e, "engine:granted triggers");
+}
+
+/// CR 113.10, 613.1f: real cards that grant persist, undying, evolve or
+/// afterlife (a static or an until-end-of-turn effect) lower and compile.
+/// The statics (the first three) carry a layer-6 `GrantTrigger` part.
+#[test]
+fn real_cards_granting_a_trigger_mechanic_compile() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("granted_trigger: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema types");
+    let oids = [
+        ("12a43da3-57aa-4394-8cce-e53ec7e3538e", true),
+        ("5d27c63e-d1ef-48af-b51d-01ebc6daeac9", true),
+        ("313130ab-13db-4d0a-b3f3-b60e060b303c", true),
+        ("3ceaeb1b-8b25-453d-ac09-e466cfdd9c77", false),
+        ("05501e88-d4c3-4474-92a9-c02ab15b107b", false),
+    ];
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        let Some(&(_, statik)) = oids.iter().find(|(id, _)| f.oracle_id.starts_with(id)) else {
+            return;
+        };
+        if f.layout != "normal" || !f.pool {
+            return;
+        }
+        seen += 1;
+        let lowered = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{}: {e:?}", f.oracle_id));
+        let row = compile(&lowered.card, &Subtypes::default())
+            .unwrap_or_else(|e| panic!("{}: {e}", f.oracle_id));
+        let grants = row
+            .statics
+            .iter()
+            .flat_map(|s| &s.parts)
+            .any(|p| matches!(p.op, Op::GrantTrigger(_)));
+        assert_eq!(grants, statik, "{}", f.oracle_id);
+    })
+    .expect("faces decode");
+    assert_eq!(seen, oids.len(), "every card is in the release");
 }

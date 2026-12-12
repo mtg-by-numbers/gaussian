@@ -1,0 +1,46 @@
+# CR 702.93a, 113.10, 613.1f, 603.10a: a real creature gives its other
+# non-Human creatures undying (Oracle id 5d27c63e-d1ef-48af-b51d-01ebc6daeac9). A creature it
+# protects dies, had no +1/+1 counter, and returns with one (a 3/3 with the
+# anthem). It has the granted undying again; dying a second time it had a
+# counter as it last existed, so the intervening "if" fails and it stays in
+# the graveyard (CR 603.4).
+scenario a-real-static-undying-grant-returns-a-creature-once
+cites 702.93a
+source cr-rule 702.93a
+seats 2
+format duel
+tag keyword trigger counter oracle continuous
+def "Grave Warden" oracle 5d27c63e-d1ef-48af-b51d-01ebc6daeac9
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grave Warden" as @warden
+card p1 battlefield "Plain Cub" as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @cub
+
+[expect]
+zone @cub graveyard
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @cub battlefield
+stats @cub 4 4
+
+[actions]
+p1 op DESTROY @cub
+
+[expect]
+zone @cub graveyard
+events TriggerPend 1
+count p1 stack 0
+count p1 battlefield 1

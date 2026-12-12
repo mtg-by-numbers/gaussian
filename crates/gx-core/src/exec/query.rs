@@ -241,6 +241,9 @@ impl Exec<'_> {
         }
         // CR 122.1: the count of counters on the object.
         gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+        // CR 700.9: the attachment state.
+        let st = (&*r.slots, &*r.counter_spill);
+        gx_view::chars::fill_worn(&mut c, f, (&d.view(), self.work.derive.prog), st, si);
         let prog = self.work.derive.prog;
         gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
         pf::test(f, &c, &cx)

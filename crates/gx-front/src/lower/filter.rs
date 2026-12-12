@@ -553,6 +553,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Token") if crate::toggle::on("token-filter-reads-spell") => Filter::Spell,
         Some("Token") => Filter::Token,
         Some("Tapped") => Filter::Tapped,
+        // CR 700.9: a counter, an Equipment, or its controller's Aura on it.
+        Some("Modified") => Filter::Modified,
         Some("Attacking") => Filter::Attacking,
         Some("Blocking") => Filter::Blocking,
         Some("IsCard") => Filter::Card,

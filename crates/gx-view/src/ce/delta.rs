@@ -79,7 +79,7 @@ pub(super) enum Diff {
     Wide,
 }
 
-fn entry_at_bytes(b: &[u8], i: usize) -> &[u8] {
+pub(super) fn entry_at_bytes(b: &[u8], i: usize) -> &[u8] {
     b.get(CeEntry::SIZE * i..CeEntry::SIZE * (i + 1))
         .unwrap_or(&[])
 }
@@ -737,8 +737,7 @@ pub(super) fn status_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> (bool,
                 .part(e.routine, e.part)
                 .is_some_and(|p| p.op.is_pt_count() && p.arg & COUNT_UNTAPPED != 0);
         let reads = f.map_or(0, |f| f.self_reads);
-        // A history flag is read through the facts word (`DESIGNATION`).
-        let history = reads & facet::DESIGNATION != 0 && f.is_some_and(|f| f.reads_turn_history());
+        let history = f.is_some_and(super::history::reads_history);
         (
             st || counts || reads & (facet::TAPPED | facet::COMBAT) != 0,
             hi || history,

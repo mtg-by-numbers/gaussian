@@ -22,6 +22,7 @@ use gx_bench::transition::n4::RealWorld;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gx_core::control::{Decision, Outcome};
+use gx_core::legal::{self, class, class_of};
 use gx_encode::facts::CardFacts;
 use gx_policy::seed::decision_seed;
 use gx_policy::{Hbot, WithFacts};
@@ -30,7 +31,7 @@ use gx_search::sim::walk::searched;
 use gx_search::sim::{Never, Root, SearchCtx, flat};
 use gx_search::tree;
 use gx_search::tree::follow::{Follow, Live};
-use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
+use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step, needs_base};
 use gx_state::journal::{Full, NoJournal};
 
 use super::search::{Search, Strategy, Walk};
@@ -117,6 +118,9 @@ fn choose(
     if s.strategy == Strategy::Tree && continues(d, m.prev.as_ref()) {
         return match m.decl {
             Some(Variant::Base) | None => None,
+            // An attack-focus variant moves the base's attack: the seat's own
+            // answer stands (the engine policy keeps no peekable base here).
+            Some(v) if needs_base(v) => None,
             Some(v) => Some(macro_step(v, g, d, codes, NO_STEP)).filter(|&i| i != NO_STEP),
         };
     }
@@ -175,6 +179,34 @@ fn choose(
     }
 }
 
+/// Counts the cast a driver's own index `i` plays at `d`, before the apply
+/// (CR 601.2a; CR 903.8 for a commander). The bench world counts only inside
+/// its own policy, so a seat that answers for itself (a registry bot, a
+/// searched decision) goes through here. An attempt counts, as in the
+/// world: a cast the engine rolls back was still attempted. Call it only
+/// where `play_at` follows; `play_j` counts its own choices.
+pub fn count_cast(w: &mut RealWorld, d: &Decision, i: u16) {
+    let mut codes = [0u32; 512];
+    let (g, _, _, n) = w.posed(d, &mut codes);
+    let Some(&c) = codes[..n].get(usize::from(i)) else {
+        return;
+    };
+    if class_of(c) != class::CAST {
+        return;
+    }
+    // The commander test takes the store by `&mut`: read a copy of it.
+    let commander = match legal::operand::decode(c) {
+        legal::operand::Action::Cast { slot, .. } => {
+            gx_core::control::commander::from_command(&mut *Box::new(*g), d.seat, slot)
+        }
+        _ => false,
+    };
+    w.stats.casts += 1;
+    if commander {
+        w.cmdr.commander_casts += 1;
+    }
+}
+
 /// Answers `d` for a search seat and steps to the next outcome.
 pub fn play(
     w: &mut RealWorld,
@@ -191,6 +223,9 @@ pub fn play(
     m.prev = Some(*d);
     m.ord += 1;
     let recorded = w.reach.is_some();
+    if let Some(i) = i {
+        count_cast(w, d, i);
+    }
     match (i, recorded) {
         (Some(i), true) => w.play_at::<Full>(d, i),
         (Some(i), false) => w.play_at::<NoJournal>(d, i),

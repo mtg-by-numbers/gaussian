@@ -1,0 +1,129 @@
+//! Lowering for "if you cast it (from your hand)" (CR 601.2a, 603.4).
+//!
+//! An `ObjectMatches` of the source against `ObjectFilter::Cast` lowers to
+//! `Cond::SourceCast(zone)`, its `Not` to `Not(SourceCast)`; a test of
+//! another object, another caster or another zone refuses by name.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower::flow;
+use gx_front::lower::index::Index;
+use gx_front::ogram::{self, Release};
+use gx_ir::ability::Ability;
+use gx_ir::effect::Effect;
+use gx_ir::filter::Zone;
+use gx_ir::flow::Cond;
+
+/// Real creature with an enters trigger "if you cast it from your hand".
+const FROM_HAND: &str = "3c2aec69-ffd9-4a34-888c-58adbbb99bb5";
+/// Real creature with an enters trigger "if you cast it".
+const CAST_AT_ALL: &str = "23270e4a-a222-4ffb-a946-d0e20d665187";
+/// Real sorcery whose body asks "if this spell was cast from a graveyard".
+const FROM_GRAVEYARD: &str = "7a5ff4d4-27b7-47d4-ba88-970c63c4e3fb";
+/// Real instant whose body asks "if this spell was cast from exile".
+const FROM_EXILE: &str = "99915b5a-5092-4900-8824-6de2aab1b2c1";
+/// Real enchantment testing "if you cast it" of the event's creature, not of itself.
+const OTHER_OBJECT: &str = "bbdb731d-c533-48ef-b82a-cf1a8ba36208";
+
+const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+
+fn test(object: &str, filter: &str) -> Value {
+    let s = format!(
+        r#"{{"kind":"ObjectMatches","args":{{"object":{{"kind":"{object}"}},"filter":{filter}}}}}"#
+    );
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+fn cast(by: &str, from: &str) -> String {
+    format!(r#"{{"kind":"Cast","args":{{"by":{by},"from":{from}}}}}"#)
+}
+
+fn players(who: &str, zone: &str) -> String {
+    format!(r#"{{"Players":{{"players":{who},"zone":"{zone}"}}}}"#)
+}
+
+#[test]
+fn a_cast_test_of_the_source_lowers_to_source_cast() {
+    assert!(flow::KINDS.contains(&"ObjectFilter::Cast"));
+    fn lower(by: &str, from: &str) -> Result<Cond, String> {
+        flow::condition(&test("Source", &cast(by, from)))
+    }
+    assert_eq!(lower(YOU, "null"), Ok(Cond::SourceCast(None)));
+    assert_eq!(lower("null", "null"), Ok(Cond::SourceCast(None)));
+    assert_eq!(
+        lower(YOU, &players(YOU, "Hand")),
+        Ok(Cond::SourceCast(Some(Zone::Hand)))
+    );
+    assert_eq!(
+        lower("null", &players(r#"{"kind":"All"}"#, "Graveyard")),
+        Ok(Cond::SourceCast(Some(Zone::Graveyard)))
+    );
+    assert_eq!(
+        lower("null", r#"{"Shared":"Exile"}"#),
+        Ok(Cond::SourceCast(Some(Zone::Exile)))
+    );
+    let not = format!(r#"{{"kind":"Not","args":{}}}"#, cast("null", "null"));
+    assert_eq!(
+        flow::condition(&test("Source", &not)),
+        Ok(Cond::Not(Box::new(Cond::SourceCast(None))))
+    );
+}
+
+#[test]
+fn another_object_caster_or_zone_refuses_by_name() {
+    let c = cast(YOU, "null");
+    assert_eq!(
+        flow::condition(&test("EventSubject", &c)),
+        Err("shape:cast test of another object".to_owned())
+    );
+    let other = r#"{"kind":"OthersThan","args":{"kind":"AbilityController"}}"#;
+    assert_eq!(
+        flow::condition(&test("Source", &cast(other, "null"))),
+        Err("shape:cast by another player".to_owned())
+    );
+    assert_eq!(
+        flow::condition(&test("Source", &cast(YOU, &players(YOU, "Library")))),
+        Err("shape:cast from zone".to_owned())
+    );
+    assert_eq!(
+        flow::condition(&test("Source", &cast(YOU, r#"{"Shared":"Battlefield"}"#))),
+        Err("shape:cast from zone".to_owned())
+    );
+}
+
+/// The lowered face of `oid`, or its refusal.
+fn lowered(ix: &Index, oid: &str) -> Option<Vec<Ability>> {
+    ix.lower_one(oid).expect("lower_one succeeds").map(|l| l.card.abilities)
+}
+
+#[test]
+fn real_cast_from_faces_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("cast_from: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let ix = Index::open(&rel).expect("lowered index opens");
+    for oid in [FROM_HAND, CAST_AT_ALL, FROM_GRAVEYARD, FROM_EXILE] {
+        assert!(lowered(&ix, oid).is_some(), "{oid} refused");
+    }
+    let has = |oid, f: &dyn Fn(&Ability) -> bool| {
+        let abs = lowered(&ix, oid).expect("lowers");
+        assert!(abs.iter().any(f), "{oid}: {abs:?}");
+    };
+    let trig = |want| {
+        move |a: &Ability| matches!(a, Ability::Triggered { body, .. }
+            if matches!(body.effects.first(), Some(Effect::Intervening(Cond::SourceCast(z))) if *z == want))
+    };
+    let spell = |want| {
+        move |a: &Ability| matches!(a, Ability::Spell(b)
+            if matches!(b.effects.first(), Some(Effect::If { cond: Cond::SourceCast(z), .. }) if *z == want))
+    };
+    has(FROM_HAND, &trig(Some(Zone::Hand)));
+    has(CAST_AT_ALL, &trig(None));
+    has(FROM_GRAVEYARD, &spell(Some(Zone::Graveyard)));
+    has(FROM_EXILE, &spell(Some(Zone::Exile)));
+    // The test of the event's creature is not the source's: it keeps refusing.
+    assert!(lowered(&ix, OTHER_OBJECT).is_none());
+}

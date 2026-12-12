@@ -249,6 +249,17 @@ pub enum TriggerEvent {
     /// creature blocks (one that entered attacking included); a blocker that
     /// left combat afterwards does not undo the block.
     AttacksUnblocked(Filter),
+    // #4321 (D-LABEL, appended)
+    /// A card passing `objects` leaves a graveyard of a player in `players`
+    /// (CR 603.10a, 603.2c, 404.1): "whenever one or more creature cards leave
+    /// your graveyard". The card is tested as it was in the graveyard, and
+    /// whose graveyard it was is its owner (CR 108.3), not who moved it.
+    LeavesGraveyard {
+        /// Whose graveyard, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the card must be.
+        objects: Filter,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
@@ -322,6 +333,19 @@ pub enum ActCond {
     /// "Boast — ...": activate only if this creature attacked this turn
     /// (CR 702.142a, 602.5b); paired with `once_each_turn` on [`Limits`].
     Boast,
+    // #3616 (D-LABEL append)
+    /// "Activate only during your upkeep": the activator is the active player
+    /// and the step is the upkeep (CR 602.5b, 503.1).
+    YourUpkeep,
+    // #2366 (D-LABEL append)
+    /// "Any type that a permanent passing `filter` could produce": a mana
+    /// ability that adds one mana of a fixed type is offered only while some
+    /// permanent passing `filter` (its controller named by the filter, as an
+    /// opponent's lands or the activator's) has a mana ability that could add
+    /// that type, costs, timing and tapped state ignored (CR 106.7, 602.5b).
+    /// The compiler gives one ability per type, the type being the one mana
+    /// the body adds.
+    CouldProduce(Filter),
 }
 
 /// Timing limits of an activated ability (CR 602.5).

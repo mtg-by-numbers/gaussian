@@ -15,18 +15,19 @@
 use gx_core::control::activate::proved_yield;
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS, MAX_WORDS};
 use gx_core::control::{Ctx, Env};
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, GENERIC};
 use gx_state::event::mana as unit;
 use gx_state::journal::NoJournal;
 use gx_view::ce::part::Program;
 
 use super::CanonSession;
+use super::objects::ABIL_REPEAT;
 use super::yield_::LinearYield;
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
 
 /// Most abilities one source may offer to the plan as alternatives.
-pub(super) const MAX_ALTS: usize = 8;
+pub(super) const MAX_ALTS: usize = 16;
 /// Most multi sources one window may carry.
 const MAX_MULTI: usize = 8;
 /// Most combinations of the multi sources' abilities one window may try.
@@ -49,6 +50,11 @@ impl Alt {
     };
 }
 
+/// How many units word `w` adds.
+fn units(w: u32) -> u8 {
+    u8::try_from(unit::count(w)).unwrap_or(u8::MAX)
+}
+
 /// The proved yields of one source's offered abilities, kept sorted by ability
 /// index.
 #[derive(Clone, Copy)]
@@ -59,6 +65,8 @@ pub(super) struct SlotYield {
     all: bool,
     /// Some noted ability proved two units or more.
     big: bool,
+    /// The fewest times a noted ability can pay the objects it takes.
+    uses: u8,
 }
 
 impl SlotYield {
@@ -68,6 +76,7 @@ impl SlotYield {
             n: 0,
             all: true,
             big: false,
+            uses: 1,
         }
     }
 
@@ -93,6 +102,90 @@ impl SlotYield {
             len: ly.len,
         };
         self.n += 1;
+    }
+
+    /// The ability just noted takes objects and can be activated `n` times.
+    pub(super) fn uses(&mut self, n: u8) {
+        self.uses = if self.n == 1 { n } else { self.uses.min(n) };
+    }
+
+    /// Adds an alternative for each way to activate the source's abilities two
+    /// times or more that the cost `pips` can use, the fewest activations first
+    /// (`canon_mana_objects.rs`). No change unless every ability takes objects,
+    /// has no `{T}` and proved one type of its own, or without `pips`.
+    pub(super) fn repeat(&mut self, pips: Option<&[u8; 8]>) {
+        let (Some(pips), true) = (pips, self.uses > 1 && self.all && self.n > 0) else {
+            return;
+        };
+        let mut one = self.alts;
+        let mut n = self.n;
+        if one[..n].iter().any(|a| a.len != 1) {
+            return;
+        }
+        // What each ability's units can pay: its own type, and for the first
+        // one the generic part.
+        let mut most = [0u8; MAX_ALTS];
+        for (i, (m, a)) in most.iter_mut().zip(&one[..n]).enumerate() {
+            let (t, each) = (unit::ty(unit::key_of(a.words[0])), units(a.words[0]));
+            let own = pips.get(usize::from(t)).copied().unwrap_or(0);
+            let owed = own + if i == 0 { pips[GENERIC] } else { 0 };
+            *m = owed.div_ceil(each.max(1));
+        }
+        // One that can pay nothing here is no alternative at all.
+        let mut kept = 0;
+        for i in 0..n {
+            if most[i] > 0 {
+                (one[kept], most[kept]) = (one[i], most[i]);
+                kept += 1;
+            }
+        }
+        (n, self.n, self.alts) = (kept, kept, one);
+        let total = most[..n].iter().fold(0u8, |s, &m| s.saturating_add(m));
+        for k in 2..=self.uses.min(total) {
+            let mut count = [0u8; MAX_ALTS];
+            self.ways(&one[..n], &most, &mut count, (0, k));
+        }
+        self.big |= self.n > n;
+    }
+
+    /// Pushes one alternative for each way to give abilities `at` and on the
+    /// `left` activations that are still to be placed.
+    fn ways(
+        &mut self,
+        one: &[Alt],
+        most: &[u8; MAX_ALTS],
+        count: &mut [u8; MAX_ALTS],
+        (at, left): (usize, u8),
+    ) {
+        if left > 0 {
+            let Some(&m) = most[..one.len()].get(at) else {
+                return;
+            };
+            for c in (0..=left.min(m)).rev() {
+                count[at] = c;
+                self.ways(one, most, count, (at + 1, left - c));
+            }
+            count[at] = 0;
+            return;
+        }
+        let mut alt = Alt {
+            abil: ABIL_REPEAT,
+            ..Alt::EMPTY
+        };
+        for (a, &c) in one.iter().zip(&*count).filter(|&(_, &c)| c > 0) {
+            let (Some(w), units) = (
+                alt.words.get_mut(usize::from(alt.len)),
+                units(a.words[0]).saturating_mul(c),
+            ) else {
+                return;
+            };
+            *w = unit::word(unit::key_of(a.words[0]), units);
+            alt.len += 1;
+        }
+        if let Some(slot) = self.alts.get_mut(self.n) {
+            *slot = alt;
+            self.n += 1;
+        }
     }
 
     /// Whether every noted ability proved one yield.

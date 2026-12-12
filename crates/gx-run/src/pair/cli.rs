@@ -27,6 +27,7 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --rotations N     rotations per seed, 1..=S (default S, the game's seats)
   --game-seats S    seats in the game, 2..=4 (default 4): the first S fixed decks,
                     or S stems of --decks; S rotations; nulls 1/S and (S+1)/2
+  --live SECS       write <out>.live.json every SECS seconds while running (5; 0 = off)
   --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json,
                     with --seats target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json)
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
@@ -182,6 +183,7 @@ struct RawFlags {
     train_record_leaves: Option<u32>,
     train_samples_per_seat: Option<u32>,
     jobs: usize,
+    live: Option<u64>,
     rotations: Option<usize>,
     game_seats: usize,
     settings: seq::rule::Given,
@@ -214,11 +216,17 @@ impl Default for RawFlags {
             train_record_leaves: None,
             train_samples_per_seat: None,
             jobs: 1,
+            live: None,
             rotations: None,
             game_seats: N,
             settings: seq::rule::Given::default(),
         }
     }
+}
+
+/// `--live`'s seconds.
+fn parse_secs(value: &str) -> Result<u64, String> {
+    (value.parse::<u64>()).map_err(|_| format!("--live {value}: seconds (0 = off) expected"))
 }
 
 fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<(), String> {
@@ -232,6 +240,7 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
                 .parse()
                 .map_err(|_| format!("--cap {value}: not a count"))?
         }
+        "--live" => raw.live = Some(parse_secs(value)?),
         "--jobs" => {
             raw.jobs = value
                 .parse::<usize>()
@@ -445,6 +454,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         train_record_leaves: raw.train_record_leaves.unwrap_or(0),
         train_samples_per_seat: raw.train_samples_per_seat,
         jobs: raw.jobs,
+        live: raw.live.unwrap_or(5),
         rotations: raw.rotations.unwrap_or(raw.game_seats),
         game_seats: raw.game_seats,
     })

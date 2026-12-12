@@ -110,6 +110,8 @@ pub struct Cr2CostsWords {
     pub addl_leg: Option<AddlLegWord>,
     /// `alt-tap "FILTER" N ["{1}"]` (`words::alt_tap`): an alternative cost that taps permanents.
     pub alt_tap: Option<super::alt_tap::AltTapWord>,
+    /// `alt-life N` (`words::alt_tap`): the flashback cost (`alt-cost`) also pays `N` life.
+    pub alt_life: Option<u16>,
     /// `multikicker "{1}"`: optional multikicker cost (CR 702.33c).
     pub multikicker: Option<String>,
     /// `gift`: the spell has gift (CR 702.174a).

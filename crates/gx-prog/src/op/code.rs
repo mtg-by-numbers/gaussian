@@ -381,7 +381,7 @@ ops! {
     TargetCount = 0x29 "TARGET_COUNT" Query [Dst Obj None] reads [STACK] chars [] emits [];
     TargetsAny = 0x2A "TARGETS_ANY" Query [Dst Obj Filter] reads [STACK] chars [] emits [];
     TargetsOnly = 0x2B "TARGETS_ONLY" Query [Dst Obj Filter] reads [STACK] chars [] emits [];
-    Follow = 0x2C "FOLLOW" Query [Dst Obj None] reads [LKI ZONE] chars [] emits [];
+    Follow = 0x2C "FOLLOW" Query [Dst Val None] reads [LKI ZONE] chars [] emits [];
     GetTally = 0x2D "GET_TALLY" Query [Dst Obj Index]
         reads [TALLY LIFE_TALLY DRAW_TALLY CAST_TALLY] chars [] emits [];
     CountSet = 0x2E "COUNT_SET" Query [Dst Set Filter] reads [ZONE] chars [] emits [];

@@ -135,6 +135,7 @@ mod eval;
 pub mod needs;
 pub mod operand;
 mod subs;
+mod worn;
 pub use codec::MAX_WORDS;
 pub use codes::{mana_spent, prop, seats};
 pub use operand::Operand;
@@ -605,6 +606,8 @@ pub struct Candidate {
     pub turn_history: u8,
     /// Object this candidate is attached to (`ObjRef::to_u32`, CR 301.5, 303.4), when `reads_attached`.
     pub attached_to: u32,
+    /// Its [`atom::worn`] bits, filled when `reads_worn`, else 0.
+    pub worn: u8,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms

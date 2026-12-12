@@ -40,7 +40,9 @@ use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError}
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+mod could;
 mod counters;
+mod discard_hand;
 pub(super) use counters::remove_reps;
 mod identity_life;
 mod life;
@@ -97,6 +99,11 @@ pub(super) fn records_x(ab: &Ability<'_>) -> bool {
             leg::X_MANA | spell_legs::LOYALTY_REMOVE_X | spell_legs::RECORD_PAID
         ) || power_x::records(l.kind).is_some()
     })
+}
+
+/// Whether leg kind `k` takes objects the activator chooses.
+pub(super) const fn takes_objects(k: u8) -> bool {
+    needs_candidates(k)
 }
 
 /// Whether `ab` carries an "activate only as an instant" restriction
@@ -195,6 +202,14 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             spell_legs::UNTAP_SELF => {}
             // CR 601.2h: the discard legs are tested together below.
             leg::DISCARD_RANDOM => {}
+            // CR 118.3, 701.9a: an empty hand pays it, so it is always payable.
+            spell_legs::DISCARD_HAND
+                if gx_state::mutant::on("discard-hand-needs-a-card")
+                    && discard_hand::hand_len(cx, seat) == 0 =>
+            {
+                return false;
+            }
+            spell_legs::DISCARD_HAND => {}
             // CR 118.13: its options are tested together by `flex::pays`.
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
@@ -207,9 +222,10 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     return false;
                 }
             }
-            // CR 602.5b, 201.2: as REQUIRES_CONTROL, `n` of one name.
-            leg::REQUIRES_SAME_NAME => {
-                if !requires::same_name(cx, seat, slot, l) {
+            // CR 602.5b, 201.2: as REQUIRES_CONTROL, `n` of one name; or
+            // (CR 106.7) a permanent passing the filter could make type `n`.
+            leg::REQUIRES_SAME_NAME | spell_legs::COULD_PRODUCE => {
+                if !requires::other(cx, seat, slot, l) {
                     return false;
                 }
             }
@@ -321,6 +337,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
         // CR 701.9b: no one chooses the cards.
         leg::DISCARD_RANDOM => return random::pay(cx, f, seat, (ab, l), nx),
+        // CR 701.9a, 118.3: the whole hand, one batch, no decision.
+        spell_legs::DISCARD_HAND => return discard_hand::pay(cx, f, seat, nx),
         // CR 107.6: the source untaps.
         spell_legs::UNTAP_SELF => return untap::pay(cx, f, src, nx),
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
@@ -342,12 +360,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // reduction is not a part either: it lowered the total when that was
         // locked (CR 601.2f, 118.7).
         leg::INSTANT_ONLY
-        | leg::REQUIRES_CONTROL
-        | leg::REQUIRES_SAME_NAME
         | leg::REDUCE_EACH
         | leg::REDUCE_IF
         | spell_legs::RECORD_PAID
         | leg::X_MANA => cx.set(at + PART, 1, next(i))?,
+        k if requires::never_paid(k) => cx.set(at + PART, 1, next(i))?,
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.
         leg::TAP_POWER => {

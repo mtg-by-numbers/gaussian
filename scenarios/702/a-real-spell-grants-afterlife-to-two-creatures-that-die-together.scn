@@ -1,0 +1,53 @@
+# CR 702.135a, 113.10b, 603.10a, 613.1f: a real instant gives the creatures
+# its controller controls afterlife 1 until end of turn (Oracle id
+# 05501e88-d4c3-4474-92a9-c02ab15b107b). Two of them die at once: each had the
+# ability as it last existed, so each triggers and makes one 1/1 Spirit. A
+# creature that enters after the spell resolved does not have it.
+scenario a-real-spell-grants-afterlife-to-two-creatures-that-die-together
+cites 702.135a
+source cr-rule 702.135a
+seats 2
+format duel
+tag keyword trigger token oracle continuous
+def "Shield Rite" oracle 05501e88-d4c3-4474-92a9-c02ab15b107b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Shield Rite" as @rite
+mana p1 {W}{W}
+card p1 battlefield "Plain Cub" as @a
+card p1 battlefield "Plain Cub" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 op DESTROY @a
+p1 op DESTROY @b
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+events TriggerPend 2
+decision p1 trigger-order
+tokens p1 0
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature

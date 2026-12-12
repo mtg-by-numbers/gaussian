@@ -444,6 +444,27 @@ static TREE4: [Bench; 7] = [
     },
 ];
 
+// The Commander table set (`crates/gx-bench/src/cmdr_set.rs`): whole games of
+// pinned real decks, one table per mechanic profile. Report-only: in no gate row.
+static CMDR4: [Bench; 2] = [
+    Bench {
+        name: "cmdr_mix",
+        seats: 4,
+        per: 1,
+        unit: "three whole games of the four M1 decks, one a seat: hbot's kept answers replayed; skips with no release",
+        run: crate::cmdr_set::run::<0>,
+        waiting: "",
+    },
+    Bench {
+        name: "cmdr_tokens",
+        seats: 4,
+        per: 1,
+        unit: "three whole games of one token deck at every seat: hbot's kept answers replayed; skips with no release",
+        run: crate::cmdr_set::run::<1>,
+        waiting: "",
+    },
+];
+
 /// Every bench at four seats, then at eight.
 pub fn all() -> impl Iterator<Item = &'static Bench> {
     N4.iter()
@@ -451,6 +472,7 @@ pub fn all() -> impl Iterator<Item = &'static Bench> {
         .chain(TREE4.iter())
         .chain(STATICS4.iter())
         .chain(LEAVE4.iter())
+        .chain(CMDR4.iter())
         .chain(N8.iter())
 }
 

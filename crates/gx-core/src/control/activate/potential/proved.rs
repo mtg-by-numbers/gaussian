@@ -1,10 +1,12 @@
 //! `gx-core::control::activate::potential::proved`: the one typed amount a
 //! mana ability is guaranteed to add on this board (CR 605.3a, 601.2g).
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, leg};
+use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use super::super::costs;
 use super::branch::branched_const;
 use super::{Ctx, GameStore, SingleAdd, chosen_ty, single_add};
 
@@ -42,4 +44,41 @@ pub fn coupled_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     ab: &Ability<'_>,
 ) -> u8 {
     super::coupled::ready_cap(cx, seat, slot, ab)
+}
+
+/// How often `seat` could activate `ab` of `slot` with the objects its cost
+/// takes now (CR 602.2b, 605.1a): the fewest times any of its sacrifice, tap,
+/// discard or exile legs can be paid, once for an ability with `{T}` or a limit
+/// on its uses, 0 when a leg cannot be paid. `chars` must be pulled.
+/// Read-only: nothing in the engine calls it.
+#[cold]
+#[inline(never)]
+pub fn object_reps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> u8 {
+    let once = ab.tap
+        || ab
+            .costs
+            .iter()
+            .any(|l| matches!(l.kind, leg::ONCE_PER_TURN | spell_legs::ONCE_EVER));
+    let mut reps = if once { 1 } else { u8::MAX };
+    let who = (
+        seat,
+        slot,
+        costs::removes_self(ab),
+        None,
+        ab.tap.then_some(slot),
+    );
+    for l in ab.costs.iter().filter(|l| costs::takes_objects(l.kind)) {
+        let (want, mut have) = (l.n.max(1), 0u16);
+        costs::each_unordered(cx, l, who, |_| {
+            have += 1;
+            true
+        });
+        reps = reps.min(u8::try_from(have / want).unwrap_or(u8::MAX));
+    }
+    reps
 }

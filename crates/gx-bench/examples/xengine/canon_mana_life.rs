@@ -14,6 +14,7 @@ use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
 use super::CanonSession;
+use super::objects::object_cost;
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
 
@@ -86,7 +87,7 @@ impl LifeBudget {
     }
 }
 
-impl<P: Program> CanonSession<'_, P> {
+impl<'a, P: Program> CanonSession<'a, P> {
     /// Life `seat` can pay toward `leg::LIFE` costs (CR 119.4, 119.8).
     pub(super) fn payable_life(&mut self, seat: u8) -> u32 {
         let have = EmitStore::regions(self.g)
@@ -140,14 +141,20 @@ impl<P: Program> CanonSession<'_, P> {
             };
             (order[n], n) = (i, n + 1);
             let types = || (0..unit::TYPES).filter(move |&t| mask & (1 << t) != 0);
+            // An ability that takes an object is worth a choice too: the first
+            // printed of the source's abilities may be one that does not.
+            let (mut takes, mut plain) = (false, false);
             for t in types() {
-                cost[i][t] = self.ability_pain(codes, c.key, abil[t]);
+                let of = self.ability_at(codes, c.key, abil[t]);
+                cost[i][t] = of.as_ref().map_or(0, pain);
+                let object = of.is_some_and(|ab| object_cost(&ab, true));
+                (takes, plain) = (takes || object, plain || !object);
             }
             let least = types().map(|t| cost[i][t]).min().unwrap_or(0);
             let cheap = types()
                 .filter(|&t| cost[i][t] == least)
                 .fold(0u8, |m, t| m | 1 << t);
-            if cheap != mask && k < MAX_PAINFUL {
+            if (cheap != mask || (takes && plain)) && k < MAX_PAINFUL {
                 (painful[k], k) = ((i, cheap), k + 1);
             }
         }
@@ -213,20 +220,16 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 
-    /// The [`pain`] of ability `ability` of the source with ref `key`, offered in `codes`.
-    fn ability_pain(&mut self, codes: &[u32], key: u32, ability: u8) -> u32 {
-        codes
-            .iter()
-            .find_map(|&c| match decode(c) {
-                Action::Mana { slot, ability: a }
-                    if a == ability
-                        && self.refs.ref_of(self.g, slot).map(u32::from) == Some(key) =>
-                {
-                    self.slot_ability(slot, a).map(|ab| pain(&ab))
-                }
-                _ => None,
-            })
-            .unwrap_or(0)
+    /// Ability `ability` of the source with ref `key`, offered in `codes`.
+    fn ability_at(&mut self, codes: &[u32], key: u32, ability: u8) -> Option<Ability<'a>> {
+        codes.iter().find_map(|&c| match decode(c) {
+            Action::Mana { slot, ability: a }
+                if a == ability && self.refs.ref_of(self.g, slot).map(u32::from) == Some(key) =>
+            {
+                self.slot_ability(slot, a)
+            }
+            _ => None,
+        })
     }
 
     /// Combined `leg::LIFE` cost of the steps currently stored in `mana_plan`.

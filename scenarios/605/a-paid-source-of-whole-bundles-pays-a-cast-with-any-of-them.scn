@@ -1,0 +1,52 @@
+# "{1}, {T}: Add {W}{W}, {W}{B}, or {B}{B}" compiles to one ability per bundle
+# (CR 106.1, 605.1a, 605.3b). Beside two plain lands, one pays the cost and the
+# source makes either bundle: {1}{B}{B} is castable though only the third
+# bundle makes it, and so is {1}{W}{B} (the second); {1}{U}{U} and {B}{B}{B}
+# are not. The cast the listing offers is paid by the source's own bundle.
+scenario a-paid-source-of-whole-bundles-pays-a-cast-with-any-of-them
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Slate Basin" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Prism Mirror" artifact activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {W}{W} activated {1}{T} "ADD_MANA ctx.controller, k0; ADD_MANA ctx.controller, k1; RET" adds {W} adds {B} activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B}
+def "Gloom Drake" creature 3/3 cost {1}{B}{B}
+def "Dusk Drake" creature 3/3 cost {1}{W}{B}
+def "Blue Drake" creature 3/3 cost {1}{U}{U}
+def "Pale Drake" creature 3/3 cost {B}{B}{B}
+
+[setup]
+card p1 battlefield "Slate Basin" as @b1
+card p1 battlefield "Slate Basin" as @b2
+card p1 battlefield "Prism Mirror" as @mirror
+card p1 hand "Gloom Drake" as @gloom
+card p1 hand "Dusk Drake" as @dusk
+card p1 hand "Blue Drake" as @blue
+card p1 hand "Pale Drake" as @pale
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @gloom
+castable @dusk
+not-castable @blue
+not-castable @pale
+
+[actions]
+p1 cast @gloom
+p1 activate @b1
+
+[expect]
+decision p1 choose
+offered activate @mirror 2
+
+[actions]
+p1 activate @mirror ability 2
+
+[expect]
+decision p1 choose
+zone @gloom stack
+pool p1 2

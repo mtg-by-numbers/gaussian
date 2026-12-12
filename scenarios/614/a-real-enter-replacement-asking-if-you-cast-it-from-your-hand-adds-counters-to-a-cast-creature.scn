@@ -1,0 +1,31 @@
+# Two seats. "Enters with counters if you cast it from your hand" is a
+# replacement of the source's own entering (CR 614.1c, 614.12) that reads the
+# cast-from fact of the spell as it resolves (CR 601.2a). A real 4/3 artifact
+# creature {2}{W} with double strike (Oracle id
+# 0b7e950a-89e1-4ec4-94af-5af2f1252b12) that enters with two -1/-1 counters if
+# it was cast from a hand: cast from p1's hand it enters as a 2/1.
+scenario a-real-enter-replacement-asking-if-you-cast-it-from-your-hand-adds-counters-to-a-cast-creature
+cites 614.1c 601
+source cr-rule 614.12
+seats 2
+format duel
+tag replacement cast oracle
+def "Stitched Toy" oracle 0b7e950a-89e1-4ec4-94af-5af2f1252b12
+
+[setup]
+card p1 hand "Stitched Toy" as @toy
+mana p1 {W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @toy
+p1 pass
+p2 pass
+
+[expect]
+zone @toy battlefield
+power @toy 2
+toughness @toy 1

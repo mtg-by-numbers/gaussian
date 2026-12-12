@@ -318,6 +318,7 @@ impl Active {
             printed: 0,
             turn_history: 0,
             attached_to: 0,
+            worn: 0,
         };
         Ok((cand, Some(e)))
     }
@@ -375,6 +376,7 @@ pub(super) fn face_candidate(
         printed: 0,
         turn_history: 0,
         attached_to: 0,
+        worn: 0,
     }
 }
 

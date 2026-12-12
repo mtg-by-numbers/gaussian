@@ -1,0 +1,70 @@
+# CR 702.100a, 113.10b, 603.4: a real creature with printed evolve (Oracle id
+# 12a43da3-57aa-4394-8cce-e53ec7e3538e, a 0/4) gives its other creatures
+# evolve. A 1/1 enters: it has greater power than the 0/4 owner, which grows,
+# but not than the 2/2 grantee, which does not (the comparison is made with the
+# creature that has the granted ability, not with the one that granted it).
+# A 3/3 enters after: it beats the 2/2 grantee, which grows.
+scenario a-real-evolve-grant-compares-with-the-creature-that-has-it
+cites 702.100a
+source cr-rule 702.100a
+seats 2
+format duel
+tag keyword trigger counter oracle continuous
+def "Hive Elder" oracle 12a43da3-57aa-4394-8cce-e53ec7e3538e
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Big Beast" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 battlefield "Hive Elder" as @elder
+card p1 battlefield "Plain Cub" as @cub
+card p1 hand "Small Elf" as @elf
+card p1 hand "Big Beast" as @beast
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @elf
+p1 pass
+p2 pass
+
+[expect]
+zone @elf battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stats @elder 1 5
+stats @cub 2 2
+
+[actions]
+p1 cast @beast
+p1 pass
+p2 pass
+
+[expect]
+zone @beast battlefield
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+stats @cub 3 3
+stats @elder 2 6
+stats @elf 2 2

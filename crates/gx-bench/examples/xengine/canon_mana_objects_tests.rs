@@ -1,0 +1,297 @@
+//! Payments with mana abilities whose cost takes other objects, and the silent
+//! choice of those objects (`canon.rs` grain rule 2; CR 601.2g, 602.2b, 605.1a).
+
+use gx_compile::layout::types;
+use gx_core::control::{DecisionKind, Outcome};
+use gx_prog::filter::Filter;
+use gx_prog::op::assemble;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Ability, Leg, Spell, Timing, leg};
+use gx_state::event::{EmitStore, mana as unit};
+use gx_state::zone::status;
+use gx_view::ce::part::{Face, Program, features::Features};
+
+use super::super::tests::with_book_cast;
+
+const SP_1: u16 = 2;
+const SP_2: u16 = 3;
+const SP_3: u16 = 4;
+const SP_WR: u16 = 5;
+const SP_3WU: u16 = 6;
+const FILLER: u16 = 7;
+/// Artifact: sacrifice an artifact: add `{C}{C}`.
+const SMELTER: u16 = 10;
+/// Artifact: sacrifice a creature: add `{W}`, or add `{U}`.
+const PYRE: u16 = 11;
+/// Artifact: `{T}`, tap an untapped creature you control: add `{G}`.
+const HARNESS: u16 = 12;
+/// Artifact creature with no ability.
+const DRONE: u16 = 13;
+/// Creature: `{T}`: add `{R}`.
+const STOKER: u16 = 14;
+/// Land: `{T}`: add `{C}`.
+const WASTE: u16 = 15;
+/// Artifact: `{2}`, sacrifice a creature: nothing.
+const PIT: u16 = 16;
+/// Land: `{T}`: add `{C}`; `{T}`, tap an untapped creature you control: add `{G}`.
+const STABLE: u16 = 17;
+
+fn takes(kind: u8, types: u16) -> Leg {
+    Leg {
+        kind,
+        n: 1,
+        filter: of_type(types),
+    }
+}
+
+/// Every object with one of `types`.
+fn of_type(types: u16) -> Filter {
+    let bits = (types as u128) << gx_prog::filter::sig::TYPES;
+    let mut f = Filter::ANY;
+    f.clauses[0].mask = bits;
+    f.clauses[0].want = bits;
+    f.n = 1;
+    f.with_reads()
+}
+const fn made(t: u8, n: u8) -> [u32; 1] {
+    [unit::word(unit::key(0, t, unit::GENERIC), n)]
+}
+const W: [u32; 1] = made(0, 1);
+const U: [u32; 1] = made(1, 1);
+const R: [u32; 1] = made(3, 1);
+const G: [u32; 1] = made(4, 1);
+const C: [u32; 1] = made(5, 1);
+const CC: [u32; 1] = made(5, 2);
+
+struct Book {
+    ret: [Op; 1],
+    add: [Op; 2],
+    sac_artifact: [Leg; 1],
+    sac_creature: [Leg; 1],
+    tap_creature: [Leg; 1],
+}
+
+impl Book {
+    fn new() -> Self {
+        let (mut ret, mut add) = ([Op::ZERO; 1], [Op::ZERO; 2]);
+        assemble("RET", &mut ret).unwrap();
+        assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
+        Self {
+            ret,
+            add,
+            sac_artifact: [takes(leg::SACRIFICE, types::ARTIFACT)],
+            sac_creature: [takes(leg::SACRIFICE, types::CREATURE)],
+            tap_creature: [takes(leg::TAP_UNTAPPED, types::CREATURE)],
+        }
+    }
+}
+
+impl Program for Book {
+    fn face(&self, c: u16, _: u8) -> Face {
+        let types = match c {
+            SP_1..=SP_3WU => types::INSTANT,
+            SMELTER | PYRE | HARNESS | PIT | FILLER => types::ARTIFACT,
+            DRONE => types::ARTIFACT | types::CREATURE,
+            STOKER => types::CREATURE,
+            _ => types::LAND,
+        };
+        Face {
+            types,
+            power: 1,
+            toughness: 1,
+            name: u32::from(c),
+            ..Face::default()
+        }
+    }
+    fn features(&self) -> Features {
+        Features {
+            faces: true,
+            ..Features::NONE
+        }
+    }
+    fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
+        let cost = match c {
+            SP_1 => [0, 0, 0, 0, 0, 0, 0, 1],
+            SP_2 => [0, 0, 0, 0, 0, 0, 0, 2],
+            SP_3 => [0, 0, 0, 0, 0, 0, 0, 3],
+            SP_WR => [1, 0, 0, 1, 0, 0, 0, 0],
+            SP_3WU => [1, 1, 0, 0, 0, 0, 0, 3],
+            _ => return None,
+        };
+        Some(Spell {
+            cost,
+            timing: Timing::Instant,
+            ops: &self.ret,
+            routine: c,
+            ..Spell::EMPTY
+        })
+    }
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        self.spell(r, 0)
+    }
+    fn ability(&self, c: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        let (tap, costs, consts): (bool, &[Leg], &[u32]) = match (c, i) {
+            (SMELTER, 0) => (false, &self.sac_artifact, &CC),
+            (PYRE, 0) => (false, &self.sac_creature, &W),
+            (PYRE, 1) => (false, &self.sac_creature, &U),
+            (HARNESS, 0) | (STABLE, 1) => (true, &self.tap_creature, &G),
+            (STOKER, 0) => (true, &[], &R),
+            (WASTE | STABLE, 0) => (true, &[], &C),
+            (PIT, 0) => (false, &self.sac_creature, &[]),
+            _ => return None,
+        };
+        let mana = !consts.is_empty();
+        let ops: &[Op] = if mana { &self.add } else { &self.ret };
+        Some(Ability {
+            cost: if mana {
+                [0; 8]
+            } else {
+                [0, 0, 0, 0, 0, 0, 0, 2]
+            },
+            tap,
+            mana,
+            costs,
+            effect: Spell {
+                ops,
+                consts,
+                timing: Timing::Instant,
+                routine: 0x6200 + 4 * c + u16::from(i),
+                ..Spell::EMPTY
+            },
+            ..Ability::default()
+        })
+    }
+    fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
+        let k = r.checked_sub(0x6200)?;
+        self.ability(k / 4, 0, (k % 4) as u8)
+    }
+}
+
+/// What a payment did: for each permanent of the board whether it was tapped
+/// and whether it was given up, in the order the `G` records list them; and the
+/// number of recorded decisions.
+#[derive(Debug, PartialEq, Eq)]
+struct Paid {
+    tapped: Vec<usize>,
+    given: Vec<usize>,
+    decisions: usize,
+}
+
+/// Pays for `sp`, or for the first ability on offer, from `board` (its
+/// permanents in ascending ref order). The game must not stop or fall back.
+fn pay(sp: u16, board: &[u16], activate: bool) -> Paid {
+    let placed: Vec<(u32, u16)> = (300..).zip(board.iter().copied()).collect();
+    with_book_cast(
+        &Book::new(),
+        sp,
+        &placed,
+        (activate, true),
+        |_, _, _| {},
+        |s, mut o, b| {
+            assert!(b.refs.is_sorted());
+            let from = s.out.trace.len();
+            while let Outcome::Decision(d) = o {
+                if s.stopped || d.kind == DecisionKind::Priority {
+                    break;
+                }
+                o = s.handle_decision(d).expect("pay");
+            }
+            let trace = &s.out.trace[from..];
+            assert!(!trace.lines().any(|l| l.starts_with('X')), "{trace}");
+            let at = |r: &str| {
+                let r = r.parse::<u16>().unwrap();
+                b.refs.iter().position(|&x| x == r).unwrap()
+            };
+            let given = |l: &str| {
+                l.starts_with('G')
+                    .then(|| at(l.rsplit('\t').next().unwrap()))
+            };
+            let (given, decisions) = (
+                trace.lines().filter_map(given).collect(),
+                trace.lines().filter(|l| l.starts_with('D')).count(),
+            );
+            let slots = EmitStore::regions(s.g).slots;
+            let tapped = |i: &usize| slots[usize::from(b.slots[*i])].status & status::TAPPED != 0;
+            Paid {
+                tapped: (0..board.len()).filter(tapped).collect(),
+                given,
+                decisions,
+            }
+        },
+    )
+}
+
+fn paid(tapped: &[usize], given: &[usize], decisions: usize) -> Paid {
+    Paid {
+        tapped: tapped.to_vec(),
+        given: given.to_vec(),
+        decisions,
+    }
+}
+
+/// A source that must be activated again is not what its own cost takes, though
+/// it has the lowest ref; at its last activation it may be.
+#[test]
+fn a_source_still_needed_is_not_given_up() {
+    assert_eq!(pay(SP_3, &[SMELTER, DRONE], false), paid(&[], &[1, 0], 0));
+    assert_eq!(
+        pay(SP_3, &[SMELTER, DRONE, DRONE], false),
+        paid(&[], &[1, 0], 0)
+    );
+    assert_eq!(pay(SP_2, &[DRONE, SMELTER], false), paid(&[], &[0], 0));
+}
+
+/// `{3}{W}{U}` from one source, five times: the two colours and the three generic, not cut short.
+#[test]
+fn one_source_pays_every_part_of_a_cost() {
+    let mut board = [DRONE; 7];
+    board[0] = PYRE;
+    board[1] = PYRE;
+    assert_eq!(pay(SP_3WU, &board, false), paid(&[], &[2, 3, 4, 5, 6], 0));
+}
+
+/// `{W}{R}`: the creature that makes the `{R}` has the lower ref, but is still
+/// to be tapped when the other ability sacrifices a creature.
+#[test]
+fn another_planned_source_is_not_given_up() {
+    assert_eq!(
+        pay(SP_WR, &[PYRE, STOKER, DRONE], false),
+        paid(&[1], &[2], 0)
+    );
+    // Tapped first, it is a source already used: the lowest ref that fits.
+    assert_eq!(pay(SP_WR, &[STOKER, PYRE, DRONE], false).given, [0]);
+}
+
+/// An ability that sacrifices another permanent pays only where no set without
+/// one does; one that taps another is a source like any.
+#[test]
+fn a_sacrifice_pays_only_when_nothing_else_does() {
+    let lands = [SMELTER, DRONE, WASTE, WASTE];
+    assert_eq!(pay(SP_2, &lands, false), paid(&[2, 3], &[], 0));
+    // Once it is needed it is one source however often it is activated: alone
+    // it is a smaller set than with a land.
+    assert_eq!(pay(SP_3, &lands, false), paid(&[], &[1, 0], 0));
+    assert_eq!(
+        pay(SP_1, &[HARNESS, DRONE, SMELTER], false),
+        paid(&[0, 1], &[1], 0)
+    );
+}
+
+/// Where one land has a free ability and one that taps a creature, a cost either pays is paid by the first printed:
+/// no creature is tapped for it.
+#[test]
+fn a_free_ability_of_the_same_source_comes_first() {
+    assert_eq!(pay(SP_1, &[STABLE, DRONE], false), paid(&[0], &[], 0));
+    assert_eq!(
+        pay(SP_2, &[STABLE, WASTE, DRONE], false),
+        paid(&[0, 1], &[], 0)
+    );
+}
+
+/// Only the mana ability's cost is chosen in silence: the ability paid for asks
+/// for the creature it sacrifices as a decision.
+#[test]
+fn the_cost_of_what_is_paid_for_is_still_a_decision() {
+    let got = pay(FILLER, &[SMELTER, PIT, DRONE, DRONE], true);
+    assert_eq!((got.given.len(), got.decisions), (1, 1), "{got:?}");
+}

@@ -432,6 +432,56 @@ fn pains(game: &Game, me: PlayerId, srcs: &[PaySource], opts: &[Option<&ActionOp
     (0..srcs.len()).map(|i| of(i).unwrap_or(0)).collect()
 }
 
+/// The mana partner B asks for once mode `m` of `request` is taken, on a copy of the game (none when it asks for
+/// something else first).
+fn mana_asked(game: &Game, me: PlayerId, request: &Request, m: u8) -> u32 {
+    let mut copy = game.clone();
+    if copy.answer(request.id, me, Answer::Modes(vec![m])).is_err() {
+        return u32::MAX;
+    }
+    match copy.pending().map(|r| &r.kind) {
+        Some(RequestKind::PayCosts { remaining, .. }) => remaining.generic + remaining.symbols.iter().sum::<u32>(),
+        _ => 0,
+    }
+}
+
+/// The lower-case verb of the pick that mode `m` of `request` leads to ("sacrifice", "discard"), on a copy of the game.
+fn asked_verb(game: &Game, me: PlayerId, request: &Request, m: u8) -> Option<String> {
+    let mut copy = game.clone();
+    copy.answer(request.id, me, Answer::Modes(vec![m])).ok()?;
+    match &copy.pending()?.kind {
+        RequestKind::ChooseCards { purpose, .. } => Some(format!("{purpose:?}").to_ascii_lowercase()),
+        _ => None,
+    }
+}
+
+/// Whether answering `request` with yes puts a card into `me`'s hand, on a copy of the game.
+fn yes_fills_hand(game: &Game, me: PlayerId, request: &Request) -> bool {
+    let hand = |g: &Game| g.state.zone(Zone::hand(me)).len();
+    let mut copy = game.clone();
+    copy.answer(request.id, me, Answer::Yes).is_ok() && hand(&copy) > hand(game)
+}
+
+/// Whether cast `o`, whose target's mana value is its `{X}`, has a target with `X` announced as `x` (CR 601.2b, 601.2c):
+/// asked of a copy of the game, as partner B lists no target before the announcement.
+fn x_has_target(game: &Game, me: PlayerId, o: &ActionOption, x: u32) -> bool {
+    let mut copy = game.clone();
+    let mut a = Answer::Act(Action::of(o));
+    for _ in 0..3 {
+        let Some(id) = copy.pending().filter(|r| r.player == me).map(|r| r.id) else { return false };
+        if copy.answer(id, me, a).is_err() {
+            return false;
+        }
+        a = match copy.pending().map(|r| &r.kind) {
+            Some(RequestKind::PayCosts { announcing: true, .. }) => Answer::Announce(x),
+            Some(RequestKind::ChooseTarget { candidates, .. }) => return !candidates.is_empty(),
+            Some(RequestKind::PayCosts { .. }) => return true,
+            _ => return false,
+        };
+    }
+    false
+}
+
 /// A payment under way that needs a costed source (`canon_map::costed_plan`).
 struct CostedRun {
     /// The whole cost, and the taps still to make.
@@ -548,7 +598,7 @@ pub struct Canon {
     pub sess: Session,
     refs: RefMap<ObjectId>,
     /// The largest `X` the seat can pay for the cast it has just chosen, for the announcement that follows.
-    x_max: Option<u32>,
+    x_values: Option<Vec<u32>>,
     /// The source of the unless-pays whose `PAY` was chosen: its re-asks are payment steps, not decisions.
     unless_paying: Option<ObjectId>,
     /// The kicked cast was chosen: the announce that follows kicks it once (`canon::FLAG_KICKED`).
@@ -588,7 +638,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None }
+        Canon { sess, refs, x_values: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -985,7 +1035,12 @@ impl Canon {
             (true, Some(s)) => {
                 let q: &dyn Query = game;
                 let mvs: Vec<u32> = o.target_candidates.iter().filter_map(|t| t.object()).map(|t| q.mana_value(t)).collect();
-                fixed_x_values(game.cards.get(game.state.obj(s).card).text, &mvs).unwrap_or_else(|| vec![0])
+                let text = game.cards.get(game.state.obj(s).card).text;
+                match fixed_x_values(text, &mvs) {
+                    Some(xs) => xs,
+                    None if x_is_a_targets(text) && o.kind == ActionKind::CastSpell => (0..=MAX_X.min(16)).filter(|&x| x_has_target(game, me, o, x)).collect(),
+                    None => vec![0],
+                }
             }
             _ => vec![0],
         };
@@ -1070,29 +1125,33 @@ impl Canon {
         }
     }
 
-    /// The largest `X` the pool and the mana abilities on offer can pay for the option's cost; `None` when the
-    /// cost has no `{X}` or is outside the rule.
-    fn max_x(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Option<u32> {
+    /// The values of `X` the pool and the mana abilities on offer can pay for the option's cost, only those with a
+    /// target where the target's mana value is `X`; `None` when the cost has no `{X}` or is outside the rule.
+    fn payable_x(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Option<Vec<u32>> {
         let cost = cost_of(game, o).filter(|c| c.x > 0).map(|c| changed_cost(game, me, o, c))?;
         let have = game.state.players.get(usize::from(me.0)).map_or(0, |pl| i64::from(pl.life));
-        let mut best = None;
+        let tied = o.kind == ActionKind::CastSpell && o.source.is_some_and(|s| x_is_a_targets(game.cards.get(game.state.obj(s).card).text));
+        let mut xs = Vec::new();
         for x in 0..=MAX_X {
             if !self.can_pay(game, me, options, o, &[&cost], x, have)? {
                 break;
             }
-            best = Some(x);
+            xs.push(x);
         }
-        best
+        if tied {
+            xs.retain(|&x| x_has_target(game, me, o, x));
+        }
+        (!xs.is_empty()).then_some(xs)
     }
 
-    /// The announcement of a cast's `X` as gaussian poses it: a `NUMBER` pick over 0 to the most the seat can
+    /// The announcement of a cast's `X` as gaussian poses it: a `NUMBER` pick over the values the seat can
     /// pay. `None` (answered natively) when no cast with an `{X}` was chosen.
     fn announce_x(&mut self, game: &Game, purpose: u64, me: PlayerId) -> Option<Answer> {
         if let Some(x) = self.x_announced.take() {
             return Some(Answer::Announce(x));
         }
-        let max = self.x_max.take()?;
-        let recs: Vec<OptRec> = (0..=max).map(|x| OptRec { kind: act::NUMBER, mode: x as u16, ..OptRec::default() }).collect();
+        let xs = self.x_values.take()?;
+        let recs: Vec<OptRec> = xs.into_iter().map(|x| OptRec { kind: act::NUMBER, mode: x as u16, ..OptRec::default() }).collect();
         let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game)).unwrap_or(0);
         Some(Answer::Announce(u32::from(recs[i].mode)))
     }
@@ -1153,6 +1212,18 @@ impl Canon {
         Some(chosen)
     }
 
+    /// A total divided among the targets chosen for it (CR 601.2d) as the contract's `DIVISION`: one point each, then
+    /// one `ASSIGN` decision per point left.
+    fn divided(&mut self, game: &Game, me: PlayerId, purpose: u64, targets: &[Target], total: u32, at: &At) -> Answer {
+        let recs: Vec<OptRec> = targets.iter().map(|t| OptRec { kind: act::ASSIGN, ..self.target_rec(game, t).unwrap_or_default() }).collect();
+        let mut got = vec![1u32; targets.len()];
+        for _ in 0..total.saturating_sub(targets.len() as u32) {
+            let Some(i) = self.sess.decide(me.0, kind::DIVISION, purpose, &recs, at) else { break };
+            got[i] += 1;
+        }
+        Answer::Divided(targets.iter().copied().zip(got).collect())
+    }
+
     fn filled(&mut self, game: &Game, me: PlayerId, o: &ActionOption, purpose: u64, at: &At) -> Action {
         let mut a = Action::of(o);
         if o.targets_required > 0 && !o.target_candidates.is_empty() {
@@ -1174,7 +1245,7 @@ impl Canon {
 
     fn priority(&mut self, game: &Game, p: &mut Policy, me: PlayerId, options: &[ActionOption], st: &mut GameStats) -> Answer {
         p.paying = None;
-        self.x_max = None;
+        self.x_values = None;
         self.kick_pending = false;
         self.own_tap = None;
         self.life_ways.clear();
@@ -1281,10 +1352,10 @@ impl Canon {
                 p.paying_act = k;
             }
         }
-        self.x_max = if matches!(recs[i].kind, act::CAST | act::ACTIVATE) { self.max_x(game, me, options, o) } else { None };
+        self.x_values = if matches!(recs[i].kind, act::CAST | act::ACTIVATE) { self.payable_x(game, me, options, o) } else { None };
         let purpose = self.paying_purpose(game, p);
         // X is announced before the targets the action names (CR 601.2b, 601.2c), as gaussian poses it.
-        if self.x_max.is_some() && !o.target_candidates.is_empty() {
+        if self.x_values.is_some() && !o.target_candidates.is_empty() {
             if let Some(Answer::Announce(x)) = self.announce_x(game, purpose, me) {
                 self.x_announced = Some(x);
             }
@@ -1677,7 +1748,7 @@ impl Canon {
                     }
                 }
             }
-            RequestKind::PayCosts { announcing: true, .. } if self.x_max.is_some() || self.x_announced.is_some() => {
+            RequestKind::PayCosts { announcing: true, .. } if self.x_values.is_some() || self.x_announced.is_some() => {
                 let purpose = self.paying_purpose(game, p);
                 self.native_unless(game, p, request, st, |c| c.announce_x(game, purpose, me))
             }
@@ -1722,12 +1793,13 @@ impl Canon {
             RequestKind::ChooseCards { source, .. } if self.revealing.take() == Some(*source) => crate::decide(game, p, request, st),
             RequestKind::ChooseCards { source, .. } | RequestKind::SearchLibrary { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
-                self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
+                let paid = self.is_paying(game, p, *source);
+                self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request, paid))
             }
-            RequestKind::DiscardToHandSize { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request)),
+            RequestKind::DiscardToHandSize { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request, false)),
             RequestKind::TapForPower { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
-                self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
+                self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request, false))
             }
             RequestKind::DistributeCards { cards, destinations, source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
@@ -1754,12 +1826,20 @@ impl Canon {
                 chosen.truncate(usize::from(*at_most));
                 Answer::Modes(chosen)
             }
+            // "As an additional cost, pay {4} or sacrifice a creature" is part of the payment, no decision: the way that
+            // is not mana, as gaussian's leader takes it (`canon_may.rs`).
+            RequestKind::ChooseModes { additional_cost: true, source, eligible, .. }
+                if !eligible.is_empty() && mana_or_another_cost(game.cards.get(game.state.obj(*source).card).text) =>
+            {
+                // Partner B lists the two ways in either order: the one that leaves less mana to pay is the other cost.
+                Answer::Modes(eligible.iter().copied().min_by_key(|&m| (mana_asked(game, me, request, m), m)).into_iter().collect())
+            }
             RequestKind::ChooseModes { additional_cost: true, source, eligible, .. }
                 if game.cards.get(game.state.obj(*source).card).modal.is_none() && eligible.contains(&NO_EXTRA_MODE) =>
             {
                 Answer::Modes(vec![NO_EXTRA_MODE])
             }
-            RequestKind::ChooseModes { eligible, count, source, .. } => {
+            RequestKind::ChooseModes { eligible, count, at_most, source, .. } => {
                 // A modal trigger's modes (CR 700.2, bulleted list) are chosen as it is put on the stack
                 // (grain rule 10: `ORDER` with its source); a non-modal "or" choice happens on resolution (0).
                 self.follow(game);
@@ -1823,6 +1903,12 @@ impl Canon {
                     let types = game.chars(*source).types;
                     let is_spell = types.has(CardType::Instant) || types.has(CardType::Sorcery);
                     let recs = optional_or_cost_recs(is_spell);
+                    // gaussian asks for the two costs in printed order; partner B may list them the other way round.
+                    let mut eligible: Vec<u8> = eligible.to_vec();
+                    if eligible.len() == 3 {
+                        let verb = |m: u8| asked_verb(game, me, request, m).map_or(usize::MAX, |v| text_lo.find(&format!("{v} ")).unwrap_or(usize::MAX));
+                        eligible[..2].sort_by_key(|&m| verb(m));
+                    }
                     if eligible.len() == 2 {
                         return match self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)) {
                             Some(0) => Answer::Modes(vec![eligible[0]]),
@@ -1860,7 +1946,7 @@ impl Canon {
                     0
                 };
                 let eligible: Vec<u32> = eligible.iter().map(|&m| m as u32).collect();
-                self.native_unless(game, p, request, st, |c| c.modes(game, me, purpose, &eligible, *count as usize))
+                self.native_unless(game, p, request, st, |c| c.modes(game, me, purpose, &eligible, *count as usize, *at_most as usize))
             }
             RequestKind::UnlessPays { options, question, remaining, source, .. } => {
                 if self.unless_paying == Some(*source) {
@@ -1883,13 +1969,10 @@ impl Canon {
                 // This engine asks a "you may pay ... to" (a payment for an effect) through the same request as an
                 // "unless" (a payment or a loss); only the latter, worded "pay ..., or ...", is gaussian's
                 // `UNLESS` (CR 118.12), the former its ordinary `YES` / `NO` choose (`canon.rs`).
-                // "pay {cost} to <effect>?" is a may (YES / NO); a bare "pay {cost}?" (an upkeep cost, a ward) and
-                // "pay {cost}, or ..." are unless asks (PAY / DECLINE), as gaussian poses them.
-                let rest = question.ask.split_once("{cost}").map_or("", |(_, r)| r.trim());
-                let may = !rest.is_empty() && rest != "?" && !question.ask.contains(", or ");
+                let may = pays_for_an_effect(&question.ask);
                 // gaussian asks a payment only when it can be paid now (CR 118.12; `exec/pay.rs` step 1): otherwise
-                // the decline is the one answer. A ward's ask is posed either way.
-                if !question.detail.contains("counter") && find(options, ActionKind::PayCost).is_none() && {
+                // the decline is the one answer.
+                if find(options, ActionKind::PayCost).is_none() && {
                     self.follow(game);
                     let (srcs, _) = self.pool_and_sources(game, me, options);
                     !matches!(split(game, me, remaining, Some(0), &srcs), Some(Some(_)))
@@ -1943,6 +2026,17 @@ impl Canon {
             }
             // Unleash (CR 702.98a) is gaussian's entry choice: `MODE` 0 the counter, 1 none.
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "Unleash" => self.two_modes(game, me),
+            // "You may discard a card. If you don't, you lose 5 life": declining has a consequence, so it is an `UNLESS`.
+            RequestKind::May { purpose: Purpose::Ask(q), .. } if q.ask.contains(" instead of losing ") => {
+                let recs = [OptRec::new(act::PAY), OptRec::new(act::DECLINE)];
+                match self.sess.decide(me.0, kind::UNLESS, 0, &recs, &at(game)) {
+                    Some(0) => Answer::Yes,
+                    _ => Answer::No,
+                }
+            }
+            // "You may reveal it" of a card looked at, where it is not one that may be: partner B asks either way, gaussian
+            // only when there is something to reveal (CR 608.2d).
+            RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "RevealChosenTypeToHand" && !yes_fills_hand(game, me, request) => Answer::No,
             // A land that may reveal a card of its types as it enters (CR 614.1c): gaussian's entry choice,
             // `MODE` 0 reveal, 1 enter tapped, asked only when the hand holds such a card.
             RequestKind::May { purpose: Purpose::Optional, source, .. }
@@ -1984,7 +2078,7 @@ impl Canon {
             }
             RequestKind::ChooseTarget { candidates, least, count, optional, together, source, purpose: why, .. } if together.is_none() => {
                 // A cast with `{X}` announces X before its targets (CR 601.2b, 601.2c), as gaussian poses it.
-                if self.x_max.is_some() && self.x_announced.is_none() && self.is_paying(game, p, *source) {
+                if self.x_values.is_some() && self.x_announced.is_none() && self.is_paying(game, p, *source) {
                     let purpose = self.paying_purpose(game, p);
                     if let Some(Answer::Announce(x)) = self.announce_x(game, purpose, me) {
                         self.x_announced = Some(x);
@@ -2000,7 +2094,8 @@ impl Canon {
                 // engine asks through `ChooseTarget`.
                 // The source may be a card that has just changed zones (an enters trigger): follow first.
                 self.follow(game);
-                let paying = self.is_paying(game, p, *source);
+                // A special action has no targets (CR 116.2): what its permanent asks for is a trigger's.
+                let paying = p.paying_act != act::SPECIAL && self.is_paying(game, p, *source);
                 let proliferate = !paying
                     && *optional
                     && least == 0
@@ -2015,6 +2110,26 @@ impl Canon {
                 };
                 match self.pick_targets(game, me, purpose, left, least, n, proliferate, &at(game)) {
                     Some(t) => Answer::Targets(t.into_iter().collect()),
+                    None => {
+                        self.sess.native += 1;
+                        crate::decide(game, p, request, st)
+                    }
+                }
+            }
+            RequestKind::ChooseDividedTargets { source, candidates, total, max_targets, optional, .. } => {
+                self.follow(game);
+                let purpose = if self.is_paying(game, p, *source) {
+                    self.paying_purpose(game, p)
+                } else {
+                    purpose_of(act::ORDER, self.r(Some(*source)), owner_of(game, *source))
+                };
+                // "Any number of targets" has no maximum: partner B gives 0.
+                let most = if *max_targets == 0 { candidates.len() } else { *max_targets as usize };
+                let most = most.min(*total as usize).min(candidates.len());
+                let least = usize::from(!*optional).min(most);
+                let at = at(game);
+                match self.pick_targets(game, me, purpose, candidates.iter().copied().collect(), least, most, false, &at) {
+                    Some(t) => self.divided(game, me, purpose, &t, *total, &at),
                     None => {
                         self.sess.native += 1;
                         crate::decide(game, p, request, st)

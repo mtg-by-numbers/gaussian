@@ -73,17 +73,11 @@ fn names_dir() -> PathBuf {
 /// Loads the pool and the four decks of `run`.
 pub fn prepare(run: &Run, ids: IdsSource<'_>) -> Result<Prepared, PrepError> {
     let pool = Pool::load().map_err(missing)?;
-    let stock = if run.standins {
-        Some(Stock::load(&pool).map_err(missing)?)
-    } else {
-        None
-    };
     let name_table = match run.lists {
         Lists::Names => Some(Names::load().map_err(missing)?),
         Lists::Ids => None,
     };
-    let mut lists = Vec::new();
-    let mut stood = Vec::new();
+    let mut read = Vec::new();
     for stem in &run.decks {
         let lines = match &name_table {
             None => from_ids(&ids(stem).map_err(PrepError::Bad)?),
@@ -93,6 +87,19 @@ pub fn prepare(run: &Run, ids: IdsSource<'_>) -> Result<Prepared, PrepError> {
                     .1
             }
         };
+        read.push((stem, lines));
+    }
+    // The stock lowers the whole release: load it only when a line cannot be
+    // linked as it is. Lists that need none give the tables and the stamp a
+    // run without stand-ins gives (a deck with none stamps as not stood in).
+    let stock = if run.standins && read.iter().any(|(_, l)| needs_stand_in(&pool, l)) {
+        Some(Stock::load(&pool).map_err(missing)?)
+    } else {
+        None
+    };
+    let mut lists = Vec::new();
+    let mut stood = Vec::new();
+    for (stem, lines) in read {
         let (lines, stood_ok) = match &stock {
             None => {
                 stood.push(None);
@@ -124,5 +131,16 @@ pub fn prepare(run: &Run, ids: IdsSource<'_>) -> Result<Prepared, PrepError> {
         pool,
         lists,
         stamp: Stamp::of(&by_deck),
+    })
+}
+
+/// Whether a line cannot be linked as it is (the test `stand_in` replaces
+/// on): unresolved, absent from the pool or refused by the compiler. Lowers
+/// only the cards the lines name.
+fn needs_stand_in(pool: &Pool, lines: &[Resolved]) -> bool {
+    lines.iter().any(|r| {
+        r.oracle
+            .as_deref()
+            .is_none_or(|id| !pool.reasons(id).is_empty())
     })
 }

@@ -130,6 +130,11 @@ pub(in super::super) fn legs(
                 move_leg(matches!(l, LegWord::MoveToHand(..)), *n, fw, ids, m)
             }
             LegWord::UntapThis => Ok(cr2_costs::untap_leg(m)),
+            LegWord::DiscardHand => Ok(Leg {
+                kind: spell_legs::DISCARD_HAND,
+                n: 1,
+                filter: Filter::ANY,
+            }),
             LegWord::ExileFromGraveyard(..) | LegWord::ReturnFromGraveyard(..) => {
                 cr2_costs::yard_leg(l, ids, m)
             }
