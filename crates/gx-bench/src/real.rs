@@ -506,6 +506,7 @@ impl Program for RealBook {
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         self.mana.riders()
     }
+    mana::typed_methods!(self);
     rule::again_methods!(self);
     fn has_rules(&self) -> bool {
         self.rules.any()
@@ -632,6 +633,7 @@ impl RealBook {
         let dungeons = rows_of::dungeons(&rows);
         Ok(Self {
             dungeons,
+            mana: mana.typed(&rows, &mech)?,
             rare: rows::Rare::of(&rows),
             mana_trigger: rows_of::mana_trigger(&rows),
             any_player: rows_of::any_player(&rows),
@@ -661,7 +663,6 @@ impl RealBook {
             cda,
             pay,
             casting,
-            mana,
             rules,
             combat,
             players,

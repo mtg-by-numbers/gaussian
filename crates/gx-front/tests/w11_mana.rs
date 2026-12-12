@@ -59,6 +59,7 @@ fn more(mana: &[(Mana, u8)], spell: Use, ability: Use) -> Effect {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: false,
+        of_chosen: None,
     }))
 }
 
@@ -73,6 +74,7 @@ fn more_sub(mana: &[(Mana, u8)], subtype: &str) -> Effect {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: false,
+        of_chosen: None,
     }))
 }
 
@@ -150,6 +152,7 @@ fn a_choice_for_each_unit_lowers_or_refuses() {
             ability_subtype: None,
             ability_any_zone: false,
             prohibition: false,
+            of_chosen: None,
         })))
     );
     let two = r#"{"ChooseOne":[{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"White"}},{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"Blue"}}]}"#;
@@ -322,6 +325,7 @@ fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: false,
+        of_chosen: None,
     }));
     assert_eq!(lower(&any_colour(), &cast(&creature_dragon)), Ok(want));
     // The order of the two conditions is not read.
@@ -337,16 +341,16 @@ fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
     );
 }
 
-/// The creature type its source chose (CR 607.2a) and a rider on spending
-/// (CR 106.6a) refuse by their own names.
+/// A rider on spending (CR 106.6a) refuses by its own name; the creature type its source
+/// chose has its own file (`mana_chosen_type`), and as a rider's spell it still refuses.
 #[test]
-fn a_chosen_type_and_a_spend_rider_refuse_by_name() {
+fn a_chosen_type_rider_and_a_spend_rider_refuse_by_name() {
     let chosen = format!(
         r#"{{"kind":"AllOf","args":[{CREATURE},{}]}}"#,
         r#"{"kind":"Chosen","args":"CreatureType"}"#
     );
     assert_eq!(
-        lower(&any_colour(), &cast(&chosen)),
+        spent_on("Red", 1, r#"[{"kind":"GrantKeyword","args":{"kind":"Haste"}}]"#, &chosen, "EndOfTurn"),
         Err("shape:mana restriction chosen type".into())
     );
     // A change that is not haste is no rider this family knows (CR 106.6).

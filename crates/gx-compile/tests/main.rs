@@ -227,6 +227,7 @@ files! {
     mana_bundles = "mana_bundles.rs",
     mana_choice_resolution = "mana_choice_resolution.rs",
     mana_choices_if = "mana_choices_if.rs",
+    mana_chosen_type = "mana_chosen_type.rs",
     mana_counted = "mana_counted.rs",
     mana_each_unit = "mana_each_unit.rs",
     mana_sets = "mana_sets.rs",

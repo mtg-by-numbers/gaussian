@@ -76,7 +76,7 @@ pub mod keyword_act;
 mod library;
 pub(crate) mod linked;
 pub(crate) mod m1p;
-mod mana;
+pub(crate) mod mana;
 mod members;
 mod mill_this_way;
 use members::{one_obj, one_obj_ops};

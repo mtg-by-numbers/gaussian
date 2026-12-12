@@ -48,7 +48,9 @@ pub const FIXED_MAX: usize = 26;
 pub fn admits(admit: u128, key: u16) -> bool {
     let rank = u128::from(mana::class(key));
     let creature = admit >> SPELL & 1 != 0
-        || (mana::attr(key) & mana::OF_TYPE_ABILITY != 0 && admit >> ABILITY & 1 != 0);
+        || (mana::attr(key) & mana::OF_TYPE_ABILITY != 0
+            && admit >> ABILITY & 1 != 0
+            && !gx_state::mutant::on("chosen-mana-ability-clause-dropped"));
     if !creature || rank == 0 {
         return false;
     }

@@ -34,5 +34,6 @@ pub(super) fn lower(a: &Value, r: &Value) -> Result<Effect, Refusal> {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: true,
+        of_chosen: None,
     })))
 }

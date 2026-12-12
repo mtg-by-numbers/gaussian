@@ -37,6 +37,9 @@ pub struct Facts {
     /// The printed name of each subtype id (`Program::subtype_name`), by id;
     /// empty for id 0.
     names: Vec<String>,
+    /// One past the highest subtype id a card or filter names; the creature types after it
+    /// are numbered for a choice only ([`Self::named_end`]).
+    named: u16,
     /// The ward table (`Program::ward_costs`, [`ward_table`]).
     ward: Vec<Pips>,
     /// The protection qualities layer-6 grants name (`Program::granted_protection_filter`).
@@ -151,6 +154,7 @@ impl Facts {
         // CR 205.3m, 614.1c: a creature type is chosen from every creature type,
         // not only the ones a card of the program names. The rest are numbered
         // after every id a card or filter took, so no other id moves.
+        let named = u16::try_from(st.names().len() + 1).unwrap_or(u16::MAX);
         for name in gx_prog::subtype_kinds::names("creature") {
             st.id(name)?;
         }
@@ -166,6 +170,7 @@ impl Facts {
             basics,
             kinds,
             names,
+            named,
             ward: ward_table(rows)?,
             granted_protection: st.granted_protections(),
             rebound: rows.iter().any(|r| r.mech.rebound),
@@ -201,6 +206,12 @@ impl Facts {
     /// Forest.
     pub fn basics(&self) -> [u16; 5] {
         self.basics
+    }
+
+    /// One past the highest subtype id a card or filter of the program names: the ids from here
+    /// are creature types a player may choose that no object of the program has or is given.
+    pub fn named_end(&self) -> u16 {
+        self.named
     }
 
     /// The ward table, built once ([`ward_table`]).

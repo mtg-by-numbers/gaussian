@@ -625,6 +625,7 @@ fn compile_rows(
     crate::casting::finish(&row)?;
     granted::finish(&mut row, granted)?;
     riders::finish(st, &mut row)?;
+    riders::chosen_type(&row)?;
     row.mech.cast_from = row.reads_cast_from();
     crate::dungeon::refuse_free_venture(&row)?;
     Ok(row)

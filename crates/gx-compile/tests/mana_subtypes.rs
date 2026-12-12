@@ -26,6 +26,7 @@ fn well(subtype: Option<&str>) -> Card {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: false,
+        of_chosen: None,
     }));
     Card {
         types: vec![CardType::Artifact],
@@ -87,6 +88,7 @@ fn a_subtype_with_an_ability_restriction_refuses() {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: false,
+        of_chosen: None,
     }));
     let mut card = well(Some("Soldier"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -111,6 +113,7 @@ fn a_card_type_restriction_keeps_its_own_class() {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: false,
+        of_chosen: None,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -136,6 +139,7 @@ fn mana_more_refuses_subtype_with_non_any_spell_and_none_none() {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: false,
+        of_chosen: None,
     }));
     let mut card = well(Some("Angel"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -154,6 +158,7 @@ fn mana_more_refuses_subtype_with_non_any_spell_and_none_none() {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: false,
+        of_chosen: None,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -182,6 +187,7 @@ fn any_colour_for_a_creature_spell_of_a_subtype_splits_per_colour() {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: false,
+        of_chosen: None,
     }));
     let mut card = well(Some("Dragon"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -220,6 +226,7 @@ fn any_colour_outside_a_mana_ability_refuses() {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: false,
+        of_chosen: None,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -245,6 +252,7 @@ fn a_subtype_that_pays_abilities_is_its_own_flagged_class() {
                 ability_subtype: Some(ability.into()),
                 ability_any_zone: false,
                 prohibition: false,
+                of_chosen: None,
             }))];
         }
         card
@@ -333,6 +341,7 @@ fn barge(any_zone: bool) -> Card {
         ability_subtype: None,
         ability_any_zone: any_zone,
         prohibition: false,
+        of_chosen: None,
     }))];
     c
 }
@@ -403,6 +412,7 @@ fn ban(spell: Use, change: impl FnOnce(&mut ManaMore)) -> Card {
         ability_subtype: None,
         ability_any_zone: false,
         prohibition: true,
+        of_chosen: None,
     };
     change(&mut m);
     body.effects = vec![Effect::AddManaMore(Box::new(m))];
