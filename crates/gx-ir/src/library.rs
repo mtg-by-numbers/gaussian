@@ -113,6 +113,17 @@ pub enum Pair {
     /// Up to one card of each filter, two to five of them; a card that passes
     /// several stands for any one (CR 701.23b, 608.2c).
     OfEach(Vec<Filter>),
+    // SIGN: #4369 PR 3b, appended
+    /// Up to `max` (two) basic land cards that share a land type: the first
+    /// card is free, a later one is offered only if it has a basic land type
+    /// every card found has; a card with none is found alone (CR 205.3i,
+    /// 305.6, 701.23b).
+    SharedLandType {
+        /// The cards that may be found: basic land cards.
+        filter: Filter,
+        /// The most cards found.
+        max: u8,
+    },
 }
 
 /// One library instruction (CR 701.23, 701.24, 701.22, 701.25).
