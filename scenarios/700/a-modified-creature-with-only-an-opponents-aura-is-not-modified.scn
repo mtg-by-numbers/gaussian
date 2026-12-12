@@ -1,0 +1,68 @@
+# Real creature that fetches a basic land when a modified creature its
+# controller controls deals combat damage to a player (Oracle id
+# d69b1e68-8d8e-460b-9eb4-6a68be886197; CR 700.9, 510.2, 603.2): an Aura counts
+# toward modified only when the creature's controller controls it. p2's Aura on
+# one of p1's attackers does not make it modified, a counter on the other one
+# does: of two unblocked attackers exactly one search trigger happens (the Aura
+# has its own damage trigger, the other pending one).
+scenario a-modified-creature-with-only-an-opponents-aura-is-not-modified
+cites 700.9
+source cr-rule 700.9
+seats 4
+format commander
+tag combat damage trigger oracle aura
+def "Tree Spirit" oracle d69b1e68-8d8e-460b-9eb4-6a68be886197
+def "Stand-in AA" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Thorn Ward" oracle 15397a59-70a8-441f-abf7-230405a1602b
+
+[setup]
+card p1 battlefield "Tree Spirit" as @spirit
+card p1 battlefield "Stand-in AA" as @warded
+card p1 battlefield "Stand-in AA" as @counted counter +1/+1 1
+card p2 battlefield "Thorn Ward" as @ward attached @warded
+card p1 library "Blue Isle" as @isle
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+
+[actions]
+p1 attack @warded p2
+p1 attack @counted p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @isle
+events TriggerPend 2
