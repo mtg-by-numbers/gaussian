@@ -1,7 +1,6 @@
 //! Seeding R, the slots a `chars` refresh walks (06 "Incremental behaviour"):
-//! from the dirty summary, widened to every slot by the effects whose reach a
-//! change can move, to every slot an entry can reach by a live removal of
-//! abilities (CR 613.1f), or to the battlefield and the counting sources by a
+//! from the dirty summary, widened to every slot an entry can reach by a moved
+//! "you" and by a live removal of abilities (CR 613.1f), or to the battlefield and the counting sources by a
 //! counted size (CR 604.3).
 
 use super::patch::STATUS_ONLY;
@@ -67,7 +66,7 @@ const _: () = assert!(COUNT_READS & STATUS_ONLY == 0);
 
 /// What the entries' reach can add to R, on top of the dirty slots.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Reach {
+pub(super) enum Reach {
     /// Nothing: R is the dirty slots and the added entries' reach.
     None,
     /// The battlefield segment and every full-walk entry's source: what a
@@ -80,7 +79,10 @@ enum Reach {
     /// of abilities can change (CR 613.1f, 613.6) and what a dependency
     /// pair's trial reads (613.8a; [`reached()`]).
     Reached,
-    /// Every slot.
+    /// The slots of [`Reach::Reached`], whichever slot is dirty: the entries
+    /// themselves moved, or the "you" one of them reads (CR 611.3a, 613.1b).
+    Moved,
+    /// Every slot: only a refresh with no old entries to compare with.
     All,
 }
 
@@ -108,7 +110,7 @@ fn widen_control(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
             let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
             // A layer-2 control change moves its members between
             // controllers, which every "you control" filter reads: a dirty
-            // source or affected object widens R to every slot (F18).
+            // source or affected object widens R to what entries reach (F18).
             if ce::part_of(r.prog, e.routine, e.part).map(|p| p.op) == Some(Op::Control)
                 && (src_dirty || scope_dirty(r.facts, &r.parts.dr, e.scope, s))
             {
@@ -157,11 +159,12 @@ fn widen_reach(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
 }
 
 /// What the entries' reach can have moved objects outside the dirty slots
-/// (06 "Incremental behaviour"): [`Reach::All`] when R is every slot.
+/// (06 "Incremental behaviour"). It is never [`Reach::All`]: that is for a
+/// refresh with no old entries to compare with.
 ///
-/// A layer-2 control change near a dirty object and a dirty source whose
-/// controller moved widen it to every slot; a removal of abilities and a
-/// dependency pair widen it to [`Reach::Reached`]. An entry that
+/// A wide change of the entries, a layer-2 control change near a dirty object,
+/// and a dirty source whose controller moved widen it to [`Reach::Moved`], a
+/// removal of abilities and a dependency pair to [`Reach::Reached`]. An entry that
 /// reaches other objects by filter widens it when its source's controller
 /// (the "you" of its filter) may differ from the one `chars` last walked
 /// with: the source's committed controller against the store's, and any
@@ -182,13 +185,16 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> Reach {
         return Reach::None;
     }
     let special = ce::special(orders);
-    let all = if special & ce::head::special::CONTROL_ENTRY != 0 {
+    // A control effect or a source whose "you" moved change objects that are
+    // neither dirty nor in the delta set, but only ones an entry reaches
+    // ([`widen_wide`]).
+    let moved = if special & ce::head::special::CONTROL_ENTRY != 0 {
         widen_control(r, s)
     } else {
         widen_reach(r, s)
     };
-    if all {
-        return Reach::All;
+    if moved {
+        return Reach::Moved;
     }
     // A live removal of abilities (CR 613.1f) can change which statics are
     // present (613.6) at any source it reaches, and so any object those
@@ -540,7 +546,8 @@ fn widened(
     out: &mut Seeded,
 ) {
     let orders = &*parts.ce_orders;
-    let moved = unread::counts_moved(prog, facts, parts, set, (out.nonempty, added));
+    let moved = reach == Reach::Moved
+        || unread::counts_moved(prog, facts, parts, set, (out.nonempty, added));
     // A walked stack object may itself have a counted size, so a walk of any
     // slot loads the entries a count reads, whatever it adds to R.
     out.counted = ce::special(orders) & ce::head::special::FULL_WALK_ANY != 0
@@ -554,8 +561,8 @@ fn widened(
         // objects.
         history::counted(prog, (facts, parts), set, words, out);
     } else {
-        // A live removal of abilities (CR 613.1f) or a dependency pair: every
-        // slot an entry can reach, which holds whatever a counted size reads
+        // A moved entry, a live removal of abilities (CR 613.1f) or a
+        // dependency pair: every slot an entry can reach, which holds whatever a counted size reads
         // but the graveyards (their committed entries, `seed_walk`).
         reached(facts, (orders, &*parts.ce_entries), (hi, words), set, out);
     }
@@ -573,11 +580,32 @@ fn widened(
     drop_walked_patches(set, out);
 }
 
-/// Seeds R (set 0 of `sets`) and the status patches.
-pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
+/// [`widen`] for a refresh from zero or a wide change of the entries. Entries
+/// that came or went widely change objects that are neither dirty nor in the
+/// delta set, but only ones an entry reaches: a filter passes no object off the
+/// battlefield (CR 611.3a). No library card is among them. What went is in the
+/// delta set, so with no entry left there is nothing more.
+#[inline]
+pub(super) fn widen_wide(r: &Refresh<'_, '_, '_>) -> Reach {
+    let orders = &*r.parts.ce_orders;
+    if r.full || ce::unknown(orders) {
+        Reach::All
+    } else if ce::count_raw(orders) == 0 {
+        Reach::None
+    } else {
+        Reach::Moved
+    }
+}
+
+/// Seeds R (set 0 of `sets`) and the status patches: `wide` when the caller knows
+/// how far R goes, else as far as [`widen`] says.
+pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, wide: Option<Reach>) -> Seeded {
     let s = r.parts.dr.s;
     let words = s / 32;
-    let reach = if full { Reach::All } else { widen(r, s) };
+    let reach = match wide {
+        Some(reach) => reach,
+        None => widen(r, s),
+    };
     let view_full = reach == Reach::All;
     let hi = r.parts.dr.high();
     let r_words = words.min(hi.div_ceil(32));
@@ -594,9 +622,7 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     // Listing R pays back only when many entries test their members against it.
     // An added seed discards its list, so it is never written, and a
     // battlefield-sized R is read from its set.
-    let lists = !added
-        && !matches!(reach, Reach::Battlefield | Reach::Reached)
-        && ce::count_raw(r.parts.ce_orders) > 4;
+    let lists = !added && reach == Reach::None && ce::count_raw(r.parts.ce_orders) > 4;
     let facts = r.facts;
     let set = r.work.sets.get_mut(..r_words).unwrap_or(&mut []);
     // A full R is every slot below `derived`'s mark (01 "Slot high-water

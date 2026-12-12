@@ -200,10 +200,17 @@ pub mod dyn_code {
 
 /// Header flag: the entry set changed since `chars` last consumed it.
 pub const CHANGED: u16 = 1;
-/// Header flag: the change is more than static entries added or gone (a
-/// record or control entry changed, the set was rebuilt from zero), so
-/// `chars` walks every slot. Cleared with `CHANGED`.
+/// Header flag: the change is more than entries that came or went narrowly (a
+/// control entry, a removal of abilities or a counted effect did, or a record
+/// changed in place), so `chars` walks every slot an entry can reach. Cleared
+/// with `CHANGED`.
 pub const WIDE: u16 = 2;
+/// Header flag: the set was rebuilt from zero or over the old one, so nothing
+/// says what the old entries reached and `chars` walks every slot. Cleared with
+/// `CHANGED`.
+pub const UNKNOWN: u16 = 4;
+/// What consuming a change clears.
+pub const ALL_FLAGS: u16 = CHANGED | WIDE | UNKNOWN;
 /// First byte of the delta set: S bits, the slots the entries added or
 /// removed since `chars` last consumed may reach.
 pub const DELTA: usize = 16;
