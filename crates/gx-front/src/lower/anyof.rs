@@ -17,7 +17,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/4";
+pub const VERSION: &str = "anyof/5";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -69,6 +69,46 @@ fn main_phases(t: &Value) -> Option<Vec<Value>> {
     ])
 }
 
+/// The printed triggered ability `x` with its event replaced by the one
+/// alternative `ev`: lowered through `super::ability::ability`, so the lane
+/// hooks on a whole ability (an "up to one target", the card an earlier
+/// instruction moved) see it as they see the same body under one event.
+fn one_event(x: &Value, ev: &Value) -> Value {
+    let Value::Obj(members) = x else {
+        return x.clone();
+    };
+    // Wrong lowering (scenario mutant): "up to one" becomes exactly one.
+    let drops = crate::toggle::on("or-trigger-drops-up-to");
+    let args = members
+        .iter()
+        .map(|(k, v)| match k.as_str() {
+            "event" => (k.clone(), ev.clone()),
+            "announcement" if drops => (k.clone(), exactly(v)),
+            _ => (k.clone(), v.clone()),
+        })
+        .collect();
+    Value::Obj(vec![
+        ("args".into(), Value::Obj(args)),
+        ("kind".into(), Value::Str("Triggered".into())),
+    ])
+}
+
+/// `v` with each `UpTo` count named `Exactly` (the scenario mutant's lowering).
+fn exactly(v: &Value) -> Value {
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| {
+                    let k = if k == "UpTo" { "Exactly" } else { k };
+                    (k.to_owned(), exactly(x))
+                })
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(exactly).collect()),
+        _ => v.clone(),
+    }
+}
+
 /// One ability per alternative of `alts`, each lowered with the printed
 /// ability's own body, after disjointifying a pure-source alternative against
 /// same-kind non-source alternatives (`P(x) ∨ x=s ≡ (P(x) ∧ x≠s) ∨ x=s`)
@@ -82,7 +122,7 @@ fn split(x: &Value, alts: &[Value]) -> Result<Vec<Ability>, Refusal> {
     };
     let mut out = Vec::with_capacity(alts.len());
     for ev in alts {
-        out.push(super::ability::triggered(x, ev)?);
+        out.push(super::ability::ability(&one_event(x, ev))?);
     }
     disjointify_source(&mut out);
     let events: Vec<&TriggerEvent> = out
