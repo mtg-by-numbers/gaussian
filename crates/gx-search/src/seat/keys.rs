@@ -185,6 +185,7 @@ pub const KEYS: &[Key] = &[
     Key { name: "diverge_siblings", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.diverge_siblings = boolean(k, v)?; Ok(()) }, label: |s| flag("diverge_siblings", s.config.diverge_siblings, D.diverge_siblings) },
     Key { name: "tt", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.tt = boolean(k, v)?; Ok(()) }, label: |s| flag("tt", s.config.tt, D.tt) },
     Key { name: "edge_state", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.edge_state = boolean(k, v)?; Ok(()) }, label: |s| flag("edge_state", s.config.edge_state, D.edge_state) },
+    Key { name: "attack_focus", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.attack_focus = boolean(k, v)?; Ok(()) }, label: |s| flag("attack_focus", s.config.attack_focus, D.attack_focus) },
     Key { name: "skip_pass", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.skip_pass = boolean(k, v)?; Ok(()) }, label: |s| flag("skip_pass", s.config.skip_pass, D.skip_pass) },
     // landmiss (gx-b41e): a land the base plays is played, not searched.
     Key { name: "land_first", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.land_first = boolean(k, v)?; Ok(()) }, label: |s| flag("land_first", s.config.land_first, D.land_first) },

@@ -30,7 +30,7 @@ use gx_search::sim::walk::searched;
 use gx_search::sim::{Never, Root, SearchCtx, flat};
 use gx_search::tree;
 use gx_search::tree::follow::{Follow, Live};
-use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
+use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step, needs_base};
 use gx_state::journal::{Full, NoJournal};
 
 use super::search::{Search, Strategy, Walk};
@@ -117,6 +117,9 @@ fn choose(
     if s.strategy == Strategy::Tree && continues(d, m.prev.as_ref()) {
         return match m.decl {
             Some(Variant::Base) | None => None,
+            // An attack-focus variant moves the base's attack: the seat's own
+            // answer stands (the engine policy keeps no peekable base here).
+            Some(v) if needs_base(v) => None,
             Some(v) => Some(macro_step(v, g, d, codes, NO_STEP)).filter(|&i| i != NO_STEP),
         };
     }
