@@ -241,7 +241,8 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 508.1b: a card in a library is not attacking, and the atom is
         // read from the combat table once per slot anyway.
         let defender = if looked && f.reads_defender() {
-            crate::control::combat::defender_code(&cx.g.regions(), i, fcx.controller, f)
+            let v = cx.d.view();
+            crate::control::combat::defender_code(&cx.g.regions(), &v, i, fcx.controller, f)
         } else {
             gx_prog::filter::defender::NONE
         };

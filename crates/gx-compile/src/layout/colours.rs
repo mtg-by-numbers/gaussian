@@ -73,6 +73,13 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
     match a {
         Ability::Activated { cost, body, .. } => parts_colours(&cost.parts) | pay(body),
         Ability::Spell(body) | Ability::Triggered { body, .. } => pay(body),
+        // CR 903.4: the coloured symbols a cost change prints count.
+        Ability::CostMod(m) => m
+            .pips
+            .iter()
+            .filter_map(|(c, _)| *c)
+            .filter(|c| (*c as u8) < 5)
+            .fold(0, |b, c| b | 1u8 << (c as u8)),
         Ability::Enter(e) => {
             let mut bits = 0u8;
             for (_, v) in &e.counters {

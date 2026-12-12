@@ -148,6 +148,7 @@ gx_tests(
         "created_replacements",
         "drawn_follow_up",
         "event_placements",
+        "departed_attacker",
         "event_subject_cond",
         "event_subject_refs",
         "exile_top",

@@ -31,6 +31,11 @@ pub const WORDS: &[Word] = &[
         help: "cost-reduce-where \"{1}\" you|opponents|all \"FILTER\": spells that pass the filter cost less (CR 601.2f, 118.7)",
     },
     Word {
+        name: "cost-reduce-coloured-only",
+        parse: cost_reduce_coloured_only,
+        help: "cost-reduce-coloured-only \"{W}{U}\" you|opponents|all \"FILTER\": spells that pass the filter cost less coloured mana only, never generic (CR 601.2f, 118.7)",
+    },
+    Word {
         name: "cost-increase",
         parse: cost_increase,
         help: "cost-increase \"{1}\" you|opponents|all [\"TYPES\"]: spells cost more (CR 118.7)",

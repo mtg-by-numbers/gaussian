@@ -80,6 +80,7 @@ fn per_counter_cost_mod_compiles_with_counter_id() {
             pips: vec![(None, 1)],
             increase: false,
             scale: Scale::PerSourceCounter(Counter::PlusOne),
+            coloured_only: false,
         },
         &st,
         &mut rows,
@@ -89,4 +90,36 @@ fn per_counter_cost_mod_compiles_with_counter_id() {
     let m = rows.mods[0];
     assert_eq!(m.per_counter, gx_compile::routine::counter::PLUS_ONE);
     assert_eq!(m.pips[GENERIC], 1);
+}
+
+/// A coloured-only reduction compiles to a row with its flag and its colours; the mark
+/// on an increase, or on generic mana, is refused (CR 601.2f, 118.7).
+#[test]
+fn coloured_only_cost_mod_compiles_with_its_flag_and_refuses_an_increase() {
+    use gx_compile::costred::{self, Rows as CostRows};
+    use gx_ir::costred::{CostMod, Scale, Who};
+    use gx_ir::effect::Mana;
+    use gx_ir::filter::Filter;
+    use gx_prog::costmod::flag;
+
+    let st = Subtypes::default();
+    let mk = |pips, increase| CostMod {
+        who: Who::You,
+        spells: Filter::Subtype("Angel".to_owned()),
+        pips,
+        increase,
+        scale: Scale::Fixed,
+        coloured_only: true,
+    };
+    let mut rows = CostRows::default();
+    costred::row(&mk(vec![(Some(Mana::W), 1), (Some(Mana::U), 1)], false), &st, &mut rows)
+        .expect("a coloured-only reduction compiles");
+    let m = rows.mods[0];
+    assert_eq!(m.flags, flag::YOU | flag::COLOURED_ONLY);
+    assert_eq!((m.pips[0], m.pips[1], m.pips[GENERIC]), (1, 1, 0));
+    let mut rows = CostRows::default();
+    let e = costred::row(&mk(vec![(Some(Mana::W), 1)], true), &st, &mut rows);
+    assert_eq!(e.unwrap_err(), "engine:cost modifier coloured only");
+    let e = costred::row(&mk(vec![(None, 1)], false), &st, &mut rows);
+    assert_eq!(e.unwrap_err(), "engine:cost modifier coloured only");
 }

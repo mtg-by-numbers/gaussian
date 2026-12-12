@@ -333,7 +333,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::Not(x) => filter(x, seen),
         Filter::SameObject(o) | Filter::AttachedTo(o) => obj_ref(*o, seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
-        Filter::Controller(r) | Filter::Owner(r) | Filter::AttackingPlayer(r) => relation(*r, seen),
+        Filter::Controller(r)
+        | Filter::Owner(r)
+        | Filter::AttackingPlayer(r)
+        | Filter::AttackingPlayerOrWalker(r) => relation(*r, seen),
         Filter::Any
         | Filter::Type(_)
         | Filter::Subtype(_)

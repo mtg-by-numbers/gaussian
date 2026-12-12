@@ -456,8 +456,15 @@ fn pays_without<
     let red = super::origin::listed_reduction(cx, seat, slot, (card, face))?;
     if FLEX
         && printed_cost
-        && let Some(ok) =
-            super::flex::listing_pays(cx, seat, id, spell, m.supply(), (&[0; 8], &red), command)
+        && let Some(ok) = super::flex::listing_pays(
+            cx,
+            seat,
+            id,
+            spell,
+            m.supply(),
+            (&[0; 8], &red, &[0; 8]),
+            command,
+        )
     {
         return Ok(ok);
     }
