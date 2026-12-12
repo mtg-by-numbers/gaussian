@@ -623,8 +623,8 @@ pub(super) fn pt_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
     false
 }
 
-/// Whether some layer-6 entry's scope filter reads keywords and another layer-6
-/// entry of a different effect and the same CDA class gives or takes keywords
+/// Whether some layer-6 entry's scope filter reads a keyword that another layer-6
+/// entry of a different effect and the same CDA class gives or takes
 /// (CR 613.8a): gates `head::special::ABILITY_REACHED` so games with no such
 /// pair stay on the plain timestamp loop. Two parts of one effect are no pair
 /// (CR 613.6).
@@ -650,7 +650,8 @@ pub(super) fn keyword_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool
         let Some((ex, px)) = decode(i) else {
             continue;
         };
-        if crate::chars::dep_reads_keywords(prog, &ex, &px) == 0 {
+        let read = crate::chars::dep_reads_keywords(prog, &ex, &px);
+        if read == 0 {
             continue;
         }
         for j in start..end {
@@ -658,7 +659,7 @@ pub(super) fn keyword_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool
                 && let Some((ey, py)) = decode(j)
                 && ey.effect != ex.effect
                 && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
-                && crate::chars::dep_writes_keywords(py.op)
+                && crate::chars::dep_writes_keywords(&py) & read != 0
             {
                 return true;
             }
