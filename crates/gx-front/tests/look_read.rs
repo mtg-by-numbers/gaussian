@@ -104,6 +104,31 @@ fn up_to_and_any_number_lower() {
     ok(&field, &["RevealArrange", "take: Any", "to: Battlefield", "rest: Graveyard"]);
 }
 
+/// CR 401.4: the rest back on the bottom, or on the top, in an order the looker
+/// chooses; and the looked-at cards all put back with no take at all.
+#[test]
+fn a_chosen_order_lowers() {
+    ok(&[("@REST@", &rest(Some("Chosen")))], &["LookArrange", "rest: BottomChosen"]);
+    let top = rest(Some("Chosen")).replace("Bottom", "Top");
+    ok(&[("@REST@", &top)], &["LookArrange", "rest: Top"]);
+    let order = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"ReorderLibrary","args":{{"chooser":{YOU},"end":"Top","library_owner":{YOU},"objects":{SEEN},"order":"Chosen"}}}}}}}}"#
+    );
+    let c = chain(&[]);
+    let lines: Vec<&str> = c.lines().collect();
+    has(&lowered(&format!("[\n{}\n{order}]", lines[1])).expect("lowers"), &["LookArrange", "take: UpTo(0)", "rest: Top"]);
+}
+
+/// CR 608.2c: every looked-at card that passes goes to the hand with no choice.
+#[test]
+fn every_card_that_passes_lowers() {
+    let c = chain(&[("@REST@", &rest(Some("Random")))]);
+    let lines: Vec<&str> = c.lines().collect();
+    let mv = lines[3].replace(r#"{"kind":"Selected","args":1}"#, SEEN);
+    let all = format!("[\n{}\n{mv}\n{}", lines[1], lines[4]);
+    has(&lowered(&all).expect("lowers"), &["LookArrange", "take: Exactly(100)", "rest: Bottom"]);
+}
+
 /// CR 608.2d: "you may" is one pick list inside the `Optional`, not a yes or no.
 #[test]
 fn an_optional_take_is_one_pick_list() {
@@ -130,7 +155,7 @@ fn unknown_parts_refuse_by_name() {
         refused(&[("@CAN@", d), ("@DEST@", d)], "to");
     }
     refused(&[("@CAN@", FIELD)], "constraint");
-    refused(&[("@REST@", &rest(Some("Chosen")))], "rest");
+    refused(&[("@REST@", &rest(Some("Alphabetical")))], "rest");
     refused(&[("@REST@", "null")], "rest");
     let up_to = r#"{"UpTo":{"kind":"Constant","args":1}}"#;
     let own = [("@NODE@", r#"{"kind":"Constant","args":4}"#), ("@PICK@", "MATCHING"), ("@COUNT@", up_to), ("@REST@", &rest(Some("Random")))];
