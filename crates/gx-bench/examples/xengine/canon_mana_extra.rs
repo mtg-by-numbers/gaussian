@@ -1,6 +1,6 @@
 //! Payments that only the extra mana of a tap makes possible (D-XPAR1;
-//! CR 601.2g, 605.1b, 605.4a; `canon.rs` grain rule 2): "whenever you tap a
-//! permanent for `{C}`, add an additional `{C}`".
+//! CR 601.2g, 605.1b, 605.4a; `canon.rs` grain rule 2): a permanent may
+//! add mana of its own each time another is tapped for some.
 //!
 //! The plan counts what each ability itself adds, and is made again after a tap
 //! that made more (`canon_mana_again.rs`). Where no set pays that way but the
