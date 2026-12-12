@@ -595,6 +595,13 @@ fn drops_trigger(game: &Game, request: &Request, t: Target) -> bool {
         && copy.state.stack.len() <= game.state.stack.len()
 }
 
+/// Whether "yes" to `request` takes cards out of `me`'s graveyard, on a copy of the game.
+fn yes_empties_graveyard(game: &Game, me: PlayerId, request: &Request) -> bool {
+    let mut copy = game.clone();
+    let cards = |g: &Game| g.state.zone(Zone::graveyard(me)).len();
+    copy.answer(request.id, request.player, Answer::Yes).is_err() || cards(&copy) < cards(game)
+}
+
 /// Whether answering `request` with yes puts a card into `me`'s hand, on a copy of the game.
 fn yes_fills_hand(game: &Game, me: PlayerId, request: &Request) -> bool {
     let hand = |g: &Game| g.state.zone(Zone::hand(me)).len();
@@ -2409,7 +2416,7 @@ impl Canon {
             }
             // "You may shuffle up to four target cards into your library" with no target chosen: there is nothing to do, and
             // gaussian does not ask (CR 608.2d).
-            RequestKind::May { purpose: Purpose::Ask(q), .. } if q.ask.contains(" targeted ") && Self::same_outcome(game, request, Answer::Yes, Answer::No) => Answer::No,
+            RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "ShuffleIntoLibrary" && !yes_empties_graveyard(game, me, request) => Answer::No,
             // "You may reveal it" of a card looked at, where it is not one that may be: partner B asks either way, gaussian
             // only when there is something to reveal (CR 608.2d).
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "RevealChosenTypeToHand" && !yes_fills_hand(game, me, request) => Answer::No,
