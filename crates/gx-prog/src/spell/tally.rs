@@ -66,6 +66,21 @@ pub const CRIMES: u16 = 17;
 /// (CR 700.11), from any zone: the row's eleventh open id, written beside
 /// `ZoneMove` rows in `gx-core::act::tally`.
 pub const DESCENDED: u16 = 18;
+/// The tallies `act` writes only for a program that reads them
+/// (`Program::tally_reads`), a mask by id: [`DESCENDED`].
+pub const GATED: u64 = 1 << DESCENDED;
+
+/// The guard against a silent zero: an engine read of tally `id` (flags
+/// ignored) whose id is gated asserts the program's `reads` mask holds it, so
+/// a reader the mask missed fails in every debug test.
+#[inline]
+pub fn assert_read(reads: u64, id: u16) {
+    debug_assert!(
+        GATED & (1 << (id & 0xFF).min(63)) == 0 || reads & (1 << (id & 0xFF)) != 0,
+        "tally {id} is read but not in Program::tally_reads"
+    );
+}
+
 /// The first id of the watched filters (#4400): watch `k` of the program counts
 /// in id `WATCH_FROM + k`. Ids 19 to 23 stay free; ids from
 /// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
@@ -195,6 +210,16 @@ impl Clamp {
     /// table cannot know: the tally is kept whole.
     pub fn unbounded(&mut self, id: u16) {
         self.raise(id, u16::MAX);
+    }
+
+    /// The tallies any condition reads, a mask by id (bit `id`): the ids whose
+    /// cap is not 0 (`Program::tally_reads`).
+    pub fn reads(&self) -> u64 {
+        self.0
+            .iter()
+            .enumerate()
+            .filter(|&(_, &c)| c != 0)
+            .fold(0, |m, (i, _)| m | 1 << i)
     }
 
     /// Every tally is kept whole.

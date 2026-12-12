@@ -121,6 +121,8 @@ pub struct RealBook {
     replace: replace::Replaces,
     /// The loop fingerprint's tally caps (`Program::tally_clamp`).
     tally: gx_prog::spell::tally::Clamp,
+    /// The tallies some row reads, by id (`Program::tally_reads`), at link.
+    tally_reads: u64,
 }
 
 /// The decks and the program they are built from.
@@ -177,6 +179,8 @@ impl Program for RealBook {
     fn has_aftermath(&self) -> bool { self.dfc.has_aftermath() }
     #[rustfmt::skip]
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
+    #[rustfmt::skip]
+    fn tally_reads(&self) -> u64 { self.tally_reads }
     #[rustfmt::skip]
     fn siege_subtype(&self) -> u16 { self.dfc.siege }
     #[rustfmt::skip]
@@ -627,8 +631,10 @@ impl RealBook {
         });
         let flex_pips = rows.iter().any(|r| !r.flex.is_empty());
         let mana_trigger = rows_of::mana_trigger(&rows);
+        let tally = rows::tally(&rows);
         Ok(Self {
-            tally: rows::tally(&rows),
+            tally_reads: tally.reads(),
+            tally,
             statics,
             class,
             sagas,

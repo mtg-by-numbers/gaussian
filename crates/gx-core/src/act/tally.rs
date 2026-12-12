@@ -225,6 +225,8 @@ where
     let bf = zone::battlefield(n);
     let mut pulled = false;
     let watches = pcx.prog.history_watches();
+    // A tally no routine reads is not counted (`Program::tally_reads`).
+    let descended_read = pcx.prog.tally_reads() & gx_prog::spell::tally::GATED != 0;
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         if kind_of(ev.kind) != Some(K::ZoneMove) {
             continue;
@@ -240,7 +242,7 @@ where
         {
             tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
         }
-        if let Some(si) = si {
+        if descended_read && let Some(si) = si {
             tally_descended(g, pcx.prog, (usize::from(si), from, to), pre);
         }
         match zone::zone_class(ev.cause, from, to, n) {

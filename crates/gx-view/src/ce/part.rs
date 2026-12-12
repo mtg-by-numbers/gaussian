@@ -89,6 +89,12 @@ pub trait Program {
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
         &gx_prog::spell::tally::Clamp::MASKED
     }
+    /// The this-turn tallies some routine, condition or static of the program
+    /// reads, a mask by tally id (bit `id`); 0 by default. `act` writes a
+    /// gated tally (`gx_prog::spell::tally::GATED`) only when its bit is set.
+    fn tally_reads(&self) -> u64 {
+        0
+    }
     /// Whether any card has a non-normal layout (split, flip, double-faced, meld,
     /// Adventurer) or face-down cast ([`Self::has_face_down_cast`]): precomputed.
     fn has_faces(&self) -> bool {

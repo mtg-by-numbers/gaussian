@@ -13,6 +13,8 @@ use gx_view::ce::part::static_cond::{DYNAMIC, UNLESS_OTHER_POWER};
 #[derive(Clone, Copy, Default)]
 pub(super) struct Has {
     pub(super) rules: bool,
+    /// The tallies some row reads, by id (`Program::tally_reads`), set at link.
+    pub(super) tally_reads: u64,
     pub(super) unless_rules: bool,
     pub(super) combat_checks: bool,
     pub(super) player_rules: bool,

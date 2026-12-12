@@ -48,7 +48,19 @@ const DESCENDED_COUNT: usize = DESCENDED as usize;
 
 struct Book;
 
+/// `Book` with no reader of any tally (`Program::tally_reads` is 0).
+struct Quiet;
+
+impl Program for Quiet {
+    fn face(&self, card: u16, face: u8) -> Face {
+        Book.face(card, face)
+    }
+}
+
 impl Program for Book {
+    fn tally_reads(&self) -> u64 {
+        1 << DESCENDED
+    }
     fn face(&self, card: u16, _face: u8) -> Face {
         let types = match card {
             FIELD => LAND,
@@ -129,8 +141,12 @@ fn put(g: &mut St, d: &mut Dv, seat: u8, zone_id: u8, card: u16) -> ObjRef {
 }
 
 fn run(g: &mut St, d: &mut Dv, x: &mut Scratch, events: &[Event]) {
+    run_with(&Book, g, d, x, events);
+}
+
+fn run_with(prog: &dyn Program, g: &mut St, d: &mut Dv, x: &mut Scratch, events: &[Event]) {
     let mut pcx = PullCx {
-        prog: &Book,
+        prog,
         work: Work::work(x),
     };
     let res = act::act::<Full, _, _>(g, d, &mut NoLog, &mut pcx, events, &[], &[]).expect("act");
@@ -459,4 +475,15 @@ fn permanent_cards_put_into_a_graveyard_from_any_zone_descend() {
     for s in 0..4 {
         assert_eq!(g.history[s][DESCENDED_COUNT], 0);
     }
+}
+
+/// A program that reads no tally pays for none: a permanent card put into a
+/// graveyard writes no `DESCENDED` row (`Program::tally_reads`).
+#[test]
+fn an_unread_descended_tally_is_not_written() {
+    let (mut g, mut d, mut x) = world();
+    let milled = put(&mut g, &mut d, 1, zone::library(1), FIELD);
+    let ev = Event::zone_move(0, milled.to_u32(), to(zone::graveyard(1)), Cause::Mill);
+    run_with(&Quiet, &mut g, &mut d, &mut x, &[ev]);
+    assert_eq!(g.history[1][DESCENDED_COUNT], 0);
 }

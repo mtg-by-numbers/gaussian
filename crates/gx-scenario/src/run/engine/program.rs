@@ -291,6 +291,7 @@ impl ScenarioProgram {
         // After `facts`, which rebuilds the set. CR 106.12a.
         p.has.mana_trigger = manatrig::flag(defs, mutation);
         p.tally = ability::tally_of(&p.conds, &p.rows);
+        p.has.tally_reads = p.tally.reads();
         Ok(p)
     }
 }
@@ -328,9 +329,10 @@ impl Program for ScenarioProgram {
     fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] {
         &self.dungeons
     }
-    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
-        &self.tally
-    }
+    #[rustfmt::skip]
+    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
+    #[rustfmt::skip]
+    fn tally_reads(&self) -> u64 { self.has.tally_reads }
     /// CR 122.6, 122.6a: the entry's counter rows name the controller it
     /// enters under. The wrong engine names the card's owner instead.
     fn entry_counter_seat(&self, ctl: u8, owner: u8) -> u8 {
