@@ -1,0 +1,71 @@
+//! "May attack as though it had no defender" and "assigns combat damage by its
+//! toughness" lower to `Rule::IgnoreDefender` and `Rule::ToughnessDamage`
+//! (CR 702.3b, 510.1c, 609.4). Invented shapes, and real cards when the
+//! release is linked.
+
+gx_alloc::install!();
+
+use gx_front::ir::change::Change;
+use gx_front::ir::rule::Rule;
+use gx_front::json::{Value, parse};
+use gx_front::lower::rule::change;
+use gx_front::lower::{self};
+use gx_front::ogram::{self, Release};
+
+fn rule(body: &str) -> Value {
+    parse(format!(r#"{{"kind":"Rule","args":{body}}}"#).as_bytes()).expect("sample JSON parses")
+}
+
+fn lowered(body: &str) -> Result<Change, String> {
+    change(&rule(body)).expect("a Rule change")
+}
+
+#[test]
+fn the_exact_shapes_lower() {
+    assert_eq!(
+        lowered(r#"{"AttackException":{"defenders":"Any","ignore":"Defender"}}"#),
+        Ok(Change::Rule(Box::new(Rule::IgnoreDefender)))
+    );
+    assert_eq!(
+        lowered(r#"{"CombatDamage":"UseToughness"}"#),
+        Ok(Change::Rule(Box::new(Rule::ToughnessDamage)))
+    );
+}
+
+#[test]
+fn another_shape_keeps_its_refusal() {
+    for body in [
+        r#"{"AttackException":{"defenders":"Any","ignore":"SummoningSickness"}}"#,
+        r#"{"AttackException":{"defenders":{"Players":"Any"},"ignore":"Defender"}}"#,
+        r#"{"AttackException":{"defenders":"Any","ignore":"Defender","extra":1}}"#,
+    ] {
+        assert_eq!(lowered(body), Err("RuleChange::AttackException".to_owned()), "{body}");
+    }
+    for body in [r#"{"CombatDamage":"AsUnblocked"}"#, r#"{"CombatDamage":"NoAssignment"}"#] {
+        assert_eq!(lowered(body), Err("RuleChange::CombatDamage".to_owned()), "{body}");
+    }
+}
+
+/// A card of the issue per rule: the toughness one and the defender one.
+const CARDS: [(&str, &str); 2] = [
+    ("a46d96d9-8e59-4777-8208-7730b9e33240", "ToughnessDamage"),
+    ("33117d34-ea70-4566-92a3-5dec9bfe529a", "IgnoreDefender"),
+];
+
+#[test]
+fn real_cards_lower_with_the_rule() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("defender_toughness: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let all = lower::cached(&rel).expect("census");
+    for (id, name) in CARDS {
+        let c = all
+            .iter()
+            .find(|l| l.oracle_id == id)
+            .unwrap_or_else(|| panic!("{id} lowers"));
+        let text = format!("{:?}", c.card.abilities);
+        assert!(text.contains(name), "{id} holds {name}");
+    }
+}

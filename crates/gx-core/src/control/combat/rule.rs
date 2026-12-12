@@ -48,6 +48,18 @@ fn has<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     chars::get(&v, usize::from(u.obj.slot)).is_some_and(|e| e.flags & bit != 0)
 }
 
+/// Whether a rule lets `u`, which has defender, attack anyway (CR 702.3b,
+/// 508.1a). Read only for a creature with the keyword, and never when the
+/// program has no rule.
+#[cold]
+#[inline(never)]
+pub(super) fn ignore_defender<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    cx.env.derive.prog.has_rules() && chars::ignore_defender(&cx.d.view(), usize::from(u.obj.slot))
+}
+
 /// Whether creature `u`, which `seat` controls, may attack (CR 508.1c).
 #[inline]
 pub(super) fn may_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

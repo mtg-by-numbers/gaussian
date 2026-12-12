@@ -72,6 +72,12 @@ pub enum Rule {
     /// controller if able (CR 701.15a, 701.15b). Only an effect makes it; a
     /// static "is goaded" is refused by name.
     Goad,
+    /// The objects may attack although they have defender; they keep the
+    /// keyword (CR 702.3b, 609.4, 508.1a).
+    IgnoreDefender,
+    /// The objects assign combat damage equal to their toughness rather than
+    /// their power (CR 510.1c, 609.4).
+    ToughnessDamage,
 }
 
 impl Rule {
@@ -81,7 +87,7 @@ impl Rule {
     /// player rules, 10 for [`Self::MustBeBlockedByAll`], 11 for
     /// [`Self::MustBeBlocked`], 12 for [`Self::MustBeBlockedByAllMatching`],
     /// 13 for [`Self::MustAttackHostController`], 14 and 15 for
-    /// [`Self::CantAttackYou`] and [`Self::CantAttackUnless`], 16 for [`Self::Goad`]: the one
+    /// [`Self::CantAttackYou`] and [`Self::CantAttackUnless`], 16 for [`Self::Goad`], 17 and 18 for [`Self::IgnoreDefender`] and [`Self::ToughnessDamage`]: 16 is the one
     /// number whose low nibble is 0, so no tax's word can equal it), and for a payload the whole
     /// value above it (or in the second word), so two rules with different
     /// payloads differ.
@@ -108,6 +114,8 @@ impl Rule {
             Self::CantAttackYou { walkers } => return (14, i32::from(*walkers)),
             Self::CantAttackUnless(f) => return (15, filter_hash(f)),
             Self::Goad => return (16, 0),
+            Self::IgnoreDefender => return (17, 0),
+            Self::ToughnessDamage => return (18, 0),
             Self::AttackTax { cost, walkers } => (3u64, *cost, *walkers),
             Self::BlockTax(cost) => (4u64, *cost, false),
             Self::MustAttack => return (5, 0),
