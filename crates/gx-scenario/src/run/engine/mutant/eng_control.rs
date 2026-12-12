@@ -112,6 +112,11 @@ const PLOT_WAITS: &str = "a-real-plot-card-waits-for-its-owners-main-phase-and-a
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
+        M::ForetoldFaceUp,
+        &["702.143b"],
+        &["a-real-foretell-card-is-exiled-face-down-for-two"],
+    ),
+    (
         M::ControlRevertsToDeparted,
         &["800.4c"],
         &["a-control-effect-ending-after-its-default-controller-left-exiles-it"],

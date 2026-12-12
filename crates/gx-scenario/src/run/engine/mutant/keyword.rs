@@ -66,6 +66,7 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
+    (M::NoProtection, &["702.16f"]),
     (M::NoFirstStrike, &["702.7b"]),
     (M::NoDeathtouch, &["702.2c"]),
     (M::NoProtection, &["702.16c"]),

@@ -343,13 +343,6 @@ fn behold_cost_refuses() {
 
 // --- lanes kw, combat: the keywords.
 
-/// `Keyword::Myriad` (CR 702.116a) belongs to the combat lane.
-#[test]
-fn myriad_refuses() {
-    let got = face(Ability::Keyword(Keyword::Myriad));
-    assert_eq!(got, want("engine:m1p combat not built"));
-}
-
 // --- M1P-0d: the lanes dmgrepl and zonerepl, static replacements.
 
 /// A static replacement `r` on an artifact.

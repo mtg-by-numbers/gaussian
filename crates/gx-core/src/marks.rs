@@ -196,8 +196,16 @@ pub mod link {
     /// object-lifetime mark, so CR 400.7 ends it when the card leaves exile.
     pub const WARPED: u16 = 0x7F6E;
 
+    /// Id on the copy of a prepared permanent's prepare spell, in exile (CR 723.3c,
+    /// 707.10), holding the link tag of the permanent: the copy stays only while
+    /// that permanent is on the battlefield, phased in and prepared
+    /// (`exec::prepare::holds`, spared by the 704.5e check). An object-lifetime
+    /// mark: the owner is the copy, so CR 400.7 ends it with the copy.
+    pub const PREPARED_COPY: u16 = 0x7F70;
+
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
+        (PREPARED_COPY, "PREPARED_COPY"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -240,7 +248,7 @@ pub mod link {
     /// [`CARD`]. `gx-blob::canon` mirrors this predicate (pinned equal by
     /// `crates/gx-scenario/tests/blob_link_tag.rs`) and rewrites `value`'s
     /// slot during canonical order.
-    pub const TAG_VALUED: &[(u16, u16)] = &[CARD];
+    pub const TAG_VALUED: &[(u16, u16)] = &[CARD, (PREPARED_COPY, PREPARED_COPY)];
 
     /// Every named link id in [`ALL`] whose `value` is not an object tag
     /// (seat masks, choice indices, counters, modes, permits, delayed row
@@ -349,6 +357,9 @@ pub mod routine {
     /// object the delayed record names returns under its owner's control,
     /// run by `control::trigger::until` (`until::UNTIL_RETURN_OPS`).
     pub const UNTIL_RETURN: u16 = 0x7F3C;
+    /// Myriad's end-of-combat exile (CR 702.116a, 603.7): the token the delayed
+    /// record names is exiled.
+    pub const MYRIAD_EXILE: u16 = 0x7F44;
     /// The Siege defeat trigger (CR 310.12b).
     pub const SIEGE_DEFEAT: u16 = 0x7F40;
     /// The madness trigger (CR 702.35a): its owner may cast the exiled card
@@ -412,6 +423,7 @@ pub mod routine {
         (UNEARTH_EXILE, UNEARTH_EXILE, "UNEARTH_EXILE"),
         (RAD_MILL, RAD_MILL, "RAD_MILL"),
         (UNTIL_RETURN, UNTIL_RETURN, "UNTIL_RETURN"),
+        (MYRIAD_EXILE, MYRIAD_EXILE, "MYRIAD_EXILE"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (MADNESS, MADNESS, "MADNESS"),
         (REBOUND, REBOUND, "REBOUND"),

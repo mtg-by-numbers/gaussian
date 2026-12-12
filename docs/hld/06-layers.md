@@ -801,6 +801,13 @@ the walk passes it before it decides its condition or its count
 (`Walk::reaches_none`). An effect of several parts goes on: its first part fixes
 the members and the condition the later ones use (613.6).
 
+**One pass for every source that counts the same objects.** A counted P/T part
+applies in layer 7, when control, types and subtypes are final for the walk
+(613.1b, 613.1d, 613.4), so the walk keeps its last count by seat
+(`scope::count::BySeat`) and answers each source from it. A count with a subtype
+reads each candidate's subtypes, so it is kept for the seat that asked only; a
+count with another test is taken as before.
+
 **A linked card.** The row that links an exiled card to its source (607.2a) may
 be written after the walk that saw the card enter exile, and it marks its owner
 in facet `LINK`, which is in no stamp of `chars`. While a condition reads those
