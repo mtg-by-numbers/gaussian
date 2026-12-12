@@ -256,7 +256,10 @@ ability several times over: equal entries but for the source, whose sources are
 the same card under the same controller; mandatory, not for one use, with no
 shield row, and a routine that spends nothing of its source (umbra armor
 destroys its Aura, so two of them are still a choice). One other effect among
-the candidates brings the whole choice back.
+the candidates brings the whole choice back. Regeneration shields on one
+permanent are the exception to "no shield row": they are exact copies that end
+together, each a state of its own, so they are not asked either (a damage
+shield with an amount left stays a choice).
 
 **Decider** (CR 616.1):
 

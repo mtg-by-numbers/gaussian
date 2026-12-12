@@ -118,6 +118,7 @@ pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Ref
         | TriggerEvent::Cast { .. }
         | TriggerEvent::Damage(_)
         | TriggerEvent::AttacksWith { .. }
+        | TriggerEvent::AttacksPlayer { .. }
         | TriggerEvent::Attacks(_)
         | TriggerEvent::Blocks(_) => true,
         // Entering the battlefield is not a departure from it: if the source

@@ -130,6 +130,7 @@ pub(super) fn ability_row(
         tally: Box::new(tally),
         created: crate::replace::finish_ability(c.created, mana)?,
         copy_excepts: c.copy_excepts,
+        watches: c.watches,
         ..AbilityRow::default()
     })
 }

@@ -1,0 +1,36 @@
+scenario a-pick-of-creatures-to-tap-lists-your-own
+cites 118.12 701.26a
+source cr-rule 701.26a
+seats 2
+format duel
+tag x oracle
+def "Field Orphan" oracle f758bad0-8f36-4985-ad1d-66b695f3bbb6
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+card p1 battlefield "Field Orphan" as @o
+card p1 battlefield "Bear" as @mine
+card p2 battlefield "Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+[actions]
+p1 pass
+p2 pass
+p1 attack @o p2
+p1 attack done
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+offered choose @mine
+not-offered choose @theirs
+
+[actions]
+p1 choose @mine
+
+[expect]
+tapped @mine
+untapped @theirs
+power @o 3
+toughness @o 2

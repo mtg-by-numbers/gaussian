@@ -42,6 +42,9 @@ pub(super) fn cond(
     bits: u8,
     st: &Subtypes,
 ) -> Result<(Cond, u8), Refusal> {
+    if let TriggerEvent::AttacksPlayer { attackers, min } = ev {
+        return per_player(attackers, *min, got, bits, st);
+    }
     let TriggerEvent::AttacksWith { attackers, min, .. } = ev else {
         return Ok(got);
     };
@@ -86,5 +89,44 @@ pub(super) fn cond(
             value,
         },
         if per_attacker { 0 } else { this::BATCH },
+    ))
+}
+
+/// The row of "whenever one or more [attackers] attack a player" (CR 508.3b,
+/// 603.2c): the plain attack row, `this::BATCH` and `this::PER_PLAYER`
+/// (the damage row's `PER_RECIPIENT`, reused on an `On::Attacks` row: every
+/// test of it also checks the row's `On`), and a trigger-time
+/// [`cond::ATTACKERS_ON_PLAYER`] of at least `min` attackers passing the
+/// filter that attack the event's player. `gx-core::trigger::observe` pends
+/// the row once for each player attacked.
+fn per_player(
+    attackers: &Filter,
+    min: u8,
+    got: (Cond, u8),
+    bits: u8,
+    st: &Subtypes,
+) -> Result<(Cond, u8), Refusal> {
+    if got.0.kind != cond::NONE || got.1 != 0 {
+        return Err("engine:attacks a player with an intervening if".into());
+    }
+    if bits & (this::BATCH | this::GROUP) != 0 {
+        return Err("engine:attacks a player with a batch or a group".into());
+    }
+    if bits & this::RELATION_MASK != this::ANY {
+        return Err("engine:attacks with this".into());
+    }
+    let counted = Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::Attacking,
+        attackers.clone(),
+    ]);
+    Ok((
+        Cond {
+            kind: cond::ATTACKERS_ON_PLAYER,
+            filter: filter::compile(&counted, Site::Other, st)?,
+            cmp: cmp::GE,
+            value: i16::from(min),
+        },
+        this::BATCH | this::PER_PLAYER,
     ))
 }
