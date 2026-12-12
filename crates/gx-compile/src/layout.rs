@@ -162,7 +162,7 @@ pub struct TriggerRow {
     /// (`gx_prog::spell::mode_history`; CR 700.2b, 603.3c).
     pub mode_history: u8,
     /// The zone it works from: 0, the battlefield, for every trigger but a
-    /// graveyard-scoped one, [`crate::cycling::GRAVEYARD`] (CR 113.6b).
+    /// scoped one, [`crate::cycling::GRAVEYARD`] or [`crate::cycling::COMMAND_OR_BATTLEFIELD`] (CR 113.6b).
     pub zone: u8,
     /// The tallies its routine and its intervening "if" compare with a
     /// constant (`Compiled::tally`, `Clamp::row`).
@@ -472,19 +472,20 @@ pub(crate) fn compile_with(
     st: &Subtypes,
     on_ability: &mut impl FnMut(usize, usize, usize, usize, &Row),
 ) -> Result<Row, Refusal> {
-    // CR 113.6b: a graveyard trigger compiles as its plain trigger,
+    // CR 113.6b: a graveyard or command-zone trigger compiles as its plain trigger,
     // and its rows are then marked with the zone they work from.
     if let Some((plain, yard)) = crate::cycling::yard_triggers(c) {
         let mut at = Vec::new();
         let mut row = compile_rows(&plain, st, &mut |idx, s0, t0, a0, r: &Row| {
-            if yard.get(idx).copied().unwrap_or(false) {
-                at.extend(t0..r.triggers.len());
+            let z = yard.get(idx).copied().unwrap_or(0);
+            if z != 0 {
+                at.extend((t0..r.triggers.len()).map(|i| (i, z)));
             }
             on_ability(idx, s0, t0, a0, r);
         })?;
-        for i in at {
+        for (i, z) in at {
             if let Some(t) = row.triggers.get_mut(i) {
-                t.zone = crate::cycling::GRAVEYARD;
+                t.zone = z;
             }
         }
         return Ok(row);

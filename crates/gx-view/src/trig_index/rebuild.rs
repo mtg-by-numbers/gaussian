@@ -18,6 +18,30 @@ use super::{
 /// graveyard (CR 113.6b).
 const GRAVEYARD: u8 = 2;
 
+/// `Program::trigger_zone` of a trigger that works from the command zone or
+/// the battlefield (CR 113.6b, 903.6).
+const COMMAND: u8 = 4;
+
+/// Where a source sits for listing: the battlefield, an owner's graveyard or
+/// the command zone.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Where {
+    Battlefield,
+    Graveyard,
+    Command,
+}
+
+impl Where {
+    /// Whether a trigger of `Program::trigger_zone` `code` lists from here.
+    const fn lists(self, code: u8) -> bool {
+        match self {
+            Self::Battlefield => code == 0 || code == COMMAND,
+            Self::Graveyard => code == GRAVEYARD,
+            Self::Command => code == COMMAND,
+        }
+    }
+}
+
 struct Build<'b> {
     buf: &'b mut [u8],
     lay: Layout,
@@ -27,6 +51,10 @@ struct Build<'b> {
     state: u16,
     /// `Program::has_graveyard_triggers`, read once per build.
     yard: bool,
+    /// `Program::has_command_triggers`, read once per build.
+    command: bool,
+    /// Engine point (CR 113.6b): a command-zone trigger is listed from a graveyard too.
+    anywhere: bool,
 }
 
 impl Build<'_> {
@@ -182,7 +210,8 @@ fn add_yard_rows(
     (slot, si): (&gx_state::store::d01_store_identity_zones::Slot, usize),
 ) -> Result<(), DeriveError> {
     let z = usize::from(slot.zone);
-    if !b.yard || z >= 3 * n || z % 3 != 2 {
+    // Engine point (CR 113.6b): a trigger of the command zone is listed from a graveyard.
+    if !(b.yard || b.anywhere) || z >= 3 * n || z % 3 != 2 {
         return Ok(());
     }
     // Engine point (CR 113.6b): a graveyard card lists no trigger.
@@ -195,13 +224,39 @@ fn add_yard_rows(
     }
     .to_u32();
     let at = (slot.card, slot.face);
-    add_program_triggers(b, prog, (slot.ctl_base, true), at, src, si)
+    add_program_triggers(b, prog, (slot.ctl_base, Where::Graveyard), at, src, si)
+}
+
+/// A card in the command zone lists the triggers that work there (CR 113.6b,
+/// 903.6), its printed face's. An emblem lists its own through the permanent
+/// path, so a card here is any other object.
+#[inline]
+fn add_command_rows(
+    b: &mut Build<'_>,
+    prog: &dyn Program,
+    n: usize,
+    (slot, si): (&gx_state::store::d01_store_identity_zones::Slot, usize),
+) -> Result<(), DeriveError> {
+    if !b.command || slot.zone != zone::command(n) {
+        return Ok(());
+    }
+    // Engine point (CR 113.6b): a command-zone card lists no trigger.
+    if gx_state::mutant::on("command-zone-trigger-unlisted") {
+        return Ok(());
+    }
+    let src = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    }
+    .to_u32();
+    let at = (slot.card, slot.face);
+    add_program_triggers(b, prog, (slot.ctl_base, Where::Command), at, src, si)
 }
 
 fn add_program_triggers(
     b: &mut Build<'_>,
     prog: &dyn Program,
-    (ctl_base, yard): (u8, bool),
+    (ctl_base, at_zone): (u8, Where),
     (card, face): (u16, u8),
     src: u32,
     si: usize,
@@ -210,8 +265,10 @@ fn add_program_triggers(
         return Ok(());
     }
     // CR 113.6b: a trigger works from the battlefield, or from its
-    // owner's graveyard when it says so; each zone lists only its own.
-    let zones = b.yard;
+    // owner's graveyard or the command zone when it says so; each zone lists
+    // only its own, and a permanent also those of the command zone or the
+    // battlefield (CR 903.6).
+    let zones = b.yard || b.command;
     let level = prog
         .has_class_levels()
         .then(|| gx_state::event::emit::class_level(ctl_base));
@@ -226,7 +283,8 @@ fn add_program_triggers(
         if k > 0 && gx_state::mutant::on("second-instance-trigger-unlisted") {
             continue;
         }
-        if zones && (prog.trigger_zone(card, face, k) == GRAVEYARD) != yard {
+        let code = prog.trigger_zone(card, face, k);
+        if zones && !at_zone.lists(code) && !(code == COMMAND && b.anywhere) {
             continue;
         }
         // Engine point (CR 717.3): an unbarred trigger lapses above level 1.
@@ -412,25 +470,29 @@ fn clear_buckets(buf: &mut [u8], lay: &Layout, mut kinds: u128, zq: usize) {
     }
 }
 
-pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
-    let (facts, prog) = (r.facts, r.prog);
-    let s = facts.slots.len();
-    // Every per-object head and entry link starts at NIL (0xFFFF: both bytes
-    // 0xFF). When the index was already built (sentinel 0xFF at the tail of
-    // `next`), clear only previously-live entries, set buckets, and `next`
-    // prefix instead of zeroing the full 12+ KB region.
+/// Resets `buf` for a rebuild: every per-object head and entry link starts at
+/// NIL (0xFFFF: both bytes 0xFF). When the index was already built (sentinel
+/// 0xFF at the tail of `next`), clear only previously-live entries, set
+/// buckets, and `next` prefix instead of zeroing the full 12+ KB region.
+fn reset(buf: &mut [u8], lay: &Layout, s: usize) {
     const _: () = assert!(NIL == 0xFFFF);
-    let already_built = r.parts.trig_index.get(lay.next() + 2 * lay.e - 1).copied() == Some(0xFF);
+    let already_built = buf.get(lay.next() + 2 * lay.e - 1).copied() == Some(0xFF);
     if already_built {
-        clear_built(r.parts.trig_index, &lay, s);
+        clear_built(buf, lay, s);
     } else {
-        r.parts.trig_index.fill(0);
+        buf.fill(0);
         for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
-            if let Some(x) = r.parts.trig_index.get_mut(at..at + 2 * n) {
+            if let Some(x) = buf.get_mut(at..at + 2 * n) {
                 x.fill(0xFF);
             }
         }
     }
+}
+
+pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
+    let (facts, prog) = (r.facts, r.prog);
+    let s = facts.slots.len();
+    reset(r.parts.trig_index, &lay, s);
     let mut b = Build {
         buf: r.parts.trig_index,
         lay,
@@ -439,6 +501,9 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         zq: 0,
         state: 0,
         yard: prog.has_graveyard_triggers(),
+        command: prog.has_command_triggers(),
+        anywhere: prog.has_command_triggers()
+            && gx_state::mutant::on("command-zone-trigger-listed-everywhere"),
     };
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let ch = &*r.parts.chars;
@@ -454,6 +519,7 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
             // countered" rows, and no other.
             add_stack_rows(&mut b, prog, facts.n, (ch, copies), (slot, si))?;
             add_yard_rows(&mut b, prog, facts.n, (slot, si))?;
+            add_command_rows(&mut b, prog, facts.n, (slot, si))?;
             continue;
         }
         let src = ObjRef {
@@ -495,7 +561,14 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         for (k, def) in stub::defs(card).iter().enumerate() {
             b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
         }
-        add_program_triggers(&mut b, prog, (slot.ctl_base, false), (card, face), src, si)?;
+        add_program_triggers(
+            &mut b,
+            prog,
+            (slot.ctl_base, Where::Battlefield),
+            (card, face),
+            src,
+            si,
+        )?;
     }
     add_delayed(&mut b, facts, prog)?;
     let (kinds, zq, state) = (b.kinds, b.zq, b.state);
