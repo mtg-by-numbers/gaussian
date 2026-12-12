@@ -1,0 +1,92 @@
+# A real land: "As this enters, choose a colour other than black. {T}: Add {B}
+# or one mana of the chosen colour" (Oracle id
+# bff416bb-d193-4c45-b2c1-7c297dbfad08), which enters tapped. The choice is
+# made as it enters (CR 614.1c, 614.12) and offers the four other colours: the
+# colour it names is not offered, and the other colours keep their places
+# (CR 105.1). The mana ability is two abilities, {B} and the chosen colour
+# (CR 106.1, 605.1a), and the chosen colour is this land's own (CR 607.2): a
+# second such land put onto the battlefield chooses again, red here, so a blue
+# creature card is castable only from the first land, a red one only from the
+# second, and no land adds green. An untap takes each land out of its tapped
+# entry.
+scenario a-real-land-chooses-a-colour-other-than-its-own
+cites 614.1c 614.12 607.2
+source cr-rule 614.1c
+seats 2
+format duel
+tag entry choice mana oracle
+def "Dusk Fen" oracle bff416bb-d193-4c45-b2c1-7c297dbfad08
+def "Tide Mite" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Cinder Mite" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+def "Moss Mite" oracle 96b3c4ff-b5f7-4315-9b39-2e2146ef10d1
+def "Dusk Mite" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+
+[setup]
+card p1 hand "Dusk Fen" as @first
+card p1 hand "Dusk Fen" as @second
+card p1 hand "Tide Mite" as @tide
+card p1 hand "Cinder Mite" as @cinder
+card p1 hand "Moss Mite" as @moss
+card p1 hand "Dusk Mite" as @dusk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The excluded colour is not offered; the four others are, in their places.
+[actions]
+p1 op MOVE @first battlefield
+
+[expect]
+decision p1 choose
+offered choose W
+offered choose U
+offered choose R
+offered choose G
+not-offered choose B
+not-offered choose done
+
+[actions]
+p1 choose U
+
+[expect]
+zone @first battlefield
+chosen-colour @first U
+tapped @first
+
+# A second such land put onto the battlefield makes its own choice.
+[actions]
+p1 op MOVE @second battlefield
+
+[expect]
+decision p1 choose
+not-offered choose B
+
+[actions]
+p1 choose R
+
+[expect]
+zone @second battlefield
+chosen-colour @first U
+chosen-colour @second R
+
+# Each land adds black or its own chosen colour: blue from the first, red from
+# the second, and no land adds green.
+[actions]
+p1 op UNTAP @first
+p1 op UNTAP @second
+
+[expect]
+castable @dusk
+castable @tide
+castable @cinder
+not-castable @moss
+
+# The first land's mana is blue: it pays the blue creature card alone.
+[actions]
+p1 cast @tide pay @first 1
+
+[expect]
+tapped @first
+untapped @second
+zone @tide stack

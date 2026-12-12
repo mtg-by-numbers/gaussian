@@ -118,6 +118,34 @@ pub(in crate::control) fn ahead_chapters<
     Some(prog.final_chapter(card, face))
 }
 
+/// The colour index the colour choice staged in `f` may not offer ("choose a
+/// colour other than black", CR 105.1, 614.1c): the entering face's
+/// [`gx_prog::enter::Entry::except`] less 1, read for the first mark still
+/// waiting. `None` when that mark is no colour choice or excludes nothing.
+pub(in crate::control) fn excluded_colour<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<u8> {
+    let (row, link) = pending_mark(cx, f)?;
+    if link != crate::chosen::CHOSEN_COLOUR_LINK {
+        return None;
+    }
+    let o = Off::at(G::SLOTS);
+    let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
+    let prog = cx.env.derive.prog;
+    let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
+        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
+            && gx_state::store::ObjRef::from_u32(m.a).slot == slot
+    })?;
+    let (card, face) = crate::act::entering::chapter::move_face(cx.g, prog, &mv)?;
+    prog.entry(card, face).except.checked_sub(1)
+}
+
 /// The `Choose` kind a mark link asks for.
 const fn mark_kind(link: u16) -> u8 {
     // CR 303.4f: a host choice is posed in the type kind's frame, which reads
