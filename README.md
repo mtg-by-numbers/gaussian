@@ -14,7 +14,7 @@ every design decision is written down before the code.
   each labelled by functional area.
 - **Contribute:** [CONTRIBUTING.md](CONTRIBUTING.md): set up, build, test one crate and open a pull request.
 - **Tools:** `tools/spike/` builds the rule index, checks that every rule id has one
-  home, renders byte layouts and the review page.
+  home, renders byte layouts, and runs the doc checks of the gate.
 
 The engine is in active buildout and plays four-seat Commander games (see
 [docs/roadmap.md](docs/roadmap.md) and [docs/analytics.md](docs/analytics.md) for

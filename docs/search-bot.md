@@ -115,7 +115,7 @@ for every seat. `gx-infer`'s model kit and `gxnet kit` check them on a file.
 |---|---|
 | Encoders | `rows/1` (reference), `rows/2` (adds keywords, colours, relations), `rows/3` (`gx-encode::rows::v3`, with `CardFacts` from the compiled program) |
 | Architectures | `uniform/1`, `mlp/1`, `attn/1` (a latent-attention set model, `gx-infer::attn`) |
-| Trainer | `gx-train fit --arch mlp\|attn`, float shadow, bit-reproducible at any thread count; exports `gxnet/2` |
+| Trainer | `gx-train fit --arch mlp\|attn`, float shadow, bit-reproducible at any thread count; exports `gxnet/2`. `--value outcome\|root\|mix:W` picks the value target; `--root-leaf-weight W` undoes the net leaf's softmax at weight `W` in recorded root values. `gx-train score` writes a line a sample: the game's result, the search's root value and each `--net`'s value for the deciding seat, so nets fitted to different targets are read against the same result |
 | Records | `pair --train-record DIR` writes `gxtrain/1` samples; `--train-all-seats`, `--train-all-views`, `--train-capped-no-winner`, `--train-pol-min-sims N`, `--train-record-leaves N`, `--train-samples-per-seat K`; `--record DIR` writes `gxgame/1` |
 
 ### rows/3 and attn/1
@@ -125,7 +125,8 @@ for every seat. `gx-infer`'s model kit and `gxnet kit` check them on a file.
 card text) and the option rows name what an option does. `attn/1` pools the object rows through a
 few learned latents with multi-head attention, then a trunk and the value, policy and auxiliary
 heads; its sizes (`k_latents`, `d_model`, `n_heads`, `d_seat`, `h_trunk`, `d_opt`, `d_pol`) are
-checked at load. Neither has been shown to make the bot stronger; see H5 in [what we want to test](#what-we-want-to-test-and-why).
+checked at load. The file says whether the net was trained on card facts (front end 3) or without
+them (5, a fit without `--cards`), and one trained without reads none in play. Neither has been shown to make the bot stronger; see H5 in [what we want to test](#what-we-want-to-test-and-why).
 
 ### How to run it
 
@@ -145,8 +146,21 @@ mistakes target/rec/*.gxgame --commit "$(git rev-parse HEAD)"
 ```
 
 `mistakes` replays `gxgame/1` files, checks every turn hash and prints per-arm board-fact counters (`held_creature`,
-`unspent_mana`, `missed_land` per 100 own turns; `rounds_per_game`, `capped_share`). A counter is a fact, not a
-judgement; the report passes or fails nothing, and `pair` pays nothing for it.
+`unspent_mana`, `missed_land`, `lethal_missed`, `missed_block`, `open_attack` per 100 own turns; `rounds_per_game`,
+`capped_share`). A counter is a fact, not a judgement; the report passes or fails nothing, and `pair` pays nothing for it.
+
+The combat counters count only the clear case; when in doubt a position does not count. Power is the card's printed
+power (no pump, no damage prevention), a blocker is an untapped, phased-in creature, and a seat's life is read at the
+declaration.
+
+- `lethal_missed`: at the attack declaration an opponent has no untapped creature, the attack options aimed at it sum to
+  at least its life, and no attack declared this turn was lethal to any opponent.
+- `open_attack`: an opponent has no untapped creature and could be attacked, and no creature was declared as an
+  attacker at all.
+- `missed_block` (counted for the defender): attackers declared at it sum to at least its life, it was offered a
+  block, and it declared none.
+
+A position where the attack is lethal but a blocker stands, or where the defender took any block, does not count.
 
 Arm names and suffixes are documented in `crates/gx-run/src/pair/search_arm.rs`; `--lists DIR
 --standins true` plays other decks; `--seq` adds a sequential read (report only,

@@ -66,7 +66,7 @@ const SEAT2_COLS: [Col; 21] = cat(
 
 const ATTACK_ARMS: [(i32, &str); 2] = NAMED_ARMS;
 
-const OBJECT2_COLS: [Col; 30] = cat(
+pub(super) const OBJECT2_COLS: [Col; 30] = cat(
     OBJECT_COLS,
     [
         Col::new("colours", Elem::Bits),
@@ -112,7 +112,7 @@ pub const OPTION2_W: u16 = OPTION2_COLS.len() as u16;
 /// entries at eight seats), which holds every stack object's targets.
 pub const MAX_TARGETS: u16 = (gx_state::store::n8::S / 2) as u16;
 
-const BLOCKS: [Block; 4] = [
+pub(super) const BLOCKS: [Block; 4] = [
     Block {
         name: "game",
         cols: &GAME_COLS,

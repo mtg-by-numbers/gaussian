@@ -3,7 +3,8 @@
 //! kit with the seeded test net at every level the host has (no allocation,
 //! nothing read past a count, the seat rows turned, batches in order and
 //! reversed equal to their rows alone), every level gives the same outputs,
-//! and the outputs are not flat. Counts only; skips, saying so, when the
+//! and the outputs are not flat. The live-view path gives the same outputs
+//! as the rows, from every seat. Counts only; skips, saying so, when the
 //! release is absent.
 
 gx_alloc::install!();
@@ -17,7 +18,7 @@ use gx_encode::{Out as Enc, Registry, SeatEncoder};
 use gx_infer::file::{Archs, load};
 use gx_infer::kit::{Owned, check};
 use gx_infer::mlp::{MlpArch, test_net};
-use gx_infer::model::{Model, Out, POT, Scratch};
+use gx_infer::model::{Heads, Model, Out, POT, Scratch};
 use gx_simd::Level;
 use gx_state::scratch::n4::Scratch as Work;
 
@@ -127,4 +128,72 @@ fn the_test_net_passes_the_kit_on_real_games_at_every_level() {
         out.iter()
             .any(|o| o.len() > 5 && o[4..].iter().any(|&v| v != o[4]))
     );
+}
+
+/// `m`'s outputs for `v` (and the decision `p`) from the live view, and from
+/// the rows `e` writes: equal, and the live path allocates nothing.
+fn both_paths(m: &dyn Model, e: &dyn SeatEncoder, v: &SeatView<'_>, p: Option<&Pending<'_>>) {
+    let (info, s) = (m.info(), e.schema());
+    let (mut cells, mut rows) = (vec![0; s.cells()], vec![0; s.blocks.len()]);
+    let mut enc = Enc {
+        cells: &mut cells,
+        rows: &mut rows,
+    };
+    e.encode(v, &mut enc).expect("encodes");
+    let mut options = vec![0; s.option_cells(p.map_or(0, |p| p.codes.len()) + 1)];
+    let n = p.map_or(0, |p| {
+        e.encode_options(v, p, &mut options).expect("options")
+    });
+    let x = Owned {
+        cells,
+        rows,
+        options,
+        n: n as u16,
+    };
+    let want = if p.is_some() { info.all() } else { Heads::one(0) };
+    let (mut a, mut b) = (vec![0; info.out_cells()], vec![0; info.out_cells()]);
+    let mut work = Scratch::new(info);
+    m.eval(&x.obs(), want, &mut work, &mut Out { cells: &mut a })
+        .expect("rows");
+    let armed = gx_alloc::check::arm();
+    let k = m.eval_view(v, p, want, &mut work, &mut Out { cells: &mut b });
+    assert_eq!(armed.disarm(), 0, "the live path allocated");
+    assert_eq!(k.expect("a live path"), Ok(n));
+    assert_eq!(a, b, "{}", info.name);
+}
+
+#[test]
+fn the_live_view_path_equals_the_rows_on_real_games() {
+    let start = RealWorld::commander_game(3, Options { autopay: true }).expect("starts");
+    let Some((mut w, mut d, _)) = start else {
+        println!("mlp_game: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let archs = Archs::for_level(Level::detect());
+    let m = load(&test_net(11, 4, None), &Registry::builtin(), &archs).expect("loads");
+    let mut seen = 0;
+    for k in 0..400u32 {
+        if k >= 30 && k % 9 == 0 {
+            let mut codes = [0u32; 512];
+            let (st, _, prog, n) = w.posed(&d, &mut codes);
+            let mut g: Box<St> = Box::new(*st);
+            let (mut dv, mut x) = (Box::new(Dv::ZERO), Box::new(Work::ZERO));
+            assert!(gx_view::chars::pull(&*g, &mut *dv, &prog, &mut *x).is_ok());
+            let p = Pending::of(&d, &codes[..n])
+                .with_names(prog.choosable_names())
+                .with_name_count(prog.name_count());
+            for seat in 0..4u8 {
+                let ch = Some(gx_view::derive::Buffer::view(&*dv));
+                let v = SeatView::new(Board::new(&mut *g, ch), seat);
+                let p = (seat == d.answerer).then_some(&p);
+                both_paths(m.as_ref(), &Rows2, &v, p);
+                seen += 1;
+            }
+        }
+        match w.play(&d).expect("plays") {
+            Outcome::Decision(next) => d = next,
+            _ => break,
+        }
+    }
+    assert!(seen > 100, "{seen} views");
 }

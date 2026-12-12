@@ -17,6 +17,8 @@
 #   typebits    tools/static/typebits.py
 #   bazel-data  tools/static/bazel_test_data.py
 #   census-data tools/build/tests/census_data_test.py
+#   mutant-points tools/static/mutant_points.py (every on(..) site has its POINTS row; no build)
+#   test-binaries tools/static/test_binaries.py (one test binary per crate; no build)
 #   fmt         cargo fmt --all --check
 #   ratchet     tools/static/ratchet.py (nice -n 19, job budget)
 #   docs        tools/spike/check.py
@@ -391,6 +393,30 @@ else
 		[ -n "$bad" ] || bad=$(printf '%s\n' "$cd_out" | grep -E '^(FAILED|AssertionError)' | head -2 | paste -sd '; ' -)
 		[ -n "$bad" ] || bad=$(printf '%s\n' "$cd_out" | tail -2 | paste -sd '; ' -)
 		report census-data FAIL $((SECONDS - t0)) "$bad"
+	fi
+fi
+
+# Engine points: every on(..) site has its POINTS row (the gate's static step); no build.
+t0=$SECONDS
+if [ ! -f tools/static/mutant_points.py ]; then
+	report mutant-points SKIP $((SECONDS - t0)) "tools/static/mutant_points.py absent"
+else
+	if sc_out=$(python3 tools/static/mutant_points.py 2>&1); then
+		report mutant-points PASS $((SECONDS - t0)) "ok"
+	else
+		report mutant-points FAIL $((SECONDS - t0)) "$(printf '%s\n' "$sc_out" | head -3 | paste -sd ';' -)"
+	fi
+fi
+
+# One test binary per crate's integration tests (the gate's static step); no build.
+t0=$SECONDS
+if [ ! -f tools/static/test_binaries.py ]; then
+	report test-binaries SKIP $((SECONDS - t0)) "tools/static/test_binaries.py absent"
+else
+	if sc_out=$(python3 tools/static/test_binaries.py 2>&1); then
+		report test-binaries PASS $((SECONDS - t0)) "ok"
+	else
+		report test-binaries FAIL $((SECONDS - t0)) "$(printf '%s\n' "$sc_out" | head -3 | paste -sd ';' -)"
 	fi
 fi
 

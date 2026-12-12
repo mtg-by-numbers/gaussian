@@ -1,0 +1,53 @@
+# "{1}, {T}, sacrifice this: add two mana of any one colour" is one ability per
+# colour, each adding two units of its colour (CR 106.1, 605.1a). With two plain
+# lands beside it `{1}{B}{B}` is payable (one land pays the cost) and so is
+# `{1}{R}{R}`, but `{1}{B}{R}` is not: the two units share one colour.
+scenario a-two-mana-of-one-chosen-colour-behind-a-cost-pays-a-cast
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Slate Basin" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Prism Vault" artifact activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {W}{W} cost sacrifice this activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {U}{U} cost sacrifice this activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost sacrifice this activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice this activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {G}{G} cost sacrifice this
+def "Gloom Drake" creature 3/3 cost {1}{B}{B}
+def "Ember Drake" creature 3/3 cost {1}{R}{R}
+def "Dusk Drake" creature 3/3 cost {1}{B}{R}
+def "Pale Drake" creature 3/3 cost {B}{B}{B}
+
+[setup]
+card p1 battlefield "Slate Basin" as @b1
+card p1 battlefield "Slate Basin" as @b2
+card p1 battlefield "Prism Vault" as @vault
+card p1 hand "Gloom Drake" as @gloom
+card p1 hand "Ember Drake" as @ember
+card p1 hand "Dusk Drake" as @dusk
+card p1 hand "Pale Drake" as @pale
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @gloom
+castable @ember
+not-castable @dusk
+not-castable @pale
+
+[actions]
+p1 cast @gloom
+p1 activate @b1
+
+[expect]
+decision p1 choose
+offered activate @vault 2
+not-offered activate @vault 3
+
+[actions]
+p1 activate @vault ability 2
+
+[expect]
+decision p1 choose
+zone @gloom stack
+pool p1 2
+zone @vault graveyard

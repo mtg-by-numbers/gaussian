@@ -7,8 +7,8 @@ use gx_simd::Level;
 
 use crate::attn::model::{Attn, Layers};
 use crate::attn::{
-    Cfg, ENCODER, FRONT, KIND_CONFIG, KIND_DENSE, KIND_LATENTS, KIND_LAYERNORM, LAYER_COUNT, LN_Q8,
-    LayerNorm, MAJOR, NAME,
+    Cfg, ENCODER, FRONT, FRONT_NO_FACTS, KIND_CONFIG, KIND_DENSE, KIND_LATENTS, KIND_LAYERNORM,
+    LAYER_COUNT, LN_Q8, LayerNorm, MAJOR, NAME,
 };
 use crate::file::{Arch, Layer, LoadError, Loaded, NetFile, Spec, write};
 use crate::mlp::Dense;
@@ -56,6 +56,18 @@ fn read_latents(b: &[u8], k: usize, d: usize) -> Result<Vec<i8>, &'static str> {
     Ok(out)
 }
 
+/// Refuses another encoder than `rows/2`, or a front end `attn/1` has not.
+fn check_front(i: &ModelInfo, s: &Schema) -> Result<(), LoadError> {
+    let known = [FRONT, FRONT_NO_FACTS].contains(&i.front);
+    if known && s.name == ENCODER && s.hash() == ROWS_2.hash() {
+        return Ok(());
+    }
+    Err(LoadError::Front {
+        front: i.front,
+        encoder: i.encoder.clone(),
+    })
+}
+
 impl Arch for AttnArch {
     fn name(&self) -> &'static str {
         NAME
@@ -67,13 +79,7 @@ impl Arch for AttnArch {
 
     fn build(&self, net: NetFile<'_>, s: &Schema) -> Result<Loaded, LoadError> {
         let i = &net.info;
-        if i.front != FRONT || s.name != ENCODER || s.hash() != ROWS_2.hash() {
-            let encoder = i.encoder.clone();
-            return Err(LoadError::Front {
-                front: i.front,
-                encoder,
-            });
-        }
+        check_front(i, s)?;
         let (value, policy) = heads(i, s)?;
         if net.layers.len() != LAYER_COUNT {
             return Err(LoadError::Shape("attn/1 requires 18 layers"));

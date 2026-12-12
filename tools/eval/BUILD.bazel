@@ -17,3 +17,13 @@ gx_py_test(
         "stage.toml",
     ],
 )
+
+gx_py_test(
+    name = "ladder_test",
+    src = "test_ladder.py",
+    data = [
+        "core_seconds.py",
+        "ladder.py",
+        "ladder.toml",
+    ],
+)

@@ -174,7 +174,12 @@ fn edge_state_and_tt_are_real_keys_and_reserved_keys_follow_the_default() {
     assert!(!off.config().edge_state);
     let on = search_settings::parse("search[edge_state=true]", &caps).expect("true");
     assert!(on.config().edge_state);
-    assert_eq!(on.config(), Config::DEFAULT);
+    // The hosted seat runs without the node cache.
+    let plain = Config {
+        node_cache: 0,
+        ..Config::DEFAULT
+    };
+    assert_eq!(on.config(), plain);
     let tt = search_settings::parse("search[tt=true]", &caps).expect("tt");
     assert!(tt.config().tt);
     // A reserved key accepts exactly the default and refuses the rest.
@@ -366,4 +371,34 @@ fn a_job_answers_like_search_choose() {
     }
     assert!(compared > 0, "a searched decision was compared");
     println!("search_seat: seed {seed}: {compared} searched decisions, {n} decisions");
+}
+
+/// The base-policy prior share reaches the search: a seat with it plays a
+/// short game to its end, searches, plays differently from the plain seat
+/// (its searches are not all the base answer), and a share of zero plays the
+/// plain seat's game.
+#[test]
+fn the_base_prior_share_reaches_the_search() {
+    const PRIOR: &str = "search[sims=8;max_steps=32;limit=4;base_prior_own=0.7;base_prior_opp=0.3]";
+    const ZERO: &str = "search[sims=8;max_steps=32;limit=4;base_prior_own=0;base_prior_opp=0]";
+    let played = |text: &str| -> Option<(Vec<Entry>, u64)> {
+        let (mut s, _book, _names) = game(5)?;
+        let bot_seed = s.setup().seed;
+        let (mut search, mut bases) = seats(bot_seed, text, &SearchCaps::DEFAULT);
+        let n = play(&mut s, &mut search, &mut bases);
+        match s.state() {
+            State::Over => {}
+            State::Halt(why) => panic!("the game halted after {n} decisions: {why}"),
+            State::Posed(_) => assert_eq!(n, LIMIT, "the loop stopped at a posed decision"),
+        }
+        Some((s.entries(), search.used))
+    };
+    let (Some((plain, _)), Some((zero, _)), Some((prior, used))) =
+        (played(SETTINGS), played(ZERO), played(PRIOR))
+    else {
+        return skip("the base prior share reaches the search");
+    };
+    assert!(used > 0, "the seat with a share searched");
+    assert_eq!(plain, zero, "a share of zero is the plain seat");
+    assert_ne!(plain, prior, "the share changed the searches' answers");
 }

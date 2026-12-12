@@ -21,6 +21,7 @@ use gx_state::event::emit::commander as cmdr;
 use gx_state::event::stack_word;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::zone::{self, ZoneKind};
 use gx_view::ce::part::Program;
 use gx_view::chars;
@@ -31,6 +32,7 @@ use crate::json::Out;
 use crate::session::{N, St};
 
 mod ask;
+mod combat;
 mod operand;
 
 pub use ask::write_ask;
@@ -236,6 +238,7 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
         seat_row(o, f, s);
     }
     o.end_arr();
+    let cb = combat::read(&mut *f.g);
     o.arr_at("zones");
     let n = N;
     let mut zs: Vec<u8> = Vec::with_capacity(n + 4);
@@ -264,7 +267,7 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
         for slot in slots {
             o.obj();
             object(o, f, usize::from(slot));
-            board_facts(o, f, usize::from(slot), ch);
+            board_facts(o, f, usize::from(slot), ch, &cb);
             o.end_obj();
         }
         o.end_arr();
@@ -285,7 +288,13 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
 /// also carries its current type bits `"ty"` (CR 708.2a). Nothing is computed here: counts and links are
 /// store fields, numbers are `chars` entries. Cost: a read of the slot,
 /// its spill chain and one `chars` entry, per object listed in a view.
-fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>) {
+fn board_facts(
+    o: &mut Out,
+    f: &mut For<'_>,
+    slot: usize,
+    ch: Option<&DView<'_>>,
+    cb: &[combat::Blocks],
+) {
     let vis = visible(f.g, slot, f.seat);
     let bf = zone::battlefield(N);
     let (s, ctr, att, tg) = {
@@ -293,22 +302,7 @@ fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>
         let Some(s) = r.slots.get(slot).copied() else {
             return;
         };
-        let mut ctr: Vec<i64> = Vec::new();
-        for c in [s.counters_0, s.counters_1, s.counters_2] {
-            if c != 0 && c >> 8 != 0 {
-                ctr.extend([i64::from(c & 0xff), i64::from(c >> 8)]);
-            }
-        }
-        let mut cell = s.spill;
-        for _ in 0..r.counter_spill.len() {
-            let Some(c) = r.counter_spill.get(usize::from(cell)) else {
-                break;
-            };
-            if c.cell != 0 && c.cell >> 8 != 0 {
-                ctr.extend([i64::from(c.cell & 0xff), i64::from(c.cell >> 8)]);
-            }
-            cell = c.next;
-        }
+        let ctr = counters(r.counter_spill, &s);
         let att = gx_state::store::resolve(r.slots, ObjRef::from_u32(s.attached));
         let mut tg: Vec<u32> = Vec::new();
         if let Some((first, n)) = stack_word::run(s.targets_at) {
@@ -326,6 +320,10 @@ fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>
     if let Some(h) = att {
         o.int("att", i64::from(h));
     }
+    if s.zone == zone::stack(N) {
+        stack_facts(o, f, &s);
+    }
+    combat::write(o, cb, slot);
     if s.zone == zone::stack(N) && !tg.is_empty() {
         o.arr_at("tg");
         for t in tg.into_iter().filter(|&t| t != gx_core::exec::UNCHOSEN) {
@@ -357,6 +355,46 @@ fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>
         if public {
             o.int("ty", i64::from(chars::types(&e)));
         }
+    }
+}
+
+/// A slot's counters as `kind, n` pairs: the inline cells, then the spill
+/// chain (CR 122).
+fn counters(spill: &[CounterCell], s: &Slot) -> Vec<i64> {
+    let mut ctr: Vec<i64> = Vec::new();
+    for c in [s.counters_0, s.counters_1, s.counters_2] {
+        if c != 0 && c >> 8 != 0 {
+            ctr.extend([i64::from(c & 0xff), i64::from(c >> 8)]);
+        }
+    }
+    let mut cell = s.spill;
+    for _ in 0..spill.len() {
+        let Some(c) = spill.get(usize::from(cell)) else {
+            break;
+        };
+        if c.cell != 0 && c.cell >> 8 != 0 {
+            ctr.extend([i64::from(c.cell & 0xff), i64::from(c.cell >> 8)]);
+        }
+        cell = c.next;
+    }
+    ctr
+}
+
+/// A stack object's ability facts: `"trig":1` for a triggered ability (CR
+/// 603.3; an activated one, CR 602.2, has none) and `"src":slot` while its
+/// source is still in a zone (CR 113.7; a source that left, or an inherent
+/// trigger's, writes none). A spell writes neither. Cost: one slot read.
+fn stack_facts(o: &mut Out, f: &mut For<'_>, s: &Slot) {
+    use gx_state::event::push_ability::ACTIVATED;
+    if s.stack_source == 0 {
+        return;
+    }
+    if s.cast_flags & ACTIVATED == 0 {
+        o.int("trig", 1);
+    }
+    let r = EmitStore::regions(f.g);
+    if let Some(h) = gx_state::store::resolve(r.slots, ObjRef::from_u32(s.stack_source)) {
+        o.int("src", i64::from(h));
     }
 }
 

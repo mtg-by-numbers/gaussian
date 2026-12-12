@@ -7,6 +7,9 @@
 //! | 2 to [`UNROLL`] | `BATCH_OPEN`, that many `CREATE_TOKEN_COPY`, `BATCH_CLOSE` |
 //! | more, X, count or expr | evaluate count, then `BATCH_OPEN`, countdown loop on `rN` (`LE` against 0, CR 107.1b), `BATCH_CLOSE` |
 //!
+//! A copy of `ObjRef::EventSubject` ("a copy of that creature", CR 603.2, 608.2h)
+//! is the same ops inside `routine::evmember`'s loop, the member as `of`.
+//!
 //! `CREATE_TOKEN_COPY` (`gx-core::exec::faces`) reads the object's copiable
 //! values from `chars` while it is live and from its held last-known
 //! information once it has left (CR 608.2h, 707.2); a stale object makes no
@@ -15,6 +18,7 @@
 
 use crate::filter::{Refusal, Subtypes};
 use crate::routine::{Compiled, Text, amount, guards::resolve_obj, player};
+use gx_ir::filter::ObjRef;
 use gx_ir::tokens::{CopyExcept, CopyTokens};
 use gx_ir::value::Value;
 use gx_prog::copy::{self, CopyExcept as ProgCopyExcept};
@@ -65,6 +69,17 @@ fn push_except(c: &mut Compiled, ex: ProgCopyExcept) -> Result<u16, Refusal> {
 
 /// Compiles `Effect::CreateTokenCopies`.
 pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // CR 603.2, 608.2h: "a copy of that creature" copies the event's object,
+    // read from the trigger's event group.
+    if k.of == ObjRef::EventSubject {
+        return crate::routine::evmember::each(c, t, |c, t, of| make(k, of, c, t));
+    }
+    let of = resolve_obj(k.of, t)?;
+    make(k, &of, c, t)
+}
+
+/// The copies of the object `of` names.
+fn make(k: &CopyTokens, of: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let fixed = match &k.count {
         Value::Fixed(n) => Some(u16::try_from(*n).map_err(|_| "compile:negative amount")?),
         _ => None,
@@ -82,7 +97,6 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
         Some(n) if n <= UNROLL => None,
         _ => Some(amount(&k.count, c, t)?),
     };
-    let of = resolve_obj(k.of, t)?;
     let who = player(&k.who, t)?;
     let d = match t.token_dest {
         Some(d) => d,
