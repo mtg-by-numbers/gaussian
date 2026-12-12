@@ -336,6 +336,8 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     pub env: &'a mut Env<'e, C>,
     /// The last cast request and its count in a row (`cast_asks`).
     asks: u64,
+    /// The rest of the automatic payment's plan (`cast::autopay::kept`).
+    kept: Option<cast::autopay::kept::Kept>,
     j: PhantomData<J>,
 }
 
@@ -355,6 +357,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             log,
             env,
             asks: 0,
+            kept: None,
             j: PhantomData,
         }
     }
