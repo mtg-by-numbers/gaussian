@@ -18,7 +18,7 @@ use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 use gx_prog::op::{Instr, Opcode};
 
-const IDS: [&str; 7] = [
+const IDS: [&str; 10] = [
     "1b162dd3-3be6-406d-bf86-f7cc9eff098d",
     "f58117e4-ba85-41b8-8fd5-4245716a84dc",
     "5fff2bf4-9e26-4815-9bf6-672ed7e55b96",
@@ -26,6 +26,9 @@ const IDS: [&str; 7] = [
     "b95a6001-2773-43c1-a5ad-a37ef7c9f054",
     "916cf34a-fd2c-47fe-bebb-f7b52b3dabed",
     "802ff367-e52e-4f79-aa0f-96c45fe477a0",
+    "00f1d167-c143-471d-bd52-da2a65d087c4",
+    "682eb224-cab4-4829-810b-72e63a9ceb5d",
+    "c8552706-83f2-41d7-8068-75891abb8bde",
 ];
 
 #[test]
@@ -53,30 +56,31 @@ fn the_release_cards_lower_and_compile() {
     assert!(seen.iter().all(|&s| s), "seen: {seen:?}");
 }
 
-/// "Put a counter on this and counters equal to its power on that": one
-/// batch, both placements emitted (the amount reads the power before the
-/// batch's events are applied, CR 608.2f).
-#[test]
-fn two_placements_on_two_objects_are_one_batch() {
-    let add = |on, n| Effect::AddCounters {
+fn batch(then: Vec<Effect>) -> Effect {
+    Effect::If {
+        cond: Cond::OnEvent(Box::new(Cond::All(Vec::new()))),
+        then,
+        otherwise: Vec::new(),
+    }
+}
+
+fn add(on: ObjRef, count: Value) -> Effect {
+    Effect::AddCounters {
         on: ObjSet::One(on),
         counter: Counter::PlusOne,
-        count: n,
-    };
-    let power = Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source)));
+        count,
+    }
+}
+
+/// The counts of `ADD_COUNTERS`, `EQ`, `BATCH_OPEN` and `BATCH_CLOSE` in an
+/// attack trigger doing `effect`.
+fn ops(effect: Effect) -> [usize; 4] {
     let card = Card {
         types: vec![CardType::Creature],
         abilities: vec![Ability::Triggered {
             event: TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)),
             body: Body {
-                effects: vec![Effect::If {
-                    cond: Cond::OnEvent(Box::new(Cond::All(Vec::new()))),
-                    then: vec![
-                        add(ObjRef::Source, Value::Fixed(1)),
-                        add(ObjRef::AttachedToSource, power),
-                    ],
-                    otherwise: Vec::new(),
-                }],
+                effects: vec![effect],
                 ..Default::default()
             },
         }],
@@ -88,7 +92,31 @@ fn two_placements_on_two_objects_are_one_batch() {
         .iter()
         .map(|o| Instr::decode(*o).expect("decodes").op)
         .collect();
-    let n = |op| ops.iter().filter(|o| **o == op).count();
-    assert_eq!(n(Opcode::AddCounters), 2, "{ops:?}");
-    assert_eq!((n(Opcode::BatchOpen), n(Opcode::BatchClose)), (1, 1), "{ops:?}");
+    [
+        Opcode::AddCounters,
+        Opcode::Eq,
+        Opcode::BatchOpen,
+        Opcode::BatchClose,
+    ]
+    .map(|op| ops.iter().filter(|o| **o == op).count())
+}
+
+/// "Put a counter on this and counters equal to its power on that": two acts
+/// in one batch, neither tested against the other's object (the amount reads
+/// the power before the batch's events are applied, CR 608.2f). The same two
+/// arms as one union ("a counter on each of this and that") test for one
+/// object named twice, and so does a union inside an act.
+#[test]
+fn separate_acts_are_never_deduplicated_and_a_union_is() {
+    let power = || Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source)));
+    let this = || add(ObjRef::Source, Value::Fixed(1));
+    let that = || add(ObjRef::AttachedToSource, power());
+    let acts = batch(vec![batch(vec![this()]), batch(vec![that()])]);
+    assert_eq!(ops(acts), [2, 0, 1, 1]);
+    assert_eq!(ops(batch(vec![this(), that()])), [2, 1, 1, 1]);
+    let union_act = batch(vec![batch(vec![this()]), batch(vec![this(), that()])]);
+    assert_eq!(ops(union_act), [3, 1, 1, 1]);
+    // Two acts on the one object are two placements.
+    let twice = batch(vec![batch(vec![this()]), batch(vec![this()])]);
+    assert_eq!(ops(twice), [2, 0, 1, 1]);
 }

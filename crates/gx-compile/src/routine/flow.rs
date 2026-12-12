@@ -44,7 +44,7 @@ use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
 pub(super) use row::{cond, members};
-use union::{batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
+use union::{act, batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
 
 /// Compiles an `If`, `May` or `Intervening` effect `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -247,7 +247,7 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         t.after_batch.clear();
         let mark = t.next;
         let res = then.iter().try_for_each(|x| {
-            super::line(x, c, t)?;
+            act(x, c, t)?;
             t.release(mark, c);
             Ok(())
         });

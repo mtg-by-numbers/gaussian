@@ -34,7 +34,7 @@ const PLACEMENTS: [&str; 3] = [
     "916cf34a-fd2c-47fe-bebb-f7b52b3dabed",
     "802ff367-e52e-4f79-aa0f-96c45fe477a0",
 ];
-/// Two placements on one object: a batch would skip the second.
+/// Two placements (of two kinds of counter) that name one object.
 const ONE_OBJECT: &str = "00f1d167-c143-471d-bd52-da2a65d087c4";
 
 fn release() -> (Vec<lower::Lowered>, lower::Verdicts) {
@@ -107,44 +107,54 @@ fn a_turn_event_keeps_its_refusal() {
     }
 }
 
-/// Several placements are one batch with one `AddCounters` per entry.
+/// The arms of `e` when it is a batch.
+fn batch(e: &Effect) -> Option<&[Effect]> {
+    match e {
+        Effect::If { cond, then, .. }
+            if *cond == Cond::OnEvent(Box::new(Cond::All(Vec::new()))) =>
+        {
+            Some(then)
+        }
+        _ => None,
+    }
+}
+
+/// Several placements are one batch with one act (a nested batch of
+/// `AddCounters`) per entry, also when two entries name one object: an act is
+/// never a member of its sibling's union (CR 608.2c, 122.1).
 #[test]
-fn several_placements_lower_as_one_batch() {
+fn several_placements_lower_as_one_batch_of_acts() {
     let (cards, verdicts) = release();
-    for id in PLACEMENTS {
+    for id in PLACEMENTS.into_iter().chain([ONE_OBJECT]) {
         let l = cards
             .iter()
             .find(|l| l.oracle_id == id)
             .unwrap_or_else(|| panic!("{id} lowers: {:?}", verdicts.get(id)));
         let mut best = 0;
-        let mut all = Vec::new();
-        for b in bodies(l) {
+        let mut on_card = |b: &[Effect]| {
             walk(b, &mut |e| {
-                if let Effect::If { cond, then, .. } = e
-                    && *cond == Cond::OnEvent(Box::new(Cond::All(Vec::new())))
-                {
-                    let n = then
-                        .iter()
-                        .filter(|x| matches!(x, Effect::AddCounters { .. }))
-                        .count();
-                    best = best.max(n);
-                }
-                if let Effect::AddCounters { on, .. } = e {
-                    all.push(on.clone());
-                }
+                let acts = batch(e).unwrap_or(&[]).iter().filter(|act| {
+                    batch(act).is_some_and(|arms| {
+                        arms.iter().all(|x| matches!(x, Effect::AddCounters { .. }))
+                    })
+                });
+                best = best.max(acts.count());
             });
+        };
+        for a in &l.card.abilities {
+            let a = match a {
+                Ability::Scoped(s) => &s.ability,
+                a => a,
+            };
+            if let Ability::Triggered { body, .. }
+            | Ability::Spell(body)
+            | Ability::Activated { body, .. } = a
+            {
+                on_card(&body.effects);
+            }
         }
-        assert!(best >= 2, "{id}: no batch of two placements ({all:?})");
+        assert!(best >= 2, "{id}: no batch of two acts: {:?}", l.card.abilities);
     }
-}
-
-/// Two placements on one object refuse by name, never lose one.
-#[test]
-fn two_placements_on_one_object_refuse() {
-    let (cards, verdicts) = release();
-    assert!(cards.iter().all(|l| l.oracle_id != ONE_OBJECT));
-    let v = verdicts.get(ONE_OBJECT).expect("a verdict");
-    assert!(v.iter().any(|r| r == "shape:placements on one object"), "{v:?}");
 }
 
 fn damage(subject: Subject, recipients: Recipients, per: Per) -> TriggerEvent {

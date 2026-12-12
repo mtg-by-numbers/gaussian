@@ -13,11 +13,31 @@ pub(crate) fn batch(arms: Vec<Effect>) -> Vec<Effect> {
     if arms.len() <= 1 {
         return arms;
     }
-    vec![Effect::If {
+    vec![sentinel(arms)]
+}
+
+fn sentinel(then: Vec<Effect>) -> Effect {
+    Effect::If {
         cond: Cond::OnEvent(Box::new(Cond::All(Vec::new()))),
-        then: arms,
+        then,
         otherwise: Vec::new(),
-    }]
+    }
+}
+
+/// Wraps separate acts of one instruction in one simultaneous batch (CR
+/// 608.2f). Each act is its own nested batch, one arm or many: inside an act
+/// the arms are a union, whose members act once each; an object that two acts
+/// name is acted on by both (CR 608.2c, `gx-compile::routine::flow::union`).
+fn acts(acts: Vec<Vec<Effect>>) -> Vec<Effect> {
+    let nested = acts.into_iter().map(|mut act| match act.as_slice() {
+        [Effect::If { cond, .. }] if is_sentinel(cond) => act.remove(0),
+        _ => sentinel(act),
+    });
+    vec![sentinel(nested.collect())]
+}
+
+fn is_sentinel(c: &Cond) -> bool {
+    matches!(c, Cond::OnEvent(c) if matches!(&**c, Cond::All(v) if v.is_empty()))
 }
 
 fn recipients_objects_list(r: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
@@ -184,48 +204,22 @@ fn deal_damage(op: &Value, a: &Value) -> Result<Vec<Effect>, Refusal> {
 }
 
 /// Several placements in one instruction (CR 608.2f, 122.1): each entry lowers
-/// as the one placement it is, all in one batch, so a trigger on counters put
-/// sees one event (CR 603.2c) and every amount is read before the first counter
-/// goes on.
+/// as the one placement it is and is its own act ([`acts`]), all in one batch:
+/// every amount is read before the first counter goes on, and an object two
+/// entries name gets both.
 fn placements(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    let mut arms = Vec::new();
-    for p in field(a, "placements").arr().unwrap_or(&[]) {
+    let entry = |p: &Value| {
         let mut one = a.obj().unwrap_or(&[]).to_vec();
         one.iter_mut()
             .filter(|(k, _)| k == "placements")
             .for_each(|(_, v)| *v = Value::Arr(vec![p.clone()]));
-        let one = Value::Obj(vec![
+        expand(&Value::Obj(vec![
             ("kind".into(), Value::Str("PutCounters".into())),
             ("args".into(), Value::Obj(one)),
-        ]);
-        // An entry's own batch (a union of recipients) joins this one.
-        for e in expand(&one)? {
-            match e {
-                Effect::If {
-                    cond: Cond::OnEvent(c),
-                    then,
-                    ..
-                } if *c == Cond::All(Vec::new()) => arms.extend(then),
-                e => arms.push(e),
-            }
-        }
-    }
-    // A batch skips a later instruction on an object an earlier one
-    // of it named (`routine::members`): two entries on one object
-    // would lose the second, so they refuse by name.
-    let ones: Vec<_> = arms
-        .iter()
-        .filter_map(|e| match e {
-            Effect::AddCounters {
-                on: ObjSet::One(o), ..
-            } => Some(*o),
-            _ => None,
-        })
-        .collect();
-    if ones.iter().enumerate().any(|(i, o)| ones[..i].contains(o)) {
-        return Err(shape("placements on one object"));
-    }
-    Ok(batch(arms))
+        ]))
+    };
+    let entries = field(a, "placements").arr().unwrap_or(&[]);
+    Ok(acts(entries.iter().map(entry).collect::<Result<_, _>>()?))
 }
 
 /// One `Operation` whose object set or recipients may be a union, lowered as
