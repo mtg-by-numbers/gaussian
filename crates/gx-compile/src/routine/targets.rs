@@ -613,7 +613,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             then,
             otherwise,
         } => branches(c, then, otherwise, seen),
-        Effect::May(v) => effects(v, seen),
+        Effect::May(v) | Effect::MayOnceEachTurn(v) => effects(v, seen),
         Effect::MayBy(p, v) => may_by(*p, v, seen),
         // CR 608.2d: one of the two lists happens, as a modal spell's mode does.
         Effect::ChooseOne(arms) => exclusive_lists(&arms[..], seen),
@@ -636,6 +636,10 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
+            gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
+                player_ref(*who, seen);
+                value(count, seen);
+            }
         },
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`

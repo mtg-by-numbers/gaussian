@@ -83,7 +83,9 @@ fn walk_kicked_targets(
                     walk_kicked_targets(otherwise, false, kicked, uncond);
                 }
             }
-            Effect::May(v) => walk_kicked_targets(v, in_kicked, kicked, uncond),
+            Effect::May(v) | Effect::MayOnceEachTurn(v) => {
+                walk_kicked_targets(v, in_kicked, kicked, uncond)
+            }
             Effect::MayBy(p, v) => {
                 let m = routine::targets::player_mask(*p);
                 if in_kicked {
@@ -178,7 +180,7 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
                 walk_only(then, inner, outside, with);
                 walk_only(otherwise, ctx, outside, with);
             }
-            Effect::May(v) => walk_only(v, ctx, outside, with),
+            Effect::May(v) | Effect::MayOnceEachTurn(v) => walk_only(v, ctx, outside, with),
             Effect::MayBy(p, v) => {
                 put(ctx, outside, with, routine::targets::player_mask(*p));
                 walk_only(v, ctx, outside, with);
@@ -221,7 +223,7 @@ fn has_modes(list: &[Effect]) -> bool {
         Effect::If {
             then, otherwise, ..
         } => has_modes(then) || has_modes(otherwise),
-        Effect::May(v) | Effect::MayBy(_, v) => has_modes(v),
+        Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => has_modes(v),
         Effect::ChooseOne(arms) => arms.iter().any(|v| has_modes(v)),
         Effect::ChooseAmong(lists) => lists.iter().any(|v| has_modes(v)),
         Effect::ForEachPlayer(x) => has_modes(&x.body),

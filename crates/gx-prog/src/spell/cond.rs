@@ -163,7 +163,19 @@ pub const ATTACKERS_ON_PLAYER: u8 = 39;
 /// declaration (CR 506.5, 508.4; one that entered attacking was never
 /// declared): "whenever a creature you control attacks alone".
 pub const ATTACKS_ALONE: u8 = 40;
+/// The action of "you may do it, but only once each turn" was not taken this
+/// turn by the source (CR 603.2h, 400.7), when the event occurs: [`super::Cond::value`]
+/// is the ability index of the face (0 to 7), the mark `marks::link::ONCE_TAKEN`
+/// plus that index holding the source's tag. The routine tests it again as the
+/// ability resolves (`ONCE_TAKEN`), for two such abilities may be on the stack.
+/// Not the row's `once` flag, which limits the triggering.
+pub const ONCE_NOT_TAKEN: u8 = 41;
+
+/// How many abilities of one face may carry the once-each-turn action
+/// ([`ONCE_NOT_TAKEN`]): the value is the face's ability index below this, and
+/// `gx_core::marks::link::ONCE_TAKEN` has one id for each.
+pub const ONCE_TAKEN_N: u8 = 8;
 /// The spell the event names was cast from the zone whose code + 1 is
 /// `value` (CR 601.2a, 603.2): the `CastCommitted` event's cast zone. It fails
 /// on any other event.
-pub const EVENT_CAST_FROM: u8 = 41;
+pub const EVENT_CAST_FROM: u8 = 42;

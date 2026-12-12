@@ -1,6 +1,19 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//tools/build:tests.bzl", "gx_tests")
 
+# The trait's sources, read by `gx-bench`'s `real_program_defaults` test.
+exports_files(
+    [
+        "src/ce/part.rs",
+        "src/ce/part/program/counters.rs",
+        "src/ce/part/program/dungeon.rs",
+        "src/ce/part/program/levels.rs",
+        "src/ce/part/program/protection.rs",
+        "src/ce/part/program/repl.rs",
+    ],
+    visibility = ["//crates/gx-bench:__pkg__"],
+)
+
 rust_library(
     name = "gx_view",
     srcs = glob(["src/**/*.rs"]),

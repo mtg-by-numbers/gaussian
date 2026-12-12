@@ -338,7 +338,9 @@ fn tests_source(e: &Effect) -> bool {
             then,
             otherwise,
         } => cond(c) || then.iter().chain(otherwise).any(tests_source),
-        Effect::May(v) | Effect::MayBy(_, v) => v.iter().any(tests_source),
+        Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => {
+            v.iter().any(tests_source)
+        }
         Effect::ChooseOne(a) => a.iter().flatten().any(tests_source),
         Effect::ChooseAmong(a) => a.iter().flatten().any(tests_source),
         Effect::Intervening(c) => cond(c),

@@ -19,6 +19,16 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "mirror of link::PREPARED_COPY (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
     (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E10",
+        "mirror of link::ONCE_TAKEN (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E17",
+        "mirror of the last id of link::ONCE_TAKEN's eight, pinned by blob_link_tag",
+    ),
+    (
         "gx-core/src/control/activate/costs/loyalty.rs",
         "0x7FFF",
         "mask of the routine field in a once-each-turn key, not an id",

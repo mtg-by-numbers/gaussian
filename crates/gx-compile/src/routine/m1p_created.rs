@@ -35,6 +35,8 @@ const SHIELD_ALL: u16 = crate::routine::shield::SHIELD_ALL;
 pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let alone = t.batched;
     match e {
+        // CR 603.2h: the once-each-turn action is the flow family's.
+        Effect::MayOnceEachTurn(_) => crate::routine::flow::line(e, c, t),
         Effect::DieExileThisTurn(set) => {
             let idx = c.push_shield(die_exile_def(filter::SELF))?;
             each_obj(set, alone, false, t, c, |o| {

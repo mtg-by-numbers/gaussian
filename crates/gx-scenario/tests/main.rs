@@ -32,6 +32,7 @@ files! {
     corpus = "corpus.rs",
     cost_mod_chosen_mutant = "cost_mod_chosen_mutant.rs",
     dsl = "dsl.rs",
+    emblem_mutants = "emblem_mutants.rs",
     engine_core = "engine_core.rs",
     engine_review = "engine_review.rs",
     engine_review_main = "engine_review_main.rs",

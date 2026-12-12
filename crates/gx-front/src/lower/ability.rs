@@ -305,6 +305,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("AddMana") => super::mana::add_mana(a)?,
         Some("CreateTokens") => super::tokens::effect(a)?,
         Some("Keyword") => super::tokens::keyword_action(a)?,
+        Some("Manifest") => super::keyword_act::manifest(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
         Some("PlayCards") => super::play::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
@@ -376,6 +377,12 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // "You may [do something]; if you do, ..." where the thing done is an
         // action of the controller (`super::lanes::pay_by_doing`).
         if let Some((used, res)) = super::lanes::pay_by_doing::pair(ins, i) {
+            out.extend(res?);
+            i += used;
+            continue;
+        }
+        // A noted set and the uses that read it again (`super::lanes::note_objects`).
+        if let Some((used, res)) = super::lanes::note_objects::run(ins, i) {
             out.extend(res?);
             i += used;
             continue;
