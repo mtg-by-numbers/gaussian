@@ -10,7 +10,7 @@ use gx_front::ir::card::Card;
 use gx_front::ir::change::Change;
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_front::ir::library::Library;
+use gx_front::ir::library::{Library, Take};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability, families, sacrifice};
 use gx_front::ogram;
@@ -206,9 +206,14 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         // "Put one onto the battlefield and the other into your hand": the
         // split's `take` is that count of the found cards, all of them when
         // fewer were found (CR 608.2d, 609.3; `lanes::sb_split`).
+        // "Put one of them into your hand": a look's mandatory take
+        // (`library::look_read`, CR 608.2d).
         Effect::Library(l) => matches!(
             **l,
-            Library::Search { exact: true, .. } | Library::SplitFound { .. }
+            Library::Search { exact: true, .. }
+                | Library::SplitFound { .. }
+                | Library::LookArrange { take: Take::Exactly(_), .. }
+                | Library::RevealArrange { take: Take::Exactly(_), .. }
         ),
         Effect::If {
             then, otherwise, ..
@@ -264,7 +269,7 @@ fn card_has_sacrifice_one(card: &Card) -> bool {
 /// `Effect::AttachToChosen`,
 /// `Effect::PutFromHand { upto: 1, .. }`, `Effect::LookAtRandomInHand`, `Effect::PutAttacking`, an exact
 /// `Library::Search`, or a
-/// `Library::SplitFound`) in its IR,
+/// `Library::SplitFound`, or a look's mandatory take) in its IR,
 /// so the kind is never silently accepted under another parent.
 #[test]
 fn as_many_as_can_only_lowers_under_sacrifice_one() {
