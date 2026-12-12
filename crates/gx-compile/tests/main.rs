@@ -233,6 +233,7 @@ files! {
     may_move_target = "may_move_target.rs",
     mech_refusals = "mech_refusals.rs",
     mill_this_way = "mill_this_way.rs",
+    mobilize_routine = "mobilize_routine.rs",
     modes_count = "modes_count.rs",
     morph = "morph.rs",
     move_cost = "move_cost.rs",
