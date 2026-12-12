@@ -732,6 +732,10 @@ tables differ.
   its CR ids, while a row in `SCOPED` (`+ SCOPED` in `groups!`,
   `Mutation::scoped()`) is the form for a one-guard mutant and must fail
   each named scenario on an `[expect]` fact, crediting only those scenarios.
+  A `SCOPED` row needs no test of its own: `mutation_shard` in `tests/corpus.rs`
+  runs every row and fails on a survivor, or on a failure that is not an
+  `[expect]` fact, so a `tests/*_mutant.rs` that runs one scenario clean and one
+  mutant repeats the check, more weakly. Add the row, not a test file.
   `group!` also makes the variant an associated const of `Mutation` under
   its bare name (`Mutation::NoHaste`), so engine code and patterns read it
   as before, and emits `VARIANTS`, every variant declared. `groups!` in
