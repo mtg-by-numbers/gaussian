@@ -158,18 +158,24 @@ impl<'a> ProgFilters<'a> {
     /// is compiled onto a new row (`crate::filter::compile`), refused by its
     /// own name when the compiler refuses it.
     pub fn code(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        self.build(f, crate::filter::fills::SCOPE)
+    }
+
+    /// [`code`](Self::code) for a damage source, which may have left the
+    /// battlefield and is then read from its last-known characteristics alone
+    /// (CR 113.7a, 608.2h, 609.7): the site fills no counters.
+    pub fn source(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        self.build(f, 0)
+    }
+
+    fn build(&mut self, f: &Filter, fills: u16) -> Result<u16, Refusal> {
         match f {
             Filter::Any => return Ok(filter::ANY),
             Filter::SameObject(ObjRef::Source) => return Ok(filter::SELF),
             Filter::SameObject(ObjRef::AttachedToSource) => return Ok(filter::HOST),
             _ => {}
         }
-        let row = crate::filter::compile_with(
-            f,
-            crate::filter::Site::Other,
-            self.st,
-            crate::filter::fills::SCOPE,
-        )?;
+        let row = crate::filter::compile_with(f, crate::filter::Site::Other, self.st, fills)?;
         // What the engine does not fill for a replacement refuses by name; it never
         // silently matches nothing (CR 614.1, 615.1).
         if row.needs & UNFILLED != 0 {
@@ -408,14 +414,14 @@ pub fn game_end(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bool, Refus
 /// Compiles `r` into `out`, a face's replacement definitions in printed
 /// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider
 /// index, the order of the face's token faces (`crate::tokens::Rows::repl`).
-pub fn row(r: &Repl, out: &mut Vec<ReplDef>, _pf: &mut ProgFilters<'_>) -> Result<(), Refusal> {
+pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result<(), Refusal> {
     let def = match r {
         // M1P-0d: each lane builds its own rows; refused by name until it does.
         Repl::DamageMultiply { .. }
         | Repl::DamagePlus { .. }
         | Repl::PreventDamage { .. }
         | Repl::PreventDamageAmount { .. } => {
-            return crate::routine::m1p::dmgrepl::row(r, out);
+            return crate::routine::m1p::dmgrepl::row(r, out, pf);
         }
         Repl::EntersTapped(_)
         | Repl::ToGraveyardInstead { .. }

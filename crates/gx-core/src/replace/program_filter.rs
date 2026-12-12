@@ -49,6 +49,10 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
     let Some((f, fx)) = row(g, prog, ch, e, k) else {
         return false;
     };
+    // Wrong engine (scenario mutant `ReplProgramFilterIgnored`): the row is not tested.
+    if ignored() {
+        return matches!(affected(ev), Affected::Obj(_));
+    }
     match affected(ev) {
         Affected::Obj(v) => object_ok(g, prog, ch, (f, &fx), v),
         _ => false,
@@ -72,11 +76,21 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     let Some((f, fx)) = row(g, prog, ch, e, k) else {
         return false;
     };
+    // Wrong engine (scenario mutant `ReplProgramFilterIgnored`): the row is not tested.
+    if ignored() {
+        return true;
+    }
     if slot_of(g, src).is_none() {
         return source_mod::source_chars(g, ch, src)
             .is_some_and(|c| pf::test(f, &chars::candidate(prog, &c, src, f, None), &fx));
     }
     object_ok(g, prog, ch, (f, &fx), src)
+}
+
+/// Wrong engine (scenario mutant `ReplProgramFilterIgnored`): the row is not tested.
+#[inline(never)]
+fn ignored() -> bool {
+    gx_state::mutant::on("repl-program-filter-ignored")
 }
 
 /// The filter row `k` of entry `e`'s card and its context: "you" the entry's

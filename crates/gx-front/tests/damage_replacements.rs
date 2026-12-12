@@ -228,13 +228,10 @@ fn sample(kind: &str, change: &str, extra: &str) -> Value {
     ))
 }
 
-/// Another kind, an unread member, another change, or a prevention the
-/// compile does not build (here damage to any object) stays refused as today.
+/// Another kind, an unread member or another change stays refused as today.
 #[test]
 fn every_other_shape_keeps_its_refusal() {
     let others = [
-        sample("Combat", r#"{"PreventDamage":"All"}"#, ""),
-        sample("Noncombat", r#"{"PreventDamage":"All"}"#, ""),
         sample("Excess", r#"{"PreventDamage":"All"}"#, ""),
         sample("Combat", r#""Cancel""#, ""),
         sample(
@@ -437,4 +434,54 @@ fn the_either_red_spell_or_planeswalker_plus_two_lowers() {
             ]
         );
     });
+}
+
+/// CR 614.1a, 609.7: "another source you control deals 1 more damage to an
+/// opponent or their permanent" lowers over any source filter, "another" kept
+/// (Oracle id 44c2fefb).
+#[test]
+fn another_source_you_control_plus_one_lowers_with_another() {
+    let Some(r) = lowers("44c2fefb") else { return };
+    let Repl::DamagePlus {
+        sources,
+        objects,
+        players,
+        kind,
+        amount,
+    } = r
+    else {
+        panic!("a damage plus: {r:?}")
+    };
+    assert_eq!((kind, amount), (DamageClass::Any, 1));
+    assert_eq!(
+        sources,
+        Filter::AllOf(vec![
+            Filter::Controller(Relation::You),
+            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+        ])
+    );
+    assert_eq!(objects, Filter::Controller(Relation::Opponent));
+    assert_eq!(players, PlayerSet::Opponents(PlayerRef::You));
+}
+
+/// CR 615.1, 609.7c: damage to this by creatures with a keyword (Oracle id df344469).
+#[test]
+fn prevention_from_creatures_with_a_keyword_lowers() {
+    let Some(r) = lowers("df344469") else { return };
+    let Repl::PreventDamage {
+        sources,
+        objects,
+        players,
+        kind,
+    } = r
+    else {
+        panic!("a prevention: {r:?}")
+    };
+    assert_eq!(kind, DamageClass::Any);
+    assert_eq!(objects, Filter::SameObject(ObjRef::Source));
+    assert_eq!(players, None);
+    let Filter::AllOf(parts) = sources else {
+        panic!("a creature filter")
+    };
+    assert!(parts.contains(&Filter::Type(CardType::Creature)), "{parts:?}");
 }
