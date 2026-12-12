@@ -60,6 +60,7 @@ mod dest;
 mod discard;
 mod discard_this_way;
 mod each_obj;
+mod emblem;
 mod evmember;
 mod fight;
 mod flow;
@@ -431,7 +432,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::Fight { .. } | Effect::LoseGame(_) | Effect::ModesUnchosen { .. } => {
             m1p::fight::line(e, c, t)?
         }
-        Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
+        Effect::CreateEmblem(_) => emblem::line(t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,

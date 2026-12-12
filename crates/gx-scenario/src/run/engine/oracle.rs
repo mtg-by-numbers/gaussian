@@ -594,11 +594,11 @@ fn face_names(
             _ => {}
         }
     }
-    let mut seen: BTreeMap<(gx_front::ir::tokens::TokenFace, bool), u16> = BTreeMap::new();
+    let mut seen: BTreeMap<(gx_front::ir::tokens::TokenFace, bool, bool), u16> = BTreeMap::new();
     let mut next = cards.len() as u16;
     let mut record = |faces: &[gx_compile::tokens::Face]| {
         for f in faces {
-            let key = (f.key.clone(), f.tapped);
+            let key = (f.key.clone(), f.tapped, f.emblem);
             if let std::collections::btree_map::Entry::Vacant(e) = seen.entry(key) {
                 next += 1;
                 e.insert(next);

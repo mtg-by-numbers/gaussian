@@ -9,7 +9,7 @@ mod cells;
 pub(super) mod coupled;
 mod each;
 mod legs;
-mod manatrig;
+pub(super) mod manatrig;
 pub mod proved;
 mod slot;
 pub(crate) use alts::buckets;
@@ -298,8 +298,7 @@ impl SlotPot {
         self.fixed_sac_len = 0;
         self.contributed = [0; super::SLOT_WORDS];
         self.flex_contributed = [0; super::SLOT_WORDS];
-        // CR 106.12a: mana triggers prevent O(1) removal; `without_slot` recomputes.
-        self.overflowed = cx.env.derive.prog.has_mana_trigger();
+        self.overflowed = false;
         let skip = bar.reserved();
         let lost = bar.lost.as_ref();
         let has_flex = cx.env.derive.prog.features().flex_mana;
@@ -351,7 +350,9 @@ impl SlotPot {
             self.overflowed |= self.full.coupled.len != 0;
         }
         if cx.env.derive.prog.has_mana_trigger() {
-            manatrig::bonus(cx, seat, [skip, None], lost, 0, &mut self.full.cells)?;
+            // CR 106.12a: a trigger in play prevents O(1) removal; `without_slot` recomputes.
+            let cells = &mut self.full.cells;
+            self.overflowed |= manatrig::bonus(cx, seat, [skip, None], lost, 0, cells)?;
         }
         Ok(())
     }
