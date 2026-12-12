@@ -494,6 +494,11 @@ fn uses_on_a_copy(game: &Game, me: PlayerId, o: &ActionOption, want: Option<usiz
     n.max(1)
 }
 
+/// Whether a permanent of `me` adds mana whenever another is tapped for some.
+fn more_for_a_tap(game: &Game, me: PlayerId) -> bool {
+    game.state.zone(Zone::BATTLEFIELD).iter().any(|&c| game.state.obj(c).controller == me && taps_add_more(game.cards.get(game.state.obj(c).card).text))
+}
+
 /// Whether mana ability `a` adds more mana than its cost spends.
 fn adds_more_than_it_costs(a: &ActivatedDef) -> bool {
     let spent = mana_spent(a);
@@ -738,6 +743,8 @@ pub struct Canon {
     unless_paying: Option<ObjectId>,
     /// The kicked cast was chosen: the announce that follows kicks it once (`canon::FLAG_KICKED`).
     kick_pending: bool,
+    /// The payment counts what one tap adds with the triggers it sets off.
+    count_taps: bool,
     /// A land chose to reveal as it enters: which card it shows is no canonical decision (gaussian shows one).
     revealing: Option<ObjectId>,
     /// The `X` announced ahead of the cast's targets (gaussian announces it first, CR 601.2b), for the engine's
@@ -781,7 +788,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, second_way: None, x_values: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, yields: HashMap::new() }
+        Canon { sess, refs, second_way: None, x_values: None, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, yields: HashMap::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -895,8 +902,9 @@ impl Canon {
             }
         }
         // "Whenever you tap a permanent for {C}, add {C}" (CR 605.4a): what a tap adds is read off a copy then. A
-        // payment does not count on it: it plans again after a tap that made more (`canon.rs`, grain rule 2).
-        let more = !paying && game.state.zone(Zone::BATTLEFIELD).iter().any(|&c| game.state.obj(c).controller == me && taps_add_more(game.cards.get(game.state.obj(c).card).text));
+        // payment counts on it only where nothing else pays (`canon.rs`, grain rule 2): else it plans again after a
+        // tap that made more.
+        let more = (!paying || self.count_taps) && more_for_a_tap(game, me);
         for o in options {
             match o.kind {
                 ActionKind::AssignMana => {
@@ -1829,6 +1837,13 @@ impl Canon {
                 }
             }
             None => self.sess.exception(ExceptionClass::Unencodable, "remaining cost outside the payment rule"),
+        }
+        // Only the extra mana of a tap pays (grain rule 2): planned again with it.
+        if !self.count_taps && more_for_a_tap(game, me) {
+            self.count_taps = true;
+            let answer = self.pay(game, p, me, remaining, options);
+            self.count_taps = false;
+            return answer;
         }
         if let Some(s) = p.paying.take() {
             p.given_up.push((turn, s));
