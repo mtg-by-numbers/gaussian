@@ -44,6 +44,7 @@ files! {
     autopay_canonical_flex = "autopay_canonical_flex.rs",
     autopay_cast = "autopay_cast.rs",
     autopay_flex_scope = "autopay_flex_scope.rs",
+    autopay_kept_plan = "autopay_kept_plan.rs",
     autopay_mixed_class = "autopay_mixed_class.rs",
     autopay_plan = "autopay_plan.rs",
     basic_land_replace = "basic_land_replace.rs",
