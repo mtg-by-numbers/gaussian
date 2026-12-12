@@ -38,6 +38,7 @@ files! {
     attack_history = "attack_history.rs",
     attack_where = "attack_where.rs",
     attacked_by_damage = "attacked_by_damage.rs",
+    attacks_alone = "attacks_alone.rs",
     attacks_defender = "attacks_defender.rs",
     attacks_player = "attacks_player.rs",
     attacks_with = "attacks_with.rs",

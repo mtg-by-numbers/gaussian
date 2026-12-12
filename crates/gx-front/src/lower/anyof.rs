@@ -17,7 +17,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/5";
+pub const VERSION: &str = "anyof/6";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -244,7 +244,7 @@ fn class(e: &TriggerEvent) -> Class {
             Class::Moves
         }
         T::Step { step, .. } => Class::Step(*step as u8),
-        T::Attacks(_) => Class::Other(0),
+        T::Attacks(_) | T::AttacksAlone(_) => Class::Other(0),
         // The same engine event as a plain attack, so an alternative pair of
         // the two is never provably disjoint (CR 508.3a, 603.2c).
         T::AttacksDefender { .. } => Class::Other(0),
@@ -308,6 +308,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         T::ZoneChange { objects, .. } => Some(objects),
         T::Leaves(f)
         | T::Attacks(f)
+        | T::AttacksAlone(f)
         | T::Blocks(f)
         | T::BecomesTapped(f)
         | T::BecomesBlocked(f)

@@ -102,6 +102,7 @@ impl super::Mutation {
             Self::CrCompileKw2a(m) => Some(super::cr_compile_kw2a::toggle(m)),
             Self::CrCompileKw2b(m) => Some(super::cr_compile_kw2b::toggle(m)),
             Self::CrCompileUnblocked(m) => Some(super::cr_compile_unblocked::toggle(m)),
+            Self::CrCompileAttacksAlone(m) => Some(super::cr_compile_attacks_alone::toggle(m)),
             Self::CrCompileMayBy(m) => Some(super::cr_compile_mayby::toggle(m)),
             Self::CrCompileChooseAct(m) => Some(super::cr_compile_choose_act::toggle(m)),
             Self::CrCompileChooseObjs(m) => Some(super::cr_compile_choose_objs::toggle(m)),
