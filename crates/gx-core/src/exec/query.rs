@@ -322,6 +322,77 @@ impl Exec<'_> {
         Ok(all)
     }
 
+    /// The number of different values of property `prop` (0 powers, 1 basic
+    /// land types, 2 card types, 3 colours) among the objects passing `f`.
+    /// Types and colours fold to a bit mask, powers to a fixed list that
+    /// refuses past 64 distinct values.
+    fn count_distinct<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        f: &pf::Filter,
+        prop: u8,
+        pc: u16,
+        bad: ExecError,
+    ) -> Result<u32, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.pull_chars(g, d, pc)?;
+        let basics = self.work.derive.prog.basic_land_subtypes();
+        let (mut mask, mut n) = (0u32, 0usize);
+        let mut powers = [0i16; 64];
+        let mut from = 0usize;
+        while let Some(o) = self.query_next(g, d, f, from) {
+            from = usize::from(ObjRef::from_u32(o).slot) + 1;
+            let Some(e) = self.query_entry(g, d, o) else {
+                continue;
+            };
+            let sig = u128::from_le_bytes(e.signature);
+            match prop {
+                // CR 208.1, 613: power after every effect, by value.
+                0 => {
+                    let mut power = e.power;
+                    // Engine point: reads the printed power (CR 208.1, 613).
+                    if gx_state::mutant::on("distinct-reads-printed-power") {
+                        power = gx_view::chars::face_of_patched(
+                            self.work.derive.prog,
+                            g.regions().patches,
+                            e.copy,
+                        )
+                        .power;
+                    }
+                    // Engine point: counts objects, not their values (CR 208.1).
+                    let seen = !gx_state::mutant::on("distinct-counts-objects")
+                        && powers.iter().take(n).any(|&x| x == power);
+                    if !seen {
+                        let Some(cell) = powers.get_mut(n) else {
+                            return Err(bad);
+                        };
+                        *cell = power;
+                        n += 1;
+                    }
+                }
+                // CR 305.6: the basic land types it has; one land can have several.
+                1 => {
+                    for (k, &id) in basics.iter().enumerate() {
+                        if gx_view::chars::has_subtype(self.work.derive.prog, &e, id) {
+                            mask |= 1 << k;
+                        }
+                    }
+                }
+                // CR 205.2a: the card types it has.
+                2 => mask |= (sig >> pf::sig::TYPES) as u32 & 0xFFFF,
+                // CR 105.2: WUBRG; colourless is no colour.
+                _ => mask |= (sig >> pf::sig::COLOURS) as u32 & 0x1F,
+            }
+        }
+        if prop == 0 {
+            return Ok(n as u32);
+        }
+        Ok(mask.count_ones())
+    }
+
     /// Runs one of the query ops, LINK, NOTE, REVEAL, LOOK_AT (CR 113.6, 603.4, 701.20).
     pub(super) fn query_step<
         J: Journal,
@@ -382,6 +453,12 @@ impl Exec<'_> {
                 let f = Self::query_filter(routine, b, pc, op)?;
                 let all = self.names_distinct(g, d, &f, pc, bad)?;
                 self.query_set(a, Some(all));
+            }
+            // CR 208.1, 205.2a, 305.6, 105.2: how many different values.
+            Opcode::CountDistinct => {
+                let f = Self::query_filter(routine, b, pc, op)?;
+                let n = self.count_distinct(g, d, &f, Self::imm(c) as u8, pc, bad)?;
+                self.set(a, n);
             }
             // CR 208.1: the printed power (index 0) or toughness (1) of the
             // object's face, ignoring what effects changed.

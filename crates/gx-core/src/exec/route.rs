@@ -170,6 +170,7 @@ impl Exec<'_> {
             | Opcode::NameShares
             | Opcode::NameDiffers
             | Opcode::NamesDistinct
+            | Opcode::CountDistinct
             | Opcode::BasePt
             | Opcode::WasSorceryTiming
             | Opcode::TargetCount

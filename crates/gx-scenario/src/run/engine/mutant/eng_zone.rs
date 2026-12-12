@@ -45,6 +45,12 @@ group! {
     /// `GET` of an object's colour count reads at most one, so a
     /// multicoloured spell counts as one colour (wrong, CR 105.2b).
     ColourCountOne,
+    /// `COUNT_DISTINCT` of powers counts the objects, not their different
+    /// values (wrong, CR 208.1).
+    DistinctCountsObjects,
+    /// `COUNT_DISTINCT` of powers reads the printed power, not the power
+    /// after every effect (wrong, CR 208.1, 613).
+    DistinctReadsPrintedPower,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -60,6 +66,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PayScaleIgnored, "pay-scale-ignored"),
     (M::LkiControllerUnread, "lki-controller-unread"),
     (M::ColourCountOne, "colour-count-one"),
+    (M::DistinctCountsObjects, "distinct-counts-objects"),
+    (M::DistinctReadsPrintedPower, "distinct-reads-printed-power"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -128,6 +136,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["105.2b"],
         &["a-real-cast-trigger-counts-the-spells-colours"],
     ),
+    (
+        M::DistinctCountsObjects,
+        &["208.1"],
+        &["the-different-powers-are-counted-after-every-effect"],
+    ),
+    (
+        M::DistinctReadsPrintedPower,
+        &["208.1"],
+        &["the-different-powers-are-counted-after-every-effect"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -143,4 +161,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LkiControllerUnread, "gx-core::exec::each"),
     (M::LeftBattlefieldUntallied, "gx-core::act::tally"),
     (M::ColourCountOne, "gx-core::exec::each"),
+    (M::DistinctCountsObjects, "gx-core::exec::query"),
+    (M::DistinctReadsPrintedPower, "gx-core::exec::query"),
 ];

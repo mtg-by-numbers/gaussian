@@ -1,0 +1,64 @@
+# The number of different card types, colours or basic land types among a
+# group counts each value once however many objects have it, and one object
+# can bring several (CR 205.2a, 105.2, 305.6). Colourless is no colour
+# (CR 105.2c).
+scenario the-types-colours-and-land-types-of-a-group-count-once-each
+cites 305.6
+source cr-rule 205.2a
+seats 2
+format duel
+tag count type colour
+def "Type Census" instant cost {U} filter "you-control" does "COUNT_DISTINCT r3, #0, #2; GAIN_LIFE ctx.controller, r3; RET"
+def "Colour Census" instant cost {U} filter "you-control" does "COUNT_DISTINCT r3, #0, #3; GAIN_LIFE ctx.controller, r3; RET"
+def "Land Census" instant cost {U} filter "you-control" does "COUNT_DISTINCT r3, #0, #1; GAIN_LIFE ctx.controller, r3; RET"
+def "Prism Drake" creature 2/2 colour W U
+def "Dusk Wyrm" creature 3/3 colour U B
+def "Bronze Sentinel" artifact creature 2/2
+def "Iron Statue" artifact creature 1/4
+def "Twin Marsh" land subtype Swamp subtype Island
+def "Dry Pasture" land subtype Forest
+def "Dry Meadow" land subtype Forest
+
+[setup]
+card p1 hand "Type Census" as @types
+card p1 hand "Colour Census" as @colours
+card p1 hand "Land Census" as @lands
+card p1 battlefield "Prism Drake" as @drake
+card p1 battlefield "Dusk Wyrm" as @wyrm
+card p1 battlefield "Bronze Sentinel" as @sentinel
+card p1 battlefield "Iron Statue" as @statue
+card p1 battlefield "Twin Marsh" as @marsh
+card p1 battlefield "Dry Pasture" as @pasture1
+card p1 battlefield "Dry Meadow" as @pasture2
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @types
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+zone @types graveyard
+
+[actions]
+p1 cast @colours
+p1 pass
+p2 pass
+
+[expect]
+life p1 26
+zone @colours graveyard
+
+[actions]
+p1 cast @lands
+p1 pass
+p2 pass
+
+[expect]
+life p1 29
+zone @lands graveyard
