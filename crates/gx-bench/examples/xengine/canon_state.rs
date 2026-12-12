@@ -154,6 +154,24 @@ impl RefTable {
         Some(r)
     }
 
+    /// Gives each of `slots`, a shuffled library, the ref beside it (a followed
+    /// partner's names; `canon_chance`'s rule). `false`, and nothing changed,
+    /// unless `refs` are the refs those slots carry, in any order.
+    pub fn relabel(&mut self, slots: &[u16], refs: &[u16]) -> bool {
+        let held = |t: &Self, s: u16| t.dealt.get(usize::from(s)).copied();
+        let mut old: Vec<Option<u16>> = slots.iter().map(|&s| held(self, s)).collect();
+        let mut new: Vec<Option<u16>> = refs.iter().map(|&r| Some(r)).collect();
+        old.sort_unstable();
+        new.sort_unstable();
+        if old != new || new.contains(&Some(REF_NONE)) {
+            return false;
+        }
+        for (&s, &r) in slots.iter().zip(refs) {
+            self.dealt[usize::from(s)] = r;
+        }
+        true
+    }
+
     pub fn ref_of_objref(&mut self, g: &mut St, obj: ObjRef) -> Option<u16> {
         self.ref_and_owner_of_objref(g, obj).map(|(r, _)| r)
     }

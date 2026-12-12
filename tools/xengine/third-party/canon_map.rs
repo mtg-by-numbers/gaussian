@@ -152,16 +152,24 @@ impl<K: Copy + Eq + Hash> RefMap<K> {
     }
 }
 
+/// The cards of a library that was shuffled, in the order its positions are named by (CR 701.24a): those it already
+/// held in their old order (`before`, top first, by ref), under the ones put in from elsewhere by rising ref
+/// (CR 701.24b). Cards that left in between (a search) are not in it. `None` when a card of `after`, the library
+/// now, has no ref or two have the same.
+pub fn shuffled_cards(before: &[u16], after: &[u16]) -> Option<Vec<u16>> {
+    let mut old: Vec<u16> = after.iter().copied().filter(|r| !before.contains(r)).collect();
+    old.sort_unstable();
+    old.extend(before.iter().copied().filter(|r| after.contains(r)));
+    (old.len() == after.len() && !after.contains(&REF_NONE)).then_some(old)
+}
+
 /// The `R` line of a library shuffle the engine made (CR 701.24a), in gaussian's format (`canon_chance.rs`
 /// `r_line`), for gaussian to follow (`--shuffles`; #3733): `before` is the seat's library by ref, top first,
-/// before the answer that shuffled it, and `after` the same library after it. Cards that left in between (a
-/// search) are dropped from `before`. `None` when `after` holds a card `before` did not (or a ref twice).
+/// before the answer that shuffled it, and `after` the same library after it; [`shuffled_cards`] gives the old
+/// positions. `None` when it cannot.
 pub fn observed_shuffle(game: u32, k: u32, seat: u8, before: &[u16], after: &[u16]) -> Option<String> {
-    let old: Vec<u16> = before.iter().copied().filter(|r| after.contains(r)).collect();
+    let old = shuffled_cards(before, after)?;
     let perm: Vec<String> = after.iter().map(|r| old.iter().position(|o| o == r).map(|i| i.to_string())).collect::<Option<_>>()?;
-    if old.len() != after.len() {
-        return None;
-    }
     let mut line = format!("R\t{game}\t{k}\t{seat}\t{}\t{}", after.len(), perm.join(","));
     if !old.is_empty() {
         let refs: Vec<String> = old.iter().map(u16::to_string).collect();

@@ -33,10 +33,10 @@ use gx_state::journal::{FullLog, FullLogError, FullMark, StagedLog};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Pos};
 
-use crate::canon_shuffle_follow::ShuffleFollow;
+use crate::canon_shuffle_follow::{Origins, ShuffleFollow};
 
 /// One shuffle result: the seat whose library was shuffled and its order.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ShuffleRec {
     pub seat: u8,
     pub order: Vec<u16>,
@@ -123,6 +123,8 @@ pub struct ChanceLog {
     /// The partner's shuffles this game follows (`--shuffles`), armed after
     /// the deal (`crate::canon_shuffle_follow`).
     pub follow: Option<ShuffleFollow>,
+    /// Where the cards shuffled since the last flush stood (while following).
+    pub origins: Origins,
 }
 
 thread_local! {
@@ -166,6 +168,7 @@ impl Default for ChanceLog {
             taken: Vec::new(),
             libs: Vec::new(),
             follow: None,
+            origins: Origins::default(),
         }
     }
 }
@@ -277,6 +280,7 @@ impl ChanceLog {
     /// first): after the deal and after every flush.
     pub fn set_baseline(&mut self, libs: Vec<Vec<u16>>) {
         self.libs = libs;
+        self.origins.clear();
     }
 
     /// The libraries as the replay of the rows taken so far leaves them.
@@ -299,6 +303,9 @@ impl ChanceLog {
                         .get(usize::from(s.seat))
                         .filter(|l| l.len() == s.order.len())
                         .cloned();
+                    if self.follow.is_some() {
+                        self.origins.shuffled(s.before.as_deref(), &s.order);
+                    }
                     out.push(s);
                 }
                 Row::Chance(c) => keep.push(Row::Chance(c)),
@@ -313,6 +320,11 @@ impl ChanceLog {
                 }
                 Row::Lib(op) => {
                     self.base += 1;
+                    if let LibOp::Move(slot, ..) = op
+                        && self.follow.is_some()
+                    {
+                        self.origins.place(slot);
+                    }
                     apply_op(&mut self.libs, op);
                 }
             }
