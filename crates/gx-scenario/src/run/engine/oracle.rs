@@ -133,6 +133,12 @@ impl OracleBook {
             .special
     }
 
+    /// Whether `card` is a compiled token row past the fixture's own cards
+    /// (CR 111.1, 111.3).
+    pub(super) fn is_token_row(&self, card: u16) -> bool {
+        usize::from(card) > self.printed.len() && card <= self.rows
+    }
+
     /// The printed name of `Face::name` id `id` (a face's or token's name,
     /// CR 201.2, 111.4).
     pub fn name_of(&self, id: u32) -> Option<&str> {

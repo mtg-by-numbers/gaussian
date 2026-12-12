@@ -122,6 +122,22 @@ pub(in crate::run::engine) fn granted_groups(
     out
 }
 
+/// Picks the ability index in `group` matching optional `producing` mana type
+/// `0..6`, or `group.start` when `producing` is `None` (CR 106.1, 605.1a).
+fn pick_in_group(
+    abilities: &[Ability<'_>],
+    group: core::ops::Range<usize>,
+    chosen: Option<u8>,
+    producing: Option<u8>,
+) -> Option<usize> {
+    match producing {
+        Some(want) => group
+            .clone()
+            .find(|&j| ability_produces(&abilities[j], chosen, want)),
+        None => Some(group.start),
+    }
+}
+
 /// Resolves the `offset`-th logical granted activated ability on `slot`,
 /// optionally filtered to a mana type `0..6` (CR 113.10a, 605.1a).
 fn select_granted(
@@ -138,17 +154,56 @@ fn select_granted(
     let granted: Vec<gx_prog::spell::Ability<'_>> =
         gx_view::act_sets::granted_abilities(prog, view, slot).collect();
     let groups = granted_groups(&granted);
-    let group = groups.get(offset)?;
-    let hit = match producing {
-        Some(want) => group
-            .clone()
-            .find(|&j| ability_produces(&granted[j], chosen, want)),
-        None => Some(group.start),
-    };
-    Some(match hit {
+    let group = groups.get(offset)?.clone();
+    Some(match pick_in_group(&granted, group, chosen, producing) {
         Some(j) => u8::try_from(own + j).map_or(Printed::Missing, Printed::Past),
         None => Printed::NoColour,
     })
+}
+
+/// Resolves a printed-ability line on a compiled token row (a card id past the
+/// fixture's cards, CR 111.1, 111.3): `n` counts the token's own activated
+/// abilities (with split mana abilities of one line merged via
+/// [`granted_groups`]) and then any granted abilities, honouring `producing`.
+fn select_token(
+    prog: &super::super::Prog,
+    view: &gx_view::derive::View<'_>,
+    slot: usize,
+    (card, face): (u16, u8),
+    n: usize,
+    chosen: Option<u8>,
+    producing: Option<u8>,
+) -> super::super::Printed {
+    use super::super::Printed;
+    use gx_view::ce::part::Program;
+    let own: Vec<Ability<'_>> = (0..gx_view::act_sets::MAX_ABILITIES)
+        .map_while(|i| prog.ability(card, face, i))
+        .collect();
+    let groups = granted_groups(&own);
+    if let Some(group) = groups.get(n).cloned() {
+        return match pick_in_group(&own, group, chosen, producing) {
+            Some(j) => u8::try_from(j).map_or(Printed::Missing, Printed::Activated),
+            None => Printed::NoColour,
+        };
+    }
+    let offset = n - groups.len();
+    if let Some(hit) = select_granted(prog, view, slot, (card, face), offset, chosen, producing) {
+        return hit;
+    }
+    let Ok(idx) = u8::try_from(own.len() + offset) else {
+        return Printed::Missing;
+    };
+    if let Some(ab) = gx_view::act_sets::ability_at(prog, view, Some((card, face)), slot, idx) {
+        return match producing {
+            Some(want) if !ability_produces(&ab, chosen, want) => Printed::NoColour,
+            _ => Printed::Past(idx),
+        };
+    }
+    match producing {
+        Some(_) => Printed::NoColour,
+        None if own.is_empty() => Printed::Missing,
+        None => Printed::Past(idx),
+    }
 }
 
 /// Resolves a printed-ability line and optional `producing` colour to an ability index.
@@ -168,7 +223,11 @@ pub(in crate::run::engine) fn select_printed(
         return Printed::Missing;
     };
     let Some(line) = book.printed_line(card, face, n) else {
-        return Printed::Missing;
+        return if face == 0 && book.is_token_row(card) {
+            select_token(prog, view, slot, (card, face), n, chosen, producing)
+        } else {
+            Printed::Missing
+        };
     };
     match (line, producing) {
         (PrintedLine::Line(r), _) if r.is_empty() => {
@@ -206,7 +265,7 @@ pub(in crate::run::engine) fn select_printed(
 
 #[cfg(test)]
 mod tests {
-    use super::{ability_produces, granted_groups};
+    use super::{ability_produces, granted_groups, pick_in_group};
     use gx_prog::op::{Arg, Instr, Opcode};
     use gx_prog::spell::{Ability, Spell};
     use gx_state::event::mana;
@@ -282,5 +341,46 @@ mod tests {
             mana_ability(206, &ops, &u),
         ];
         assert_eq!(granted_groups(&list), vec![0..1, 1..6, 6..8]);
+    }
+
+    #[test]
+    fn pick_in_group_merges_token_split_mana_and_honours_producing() {
+        let ops = [add_mana_op(0)];
+        let w = [mana::word(mana::key(0, 0, mana::GENERIC), 1)];
+        let u = [mana::word(mana::key(0, 1, mana::GENERIC), 1)];
+        let b = [mana::word(mana::key(0, 2, mana::GENERIC), 1)];
+        let r = [mana::word(mana::key(0, 3, mana::GENERIC), 1)];
+        let g = [mana::word(mana::key(0, 4, mana::GENERIC), 1)];
+        // A token row's own abilities: 5-colour split mana on routines 200..205
+        // followed by a second (non-mana) activated ability on routine 205.
+        let nonmana = Ability {
+            effect: Spell {
+                routine: 205,
+                ..Spell::EMPTY
+            },
+            ..Ability::default()
+        };
+        let own = vec![
+            mana_ability(200, &ops, &w),
+            mana_ability(201, &ops, &u),
+            mana_ability(202, &ops, &b),
+            mana_ability(203, &ops, &r),
+            mana_ability(204, &ops, &g),
+            nonmana,
+        ];
+        let groups = granted_groups(&own);
+        assert_eq!(groups, vec![0..5, 5..6]);
+        // Group 0 defaults to index 0, picks each WUBRG colour, and rejects colourless.
+        assert_eq!(pick_in_group(&own, groups[0].clone(), None, None), Some(0));
+        for c in 0..5u8 {
+            assert_eq!(
+                pick_in_group(&own, groups[0].clone(), None, Some(c)),
+                Some(usize::from(c))
+            );
+        }
+        assert_eq!(pick_in_group(&own, groups[0].clone(), None, Some(5)), None);
+        // Group 1 maps to index 5 (past the 5 split branches) and rejects `producing`.
+        assert_eq!(pick_in_group(&own, groups[1].clone(), None, None), Some(5));
+        assert_eq!(pick_in_group(&own, groups[1].clone(), None, Some(0)), None);
     }
 }
