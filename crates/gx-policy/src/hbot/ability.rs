@@ -53,6 +53,7 @@ use gx_encode::{Pending, SeatView};
 
 use super::board::{Board, Source};
 use super::{Acts, MAX_ACTIVATIONS, pass};
+use crate::repeat::TurnHistory;
 
 /// The rank of an ordinary ability with no mana cost (A2): an ordinary
 /// ability scores [`ORDINARY`] less its printed mana cost, so a cheaper one
@@ -143,13 +144,23 @@ fn rank(s: &Source, ability: u8, b: &Board, m: &Acts) -> Option<i32> {
 ///
 /// A taken activation is recorded in `m` before it is answered, so the next
 /// decision of the turn sees it (A5's budget, A1's redundant grant).
-pub(super) fn choose(v: &SeatView<'_>, p: &Pending<'_>, b: &Board, m: &mut Acts) -> Option<usize> {
+pub(super) fn choose(
+    v: &SeatView<'_>,
+    p: &Pending<'_>,
+    b: &Board,
+    m: &mut Acts,
+    repeat: &TurnHistory,
+    key: u64,
+) -> Option<usize> {
     m.turn(v.turn());
     let o = v.options(p).ok()?;
     // The best candidate: its rank, its listed index, and what recording it
     // needs (A3 keeps the first of equal ranks).
     let mut best: Option<(i32, usize, u16, u8, u64)> = None;
     for i in 0..o.len() {
+        if repeat.is_banned_at(p, key, i) {
+            continue;
+        }
         let Some(a) = o.get(i) else {
             continue;
         };

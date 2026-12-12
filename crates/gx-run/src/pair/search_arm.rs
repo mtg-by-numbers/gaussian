@@ -125,11 +125,10 @@ pub enum Walk {
     Hbot,
 }
 
-/// The searcher an arm holds. The `hbot` tree is boxed: it carries five
-/// copies of the walk policy, and the enum stays the size of the others.
+/// The searcher an arm holds, boxed: each carries five or more walk policies.
 enum Engine<'p> {
-    Flat(flat::Searcher<'p>),
-    Tree(tree::Searcher<'p>),
+    Flat(Box<flat::Searcher<'p>>),
+    Tree(Box<tree::Searcher<'p>>),
     TreeHbot(Box<tree::Searcher<'p, WithFacts<'p, Hbot>>>),
     /// A clairvoyant tree (`clair_arm`): research only, named `clair-`.
     Clair(Box<tree::Searcher<'p, ClairPol<'p>>>),
@@ -235,14 +234,16 @@ pub fn of<'p>(
             .resolve()
             .with_facts(std::sync::Arc::new(facts.clone()));
         let s = match (kind, walk) {
-            (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(program).with_eval(resolved_eval)),
+            (Kind::Flat, _) => {
+                Engine::Flat(flat::Searcher::new(program).with_eval(resolved_eval).into())
+            }
             (Kind::Tree, Walk::Heuristic) => {
                 let mut s = tree::Searcher::new(program).with_eval(resolved_eval);
                 if cfg.tt {
                     // The table's only allocation, before the first run.
                     s.tt_reserve(TT_ENTRIES);
                 }
-                Engine::Tree(s)
+                Engine::Tree(Box::new(s))
             }
             (Kind::Tree, Walk::Hbot) => {
                 let pol = WithFacts::new(Hbot::new(), facts);
@@ -511,7 +512,7 @@ impl Arm for SearchArm<'_> {
         let st = &mut self.st;
         st.root = None;
         let choice = match &mut self.s {
-            Engine::Tree(s) => st.tree_answer(s, pos, dec, codes, cx),
+            Engine::Tree(s) => st.tree_answer(&mut **s, pos, dec, codes, cx),
             Engine::TreeHbot(s) => st.tree_answer(&mut **s, pos, dec, codes, cx),
             Engine::Clair(s) => st.tree_answer(&mut **s, pos, dec, codes, cx),
             Engine::Flat(s) => {

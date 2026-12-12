@@ -56,6 +56,7 @@ pub mod mode;
 pub mod obs;
 pub mod random;
 pub mod registry;
+pub mod repeat;
 pub mod replay;
 pub mod seed;
 pub mod with_facts;

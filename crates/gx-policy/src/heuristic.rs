@@ -40,6 +40,7 @@ use gx_core::legal::{class, class_of};
 use gx_encode::view::{Named, Object, Place};
 use gx_encode::{Pending, SeatView};
 
+use crate::repeat::TurnHistory;
 use crate::seed::tag;
 use crate::{Ctx, Info, Policy, Tier, draw};
 
@@ -63,6 +64,7 @@ struct Memory {
     blocked: u64,
     /// The attacking slots (first 64) this seat has blocked this combat.
     blocked_atk: u64,
+    repeat: TurnHistory,
 }
 
 impl Memory {
@@ -73,6 +75,7 @@ impl Memory {
         attacking: false,
         blocked: 0,
         blocked_atk: 0,
+        repeat: TurnHistory::NEW,
     };
 }
 
@@ -131,37 +134,33 @@ impl Heuristic {
 
     /// Priority (CR 117).
     fn priority(&mut self, v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
-        if v.stack_len() != 0 {
-            return None;
-        }
         let t = v.turn();
         let step = v.step();
-        if v.active() != 0 {
-            // CR 513.1: an opponent's end step.
-            return (step == stepid::END && self.m.no_cast != t)
-                .then(|| best_cast(v, p, |o| o.types & INSTANT != 0))
-                .flatten();
-        }
-        let main = step == stepid::MAIN1 || step == stepid::MAIN2;
-        if !main {
+        let may_act = v.stack_len() == 0
+            && p.codes.len() > 1
+            && ((v.active() != 0 && step == stepid::END && self.m.no_cast != t)
+                || (v.active() == 0 && (step == stepid::MAIN1 || step == stepid::MAIN2)));
+        if !may_act {
+            self.m.repeat.settle_if_pending(v);
             return None;
         }
-        // CR 305.1: one land a turn, the first listed.
-        if let Some(i) = p
-            .codes
-            .iter()
-            .position(|&c| matches!(decode(c), Action::PlayLand { .. }))
-        {
-            return Some(i);
-        }
-        if self.m.no_cast == t {
-            return None;
-        }
-        if step == stepid::MAIN1 {
-            best_cast(v, p, |o| o.types & SORCERY != 0 && o.types & INSTANT == 0)
+        let key = self.m.repeat.observe(v);
+        let chosen = if v.active() != 0 {
+            best_cast(v, p, &self.m.repeat, key, |o| o.types & INSTANT != 0)
+        } else if let Some(i) = p.codes.iter().position(|&c| {
+            matches!(decode(c), Action::PlayLand { .. }) && !self.m.repeat.is_banned(key, c)
+        }) {
+            Some(i)
+        } else if self.m.no_cast == t {
+            None
+        } else if step == stepid::MAIN1 {
+            best_cast(v, p, &self.m.repeat, key, |o| {
+                o.types & SORCERY != 0 && o.types & INSTANT == 0
+            })
         } else {
-            best_cast(v, p, |o| o.types & INSTANT == 0)
-        }
+            best_cast(v, p, &self.m.repeat, key, |o| o.types & INSTANT == 0)
+        };
+        self.m.repeat.finish(v, p, key, chosen)
     }
 
     /// A mana window (CR 601.2g).
@@ -201,14 +200,20 @@ fn object(v: &SeatView<'_>, n: Named) -> Option<Object> {
     }
 }
 
-/// The listed cast of the highest mana value among the cards `want` accepts;
-/// the first listed on a tie.
-fn best_cast(v: &SeatView<'_>, p: &Pending<'_>, want: impl Fn(&Object) -> bool) -> Option<usize> {
+/// The listed cast of the highest mana value among the cards `want` accepts
+/// that `repeat` has not dropped at `key`; the first listed on a tie.
+fn best_cast(
+    v: &SeatView<'_>,
+    p: &Pending<'_>,
+    repeat: &TurnHistory,
+    key: u64,
+    want: impl Fn(&Object) -> bool,
+) -> Option<usize> {
     let pending: Pending<'_> = *p;
     let o = v.options(&pending).ok()?;
     let mut best: Option<(u8, usize)> = None;
     for (i, a) in o.iter().enumerate() {
-        if a.class != class::CAST {
+        if a.class != class::CAST || repeat.is_banned_at(p, key, i) {
             continue;
         }
         let Some(card) = object(v, a.subject) else {
@@ -278,7 +283,7 @@ impl Policy for Heuristic {
     /// (CR 500.8), and `attacking`, which a priority decision ends;
     /// `priority` writes nothing. Every other kind asks.
     fn forced(&mut self, kind: DecisionKind) -> bool {
-        if kind != DecisionKind::Priority {
+        if kind != DecisionKind::Priority || self.m.repeat.has_pending() {
             return false;
         }
         if combat::row_resets(false) {

@@ -265,8 +265,8 @@ impl Search {
 
 /// The searcher an arm holds, as `pair`'s search arm builds it.
 enum Engine<'p> {
-    Flat(flat::Searcher<'p>),
-    Tree(tree::Searcher<'p>),
+    Flat(Box<flat::Searcher<'p>>),
+    Tree(Box<tree::Searcher<'p>>),
     TreeHbot(Box<tree::Searcher<'p, WithFacts<'p, Hbot>>>),
 }
 
@@ -285,13 +285,15 @@ impl<'p> Searcher<'p> {
             .resolve()
             .with_facts(std::sync::Arc::new(t.facts.clone()));
         let engine = match (spec.kind, spec.walk) {
-            (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(&t.book).with_eval(resolved_eval)),
+            (Kind::Flat, _) => {
+                Engine::Flat(flat::Searcher::new(&t.book).with_eval(resolved_eval).into())
+            }
             (Kind::Tree, Walk::Heuristic) => {
                 let mut s = tree::Searcher::new(&t.book).with_eval(resolved_eval);
                 if spec.cfg.tt {
                     s.tt_reserve(TT_ENTRIES);
                 }
-                Engine::Tree(s)
+                Engine::Tree(Box::new(s))
             }
             (Kind::Tree, Walk::Hbot) => {
                 let pol = WithFacts::new(Hbot::new(), &t.facts);
