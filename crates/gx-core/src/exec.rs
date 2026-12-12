@@ -293,7 +293,7 @@ impl<'w> Exec<'w> {
         }
     }
 
-    fn set(&mut self, dst: Arg, v: u32) {
+    pub(crate) fn set(&mut self, dst: Arg, v: u32) {
         if let Arg::Reg(r) = dst
             && let Some(slot) = self.regs.r.get_mut(usize::from(r))
         {
