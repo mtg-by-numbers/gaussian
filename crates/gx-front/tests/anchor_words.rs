@@ -153,6 +153,7 @@ fn the_two_word_cards_of_the_pool_lower() {
     // fourth (ebb24fc7) since the impulse exile (M1P-1; CR 406.1, 601.2);
     // the fifth (40f66e21) since "that player controls" (CR 603.2); the sixth
     // (228d3307) since "a creature died under your control this turn"
-    // (CR 700.4).
-    assert_eq!(lowered.len(), 6, "{lowered:?}");
+    // (CR 700.4); the seventh (295a831c) since the land-filtered graveyard zone
+    // (CR 305.1).
+    assert_eq!(lowered.len(), 7, "{lowered:?}");
 }
