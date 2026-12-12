@@ -429,13 +429,17 @@ pub fn counted_noun(rest: &str) -> Option<(&str, bool)> {
     (!noun.is_empty() && !noun.contains(' ')).then_some((noun, mine))
 }
 
+/// Whether the text ties `X` to a target's mana value: "target spell with mana value X" does; "each permanent with mana
+/// value X" and "mana value X or less" do not.
+pub fn x_is_a_targets(text: &str) -> bool {
+    text.split("target ").skip(1).any(|t| t.split(['.', '\n']).next().is_some_and(|c| c.contains("mana value X") && !c.contains("mana value X or")))
+}
+
 /// The values of `X` a spell whose target is fixed by it ("Counter target spell with mana value X") can take: the
 /// mana values of its candidate targets, each once, in order. `None` when its text does not tie `X` to a target's
 /// mana value, or it has no candidate target, so no value is fixed (CR 601.2b, 601.2c).
 pub fn fixed_x_values(text: &str, target_mana_values: &[u32]) -> Option<Vec<u32>> {
-    // "target spell with mana value X" ties it; "each permanent with mana value X" and "mana value X or less" do not.
-    let tied = text.split("target ").skip(1).any(|t| t.split(['.', '\n']).next().is_some_and(|c| c.contains("mana value X") && !c.contains("mana value X or")));
-    if !tied || target_mana_values.is_empty() {
+    if !x_is_a_targets(text) || target_mana_values.is_empty() {
         return None;
     }
     let mut out: Vec<u32> = Vec::new();
@@ -786,6 +790,31 @@ pub fn next_pay_decision(owed: &Owed, sources: &[PaySource], pains: &[u32], acti
     }
 }
 
+/// Whether partner B's payment question `ask` is a "you may pay; if you do" (`YES` / `NO`) and not a payment whose
+/// decline has a consequence (`PAY` / `DECLINE`, CR 118.12), as gaussian poses them: "pay {cost} to <effect>?" is the
+/// first; a bare "pay {cost}?" (an upkeep cost, a ward), "pay {cost}, or ..." and "pay {cost} to avoid ..." are the
+/// second. The cost is the placeholder or its own symbols.
+pub fn pays_for_an_effect(ask: &str) -> bool {
+    let Some((_, mut rest)) = ask.split_once("pay {") else { return false };
+    while let Some((_, after)) = rest.split_once('}') {
+        rest = after;
+        match rest.strip_prefix('{') {
+            Some(next) => rest = next,
+            None => break,
+        }
+    }
+    let rest = rest.trim();
+    !(rest.is_empty() || rest == "?" || rest.starts_with("to avoid ") || ask.contains(", or "))
+}
+
+/// Whether a card's required additional cost is mana or something else ("pay {4} or sacrifice a creature", in either
+/// order; CR 601.2b, 118.8).
+pub fn mana_or_another_cost(text: &str) -> bool {
+    let lo = text.to_ascii_lowercase();
+    let clause = lo.split_once("as an additional cost to cast this spell, ").map_or("", |(_, rest)| rest.split('.').next().unwrap_or(""));
+    (clause.starts_with("pay {") && clause.contains(" or ")) || clause.contains(" or pay {")
+}
+
 /// Every step of the payment [`next_pay_decision`] takes the first of; `None` when nothing pays.
 pub fn pay_steps(owed: &Owed, sources: &[PaySource], pains: &[u32]) -> Option<Vec<(usize, Option<usize>)>> {
     let steps = plan_payment(owed, sources)?;
@@ -987,10 +1016,19 @@ struct Paying {
 }
 
 impl Paying {
-    /// Taps permanent `r` for all its units.
+    /// Taps permanent `r` for all the units one of its abilities makes: the abilities it lists are alternatives, so
+    /// unit `i` can be any they have for it.
     fn tap(&mut self, r: u16) {
         let at = self.taps.len();
-        self.pool.extend(self.rest.iter().filter(|s| s.0 == r).map(|s| (s.1.produces, at)));
+        let (mut units, mut i) = (Vec::<u8>::new(), 0);
+        for (_, s) in self.rest.iter().filter(|s| s.0 == r) {
+            i = if s.source < EXTRA_REF { 0 } else { i + 1 };
+            match units.get_mut(i) {
+                Some(u) => *u |= s.produces,
+                None => units.push(s.produces),
+            }
+        }
+        self.pool.extend(units.into_iter().map(|u| (u, at)));
         self.creatures += usize::from(self.rest.iter().any(|s| s.0 == r && s.1.creature));
         self.rest.retain(|s| s.0 != r);
         self.taps.push(ManaTap { source: r, sym: None, costed: false });
