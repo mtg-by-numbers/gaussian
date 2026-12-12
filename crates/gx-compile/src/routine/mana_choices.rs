@@ -74,6 +74,8 @@ fn is_any(e: &Effect) -> bool {
     match e {
         Effect::AddManaMore(x) => x.mana.iter().filter(|(m, _)| *m == Mana::Any).count() == 1,
         Effect::AddManaCounted { mana, .. } => *mana == Mana::Any,
+        // One unit of the commander's identity with a rider (CR 106.6, 903.4f).
+        Effect::AddManaWhenSpent(x) => x.identity && x.mana == [(Mana::Any, 1)],
         _ => false,
     }
 }
@@ -112,6 +114,7 @@ fn any_colour(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
     };
     for &m in five.iter().take(n) {
         let mut one = b.clone();
+        let mut bit = 0;
         match one.effects.get_mut(i) {
             Some(Effect::AddManaMore(x)) => {
                 for (t, _) in x.mana.iter_mut().filter(|(t, _)| *t == Mana::Any) {
@@ -119,9 +122,14 @@ fn any_colour(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
                 }
             }
             Some(Effect::AddManaCounted { mana, .. }) => *mana = m,
+            // Only the colours of the commander's identity (CR 903.4f).
+            Some(Effect::AddManaWhenSpent(x)) => {
+                x.mana = vec![(m, 1)];
+                bit = crate::cmdr::bit(m);
+            }
             _ => {}
         }
-        out.push((one, 0));
+        out.push((one, bit));
     }
     Ok(Some(out))
 }

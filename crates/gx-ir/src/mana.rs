@@ -148,6 +148,10 @@ pub struct ManaWhenSpent {
     pub spells: SpentOn,
     /// What the trigger does: effects that read only its controller (refused otherwise at lowering).
     pub body: crate::effect::Body,
+    /// The mana is one of the colours in its controller's commander's colour
+    /// identity (CR 106.1, 903.4f): `mana` is `[(Mana::Any, 1)]`, which the
+    /// compile splits into one ability per colour of the identity.
+    pub identity: bool,
 }
 
 #[cfg(test)]

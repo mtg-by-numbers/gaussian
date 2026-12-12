@@ -127,6 +127,9 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
                         && (subs.contains(&row.arg)
                             || (!down && all_types && prog.is_creature_subtype(row.arg)))
                 }
+                table::SHARES_COMMANDER_TYPE => {
+                    creature && !down && shares_commander(cx, s.controller(), &subs, all_types)?
+                }
                 _ => false,
             };
         if !ok {
@@ -146,6 +149,73 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         mark(cx, o, (link::MANA_RIDER, grant))?;
     }
     Ok(())
+}
+
+/// Whether a creature spell with the creature types `subs` (every one when `all`,
+/// CR 702.73a) shares a creature type with a commander `seat` owns, wherever each is
+/// (CR 903.3, 205.3m): a commander on the battlefield with its present types, any other
+/// with its printed ones, a face-down one with none (CR 708.2). Any one commander is enough.
+fn shares_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    subs: &[u16],
+    all: bool,
+) -> Result<bool, StepError> {
+    use gx_state::event::emit::commander;
+    let prog = cx.env.derive.prog;
+    // (slot, card, face, on the battlefield) of each commander index.
+    let mut found = [None; 2];
+    {
+        let r = cx.g.regions();
+        let bf = zone::battlefield(r.n);
+        let hi = usize::from(r.header.slot_high);
+        for (i, s) in r.slots.iter().enumerate().take(hi) {
+            let down = s.status & status::FACE_DOWN != 0 || s.cast_as == cast_as::FACE_DOWN;
+            if s.owner() == seat
+                && !down
+                && s.status & (status::TOKEN | status::COPY) == 0
+                && let Some(k) = commander::index_of(s.cmdr)
+                && let Some(slot) = found.get_mut(k)
+            {
+                *slot = Some((i, s.card, s.face, s.zone == bf));
+            }
+        }
+    }
+    // Engine points (CR 903.3): only a commander on the battlefield; only the first.
+    let (bf_only, first_only) = (
+        gx_state::mutant::on("mana-rider-reads-battlefield-commander-only"),
+        gx_state::mutant::on("mana-rider-reads-first-commander-only"),
+    );
+    cx.pull(ViewId::Chars)?;
+    let mine = |id: u16| id != 0 && prog.is_creature_subtype(id);
+    for (i, card, face, on) in found
+        .into_iter()
+        .take(if first_only { 1 } else { 2 })
+        .flatten()
+    {
+        if bf_only && !on {
+            continue;
+        }
+        let entry = on.then(|| gx_view::chars::get(&cx.d.view(), i)).flatten();
+        let (all_c, has) = match &entry {
+            Some(e) => (
+                e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
+                gx_view::chars::subtypes(prog, e),
+            ),
+            None => (
+                prog.face(card, face).keywords & gx_view::chars::kw::CHANGELING != 0,
+                gx_prog::filter::object_subtypes(prog.subtypes(card, face)),
+            ),
+        };
+        let types = |t: &[u16]| t.iter().any(|&id| mine(id));
+        let common = subs
+            .iter()
+            .any(|&id| mine(id) && (all_c || has.contains(&id)));
+        if common || (all && (all_c || types(&has))) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Pends the triggers of the rider mana spent on spell `o`, cast by `seat`, as it

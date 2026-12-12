@@ -18,6 +18,9 @@ pub const ROWS: usize = 128;
 pub const ANY_CREATURE: u8 = 0;
 /// [`Row::test`]: a creature spell with the subtype id [`Row::arg`] (CR 205.3, 702.73a).
 pub const CREATURE_SUBTYPE: u8 = 1;
+/// [`Row::test`]: a creature spell that shares a creature type with a commander its
+/// controller owns, in any zone ([`Row::arg`] unused; CR 903.3, 205.3m, 702.73a).
+pub const SHARES_COMMANDER_TYPE: u8 = 2;
 
 /// [`Row::grant`]: no haste.
 pub const NO_GRANT: u8 = 0;
@@ -29,7 +32,7 @@ pub const HASTE_INDEF: u8 = 2;
 /// One rider of a program (CR 106.6).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Row {
-    /// The spell test ([`ANY_CREATURE`], [`CREATURE_SUBTYPE`]).
+    /// The spell test ([`ANY_CREATURE`], [`CREATURE_SUBTYPE`], [`SHARES_COMMANDER_TYPE`]).
     pub test: u8,
     /// The test's operand: a subtype id.
     pub arg: u16,

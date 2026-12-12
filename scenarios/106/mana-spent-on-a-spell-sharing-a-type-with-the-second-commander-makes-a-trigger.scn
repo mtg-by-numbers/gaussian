@@ -1,0 +1,31 @@
+# Four seats. The seat has two commanders: a Bear and a Dragon Druid. The land's
+# unit spent on a Dragon Druid creature spell shares a type with the second one
+# alone; any one commander it shares with is enough (903.3, 205.3m, 106.6).
+scenario mana-spent-on-a-spell-sharing-a-type-with-the-second-commander-makes-a-trigger
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana trigger oracle multiplayer commander
+def "Wayfarer Land" oracle b473e293-59e3-4e04-acf2-622604aeb25f
+def "Wyrm Druid" oracle 13b96709-0e88-476b-9485-956e682bb818
+def "Stub Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+commander p1 "Stub Bear" as @first
+commander p1 "Wyrm Druid" as @second
+card p1 battlefield "Wayfarer Land" as @land
+card p1 hand "Wyrm Druid" as @wyrm
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wyrm pay @land 4
+
+[expect]
+count p1 stack 2

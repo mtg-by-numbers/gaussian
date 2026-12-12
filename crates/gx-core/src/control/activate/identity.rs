@@ -19,6 +19,8 @@ use gx_state::event::emit::commander;
 /// by `seat`: its commanders' colour identity has the bit (CR 903.4, 903.4f).
 pub(crate) fn identity_ok<G: EmitStore>(g: &mut G, seat: u8, bit: u8) -> bool {
     bit == 0
+        // Engine point (CR 903.4f): the identity limit of a mana ability is not read.
+        || gx_state::mutant::on("mana-identity-limit-ignored")
         || g.regions()
             .seats
             .get(usize::from(seat))

@@ -1,0 +1,31 @@
+# Four seats. A real land (Oracle id b473e293-59e3-4e04-acf2-622604aeb25f) adds one
+# mana of its controller's commander identity; its unit, spent on a creature
+# spell that shares a creature type with a commander its controller owns, makes a
+# trigger above the spell (106.6, 603.7a). The commander is in the command zone:
+# a commander counts in any zone (903.3).
+scenario mana-spent-on-a-spell-sharing-a-type-with-your-commander-makes-a-trigger
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana trigger oracle multiplayer commander
+def "Wayfarer Land" oracle b473e293-59e3-4e04-acf2-622604aeb25f
+def "Wyrm Druid" oracle 13b96709-0e88-476b-9485-956e682bb818
+
+[setup]
+commander p1 "Wyrm Druid" as @cmdr
+card p1 battlefield "Wayfarer Land" as @land
+card p1 hand "Wyrm Druid" as @wyrm
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wyrm pay @land 4
+
+[expect]
+count p1 stack 2
