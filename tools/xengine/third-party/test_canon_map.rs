@@ -1225,6 +1225,41 @@ fn a_costed_plan_prefers_lands_to_creatures() {
     assert_eq!(costed_taps(owed, &[costed(0x15, 1, &[0b1_1111])], &plain), Some(vec![(0x10, false), (0x15, true)]));
 }
 
+/// A permanent with two mana abilities makes one unit, not one of each: the filter is paid by the basic, so that both
+/// duals are left to make the colour.
+#[test]
+fn a_dual_tapped_beside_a_filter_makes_one_mana() {
+    let one = |source, produces| PaySource { source, produces, opt: true, creature: false };
+    let dual = |r| [one(r, color_bit(2)), one(r, color_bit(R))];
+    let mut plain: Vec<PaySource> = [0x10, 0x11].into_iter().flat_map(dual).collect();
+    plain.extend([one(0x12, color_bit(2)), one(0x13, color_bit(2))]);
+    let owed = Owed { colored: [0, 0, 0, 3, 0], generic: 1, ..Owed::default() };
+    let taps = costed_taps(owed, &[costed(0x15, 1, &[0b1_1111])], &plain).unwrap();
+    let filter = taps.iter().position(|t| t.1).unwrap();
+    assert!(taps[..filter].iter().any(|t| matches!(t.0, 0x12 | 0x13)), "{taps:?}");
+    assert_eq!(taps.len(), 5);
+}
+
+/// A required additional cost that is mana or something else, in either printed order, and no other text.
+#[test]
+fn an_additional_cost_with_mana_as_one_way_is_known() {
+    assert!(mana_or_another_cost("As an additional cost to cast this spell, pay {4} or sacrifice a creature.\nDestroy target creature."));
+    assert!(mana_or_another_cost("As an additional cost to cast this spell, sacrifice an artifact or creature or pay {4}."));
+    assert!(!mana_or_another_cost("As an additional cost to cast this spell, sacrifice an artifact or creature."));
+    assert!(!mana_or_another_cost("Pay {4} or sacrifice a creature."));
+}
+
+/// "You may pay; if you do" is a `YES` / `NO`; a payment whose decline has a consequence is an unless ask.
+#[test]
+fn a_payment_for_an_effect_is_a_may() {
+    for may in ["pay {cost} to draw a card?", "pay {R} to make a token?", "pay {2}{U} to untap it?"] {
+        assert!(pays_for_an_effect(may), "{may}");
+    }
+    for unless in ["pay {cost}?", "pay {1}{W}?", "pay {cost}, or sacrifice it?", "pay {cost} to avoid 2 damage?", "tap a permanent, or sacrifice {subject}?"] {
+        assert!(!pays_for_an_effect(unless), "{unless}");
+    }
+}
+
 /// What a mana ability's cost takes in a payment: the lowest refs that are no source still to be activated, then
 /// the lowest of those (`canon.rs`, grain rule 2).
 #[test]
@@ -1252,4 +1287,17 @@ fn the_abilities_that_pay_cost_the_least_life() {
     let two = Owed { generic: 2, ..Owed::default() };
     assert_eq!(next_pay_decision(&two, &first, &[1, 0, 0], &[true; 3]), PayDecision::Act(1, None));
     assert_eq!(next_pay_decision(&two, &first, &[], &[true; 3]), PayDecision::Act(0, None));
+}
+
+/// A spell whose target fixes `{X}` can be cast only for a value with a target; other uses of `X` fix nothing.
+#[test]
+fn x_is_fixed_by_a_target_only_where_the_text_ties_it() {
+    assert!(x_is_a_targets("Return target nonland permanent with mana value X to its owner's hand. Draw a card."));
+    assert!(x_is_a_targets("Counter target spell with mana value X."));
+    assert!(!x_is_a_targets("Destroy each permanent with mana value X."));
+    assert!(!x_is_a_targets("Return target creature card with mana value X or less from your graveyard to your hand."));
+    assert!(!x_is_a_targets("Target player gains X life."));
+    // The values come from the candidates where an option names them, and from a copy of the game where none does.
+    assert_eq!(fixed_x_values("Counter target spell with mana value X.", &[3, 1, 3]), Some(vec![3, 1]));
+    assert_eq!(fixed_x_values("Counter target spell with mana value X.", &[]), None);
 }
