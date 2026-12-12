@@ -1336,6 +1336,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `PLOT` | 0xAF | `obj` | - | - | `ZONE`, `TURN` | `ZoneMove`, `LinkSet` | [702](../rules/702-b-zones.md) | new |
 | `VENTURE` | 0xB0 | `obj` seat | `index` quality | - | `ZONE`, `DESIGNATION` | `ZoneMove`, `Designate`, `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
 | `GRANT_RULE` | 0xB1 | `index` kind | `index` n | - | `LINK` | `LinkSet` | [611](../rules/611-612-continuous-and-text.md) | new |
+| `ONCE_TAKEN` | 0xB2 | `dst` | `index` ability index | - | `LINK` | none | [603](../rules/603-triggered-abilities.md) | new |
+| `ONCE_MARK` | 0xB3 | `index` ability index | - | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 
 </details>
 
@@ -1344,10 +1346,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 27
-  bar [13, 16, 16, 10, 29, 12, 14, 16, 13, 16]
+  bar [13, 16, 16, 10, 29, 12, 14, 16, 13, 18]
 ```
 
-155 ops, against the 120 target of the vocabulary chart below. Every op that
+157 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

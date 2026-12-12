@@ -12,7 +12,21 @@ use gx_ir::effect::{Effect, TargetBase, TargetKind};
 /// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
 /// skipped (CR 608.2d).
 pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if let Some(res) = try_may_pick(steps, c, t) {
+    line_once(steps, None, c, t)
+}
+
+/// [`line`] for "you may do it, but only once each turn" (`once`, the ability
+/// index; CR 603.2h): always the plain yes or no, and the mark of the action
+/// is written as the answer is yes, before the steps (`flow::once`).
+pub(super) fn line_once(
+    steps: &[Effect],
+    once: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if once.is_none()
+        && let Some(res) = try_may_pick(steps, c, t)
+    {
         return res;
     }
     // A mana ability refuses a `May` in `layout` (CR 605.1a).
@@ -53,6 +67,9 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
     t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
     let jump = hole(t);
     t.release(mark, c);
+    if let Some(idx) = once {
+        t.lines.push(format!("ONCE_MARK #{idx}"));
+    }
     let found_before = t.found_live;
     match steps {
         // CR 608.2c: "discard [cards], then draw that many": the later steps
