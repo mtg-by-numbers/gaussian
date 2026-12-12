@@ -79,7 +79,7 @@ const fn schema(name: &'static str, hidden: bool) -> Schema {
 fn builtin_holds_the_reference_encoders() {
     let r = Registry::builtin();
     let names: Vec<&str> = r.list().iter().map(|e| e.schema().name).collect();
-    assert_eq!(names, ["rows/1", "rows/2"]);
+    assert_eq!(names, ["rows/1", "rows/2", "rows/4"]);
     let e = r.resolve_seat("rows/1", ROWS_1.hash()).expect("resolves");
     assert_eq!(e.schema(), &ROWS_1);
     assert_eq!(Rows1.schema().hash(), ROWS_1.hash());

@@ -1061,7 +1061,7 @@ fn two_phase_payment(owed: Owed, lands: &[PaySource], later: &[PaySource]) -> Ve
         if ow == Owed::default() {
             return used;
         }
-        match next_pay_decision(&ow, &srcs, &actionable) {
+        match next_pay_decision(&ow, &srcs, &[], &actionable) {
             PayDecision::Act(i, sym) if phase == PayPhase::Mana => {
                 used.push(srcs[i].source);
                 pay(&mut net, &srcs[i], sym);
@@ -1219,4 +1219,22 @@ fn a_costed_plan_prefers_lands_to_creatures() {
     let owed = Owed { colored: [1, 0, 0, 0, 0], ..Owed::default() };
     let plain = [creature_src(0x05, &[G]), src(0x10, &[R])];
     assert_eq!(costed_taps(owed, &[costed(0x15, 1, &[0b1_1111])], &plain), Some(vec![(0x10, false), (0x15, true)]));
+}
+
+/// Of the permanents a payment taps, each pays by the ability that costs the least life in all, then by the first
+/// printed (`canon.rs`, grain rule 2): which permanents tap does not change.
+#[test]
+fn the_abilities_that_pay_cost_the_least_life() {
+    let one = |source, produces| PaySource { source, produces, opt: true, creature: false };
+    // 0x10: {C}, or {U} for 1 life. 0x11: {U}. {1}{U} taps both; the painless way gives {U} to 0x11.
+    let srcs = [one(0x10, COLORLESS), one(0x10, color_bit(U)), one(0x11, color_bit(U))];
+    let owed = Owed { colored: [0, 1, 0, 0, 0], generic: 1, ..Owed::default() };
+    assert_eq!(next_pay_decision(&owed, &srcs, &[0, 1, 0], &[true; 3]), PayDecision::Act(0, None));
+    // {U}{U} needs the painful one; {2} from a land that lists it first does not.
+    let blue = Owed { colored: [0, 2, 0, 0, 0], ..Owed::default() };
+    assert_eq!(next_pay_decision(&blue, &srcs, &[0, 1, 0], &[true; 3]), PayDecision::Act(1, Some(U)));
+    let first = [one(0x10, color_bit(U)), one(0x10, COLORLESS), one(0x11, color_bit(U))];
+    let two = Owed { generic: 2, ..Owed::default() };
+    assert_eq!(next_pay_decision(&two, &first, &[1, 0, 0], &[true; 3]), PayDecision::Act(1, None));
+    assert_eq!(next_pay_decision(&two, &first, &[], &[true; 3]), PayDecision::Act(0, None));
 }

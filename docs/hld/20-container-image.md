@@ -68,7 +68,12 @@ network fetches the real data.
 ![Card data](img/20-card-data.svg)
 
 The server prints the seat's join link once, with a token drawn at start. It names the
-container's own address, so the entrypoint rewrites it to the host port you published.
+container's own address, so the entrypoint rewrites it to the host port you published. Behind a
+gateway, add its host name to the container's arguments as `--host NAME`, one for each, or the
+server refuses a state-changing request that arrives under it (`bad_host`); private-network
+addresses need no entry. Art is served only when a directory is mounted at `/art` and holds a
+file; the entrypoint then adds `--art /art`; the mounted directory may carry an `index.tsv` that
+maps card names to the images in it ([21](21-web-client.md)).
 
 ### No proxy
 
@@ -87,27 +92,6 @@ or a same-origin page. Limits per client address, TLS and accounts belong in the
 front of the service, which the service does not count itself; behind such a gateway the
 service may be reached beyond loopback. The root file system is read-only; the only writes
 go to the card volume and a `tmpfs` at `/tmp`.
-
-### On Kubernetes
-
-`deploy/k8s/gaussian.yaml` runs the same image as one pod behind a ClusterIP Service. It holds no
-namespace, Ingress or host name: your gateway sends a name of your own to the Service. Add that
-name to the container's arguments as `--host NAME`, one for each, or the server refuses a
-state-changing request that arrives under it (`bad_host`); the pod's and the Service's own
-addresses are private-network addresses and need no entry.
-
-![On Kubernetes](img/20-on-kubernetes.svg)
-
-| To do | Command |
-|---|---|
-| Apply | `kubectl apply -f deploy/k8s/gaussian.yaml` |
-| Check | `kubectl rollout status deployment/gaussian` |
-| Remove | `kubectl delete -f deploy/k8s/gaussian.yaml` |
-
-The probes ask `/api/capabilities`, the same token-free route as the image's health check. Art is
-served only when a directory is mounted at `/art` and holds a file; the entrypoint then adds
-`--art /art`; the mounted directory may carry an `index.tsv` that maps card names to the
-images in it ([21](21-web-client.md)).
 
 ### Publishing
 
@@ -157,8 +141,7 @@ when: a flag the image passes is not in the server's argument parser; the binary
 compose; the compose binding is not loopback; the Rust version differs from
 `rust-toolchain.toml`; a `COPY` source is missing; a base image has no digest; the client
 commit differs from `tools/spike/pins.toml`, the overlay or its checksum check is missing,
-or a `web/` directory is back in the repository; the Kubernetes manifest's port is not the
-image's, its probes use a route the server lacks, or it runs as root or on a writable root; the workflow does not run on a hosted runner or
+or a `web/` directory is back in the repository; the workflow does not run on a hosted runner or
 an action is not pinned by sha.
 
 ## How the reference engines do it

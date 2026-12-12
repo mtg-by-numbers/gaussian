@@ -1,0 +1,62 @@
+# "Whenever this creature attacks and isn't blocked" on a real card (Oracle id
+# ca173221-1661-41f6-a353-29a32d6ccce0, a 2/1 artifact creature that gets +X/+0
+# for each attacking artifact creature) waits for the declaration of blockers
+# and fires once for an attacker nothing blocks (CR 508.3f, 509.3g). Two copies
+# attack p2 and a 2/2 blocks one of them: only the other pumps, by the two
+# attacking artifact creatures. Nothing fires at the declare attackers step.
+# Four seats.
+scenario an-unblocked-attacker-with-the-real-word-triggers-once
+cites 509.3g 508.3f
+source cr-rule 509.3g
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Rust Crawler" oracle ca173221-1661-41f6-a353-29a32d6ccce0
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Rust Crawler" as @blocked
+card p1 battlefield "Rust Crawler" as @free
+card p2 battlefield "Field Hound" as @h1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @blocked p2
+p1 attack @free p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Both are attacking and nothing has fired: the word waits for the blockers.
+[expect]
+decision p2 blockers blockers
+events TriggerPend 0
+power @free 2
+
+[actions]
+p2 block @h1 @blocked
+
+[expect]
+blocked @blocked
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @free 4
+power @blocked 2
+events TriggerPend 1

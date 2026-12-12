@@ -290,6 +290,7 @@ impl Driver<'_> {
     }
 
     pub(super) fn act(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+        self.at = at;
         let resume = self.prepare_act(a)?;
         let res = match a {
             Act::Pass(p) => {
@@ -642,7 +643,7 @@ impl Driver<'_> {
                 .map_or(0, |z| z.2.len());
             let passes = r.priority_passes;
             match r.decision {
-                Some((p, "priority")) if stack > before => {
+                Some((p, "priority")) if stack > before || self.choice_awaited(at, stack)? => {
                     let log_before = self.eng.auto_choice_log().map_or(0, |(t, _)| t);
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?;
                     if self.pass_started_resolution((stack, passes))? {

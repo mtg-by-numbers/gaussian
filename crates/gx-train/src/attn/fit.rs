@@ -38,6 +38,9 @@ pub struct AttnSettings {
     pub value: Option<Value>,
     /// Policy target (`Visits`, `CompletedQ`, or `None`).
     pub policy: Policy,
+    /// Take the policy softmax over each record's marked root candidates only
+    /// (unmarked records use every option row).
+    pub cand_mask: bool,
     pub cfg: AttnTrainCfg,
 }
 
@@ -66,6 +69,7 @@ impl Default for AttnSettings {
             agree: 1_000,
             value: None,
             policy: Policy::Visits,
+            cand_mask: true,
             cfg: AttnTrainCfg::default(),
         }
     }
@@ -105,8 +109,19 @@ pub struct AttnReport {
     pub eval: EvalMetrics,
 }
 
-fn first_max(x: &[f32]) -> usize {
-    (0..x.len()).fold(0, |b, i| if x[i] > x[b] { i } else { b })
+/// The index of the first largest value of `x` over the rows `mask` marks
+/// (all rows when `mask` is empty).
+fn first_max(x: &[f32], mask: &[bool]) -> usize {
+    let on = |i: usize| mask.is_empty() || mask[i];
+    (0..x.len())
+        .fold(usize::MAX, |b, i| {
+            if on(i) && (b == usize::MAX || x[i] > x[b]) {
+                i
+            } else {
+                b
+            }
+        })
+        .min(x.len().saturating_sub(1))
 }
 
 fn oos_score(m: &EvalMetrics, pol_active: bool) -> f64 {
@@ -159,6 +174,20 @@ impl EvalAccum {
     }
 }
 
+/// The best visited option's Q less option `pred`'s, when `pred` was visited
+/// and the Q rows match the options.
+fn q_regret(opt_q: &[f32], visited: &[bool], pred: usize) -> Option<f32> {
+    if opt_q.len() != visited.len() || !*visited.get(pred)? {
+        return None;
+    }
+    let best = opt_q
+        .iter()
+        .zip(visited)
+        .filter_map(|(&q, &ok)| ok.then_some(q))
+        .reduce(f32::max)?;
+    Some((best - opt_q[pred]).max(0.0))
+}
+
 fn eval_slice(
     lv: Level,
     eval_cfg: &AttnTrainCfg,
@@ -192,26 +221,19 @@ fn eval_slice(
         }
 
         let policy = d.policy_slice(st);
-        if x.opts >= 2 && policy.len() == x.opts {
+        let mask = d.policy_mask_slice(st);
+        let active = mask.iter().filter(|&&m| m).count();
+        if active >= 2 && policy.len() == x.opts {
             a.pol_xe_sum += f64::from(loss.policy);
             a.pol_samples += 1;
-            let pred_a = first_max(&w.pol_logits[..x.opts]);
-            if pred_a == first_max(&policy[..x.opts]) {
+            let pred_a = first_max(&w.pol_logits[..x.opts], mask);
+            if pred_a == first_max(&policy[..x.opts], mask) {
                 a.pol_top1_hits += 1;
             }
             let (opt_q, opt_q_mask) = d.opt_q_slice(st);
-            if opt_q.len() == x.opts && opt_q_mask.len() == x.opts {
-                let best_q = opt_q
-                    .iter()
-                    .zip(opt_q_mask)
-                    .filter_map(|(&q, &ok)| ok.then_some(q))
-                    .reduce(f32::max);
-                if let Some(bq) = best_q
-                    && opt_q_mask[pred_a]
-                {
-                    a.q_regret_sum += f64::from((bq - opt_q[pred_a]).max(0.0));
-                    a.q_samples += 1;
-                }
+            if let Some(r) = q_regret(opt_q, opt_q_mask, pred_a) {
+                a.q_regret_sum += f64::from(r);
+                a.q_samples += 1;
             }
         }
     }
@@ -678,7 +700,7 @@ pub fn report_parallel(
     name: &str,
     threads: usize,
 ) -> Result<AttnReport, Error> {
-    let file = quant::export(p, name, d.seats)?;
+    let file = quant::export(p, name, d.seats, d.facts.is_some())?;
     let loaded = quant::load(&file, lv)?;
     let obs: Vec<_> = d.agree_obs.iter().map(Owned::obs).collect();
     let agree = quant::agreement(lv, p, loaded.as_ref(), &obs)?;

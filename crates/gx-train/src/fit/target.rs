@@ -129,6 +129,32 @@ pub fn value_target(
     }
 }
 
+/// `r` with its root value taken back through a net leaf's softmax.
+///
+/// A leaf that reads one net value at weight `w` writes shares in proportion
+/// to `2^(w p / 16)` (`gx_search::sim::leaf::TEMP`), not the net's own shares
+/// `p`: at weight 64 a two-seat net's 0.60 reads 0.635 and its 1.00 reads 0.94. A net
+/// trained toward such values learns the stretched scale, and the next
+/// generation stretches it again. Over the seats with a share, `p` is
+/// `1 / n + 16 / w (log2 s - mean log2 s)`, cut to `0..=1`. It is exact for
+/// one leaf and near it for a mean of leaves.
+pub fn unleaf(r: &Record, one: u64, w: f32) -> Record {
+    const TEMP: f64 = 16.0;
+    let mut out = r.clone();
+    let live: Vec<usize> = (0..r.root.len()).filter(|&i| r.root[i] > 0).collect();
+    if live.len() < 2 || w <= 0.0 {
+        return out;
+    }
+    let n = live.len() as f64;
+    let log = |i: usize| (r.root[i] as f64).log2();
+    let mean = live.iter().map(|&i| log(i)).sum::<f64>() / n;
+    for &i in &live {
+        let p = 1.0 / n + TEMP / f64::from(w) * (log(i) - mean);
+        out.root[i] = (p.clamp(0.0, 1.0) * one as f64).round() as i64;
+    }
+    out
+}
+
 /// Policy target over `r`'s options under `policy` (`one`: pot units).
 /// Returns `None` for `Policy::None` or when `r` has no visits.
 pub fn policy_target(r: &Record, one: u64, policy: Policy) -> Option<Vec<f32>> {

@@ -33,8 +33,16 @@ Finding classes:
   python3 tools/spike/gx_claims.py --list CLASS    # every finding of a class, file:line id why
   python3 tools/spike/gx_claims.py --check         # exit 1 on a failing class (check.py step 12)
   python3 tools/spike/gx_claims.py --ledger .spike/ledger.tsv --list follows-unproven
+  python3 tools/spike/gx_claims.py --fix untailed-follows --files 'docs/rules/7*.md' --ledger .spike/ledger.tsv [--dry-run]
+
+--fix writes the missing gx tail into the status cell of every row of the class in the pages
+matching --files (a path glob from the repository root), from the run's statuses (--ledger is
+required: the static estimate is not proof); only untailed-follows is accepted. The line's bytes
+outside that one cell are kept. A second run finds nothing to write. --dry-run prints the same
+lines and the count and writes nothing.
 """
 import collections
+import fnmatch
 import glob
 import os
 import re
@@ -179,6 +187,59 @@ def findings(root=ROOT, ev=None):
     return out
 
 
+SEP = re.compile(r"(?<!\\)\|")
+FIXABLE = ("untailed-follows",)
+
+
+def tail_for(ev, ids, mech):
+    """The gx tail for a row's ids from the run: follows when every id is follows, n/a or deferred
+    and one is follows; the word n/a or deferred when none is built; else partial (or not-impl when
+    nothing is built) with the open ids and their words."""
+    sts = [(i, ev.status(i, mech)[0]) for i in ids]
+    open_ = [(i, s) for i, s in sts if s in ("not-impl", "partial")]
+    if not open_:
+        words = {s for _, s in sts}
+        if "follows" in words:
+            return "; gx follows"
+        return "; gx " + ("deferred" if "deferred" in words else "n/a")
+    built = any(s in ("follows", "partial") for _, s in sts)
+    return f"; gx {'partial' if built else 'not-impl'} (" + ", ".join(f"{i} {s}" for i, s in open_) + ")"
+
+
+def with_status_cell(line, tail):
+    """`line` with `tail` appended to the fifth cell; every other byte is kept, an escaped pipe
+    is not a separator."""
+    seps = [m.start() for m in SEP.finditer(line)]
+    start, end = seps[4] + 1, seps[5] if len(seps) > 5 else len(line)
+    body = line[start:end].rstrip()
+    return line[:start] + body + tail + line[start + len(body):]
+
+
+def fix(root, cls, files, ledger, dry_run=False):
+    """Write the missing tails of class `cls` in the pages matching `files`; [(path:line, ids, tail)]."""
+    ev = Evidence(root, ledger)
+    todo = collections.defaultdict(list)
+    for c, at, _, _ in findings(root, ev):
+        path, n = at.rsplit(":", 1)
+        if c == cls and fnmatch.fnmatch(path, files):
+            todo[path].append(int(n))
+    done = []
+    for path in sorted(todo):
+        full = os.path.join(root, path)
+        with open(full, encoding="utf-8", newline="") as f:
+            lines = f.read().split("\n")
+        for n in todo[path]:
+            cells = cells_of(lines[n - 1])
+            ids = [i for i in spike_check.ids_in(cells[0]) if isinstance(i, str)]
+            tail = tail_for(ev, ids, cells[3].replace("`", "").strip())
+            lines[n - 1] = with_status_cell(lines[n - 1], tail)
+            done.append((f"{path}:{n}", " ".join(ids), tail))
+        if not dry_run:
+            with open(full, "w", encoding="utf-8", newline="") as f:
+                f.write("\n".join(lines))
+    return done
+
+
 def check(root=ROOT):
     """Failure lines for check.py step 12: every row of a failing class."""
     return [f"gx claim: {at}: {ids}: {c}: {why}; {FIX[c]}" for c, at, ids, why in findings(root) if c in FAILING]
@@ -186,6 +247,22 @@ def check(root=ROOT):
 
 def main(argv):
     ledger = argv[argv.index("--ledger") + 1] if "--ledger" in argv else None
+    if "--fix" in argv:
+        cls = argv[argv.index("--fix") + 1]
+        if cls not in FIXABLE:
+            print(f"gx_claims: --fix takes {', '.join(FIXABLE)}, not {cls}")
+            return 2
+        if ledger is None:
+            print("gx_claims: --fix needs --ledger TSV (the static estimate is not proof)")
+            return 2
+        if "--files" not in argv:
+            print("gx_claims: --fix needs --files GLOB")
+            return 2
+        done = fix(ROOT, cls, argv[argv.index("--files") + 1], ledger, "--dry-run" in argv)
+        for at, ids, tail in done:
+            print(f"{at} {ids} -> {tail}")
+        print(f"{len(done)} rows" + (" (dry run)" if "--dry-run" in argv else ""))
+        return 0
     fs = findings(ROOT, Evidence(ROOT, ledger))
     if "--list" in argv:
         want = argv[argv.index("--list") + 1]

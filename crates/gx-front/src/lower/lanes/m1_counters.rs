@@ -119,6 +119,7 @@ fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             | Counter::Stash
             | Counter::Charge
             | Counter::Loyalty
+            | Counter::Defense
             | Counter::Plain(_)
             | Counter::Keyword(_)),
         ) => c,

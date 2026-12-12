@@ -40,6 +40,7 @@ gx_tests(
         "object_keywords",
         "relations",
         "rows2",
+        "rows4",
     ],
     census_data = [
         "card_facts",
@@ -47,9 +48,13 @@ gx_tests(
         "object_keywords",
         "relations",
         "rows2",
+        "rows4",
     ],
-    # The real-game driver `tests/relations.rs` and `tests/rows2.rs` share.
-    extra_srcs = {"rows2": ["tests/relations/game.rs"]},
+    # The real-game driver `tests/relations.rs`, `tests/rows2.rs` and `tests/rows4.rs` share.
+    extra_srcs = {
+        "rows2": ["tests/relations/game.rs"],
+        "rows4": ["tests/relations/game.rs"],
+    },
     oracle = ORACLE,
     # `tests/card_facts.rs` reads the four fixed policy decks (HB1b).
     compile_data = [

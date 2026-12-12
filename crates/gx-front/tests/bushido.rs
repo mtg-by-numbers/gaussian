@@ -89,3 +89,18 @@ fn becomes_blocked_event_lowers() {
         )))
     );
 }
+
+/// CR 508.3f, 509.3g: "whenever this creature attacks and isn't blocked"
+/// lowers to its own event, not to the attack or the becomes-blocked one.
+#[test]
+fn attacks_and_is_not_blocked_event_lowers() {
+    let ev = json(
+        r#"{"Object":{"event":"AttacksAndIsNotBlocked","objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#,
+    );
+    assert_eq!(
+        trigger_event(&ev),
+        Ok(TriggerEvent::AttacksUnblocked(Filter::SameObject(
+            ObjRef::Source
+        )))
+    );
+}

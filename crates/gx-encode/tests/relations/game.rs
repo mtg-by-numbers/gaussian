@@ -1,4 +1,4 @@
-//! The shared real-game driver of `tests/relations.rs` and `tests/rows2.rs`:
+//! The shared real-game driver of `tests/relations.rs`, `tests/rows2.rs` and `tests/rows4.rs`:
 //! a four-seat Commander game of `gx-bench::real_cmdr`'s decks, stepped by a
 //! fixed seeded policy that attacks, blocks and casts often, so combat and
 //! stack targets show up early.

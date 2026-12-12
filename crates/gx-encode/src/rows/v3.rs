@@ -26,7 +26,7 @@ mod obs;
 mod view;
 
 pub use obs::encode_obs_v3;
-pub use view::encode_view_v3;
+pub use view::{encode_view_v3, encode_view_v3_with};
 
 use gx_core::legal::class;
 use gx_prog::subtype_kinds::ty;

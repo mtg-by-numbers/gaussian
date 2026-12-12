@@ -16,4 +16,5 @@
 
 pub mod botkit;
 pub mod judge;
+pub mod mistakes;
 pub mod pair;

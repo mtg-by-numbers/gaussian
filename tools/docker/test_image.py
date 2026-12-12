@@ -20,7 +20,6 @@ import unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DOCKERFILE = "deploy/docker/Dockerfile"
 COMPOSE = "deploy/docker/compose.yaml"
-K8S = "deploy/k8s/gaussian.yaml"
 ENTRY = "deploy/docker/entrypoint.sh"
 ENV = "deploy/docker/.env.example"
 WORKFLOW = ".github/workflows/image.yml"
@@ -337,29 +336,6 @@ class ImageFiles(unittest.TestCase):
         ignore = read(".dockerignore")
         for need in (".cards", ".git", "target", "deploy/docker/.env"):
             self.assertIn(need, ignore, f".dockerignore: does not exclude {need}")
-
-    def test_the_manifest_uses_the_images_port(self):
-        k = read(K8S)
-        _, m = find(DOCKERFILE, r'^CMD.*"--listen",\s*"[^"]*:(\d+)"')
-        self.assertEqual(re.findall(r"containerPort:\s*(\d+)", k), [m.group(1)], f"{K8S}: containerPort is not the Dockerfile's --listen port")
-        self.assertRegex(k, r"- 0\.0\.0\.0:" + m.group(1) + r"\b", f"{K8S}: --listen is not the Dockerfile's")
-
-    def test_the_manifest_probes_a_tokenless_route(self):
-        paths = set(re.findall(r"path:\s*(/\S+)", read(K8S)))
-        self.assertEqual(len(paths), 1, f"{K8S}: the probes use {paths}")
-        route = paths.pop()
-        self.assertTrue(route.startswith("/api/") and f'["{route.rsplit("/", 1)[-1]}"]' in read(SERVE) + read(REFERENCE),
-                        f"{K8S}: probe {route} is not a route of {SERVE} or {REFERENCE}")
-        for probe in ("startupProbe", "readinessProbe", "livenessProbe"):
-            self.assertIn(probe + ":", read(K8S), f"{K8S}: no {probe}")
-
-    def test_the_manifest_runs_non_root_on_a_read_only_root(self):
-        k = read(K8S)
-        for need in ("runAsNonRoot: true", "readOnlyRootFilesystem: true", "allowPrivilegeEscalation: false"):
-            self.assertIn(need, k, f"{K8S}: missing {need}")
-        n, m = find(DOCKERFILE, r"USER (\d+):")
-        self.assertIn(f"runAsUser: {m.group(1)}", k, f"{K8S}: runAsUser is not the image's uid {m.group(1)} ({DOCKERFILE}:{n})")
-        self.assertNotRegex(k, r"(?m)^\s*(kind: (Ingress|Namespace)|namespace:)", f"{K8S}: no Ingress, namespace or route")
 
 
 if __name__ == "__main__":
