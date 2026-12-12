@@ -108,6 +108,9 @@ pub struct AbilityRow {
     pub zone: u8,
     /// Its up-to target mask (CR 601.2c, 602.2b; [`upto`]).
     pub up_to: u16,
+    /// Its target-count mask: the words whose number the announced X bounds
+    /// (CR 601.2c, 602.2b, 107.3a; [`upto::counts`]).
+    pub counts: u16,
     /// Any player may activate it (CR 602.2; `Limits::any_player`).
     pub any_player: bool,
     /// The tallies its routine compares with a constant (`Compiled::tally`).
