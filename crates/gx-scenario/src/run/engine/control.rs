@@ -499,6 +499,12 @@ impl<G: Layout> Game<G> {
 
     /// Whether the pending decision lists `want` (`castable`, 16).
     pub(super) fn listed(&mut self, want: u32) -> Result<bool, Refusal> {
+        let found = self.listed_by_legal(want)?;
+        Ok(self.ext_listed(want, found))
+    }
+
+    /// Whether the legal listing holds `want`, before any wrong engine's read.
+    fn listed_by_legal(&mut self, want: u32) -> Result<bool, Refusal> {
         let Some(dec) = self.pending()? else {
             return Ok(false);
         };

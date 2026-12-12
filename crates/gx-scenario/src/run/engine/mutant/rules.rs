@@ -111,7 +111,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TriggerSourceIgnored, &["603.6a"]),
     (M::LeftSeatTakesTurn, &["800.4k"]),
     (M::TriggerEventMisread, &["603.2"]),
-    (M::LeaveTriggersIgnored, &["603.6c"]),
     (M::SbaActiveSeatOnly, &["704.2"]),
     (M::PlusCountersUnread, &["613.4c"]),
     (M::CleanupNoRecheck, &["514.3a"]),
@@ -129,6 +128,20 @@ pub const HOMES: &[(M, &str)] = &[
 /// citing 603.2 have neither a per-recipient damage trigger to break nor a
 /// group read that has no batch word.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The stub-card scenarios of CR 603.6c: a compiled (real Oracle) row is not
+    // read through `trig_stub`, so only the stub scenarios can die on it.
+    (
+        M::LeaveTriggersIgnored,
+        &["603.6c"],
+        &[
+            "a-card-put-into-a-graveyard-from-anywhere-does-not-look-back",
+            "a-card-put-into-a-graveyard-from-anywhere-hears-another-card-that-dies",
+            "a-card-put-into-a-graveyard-from-anywhere-hears-its-own-move",
+            "a-card-put-into-a-graveyard-from-anywhere-leaving-with-its-source-hears-neither",
+            "a-dies-trigger-finds-its-card-only-in-the-graveyard",
+            "dies-trigger-reads-the-move",
+        ],
+    ),
     (
         M::PerRecipientPerSource,
         &["603.2"],
