@@ -22,8 +22,8 @@
 //!   Generations only go up, a rollback's too, so their sum stands for all;
 //! - no characteristic moved, the only other way a tap could change another
 //!   source (a creature, its mana abilities, its controller);
-//! - no source's answer counts the board ([`Mech::steady`](super::Mech)): such a
-//!   count may read tapped permanents, so a plan beside one is never kept.
+//! - no source adds an amount, or needs a condition, that reads tapped bits
+//!   ([`Mech::steady`](super::Mech)): a plan beside one is never kept.
 //!
 //! The plan lives in the `Ctx`, so it starts empty with each `step` or `apply`
 //! and is never part of the game: one state gives one plan with it or without.

@@ -125,15 +125,27 @@ fn rule_one_shape(ab: &Ability<'_>) -> bool {
         && ab.costs.iter().all(|l| l.kind == leg::REQUIRES_CONTROL)
 }
 
-/// Whether [`mechanical_now`]'s answer for `ab` reads the ability and its source
-/// alone: not for a condition on what the seat controls, nor for an effect with
-/// any op but `ADD_MANA`, which may count the board. Another permanent's tap can
-/// move those two.
+/// Whether another permanent's tap leaves [`mechanical_now`]'s answer for `ab`
+/// as it is: false when a condition on what the seat controls, or the filter an
+/// amount is counted with, reads the tapped bit.
 fn is_steady(ab: &Ability<'_>) -> bool {
-    use gx_prog::op::Opcode;
+    use gx_prog::filter::Filter;
+    use gx_prog::op::{Arg, Instr, Opcode};
+    let steady = |f: &Filter| f.self_reads & gx_state::event::facet::TAPPED == 0;
+    let counts = |op: &gx_prog::op::d02_ir_program_filters::Op| {
+        let Ok(ins) = Instr::decode(*op) else {
+            return false;
+        };
+        let Some(&Arg::Imm(k)) = ins.args.get(1) else {
+            return false;
+        };
+        (ab.effect.consts.get(usize::from(k)..))
+            .and_then(Filter::decode)
+            .is_some_and(|f| steady(&f))
+    };
     !rule_one_shape(ab)
-        || (ab.costs.is_empty()
-            && (ab.effect.ops.iter()).all(|op| op.is(Opcode::AddMana) || op.is(Opcode::Ret)))
+        || (ab.costs.iter().all(|l| steady(&l.filter))
+            && (ab.effect.ops.iter()).all(|op| !op.is(Opcode::Count) || counts(op)))
 }
 
 /// [`mechanical_admit`], and also an ability whose `ADD_MANA` amount is
@@ -349,7 +361,7 @@ struct FlexAt {
 /// One source's mechanical abilities: the type mask, per type the first
 /// ability adding it and the key of the unit it adds, the first ability, and
 /// whether it has more than one ready mechanical ability. `steady` is whether
-/// all this can only change with the source itself ([`is_steady`]).
+/// another permanent's tap leaves all this as it is ([`is_steady`]).
 struct Mech {
     mask: u8,
     abil: [u8; unit::TYPES],
