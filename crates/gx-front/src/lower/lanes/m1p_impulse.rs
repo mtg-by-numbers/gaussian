@@ -21,7 +21,7 @@
 //! [`Library::ExileHeld`]: the library may be the event's player's or a
 //! target's (the cards stay their owner's), the permission's `action` may be
 //! `CastSpell` (cast only), its `terms` may hold a `Normal` cost and `spend_as`
-//! `AnyColor` or `AnyType` (mana of any type), and the `duration` may be
+//! `AnyColor` (mana of any colour, not {C}) or `AnyType` (mana of any type), and the `duration` may be
 //! `WhileExiled` or `WhileAnyExiled` of the exile's result (a mark per card
 //! that ends only when the card leaves exile, so the two are one rule). Cast
 //! only and any type lower only with that duration; another library lowers
@@ -94,7 +94,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         None => Err(shape("impulse permission")),
     };
     let flag = |k: &str| matches!(a.get(k), Some(Value::Bool(true)));
-    let (cast_only, any_mana) = (flag("cast_only"), flag("any"));
+    let (cast_only, any_mana, any_colour) = (flag("cast_only"), flag("any"), flag("colour"));
     let until = match a.get("until").and_then(Value::str) {
         Some("this") => HeldUntil::ThisTurn,
         Some("next") => HeldUntil::EndOfYourNextTurn,
@@ -103,7 +103,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         _ => return Some(Err(shape("impulse permission"))),
     };
     // Cast only and mana of any type need the permission's own mark.
-    if until != HeldUntil::WhileExiled && (cast_only || any_mana) {
+    if until != HeldUntil::WhileExiled && (cast_only || any_mana || any_colour) || any_mana && any_colour {
         return Some(Err(shape("impulse permission")));
     }
     let owner = match a.get("owner").map(crate::lower::filter::player_ref) {
@@ -136,6 +136,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             until,
             cast_only,
             any_mana,
+            any_colour,
         },
     }))))
 }
@@ -329,16 +330,18 @@ struct Window {
     until: &'static str,
     cast_only: bool,
     any: bool,
+    colour: bool,
 }
 
-/// The permission's terms: `Some(any_type)` when they hold only a normal cost
-/// and a `spend_as` of any colour or type, `None` for any other term (a
-/// condition, a limit, an added cost, an effect, flash, a look).
-fn terms_of(p: &Value) -> Option<bool> {
+/// The permission's terms: `Some((any_type, any_colour))` when they hold only a
+/// normal cost and a `spend_as` of any colour or type (CR 609.4b: the two are
+/// not alike, {C} is no colour), `None` for any other term (a condition, a
+/// limit, an added cost, an effect, flash, a look).
+fn terms_of(p: &Value) -> Option<(bool, bool)> {
     let Some(terms) = p.get("terms").filter(|t| !t.is_null()) else {
-        return Some(false);
+        return Some((false, false));
     };
-    let mut any = false;
+    let mut any = (false, false);
     for (k, v) in terms.obj()? {
         let inert = v.is_null()
             || matches!(v, Value::Bool(false))
@@ -346,7 +349,8 @@ fn terms_of(p: &Value) -> Option<bool> {
         match (k.as_str(), v.str()) {
             _ if inert => {}
             ("cost", Some("Normal")) => {}
-            ("spend_as", Some("AnyColor" | "AnyType")) => any = true,
+            ("spend_as", Some("AnyColor")) => any = (false, true),
+            ("spend_as", Some("AnyType")) => any = (true, false),
             _ => return None,
         }
     }
@@ -354,8 +358,8 @@ fn terms_of(p: &Value) -> Option<bool> {
 }
 
 /// The permission's own shape: its terms, cards, origin and action. Returns the
-/// any-type flag and the cast-only flag (CR 601.2, 305.1).
-fn permission_shape(p: &Value) -> Result<(bool, bool), Refusal> {
+/// any-type and any-colour flags and the cast-only flag (CR 601.2, 305.1).
+fn permission_shape(p: &Value) -> Result<((bool, bool), bool), Refusal> {
     let deny = || shape("impulse permission");
     crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins", "terms"])
         .map_err(|_| deny())?;
@@ -387,7 +391,7 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
     let op = args(inst).get("operation").ok_or_else(deny)?;
     let a = args(op);
     let p = permission_of(inst).ok_or_else(deny)?;
-    let (any, cast_only) = permission_shape(p)?;
+    let ((any, colour), cast_only) = permission_shape(p)?;
     let who = |v: &Value| kind(v) == Some("AbilityController");
     let affected = a
         .get("affected")
@@ -405,6 +409,7 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
         until,
         cast_only,
         any,
+        colour,
     };
     let held = d.get("WhileExiled").or_else(|| d.get("WhileAnyExiled"));
     if let Some(n) = held {
@@ -417,7 +422,7 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
     }
     // The windows that end on time hold no cast only and no any type: the
     // mark that carries them has no bit for either.
-    if cast_only || any {
+    if cast_only || any || colour {
         return Err(deny());
     }
     if d.str() == Some("EndOfTurn") {
@@ -475,6 +480,7 @@ fn instruction(count: Value, owner: Value, window: &Window) -> Value {
                                 ("until", Value::Str(window.until.into())),
                                 ("cast_only", Value::Bool(window.cast_only)),
                                 ("any", Value::Bool(window.any)),
+                                ("colour", Value::Bool(window.colour)),
                             ]),
                         ),
                     ]),

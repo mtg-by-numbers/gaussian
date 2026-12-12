@@ -62,11 +62,13 @@ pub(super) fn row(
                 filter,
                 look,
                 any_mana,
+                any_colour,
                 grant_haste,
             } => PlayerRule {
                 kind: kind::PLAY_FROM_TOP,
                 n: if *look { permit::LOOK } else { 0 }
                     | if *any_mana { permit::ANY_MANA } else { 0 }
+                    | if *any_colour { permit::ANY_COLOUR } else { 0 }
                     | if *grant_haste { permit::GRANT_HASTE } else { 0 }
                     | if filter.types & gx_prog::subtype_kinds::ty::LAND != 0 {
                         permit::LANDS

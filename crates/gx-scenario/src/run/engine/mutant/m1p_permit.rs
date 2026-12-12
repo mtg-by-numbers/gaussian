@@ -57,6 +57,9 @@ group! {
     /// hybrid and Phyrexian symbols (CR 609.4b, 107.4e). Engine point
     /// `permit-top-skips-flex`.
     TopSkipsFlex,
+    /// Mana of any colour pays {C} too (CR 609.4b). Engine point
+    /// `any-colour-pays-colourless` in `gx-core::control::cast::origin::spend`.
+    AnyColourPaysColourless,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -73,6 +76,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TopSkipsFlex, "permit-top-skips-flex"),
     (M::LimitedNeverBurned, "limited-permit-never-burned"),
     (M::LimitedAnyTurn, "limited-permit-any-turn"),
+    (M::AnyColourPaysColourless, "any-colour-pays-colourless"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -150,6 +154,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.3"],
         &["a-your-turn-permission-is-not-offered-on-an-opponents-turn"],
     ),
+    (
+        M::AnyColourPaysColourless,
+        &["609.4b"],
+        &[
+            "any-colour-does-not-pay-colourless-from-the-top",
+            "any-colour-does-not-pay-colourless-from-exile",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -164,6 +176,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TopSkipsFlex, "gx-core::control::cast::origin"),
     (M::LimitedNeverBurned, "gx-core::control::cast::origin"),
     (M::LimitedAnyTurn, "gx-core::control::cast::origin"),
+    (M::AnyColourPaysColourless, "gx-core::control::cast::origin"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

@@ -122,7 +122,8 @@ fn look_and_cast_from_the_top_lowers_to_play_from_top() {
         vec![Change::PlayFromTop {
             filter: Box::new(Filter::Type(CardType::Creature)),
             look: true,
-            any_mana_type: true,
+            any_mana_type: false,
+            any_colour: true,
         }]
     );
 }
@@ -140,6 +141,7 @@ fn a_granted_rider_lowers_with_its_keyword() {
             filter,
             look,
             any_mana_type,
+            any_colour,
             grant,
         },
     ] = changes.as_slice()
@@ -147,7 +149,7 @@ fn a_granted_rider_lowers_with_its_keyword() {
         panic!("one granting permission: {changes:?}");
     };
     assert!(matches!(**filter, Filter::AllOf(_)), "{filter:?}");
-    assert!(*look && !*any_mana_type, "the top card is looked at");
+    assert!(*look && !*any_mana_type && !*any_colour, "the top card is looked at");
     assert_eq!(*grant, gx_ir::keyword::Keyword::Haste);
 }
 
@@ -207,6 +209,7 @@ fn playing_lands_from_the_graveyard_or_the_top_lowers() {
                 filter: Box::new(Filter::Type(CardType::Land)),
                 look: false,
                 any_mana_type: false,
+                any_colour: false,
             }]
         );
     }
