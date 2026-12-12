@@ -552,7 +552,7 @@ fn printed_testable_for<
             (slot, card, face),
             spell,
             memo.supply(),
-            (&[0; 8], &red),
+            (&[0; 8], &red, &[0; 8]),
             false,
         )
     {

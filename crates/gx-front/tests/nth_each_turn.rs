@@ -104,13 +104,58 @@ fn cast_nth_each_turn_lowers_unfiltered_and_refuses_filtered_or_other() {
     );
 }
 
-/// CR 603.2: the tally is the ability controller's, so another player's draw
-/// is not "the second card you draw".
+/// CR 603.2, 121.2: "whenever an opponent draws their second card each turn"
+/// and the same for any player lower: the tally read is the drawing player's.
+/// A gain by another player has no such tally and still refuses.
 #[test]
-fn another_players_event_refuses() {
-    let every = r#"{"Player":{"event":"Draws","objects":null,"players":{"kind":"All"}}}"#;
+fn another_players_draw_lowers_and_their_life_gain_refuses() {
+    let draws = |p: &str| {
+        format!(r#"{{"Player":{{"event":"Draws","objects":null,"players":{p}}}}}"#)
+    };
+    let opp = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
     assert_eq!(
-        ev(&nth(every, "Equal", "2")),
+        ev(&nth(&draws(opp), "Equal", "2")),
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Draws(PlayerSet::Opponents(PlayerRef::You))),
+            2
+        ))
+    );
+    assert_eq!(
+        ev(&nth(&draws(r#"{"kind":"All"}"#), "Equal", "2")),
+        Ok(TriggerEvent::NthEachTurn(Box::new(TriggerEvent::Draws(PlayerSet::All)), 2))
+    );
+    let gains = r#"{"Player":{"event":"GainsLife","objects":null,"players":{"kind":"All"}}}"#;
+    assert_eq!(ev(&nth(gains, "Equal", "1")), Err("shape:nth each turn".to_owned()));
+}
+
+/// CR 601.2i, 205.2a: "the first noncreature spell each turn" (and "the
+/// fourth") by one player or any lowers to a cast of "not a creature"; an
+/// enchantment spell has no tally and refuses.
+#[test]
+fn noncreature_spells_lower_and_enchantment_spells_refuse() {
+    let cast = |p: &str, f: &str| {
+        format!(r#"{{"Spell":{{"event":"Cast","players":{p},"spells":{f}}}}}"#)
+    };
+    let you = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    let opp = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let noncreature = r#"{"args":{"args":"Creature","kind":"CardType"},"kind":"Not"}"#;
+    for (p, who, n) in [(you, PlayerSet::One(PlayerRef::You), 4u8), (opp, PlayerSet::Opponents(PlayerRef::You), 1)] {
+        assert_eq!(
+            ev(&nth(&cast(p, noncreature), "Equal", &n.to_string())),
+            Ok(TriggerEvent::NthEachTurn(
+                Box::new(TriggerEvent::Cast {
+                    players: who,
+                    spells: Filter::Not(Box::new(Filter::Type(
+                        gx_front::ir::filter::CardType::Creature
+                    ))),
+                }),
+                n
+            ))
+        );
+    }
+    let ench = r#"{"args":"Enchantment","kind":"CardType"}"#;
+    assert_eq!(
+        ev(&nth(&cast(you, ench), "Equal", "1")),
         Err("shape:nth each turn".to_owned())
     );
 }
