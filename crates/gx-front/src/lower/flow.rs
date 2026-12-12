@@ -245,7 +245,6 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
     {
         return Some(Err(shape("cast from one player's zone in a cast trigger")));
     }
-    // The wrong engine ignores the zone (`cast-zone-of-event-ignored`) in the engine.
     let zone = match cast_zone(from) {
         Ok(z) => z,
         Err(r) => return Some(Err(r)),
