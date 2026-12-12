@@ -99,6 +99,10 @@ pub enum Rest {
     /// Exile: each card is exiled as it is taken from the top, and stays
     /// there.
     Exile,
+    // SIGN: #4370 PR 2, appended
+    /// The bottom of the library, in an order the player chooses and shows to
+    /// nobody (CR 401.4).
+    BottomChosen,
 }
 
 /// One library instruction (CR 701.23, 701.24, 701.22, 701.25).
