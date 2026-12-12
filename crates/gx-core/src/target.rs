@@ -373,6 +373,9 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         si,
     );
     chars::fill_printed(&mut c, &spec.filter, prog, slot); // CR 702.29b
+    if let Some(e) = &e {
+        chars::fill_family(&mut c, &spec.filter, prog, e); // CR 702.51a
+    }
     if spec.filter.reads_defender() {
         let fill_defender = if gx_state::mutant::on("target-defender-unblocked-only") {
             spec.filter.reads_unblocked()

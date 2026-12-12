@@ -156,7 +156,7 @@ impl Exec<'_> {
             // CR 122.1: the count of counters on the object.
             gx_view::chars::fill_counters(&mut c, f, r.counter_spill, Some(s));
             gx_view::chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), si);
-            gx_view::chars::fill_printed(&mut c, f, prog, Some(s)); // CR 702.29b
+            gx_view::chars::fill_face(&mut c, f, prog, Some(s), &e); // CR 702.29b, 702.51a
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
@@ -264,7 +264,7 @@ impl Exec<'_> {
             let r = g.regions();
             gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
             gx_view::chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), si);
-            gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
+            gx_view::chars::fill_face(&mut c, f, prog, r.slots.get(si), &e); // CR 702.29b, 702.51a
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
@@ -280,6 +280,7 @@ impl Exec<'_> {
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, raw);
         let mut c = gx_view::chars::candidate(prog, &e, raw, f, slot);
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, raw);
+        gx_view::chars::fill_family(&mut c, f, prog, &e); // CR 702.51a: the face it had
         pf::test(f, &c, &cx)
     }
 

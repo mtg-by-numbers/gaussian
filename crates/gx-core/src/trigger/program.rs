@@ -500,7 +500,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
-        fill_subject(&mut c, &t.filter, (&v, prog), &r, si);
+        fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch));
         let attached = if t.filter.reads_attached() {
             super::attached_of(r.slots, e.source)
         } else {
@@ -624,9 +624,18 @@ fn fill_subject<B: ?Sized>(
     f: &pf::Filter,
     view: (&gx_view::derive::View<'_>, &dyn Program),
     r: &gx_state::event::emit::Regions<'_, B>,
-    si: Option<usize>,
+    (si, ch): (Option<usize>, &gx_state::store::d06_layers::ChEntry),
 ) {
     crate::facts::fill_turn_history_opt(c, f, r, si);
+    // CR 702.51a: the face the subject has, live or held (a cast event's is a spell
+    // on the stack).
+    chars::fill_family(c, f, view.1, ch);
+    // A wrong read: the family asked as "was paid by tapping creatures".
+    if gx_state::mutant::on("family-filter-asks-if-convoked")
+        && !r.slots.iter().any(|s| s.status & status::TAPPED != 0)
+    {
+        c.family = 0;
+    }
     if let Some(si) = si {
         chars::fill_counters(c, f, r.counter_spill, r.slots.get(si));
         chars::fill_worn(c, f, view, (r.slots, r.counter_spill), si);

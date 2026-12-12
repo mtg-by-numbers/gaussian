@@ -225,7 +225,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::DealtDamageThisTurn
         | Filter::Modified
         | Filter::Equipped
-        | Filter::Enchanted => {}
+        | Filter::Enchanted
+        | Filter::HasFamily(_) => {}
     }
 }
 

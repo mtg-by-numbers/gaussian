@@ -136,6 +136,13 @@ pub const ATTACHED_TO_TARGET: u8 = 30;
 /// 301.5, 303.4): `EQ` holds when any bit of the mask is in
 /// [`Candidate::worn`](super::Candidate::worn), `NE` when none is.
 pub const WORN: u8 = 31;
+/// The candidate has a keyword family in `value`'s mask ([`family`] bits;
+/// CR 702.51a): `EQ` holds when any bit of the mask is in
+/// [`Candidate::family`](super::Candidate::family), `NE` when none is. The bits
+/// are facts of the face the candidate has (its copy value), read in every zone;
+/// a family that is granted to an object ("the next spell you cast this turn has
+/// convoke") must set its bit too when that grant is lowered.
+pub const FAMILY: u8 = 32;
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
 /// `gx_state::facts::TURN_HISTORY` (facts word bits 53 to 56).
@@ -167,4 +174,10 @@ pub mod worn {
     /// A counter of any kind, an Equipment, or an Aura its controller
     /// controls (CR 700.9).
     pub const MODIFIED: u8 = 4;
+}
+
+/// Bits of a [`FAMILY`] atom's mask and of [`Candidate::family`](super::Candidate::family).
+pub mod family {
+    /// Convoke (CR 702.51a): a casting record that taps creatures to pay.
+    pub const CONVOKE: u8 = 1;
 }

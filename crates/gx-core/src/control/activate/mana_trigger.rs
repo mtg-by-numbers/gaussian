@@ -296,6 +296,7 @@ fn subject_ok<G: EmitStore, D: Buffer + ?Sized>(
         (&*r.slots, &*r.counter_spill),
         si,
     );
+    chars::fill_family(&mut c, &t.filter, prog, &ch); // CR 702.51a
     let mut fcx = FilterCx {
         controller: ctl,
         source: entry_source,
