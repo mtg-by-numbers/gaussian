@@ -410,6 +410,7 @@ fn attn_settings(a: &Args) -> Result<AttnSettings, String> {
         agree: a.s.agree,
         value: a.value_set.then_some(a.s.value),
         policy: a.s.policy,
+        cand_mask: a.s.cand_mask,
         cfg,
     })
 }

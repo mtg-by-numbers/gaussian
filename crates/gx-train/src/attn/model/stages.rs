@@ -15,7 +15,7 @@ use crate::attn::AttnTrainCfg;
 use crate::attn::input::{AttnTarget, InputV3};
 use crate::attn::param::AttnParams;
 use crate::input::expand_u7;
-use crate::layer::{softmax_value_loss, softmax_xent};
+use crate::layer::{softmax_value_loss, softmax_xent, softmax_xent_masked};
 
 /// Expands the u7 game, object, seat and option rows of `x` to `f32`.
 pub(super) fn expand_inputs(x: &InputV3, w: &mut AttnWork) {
@@ -479,10 +479,16 @@ pub(super) fn policy_head(
     dense_fwd(lv, p, l.pol2, &w.pol1_h, n_opts, &mut w.pol_logits)?;
 
     if t.policy.len() == n_opts {
-        Ok(softmax_xent(
+        if !t.policy_mask.is_empty() && t.policy_mask.len() != n_opts {
+            return Err(Error::Input(
+                "a policy mask of another length than its head",
+            ));
+        }
+        Ok(softmax_xent_masked(
             lv,
             &w.pol_logits,
             t.policy,
+            t.policy_mask,
             &mut w.pol_probs,
             &mut w.d_pol_logits,
         )?)
