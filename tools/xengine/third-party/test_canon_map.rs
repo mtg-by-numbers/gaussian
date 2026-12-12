@@ -1360,6 +1360,23 @@ fn unless_ways_come_in_printed_order() {
     assert!(at(other, "sacrifice") < unless_way_at(other, None));
 }
 
+/// Cards put on the bottom are written with the order they ended in (CR 401.4); one card, or none, is no order.
+#[test]
+fn a_bottom_order_is_written_for_the_other_side_to_follow() {
+    let line = |before: &[u16], after: &[u16]| observed_bottom(7, 3, 1, before, after);
+    // The top three looked at, one taken, two put on the bottom.
+    assert_eq!(line(&[16, 17, 18, 19, 20], &[19, 20, 18, 16]).unwrap(), "R\t7\t3\t1\t2\t1,0\t16,18\tb");
+    // A card from elsewhere goes there too.
+    assert_eq!(line(&[16, 17, 18], &[17, 18, 40, 16]).unwrap(), "R\t7\t3\t1\t2\t1,0\t16,40\tb");
+    assert_eq!(line(&[16, 17, 18], &[17, 18, 16]), None, "one card");
+    // Or all three, in an order that looks like it: the whole library is written as well.
+    assert_eq!(observed_whole(7, 3, 1, &[17, 18, 16]).unwrap(), "R\t7\t3\t1\t3\t1,2,0\t16,17,18\tb");
+    assert_eq!(observed_whole(7, 3, 1, &[17]), None);
+    assert_eq!(observed_whole(7, 3, 1, &[1; 13]), None);
+    assert_eq!(line(&[16, 17, 18], &[17, 18]), None, "a draw");
+    assert_eq!(line(&[16, 17, 18], &[16, 17, 18]), None);
+}
+
 /// A crew cost asks nothing while every creature that helps is needed, and none that does not help is listed.
 #[test]
 fn a_crew_cost_is_a_choice_only_where_a_creature_can_stay_untapped() {

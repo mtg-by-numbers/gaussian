@@ -1,7 +1,7 @@
 //! The leader's chance check (`CanonSession::check_chance`): post-deal
 //! shuffles become `R` records for the follower (`crate::canon_chance`), or
 //! take the partner's order when gaussian follows one
-//! (`crate::canon_shuffle_follow`); any other random result excludes the game.
+//! (`crate::canon_shuffle_follow`), and so do random bottom orders; any other random result excludes the game.
 
 use gx_bench::transition::n4::St;
 use gx_core::control::{Ctx, Decision, Env};
@@ -14,9 +14,13 @@ use gx_state::zone;
 use gx_view::ce::part::Program;
 
 use super::CanonSession;
-use crate::canon_chance::{ShuffleRec, r_bottom_line, r_line};
-use crate::canon_shuffle_follow::{Supplied, partner_library};
+use crate::canon_chance::{BottomRec, ShuffleRec, r_bottom_line, r_line};
+use crate::canon_shuffle_follow::{Supplied, bottom_order, partner_library};
 use crate::canon_state::CountingRng;
+
+/// The largest library of which the partner writes every change whole (its
+/// glue's constant of the same name).
+const SMALL_LIBRARY: usize = 12;
 
 impl<P: Program> CanonSession<'_, P> {
     /// Every seat's library slots, top first.
@@ -87,6 +91,39 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
+    /// Puts the cards of `rec`, at the bottom of its seat's library in a random
+    /// order, in the order the partner's record gives them (CR 401.4), if it has
+    /// one; else gaussian's draw stands. A card keeps its ref.
+    pub(super) fn follow_bottom(&mut self, rec: &mut BottomRec) -> Option<()> {
+        self.out.chance.follow.as_ref()?;
+        let slots = self.library_slots().get(usize::from(rec.seat))?.clone();
+        let library: Vec<u16> = slots
+            .iter()
+            .map(|&s| self.refs.ref_of(self.g, s))
+            .collect::<Option<_>>()?;
+        let top = slots.len().checked_sub(rec.order.len())?;
+        // Only the last thing that moved this bottom can still be re-ordered.
+        if slots[top..] != rec.order[..] {
+            return None;
+        }
+        let follow = self.out.chance.follow.as_ref()?;
+        let c = match follow.bottom(rec.seat, self.k, &library[top..]) {
+            Some(theirs) => bottom_order(&library, theirs)?,
+            // All of a small library, and no record: the partner's lies as before.
+            None if top == 0 && slots.len() <= SMALL_LIBRARY => {
+                let was = |s: &u16| slots.iter().position(|x| x == s);
+                let same = rec.before.iter().map(|s| u16::try_from(was(s)?).ok());
+                same.collect::<Option<Vec<u16>>>()?
+            }
+            None => return None,
+        };
+        let ev = Event::shuffle(0, rec.seat, 0, SourceFlag::Tape);
+        emit::<NoJournal, (), St>(self.g, self.d, &mut (), &ev, &c).ok()?;
+        // The row moves the cards between the slots, so the refs go with them.
+        let named: Vec<u16> = c.iter().map(|&i| library[usize::from(i)]).collect();
+        self.refs.relabel(&slots, &named).then_some(())
+    }
+
     /// Writes the shuffles since the last call as `R` records and excludes
     /// the game on any random result they do not explain: a non-shuffle
     /// `Chance` row, or a draw from the chance source that no shuffle row
@@ -132,7 +169,8 @@ impl<P: Program> CanonSession<'_, P> {
                 self.out.chance.recycle_order(rec.order);
             }
             let mut unnamed = false;
-            for rec in self.out.chance.take_bottoms() {
+            for mut rec in self.out.chance.take_bottoms() {
+                reordered |= self.follow_bottom(&mut rec).is_some();
                 let refs = rec
                     .before
                     .iter()
@@ -161,7 +199,10 @@ impl<P: Program> CanonSession<'_, P> {
             Some("non-shuffle random result")
         } else if self.rng.draws > self.out.chance.explained() {
             Some("random draw not explained by a shuffle")
-        } else if self.out.chance.explained() == 0 && cur_rng != self.rng_after_deal {
+        } else if self.out.chance.explained() == 0
+            && !self.out.chance.picked_one()
+            && cur_rng != self.rng_after_deal
+        {
             Some("random state moved with no shuffle")
         } else {
             None
