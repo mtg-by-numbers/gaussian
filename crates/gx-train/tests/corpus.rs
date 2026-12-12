@@ -634,7 +634,7 @@ fn write_mixed_corpus(path: &std::path::Path) {
 
 #[test]
 fn completed_q_and_per_seat_targets_work_for_mlp() {
-    let dir = scratch("targets");
+    let dir = scratch("targets_with");
     let (path, cache) = (dir.join("mixed.gxtrain"), dir.join("cache"));
     write_mixed_corpus(&path);
     let paths = vec![path];

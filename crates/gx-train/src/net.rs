@@ -15,6 +15,8 @@
 //! shares against the value target and of the option logits against the
 //! policy target (visit shares), each times its weight in [`Config`].
 
+mod loss;
+
 use crate::input::{Input, NO_OBJ, NO_SEAT, expand_u7};
 use crate::layer::{self, Shape};
 use crate::param::{Layer, Params};
@@ -25,6 +27,7 @@ use gx_infer::mlp::model::{HID, OPT_IN, TRUNK_IN};
 use gx_infer::mlp::{BOARD, EMB, GAME_AT, OBJ, OWN, SEAT_IN};
 use gx_simd::Level;
 use gx_simd::f32 as k;
+use loss::{head, value_head};
 
 /// A seat's pools: three place groups of an embedding.
 const OWN_W: usize = PLACES * EMB;
@@ -373,55 +376,6 @@ fn options(
     )
 }
 
-/// Value head loss (`softmax_value_loss` when `t` is non-empty, else zero-target
-/// `softmax_xent` to populate `p` with zero gradient), times `weight`.
-fn value_head(
-    lv: Level,
-    z: &[f32],
-    t: &[f32],
-    weight: f32,
-    p: &mut Vec<f32>,
-    dz: &mut Vec<f32>,
-) -> Result<f32, Error> {
-    let n = z.len();
-    if !t.is_empty() && t.len() != n {
-        return Err(Error::Input("a target of another length than its head"));
-    }
-    let loss = if t.is_empty() {
-        let zeros = vec![0.0; n];
-        layer::softmax_xent(lv, z, &zeros, zero(p, n), zero(dz, n))?
-    } else {
-        layer::softmax_value_loss(lv, z, t, zero(p, n), zero(dz, n))?
-    };
-    k::scale(lv, weight, dz);
-    Ok(loss * weight)
-}
-
-/// Softmax cross-entropy of `z` against `t` (zeros when `t` is empty) over
-/// `mask`'s active rows (empty = all rows), times `weight`: the shares into
-/// `p`, the weighted gradient into `dz`.
-fn head(
-    lv: Level,
-    z: &[f32],
-    (t, mask): (&[f32], &[bool]),
-    weight: f32,
-    p: &mut Vec<f32>,
-    dz: &mut Vec<f32>,
-) -> Result<f32, Error> {
-    let n = z.len();
-    if !t.is_empty() && t.len() != n {
-        return Err(Error::Input("a target of another length than its head"));
-    }
-    if !mask.is_empty() && mask.len() != n {
-        return Err(Error::Input("a mask of another length than its head"));
-    }
-    let zeros = vec![0.0; if t.is_empty() { n } else { 0 }];
-    let t = if t.is_empty() { &zeros[..] } else { t };
-    let loss = layer::softmax_xent_masked(lv, z, t, mask, zero(p, n), zero(dz, n))?;
-    k::scale(lv, weight, dz);
-    Ok(loss * weight)
-}
-
 /// The forward pass of `x` under `p`, and its losses against `t`: the seat
 /// rows' shares in `w.shares`, the option logits in `w.policy`. Refuses a
 /// target that is not finite or not its head's length.
@@ -433,7 +387,7 @@ pub fn forward(
     t: &Target<'_>,
     w: &mut Work,
 ) -> Result<Loss, Error> {
-    pass(lv, c, (p, None), x, t, w)
+    pass(lv, c, (p, None), x, t, w, true)
 }
 
 /// [`forward`] through the integer net's arithmetic: every activation and
@@ -446,10 +400,23 @@ pub fn forward_quant(
     t: &Target<'_>,
     w: &mut Work,
 ) -> Result<Loss, Error> {
-    pass(lv, c, (&q.deq, Some(q)), x, t, w)
+    pass(lv, c, (&q.deq, Some(q)), x, t, w, true)
 }
 
-/// The forward pass under the float weights or `q`.
+/// [`forward_quant`]'s value loss alone: no option row is run.
+pub fn value_loss_quant(
+    lv: Level,
+    c: &Config,
+    q: &Quant,
+    x: &Input,
+    t: &Target<'_>,
+    w: &mut Work,
+) -> Result<f32, Error> {
+    Ok(pass(lv, c, (&q.deq, Some(q)), x, t, w, false)?.value)
+}
+
+/// The forward pass under the float weights or `q`; without `policy`, the
+/// option rows are not run and their loss is 0.
 fn pass(
     lv: Level,
     c: &Config,
@@ -457,12 +424,12 @@ fn pass(
     x: &Input,
     t: &Target<'_>,
     w: &mut Work,
+    policy: bool,
 ) -> Result<Loss, Error> {
     finite("value target", t.value)?;
     finite("policy target", t.policy)?;
     board(lv, c, pq, x, w)?;
     trunk(lv, c, pq, x.seats, w)?;
-    options(lv, pq, x, w)?;
     let value = value_head(
         lv,
         &w.logits,
@@ -471,6 +438,10 @@ fn pass(
         &mut w.shares,
         &mut w.d_logits,
     )?;
+    if !policy {
+        return Ok(Loss { value, policy: 0.0 });
+    }
+    options(lv, pq, x, w)?;
     let policy = head(
         lv,
         &w.policy,
@@ -707,11 +678,15 @@ fn grad_of(
     w: &mut Work,
     g: &mut Params,
 ) -> Result<Loss, Error> {
-    let loss = pass(lv, c, pq, x, t, w)?;
+    // A sample with no policy target has no policy gradient.
+    let policy = !t.policy.is_empty();
+    let loss = pass(lv, c, pq, x, t, w, policy)?;
     let p = pq.0;
     let mut de = vec![0.0; x.objs * EMB];
     let mut dt = vec![0.0; x.seats * HID];
-    options_back(lv, p, x, w, g, &mut de, &mut dt)?;
+    if policy {
+        options_back(lv, p, x, w, g, &mut de, &mut dt)?;
+    }
     trunk_back(lv, c, p, x.seats, w, g, &mut dt)?;
     board_back(lv, c, p, x, w, g, &mut de)?;
     Ok(loss)

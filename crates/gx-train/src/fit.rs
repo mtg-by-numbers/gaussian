@@ -26,7 +26,10 @@
 //! normalise (a stalled game's zero shares, or a leaf/gated sample's zero
 //! visits) skips that head.
 
+pub mod best;
+mod sat;
 mod target;
+pub use sat::{CLAMPED_NAMES, Saturation};
 pub use target::{
     COMPLETED_Q_SCALE, COMPLETED_Q_VISIT, Policy, outcome_target, policy_mask, policy_target,
     unleaf, value_target,
@@ -181,6 +184,8 @@ pub struct Settings {
     pub net: Config,
     /// Held-out samples the post-fit report reads, at most.
     pub agree: usize,
+    /// Held-out checks a pass ([`best`]; 0: the last step's weights).
+    pub checks: u32,
 }
 
 impl Default for Settings {
@@ -206,6 +211,7 @@ impl Default for Settings {
             cand_mask: true,
             net: Config::default(),
             agree: 1_000,
+            checks: 0,
         }
     }
 }
@@ -278,6 +284,9 @@ pub struct Data {
     pub train: Vec<usize>,
     /// Indexes of the held-out records, in corpus order.
     pub held: Vec<usize>,
+    /// Each held-out record's game result a seat row (empty: none), in `held`
+    /// order: what [`best`] reads, whatever the value target.
+    pub results: Vec<Vec<f32>>,
     /// Samples from capped games recorded with an explicit no-winner outcome.
     pub no_winner: usize,
     /// Held-out observations, policy targets and candidate masks saved for
@@ -296,6 +305,7 @@ impl Data {
             policy_mask: Vec::with_capacity(cap),
             train: Vec::new(),
             held: Vec::new(),
+            results: Vec::new(),
             no_winner: 0,
             agree_obs: Vec::with_capacity(agree),
         }
@@ -316,13 +326,18 @@ impl Data {
             let plain = unleaf(r, one, s.root_leaf_weight);
             v = targets_with(&plain, &x, seats, one, s.value, Policy::None).0;
         }
+        let held = held_out(r.seed, s.holdout);
+        if held {
+            let t = targets_with(r, &x, seats, one, Value::Outcome, Policy::None);
+            self.results.push(t.0);
+        }
         let pm = policy_mask(r, p.len(), s.cand_mask);
         self.no_winner += usize::from(r.is_no_winner());
         self.inputs.push(x);
         self.value.push(v);
         self.policy.push(p);
         self.policy_mask.push(pm);
-        if held_out(r.seed, s.holdout) {
+        if held {
             if self.agree_obs.len() < s.agree {
                 self.agree_obs.push((
                     make_owned(),
@@ -405,6 +420,25 @@ impl Data {
         Ok((meta, d))
     }
 
+    /// Holds out every record of `other` (read with [`Settings::holdout`] 1)
+    /// beside this corpus's own: an evaluation set the split cannot make,
+    /// such as deck lists the training games never play.
+    pub fn hold(&mut self, other: Data) -> Result<(), Error> {
+        if other.seats != self.seats || !other.train.is_empty() {
+            return Err(Error::Input("an evaluation corpus of other seats"));
+        }
+        let at = self.inputs.len();
+        self.held.extend(other.held.iter().map(|i| at + i));
+        self.inputs.extend(other.inputs);
+        self.value.extend(other.value);
+        self.policy.extend(other.policy);
+        self.policy_mask.extend(other.policy_mask);
+        self.results.extend(other.results);
+        self.no_winner += other.no_winner;
+        self.agree_obs.extend(other.agree_obs);
+        Ok(())
+    }
+
     fn sample(&self, i: usize) -> Sample<'_> {
         Sample {
             input: &self.inputs[i],
@@ -424,48 +458,6 @@ pub struct Mean {
     pub value: f64,
     /// The policy loss.
     pub policy: f64,
-}
-
-/// Names of the four clamped layers in `Work::clamped` order.
-pub const CLAMPED_NAMES: [&str; 4] = ["obj", "seat", "trunk", "opt"];
-
-/// Clamped-layer activation saturation counts over a forward pass.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Saturation {
-    /// Activations at `0.0`.
-    pub zero: u64,
-    /// Activations at the upper clamp (`1.0` / `127`).
-    pub top: u64,
-    /// Total activations observed.
-    pub total: u64,
-}
-
-impl Saturation {
-    fn observe(&mut self, xs: &[f32]) {
-        for &v in xs {
-            self.zero += u64::from(v <= 0.0);
-            self.top += u64::from(v >= 1.0);
-        }
-        self.total += xs.len() as u64;
-    }
-
-    /// Percentage of activations at `0.0`.
-    pub fn zero_pct(&self) -> f64 {
-        if self.total == 0 {
-            0.0
-        } else {
-            100.0 * self.zero as f64 / self.total as f64
-        }
-    }
-
-    /// Percentage of activations at the upper clamp (`1.0` / `127`).
-    pub fn top_pct(&self) -> f64 {
-        if self.total == 0 {
-            0.0
-        } else {
-            100.0 * self.top as f64 / self.total as f64
-        }
-    }
 }
 
 /// Forward-only evaluation summary over a set of samples.
@@ -497,6 +489,8 @@ pub struct Epoch {
     pub held_top1: (u32, u32),
     /// Clamped-layer saturation stats on the held-out pass.
     pub sat: [Saturation; 4],
+    /// The best check so far: its held-out loss and step.
+    pub best: Option<(f64, usize)>,
 }
 
 /// Uniform-prediction cross-entropy baseline over `idx` (weighted by
@@ -616,6 +610,7 @@ pub fn fit_from(
     let mut opt = Adam::new(s.lr);
     opt.weight_decay = s.weight_decay;
     let mut bw = BatchWork::new(s.threads);
+    let mut best = best::Best::new(s, d);
     let mut order = d.train.clone();
     let mut batch_buf: Vec<Sample<'_>> = Vec::with_capacity(s.batch.max(1));
     for e in 0..s.epochs {
@@ -627,7 +622,7 @@ pub fn fit_from(
         shuffle(&mut order, s.seed, e);
         let (mut val_sum, mut pol_sum) = (0.0f64, 0.0f64);
         let (mut n_val, mut n_pol) = (0usize, 0usize);
-        for chunk in order.chunks(s.batch.max(1)) {
+        for (i, chunk) in order.chunks(s.batch.max(1)).enumerate() {
             batch_buf.clear();
             batch_buf.extend(chunk.iter().map(|&i| d.sample(i)));
             let loss = batch::grad_with(lv, &c, &p, &batch_buf, s.threads, &mut bw)?;
@@ -635,6 +630,7 @@ pub fn fit_from(
                 optim::clip_grad(&mut bw.grad, s.grad_clip)?;
             }
             opt.step(lv, &mut p, &bw.grad)?;
+            best.step(lv, i, &c, &p, d)?;
             let bv = batch_buf
                 .iter()
                 .filter(|x| !x.target.value.is_empty())
@@ -660,9 +656,10 @@ pub fn fit_from(
             held: ev.loss,
             held_top1: ev.top1,
             sat: ev.sat,
+            best: best.at(),
         });
     }
-    Ok(p)
+    Ok(best.take(p))
 }
 
 /// The post-fit report over the held-out samples.
