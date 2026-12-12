@@ -11,4 +11,5 @@
 pub mod dsl;
 pub mod ledger;
 pub mod run;
+pub mod template;
 pub mod vizier;
