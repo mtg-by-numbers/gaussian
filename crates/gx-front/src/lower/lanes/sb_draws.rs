@@ -51,7 +51,7 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
 }
 
 /// An `EventHistory` of a player's draws, or `None` for any other number.
-fn number(v: &Value) -> Answer<Num> {
+pub(in crate::lower) fn number(v: &Value) -> Answer<Num> {
     if kind(v) != Some("EventHistory") {
         return None;
     }

@@ -385,7 +385,7 @@ impl Exec<'_> {
                     }
                 }
                 // CR 205.2a: the card types it has.
-                2 => mask |= (sig >> pf::sig::TYPES) as u32 & 0xFFFF,
+                2 => mask |= gx_view::chars::sig::type_bits(sig),
                 // CR 105.2: WUBRG; colourless is no colour.
                 3 => mask |= (sig >> pf::sig::COLOURS) as u32 & 0x1F,
                 // CR 201.2: the names; none (id 0) counts for nothing.

@@ -1,0 +1,37 @@
+# A static under a tally of the turn reads its controller's own tally
+# (CR 611.3a, 500.4, 121.2): a real creature (Oracle id
+# 1779869a-5e54-4ab5-86b8-d4d20e2e1ba4) can't be blocked as long as its
+# controller has drawn two or more cards this turn. Two draws by its
+# controller turn it on.
+scenario a-creature-that-has-drawn-twice-cant-be-blocked
+cites 611.3a 121.2
+source cr-rule 611.3a
+seats 4
+format duel
+tag static combat oracle multiplayer
+def "Twice Drawn Fox" oracle 1779869a-5e54-4ab5-86b8-d4d20e2e1ba4
+def "Reed Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Twice Drawn Fox" as @fox
+card p2 battlefield "Reed Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 op DRAW p1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @fox p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered block @bear @fox

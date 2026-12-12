@@ -640,6 +640,15 @@ graveyard, tally and source gates the walk decides. A gate whose source slot is 
 neither way. The count byte then holds at most 127. A negated union of conditions, or a
 negated test of another player's board, is not lowered.
 
+**Thresholds (CR 611.3a, 205.2a, 402.1, 709.4).** "Four or more card types among cards in your graveyard"
+(`StaticCond::YardTypesAtLeast`, code `YARD_TYPES_AT_LEAST`) and "at least `n` cards in your hand"
+(`HandAtLeast`, `HAND_AT_LEAST`) are walk-time gates of the controller's own graveyard and hand. Both
+share the `YARD_AT_LEAST` `dyn_code` bit: they read slot `ZONE` and `INCARNATION` and printed types,
+which that bit already pulls. The types are folded by `chars::sig::type_bits`, as a resolving
+`COUNT_DISTINCT` folds them: a card with two types counts both, a split card the types of both halves. "At
+most `n`" of the hand or life is the negation of "at least `n + 1`"; "drawn two or more cards this turn" is
+`TurnHistory(Draws, 2)`.
+
 The first four read a designation, which the `ce` stamp already covers. The codes from
 `static_cond::DYNAMIC` on read board state. A program whose statics use one sets
 `Program::has_dynamic_static_conds`; each `ce` build records in its header which classes

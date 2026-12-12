@@ -121,6 +121,8 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START
         | static_cond::YARD_AT_LEAST
+        | static_cond::YARD_TYPES_AT_LEAST
+        | static_cond::HAND_AT_LEAST
         | static_cond::LINKED_CREATURE_CARD
         | static_cond::HOST_MATCHES
         | static_cond::TURN_HISTORY
@@ -168,6 +170,8 @@ pub(super) fn dynamic_holds(
         | static_cond::HOST_CONTROLLER_MONARCH
         | static_cond::HOST_CONTROLLER_NOT_MONARCH
         | static_cond::YARD_AT_LEAST
+        | static_cond::YARD_TYPES_AT_LEAST
+        | static_cond::HAND_AT_LEAST
         | static_cond::LINKED_CREATURE_CARD
         | static_cond::HOST_MATCHES
         | static_cond::TURN_HISTORY
@@ -179,6 +183,16 @@ pub(super) fn dynamic_holds(
         static_cond::UNLESS_OTHER_POWER | static_cond::START_YOUR_ENGINES => false,
         _ => true,
     }
+}
+
+/// Whether `code` is a gate on the cards in a graveyard or hand, which share
+/// one `dyn_code` bit and one re-walk rule ([`crate::ce::head::dyn_code`]).
+#[inline]
+pub(crate) const fn is_yard(code: u8) -> bool {
+    matches!(
+        code,
+        static_cond::YARD_AT_LEAST | static_cond::YARD_TYPES_AT_LEAST | static_cond::HAND_AT_LEAST
+    )
 }
 
 /// The argument `(mask, n)` of static `idx` on `(card, face)` without the

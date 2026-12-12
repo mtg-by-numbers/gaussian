@@ -73,7 +73,30 @@ pub const OPPONENT_SEAT_COUNTERS: u8 = 20;
 /// row ([`super::StaticRow::cond_filter`], CR 611.3a, 122.1): decided in the
 /// layer walk against the source's walk entry, counters and status.
 pub const SOURCE_MATCHES: u8 = 21;
+/// Applies only while the cards in its controller's own graveyard have at
+/// least `n` different card types among them ([`super::StaticRow::arg`]
+/// `(0, n)`, CR 611.3a, 205.2a, 404.1, 709.4).
+pub const YARD_TYPES_AT_LEAST: u8 = 22;
+/// Applies only while its controller has at least `n` cards in their hand
+/// ([`super::StaticRow::arg`] `(0, n)`, CR 611.3a, 402.1).
+pub const HAND_AT_LEAST: u8 = 23;
 /// The flag of a negated gate: the top bit of the count byte of
 /// [`super::StaticRow::arg`] (CR 611.3a, 508.1c, 509.1b). The code stays the
 /// inner gate's.
 pub const NOT: u8 = 0x80;
+
+/// Whether the gate of `code` may carry the flag [`NOT`]: the gates the layer
+/// walk decides from a count, a total, a tally or the source's own state.
+pub const fn negatable(code: u8) -> bool {
+    matches!(
+        code,
+        CONTROLS_AT_LEAST
+            | LIFE_AT_LEAST
+            | LIFE_OVER_START
+            | YARD_AT_LEAST
+            | YARD_TYPES_AT_LEAST
+            | HAND_AT_LEAST
+            | TURN_HISTORY
+            | SOURCE_MATCHES
+    )
+}

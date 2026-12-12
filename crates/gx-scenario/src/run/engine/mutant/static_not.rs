@@ -26,6 +26,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &[
         "a-restriction-under-a-count-follows-the-board-between-two-combats",
         "a-negated-count-reads-only-its-controllers-board",
+        "an-empty-hand-gate-reads-only-its-controllers-hand",
+        "a-low-life-gate-reads-only-its-controllers-life",
     ],
 )];
 
