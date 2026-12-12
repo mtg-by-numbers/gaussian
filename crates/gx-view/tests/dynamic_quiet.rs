@@ -51,6 +51,8 @@ const CROWD: u16 = 33;
 /// A 1/1 with "+2/+2 to this" while its controller has 5 or more life: a
 /// condition the layer walk decides (CR 119.1).
 const LIFER: u16 = 34;
+/// A 1/1 with "+2/+2 to this" during its controller's turn (CR 102.1).
+const TURNER: u16 = 35;
 /// A 1/1 with "+2/+2 to this" under a condition code nothing classifies.
 const ODD: u16 = 40;
 
@@ -71,6 +73,7 @@ const S_RAIDER: [Static; 1] = one(31);
 const S_TURNCOAT: [Static; 1] = one(32);
 const S_CROWD: [Static; 1] = one(33);
 const S_LIFER: [Static; 1] = one(34);
+const S_TURNER: [Static; 1] = one(35);
 const S_ODD: [Static; 1] = one(40);
 
 /// The cards, counting how often `ce` asked for the bystander's statics.
@@ -112,6 +115,7 @@ impl Program for Prog {
             (TURNCOAT, 1) => &S_TURNCOAT,
             (CROWD, _) => &S_CROWD,
             (LIFER, _) => &S_LIFER,
+            (TURNER, _) => &S_TURNER,
             (ODD, _) => &S_ODD,
             _ => &[],
         }
@@ -119,7 +123,7 @@ impl Program for Prog {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let filter = match routine {
             20 | 21 => Filter::ATTACHED,
-            30..=34 | 40 => Filter::SELF,
+            30..=35 | 40 => Filter::SELF,
             _ => return None,
         };
         let pump = Part {
@@ -158,6 +162,7 @@ impl Program for Prog {
             (SENTRY, _) | (TURNCOAT, 1) => static_cond::SOURCE_UNTAPPED,
             (RAIDER, _) => static_cond::SOURCE_ATTACKING,
             (LIFER, _) => static_cond::LIFE_AT_LEAST,
+            (TURNER, _) => static_cond::DURING_YOUR_TURN,
             (ODD, _) => UNKNOWN_COND,
             _ => static_cond::NONE,
         }
@@ -239,6 +244,20 @@ impl World {
             .with_a(o)
             .with_c(next)
             .with_cause(face_change::TRANSFORM));
+    }
+
+    /// The setup of a game of `n` seats at 20 life, seat 0 starting.
+    fn setup(&mut self, n: u32) {
+        self.em(Event::new(EventKind::GameSetup, 0)
+            .with_seat(0)
+            .with_b(20)
+            .with_c(n));
+    }
+
+    /// Pulls `sba_cand`, as a legal listing does.
+    fn pull_sba(&mut self) -> Pull {
+        let (g, d) = (&*self.g, &mut *self.d);
+        derive::pull(g, d, &self.p, &mut *self.w, ViewId::SbaCand).expect("sba_cand")
     }
 
     /// The crown passes to `seat`: the one holder (CR 726.3) is replaced.
@@ -541,6 +560,40 @@ fn an_unclassified_dynamic_code_rebuilds_at_every_pull() {
     w.em(Event::gain_life(0, 0, 1, 0));
     assert!(w.rebuilds(), "life moves");
     assert_eq!(w.pt(0), (3, 3));
+}
+
+/// #4205 (CR 611.3a, 119.1): the setup of a two-seat game marks all four seats
+/// of its store, and no refresh takes the bits of the two with no player. They
+/// move no condition, so once the life change is read every pull is fresh.
+#[test]
+fn a_seat_past_the_games_count_rebuilds_nothing() {
+    let mut w = World::new();
+    w.setup(2);
+    w.create(0, 0, LIFER);
+    w.create(1, 1, BYSTANDER);
+    for (life, want) in [(0, (3, 3)), (19, (1, 1))] {
+        w.em(Event::lose_life(0, 0, life, 0));
+        assert!(matches!(w.pull_sba(), Pull::Refreshed { .. }));
+        assert_eq!(w.pull_sba(), Pull::Fresh, "{life} life lost");
+        assert_eq!(w.chars(0), (false, want), "{life} life lost");
+    }
+}
+
+/// #4205 (CR 611.3a, 102.1): a turn beginning is read once: the pull after it
+/// walks `chars` with the new active seat and each later one is fresh.
+#[test]
+fn a_turn_change_is_read_once() {
+    let mut w = World::new();
+    w.setup(2);
+    w.create(0, 0, TURNER);
+    w.create(1, 1, BYSTANDER);
+    for (seat, want) in [(1, (1, 1)), (0, (3, 3)), (1, (1, 1))] {
+        w.em(Event::new(EventKind::TurnBegin, 0).with_seat(seat));
+        assert_eq!(w.chars(0), (true, want), "seat {seat}'s turn");
+        let _ = w.pull_sba();
+        assert_eq!(w.pull_sba(), Pull::Fresh, "seat {seat}'s turn");
+        assert_eq!(w.chars(0), (false, want), "seat {seat}'s turn");
+    }
 }
 
 /// Both kinds on one board: each rebuilds for its own reads only.
