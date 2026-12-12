@@ -4,10 +4,10 @@ How gaussian is built by agents and people together: one orchestrator plans, bri
 
 ![How the ten skills hand work on: the tick briefs a worker, the worker's handoff goes to the landing train, then wave-end and the publish round; three rule skills (invariants, measurements, docs-pages) bind the worker.](img/agents-map.svg)
 
-Skills: [orchestrate-tick](skills/orchestrate-tick/) · [lanes-worktrees](skills/lanes-worktrees/) · [landing-train](skills/landing-train/) · [wave-end](skills/wave-end/) · [publish-round](skills/publish-round/) · [worker-briefs](skills/worker-briefs/) · [worker-workflows](skills/worker-workflows/) · [invariants](skills/invariants/) · [measurements](skills/measurements/) · [docs-pages](skills/docs-pages/).
+Skills: [orchestrate-tick](skills/orchestrate-tick/) · [lanes-worktrees](skills/lanes-worktrees/) · [landing-train](skills/landing-train/) · [wave-end](skills/wave-end/) · [publish-round](skills/publish-round/) · [worker-briefs](skills/worker-briefs/) · [worker-workflows](skills/worker-workflows/) · [invariants](skills/invariants/) · [measurements](skills/measurements/) · [docs-pages](skills/docs-pages/) · [commander-perf-pass](skills/commander-perf-pass/).
 
 <details>
-<summary>Full numbers: when to use each skill, 10 rows</summary>
+<summary>Full numbers: when to use each skill, 11 rows</summary>
 
 | Skill | Use it when |
 |---|---|
@@ -21,6 +21,7 @@ Skills: [orchestrate-tick](skills/orchestrate-tick/) · [lanes-worktrees](skills
 | [invariants](skills/invariants/) | you change engine code, layouts, specs or the gate: what must hold, what enforces it, the command |
 | [measurements](skills/measurements/) | you need a number: bench rows and the baseline, census, ledger, analytics, the cost clause |
 | [docs-pages](skills/docs-pages/) | you write or generate a docs page: visuals first, folds, themed diagrams, the screenshot check |
+| [commander-perf-pass](skills/commander-perf-pass/) | you make Commander play faster: profile the whole-game tables, fix one structural cause, prove play is unchanged, record what was dropped |
 
 </details>
 

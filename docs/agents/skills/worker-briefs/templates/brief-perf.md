@@ -26,6 +26,18 @@ No gated row may rise past its tolerance; report every row you measured.
 
 The stream-hash pins and the scenario corpus must pass unchanged. A new test shows the fast path is taken and the slow path still runs when its input changes.
 
+## When {ROWS} are Commander tables (`cmdr_*`)
+
+Delete this section for other rows. Follow steps 4 to 7 of `docs/agents/skills/commander-perf-pass/SKILL.md`; steps 1 to 3 are done and their result is the evidence above.
+
+- Cause, as counted: {what runs, how often a decision, over how many objects, on which condition}.
+- Why less work is safe: {the argument, with the code or rule that makes it true}. If you find a case it does not cover, stop and report it. Do not patch around it.
+- Build the old binary from {BASE} before any edit and keep it.
+- `cmdr_pass.py compare` must report every game as the same game. If it says `PLAY CHANGED`, the fix is wrong.
+- `cmdr_pass.py check` over the lists in {DIR} must report no difference. Not optional.
+- New test: {the board it builds and the count it checks}. Show that it fails without the fix.
+- Already tried and dropped: {lines from `rejected.md`, or "none"}.
+
 ## Files you own
 
 - `{PATH}`
