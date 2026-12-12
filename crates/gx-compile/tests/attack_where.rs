@@ -1,0 +1,65 @@
+//! Attack restrictions that name a defender compile to combat checks
+//! (CR 508.1c, 802.3a): `CantAttackYou` over the static's scope with
+//! `OR_PLANESWALKERS` when it covers planeswalkers, `CantAttackUnless` with
+//! the permanent filter as `by`; neither is a layer part.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::statics;
+use gx_ir::change::Change;
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::rule::Rule;
+use gx_ir::statics::{Scope, StaticAbility};
+use gx_prog::combat::{Check, Kind, Scope as CheckScope, flags};
+
+fn row(scope: Scope, rule: Rule) -> Result<Vec<Check>, String> {
+    let s = StaticAbility {
+        scope,
+        changes: vec![Change::Rule(Box::new(rule))],
+        cond: None,
+    };
+    let mut combat = Vec::new();
+    statics::row(&s, &Subtypes::default(), &mut combat).map(|_| combat)
+}
+
+#[test]
+fn can_t_attack_you_is_a_check_of_the_source() {
+    let c = row(Scope::This, Rule::CantAttackYou { walkers: false }).unwrap();
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].kind, Kind::CantAttackYou);
+    assert_eq!(c[0].scope, CheckScope::SelfOnly);
+    assert_eq!(c[0].flags & flags::OR_PLANESWALKERS, 0);
+}
+
+#[test]
+fn the_planeswalker_form_sets_its_flag_and_an_attached_scope_holds() {
+    let c = row(Scope::Attached, Rule::CantAttackYou { walkers: true }).unwrap();
+    assert_eq!(c[0].scope, CheckScope::Attached);
+    assert_eq!(c[0].flags & flags::OR_PLANESWALKERS, flags::OR_PLANESWALKERS);
+}
+
+#[test]
+fn unless_carries_the_permanent_filter() {
+    let f = Filter::Subtype("Island".into());
+    let c = row(
+        Scope::Objects(ObjSet::One(ObjRef::Source)),
+        Rule::CantAttackUnless(f),
+    )
+    .unwrap();
+    assert_eq!(c[0].kind, Kind::CantAttackUnless);
+    assert_ne!(c[0].by, gx_prog::filter::Filter::ANY);
+}
+
+#[test]
+fn a_condition_no_flag_serves_refuses() {
+    let s = StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::Rule(Box::new(Rule::CantAttackYou { walkers: false }))],
+        cond: Some(gx_ir::statics::StaticCond::Monarch),
+    };
+    assert_eq!(
+        statics::row(&s, &Subtypes::default(), &mut Vec::new()),
+        Err("engine:attack where condition".into())
+    );
+}

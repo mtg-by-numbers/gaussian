@@ -117,7 +117,7 @@ fn the_rest_refuses_by_name() {
     );
     assert_eq!(
         refused(c(r#"{"Prohibit":{"Attack":{"Players":{}}}}"#)),
-        "shape:rule attack where"
+        "shape:rule attack who"
     );
     assert_eq!(
         refused(c(r#"{"Prohibit":"Counter"}"#)),

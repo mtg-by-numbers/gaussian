@@ -57,6 +57,16 @@ pub enum Rule {
     /// The objects attack the controller of the permanent the source is
     /// attached to each combat if able (CR 508.1d).
     MustAttackHostController,
+    /// Creatures can't attack the source's controller, nor with `walkers` a
+    /// planeswalker that player controls (CR 508.1c, 802.3a).
+    CantAttackYou {
+        /// Whether the planeswalkers that player controls are covered too.
+        walkers: bool,
+    },
+    /// Creatures can't attack a defending player who controls no permanent
+    /// that passes the filter, read with that player as "you" (CR 508.1c,
+    /// 802.3a).
+    CantAttackUnless(Filter),
 }
 
 impl Rule {
@@ -65,7 +75,8 @@ impl Rule {
     /// [`Self::MustAttack`], 6 for [`Self::CantUntap`], 7 to 9 for the three
     /// player rules, 10 for [`Self::MustBeBlockedByAll`], 11 for
     /// [`Self::MustBeBlocked`], 12 for [`Self::MustBeBlockedByAllMatching`],
-    /// 13 for [`Self::MustAttackHostController`]), and for a payload the whole
+    /// 13 for [`Self::MustAttackHostController`], 14 and 15 for
+    /// [`Self::CantAttackYou`] and [`Self::CantAttackUnless`]), and for a payload the whole
     /// value above it (or in the second word), so two rules with different
     /// payloads differ.
     ///
@@ -88,6 +99,8 @@ impl Rule {
             Self::MustBeBlocked => return (11, 0),
             Self::MustBeBlockedByAllMatching(f) => return (12, filter_hash(f)),
             Self::MustAttackHostController => return (13, 0),
+            Self::CantAttackYou { walkers } => return (14, i32::from(*walkers)),
+            Self::CantAttackUnless(f) => return (15, filter_hash(f)),
             Self::AttackTax { cost, walkers } => (3u64, *cost, *walkers),
             Self::BlockTax(cost) => (4u64, *cost, false),
             Self::MustAttack => return (5, 0),

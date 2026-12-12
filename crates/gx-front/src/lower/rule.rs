@@ -92,13 +92,14 @@ pub const KINDS: &[&str] = &[
     "AttackDefenders::Any",
     "AttackDefenders::Players",
     "AttackDefenders::PlayersAndPlaneswalkers",
+    "AttackDefenders::DefendingPlayers",
     "PlayerRef::DeclaringPlayer",
     "ObjectAction::Block",
     "ObjectAction::BeBlocked",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/10";
+pub const VERSION: &str = "rule/11";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -117,7 +118,8 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
         ("Attack", true) => Ok(rule(Rule::CantAttack)),
         ("Block", true) => Ok(rule(Rule::CantBlock)),
         ("BeBlocked", true) => Ok(rule(Rule::CantBeBlocked)),
-        ("Attack", false) => Err(shape("rule attack where")),
+        // CR 508.1c, 802.3a: where the creatures may attack.
+        ("Attack", false) => attack_where(v).map(rule),
         // CR 509.1b: "can't block creatures with flying", "can block only
         // creatures with flying" (`Not` of them): the filter is the attacker's.
         ("Block", false) => super::filter::filter(v)
@@ -133,6 +135,76 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
             .map_err(|_| shape("blocked except")),
         _ => Err(format!("ObjectAction::{k}")),
     }
+}
+
+/// The rule an `Attack` prohibition `v` with a defender set lowers to (CR
+/// 508.1c, 802.3a): "can't attack you" is `Players(One(AbilityController))`,
+/// and with your planeswalkers `PlayersAndPlaneswalkers` of the same set, so
+/// the walkers form never lowers as the seat alone; "can't attack unless
+/// defending player controls a [permanent]" is `DefendingPlayers` of a
+/// condition on that player. Any other set refuses (`shape:rule attack who`).
+fn attack_where(v: &Value) -> Result<Rule, Refusal> {
+    match single(v) {
+        Some(("Players", set)) => you(set)
+            .map(|()| Rule::CantAttackYou { walkers: false })
+            .map_err(|_| shape("rule attack who")),
+        Some(("PlayersAndPlaneswalkers", set)) => you(set)
+            .map(|()| Rule::CantAttackYou {
+                walkers: !crate::toggle::on("attack-walkers-as-players"),
+            })
+            .map_err(|_| shape("rule attack who")),
+        Some(("DefendingPlayers", m)) => defender_controls(m).map(Rule::CantAttackUnless),
+        _ => Err(shape("rule attack who")),
+    }
+}
+
+/// The permanent filter of `Matching(binding 0, Not(count of that filter on
+/// the bound player's battlefield >= 1))`: "unless defending player controls
+/// a [permanent]". Any other condition refuses (`shape:rule attack unless`).
+fn defender_controls(m: &Value) -> Result<Filter, Refusal> {
+    let bad = || shape("rule attack unless");
+    let body = args(m);
+    if kind(m) != Some("Matching")
+        || body.get("binding").and_then(Value::int) != Some(0)
+        || body.obj().is_some_and(|p| p.len() != 2)
+    {
+        return Err(bad());
+    }
+    let cond = body.get("condition").ok_or_else(bad)?;
+    let cmp = args(args(cond));
+    let (left, test) = (
+        cmp.get("left").ok_or_else(bad)?,
+        cmp.get("test").ok_or_else(bad)?,
+    );
+    let at_least_one = kind(test) == Some("Compare")
+        && args(test).get("comparison").and_then(Value::str) == Some("GreaterOrEqual")
+        && args(test)
+            .get("value")
+            .is_some_and(|x| kind(x) == Some("Constant") && args(x).int() == Some(1));
+    let set = args(left);
+    let held = args(set);
+    let scope = held.get("scope").and_then(single);
+    let bound = matches!(scope, Some(("Players", p))
+    if p.get("zone").and_then(Value::str) == Some("Battlefield")
+        && p.get("players").is_some_and(|x| {
+            kind(x) == Some("One")
+                && kind(args(x)) == Some("Bound")
+                && args(args(x)).int() == Some(0)
+        }));
+    if kind(cond) != Some("Not")
+        || kind(args(cond)) != Some("Compare")
+        || kind(left) != Some("CountObjects")
+        || kind(set) != Some("Zone")
+        || kind(held) != Some("Permanent")
+        || !at_least_one
+        || !bound
+    {
+        return Err(bad());
+    }
+    if crate::toggle::on("attack-unless-filter-dropped") {
+        return Ok(Filter::Any);
+    }
+    super::filter::filter(held.get("filter").ok_or_else(bad)?).map_err(|_| bad())
 }
 
 /// The keys a `CombatCost` reads; any other key refuses (`shape:combat key`).
