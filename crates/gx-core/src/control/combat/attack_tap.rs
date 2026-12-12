@@ -132,7 +132,9 @@ fn stage_memory<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seen: &mut u8,
 ) -> Result<usize, StepError> {
     let bit = 1u8.checked_shl(target).unwrap_or(0);
-    if *seen & bit != 0 {
+    // Engine point: the first attacked seat is the only one remembered.
+    let one = gx_state::mutant::on("attacked-memory-one-seat") && *seen != 0;
+    if *seen & bit != 0 || one {
         return Ok(k);
     }
     *seen |= bit;

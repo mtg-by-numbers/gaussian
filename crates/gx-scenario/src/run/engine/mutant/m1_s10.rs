@@ -16,12 +16,17 @@ group! {
     /// cast it (CR 508.1, 508.6, 400.7). Engine point in
     /// `gx-core::control::cast::turn_bound`.
     AttackedMemoryLost,
+    /// The declaration remembers one attacked player, not each, so the second
+    /// one may not cast it (CR 508.1, 508.6). Engine point in
+    /// `gx-core::control::combat::attack_tap`.
+    AttackedMemoryOneSeat,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::AttackedSeatIgnored, "cast-when-attacked-any-seat"),
     (M::AttackedMemoryLost, "cast-when-attacked-permanents-only"),
+    (M::AttackedMemoryOneSeat, "attacked-memory-one-seat"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -41,12 +46,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.3"],
         &["a-spell-for-the-attacked-stays-castable-when-the-attacker-dies"],
     ),
+    (
+        M::AttackedMemoryOneSeat,
+        &["601.3"],
+        &["a-spell-for-the-attacked-asks-the-declaration-not-the-attackers"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AttackedSeatIgnored, "gx-core::control::cast::turn_bound"),
     (M::AttackedMemoryLost, "gx-core::control::cast::turn_bound"),
+    (M::AttackedMemoryOneSeat, "gx-core::control::combat::attack_tap"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
