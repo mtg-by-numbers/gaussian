@@ -176,7 +176,7 @@ fn convert(es: &mut [Effect]) -> usize {
                 then,
                 otherwise,
             } => convert_cond(cond) + convert(then) + convert(otherwise),
-            Effect::May(v) => convert(v),
+            Effect::May(v) | Effect::MayBy(_, v) => convert(v),
             Effect::ChooseOne(b) => b.iter_mut().map(|v| convert(v)).sum(),
             Effect::ChooseAmong(b) => b.iter_mut().map(|v| convert(v)).sum(),
             _ => 0,

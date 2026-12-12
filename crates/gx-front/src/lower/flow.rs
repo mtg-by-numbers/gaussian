@@ -44,7 +44,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/7";
+pub const VERSION: &str = "flow/8";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -131,17 +131,24 @@ pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
     let a = args(i);
     match kind(i) {
         Some("If") => Some(if_effect(a)),
-        // CR 608.2d: the controller chooses; another decider is not built.
-        Some("Optional") => Some(if kind(field(a, "decider")) == Some("AbilityController") {
-            effects(field(a, "body")).map(Effect::May)
-        } else {
-            Err(shape("optional decider"))
-        }),
+        // CR 608.2d: the controller chooses, else the player the decider names.
+        Some("Optional") => Some(optional(a)),
         // CR 608.2d: the controller chooses one of two instruction lists.
         Some("ChooseOne") => Some(choose_one(a)),
         // A for-each-player instruction: the players family, else `None`.
         _ => super::players::instruction(i),
     }
+}
+
+/// An `Optional` instruction's arguments `a` (CR 608.2d): `May` for the
+/// controller, `MayBy` for another player the decider names.
+fn optional(a: &Value) -> Result<Effect, Refusal> {
+    let d = field(a, "decider");
+    if kind(d) == Some("AbilityController") {
+        return effects(field(a, "body")).map(Effect::May);
+    }
+    let who = super::filter::player_ref(d).map_err(|_| shape("optional decider"))?;
+    effects(field(a, "body")).map(|steps| Effect::MayBy(who, steps))
 }
 
 /// A `ChooseOne` instruction's arguments `a` (CR 608.2d): the controller's
@@ -251,7 +258,7 @@ fn tests_source(e: &Effect) -> bool {
             then,
             otherwise,
         } => cond(c) || then.iter().chain(otherwise).any(tests_source),
-        Effect::May(v) => v.iter().any(tests_source),
+        Effect::May(v) | Effect::MayBy(_, v) => v.iter().any(tests_source),
         Effect::ChooseOne(a) => a.iter().flatten().any(tests_source),
         Effect::ChooseAmong(a) => a.iter().flatten().any(tests_source),
         Effect::Intervening(c) => cond(c),

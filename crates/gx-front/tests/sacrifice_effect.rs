@@ -210,7 +210,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         Effect::If {
             then, otherwise, ..
         } => effects_have_sacrifice_one(then) || effects_have_sacrifice_one(otherwise),
-        Effect::May(v) => effects_have_sacrifice_one(v),
+        Effect::May(v) | Effect::MayBy(_, v) => effects_have_sacrifice_one(v),
         Effect::ChooseOne(arms) => arms.iter().any(|v| effects_have_sacrifice_one(v)),
         Effect::ForEachPlayer(x) => effects_have_sacrifice_one(&x.body),
         Effect::Modal(m) => m.modes.iter().any(|(_, v)| effects_have_sacrifice_one(v)),

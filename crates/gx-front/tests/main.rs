@@ -162,6 +162,7 @@ files! {
     object_property = "object_property.rs",
     once_ever = "once_ever.rs",
     opponents_except = "opponents_except.rs",
+    optional_decider = "optional_decider.rs",
     owned_by_all = "owned_by_all.rs",
     pack_tactics = "pack_tactics.rs",
     page_cost_census = "page_cost_census.rs",

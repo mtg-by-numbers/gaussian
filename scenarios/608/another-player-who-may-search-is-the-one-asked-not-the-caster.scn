@@ -1,0 +1,79 @@
+# Four seats. A real instant (Oracle id d683d985-9888-4d21-8b5f-69e69ce4a03b):
+# "Exile target creature. Its controller may search their library for a basic
+# land card, put it onto the battlefield tapped, then shuffle." The choice is
+# its controller's, not the caster's (608.2d), and the controller is read as
+# the creature last existed (608.2h) though it is already in exile: p1 casts it
+# on p3's creature and p3 is asked; p3 declines and nothing is searched. Then p1
+# casts a second one on p4's creature and p4 says yes and takes a basic land
+# from p4's own library.
+scenario another-player-who-may-search-is-the-one-asked-not-the-caster
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag resolve decision oracle multiplayer
+def "Stand-in Exile" oracle d683d985-9888-4d21-8b5f-69e69ce4a03b
+def "Quarry Ox" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p4 2 1
+card p1 hand "Stand-in Exile" as @one
+card p1 hand "Stand-in Exile" as @two
+card p3 battlefield "Quarry Ox" as @ox3
+card p4 battlefield "Quarry Ox" as @ox4
+card p3 library "White Meadow" as @land3
+card p3 library "Filler Card" x 2
+card p4 library "White Meadow" as @land4
+card p4 library "Filler Card" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @ox3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ox3 exile
+decision p3 choose
+
+[actions]
+p3 choose no
+
+[expect]
+zone @one graveyard
+count p3 library 3
+count p3 battlefield 0
+decision p1 priority main1
+
+[actions]
+p1 cast @two target @ox4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ox4 exile
+decision p4 choose
+
+[actions]
+p4 choose yes
+
+[expect]
+decision p4 choose
+offered choose @land4
+
+[actions]
+p4 choose @land4
+
+[expect]
+zone @land4 battlefield
+count p4 library 2
+decision p1 priority main1
