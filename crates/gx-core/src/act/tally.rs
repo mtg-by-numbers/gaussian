@@ -136,11 +136,15 @@ const SEATS: usize = 8;
 /// Words of the entering-row bit set, one bit per batch row.
 const WORDS: usize = MAX_ROWS.div_ceil(64);
 
+/// Per seat and watch: the dying permanents that passed it (pre-batch).
+pub(super) type WatchDied = [[u16; MAX_WATCHES]; SEATS];
+/// No death passed a watch.
+const NO_WATCH_DIED: WatchDied = [[0; MAX_WATCHES]; SEATS];
+
 /// What phase 2 saw of a batch's moves: the creatures that die, counted by
 /// owner from the pre-batch types, and the rows that move a permanent onto
 /// the battlefield, whose types are read once the batch is written.
-#[derive(Clone, Copy)]
-pub(super) struct Pre {
+pub(super) struct Pre<'w> {
     died: [u16; SEATS],
     died_ctl: [u16; SEATS],
     left: [u16; SEATS],
@@ -149,27 +153,30 @@ pub(super) struct Pre {
     noncreature_cast: [u16; SEATS],
     instant_sorcery_cast: [u16; SEATS],
     sacrifices: [u16; SEATS],
-    /// Per seat and watch: the dying permanents that passed it (pre-batch).
-    watch_died: [[u16; MAX_WATCHES]; SEATS],
+    /// The watches' deaths: made by the first one, so a program that watches
+    /// nothing never fills the table.
+    watch_died: &'w mut Option<WatchDied>,
     enter: [u64; WORDS],
     any: bool,
 }
 
-impl Pre {
-    /// No tally to write.
-    pub(super) const NONE: Self = Self {
-        died: [0; SEATS],
-        died_ctl: [0; SEATS],
-        left: [0; SEATS],
-        creature_left: [0; SEATS],
-        freerunning: [0; SEATS],
-        noncreature_cast: [0; SEATS],
-        instant_sorcery_cast: [0; SEATS],
-        sacrifices: [0; SEATS],
-        watch_died: [[0; MAX_WATCHES]; SEATS],
-        enter: [0; WORDS],
-        any: false,
-    };
+impl<'w> Pre<'w> {
+    /// No tally to write; `watch_died` (`None`) is where a watched death goes.
+    pub(super) const fn none(watch_died: &'w mut Option<WatchDied>) -> Self {
+        Self {
+            died: [0; SEATS],
+            died_ctl: [0; SEATS],
+            left: [0; SEATS],
+            creature_left: [0; SEATS],
+            freerunning: [0; SEATS],
+            noncreature_cast: [0; SEATS],
+            instant_sorcery_cast: [0; SEATS],
+            sacrifices: [0; SEATS],
+            watch_died,
+            enter: [0; WORDS],
+            any: false,
+        }
+    }
 
     /// Whether the batch writes a tally row (or may: an entering permanent
     /// whose types are read after the write).
@@ -178,13 +185,13 @@ impl Pre {
     }
 }
 
-/// Phase 2's look at `rows` against the pre-batch state, into `pre` (from [`Pre::NONE`]).
+/// Phase 2's look at `rows` against the pre-batch state, into `pre` (from [`Pre::none`]).
 pub(super) fn scan<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &[Event],
-    pre: &mut Pre,
+    pre: &mut Pre<'_>,
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -264,7 +271,7 @@ fn tally_leave<G: EmitStore + Source>(
     pcx: &mut PullCx<'_>,
     pulled: &mut bool,
     (si, cause): (usize, u8),
-    pre: &mut Pre,
+    pre: &mut Pre<'_>,
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -310,7 +317,7 @@ pub(super) fn write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     rows: &[Event],
     batch: u16,
-    pre: &Pre,
+    pre: &Pre<'_>,
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -396,7 +403,7 @@ fn tally_watch_die(
         u32,
         Option<&gx_state::store::d01_store_identity_zones::Slot>,
     ),
-    pre: &mut Pre,
+    pre: &mut Pre<'_>,
 ) {
     let Some(e) = e else { return };
     let by = e.controller();
@@ -409,6 +416,7 @@ fn tally_watch_die(
         |k| {
             if let Some(c) = pre
                 .watch_died
+                .get_or_insert(NO_WATCH_DIED)
                 .get_mut(usize::from(by))
                 .and_then(|r| r.get_mut(k))
             {
@@ -455,7 +463,7 @@ fn write_watches<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     rows: &[Event],
     batch: u16,
-    pre: &Pre,
+    pre: &Pre<'_>,
     mut k: usize,
 ) -> Result<(), ActError>
 where
@@ -495,7 +503,8 @@ where
             );
         }
     }
-    for (s, (died, came)) in pre.watch_died.iter().zip(&came).enumerate() {
+    let died = pre.watch_died.as_ref().unwrap_or(&NO_WATCH_DIED);
+    for (s, (died, came)) in died.iter().zip(&came).enumerate() {
         for (w, (&a, &b)) in died.iter().zip(came).enumerate() {
             let n = a.saturating_add(b);
             if n == 0 {
@@ -522,7 +531,7 @@ fn scan_cast_and_damage<G: EmitStore + Source>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &[Event],
-    pre: &mut Pre,
+    pre: &mut Pre<'_>,
 ) -> Result<bool, ActError>
 where
     G::Derived: Buffer,
@@ -571,7 +580,7 @@ where
 /// filtered spell-cast tallies (`NONCREATURE_SPELLS_CAST` when the spell is not
 /// a creature, `INSTANT_SORCERY_SPELLS_CAST` when it is an instant or sorcery).
 /// Assumes `d` holds fresh `chars`.
-fn tally_cast<D: Buffer>(d: &D, si: usize, pre: &mut Pre) {
+fn tally_cast<D: Buffer>(d: &D, si: usize, pre: &mut Pre<'_>) {
     let Some(e) = chars::get(&d.view(), si) else {
         return;
     };
@@ -599,7 +608,7 @@ fn tally_freerunning<G: EmitStore + Source>(
     d: &G::Derived,
     prog: &dyn gx_view::derive::Program,
     src: u32,
-    pre: &mut Pre,
+    pre: &mut Pre<'_>,
 ) where
     G::Derived: Buffer,
 {
