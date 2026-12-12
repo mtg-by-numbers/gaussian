@@ -65,12 +65,6 @@ taskset -c "$(($(nproc) - 1))" perf stat -x, \
   ./target/release/gx-bench transition 5000 4
 ```
 
-`tools/bench/hw.py` automates this counter set in non-multiplexed groups, drops events the host kernel does not expose, and prints differenced medians and spreads per unit:
-
-```sh
-python3 tools/bench/hw.py --only transition@4,search_mark@4 --pin "$(($(nproc) - 1))"
-```
-
 **What it cannot see.** Which function, inlined callee, or source line caused the cycles or misses, call stacks, and heap allocations.
 
 **Quiet machine.** Required for `cycles:u`, IPC, cache and TLB misses, and wall clock (pin the core, take the shared lock, and check load first). User-mode `instructions:u` alone is insensitive to host load.
@@ -139,7 +133,7 @@ callgrind_annotate --auto=no --threshold=100 --inclusive=yes \
   --show=Ir,D1mr,D1mw,DLmr,DLmw target/bench-scratch/cache/cg.out
 ```
 
-**What it cannot see.** The real host CPU's cache geometry, hardware prefetchers, out-of-order memory-level parallelism, TLB misses, DRAM bandwidth, or multi-core coherence. Simulated misses are advisory only and never gate; confirm real cache behaviour with `perf stat` and `tools/bench/hw.py`.
+**What it cannot see.** The real host CPU's cache geometry, hardware prefetchers, out-of-order memory-level parallelism, TLB misses, DRAM bandwidth, or multi-core coherence. Simulated misses are advisory only and never gate; confirm real cache behaviour with `perf stat` (see above).
 
 **Quiet machine.** Not needed. The cache simulator is deterministic.
 
@@ -202,9 +196,9 @@ Training seeds are fixed and Oracle ids only, no card names and no list files. P
 
 `Ir` per unit of the gated rows, release against PGO (measured at `81c1048b`): `transition@8` -1.4%, `legal@8` -1.3%, `search_mark@4` -3.3%, `search_mark@8` -3.4%, `derive_dirty1@8` -2.3%, `fork@4` level, `real_cmdr_game@4` -4.6%, `trigger_wipe@4` -12.3%, `blob@4` -12.6%, `replace_choice@4` +15.2%.
 
-The gated rows move in both directions: the profile is chosen for whole games, so a stub-card microbench can get the code layout for a path a game never takes, and `replace_choice@4` pays for it. That, and a profile that moves with every code change, is why the gate ([14 speed and allocation](../hld/14-speed-alloc.md)) keeps building the release profile and why the pins bot never measures a PGO binary. A throughput run that takes a binary path opts in instead: `tools/bench/hw.py --bin <fast.sh's gx-bench>`, `tools/bench/gameprof.py --gx-bench <same>`, or a self-play or soak script that calls `gx-bench` itself.
+The gated rows move in both directions: the profile is chosen for whole games, so a stub-card microbench can get the code layout for a path a game never takes, and `replace_choice@4` pays for it. That, and a profile that moves with every code change, is why the gate ([14 speed and allocation](../hld/14-speed-alloc.md)) keeps building the release profile and why the pins bot never measures a PGO binary. A throughput run that takes a binary path opts in instead: `tools/bench/gameprof.py --gx-bench <same>`, or a self-play or soak script that calls `gx-bench` itself.
 
-**What it cannot see.** Cycles, cache behaviour, or a gain that holds on another microarchitecture: the profile is tuned for the paths these games take and for the host that trained it, and a different CPU's inlining trade-offs can move the result. Confirm with `perf stat` on a quiet machine (`tools/bench/hw.py`), never with Callgrind alone.
+**What it cannot see.** Cycles, cache behaviour, or a gain that holds on another microarchitecture: the profile is tuned for the paths these games take and for the host that trained it, and a different CPU's inlining trade-offs can move the result. Confirm with `perf stat` on a quiet machine, never with Callgrind alone.
 
 **Quiet machine.** Not needed to build or to count `Ir`; the hardware counters of any comparison run are timed work and need the discipline under "Rules" below.
 
@@ -221,7 +215,6 @@ The gated rows move in both directions: the profile is chosen for whole games, s
 | `tools/bench/run.py` | landed | Differenced Callgrind `Ir`, simulated misses, and top symbols across the `gx-bench` suite (with `perf` fallback) | `python3 tools/bench/run.py [--only NAME@SEATS] [--no-cache-sim]` | No (Callgrind) |
 | `tools/bench/regress.py` | landed | One-sided merge gate: compares gated rows (`Ir` only) against `docs/hld/spec/bench-baseline.json` | `python3 tools/bench/regress.py --report` | No |
 | `tools/bench/scale.py` | landed | How cost grows along board axes (permanents, effects, triggers, replacements, graveyard, seats), with linear slopes | `python3 tools/bench/scale.py --gaussian-only` | No |
-| `tools/bench/hw.py` | landed | Differenced hardware counters and wall clock via `perf stat` in non-multiplexed groups, plus multi-process throughput | `python3 tools/bench/hw.py --only NAME@SEATS --pin CPU` | Yes |
 | `gx-bench --sizes` | landed | Compiled byte sizes of `store`, `derived`, and `scratch` for four-seat and eight-seat layouts | `./target/release/gx-bench --sizes` | No |
 | [Byte ledger](../hld/01-store-identity-zones.md#byte-ledger) | landed | Canonical record-by-record byte ledger in doc 01, backed by `docs/hld/layouts/*.toml` | `python3 tools/spike/layout.py --check` | No |
 | `tools/bench/startup.py` | landed | Start-up cost of `xengine --games 0`, split into parts by `perf record` and Callgrind, plus sweep-floor reconciliation | `python3 -I tools/bench/startup.py --decks DIR` | Yes (timed steps) |
@@ -232,9 +225,9 @@ The gated rows move in both directions: the profile is chosen for whole games, s
 
 **Per-game set-up.** A whole-game run over deck lists (`gx-bench --decks ... --play N`) links its four lists once per table, not once per seed: `real_cmdr::link::table::play` clones the per-table facts for each seed and takes the compiled program back from the finished world to seat the next. A seed after the first costs about 9.3 million instructions, where a link per seed cost about 37.6 million (measured at `a48c56c0`, `--decks 001 002 004 005 --standins --turns 8`, differencing a 36-seed and a 1-seed run). So a profile of one seed is mostly the table's one-time link and card load, and a profile of many seeds is mostly play; difference two seed counts, as the suite does, to see play alone. The gated `real_cmdr_game` rows never call `play`, so this does not move them.
 
-**What they cannot see.** Each script inherits the blind spots of its underlying backend: Callgrind scripts (`run.py`, `regress.py`, `scale.py`) do not measure real cycles or wall time; `hw.py` does not attribute cycles to symbols; layout checks do not measure dynamic working set. Note that `gx-ledger` (`crates/gx-scenario/bin/ledger.rs`) is the **CR compliance ledger** that runs rules scenarios and records rule status, not a performance tool.
+**What they cannot see.** Each script inherits the blind spots of its underlying backend: Callgrind scripts (`run.py`, `regress.py`, `scale.py`) do not measure real cycles or wall time; `perf stat` does not attribute cycles to symbols; layout checks do not measure dynamic working set. Note that `gx-ledger` (`crates/gx-scenario/bin/ledger.rs`) is the **CR compliance ledger** that runs rules scenarios and records rule status, not a performance tool.
 
-**Quiet machine.** Not needed for `run.py` (Callgrind), `regress.py`, `scale.py`, `gx-bench --sizes`, or layout checks. Required for `hw.py` and the timed `perf stat` / `perf record` steps of `startup.py` and `gameprof.py`.
+**Quiet machine.** Not needed for `run.py` (Callgrind), `regress.py`, `scale.py`, `gx-bench --sizes`, or layout checks. Required for the timed `perf stat` / `perf record` steps of `startup.py` and `gameprof.py`.
 
 ## Rules
 
