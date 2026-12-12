@@ -1,0 +1,42 @@
+# A real creature (Oracle id 30e58e88-ac99-4d32-b2fe-6d6cb6288af3) with the ability "{X}, {T}: Untap X
+# target lands", activated with X = 3. One of the three chosen lands leaves the battlefield before the
+# ability resolves, so that target is illegal as it resolves while the other two stay legal: the
+# ability still resolves and untaps the two that remain, and not the land it was never aimed at
+# (CR 608.2b, 602.2b, 601.2c, 107.3a).
+scenario an-x-target-ability-acts-on-the-targets-still-legal
+cites 601.2c
+source cr-rule 608.2b
+seats 2
+format duel
+tag activate target x resolve oracle
+def "Stand-in Untapper" oracle 30e58e88-ac99-4d32-b2fe-6d6cb6288af3
+def "Wide Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Untapper" as @mage
+card p1 battlefield "Wide Field" as @a tapped
+card p1 battlefield "Wide Field" as @b tapped
+card p1 battlefield "Wide Field" as @c tapped
+card p1 battlefield "Wide Field" as @d tapped
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mage
+p1 choose 3
+p1 choose target @a
+p1 choose target @b
+p1 choose target @c
+p1 choose done
+p1 op EXILE @a
+p1 pass
+p2 pass
+
+[expect]
+zone @a exile
+untapped @b
+untapped @c
+tapped @d
