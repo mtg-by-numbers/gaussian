@@ -18,10 +18,14 @@ fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
 }
 
-fn bf_move(obj: &str, ctrl: &str, tapped: bool, ctrs: &str, st: &str, arr_c: &str) -> Value {
-    json(&format!(
+fn bf_move_text(obj: &str, ctrl: &str, tapped: bool, ctrs: &str, st: &str, arr_c: &str) -> String {
+    format!(
         r#"{{"kind":"Move","args":{{"objects":{obj},"destination":{{"Battlefield":{{"arrival":{{"controller":{arr_c},"counters":{ctrs},"states":{st},"tapped":{tapped}}},"controller":{ctrl}}}}},"qualifiers":[]}}}}"#
-    ))
+    )
+}
+
+fn bf_move(obj: &str, ctrl: &str, tapped: bool, ctrs: &str, st: &str, arr_c: &str) -> Value {
+    json(&bf_move_text(obj, ctrl, tapped, ctrs, st, arr_c))
 }
 
 fn put_ctr(set: ObjSet, controller: PlayerRef, tapped: bool, counter: Counter, count: Num) -> Effect {
@@ -85,21 +89,44 @@ fn battlefield_arrivals_with_counters_lower_and_read_all_fields() {
             bf_move(BOUND0_GY, BOUND0, false, &pair(MINUS1, &k_const(1)), "[]", "null"),
             put_ctr(gy0, PlayerRef::Bound(0), false, Counter::MinusOne, Num::Fixed(1)),
         ),
-        (
-            bf_move(r#"{"kind":"Selected","args":0}"#, TARGET_P0, true, "[]", "[]", "null"),
-            Effect::Library(Box::new(Library::Put {
-                from: Chosen::Selected(0),
-                to: Dest::Battlefield,
-                tapped: true,
-                controller: PlayerRef::Target(0),
-            })),
-        ),
     ];
     for (v, want) in cases {
         let (res, ledger) = fields::armed(&v, || ability::effect(&v));
         assert_eq!(res.expect("arrival lowers"), want);
         assert!(ledger.unread(&v).is_empty(), "unread fields: {:?}", ledger.unread(&v));
     }
+}
+
+/// The move of search result 0, after the search that made it (CR 701.23).
+fn after_search(text: &str) -> Value {
+    let search = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Search","args":{"also":[],"choices":[{"constraints":[],"count":{"UpTo":{"kind":"Constant","args":1}},"filter":{"kind":"Any"}}],"either":false,"library_owner":{"kind":"AbilityController"},"outside":false,"searcher":{"kind":"AbilityController"},"top":null}}}}"#;
+    json(&format!(
+        r#"{{"instructions":[{search},{{"kind":"Effect","args":{{"result":4294967295,"operation":{text}}}}}]}}"#
+    ))
+}
+
+/// A put of the found cards under a target player's control reads all its
+/// fields, and one with counters stays refused.
+#[test]
+fn a_put_of_found_cards_reads_its_arrival() {
+    let sel = r#"{"kind":"Selected","args":0}"#;
+    let body = after_search(&bf_move_text(sel, TARGET_P0, true, "[]", "[]", "null"));
+    let (res, ledger) = fields::armed(&body, || ability::body(Some(&body), Vec::new()));
+    assert_eq!(
+        res.expect("lowers").effects[1],
+        Effect::Library(Box::new(Library::Put {
+            from: Chosen::Selected(0),
+            to: Dest::Battlefield,
+            tapped: true,
+            controller: PlayerRef::Target(0),
+        }))
+    );
+    assert!(ledger.unread(&body).is_empty(), "unread fields: {:?}", ledger.unread(&body));
+    let counted = after_search(&bf_move_text(sel, YOU, false, &pair(CHARGE, &k_const(7)), "[]", "null"));
+    assert_eq!(
+        ability::body(Some(&counted), Vec::new()).unwrap_err(),
+        "shape:arrival"
+    );
 }
 
 /// Out-of-scope arrivals (attacking states, multiple counter entries, arrival
@@ -122,7 +149,6 @@ fn unsupported_arrivals_refuse() {
         (bf_move(TARGET0, YOU, false, &pair(PLUS1, &k_const(-1)), "[]", "null"), "shape:arrival"),
         (bf_move(TARGET0, YOU, false, &pair(r#"{"PowerToughness":[2,2]}"#, &k_const(1)), "[]", "null"), "CounterKind::PowerToughness"),
         (bf_move(TARGET0, YOU, false, &pair(r#"{"Named":"FinalityCounter"}"#, &k_const(1)), "[]", "null"), "CounterName::FinalityCounter"),
-        (bf_move(r#"{"kind":"Selected","args":0}"#, YOU, false, &pair(CHARGE, &k_const(7)), "[]", "null"), "shape:arrival"),
         (exile, "shape:arrival"),
     ];
     for (v, want) in cases {

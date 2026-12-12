@@ -221,6 +221,7 @@ files! {
     sb_trig = "sb_trig.rs",
     scavenge = "scavenge.rs",
     search_any_number = "search_any_number.rs",
+    search_in_body = "search_in_body.rs",
     shared_name = "shared_name.rs",
     snow_mana = "snow_mana.rs",
     source_cache = "source_cache.rs",
