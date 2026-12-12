@@ -313,6 +313,7 @@ files! {
     static_parts = "static_parts.rs",
     static_replacements = "static_replacements.rs",
     static_scope_live = "static_scope_live.rs",
+    static_source_matches = "static_source_matches.rs",
     static_turn_history = "static_turn_history.rs",
     static_yard_count = "static_yard_count.rs",
     subtype_kinds = "subtype_kinds.rs",

@@ -73,6 +73,38 @@ pub(super) fn filter(
     Ok(pf)
 }
 
+/// The compiled filter of a `SourceMatches` static, "as long as this has four
+/// or more counters" (CR 611.3a, 122.1): the source's own counters, tapped
+/// status, combat status and (when no part of the static writes a layer the
+/// filter reads) its characteristics. A filter that reads a characteristic
+/// needs every part in layer 6 or later and reads only [`CHARS`]
+/// (`engine:static source matches layer` / `reads`, CR 613.1, 613.8); one that
+/// reads the history of the turn, a mark or a choice refuses
+/// `engine:static source matches reads`.
+pub(super) fn source_filter(
+    filter: &Filter,
+    parts: &[PartRow],
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    let what = "source matches";
+    let pf = crate::filter::compile_with(filter, Site::Other, st, crate::filter::fills::SCOPE)?;
+    let status = f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH;
+    if pf.chars_reads & !CHARS != 0
+        || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::CONTROLLER | status) != 0
+        || pf.ctx_reads & !(f::ZONE | f::CONTROLLER) != 0
+        || pf.reads_mark()
+        || pf.reads_chosen()
+        || pf.reads_defender()
+        || pf.reads_defending()
+    {
+        return Err(format!("engine:static {what} reads"));
+    }
+    if (pf.chars_reads != 0 || pf.reads_worn()) && !parts.iter().all(|p| late(p.op)) {
+        return Err(format!("engine:static {what} layer"));
+    }
+    Ok(pf)
+}
+
 /// The card-type mask ([`crate::filter::type_bit`] order, `0`: any card) of a
 /// `YardAtLeast` count, "as long as `n` or more [cards] are in your graveyard"
 /// (CR 611.3a, 404.1, 205.2a): every card, one card type, or a union of card
