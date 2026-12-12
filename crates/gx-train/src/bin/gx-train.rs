@@ -570,7 +570,70 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gx_encode::rows::ROWS_2;
+    use gx_encode::rows::{ROWS_2, SEAT2_W};
+    use gx_infer::kit::fixed;
+    use gx_infer::mlp::ENCODER;
+    use gx_log::game::End;
+    use gx_log::train::{self as rec, Cand, Decision, Ending, Header, Shape, Writer};
+
+    fn write_corpus(path: &Path) {
+        const POT: u64 = 65_536;
+        let shape = |b: &gx_encode::schema::Block| Shape {
+            name: b.name.to_owned(),
+            width: b.width() as u16,
+            max: b.rows.max() as u16,
+        };
+        let h = Header {
+            commit: "test".to_owned(),
+            cards: "none".to_owned(),
+            label: "fixture".to_owned(),
+            record: 0,
+            encoder: ENCODER.to_owned(),
+            hash: ROWS_2.hash(),
+            seats: 4,
+            one: POT,
+            blocks: ROWS_2.blocks.iter().map(shape).collect(),
+            options: shape(&ROWS_2.options),
+        };
+        let (mut out, mut w) = (Vec::new(), Writer::default());
+        rec::header(&h, &mut out);
+        let mut x = fixed(&ROWS_2, 0);
+        for s in 0..usize::from(x.rows[1]) {
+            x.cells[ROWS_2.offset(1) + s * usize::from(SEAT2_W)] = s as i32;
+        }
+        let cands = [Cand {
+            option: 0,
+            visits: 4,
+            prior: (POT / 2) as u32,
+            q: 1_000,
+        }];
+        let value = [POT as i64 / 4; 4];
+        for g in 1..=8u64 {
+            let d = Decision {
+                at: 0,
+                turn: 1,
+                seat: 0,
+                choice: 0,
+                rows: &x.rows,
+                cells: &x.cells,
+                options: &x.options,
+                cands: &cands,
+                value: &value,
+            };
+            w.sample(&h, &d).expect("sample");
+            let end = Ending {
+                seed: g,
+                rotation: 0,
+                end: End::Over,
+                turn: 2,
+                place2: vec![2, 5, 5, 5],
+                shares: vec![POT, 0, 0, 0],
+                left: vec![0; 4],
+            };
+            w.finish(&h, &end, &mut out).expect("game");
+        }
+        std::fs::write(path, out).expect("write corpus");
+    }
 
     #[test]
     fn binary_installs_checking_allocator_for_kit_gold() {
@@ -583,5 +646,53 @@ mod tests {
         .expect("uniform net loads");
         gx_infer::kit::gold(m.as_ref(), &ROWS_2)
             .expect("gx-train binary must install checking allocator for kit::gold");
+    }
+
+    #[test]
+    fn fit_exports_a_net_that_passes_the_kit() {
+        let base = std::env::var_os("TEST_TMPDIR")
+            .or_else(|| option_env!("CARGO_TARGET_TMPDIR").map(Into::into))
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::current_exe()
+                    .ok()?
+                    .parent()
+                    .map(Path::to_path_buf)
+            })
+            .expect("scratch parent");
+        let dir = base.join(format!("gx-train-bin-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let corpus = dir.join("run0.gxtrain");
+        write_corpus(&corpus);
+        let out = dir.join("net.gxn");
+        let args: Vec<String> = [
+            "--out",
+            out.to_str().expect("utf-8"),
+            "--no-cache",
+            "--epochs",
+            "1",
+            "--float-epochs",
+            "0",
+            "--batch",
+            "4",
+            "--holdout",
+            "0.3",
+            "--value",
+            "outcome",
+            "--threads",
+            "1",
+            corpus.to_str().expect("utf-8"),
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        let parsed = parse(&args).expect("parse");
+        run(&parsed).expect("fit exports a net");
+        assert!(out.is_file(), "exported net missing");
+        assert!(out.with_extension("gxtw").is_file(), "checkpoint missing");
+        gxnet(&["kit".to_owned(), out.to_str().expect("utf-8").to_owned()])
+            .expect("gxnet kit accepts exported net");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
