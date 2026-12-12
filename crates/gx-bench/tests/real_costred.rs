@@ -9,6 +9,8 @@
 
 gx_alloc::install!();
 
+mod pinned_cards;
+
 use gx_bench::real::RealBook;
 use gx_core::control::cast;
 use gx_core::control::game::{self, Setup};
@@ -16,7 +18,7 @@ use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_front::ir::ability::Ability;
 use gx_front::ir::costred::Who;
 use gx_front::ir::filter::{CardType, Filter};
-use gx_front::lower::{self, Lowered};
+use gx_front::lower::Lowered;
 use gx_front::ogram;
 use gx_state::event::{EmitStore, Event, EventKind as K, mana};
 use gx_state::journal::NoJournal;
@@ -134,7 +136,7 @@ fn a_real_cost_reducer_lowers_a_creature_spell() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let pool = lower::cached(&rel).expect("the faces decode");
+    let pool = pinned_cards::lower_ids(&rel, &[REDUCER, BEAR]);
     const REDUCER: &str = "439bf6d1-bd65-474b-a70c-7fdd446de4bb";
     const BEAR: &str = "24e48968-bfeb-4965-9e06-8b04397fcb53";
     let by_id = |id: &str| {

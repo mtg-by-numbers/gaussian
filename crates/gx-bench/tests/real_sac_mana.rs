@@ -7,12 +7,14 @@
 
 gx_alloc::install!();
 
+mod pinned_cards;
+
 use gx_bench::real::RealBook;
 use gx_core::control::activate::potential;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Env, StoreRng};
 use gx_core::mana::pays;
-use gx_front::lower::{self, Lowered};
+use gx_front::lower::Lowered;
 use gx_front::ogram;
 use gx_prog::spell::{GENERIC, leg};
 use gx_state::event::Event;
@@ -51,7 +53,7 @@ fn a_real_any_colour_sacrifice_source_pays_a_coloured_cost() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let pool = lower::cached(&rel).expect("the faces decode");
+    let pool = pinned_cards::lower_ids(&rel, &[CARD]);
     const CARD: &str = "b5eb72bb-897f-4911-a797-3153c31df3e0";
     let card = pool
         .iter()
