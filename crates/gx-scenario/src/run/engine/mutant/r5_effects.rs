@@ -10,21 +10,42 @@ group! {
     /// into one held batch, so the returning objects do not see each other
     /// enter (CR 610.3d, 603.6a).
     UntilReturnsOneAtATime,
+    /// A return at the beginning of a step runs as a one-shot effect in the
+    /// trigger step, so its controller is never asked to order it among its
+    /// other triggers (CR 603.3b, 603.7).
+    StepReturnIsOneShot,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::UntilReturnsOneAtATime, "until-returns-one-at-a-time")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::UntilReturnsOneAtATime, "until-returns-one-at-a-time"),
+    (M::StepReturnIsOneShot, "step-return-is-one-shot"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::UntilReturnsOneAtATime,
-    &["610.3d"],
-    &["two-until-returns-from-one-event-enter-together"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::UntilReturnsOneAtATime,
+        &["610.3d"],
+        &["two-until-returns-from-one-event-enter-together"],
+    ),
+    (
+        M::StepReturnIsOneShot,
+        &["603.3b"],
+        &[
+            "two-end-step-returns-of-one-seat-are-ordered-by-it",
+            "a-return-and-an-unearth-exile-at-one-end-step-are-ordered",
+            "a-return-and-an-each-end-step-trigger-are-ordered",
+        ],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::UntilReturnsOneAtATime, "gx-core::control::trigger::until")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::UntilReturnsOneAtATime, "gx-core::control::trigger::until"),
+    (M::StepReturnIsOneShot, "gx-core::trigger::link"),
+];
