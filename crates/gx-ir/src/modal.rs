@@ -40,3 +40,17 @@ pub struct ModalPick {
     /// Mana cost added for each chosen mode past the first (zero when none).
     pub surcharge: ManaCost,
 }
+
+/// A modal spell whose modes carry a cost (CR 700.2h, 702.172a), a weight
+/// under a budget (CR 107.18, 700.2i) or a repeat (CR 700.2d). Each list is
+/// indexed by mode; an empty one means the default (weight 1, no repeat, no cost).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ModalWeighted {
+    pub pick: ModalPick,
+    /// The most the chosen modes' weights may sum to (0: no budget).
+    pub budget: u8,
+    /// Each mode's weight.
+    pub weights: Vec<u8>,
+    pub same: Vec<bool>,
+    pub costs: Vec<ManaCost>,
+}

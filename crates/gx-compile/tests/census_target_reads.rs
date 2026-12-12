@@ -1,12 +1,11 @@
-//! The target-information census (TLKI-e; CR 608.2b, 608.2h), printed: over
-//! every body of the pinned release's pool that `gx_compile::routine`
-//! compiles, count the bodies that announce two or
-//! more targets (CR 601.2c) and read information about a target: an
-//! `Expr::Of(_, Target(i))` (power, toughness or mana value), a
-//! `PlayerRef::ControllerOf(Target(i))` or a `PlayerRef::OwnerOf(Target(i))`
-//! — the three reads `routine::targets::info_mask` names, walked here over
-//! the `gx_ir` body itself because that mask is private, `Modal`, `May`,
-//! `If`, `ChooseOne`, `Reflexive` and `ForEachPlayer` included.
+//! The target-information census (TLKI-e; CR 608.2b, 608.2h), printed: over every
+//! body of the pinned release's pool that `gx_compile::routine` compiles, count
+//! the bodies that announce two or more targets (CR 601.2c) and read information
+//! about a target: an `Expr::Of(_, Target(i))` (power, toughness or mana value),
+//! a `PlayerRef::ControllerOf(Target(i))` or a `PlayerRef::OwnerOf(Target(i))` —
+//! the three reads `routine::targets::info_mask` names, walked here over the
+//! `gx_ir` body itself because that mask is private, `Modal`, `May`, `If`,
+//! `ChooseOne`, `Reflexive` and `ForEachPlayer` included.
 //!
 //! A target that left before its spell resolved is illegal at resolution
 //! (CR 608.2b): the spell still resolves for its other targets, the illegal
@@ -239,7 +238,7 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) | Expr::PartySize(p) | Expr::StartingLife(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::Performed(_)
@@ -248,6 +247,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::LowestLife
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. } => {}
+            Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
             Expr::Of(_, o)
@@ -570,11 +570,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 effects(v, seen);
             }
         }
-        Effect::ModalPick(p) => {
-            for (_, v) in &p.modal.modes {
-                effects(v, seen);
-            }
-        }
+        #[rustfmt::skip]
+        Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
+        #[rustfmt::skip]
+        Effect::ModalWeighted(p) => p.pick.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => {
             player_ref(p.payer, seen);
