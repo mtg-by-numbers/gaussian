@@ -11,218 +11,22 @@
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use crate::value::Value;
 
+mod counter;
+pub use counter::Counter;
+mod destination;
+pub use destination::Destination;
+mod mana;
+pub use mana::Mana;
 mod choose_cards;
 pub use choose_cards::ChooseCards;
 mod recipient;
 pub use recipient::Recipient;
 mod target;
-pub use target::Target;
+pub use target::{Target, TargetBase, TargetForm, TargetKind};
 mod who;
 pub use who::Players;
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
-
-/// The plain target kinds a conditional target reuses (CR 115.1): the base
-/// [`TargetKind`] of a later conditional-target variant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum TargetBase {
-    /// A player.
-    Player,
-    /// An object in a zone.
-    Object(Zone),
-    /// A creature, planeswalker or battle on the battlefield, or a player
-    /// (CR 115.4, "any target").
-    Any,
-}
-
-/// What one target may be (CR 115.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum TargetKind {
-    /// A player.
-    Player,
-    /// An object in a zone.
-    Object(Zone),
-    /// A creature, planeswalker or battle on the battlefield, or a player
-    /// (CR 115.4, "any target").
-    Any,
-    /// Chosen only if the gift was promised (CR 702.174m).
-    GiftOnly(TargetBase),
-    // SEAM-LOW-1 (seam 12-04)
-    /// Chosen only if the spell was kicked (CR 702.33g, 601.2c): "if this
-    /// spell was kicked, also target ...".
-    KickedOnly(TargetBase),
-    // M1T-4 (D-LABEL append)
-    /// One target of an "up to N target ..." word (CR 115.1, 601.2c): it may
-    /// be left unchosen, which leaves the word's later targets unchosen too.
-    /// The `u8` is its place in the word, 0 for the first: a later place is
-    /// a new target of the same word, never the same object again.
-    UpTo(TargetBase, u8),
-    /// An object in either of two zones (CR 115.1, 601.2c, 707.10c): "target
-    /// spell or permanent", one target whose legal set is the union of both
-    /// zones rather than a mode announced first.
-    Either(Zone, Zone),
-    // #3942 (D-LABEL append)
-    /// Chosen only when the spell's alternative cost was not paid (CR 118.9,
-    /// 601.2c, 702.96a, 702.148a).
-    UnpaidAltOnly(TargetBase),
-    /// Chosen only when the spell's alternative cost was paid (CR 118.9,
-    /// 601.2c, 702.148a).
-    PaidAltOnly(TargetBase),
-}
-
-/// How many objects or players one target word announces (CR 115.1, 601.2c).
-/// [`Body::targets`] still holds one [`Target`] per target (M1S-11 moves it
-/// onto this form); only [`TargetForm::Divided`] is read from [`Body::divided`].
-///
-/// Grown only by appending variants (additive IR).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum TargetForm {
-    /// One target (CR 115.1).
-    One(Target),
-    // M1S-11
-    /// One target announced once for each player of `players` (CR 115.1c:
-    /// "for each opponent, up to one target ... that player controls"):
-    /// `min` to `max` per player, `0` min for "up to".
-    PerPlayer {
-        /// What each target may be.
-        spec: Target,
-        /// The players one target is announced for, in seat order.
-        players: PlayerSet,
-        /// The fewest targets per player.
-        min: u8,
-        /// The most targets per player.
-        max: u8,
-    },
-    // M1T-4
-    /// Zero to `max` targets, each passing `spec`, no object chosen twice for
-    /// this one word "target" (CR 115.1, 601.2c).
-    UpTo {
-        /// What each target may be.
-        spec: Target,
-        /// The most targets.
-        max: u8,
-    },
-    // M1T-5
-    /// Up to `up_to` targets passing `spec` among which `total` is divided as
-    /// the spell is put on the stack, at least one to each (CR 601.2d); an
-    /// effect reads each target's share through `Value::Share`.
-    Divided {
-        /// What each target may be.
-        spec: Target,
-        /// The most targets.
-        up_to: Value,
-        /// The amount divided among them, locked at announcement (CR 601.2d).
-        total: Value,
-    },
-}
-
-/// A counter kind (CR 122.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Counter {
-    /// +1/+1 (CR 122.1a).
-    PlusOne,
-    /// -1/-1 (CR 122.1a).
-    MinusOne,
-    /// Stun (CR 122.1d).
-    Stun,
-    /// Page (CR 122.1: a counter with no rules meaning of its own).
-    Page,
-    // SEAM-LAY-1 (LAY-S1, seam 12-04)
-    /// Lore (CR 122.1, 715.3): a Saga's progress.
-    Lore,
-    // SEAM-LAY-1 (LAY-X1, seam 12-04)
-    /// Level (CR 122.1, 711.2): a leveler's progress.
-    Level,
-    /// Charge (CR 122.1: a counter with no rules meaning of its own; a
-    /// Spacecraft's station counters are charge counters, 722.2).
-    Charge,
-    // M1P-0b (seam M1P)
-    /// Gold (CR 122.1: no rules meaning of its own).
-    Gold,
-    /// Soul (CR 122.1: no rules meaning of its own).
-    Soul,
-    /// Incubation (CR 122.1: no rules meaning of its own).
-    Incubation,
-    /// Fellowship (CR 122.1: no rules meaning of its own).
-    Fellowship,
-    /// Divinity (CR 122.1: no rules meaning of its own).
-    Divinity,
-    /// Revival (CR 122.1: no rules meaning of its own).
-    Revival,
-    /// Wish (CR 122.1: no rules meaning of its own).
-    Wish,
-    /// Bait (CR 122.1: no rules meaning of its own).
-    Bait,
-    /// Stash (CR 122.1: no rules meaning of its own).
-    Stash,
-    /// Loyalty (CR 122.1, 306.5b).
-    Loyalty,
-    // SB-PLAIN (single-blocker run 11)
-    /// A counter with no rules meaning of its own (CR 122.1), named by its
-    /// index in [`PLAIN_COUNTERS`].
-    Plain(u8),
-    // SB-KWCOUNTER (single-blocker run 12)
-    /// A keyword counter (CR 122.1b): its object has the keyword while it
-    /// has the counter, named by its index in [`KEYWORD_COUNTERS`].
-    Keyword(u8),
-    // #3950 (D-LABEL append)
-    /// Poison (CR 122.1f, 704.5c): a player counter.
-    Poison,
-    /// Defense (CR 122.1, 310.4b).
-    Defense,
-}
-
-/// A destination of a move (CR 400.3: a card goes to its owner's zone).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Destination {
-    /// Its owner's hand.
-    Hand,
-    /// Its owner's graveyard.
-    Graveyard,
-    /// Exile.
-    Exile,
-    /// Its owner's library, on top.
-    LibraryTop,
-    /// Its owner's library, on the bottom.
-    LibraryBottom,
-    // M1T-15c (D-LABEL append)
-    /// Its owner's library, `n`th from the top (`n` from 2): `n - 1` cards
-    /// above it, or on the bottom when the library holds fewer than `n`
-    /// cards (CR 401.7).
-    LibraryFromTop(u8),
-    // RS-701-24d (D-LABEL append)
-    /// Its owner's library, shuffled in: the object joins the library and
-    /// that library is shuffled, even when the object goes elsewhere or is
-    /// gone (CR 701.24a, 701.24c); moving a set shuffles each library once,
-    /// even when the set is empty (CR 701.24d).
-    LibraryShuffled,
-}
-
-/// One mana type `ADD_MANA` adds: W, U, B, R, G, colourless (CR 106.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Mana {
-    /// White.
-    W,
-    /// Blue.
-    U,
-    /// Black.
-    B,
-    /// Red.
-    R,
-    /// Green.
-    G,
-    /// Colourless.
-    C,
-    /// The colour its source's controller chose as it entered (CR 607.2,
-    /// 106.1). Its number, 7, is the engine's chosen-colour mana type.
-    Chosen = 7,
-    // M1DB-1 (IR 105)
-    /// One mana of any one colour, chosen as it is added (CR 106.1, 106.4):
-    /// only in a restricted production (`crate::mana::ManaMore`), which
-    /// `gx-compile` splits into one mana ability per colour (CR 605.1a), so
-    /// no unit of this type is ever added. It prints no symbol (CR 903.4).
-    Any = 8,
-}
 
 /// One effect instruction (CR 608.2c).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

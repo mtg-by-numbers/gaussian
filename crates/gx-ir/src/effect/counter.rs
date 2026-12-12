@@ -1,0 +1,60 @@
+//! `gx-ir::effect::counter`: [`Counter`], moved out of [`super`] (the file-length cap).
+
+#[cfg(doc)]
+use super::{KEYWORD_COUNTERS, PLAIN_COUNTERS};
+
+/// A counter kind (CR 122.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Counter {
+    /// +1/+1 (CR 122.1a).
+    PlusOne,
+    /// -1/-1 (CR 122.1a).
+    MinusOne,
+    /// Stun (CR 122.1d).
+    Stun,
+    /// Page (CR 122.1: a counter with no rules meaning of its own).
+    Page,
+    // SEAM-LAY-1 (LAY-S1, seam 12-04)
+    /// Lore (CR 122.1, 715.3): a Saga's progress.
+    Lore,
+    // SEAM-LAY-1 (LAY-X1, seam 12-04)
+    /// Level (CR 122.1, 711.2): a leveler's progress.
+    Level,
+    /// Charge (CR 122.1: a counter with no rules meaning of its own; a
+    /// Spacecraft's station counters are charge counters, 722.2).
+    Charge,
+    // M1P-0b (seam M1P)
+    /// Gold (CR 122.1: no rules meaning of its own).
+    Gold,
+    /// Soul (CR 122.1: no rules meaning of its own).
+    Soul,
+    /// Incubation (CR 122.1: no rules meaning of its own).
+    Incubation,
+    /// Fellowship (CR 122.1: no rules meaning of its own).
+    Fellowship,
+    /// Divinity (CR 122.1: no rules meaning of its own).
+    Divinity,
+    /// Revival (CR 122.1: no rules meaning of its own).
+    Revival,
+    /// Wish (CR 122.1: no rules meaning of its own).
+    Wish,
+    /// Bait (CR 122.1: no rules meaning of its own).
+    Bait,
+    /// Stash (CR 122.1: no rules meaning of its own).
+    Stash,
+    /// Loyalty (CR 122.1, 306.5b).
+    Loyalty,
+    // SB-PLAIN (single-blocker run 11)
+    /// A counter with no rules meaning of its own (CR 122.1), named by its
+    /// index in [`PLAIN_COUNTERS`].
+    Plain(u8),
+    // SB-KWCOUNTER (single-blocker run 12)
+    /// A keyword counter (CR 122.1b): its object has the keyword while it
+    /// has the counter, named by its index in [`KEYWORD_COUNTERS`].
+    Keyword(u8),
+    // #3950 (D-LABEL append)
+    /// Poison (CR 122.1f, 704.5c): a player counter.
+    Poison,
+    /// Defense (CR 122.1, 310.4b).
+    Defense,
+}
