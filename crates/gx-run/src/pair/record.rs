@@ -269,6 +269,7 @@ pub fn play_rotated(
     cap: u64,
     s: &mut Sinks,
 ) -> Result<Played, String> {
+    super::live::rotation(rotation);
     if s.game.is_none() && s.train.is_none() {
         return game::play_rotated(t, seed, deck_shift, arms, cap, None, None);
     }

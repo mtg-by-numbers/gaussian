@@ -89,12 +89,15 @@ pub(super) fn run_seeds<T: Send>(
     let next = AtomicUsize::new(0);
     let slots: Vec<Mutex<Option<SeedOut<T>>>> = (0..count).map(|_| Mutex::new(None)).collect();
 
+    let live = super::live::Run::current();
     std::thread::scope(|sc| {
         for _ in 0..workers {
+            let live = live.clone();
             let next = &next;
             let slots = &slots;
             let f = &f;
             sc.spawn(move || {
+                let _slot = live.as_ref().map(|r| r.install());
                 loop {
                     let idx = next.fetch_add(1, Ordering::Relaxed);
                     if idx >= count {

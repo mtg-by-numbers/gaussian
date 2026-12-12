@@ -57,6 +57,7 @@ mod game_seats_tests;
 #[cfg(test)]
 mod game_standin_tests;
 mod json;
+pub mod live;
 mod par;
 pub mod record;
 pub mod search_arm;
@@ -122,6 +123,8 @@ struct Args {
     train_record_leaves: u32,
     /// `--train-samples-per-seat K`: cap on root samples per seat per game (`None` = uncapped).
     train_samples_per_seat: Option<u32>,
+    /// `--live SECS`: seconds between writes of `<out>.live.json` (0 = off).
+    live: u64,
     /// `--jobs N`: parallel worker threads across seeds (1 = serial).
     jobs: usize,
     /// `--rotations N`: rotations per seed (`1..=game_seats`, default `game_seats`).
@@ -153,6 +156,34 @@ impl Args {
             ));
         }
         Ok(path)
+    }
+
+    /// Starts the live status of a run of `arms` (`--live`), `None` when off:
+    /// the writer, and this thread's slot until the guard drops.
+    fn live_start(
+        &self,
+        arms: Vec<String>,
+        argv: &[String],
+    ) -> Result<Option<(live::Writer, live::Guard)>, String> {
+        if self.live == 0 {
+            return Ok(None);
+        }
+        let seeds = self.seeds.1 - self.seeds.0 + 1;
+        let run = live::Run::new(live::Meta {
+            arms,
+            lists: self
+                .lists
+                .as_ref()
+                .map_or("fixed".to_owned(), |p| p.display().to_string()),
+            seeds: self.seeds,
+            commit: self.commit.clone(),
+            command: argv.to_vec(),
+            total: seeds * self.rotations as u64,
+        });
+        let slot = run.install();
+        let path = live::path_for(&self.out_path()?);
+        let writer = live::Writer::start(run, path, std::time::Duration::from_secs(self.live));
+        Ok(Some((writer, slot)))
     }
 
     /// `--record DIR`'s and `--train-record DIR`'s writers over `t`, `arms`
@@ -297,6 +328,22 @@ fn table(a: &Args) -> Result<game::Tables, String> {
 }
 
 /// `pair`'s run: the schedule, the statistics, the document and the summary.
+fn execute_live(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String> {
+    let live = a.live_start(
+        a.seats
+            .clone()
+            .unwrap_or_else(|| vec![a.candidate.clone(), a.field.clone()]),
+        argv,
+    )?;
+    let r = execute(policies, a, argv);
+    if let Some((w, slot)) = live {
+        drop(slot);
+        w.finish();
+    }
+    r
+}
+
+/// `pair`'s run without the live status.
 fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String> {
     if let Some(names) = &a.seats {
         return seats::execute(policies, a, names, argv);
@@ -545,7 +592,7 @@ fn self_check(rows: &[Row], a: &Args, win_share: Estimate, place: Estimate) -> R
 /// arms of `policies` at the seats.
 pub fn run(argv: &[String], policies: &Policies) -> Result<(), String> {
     let args = parse(argv)?;
-    execute(policies, &args, argv)
+    execute_live(policies, &args, argv)
 }
 
 /// The program entry: reads `std::env::args`, prints a refusal, and exits 2
@@ -559,7 +606,7 @@ pub fn main_with(policies: &Policies) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match execute(policies, &args, &argv) {
+    match execute_live(policies, &args, &argv) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("pair: {e}");

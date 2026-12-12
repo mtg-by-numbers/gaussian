@@ -104,3 +104,50 @@ fn a_record_replays_to_every_turn_hash() {
         Err(Refused::Commit { .. })
     ));
 }
+
+/// The live status (`pair::live`, issue #4359) changes no game: a game played
+/// with a run's counters installed equals the bare game, and a whole `pair`
+/// run writes the same result document with `--live 0` and `--live 1`, apart
+/// from its own command line, and leaves a `done` live file only when on.
+#[test]
+fn live_status_changes_no_result() {
+    let t = game::fixed().expect("tables");
+    let run = gx_run::pair::live::Run::new(gx_run::pair::live::Meta {
+        arms: vec!["hbot".into(), "heuristic".into()],
+        lists: "fixed".into(),
+        seeds: (3, 3),
+        commit: COMMIT.into(),
+        command: Vec::new(),
+        total: 1,
+    });
+    let bare = game::play(&t, 3, &mut arms(&t, 3), CAP);
+    let live = {
+        let _slot = run.install();
+        game::play(&t, 3, &mut arms(&t, 3), CAP)
+    };
+    assert_eq!(live, bare, "the counters changed the game");
+    let text = run.render(false);
+    assert!(text.contains("\"games_done\":1"), "{text}");
+
+    let args = |out: &str, live: &str| -> Vec<String> {
+        ["--candidate", "hbot", "--field", "heuristic", "--seeds", "1..1", "--commit", COMMIT, "--live", live, "--out", out]
+            .map(str::to_owned)
+            .to_vec()
+    };
+    let doc = |out: &str, live: &str| {
+        gx_run::pair::run(&args(out, live), &Policies::builtin()).expect("the run succeeds");
+        std::fs::read_to_string(out)
+            .expect("the result")
+            .lines()
+            .filter(|l| !l.contains("\"command\""))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let (off, on) = ("target/live-tests/off.json", "target/live-tests/on.json");
+    let _ = std::fs::remove_file(format!("{off}.live.json"));
+    let (a, b) = (doc(off, "0"), doc(on, "1"));
+    assert_eq!(a, b, "the live status changed the result document");
+    assert!(!std::path::Path::new(&format!("{off}.live.json")).exists());
+    let file = std::fs::read_to_string(format!("{on}.live.json")).expect("the live file");
+    assert!(file.contains("\"done\":true"), "{file}");
+}
