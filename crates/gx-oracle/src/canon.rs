@@ -30,7 +30,7 @@
 //! | `PLAY_LAND` | `0x10` | `a` = card |
 //! | `SPECIAL` | `0x11` | `a` = object, `x` = special-action ordinal ([`special::TURN_UP`] `0`, [`special::PLOT`] `1`, [`special::FORETELL`] `2`; CR 116.2b, 116.2h, 116.2k) |
 //! | `CAST` | `0x30` | `a` = card, `x` = face (for a non-front face) or alternative-cost ordinal; a cast permitted from another zone (flashback, a graveyard or exile permission, the library's top) is not an alternative cost, so its `x` is the face (`0` for a front face) |
-//! | `ACTIVATE` | `0x40` | `a` = source, `x` = ability ordinal in printed order (never a mana ability) |
+//! | `ACTIVATE` | `0x40` | `a` = source, `x` = ability ordinal: its own activated abilities in printed order, then those other effects gave it, in the order given (never a mana ability) |
 //! | `ORDER` | `0x60` | `a` = source, `x` = the trigger's index, from 0, among the same source's triggers still unplaced at that decision (CR 603.3b) |
 //! | `ATTACK` | `0x70` | `a` = creature, `b` = defender ref |
 //! | `NO_ATTACK` | `0x71` | `a` = creature |
@@ -147,25 +147,26 @@
 //!    such source once (CR 601.2g-h). "Untapped sources" includes a permanent
 //!    that the same cost will sacrifice: its mana ability may be activated
 //!    before costs are paid (CR 601.2g before 601.2h; 602.2b).
-//!    Where a mana ability's cost in a payment takes other objects (a
-//!    sacrifice, a tap, a card discarded or exiled), the adapter chooses them
-//!    and records no decision: one at a time, the lowest ref that fits and is
-//!    no source this payment has still to activate (the ability's own source
-//!    too, if it is to be activated again), else the lowest that fits. An
-//!    ability that sacrifices another permanent is a candidate only when no
-//!    set without one pays, and a source counts once in (a) and (b) however
-//!    often it is activated. Each such choice is written as a `G` side record:
-//!    the engines were given it, so their agreement does not test it. Cost
-//!    picks of what is being paid for stay decisions.
-//!    A source whose mana ability costs mana (CR 605.1a) counts as one source
-//!    together with the sources that pay its cost: they count as their sum in
-//!    (a) and (b), they are keyed by its own ref, and the sources that pay its
-//!    cost are chosen by this same rule.
-//!    Where a chosen source has two or more abilities that could pay, the
-//!    abilities used are the ones that cost the payer the least life over the
-//!    whole payment (life costs and damage the abilities deal them, CR 119.4,
-//!    120.3a), then the first printed, source by source in ascending key
-//!    order. This never changes which sources are chosen.
+//!    Where a mana ability's cost in a payment takes other objects (a sacrifice, a tap, a card
+//!    discarded or exiled), the adapter chooses them and records no decision: one at a time, the
+//!    lowest ref that fits and is no source this payment has still to activate (the ability's own
+//!    source too, if it is to be activated again), else the lowest that fits. A permanent is tapped
+//!    once: one that a set taps for its own mana pays no tap another source of that set costs (CR
+//!    602.2b), and a set that would need it twice does not pay. An ability that sacrifices another
+//!    permanent is a candidate only when no set without one pays, and a source counts once in (a)
+//!    and (b) however often it is activated. Each such choice is written as a `G` side record: the
+//!    engines were given it, so their agreement does not test it. Cost picks of what is being paid
+//!    for stay decisions.
+//!    A source whose mana ability costs mana (CR 605.1a) counts as one source together with the
+//!    sources that pay its cost: they count as their sum in (a) and (b), they are keyed by its own
+//!    ref, and the sources that pay its cost are chosen by this same rule.
+//!    Where a chosen source has two or more abilities that could pay, the abilities used are the
+//!    ones that cost the payer the least life over the whole payment (life costs and damage the
+//!    abilities deal them, CR 119.4, 120.3a), then one that sacrifices nothing, then the first
+//!    printed (an ability another object grants comes after the printed ones), source by source in
+//!    ascending key order. This never changes which sources are chosen.
+//!    Where a step adds more mana than the set counted on (a triggered mana ability, CR 605.4a),
+//!    the rest is chosen again by this rule from the pool as it then stands.
 //!
 //! 2a. In a followed run the follower does not apply this rule. It pays exactly the leader's `M`
 //! steps, in order, through its own offered options, and stops with `X follow` when it cannot. The
