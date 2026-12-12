@@ -1,0 +1,33 @@
+# "{T}: Add two mana in any combination of colors", activated at priority: each
+# mana is a choice of its own, in W U B R G order, made with no use of the stack
+# (CR 106.1b, 605.3b). Red and blue are in the pool afterwards.
+scenario two-mana-in-any-combination-is-chosen-one-by-one
+cites 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+tag mana oracle
+def "Stand-in Bard" oracle c552bd73-ce75-40fd-9d80-9e90b6f45274
+
+[setup]
+card p1 battlefield "Stand-in Bard" as @bard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bard
+
+[expect]
+decision p1 choose
+tapped @bard
+pool p1 0
+
+[actions]
+p1 choose 3
+p1 choose 1
+
+[expect]
+pool p1 2
+decision p1 priority main1

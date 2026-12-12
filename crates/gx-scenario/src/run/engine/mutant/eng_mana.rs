@@ -12,6 +12,10 @@ group! {
     CountedManaAddsAtLeastOne,
     /// Mana from a snow permanent is never tagged with `unit::SNOW` (CR 107.4h, 205.4g).
     SnowManaUntagged,
+    /// A mana ability that stopped for an option goes on without the answer (CR 605.3b).
+    ManaAbilityAnswerDropped,
+    /// A "tapped for mana" trigger hears only the mana added after the last stop (CR 106.12a).
+    ManaTriggerLastStageOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -19,6 +23,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CountedManaAddsOne, "counted-mana-adds-one"),
     (M::CountedManaAddsAtLeastOne, "counted-mana-adds-at-least-one"),
     (M::SnowManaUntagged, "snow-mana-untagged"),
+    (M::ManaAbilityAnswerDropped, "mana-ability-answer-dropped"),
+    (M::ManaTriggerLastStageOnly, "mana-trigger-last-stage-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -42,6 +48,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.4h", "205.4g"],
         &["mana-from-a-snow-permanent-pays-snow-costs"],
     ),
+    (
+        M::ManaAbilityAnswerDropped,
+        &["605.3b"],
+        &["two-mana-in-any-combination-adds-the-colours-chosen"],
+    ),
+    (
+        M::ManaTriggerLastStageOnly,
+        &["106.12a"],
+        &["two-mana-in-any-combination-is-heard-by-a-tap-trigger"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -49,4 +65,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CountedManaAddsOne, "gx-core::exec::seat_ops"),
     (M::CountedManaAddsAtLeastOne, "gx-core::exec::seat_ops"),
     (M::SnowManaUntagged, "gx-core::mana"),
+    (M::ManaAbilityAnswerDropped, "gx-core::control::activate"),
+    (M::ManaTriggerLastStageOnly, "gx-core::control::activate"),
 ];
