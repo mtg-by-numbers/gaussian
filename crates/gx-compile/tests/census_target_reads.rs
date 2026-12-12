@@ -17,14 +17,10 @@
 //! `design-target-lki-1202.md` (a stack-lifetime capture held by the stack
 //! object).
 //!
-//! The count is above zero, so the census prints and does not assert the rule:
-//! a body counted means a rule this engine does not implement is reachable
-//! from the pool, and the fix is an owner decision (D-LKI2), not a test's. It
-//! asserts only that it still counts something, so a walker that stops seeing
-//! the pool cannot read as a rule that holds. It prints
-//! `census: target-read <kind> <bodies>`, the total and the bodies scanned,
-//! counts and kind names only, and skips, saying so, when the release is
-//! absent.
+//! The count is above zero, so the census prints and does not assert the rule: a
+//! body counted is a rule this engine lacks, and the fix is an owner decision
+//! (D-LKI2). It asserts only that it still counts something. It prints `census:
+//! target-read <kind> <bodies>`, and skips, saying so, when the release is absent.
 
 gx_alloc::install!();
 
