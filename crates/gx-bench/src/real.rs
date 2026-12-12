@@ -38,13 +38,15 @@ pub mod statics;
 pub mod tokens;
 mod trig;
 pub mod upto;
+mod windows;
 
 pub use rows::compile_row;
 pub(crate) use rows::{colour_of, deck_facts};
+use windows::ABILITIES;
+pub use windows::TRIGGERS;
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{Row, types};
-use gx_core::trigger::keyword;
 use gx_front::{lower, ogram};
 use gx_prog::spell::{Ability, Spell, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static};
@@ -53,24 +55,6 @@ use gx_view::ce::part::{Face, Part, Program, Static};
 pub const SPELLS: usize = 60;
 /// Cards per deck.
 pub const DECK: usize = 100;
-/// Routine ids of mana abilities: `ABILITIES + card * 8 + i`.
-const ABILITIES: u16 = 0x2800;
-/// Routine ids of triggered abilities: `TRIGGERS + card * 8 + i`, below
-/// [`keyword::ENGINE_BASE`] for up to 1,023 cards.
-pub const TRIGGERS: u16 = 0x4800;
-
-// The program's four windows, all below the engine's (D-1459-29): spells are
-// card ids (`1..`), statics `0x0800`, abilities `0x2800`, triggers
-// `0x4800`, each 8 per card over 1,023 cards; the engine's `keyword::ENGINE_BASE..=0x7FFF` never meets them (`tests/keyword_routine_window.rs`).
-const _: () = assert!(keyword::ENGINE_BASE == 0x7C00);
-const _: () = assert!(statics::BASE < statics::END);
-const _: () = assert!(statics::END == ABILITIES);
-const _: () = assert!(ABILITIES < TRIGGERS);
-const _: () = assert!(TRIGGERS + 0x2000 <= keyword::ENGINE_BASE);
-const _: () = assert!(keyword::WARD_LIFE_BASE >= keyword::ENGINE_BASE);
-const _: () = assert!(keyword::WARD_BASE >= keyword::ENGINE_BASE);
-const _: () = assert!(keyword::EXALTED_PUMP >= keyword::ENGINE_BASE);
-const _: () = assert!(keyword::FLANKING_DEBUFF >= keyword::ENGINE_BASE);
 
 /// The real-card program: one compiled row per card id (id = index + 1).
 pub struct RealBook {
@@ -520,6 +504,9 @@ impl Program for RealBook {
     }
     fn repl_defs(&self, card: u16, f: u8) -> &[gx_view::repl_index::ReplDef] {
         self.replace.of_card(self.dfc.row_of(card, f))
+    }
+    fn repl_filter(&self, card: u16, f: u8, k: u16) -> Option<&gx_prog::filter::Filter> {
+        replace::filter(&self.rows, self.dfc.row_of(card, f), k)
     }
     fn has_repl_routines(&self) -> bool {
         self.replace.routines()
