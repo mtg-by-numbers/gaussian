@@ -118,6 +118,10 @@ group! {
     /// A real card's "you may put a card milled this way into your hand" reads
     /// as paid though the chooser took none (wrong, CR 118.12, 608.2c).
     ChosenPayAlwaysPaid,
+    /// "Return that card" in a trigger of another object's move names the
+    /// trigger's own source card, not the card the subject became (wrong,
+    /// CR 400.7e, 603.6c).
+    EventDestinationReadsSource,
     /// A real card's renown drops its "if it isn't renowned": a renowned
     /// creature gets counters on every hit (wrong, CR 702.112a, 603.4).
     RenownIfDropped,
@@ -322,6 +326,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-mill-payment-declined-gets-a-counter"],
     ),
     (
+        M::EventDestinationReadsSource,
+        &["400.7e"],
+        &["an-enchanted-creature-that-died-returns-under-the-auras-controller"],
+    ),
+    (
         M::RenownIfDropped,
         &["702.112a"],
         &["a-real-renown-creature-is-renowned-after-its-first-hit-only"],
@@ -370,6 +379,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetBecameEffectUsesSource, "gx-compile::effects"),
     (M::SourceBecameOwnerIsController, "gx-compile::routine::value"),
     (M::ChosenPayAlwaysPaid, "gx-compile::routine::pay_chosen"),
+    (M::EventDestinationReadsSource, "gx-front::lower::lanes::m1_l19"),
     (M::RenownIfDropped, "gx-front::lower::mech::renown"),
     (M::RenownCompiledUndesignated, "gx-compile::routine::renowned"),
 ];
@@ -413,6 +423,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::TargetBecameEffectUsesSource => "target-became-effect-uses-source",
         M::SourceBecameOwnerIsController => "source-became-owner-is-controller",
         M::ChosenPayAlwaysPaid => "chosen-pay-always-paid",
+        M::EventDestinationReadsSource => "event-destination-reads-source",
         M::RenownIfDropped => "renown-if-dropped",
         M::RenownCompiledUndesignated => "renown-compiled-undesignated",
     }
