@@ -125,7 +125,7 @@ fit first, the rest after it merges. Never bypass the hook.
 
 ```sh
 tools/orch/preflight.sh          # fast working-tree check: conflict, cap, lane, pins, fmt, ratchet, docs (--help)
-tools/gate.sh                    # the pull request set: static, lint, and the tests of the changed crates
+tools/gate.sh                    # the pull request set: static, lint, and the tests of the changed crates and their dependents
 ```
 
 `tools/gate.sh` ends with `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reason>` or
@@ -136,7 +136,7 @@ tools/gate.sh                    # the pull request set: static, lint, and the t
 
 | When | Status | Runs |
 |---|---|---|
-| Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches |
+| Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
 | Every 2 hours on main | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
 | Push to main | nothing | the 2-hourly run is the backstop |
 
