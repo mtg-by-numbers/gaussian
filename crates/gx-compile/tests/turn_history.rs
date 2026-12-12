@@ -437,3 +437,23 @@ fn a_watched_filter_that_reads_more_than_characteristics_refuses_by_name() {
     }
     assert_eq!(with(Filter::AllOf(vec![sub(), Filter::Token])), None);
 }
+
+/// CR 508.6, 500.4: the number of opponents a player attacked this turn reads
+/// the mask of seats with `BIT_COUNT` (which counts its bits), sets the
+/// tally's read bit and keeps the whole value in the loop fingerprint; a mask
+/// read without the flag, or a count read with it, is not a read the ids allow.
+#[test]
+fn the_opponents_attacked_count_reads_the_mask_by_its_bits() {
+    let st = Subtypes::default();
+    let n = Value::Expr(Box::new(Expr::OpponentsAttacked(PlayerRef::You)));
+    let cond = Cond::Compare(n, Cmp::Ge, Value::Fixed(2));
+    let c = compile(&branch(cond), &st).expect("compiles");
+    let id = tally::OPPONENTS_ATTACKED | tally::BIT_COUNT;
+    assert!(reads(&c, id), "{:?}", c.ops);
+    assert_eq!(c.tally.of(usize::from(tally::OPPONENTS_ATTACKED)), u16::MAX);
+    assert_ne!(c.tally.reads() & 1 << tally::OPPONENTS_ATTACKED, 0);
+    assert!(tally::readable(id));
+    assert!(!tally::readable(tally::OPPONENTS_ATTACKED));
+    assert!(!tally::readable(tally::TOKENS_CREATED | tally::BIT_COUNT));
+    assert!(tally::readable(tally::TOKENS_CREATED));
+}
