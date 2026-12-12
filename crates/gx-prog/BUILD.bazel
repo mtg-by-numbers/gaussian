@@ -27,6 +27,7 @@ gx_tests(
         "src/enter.rs",
         "src/filter/atom.rs",
         "src/filter/needs.rs",
+        "src/spell/cond.rs",
         "src/spell/tally.rs",
         # tests/op_catalogue.rs parses the Op catalogue against the op table.
         "//:op_catalogue_doc",
