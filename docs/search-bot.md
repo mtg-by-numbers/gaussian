@@ -115,7 +115,7 @@ for every seat. `gx-infer`'s model kit and `gxnet kit` check them on a file.
 |---|---|
 | Encoders | `rows/1` (reference), `rows/2` (adds keywords, colours, relations), `rows/3` (`gx-encode::rows::v3`, with `CardFacts` from the compiled program) |
 | Architectures | `uniform/1`, `mlp/1`, `attn/1` (a latent-attention set model, `gx-infer::attn`) |
-| Trainer | `gx-train fit --arch mlp\|attn`, float shadow, bit-reproducible at any thread count; exports `gxnet/2` |
+| Trainer | `gx-train fit --arch mlp\|attn`, float shadow, bit-reproducible at any thread count; exports `gxnet/2`. `--value outcome\|root\|mix:W` picks the value target; `--root-leaf-weight W` undoes the net leaf's softmax at weight `W` in recorded root values. `gx-train score` writes a line a sample: the game's result, the search's root value and each `--net`'s value for the deciding seat, so nets fitted to different targets are read against the same result |
 | Records | `pair --train-record DIR` writes `gxtrain/1` samples; `--train-all-seats`, `--train-all-views`, `--train-capped-no-winner`, `--train-pol-min-sims N`, `--train-record-leaves N`, `--train-samples-per-seat K`; `--record DIR` writes `gxgame/1` |
 
 ### rows/3 and attn/1
@@ -125,7 +125,8 @@ for every seat. `gx-infer`'s model kit and `gxnet kit` check them on a file.
 card text) and the option rows name what an option does. `attn/1` pools the object rows through a
 few learned latents with multi-head attention, then a trunk and the value, policy and auxiliary
 heads; its sizes (`k_latents`, `d_model`, `n_heads`, `d_seat`, `h_trunk`, `d_opt`, `d_pol`) are
-checked at load. Neither has been shown to make the bot stronger; see H5 in [what we want to test](#what-we-want-to-test-and-why).
+checked at load. The file says whether the net was trained on card facts (front end 3) or without
+them (5, a fit without `--cards`), and one trained without reads none in play. Neither has been shown to make the bot stronger; see H5 in [what we want to test](#what-we-want-to-test-and-why).
 
 ### How to run it
 

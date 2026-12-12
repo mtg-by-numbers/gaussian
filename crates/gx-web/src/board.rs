@@ -88,6 +88,15 @@ pub struct Obj {
     pub tg: Vec<Target>,
     /// A commander, wherever it is (CR 903.3; the session's `cmdr`).
     pub cmdr: bool,
+    /// An attacker's blockers' slots (CR 509.1; the session's `blk`).
+    pub blk: Vec<u16>,
+    /// The attacker is blocked (CR 509.1h; the session's `blkd`), also
+    /// after its blockers are gone.
+    pub blocked: bool,
+    /// A triggered ability on the stack (CR 603.3; the session's `trig`).
+    pub trig: bool,
+    /// A stack ability's source, while it is in a zone (CR 113.7; `src`).
+    pub src: Option<u16>,
 }
 
 /// A stack object's target as the session wrote it.
@@ -131,6 +140,13 @@ impl Obj {
                 .filter_map(target)
                 .collect(),
             cmdr: i("cmdr").is_some_and(|c| c != 0),
+            blk: ints(v, "blk")
+                .into_iter()
+                .filter_map(|b| u16::try_from(b).ok())
+                .collect(),
+            blocked: i("blkd").is_some_and(|c| c != 0),
+            trig: i("trig").is_some_and(|c| c != 0),
+            src: i("src").and_then(|c| u16::try_from(c).ok()),
         })
     }
 }
@@ -396,6 +412,16 @@ fn card_view_as(w: &mut W, n: &Names<'_>, o: &Obj, id: i64) {
 /// element.
 fn card_rest(w: &mut W, n: &Names<'_>, o: &Obj) {
     w.bool("attacking", o.st & status::ATTACKING != 0);
+    if !o.blk.is_empty() {
+        w.arr_at("blocked_by");
+        for b in &o.blk {
+            w.item_raw(&n.id(*b).to_string());
+        }
+        w.end_arr();
+    }
+    if o.blocked {
+        w.bool("blocked", true);
+    }
     if !o.ctr.is_empty() {
         w.obj_at("counters");
         for (k, n) in &o.ctr {
@@ -575,7 +601,12 @@ fn stack(w: &mut W, n: &Names<'_>, b: &Board) {
         let name = n.name(o.card);
         w.obj();
         w.int("id", n.id(o.slot));
-        w.str("kind", if o.card.is_some() { "spell" } else { "ability" });
+        let kind = match (o.card.is_some(), o.trig) {
+            (true, _) => "spell",
+            (false, true) => "trigger",
+            (false, false) => "ability",
+        };
+        w.str("kind", kind);
         w.str("name", if name.is_empty() { "Ability" } else { name });
         w.str("text", "");
         w.int("controller", i64::from(o.ctl));
@@ -595,6 +626,9 @@ fn stack(w: &mut W, n: &Names<'_>, b: &Board) {
         }
         w.end_arr();
         w.bool("optional", false);
+        if let Some(src) = o.src {
+            w.int("source", n.id(src));
+        }
         w.end_obj();
     }
     w.end_arr();

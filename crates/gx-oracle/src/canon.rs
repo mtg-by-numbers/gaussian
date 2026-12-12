@@ -101,6 +101,10 @@
 //! `YES` / `NO` and `UNLESS` stay for payments that choose no object
 //! (mana, life, the source itself) or more than one, and for another
 //! player's payment.
+//! A pick of permanents to untap as an effect resolves ("untap up to two
+//! lands") lists tapped ones only: no other can be untapped (CR 701.26b,
+//! 608.2d). A target list ("untap up to two target lands") keeps every
+//! legal target, tapped or not.
 //!
 //! `purpose` (rule 10) for these kinds is the purpose of the decision they
 //! replace: `pack(CAST or ACTIVATE, ...)` for a `DIVISION` that is part of
@@ -148,6 +152,11 @@
 //!    together with the sources that pay its cost: they count as their sum in
 //!    (a) and (b), they are keyed by its own ref, and the sources that pay its
 //!    cost are chosen by this same rule.
+//!    Where a chosen source has two or more abilities that could pay, the
+//!    abilities used are the ones that cost the payer the least life over the
+//!    whole payment (life costs and damage the abilities deal them, CR 119.4,
+//!    120.3a), then the first printed, source by source in ascending key
+//!    order. This never changes which sources are chosen.
 //!
 //! 2a. In a followed run the follower does not apply this rule. It pays exactly the leader's `M`
 //! steps, in order, through its own offered options, and stops with `X follow` when it cannot. The
@@ -164,7 +173,9 @@
 //!    cannot close (a lone menace blocker, CR 702.111b) is what the engine
 //!    decides.
 //! 5. Cast choices follow CR 601.2 order: modes, X, targets in order, division.
-//! 6. Trigger order is one placement per decision.
+//! 6. Trigger order is one placement per decision. A placed trigger's modes
+//!    and then its targets are chosen before the next placement (CR 603.3b,
+//!    603.3c, 603.3d).
 //! 7. Within one attack or block declaration, every bot view is the state
 //!    before the declaration's first pick; `declared` lists the ATTACK
 //!    (creature, defender) or BLOCK (blocker, attacker) picks already made in

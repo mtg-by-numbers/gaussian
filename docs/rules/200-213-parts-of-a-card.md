@@ -36,80 +36,80 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 200 | Group title | none | `definition` | none |
 | 200.1 | The parts of a card | `gx-prog::card` face fields | `definition` | n/a |
-| 200.2 | Some parts are characteristics | `gx-view::chars` | `view` | follows: characteristics derived per CR 613 |
-| 200.3 | Tokens and copies have only the characteristic parts | `gx-view::chars` copiable values | `view` | follows |
+| 200.2 | Some parts are characteristics | `gx-view::chars` | `view` | follows: characteristics derived per CR 613; gx follows |
+| 200.3 | Tokens and copies have only the characteristic parts | `gx-view::chars` copiable values | `view` | follows; gx partial (200.3 partial) |
 | 201 | Group title | none | `definition` | none |
 | 201.1 | Where the name is printed | none: printed-card detail, no game effect | `definition` | n/a |
-| 201.2 | A name is its English Oracle name | `gx-prog::table` name table from the Oracle snapshot | `table` | follows: English Oracle names |
-| 201.2a | Same name: at least one name in common | residual op `NAME_SHARES` over each object's name set (split halves, faces) | `filter` | follows |
-| 201.2b | Different names: each has a name the others lack; no name counts as no name | residual op `NAMES_DISTINCT` | `filter` | follows: names compared by id; face-down by printed name |
-| 201.2c | One object has a different name from a group | residual op `NAME_DIFFERS` | `filter` | follows |
+| 201.2 | A name is its English Oracle name | `gx-prog::table` name table from the Oracle snapshot | `table` | follows: English Oracle names; gx partial (201.2 partial) |
+| 201.2a | Same name: at least one name in common | residual op `NAME_SHARES` over each object's name set (split halves, faces) | `filter` | follows; gx partial (201.2a partial) |
+| 201.2b | Different names: each has a name the others lack; no name counts as no name | residual op `NAMES_DISTINCT` | `filter` | follows: names compared by id; face-down by printed name; gx follows |
+| 201.2c | One object has a different name from a group | residual op `NAME_DIFFERS` | `filter` | follows; gx follows |
 | 201.3 | Interchangeable names | `gx-prog::table` name alias classes | `table` | not-impl; gx not-impl: no scenario cites it |
 | 201.3a | Interchangeable names are the same name for every rule | `gx-prog::table` names compare by alias class id | `table` | not-impl; gx not-impl: no scenario cites it |
 | 201.3b | Interchangeable names are the same for deck construction | `gx-core::control::game` deck check by alias class | `check` | follows: decklist alias lookup; gx not-impl: no scenario cites it |
 | 201.3c | The interchangeable names indicator | none: printed-card detail, no game effect | `definition` | n/a |
-| 201.4 | Choosing a card name: an Oracle card name | `gx-core::control::choose` (`choose::kind::NAME`, `CHOOSE_VALUE`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |
+| 201.4 | Choosing a card name: an Oracle card name | `gx-core::control::choose` (`choose::kind::NAME`, `CHOOSE_VALUE`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows; gx partial (201.4 partial) |
 | 201.4a | Choosing a name with stated characteristics | `gx-core::control::choose` filtered by face characteristics in the name table | `decision` | follows; gx not-impl: no scenario cites it |
-| 201.4b | Split cards: one half's name | `gx-prog::table` one name entry per half | `table` | follows |
-| 201.4c | Flip cards: the alternative name may be chosen | `gx-prog::table` name entry per face | `table` | follows |
-| 201.4d | Back faces of double-faced cards may be named | `gx-prog::table` name entry per face | `table` | follows |
+| 201.4b | Split cards: one half's name | `gx-prog::table` one name entry per half | `table` | follows; gx follows |
+| 201.4c | Flip cards: the alternative name may be chosen | `gx-prog::table` name entry per face | `table` | follows; gx follows |
+| 201.4d | Back faces of double-faced cards may be named | `gx-prog::table` name entry per face | `table` | follows; gx partial (201.4d partial) |
 | 201.4e | The melded back face may be named | `gx-prog::table` name entry for the melded card | `table` | follows; gx unbuilt (#90): no meld card lowers |
-| 201.4f | Alternative names of adventurer, omen and preparation cards may be named (omen and preparation added at the 2026-11-06 pin) | `gx-prog::table` name entry per face | `table` | follows |
+| 201.4f | Alternative names of adventurer, omen and preparation cards may be named (omen and preparation added at the 2026-11-06 pin) | `gx-prog::table` name entry per face | `table` | follows; gx partial (201.4f partial) |
 | 201.4g | Choosing an interchangeable name names its whole class | `gx-core::control::choose` returns the alias class id | `decision` | not-impl; gx not-impl: no scenario cites it |
-| 201.5 | Self-reference by name means this object | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card; `gx-front::ogram` reads the resolved self reference as the IR self reference | `front` | follows: self-reference by name = this object |
+| 201.5 | Self-reference by name means this object | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card; `gx-front::ogram` reads the resolved self reference as the IR self reference | `front` | follows: self-reference by name = this object; gx partial (201.5 partial) |
 | 201.5a | A granted ability naming its granter's source names that source | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card; `gx-front::ogram` takes the granting source from the resolved reference, `gx-compile::keyword` template parameter | `front` | unknown: not settled; gx n/a: naming rule; the release binds a granted ability's own-name reference to its source and the front end reads it at lowering |
 | 201.5b | An ability gained by another object: the name means the new object | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card; `gx-compile::routine` self reference is the ability's holder at run time | `compile` | unknown: not settled; gx n/a: naming rule; own-name references reach lowering already bound to the object, no runtime name lookup |
 | 201.5c | A shortened name is the full name | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card, shortened names included; `gx-front::ogram` sees only the resolved reference | `front` | unknown: not settled; gx n/a: shortened-name normalisation is done by the release, not by `gx-front` |
-| 201.6 | A secondary title bar has no game effect | none: printed-card detail, no game effect | `definition` | follows: flavour name has no game effect |
+| 201.6 | A secondary title bar has no game effect | none: printed-card detail, no game effect | `definition` | follows: flavour name has no game effect; gx n/a |
 | 202 | Group title | none | `definition` | none |
 | 202.1 | Where the mana cost is printed | `gx-prog::card` face mana cost | `definition` | n/a |
-| 202.1a | The mana cost is what is spent to cast it | `gx-core::mana` `pays_cells` (CR 601.2f); scenarios `a-coloured-pip-needs-mana-of-its-colour`, `a-coloured-pip-is-met-by-its-colour-and-generic-by-any`, engine point `TypedPipPaidByAnyMana` | `op` | follows |
-| 202.1b | Objects with no mana cost | `gx-compile::layout` sets `Face::no_cost` (`layout.rs:634`), distinct from `{0}`, and `gx-core::control::cast` gates casting on it (`cast.rs:265`) | `table` | follows: no mana cost |
-| 202.2 | Colour comes from the mana cost's symbols | `gx-compile::layout` face colours from the cost (`layout.rs:621`); scenario harness mirrors it in `program/face.rs` | `compile` | follows |
-| 202.2a | The five colours and their symbols | `gx-compile::layout` face colours from the cost (`layout.rs:621`, WUBRG bits); scenario harness mirrors it in `program/face.rs` | `table` | follows |
-| 202.2b | No coloured symbol: colourless | `gx-compile::layout` face colours from the cost (`layout.rs:621`, zero bits -> colourless); scenario harness mirrors it in `program/face.rs` | `compile` | follows |
-| 202.2c | Several colours: multicoloured | `gx-compile::layout` face colours from the cost (`layout.rs:621`, bit 6) and `gx-view::chars` multicoloured signature bit; scenario harness mirrors it in `program/face.rs` | `view` | follows |
-| 202.2d | Hybrid and Phyrexian symbols give all their colours | `gx-front::lower::ability::mana_cost` lowers the symbols to the cost's flex side-list; `gx-compile::layout::colours::cost_mask` reads them | `compile` | follows |
-| 202.2e | Colour indicator | `gx-compile::layout` face colours include the indicator | `compile` | follows |
+| 202.1a | The mana cost is what is spent to cast it | `gx-core::mana` `pays_cells` (CR 601.2f); scenarios `a-coloured-pip-needs-mana-of-its-colour`, `a-coloured-pip-is-met-by-its-colour-and-generic-by-any`, engine point `TypedPipPaidByAnyMana` | `op` | follows; gx follows |
+| 202.1b | Objects with no mana cost | `gx-compile::layout` sets `Face::no_cost` (`layout.rs:634`), distinct from `{0}`, and `gx-core::control::cast` gates casting on it (`cast.rs:265`) | `table` | follows: no mana cost; gx follows |
+| 202.2 | Colour comes from the mana cost's symbols | `gx-compile::layout` face colours from the cost (`layout.rs:621`); scenario harness mirrors it in `program/face.rs` | `compile` | follows; gx partial (202.2 partial) |
+| 202.2a | The five colours and their symbols | `gx-compile::layout` face colours from the cost (`layout.rs:621`, WUBRG bits); scenario harness mirrors it in `program/face.rs` | `table` | follows; gx partial (202.2a partial) |
+| 202.2b | No coloured symbol: colourless | `gx-compile::layout` face colours from the cost (`layout.rs:621`, zero bits -> colourless); scenario harness mirrors it in `program/face.rs` | `compile` | follows; gx follows |
+| 202.2c | Several colours: multicoloured | `gx-compile::layout` face colours from the cost (`layout.rs:621`, bit 6) and `gx-view::chars` multicoloured signature bit; scenario harness mirrors it in `program/face.rs` | `view` | follows; gx partial (202.2c partial) |
+| 202.2d | Hybrid and Phyrexian symbols give all their colours | `gx-front::lower::ability::mana_cost` lowers the symbols to the cost's flex side-list; `gx-compile::layout::colours::cost_mask` reads them | `compile` | follows; gx follows |
+| 202.2e | Colour indicator | `gx-compile::layout` face colours include the indicator | `compile` | follows; gx partial (202.2e partial) |
 | 202.2f | Effects change colour | `gx-view::chars` layer 5 `SetColors` and `AddColors`; scenario `a-new-colour-replaces-the-old`, mutant `ColourSetKeepsOld` | `view` | follows; gx follows: producer `gx-compile::cda` (`effect_op` and non-CDA static `part` lower colour changes to `SetColors`, `AddColors`) |
 | 202.3 | Mana value | `gx-view::chars` mana value | `view` | partial: subrule gaps |
-| 202.3a | No mana cost: 0, except DFC back faces and melded permanents | `gx-view::chars` | `view` | follows |
-| 202.3b | A transforming back face uses its front face's cost | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the front face of the card definition | `view` | follows |
+| 202.3a | No mana cost: 0, except DFC back faces and melded permanents | `gx-view::chars` | `view` | follows; gx follows |
+| 202.3b | A transforming back face uses its front face's cost | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the front face of the card definition | `view` | follows; gx follows |
 | 202.3c | A melded permanent: the sum of its two front faces | `gx-view::chars` reads both pieces' card definitions | `view` | follows; gx unbuilt (#90): no meld card lowers |
-| 202.3d | A split card off the stack or fused: combined costs | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the face per layout and zone | `view` | follows |
-| 202.3e | X is 0 off the stack, the announced value on it | `gx-view::chars::base` `stack_mana_value` (`base.rs:79`) adds `cast_x` for spells on the stack | `view` | follows |
-| 202.3f | Hybrid: the largest component | `gx-front::lower::ability::mana_cost` lowers `{2/c}` to a two-generic pip; `gx-compile::layout::colours::mana_value` precomputes the face mana value | `compile` | follows |
-| 202.3g | Phyrexian symbols count 1 | `gx-front::lower::ability::mana_cost` lowers the symbol; `gx-compile::layout::colours::mana_value` precomputes the face mana value | `compile` | follows |
-| 202.4 | Additional costs are not part of the mana cost | `gx-core::cost` keeps additional costs apart from the face's mana cost; `gx-view::chars::base` reads `face.mana_value` without them | `op` | follows |
+| 202.3d | A split card off the stack or fused: combined costs | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the face per layout and zone | `view` | follows; gx follows |
+| 202.3e | X is 0 off the stack, the announced value on it | `gx-view::chars::base` `stack_mana_value` (`base.rs:79`) adds `cast_x` for spells on the stack | `view` | follows; gx follows |
+| 202.3f | Hybrid: the largest component | `gx-front::lower::ability::mana_cost` lowers `{2/c}` to a two-generic pip; `gx-compile::layout::colours::mana_value` precomputes the face mana value | `compile` | follows; gx follows |
+| 202.3g | Phyrexian symbols count 1 | `gx-front::lower::ability::mana_cost` lowers the symbol; `gx-compile::layout::colours::mana_value` precomputes the face mana value | `compile` | follows; gx follows |
+| 202.4 | Additional costs are not part of the mana cost | `gx-core::cost` keeps additional costs apart from the face's mana cost; `gx-view::chars::base` reads `face.mana_value` without them | `op` | follows; gx follows |
 | 203 | Group title | none | `definition` | none |
 | 203.1 | The illustration has no game effect | none: printed-card detail, no game effect | `definition` | n/a |
 | 204 | Group title | none | `definition` | none |
 | 204.1 | What the colour indicator looks like | none: printed-card detail, no game effect | `definition` | n/a |
-| 204.2 | The colour indicator gives its colours | `gx-front::lower` lowers a real face's colour indicator to `Ability::ColourIndicator`; `gx-compile::layout` face colours | `compile` | follows |
+| 204.2 | The colour indicator gives its colours | `gx-front::lower` lowers a real face's colour indicator to `Ability::ColourIndicator`; `gx-compile::layout` face colours | `compile` | follows; gx follows |
 | 205 | Group title | none | `definition` | none |
 | 205.1 | The type line holds card types, subtypes and supertypes | `gx-prog::card` face type fields | `definition` | n/a |
 | 205.1a | Setting a card type replaces the old; correlated subtypes go with a removed type | `gx-view::chars` layer 4, `gx-view::chars::subtype::apply` (per-kind replacement on `SetSubtypes`) and `retain_fitting` | `view` | partial: a removed type takes its correlated subtypes |
-| 205.1b | "Retains" a prior type | `gx-view::ce` layer 4 record flag | `view` | follows |
+| 205.1b | "Retains" a prior type | `gx-view::ce` layer 4 record flag | `view` | follows; gx follows |
 | 205.2 | Card types heading | none | `definition` | n/a |
-| 205.2a | The card type list | `gx-prog::table` card types; signature bits 0 to 15 | `table` | follows |
-| 205.2b | Several card types satisfy each | `gx-compile::filter` type atoms test single bits | `filter` | follows |
-| 205.2c | Tokens and copies have card types | `gx-view::chars` | `view` | follows |
+| 205.2a | The card type list | `gx-prog::table` card types; signature bits 0 to 15 | `table` | follows; gx follows |
+| 205.2b | Several card types satisfy each | `gx-compile::filter` type atoms test single bits | `filter` | follows; gx partial (205.2b partial) |
+| 205.2c | Tokens and copies have card types | `gx-view::chars` | `view` | follows; gx partial (205.2c partial) |
 | 205.3 | Subtypes heading | none | `definition` | n/a |
-| 205.3a | A card can have subtypes | `gx-prog::card` face subtype span; a filter's one-of-these-types list is one `gx-prog::filter::atom::SUBTYPE_IN` run (changeling reads it in `gx-view::chars::subtype`, CR 702.73a) | `table` | follows |
+| 205.3a | A card can have subtypes | `gx-prog::card` face subtype span; a filter's one-of-these-types list is one `gx-prog::filter::atom::SUBTYPE_IN` run (changeling reads it in `gx-view::chars::subtype`, CR 702.73a) | `table` | follows; gx follows |
 | 205.3b | Each word after the dash is a subtype (except creature and plane) | `gx-front::ogram` type line reader | `front` | follows; gx not-impl: no scenario cites it |
-| 205.3c | Subtypes correlate to their card types | `gx-prog::table` subtype to subtype-set table; gx follows: scenario `a-land-cannot-gain-a-creature-type` against engine point `SubtypeKindsUnread` | `table` | follows |
-| 205.3d | An object cannot gain a subtype that does not match its types | `gx-view::chars::subtype::apply` (grants and per-kind `SetSubtypes`) and `retain_fitting` (type changes); scenarios `a-land-cannot-gain-a-creature-type` (grant) and `a-type-change-drops-the-subtypes-that-no-longer-fit` (type change), engine point `SubtypeKindsUnread` | `view` | follows |
-| 205.3e | Choosing a subtype: one existing subtype of the right kind | `gx-core::control::choose::chosen` over the subtype table; scenario `a-subtype-choice-offers-only-subtypes-of-the-right-kind`, engine point `TypeChoiceOffersAnySubtype` | `decision` | follows for a creature-type choice; partial: "Time Lord" handling |
-| 205.3f | Obsolete and retroactive subtypes: use Oracle | `gx-front::ogram` reads Oracle type lines only | `front` | follows |
-| 205.3g-205.3r | The subtype lists per card type (artifact, enchantment, land, planeswalker, spell, creature, planar, dungeon, battle; none for the rest) | `gx-prog::table` subtype table, one set per card type | `table` | follows for 205.3g to 205.3k; partial for 205.3m; n/a for 205.3n to 205.3r |
+| 205.3c | Subtypes correlate to their card types | `gx-prog::table` subtype to subtype-set table; gx follows: scenario `a-land-cannot-gain-a-creature-type` against engine point `SubtypeKindsUnread` | `table` | follows; gx follows |
+| 205.3d | An object cannot gain a subtype that does not match its types | `gx-view::chars::subtype::apply` (grants and per-kind `SetSubtypes`) and `retain_fitting` (type changes); scenarios `a-land-cannot-gain-a-creature-type` (grant) and `a-type-change-drops-the-subtypes-that-no-longer-fit` (type change), engine point `SubtypeKindsUnread` | `view` | follows; gx follows |
+| 205.3e | Choosing a subtype: one existing subtype of the right kind | `gx-core::control::choose::chosen` over the subtype table; scenario `a-subtype-choice-offers-only-subtypes-of-the-right-kind`, engine point `TypeChoiceOffersAnySubtype` | `decision` | follows for a creature-type choice; partial: "Time Lord" handling; gx follows |
+| 205.3f | Obsolete and retroactive subtypes: use Oracle | `gx-front::ogram` reads Oracle type lines only | `front` | follows; gx n/a |
+| 205.3g-205.3r | The subtype lists per card type (artifact, enchantment, land, planeswalker, spell, creature, planar, dungeon, battle; none for the rest) | `gx-prog::table` subtype table, one set per card type | `table` | follows for 205.3g to 205.3k; partial for 205.3m; n/a for 205.3n to 205.3r; gx n/a |
 | 205.4 | Supertypes heading | none | `definition` | n/a |
-| 205.4a | The supertype list | `gx-prog::table` supertypes; signature bits 16 to 23 | `table` | follows |
-| 205.4b | Supertypes are independent of card type | `gx-view::chars` layer 4 changes them separately | `view` | follows |
-| 205.4c | Basic land | `gx-compile::filter` atom basic and land | `filter` | follows |
-| 205.4d | Legendary permanents and the legend rule | `gx-core::control::sba` (704.5j) | `check` | follows |
-| 205.4e | Legendary instants and sorceries need a legendary creature or planeswalker | `gx-core::control::cast::castable` `castable_card`, `cast::resolving::begin_resolving_face`, `stage::CHECK`; `gx-core::exec::sets` `cast` | `check` | follows |
+| 205.4a | The supertype list | `gx-prog::table` supertypes; signature bits 16 to 23 | `table` | follows; gx follows |
+| 205.4b | Supertypes are independent of card type | `gx-view::chars` layer 4 changes them separately | `view` | follows; gx partial (205.4b partial) |
+| 205.4c | Basic land | `gx-compile::filter` atom basic and land | `filter` | follows; gx follows |
+| 205.4d | Legendary permanents and the legend rule | `gx-core::control::sba` (704.5j) | `check` | follows; gx follows |
+| 205.4e | Legendary instants and sorceries need a legendary creature or planeswalker | `gx-core::control::cast::castable` `castable_card`, `cast::resolving::begin_resolving_face`, `stage::CHECK`; `gx-core::exec::sets` `cast` | `check` | follows; gx follows |
 | 205.4f | World permanents and the world rule | `gx-view::sba_cand::world` (704.5k) | `check` | follows; gx partial: see 704.5k (simultaneous entry) |
-| 205.4g | Snow permanents | `gx-compile::filter` supertype atom | `filter` | follows |
+| 205.4g | Snow permanents | `gx-compile::filter` supertype atom | `filter` | follows; gx follows |
 | 205.4h | Ongoing schemes are exempt from the scheme SBA | `gx-core::control::sba` (704.6e) | `check` | n/a |
 | 206 | Group title | none | `definition` | none |
 | 206.1-206.2 | Expansion symbol and rarity colour | none: printed-card detail, no game effect | `definition` | n/a |
@@ -128,21 +128,21 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 207.4 | The chaos symbol marks a chaos ability | `gx-front::ogram` reads it as the chaos trigger event (CR 311.7) | `front` | n/a |
 | 207.5 | Circling symbols (Cryptic Spires) | `gx-core::control::game` pregame colour choice stored on the card | `decision` | unknown: Cryptic Spires circle; gx not-impl: no circled-symbol state or pregame colour choice found in `gx-core::control::game` |
 | 208 | Group title | none | `definition` | none |
-| 208.1 | Power and toughness numbers | `gx-prog::card` face P/T | `table` | follows |
-| 208.2 | A star in P/T | `gx-prog::card` star flags | `table` | follows: star P/T via CDA |
-| 208.2a | A CDA sets the star | `gx-view::chars` layer 7a; a `*/N` card's counted power alone (`CdaChange::SetPowerCount`, `gx-front::lower::cda`, `gx-compile::cda` `Op::SetPowerCount`) keeps the printed toughness (real-card scenario `scenarios/604/a-counted-power-cda-keeps-the-printed-toughness.scn`, compile toggle `CdaPowerCountSetsToughness`) | `view` | follows |
+| 208.1 | Power and toughness numbers | `gx-prog::card` face P/T | `table` | follows; gx follows |
+| 208.2 | A star in P/T | `gx-prog::card` star flags | `table` | follows: star P/T via CDA; gx partial (208.2 partial) |
+| 208.2a | A CDA sets the star | `gx-view::chars` layer 7a; a `*/N` card's counted power alone (`CdaChange::SetPowerCount`, `gx-front::lower::cda`, `gx-compile::cda` `Op::SetPowerCount`) keeps the printed toughness (real-card scenario `scenarios/604/a-counted-power-cda-keeps-the-printed-toughness.scn`, compile toggle `CdaPowerCountSetsToughness`) | `view` | follows; gx partial (208.2a partial) |
 | 208.2b | A replacement sets P/T as it enters: an entry that lists sizes makes its controller choose one as it enters, and the chosen size is its base power and toughness (layer 7b) | `gx-core::act::entering` stages the choice as a `CHOSEN_SIZE` mark (`gx-core::control::replace::entry`, `choose::kind::WORD` over two options, CR 614.12a); `gx-view::chars` reads it as the base P/T; `gx-prog::enter` `Entry::sizes` lists them | `event` | partial: no lowering writes an entry size choice (`gx-compile` `enter.rs` `sizes: [None; 2]`); scenario word `enters-as-size` only (`scenarios/208/an-entry-size-choice-sets-the-base-size.scn`) |
-| 208.3 | Noncreature permanents have no P/T; off the battlefield a noncreature has P/T only if printed outside its abilities (the abilities clause added at the 2026-11-06 pin) | `gx-view::chars` P/T only when creature | `view` | follows (a noncreature reads no P/T, 208.3a still applies its effects; a power-sum cost reduction counts 0 for a noncreature: `scenarios/601/reduce-by-power-counts-no-noncreature.scn`; a Vehicle that has not been crewed reads no size and is no attacker: `scenarios/208/a-vehicle-without-a-crew-is-no-creature.scn`) |
+| 208.3 | Noncreature permanents have no P/T; off the battlefield a noncreature has P/T only if printed outside its abilities (the abilities clause added at the 2026-11-06 pin) | `gx-view::chars` P/T only when creature | `view` | follows (a noncreature reads no P/T, 208.3a still applies its effects; a power-sum cost reduction counts 0 for a noncreature: `scenarios/601/reduce-by-power-counts-no-noncreature.scn`; a Vehicle that has not been crewed reads no size and is no attacker: `scenarios/208/a-vehicle-without-a-crew-is-no-creature.scn`); gx follows |
 | 208.3a | P/T effects on a noncreature apply once it becomes a creature | `gx-view::ce` record kept; `chars` applies it when the creature bit is set | `view` | unknown; gx follows: scenario `a-noncreature-has-no-size-until-it-is-a-creature` (`gx-view::chars` layer 7) |
-| 208.4 | Base power and toughness | `gx-view::chars` base P/T after layer 7b | `view` | follows |
-| 208.4a | Setting base P/T | `gx-view::ce` layer 7b | `view` | follows |
-| 208.4b | Checking base P/T | residual op `BASE_PT` | `filter` | follows |
-| 208.5 | No value means 0 | `gx-view::chars` default | `view` | follows |
+| 208.4 | Base power and toughness | `gx-view::chars` base P/T after layer 7b | `view` | follows; gx partial (208.4 partial) |
+| 208.4a | Setting base P/T | `gx-view::ce` layer 7b | `view` | follows; gx partial (208.4a partial) |
+| 208.4b | Checking base P/T | residual op `BASE_PT` | `filter` | follows; gx follows |
+| 208.5 | No value means 0 | `gx-view::chars` default | `view` | follows; gx follows |
 | 209 | Group title | none | `definition` | none |
-| 209.1 | Printed loyalty | `gx-prog::card` face loyalty | `table` | follows |
-| 209.2 | Loyalty abilities | `gx-core::control::activate` loyalty timing | `frame` | follows |
+| 209.1 | Printed loyalty | `gx-prog::card` face loyalty | `table` | follows; gx partial (209.1 partial) |
+| 209.2 | Loyalty abilities | `gx-core::control::activate` loyalty timing | `frame` | follows; gx follows |
 | 210 | Group title | none | `definition` | none |
-| 210.1 | Printed defense | `gx-prog::card` face defense | `table` | follows |
+| 210.1 | Printed defense | `gx-prog::card` face defense | `table` | follows; gx partial (210.1 partial) |
 | 211 | Group title | none | `definition` | none |
 | 211.1 | Vanguard hand modifier | `gx-prog::card` face hand modifier; `gx-core::control::game` | `table` | n/a |
 | 212 | Group title | none | `definition` | none |
