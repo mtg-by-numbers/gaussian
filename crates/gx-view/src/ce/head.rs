@@ -150,6 +150,13 @@ pub mod dyn_code {
     /// `static_cond::OPPONENT_SEAT_COUNTERS`: reads seat counters and seat
     /// departure status (`SEAT_COUNTERS`, `SEAT_STATUS`, CR 122.1f, 800.4a).
     pub const OPPONENT_SEAT_COUNTERS: u16 = 1 << 14;
+    /// `static_cond::SOURCE_MATCHES`: reads the source's own counters, tapped
+    /// and combat status (`COUNTERS`, `TAPPED`, `COMBAT` of the source slot
+    /// only, [`crate::ce::own_status_reads`]) and its characteristics and
+    /// attachments (slot inputs of `ce`'s stamp: no pull needs forcing). The
+    /// last free bit: the next class widens [`super::DYN_CODES`] to `u32` (bits 24 to 31 of the header
+    /// word are free) or shares a bit with a class that reads the same things.
+    pub const SOURCE_STATE: u16 = 1 << 15;
 
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
@@ -171,6 +178,7 @@ pub mod dyn_code {
             static_cond::HOST_MATCHES => HOST_CHARS,
             static_cond::MAX_SPEED => MAX_SPEED,
             static_cond::OPPONENT_SEAT_COUNTERS => OPPONENT_SEAT_COUNTERS,
+            static_cond::SOURCE_MATCHES => SOURCE_STATE,
             static_cond::UNLESS_OTHER_POWER | static_cond::START_YOUR_ENGINES => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,
