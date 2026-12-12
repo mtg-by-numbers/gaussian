@@ -513,6 +513,41 @@ fn double_each(
     Ok(())
 }
 
+/// CR 608.2c: the set fill of an effect over a set reuses `s0`, where an
+/// earlier move left what the pump counts, so such a pump is emitted before
+/// the fill. Whether it was.
+fn early_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
+    let early = t.has_this_way_moves()
+        && x_pump(x)?.is_some()
+        && crate::layout::copy::one(x)?.is_none()
+        && format!("{:?}", x.changes).contains("Moved(");
+    if early {
+        emit_pump(x, c, t)?;
+    }
+    Ok(early)
+}
+
+/// The fill's registers must not reach the pump registers an early pump loaded.
+fn keep_pump_regs(early: bool, t: &Text<'_>) -> Result<(), Refusal> {
+    if early && t.next > X_REGS.0 {
+        return Err("engine:effect X registers".into());
+    }
+    Ok(())
+}
+
+/// The pump after the fill, unless [`early_pump`] already emitted it.
+fn late_pump(
+    x: &Continuous,
+    early: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if early {
+        return Ok(());
+    }
+    emit_pump(x, c, t)
+}
+
 /// The ops of an effect on one object `s`: `ObjSet::One`, or the one card an
 /// earlier search found, as the object it became (CR 400.7, 608.2c; a register
 /// `routine::library::put_read` leaves). `(part, dur, doubles)`: the table part,
@@ -596,11 +631,13 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             if doubles {
                 return double_each(x, c, t, (r, &f, &excluded), (part, dur));
             }
+            let early_pump = early_pump(x, c, t)?;
             t.lines.push("SET_OP s0, s0, #0".into());
             let head = t.lines.len();
             t.lines.push(String::new());
             let mut skips = emit_skips(&mut t.lines, &mut t.next, r, &excluded)?;
             skips.extend(emit_guards(r, &[], None, &seats, t)?);
+            keep_pump_regs(early_pump, t)?;
             t.lines.push(format!("SET_ADD s0, r{r}, #0"));
             let nx = t.lines.len();
             t.lines.push(format!("NEXT #{head}"));
@@ -611,7 +648,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             patch_skips(&mut t.lines, &skips, nx);
             t.release(mark, c);
             crate::layout::copy::line(x, c, t)?;
-            emit_pump(x, c, t)?;
+            late_pump(x, early_pump, c, t)?;
             let a = part as u16 | SET_SCOPE;
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }

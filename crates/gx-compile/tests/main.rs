@@ -66,6 +66,7 @@ files! {
     choose_cards = "choose_cards.rs",
     choose_host = "choose_host.rs",
     choose_move = "choose_move.rs",
+    choose_objects_shapes = "choose_objects_shapes.rs",
     choose_one_resolution = "choose_one_resolution.rs",
     chosen_value = "chosen_value.rs",
     class_census = "class_census.rs",
