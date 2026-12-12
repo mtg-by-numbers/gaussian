@@ -1,6 +1,7 @@
-# "{T}: Add two mana in any combination of colors", activated at priority: each
-# mana is a choice of its own, in W U B R G order, made with no use of the stack
-# (CR 106.1b, 605.3b). Red and blue are in the pool afterwards.
+# A real source that taps for two mana whose colours are picked one at a time,
+# activated at priority: each pick is a choice of its own, in W U B R G order,
+# made with no use of the stack (CR 106.1b, 605.3b). Red and blue are in the pool
+# afterwards.
 scenario two-mana-in-any-combination-is-chosen-one-by-one
 cites 605.3b
 source cr-rule 605.3b

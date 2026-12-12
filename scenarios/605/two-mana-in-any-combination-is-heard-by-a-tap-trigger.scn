@@ -1,7 +1,7 @@
-# "Whenever you tap a permanent for {C}, add an additional {C}" hears all the
-# mana a source makes in two stages, not only the units after its last choice
-# (CR 605.1b, 605.4a, 106.12a): the source adds {C}, then asks for the colour of
-# a second mana. The {C} came before the stop, so the extra {C} is added.
+# A permanent that adds one more {C} when its controller taps something for {C}
+# hears all the mana a source makes in two stages, not only the units after its
+# last choice (CR 605.1b, 605.4a, 106.12a): the source adds {C}, then asks for the
+# colour of a second mana. The {C} came before the stop, so the extra {C} is added.
 scenario two-mana-in-any-combination-is-heard-by-a-tap-trigger
 cites 605.4a 106.12a
 source cr-rule 605.4a
