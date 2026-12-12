@@ -941,11 +941,19 @@ def detect_lowered_cache(xengine_bin, decks, seats, rel_dir, oracle_dir=None, dh
 
     if not rel_dir or not os.path.isdir(rel_dir):
         return None
-    candidates = [
-        os.path.join(rel_dir, name)
-        for name in sorted(os.listdir(rel_dir))
-        if name.startswith("lowered-") and name.endswith(".jsonl")
-    ]
+    # The folder is shared: the cache's own eviction (`gx-front` `lower::evict`)
+    # or another job may delete a file at any moment, so stat each file once and
+    # skip one that vanished, for its size and its time alike.
+    candidates = []
+    for name in sorted(os.listdir(rel_dir)):
+        if not (name.startswith("lowered-") and name.endswith(".jsonl")):
+            continue
+        path = os.path.join(rel_dir, name)
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        candidates.append((path, st.st_size, st.st_mtime))
     if not candidates:
         return None
     # Match exact file size against DHAT's `std::fs::read` inside `read_lowered_cache`.
@@ -956,12 +964,24 @@ def detect_lowered_cache(xengine_bin, decks, seats, rel_dir, oracle_dir=None, dh
             fs = [ftbl[i] for i in pp.get("fs", []) if 0 <= i < len(ftbl)]
             if _has_any(fs, ("read_lowered_cache", "gx_front::lower::cached")) and _has_any(fs, ("std::fs::read",)):
                 read_sizes.add(int(pp.get("tb", 0)))
-        for c in candidates:
-            st_size = os.path.getsize(c)
-            if st_size in read_sizes or (st_size + 1) in read_sizes:
-                return count_lowered_cache_file(c)
-    newest = max(candidates, key=lambda p: os.path.getmtime(p))
-    return count_lowered_cache_file(newest)
+        for path, size, _ in candidates:
+            if size in read_sizes or (size + 1) in read_sizes:
+                info = _count_or_none(path)
+                if info:
+                    return info
+    for path, _, _ in sorted(candidates, key=lambda c: c[2], reverse=True):
+        info = _count_or_none(path)
+        if info:
+            return info
+    return None
+
+
+def _count_or_none(path):
+    """`count_lowered_cache_file`, or None when the file vanishes mid-read."""
+    try:
+        return count_lowered_cache_file(path)
+    except OSError:
+        return None
 
 
 # ---------------------------------------------------------------------------
