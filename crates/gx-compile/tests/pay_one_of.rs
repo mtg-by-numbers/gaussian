@@ -165,13 +165,13 @@ fn unsupported_one_of_shapes_refuse() {
             cost: Cost {
                 parts: vec![CostPart::OneOf(vec![
                     Cost {
-                        parts: vec![discard_one()],
+                        parts: vec![sac_artifact()],
                     },
                     Cost {
                         parts: vec![discard_one()],
                     },
                     Cost {
-                        parts: vec![discard_one()],
+                        parts: vec![CostPart::PayLife(gx_ir::value::Value::Fixed(1))],
                     },
                 ])],
             },

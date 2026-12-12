@@ -6,11 +6,12 @@
 gx_alloc::install!();
 
 use gx_scenario::ledger;
-use gx_scenario::run::{self, CoreEngine, Outcome};
+use gx_scenario::run::{self, CoreEngine, Outcome, engine::Mutation};
 
-const FILES: [&str; 2] = [
+const FILES: [&str; 3] = [
     "scenarios/118/a-real-optional-discard-is-one-pick-list-and-a-pick-draws.scn",
     "scenarios/118/a-real-optional-discard-declined-does-nothing.scn",
+    "scenarios/118/a-real-unless-discard-or-filter-is-one-pick-list.scn",
 ];
 
 #[test]
@@ -26,4 +27,12 @@ fn an_optional_discard_is_one_pick_list() {
         let r = run::run_file(&root, &path, &pin, &mut CoreEngine::new());
         assert_eq!(r.outcome, Outcome::Pass, "{file}");
     }
+    let path = root.join(FILES[2]);
+    let bad = run::run_file(
+        &root,
+        &path,
+        &pin,
+        &mut CoreEngine::mutant(Mutation::MaySetAsksYesNo),
+    );
+    assert!(matches!(bad.outcome, Outcome::Fail(_)), "{:?}", bad.outcome);
 }
