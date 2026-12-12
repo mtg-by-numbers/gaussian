@@ -42,6 +42,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::Explore(o) => explore::line(*o, c, t),
         // RS-701-47 (CR 701.47a): rules sub-orch run 37.
         Effect::Amass { n, .. } => amass::line(n, c, t),
+        // CR 701 (#2379): keyword actions the engine performs as one action.
+        Effect::KeywordAct(a) => super::keyword_act::line(a, c, t),
         _ => Err("engine:not a planned effect".into()),
     }
 }

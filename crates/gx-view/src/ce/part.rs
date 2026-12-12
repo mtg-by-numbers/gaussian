@@ -327,6 +327,26 @@ pub trait Program {
         let _ = routine;
         gx_prog::spell::ModePick::ONE
     }
+    /// The weight of each mode of modal spell `routine` toward its
+    /// `ModePick::budget` (CR 107.18, 700.2i), by mode bit; empty (every
+    /// mode weighs 1) by default.
+    fn mode_weights(&self, routine: u16) -> &[u8] {
+        let _ = routine;
+        &[]
+    }
+    /// The cost each mode of modal spell `routine` adds to its total when
+    /// chosen (CR 700.2h, 702.172a), by mode bit; empty by default.
+    fn mode_costs(&self, routine: u16) -> &[gx_prog::spell::Pips] {
+        let _ = routine;
+        &[]
+    }
+    /// The modes of `routine` that are a repeat of the mode just before them
+    /// (CR 700.2d): bit `v` is set when mode `v` is chosen only once mode
+    /// `v - 1` is. 0 by default.
+    fn mode_same(&self, routine: u16) -> u32 {
+        let _ = routine;
+        0
+    }
     /// How long modal trigger `routine` remembers its source's chosen modes
     /// (`gx_prog::spell::mode_history`, `NONE` by default; CR 700.2b, 603.3c).
     fn mode_history(&self, routine: u16) -> u8 {
@@ -640,6 +660,18 @@ pub trait Program {
     /// Whether any face carries Ascend on a permanent (CR 702.131b).
     fn has_ascend(&self) -> bool {
         false
+    }
+    /// Whether any face carries an ability that makes another trigger an
+    /// additional time ([`trigger_again`](Self::trigger_again), CR 603.2d):
+    /// the trigger path asks nothing more when false. False by default.
+    fn has_trigger_again(&self) -> bool {
+        false
+    }
+    /// Extra-trigger ability `k` of face `face` of card `card` (CR 603.2d),
+    /// in printed order; None past the last. None by default.
+    fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
+        let _ = (card, face, k);
+        None
     }
     /// Sorted, distinct face/half name ids of cards present in the game (CR 201.4, 709.4a).
     fn choosable_names(&self) -> &[u32] {

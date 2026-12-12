@@ -1,0 +1,40 @@
+# A full party is four (CR 700.8c). The spell is what `gx-compile` emits for
+# a loop over every seat that gains 10 life for each full party, a compare of PartySize
+# with 4 for each seat: the caster's four creatures are a full party and the
+# opponent's three are not, so the caster gains 10, never 20.
+scenario a-full-party-is-four-and-three-is-not
+cites 700.8c
+source cr-rule 700.8c
+seats 2
+format duel
+tag filter subtype
+def "Muster Call" sorcery cost {0} does "FOR_EACH_SEAT r1, #0, #6; GET r2, r1, #25; LT r3, r2, #4; JUMP_IF r3, #5; GAIN_LIFE ctx.controller, #10; NEXT #0; RET"
+def "Temple Novice" creature 1/1 subtype Cleric
+def "Alley Cutpurse" creature 1/1 subtype Rogue
+def "Camp Guard" creature 1/1 subtype Warrior
+def "Hedge Mage" creature 1/1 subtype Wizard
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Temple Novice"
+card p1 battlefield "Alley Cutpurse"
+card p1 battlefield "Camp Guard"
+card p1 battlefield "Hedge Mage"
+card p2 battlefield "Temple Novice"
+card p2 battlefield "Alley Cutpurse"
+card p2 battlefield "Camp Guard"
+card p1 hand "Muster Call" as @own
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @own
+p1 pass
+p2 pass
+
+[expect]
+zone @own graveyard
+life p1 30

@@ -9,6 +9,7 @@
 //! armed engine never allocates through the program.
 
 mod ability;
+mod again;
 mod attach;
 mod build;
 mod cr2_choose;
@@ -120,6 +121,7 @@ ext_program! {
     cr2_layouts,
     saga,
     player_rule,
+    again,
 }
 
 /// The card table of one scenario.
@@ -403,6 +405,15 @@ impl Program for ScenarioProgram {
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
         cr2_costs::mode_pick(self, routine)
     }
+    fn mode_weights(&self, routine: u16) -> &[u8] {
+        cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.0)
+    }
+    fn mode_costs(&self, routine: u16) -> &[Pips] {
+        cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.1)
+    }
+    fn mode_same(&self, routine: u16) -> u32 {
+        cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2)
+    }
     fn has_flex_mana(&self) -> bool {
         self.flex
     }
@@ -667,6 +678,13 @@ impl Program for ScenarioProgram {
     }
     fn has_ascend(&self) -> bool {
         self.has.ascend
+    }
+    fn has_trigger_again(&self) -> bool {
+        self.has.again
+    }
+    fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
+        self.face_at(card, face)
+            .and_then(|r| r.again.get(usize::from(k)).copied())
     }
     fn has_any_player_abilities(&self) -> bool {
         self.has.any_player

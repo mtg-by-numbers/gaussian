@@ -1,0 +1,49 @@
+# A mode that may be chosen more than once is written as copies next to each
+# other, and copy j is offered only once copy j - 1 is chosen, so equal
+# answers are listed once (CR 107.18). The second copy is not offered first;
+# once the first is chosen it is, and both copies run: two cards are drawn.
+scenario a-repeated-mode-is-offered-after-the-copy-before-it
+cites 107.18
+source cr-rule 107.18
+seats 2
+format duel
+tag cast modes
+def "Twice Rite" sorcery cost {0} modes 2 modes-pick 0 2 mode-budget 2 mode-same 1 does "MODE r1; DIV r2, r1, #2; MUL r2, r2, #2; NE r2, r1, r2; JUMP_IF_NOT r2, #6; DRAW ctx.controller, #1; DIV r1, r1, #2; DIV r2, r1, #2; MUL r2, r2, #2; NE r2, r1, r2; JUMP_IF_NOT r2, #12; DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Twice Rite" as @rite
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+offered mode done
+
+[actions]
+p1 choose 0
+
+[expect]
+offered mode 1
+not-offered mode 0
+offered mode done
+
+[actions]
+p1 choose 1
+
+[expect]
+mode @rite 0 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @rite graveyard
+count p1 hand 2

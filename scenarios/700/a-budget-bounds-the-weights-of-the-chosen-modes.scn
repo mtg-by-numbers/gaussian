@@ -1,0 +1,77 @@
+# A spell with a pawprint budget gives each mode a weight and the weights of
+# the chosen modes sum to at most the budget (CR 700.2i). Here the
+# budget is 5 and the modes weigh 1, 2 and 3: after the weights 3 and 2 only
+# `done` is offered, since another mode would take the sum past 5. No mode at
+# all is a legal choice, and the spell resolves doing nothing.
+scenario a-budget-bounds-the-weights-of-the-chosen-modes
+cites 700.2i
+source cr-rule 700.2i
+seats 2
+format duel
+tag cast modes
+def "Paw Rite" sorcery cost {0} modes 3 modes-pick 0 3 mode-budget 5 mode-weights 1,2,3 does "MODE r1; DIV r2, r1, #2; MUL r2, r2, #2; NE r2, r1, r2; JUMP_IF_NOT r2, #6; GAIN_LIFE ctx.controller, #1; DIV r1, r1, #2; DIV r2, r1, #2; MUL r2, r2, #2; NE r2, r1, r2; JUMP_IF_NOT r2, #12; DRAW ctx.controller, #1; DIV r1, r1, #2; DIV r2, r1, #2; MUL r2, r2, #2; NE r2, r1, r2; JUMP_IF_NOT r2, #18; LOSE_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Paw Rite" as @full
+card p1 hand "Paw Rite" as @none
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @full
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+offered mode done
+
+[actions]
+p1 choose 2
+
+[expect]
+offered mode 0
+offered mode 1
+offered mode done
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+not-offered mode 0
+offered mode done
+
+[actions]
+p1 choose done
+
+[expect]
+mode @full 1 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @full graveyard
+life p1 19
+count p1 hand 2
+
+[actions]
+p1 cast @none
+p1 choose done
+
+[expect]
+zone @none stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @none graveyard
+life p1 19
+count p1 hand 1

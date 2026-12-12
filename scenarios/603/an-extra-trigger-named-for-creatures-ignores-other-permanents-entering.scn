@@ -1,0 +1,52 @@
+# An extra trigger limited to a creature entering: a noncreature permanent
+# entering triggers the watcher once, a creature entering twice (603.2d).
+scenario an-extra-trigger-named-for-creatures-ignores-other-permanents-entering
+cites 603.2d
+source cr-rule 603.2d
+seats 2
+format duel
+tag trigger
+def "Torch Tally" creature 1/1 triggered enters another "GAIN_LIFE ctx.controller, #1; RET"
+def "Echo Banner" artifact triggers-again "creature you-control" enters "creature"
+def "Lone Recruit" creature 1/1
+def "Small Trinket" artifact
+
+[setup]
+card p1 battlefield "Torch Tally" as @watcher
+card p1 battlefield "Echo Banner" as @banner
+card p1 hand "Lone Recruit" as @recruit
+card p1 hand "Small Trinket" as @trinket
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @trinket battlefield
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+
+[actions]
+p1 op MOVE @recruit battlefield
+
+[expect]
+events TriggerPend 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

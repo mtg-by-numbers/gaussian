@@ -172,6 +172,15 @@ macro_rules! forward_program {
         fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
             $inner.mode_pick(routine)
         }
+        fn mode_weights(&$s, routine: u16) -> &[u8] {
+            $inner.mode_weights(routine)
+        }
+        fn mode_costs(&$s, routine: u16) -> &[gx_prog::spell::Pips] {
+            $inner.mode_costs(routine)
+        }
+        fn mode_same(&$s, routine: u16) -> u32 {
+            $inner.mode_same(routine)
+        }
         fn mode_history(&$s, routine: u16) -> u8 {
             $inner.mode_history(routine)
         }
@@ -396,6 +405,12 @@ macro_rules! forward_program {
         }
         fn has_ascend(&$s) -> bool {
             $inner.has_ascend()
+        }
+        fn has_trigger_again(&$s) -> bool {
+            $inner.has_trigger_again()
+        }
+        fn trigger_again(&$s, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
+            $inner.trigger_again(card, face, k)
         }
         fn choosable_names(&$s) -> &[u32] {
             $inner.choosable_names()

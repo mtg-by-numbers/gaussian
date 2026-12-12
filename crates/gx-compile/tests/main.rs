@@ -81,6 +81,7 @@ files! {
     compile_sources = "compile_sources.rs",
     conditional_static = "conditional_static.rs",
     conditions = "conditions.rs",
+    connive_routine = "connive_routine.rs",
     convoke = "convoke.rs",
     copy_of = "copy_of.rs",
     copy_tokens = "copy_tokens.rs",

@@ -88,6 +88,14 @@ group! {
     /// A mode chosen past the first costs nothing more: escalate's
     /// surcharge is dropped from the total (CR 702.120a).
     SurchargeFree,
+    /// A spell's mode budget is never checked: modes past it are offered
+    /// (CR 107.18, 700.2i).
+    ModeBudgetIgnored,
+    /// A mode written again as a repeat is never offered: the mode is
+    /// chosen once (CR 700.2d).
+    RepeatedModeRunsOnce,
+    /// The first chosen mode's own cost is not paid (CR 700.2h, 702.172a).
+    SpreeFirstModeFree,
     /// Convoke and improvise tap-pay records are dropped from card tables
     /// (CR 702.51a, 702.126a).
     ConvokeIgnored,
@@ -177,6 +185,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AffinityFirstOnly, &["702.41b"]),
     (M::ModesRunFirstOnly, &["700.2a"]),
     (M::SurchargeFree, &["702.120", "702.120a"]),
+    (M::ModeBudgetIgnored, &["700.2i"]),
+    (M::RepeatedModeRunsOnce, &["107.18"]),
+    (M::SpreeFirstModeFree, &["700.2h", "702.172a"]),
     (M::ConvokeIgnored, &["702.51a", "702.126", "702.126a"]),
     (M::ConvokeAsReduction, &["702.51b", "702.126b"]),
     (M::DelveIgnored, &["702.66", "702.66a"]),

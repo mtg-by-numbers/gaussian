@@ -301,6 +301,9 @@ impl Program for OracleBook {
         fn up_to_targets(&self, routine: u16) -> u16;
         fn target_counts(&self, routine: u16) -> u16;
         fn mode_pick(&self, routine: u16) -> ModePick;
+        fn mode_weights(&self, routine: u16) -> &[u8];
+        fn mode_costs(&self, routine: u16) -> &[gx_prog::spell::Pips];
+        fn mode_same(&self, routine: u16) -> u32;
         fn mode_history(&self, routine: u16) -> u8;
         fn trigger_cond_members(&self, routine: u16) -> [Cond; 2];
         fn has_hand_abilities(&self) -> bool;
@@ -372,6 +375,8 @@ impl Program for OracleBook {
         fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8);
         fn static_cond_filter(&self, card: u16, face: u8, i: u8) -> Option<&Filter>;
         fn has_ascend(&self) -> bool;
+        fn has_trigger_again(&self) -> bool;
+        fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again>;
         fn choosable_names(&self) -> &[u32];
         fn name_count(&self) -> u32;
         fn has_repl_defs(&self) -> bool;
