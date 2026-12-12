@@ -15,8 +15,10 @@
 //! ("then draw that many cards") is marked with the pair's effect index so
 //! `m1_thisway` lowers it to `ObjSet::Moved` (CR 608.2c). For a
 //! tap-any-number pair whose count is read, the count rewrites to
-//! `BoundValue(bind)` read from `Effect::TapAnyNumber`. A move followed by a
-//! `ReturnAfter` (an exile until the source leaves) keeps its refusal.
+//! `BoundValue(bind)` read from `Effect::TapAnyNumber`. An exile pair is
+//! followed by a `ReturnAfter` of the same moved set until the source leaves
+//! (CR 610.3a): its `Transition { After, r }` is marked with the pair's index.
+//! Any other `ReturnAfter` after a move keeps its refusal.
 //! [`exempt`] accepts `Operation::ChooseObjects`, `Operation::DiscardObjects`
 //! and `Count::AnyNumber` only when every use in the ability sits in a
 //! rewritable pair.
@@ -283,11 +285,12 @@ fn can_rewrite(ins: &[Value], at: usize, p: &Pair<'_>) -> bool {
         Pair::DiscardAny { res } | Pair::DestroyObjs { res, .. } => {
             !has_reflexive_on(tail, *res)
         }
-        Pair::MoveObjs { res, .. } => {
+        Pair::MoveObjs { res, dest, .. } => {
+            let plain = tail
+                .iter()
+                .all(|x| !any_node(x, &|v| kind(v) == Some("ReturnAfter")));
             !has_reflexive_on(tail, *res)
-                && !tail
-                    .iter()
-                    .any(|x| any_node(x, &|v| kind(v) == Some("ReturnAfter")))
+                && (plain || (dest.get("Exile").is_some() && returns_of_set(tail, *res)))
         }
         Pair::SetTapped {
             objects,
@@ -304,6 +307,19 @@ fn can_rewrite(ins: &[Value], at: usize, p: &Pair<'_>) -> bool {
                         && fresh_bind(ins).is_some()))
         }
     }
+}
+
+/// Whether every `ReturnAfter` in `xs` returns exactly the objects the pair's
+/// move (`res`) exiled, and there is one at least (CR 610.3a).
+fn returns_of_set(xs: &[Value], r: i64) -> bool {
+    let is_ret = |v: &Value| kind(v) == Some("ReturnAfter");
+    let same = |v: &Value| {
+        is_ret(v) && is_transition_of(field(args(v), "objects"), r, Some("After"))
+    };
+    xs.iter().any(|x| any_node(x, &same))
+        && !xs
+            .iter()
+            .any(|x| any_node(x, &|v| is_ret(v) && !same(v)))
 }
 
 fn synth(op_kind: &str, op_args: Value, result: i64) -> Value {
@@ -327,11 +343,17 @@ fn obj(pairs: Vec<(&str, Value)>) -> Value {
     Value::Obj(pairs.into_iter().map(|(k, v)| (k.into(), v)).collect())
 }
 
-fn mark(v: &Value, r: i64, idx: i64) -> Value {
+fn mark(v: &Value, r: i64, idx: i64, exile_return: bool) -> Value {
     if r < 0 {
         return v.clone();
     }
     map_shallow(v, &|n| {
+        if exile_return && kind(n) == Some("ReturnAfter") {
+            let o = field(args(n), "objects");
+            return is_transition_of(o, r, Some("After")).then(|| {
+                with(n, "args", with(args(n), "objects", with(o, EFFECT, Value::Int(idx))))
+            });
+        }
         is_transition_of(n, r, Some("Before")).then(|| with(n, EFFECT, Value::Int(idx)))
     })
 }
@@ -357,7 +379,7 @@ fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
         match p {
             Pair::DiscardAny { res } => {
                 out.push(synth(DISCARD_ANY, Value::Null, res));
-                out.extend(tail.iter().map(|x| mark(x, res, idx)));
+                out.extend(tail.iter().map(|x| mark(x, res, idx, false)));
             }
             Pair::SetTapped { objects, res, .. } if uses_transition(tail, res) => {
                 let Some(bind) = fresh_bind(ins) else {
@@ -398,7 +420,7 @@ fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
                     ("destination", dest.clone()),
                 ]);
                 out.push(synth(CHOOSE_ACT, a, res));
-                out.extend(tail.iter().map(|x| mark(x, res, idx)));
+                out.extend(tail.iter().map(|x| mark(x, res, idx, true)));
             }
             Pair::DestroyObjs {
                 objects,
@@ -413,7 +435,7 @@ fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
                     ("n", Value::Int(i64::from(n))),
                 ]);
                 out.push(synth(CHOOSE_ACT, a, res));
-                out.extend(tail.iter().map(|x| mark(x, res, idx)));
+                out.extend(tail.iter().map(|x| mark(x, res, idx, false)));
             }
         }
         return Ok(Some(out));

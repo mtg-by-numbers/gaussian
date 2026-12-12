@@ -28,6 +28,9 @@ pub(in crate::hbot) struct Source {
     pub attached: Option<u16>,
     /// A1: [`Source::attached`] names a creature the seat controls.
     pub bearer_own: bool,
+    /// A1: a creature now though its card is none: a vehicle crewed already
+    /// (CR 702.122a, 301.7).
+    pub animated: bool,
     /// Its printed abilities' facts, in printed order (CR 602.1).
     pub ab: [AbilityFacts; ABILITIES],
     /// How many of [`Source::ab`] are set.
@@ -44,6 +47,7 @@ impl Source {
         loyalty: 0,
         attached: None,
         bearer_own: false,
+        animated: false,
         ab: [AbilityFacts::NONE; ABILITIES],
         n_ab: 0,
     };

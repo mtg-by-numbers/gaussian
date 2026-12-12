@@ -1,0 +1,86 @@
+# Four seats. A real instant (Oracle id cd76e1a4-d6ff-419a-a881-1b77eb6ae581)
+# reads "Return any number of Plains you control to their owner's hand.
+# Creatures you control get +1/+1 until end of turn for each Plains returned
+# this way." The controller chooses two of three Plains in one pick list and
+# the pump counts the two that moved (CR 609.1, 608.2c). One of the Plains is
+# owned by p2 and controlled by p1: it goes to its owner's hand (CR 400.3).
+# Cast again with nothing chosen, nothing moves and the pump is zero (choosing
+# none is legal, CR 608.2d).
+scenario a-real-return-any-number-pumps-by-the-number-returned
+cites 609.1
+source cr-rule 609.1
+seats 4
+format commander
+tag effect choice oracle multiplayer
+def "Dawn Charge" oracle cd76e1a4-d6ff-419a-a881-1b77eb6ae581
+def "White Shore" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 hand "Dawn Charge" as @charge1
+card p1 hand "Dawn Charge" as @charge2
+card p1 battlefield "White Shore" as @s1
+card p1 battlefield "White Shore" as @s2
+card p2 battlefield "White Shore" as @s3 controller p1
+card p1 battlefield "Fire Pup" as @pup
+mana p1 {4}{W}
+mana p1 {4}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @charge1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @s1
+offered choose @s2
+offered choose @s3
+offered choose done
+
+[actions]
+p1 choose @s1
+p1 choose @s3
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @s1 hand
+zone @s3 hand
+zone @s2 battlefield
+zone @charge1 graveyard
+power @pup 4
+toughness @pup 3
+
+[actions]
+p1 cast @charge2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @s2
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @s2 battlefield
+zone @charge2 graveyard
+power @pup 4

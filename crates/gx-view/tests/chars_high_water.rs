@@ -33,6 +33,7 @@ static PROBE_LOCK: RwLock<()> = RwLock::new(());
 
 /// Card 1: 2/2 creature; Card 14: static control Aura (layer 2);
 /// Card 15: multi-part static (+1/+0 and flying to your creatures, 2 parts).
+/// Card 16: your creatures lose flying.
 /// Routine 101: layer-2 control CeRecord; Routine 102: 2-part CeRecord
 /// (+1/+1 and vigilance) for locked-set stride testing.
 struct Prog;
@@ -49,6 +50,12 @@ const MULTI_STATIC: [Static; 1] = [Static {
     zones: 0,
 }];
 
+const GROUND_STATIC: [Static; 1] = [Static {
+    routine: 16,
+    parts: 1,
+    zones: 0,
+}];
+
 impl Program for Prog {
     fn face(&self, card: u16, _face: u8) -> Face {
         let name = u32::from(card);
@@ -60,7 +67,7 @@ impl Program for Prog {
                 name,
                 ..Face::default()
             },
-            15 => Face {
+            15 | 16 => Face {
                 types: ENCHANTMENT,
                 name,
                 ..Face::default()
@@ -79,6 +86,7 @@ impl Program for Prog {
         match card {
             14 => &CTL_AURA,
             15 => &MULTI_STATIC,
+            16 => &GROUND_STATIC,
             _ => &[],
         }
     }
@@ -118,6 +126,18 @@ impl Program for Prog {
                 ..base(
                     layer::L7C,
                     Op::ModPt,
+                    Filter {
+                        types_any: CREATURE,
+                        ctl: Rel::You,
+                        ..Filter::default()
+                    },
+                )
+            },
+            (16, 0) => Part {
+                arg: kw::FLYING,
+                ..base(
+                    layer::L6,
+                    Op::RemoveKeywords,
                     Filter {
                         types_any: CREATURE,
                         ctl: Rel::You,
@@ -336,6 +356,63 @@ fn words_visited_bounded_by_high_water_mark_40() {
              exceeds high().div_ceil(32) = {max_per_pass}"
         );
     }
+}
+
+/// CR 122.1b: with no keyword counter on a walked object, the later layer-6
+/// entries' windows are not scanned: a walk costs the same three passes under
+/// one such entry and under six.
+#[cfg(debug_assertions)]
+#[test]
+fn a_walk_without_keyword_counters_scans_for_them_once() {
+    gx_alloc::alone!();
+    let _g = PROBE_LOCK.write().unwrap_or_else(|e| e.into_inner());
+    let words = |statics: usize| {
+        let mut g = Box::new(St::EMPTY);
+        let mut d = Box::new(Dv::ZERO);
+        let mut w = Box::new(Scratch::ZERO);
+        let target = create(&mut g, &mut d, 0, 1, 0);
+        for s in 1..=statics {
+            create(&mut g, &mut d, s, 15, 0);
+        }
+        derive::pull(&*g, &mut *d, &Prog, &mut *w, ViewId::Chars).expect("initial pull");
+        add_counter(&mut g, &mut d, target, PLUS_ONE, 1);
+        let before = chars::words_visited();
+        derive::pull(&*g, &mut *d, &Prog, &mut *w, ViewId::Chars).expect("pull");
+        let n = chars::words_visited() - before;
+        assert!(chars::has(&entry_norm(&d, 0), kw::FLYING));
+        assert_eq_rebuild(&g, &d, &mut w, "no keyword counter");
+        n
+    };
+    assert_eq!((words(1), words(6)), (3, 3));
+}
+
+/// CR 122.1b, 613.1f, 613.7c: a keyword counter applies at its own timestamp
+/// among the layer-6 effects, also when the windows before it hold none.
+#[test]
+fn a_keyword_counter_applies_between_two_removals() {
+    gx_alloc::alone!();
+    #[cfg(debug_assertions)]
+    let _g = PROBE_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let flying = counter::KEYWORD_FROM + kw::FLYING.trailing_zeros() as u8;
+    let one = create(&mut g, &mut d, 0, 1, 0);
+    create(&mut g, &mut d, 1, 1, 0);
+    create(&mut g, &mut d, 2, 15, 0);
+    create(&mut g, &mut d, 3, 16, 0);
+    let mut flies = |g: &St, d: &mut Dv, label: &str| {
+        derive::pull(g, d, &Prog, &mut *w, ViewId::Chars).expect("pull");
+        assert_eq_rebuild(g, d, &mut w, label);
+        [0, 1].map(|s| chars::has(&entry_norm(d, s), kw::FLYING))
+    };
+    assert_eq!(flies(&g, &mut d, "grant, removal"), [false, false]);
+    add_counter(&mut g, &mut d, one, flying, 1);
+    assert_eq!(flies(&g, &mut d, "then a counter"), [true, false]);
+    create(&mut g, &mut d, 4, 16, 0);
+    assert_eq!(flies(&g, &mut d, "then a removal"), [false, false]);
+    create(&mut g, &mut d, 5, 15, 0);
+    assert_eq!(flies(&g, &mut d, "then a grant"), [true, true]);
 }
 
 /// (c) Locked sets (`set > 0`) and multi-part fixed sets (`k > 1`) keep their

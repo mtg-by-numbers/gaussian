@@ -325,10 +325,13 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         // CR 615.12: the same damage ops, each flagged as unpreventable.
         Effect::Unpreventable(inner) => damage::unpreventable(inner, c, t)?,
+        Effect::Destroy(ObjSet::ChosenUpTo(x)) => chosen::destroy(x, false, c, t)?,
         Effect::Destroy(s) if t.this_way.read() => sacrifice::destroy_this_way(s, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
+        Effect::DestroyNoRegen(ObjSet::ChosenUpTo(x)) => chosen::destroy(x, true, c, t)?,
         Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)?,
         Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki)) => guards::tap_host_lki(t)?,
+        Effect::Tap(ObjSet::ChosenUpTo(x)) => chosen::tap(x, c, t)?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(ObjSet::ChosenUpTo(x)) => chosen::untap(x, c, t)?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,

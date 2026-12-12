@@ -43,6 +43,19 @@ const CASES: &[(&str, &str)] = &[
         "d9ecb346-7745-4106-a3e1-c467a3b91ec7",
         "return any number of Mountains to hand, deal 2 damage each",
     ),
+    // exile any number until the source leaves (CR 610.3a)
+    (
+        "6bdc4996-f7d9-4dc4-b70a-aa63f6816b1d",
+        "exile any number of permanents until the source leaves",
+    ),
+    (
+        "cab092f9-b7ff-43b9-935f-310869a4daf8",
+        "exile any number of permanents until the source leaves",
+    ),
+    (
+        "e04f151a-66bb-4bc3-a625-91cd23cb1b18",
+        "return up to two permanents you control to hand",
+    ),
 ];
 
 #[test]

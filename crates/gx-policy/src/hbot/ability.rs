@@ -9,7 +9,7 @@
 //!
 //! | Rule | Answer | Reason | CR |
 //! |---|---|---|---|
-//! | A1 | never a provable no-op: an attach whose source already sits on a creature the seat controls, an attach with no creature of the seat's to receive it, or a keyword grant the source has already gained from this same ability this turn | an activation that leaves the board as it is spends a decision on nothing, and the pass is what ends the turn | 701.3a, 611.2 |
+//! | A1 | never a provable no-op: an attach whose source already sits on a creature the seat controls, an attach with no creature of the seat's to receive it, a keyword grant the source has already gained from this same ability this turn, or crewing a vehicle that is a creature already | an activation that leaves the board as it is spends a decision on nothing, and the pass is what ends the turn | 701.3a, 611.2, 702.122a |
 //! | A2 | among the rest, the cheaper mana cost ranks higher | a free ability forgoes nothing, so it is at least as good a trial as one that spends mana | 602.2, 118.3 |
 //! | A3 | a tie goes to the lowest listed index | nothing here draws, so the answer stays a pure function of the decision | 117.3d |
 //! | A4 | when nothing ranks as worth taking, pass | the explicit pass is the only thing that ends a turn no ability improves | 117.3d |
@@ -128,6 +128,11 @@ fn rank(s: &Source, ability: u8, b: &Board, m: &Acts) -> Option<i32> {
     if ab.grant && m.granted(s.at, ability, s.keywords) {
         return None;
     }
+    // A1: crewing makes a vehicle a creature until the turn ends, and this one
+    // is one (CR 702.122a). A mount's card is a creature, so saddling it stays.
+    if ab.crew.is_some() && s.animated {
+        return None;
+    }
     // A5: the source's repeatability budget is spent, or the turn's table
     // holds no cell left for a source it has not counted.
     if m.full || m.count(s.at) >= MAX_ACTIVATIONS {
@@ -194,7 +199,8 @@ pub(super) fn choose(
 
 #[cfg(test)]
 mod tests {
-    use super::{KILLS_WALKER, MINUS, ORDINARY, PLUS, ULTIMATE, ZERO, loyalty_rank};
+    use super::{Acts, Board};
+    use super::{KILLS_WALKER, MINUS, ORDINARY, PLUS, ULTIMATE, ZERO, loyalty_rank, rank};
     use crate::hbot::board::Source;
 
     /// A walker with loyalty counters `loyalty` and the loyalty costs `ab`.
@@ -207,6 +213,23 @@ mod tests {
             cell.loyalty = delta;
         }
         s
+    }
+
+    /// A1 (CR 702.122a): a vehicle that is a creature already is not crewed
+    /// again; one that is none, and a mount, whose card is a creature, are.
+    #[test]
+    fn a_vehicle_that_is_a_creature_is_not_crewed_again() {
+        let crew = |animated| {
+            let mut s = Source::NONE;
+            (s.n_ab, s.animated) = (1, animated);
+            s.ab[0].crew = Some((0, 3));
+            rank(&s, 0, &Board::EMPTY, &Acts::NEW)
+        };
+        assert_eq!(crew(false), Some(ORDINARY));
+        assert_eq!(crew(true), None);
+        let mut pump = Source::NONE;
+        (pump.n_ab, pump.animated) = (1, true);
+        assert_eq!(rank(&pump, 0, &Board::EMPTY, &Acts::NEW), Some(ORDINARY));
     }
 
     /// A7 (CR 606.2, 606.4, 606.6): the bands, high to low, on a walker with

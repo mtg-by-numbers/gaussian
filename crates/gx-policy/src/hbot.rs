@@ -44,7 +44,7 @@
 //!
 //! | Rule | Answer | Reason | CR |
 //! |---|---|---|---|
-//! | A1 | never a provable no-op: an attach already on a creature of the seat's, an attach with no creature of the seat's to receive it, a keyword grant the source already gained from that same ability this turn | an activation that leaves the board as it is spends a decision on nothing | 701.3a, 611.2 |
+//! | A1 | never a provable no-op: an attach already on a creature of the seat's, an attach with no creature of the seat's to receive it, a keyword grant the source already gained from that same ability this turn, crewing a vehicle that is a creature already | an activation that leaves the board as it is spends a decision on nothing | 701.3a, 611.2 |
 //! | A2 | among the rest, the cheaper mana cost ranks higher | a free ability forgoes nothing, so it is at least as good a trial as one that spends mana | 602.2, 118.3 |
 //! | A3 | a tie goes to the lowest listed index | nothing here draws, so the answer stays a pure function of the decision | 117.3d |
 //! | A4 | when nothing ranks as worth taking, pass | the explicit pass is what ends a turn no activation improves | 117.3d |
