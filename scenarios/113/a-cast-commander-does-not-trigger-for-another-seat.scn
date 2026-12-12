@@ -1,8 +1,8 @@
 # Four seats. A commander whose trigger works in the command zone or on the
 # battlefield (CR 113.6b, 903.6) is cast, resolves, and then does not trigger
-# when another seat attacks (the ability is its owner's, CR 113.8, 603.3a). A real commander (Oracle id
-# b229f314-a5e5-41a3-a8c6-217a3c5a61c3) with "Whenever you attack with one or more Knights, if this is in the command
-# zone or on the battlefield, draw a card, then discard a card" is p1's. A real
+# when another seat attacks (the ability is its owner's, CR 113.8, 603.3a).
+# p1's is a real commander (Oracle id b229f314-a5e5-41a3-a8c6-217a3c5a61c3):
+# its trigger is on its controller's attack with a Knight, and loots. A real
 # vanilla Knight (Oracle id 920cc1a7-ac6b-44c0-ade7-347f05bba0f2) stands in
 # for each attacker.
 scenario a-cast-commander-does-not-trigger-for-another-seat

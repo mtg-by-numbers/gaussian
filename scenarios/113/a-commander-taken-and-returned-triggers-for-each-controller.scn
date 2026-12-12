@@ -1,9 +1,8 @@
 # Four seats. A commander whose trigger works in the command zone or on the
 # battlefield (CR 113.6b, 903.6) is controlled on the battlefield by whoever
-# controls it (CR 113.8, 603.3a). A real commander (Oracle id
-# b229f314-a5e5-41a3-a8c6-217a3c5a61c3) with "Whenever you attack with one or
-# more Knights, if this is in the command zone or on the battlefield, draw a
-# card, then discard a card" is p1's. p2 takes it with a real Aura (Oracle id
+# controls it (CR 113.8, 603.3a). p1's is a real commander (Oracle id
+# b229f314-a5e5-41a3-a8c6-217a3c5a61c3): its trigger is on its controller's
+# attack with a Knight, and loots. p2 takes it with a real Aura (Oracle id
 # cd0d7141-46d2-4aa3-bc77-6b3b4513803e, control of the enchanted creature)
 # and attacks:
 # the trigger is p2's. The Aura leaves, p1 has it back and attacks: the
