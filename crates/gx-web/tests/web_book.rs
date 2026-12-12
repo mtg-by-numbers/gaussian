@@ -86,7 +86,7 @@ fn a_web_table_applies_landwalk_and_flex_mana() {
     assert!(book.has_flex_mana(), "a choice of colours (CR 106.1)");
     assert_ne!(book.basic_land_subtypes(), [0; 5]);
     assert_eq!(book.basic_land_subtypes(), inner.basic_land_subtypes());
-    let own = Book::Own(Box::new(build()));
+    let own = Book::Own(std::sync::Arc::new(build()));
     assert!(own.has_landwalk() && own.has_flex_mana());
 }
 

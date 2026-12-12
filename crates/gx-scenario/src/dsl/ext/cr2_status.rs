@@ -39,6 +39,15 @@ fn seat_num(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![Arg::Seat(s), Arg::Int(n)])
 }
 
+/// `SEAT "NAME"`.
+fn seat_card(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let s = c.seat()?;
+    Ok(vec![
+        Arg::Seat(s),
+        Arg::Name(c.string("a dungeon def name")?),
+    ])
+}
+
 /// Expectation words of the `status` lane.
 pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
@@ -97,6 +106,16 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         help: "not-renowned @h: the permanent is not renowned (CR 702.112a, 702.112b)",
     },
     ExtWord {
+        name: "prepared",
+        parse: handle,
+        help: "prepared @h: the permanent has the prepared designation (CR 723.3a)",
+    },
+    ExtWord {
+        name: "not-prepared",
+        parse: handle,
+        help: "not-prepared @h: the permanent is not prepared (CR 723.3a)",
+    },
+    ExtWord {
         name: "ring-bearer",
         parse: handle,
         help: "ring-bearer @h: the permanent has the Ring-bearer designation (CR 701.54a)",
@@ -105,6 +124,21 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "not-ring-bearer",
         parse: handle,
         help: "not-ring-bearer @h: the permanent does not have the Ring-bearer designation (CR 701.54b)",
+    },
+    ExtWord {
+        name: "venture-room",
+        parse: seat_num,
+        help: "venture-room SEAT N: the seat's venture marker is on room N, top down from 1; 0 is no dungeon (CR 701.49a)",
+    },
+    ExtWord {
+        name: "venture-dungeon",
+        parse: seat_card,
+        help: "venture-dungeon SEAT \"NAME\": the seat's marker is in the dungeon def NAME (CR 309.2b)",
+    },
+    ExtWord {
+        name: "dungeon-cards",
+        parse: seat_num,
+        help: "dungeon-cards SEAT N: the seat owns N dungeon cards in the command zone (CR 309.2b)",
     },
     ExtWord {
         name: "ring-level",

@@ -95,6 +95,7 @@ impl super::Mutation {
             Self::CrCompile(m) => Some(toggle(m)),
             Self::CrCompileA(m) => Some(super::cr_compile_a::toggle(m)),
             Self::CrCompileB(m) => Some(super::cr_compile_b::toggle(m)),
+            Self::M1State(m) => super::m1_state::toggle(m),
             Self::CrCompileC(m) => Some(super::cr_compile_c::toggle(m)),
             Self::CrCompile700(m) => Some(super::cr_compile_700::toggle(m)),
             Self::CrCompileKw2a(m) => Some(super::cr_compile_kw2a::toggle(m)),
@@ -113,6 +114,7 @@ impl super::Mutation {
             Self::EngCostFilter(m) => Some(super::eng_cost_filter::toggle(m)),
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
             Self::CastFromCond(m) => super::cast_from_cond::toggle(m),
+            Self::FaceDownHeld(m) => super::face_down_held::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
@@ -120,6 +122,7 @@ impl super::Mutation {
             Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
+            Self::PayByDoing(m) => Some(super::pay_by_doing::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }

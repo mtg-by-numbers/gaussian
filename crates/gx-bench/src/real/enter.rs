@@ -1,5 +1,5 @@
 //! `gx-bench::real::enter`: the real-card program's entries (CR 614.1c,
-//! 614.1d, 614.12) as `Program::has_entries`, `Program::entry`,
+//! 614.1d, 614.12) as `Program::has_entries`, `Program::has_entry_sizes`, `Program::entry`,
 //! `Program::has_entry_grants` and `Program::entry_grants` of
 //! [`super::RealBook`] read them.
 //!
@@ -18,8 +18,14 @@ use gx_prog::enter::{Entry, Grant};
 pub struct Entries {
     by_card: Vec<Entry>,
     any: bool,
+    any_sizes: bool,
     grants: Vec<Vec<Grant>>,
     any_grants: bool,
+}
+
+/// Whether some entry of the table lists sizes to choose from (CR 208.2b).
+fn lists_sizes(by_card: &[Entry]) -> bool {
+    by_card.iter().any(Entry::chooses_size)
 }
 
 impl Entries {
@@ -27,11 +33,13 @@ impl Entries {
     pub fn of(rows: &[Row]) -> Self {
         let by_card: Vec<Entry> = rows.iter().map(|r| r.enter.entry()).collect();
         let any = by_card.iter().any(Entry::any);
+        let any_sizes = lists_sizes(&by_card);
         let grants: Vec<Vec<Grant>> = rows.iter().map(|r| r.enter.grants.clone()).collect();
         let any_grants = grants.iter().any(|g| !g.is_empty());
         Self {
             by_card,
             any,
+            any_sizes,
             grants,
             any_grants,
         }
@@ -40,6 +48,11 @@ impl Entries {
     /// Whether some card has an entry (`Program::has_entries`).
     pub fn any(&self) -> bool {
         self.any
+    }
+
+    /// Whether some entry lists sizes (`Program::has_entry_sizes`).
+    pub fn any_sizes(&self) -> bool {
+        self.any_sizes
     }
 
     /// The entry of card id `card` (`Program::entry`).
@@ -63,5 +76,23 @@ impl Entries {
             .and_then(|k| self.grants.get(k))
             .map(Vec::as_slice)
             .unwrap_or(&[])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No compiled card lists sizes today, so the yes is shown on a row made by
+    /// hand, at each place in the table and with either size.
+    #[test]
+    fn one_entry_that_lists_sizes_is_enough() {
+        assert!(!lists_sizes(&[]));
+        assert!(!lists_sizes(&[Entry::NONE; 3]));
+        for at in 0..3 {
+            let mut rows = [Entry::NONE; 3];
+            rows[at].sizes = [Some((1, 1)), Some((5, 5))];
+            assert!(lists_sizes(&rows), "row {at}");
+        }
     }
 }

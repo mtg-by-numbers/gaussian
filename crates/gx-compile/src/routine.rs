@@ -67,6 +67,7 @@ mod follow;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
+mod keyword_act;
 mod library;
 pub(crate) mod linked;
 pub(crate) mod m1p;
@@ -157,6 +158,9 @@ pub struct Compiled {
     /// Copy-exception templates this routine's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The name each template gives its copy (CR 707.9b), `""` for none, by
+    /// template index; the program's link turns it into a name id.
+    pub copy_names: Vec<String>,
     /// The watched filters it reads ([`gx_prog::spell::tally::watch_local`]).
     pub watches: Vec<gx_prog::spell::tally::Watch>,
 }
@@ -402,6 +406,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::ReturnAfter { .. }
         | Effect::ChooseCreatureType
         | Effect::Explore(_)
+        | Effect::KeywordAct(_)
         | Effect::Amass { .. } => seam::line(e, c, t)?,
         // M1P-0b (seam M1P) and later effects: delegated to `m1p_line`.
         other => m1p_line(other, c, t)?,

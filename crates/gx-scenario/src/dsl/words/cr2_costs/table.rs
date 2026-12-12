@@ -116,6 +116,26 @@ pub const WORDS: &[Word] = &[
         help: "surcharge {G}: a cost for each mode chosen past the first (CR 702.120a)",
     },
     Word {
+        name: "mode-budget",
+        parse: mode_budget,
+        help: "mode-budget N: the chosen modes' weights sum to at most N; modes-pick may start at 0 (CR 107.18, 700.2i)",
+    },
+    Word {
+        name: "mode-weights",
+        parse: mode_weights,
+        help: "mode-weights A,B,..: the weight of each mode toward the budget (CR 107.18)",
+    },
+    Word {
+        name: "mode-costs",
+        parse: mode_costs,
+        help: "mode-costs {C},{D},..: the cost each mode adds when chosen (CR 700.2h, 702.172a)",
+    },
+    Word {
+        name: "mode-same",
+        parse: mode_same,
+        help: "mode-same I,J,..: the modes that repeat the mode before them, chosen only after it (CR 700.2d)",
+    },
+    Word {
         name: "gift",
         parse: gift,
         help: "gift: the spell has gift, promising an opponent a gift as it is cast (CR 702.174a)",

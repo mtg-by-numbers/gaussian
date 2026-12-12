@@ -26,6 +26,10 @@ use super::{Ctx, GameStore, StepError};
 /// Most active player-rule records collected from one battlefield.
 const MAX_ACTIVE: usize = 32;
 
+/// Most permanents [`Sources`] holds; a seat with more is walked for each
+/// question. Small, since every listing fills and copies the rows.
+const MAX_SOURCES: usize = 16;
+
 /// Where one active rule sits: `Program::player_rules(card, face)[idx]`. The
 /// rule itself is read back from the program, so a row costs three bytes.
 #[derive(Clone, Copy, Default)]
@@ -91,7 +95,7 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
     if !prog.has_player_rules() {
         return out;
     }
-    walk(prog, g, v, seat, |(card, face), list| {
+    walk(prog, g, v, seat, |_, (card, face), list| {
         for (idx, rule) in list.iter().enumerate() {
             if rule.kind != kind {
                 continue;
@@ -111,7 +115,7 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
 }
 
 /// Calls `each` for every permanent whose player rules `seat` has now, in
-/// battlefield order, with the card and face whose rules count and their list
+/// battlefield order, with its slot, the card and face whose rules count and their list
 /// (never empty): phased in, the seat the layer-2 controller, its abilities
 /// not all lost (CR 613.1f, 702.26b).
 fn walk<G: EmitStore + ?Sized>(
@@ -119,7 +123,7 @@ fn walk<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     seat: u8,
-    mut each: impl FnMut((u16, u8), &[PlayerRule]),
+    mut each: impl FnMut(u16, (u16, u8), &[PlayerRule]),
 ) {
     let copies = chars::copies(v.ce_orders);
     let r = g.regions();
@@ -151,14 +155,16 @@ fn walk<G: EmitStore + ?Sized>(
         {
             continue;
         }
-        each((card, face), list);
+        each(si, (card, face), list);
     }
 }
 
-/// One permanent whose player rules are active, as the card and face they are
-/// read from.
+/// One permanent whose player rules are active: its slot, and the card and face
+/// they are read from.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Source {
+    /// The permanent's slot.
+    pub(crate) slot: u16,
     /// `Program::player_rules(card, face)` are its rules.
     pub(crate) card: u16,
     /// Their face.
@@ -170,7 +176,7 @@ pub(crate) struct Source {
 /// board. It stays right until the store is written.
 #[derive(Clone, Copy)]
 pub(crate) struct Sources {
-    rows: [Source; MAX_ACTIVE],
+    rows: [Source; MAX_SOURCES],
     n: u8,
     over: bool,
 }
@@ -200,7 +206,7 @@ pub(crate) fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     seat: u8,
 ) -> Result<Sources, StepError> {
     let mut out = Sources {
-        rows: [Source::default(); MAX_ACTIVE],
+        rows: [Source::default(); MAX_SOURCES],
         n: 0,
         over: false,
     };
@@ -209,16 +215,19 @@ pub(crate) fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Ok(out);
     }
     cx.pull(ViewId::Chars)?;
-    walk(prog, cx.g, &cx.d.view(), seat, |(card, face), _| match out
-        .rows
-        .get_mut(usize::from(out.n))
-    {
-        Some(row) => {
-            *row = Source { card, face };
-            out.n += 1;
-        }
-        None => out.over = true,
-    });
+    walk(
+        prog,
+        cx.g,
+        &cx.d.view(),
+        seat,
+        |slot, (card, face), _| match out.rows.get_mut(usize::from(out.n)) {
+            Some(row) => {
+                *row = Source { slot, card, face };
+                out.n += 1;
+            }
+            None => out.over = true,
+        },
+    );
     Ok(out)
 }
 

@@ -1,0 +1,36 @@
+# A changeling has every creature type, so it fills any role a Cleric, a Rogue
+# and a Warrior leave open: those three and a changeling are a full party of
+# four (CR 700.8a, 700.8b, 702.73a).
+scenario a-changeling-fills-the-missing-role
+cites 700.8a 702.73a
+source cr-rule 700.8a
+seats 2
+format duel
+tag filter subtype
+def "Roll Call" sorcery cost {0} does "GET r0, ctx.controller, #25; GAIN_LIFE ctx.controller, r0; RET"
+def "Temple Novice" creature 1/1 subtype Cleric
+def "Alley Cutpurse" creature 1/1 subtype Rogue
+def "Camp Guard" creature 1/1 subtype Warrior
+def "Shifting Kin" creature 2/2 keywords changeling
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Temple Novice"
+card p1 battlefield "Alley Cutpurse"
+card p1 battlefield "Camp Guard"
+card p1 battlefield "Shifting Kin"
+card p1 hand "Roll Call" as @own
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @own
+p1 pass
+p2 pass
+
+[expect]
+zone @own graveyard
+life p1 24

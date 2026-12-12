@@ -30,7 +30,7 @@ fn seeded_hi(
         take_seat: 0,
         take_slot: 0,
     };
-    let out = seed(&mut r, full);
+    let out = seed(&mut r, full.then_some(Reach::All));
     let in_r = derive::has(r.work.sets, slot);
     (out, in_r)
 }

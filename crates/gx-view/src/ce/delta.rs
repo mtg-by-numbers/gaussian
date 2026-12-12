@@ -11,9 +11,8 @@ use gx_state::event::emit::ce_scope;
 /// Bytes of the delta set at the largest layout (S/8 at eight seats).
 pub(super) const DELTA_MAX: usize = gx_state::store::n8::S / 8;
 
-/// Whether two encoded entries are the same entry: every byte but the
-/// index (`order`, bytes 20 to 22) and the dense effect id (28 to 30), which
-/// a rebuild renumbers.
+/// Whether two encoded entries are the same entry: every byte but the index
+/// (`order`, 20 to 22) and the effect id (28 to 30), which a rebuild renumbers.
 fn same_entry(a: &[u8], b: &[u8]) -> bool {
     a.len() == CeEntry::SIZE
         && b.len() == CeEntry::SIZE
@@ -33,10 +32,8 @@ fn order_key(b: &[u8]) -> (u8, u8, u32) {
 }
 
 /// The slot sets a comparison fills: the reach of added entries, the sources
-/// of added entries, and the sources of entries that stayed. `bf` says that
-/// some added or removed static entry reaches every battlefield slot
-/// ([`reach_of`]'s filtered branch), which `compare` marks once for the
-/// whole batch instead of once per entry.
+/// of added entries, and the sources of entries that stayed. `bf`: some entry
+/// reaches every battlefield slot, which `compare` marks once for the batch.
 struct Sets {
     delta: [u8; DELTA_MAX],
     added: [u8; DELTA_MAX],
@@ -74,9 +71,12 @@ pub(super) enum Diff {
     /// Only entries that change narrowly were added or removed; their reach
     /// went to the delta set.
     Narrow,
-    /// An entry that cannot change narrowly came or went, a record entry
-    /// with a locked set went, or the order is ambiguous.
+    /// An entry that cannot change narrowly came or went, or the order is
+    /// ambiguous.
     Wide,
+    /// As `Wide`, and what an old entry reached is not known: the old list is
+    /// gone, or one had a locked set with an object off the battlefield.
+    Lost,
 }
 
 pub(super) fn entry_at_bytes(b: &[u8], i: usize) -> &[u8] {
@@ -89,13 +89,10 @@ pub(super) fn entry_at_bytes(b: &[u8], i: usize) -> &[u8] {
 /// 303.4e; none when unattached; the host it left is dirty from the move,
 /// `hosts_moved`), its source for a self or characteristic-defining part,
 /// else every battlefield slot (an object that left is dirty from its move).
-/// The last branch only sets [`Sets::bf`]: the delta set is an OR, so one
-/// walk of the battlefield segment covers every such entry in the batch.
 ///
 /// A record entry's scope comes first (611.2c): its locked set's members or
 /// the one object its ObjRef names (none when that object is gone: it moved,
-/// so its slot is dirty). A removed record's locked set is cleared with it,
-/// so [`narrow_gone`] refuses one.
+/// so its slot is dirty). An old entry's goes through [`reach_of_old`].
 fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) {
     let f = r.facts;
     if let Some(set) = ce_scope::set(e.scope) {
@@ -128,46 +125,40 @@ fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) {
     sets.bf = true;
 }
 
-/// Whether a removed entry's change stays inside its reach: one that neither
+/// Whether an entry's coming or going stays inside its reach: one that neither
 /// changes control (every "you control" filter reads it, 613.1b), removes
-/// abilities (613.1f), copies, nor needs a full walk ([`super::sum::narrow_part`]),
-/// and is not a record's entry with a locked set (cleared with the record, so
-/// its reach is no longer known).
+/// abilities (613.1f), copies, nor needs a full walk ([`super::sum::narrow_part`]).
 ///
 /// A full-walk entry that is characteristic-defining is narrow all the same.
 /// It applied to its own source and nothing else (CR 604.3, 613.3), so its
 /// going changes that one slot, which [`reach_of`] puts in the delta set.
-/// The count it read is dropped with it. Whatever still counts is a full-walk
-/// entry of the new list: the header bit is rebuilt from that list, and the
-/// seed then walks every counting source and its members (CR 613.4a,
-/// `chars::seed::counted_reach`). With none left, nothing reads a count.
-fn narrow_gone(r: &Refresh<'_, '_, '_>, e: &CeEntry) -> bool {
-    (e.record == NO_RECORD || ce_scope::set(e.scope).is_none()) && narrow_entry(r, e)
-}
-
-/// Whether an entry's coming or going stays inside its reach
-/// ([`narrow_gone`] but for the locked set, which an added record still has).
+/// Whatever still counts is a full-walk entry of the new list, so the seed walks
+/// every counting source and its members (613.4a, `chars::seed::counted_reach`).
 fn narrow_entry(r: &Refresh<'_, '_, '_>, e: &CeEntry) -> bool {
     (e.flags & flag::FULL_WALK == 0 || e.flags & flag::CDA != 0)
         && super::part_of(r.prog, e.routine, e.part)
             .is_some_and(|p| super::sum::narrow_part(r.prog, &p))
 }
 
+/// [`reach_of`] an entry of the old list. A removed record's locked set is
+/// cleared with it (611.2c), and another record may hold it by now: so the whole
+/// battlefield, where its members were. False when one was elsewhere.
+fn reach_of_old(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) -> bool {
+    reach_of(r, e, sets);
+    sets.bf |= ce_scope::set(e.scope).is_some();
+    e.flags & flag::OFF_FIELD == 0
+}
+
 /// Takes old entry `i` as removed: its reach goes to `delta`, unless it is
-/// not [`narrow_gone`] (then false).
+/// not [`narrow_entry`] or not known (then false).
 fn gone(r: &Refresh<'_, '_, '_>, old: &[u8], i: usize, sets: &mut Sets) -> bool {
     let e = entry_from_bytes(entry_at_bytes(old, i));
-    let ok = narrow_gone(r, &e);
-    if ok {
-        reach_of(r, &e, sets);
-    }
-    ok
+    narrow_entry(r, &e) && reach_of_old(r, &e, sets)
 }
 
 /// Takes the old entries from `i` on that sort strictly before new entry
-/// `n` as removed; returns the index of the first old entry left and
-/// whether it is `n`, or `None` when a removed one is not [`narrow_gone`].
-/// A kept entry costs one compare.
+/// `n` as removed; returns the index of the first old entry left and whether
+/// it is `n`, or `None` when one is not [`gone`]. A kept one costs one compare.
 fn gone_before(
     r: &Refresh<'_, '_, '_>,
     old: &[u8],
@@ -252,8 +243,19 @@ pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Di
         bf: false,
     };
     let (old, new) = r.parts.ce_entries.split_at(CeEntry::SIZE * old_n);
-    let diff = diff_entries(r, old, old_n, new, n, &mut sets);
-    if matches!(diff, Diff::Narrow) {
+    let mut diff = diff_entries(r, old, old_n, new, n, &mut sets);
+    let wide = matches!(diff, Diff::Wide);
+    if wide {
+        // The seed walks what the new entries reach; what only an old one
+        // reached is here, whichever of them came or went.
+        for i in 0..old_n {
+            if !reach_of_old(r, &entry_from_bytes(entry_at_bytes(old, i)), &mut sets) {
+                diff = Diff::Lost;
+            }
+        }
+        (sets.added, sets.kept) = ([0; DELTA_MAX], [0; DELTA_MAX]);
+    }
+    if wide || matches!(diff, Diff::Narrow) {
         // Every filtered entry reaches the battlefield: one walk of the
         // segment, however many entries the batch added or removed.
         if sets.bf {

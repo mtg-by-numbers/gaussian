@@ -81,6 +81,8 @@ pub struct CopyExcept {
     pub remove_supertypes: Vec<Supertype>,
     /// Plain keywords the copy has as a copiable value (CR 707.9a).
     pub add_keywords: Vec<Keyword>,
+    /// "Its name is X": the copy's name, a copiable value (CR 707.9b, 201.2).
+    pub name: Option<String>,
 }
 
 impl CopyExcept {
@@ -92,6 +94,7 @@ impl CopyExcept {
             && self.add_types.is_empty()
             && self.remove_supertypes.is_empty()
             && self.add_keywords.is_empty()
+            && self.name.is_none()
     }
 }
 

@@ -4,6 +4,8 @@
 //!
 //! Design: [17-wire-protocol.md](../../../../docs/hld/17-wire-protocol.md), "Adapter to the reference web client".
 
+use std::sync::Arc;
+
 use crate::book::Book;
 use crate::table::{Config, Table};
 use gx_front::json::Value;
@@ -92,7 +94,7 @@ pub fn lobby_creator(
             start_choice: true,
             ..Default::default()
         };
-        let session = Session::new(Book::Own(Box::new(l.book)), l.names, setup).map_err(e500)?;
+        let session = Session::new(Book::Own(Arc::new(l.book)), l.names, setup).map_err(e500)?;
         let id = hex().map_err(e500)?;
         Table::new(
             session,

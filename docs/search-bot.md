@@ -122,6 +122,8 @@ for every seat. `gx-infer`'s model kit and `gxnet kit` check them on a file.
 | Trainer | `gx-train fit --arch mlp\|attn`, float shadow, bit-reproducible at any thread count; exports `gxnet/2`. `--value outcome\|root\|mix:W` picks the value target; `--root-leaf-weight W` undoes the net leaf's softmax at weight `W` in recorded root values. `gx-train score` writes a line a sample: the game's result, the search's root value and each `--net`'s value for the deciding seat, so nets fitted to different targets are read against the same result. `--checks N` exports the best of `N` held-out checks a pass, read against the game's result; `--eval-corpus DIR` holds a whole corpus out. `--width EMB,HID` and `--card-rows N[,M]` fit `mlp/2`; the tables need a corpus recorded with `--train-encoder rows/4` |
 | Records | `pair --train-record DIR` writes `gxtrain/1` samples; `--train-all-seats`, `--train-all-views`, `--train-capped-no-winner`, `--train-pol-min-sims N`, `--train-record-leaves N`, `--train-samples-per-seat K`; `--record DIR` writes `gxgame/1` |
 
+`cand_random` marks its draw in the training record: when the recorded arm's label sets it, the file is `gxtrain/1.1` and each sample ends with `random`, the index in its `cands` of the candidate drawn from the moves the limit cut (`gx_log::train::Sample::random`; `None` for no draw, a gated sample, and a file of minor 0; a file with the key off is byte for byte as before). A trainer reads it in `gx-train`'s `corpus` (where `s.cands` becomes the policy mask) to tell that candidate's visits, which are the budget's and not a judgement, from the search's own; nothing there reads it yet.
+
 ### rows/3 and attn/1
 
 `rows/3` is `rows/2` with wider seat, object and option rows: each object carries its card's
@@ -144,6 +146,8 @@ pair --candidate 'search-tree-100[opponent_limit=1]' --field search-tree-100 --s
 pair --seats hbot,search-tree-25,search-tree-100,'search-tree-100[worlds=8]' --seeds 1..100 --commit SHA
 # a net as a leaf signal and as the prior
 pair --candidate 'search-tree-100[leaf=mix;net=NET.gxn;signals=life,hand,permanents,stats,commander,stack,mana,net:value;prior=net]' --field hbot --seeds 1..250 --commit SHA
+# two seats: record with --game-seats 2 --train-record DIR, fit and export at two seats, play the net there
+pair --candidate 'search-tree-100[leaf=mix;net=NET2.gxn;signals=net:value;weights=64]' --field hbot --game-seats 2 --seeds 1..250 --commit SHA
 # per-arm mistake and game-length counters over `pair --record` files (report only)
 cargo build --release -p gx-run --bin mistakes
 mistakes target/rec/*.gxgame --commit "$(git rev-parse HEAD)"

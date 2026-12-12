@@ -27,6 +27,11 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "ring-tempts",
         on: |_| (On::RingTempts, seat::YOU),
     },
+    // "Whenever you commit a crime" (CR 700.13).
+    TriggerWord {
+        name: "commits-crime",
+        on: |_| (On::CommitsCrime, seat::YOU),
+    },
     // "Whenever this permanent becomes tapped" (CR 701.26a, 603.2).
     TriggerWord {
         name: "taps",

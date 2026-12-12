@@ -32,6 +32,7 @@ fn supported_event(ev: &TriggerEvent) -> bool {
     match ev {
         TriggerEvent::Batch(inner) => supported_event(inner),
         TriggerEvent::State(_)
+        | TriggerEvent::StateCount(..)
         | TriggerEvent::Chapter(_)
         | TriggerEvent::ClassLevel { .. }
         | TriggerEvent::TappedForMana { .. }

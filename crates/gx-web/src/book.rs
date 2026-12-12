@@ -5,6 +5,8 @@
 //!
 //! Design: [docs/hld/21-web-client.md](../../../docs/hld/21-web-client.md), "Tables".
 
+use std::sync::Arc;
+
 use gx_server::real::RealBook;
 use gx_view::ce::part::Program;
 
@@ -12,11 +14,12 @@ use gx_view::ce::part::Program;
 /// through `gx_view::forward_program!`, defaulted ones included: a method
 /// left out answered its default on web tables (landwalk and flex mana
 /// were once never applied; `tests/web_book.rs`).
+#[derive(Clone)]
 pub enum Book {
     /// The process's Commander program, shared by the tables that use it.
     Shared(&'static RealBook),
-    /// A program linked for one table, dropped with it.
-    Own(Box<RealBook>),
+    /// A program linked for one table, dropped with its last table (a past view shares it).
+    Own(Arc<RealBook>),
 }
 
 impl Book {

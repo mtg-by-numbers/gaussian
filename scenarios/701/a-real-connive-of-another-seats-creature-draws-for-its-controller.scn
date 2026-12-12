@@ -1,0 +1,52 @@
+# Four seats, p3's turn. p3 casts a real 1/2 creature (Oracle id
+# 4e60c38c-cbf5-4ff7-8fff-634f7e3086cc) with a trigger on its own entering that
+# makes it connive. p3 controls it, so p3 draws a real basic land (Oracle id
+# 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d) and throws away a real vanilla creature
+# card (Oracle id 0994d596-0b15-4156-8e94-5b566dcad6cd), and the creature gets a
+# counter (CR 701.50a, 701.50e). No other seat draws or discards.
+scenario a-real-connive-of-another-seats-creature-draws-for-its-controller
+cites 701.50e
+source cr-rule 701.50e
+seats 4
+format commander
+tag keyword trigger counters discard choose oracle multiplayer
+def "Alley Schemer" oracle 4e60c38c-cbf5-4ff7-8fff-634f7e3086cc
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p3 hand "Alley Schemer" as @schemer
+card p3 hand "Plain Bear" as @bear
+card p3 library "Plain Forest" as @land
+card p3 library "Filler Card" x 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p3 {1}{B}
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @schemer
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @land hand
+decision p3 choose
+
+[actions]
+p3 choose @bear
+
+[expect]
+zone @bear graveyard
+stats @schemer 2 3
+count p3 library 5
+count p1 library 5
+count p1 hand 0

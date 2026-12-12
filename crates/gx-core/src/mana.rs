@@ -21,6 +21,7 @@ pub mod multi;
 pub use coupled::{COUPLED, COUPLED_WORDS, Coupled};
 pub use multi::{ALTS, MULTI, Multi};
 pub mod rider;
+pub(crate) use spent::spend;
 pub(crate) mod spent;
 
 /// A seat's pool cells (zero for a seat past the layout).
@@ -680,8 +681,7 @@ pub fn resolved(w: u32, chosen: Option<u8>) -> Option<u32> {
 }
 
 /// Pays `pips` from `seat`'s pool: one `SpendMana` per cell used, in one
-/// batch (CR 601.2h); a cost that spends nothing writes nothing and takes
-/// no batch id. `Ok(false)` and nothing written when it cannot pay.
+/// batch (CR 601.2h). `Ok(false)` and nothing written when it cannot pay.
 pub fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -703,27 +703,10 @@ pub(crate) fn pay_cells<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     admit: u128,
 ) -> Result<Option<Paid>, StepError> {
     let cells = pool(cx.g, seat);
-    let Some(take) = plan(&cells, pips, admit) else {
-        return Ok(None);
-    };
-    // A cost with no pip spends nothing: no row, so no batch id (an id no
-    // row names would leave replay behind the live game, #486).
-    if take.iter().all(|&t| t == 0) {
-        return Ok(Some((cells, take)));
+    match plan(&cells, pips, admit) {
+        Some(take) => spend(cx, seat, (cells, take)).map(Some),
+        None => Ok(None),
     }
-    let b = cx.batch()?;
-    for (c, &t) in cells.iter().zip(&take) {
-        let mut t = t;
-        while t > 0 {
-            let n = t.min(255);
-            let ev = Event::new(K::SpendMana, b)
-                .with_seat(seat)
-                .with_c(mana::word(mana::key_of(*c), n as u8));
-            cx.emit_with(&ev, &[])?;
-            t -= n;
-        }
-    }
-    Ok(Some((cells, take)))
 }
 
 /// Adds mana word `w` to a copy of a pool's cells (the `AddMana` fold's

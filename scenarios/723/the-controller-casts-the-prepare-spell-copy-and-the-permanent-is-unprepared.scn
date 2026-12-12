@@ -1,0 +1,47 @@
+# The copy of a prepared permanent's prepare spell is cast from exile by the
+# permanent's controller for its own mana cost (CR 723.3c, 601.3), at the timing
+# of the spell's own type: a sorcery waits for the main phase and an empty stack.
+# As the cast becomes a spell the permanent stops being prepared (CR 601.2i); the
+# permanent itself stays on the battlefield, and the copy is gone once the spell
+# has resolved (CR 707.10a).
+scenario the-controller-casts-the-prepare-spell-copy-and-the-permanent-is-unprepared
+cites 723.3c
+source cr-rule 723.3c
+seats 4
+format commander
+tag designation cast
+def "Dusk Lanternkeep" creature 2/2 cost {1}{W} back "Lanternkeep Rite" layout prepare
+def "Lanternkeep Rite" sorcery cost {W} target player does "LOSE_LIFE r0, #3; RET"
+def "Pale Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W}
+
+[setup]
+card p1 battlefield "Dusk Lanternkeep" as @warden
+card p1 battlefield "Pale Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @warden prepared 0
+
+[expect]
+prepared @warden
+count p1 exile 1
+castable-as @warden prepared
+
+[actions]
+p1 cast @warden as prepared target p3 pay @spring
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+not-prepared @warden
+zone @warden battlefield
+count p1 exile 0
+not-castable-as @warden prepared

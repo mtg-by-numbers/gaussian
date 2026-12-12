@@ -184,6 +184,19 @@ pub fn arm<'p>(
     }
 }
 
+/// Refuses, before the first decision, an arm whose net has fewer value seats
+/// than the game's `seats` (`Spec::check_seats`); other arms pass.
+pub fn check_seats(name: &str, seats: usize) -> Result<(), String> {
+    let name = name.strip_suffix("@twin").unwrap_or(name);
+    match search_arm::named(name) {
+        Some(Ok(n)) => n
+            .eval
+            .check_seats(seats)
+            .map_err(|e| format!("{name}: {e}")),
+        _ => Ok(()),
+    }
+}
+
 /// Four fresh arms, one per seat: `candidate` at seat `seat`, `field` at the
 /// other three.
 ///

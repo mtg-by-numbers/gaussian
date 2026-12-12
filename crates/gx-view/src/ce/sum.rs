@@ -12,11 +12,12 @@
 //! the slots it flips, gx-state `marks.rs`), so `chars` walks them anyway.
 //!
 //! The header's checksum ([`super::head::SUM`]) covers the rest, so that
-//! `chars` walks every slot whenever main's whole-list sum would have moved:
+//! `chars` walks every slot an entry can reach whenever a sum of the whole list
+//! would have moved:
 //! every record whose entries cannot change narrowly ([`narrow_part`]), with
 //! its locked set; and while [`RISKY`] bits are set, every record and locked
 //! set. The [`RISKY`] state itself is folded in, so a change of it walks
-//! every slot too.
+//! those slots too.
 
 use super::head::special as sp;
 use super::part::{Op, Part, Program};
@@ -25,10 +26,23 @@ use crate::derive::{self, Facts};
 use gx_state::event::emit::{ce_scope, record_to_bytes};
 use gx_state::store::d06_layers::CeRecord;
 
+/// [`flag::OFF_FIELD`](super::flag::OFF_FIELD) when the locked set of `rec`
+/// holds an object off the battlefield, else 0.
+pub(super) fn off_field(f: &Facts<'_>, rec: &CeRecord) -> u8 {
+    let Some(set) = ce_scope::set(rec.scope) else {
+        return 0;
+    };
+    let w = f.locked.len() / ce_scope::SETS as usize;
+    let bf = gx_state::zone::battlefield(f.n);
+    let off = crate::derive::members(f.locked.get(set * w..(set + 1) * w).unwrap_or(&[]))
+        .any(|si| f.slots.get(si).is_some_and(|s| s.zone != bf));
+    if off { super::flag::OFF_FIELD } else { 0 }
+}
+
 /// The FNV-1a offset basis.
 pub(super) const FNV: u32 = 0x811c_9dc5;
 
-/// Header bits under which a record change walks every slot, as before the
+/// Header bits under which a record change is wide, as before the
 /// narrow record path: a layer dependency (CR 613.8a), a removal of abilities
 /// (613.1f), a copy (613.2a) or a layer-2 control entry (613.1b). Each can
 /// carry a record's change past the slots its scope reaches.

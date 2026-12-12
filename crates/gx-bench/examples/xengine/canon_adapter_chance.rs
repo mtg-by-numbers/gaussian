@@ -4,8 +4,11 @@
 //! (`crate::canon_shuffle_follow`); any other random result excludes the game.
 
 use gx_bench::transition::n4::St;
+use gx_core::control::{Ctx, Decision, Env};
+use gx_core::legal;
 use gx_oracle::trace::ExceptionClass;
-use gx_state::event::{EmitStore, Event, SourceFlag, emit};
+use gx_state::event::emit::set_decision;
+use gx_state::event::{EmitStore, Event, EventKind, SourceFlag, emit};
 use gx_state::journal::NoJournal;
 use gx_state::zone;
 use gx_view::ce::part::Program;
@@ -13,6 +16,7 @@ use gx_view::ce::part::Program;
 use super::CanonSession;
 use crate::canon_chance::{ShuffleRec, r_bottom_line, r_line};
 use crate::canon_shuffle_follow::{Supplied, partner_library};
+use crate::canon_state::CountingRng;
 
 impl<P: Program> CanonSession<'_, P> {
     /// Every seat's library slots, top first.
@@ -38,13 +42,14 @@ impl<P: Program> CanonSession<'_, P> {
         first: Option<&[u16]>,
         libs: &[Vec<u16>],
         sound: bool,
-    ) {
+    ) -> bool {
         let done = sound && self.apply_partner(rec, lines, first, libs).is_some();
         if !done && !self.chance_noted {
             self.chance_noted = true;
             let msg = "random result after the deal (a followed shuffle does not fit the library)";
             self.out.exception(self.k, ExceptionClass::Chance, msg);
         }
+        done
     }
 
     fn apply_partner(
@@ -86,7 +91,10 @@ impl<P: Program> CanonSession<'_, P> {
     /// the game on any random result they do not explain: a non-shuffle
     /// `Chance` row, or a draw from the chance source that no shuffle row
     /// accounts for (CR 701.24a: a shuffle's order is shared, the rest is not).
-    pub(super) fn check_chance(&mut self) {
+    /// `true` when a library now lies in the partner's order: what the pending
+    /// decision lists may have changed with it ([`Self::pose_again`]).
+    pub(super) fn check_chance(&mut self) -> bool {
+        let mut reordered = false;
         // A shuffle staged under an open mark may still roll back.
         if self.out.chance.share && EmitStore::regions(self.g).mb.open_marks() == 0 {
             let mut recs = self.out.chance.take_shuffles();
@@ -117,7 +125,7 @@ impl<P: Program> CanonSession<'_, P> {
                     let theirs: Vec<Supplied> = lines.iter().filter_map(of_seat).collect();
                     let found = first.iter().find(|f| f.0 == rec.seat);
                     let found = found.and_then(|f| f.1.as_deref());
-                    self.follow_shuffle(&mut rec, &theirs, found, &libs, sound);
+                    reordered |= self.follow_shuffle(&mut rec, &theirs, found, &libs, sound);
                 }
                 let line = r_line(self.out.game_idx, self.k, &rec, refs.as_deref());
                 self.out.pay_line(&line);
@@ -143,7 +151,7 @@ impl<P: Program> CanonSession<'_, P> {
             }
         }
         if self.chance_noted {
-            return;
+            return reordered;
         }
         let cur_rng = EmitStore::regions(self.g).header.rng;
         let why = if !self.out.chance.share {
@@ -166,6 +174,36 @@ impl<P: Program> CanonSession<'_, P> {
                 self.out.chance.shuffles()
             );
             self.out.exception(self.k, ExceptionClass::Chance, &msg);
+        }
+        reordered
+    }
+
+    /// The pending decision `d` as it is after a library took the partner's
+    /// order. The engine fills a decision's list as it poses it, so a list that
+    /// reads a library (a permission to cast its top card, CR 601.3b) is from
+    /// the order before; one that differs now is posed again.
+    pub(super) fn pose_again(&mut self, d: Decision) -> Decision {
+        let (mut old, mut new) = ([0u32; legal::LIST], [0u32; legal::LIST]);
+        let n = self.list_codes(&d, &mut old);
+        let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
+        let mut log = ();
+        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
+        let Some(f) = cx.frame(d.frame) else { return d };
+        let mut sink = legal::Sink::all(&mut new);
+        legal::enumerate(&mut cx, f, d.kind, &mut sink);
+        let m = sink.count() as usize;
+        let Ok(count) = u16::try_from(m) else {
+            return d;
+        };
+        if m > new.len() || old[..n] == new[..m] {
+            return d;
+        }
+        let (a, b) = set_decision(d.seat, d.answerer, d.kind as u8, 0, d.frame, count);
+        let ev = Event::new(EventKind::SetDecision, 0).with_a(a).with_b(b);
+        legal::clear_tag(cx.env.legal_tag);
+        match cx.emit_with(&ev, &[]).and_then(|_| cx.decision()) {
+            Ok(Some(d)) => d,
+            _ => d,
         }
     }
 }

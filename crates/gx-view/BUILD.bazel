@@ -21,6 +21,7 @@ gx_tests(
         "src/lib.rs",
         "src/ce/part.rs",
         "src/ce/part/forward.rs",
+        "src/ce/part/program/dungeon.rs",
         "src/ce/part/program/levels.rs",
         "src/ce/part/program/protection.rs",
         "src/ce/part/program/repl.rs",

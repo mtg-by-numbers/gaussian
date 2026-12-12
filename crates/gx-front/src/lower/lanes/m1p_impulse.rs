@@ -29,6 +29,20 @@
 //! limit, an added cost, a granted effect, flash, a look) keeps
 //! `shape:impulse permission`.
 //!
+//! A face-down exile (CR 406.3) lowers only when the same effect also lets the
+//! player it gives the permission to look at the same cards (a `Visibility`
+//! change of audience `AffectedPlayer` beside the `PlayPermission`), and only
+//! held: `face_down`. Without the look, with a look at other cards or for
+//! another audience, or with a window that ends on time, it refuses
+//! `shape:impulse face down`, as does a look beside a face-up exile.
+//!
+//! One permission after a loop: a `ForEachPlayer` whose body is exactly the
+//! exile from the loop's player's library, then the permission over the
+//! `Transition` of its result (the cards of every pass). It is the loop with the
+//! one instruction inside: each card gets its own mark, so one permission over
+//! all of them and one per card are the same rule (CR 611.2a, 400.7). With any
+//! other instruction in the body the pair is not matched.
+//!
 //! The pair is one effect with no result of its own, so the `ability` hook
 //! rewrites every body (a spell, a trigger or an activated ability's own, a
 //! modal option, a conditional's branch, a granted ability's) holding a pair
@@ -95,6 +109,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     };
     let flag = |k: &str| matches!(a.get(k), Some(Value::Bool(true)));
     let (cast_only, any_mana, any_colour) = (flag("cast_only"), flag("any"), flag("colour"));
+    let face_down = flag("face_down");
     let until = match a.get("until").and_then(Value::str) {
         Some("this") => HeldUntil::ThisTurn,
         Some("next") => HeldUntil::EndOfYourNextTurn,
@@ -102,6 +117,9 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         Some("held") => HeldUntil::WhileExiled,
         _ => return Some(Err(shape("impulse permission"))),
     };
+    if until != HeldUntil::WhileExiled && face_down {
+        return Some(Err(shape("impulse face down")));
+    }
     // Cast only and mana of any type need the permission's own mark.
     if until != HeldUntil::WhileExiled && (cast_only || any_mana || any_colour) || any_mana && any_colour {
         return Some(Err(shape("impulse permission")));
@@ -137,6 +155,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             cast_only,
             any_mana,
             any_colour,
+            face_down,
         },
     }))))
 }
@@ -185,17 +204,28 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
     let mut changed = false;
     let mut i = 0;
     while i < ins.len() {
-        if let Some((count, owner, r)) = exile(&ins[i])
+        if let Some(top) = exile(&ins[i]).or_else(|| each(&ins[i]))
             && let Some(next) = ins.get(i + 1).filter(|n| permission_of(n).is_some())
-            && reads(next, r)
+            && reads(next, top.result)
         {
+            let r = top.result;
             let window = until_of(next, r)?;
+            if top.face_down != looks(next)? {
+                return Err(shape("impulse face down"));
+            }
+            // The loop's result holds the cards of every pass; one card of it
+            // is not all of them.
+            let looped = kind(&ins[i]) == Some("ForEachPlayer");
+            if looped && !all_of(next) {
+                return Err(shape("impulse permission"));
+            }
             // CR 608.2c: a later instruction naming the result reads cards
             // this lane's one effect has no register for.
             if ins[i + 2..].iter().any(|x| mentions(x, r)) {
                 return Err(shape("impulse result"));
             }
-            out.push(instruction(count.clone(), owner.clone(), &window));
+            let one = instruction(&top, &window);
+            out.push(if looped { with_body(&ins[i], one) } else { one });
             changed = true;
             i += 2;
             continue;
@@ -210,10 +240,60 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
     Ok(changed.then_some(Value::Arr(out)))
 }
 
-/// The count node, the library's player node and the result id of an
-/// instruction that exiles the top cards of a library face up (CR 406.1,
-/// 401.2): the controller's, the triggering event's player's or a target's.
-fn exile(inst: &Value) -> Option<(&Value, &Value, i64)> {
+/// An instruction that exiles the top cards of one library.
+struct Top<'a> {
+    /// How many: the count node.
+    count: &'a Value,
+    /// Whose library: the player node.
+    owner: &'a Value,
+    /// The instruction's result id.
+    result: i64,
+    /// They are exiled face down (CR 406.3).
+    face_down: bool,
+}
+
+/// The [`Top`] of a `ForEachPlayer` whose body is exactly the exile of the top
+/// cards of the loop's player's library (CR 608.2c, 101.4).
+fn each(inst: &Value) -> Option<Top<'_>> {
+    if kind(inst) != Some("ForEachPlayer") {
+        return None;
+    }
+    let a = args(inst);
+    let [one] = a.get("body")?.get("instructions")?.arr()? else {
+        return None;
+    };
+    let top = take(one).filter(|t| kind(t.owner) == Some("Bound"))?;
+    let own = args(top.owner).int()? == a.get("binding").and_then(Value::int)?;
+    own.then_some(top)
+}
+
+/// The loop `inst` with `one` as its whole body.
+fn with_body(inst: &Value, one: Value) -> Value {
+    let mut out = inst.clone();
+    if let Value::Obj(m) = &mut out
+        && let Some((_, Value::Obj(a))) = m.iter_mut().find(|(k, _)| *k == "args")
+        && let Some((_, Value::Obj(b))) = a.iter_mut().find(|(k, _)| *k == "body")
+        && let Some((_, ins)) = b.iter_mut().find(|(k, _)| *k == "instructions")
+    {
+        *ins = Value::Arr(vec![one]);
+    }
+    out
+}
+
+/// The [`Top`] of an instruction outside a loop: the library is the
+/// controller's, the triggering event's player's or a target's.
+fn exile(inst: &Value) -> Option<Top<'_>> {
+    take(inst).filter(|t| {
+        matches!(
+            kind(t.owner),
+            Some("AbilityController" | "EventSubject" | "Target")
+        )
+    })
+}
+
+/// The [`Top`] of an instruction that exiles the top cards of one player's
+/// library (CR 406.1, 401.2).
+fn take(inst: &Value) -> Option<Top<'_>> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -225,8 +305,12 @@ fn exile(inst: &Value) -> Option<(&Value, &Value, i64)> {
     }
     let m = args(op);
     let dest = m.get("destination")?.get("Exile")?;
-    if dest.get("visibility").and_then(Value::str) != Some("FaceUp") || !plain(dest.get("arrival")?)
-    {
+    let face_down = match dest.get("visibility").and_then(Value::str) {
+        Some("FaceUp") => false,
+        Some("FaceDown") => true,
+        _ => return None,
+    };
+    if !plain(dest.get("arrival")?) {
         return None;
     }
     if !m
@@ -259,12 +343,13 @@ fn exile(inst: &Value) -> Option<(&Value, &Value, i64)> {
         && kind(z) == Some("Card")
         && kind(z.get("filter")?) == Some("Any")
         && scope.get("zone").and_then(Value::str) == Some("Library")
-        && kind(you) == Some("One")
-        && matches!(
-            kind(args(you)),
-            Some("AbilityController" | "EventSubject" | "Target")
-        );
-    theirs.then_some((count, args(you), r))
+        && kind(you) == Some("One");
+    theirs.then_some(Top {
+        count,
+        owner: args(you),
+        result: r,
+        face_down,
+    })
 }
 
 /// Whether an arrival changes nothing about how the card enters.
@@ -276,9 +361,10 @@ fn plain(arrival: &Value) -> bool {
     })
 }
 
-/// The `PlayPermission` of an instruction that is one
-/// `CreateContinuousEffect` with one `PlayerRule` change.
-fn permission_of(inst: &Value) -> Option<&Value> {
+/// The `PlayerRule` changes of an instruction that is one
+/// `CreateContinuousEffect`: its `PlayPermission` and, beside it, at most one
+/// `Visibility` (a look).
+fn rules_of(inst: &Value) -> Option<(&Value, Option<&Value>)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -286,17 +372,50 @@ fn permission_of(inst: &Value) -> Option<&Value> {
     if kind(op) != Some("CreateContinuousEffect") {
         return None;
     }
-    let [change] = args(op).get("changes")?.arr()? else {
-        return None;
-    };
-    if kind(change) != Some("PlayerRule") {
+    let changes = args(op).get("changes")?.arr()?;
+    if changes.iter().any(|c| kind(c) != Some("PlayerRule")) {
         return None;
     }
-    args(change).get("PlayPermission").filter(|p| {
+    let rule = |c: &'_ Value, k: &str| args(c).get(k).is_some();
+    let (play, look) = match changes {
+        [p] => (p, None),
+        [l, p] | [p, l] if rule(l, "Visibility") && rule(p, "PlayPermission") => (p, Some(l)),
+        _ => return None,
+    };
+    let look = look.and_then(|l| args(l).get("Visibility"));
+    args(play).get("PlayPermission").map(|p| (p, look))
+}
+
+/// The `PlayPermission` of [`rules_of`] with no effect or payment of its own.
+fn permission_of(inst: &Value) -> Option<&Value> {
+    rules_of(inst).map(|(p, _)| p).filter(|p| {
         ["cast_effects", "counter_payment"]
             .iter()
             .all(|k| p.get(k).is_none_or(Value::is_null))
     })
+}
+
+/// Whether the permission comes with a look at its own cards for the player it
+/// is given to (CR 406.3); a look at other cards, for another audience or with a
+/// part this lane does not know refuses.
+fn looks(inst: &Value) -> Result<bool, Refusal> {
+    let deny = || shape("impulse face down");
+    let Some((p, Some(look))) = rules_of(inst) else {
+        return Ok(false);
+    };
+    crate::lower::statics::check_keys(look, &["audience", "objects"]).map_err(|_| deny())?;
+    let same = look.get("objects").is_some() && look.get("objects") == p.get("cards");
+    if !same || look.get("audience").and_then(Value::str) != Some("AffectedPlayer") {
+        return Err(deny());
+    }
+    Ok(true)
+}
+
+/// Whether the permission is over every card of the exile's result, not one.
+fn all_of(inst: &Value) -> bool {
+    permission_of(inst)
+        .and_then(|p| p.get("cards"))
+        .is_some_and(|c| kind(cards_node(c)) == Some("Transition"))
 }
 
 /// Whether the permission's cards are the result `r` of the exile before it.
@@ -457,9 +576,9 @@ fn mentions(v: &Value, r: i64) -> bool {
     }
 }
 
-/// The one `ImpulseExile` instruction for the `count` node's cards of
-/// `owner`'s library and the permission's `window`.
-fn instruction(count: Value, owner: Value, window: &Window) -> Value {
+/// The one `ImpulseExile` instruction for the cards of `top` and the
+/// permission's `window`.
+fn instruction(top: &Top<'_>, window: &Window) -> Value {
     let obj =
         |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
     obj(vec![
@@ -475,12 +594,13 @@ fn instruction(count: Value, owner: Value, window: &Window) -> Value {
                         (
                             "args",
                             obj(vec![
-                                ("count", count),
-                                ("owner", owner),
+                                ("count", top.count.clone()),
+                                ("owner", top.owner.clone()),
                                 ("until", Value::Str(window.until.into())),
                                 ("cast_only", Value::Bool(window.cast_only)),
                                 ("any", Value::Bool(window.any)),
                                 ("colour", Value::Bool(window.colour)),
+                                ("face_down", Value::Bool(top.face_down)),
                             ]),
                         ),
                     ]),

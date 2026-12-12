@@ -323,6 +323,9 @@ impl Program for Book {
             _ => &[],
         }
     }
+    fn has_player_rules(&self) -> bool {
+        true
+    }
     fn has_play_permits(&self) -> bool {
         true
     }

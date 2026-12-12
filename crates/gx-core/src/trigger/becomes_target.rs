@@ -15,6 +15,7 @@ use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
+use gx_view::derive::Buffer;
 
 use crate::control::{Ctx, GameStore, StepError};
 
@@ -86,14 +87,164 @@ pub fn on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     .map_err(super::step_error)
 }
 
+/// Whether stack object `stack_obj`'s targets include one that makes its
+/// controller `caster` commit a crime (CR 700.13): an opponent, a permanent,
+/// spell or ability an opponent controls, or a card in an opponent's graveyard
+/// (by owner), and how many of its targets do: the caller takes one crime of
+/// it however many (an engine point counts each). An unchosen entry and a
+/// target that no longer exists count for nothing.
+fn criminal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    caster: u8,
+) -> Result<usize, StepError> {
+    let (first, count) = {
+        let r = cx.g.regions();
+        let Some(si) = store::resolve(r.slots, stack_obj) else {
+            return Ok(0);
+        };
+        let Some((first, count)) = r
+            .slots
+            .get(usize::from(si))
+            .and_then(|s| gx_state::event::emit::stack_word::run(s.targets_at))
+        else {
+            return Ok(0);
+        };
+        (first, count)
+    };
+    let mut pulled = false;
+    let mut found = 0usize;
+    // Engine point (CR 700.13): every qualifying target is a crime of its own.
+    let each = gx_state::mutant::on("crime-per-target");
+    for i in 0..count {
+        let v = cx.g.regions().targets.get(first + i).map(|o| o.to_u32());
+        if let Some(v) = v
+            && qualifies(cx, v, caster, &mut pulled)?
+        {
+            found += 1;
+            if !each {
+                break;
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Whether target value `v` (a seat, or an object) is an opponent's for
+/// `caster` (CR 700.13); `pulled` notes that `chars` is current.
+fn qualifies<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    v: u32,
+    caster: u8,
+    pulled: &mut bool,
+) -> Result<bool, StepError> {
+    let n = cx.g.regions().n;
+    if v < crate::exec::SEAT_LIMIT {
+        let live = v < n as u32 && !crate::exec::each::left(cx.g, v as u8);
+        return Ok(live && v as u8 != caster);
+    }
+    let (zone, owner, si) = {
+        let r = cx.g.regions();
+        let Some(si) = store::resolve(r.slots, ObjRef::from_u32(v)).map(usize::from) else {
+            return Ok(false);
+        };
+        let Some(s) = r.slots.get(si) else {
+            return Ok(false);
+        };
+        (s.zone, s.owner(), si)
+    };
+    let z = usize::from(zone);
+    if z < 3 * n && z % 3 == 2 {
+        // A card in a graveyard counts by its owner (CR 108.3, 404.1).
+        // Engine point: a card in a graveyard is not weighed.
+        return Ok(owner != caster && !gx_state::mutant::on("crime-ignores-graveyard"));
+    }
+    if zone != gx_state::zone::battlefield(n) && zone != gx_state::zone::stack(n) {
+        return Ok(false);
+    }
+    if !*pulled {
+        cx.pull(gx_view::derive::ViewId::Chars)?;
+        *pulled = true;
+    }
+    let ctl = gx_view::chars::get(&cx.d.view(), si).map(|e| e.controller());
+    Ok(ctl.is_some_and(|c| c != caster))
+}
+
+/// CR 700.13: the controller of a spell or ability that targets an opponent,
+/// an opponent's permanent, spell or ability, or a card in an opponent's
+/// graveyard commits a crime, once however many targets qualify. Counts it in
+/// the seat's `CRIMES` tally and observes the one `Act` row of action
+/// `CRIME`. Only a program with a crime trigger asks.
+fn crime<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    caster: u8,
+) -> Result<(), StepError> {
+    // Engine point (CR 700.13): a crime is never committed.
+    if gx_state::mutant::on("crime-never-emitted") {
+        return Ok(());
+    }
+    let n = criminal(cx, stack_obj, caster)?.min(8);
+    if n == 0 {
+        return Ok(());
+    }
+    tally::<J, L, G>(cx.g, cx.d, cx.log, caster, n as u32).map_err(super::step_error)?;
+    let row = Event::new(K::Act, 0)
+        .with_b(stack_obj.to_u32())
+        .with_seat(caster)
+        .with_cause(act_kind::CRIME);
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let env = &mut *cx.env;
+    super::observe_batch::<J, L, G>(
+        cx.g,
+        cx.d,
+        cx.log,
+        &mut env.derive,
+        [row; 8].get(..n).unwrap_or(&[]),
+    )
+    .map_err(super::step_error)
+}
+
+/// Counts `n` crimes for `caster` this turn, in their own batch.
+fn tally<J: Journal, L: FullLog + ?Sized, G: GameStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    caster: u8,
+    n: u32,
+) -> Result<(), super::TrigError> {
+    let m =
+        gx_state::event::guard::<J, L, G>(g, log).map_err(|e| super::TrigError::Emit(e.into()))?;
+    let res = (|| -> Result<(), super::TrigError> {
+        let batch = g.regions().header.batch_next;
+        gx_state::event::next_batch(g)?;
+        let ev = Event::new(K::Tally, batch)
+            .with_seat(caster)
+            .with_c(u32::from(gx_prog::spell::tally::CRIMES) | n << 8);
+        gx_state::event::emit::<J, L, G>(g, d, log, &ev, &[])?;
+        Ok(())
+    })();
+    if let Err(err) = res {
+        gx_state::event::undo_guard::<J, L, G>(g, d, log, m)?;
+        return Err(err);
+    }
+    gx_state::event::commit_guard::<J, L, G>(g, log, m)
+        .map_err(|e| super::TrigError::Emit(gx_state::event::EmitError::Mark(e)))
+}
+
 /// An object's targets are chosen and it is on the stack (CR 601.2c, 602.2b,
 /// 603.3d): ward triggers (CR 702.21a), then the objects that became a target
-/// ([`on_targets`]).
+/// ([`on_targets`]), then the crime they may make (CR 700.13), which a
+/// targeted player makes too, so it does not wait on an object target.
 pub fn targeted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     stack_obj: ObjRef,
     caster: u8,
 ) -> Result<(), StepError> {
     super::keyword::ward_on_targets(cx, stack_obj, caster)?;
-    on_targets(cx, stack_obj, caster)
+    on_targets(cx, stack_obj, caster)?;
+    if cx.env.derive.prog.has_crimes() {
+        crime(cx, stack_obj, caster)?;
+    }
+    Ok(())
 }

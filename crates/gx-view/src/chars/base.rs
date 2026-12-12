@@ -99,18 +99,17 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize, sizes: bool) ->
 }
 
 /// Whether any object can carry a chosen size now (CR 208.2b, 614.12a): a
-/// live link row and a program with entries. Without both, [`chosen_size`]
+/// live link row and a program whose entries list sizes. Without both, [`chosen_size`]
 /// is `None` for every slot; neither changes during one walk.
 pub(super) fn sizes_live(f: &Facts<'_>, prog: &dyn Program) -> bool {
-    chosen::any_live(f) && prog.has_entries()
+    chosen::any_live(f) && prog.has_entry_sizes()
 }
 
 /// The size the object in `si` chose as it entered (CR 208.2b, 614.12a), if
 /// its entry lists sizes and its controller answered: the listed size at the
-/// index the entry mark holds. Past the bitmap test for a live link row, the
-/// program's entry is asked before any row is read, so an
-/// object whose entry lists no sizes (every compiled card today) reads no
-/// link row.
+/// index the entry mark holds. Past [`sizes_live`], the program's entry is asked
+/// before any row is read, so an object whose entry lists no sizes reads no link
+/// row.
 fn chosen_size(f: &Facts<'_>, prog: &dyn Program, si: usize) -> Option<(i16, i16)> {
     let slot = f.slots.get(si)?;
     let obj = gx_state::store::ObjRef {

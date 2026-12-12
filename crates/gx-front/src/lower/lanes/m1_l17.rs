@@ -32,7 +32,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::{ActCond, Limits};
-use gx_ir::arith::Expr;
+use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::{Cmp, Value as Num};
@@ -245,6 +245,24 @@ pub(crate) fn is_max_speed_you(a: &Value) -> bool {
         && kind(field(a, "player")) == Some("AbilityController")
 }
 
+/// `a` names the controller and "has committed a crime this turn" (CR 700.13).
+fn is_committed_crime_you(a: &Value) -> bool {
+    field(a, "state").str() == Some("CommittedCrime")
+        && kind(field(a, "player")) == Some("AbilityController")
+}
+
+/// Whether `v` holds a `PlayerState` of `CommittedCrime` for the controller.
+fn has_crime_test(v: &Value) -> bool {
+    match v {
+        Value::Arr(a) => a.iter().any(has_crime_test),
+        Value::Obj(m) => {
+            (kind(v) == Some("PlayerState") && is_committed_crime_you(args(v)))
+                || m.iter().any(|(_, x)| has_crime_test(x))
+        }
+        _ => false,
+    }
+}
+
 /// Whether `v` holds a `PlayerState` of `MaxSpeed` for the controller.
 fn has_max_speed_test(v: &Value) -> bool {
     match v {
@@ -257,12 +275,34 @@ fn has_max_speed_test(v: &Value) -> bool {
     }
 }
 
-/// Exempts the parser kinds of the monarch or max-speed test inside an ability
-/// that holds it for the controller (CR 726.2, 702.178a, 702.179e).
+/// `a` names the controller and a full party (CR 700.8c).
+fn is_full_party_you(a: &Value) -> bool {
+    field(a, "state").str() == Some("FullParty")
+        && kind(field(a, "player")) == Some("AbilityController")
+}
+
+/// Whether `v` holds a `PlayerState` of `FullParty` for the controller.
+fn has_full_party_test(v: &Value) -> bool {
+    match v {
+        Value::Arr(a) => a.iter().any(has_full_party_test),
+        Value::Obj(m) => {
+            (kind(v) == Some("PlayerState") && is_full_party_you(args(v)))
+                || m.iter().any(|(_, x)| has_full_party_test(x))
+        }
+        _ => false,
+    }
+}
+
+/// Exempts the parser kinds of the monarch, max-speed or full-party test inside
+/// an ability that holds it for the controller (CR 726.2, 702.179e, 700.8c).
 fn exempt(a: &Value, k: &str) -> bool {
+    (matches!(k, "Condition::PlayerState" | "PlayerState::FullParty") && has_full_party_test(a))
+        ||
     (matches!(k, "Condition::PlayerState" | "PlayerState::Monarch") && has_monarch_test(a))
         || (matches!(k, "Condition::PlayerState" | "PlayerState::MaxSpeed")
             && has_max_speed_test(a))
+        || (matches!(k, "Condition::PlayerState" | "PlayerState::CommittedCrime")
+            && has_crime_test(a))
 }
 
 /// A condition `c` of kind `PlayerState`: "you're the monarch" lowers to
@@ -275,6 +315,23 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
             Ok(Cond::Monarch(PlayerRef::You))
         } else if is_max_speed_you(a) {
             Ok(Cond::MaxSpeed(PlayerRef::You))
+        } else if is_committed_crime_you(a) {
+            // CR 700.13, 500.4: a crime this turn is a tally of at least one.
+            Ok(Cond::Compare(
+                Num::Expr(Box::new(Expr::TurnHistory(
+                    PlayerSet::One(PlayerRef::You),
+                    History::Crimes,
+                ))),
+                Cmp::Ge,
+                Num::Fixed(1),
+            ))
+        } else if is_full_party_you(a) {
+            // CR 700.8c: a full party is four.
+            Ok(Cond::Compare(
+                Num::Expr(Box::new(Expr::PartySize(PlayerRef::You))),
+                Cmp::Ge,
+                Num::Fixed(4),
+            ))
         } else {
             Err(shape("player state"))
         }
