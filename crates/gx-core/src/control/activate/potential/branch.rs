@@ -105,7 +105,7 @@ pub(super) fn unmerge_units(cells: &mut [u32; unit::CELLS], key: u16, n: u16) ->
 fn sum_linear(
     ops: &[Op],
     consts: &[u32],
-    src: (u8, bool),
+    src: (u16, bool),
     allow_ret: bool,
 ) -> Option<[u32; unit::CELLS]> {
     let mut out = [0u32; unit::CELLS];
@@ -232,7 +232,7 @@ fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
-    src: (u8, bool),
+    src: (u16, bool),
     jump_pc: usize,
     prove: bool,
 ) -> Option<[u32; unit::CELLS]> {
@@ -291,7 +291,7 @@ pub(super) fn branched_guaranteed<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
-    src: (u8, bool),
+    src: (u16, bool),
 ) -> ([u32; unit::CELLS], bool) {
     let Some(jump_pc) = ab.effect.ops.iter().position(is_branch_op) else {
         return ([0; unit::CELLS], false);
@@ -311,7 +311,7 @@ fn branched_min<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
-    src: (u8, bool),
+    src: (u16, bool),
 ) -> [u32; unit::CELLS] {
     let Some(jump_pc) = ab.effect.ops.iter().position(is_branch_op) else {
         return [0; unit::CELLS];
@@ -327,7 +327,7 @@ pub(super) fn merge_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
-    src: (u8, bool),
+    src: (u16, bool),
 ) {
     let (guaranteed, _) = branched_guaranteed(cx, ab, seat, src);
     for c in guaranteed {
@@ -343,7 +343,7 @@ pub(super) fn unmerge_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
-    src: (u8, bool),
+    src: (u16, bool),
 ) -> bool {
     let (guaranteed, _) = branched_guaranteed(cx, ab, seat, src);
     let mut next = *cells;
@@ -367,7 +367,7 @@ pub(super) fn one_unit_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
-    src: (u8, bool),
+    src: (u16, bool),
 ) -> Option<u16> {
     let (guaranteed, _) = branched_guaranteed(cx, ab, seat, src);
     single_unit(&guaranteed).or_else(|| single_unit(&branched_min(cx, ab, seat, src)))
@@ -383,7 +383,7 @@ pub(super) fn branched_const<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
-    src: (u8, bool),
+    src: (u16, bool),
 ) -> Option<(u16, u8)> {
     let (cells, _) = branched_guaranteed(cx, ab, seat, src);
     let mut out = None;

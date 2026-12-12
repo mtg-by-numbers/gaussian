@@ -203,7 +203,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    src: (u8, bool),
+    src: (u16, bool),
     ab0: &Ability<'_>,
     cmask: &mut u64,
 ) -> Option<[u32; COUPLED_WORDS]> {
@@ -270,7 +270,7 @@ const BUNDLES: usize = 8;
 fn bundle_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    src: (u8, bool),
+    src: (u16, bool),
     ab0: &Ability<'_>,
     mut peers: u64,
 ) -> Option<u32> {
@@ -354,7 +354,7 @@ fn free_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Up to [`COUPLED_WORDS`] unbranched constant `ADD_MANA` words of `ab`
 /// (merging equal keys), or `None` for branched/non-constant/overflow yields.
-fn const_words(ab: &Ability<'_>, src: (u8, bool)) -> Option<[u32; COUPLED_WORDS]> {
+fn const_words(ab: &Ability<'_>, src: (u16, bool)) -> Option<[u32; COUPLED_WORDS]> {
     let (mut out, mut len) = ([0u32; COUPLED_WORDS], 0usize);
     for &op in ab.effect.ops {
         if let Some(w) = yield_chosen(op, ab.effect.consts, src) {

@@ -376,6 +376,8 @@ impl Program for OracleBook {
         fn trigger_case_gate(&self, card: u16, face: u8, i: u8) -> u8;
         fn trigger_solves_by_routine(&self, routine: u16) -> bool;
         fn record_min_level(&self, card: u16, face: u8, source: u8, i: u8) -> u8;
+        fn creature_rank(&self, id: u16) -> u8;
+        fn chosen_type_mana(&self) -> bool;
         fn is_creature_subtype(&self, id: u16) -> bool;
         fn ward_costs(&self) -> &[Pips];
         fn ward_cost(&self, card: u16, face: u8) -> Pips;
