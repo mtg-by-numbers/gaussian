@@ -13,11 +13,12 @@
 //! | `AddCardTypes` | `add_types` | 707.9b |
 //! | `RemoveSupertypes` | `remove_supertypes` | 707.9b |
 //! | `AddAbilities` of plain keywords | `add_keywords` | 707.9a |
+//! | `SetName` | `name` | 707.9b, 201.2 |
 //!
 //! The count lowers as any token count does (a constant, X, a count), so a
 //! kicked "create five of those tokens instead" is the kicked branch's own
 //! constant. Refused by name: any other exception (`CopyException::<kind>`:
-//! `SetTypes`, `SetCardTypes`, `SetName`, `RemoveManaCost`, a computed size, an
+//! `SetTypes`, `SetCardTypes`, `RemoveManaCost`, a computed size, an
 //! ability that is not a plain keyword), several recipes (`engine:token
 //! several`), a set of players (`engine:token controller`) and any entry
 //! state, counters or controller (`engine:token entry`; "tapped" is allowed).
@@ -42,6 +43,7 @@ pub const KINDS: &[&str] = &[
     "CopyException::AddCardTypes",
     "CopyException::RemoveSupertypes",
     "CopyException::AddAbilities",
+    "CopyException::SetName",
     "CopyColors::Listed",
 ];
 
@@ -109,6 +111,10 @@ fn except(list: &Value) -> Result<CopyExcept, Refusal> {
             }
             "AddAbilities" if out.add_keywords.is_empty() => {
                 out.add_keywords = keywords(a).ok_or_else(no)?;
+            }
+            "SetName" if out.name.is_none() => {
+                let n = args(x).str().filter(|n| !n.is_empty()).ok_or_else(no)?;
+                out.name = Some(n.to_owned());
             }
             _ => return Err(no()),
         }
