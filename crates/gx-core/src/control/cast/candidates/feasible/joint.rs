@@ -386,6 +386,13 @@ fn listed_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !lookahead || dep == 1 << i.min(7) || i >= MAX_TARGET_REFS {
         return candidates(cx, spec, me, by_source, each);
     }
+    // CR 601.2c: a later "up to" target may be left unchosen, so it strands
+    // nobody.
+    let up_to = if gx_state::mutant::on("optional-later-target-strands-first") {
+        0
+    } else {
+        upto::mask_of(cx, me)
+    };
     let mut chosen = stack_chosen(cx, me);
     let mut skip = 0;
     while let Some(c) = nth(cx, spec, me, by_source, &chosen, skip)? {
@@ -396,7 +403,9 @@ fn listed_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         let mut ok = true;
         for j in i + 1..specs.len().min(8) {
-            if dep >> j & 1 != 0 && !feasible(cx, specs, j, (me, by_source), (i + 1, &mut chosen))?
+            if dep >> j & 1 != 0
+                && !upto::optional(up_to, j)
+                && !feasible(cx, specs, j, (me, by_source), (i + 1, &mut chosen))?
             {
                 ok = false;
                 break;

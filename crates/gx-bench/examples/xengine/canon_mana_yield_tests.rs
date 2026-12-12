@@ -13,6 +13,8 @@ const S_SPELL_1G: u16 = 4;
 const S_SPELL_UB: u16 = 5;
 const S_SPELL_1: u16 = 6;
 // 7 is CARD_FILLER in super.
+/// Choose one of two modes; its cost is one `{W/U}`.
+const S_SPELL_MODAL: u16 = 8;
 
 const S_LAND_W: u16 = 10;
 const S_LAND_G: u16 = 11;
@@ -108,7 +110,7 @@ impl YieldBook {
 impl Program for YieldBook {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (types, pt) = match card {
-            S_SPELL_2W..=S_SPELL_1 => (types::INSTANT, 0),
+            S_SPELL_2W..=S_SPELL_1 | S_SPELL_MODAL => (types::INSTANT, 0),
             S_CREATURE | S_SAC_NOTAP => (types::CREATURE, 1),
             S_LAND_W | S_LAND_G | S_RIDER_CC | S_RIDER_FLEX | S_RIDER_UB | S_COUNTED_G => {
                 (types::LAND, 0)
@@ -132,6 +134,7 @@ impl Program for YieldBook {
             S_SPELL_1G => [0, 0, 0, 0, 1, 0, 0, 1],
             S_SPELL_UB => [0, 1, 1, 0, 0, 0, 0, 0],
             S_SPELL_1 => [0, 0, 0, 0, 0, 0, 0, 1],
+            S_SPELL_MODAL => [0; 8],
             _ => return None,
         };
         Some(Spell {
@@ -139,8 +142,21 @@ impl Program for YieldBook {
             timing: Timing::Instant,
             ops: &self.ret_ops,
             routine: card,
+            modes: if card == S_SPELL_MODAL { 2 } else { 0 },
             ..Spell::EMPTY
         })
+    }
+
+    fn has_flex_pips(&self) -> bool {
+        true
+    }
+
+    fn flex_pips(&self, card: u16, _face: u8) -> &[FlexPip] {
+        if card == S_SPELL_MODAL {
+            const { &[FlexPip::hybrid(0, 1)] }
+        } else {
+            &[]
+        }
     }
 
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
@@ -232,4 +248,37 @@ fn counted_creature_mana_zero_creatures_does_not_overcount() {
 fn sacrifice_without_tap_plans_in_sacrifice_pass() {
     let res = run_yield(S_SPELL_1, &[(300, S_SAC_NOTAP)]);
     assert_clean(&res, &[]);
+}
+
+/// CR 601.2b: the mode is announced first and is a decision; which half of the hybrid symbol is paid follows from the
+/// payment and is none.
+#[test]
+fn the_hybrid_cost_of_a_modal_spell_is_settled_after_its_mode() {
+    let board = [(300, S_LAND_W)];
+    let book = YieldBook::new();
+    with_book_cast(
+        &book,
+        S_SPELL_MODAL,
+        &board,
+        (false, true),
+        |_, _, _| {},
+        |s, mut o, b| {
+            let from = s.out.trace.len();
+            while let Outcome::Decision(d) = o {
+                if s.stopped || d.kind == DecisionKind::Priority {
+                    break;
+                }
+                o = s.handle_decision(d).expect("announce and pay");
+            }
+            let trace = &s.out.trace[from..];
+            assert!(!s.stopped, "{trace}");
+            assert_eq!(
+                trace.lines().filter(|l| l.starts_with('D')).count(),
+                1,
+                "{trace}"
+            );
+            let slot = EmitStore::regions(s.g).slots[usize::from(b.slots[0])];
+            assert!(slot.status & status::TAPPED != 0);
+        },
+    );
 }

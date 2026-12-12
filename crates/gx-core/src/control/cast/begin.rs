@@ -62,6 +62,9 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let flags = flags | free;
     // CR 702.143a: a foretold card's cast (face nibble 1 under the impulse mode).
     let (face, cast_as) = super::origin::foretell::begin(face, cast_as);
+    // CR 609.4b: a held permission's cast that spends mana of any type (face
+    // nibble 3 under the impulse mode).
+    let (face, cast_as) = super::origin::exile_permit::begin(face, cast_as);
     // CR 702.81a: a retrace cast (face nibble 1 under the yard mode).
     let (face, cast_as) = super::origin::retrace::begin(face, cast_as);
     let r = cx.g.regions();

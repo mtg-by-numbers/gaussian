@@ -577,7 +577,7 @@ fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> boo
 }
 
 /// Whether live object `obj` matches `f` under `cx` (with counters if requested).
-fn obj_matches<G: EmitStore + ?Sized>(
+pub(super) fn obj_matches<G: EmitStore + ?Sized>(
     (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
     (obj, f, cx): (u32, &pf::Filter, &FilterCx),
     counters: bool,
@@ -722,6 +722,11 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
         // "if you didn't" (value 0), when the event occurs.
         cond::ATTACKED_THIS_TURN => attacked_this_turn(g, ctl) == (c.value != 0),
+        // CR 508.3b: the attackers of the player this declaration attacks.
+        cond::ATTACKERS_ON_PLAYER => ev.is_some_and(|e| {
+            let n = super::attack::count_on_player(g, d, prog, &c.filter, &cx, e);
+            compare(n, c.cmp, c.value)
+        }),
         cond::ACTIVE => active_holds(g, &v, c, ctl, ev),
         // CR 702.179e, 603.4: max speed (`speed >= 4`) on the tested seat.
         cond::MAX_SPEED => max_speed_holds(g, &v, c, ctl, ev),

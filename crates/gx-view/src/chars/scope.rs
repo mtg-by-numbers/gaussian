@@ -342,7 +342,7 @@ impl Walk<'_, '_> {
     /// the host of an "enchanted" or "equipped" part (CR 301.5f, 303.4m), or
     /// the source of a self-only part or a CDA. `Some(None)` when that object
     /// is gone; `None` for a filtered scope.
-    fn one_object(&self, e: &CeEntry, p: &Part) -> Option<Option<usize>> {
+    pub(super) fn one_object(&self, e: &CeEntry, p: &Part) -> Option<Option<usize>> {
         if e.scope != ce_scope::NONE {
             return Some(self.f.resolve(e.scope));
         }

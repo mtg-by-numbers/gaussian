@@ -12,13 +12,18 @@
 //! step); the compiler refuses `choose_one`, so the op does too. The row's
 //! value is `control::cast::origin::exile_permit::window`.
 //!
+//! `until` 3 holds the permission while the card stays in exile, in its own mark
+//! `marks::link::EXILE_HELD` (CR 611.2a, 400.7); bit 3 cast only, bit 4 mana of
+//! any type (CR 609.4b), bit 5 the controller plays, not the library's owner
+//! (CR 108.3). Bits 3 and 4 with another window, or any higher bit, fail.
+//!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`
 //! and `super::super` is `exec`.
 //!
 //! Cost: none until the op runs; then one walk of the top `n` cards of one
 //! library and two staged rows per card.
 
-use gx_prog::op::Opcode;
+use gx_prog::op::{Ctx, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -27,7 +32,7 @@ use gx_view::derive::Source;
 use super::super::{Exec, ExecError};
 use super::At;
 use crate::control::cast::origin::exile_permit;
-use crate::marks::link::EXILE_PERMIT;
+use crate::marks::link::{EXILE_HELD, EXILE_PERMIT};
 
 impl Exec<'_> {
     /// `IMPULSE_EXILE seat, n, #window`.
@@ -49,10 +54,17 @@ impl Exec<'_> {
         let n = n as usize;
         let seat = Self::seat(g, who, pc, op)?;
         let window = Self::imm(c);
-        let until = (window >> 1) as u8;
-        if window & 1 != 0 || until > 2 {
+        let until = (window >> 1 & 3) as u8;
+        let held = until == 3;
+        if window & 1 != 0 || window >> 6 != 0 || (!held && window & 0b1_1000 != 0) {
             return Err(bad);
         }
+        // The wrong engine (`held-permit-for-the-owner`) gives it to the owner.
+        let player = if window & 1 << 5 != 0 && !gx_state::mutant::on("held-permit-for-the-owner") {
+            Self::seat(g, self.ctx_of(Ctx::Controller), pc, op)?
+        } else {
+            seat
+        };
         self.need_flush(pc)?;
         // One walk of the library's top `n` cards stages their moves and marks
         // as it goes; the batch's staging holds two rows a card, and an amount
@@ -64,7 +76,17 @@ impl Exec<'_> {
             r.turn_plan.cursor,
             zone::exile(r.n),
         );
-        let value = exile_permit::window(until, seat, turn, active, cursor);
+        let (id, value) = if held {
+            (
+                EXILE_HELD,
+                exile_permit::held_value(player, window & 1 << 3 != 0, window & 1 << 4 != 0),
+            )
+        } else {
+            (
+                EXILE_PERMIT,
+                exile_permit::window(until, player, turn, active, cursor),
+            )
+        };
         let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
         for &si in lib.iter().take(n) {
             let Some(s) = r.slots.get(usize::from(si)) else {
@@ -85,7 +107,7 @@ impl Exec<'_> {
             self.stage(
                 Event::new(K::LinkSet, 0)
                     .with_a(after.to_u32())
-                    .with_b(u32::from(EXILE_PERMIT) | u32::from(value) << 16),
+                    .with_b(u32::from(id) | u32::from(value) << 16),
                 pc,
             )?;
         }

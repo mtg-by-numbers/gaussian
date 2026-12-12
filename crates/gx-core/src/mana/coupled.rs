@@ -17,13 +17,15 @@
 //! left plus the yields; an activation first takes that cost-free word out
 //! of the supply, so a source never adds both nor pays its own cost. Exact within its limits, which only ever refuse:
 //! a yield pays the cost being paid and never another such ability's cost,
-//! a restricted unit or a multi-unit alternative pays no such cost, and a
+//! a restricted unit or a multi-unit alternative pays no such cost (a source
+//! of several alternatives pays it with its one unrestricted unit), and a
 //! search past [`BUDGET`] steps answers false. Fixed arrays, no allocation
 //! (D2).
 
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana;
 
+use super::multi;
 use super::{FLEX, GROUPS, Supply, TYPE_BITS, accepts, pays_base, pip_of, type_mask};
 use crate::cost::{PipCost, WidePips};
 
@@ -228,9 +230,59 @@ impl Yields {
 /// 601.2g, 605.3a, 601.2h): their costs paid from its cells and flexible
 /// units, their yields added to what is left.
 pub(crate) fn pays(s: &Supply, pips: &WidePips, admit: u128) -> bool {
+    search(s, pips, admit).0
+}
+
+/// [`pays`], and the search steps it took: none when [`refuted`] decides.
+fn search(s: &Supply, pips: &WidePips, admit: u128) -> (bool, u32) {
+    if refuted(s, pips, admit) {
+        return (false, 0);
+    }
     let (base, mut search) = Search::new(s, pips, admit);
     let st = (&base, &Yields::EMPTY, &Yields::EMPTY, s.coupled.count);
-    search.entry((0, 1), 0, st, false)
+    let ok = search.entry((0, 1), 0, st, false);
+    (ok, BUDGET - search.budget)
+}
+
+/// Whether no activation of the coupled sources can make `s` pay `pips`, by
+/// two tests that are each cheaper than one step of the search.
+///
+/// # Why it is exact
+///
+/// It only ever says what the search would find. Every pip takes one unit, and
+/// [`Supply::units`] is at least what any choice of activations leaves. And a
+/// supply that has every yield at no cost, with nothing forfeited, holds all
+/// that the search could hold at any of its ends: if that does not pay, paying
+/// being monotone in the supply, none of them does. A source is given at most
+/// once a pip, since a payment uses no more of its yields; a colour choice of
+/// several units of one type is given as units chosen one by one. A supply that
+/// may have dropped a unit (no cell left empty, no room for a bucket) decides
+/// nothing.
+fn refuted(s: &Supply, pips: &WidePips, admit: u128) -> bool {
+    let need = pips.typed.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(pips.generic);
+    if s.units() < need {
+        return true;
+    }
+    let Ok(each) = u8::try_from(need) else {
+        return false;
+    };
+    let mut all = Yields::EMPTY;
+    let n = usize::from(s.coupled.len).min(COUPLED);
+    for (&ws, &k) in s.coupled.words.iter().zip(&s.coupled.count).take(n) {
+        let mut ws = ws;
+        if (ws[0] >> 24) as u8 & TYPE_BITS != 0 {
+            ws[0] |= INDEPENDENT;
+        }
+        // `REPEAT` is the largest count, so it is capped like any other.
+        for _ in 0..k.min(each) {
+            all.add(ws);
+        }
+    }
+    let mut free = *s;
+    free.coupled.len = 0;
+    all.apply(&mut free)
+        && free.cells.iter().any(|&c| mana::count(c) == 0)
+        && !pays_base(&free, pips, admit)
 }
 
 /// Whether `s` pays `cost` then (with `added`) pays `pips` (CR 601.2g).
@@ -393,7 +445,7 @@ impl<'a> Search<'a> {
             *p -= 1;
         }
         let same = rest.get(pip_of(g)).is_some_and(|&p| p > 0);
-        let sn = mana::CELLS + usize::from(sup.flex.len).min(FLEX);
+        let sn = mana::CELLS + usize::from(sup.flex.len).min(FLEX) + multi_nodes(sup);
         let ex = usize::from(!avail.empty()) * (mana::CELLS + usize::from(avail.2).min(COUPLED));
         for node in from..sn + ex {
             if self.budget == 0 {
@@ -472,6 +524,10 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
         return Some(out);
     }
     let b = node - mana::CELLS;
+    let fl = usize::from(out.flex.len).min(FLEX);
+    if b >= fl {
+        return take_multi(&mut out, b - fl, g).then_some(out);
+    }
     let key = *out.flex.keys.get(b)?;
     let mask = out.flex.masks.get(b)? & TYPE_BITS;
     let n = out.flex.counts.get_mut(b)?;
@@ -480,6 +536,55 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
     }
     *n -= 1;
     Some(out)
+}
+
+/// Multi-source buckets a cost's search may take a unit from.
+fn multi_nodes(sup: &Supply) -> usize {
+    if gx_state::mutant::on("coupled-cost-skips-multi") {
+        return 0;
+    }
+    usize::from(sup.multi.len).min(multi::MULTI)
+}
+
+/// Takes the source of bucket `b` of `out.multi` out of it when one of its
+/// alternatives is one unrestricted unit that pays a pip of group `g` (CR
+/// 605.3a: the source's one `{T}` makes that unit or another alternative, and
+/// the cost is paid with that unit; CR 106.6: a restricted alternative is
+/// not one that pays, so a land with a restricted second ability still pays
+/// with its plain one).
+fn take_multi(out: &mut Supply, b: usize, g: usize) -> bool {
+    let n = usize::from(out.multi.n_alts.get(b).copied().unwrap_or(0)).min(multi::ALTS);
+    let (Some(&keys), Some(&amts), Some(&masks)) = (
+        out.multi.alt_key.get(b),
+        out.multi.alt_amt.get(b),
+        out.multi.alt_mask.get(b),
+    ) else {
+        return false;
+    };
+    let pays = keys
+        .iter()
+        .zip(&amts)
+        .zip(&masks)
+        .take(n)
+        .any(|((&k, &a), &m)| {
+            let types = if m & TYPE_BITS != 0 {
+                m & TYPE_BITS
+            } else {
+                type_mask(k)
+            };
+            a == 1
+                && mana::class(k) == 0
+                && m & !(TYPE_BITS | multi::GEN_ONLY) == 0
+                && if m & multi::GEN_ONLY != 0 {
+                    g == super::G_GENERIC
+                } else {
+                    accepts(g, k, types)
+                }
+        });
+    pays && match (keys.get(..n), amts.get(..n), masks.get(..n)) {
+        (Some(k), Some(a), Some(m)) => out.multi.remove_one(k, a, m),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -511,6 +616,20 @@ mod tests {
         p[usize::from(U)] = u;
         p[gx_prog::spell::GENERIC] = generic;
         p
+    }
+
+    /// CR 106.6, 605.3a: a source of two alternatives, `{C}` or one restricted
+    /// unit, pays the `{1}` of a source that converts it.
+    #[test]
+    fn a_multi_source_pays_a_filters_cost_with_its_plain_unit() {
+        let mut s = Supply::of([0; mana::CELLS]);
+        let restricted = mana::key(1, U, mana::GENERIC);
+        assert!(s.multi.push(&[key(C), restricted], &[1, 1]));
+        let mut cost: Pips = [0; 8];
+        cost[GENERIC] = 1;
+        assert!(s.coupled.push(cost, mana::word(key(U), 2)));
+        assert!(super::super::pays(&s, &pips(2, 0), 0));
+        assert!(!super::super::pays(&s, &pips(3, 0), 0));
     }
 
     /// CR 601.2g, 605.3a: one `{U}` into the source, `{C}{C}{C}` and two
@@ -607,5 +726,84 @@ mod tests {
             "its own {{G}} pays no cost"
         );
         assert!(super::super::pays(&one, &pips(0, 4), 0), "four as they are");
+    }
+
+    /// [`search`] without [`refuted`] before it.
+    fn plain(s: &Supply, pips: &WidePips) -> (bool, u32) {
+        let (base, mut search) = Search::new(s, pips, 0);
+        let st = (&base, &Yields::EMPTY, &Yields::EMPTY, s.coupled.count);
+        let ok = search.entry((0, 1), 0, st, false);
+        (ok, BUDGET - search.budget)
+    }
+
+    /// The tests before the search never refuse what it finds, over every small
+    /// supply of three types of unit, one flexible unit and one or two sources
+    /// of each shape, and every small cost; and they settle most of what cannot
+    /// be paid (CR 601.2g, 605.3a).
+    #[test]
+    fn what_is_refuted_is_never_found() {
+        const G: u8 = 4;
+        let word = |ty, n| mana::word(key(ty), n);
+        let (one, two, u) = (pips(0, 1), pips(0, 2), pips(1, 0));
+        let any = key(0);
+        let shapes = [
+            (one, [word(U, 1), word(G, 1)], 0, 1),
+            (two, [word(G, 3), 0], word(C, 1), 1),
+            (u, [word(C, 3), 0], 0, 2),
+            (one, [flex_word(any, 0b1_0010, 1), 0], 0, REPEAT),
+            (one, [flex_word(any, 0b1_0010, 2), 0], 0, 1),
+            (two, [flex_word(any, 0b1_0010, 3) | INDEPENDENT, 0], 0, 1),
+        ];
+        let (mut no, mut refused, mut yes) = (0, 0, 0);
+        for code in 0..3 * 3 * 2 * 6 * 7 {
+            let mut left = code;
+            let mut next = |n: usize| {
+                let v = left % n;
+                left /= n;
+                v
+            };
+            let mut s = Supply::of([0; mana::CELLS]);
+            super::super::merge(&mut s.cells, word(C, next(3) as u8));
+            super::super::merge(&mut s.cells, word(U, next(3) as u8));
+            if next(2) == 1 {
+                assert!(s.flex.push_counted(any, 0b1_0010));
+            }
+            for k in [next(6), next(7)] {
+                if let Some(&(cost, ws, free, n)) = shapes.get(k) {
+                    super::super::merge(&mut s.cells, free);
+                    assert!(s.coupled.push_entry(cost, ws, free, n));
+                }
+            }
+            for (u, g, n) in
+                (0..3).flat_map(|u| (0..3).flat_map(move |g| (0..4).map(move |n| (u, g, n))))
+            {
+                let mut want = pips(u, n);
+                want[usize::from(G)] = g;
+                let want = want.wide();
+                let (found, steps) = plain(&s, &want);
+                let refused_now = refuted(&s, &want, 0);
+                assert!(!(found && refused_now), "{want:?} from {s:?}");
+                if steps < BUDGET {
+                    assert_eq!(search(&s, &want, 0).0, found, "{want:?} from {s:?}");
+                }
+                yes += u32::from(found);
+                no += u32::from(!found);
+                refused += u32::from(refused_now);
+            }
+        }
+        assert!(yes > 1000 && refused * 10 > no * 7, "{yes} {no} {refused}");
+    }
+
+    /// A cost of more pips than there are units, and one of a type nothing
+    /// adds, take no step of the search.
+    #[test]
+    fn a_hopeless_cost_is_not_searched() {
+        let s = board(&[(U, 3)]);
+        for cost in [pips(1, 5), [0, 0, 0, 1, 0, 0, 0, 1]] {
+            let cost = cost.wide();
+            assert_eq!(search(&s, &cost, 0), (false, 0), "{cost:?}");
+            assert!(plain(&s, &cost).1 > 1);
+        }
+        assert!(search(&s, &pips(1, 3).wide(), 0).1 > 0);
     }
 }

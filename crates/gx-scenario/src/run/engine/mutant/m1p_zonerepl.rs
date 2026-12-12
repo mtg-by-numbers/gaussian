@@ -14,12 +14,18 @@ group! {
     /// The card goes into its owner's library and the library is never
     /// shuffled (CR 701.24a), whatever chance source the game runs on.
     NoShuffleRow,
+    /// The shuffle a replacement owes is lost when a later row of the batch
+    /// names a card of the same library: the engine that shuffles at the
+    /// marker cannot write those rows, and this wrong engine drops the
+    /// shuffle instead (CR 701.24a).
+    ShuffleLostAfterMove,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::ShuffleOnlyFromBattlefield, "zonerepl-battlefield-only"),
     (M::NoShuffleRow, "zonerepl-no-shuffle-row"),
+    (M::ShuffleLostAfterMove, "zonerepl-shuffle-lost-after-move"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -39,6 +45,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.1a"],
         &["to-the-graveyard-from-anywhere-shuffles-instead"],
     ),
+    (
+        M::ShuffleLostAfterMove,
+        &["614.6"],
+        &["two-milled-cards-that-shuffle-themselves-back-are-both-replaced"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -48,6 +59,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::replace::zone_redirect::affected_ok",
     ),
     (M::NoShuffleRow, "gx-core::act::shuffle::settle"),
+    (M::ShuffleLostAfterMove, "gx-core::act::quiet::emit_rows"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

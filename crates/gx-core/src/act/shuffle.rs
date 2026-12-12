@@ -5,8 +5,9 @@
 //! `replace::zone_redirect` stages a [`marker`] row after the move it sends to
 //! a library: a `Shuffle` of that library carrying the moved card's reference
 //! in `b`, with no order. The marker is not a row to emit. Phase 3
-//! ([`super::quiet::emit_rows`]) reads it once the rows before it are
-//! written: when the batch's final row for that card still moves it into that
+//! ([`super::quiet::emit_rows`]) settles it after the last row of the batch that
+//! names a card of that library ([`last_naming`]): the shuffle moves cards
+//! between slots, so a later row would name a card no longer there. When the batch's final row for that card still moves it into that
 //! library (a later replacement, CR 616.1, may have sent it elsewhere, CR
 //! 903.9b) the library is shuffled, once per library per batch, with an
 //! order drawn here against the library as it then is. A source that
@@ -89,6 +90,34 @@ fn joined(before: &[Event], seat: u8, card: u32) -> bool {
     before
         .iter()
         .any(|r| r.event_kind() == Some(K::ZoneMove) && r.a == card && r.c() == to)
+}
+
+/// The index of the last row from `from` on that names a card of `seat`'s
+/// library: a move out of it or into it, or a draw from it. The shuffle moves
+/// cards between slots, so a row naming one of them must be written first.
+/// `from` itself when no row does.
+pub(super) fn last_naming<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &[Event],
+    (from, seat): (usize, u8),
+) -> usize {
+    let lib = zone::library(usize::from(seat));
+    let mut last = from;
+    for (j, r) in rows.iter().enumerate().skip(from + 1) {
+        let hit = match r.event_kind() {
+            Some(K::ZoneMove) => {
+                let slot = usize::from(gx_state::store::ObjRef::from_u32(r.a).slot);
+                zone::unpack_dest(r.c()).0 == lib
+                    || g.regions().slots.get(slot).is_some_and(|s| s.zone == lib)
+            }
+            Some(K::Draw) => r.seat() == seat,
+            _ => false,
+        };
+        if hit {
+            last = j;
+        }
+    }
+    last
 }
 
 /// Emits the shuffle marker row `i` of `rows` owes, if any: nothing when its

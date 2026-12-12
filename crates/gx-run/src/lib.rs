@@ -15,6 +15,7 @@
 #![forbid(unsafe_code)]
 
 pub mod botkit;
+pub mod faults;
 pub mod inspect;
 pub mod judge;
 pub mod live_query;

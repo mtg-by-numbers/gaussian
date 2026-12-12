@@ -1,0 +1,23 @@
+# A land that taps for {C}, or for one mana of any colour for one kind of
+# spell only, pays the {1} of "{1}, {T}: Add {G}{U}", which pays {1}{U}.
+scenario a-land-with-a-restricted-second-ability-pays-a-filters-cost
+cites 106.6 601.2g
+source cr-rule 106.6
+seats 2
+format duel
+tag mana oracle
+def "Stand-in Haven" oracle acc9c16a-5e72-43bd-87e1-56a16aa892f5
+def "Stand-in Signet" oracle 44503105-3e13-408d-a44f-37d503c61d72
+def "Stand-in Merfolk" oracle 4ed27607-21a8-4bc3-997e-6d2242313f6d
+
+[setup]
+card p1 battlefield "Stand-in Haven" as @haven
+card p1 battlefield "Stand-in Signet" as @signet
+card p1 hand "Stand-in Merfolk" as @merfolk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @merfolk

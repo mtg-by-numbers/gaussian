@@ -407,6 +407,9 @@ pub(crate) fn activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         ExecError::Choose {
             kind: kind::PAY, ..
         } => super::pay::pay_activate(cx, f, e, pc),
+        ExecError::Choose {
+            kind: kind::OPTION, ..
+        } => option::option_activate(cx, f, e, pc),
         _ => Err(exec_error(e, pc)),
     }
 }

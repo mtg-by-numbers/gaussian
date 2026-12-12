@@ -1,0 +1,51 @@
+# Station's ability (CR 702.184a): "tap another untapped creature you control:
+# put charge counters on this equal to the tapped creature's power; activate
+# only as a sorcery". A 3-power creature that came under control this turn may
+# be tapped, since the tap is a cost and not that creature's own {T}; a creature
+# of power 0 puts none (CR 107.1b). Stand-in cards.
+scenario station-puts-the-tapped-creatures-power-as-charge-counters
+cites 702.184a 400.7j
+source cr-rule 702.184a
+seats 4
+format commander
+tag activate cost counters
+def "Charge Frame" artifact 1/1 activated {0} "ADD_COUNTERS ctx.self, #12, ctx.x; RET" as-sorcery cost tap 1 "creature" cost record-paid tap power
+def "Stout Mule" creature 3/3
+def "Slack Wisp" creature 0/2
+
+[setup]
+card p1 battlefield "Charge Frame" as @frame
+card p1 battlefield "Stout Mule" sick as @mule
+card p1 battlefield "Slack Wisp" as @wisp
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The 0-power creature puts none.
+[actions]
+p1 activate @frame
+p1 choose @wisp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @frame charge 0
+tapped @wisp
+
+# The 3-power creature, new this turn, puts three.
+[actions]
+p1 activate @frame
+p1 choose @mule
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @frame charge 3
+tapped @mule

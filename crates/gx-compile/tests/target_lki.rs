@@ -113,6 +113,21 @@ fn may_move_of_an_optional_target_is_not_asked_without_it() {
     );
 }
 
+/// CR 608.2d: "you may play the exiled card" is asked only while a card is
+/// still in exile under the link: `LINKED_SET` and `COUNT_SET` read it, and a
+/// count of 0 skips `JUMP_IF`, so the fall through jumps past the question.
+#[test]
+fn may_play_hidden_is_not_asked_without_an_exiled_card() {
+    let b = Body {
+        effects: vec![Effect::May(vec![Effect::PlayHidden { link: 2 }])],
+        ..Default::default()
+    };
+    assert_ops(
+        &b,
+        "LINKED_SET s0, #2\nCOUNT_SET r0, s0, #0\nJUMP_IF r0, #4\nJUMP #7\nCHOOSE_MAY r0, ctx.controller\nJUMP_IF_NOT r0, #7\nHIDDEN #2",
+    );
+}
+
 /// (c) CR 608.2c, 608.2h: a false `If` skips the move, and the read after it
 /// uses the copy.
 #[test]

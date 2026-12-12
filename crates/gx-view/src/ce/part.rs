@@ -133,6 +133,14 @@ pub trait Program {
     fn has_statics(&self) -> bool {
         true
     }
+    /// The cards with a static ability, on any face, that works in a library, a
+    /// hand or a graveyard (CR 113.6b, 604.3): bit `card % 64` of word `card /
+    /// 64`, a card past the end has none. `ce`'s build asks
+    /// [`statics`](Self::statics) for no other card in those zones, where most
+    /// cards of a game are. `None`, the default, knows nothing: ask them all.
+    fn statics_off_field(&self) -> Option<&[u64]> {
+        None
+    }
     /// Whether a card has two or more `{T}`-only mana abilities (05 "Mana potential").
     fn has_flex_mana(&self) -> bool {
         false
@@ -650,6 +658,13 @@ pub trait Program {
     fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept {
         let _ = id;
         gx_prog::copy::CopyExcept::NONE
+    }
+    /// The filters the program's cards ask about as "a [filter] entered (died)
+    /// under your control this turn" (#4400): watch `k` counts in this-turn
+    /// tally id `gx_prog::spell::tally::WATCH_FROM + k`, written by gx-core's
+    /// `act` beside a batch's moves. Empty by default.
+    fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] {
+        &[]
     }
     program::levels::items!();
     program::protection::items!();

@@ -318,11 +318,13 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
-    /// CR 110.2a, 400.6: an effect that puts a card onto the battlefield under
-    /// another player's control names that seat; the move's journal row covers
-    /// the slot. Not a control-changing effect (no layer-2 record).
+    /// CR 110.2a, 400.6, 305.1: an effect that puts a card onto the battlefield
+    /// under another player's control names that seat, and a player who plays a
+    /// land from exile or another zone puts it under their own control, whoever
+    /// owns it (CR 108.3); the move's journal row covers the slot. Not a
+    /// control-changing effect (no layer-2 record).
     fn enter_under(&mut self, ev: &Event, (si, from, to): (usize, u8, u8), cause: Cause) {
-        if cause == Cause::Effect
+        if matches!(cause, Cause::Effect | Cause::Play)
             && to == zone::battlefield(self.n)
             && from != zone::stack(self.n)
             && (ev.seat() as usize) < self.n

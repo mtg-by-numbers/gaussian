@@ -60,6 +60,16 @@ rust_binary(
     visibility = ["//visibility:public"],
 )
 
+# The whole-game check that no listed cast or activation is a dead end (`offers`, #4458).
+# `tests/offers_complete.rs` includes `examples/offers/mod.rs` by path.
+rust_binary(
+    name = "offers",
+    srcs = ["examples/offers.rs"] + glob(["examples/offers/*.rs"]),
+    crate_root = "examples/offers.rs",
+    deps = DEPS + DEV_DEPS + [":gx_bench"],
+    visibility = ["//visibility:public"],
+)
+
 # The cross-engine driver (`xengine`). `canon_conformance_tests.rs` reads `decisions.tsv` with
 # include_str!.
 rust_binary(
@@ -91,6 +101,7 @@ gx_tests(
         "m1_precons",
         "m1_standins",
         "name_universe",
+        "offers_complete",
         "play_evidence",
         "play_policy_seats",
         "play_standin_stock",
@@ -164,6 +175,7 @@ gx_tests(
         "m1_precons",
         "m1_standins",
         "name_universe",
+        "offers_complete",
         "play_evidence",
         "play_policy_seats",
         "play_standin_stock",
@@ -231,6 +243,7 @@ gx_tests(
         "//runs:suites",
     ],
     extra_srcs = {
+        "offers_complete": glob(["examples/offers/*.rs"]),
         "play_evidence": glob(["examples/play/*.rs"]),
         "play_policy_seats": glob(["examples/play/*.rs"]),
         "play_standin_stock": glob(["examples/play/*.rs"]),

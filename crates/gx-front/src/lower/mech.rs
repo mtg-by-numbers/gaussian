@@ -60,7 +60,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 32] = [
+pub const MECHANICS: [&str; 33] = [
     renown::NAME,
     "Annihilator",
     "StartYourEngines",
@@ -93,6 +93,7 @@ pub const MECHANICS: [&str; 32] = [
     "SplitSecond",
     "UmbraArmor",
     "Ninjutsu",
+    "Station",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -408,6 +409,51 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
         .ok_or_else(refused)
 }
 
+/// The Station ability (CR 702.184a).
+///
+/// "Tap another untapped creature you control: put a number of charge counters
+/// on this permanent equal to the tapped creature's power. Activate only as a
+/// sorcery." Power is read as the cost is paid (CR 608.2h); a negative number
+/// puts none (CR 107.1b). `None` for a mechanic that carries a cost, a filter
+/// or an amount.
+fn station(x: &Value) -> Option<Ability> {
+    if !(null(x.get("cost")) && null(x.get("filter")) && null(x.get("amount"))) {
+        return None;
+    }
+    let other = Filter::AllOf(vec![
+        Filter::Type(gx_ir::filter::CardType::Creature),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
+    Some(Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::TapUntapped {
+                count: 1,
+                set: ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter: other,
+                },
+            }],
+        },
+        limits: Limits {
+            sorcery: true,
+            ..Limits::default()
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::AddCounters {
+                on: ObjSet::One(ObjRef::Source),
+                counter: Counter::Charge,
+                count: Num::Expr(Box::new(gx_ir::arith::Expr::Of(
+                    Prop::Power,
+                    ObjRef::Paid(0),
+                ))),
+            }],
+            ..Default::default()
+        },
+    })
+}
+
 /// An `Ability::Mechanic`: outlast expands into its ability, fortify
 /// carries its cost; every other name is engine work.
 fn mechanic(x: &Value) -> Result<Ability, Refusal> {
@@ -437,6 +483,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                 ..Default::default()
             },
         }),
+        // CR 702.184a: tap another creature, charge counters equal to its power.
+        "Station" => station(x).ok_or_else(refused),
         "Fortify" => Ok(Ability::Keyword(Keyword::Fortify(c()?))),
         // CR 702.46a: "When this permanent is put into a graveyard from the
         // battlefield, you may return target Spirit card with mana value N

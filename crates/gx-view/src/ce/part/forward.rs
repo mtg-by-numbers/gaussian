@@ -43,6 +43,9 @@ macro_rules! forward_program {
         fn has_statics(&$s) -> bool {
             $inner.has_statics()
         }
+        fn statics_off_field(&$s) -> Option<&[u64]> {
+            $inner.statics_off_field()
+        }
         fn layout(&$s, card: u16) -> u8 {
             $inner.layout(card)
         }
@@ -462,6 +465,9 @@ macro_rules! forward_program {
         }
         fn copy_except(&$s, id: u16) -> gx_prog::copy::CopyExcept {
             $inner.copy_except(id)
+        }
+        fn history_watches(&$s) -> &[gx_prog::spell::tally::Watch] {
+            $inner.history_watches()
         }
     };
 }

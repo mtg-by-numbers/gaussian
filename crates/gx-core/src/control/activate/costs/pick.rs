@@ -210,6 +210,10 @@ fn passes<M>(
     }
     .to_u32();
     let mut c = gx_view::chars::candidate(prog, &e, obj, &l.filter, Some(s));
+    if l.filter.reads_counters() {
+        // CR 122.1: "activate only if this has N counters".
+        gx_view::chars::fill_counters(&mut c, &l.filter, r.counter_spill, Some(s));
+    }
     if l.filter.reads_defender() {
         c.defender = crate::control::combat::defender_code(r, si, seat, &l.filter);
         c.turn_history = crate::facts::turn_history_of(r, si);

@@ -301,6 +301,8 @@ const SAMPLE_MORPH_FLEX: [gx_prog::spell::Leg; 1] = [gx_prog::spell::Leg {
 
 const SAMPLE_MUTATE: gx_prog::filter::Filter = gx_prog::filter::Filter::ANY;
 
+#[rustfmt::skip]
+const SAMPLE_WATCH: [gx_prog::spell::tally::Watch; 1] = [gx_prog::spell::tally::Watch { edge: 1, filter: gx_prog::filter::Filter::ANY }];
 const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     kind: gx_prog::combat::Kind::BlockRequire,
     scope: gx_prog::combat::Scope::SelfOnly,
@@ -375,9 +377,8 @@ impl Program for NonDefault {
     fn split_flags(&self, _: u16) -> u8 {
         split::AFTERMATH
     }
-    fn has_aftermath(&self) -> bool {
-        true
-    }
+    #[rustfmt::skip]
+    fn has_aftermath(&self) -> bool { true }
     fn has_faces(&self) -> bool {
         true
     }
@@ -594,15 +595,13 @@ impl Program for NonDefault {
     fn choosable_names(&self) -> &[u32] {
         &[3, 7]
     }
-    fn name_count(&self) -> u32 {
-        11
-    }
+    #[rustfmt::skip]
+    fn name_count(&self) -> u32 { 11 }
     fn ward_life(&self, _: u16, _: u8) -> u8 {
         2
     }
-    fn has_sagas(&self) -> bool {
-        true
-    }
+    #[rustfmt::skip]
+    fn has_sagas(&self) -> bool { true }
     fn saga_subtype(&self) -> u16 {
         44
     }
@@ -615,36 +614,34 @@ impl Program for NonDefault {
     fn read_ahead(&self, _: u16, _: u8) -> bool {
         true
     }
-    fn has_rooms(&self) -> bool {
-        true
-    }
+    #[rustfmt::skip]
+    fn has_rooms(&self) -> bool { true }
     fn trigger_door(&self, _: u16, _: u8, _: u8) -> u8 {
         2
     }
-    fn has_bands(&self) -> bool {
-        true
-    }
+    #[rustfmt::skip]
+    fn has_bands(&self) -> bool { true }
     fn trigger_band(&self, _: u16, _: u8, _: u8) -> u32 {
         0x04_030B
     }
     fn ability_band(&self, _: u16) -> u32 {
         0xFF_010B
     }
-    fn has_prepare(&self) -> bool {
-        true
-    }
+    #[rustfmt::skip]
+    fn has_prepare(&self) -> bool { true }
     fn enters_prepared(&self, _: u16, _: u8) -> bool {
         true
     }
-    fn has_mutate(&self) -> bool {
-        true
-    }
+    #[rustfmt::skip]
+    fn has_mutate(&self) -> bool { true }
     fn mutate_target(&self, _: u16) -> Option<&gx_prog::filter::Filter> {
         Some(&SAMPLE_MUTATE)
     }
     fn copy_except(&self, _: u16) -> gx_prog::copy::CopyExcept {
         gx_prog::copy::CopyExcept { flags: 4, ..gx_prog::copy::CopyExcept::NONE }
     }
+    #[rustfmt::skip]
+    fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { &SAMPLE_WATCH }
 }
 
 struct Wrap(NonDefault);
@@ -741,6 +738,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate());
     assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
     assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
+    assert_eq!(p.history_watches(), &SAMPLE_WATCH[..]);
 }
 
 #[test]

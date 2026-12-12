@@ -17,6 +17,18 @@
 //! | `UntilEndOfNextTurn(AbilityController)` | `EndOfYourNextTurn` | 611.2a |
 //! | `UntilNext { EndStepBegins, AbilityController }` | `YourNextEndStep` | 513.1 |
 //!
+//! The held form (CR 611.2a, 400.7, 609.4b, 406.3) lowers to
+//! [`Library::ExileHeld`]: the library may be the event's player's or a
+//! target's (the cards stay their owner's), the permission's `action` may be
+//! `CastSpell` (cast only), its `terms` may hold a `Normal` cost and `spend_as`
+//! `AnyColor` or `AnyType` (mana of any type), and the `duration` may be
+//! `WhileExiled` or `WhileAnyExiled` of the exile's result (a mark per card
+//! that ends only when the card leaves exile, so the two are one rule). Cast
+//! only and any type lower only with that duration; another library lowers
+//! with the three windows above and `Either`. Any other term (a condition, a
+//! limit, an added cost, a granted effect, flash, a look) keeps
+//! `shape:impulse permission`.
+//!
 //! The pair is one effect with no result of its own, so the `ability` hook
 //! rewrites every body (a spell, a trigger or an activated ability's own, a
 //! modal option, a conditional's branch, a granted ability's) holding a pair
@@ -38,7 +50,7 @@ use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
-use gx_ir::library::{Library, PlayUntil};
+use gx_ir::library::{HeldUntil, Library, PlayUntil};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`). Each is
 /// read only by the shared effects that refuse an unknown shape by name.
@@ -48,6 +60,8 @@ pub const KINDS: &[&str] = &[
     "SequenceEnd::Top",
     "Duration::UntilEndOfNextTurn",
     "Duration::UntilNext",
+    "Duration::WhileExiled",
+    "Duration::WhileAnyExiled",
 ];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -79,20 +93,51 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         Some(c) => crate::lower::filter::number(c),
         None => Err(shape("impulse permission")),
     };
+    let flag = |k: &str| matches!(a.get(k), Some(Value::Bool(true)));
+    let (cast_only, any_mana) = (flag("cast_only"), flag("any"));
     let until = match a.get("until").and_then(Value::str) {
-        Some("this") => PlayUntil::ThisTurn,
-        Some("next") => PlayUntil::EndOfYourNextTurn,
-        Some("end") => PlayUntil::YourNextEndStep,
+        Some("this") => HeldUntil::ThisTurn,
+        Some("next") => HeldUntil::EndOfYourNextTurn,
+        Some("end") => HeldUntil::YourNextEndStep,
+        Some("held") => HeldUntil::WhileExiled,
         _ => return Some(Err(shape("impulse permission"))),
     };
-    Some(n.map(|n| {
-        Effect::Library(Box::new(Library::ExilePlayable {
+    // Cast only and mana of any type need the permission's own mark.
+    if until != HeldUntil::WhileExiled && (cast_only || any_mana) {
+        return Some(Err(shape("impulse permission")));
+    }
+    let owner = match a.get("owner").map(crate::lower::filter::player_ref) {
+        Some(Ok(p)) => p,
+        Some(Err(e)) => return Some(Err(e)),
+        None => PlayerRef::You,
+    };
+    let n = match n {
+        Ok(n) => n,
+        Err(e) => return Some(Err(e)),
+    };
+    // Today's own-library windows stay `ExilePlayable`.
+    let plain = match until {
+        HeldUntil::ThisTurn => Some(PlayUntil::ThisTurn),
+        HeldUntil::EndOfYourNextTurn => Some(PlayUntil::EndOfYourNextTurn),
+        HeldUntil::YourNextEndStep => Some(PlayUntil::YourNextEndStep),
+        HeldUntil::WhileExiled => None,
+    };
+    Some(Ok(Effect::Library(Box::new(match plain {
+        Some(until) if owner == PlayerRef::You => Library::ExilePlayable {
             player: PlayerRef::You,
             n,
             choose_one: false,
             until,
-        }))
-    }))
+        },
+        _ => Library::ExileHeld {
+            owner,
+            n,
+            player: PlayerRef::You,
+            until,
+            cast_only,
+            any_mana,
+        },
+    }))))
 }
 
 /// `v` with every pair under it rewritten; `Ok(None)` when it holds none.
@@ -139,17 +184,17 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
     let mut changed = false;
     let mut i = 0;
     while i < ins.len() {
-        if let Some((count, r)) = exile(&ins[i])
+        if let Some((count, owner, r)) = exile(&ins[i])
             && let Some(next) = ins.get(i + 1).filter(|n| permission_of(n).is_some())
             && reads(next, r)
         {
-            let until = until_of(next)?;
+            let window = until_of(next, r)?;
             // CR 608.2c: a later instruction naming the result reads cards
             // this lane's one effect has no register for.
             if ins[i + 2..].iter().any(|x| mentions(x, r)) {
                 return Err(shape("impulse result"));
             }
-            out.push(instruction(count.clone(), until));
+            out.push(instruction(count.clone(), owner.clone(), &window));
             changed = true;
             i += 2;
             continue;
@@ -164,9 +209,10 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
     Ok(changed.then_some(Value::Arr(out)))
 }
 
-/// The count node and result id of an instruction that exiles the top cards of the
-/// controller's library face up (CR 406.1, 401.2).
-fn exile(inst: &Value) -> Option<(&Value, i64)> {
+/// The count node, the library's player node and the result id of an
+/// instruction that exiles the top cards of a library face up (CR 406.1,
+/// 401.2): the controller's, the triggering event's player's or a target's.
+fn exile(inst: &Value) -> Option<(&Value, &Value, i64)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -208,13 +254,16 @@ fn exile(inst: &Value) -> Option<(&Value, i64)> {
     let z = args(zone);
     let scope = z.get("scope")?.get("Players")?;
     let you = scope.get("players")?;
-    let yours = kind(zone) == Some("Zone")
+    let theirs = kind(zone) == Some("Zone")
         && kind(z) == Some("Card")
         && kind(z.get("filter")?) == Some("Any")
         && scope.get("zone").and_then(Value::str) == Some("Library")
         && kind(you) == Some("One")
-        && kind(args(you)) == Some("AbilityController");
-    yours.then_some((count, r))
+        && matches!(
+            kind(args(you)),
+            Some("AbilityController" | "EventSubject" | "Target")
+        );
+    theirs.then_some((count, args(you), r))
 }
 
 /// Whether an arrival changes nothing about how the card enters.
@@ -242,9 +291,11 @@ fn permission_of(inst: &Value) -> Option<&Value> {
     if kind(change) != Some("PlayerRule") {
         return None;
     }
-    args(change)
-        .get("PlayPermission")
-        .filter(|p| crate::lower::play::bare(p))
+    args(change).get("PlayPermission").filter(|p| {
+        ["cast_effects", "counter_payment"]
+            .iter()
+            .all(|k| p.get(k).is_none_or(Value::is_null))
+    })
 }
 
 /// Whether the permission's cards are the result `r` of the exile before it.
@@ -272,15 +323,43 @@ fn cards_node(cards: &Value) -> &Value {
     }
 }
 
-/// The window the pair's permission names, or the shape refusal when any part
-/// of the permission is not the one this lane lowers (CR 601.2, 305.1).
-fn until_of(inst: &Value) -> Result<&'static str, Refusal> {
+/// What a pair's permission says beyond the cards: the window, whether it casts
+/// only and whether mana of any type pays.
+struct Window {
+    until: &'static str,
+    cast_only: bool,
+    any: bool,
+}
+
+/// The permission's terms: `Some(any_type)` when they hold only a normal cost
+/// and a `spend_as` of any colour or type, `None` for any other term (a
+/// condition, a limit, an added cost, an effect, flash, a look).
+fn terms_of(p: &Value) -> Option<bool> {
+    let Some(terms) = p.get("terms").filter(|t| !t.is_null()) else {
+        return Some(false);
+    };
+    let mut any = false;
+    for (k, v) in terms.obj()? {
+        let inert = v.is_null()
+            || matches!(v, Value::Bool(false))
+            || v.arr().is_some_and(<[_]>::is_empty);
+        match (k.as_str(), v.str()) {
+            _ if inert => {}
+            ("cost", Some("Normal")) => {}
+            ("spend_as", Some("AnyColor" | "AnyType")) => any = true,
+            _ => return None,
+        }
+    }
+    Some(any)
+}
+
+/// The permission's own shape: its terms, cards, origin and action. Returns the
+/// any-type flag and the cast-only flag (CR 601.2, 305.1).
+fn permission_shape(p: &Value) -> Result<(bool, bool), Refusal> {
     let deny = || shape("impulse permission");
-    let op = args(inst).get("operation").ok_or_else(deny)?;
-    let a = args(op);
-    let p = permission_of(inst).ok_or_else(deny)?;
-    crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins"])
+    crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins", "terms"])
         .map_err(|_| deny())?;
+    let any = terms_of(p).ok_or_else(deny)?;
     let cards = p.get("cards").ok_or_else(deny)?;
     let node = cards_node(cards);
     // One card is `Result` index 0 after the move; many are a `Transition`.
@@ -289,14 +368,26 @@ fn until_of(inst: &Value) -> Result<&'static str, Refusal> {
         kind(node) != Some("Result") || args(node).get("index").and_then(Value::int) == Some(0);
     let origin =
         matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile");
-    if p.get("action").and_then(Value::str) != Some("Either")
-        || kind(p.get("filter").ok_or_else(deny)?) != Some("Any")
-        || !origin
-        || !phase
-        || !index
-    {
+    let cast_only = match p.get("action").and_then(Value::str) {
+        Some("Either") => false,
+        Some("CastSpell") => true,
+        _ => return Err(deny()),
+    };
+    if kind(p.get("filter").ok_or_else(deny)?) != Some("Any") || !origin || !phase || !index {
         return Err(deny());
     }
+    Ok((any, cast_only))
+}
+
+/// The window the pair's permission names, or the shape refusal when any part
+/// of the permission is not the one this lane lowers (CR 601.2, 305.1). `r` is
+/// the exile's result: a `WhileExiled` duration names it too.
+fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
+    let deny = || shape("impulse permission");
+    let op = args(inst).get("operation").ok_or_else(deny)?;
+    let a = args(op);
+    let p = permission_of(inst).ok_or_else(deny)?;
+    let (any, cast_only) = permission_shape(p)?;
     let who = |v: &Value| kind(v) == Some("AbilityController");
     let affected = a
         .get("affected")
@@ -310,13 +401,32 @@ fn until_of(inst: &Value) -> Result<&'static str, Refusal> {
         return Err(deny());
     }
     let d = a.get("duration").ok_or_else(deny)?;
+    let window = |until| Window {
+        until,
+        cast_only,
+        any,
+    };
+    let held = d.get("WhileExiled").or_else(|| d.get("WhileAnyExiled"));
+    if let Some(n) = held {
+        // CR 611.2a, 400.7: the permission of each card ends when it leaves exile
+        // whether or not another of the cards stays, so both durations are one.
+        let same = matches!(kind(n), Some("Result" | "Transition"))
+            && args(n).get("result").and_then(Value::int) == Some(r)
+            && args(n).get("phase").and_then(Value::str) == Some("After");
+        return if same { Ok(window("held")) } else { Err(deny()) };
+    }
+    // The windows that end on time hold no cast only and no any type: the
+    // mark that carries them has no bit for either.
+    if cast_only || any {
+        return Err(deny());
+    }
     if d.str() == Some("EndOfTurn") {
-        return Ok("this");
+        return Ok(window("this"));
     }
     if let Some(p) = d.get("UntilEndOfNextTurn")
         && who(p)
     {
-        return Ok("next");
+        return Ok(window("next"));
     }
     if let Some(u) = d.get("UntilNext")
         && u.get("point").and_then(Value::str) == Some("EndStepBegins")
@@ -324,7 +434,7 @@ fn until_of(inst: &Value) -> Result<&'static str, Refusal> {
         && kind(players) == Some("One")
         && who(args(players))
     {
-        return Ok("end");
+        return Ok(window("end"));
     }
     Err(deny())
 }
@@ -342,8 +452,9 @@ fn mentions(v: &Value, r: i64) -> bool {
     }
 }
 
-/// The one `ImpulseExile` instruction for the `count` node's cards and window `until`.
-fn instruction(count: Value, until: &str) -> Value {
+/// The one `ImpulseExile` instruction for the `count` node's cards of
+/// `owner`'s library and the permission's `window`.
+fn instruction(count: Value, owner: Value, window: &Window) -> Value {
     let obj =
         |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
     obj(vec![
@@ -360,7 +471,10 @@ fn instruction(count: Value, until: &str) -> Value {
                             "args",
                             obj(vec![
                                 ("count", count),
-                                ("until", Value::Str(until.into())),
+                                ("owner", owner),
+                                ("until", Value::Str(window.until.into())),
+                                ("cast_only", Value::Bool(window.cast_only)),
+                                ("any", Value::Bool(window.any)),
                             ]),
                         ),
                     ]),

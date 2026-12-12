@@ -38,6 +38,7 @@ pub mod statics;
 pub mod tokens;
 mod trig;
 pub mod upto;
+pub mod watches;
 mod windows;
 
 pub use rows::compile_row;
@@ -76,6 +77,7 @@ pub struct RealBook {
     /// The Case gates (`Program::has_cases` and the solved gates).
     cases: case::Cases,
     copy: copyex::CopyExcepts,
+    watches: watches::Watches,
     /// Token faces: rows past the cards ([`tokens`]).
     tokens: usize,
     /// Two-faced cards: their back-face rows, after the tokens ([`faces`]).
@@ -171,15 +173,12 @@ impl Program for RealBook {
     fn split_flags(&self, card: u16) -> u8 {
         self.dfc.split_flags(card)
     }
-    fn has_aftermath(&self) -> bool {
-        self.dfc.has_aftermath()
-    }
-    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
-        &self.tally
-    }
-    fn siege_subtype(&self) -> u16 {
-        self.dfc.siege
-    }
+    #[rustfmt::skip]
+    fn has_aftermath(&self) -> bool { self.dfc.has_aftermath() }
+    #[rustfmt::skip]
+    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
+    #[rustfmt::skip]
+    fn siege_subtype(&self) -> u16 { self.dfc.siege }
     #[rustfmt::skip]
     fn subtype_types(&self, id: u16) -> u16 { self.mech.subtype_types(id) }
     #[rustfmt::skip]
@@ -189,9 +188,10 @@ impl Program for RealBook {
     fn statics(&self, card: u16, f: u8) -> &[Static] {
         self.statics.of_card(self.dfc.row_of(card, f))
     }
-    fn has_statics(&self) -> bool {
-        self.statics.any()
-    }
+    #[rustfmt::skip]
+    fn has_statics(&self) -> bool { self.statics.any() }
+    #[rustfmt::skip]
+    fn statics_off_field(&self) -> Option<&[u64]> { self.statics.off_field() }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         self.statics
             .part(routine, part)
@@ -524,12 +524,10 @@ impl Program for RealBook {
     fn has_player_rules(&self) -> bool {
         self.players.any()
     }
-    fn has_play_permits(&self) -> bool {
-        self.players.permits()
-    }
-    fn has_retain_mana(&self) -> bool {
-        self.players.retains()
-    }
+    #[rustfmt::skip]
+    fn has_play_permits(&self) -> bool { self.players.permits() }
+    #[rustfmt::skip]
+    fn has_retain_mana(&self) -> bool { self.players.retains() }
     fn player_rules(&self, card: u16, f: u8) -> &[gx_prog::player_rule::PlayerRule] {
         self.row(self.dfc.row_of(card, f))
             .map_or(&[], |r| &r.player_rules)
@@ -538,12 +536,12 @@ impl Program for RealBook {
         self.row(self.dfc.row_of(card, f))
             .is_some_and(|r| r.cant_be_countered)
     }
-    fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept {
-        self.copy.get(id)
-    }
-    fn name_count(&self) -> u32 {
-        self.len() as u32
-    }
+    #[rustfmt::skip]
+    fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept { self.copy.get(id) }
+    #[rustfmt::skip]
+    fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { self.watches.all() }
+    #[rustfmt::skip]
+    fn name_count(&self) -> u32 { self.len() as u32 }
 }
 
 /// Why the real-card program is not available.
@@ -567,6 +565,7 @@ impl RealBook {
         // Token faces become rows past the cards (card id = index + 1), then every row gets its copy templates.
         let linked = tokens::link(&mut compiled, &mut backs)?;
         let copy = copyex::link(&mut compiled, &mut backs)?;
+        let watches = watches::link(&mut compiled, &mut backs)?;
         let (token_names, riders) = (linked.names, linked.riders);
         let mut dfc = faces::Faces::of(cards, &compiled, compiled.len(), &linked.has_back);
         compiled.extend(backs);
@@ -585,7 +584,7 @@ impl RealBook {
         let (words, trigger_words, spell_words) = rows::words(&rows);
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());
         let any_player = rows_of::any_player(&rows);
-        let statics = statics::Statics::of(&rows)?;
+        let statics = statics::Statics::of(&rows)?.with_off_field(|c, f| dfc.row_of(c, f));
         let class = class::Levels::of(&rows);
         let sagas = saga::Sagas::of(&rows, &st)?;
         let enter = enter::Entries::of(&rows);
@@ -631,6 +630,7 @@ impl RealBook {
             sagas,
             cases,
             copy,
+            watches,
             tokens: token_names.len(),
             dfc,
             faces,

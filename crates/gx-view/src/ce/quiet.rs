@@ -132,13 +132,15 @@ fn cond_changed(f: &Facts<'_>, sp: u32) -> bool {
 /// only when that build recorded one ([`head::special::DYNAMIC`]).
 ///
 /// - An unclassified code ([`head::dyn_code::OTHER`]): always.
-/// - Any slot dirty in a slot input other than `COUNTERS`: a source that came,
-///   went, turned or changed hands may add or drop a code or an entry even
-///   when its condition is false and so has no entry (the hone test of
-///   [`quiet`] reads `COUNTERS` apart). This also covers every slot a
-///   host-monarch condition reads: the source's attach link (`ATTACH`), the
-///   host leaving (`ZONE`) and the host's controller (`CONTROLLER`,
-///   `chars::Walk::host_monarch`).
+/// - A code of [`head::dyn_code::BUILD_TIME`], with any slot dirty in a slot
+///   input other than `COUNTERS`: a source that went, turned or changed hands
+///   may drop a code though its condition was false and it had no entry (the
+///   hone test of [`quiet`] reads `COUNTERS` apart). A condition the walk
+///   decides keeps its entries whether or not it holds
+///   ([`cond::walk_reserve`]), and what it reads beside its source moves no
+///   entry: `chars` walks again for that by its own stamp. So the tests
+///   [`quiet`] makes for every static find its source: an entry's source that
+///   is dirty, and a dirty slot with a static now.
 /// - [`head::dyn_code::HOST_MONARCH`]: the seats holding the monarch
 ///   designation differ from the ones the last build recorded (CR 726.2).
 ///   Compared as state, like [`cond_changed`]: `ce` reads no seat dirty bit,
@@ -165,7 +167,12 @@ fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
         return true;
     }
     let dr = &r.parts.dr;
-    if derive::any_dirty(dr, SLOT_INPUTS & !facet::COUNTERS, |_| true) {
+    // Only a condition decided at the build can hide its source: the code is
+    // recorded, the entry is not. Any other one's source has an entry, which
+    // the quiet test finds as it finds an unconditional static's.
+    if codes & dyn_code::BUILD_TIME != 0
+        && derive::any_dirty(dr, SLOT_INPUTS & !facet::COUNTERS, |_| true)
+    {
         return true;
     }
     let own = cond::own_status_reads(codes);

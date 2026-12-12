@@ -30,7 +30,7 @@ pub(super) const MAX_GROUP_WORDS: usize = TRIG_RECORD_WORDS
 /// same source and routine and, for delayed records, the same record row
 /// (CR 603.7). One `On::Unattached` trigger has three index entries
 /// (`ZoneMove`, `Unattach`, host-change `Attach`; CR 603.10c) under one key.
-fn same_ability(o: &TrigEntry, e: &TrigEntry) -> bool {
+pub(super) fn same_ability(o: &TrigEntry, e: &TrigEntry) -> bool {
     o.source == e.source
         && o.ability == e.ability
         && (e.flags & flags::DELAYED == 0 || o.row == e.row)

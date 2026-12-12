@@ -260,6 +260,19 @@ pub enum TriggerEvent {
         /// What the card must be.
         objects: Filter,
     },
+    // #4403 (D-LABEL, appended)
+    /// "Whenever one or more creatures you control attack a player": once for
+    /// each player attacked by `min` or more creatures passing `attackers`
+    /// (CR 508.3b, 603.2c). Only creatures declared as attacking that player
+    /// count: an attacker of a planeswalker or a battle does not (CR 508.1b),
+    /// and a creature put onto the battlefield attacking was never declared
+    /// (CR 508.4). The attackers' controller is the filter's own relation.
+    AttacksPlayer {
+        /// What each counted attacking creature must be.
+        attackers: Filter,
+        /// The least number of such attackers of one player, 1 or more.
+        min: u8,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

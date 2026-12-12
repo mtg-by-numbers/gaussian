@@ -59,6 +59,12 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
     }
 }
 
+/// The held player is the controller, which names no target (compile refuses another).
+fn held(owner: gx_ir::filter::PlayerRef, n: &Value, seen: &mut Seen) {
+    player_ref(owner, seen);
+    value(n, seen);
+}
+
 pub(super) fn library(l: &Library, seen: &mut Seen) {
     match l {
         Library::Search {
@@ -117,6 +123,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             player_ref(*player, seen);
             value(n, seen);
         }
+        Library::ExileHeld { owner, n, .. } => held(*owner, n, seen),
         Library::LookArrange {
             player, n, pick, ..
         }

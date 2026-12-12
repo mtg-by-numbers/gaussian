@@ -252,7 +252,8 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Performed(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated
-            | Expr::SubjectCountersLki(_) => {}
+            | Expr::SubjectCountersLki(_)
+            | Expr::Watched { .. } => {}
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
@@ -382,6 +383,13 @@ fn library(l: &Library, seen: &mut Seen) {
         }
         Library::RevealFound(_) | Library::Hideaway { .. } => {}
         Library::ExilePlayable { player, n, .. } | Library::ExileTop { player, n } => {
+            player_ref(*player, seen);
+            value(n, seen);
+        }
+        Library::ExileHeld {
+            owner, n, player, ..
+        } => {
+            player_ref(*owner, seen);
             player_ref(*player, seen);
             value(n, seen);
         }

@@ -96,7 +96,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                         continue;
                     }
                     super::coupled::note(cx, slot, saw);
-                    if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
+                    if super::each::fixed(cx, slot, want, &ab) {
                         let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
                         merge_all(cx, cells, &ab, seat, src);
                         return Ok(true);

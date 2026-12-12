@@ -668,9 +668,12 @@ recorded class reads moved:
   fold that writes a flag marks a seat's tallies or the slot, and a rollback marks the
   slot. While a tally bit is set the battlefield is in R: the flag decides whom the
   effect reaches, so a permanent that was or is now in the scope is walked.
-- **Any recorded class.** The quiet test reruns the build when any slot is dirty in a
-  slot input, counters aside: a source that arrives, leaves or turns can add or drop a
-  class.
+- **A class decided at the build** (`SOURCE_UNTAPPED`, `SOURCE_ATTACKING`:
+  `dyn_code::BUILD_TIME`). While the condition is false its source has no entry, so the
+  quiet test reruns the build when any slot is dirty in a slot input, counters aside: a
+  source that leaves or turns can drop the class unseen. A class the walk decides keeps
+  its source's entries, so the tests made for every static find the source, and no other
+  permanent's move reruns the build.
 - **A code with no class** (`dyn_code::OTHER`) rebuilds at every pull, the rule a new code
   starts under until its reads are written down.
 
@@ -778,6 +781,23 @@ object may have a counted size itself, so `seed_walk` still loads the entries
 the count reads. An added entry, a seat input or `CONTROL_REACHED` takes the
 counted reach as before.
 
+**The wide reach waits for a reason.** A live removal of abilities (613.1f) and a
+dependency pair (613.8a) put every slot an entry can reach in R, because one
+change may alter who else is affected. They do so only when such a change
+happened, by the same test as a counted size (`unread::counts_moved`): an entry
+came or went, a slot changed that is neither on the stack nor free at both ends,
+a seat input moved, or something a dynamic condition reads did. A status-only
+change is none of these unless a scope reads the status (`STATUS_SCOPE`), so a tap
+is patched. An object on the stack takes effects from itself and from records that
+name it, and its own slot is walked, so the order of the other effects cannot
+change it.
+
+**An entry that reaches nothing.** A one-part effect whose one object is not in R,
+or whose scope is filtered while R holds no battlefield slot, writes nothing, so
+the walk passes it before it decides its condition or its count
+(`Walk::reaches_none`). An effect of several parts goes on: its first part fixes
+the members and the condition the later ones use (613.6).
+
 **A linked card.** The row that links an exiled card to its source (607.2a) may
 be written after the walk that saw the card enter exile, and it marks its owner
 in facet `LINK`, which is in no stamp of `chars`. While a condition reads those
@@ -878,6 +898,13 @@ One facet's dirty bits can feed several views. A view
 clears a facet's dirty bits only when every other built view that reads that
 facet is fresh, so no reader misses a write. A bit left set is only re-tested at
 the next refresh, which costs a test and changes no result.
+
+**Which slots a rebuild asks.** A rebuild visits every slot in order, so entries
+keep their numbers (613.7), but asks the program for the statics of a card in a
+library, a hand or a graveyard only when the program names the card
+(`Program::statics_off_field`): some face of it has a static that works off the
+battlefield (CR 113.6b, 604.3). Any other card there has no static that functions
+where it is, so asking it would add no entry.
 
 **Quiet refresh of `ce`.** A stale `ce` keeps its entries and header when a
 rebuild would write the same bytes: it was built before; no record or locked

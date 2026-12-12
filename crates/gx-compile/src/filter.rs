@@ -127,6 +127,8 @@ pub mod fills {
     pub const TRIGGER: u16 = operand_read::AT_TRIGGER | counters::AT_TRIGGER | family::AT_TRIGGER;
     /// A static's program scope, as the layer walk tests a member (CR 611.3a).
     pub const SCOPE: u16 = counters::AT_SCOPE;
+    /// An activation condition on the ability's own source (CR 602.5b).
+    pub const ACTIVATION: u16 = counters::AT_ACTIVATION;
     /// A state trigger's condition on its own source (CR 603.8).
     pub const STATE: u16 = counters::AT_STATE;
 }

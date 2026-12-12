@@ -117,6 +117,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         consts: ab.effect.consts,
     };
     let source_snow = cx.read(at + super::FLAGS, 1) as u8 & super::flag::SOURCE_SNOW != 0;
+    let (answer, earlier) = resumed(cx, at)?;
     let env = &mut *cx.env;
     let mut ex = Exec::new(
         ctx,
@@ -131,6 +132,10 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     );
     ex.pc = pc;
     ex.iter = iter;
+    // The answer to the option this run goes on from, if it stopped for one.
+    if let Some((reg, v)) = answer {
+        ex.set(gx_prog::op::Arg::Reg(reg), v);
+    }
     ex.source_snow = Some(source_snow);
     // CR 605.3b: a mana ability never uses the stack (`stack_obj == 0`), so
     // carry its routine id explicitly for `DELAY`, `REFLEX`, `ADD_EFFECT` and
@@ -151,14 +156,14 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             cx.set(at + PART, 1, u64::from(iter))?;
             return Ok(Flow::Continue);
         }
-        Err(e) => return crate::exec::choice::activate(cx, f, e, pc),
+        Err(e) => return stopped(cx, f, e, (pc, earlier), pool.map(|p| (seat, p))),
     }
     // CR 106.12a, 605.1b, 605.4a: a mana ability with `{T}` in its cost was
     // activated, so the controller's triggered mana abilities that hear the
     // mana it produced run now, before the payment this activation serves
     // continues.
     if let Some(pool) = pool {
-        let produced = mana_trigger::produced(cx.g, seat, &pool);
+        let produced = earlier | mana_trigger::produced(cx.g, seat, &pool);
         mana_trigger::tap_for_mana(cx, seat, src, produced)?;
     }
     // Every part is paid and the mana is added: the activation stands (CR
@@ -178,6 +183,48 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
     }
     Ok(Flow::Continue)
+}
+
+/// What a mana ability stopped for an option left in its frame at `at`: the
+/// register and the answer for it, and the mana types added before the stop.
+/// The register is cleared, so the answer is delivered once.
+fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Result<(Option<(u8, u32)>, u8), StepError> {
+    let asked = cx.read(at + super::ASKED, 1) as u8;
+    let answer = cx.read(at + super::ANSWER, 1) as u32;
+    let earlier = cx.read(at + super::HEARD, 1) as u8;
+    if asked != 0 {
+        cx.set(at + super::ASKED, 1, 0)?;
+    }
+    let reg = asked
+        .checked_sub(1)
+        .filter(|_| !gx_state::mutant::on("mana-ability-answer-dropped"));
+    let earlier = if gx_state::mutant::on("mana-trigger-last-stage-only") {
+        0
+    } else {
+        earlier
+    };
+    Ok((reg.map(|r| (r, answer)), earlier))
+}
+
+/// A mana ability's routine stopped for a choice at `pc`: the choice is posed,
+/// and the mana types added so far are kept for the "tapped for mana" triggers
+/// at the end (CR 106.12a).
+fn stopped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    e: ExecError,
+    (pc, earlier): (u16, u8),
+    before: Option<(u8, [u32; gx_state::event::mana::CELLS])>,
+) -> Result<Flow, StepError> {
+    let seen = before.map(|(seat, p)| mana_trigger::produced(cx.g, seat, &p));
+    let flow = crate::exec::choice::activate(cx, f, e, pc)?;
+    if let Some(m) = seen {
+        cx.set(f.at as usize + super::HEARD, 1, u64::from(earlier | m))?;
+    }
+    Ok(flow)
 }
 
 /// 602.2b, 601.2i: commit activation, close mark, pop frame, give priority.

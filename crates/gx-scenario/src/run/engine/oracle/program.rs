@@ -265,10 +265,12 @@ impl Program for OracleBook {
         fn subtype_id_end(&self) -> u16;
         fn subtype_name(&self, id: u16) -> Option<&str>;
         fn has_statics(&self) -> bool;
+        fn statics_off_field(&self) -> Option<&[u64]>;
         fn layout(&self, card: u16) -> u8;
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
         fn tally_clamp(&self) -> &Clamp;
+        fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_faces(&self) -> bool;
         fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>>;
         fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;

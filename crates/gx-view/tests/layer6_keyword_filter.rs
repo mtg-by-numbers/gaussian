@@ -6,6 +6,7 @@
 
 gx_alloc::install!();
 
+use core::cell::Cell;
 use std::sync::RwLock;
 
 use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
@@ -91,6 +92,8 @@ fn has_keyword(k: u64) -> pf::Filter {
 struct Prog {
     flying: pf::Filter,
     trample: pf::Filter,
+    /// Times a part was asked for its filter.
+    asked: Cell<u32>,
 }
 
 impl Program for Prog {
@@ -151,6 +154,7 @@ impl Program for Prog {
     }
 
     fn part_filter(&self, routine: u16, part: u8) -> Option<&pf::Filter> {
+        self.asked.update(|n| n + 1);
         match (routine, part) {
             (10 | 13, 0) => Some(&self.flying),
             (14, 0) => Some(&self.trample),
@@ -163,6 +167,7 @@ fn prog() -> Prog {
     Prog {
         flying: has_keyword(kw::FLYING),
         trample: has_keyword(kw::TRAMPLE),
+        asked: Cell::new(0),
     }
 }
 
@@ -428,4 +433,64 @@ fn the_earliest_ready_effect_is_taken_without_trying_the_rest() {
     assert_eq!(tried, 0, "a grant reads no keyword, so it waits for nothing");
     assert!(chars::has(&entry(&d, 7), kw::INDESTRUCTIBLE));
     assert!(rebuilt_same(&g, &d, &p, &mut w));
+}
+
+/// CR 613.8a: whether an effect can wait for another at all is read once an
+/// effect, so the questions of a refresh grow with the effects, not with their
+/// pairs. Each grant here gives flying and reads no keyword; the one scope that
+/// reads flying keeps the layer in dependency order.
+#[test]
+fn the_questions_grow_with_the_effects_not_with_their_pairs() {
+    gx_alloc::alone!();
+    let mut w = Box::new(Scratch::ZERO);
+    let mut asked = |grants: usize| {
+        let p = prog();
+        let mut cards = vec![CARD_GIVER; grants];
+        cards.extend([CARD_LORD, CARD_BEAR]);
+        let (g, d) = board(&cards, &p, &mut w);
+        assert_ne!(special(&d) & SP_ABILITY_REACHED, 0);
+        assert!(chars::has(&entry(&d, grants + 1), kw::INDESTRUCTIBLE));
+        p.asked.set(0);
+        let mut fresh = Box::new(Dv::ZERO);
+        pull_all(&g, &mut fresh, &p, &mut w);
+        p.asked.get()
+    };
+    let (few, some, many) = (asked(7), asked(14), asked(28));
+    assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many}");
+}
+
+/// CR 613.8a: a dependency pair widens a walk to all it can reach only when
+/// something its order can read moved. A tap is patched, an ability on the
+/// stack is walked alone, and a creature that enters walks them all.
+#[test]
+fn a_tap_or_an_ability_on_the_stack_walks_no_member_of_a_pair() {
+    let (p, mut w) = (prog(), Box::new(Scratch::ZERO));
+    let mut cards = vec![CARD_LORD, CARD_GIVER];
+    cards.extend([CARD_BEAR; 12]);
+    let (mut g, mut d) = board(&cards, &p, &mut w);
+    assert_ne!(special(&d) & SP_ABILITY_REACHED, 0);
+    let mut tested = |g: &St, d: &mut Dv| {
+        let n = match derive::pull(g, d, &p, &mut *w, ViewId::Chars).expect("chars") {
+            derive::Pull::Refreshed { entries, .. } => entries,
+            _ => 0,
+        };
+        pull_all(g, d, &p, &mut w);
+        assert!(rebuilt_same(g, d, &p, &mut w));
+        n
+    };
+    let bear = g.obj(5).expect("live").to_u32();
+    em::<NoJournal>(&mut g, &mut d, Event::new(K::Tap, 0).with_a(bear));
+    let n = tested(&g, &mut d);
+    assert!(n < 4, "a tap: {n} tested");
+    for (slot, to, few) in [
+        (20, zone::stack(N), true),
+        (21, zone::battlefield(N), false),
+    ] {
+        let ev = Event::zone_move(0, slot, pack_dest(to, Pos::Top), Cause::Create)
+            .with_b(u32::from(CARD_BEAR));
+        em::<NoJournal>(&mut g, &mut d, ev);
+        let n = tested(&g, &mut d);
+        assert_eq!(n < 6, few, "slot {slot}: {n} tested");
+    }
+    assert!(chars::has(&entry(&d, 21), kw::FLYING | kw::INDESTRUCTIBLE));
 }

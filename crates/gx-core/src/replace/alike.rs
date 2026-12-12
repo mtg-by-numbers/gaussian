@@ -29,7 +29,8 @@ fn stateless(id: u16) -> bool {
 /// Whether the candidates `sub` (two or more, `first` the lowest of them) are
 /// one ability several times over: equal entries but for their source, whose
 /// sources are the same card under the same controller; mandatory, not for one
-/// use, and [`stateless`].
+/// use, and [`stateless`]. Regeneration shields of one permanent also count:
+/// equal but for the row each one spends (CR 701.19a).
 ///
 /// Most choices are between two different effects, so the second entry's
 /// routine is compared before anything else is read.
@@ -62,7 +63,11 @@ fn same<G: EmitStore + ?Sized>(
     rest: Bits,
     e: &ReplEntry,
 ) -> bool {
-    if e.shield != NIL || e.flags() & (flags::OPTIONAL | flags::ONCE) != 0 || !stateless(e.routine)
+    let regen = routine::form(e.routine) == routine::REGENERATE
+        && !gx_state::mutant::on("regeneration-shields-always-asked");
+    if (e.shield != NIL && !regen)
+        || e.flags() & (flags::OPTIONAL | flags::ONCE) != 0
+        || !(regen || stateless(e.routine))
     {
         return false;
     }
@@ -70,6 +75,14 @@ fn same<G: EmitStore + ?Sized>(
     while let Some(j) = repl_index::first(&m) {
         repl_index::remove(&mut m, j);
         let mut o = idx.entry(j);
+        if regen {
+            // Shields of one permanent (the source is the recipient) are exact
+            // copies; each spends a row of its own, a static one spends none.
+            if o.source != e.source || (o.shield == NIL) != (e.shield == NIL) {
+                return false;
+            }
+            o.shield = e.shield;
+        }
         o.source = e.source;
         if o != *e {
             return false;

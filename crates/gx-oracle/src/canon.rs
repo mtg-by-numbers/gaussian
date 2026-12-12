@@ -112,20 +112,18 @@
 //!
 //! ## Replacement order
 //!
-//! `REPLACE` (`kind::REPLACE`, CR 616.1) is the choice of which replacement
-//! or prevention effect applies next to one event, made by the affected player
-//! or the controller of the affected object. It is one decision per
-//! application, like trigger order (rule 6): each option is one applicable
-//! effect, `act::REPLACE` with the effect's source in `a` (its owner in
-//! `flags`) and the event's affected object or player in `b` (a seat ref for a
-//! player, the object's ref, the creating seat for an object the event creates,
-//! `REF_NONE` when the event affects nothing), so the options come in ascending
-//! source ref. After the chosen effect applies, the effects that still apply
-//! to the modified event (CR 616.1f) are posed again, and a lone one is elided
-//! (rule 3). Its `purpose` is `0`. Two applicable effects of one source, an
-//! optional effect's decline (CR 614.1) and a prevention amount split
-//! (CR 615.7) have no form yet: the adapter stops with `X unencodable`. The
-//! commander's return (CR 903.9a) stays the `YES` / `NO` choose.
+//! `REPLACE` (`kind::REPLACE`, CR 616.1) is the choice of which replacement or prevention effect
+//! applies next to one event, made by the affected player or the controller of the affected object.
+//! It is one decision per application, like trigger order (rule 6): each option is one applicable
+//! effect, `act::REPLACE` with the effect's source in `a` (its owner in `flags`) and the event's
+//! affected object or player in `b` (a seat ref for a player, the object's ref, the creating seat
+//! for an object the event creates, `REF_NONE` when the event affects nothing), so the options come
+//! in ascending source ref. After the chosen effect applies, the effects that still apply to the
+//! modified event (CR 616.1f) are posed again, and a lone one is elided (rule 3). Its `purpose` is
+//! `0`. Two regeneration shields of one source (CR 701.19a) are one option: whichever is used up,
+//! the same is left. Two other applicable effects of one source, an optional effect's decline (CR
+//! 614.1) and a prevention amount split (CR 615.7) have no form yet: the adapter stops with `X
+//! unencodable`. The commander's return (CR 903.9a) stays the `YES` / `NO` choose.
 //!
 //! ## Grain rules (adapters' obligations)
 //!
@@ -172,16 +170,15 @@
 //! steps, in order, through its own offered options, and stops with `X follow` when it cannot. The
 //! leader still pays by this rule (gaussian) or by its engine's plan (gorge).
 //!
-//! 3. A decision with one option is elided (glossary: decision elision) and
-//!    counted.
-//! 4. Attackers are asked one creature at a time in ascending ref; a ATTACK
-//!    option is offered only if a legal declaration can follow from it given
-//!    the picks already made, a NO pick being final. The blocks are one pick
-//!    list: a `BLOCK` (blocker, attacker) option per pair legal now, sorted,
-//!    then `DONE` while the engine lets the declaration close (CR 509.1b,
-//!    509.1c); a pick re-poses the list, and `DONE` ends it. A list that
-//!    cannot close (a lone menace blocker, CR 702.111b) is what the engine
-//!    decides.
+//! 3. A decision with one option is elided (glossary: decision elision) and counted; so is a pick
+//!    that must take every candidate left. A cost that taps creatures for their power (CR 702.122a)
+//!    lists those of positive power only, and `DONE` beside the rest once the number is reached.
+//! 4. Attackers are asked one creature at a time in ascending ref; a ATTACK option is offered only
+//!    if a legal declaration can follow from it given the picks already made, a NO pick being
+//!    final. The blocks are one pick list: a `BLOCK` (blocker, attacker) option per pair legal now,
+//!    sorted, then `DONE` while the engine lets the declaration close (CR 509.1b, 509.1c); a pick
+//!    re-poses the list, and `DONE` ends it. A list that cannot close (a lone menace blocker, CR
+//!    702.111b) is what the engine decides.
 //! 5. Cast choices follow CR 601.2 order: modes, X, targets in order, division.
 //! 6. Trigger order is one placement per decision. A placed trigger's modes
 //!    and then its targets are chosen before the next placement (CR 603.3b,
