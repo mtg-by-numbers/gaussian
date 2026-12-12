@@ -59,8 +59,12 @@ pub const INSTANT_SORCERY_SPELLS_CAST: u16 = 15;
 /// Permanents the seat sacrificed this turn (CR 701.21a): the row's ninth open
 /// id, written beside sacrifice `ZoneMove` rows in `gx-core::act::tally`.
 pub const SACRIFICES: u16 = 16;
+/// Permanent cards the seat owned that were put into its graveyard this turn
+/// (CR 700.11), from any zone: the row's tenth open id, written beside
+/// `ZoneMove` rows in `gx-core::act::tally`.
+pub const DESCENDED: u16 = 17;
 /// The first id of the watched filters (#4400): watch `k` of the program counts
-/// in id `WATCH_FROM + k`. Ids 17 to 23 stay free; ids from
+/// in id `WATCH_FROM + k`. Ids 18 to 23 stay free; ids from
 /// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
 /// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
 /// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).

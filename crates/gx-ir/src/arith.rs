@@ -72,6 +72,10 @@ pub enum History {
     /// Permanents the player sacrificed this turn, one each (CR 701.21a,
     /// 500.4).
     Sacrifices,
+    // #3501 (D-LABEL append)
+    /// Permanent cards put into the player's graveyard this turn, one each,
+    /// from any zone (CR 700.11, 500.4).
+    Descended,
 }
 
 /// A number computed from other numbers (CR 107.1).

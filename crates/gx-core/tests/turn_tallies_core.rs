@@ -14,7 +14,7 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE, INSTANT, LAND, SORCERY};
 use gx_core::act::{self, Acted};
 use gx_prog::filter::Subtypes;
 use gx_prog::spell::tally::{
-    FREERUNNING_DAMAGE, INSTANT_SORCERY_SPELLS_CAST, NONCREATURE_SPELLS_CAST, SACRIFICES,
+    DESCENDED, FREERUNNING_DAMAGE, INSTANT_SORCERY_SPELLS_CAST, NONCREATURE_SPELLS_CAST, SACRIFICES,
 };
 use gx_state::event::tally::{CASTS, CREATURES_DIED, NONLAND_ENTERED};
 use gx_state::event::{
@@ -44,6 +44,7 @@ const FREE: usize = FREERUNNING_DAMAGE as usize;
 const NONCREATURE_CAST: usize = NONCREATURE_SPELLS_CAST as usize;
 const INSTANT_SORCERY_CAST: usize = INSTANT_SORCERY_SPELLS_CAST as usize;
 const SACRIFICE_COUNT: usize = SACRIFICES as usize;
+const DESCENDED_COUNT: usize = DESCENDED as usize;
 
 struct Book;
 
@@ -415,5 +416,47 @@ fn sacrifice_moves_record_controller_sacrifice_tally() {
     gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &tb, &[]).expect("turn");
     for s in 0..4 {
         assert_eq!(g.history[s][SACRIFICE_COUNT], 0);
+    }
+}
+
+/// CR 700.11, 500.4: a permanent card put into its owner's graveyard from any
+/// zone counts once for that owner; a token, an instant, a sorcery and a move
+/// that did not end in a graveyard do not; the tally starts over next turn.
+#[test]
+fn permanent_cards_put_into_a_graveyard_from_any_zone_descend() {
+    let (mut g, mut d, mut x) = world();
+    let bf = zone::battlefield(4);
+    let held = put(&mut g, &mut d, 1, zone::hand(1), BEAR);
+    let milled = put(&mut g, &mut d, 1, zone::library(1), FIELD);
+    let stack_spell = put(&mut g, &mut d, 1, zone::hand(1), BOLT);
+    let sorcery = put(&mut g, &mut d, 1, zone::library(1), RITUAL);
+    let exiled = put(&mut g, &mut d, 1, zone::hand(1), BEAR);
+    let theirs = put(&mut g, &mut d, 2, bf, RELIC);
+    let (make, tok) = token(&mut g, 1);
+    run(&mut g, &mut d, &mut x, &[make]);
+    let gy1 = to(zone::graveyard(1));
+    run(
+        &mut g,
+        &mut d,
+        &mut x,
+        &[
+            Event::zone_move(0, held.to_u32(), gy1, Cause::Discard),
+            Event::zone_move(0, milled.to_u32(), gy1, Cause::Mill),
+            Event::zone_move(0, stack_spell.to_u32(), gy1, Cause::Discard),
+            Event::zone_move(0, sorcery.to_u32(), gy1, Cause::Mill),
+            Event::zone_move(0, exiled.to_u32(), to(zone::exile(4)), Cause::Effect),
+            Event::zone_move(0, tok.to_u32(), gy1, Cause::Destroy),
+            Event::zone_move(0, theirs.to_u32(), to(zone::graveyard(2)), Cause::Destroy),
+        ],
+    );
+    assert_eq!(g.history[1][DESCENDED_COUNT], 2);
+    assert_eq!(g.history[2][DESCENDED_COUNT], 1);
+    for s in [0, 3] {
+        assert_eq!(g.history[s][DESCENDED_COUNT], 0);
+    }
+    let tb = Event::new(K::TurnBegin, 0).with_seat(0);
+    gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &tb, &[]).expect("turn");
+    for s in 0..4 {
+        assert_eq!(g.history[s][DESCENDED_COUNT], 0);
     }
 }
