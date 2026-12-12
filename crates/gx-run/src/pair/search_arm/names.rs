@@ -312,8 +312,8 @@ fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config, Walk)> {
         }
         rank = r;
     }
-    // Resume replays nothing only under held worlds and world seeds.
-    if cfg.node_cache > 0 && (cfg.worlds == 0 || !cfg.world_seeds) {
+    // An explicit `-resume<N>` suffix requires held worlds and world seeds.
+    if rank == 10 && (cfg.worlds == 0 || !cfg.world_seeds) {
         return None;
     }
     Some((kind, cfg, walk))

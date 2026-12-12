@@ -144,6 +144,10 @@ fn knob_suffixes() {
         }
     );
     assert!(hb("search-tree-25-wseed").unwrap().0.world_seeds);
+    let (c, _) = hb("search-tree-25-held4-wseed").unwrap();
+    assert_eq!((c.worlds, c.world_seeds, c.node_cache), (4, true, 256));
+    let (c, _) = hb("search-tree-25-held4-wseed[node_cache=0]").unwrap();
+    assert_eq!((c.worlds, c.world_seeds, c.node_cache), (4, true, 0));
     for bad in [
         "search-tree-25-resume8",
         "search-tree-25-held4-resume8",
