@@ -309,3 +309,36 @@ fn max_turns_ends_a_game_at_its_turn() {
         .expect("played");
     assert!(d.rows.iter().any(|r| r.turns > 6), "{:?}", d.rows[0]);
 }
+
+/// The live status (issue #4359) is a side file: with it on, every row and the
+/// summary's verdicts are those of the run with it off, and the file names the
+/// tool, the process and `done`, with a worker's seats and decisions.
+#[test]
+fn live_status_changes_no_row_and_ends_done() {
+    let (off, on) = (scratch("live-off.jsonl"), scratch("live-on.jsonl"));
+    let live = play::live::path_for(&on);
+    for p in [&off, &on, &live] {
+        let _ = std::fs::remove_file(p);
+    }
+    let go = |out: &Path, secs: u64| {
+        let rf = parse(&suite(out, "[1, 2]", "[\"0123\"]", "hbot")).expect("valid");
+        let o = Opts {
+            live: secs,
+            ..opts(2, false)
+        };
+        run(&rf, &o).map(|d| d.expect("played"))
+    };
+    let Some(a) = go(&off, 0) else { return };
+    let b = go(&on, 1).expect("card data");
+    let key = |r: &play::Row| (r.seed, r.hash, r.decisions, r.outcome.clone(), r.turns);
+    assert_eq!(
+        a.rows.iter().map(key).collect::<Vec<_>>(),
+        b.rows.iter().map(key).collect::<Vec<_>>()
+    );
+    assert!(!play::live::path_for(&off).exists(), "a file with live off");
+    let text = std::fs::read_to_string(&live).expect("the live file");
+    assert!(text.contains("\"tool\":\"play\"") && text.contains("\"done\":true"), "{text}");
+    assert!(text.contains(&format!("\"pid\":{}", std::process::id())), "{text}");
+    assert!(text.contains("\"games_done\":2,\"games_total\":2"), "{text}");
+    assert!(text.contains("\"workers\":[{") && !text.contains("\"longest_decision\":0}]}]"), "{text}");
+}

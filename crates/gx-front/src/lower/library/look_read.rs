@@ -58,7 +58,8 @@ fn rest_of(v: &Value, r0: i64, moved: i64) -> bool {
         && (is_moved(gone) || matches!(args(gone).arr(), Some([x]) if is_moved(x)))
 }
 
-/// Where the rest goes: the graveyard, or the bottom at random.
+/// Where the rest goes: the graveyard, the bottom at random, or the top or
+/// bottom in the looker's order.
 fn rest_to(i: &Value, r0: i64, moved: i64) -> Option<&'static str> {
     match effect_op(i)? {
         (_, "Move", m)
@@ -69,6 +70,18 @@ fn rest_to(i: &Value, r0: i64, moved: i64) -> Option<&'static str> {
                     .is_some_and(plain) =>
         {
             Some("Graveyard")
+        }
+        (_, "ReorderLibrary", a)
+            if is_you(field(a, "chooser"))
+                && is_you(field(a, "library_owner"))
+                && field(a, "order").str() == Some("Chosen")
+                && rest_of(field(a, "objects"), r0, moved) =>
+        {
+            match field(a, "end").str() {
+                Some("Top") => Some("Top"),
+                Some("Bottom") => Some("BottomChosen"),
+                _ => None,
+            }
         }
         (_, "ReorderLibrary", a)
             if is_random_bottom_diff(a, r0, moved, None)
@@ -94,8 +107,59 @@ struct Take<'a> {
     mandatory: bool,
 }
 
+/// More cards than any look takes: a mandatory take of this many is of every
+/// card that passes, since its minimum is cut to the cards there are.
+const EVERY: i64 = 100;
+
+/// "Put every card that passes": the `Move` of the looked-at cards (all, or
+/// the ones a filter passes) with no choice (CR 701.20a, 608.2c): a mandatory
+/// take, never "any number", which would let the player leave some.
+fn all_of<'a>(moved: i64, m: &'a Value, r0: i64) -> Result<Take<'a>, &'static str> {
+    let objs = field(m, "objects");
+    let (pick, whole) = if kind(objs) == Some("Matching") {
+        (
+            Some(field(args(objs), "filter")),
+            field(args(objs), "objects"),
+        )
+    } else {
+        (None, objs)
+    };
+    let whole = if kind(whole) == Some("InZone") {
+        field(args(whole), "objects")
+    } else {
+        whole
+    };
+    if !(kind(whole) == Some("Observed") && args(whole).int() == Some(r0))
+        || !empty(m.get("qualifiers"))
+    {
+        return Err("take");
+    }
+    let to = match move_dest(field(m, "destination")) {
+        Some((Dest::Zone(Destination::Hand), t)) => ("Hand", t),
+        Some((Dest::Battlefield, t)) => ("Battlefield", t),
+        _ => return Err("to"),
+    };
+    // The wrong engine of `EveryCardTakeIsOptional`: the player may leave some.
+    let every = !crate::toggle::on("every-card-take-is-optional");
+    Ok(Take {
+        count: Value::Str(if every { "Exactly" } else { "Any" }.into()),
+        take_n: every.then_some(EVERY),
+        pick,
+        show: false,
+        to,
+        moved,
+        used: 1,
+        mandatory: every,
+    })
+}
+
 /// A take read from `body`; `None` when it does not read the looked-at cards.
 fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static str>> {
+    if let (Some(moved), "Move", m) = effect_op(body.first()?)?
+        && mentions(field(m, "objects"), r0)
+    {
+        return Some(all_of(moved, m, r0));
+    }
     let (r1, "ChooseObjects", a) = effect_op(body.first()?)? else {
         return None;
     };
@@ -171,6 +235,55 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
     }))
 }
 
+/// "Put them back in any order": no take, the looked-at cards all go to the
+/// top or the bottom in the looker's order (CR 401.4).
+fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64) -> Read {
+    let whole = field(a, "objects");
+    let whole = if kind(whole) == Some("InZone") {
+        field(args(whole), "objects")
+    } else {
+        whole
+    };
+    let end = field(a, "end").str();
+    let ok = is_you(field(a, "chooser"))
+        && is_you(field(a, "library_owner"))
+        && field(a, "order").str() == Some("Chosen")
+        && kind(whole) == Some("Observed")
+        && args(whole).int() == Some(r0);
+    let rest = match end {
+        Some("Top") => "Top",
+        Some("Bottom") => "BottomChosen",
+        _ => "",
+    };
+    let part = if !is_you(owner) || (head == "LookAt" && !is_you(field(h, "player"))) {
+        Some("who")
+    } else if !count_node(n) {
+        Some("count")
+    } else if !ok || rest.is_empty() {
+        Some("rest")
+    } else {
+        None
+    };
+    if let Some(p) = part {
+        return (2, Err(p));
+    }
+    let s = |v: &str| Value::Str(v.into());
+    let mut out = vec![
+        ("n", n.clone()),
+        ("pick", Value::Null),
+        ("take", Value::Int(0)),
+        ("reveal", Value::Bool(head == "Reveal")),
+        ("to", s("Hand")),
+        ("tapped", Value::Bool(false)),
+        ("rest", s(rest)),
+        ("permanent", Value::Bool(false)),
+    ];
+    if head == "Reveal" {
+        out.push(("reveal_all", Value::Bool(true)));
+    }
+    (2, Ok(out))
+}
+
 /// The chain starting at `at`, when there is one: the look or reveal of the top
 /// cards of a library and the take that reads them.
 pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
@@ -182,6 +295,11 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     };
     let (n, owner) = top_take_of(field(h, "objects"))?;
     let next = ins.get(at + 1)?;
+    if let Some((_, "ReorderLibrary", a)) = effect_op(next)
+        && mentions(field(a, "objects"), r0)
+    {
+        return Some(put_back(head, h, n, owner, a, r0));
+    }
     let may = kind(next) == Some("Optional");
     let body = if may {
         field(field(args(next), "body"), "instructions").arr()?

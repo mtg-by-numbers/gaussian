@@ -1,8 +1,7 @@
-# "Whenever one or more +1/+1 counters are put on this creature, draw a card"
-# with an instruction that puts a counter on this creature and another one on
-# a target that is this same creature: both placements are one event, so the
-# trigger happens once (CR 603.2c, 608.2f). A later single placement is a new
-# event and triggers again.
+# A creature draws a card for each event that puts +1/+1 counters on it. One
+# instruction puts a counter on it twice, the second time as its target: both
+# placements are one event, so the trigger happens once (CR 603.2c, 608.2f). A
+# later single placement is a new event and triggers again.
 scenario two-counter-placements-on-one-object-trigger-a-counters-watcher-once
 cites 608.2f
 source cr-rule 608.2f
