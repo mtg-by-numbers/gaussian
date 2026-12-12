@@ -908,10 +908,9 @@ impl Canon {
                 opts.push(o);
             }
         }
-        // A permanent may add mana of its own each time another is tapped for some (CR 605.4a): what a tap adds is read off a
-        // copy then. A
-        // payment counts on it only where nothing else pays (`canon.rs`, grain rule 2): else it plans again after a
-        // tap that made more.
+        // A permanent may add mana of its own each time another is tapped for some (CR 605.4a): what a tap adds is read
+        // off a copy then. A payment counts on it only where nothing else pays (`canon.rs`, grain rule 2): else it plans
+        // again after a tap that made more.
         let more = (!paying || self.count_taps) && more_for_a_tap(game, me);
         for o in options {
             match o.kind {
