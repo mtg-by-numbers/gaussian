@@ -67,6 +67,7 @@ pub use mix::{Mixer, Normalise};
 pub use net::{Head, Net, PriorError};
 pub use signals::{COUNT, NETS, PLAYED, SLOTS, Signal};
 
+use mix::net_points;
 use signals::PerSeat;
 
 /// The divisor of the net slots' summed score: a net slot's weight is
@@ -133,6 +134,7 @@ pub struct Spec {
     prior: Prior,
     prior_temp: u32,
     prior_mix: u32,
+    prior_base: [u32; 2],
     pub mixer: Mixer,
     pub normalise: Normalise,
 }
@@ -150,6 +152,7 @@ impl Spec {
         prior: Prior::Uniform,
         prior_temp: ONE as u32,
         prior_mix: 0,
+        prior_base: [0; 2],
         mixer: Mixer::Fixed,
         normalise: Normalise::Shares,
     };
@@ -249,10 +252,27 @@ impl Spec {
         self.prior_mix
     }
 
+    /// Sets the base-policy prior share in Q16 (`0`..=`ONE`) for own/opponent points.
+    pub fn set_prior_base(&mut self, own_q16: Option<u32>, opp_q16: Option<u32>) {
+        self.prior_base[0] = own_q16.map_or(self.prior_base[0], |v| v.min(ONE as u32));
+        self.prior_base[1] = opp_q16.map_or(self.prior_base[1], |v| v.min(ONE as u32));
+    }
+
+    /// The base-policy prior share at own points in Q16 (`0` = off).
+    pub fn prior_base(&self) -> u32 {
+        self.prior_base[0]
+    }
+
+    /// The base-policy prior share at opponent points in Q16 (`0` = off).
+    pub fn prior_base_opp(&self) -> u32 {
+        self.prior_base[1]
+    }
+
     /// This spec with the leaf's keys at their defaults: its prior and, with
     /// a net prior, its net only. What a leaf other than `mix` may write.
     pub fn leafless(&self) -> Spec {
         let mut s = Spec::DEFAULT;
+        s.prior_base = self.prior_base;
         if self.prior == Prior::Net {
             s.prior = Prior::Net;
             s.net = self.net;
@@ -348,6 +368,7 @@ impl Spec {
             prior,
             prior_temp: if prior { self.prior_temp } else { ONE as u32 },
             prior_mix: if prior { self.prior_mix } else { 0 },
+            prior_base: self.prior_base,
             mixer: self.mixer,
             normalise: self.normalise,
         }
@@ -405,6 +426,7 @@ struct Core {
     prior: bool,
     prior_temp: u32,
     prior_mix: u32,
+    prior_base: [u32; 2],
     mixer: Mixer,
     normalise: Normalise,
 }
@@ -518,6 +540,14 @@ impl Evaluator {
                 c.prior_mix.to_le_bytes().into_iter().for_each(&mut eat);
             }
         }
+        if c.prior_base[0] != 0 {
+            b"base_prior_own".iter().for_each(|&b| eat(b));
+            c.prior_base[0].to_le_bytes().into_iter().for_each(&mut eat);
+        }
+        if c.prior_base[1] != 0 {
+            b"base_prior_opp".iter().for_each(|&b| eat(b));
+            c.prior_base[1].to_le_bytes().into_iter().for_each(&mut eat);
+        }
         for name in [c.mixer.name(), c.normalise.name()] {
             name.bytes().for_each(&mut eat);
             eat(0);
@@ -528,6 +558,16 @@ impl Evaluator {
     /// Whether it reads the net's policy head as the tree's prior.
     pub fn prior_on(&self) -> bool {
         self.core.prior && self.net.as_deref().is_some_and(net::Read::has_policy)
+    }
+
+    /// The base-policy prior share at own points in Q16 (`0` = off).
+    pub fn prior_base(&self) -> u32 {
+        self.core.prior_base[0]
+    }
+
+    /// The base-policy prior share at opponent points in Q16 (`0` = off).
+    pub fn prior_base_opp(&self) -> u32 {
+        self.core.prior_base[1]
     }
 
     /// Whether a leaf's value reads the net (a net slot is listed), so that
@@ -678,20 +718,6 @@ impl Evaluator {
         }
         (self.core.normalise.value(score, live), pr)
     }
-}
-
-/// The net slots' summed score in material points ([`NET_UNIT`]), rounded
-/// symmetrically to the nearest integer (half away from zero).
-fn net_points(score: i64) -> i64 {
-    const HALF: i128 = NET_UNIT as i128 / 2;
-    const UNIT: i128 = NET_UNIT as i128;
-    let s = i128::from(score);
-    let r = if s >= 0 {
-        (s + HALF) / UNIT
-    } else {
-        -((-s + HALF) / UNIT)
-    };
-    r as i64
 }
 
 /// What a prior is asked at: the decision, its legal list, each

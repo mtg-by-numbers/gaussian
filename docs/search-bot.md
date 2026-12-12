@@ -77,7 +77,7 @@ Every key below is built unless marked reserved. Defaults and ranges are in
 | Tree shape | `limit`, `prior_top_k` and `widen_visits` (widening), `opponent_nodes`, `opponent_limit`, `opponent_focus` (`all` or `leader`), `max_n` (`false` is paranoid), `cpuct` |
 | Worlds and reuse | `worlds`, `node_cache` (resume a simulation from a held world's snapshot), `tt` (a position cache), `edge_state`, `diverge_siblings` |
 | Leaf | `leaf`, `leaf_weights`, `leaf_mana`, `leaf_settle` (`none`, `stack`, `turns<N>` in arm names), `settle_cap`, `urgency` |
-| Evaluator | `[seat.eval]` `signals`, `weights`, `mixer`, `normalise`, `net`, `prior`, `prior_temp`, `prior_mix` |
+| Evaluator | `[seat.eval]` `signals`, `weights`, `mixer`, `normalise`, `net`, `prior`, `prior_temp`, `prior_mix`, `base_prior_own`, `base_prior_opp` |
 | Walk shortcuts | `skip_pass`, `land_first`, `payment_plans` (1 to 3) |
 | Self-play | `temp` (visit-proportional draw), `noise` (root Dirichlet noise), `sims_pool` |
 | Reserved | `fpu`, `rollout_random`, `dedupe_rollouts`, `tt_entries`, `name_keys`, `discount`, `belief`, `base`, `fallback`, `settle_policy` |
@@ -97,6 +97,10 @@ scores bit for bit as `leaf = "played"`.
 A net's heads join as signals: a spec names a net (`net = PATH`) and lists a head as `"net:<head>"`,
 which takes one of four net slots at weight 0 unless a weight is written. `prior = "net"` reads the
 policy head as the tree's prior, softened by `prior_temp` and mixed with the uniform prior by `prior_mix`.
+Without a net prior (`prior = "uniform"`), `base_prior_own` and `base_prior_opp` (default `0.0`, off)
+give the base policy's answer (candidate 0) a fixed share of the prior at the searching seat's own points
+and at opponents' points respectively, splitting the remainder evenly over the other candidates; they
+have no effect while `prior = "net"` is on.
 
 ### Nets: the model contract
 

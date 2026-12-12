@@ -329,3 +329,60 @@ fn node_cache_defaults_to_256_and_zero_disables_it() {
     assert_eq!(s.config.node_cache, 64);
     assert_eq!(label("search", &s), "search[node_cache=64]");
 }
+
+#[test]
+fn base_prior_keys_validate_label_and_hash() {
+    let mut s = Settings::DEFAULT;
+    set(&mut s, Eval, "base_prior_own", &Value::Decimal(0.0)).unwrap();
+    set(&mut s, Eval, "base_prior_opp", &Value::Decimal(0.0)).unwrap();
+    check(&s).unwrap();
+    let default_hash = Spec::DEFAULT.resolve().hash();
+    assert_eq!(
+        (s, label("search", &s).as_str()),
+        (Settings::DEFAULT, "search")
+    );
+    assert_eq!(default_hash, 0xeff5_d0c0_f92a_a25d);
+    assert_eq!(s.eval.resolve().hash(), default_hash);
+    for k in ["base_prior_own", "base_prior_opp"] {
+        for bad in [
+            Value::Decimal(-0.1),
+            Value::Decimal(1.1),
+            Value::Decimal(f64::NAN),
+            word("0.7"),
+        ] {
+            assert!(set(&mut s, Eval, k, &bad).is_err(), "{k}={bad}");
+        }
+    }
+    set(&mut s, Eval, "base_prior_own", &Value::Decimal(0.7)).unwrap();
+    check(&s).unwrap();
+    assert_eq!((s.eval.prior_base(), s.eval.prior_base_opp()), (45_875, 0));
+    assert_eq!(label("search", &s), "search[base_prior_own_q16=45875]");
+    let own_hash = s.eval.resolve().hash();
+    assert_ne!(own_hash, default_hash);
+    let mut opp = Settings::DEFAULT;
+    set(&mut opp, Eval, "base_prior_opp", &Value::Decimal(0.7)).unwrap();
+    check(&opp).unwrap();
+    assert_eq!(
+        (opp.eval.prior_base(), opp.eval.prior_base_opp()),
+        (0, 45_875)
+    );
+    assert_eq!(label("search", &opp), "search[base_prior_opp_q16=45875]");
+    let opp_hash = opp.eval.resolve().hash();
+    assert!(opp_hash != default_hash && opp_hash != own_hash);
+    set(&mut s, Eval, "base_prior_opp", &Value::Decimal(0.5)).unwrap();
+    check(&s).unwrap();
+    assert_eq!(
+        label("search", &s),
+        "search[base_prior_own_q16=45875;base_prior_opp_q16=32768]"
+    );
+    let both_hash = s.eval.resolve().hash();
+    assert!(both_hash != own_hash && both_hash != opp_hash);
+    set(&mut s, Eval, "leaf", &word("mix")).unwrap();
+    check(&s).unwrap();
+    assert!(label("search", &s).contains(&format!("eval={both_hash:016x}")));
+    set(&mut s, Eval, "base_prior_own", &Value::Int(1)).unwrap();
+    assert_eq!(s.eval.prior_base(), ONE as u32);
+    set(&mut s, Eval, "base_prior_own", &Value::Int(0)).unwrap();
+    set(&mut s, Eval, "base_prior_opp", &Value::Int(0)).unwrap();
+    assert_eq!(s.eval.resolve().hash(), default_hash);
+}
