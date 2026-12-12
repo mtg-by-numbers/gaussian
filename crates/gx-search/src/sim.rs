@@ -260,6 +260,12 @@ pub struct Config {
     /// `SkipPass` does ([`walk::skippable`]). The root is never skipped. Off
     /// by default.
     pub skip_pass: bool,
+    /// An attack declaration also searches the base policy's attackers at
+    /// each live opponent in turn ([`tree::macros::Variant::At1`] to
+    /// `At3`), so the tree can choose who is attacked, not only whether.
+    /// Off by default; off is today's three variants. The flat strategy
+    /// ignores it.
+    pub attack_focus: bool,
     /// A priority point where the base policy plays a land (CR 305.1, a
     /// special action that keeps priority, CR 116.2a) is not searched: the
     /// land is played, at the root and below it ([`walk::land_first`]). The
@@ -356,6 +362,7 @@ impl Config {
         max_n: true,
         opponent_limit: MAX_CANDIDATES as u8,
         skip_pass: false,
+        attack_focus: false,
         land_first: false,
         leaf: Leaf::Played,
         world_seeds: false,

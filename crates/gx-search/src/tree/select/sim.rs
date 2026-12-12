@@ -11,10 +11,12 @@ use gx_policy::Policy;
 
 use crate::sim::walk::{self, At, WalkCfg};
 use crate::sim::world::World;
-use crate::sim::{CODES, MAX_CANDIDATES, Root};
+use crate::sim::{CODES, Config, MAX_CANDIDATES, Root};
 use crate::tree::Outcome;
 use crate::tree::key::{Cand, Cands, EdgeKey, candidates_in, sole};
-use crate::tree::macros::{NO_STEP, Variant, declaration, macro_candidates, macro_step};
+use crate::tree::macros::{
+    NO_STEP, Variant, declaration, macro_candidates_for, macro_step, needs_base,
+};
 use crate::tree::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE};
 use crate::tree::pay::{self, Ask, Buf, Plan, Plans};
 use crate::tree::rank::{self, Ranker};
@@ -475,7 +477,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         );
         if declaration(dec) {
             return (
-                macro_candidates(&self.world.g, dec, searching, codes, base, cap),
+                self.decl_cands(dec, codes, (searching, base), (cap, &sim.cfg)),
                 Plans::default(),
                 base,
             );
@@ -547,38 +549,23 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let mut idx = if v == Variant::Base || failed {
                 NO_STEP
             } else if v == Variant::Plan {
-                let step = plan.and_then(|p| pay::plan_step(&mut self.world.g, &buf[..n], p));
-                // The plan's sources are all tapped and the cast is next: its
-                // pool either covers the plan's total (a surplus floats,
-                // CR 500.4) or the rule pays the rest.
-                if let Some(p) = plan
-                    && !counted
-                    && step
-                        .is_some_and(|i| matches!(decode(buf[usize::from(i)]), Action::Cast { .. }))
-                {
-                    counted = true;
-                    pay::count_pool(&mut self.world.g, d.answerer, p, out);
-                }
-                step.unwrap_or(NO_STEP)
+                self.plan_idx(plan, (&buf[..n], &d), &mut counted, out)
             } else if steps == 0 {
                 c.code
             } else {
-                macro_step(v, &self.world.g, &d, &buf[..n], NO_STEP)
+                let (step, missed) = self.later_step(v, &d, &buf[..n], sim);
+                if missed && !failed {
+                    failed = true;
+                    out.macro_failed += 1;
+                }
+                step
             };
             if idx == NO_STEP {
                 if v != Variant::Base && !failed {
                     failed = true;
                     out.macro_failed += 1;
                 }
-                let pcx = self.pcx(d.answerer, sim.seed, sim.ord);
-                idx = walk::ask(
-                    &mut self.world,
-                    self.program,
-                    &mut self.pols[usize::from(d.answerer)],
-                    &d,
-                    &buf[..n],
-                    &pcx,
-                );
+                idx = self.ask_base(&d, &buf[..n], sim);
             }
             let o = self.apply(&d, idx)?;
             steps += 1;
@@ -603,6 +590,64 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 _ => return Some((o, steps)),
             }
         }
+    }
+
+    /// The code index the payment plan plays next at `d` ([`NO_STEP`] when it
+    /// has none). The plan's sources are all tapped and the cast is next: its
+    /// pool either covers the plan's total (a surplus floats, CR 500.4) or the
+    /// rule pays the rest; counted once.
+    fn plan_idx(
+        &mut self,
+        plan: Option<&Plan>,
+        (codes, d): (&[u32], &Decision),
+        counted: &mut bool,
+        out: &mut Outcome,
+    ) -> u16 {
+        let step = plan.and_then(|p| pay::plan_step(&mut self.world.g, codes, p));
+        if let Some(p) = plan
+            && !*counted
+            && step.is_some_and(|i| matches!(decode(codes[usize::from(i)]), Action::Cast { .. }))
+        {
+            *counted = true;
+            pay::count_pool(&mut self.world.g, d.answerer, p, out);
+        }
+        step.unwrap_or(NO_STEP)
+    }
+
+    /// The macro candidates of a declaration's first decision.
+    pub(super) fn decl_cands(
+        &self,
+        dec: &Decision,
+        codes: &[u32],
+        (searching, base): (u8, u16),
+        (cap, cfg): (usize, &Config),
+    ) -> Cands {
+        let focus = cfg.attack_focus;
+        macro_candidates_for(&self.world.g, dec, codes, (searching, base), (cap, focus))
+    }
+
+    /// The code index variant `v` plays at a later decision of its
+    /// declaration, and whether it had no legal step there (the base answers
+    /// instead). A variant that reads the base asks it once a step, and its
+    /// own fallback is that answer, never a failure.
+    fn later_step(&mut self, v: Variant, d: &Decision, codes: &[u32], sim: &Sim) -> (u16, bool) {
+        if needs_base(v) {
+            let base = self.ask_base(d, codes, sim);
+            let step = macro_step(v, &self.world.g, d, codes, base);
+            return (if step == NO_STEP { base } else { step }, false);
+        }
+        let step = macro_step(v, &self.world.g, d, codes, NO_STEP);
+        if step != NO_STEP {
+            return (step, false);
+        }
+        (self.ask_base(d, codes, sim), true)
+    }
+
+    /// The acting seat's walk policy's answer at `d`.
+    fn ask_base(&mut self, d: &Decision, codes: &[u32], sim: &Sim) -> u16 {
+        let pcx = self.pcx(d.answerer, sim.seed, sim.ord);
+        let pol = &mut self.pols[usize::from(d.answerer)];
+        walk::ask(&mut self.world, self.program, pol, d, codes, &pcx)
     }
 
     /// `apply` of code index `ans` at `dec` in the world.
