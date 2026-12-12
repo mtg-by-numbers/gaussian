@@ -346,6 +346,9 @@ fn link_copy_except(
         if ex.no_cost {
             tmpl.flags |= flag::NO_COST;
         }
+        tmpl.add_types = ex.add_types;
+        tmpl.remove_supertypes = u8::from(ex.not_legendary) << 1;
+        tmpl.add_keywords = ex.keywords;
         for (slot, name) in tmpl.add_subtypes.iter_mut().zip(&ex.add_subtypes) {
             *slot = ids.id(name);
         }

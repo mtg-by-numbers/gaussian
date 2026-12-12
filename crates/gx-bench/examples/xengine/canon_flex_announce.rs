@@ -8,9 +8,10 @@ use std::mem::offset_of;
 
 use gx_core::control::{Decision, FrameKind, FrameRef, Topic, activate, cast};
 use gx_core::legal::operand::{Action, decode};
+use gx_core::marks::routine::COST_KEY;
 use gx_oracle::canon::{act, pack, seat_ref};
 use gx_oracle::trace::ExceptionClass;
-use gx_prog::spell::{FlexPip, GENERIC, leg};
+use gx_prog::spell::{FlexPip, GENERIC, Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
@@ -189,7 +190,7 @@ impl<P: Program> CanonSession<'_, P> {
             (flags, routine, x_val, frame_idx, x_done)
         };
         if flags & activate::flag::COST_ONLY != 0 {
-            return None;
+            return (routine == COST_KEY).then(|| self.turn_up_flex_target(f, frame_idx))?;
         }
         let ab = self.book.ability_by_routine(routine)?;
         // CR 602.2b, 601.2b: X is announced before hybrid/Phyrexian symbols;
@@ -211,23 +212,25 @@ impl<P: Program> CanonSession<'_, P> {
             let add = u16::from(x_count).saturating_mul(x_val);
             base[GENERIC] = u8::try_from(u16::from(base[GENERIC]) + add).unwrap_or(u8::MAX);
         }
-        let mut pips = [FlexPip::hybrid(0, 0); MAX_FLEX];
-        let mut len = 0usize;
-        for l in ab.costs {
-            if l.kind == leg::FLEX_PIP {
-                if len == MAX_FLEX {
-                    break;
-                }
-                pips[len] = FlexPip::unpack(l.n);
-                len += 1;
-            }
-        }
-        if len == 0 {
-            return None;
-        }
+        let (pips, len) = leg_pips(ab.costs)?;
         Some(FlexTarget {
             key: (1u32 << 31) | u32::from(routine),
             base,
+            pips,
+            len,
+            reset: frame_idx == 0,
+        })
+    }
+
+    /// The symbols of the morph or disguise cost a permanent is being turned
+    /// face up for (CR 116.2b, 702.37e, 702.168d): a special action's payment
+    /// settles them as an activation's does.
+    fn turn_up_flex_target(&mut self, f: FrameRef, frame_idx: u8) -> Option<FlexTarget> {
+        let card = self.frame_card(f)?.0;
+        let (pips, len) = leg_pips(self.book.morph_flex(card))?;
+        Some(FlexTarget {
+            key: (1u32 << 30) | u32::from(card),
+            base: self.book.morph_cost(card)?,
             pips,
             len,
             reset: frame_idx == 0,
@@ -262,16 +265,36 @@ impl<P: Program> CanonSession<'_, P> {
 
     /// The card, face and printed cost of the cast frame `f` (CR 601.2a).
     pub(super) fn cast_face(&mut self, f: FrameRef) -> Option<(u16, u8, [u8; 8])> {
+        let (card, face) = self.frame_card(f)?;
+        let sp = self.book.spell(card, face)?;
+        Some((card, face, sp.cost))
+    }
+
+    /// The card and face of the object frame `f` is about.
+    fn frame_card(&mut self, f: FrameRef) -> Option<(u16, u8)> {
         let r = EmitStore::regions(self.g);
         let at = usize::from(f.at);
         let off = at + offset_of!(CastFrame, obj);
         let ob = r.frames.get(off..off + 4)?;
         let o = ObjRef::from_u32(u32::from_le_bytes([ob[0], ob[1], ob[2], ob[3]]));
         let sl = r.slots.get(usize::from(o.slot))?;
-        let (card, face) = (sl.card, sl.face);
-        let sp = self.book.spell(card, face)?;
-        Some((card, face, sp.cost))
+        Some((sl.card, sl.face))
     }
+}
+
+/// The hybrid and Phyrexian symbols among `legs`, in printed order; `None`
+/// when there are none.
+fn leg_pips(legs: &[Leg]) -> Option<([FlexPip; MAX_FLEX], usize)> {
+    let mut pips = [FlexPip::hybrid(0, 0); MAX_FLEX];
+    let mut len = 0;
+    for (p, l) in pips
+        .iter_mut()
+        .zip(legs.iter().filter(|l| l.kind == leg::FLEX_PIP))
+    {
+        *p = FlexPip::unpack(l.n);
+        len += 1;
+    }
+    (len > 0).then_some((pips, len))
 }
 
 #[cfg(test)]

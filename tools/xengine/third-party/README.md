@@ -76,6 +76,8 @@ card types, subtypes and source types are read through the engine's own `may_pay
 lets the seat spend mana as though it were of any type or colour (CR 609.4b) widens every mana source (never convoke, improvise or delve). A convoke or improvise cast counts the seat's
 untapped creatures (their colours, or `GENERIC_ONLY` if colourless) or artifacts (`GENERIC_ONLY`), paid through the engine's `TapToPay` options; a
 delve cast counts each other card in the seat's graveyard as `GENERIC_ONLY` (`{1}` only, never `{C}`), paid through its `ExileToPay` options.
+A source whose definition states no fixed amount ("add {G}{G} instead", "for each", a colour of a commander's identity) counts for what a
+copy of the game shows its ability adds, read once at each priority decision, or else for the one amount its text prints.
 When multi-mana taps (`EXTRA_REF`) remain after the single-mana plan cannot pay, `plan_set` groups each
 permanent's units under its ref first (up to 14 permanents) so a multi-mana permanent still counts as one
 source; all single-mana payments go straight through `canon_map::plan_payment` with no 14-permanent limit. A

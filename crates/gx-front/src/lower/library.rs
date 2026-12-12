@@ -5,7 +5,7 @@
 //! | `Search` of one choice of up to or exactly N constant cards from your library, searched by you | `Library::Search` (`UpTo(n)`: `max n`, not exact; `Exactly(n)`: exact; `AnyNumber`: `max 255`, not exact, CR 701.23a, 701.23b) |
 //! | `Shuffle` of players, excluding none | `Library::Shuffle` |
 //! | `Scry` or `Surveil` of a constant 0 to 6 for you | `Library::Scry`, `Library::Surveil` |
-//! | `Move` of `Selected(0)` onto the battlefield (tapped or not, under any supported player or owner), or to your hand or graveyard | `Library::Put` |
+//! | `Move` of `Selected(r)`, `r` the search most recently walked, onto the battlefield (tapped or not, under any supported player or owner), or to your hand or graveyard | `Library::Put` |
 //! | `Move` of an object set onto the battlefield (tapped or not, plain arrival) | `Library::Put { from: Chosen::Set(..), to: Dest::Battlefield, .. }` |
 //! | `Move` of an object set onto the battlefield with one counter entry (tapped or not, under any supported player or owner) | `Effect::PutOntoBattlefieldWithCounters` |
 //! | `Move` of `Take { from: Top, objects: Library }` to face-up `Exile` | `Library::ExileTop` |
@@ -20,10 +20,13 @@
 //! A `Scry` or `Surveil` of anything but a constant amount of 0 to 6 (the most
 //! the engine's state word holds, `gx-core::exec::library`) for the ability's
 //! controller is not taken: it keeps today's refusal.
-//! The grammar numbers each instruction's result; the lowering sees one
-//! operation, not its result, so a search keeps its cards in result 0 and a
-//! `Selected` of any other result refuses `shape:selected`. A body with two
-//! searches refuses at compile time (`engine:two searches`).
+//! The grammar numbers each instruction's result. The engine keeps one found
+//! set, so a `Selected(r)` lowers to `Chosen::Selected(0)` when `r` is the
+//! result of the search most recently walked in this body or an enclosing one
+//! ([`note_live`]: "sacrifice it. When you do, search ..."); a `Selected` of
+//! any other result, or before any search, refuses `shape:selected`. A body
+//! with two searches live at once refuses at compile time (`engine:two
+//! searches`).
 //!
 //! Refused by name: a search with more than one choice, `either`, `outside`,
 //! a `top` or `also` (`shape:search <field>`); a quality constraint
@@ -40,6 +43,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 pub(crate) mod look;
+pub(crate) mod look_read;
 
 use super::filter::{filter, number, player_ref, player_set, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
@@ -65,7 +69,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/7";
+pub const VERSION: &str = "library/8";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -343,13 +347,69 @@ fn bf_tapped(b: &Value) -> Result<bool, Refusal> {
     }
 }
 
+std::thread_local! {
+    /// The result ids of the searches walked so far by the bodies being
+    /// lowered, outermost first.
+    static LIVE: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Restores [`LIVE`] to its length at entry when a body's walk ends, so a
+/// nested body's searches are not seen by the enclosing body's later
+/// instructions.
+pub(crate) struct SearchScope(usize);
+
+impl SearchScope {
+    /// Opens a body's scope.
+    pub(crate) fn enter() -> Self {
+        Self(LIVE.with(|l| l.borrow().len()))
+    }
+}
+
+impl Drop for SearchScope {
+    fn drop(&mut self) {
+        // Wrong lowering (scenario mutant, CR 701.23, 608.2c): every body's
+        // searches stay known, so a later search is not the first one.
+        if !crate::toggle::on("search-result-takes-first-search") {
+            LIVE.with(|l| l.borrow_mut().truncate(self.0));
+        }
+    }
+}
+
+/// Records instruction `inst`'s result id when it is a `Search` (CR 701.23).
+pub(crate) fn note_live(inst: &Value) {
+    let mut ids = Vec::new();
+    look::note_search(inst, &mut ids);
+    LIVE.with(|l| l.borrow_mut().extend(ids));
+}
+
+/// Whether `r` is the result of the search most recently walked (CR 701.23,
+/// 608.2c): the one whose found cards the engine holds.
+fn live_search(r: u8) -> bool {
+    LIVE.with(|l| l.borrow().last() == Some(&r))
+}
+
 /// A `Move` of selected objects onto the battlefield, hand, or graveyard
 /// (CR 400.6, 110.2a); `None` for any destination this family does not take.
 fn put_selected(sel: Option<u8>, d: &Value) -> Option<Result<Effect, Refusal>> {
     let r = (|| {
-        let Some(n) = sel.filter(|&n| n == 0) else {
+        if !sel.is_some_and(live_search) {
             return Err(shape("selected"));
-        };
+        }
+        // Wrong lowering (scenario mutant, CR 701.23, 608.2c): a put reads the
+        // first search's result, so a later search's cards are taken for
+        // that search's and go to the hand, not where the text puts them.
+        if crate::toggle::on("search-result-takes-first-search")
+            && LIVE.with(|l| l.borrow().first() != sel.as_ref())
+        {
+            return Ok(Effect::Library(Box::new(Library::Put {
+                from: Chosen::Selected(0),
+                to: Dest::Zone(Destination::Hand),
+                tapped: false,
+                controller: PlayerRef::You,
+            })));
+        }
+        // The engine's one found set.
+        let n = 0;
         let (to, tapped, controller) = if let Some(b) = d.get("Battlefield") {
             let tapped = bf_tapped(b)?;
             // CR 110.2a: under whose control it enters. Your own library's

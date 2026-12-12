@@ -13,9 +13,13 @@ use gx_state::zone;
 /// The supertypes slot `si` has before any effect: its face's (or its copy
 /// value's, or its face-down profile's) at layer 0 (CR 613.1a, 205.4).
 pub(crate) fn printed_supertypes(f: &Facts<'_>, prog: &dyn Program, si: usize) -> u8 {
-    f.slots
-        .get(si)
-        .map_or(0, |s| copy::layer0_of(f, prog, s).0.supertypes)
+    f.slots.get(si).map_or(0, |s| {
+        let (mut face, v) = copy::layer0_of(f, prog, s);
+        if copy_val::patch(v) != 0 {
+            copy::apply_patch_face(prog, f.patches, v, &mut face, None);
+        }
+        face.supertypes
+    })
 }
 
 /// Layer 0 of slot `si`: the face's values and the store's controller,

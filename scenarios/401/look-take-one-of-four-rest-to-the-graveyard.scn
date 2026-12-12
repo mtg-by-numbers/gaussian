@@ -1,0 +1,97 @@
+# Look at the top four cards of your library, put one creature card from among
+# them into your hand, the rest into your graveyard (CR 701.20e, 608.2d). Only
+# the looking player sees the four, only the creature cards are offered, the
+# take is mandatory (no "done") and nothing is revealed. A second look, the rest
+# to the bottom in a random order (CR 401.4), finds no creature card: no choice
+# is posed, the four go under the others and nobody knows them.
+scenario look-take-one-of-four-rest-to-the-graveyard
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag multiplayer decision
+def "Quiet Dig" sorcery cost {0} filter "creature in-library" does "TAKE_TOP s1, ctx.controller, #4; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33025; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; MOVE_SET s0, #1, #0; MOVE_SET s1, #3, #0; RET"
+def "Quiet Dig Down" sorcery cost {0} filter "creature in-library" does "TAKE_TOP s1, ctx.controller, #4; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33025; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; MOVE_SET s0, #1, #0; MOVE_SET s1, #1024, #0; RET"
+def "Hill Wolf" creature 2/2
+def "Cave Bear" creature 4/4
+def "Stone Idol" artifact
+def "Moss Plot" land
+
+[setup]
+card p2 hand "Quiet Dig" as @g1
+card p2 hand "Quiet Dig Down" as @g2
+card p2 library "Hill Wolf" as @c1
+card p2 library "Stone Idol" as @c2
+card p2 library "Cave Bear" as @c3
+card p2 library "Moss Plot" as @c4
+card p2 library "Moss Plot" as @c5
+card p2 library "Stone Idol" as @c6
+card p2 library "Moss Plot" as @c7
+card p2 library "Stone Idol" as @c8
+card p2 library "Filler Card" as @f1
+card p2 library "Filler Card" as @f2
+tape pick 4 1
+tape pick 3 0
+tape pick 2 1
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @g1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @c1
+offered choose @c3
+not-offered choose @c2
+not-offered choose @c4
+not-offered choose @c5
+not-offered choose done
+known @c1 p2
+known @c4 p2
+not-known @c5 p2
+not-known @c1 p1
+not-known @c3 p4
+events LookAt 4
+events Reveal 0
+
+[actions]
+p2 choose @c3
+
+[expect]
+decision p2 priority main1
+zone @c3 hand
+zone @c1 graveyard
+zone @c2 graveyard
+zone @c4 graveyard
+count p2 hand 2
+count p2 library 6
+events Reveal 0
+
+[actions]
+p2 cast @g2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-known @c5 p1
+not-known @c5 p2
+not-known @c6 p3
+not-known @c8 p4
+count p2 hand 1
+count p2 library 6
+events LookAt 8
+events Reveal 0
+events Chance 3
+events LibraryRandomBottom 1
+tape-empty

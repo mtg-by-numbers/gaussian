@@ -132,8 +132,9 @@ pub(crate) fn type_mask(f: &gx_ir::filter::Filter) -> Option<u16> {
 
 /// "This spell costs {1} less for each <type> on the battlefield" (every
 /// controller's) or "in your graveyard" (CR 601.2f, 118.7a): the counted
-/// `PER_TYPE` record with `ANY_CONTROLLER` or `FROM_YARD`. Another set refuses.
-fn by_count(set: &ObjSet) -> Result<prog::Casting, Refusal> {
+/// `PER_TYPE` record with `ANY_CONTROLLER` or `FROM_YARD`; a battlefield set of
+/// other clauses keeps its filter. Another set refuses.
+fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Refusal> {
     use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
     let ObjSet::Zone {
         zone,
@@ -143,7 +144,21 @@ fn by_count(set: &ObjSet) -> Result<prog::Casting, Refusal> {
     else {
         return Err("engine:count reduction".into());
     };
-    let mask = type_mask(filter).ok_or_else(|| "engine:count reduction".to_owned())?;
+    // CR 601.2f: a battlefield count the type mask cannot hold keeps the
+    // compiled filter in `alt` (`Casting::filtered`); the filter names the
+    // controller, so every controller's permanents reach it.
+    let Some(mask) = type_mask(filter) else {
+        if !matches!((zone, players), (Zone::Battlefield, None)) {
+            return Err("engine:count reduction".into());
+        }
+        let mut r = counted(flag::PER_TYPE | flag::ANY_CONTROLLER, 0, 0);
+        use crate::routine::m1p::costred;
+        r.alt.filter = costred::filtered(set, st).map_err(|e| match e.as_str() {
+            costred::COUNT => "engine:count reduction".to_owned(),
+            _ => e,
+        })?;
+        return Ok(r);
+    };
     let extra = match (zone, players) {
         (Zone::Battlefield, None) => flag::ANY_CONTROLLER,
         (Zone::Graveyard, Some(PlayerSet::One(PlayerRef::You))) => flag::FROM_YARD,
@@ -259,7 +274,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::Affinity(t) => counted(flag::PER_TYPE, 1u16 << crate::filter::type_bit(*t), 0),
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
         Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, st, rows)?,
-        Casting::ReduceByCount(set) => by_count(set)?,
+        Casting::ReduceByCount(set) => by_count(set, st)?,
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }
@@ -301,6 +316,11 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         // one permission a face.
         Casting::FlashFor(m) => flash_for(m, rows)?,
         Casting::OnlyAfterTurn(n) => after_turn(*n, rows)?,
+        // CR 601.3, 508.1: a restriction that every way to cast the card reads.
+        Casting::OnlyWhenAttacked => prog::Casting {
+            flags: flag::WHEN_ATTACKED,
+            ..Default::default()
+        },
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());

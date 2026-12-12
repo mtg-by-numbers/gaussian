@@ -194,9 +194,12 @@ fn lure_require_handles_conditions_combined_changes_and_refusals() {
         })],
         ..Card::default()
     };
+    // An effect's lure is a rule bit of the creature, not a check of a face.
+    let row = layout::compile(&spell, &st).expect("an effect's lure compiles");
+    assert!(row.combat.is_empty());
     assert_eq!(
-        layout::compile(&spell, &st).unwrap_err(),
-        "engine:lure effect"
+        row.effects.spell[0][0].op,
+        statics::Op::Rule(gx_compile::rule::BLOCKED_BY_ALL)
     );
 }
 

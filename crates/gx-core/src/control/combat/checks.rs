@@ -23,9 +23,11 @@ use gx_view::derive::{Buffer, Program};
 use super::{Unit, kw};
 
 mod attack_where;
+mod effect_reqs;
 use crate::control::{Ctx, GameStore, StepError, activate};
 use crate::mana;
 pub(super) use attack_where::{Defending, defending};
+use effect_reqs::effect_req;
 
 /// Most active combat check records collected from one battlefield.
 const MAX_ACTIVE: usize = 32;
@@ -358,6 +360,7 @@ impl Active {
     /// Count of "must be blocked if able" checks matching attacker `a` (CR 509.1c).
     pub(super) fn be_blocked_req(&self, a: &Unit) -> u16 {
         self.count_creature(Kind::BeBlockedRequire, a)
+            .saturating_add(effect_req(a, ch_flag::spare::BE_BLOCKED))
     }
 
     /// Count of [`Kind::AttackHostController`] checks matching `u`, by host controller (CR 508.1d).
@@ -382,7 +385,7 @@ impl Active {
         a: &Unit,
         b: &Unit,
     ) -> u16 {
-        let mut n = 0u16;
+        let mut n = effect_req(a, ch_flag::spare::BLOCKED_BY_ALL);
         let lim = if self.block_reqs { self.n } else { 0 };
         for r in self.rows.iter().take(lim) {
             let p = cx.env.derive.prog;

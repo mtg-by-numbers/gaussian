@@ -72,7 +72,7 @@ enum Match<'a> {
     RevealFoundStale,
 }
 
-fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
+pub(super) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -82,11 +82,11 @@ fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
     Some((res, kind(op)?, args(op)))
 }
 
-fn is_you(v: &Value) -> bool {
+pub(super) fn is_you(v: &Value) -> bool {
     kind(v) == Some("AbilityController")
 }
 
-fn const_i64(v: &Value) -> Option<i64> {
+pub(super) fn const_i64(v: &Value) -> Option<i64> {
     (kind(v) == Some("Constant"))
         .then(|| args(v).int())
         .flatten()
@@ -105,7 +105,7 @@ fn is_observed(v: &Value, id: i64) -> bool {
     kind(inner) == Some("Observed") && args(inner).int() == Some(id)
 }
 
-fn selected_id(v: &Value) -> Option<i64> {
+pub(super) fn selected_id(v: &Value) -> Option<i64> {
     (kind(v) == Some("Selected"))
         .then(|| args(v).int())
         .flatten()
@@ -130,7 +130,7 @@ fn is_your_library(v: &Value) -> bool {
 
 /// Destination a look-take or reveal-until chain may move a card to: hand or
 /// battlefield (plain arrival, under your control or its owner's).
-fn move_dest(d: &Value) -> Option<(Dest, bool)> {
+pub(super) fn move_dest(d: &Value) -> Option<(Dest, bool)> {
     if let Some(h) = d.get("OwnersHand") {
         return plain(h).then_some((Dest::Zone(Destination::Hand), false));
     }
@@ -166,7 +166,12 @@ fn is_moved_ref(v: &Value, move_res: i64, pick_res: Option<i64>) -> bool {
     pick_res.is_some_and(|p| selected_id(v) == Some(p))
 }
 
-fn is_random_bottom_diff(a: &Value, look_res: i64, move_res: i64, pick_res: Option<i64>) -> bool {
+pub(super) fn is_random_bottom_diff(
+    a: &Value,
+    look_res: i64,
+    move_res: i64,
+    pick_res: Option<i64>,
+) -> bool {
     if !is_random_bottom(a) {
         return false;
     }
@@ -228,6 +233,12 @@ fn match_choose(inst: &Value, look_res: i64) -> Option<(i64, u8, Option<&Value>,
         _ => return None,
     };
     Some((pick_res, upto, pick, can_move_dest))
+}
+
+/// Whether a look-take chain of this module starts at `at`: the reader of
+/// `look_read` leaves it to this module's lowering, op for op.
+pub(super) fn is_look_take(ins: &[Value], at: usize) -> bool {
+    match_look_take(ins, at).is_some()
 }
 
 fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
