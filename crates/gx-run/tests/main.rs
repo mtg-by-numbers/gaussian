@@ -19,6 +19,7 @@ macro_rules! files {
 files! {
     botkit = "botkit.rs",
     census_replay = "census_replay.rs",
+    faults = "faults.rs",
     game_record = "game_record.rs",
     inspect = "inspect.rs",
     live_query = "live_query.rs",

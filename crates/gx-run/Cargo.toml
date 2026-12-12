@@ -37,6 +37,11 @@ path = "examples/regret.rs"
 name = "mistakes"
 path = "examples/mistakes.rs"
 
+# Random games checked for a decision with no option and for `Exec` errors (#4476).
+[[bin]]
+name = "decisions"
+path = "examples/decisions.rs"
+
 # A `pair --record` game opened at a decision: state, options, step, turn hashes.
 [[bin]]
 name = "inspect"
