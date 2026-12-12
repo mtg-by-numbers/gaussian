@@ -1,0 +1,53 @@
+# A land played by a permission from the graveyard is a land play (CR 305.1,
+# 305.2, 305.3): not in an opponent's turn, not with a spell on the stack, and
+# not once the permanent that grants it has left the battlefield; with an
+# extra land play a second graveyard land is offered.
+scenario a-graveyard-land-needs-the-turns-timing
+cites 305.1 305.2 305.3
+source cr-rule 305.3
+seats 2
+format duel
+tag play limit zones
+def "Lens of Return" enchantment player-rule play-lands-from-grave "land"
+def "Earthen Accord" creature 2/2 player-rule extra-lands 1
+def "Quick Charm" instant cost {0}
+def "Moss Plot" land
+def "Rock Shelf" land
+def "Dusk Mire" land
+
+[setup]
+card p1 battlefield "Lens of Return" as @lens
+card p1 battlefield "Earthen Accord" as @accord
+card p1 graveyard "Moss Plot" as @plot
+card p1 graveyard "Rock Shelf" as @shelf
+card p1 graveyard "Dusk Mire" as @mire
+card p1 hand "Quick Charm" as @charm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A spell on the stack: no land play.
+[actions]
+p1 cast @charm
+
+[expect]
+not-playable @plot
+
+[actions]
+p1 pass
+p2 pass
+
+# The extra land play gives a second graveyard land, a third is refused.
+[actions]
+p1 play @plot
+
+[expect]
+playable @shelf
+
+[actions]
+p1 play @shelf
+
+[expect]
+lands-played p1 2
+not-playable @mire

@@ -125,6 +125,22 @@ fn play_from_graveyard_per_type_compiles_to_one_rule() {
     assert!(!kind::is_permit(kind::FLASH_FOR));
 }
 
+/// CR 305.1, 305.2: one rule carrying the filter, a permit kind, no allowance.
+#[test]
+fn play_lands_from_graveyard_compiles_to_one_rule() {
+    let f = Filter::Type(gx_front::ir::filter::CardType::Creature);
+    let row = compile(you(), Change::PlayLandsFromGraveyard(Box::new(f.clone()))).expect("compiles");
+    assert_eq!(
+        row.player_rules,
+        vec![PlayerRule {
+            kind: kind::PLAY_LANDS_FROM_GRAVE,
+            n: 0,
+            filter: prog(&f),
+        }]
+    );
+    assert!(kind::is_permit(kind::PLAY_LANDS_FROM_GRAVE));
+}
+
 /// A permission names its seat: under an object scope it refuses as a player
 /// rule does, and another seat's permission has no reader either.
 #[test]
@@ -132,6 +148,7 @@ fn a_permission_over_objects_or_other_seats_refuses() {
     for scope in [Scope::This, Scope::Players(PlayerSet::All)] {
         for change in [
             Change::PlayFromGraveyardPerType,
+            Change::PlayLandsFromGraveyard(Box::new(Filter::Any)),
             Change::CastFromHandFree(Box::new(Filter::Any)),
             Change::PlayFromTop {
                 filter: Box::new(Filter::Any),

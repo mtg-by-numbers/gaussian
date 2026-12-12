@@ -193,6 +193,8 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             Some(grant.clone()),
         ),
         Change::LoseKeyword(k) => (22, 0, 0, Some(k.clone())),
+        // The filter holds no bits in the key, as the other permissions'.
+        Change::PlayLandsFromGraveyard(_) => (23, 0, 0, None),
     }
 }
 

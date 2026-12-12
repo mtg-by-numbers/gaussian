@@ -294,7 +294,8 @@ fn parts(
                 Change::PlayFromTop { .. }
                 | Change::PlayFromTopGrant { .. }
                 | Change::CastFromHandFree(_)
-                | Change::PlayFromGraveyardPerType => {
+                | Change::PlayFromGraveyardPerType
+                | Change::PlayLandsFromGraveyard(_) => {
                     return crate::routine::m1p::permit::not_built();
                 }
                 Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),
