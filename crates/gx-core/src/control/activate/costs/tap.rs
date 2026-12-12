@@ -59,7 +59,7 @@ use crate::legal::{Sink, class, code};
 
 /// The cost plan's `x` word (05-cost-plan.toml: `PLAN + 14`), a
 /// [`leg::TAP_POWER`] leg's running total. See the module docs.
-const TOTAL_AT: usize = offset_of!(CastFrame, plan) + 14;
+pub(super) const TOTAL_AT: usize = offset_of!(CastFrame, plan) + 14;
 
 /// Whether leg kind `k` taps permanents as its cost (CR 602.2b, 702.122a).
 pub(super) const fn taps(k: u8) -> bool {

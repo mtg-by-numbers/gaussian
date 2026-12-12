@@ -36,7 +36,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::ViewId;
 
 use super::super::combat::members;
-use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
+use super::super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
@@ -279,6 +279,43 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }),
         _ => (0..4).all(|c| pool_ok(cx, who, ab.costs, c)),
     }
+}
+
+/// How far an `Activate` frame at its cost stage has paid, for a reader of the
+/// frame bytes (a policy's view): no rule reads it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Progress {
+    /// The ability's source, as an object reference.
+    pub source: u32,
+    /// The ability's routine id.
+    pub routine: u16,
+    /// The leg being paid, an index into the ability's costs.
+    pub leg: u8,
+    /// The power tapped so far for a [`leg::TAP_POWER`] leg, 0 before its
+    /// first pick (CR 702.122a); no meaning for another leg.
+    pub power: i16,
+}
+
+/// The [`Progress`] of frame `f` of `frames`; `None` for any other frame or
+/// stage.
+pub fn progress(frames: &[u8], f: FrameRef) -> Option<Progress> {
+    if f.kind != FrameKind::Activate || f.pc != super::stage::COSTS {
+        return None;
+    }
+    let at = usize::from(f.at);
+    let word = |o: usize| Some([*frames.get(at + o)?, *frames.get(at + o + 1)?]);
+    let part = *frames.get(at + PART)?;
+    let source = frames.get(at + OBJ..at + OBJ + 4)?;
+    Some(Progress {
+        source: u32::from_le_bytes(source.try_into().ok()?),
+        routine: u16::from_le_bytes(word(super::ABILITY)?),
+        leg: part & 15,
+        power: if part >> 4 == 0 {
+            0
+        } else {
+            i16::from_le_bytes(word(tap::TOTAL_AT)?)
+        },
+    })
 }
 
 /// What the cost stage did.
