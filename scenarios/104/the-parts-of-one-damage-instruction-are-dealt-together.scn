@@ -1,0 +1,36 @@
+# A real instant (Oracle id 7f221ad6-7ec4-483d-a6b5-1456c95c1cad) deals four
+# damage to any target and two damage to its caster in one instruction: the
+# parts are dealt together (CR 608.2f, 120.3). With the caster at two life and
+# the target player at four, both go to 0 at one state-based check and the
+# game is a draw (CR 104.4a, 704.5a).
+scenario the-parts-of-one-damage-instruction-are-dealt-together
+cites 104.4a
+source cr-rule 104.4a
+seats 2
+format duel
+tag damage batch oracle
+def "Null Bolt" oracle 7f221ad6-7ec4-483d-a6b5-1456c95c1cad
+
+[setup]
+life p1 2
+life p2 4
+card p1 hand "Null Bolt" as @spike
+mana p1 {2}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spike target p2
+p1 pass
+p2 pass
+
+[expect]
+decision none
+life p1 0
+life p2 0
+lost p1
+lost p2
+events GameOver 1
+winner none

@@ -81,20 +81,29 @@ fn deal_damage_parts_target_and_self_lowers_and_compiles() {
     let Ability::Spell(body) = &card.abilities[0] else {
         panic!("expected spell");
     };
-    assert_eq!(body.effects.len(), 2);
+    // One batch of two acts, each one batch of its one damage (CR 608.2f).
+    let arm = |e: &Effect| match e {
+        Effect::If { then, .. } => then.clone(),
+        _ => panic!("expected a batch"),
+    };
+    let [one] = body.effects.as_slice() else {
+        panic!("expected one batch")
+    };
+    let acts = arm(one);
+    assert_eq!(acts.len(), 2);
     assert!(matches!(
-        body.effects[0],
-        Effect::Damage {
+        arm(&acts[0]).as_slice(),
+        [Effect::Damage {
             amount: Num::Fixed(3),
             ..
-        }
+        }]
     ));
     assert!(matches!(
-        body.effects[1],
-        Effect::Damage {
+        arm(&acts[1]).as_slice(),
+        [Effect::Damage {
             amount: Num::Fixed(1),
             ..
-        }
+        }]
     ));
     let row = layout::compile(&card, &Subtypes::default()).expect("the damage parts compile");
     assert_eq!(row.targets.len(), 1);

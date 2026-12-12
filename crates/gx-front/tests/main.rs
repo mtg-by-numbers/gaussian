@@ -86,6 +86,7 @@ files! {
     created_shield = "created_shield.rs",
     damage_excess = "damage_excess.rs",
     damage_from = "damage_from.rs",
+    damage_parts = "damage_parts.rs",
     damage_replacements = "damage_replacements.rs",
     defending_player = "defending_player.rs",
     delayed_hold = "delayed_hold.rs",
