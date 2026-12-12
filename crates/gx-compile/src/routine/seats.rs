@@ -73,7 +73,9 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
                 *multi += 1;
                 *player_arms += 1;
             }
-            Effect::BecomeMonarch(_) | Effect::Venture(_) => *player_arms += 1,
+            Effect::BecomeMonarch(_) | Effect::Venture(_) | Effect::Populate(_) => {
+                *player_arms += 1
+            }
             Effect::Library(lib) => {
                 if let Library::Shuffle(p) = &**lib {
                     classify_player_set(p, multi, player_arms);

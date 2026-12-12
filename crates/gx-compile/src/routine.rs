@@ -86,6 +86,7 @@ pub mod pay;
 mod pay_any;
 mod pay_chosen;
 pub(in crate::routine) mod players;
+mod populate;
 pub mod prepared;
 mod proliferate;
 pub mod put_counter;
@@ -402,6 +403,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }
         | Effect::Proliferate(_)
+        | Effect::Populate(_)
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
         | Effect::BecomeMonarch(_)
