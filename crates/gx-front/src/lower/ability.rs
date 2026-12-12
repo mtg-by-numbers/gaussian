@@ -444,6 +444,24 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     })
 }
 
+/// The event `ev` without its test of the zone the spell was cast from, and
+/// the leading effect: `lead`, or that test, made as the spell is cast (CR
+/// 601.2a, 603.2). Both at once refuse.
+fn cast_lead(
+    ev: &Value,
+    lead: Option<Effect>,
+) -> Result<(std::borrow::Cow<'_, Value>, Option<Effect>), Refusal> {
+    use std::borrow::Cow;
+    let Some(r) = super::flow::cast_zone_of_event(ev) else {
+        return Ok((Cow::Borrowed(ev), lead));
+    };
+    let (inner, test) = r?;
+    if lead.is_some() && test.is_some() {
+        return Err(shape("cast zone with an intervening if"));
+    }
+    Ok((Cow::Owned(inner), lead.or(test)))
+}
+
 /// A triggered ability's arguments `x` with the event `ev` (its own
 /// `event`, or one event of several for `super::anyof`), checked in today's
 /// order: the intervening "if" (the flow family's leading effect, else
@@ -475,27 +493,12 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
             (inner, Some(e))
         }
     };
-    // CR 601.2a, 603.2: a cast event of a spell cast from a named zone: the
-    // zone is a condition of the event, tested as the spell is cast.
-    let cast = super::flow::cast_zone_of_event(ev);
-    let cast_ev;
-    let (ev, lead2) = match cast {
-        None => (ev, None),
-        Some(r) => {
-            let (inner, e) = r?;
-            cast_ev = inner;
-            (&cast_ev, e)
-        }
-    };
-    if lead.is_some() && lead2.is_some() {
-        return Err(shape("cast zone with an intervening if"));
-    }
+    let (ev, lead) = cast_lead(ev, lead)?;
+    let ev = &*ev;
     // CR 702.105a, 508.1: "attacks a player with the most life" is the
     // source's attack with dethrone's test of the defender at the declaration.
     let (event, lead) = match super::atkdef::most_life(ev) {
-        Some(_) if lead.is_some() || lead2.is_some() => {
-            return Err(shape("filtered event with an intervening if"));
-        }
+        Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
         Some(e) => (
             e,
             Some(Effect::Intervening(Cond::OnEvent(Box::new(
@@ -536,7 +539,7 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
             })
         })
     })?;
-    if let Some(e) = lead.or(lead2) {
+    if let Some(e) = lead {
         b.effects.insert(0, e);
     }
     super::flow::check_event(&event, &b.effects)?;
