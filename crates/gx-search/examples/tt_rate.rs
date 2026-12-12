@@ -31,8 +31,6 @@
 //! candidates) is skipped: the report is per searched decision. Runs read no
 //! clock, and the only allocation is the table, reserved before the loop.
 
-gx_alloc::install!();
-
 #[allow(dead_code)]
 #[path = "../tests/tree/roots.rs"]
 mod roots;

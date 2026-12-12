@@ -17,8 +17,6 @@
 //! `reason<TAB>cards<TAB>deck<TAB>score<TAB>layer`, best score first.
 //! Skips, saying so, when the release is absent.
 
-gx_alloc::install!();
-
 use gx_front::{lower, ogram};
 use std::collections::{BTreeMap, BTreeSet};
 

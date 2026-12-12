@@ -7,8 +7,6 @@
 //! Replays every game (checking turn hashes), skips stalled games and prints
 //! the per-arm table; files that share an arm must cover distinct seeds.
 
-gx_alloc::install!();
-
 use std::process::ExitCode;
 
 use gx_log::game::End;

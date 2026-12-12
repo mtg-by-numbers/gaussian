@@ -38,8 +38,6 @@
 //! they are served as they are and never kept in this repository. The join
 //! URL, with the seat's token, is printed once.
 
-gx_alloc::install!();
-
 use std::io::Read;
 use std::net::TcpListener;
 use std::path::PathBuf;

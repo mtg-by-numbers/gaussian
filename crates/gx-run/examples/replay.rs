@@ -3,8 +3,6 @@
 //! [--lists DIR [--decks A,B,C,D] [--standins true]]`. Exits 1 at a refusal or the first game
 //! that differs, naming it.
 
-gx_alloc::install!();
-
 use std::process::ExitCode;
 
 use gx_run::pair::{game, record};

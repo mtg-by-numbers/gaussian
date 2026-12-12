@@ -2,7 +2,7 @@
 //! batched four-seat play from a TOML run file. See `play/mod.rs`.
 
 // The soak counts allocations in the play loop, which needs the checking allocator.
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 #[path = "play/mod.rs"]
 mod play;

@@ -28,8 +28,6 @@
 //! over `gx_bench::real_cmdr::load_fixed`'s four Commander decks, roots taken
 //! every fifty decisions that pose at least two options, at most eight.
 
-gx_alloc::install!();
-
 use std::process::ExitCode;
 
 use gx_bench::real::Missing;

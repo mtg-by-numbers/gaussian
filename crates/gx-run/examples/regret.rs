@@ -32,8 +32,6 @@
 //! `reduce` prints the regret by arm and group (`gx_run::judge::reduce`) with
 //! 95% seed-block intervals.
 
-gx_alloc::install!();
-
 use std::process::ExitCode;
 
 use gx_log::game::End;
