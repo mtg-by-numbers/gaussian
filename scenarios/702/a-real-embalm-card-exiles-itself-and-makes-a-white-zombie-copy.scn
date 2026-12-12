@@ -1,0 +1,64 @@
+# Four seats. "Embalm [cost]" means "[Cost], Exile this card from your
+# graveyard: Create a token that's a copy of this card, except it's white, it's
+# a Zombie in addition to its other types, and it has no mana cost. Activate
+# only as a sorcery." (CR 702.128a). The exceptions are copiable values (CR
+# 707.9b), the copy is made from the card as it last existed in the graveyard
+# (CR 608.2h, 707.2), and an ability that functions only from a graveyard works
+# only there (CR 113.6b). A real blue 2/1 Snake Warrior card with embalm
+# {3}{U} (Oracle id 6fab0fa0-d082-414e-9bcf-edc0fc1f6211) is offered from p1's
+# graveyard, not from the battlefield or the hand; activating it exiles the
+# card as a cost at once and blocks a second embalm while the stack is
+# non-empty (sorcery timing); resolving makes exactly one white 2/1 token
+# with no mana cost that is a Zombie and a Snake Warrior, and the card stays
+# in exile.
+scenario a-real-embalm-card-exiles-itself-and-makes-a-white-zombie-copy
+cites 702.128 702.128a 707.9b 113.6b 608.2h
+source cr-rule 702.128a
+seats 4
+format commander
+tag keyword embalm oracle zone token copy
+def "Stand-in Embalmer" oracle 6fab0fa0-d082-414e-9bcf-edc0fc1f6211
+
+[setup]
+card p1 graveyard "Stand-in Embalmer" as @emb
+card p1 graveyard "Stand-in Embalmer" as @emb_b
+card p1 battlefield "Stand-in Embalmer" as @live
+card p1 hand "Stand-in Embalmer" as @held
+await-copy @tok @emb
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @emb 0
+not-offered activate @live 0
+not-offered activate @held 0
+
+[actions]
+p1 activate @emb
+
+[expect]
+zone @emb exile
+not-offered activate @emb_b 0
+tokens p1 0 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @emb exile
+tokens p1 1 creature
+colour @tok W
+stats @tok 2 1
+subtype @tok Zombie
+subtype @tok Snake
+subtype @tok Warrior
+mana-value @tok 0
+offered activate @emb_b 0

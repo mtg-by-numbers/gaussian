@@ -51,6 +51,7 @@ pub mod census;
 pub mod census_doc;
 pub mod clair_arm;
 mod cli;
+mod cost;
 pub mod game;
 #[cfg(test)]
 mod game_seats_tests;
@@ -123,6 +124,9 @@ struct Args {
     train_record_leaves: u32,
     /// `--train-samples-per-seat K`: cap on root samples per seat per game (`None` = uncapped).
     train_samples_per_seat: Option<u32>,
+    /// `--cpu-limit SECS`: CPU seconds of one legal listing or apply past which
+    /// the run warns (`None`: no warning; no game is ended by it).
+    cpu_limit: Option<f64>,
     /// `--live SECS`: seconds between writes of `<out>.live.json` (0 = off).
     live: u64,
     /// `--jobs N`: parallel worker threads across seeds (1 = serial).
@@ -335,7 +339,11 @@ fn execute_live(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), St
             .unwrap_or_else(|| vec![a.candidate.clone(), a.field.clone()]),
         argv,
     )?;
+    cost::enable(a.cpu_limit, argv);
     let r = execute(policies, a, argv);
+    if let Some(line) = cost::report().filter(|_| r.is_ok()) {
+        println!("{line}");
+    }
     if let Some((w, slot)) = live {
         drop(slot);
         w.finish();

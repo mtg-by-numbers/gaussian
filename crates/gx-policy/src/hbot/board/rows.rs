@@ -19,6 +19,8 @@ pub(in crate::hbot) struct Source {
     pub types: u16,
     /// Its keywords after layer 6 (CR 613.1f): the A1 grant read.
     pub keywords: u64,
+    /// Its power and toughness after layer 7 (CR 613.4), for the A8 read.
+    pub size: (i16, i16),
     /// Its loyalty counters (CR 306.5c), 0 for a permanent that is not a
     /// planeswalker: the walker's whole loyalty, the A7 bands' yardstick. Read
     /// from the object's inline counter cells, where a planeswalker's loyalty
@@ -44,6 +46,7 @@ impl Source {
         controller: 0,
         types: 0,
         keywords: 0,
+        size: (0, 0),
         loyalty: 0,
         attached: None,
         bearer_own: false,
