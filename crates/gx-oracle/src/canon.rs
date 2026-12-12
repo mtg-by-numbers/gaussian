@@ -90,17 +90,16 @@
 //! of one attacker before the next (CR 510.1 has the attackers assign at once
 //! and fixes no order among them).
 //!
-//! `UNLESS` (`kind::UNLESS`, CR 118.12) is the two-option election: `PAY`
-//! (`act::PAY`) or `DECLINE` (`act::DECLINE`). The payment a `PAY` leads
-//! to is the ordinary payment decisions; nothing about it is new here.
-//! Where an optional or "unless" resolution effect lets its controller
-//! choose one object (sacrifice, discard, tap or move, CR 608.2d, 118.12,
-//! 701.21a, 701.9a), the choice is one `CHOOSE` pick list (`PICK` per
-//! candidate, then `DONE` to decline, purpose `0`, skipped with no decision
-//! when there is no candidate) rather than `YES` / `NO` or `UNLESS`;
-//! `YES` / `NO` and `UNLESS` stay for payments that choose no object
-//! (mana, life, the source itself) or more than one, and for another
-//! player's payment.
+//! `UNLESS` (`kind::UNLESS`, CR 118.12) is the two-option election: `PAY` (`act::PAY`) or `DECLINE`
+//! (`act::DECLINE`). The payment a `PAY` leads to is the ordinary payment decisions. When it can be
+//! made in either of two ways ("sacrifice a permanent or discard a card"), the way is chosen first:
+//! a `CHOOSE` of `MODE` `0` and `1` in printed order, purpose `0`. A way that cannot be paid is not
+//! listed, so with one left nothing is asked. Where an optional or "unless" resolution effect lets
+//! its controller choose one object (sacrifice, discard, tap or move, CR 608.2d, 118.12, 701.21a,
+//! 701.9a), the choice is one `CHOOSE` pick list (`PICK` per candidate, then `DONE` to decline,
+//! purpose `0`, skipped when there is no candidate); `YES` / `NO` and `UNLESS` stay for payments
+//! that choose no object (mana, life, the source itself) or more than one, and for another player's
+//! payment.
 //! A pick of permanents to untap as an effect resolves ("untap up to two
 //! lands") lists tapped ones only: no other can be untapped (CR 701.26b,
 //! 608.2d). A target list ("untap up to two target lands") keeps every
