@@ -24,7 +24,7 @@ use super::{Unit, kw};
 
 mod attack_where;
 mod effect_reqs;
-use crate::control::{Ctx, GameStore, StepError, activate};
+use crate::control::{Ctx, GameStore, StepError, activate, admit};
 use crate::mana;
 pub(super) use attack_where::{Defending, defending};
 use effect_reqs::effect_req;
@@ -678,7 +678,7 @@ pub(super) fn can_afford_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     collect_tapped_mana_attackers(cx, &mut skip)?;
     let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::try_potential_into_without(cx, seat, (skip, None), &mut supply)?;
-    Ok(mana::pays(&supply, &need, 0))
+    Ok(mana::pays(&supply, &need, admit::combat_tax(cx)))
 }
 
 /// Adds `slot` to the set of slots a supply walk leaves out.
@@ -727,5 +727,5 @@ pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     add_pips(&mut need, extra);
     let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::try_potential_into(cx, seat, &mut supply)?;
-    Ok(mana::pays(&supply, &need, 0))
+    Ok(mana::pays(&supply, &need, admit::combat_tax(cx)))
 }

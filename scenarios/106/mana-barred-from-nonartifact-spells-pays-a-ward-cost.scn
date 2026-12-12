@@ -1,0 +1,40 @@
+# Mana that can't be spent to cast a nonartifact spell pays the ward cost of a permanent the
+# player's instant targets (CR 106.6, 118.12, 702.21a): a ward is a cost an
+# instruction makes and no spell. Stand-in cards.
+scenario mana-barred-from-nonartifact-spells-pays-a-ward-cost
+cites 106.6 118.12 702.21a
+source cr-rule 106.6
+seats 2
+format duel
+tag cast mana keyword
+def "Barred Spring" artifact ban-spells-except "Artifact"
+def "Aegis Warden" creature 2/2 ward {1}
+def "Shatter Bolt" instant cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p2 battlefield "Aegis Warden" as @warden
+card p1 hand "Shatter Bolt" as @bolt
+card p1 battlefield "Barred Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spring
+p1 cast @bolt target @warden
+p1 pass
+p2 pass
+
+[expect]
+zone @bolt stack
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+pool p1 0
+zone @warden graveyard
+zone @bolt graveyard

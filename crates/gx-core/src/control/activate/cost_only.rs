@@ -21,8 +21,8 @@ use crate::control::{Ctx, FrameRef, GameStore, StepError};
 /// Whether `seat` can pay the cost a cost-only frame is about to make for
 /// `slot` (Ward, a `PAY_COST`, a turn-face-up): the cost parts it names can be
 /// paid and its mana cost's total is payable. A cost-only frame is no
-/// activated ability, so no restricted-mana class admits a unit for it
-/// (CR 106.6, 116.2b, 118.12, 708.7): the mask is 0.
+/// activated ability, so no "only" restriction admits a unit for it; a
+/// prohibition of spells does (CR 106.6, 116.2b, 118.12, 708.7).
 pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -32,7 +32,8 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if !ab.costs.is_empty() && !super::costs::payable(cx, seat, slot, ab) {
         return Ok(false);
     }
-    super::afford::pays_with_admit(cx, seat, slot, ab, &mut super::afford::Afford::new(), 0)
+    let admit = crate::control::admit::cost_only(cx);
+    super::afford::pays_with_admit(cx, seat, slot, ab, &mut super::afford::Afford::new(), admit)
 }
 
 /// [`ready`] for a cost with hybrid or Phyrexian symbols: some assignment of
