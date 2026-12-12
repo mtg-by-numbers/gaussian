@@ -1059,7 +1059,8 @@ at the next seat after the answer (the register is frame state).
 |---|---|
 | every player; a union with it | `seats::ALL` |
 | each opponent; each player other than the controller; an intersection with either | `seats::OPPONENTS` |
-| a player matching a test; one player; the others than another player | refused `shape:player set <kind>` |
+| an intersection of one of those with the players whose poison counters pass a comparison with a number | that set, the whole body under an `If` of the comparison for the loop's player; a body that could change a later player's poison counters is refused |
+| a player matching any other test; one player; the others than another player | refused `shape:player set <kind>` |
 
 A loop that names its first player (`starting_with`) or runs in a chosen
 direction is refused (`shape:for each starting player`, `shape:for each
