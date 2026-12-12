@@ -1,5 +1,5 @@
-//! `gx-bench::cmdr_set`: whole four-seat Commander games of pinned real decks,
-//! one table per mechanic profile (`cmdr_<table>@4`, report-only).
+//! `gx-bench::cmdr_set`: whole four-seat Commander games of pinned deck
+//! lists, one table per mechanic profile (`cmdr_<table>@4`, report-only).
 //!
 //! A table is four deck lists of Oracle ids and its seeds. Setup links the
 //! lists ([`link::link`] lowers only their cards) and plays each seed once with
@@ -13,7 +13,13 @@
 //! hashes played the same game, so their counts compare cost; unequal hashes
 //! mean a different game, and only the count per decision is worth reading.
 //!
+//! The lists are preconstructed decks. `cmdr_mix` plays four of them unedited; in
+//! the others some cards that do not compile yet are replaced by stand-ins, so
+//! their cost is not that of the printed deck.
+//!
 //! A list never changes in place: a new deck is a new table version.
+//!
+//! [`trace`] splits a game's cost by turn, engine and bot apart.
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map
 //! row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -29,6 +35,7 @@ use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::zone;
+use gx_view::ce::part::Program as _;
 use gx_view::derive::Buffer;
 
 use crate::real::{Missing, Real};
@@ -37,6 +44,9 @@ use crate::real_cmdr::link::{self, List, Pool};
 use crate::real_cmdr::names::{Section, ids_tsv};
 use crate::suite::{Error, Run};
 use crate::transition::n4::{Dv, N, Policy, RealWorld, St};
+
+pub mod trace;
+use trace::Spans;
 
 /// Decisions after which a game is a loop, never a result.
 pub const CAP: usize = 20_000;
@@ -72,20 +82,77 @@ pub struct Game {
     pub stack: usize,
 }
 
-impl Game {
-    /// Keeps the widest board and the deepest stack seen so far.
-    fn seen(&mut self, g: &mut St) {
-        let r = EmitStore::regions(g);
-        let stack = zone::segment(r.order, r.zones, r.index, zone::stack(N)).len();
-        let on = r.slots.iter().filter(|s| s.zone == zone::battlefield(N));
-        let (mut permanents, mut tokens) = (0, 0);
-        for s in on {
-            permanents += 1;
-            tokens += usize::from(s.status & zone::status::TOKEN != 0);
+/// The permanents, the tokens among them and the stack objects of `g`.
+fn board(g: &mut St) -> [usize; 3] {
+    let r = EmitStore::regions(g);
+    let stack = zone::segment(r.order, r.zones, r.index, zone::stack(N)).len();
+    let on = r.slots.iter().filter(|s| s.zone == zone::battlefield(N));
+    let (mut permanents, mut tokens) = (0, 0);
+    for s in on {
+        permanents += 1;
+        tokens += usize::from(s.status & zone::status::TOKEN != 0);
+    }
+    [permanents, tokens, stack]
+}
+
+/// What a seat's policy is told beside the position.
+fn attach<'a>(world: &'a RealWorld, facts: &'a CardFacts) -> Attach<'a> {
+    Attach {
+        names: world.real.book.choosable_names(),
+        facts: Some(facts),
+    }
+}
+
+/// The four seats' policies and the copy of the position they read.
+struct Asker {
+    seed: u64,
+    pols: [Hbot; N],
+    ords: [u32; N],
+    // The policy reads a copy, as the play runner's seats do: a view it
+    // pulls must not leave the game's own caches warmer than a replay's.
+    g: Box<St>,
+    dv: Box<Dv>,
+    x: Box<Scratch>,
+}
+
+impl Asker {
+    fn new(seed: u64) -> Self {
+        Self {
+            seed,
+            pols: core::array::from_fn(|s| {
+                let mut p = Hbot::new();
+                p.reset(seed, s as u8);
+                p
+            }),
+            ords: [0; N],
+            g: Box::new(St::EMPTY),
+            dv: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
         }
-        self.permanents = self.permanents.max(permanents);
-        self.tokens = self.tokens.max(tokens);
-        self.stack = self.stack.max(stack);
+    }
+
+    /// Copies the position `world` is in: its [`board`]. The caller has listed the decision, so its views are fresh.
+    #[inline(never)]
+    fn view(&mut self, world: &RealWorld) -> Result<[usize; 3], Error> {
+        let (g, dv) = world.position();
+        (*self.g, *self.dv) = (*g, *dv);
+        gx_view::chars::pull(&*self.g, &mut *self.dv, &world.real.book, &mut *self.x)
+            .map_err(Error::of("cmdr_set: chars"))?;
+        Ok(board(&mut self.g))
+    }
+
+    /// The answer of `d`'s seat to the position [`Self::view`] copied.
+    fn answer(&mut self, d: &Decision, codes: &[u32], attach: Attach<'_>) -> u16 {
+        let s = usize::from(d.answerer);
+        let cx = Ctx {
+            seed: decision_seed(self.seed, d.answerer, u64::from(self.ords[s])),
+            seat: d.answerer,
+            ordinal: self.ords[s],
+            turn: self.g.turn_plan.turn_no,
+        };
+        self.ords[s] += 1;
+        let view = Some(self.dv.view());
+        answer_with_facts(&mut self.pols[s], &mut *self.g, view, d, codes, &cx, attach)
     }
 }
 
@@ -111,6 +178,7 @@ pub struct Fixture {
     world: RealWorld,
     libraries: [Vec<u16>; N],
     commanders: [[u16; 1]; N],
+    facts: CardFacts,
     /// The recorded games, in seed order.
     pub games: Vec<Game>,
     codes: Box<[u32; 512]>,
@@ -187,11 +255,12 @@ impl Fixture {
             world: RealWorld::unstarted(real, Policy::Uniform),
             libraries,
             commanders,
+            facts,
             games: Vec::with_capacity(seeds.len()),
             codes: Box::new([0; 512]),
         };
         for &seed in seeds {
-            let g = fx.record(seed, &facts)?;
+            let g = fx.record(seed)?;
             fx.games.push(g);
         }
         Ok(fx)
@@ -204,18 +273,9 @@ impl Fixture {
             .reset_commander(&libraries, &commanders, seed, OPTIONS)
     }
 
-    fn record(&mut self, seed: u64, facts: &CardFacts) -> Result<Game, Error> {
+    fn record(&mut self, seed: u64) -> Result<Game, Error> {
         let mut d = self.start(seed)?;
-        let mut pols: [Hbot; N] = core::array::from_fn(|s| {
-            let mut p = Hbot::new();
-            p.reset(seed, s as u8);
-            p
-        });
-        let mut ords = [0u32; N];
-        // The policy reads a copy, as the play runner's seats do: a view it
-        // pulls must not leave the game's own caches warmer than a replay's.
-        let (mut g, mut dv) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
-        let mut x = Box::new(Scratch::ZERO);
+        let mut ask = Asker::new(seed);
         let mut out = Game {
             seed,
             answers: Vec::new(),
@@ -227,26 +287,13 @@ impl Fixture {
             stack: 0,
         };
         loop {
-            let s = usize::from(d.answerer);
-            let (live, derived, program, n) = self.world.posed(&d, &mut self.codes);
-            (*g, *dv) = (*live, *derived);
+            let n = self.world.posed(&d, &mut self.codes).3;
+            let b = ask.view(&self.world)?;
+            out.permanents = out.permanents.max(b[0]);
+            out.tokens = out.tokens.max(b[1]);
+            out.stack = out.stack.max(b[2]);
             let codes = &self.codes[..n];
-            gx_view::chars::pull(&*g, &mut *dv, &program, &mut *x)
-                .map_err(Error::of("cmdr_set: chars"))?;
-            out.seen(&mut g);
-            let cx = Ctx {
-                seed: decision_seed(seed, d.answerer, u64::from(ords[s])),
-                seat: d.answerer,
-                ordinal: ords[s],
-                turn: g.turn_plan.turn_no,
-            };
-            ords[s] += 1;
-            let attach = Attach {
-                names: program.choosable_names(),
-                facts: Some(facts),
-            };
-            let view = Some(dv.view());
-            let a = answer_with_facts(&mut pols[s], &mut *g, view, &d, codes, &cx, attach);
+            let a = ask.answer(&d, codes, attach(&self.world, &self.facts));
             out.hash = fold(out.hash, u64::from(d.answerer) << 8 | d.kind as u64);
             out.hash = codes.iter().fold(out.hash, |h, &c| fold(h, u64::from(c)));
             out.hash = fold(out.hash, u64::from(a));
@@ -373,22 +420,45 @@ pub fn run<const T: usize>(n: u64) -> Result<Run, Error> {
     fx.run(n)
 }
 
-/// The same measurement over any four lists: the games' lines and the bench
-/// line as text, `Ok(None)` when the release is absent. With no `n`, checks
-/// the views ([`Fixture::check_views`]) and measures nothing.
-pub fn table(decks: &[&str; N], seeds: &[u64], n: Option<u64>) -> Result<Option<String>, Error> {
+/// What [`table`] does with its games.
+#[derive(Clone, Copy, Debug)]
+pub enum Task {
+    /// Measures this many units.
+    Units(u64),
+    /// Checks the views ([`Fixture::check_views`]).
+    Check,
+    /// Prints what each span costs ([`Fixture::trace`]).
+    Trace(Spans),
+}
+
+/// `task` over any four lists: the games' lines, then the task's, as text;
+/// `Ok(None)` when the release is absent.
+pub fn table(decks: &[&str; N], seeds: &[u64], task: Task) -> Result<Option<String>, Error> {
     let Some(pool) = pool()? else {
         return Ok(None);
     };
     let mut fx = Fixture::new(&pool, decks, seeds)?;
     let mut out: String = fx.games.iter().map(|g| format!("{g}\n")).collect();
-    let Some(n) = n else {
-        let c = fx.check_views()?;
-        out += &format!("views: {c} decisions, chars equal a rebuild from zero at each\n");
-        return Ok(Some(out));
-    };
-    let r = fx.run(n)?;
-    let (a, b, w) = (r.allocs, r.bytes, r.work);
-    out += &format!("bench=cmdr_table seats=4 n={n} allocs={a} bytes={b} work={w}\n");
+    match task {
+        Task::Check => {
+            let c = fx.check_views()?;
+            out += &format!("views: {c} decisions, chars equal a rebuild from zero at each\n");
+        }
+        Task::Trace(spans) => {
+            for (k, &seed) in seeds.iter().enumerate() {
+                let s = fx.trace(k, spans)?;
+                out.extend(s.iter().map(|s| trace::line(seed, s)));
+            }
+            if let Spans::Decisions(t) = spans {
+                out +=
+                    &format!("note: the decisions of turn {t} only, not a search over the game\n");
+            }
+        }
+        Task::Units(n) => {
+            let r = fx.run(n)?;
+            let (a, b, w) = (r.allocs, r.bytes, r.work);
+            out += &format!("bench=cmdr_table seats=4 n={n} allocs={a} bytes={b} work={w}\n");
+        }
+    }
     Ok(Some(out))
 }

@@ -114,6 +114,8 @@ pub struct Unit {
     pub colours: u8,
     /// Colours it has protection from (CR 702.16a; `chars::protection`).
     pub protection: u8,
+    /// Block requirements effects set on it (CR 509.1c; `chars::block_reqs`).
+    pub block_reqs: u8,
 }
 
 impl Unit {
@@ -228,6 +230,7 @@ pub fn unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         kw: chars::keywords(&e),
         colours: chars::colours(&e),
         protection: chars::protection(&e),
+        block_reqs: chars::block_reqs(&e),
     })
 }
 
