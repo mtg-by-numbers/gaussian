@@ -381,6 +381,8 @@ struct ReachRead<'a, 'f> {
     facts: &'a Facts<'f>,
     prog: &'a dyn Program,
     chars: &'a [u8],
+    /// Whether another player became active since the last walk (CR 102.1).
+    turn_moved: bool,
 }
 
 /// Adds the whole battlefield segment to R: what a counted size reads when
@@ -472,6 +474,10 @@ fn counted_reach(
             continue;
         }
         let src = ce::src_at(ents, i) as u16 as usize;
+        // Only its turn could move it, and neither the turn nor its source did.
+        if !rd.turn_moved && !derive::has(set, src) && history::turn_only(rd.prog, ents, i) {
+            continue;
+        }
         derive::put(set, src, true);
         out.nonempty = true;
         // The count is the whole battlefield's, so every member is re-walked
@@ -537,8 +543,9 @@ fn widened(
     let moved = unread::counts_moved(prog, facts, parts, set, (out.nonempty, added));
     // A walked stack object may itself have a counted size, so a walk of any
     // slot loads the entries a count reads, whatever it adds to R.
-    out.counted =
-        ce::special(orders) & ce::head::special::FULL_WALK_ANY != 0 && (moved || out.nonempty);
+    out.counted = ce::special(orders) & ce::head::special::FULL_WALK_ANY != 0
+        && (moved || out.nonempty)
+        && history::counts(prog, orders, &*parts.ce_entries);
     if !moved {
         return;
     }

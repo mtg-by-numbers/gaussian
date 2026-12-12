@@ -265,40 +265,44 @@ fn refers(v: &Value) -> bool {
 
 /// `a` with its body's instructions replaced by `f`'s answer, when `a` is a
 /// spell, a trigger or an activated ability (through a presentation wrapper)
-/// whose body is its own (a modal spell, an intervening if or a filtered
-/// event shift the effect indexes: `None`). `Ok(None)` when nothing changed.
-pub(super) fn body_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
+/// whose body is its own (a modal spell: `None`). An intervening if or a
+/// filtered event puts one effect before the body's: `f` is told as `lead`.
+pub(super) fn body_map_with(a: &Value, f: Rewrite) -> Swap<Value> {
     let x = args(a);
     match kind(a) {
         Some("WithPresentation") => {
             let inner = x.get("ability").unwrap_or(&Value::Null);
-            Ok(body_map(inner, f)?.map(|v| with(a, "args", with(x, "ability", v))))
+            Ok(body_map_with(inner, f)?.map(|v| with(a, "args", with(x, "ability", v))))
         }
         Some("Spell" | "Activated" | "Triggered") => {
-            let own = match kind(a) {
-                Some("Spell") => null(x.get("announcement").and_then(|n| n.get("modes"))),
+            let (own, lead) = match kind(a) {
+                Some("Spell") => (null(x.get("announcement").and_then(|n| n.get("modes"))), 0),
                 Some("Triggered") => {
-                    null(x.get("intervening_if"))
-                        && crate::lower::flow::filtered(x.get("event").unwrap_or(&Value::Null))
-                            .is_none()
+                    let ev = x.get("event").unwrap_or(&Value::Null);
+                    let cond = !null(x.get("intervening_if"))
+                        || crate::lower::flow::filtered(ev).is_some();
+                    (true, usize::from(cond))
                 }
-                _ => true,
+                _ => (true, 0),
             };
             let body = x.get("body").unwrap_or(&Value::Null);
-            let Some(ins) = body
-                .get("instructions")
-                .and_then(Value::arr)
-                .filter(|_| own)
-            else {
-                return Ok(None);
-            };
-            Ok(f(ins)?.map(|new| {
+            let ins = body.get("instructions").and_then(Value::arr).filter(|_| own);
+            let Some(ins) = ins else { return Ok(None) };
+            Ok(f(ins, lead)?.map(|new| {
                 let body = with(body, "instructions", Value::Arr(new));
                 with(a, "args", with(x, "body", body))
             }))
         }
         _ => Ok(None),
     }
+}
+
+/// A rewrite of a body's instructions, given the effects before them.
+pub(super) type Rewrite<'a> = &'a dyn Fn(&[Value], usize) -> Swap<Vec<Value>>;
+
+/// [`body_map_with`] for a rewrite a leading condition would shift: `None`.
+pub(super) fn body_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
+    body_map_with(a, &|ins, lead| if lead == 0 { f(ins) } else { Ok(None) })
 }
 
 /// `v` (an object) with member `k` set to `new`.

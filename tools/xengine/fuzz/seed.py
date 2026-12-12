@@ -24,6 +24,7 @@ TAGS = {
     "chance": tag_u64(b"chance"),
     "tiebreak": tag_u64(b"tiebreak"),
     "random": tag_u64(b"random"),
+    "candrand": tag_u64(b"candrand"),
 }
 
 

@@ -1,6 +1,7 @@
-# Four seats. "Scavenge [cost]" means "[Cost], Exile this card from your
-# graveyard: Put a number of +1/+1 counters equal to the power of the card you
-# exiled on target creature. Activate only as a sorcery." (CR 702.97a). An
+# Four seats. Scavenge (CR 702.97a) is an activated ability that works from the
+# graveyard: its cost is a mana payment and exiling the card, and it puts
+# +1/+1 counters equal to the exiled card's power on a target creature, at
+# sorcery speed only. An
 # ability that functions only from a graveyard works only there (CR 113.6b),
 # and the exiled card's power is read as it last existed in the graveyard
 # (CR 608.2h). A real 2/1 creature card with scavenge {2}{B} (Oracle id

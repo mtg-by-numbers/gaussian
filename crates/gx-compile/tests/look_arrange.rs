@@ -203,12 +203,26 @@ fn a_found_card_is_put_on_top() {
     assert_eq!(ops_of(&b), want(text));
 }
 
+/// CR 401.4: the cards not taken go back on top, or on the bottom, one at a
+/// time in the order the looker picks; with a take of none, all of them.
+#[test]
+fn rest_in_the_lookers_order() {
+    let look = "TAKE_TOP s1, ctx.controller, #3; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
+        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; COUNT_SET r1, s1, #0; \
+        LE r1, r1, #1; JUMP_IF r1, #17; LOAD r2, #33025; SEARCH r2, #0, ctx.controller; \
+        SET_OP s1, s0, #3; MOVE_SET s0, #Z, #0; COUNT_SET r1, s1, #0; LE r1, r1, #1; \
+        JUMP_IF r1, #17; JUMP #10; MOVE_SET s1, #Z, #0; RET";
+    for (rest, zone) in [(Rest::Top, "0"), (Rest::BottomChosen, "256")] {
+        let b = body(vec![arrange(Value::Fixed(3), Take::UpTo(0), HAND, rest)]);
+        assert_eq!(ops_of(&b), want(&look.replace('Z', zone)));
+    }
+    // X cards looked at are ordered the same way.
+    let x = body(vec![arrange(Value::X, Take::UpTo(0), HAND, Rest::Top)]);
+    assert!(compile(&x, &Subtypes::default()).is_ok());
+}
+
 #[test]
 fn each_refusal_is_named() {
-    let top3 = arrange(Value::Fixed(3), Take::UpTo(1), HAND, Rest::Top);
-    assert_eq!(refusal(&body(vec![top3])), "engine:look arrange top order");
-    let top_x = arrange(Value::X, Take::UpTo(1), HAND, Rest::Top);
-    assert_eq!(refusal(&body(vec![top_x])), "engine:look arrange top order");
     let many = arrange(Value::Fixed(256), Take::UpTo(1), HAND, Rest::Bottom);
     assert_eq!(refusal(&body(vec![many])), "engine:look amount");
     let mut other = arrange(Value::Fixed(2), Take::UpTo(1), HAND, Rest::Bottom);

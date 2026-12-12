@@ -1,8 +1,8 @@
 # CR 603.4, 508.1: a real creature (Oracle id
-# 058062c7-071b-4b14-903d-ae8d2876b37f, 0/1): "Whenever this creature attacks,
-# if you attacked with creatures with total power 6 or greater this combat,
-# you may put a Dragon creature card from your hand onto the battlefield tapped
-# and attacking." p1 controls Pack Runner (0/1), Small Hound (2/2) and two Big
+# 058062c7-071b-4b14-903d-ae8d2876b37f, 0/1) has an attack trigger with an
+# intervening condition: total power 6 or more among the attackers declared this
+# combat. Its effect lets the controller put a Dragon creature card from hand onto
+# the battlefield tapped and attacking. p1 controls Pack Runner (0/1), Small Hound (2/2) and two Big
 # Hounds (4/4 each), with Hand Drake (4/4 Dragon) in hand. Only Pack Runner and
 # Small Hound are declared as attackers (declared total power 2, below 6); the
 # creatures staying home do not count, so the intervening "if" is false at the

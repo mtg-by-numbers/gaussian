@@ -53,6 +53,16 @@ pub fn counts(b: &Body) -> Result<u16, Refusal> {
     Ok(m)
 }
 
+/// The target-count mask of an activated ability with cost legs `legs`: an X
+/// bounds a word only when the activator announces it (CR 602.2b, 107.3a).
+pub fn ability_counts(b: &Body, legs: &[gx_prog::spell::Leg]) -> Result<u16, Refusal> {
+    let m = counts(b)?;
+    if m != 0 && !legs.iter().any(super::parts::announces_x) {
+        return Err("compile:target count without X cost".into());
+    }
+    Ok(m)
+}
+
 /// The up-to mask of target list `ts` (at most 8 targets; see the module).
 pub fn mask(ts: &[Target]) -> u16 {
     let mut m = 0u16;

@@ -63,6 +63,8 @@ gx_alloc::install!();
 
 #[path = "tree/cand_order.rs"]
 mod cand_order;
+#[path = "tree/cand_random.rs"]
+mod cand_random;
 #[path = "tree/cost.rs"]
 mod cost;
 #[path = "tree/fair.rs"]

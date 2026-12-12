@@ -73,13 +73,16 @@ pub mod tag {
     pub const TIEBREAK: u64 = u64::from_be_bytes(*b"tiebreak");
     /// The `random` baseline's answer.
     pub const RANDOM: u64 = u64::from_be_bytes(*b"random\0\0");
+    /// The search's one root candidate drawn from the moves the limit cuts.
+    pub const CAND_RANDOM: u64 = u64::from_be_bytes(*b"candrand");
 
     /// Every tag with its name: the table `golden/seed.tsv` repeats.
-    pub const ALL: [(&str, u64); 5] = [
+    pub const ALL: [(&str, u64); 6] = [
         ("simulation", SIMULATION),
         ("redeal", REDEAL),
         ("chance", CHANCE),
         ("tiebreak", TIEBREAK),
         ("random", RANDOM),
+        ("candrand", CAND_RANDOM),
     ];
 }

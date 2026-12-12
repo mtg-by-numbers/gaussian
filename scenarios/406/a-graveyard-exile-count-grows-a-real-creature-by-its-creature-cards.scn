@@ -1,6 +1,5 @@
-# A real creature: "When this creature enters, exile target player's graveyard.
-# Put a number of +1/+1 counters on this creature equal to the number of
-# creature cards exiled this way." p2's graveyard holds two real creature
+# A real creature has an enter trigger that exiles a target player's graveyard
+# and then adds +1/+1 counters equal to the creature cards exiled that way. p2's graveyard holds two real creature
 # cards and one real basic land, so all three reach exile (CR 406.1) but only
 # the two creature cards are counted: the 1/1 becomes 3/3 (CR 608.2c; the
 # exiled cards are the ones in the set, CR 400.7j).

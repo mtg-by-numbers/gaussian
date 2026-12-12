@@ -26,9 +26,14 @@
 //! 400.7). The references come from `m1_l19`'s marks through `filter::obj_ref`;
 //! two different ones in one body, or one with a named event subject, refuse.
 //!
+//! A trigger with an intervening "if" or a filtered event puts that condition
+//! before its body's effects (CR 603.4, 603.2): the lane counts it in the index
+//! of the exile or the held set (`m1_thisway::body_map_with`); its `If` and
+//! `Optional` arms keep the refusal there.
+//!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
-use super::m1_thisway::{body_map, with};
+use super::m1_thisway::{body_map_with, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::{ability as lower_ability, instructions};
@@ -71,7 +76,7 @@ fn denied() -> Refusal {
 
 /// An ability holding the pair, lowered from a copy with the pair rewritten.
 fn ability(a: &Value) -> Answer<Ability> {
-    match body_map(a, rewrite) {
+    match body_map_with(a, &rewrite) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => match modal_created(a) {
             Ok(Some(copy)) => Some(lower_ability(&copy)),
@@ -381,7 +386,7 @@ fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64, hold: &str) -> Value
 
 /// Rewrites an immediate `CreateDelayedTrigger` referencing only `Created(r)`
 /// of a single earlier `CreateTokens` in `before` into [`OP_HELD`] (CR 603.7c, 400.7).
-fn held_created(before: &[Value], inst: &Value, d: &Value) -> Option<Value> {
+fn held_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option<Value> {
     if !can_hold(d) {
         return None;
     }
@@ -414,13 +419,13 @@ fn held_created(before: &[Value], inst: &Value, d: &Value) -> Option<Value> {
         }
         i64::try_from(n).ok()?
     };
-    Some(wrap_held(inst, d, body2, n, "created"))
+    Some(wrap_held(inst, d, body2, n + lead_of(lead), "created"))
 }
 
 /// Rewrites an immediate `CreateDelayedTrigger` referencing an earlier top-level
 /// `Move` to exile (`InZone(Exile, Transition(After, r))` or `Transition(After, r)`)
 /// into [`OP_HELD`] holding `ObjSet::Moved(n)` (CR 603.7c, 400.7).
-fn held_exiled(before: &[Value], inst: &Value, d: &Value) -> Option<Value> {
+fn held_exiled(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option<Value> {
     if !can_hold(d) {
         return None;
     }
@@ -438,7 +443,7 @@ fn held_exiled(before: &[Value], inst: &Value, d: &Value) -> Option<Value> {
         .then(|| args(t).get("result").and_then(Value::int))?
     })?;
     let n = exile_index(before, before.len(), r?).ok()?;
-    Some(wrap_held(inst, d, body2, n, "moved"))
+    Some(wrap_held(inst, d, body2, n + lead_of(lead), "moved"))
 }
 
 /// Rewrites `CreateDelayedTrigger` inside a nested arm (`If` branch, `Optional`,
@@ -452,7 +457,7 @@ fn rewrite_arm(outer: &[Value], body: &Value) -> Option<Value> {
             continue;
         }
         let d = args(op);
-        if let Some(v) = held_created(&nested[..k], inst, d).or_else(|| held_exiled(outer, inst, d)) {
+        if let Some(v) = held_created(&nested[..k], inst, d, 0).or_else(|| held_exiled(outer, inst, d, 0)) {
             out.get_or_insert_with(|| nested.to_vec())[k] = v;
         }
     }
@@ -460,9 +465,9 @@ fn rewrite_arm(outer: &[Value], body: &Value) -> Option<Value> {
 }
 
 /// Rewrites one top-level instruction at `j` of `ins`, if needed.
-fn rewrite_inst(ins: &[Value], j: usize, inst: &Value) -> Option<Value> {
+fn rewrite_inst(ins: &[Value], j: usize, inst: &Value, lead: usize) -> Option<Value> {
     match kind(inst)? {
-        "If" => {
+        "If" if lead == 0 => {
             let mut a = args(inst).clone();
             let mut hit = false;
             for arm in ["then", "otherwise"] {
@@ -473,7 +478,7 @@ fn rewrite_inst(ins: &[Value], j: usize, inst: &Value) -> Option<Value> {
             }
             hit.then(|| with(inst, "args", a))
         }
-        "Optional" => {
+        "Optional" if lead == 0 => {
             let a = args(inst);
             let new = rewrite_arm(&ins[..j], a.get("body").unwrap_or(&Value::Null))?;
             Some(with(inst, "args", with(a, "body", new)))
@@ -484,10 +489,10 @@ fn rewrite_inst(ins: &[Value], j: usize, inst: &Value) -> Option<Value> {
                 return None;
             }
             let d = args(op);
-            one(ins, j, inst, d)
+            one(ins, j, inst, d, lead)
                 .ok()
-                .or_else(|| held_created(&ins[..j], inst, d))
-                .or_else(|| held_exiled(&ins[..j], inst, d))
+                .or_else(|| held_created(&ins[..j], inst, d, lead))
+                .or_else(|| held_exiled(&ins[..j], inst, d, lead))
         }
         _ => None,
     }
@@ -495,14 +500,19 @@ fn rewrite_inst(ins: &[Value], j: usize, inst: &Value) -> Option<Value> {
 
 /// The instructions with each delayed return or held immediate trigger
 /// rewritten; `Ok(None)` when the body holds none needing a rewrite.
-fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
+fn rewrite(ins: &[Value], lead: usize) -> Result<Option<Vec<Value>>, Refusal> {
     let mut out: Option<Vec<Value>> = None;
     for (j, inst) in ins.iter().enumerate() {
-        if let Some(v) = rewrite_inst(ins, j, inst) {
+        if let Some(v) = rewrite_inst(ins, j, inst, lead) {
             out.get_or_insert_with(|| ins.to_vec())[j] = v;
         }
     }
     Ok(out)
+}
+
+/// The effects a trigger's own condition puts before its body's, as an index.
+fn lead_of(lead: usize) -> i64 {
+    i64::try_from(lead).unwrap_or(0)
 }
 
 /// Whether object `v` has no member outside `keys` that carries anything.
@@ -515,7 +525,7 @@ fn only(v: &Value, keys: &[&str]) -> bool {
 
 /// The delayed trigger `d` (the instruction at `j` of `ins`) as the lane's
 /// operation, or its refusal.
-fn one(ins: &[Value], j: usize, inst: &Value, d: &Value) -> Result<Value, Refusal> {
+fn one(ins: &[Value], j: usize, inst: &Value, d: &Value, lead: usize) -> Result<Value, Refusal> {
     let body = d.get("body").and_then(|b| b.get("instructions"));
     let [moved] = body.and_then(Value::arr).unwrap_or(&[]) else {
         return Err(denied());
@@ -528,7 +538,7 @@ fn one(ins: &[Value], j: usize, inst: &Value, d: &Value) -> Result<Value, Refusa
     {
         return Err(denied());
     }
-    let i = exile_index(ins, j, returned(moved)?)?;
+    let i = exile_index(ins, j, returned(moved)?)? + lead_of(lead);
     let at = |k: &str, v: Value| (k.to_owned(), v);
     let op = Value::Obj(vec![
         at("kind", Value::Str(OP.into())),
