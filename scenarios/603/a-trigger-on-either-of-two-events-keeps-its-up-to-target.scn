@@ -1,0 +1,47 @@
+# "Whenever this creature attacks or enters, put a -1/-1 counter on up to one
+# target creature" is two trigger conditions sharing one body (CR 603.1b), and
+# the body keeps its "up to one" word under each condition (CR 601.2c, 115.1):
+# the target is asked, and the chosen creature takes the counter and shrinks.
+scenario a-trigger-on-either-of-two-events-keeps-its-up-to-target
+cites 603.1b
+source cr-rule 603.1b
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Pit Lizard" oracle 19f2c2c1-cd29-4e66-b5d9-e85e1979d843
+def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Pit Lizard" as @lizard
+card p2 battlefield "Grizzly Bears" as @bear
+mana p1 {2}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lizard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @lizard battlefield
+events TriggerPend 1
+decision p1 choose
+offered target @bear
+offered choose done
+
+[actions]
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear -1/-1 1

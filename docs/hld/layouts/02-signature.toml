@@ -9,7 +9,7 @@ fields = [
   { name = "controller", short = "ctl", bytes = 1, type = "one-hot", kind = "identity", note = "the chars controller after layer 2 (CHARS_CONTROLLER), one bit per seat" },
   { name = "owner", short = "own", bytes = 1, type = "one-hot", kind = "identity", note = "store facet OWNER, one bit per seat" },
   { name = "zone", bytes = 1, type = "one-hot", kind = "zone", note = "store facet ZONE: library, hand, battlefield, graveyard, stack, exile, command, spare (Ante is out of scope and has no zone number)" },
-  { name = "spare", bytes = 1, type = "8 bits", kind = "reserve", note = "bits 56 to 63: bit 0 the object does not untap during its controller's untap step (CR 502.3); bits 1 to 7 reserve, assigned by the 702 docs" },
+  { name = "spare", bytes = 1, type = "8 bits", kind = "reserve", note = "bits 56 to 63: bit 0 the object does not untap during its controller's untap step (CR 502.3); bit 1 an effect makes all creatures able to block it do so and bit 2 an effect makes it be blocked if able (CR 509.1c); bits 3 to 7 reserve, assigned by the 702 docs" },
   { name = "status", bytes = 2, type = "16 bits", kind = "status", note = "store facets TAPPED, STATUS, COMBAT, ZONE: tapped, flipped, face-down, phased out, token, copy, transformed, attacking, blocking, blocked, summoning sick, is spell, is ability, is card, is permanent, spare" },
   { name = "keywords", bytes = 6, type = "48 bits", kind = "chars", note = "the 48 keywords filters and checks ask about most (CHARS_ABILITIES)" },
 ]

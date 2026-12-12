@@ -43,6 +43,11 @@ const FOG: u16 = 0x2000;
 const PACE: u16 = 0x2001;
 const SITS: u16 = 0x2002;
 const SHADOWSTEP: u16 = 900;
+/// The effects "all creatures able to block target creature this turn do so"
+/// ("Stub Beckon") and "target creature must be blocked this turn if able"
+/// ("Stub Taunt").
+const BECKON: u16 = 901;
+const TAUNT: u16 = 902;
 
 /// Invented cards: a 2/2, a 0/3 wall and a 2/2 with a rule static each.
 struct Cards;
@@ -109,6 +114,14 @@ impl Program for Cards {
             ),
             (SHADOWSTEP, 0) => (
                 u64::from(ch_flag::CANT_BE_BLOCKED >> ch_flag::RULE_SHIFT),
+                Filter::SELF,
+            ),
+            (BECKON, 0) => (
+                u64::from(ch_flag::spare::BLOCKED_BY_ALL) << ch_flag::RULE_SPARE_SHIFT,
+                Filter::SELF,
+            ),
+            (TAUNT, 0) => (
+                u64::from(ch_flag::spare::BE_BLOCKED) << ch_flag::RULE_SPARE_SHIFT,
                 Filter::SELF,
             ),
             _ => return None,
@@ -580,4 +593,47 @@ fn a_menace_attacked_seat_never_holds_an_empty_decision() {
             assert!(!w.codes(&d).is_empty(), "declaring no blocks stays legal");
         }
     }
+}
+
+/// CR 509.1c, 611.2c: an effect's "all creatures able to block it do so" holds
+/// each untapped creature of the seat to it, in a program without one combat
+/// check; a tapped creature is not asked.
+#[test]
+fn an_effects_lure_holds_every_able_blocker() {
+    let mut w = W::new(8);
+    let a = w.active();
+    let def = next(a);
+    let atk = w.create(BEAR, a, 0);
+    w.create(BEAR, def, 0);
+    w.create(BEAR, def, 0);
+    let tapped = w.create(BEAR, def, 0);
+    w.em(Event::tap(0, tapped.to_u32()));
+    w.effect(atk, BECKON, a);
+    let o = w.declare(atk, def);
+    let d = w.blockers(o).expect("a blocker decision");
+    assert_eq!((w.blocks(&d), w.codes(&d).len()), (2, 2), "no DONE");
+    let o = w.apply(&d, 0);
+    let d = w.blockers(o).expect("the second blocker is owed too");
+    assert_eq!((w.blocks(&d), w.codes(&d).len()), (1, 1));
+    let o = w.apply(&d, 0);
+    assert!(w.blockers(o).is_none(), "both blocks are declared");
+}
+
+/// CR 509.1c, 611.2c: an effect's "must be blocked if able" asks for one
+/// blocker; with it declared the seat may finish.
+#[test]
+fn an_effects_must_be_blocked_asks_for_one_blocker() {
+    let mut w = W::new(9);
+    let a = w.active();
+    let def = next(a);
+    let atk = w.create(BEAR, a, 0);
+    w.create(BEAR, def, 0);
+    w.create(BEAR, def, 0);
+    w.effect(atk, TAUNT, a);
+    let o = w.declare(atk, def);
+    let d = w.blockers(o).expect("a blocker decision");
+    assert_eq!((w.blocks(&d), w.codes(&d).len()), (2, 2), "no DONE");
+    let o = w.apply(&d, 0);
+    let d = w.blockers(o).expect("the other may still block");
+    assert_eq!((w.blocks(&d), w.codes(&d).len()), (1, 2), "DONE is back");
 }
