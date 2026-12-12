@@ -1,0 +1,67 @@
+# A card cast from a graveyard leaves it when it is put on the stack (CR 601.2a,
+# 603.10a), and a "whenever a card leaves your graveyard" watcher triggers for
+# it once. A cast that becomes uncastable while it is being paid for is
+# reversed (CR 601.2, 734.1): the card is back in the graveyard and nothing
+# triggered. A spell cast from a hand is no card leaving a graveyard.
+scenario a-cast-from-a-graveyard-triggers-once-and-an-undone-cast-never
+cites 603.2 601.2a
+source cr-rule 603.10a
+seats 2
+format duel
+tag trigger cast zone rollback look-back
+def "Stand-in Mirror" enchantment triggered leaves-your-graveyard "GAIN_LIFE ctx.controller, #10; RET"
+def "Ember Verse" instant cost {2}{W}{R} alt-cost "{W}{R}" target player does "LOSE_LIFE r0, #2; RET"
+def "Hand Jab" instant cost {0} target player does "LOSE_LIFE r0, #1; RET"
+def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 battlefield "Stand-in Mirror"
+card p1 graveyard "Ember Verse" as @verse
+card p1 hand "Hand Jab" as @jab
+card p1 battlefield "Split Spring" as @spring
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A spell cast from a hand leaves no graveyard.
+[actions]
+p1 cast @jab target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+life p1 20
+
+# The flashback cast cannot be paid: it is undone, the card is back in the
+# graveyard and the watcher heard nothing.
+[actions]
+p1 cast @verse as flashback target p2
+p1 activate @spring ability 0
+
+[expect]
+zone @verse graveyard
+untapped @spring
+count p1 stack 0
+life p1 20
+
+# Paid this time: the card left the graveyard once.
+[actions]
+p1 cast @verse as flashback target p2
+p1 activate @spring ability 1
+
+[expect]
+zone @verse stack
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+life p1 30

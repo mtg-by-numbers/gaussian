@@ -249,6 +249,17 @@ pub enum TriggerEvent {
     /// creature blocks (one that entered attacking included); a blocker that
     /// left combat afterwards does not undo the block.
     AttacksUnblocked(Filter),
+    // #4321 (D-LABEL, appended)
+    /// A card passing `objects` leaves a graveyard of a player in `players`
+    /// (CR 603.10a, 603.2c, 404.1): "whenever one or more creature cards leave
+    /// your graveyard". The card is tested as it was in the graveyard, and
+    /// whose graveyard it was is its owner (CR 108.3), not who moved it.
+    LeavesGraveyard {
+        /// Whose graveyard, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the card must be.
+        objects: Filter,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

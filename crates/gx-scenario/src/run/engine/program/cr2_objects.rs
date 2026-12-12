@@ -80,6 +80,16 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "you-sacrifice",
         on: |_| (On::Sacrifice, seat::YOU),
     },
+    // "Whenever a card leaves your graveyard" (CR 603.10a, 404.1).
+    TriggerWord {
+        name: "leaves-your-graveyard",
+        on: |_| (On::LeaveGraveyard, seat::YOU),
+    },
+    // "Whenever a card leaves an opponent's graveyard" (CR 603.10a, 404.1).
+    TriggerWord {
+        name: "leaves-opponents-graveyard",
+        on: |_| (On::LeaveGraveyard, seat::OPPONENT),
+    },
     // "Whenever an opponent sacrifices a permanent" (CR 701.21a, 603.10a).
     TriggerWord {
         name: "opponent-sacrifices",

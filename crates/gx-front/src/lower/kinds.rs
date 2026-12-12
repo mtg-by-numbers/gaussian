@@ -52,6 +52,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::AttacksAndIsNotBlocked",
     "ObjectEvent::BecomesTapped",
     "ObjectEvent::LeavesBattlefield",
+    // "Whenever a card leaves your graveyard" (CR 603.10a), `TriggerEvent::LeavesGraveyard`.
+    "ObjectEvent::LeavesGraveyard",
     // "When this phases out" (CR 603.10b), `TriggerEvent::PhasesOut`.
     "ObjectEvent::PhasesOut",
     // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.

@@ -308,6 +308,9 @@ pub enum On {
     /// per targeted object, `a` the object and `seat` the controller of the
     /// targeting spell or ability. Appended.
     BecomesTarget,
+    /// A card leaves a graveyard (CR 603.10a): a `ZoneMove` whose source zone is
+    /// a graveyard, to any other zone; it looks back. Appended.
+    LeaveGraveyard,
 }
 
 impl On {
@@ -327,6 +330,7 @@ impl On {
                 | Self::PlayerLoses
                 | Self::PhasesOut
                 | Self::Sacrifice
+                | Self::LeaveGraveyard
         )
     }
 
