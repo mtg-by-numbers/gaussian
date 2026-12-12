@@ -17,8 +17,10 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --candidate NAME  the arm the scores are about
   --field NAME      the arm in the other three seats
   --seats W,X,Y,Z   four arms, every one at every seat of each seed's deal (four
-                    rotations), each scored as a candidate; one name four times
-                    checks the pairing as --self-check does
+                    rotations), each scored as a candidate; four identical arms
+                    rotate decks across seats per seed and rotation (self-play)
+  --seats-self-check with --seats X,X,X,X: skip deck rotation and check the
+                    pairing as --self-check does
   --seeds A..B      the seed range, both ends included
   --commit SHA      the commit measured; the harness runs no git
   --cap N           decisions after which a game counts as capped (20000)
@@ -157,6 +159,7 @@ struct RawFlags {
     self_check: Option<String>,
     standins: bool,
     seats: Option<[String; N]>,
+    seats_self_check: bool,
     defaults: Option<String>,
     qgap: bool,
     record: Option<PathBuf>,
@@ -185,6 +188,7 @@ impl Default for RawFlags {
             self_check: None,
             standins: false,
             seats: None,
+            seats_self_check: false,
             defaults: None,
             qgap: false,
             record: None,
@@ -276,7 +280,11 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
     Ok(())
 }
 
-fn validate_raw(raw: &RawFlags, self_check: bool) -> Result<(), String> {
+fn validate_raw(
+    raw: &RawFlags,
+    self_check: bool,
+    seats: Option<&[String; N]>,
+) -> Result<(), String> {
     if raw.decks.is_some() && raw.lists.is_none() {
         return Err("--decks names four lists of --lists DIR".to_owned());
     }
@@ -315,6 +323,22 @@ fn validate_raw(raw: &RawFlags, self_check: bool) -> Result<(), String> {
             raw.rotations
         ));
     }
+    if raw.seats_self_check {
+        match seats {
+            None => return Err("--seats-self-check requires --seats W,X,Y,Z".to_owned()),
+            Some(s) if !s.iter().all(|n| *n == s[0]) => {
+                return Err("--seats-self-check requires four identical arms".to_owned());
+            }
+            Some(_) => {}
+        }
+        if raw.rotations != super::ROTATIONS {
+            return Err(format!(
+                "--seats-self-check requires all {} rotations (cannot combine with --rotations {})",
+                super::ROTATIONS,
+                raw.rotations
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -325,6 +349,11 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         let flag = args[i].as_str();
         if flag == "--train-all-seats" {
             raw.train_all_seats = true;
+            i += 1;
+            continue;
+        }
+        if flag == "--seats-self-check" {
+            raw.seats_self_check = true;
             i += 1;
             continue;
         }
@@ -349,7 +378,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         raw.seats.take(),
         raw.defaults.as_deref(),
     )?;
-    validate_raw(&raw, self_check.is_some())?;
+    validate_raw(&raw, self_check.is_some(), seats.as_ref())?;
     // `--self-check` reads no sequence: the null is its only verdict.
     let checking = self_check.is_some();
     Ok(Args {
@@ -371,6 +400,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         },
         rule: read.source,
         seats,
+        seats_self_check: raw.seats_self_check,
         qgap: raw.qgap,
         record: raw.record,
         train: raw.train,

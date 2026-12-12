@@ -336,16 +336,20 @@ fn list_codes(
     out
 }
 
-/// Starts `seed`'s game over `t`'s decks and steps it to its first decision.
+/// Starts `seed`'s game over `t`'s decks shifted by `deck_shift` (seat `i`
+/// gets deck `(i + N - shift) % N`) and steps it to its first decision.
 fn start(
     t: &Tables,
+    deck_shift: usize,
     g: &mut St,
     d: &mut Dv,
     x: &mut Scratch,
     program: &dyn gx_view::ce::part::Program,
 ) -> Result<Decision, String> {
-    let decks: [&[u16]; N] = core::array::from_fn(|i| t.decks[i].as_slice());
-    let cmds: [&[u16]; N] = core::array::from_fn(|i| core::slice::from_ref(&t.commanders[i]));
+    let shift = deck_shift % N;
+    let decks: [&[u16]; N] = core::array::from_fn(|i| t.decks[(i + N - shift) % N].as_slice());
+    let cmds: [&[u16]; N] =
+        core::array::from_fn(|i| core::slice::from_ref(&t.commanders[(i + N - shift) % N]));
     let setup = Setup {
         decks: &decks,
         life: commander::starting_life(FORMAT, N).unwrap_or(40),
@@ -401,11 +405,17 @@ pub struct Live {
 impl Live {
     /// `seed`'s game over `t`'s decks, stepped to its first decision.
     pub fn begin(t: &Tables, seed: u64) -> Result<Live, String> {
+        Self::begin_rotated(t, seed, 0)
+    }
+
+    /// `seed`'s game over `t`'s decks rotated by `deck_shift` (deck `d` sits at
+    /// seat `(d + deck_shift) % N`), stepped to its first decision.
+    pub fn begin_rotated(t: &Tables, seed: u64, deck_shift: usize) -> Result<Live, String> {
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(seed));
         let mut d = Box::new(Dv::ZERO);
         let mut x = Box::new(Scratch::ZERO);
-        let dec = start(t, &mut g, &mut d, &mut x, &t.book)?;
+        let dec = start(t, deck_shift, &mut g, &mut d, &mut x, &t.book)?;
         Ok(Live {
             g,
             d,
@@ -531,13 +541,27 @@ pub fn play_on(
     seed: u64,
     arms: &mut [Box<dyn Arm + '_>; N],
     cap: u64,
+    tape: Option<&mut Tape>,
+    train: Option<&mut Trainer>,
+) -> Result<Played, String> {
+    play_rotated(t, seed, 0, arms, cap, tape, train)
+}
+
+/// [`play_on`] with `t`'s decks cyclically rotated by `deck_shift` across seats
+/// (deck `d` sits at seat `(d + deck_shift) % N`).
+pub fn play_rotated(
+    t: &Tables,
+    seed: u64,
+    deck_shift: usize,
+    arms: &mut [Box<dyn Arm + '_>; N],
+    cap: u64,
     mut tape: Option<&mut Tape>,
     mut train: Option<&mut Trainer>,
 ) -> Result<Played, String> {
     for (s, a) in arms.iter_mut().enumerate() {
         a.reset(seed, s as u8);
     }
-    let mut live = Live::begin(t, seed)?;
+    let mut live = Live::begin_rotated(t, seed, deck_shift)?;
     if let Some(tp) = tape.as_deref_mut() {
         tp.after(&live.g, 0);
     }

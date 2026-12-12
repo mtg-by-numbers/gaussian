@@ -182,8 +182,9 @@ pub fn walk(
     rows: &mut Vec<Row>,
 ) -> Result<(), String> {
     record::replay(t, h, g)?;
+    let shift = record::replay_shift(t, h, g);
     let rot = g.rotation;
-    let mut live = Live::begin(t, g.seed)?;
+    let mut live = Live::begin_rotated(t, g.seed, shift)?;
     let mut prev: Option<Decision> = None;
     let (mut points, mut taken) = (0u64, 0u32);
     for &i in &g.choices {

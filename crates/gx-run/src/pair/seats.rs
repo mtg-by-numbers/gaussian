@@ -12,8 +12,13 @@
 //! `--seq` stops after the first seed at which every arm has a verdict; a
 //! verdict reads completed seeds only, so the stop is the same on every run.
 //!
-//! One name four times is the pairing check: each seed's four games must be
-//! one game, and every arm must score exactly the null with no width.
+//! When all four listed arms are identical (a self-play pod), rotating the arms
+//! would replay the same game four times and `--rotations 1` would pin each
+//! deck to one seat; instead, decks rotate across seats by
+//! [`deck_shift`]`(seed, rotation)` so every deck plays every seat across both
+//! rotations and seeds. Pass `--seats-self-check` to skip deck rotation and run
+//! the pairing check: each seed's four games must be one game, and every arm
+//! must score exactly the null with no width.
 
 use gx_policy::Policies;
 
@@ -33,6 +38,17 @@ pub(super) fn listed_at(seat: usize, rotation: usize) -> usize {
     (seat + N - rotation) % N
 }
 
+/// The cyclic deck shift for `seed` and `rotation` in an identical-arm pod:
+/// deck `d` sits at seat `(d + shift) % N`, so seat `s` receives deck
+/// `(s + N - shift) % N`.
+///
+/// Varying by `seed % N` rotates decks across seats per seed even under
+/// `--rotations 1`; adding `rotation` plays all four distinct seatings under
+/// `--rotations 4`.
+pub(super) fn deck_shift(seed: u64, rotation: usize) -> usize {
+    ((seed % N as u64) as usize + rotation) % N
+}
+
 /// One game of the schedule, scored for every listed arm.
 struct Game {
     seed: u64,
@@ -44,31 +60,38 @@ struct Game {
     place: [f64; N],
 }
 
-/// One seed's four games, in rotation order.
+/// One seed's games, in rotation order.
 fn seed_games(
     policies: &Policies,
     a: &Args,
     names: &[String; N],
     t: &game::Tables,
     seed: u64,
-    out: &mut Vec<Game>,
+    rotate_decks: bool,
     w: &mut record::Sinks,
-) -> Result<(), String> {
+) -> Result<Vec<Game>, String> {
+    let mut out = Vec::with_capacity(a.rotations);
     for rotation in 0..a.rotations {
         let at: [&str; N] = core::array::from_fn(|s| names[listed_at(s, rotation)].as_str());
         let mut arms = arm::seated(policies, at, &t.book, &t.facts)?;
-        let (played, share, place) = match record::play(t, seed, rotation, &mut arms, a.cap, w) {
-            Ok(p) => {
-                let (sh, pl) = (stats::shares(&p), stats::places(&p));
-                let share = core::array::from_fn(|i| sh[seat_of(i, rotation)]);
-                let place = core::array::from_fn(|i| pl[seat_of(i, rotation)]);
-                (Some(p), share, place)
-            }
-            Err(why) => {
-                eprintln!("pair: seed {seed} rotation {rotation}: excluded, {why}");
-                (None, [0.0; N], [0.0; N])
-            }
+        let shift = if rotate_decks {
+            deck_shift(seed, rotation)
+        } else {
+            0
         };
+        let (played, share, place) =
+            match record::play_rotated(t, seed, rotation, shift, &mut arms, a.cap, w) {
+                Ok(p) => {
+                    let (sh, pl) = (stats::shares(&p), stats::places(&p));
+                    let share = core::array::from_fn(|i| sh[seat_of(i, rotation)]);
+                    let place = core::array::from_fn(|i| pl[seat_of(i, rotation)]);
+                    (Some(p), share, place)
+                }
+                Err(why) => {
+                    eprintln!("pair: seed {seed} rotation {rotation}: excluded, {why}");
+                    (None, [0.0; N], [0.0; N])
+                }
+            };
         out.push(Game {
             seed,
             rotation,
@@ -77,7 +100,7 @@ fn seed_games(
             place,
         });
     }
-    Ok(())
+    Ok(out)
 }
 
 /// Every game of the schedule.
@@ -86,14 +109,13 @@ fn schedule(
     a: &Args,
     names: &[String; N],
     t: &game::Tables,
+    rotate_decks: bool,
     w: &mut record::Sinks,
 ) -> Result<Vec<Game>, String> {
     if a.jobs > 1 && a.seq.is_none() && w.game.is_none() {
         let (batches, trainers) =
             par::run_seeds(a.seeds, a.jobs, w.train.as_ref(), |seed, local| {
-                let mut batch = Vec::with_capacity(a.rotations);
-                seed_games(policies, a, names, t, seed, &mut batch, local)?;
-                Ok(batch)
+                seed_games(policies, a, names, t, seed, rotate_decks, local)
             })?;
         if let Some(parent) = w.train.as_mut() {
             for tr in trainers.into_iter().flatten() {
@@ -105,7 +127,7 @@ fn schedule(
     let seeds = (a.seeds.1 - a.seeds.0 + 1) as usize;
     let mut games = Vec::with_capacity(seeds * a.rotations);
     for seed in a.seeds.0..=a.seeds.1 {
-        seed_games(policies, a, names, t, seed, &mut games, w)?;
+        games.extend(seed_games(policies, a, names, t, seed, rotate_decks, w)?);
         if let Some(delta) = a.seq {
             let decided = (0..N).all(|i| {
                 let (win, place) = (
@@ -189,9 +211,14 @@ pub(super) fn execute(
                 .to_owned(),
         );
     }
+    let identical = labels.iter().all(|l| *l == labels[0]);
+    if a.seats_self_check && !identical {
+        return Err("--seats-self-check requires four identical arms".to_owned());
+    }
+    let rotate_decks = identical && !a.seats_self_check;
     let listed: [String; N] = core::array::from_fn(|i| labels[i].clone());
     let mut w = a.recorder(&t, listed)?;
-    let games = schedule(policies, a, names, &t, &mut w)?;
+    let games = schedule(policies, a, names, &t, rotate_decks, &mut w)?;
     let arms: Vec<ArmRow> = labels
         .into_iter()
         .enumerate()
@@ -233,7 +260,7 @@ pub(super) fn execute(
     for line in w.finish()? {
         println!("{line}");
     }
-    if a.rotations == ROTATIONS && names.iter().all(|n| *n == names[0]) {
+    if a.seats_self_check {
         self_check(&games, a, &names[0], &arms)?;
     }
     Ok(())
@@ -311,4 +338,164 @@ fn self_check(games: &[Game], a: &Args, name: &str, arms: &[ArmRow]) -> Result<(
         a.seeds.1 - a.seeds.0 + 1
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use gx_policy::Policies;
+
+    use super::{N, deck_shift, game, record};
+
+    #[test]
+    fn deck_shift_covers_every_seat_across_seeds_and_rotations() {
+        // For any fixed seed, four rotations visit every deck shift once.
+        for seed in [0u64, 1, 2, 3, 42, u64::MAX] {
+            let shifts: BTreeSet<usize> = (0..N).map(|r| deck_shift(seed, r)).collect();
+            assert_eq!(shifts.len(), N, "seed {seed}: {shifts:?}");
+        }
+        // Under `--rotations 1` (rotation 0), four consecutive seeds visit every shift once.
+        let shifts: BTreeSet<usize> = (1..=4).map(|s| deck_shift(s, 0)).collect();
+        assert_eq!(shifts.len(), N, "seeds 1..=4 rot 0: {shifts:?}");
+    }
+
+    #[test]
+    fn seats_self_check_flag_validation() {
+        let parse = |args: &[&str]| {
+            let argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+            crate::pair::parse(&argv)
+        };
+        let base = ["--seeds", "1..2", "--commit", "x"];
+        let ok = parse(&[&base[..], &["--seats", "a,a,a,a", "--seats-self-check"]].concat())
+            .expect("identical seats with --seats-self-check parses");
+        assert!(ok.seats_self_check);
+        for bad in [
+            &["--candidate", "a", "--field", "a", "--seats-self-check"][..],
+            &["--seats", "a,b,c,d", "--seats-self-check"],
+            &[
+                "--seats",
+                "a,a,a,a",
+                "--seats-self-check",
+                "--rotations",
+                "1",
+            ],
+        ] {
+            assert!(
+                parse(&[&base[..], bad].concat()).is_err(),
+                "{bad:?} should fail"
+            );
+        }
+    }
+
+    /// Issue 4179: `pair --seats X,X,X,X --rotations 4` must rotate decks across
+    /// seats so the four rotations of a seed are four distinct games rather than
+    /// four replays of one game, and all four replay cleanly from the record.
+    #[test]
+    fn identical_seats_four_rotations_differ() {
+        let dir = "target/pair-tests/seats-rotate-four";
+        let out = format!("{dir}/out.json");
+        let rec = format!("{dir}/out.gxgame");
+        let _ = std::fs::remove_dir_all(dir);
+        let argv: Vec<String> = [
+            "--seats",
+            "hbot,hbot,hbot,hbot",
+            "--seeds",
+            "1..1",
+            "--rotations",
+            "4",
+            "--cap",
+            "400",
+            "--record",
+            dir,
+            "--commit",
+            "test",
+            "--out",
+            &out,
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        crate::pair::run(&argv, &Policies::builtin()).expect("identical-arm pod runs");
+        let bytes = std::fs::read(&rec).expect("gxgame written");
+        let r = gx_log::game::read(&bytes).expect("gxgame parses");
+        assert_eq!(r.games.len(), 4);
+        let starts: BTreeSet<u64> = r.games.iter().map(|g| g.marks[0].hash).collect();
+        assert_eq!(
+            starts.len(),
+            4,
+            "four rotations of seed 1 must start with four distinct deck seatings, got {} unique",
+            starts.len()
+        );
+        let ends: BTreeSet<u64> = r.games.iter().map(|g| g.hash).collect();
+        assert_eq!(
+            ends.len(),
+            4,
+            "four rotations of seed 1 must produce four distinct games, got {} unique end hashes",
+            ends.len()
+        );
+        let t = game::fixed().expect("fixed decks");
+        for g in &r.games {
+            record::replay(&t, &r.header, g).expect("rotated game replays");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Issue 4179: `pair --seats X,X,X,X --rotations 1` rotates decks per seed so
+    /// no deck owns a seat across seeds, and every recorded game replays cleanly.
+    #[test]
+    fn identical_seats_rotations_1_rotates_decks_per_seed() {
+        let t = game::fixed().expect("fixed decks");
+        // Verify seat 0's commander rotates through all four commanders across seeds 1..=4.
+        let mut seat0_cmds = BTreeSet::new();
+        for seed in 1..=4u64 {
+            let live = game::Live::begin_rotated(&t, seed, deck_shift(seed, 0)).expect("begins");
+            let cmd = live
+                .g
+                .slots
+                .iter()
+                .find(|sl| sl.owner() == 0 && sl.zone == gx_state::zone::command(N) && sl.card != 0)
+                .map(|sl| sl.card)
+                .expect("seat 0 commander in command zone");
+            seat0_cmds.insert(cmd);
+        }
+        assert_eq!(
+            seat0_cmds.len(),
+            N,
+            "seat 0 must see all four commanders across seeds 1..=4, got {seat0_cmds:?}"
+        );
+
+        // End-to-end `--rotations 1` across seeds 1..4 produces 4 replayable games.
+        let dir = "target/pair-tests/seats-rotate-one";
+        let out = format!("{dir}/out.json");
+        let rec = format!("{dir}/out.gxgame");
+        let _ = std::fs::remove_dir_all(dir);
+        let argv: Vec<String> = [
+            "--seats",
+            "hbot,hbot,hbot,hbot",
+            "--seeds",
+            "1..4",
+            "--rotations",
+            "1",
+            "--cap",
+            "200",
+            "--record",
+            dir,
+            "--commit",
+            "test",
+            "--out",
+            &out,
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        crate::pair::run(&argv, &Policies::builtin()).expect("rotations=1 pod runs");
+        let bytes = std::fs::read(&rec).expect("gxgame written");
+        let r = gx_log::game::read(&bytes).expect("gxgame parses");
+        assert_eq!(r.games.len(), 4);
+        for g in &r.games {
+            record::replay(&t, &r.header, g).expect("rotated rot-1 game replays");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
