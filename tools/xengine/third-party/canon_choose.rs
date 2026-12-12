@@ -268,6 +268,19 @@ impl Canon {
         }
     }
 
+    /// Whether `a` and `b` leave the game asking the same thing in the same state: an "unless you discard an artifact
+    /// card" with none in hand asks for the two cards either way. Such a choice is none, and gaussian poses none.
+    pub(crate) fn same_outcome(game: &Game, request: &Request, a: Answer, b: Answer) -> bool {
+        let (mut x, mut y) = (game.clone(), game.clone());
+        x.answer(request.id, request.player, a).is_ok()
+            && y.answer(request.id, request.player, b).is_ok()
+            && !state_mutated(&x, &y)
+            && match (x.pending(), y.pending()) {
+                (Some(p), Some(q)) => p.player == q.player && format!("{:?}", p.kind) == format!("{:?}", q.kind),
+                _ => false,
+            }
+    }
+
     /// A look at some cards that sets up to `max` of them aside (to the hand, exile or the graveyard: CR 702.75a
     /// hideaway, an impulse dig) and puts the rest on the bottom, as gaussian's pick list: one `PICK` per card set
     /// aside, `DONE` once the fewest are chosen. The rest keep their order. `None` (native) for any other shape.

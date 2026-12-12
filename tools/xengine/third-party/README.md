@@ -85,6 +85,11 @@ candidate target. A cast whose text ties `{X}` to a target's mana value is offer
 the most payable) before its targets, as gaussian does (CR 601.2b). A counted yield ("Add {G} for each
 creature you control", or "Elf on the battlefield") counts the permanents it names, and is no source when they are none. An unless payment
 spends through the same plan, and mana the engine has already taken off its remaining cost is no source there.
+A `{T}` mana ability that itself costs mana ("{1}, {T}: Add one mana of any color", "{1}, {T}: Add {R}{W}") pays
+only when the other sources do not, as in gaussian: `canon_map::costed_plan` gives the taps in order, each such source
+after the mana that pays its cost, and the offer (`has_payable_plan`) counts the same abilities. A cast listed from
+exile by a permission is priced at what the engine asks for it on a copy of the game: a foretold card at its foretell
+cost, a plotted one at nothing.
 While mana abilities are on offer, the engine's remaining cost is net of the mana made, so the pool is never
 counted again. A convoke, improvise or delve cast is paid in two phases (`canon_map::PayPhase`): first mana
 abilities only, with the creatures, artifacts and graveyard cards planned though not listed yet and `ConfirmCasting`

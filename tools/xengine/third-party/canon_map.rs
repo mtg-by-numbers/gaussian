@@ -843,23 +843,130 @@ pub fn flex_split_ways(base: &Owed, pips: &[Flex], sources: &[PaySource], have: 
     Some((owed, life, ways))
 }
 
-/// Whether `base` and `flex` have a payable plan from `sources`, up to three `filters` (each adding `{1}` to what
-/// is owed, CR 605.1a) and `have` life (for Phyrexian symbols, CR 107.4f).
-pub fn has_payable_plan(base: &Owed, flex: &[Flex], sources: &[PaySource], filters: &[PaySource], have: i64) -> bool {
-    for k in 0..=filters.len().min(3) {
-        let mut with = sources.to_vec();
-        with.extend_from_slice(&filters[..k]);
-        let owed = Owed { generic: base.generic + k as u32, ..*base };
-        let ok = if flex.is_empty() {
-            plan_payment(&owed, &with).is_some()
-        } else {
-            flex_split(&owed, flex, &with, have).is_some()
-        };
-        if ok {
-            return true;
+/// A source whose mana ability costs mana (CR 605.1a: `{1}, {T}: Add {R}{W}`): what it costs, and what each mana it
+/// makes can pay.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CostedSource {
+    pub source: u16,
+    pub creature: bool,
+    pub cost: Owed,
+    pub yields: Vec<u8>,
+}
+
+/// One tap of a payment: the source, the symbol it is meant for, and whether it is by the ability that costs mana
+/// (a land may have a plain one too, and taps once).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ManaTap {
+    pub source: u16,
+    pub sym: Option<usize>,
+    pub costed: bool,
+}
+
+/// How many costed sources a plan weighs.
+const MAX_COSTED: usize = 6;
+
+/// Floating mana as sources of a plan.
+fn floating(units: impl IntoIterator<Item = u8>) -> Vec<PaySource> {
+    units.into_iter().map(|produces| PaySource { source: POOL_REF, produces, opt: false, creature: false }).collect()
+}
+
+/// Whether `base` and `flex` have a payable plan from `sources`, some of `filters` (each adding its cost to what is
+/// owed and its yield to what pays, the first paid from `sources`, CR 605.1a) and `have` life (for Phyrexian
+/// symbols, CR 107.4f).
+pub fn has_payable_plan(base: &Owed, flex: &[Flex], sources: &[PaySource], filters: &[CostedSource], have: i64) -> bool {
+    let filters = &filters[..filters.len().min(MAX_COSTED)];
+    (0u32..1 << filters.len()).any(|m| {
+        let of = || filters.iter().enumerate().filter(|(i, _)| m & (1 << i) != 0).map(|(_, f)| f);
+        // A permanent taps once: for its costed ability or for a plain one.
+        let mut with: Vec<PaySource> = sources.iter().copied().filter(|s| of().all(|f| f.source != s.source)).collect();
+        if m != 0 && !of().any(|f| plan_payment(&f.cost, &with).is_some()) {
+            return false;
+        }
+        let mut owed = *base;
+        for f in of() {
+            for c in 0..5 { owed.colored[c] += f.cost.colored[c]; }
+            owed.colorless += f.cost.colorless;
+            owed.generic += f.cost.generic;
+            with.extend(floating(f.yields.iter().copied()));
+        }
+        if flex.is_empty() { plan_payment(&owed, &with).is_some() } else { flex_split(&owed, flex, &with, have).is_some() }
+    })
+}
+
+/// The steps of a payment, as `plan_payment` gives them, for what the caller owes.
+pub type Plan<'a> = &'a dyn Fn(&[PaySource]) -> Option<Vec<(usize, Option<usize>)>>;
+
+/// The taps, in order, of a payment that needs a costed source (`canon.rs`, grain rule 2; asked only when `plain`
+/// alone does not pay), as gaussian plans and makes them (`canon_mana_costed.rs`): each costed source in ascending
+/// ref reserves the plain sources that pay its cost; of the sets with one or more costed sources the smallest by
+/// creatures, sources and refs is taken; and all of it taps in ascending ref, a costed source as soon as the mana
+/// floating pays it, until the cost is paid. Each with the symbol it is meant for.
+pub fn costed_plan(costed: &[CostedSource], plain: &[PaySource], plan: Plan) -> Option<Vec<ManaTap>> {
+    let mut by_ref: Vec<&CostedSource> = costed.iter().collect();
+    by_ref.sort_by_key(|c| c.source);
+    let mut rest: Vec<PaySource> = plain.iter().copied().filter(|s| s.source != POOL_REF).collect();
+    let (mut live, mut taps): (Vec<&CostedSource>, Vec<ManaTap>) = (Vec::new(), Vec::new());
+    for c in by_ref.into_iter().take(MAX_COSTED) {
+        let others: Vec<PaySource> = rest.iter().copied().filter(|s| s.source != c.source).collect();
+        let Some(steps) = plan_payment(&c.cost, &others).filter(|_| taps.iter().all(|t| t.source != c.source)) else { continue };
+        let payers: Vec<ManaTap> = steps.iter().map(|&(i, sym)| ManaTap { source: others[i].source, sym, costed: false }).collect();
+        rest.retain(|s| payers.iter().all(|p| p.source != s.source));
+        taps.extend(payers);
+        live.push(c);
+    }
+    live.retain(|c| taps.iter().all(|t| t.source != c.source));
+    let mut best: Option<(usize, usize, Vec<ManaTap>)> = None;
+    for m in 1u32..1 << live.len() {
+        let with: Vec<&CostedSource> = live.iter().enumerate().filter(|(i, _)| m & (1 << i) != 0).map(|(_, c)| *c).collect();
+        let mut srcs = floating(with.iter().flat_map(|c| c.yields.iter().copied()));
+        let made = srcs.len();
+        srcs.extend(rest.iter().filter(|s| with.iter().all(|c| c.source != s.source)));
+        let Some(steps) = plan(&srcs) else { continue };
+        let own: Vec<(usize, Option<usize>)> = steps.into_iter().filter(|&(i, _)| i >= made).collect();
+        let mut set: Vec<ManaTap> = with.iter().map(|c| ManaTap { source: c.source, sym: None, costed: true }).collect();
+        set.extend(own.iter().map(|&(i, sym)| ManaTap { source: srcs[i].source, sym, costed: false }));
+        set.sort_unstable();
+        let creatures = with.iter().filter(|c| c.creature).count() + own.iter().filter(|&&(i, _)| srcs[i].creature).count();
+        let refs = |v: &[ManaTap]| v.iter().map(|t| t.source).collect::<Vec<u16>>();
+        if best.as_ref().is_none_or(|b| (creatures, set.len(), refs(&set)) < (b.0, b.1, refs(&b.2))) {
+            best = Some((creatures, set.len(), set));
         }
     }
-    false
+    taps.extend(best?.2);
+    taps.sort_unstable();
+    let (mut pool, mut order): (Vec<u8>, Vec<ManaTap>) = (Vec::new(), Vec::new());
+    while !taps.is_empty() && plan(&floating(pool.iter().copied())).is_none() {
+        // What the floating mana spends on a costed tap's own cost; nothing for a plain one.
+        let spend = |t: &ManaTap| match live.iter().find(|c| t.costed && c.source == t.source) {
+            Some(c) => plan_payment(&c.cost, &floating(pool.iter().copied())).map(|v| (Some(*c), v.into_iter().map(|(i, _)| i).collect::<Vec<usize>>())),
+            None => Some((None, Vec::new())),
+        };
+        let (at, (c, mut spent)) = taps.iter().enumerate().find_map(|(i, t)| Some((i, spend(t)?)))?;
+        let t = taps.remove(at);
+        spent.sort_unstable();
+        for i in spent.into_iter().rev() {
+            pool.remove(i);
+        }
+        match c {
+            Some(c) => pool.extend(&c.yields),
+            None => pool.extend(plain.iter().find(|s| s.source == t.source).map(|s| t.sym.map_or(s.produces, color_bit))),
+        }
+        order.push(t);
+    }
+    Some(order)
+}
+
+/// Which floating mana (an index into `pool`, `W, U, B, R, G, C`) pays a costed source's own cost: the first of
+/// `can` that leaves `plan` payable with what is still to come (`later`), else the first.
+pub fn spend_on_costed(pool: &[u32; 6], can: &[usize], later: &[PaySource], plan: Plan) -> Option<usize> {
+    let keeps = |&m: &usize| {
+        let mut left = *pool;
+        left[m] = left[m].saturating_sub(1);
+        let mut srcs = floating((0..6).flat_map(|i| std::iter::repeat_n(1u8 << i, left[i] as usize)));
+        srcs.extend(later);
+        plan(&srcs).is_some()
+    };
+    can.iter().copied().find(keeps).or(can.first().copied())
 }
 
 /// Poses a madness may-cast (`YES` / `NO`, CR 702.35a-b, 601.2f-h) only when `payable` is true: when the madness
