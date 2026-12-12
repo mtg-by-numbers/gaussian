@@ -1799,7 +1799,14 @@ until a venture can name its dungeon (CR 701.49d). A seat's marker is the seat f
 one, 0 for none) and `ROOM`, written by `Designate`; the dungeon is a command-zone
 object of its venturer (CR 309.2b), made as an emblem is, and no emblem.
 A choice (a dungeon, an arrow) is asked only among two or more, through the `OPTION`
-choice. Room abilities, completion and the initiative are later parts of #3495.
+choice. A dungeon face's trigger `i` is room `i`'s ability (`Program::trigger`): phase 4
+of a batch holding a `Designate` of `ROOM` pends it for the seat that moved, as a compiled
+triggered ability with the dungeon object as its source (`gx-core::trigger::room`), only
+where the dungeon functions (`gx-view::emblem::functions`, the command zone). A dungeon
+on its bottom room with no ability of it pending or stacked is removed by 704.5t
+(`gx-core::control::sba`, [09](09-sba.md)); a venture from the bottom room completes it as
+well. Both add one to the seat fact `DUNGEONS_DONE`. Real dungeon cards, named ventures, the
+initiative and the completed-dungeon conditions are later parts of #3495.
 
 ### Read-sets and write-sets
 

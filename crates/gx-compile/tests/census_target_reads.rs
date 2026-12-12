@@ -501,7 +501,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::AddMana(_)
         | Effect::AddManaChoice { .. }
         | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_) => {}
+        | Effect::AddManaRider(_)
+        | Effect::AddManaWhenSpent(_) => {}
         Effect::AddManaCounted { count, .. } => value(count, seen),
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)
@@ -513,6 +514,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
             obj_ref(*host, seen);
+        }
+        Effect::CreateTokensAttacking(k, _, at) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            at.iter().for_each(|p| player_ref(*p, seen));
         }
         Effect::PutAttached {
             set,
@@ -595,6 +601,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 obj_ref(*o, seen);
                 value(n, seen);
             }
+            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
         },
         Effect::BecomeMonarch(p) | Effect::LookAtRandomInHand { player: p, .. } => {
             player_ref(*p, seen)

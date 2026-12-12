@@ -389,6 +389,9 @@ pub const fn color_bit(color: usize) -> u8 {
 pub const COLORLESS: u8 = 1 << 5;
 /// `produces` bit of a non-mana `{1}`-only source (improvise, delve, colorless convoke; CR 702.51a, 702.66a, 702.126a).
 pub const GENERIC_ONLY: u8 = 1 << 6;
+/// Beside the kinds in `produces`: mana that only activates abilities, where a spell is paid. It pays the mana cost of a
+/// mana ability ([`costed_plan`]) and nothing else (CR 106.6, 605.1a).
+pub const FOR_COSTS: u8 = 1 << 7;
 /// Ref a mana pool entry is paid from: ahead of every source (it is already made).
 pub const POOL_REF: u16 = 0;
 
@@ -1060,16 +1063,17 @@ const COSTED_BUDGET: u32 = 2000;
 
 /// Floating mana as sources of a plan.
 fn floating(units: impl IntoIterator<Item = u8>) -> Vec<PaySource> {
-    units.into_iter().map(|produces| PaySource { source: POOL_REF, produces, opt: false, creature: false }).collect()
+    units.into_iter().map(|u| PaySource { source: POOL_REF, produces: u & !FOR_COSTS, opt: false, creature: false }).collect()
 }
 
 /// Whether `base` and `flex` have a payable plan from `sources`, with `filters` where those alone do not pay, and
-/// `have` life (for Phyrexian symbols, CR 107.4f).
+/// `have` life (for Phyrexian symbols, CR 107.4f). A [`FOR_COSTS`] source pays only for a filter.
 pub fn has_payable_plan(base: &Owed, flex: &[Flex], sources: &[PaySource], filters: &[CostedSource], have: i64) -> bool {
     let plan = |s: &[PaySource]| {
         if flex.is_empty() { plan_payment(base, s) } else { flex_split(base, flex, s, have).and_then(|r| plan_payment(&r.0, s)) }
     };
-    plan(sources).is_some() || costed_plan(filters, sources, &plan).is_some()
+    let own: Vec<PaySource> = sources.iter().filter(|s| s.produces & FOR_COSTS == 0).copied().collect();
+    plan(&own).is_some() || costed_plan(filters, sources, &plan).is_some()
 }
 
 /// The steps of a payment, as `plan_payment` gives them, for what the caller owes.
@@ -1204,8 +1208,11 @@ impl CostedSearch<'_> {
         }
     }
 
-    /// Pays the rest from what floats and the permanents left; `false` when they do not pay.
+    /// Pays the rest from what floats and the permanents left, [`FOR_COSTS`] mana apart; `false` when they do not pay.
     fn finish(&mut self, at: &Paying) -> bool {
+        let mut at = at.clone();
+        at.pool.retain(|u| u.0 & FOR_COSTS == 0);
+        at.rest.retain(|s| s.1.produces & FOR_COSTS == 0);
         let made = at.pool.len();
         let mut srcs = floating(at.pool.iter().map(|u| u.0));
         srcs.extend(at.rest.iter().map(|s| s.1));

@@ -7,6 +7,11 @@
 
 gx_alloc::install!();
 
+#[path = "autopay_cast/filter_walks.rs"]
+mod filter_walks;
+
+use core::cell::Cell;
+
 use gx_core::control::cast::autopay::{self, Auto};
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
@@ -89,6 +94,8 @@ struct Book {
     cost: [u8; 8],
     /// Whether the program has flexible sources (any-colour prisms).
     flex: bool,
+    /// Printed abilities read: the work a test counts.
+    reads: Cell<u32>,
 }
 
 impl Book {
@@ -113,6 +120,7 @@ impl Book {
             two,
             cost,
             flex: false,
+            reads: Cell::new(0),
         }
     }
     fn spell(&self) -> Spell<'_> {
@@ -207,6 +215,7 @@ impl Program for Book {
         (r == SPELL).then(|| self.spell())
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        self.reads.set(self.reads.get() + 1);
         self.ability_of(card, i)
     }
     fn features(&self) -> Features {
@@ -240,7 +249,7 @@ struct World {
 
 impl World {
     /// A started game whose seats each control `cards`, in that order from
-    /// slot 300 + 4 x seat.
+    /// slot 300 + 16 x seat.
     fn new(cost: [u8; 8], autopay: bool, cards: &[u16]) -> Self {
         let mut w = Self {
             g: Box::new(St::EMPTY),
@@ -263,7 +272,7 @@ impl World {
                 let o = w.with(|cx| {
                     let b = cx.batch().unwrap();
                     let to = pack_dest(zone::battlefield(4), Pos::Bottom);
-                    let at = 300 + 4 * s + k as u32;
+                    let at = src(s as u8, k as u32);
                     let ev = Event::zone_move(b, at, to, Cause::Create).with_b(u32::from(card));
                     cx.emit_with(&ev, &[]).unwrap()
                 });
@@ -367,7 +376,7 @@ fn decision(o: Outcome) -> Decision {
 
 /// The slot of card `k` of `seat`'s sources.
 fn src(seat: u8, k: u32) -> u32 {
-    300 + 4 * u32::from(seat) + k
+    300 + 16 * u32::from(seat) + k
 }
 
 fn mana_code(slot: u32, i: u8) -> u32 {
@@ -610,41 +619,6 @@ fn a_mana_ability_whose_cost_parts_exceed_life_is_not_offered() {
 
 const fn cost_of(w: u8, u: u8, r: u8, g: u8, any: u8) -> [u8; 8] {
     [w, u, 0, r, g, 0, 0, any]
-}
-
-/// CR 601.2g, 605.3a: `{R}{R}` from `{R}`, two `{C}` and a "`{1}`: any colour,
-/// once each turn" source. A colourless source pays the filter, the filter
-/// makes the second `{R}`; the third stays untapped, nothing floats.
-#[test]
-fn autopay_pays_the_filter_with_a_source_not_the_colour() {
-    let mut w = World::prisms(cost_of(0, 0, 2, 0, 0), &[STONE, BASIN, BASIN, ONCE_PRISM]);
-    let armed = gx_alloc::check::arm();
-    let (next, seat) = w.cast().expect("offered");
-    assert_eq!(armed.disarm(), 0);
-    assert!(w.committed(&next, seat), "paid by the rule, not asked");
-    assert_eq!(w.pool_units(usize::from(seat)), 0);
-    assert!(w.tapped(src(seat, 1)) ^ w.tapped(src(seat, 2)), "one basin pays");
-}
-
-/// A `{1}, {T}, pay 1 life` source beside two basins pays `{R}{1}`, and the
-/// life is paid (CR 118.3, 119.4).
-#[test]
-fn autopay_pays_a_filter_that_costs_life() {
-    let mut w = World::prisms(cost_of(0, 0, 1, 0, 1), &[BASIN, BASIN, BLOOD_PRISM]);
-    let (next, seat) = w.cast().expect("offered");
-    assert!(w.committed(&next, seat));
-    assert_eq!(w.g.seats[usize::from(seat)].life, 19);
-}
-
-/// `{1}, {T}: add {U}{R}` beside a basin pays `{U}{R}`; the once-each-turn
-/// filter makes one mana, so two `{G}` from a basin and it are not offered.
-#[test]
-fn autopay_pays_two_colours_and_the_listing_stops_at_a_use() {
-    let mut w = World::prisms(cost_of(0, 1, 1, 0, 0), &[BASIN, TWIN_LENS]);
-    let (next, seat) = w.cast().expect("offered");
-    assert!(w.committed(&next, seat));
-    let mut w = World::prisms(cost_of(0, 0, 0, 2, 0), &[BASIN, BASIN, ONCE_PRISM]);
-    assert!(w.offered().is_none());
 }
 
 /// Whether the units (`fixed` per colour W U B R G C, `any` of a colour not

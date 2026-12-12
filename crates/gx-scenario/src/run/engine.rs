@@ -433,6 +433,9 @@ impl<G: Layout> Game<G> {
             return self.live_slot(h);
         }
         let b = self.bound(h)?;
+        if b.obj.incarnation == ext::AWAITED {
+            return None;
+        }
         let r = self.g.regions();
         let held =
             |i: usize| !zone::bit(r.free, i) && r.slots.get(i).is_some_and(|s| s.card == b.card);

@@ -113,6 +113,29 @@ fn may_move_of_an_optional_target_is_not_asked_without_it() {
     );
 }
 
+/// CR 118.3, 608.2d (the question test, "no question that cannot be carried
+/// out"): a "you may" whose first step moves an "up to" target is not asked
+/// when that target was not chosen, and a later step that reads no target does
+/// not run either: the fall through jumps past every step.
+#[test]
+fn a_may_whose_first_step_is_impossible_asks_nothing_and_runs_no_later_step() {
+    let b = Body {
+        targets: vec![Target {
+            kind: TargetKind::UpTo(TargetBase::Object(Zone::Battlefield), 0),
+            ..creature()
+        }],
+        effects: vec![Effect::May(vec![
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+            Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
+        ])],
+        ..Default::default()
+    };
+    assert_ops(
+        &b,
+        "JUMP_IF r0, #2\nJUMP #6\nCHOOSE_MAY r1, ctx.controller\nJUMP_IF_NOT r1, #6\nEXILE r0\nDRAW ctx.controller, #1",
+    );
+}
+
 /// CR 608.2d: "you may play the exiled card" is asked only while a card is
 /// still in exile under the link: `LINKED_SET` and `COUNT_SET` read it, and a
 /// count of 0 skips `JUMP_IF`, so the fall through jumps past the question.

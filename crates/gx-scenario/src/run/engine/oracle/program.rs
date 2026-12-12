@@ -270,6 +270,7 @@ impl Program for OracleBook {
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
         fn tally_clamp(&self) -> &Clamp;
+        fn tally_reads(&self) -> u64;
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_faces(&self) -> bool;
@@ -342,6 +343,7 @@ impl Program for OracleBook {
         fn casting(&self, card: u16, face: u8) -> &[Casting];
         fn has_restricted_mana(&self) -> bool;
         fn mana_subtypes(&self) -> &[u16];
+        fn mana_riders(&self) -> &[gx_prog::mana_rider::Row];
         fn has_rules(&self) -> bool;
         fn has_unless_rules(&self) -> bool;
         fn has_combat_checks(&self) -> bool;

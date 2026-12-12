@@ -64,6 +64,9 @@ macro_rules! forward_program {
         fn tally_clamp(&$s) -> &gx_prog::spell::tally::Clamp {
             $inner.tally_clamp()
         }
+        fn tally_reads(&$s) -> u64 {
+            $inner.tally_reads()
+        }
         fn has_faces(&$s) -> bool {
             $inner.has_faces()
         }
@@ -297,6 +300,9 @@ macro_rules! forward_program {
         }
         fn mana_subtypes(&$s) -> &[u16] {
             $inner.mana_subtypes()
+        }
+        fn mana_riders(&$s) -> &[gx_prog::mana_rider::Row] {
+            $inner.mana_riders()
         }
         fn has_rules(&$s) -> bool {
             $inner.has_rules()
