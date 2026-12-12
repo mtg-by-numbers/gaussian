@@ -226,6 +226,8 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),
         // CR 700.13: the criminal is the `Act` row's seat; no object.
         T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
+        // CR 309.4: an inert row; the engine pends a room's ability itself.
+        T::Room { .. } => (On::Room, seat::ANY, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the

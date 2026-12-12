@@ -123,6 +123,8 @@ pub struct RealBook {
     tally: gx_prog::spell::tally::Clamp,
     /// A crime trigger or a read of the crime tally (`Program::has_crimes`).
     crimes: bool,
+    /// The dungeon faces' room graphs, by row (`Program::dungeons`; CR 309.2).
+    dungeons: Vec<gx_prog::dungeon::Dungeon>,
 }
 
 /// The decks and the program they are built from.
@@ -552,6 +554,8 @@ impl Program for RealBook {
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { self.watches.all() }
     #[rustfmt::skip]
     fn name_count(&self) -> u32 { self.len() as u32 }
+    #[rustfmt::skip]
+    fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] { &self.dungeons }
 }
 
 /// Why the real-card program is not available.
@@ -616,28 +620,12 @@ impl RealBook {
         let replace = replace::Replaces::of(&rows, riders)?;
         let faces = mech::faces(&rows, &token_names, cards.len());
         let mech = mech::Facts::of(&rows, &st)?;
-        let free = |a: &&gx_compile::layout::AbilityRow| {
-            a.mana
-                && a.cost == [0; 8]
-                && a.legs
-                    .iter()
-                    .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
-        };
-        // A granted one joins the abilities of whatever it is granted to
-        // (CR 113.10a, 605.1a), so it makes the program flexible on its own.
-        let flex = rows.iter().any(|r| {
-            let own = r
-                .abilities
-                .len()
-                .saturating_sub(usize::from(r.granted_abilities));
-            r.abilities.iter().filter(free).count() >= 2
-                || r.abilities
-                    .get(own..)
-                    .is_some_and(|g| g.iter().any(|a| free(&a)))
-        });
+        let flex = rows_of::flex(&rows);
         let flex_pips = rows.iter().any(|r| !r.flex.is_empty());
         let mana_trigger = rows_of::mana_trigger(&rows);
+        let dungeons = rows_of::dungeons(&rows);
         Ok(Self {
+            dungeons,
             crimes: rows::crimes(&rows),
             tally: rows::tally(&rows),
             statics,

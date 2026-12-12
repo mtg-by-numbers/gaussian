@@ -125,6 +125,7 @@ files! {
     dmgtrig_per_source = "dmgtrig_per_source.rs",
     double_per_object = "double_per_object.rs",
     drawn_follow_up = "drawn_follow_up.rs",
+    dungeon_rows = "dungeon_rows.rs",
     dynamic_pump = "dynamic_pump.rs",
     each_player_flush = "each_player_flush.rs",
     echo = "echo.rs",

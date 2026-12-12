@@ -600,7 +600,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
         },
-        Effect::BecomeMonarch(p) | Effect::LookAtRandomInHand { player: p, .. } => {
+        Effect::BecomeMonarch(p)
+        | Effect::Venture(p)
+        | Effect::LookAtRandomInHand { player: p, .. } => {
             player_ref(*p, seen)
         }
         Effect::Sacrifice { players, set, .. }

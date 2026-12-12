@@ -293,6 +293,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::BecomesTarget { .. } => Class::Other(22),
         // CR 700.13: a crime is its own occurrence.
         T::CommitsCrime(_) => Class::Other(24),
+        // CR 309.4: a room's ability is its own occurrence.
+        T::Room { .. } => Class::Other(25),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),

@@ -87,3 +87,37 @@ impl RealBook {
         })
     }
 }
+
+/// Whether some row has two or more cost-free mana abilities, or a granted one
+/// (`Program::has_flex_mana`). A granted one joins the abilities of whatever it
+/// is granted to (CR 113.10a, 605.1a), so it makes the program flexible on its
+/// own. Moved out of [`super::RealBook::of`] unchanged, the file-length cap.
+pub(super) fn flex(rows: &[gx_compile::layout::Row]) -> bool {
+    let free = |a: &&gx_compile::layout::AbilityRow| {
+        a.mana
+            && a.cost == [0; 8]
+            && a.legs
+                .iter()
+                .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
+    };
+    rows.iter().any(|r| {
+        let own = r
+            .abilities
+            .len()
+            .saturating_sub(usize::from(r.granted_abilities));
+        r.abilities.iter().filter(free).count() >= 2
+            || r.abilities
+                .get(own..)
+                .is_some_and(|g| g.iter().any(|a| free(&a)))
+    })
+}
+
+/// The dungeons of `rows` (`Program::dungeons`): a row with a room graph is one,
+/// its card id the row's (CR 309.2).
+pub(super) fn dungeons(rows: &[gx_compile::layout::Row]) -> Vec<gx_prog::dungeon::Dungeon> {
+    (1u16..)
+        .zip(rows)
+        .filter(|(_, r)| !r.dungeon.is_empty())
+        .filter_map(|(id, r)| gx_prog::dungeon::Dungeon::new(id, &r.dungeon))
+        .collect()
+}

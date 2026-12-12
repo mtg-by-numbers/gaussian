@@ -1805,8 +1805,21 @@ triggered ability with the dungeon object as its source (`gx-core::trigger::room
 where the dungeon functions (`gx-view::emblem::functions`, the command zone). A dungeon
 on its bottom room with no ability of it pending or stacked is removed by 704.5t
 (`gx-core::control::sba`, [09](09-sba.md)); a venture from the bottom room completes it as
-well. Both add one to the seat fact `DUNGEONS_DONE`. Real dungeon cards, named ventures, the
-initiative and the completed-dungeon conditions are later parts of #3495.
+well. Both add one to the seat fact `DUNGEONS_DONE`.
+
+Real dungeon cards (`gx-front::lower::dungeon`, `gx-compile::dungeon`): a dungeon has no legality
+in any tracked format, so the census pool never holds one; `lower::dungeon::cards` reads the
+release's Dungeon faces and judges each as a face is judged. A dungeon whose room does not lower
+is left out whole, named in `Dungeons::left_out` with the kinds that refused it. A room is a
+`Triggered` ability of `TriggerEvent::Room { name, leads_to }` (a lane, `lanes/dungeon.rs`); the
+compile gives the face one trigger row per room, in order, of `On::Room` (an inert row: the
+engine pends a room's ability itself, above) and `Row::dungeon`, the mask of each room's arrows,
+by room name. A face holds at most eight rooms (`spell::MAX_TRIGGERS`, one trigger each) and
+every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
+name. `RealBook::dungeons` lists the rows that hold a graph, the card id the row's. "Venture into
+the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`; naming a dungeon (CR
+701.49d) is not in the release's data and is not lowered. The initiative and the
+completed-dungeon conditions are later parts of #3495.
 
 ### Read-sets and write-sets
 

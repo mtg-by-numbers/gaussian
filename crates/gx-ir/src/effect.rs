@@ -579,6 +579,11 @@ pub enum Effect {
         bool,
         Option<crate::filter::PlayerRef>,
     ),
+    // #3495 (D-LABEL append)
+    /// The player ventures into the dungeon (CR 701.49a): they move their venture
+    /// marker along an arrow, or choose a dungeon to start. Only the unnamed form
+    /// is data of the release; naming a dungeon (CR 701.49d) is not lowered.
+    Venture(crate::filter::PlayerRef),
 }
 
 /// An ability's announced targets and its effects in order.
