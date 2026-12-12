@@ -118,3 +118,29 @@ fn an_ability_on_the_stack_decides_no_condition() {
     assert_ne!(asked(&mut w), 0, "a creature enters");
     assert_eq!((on, off), (0, 0), "the stack alone");
 }
+
+/// CR 611.3a: once a pull has tested what the conditions read, the next one
+/// asks nothing while no event writes any of it. A pass of priority writes
+/// none of it, a tap does. A new turn is read by a condition on whose turn it is.
+#[test]
+fn an_answered_condition_is_not_asked_again() {
+    let mut w = World::new();
+    w.setup(2);
+    w.create(0, 0, SENTRY);
+    w.create(1, 2, BYSTANDER);
+    let _ = w.pt(0);
+    // `ce` alone is pulled from here, so no view takes the tapped bit: a test
+    // of the conditions asks whether the bystander is a source.
+    w.turn(2, EventKind::Tap);
+    assert_eq!(w.pull_ce(), (Pull::Fresh, true), "asked once");
+    assert_eq!(w.pull_ce(), (Pull::Fresh, false), "not again");
+    w.em(Event::new(EventKind::PriorityTo, 0).with_seat(1));
+    assert_eq!(w.pull_ce(), (Pull::Fresh, false), "a pass");
+    w.turn(2, EventKind::Untap);
+    assert_eq!(w.pull_ce(), (Pull::Fresh, true), "a tap asks");
+    w.create(0, 1, TURNER);
+    assert_eq!(w.pt(1), (3, 3), "seat 0's turn");
+    let _ = (w.pull_ce(), w.pull_ce());
+    w.em(Event::new(EventKind::TurnBegin, 0).with_seat(1));
+    assert_eq!(w.pt(1), (1, 1), "a new turn is read");
+}

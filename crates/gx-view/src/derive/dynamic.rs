@@ -44,6 +44,51 @@ pub(super) const fn is_active(need: u8, mask: u32) -> bool {
     need & ViewId::Ce.bit() != 0 && mask & DYN != 0
 }
 
+/// View-generation index of the **answered** word: [`answer_stamp`] when
+/// [`dirty`] last said no. It is the word of a view that is not built.
+const ANSWERED: usize = ViewId::SeatView as usize;
+const _: () = assert!(!ViewId::SeatView.spec().built);
+
+/// Every facet a recorded condition may read but `TURN`, which each pass of
+/// priority writes.
+const READS: FacetSet = {
+    let r = reads(u16::MAX);
+    r.slot | r.own | r.seat | facet::LINK
+};
+
+/// What the answer of [`dirty`] depends on, as one sum: the generations of
+/// `ce`, of `chars`, of the [`READS`], and of `TURN` while a condition reads the
+/// active player. Every write to one of those facets, a rollback's too, bumps
+/// its generation, and none goes down. A dirty bit a view takes meanwhile can
+/// only turn the answer to no.
+fn answer_stamp(generations: &[u8], codes: u16) -> u32 {
+    let Some(words) = generations
+        .as_chunks::<4>()
+        .0
+        .first_chunk::<{ 64 + super::VIEWS }>()
+    else {
+        return 0;
+    };
+    let word = |i: usize| words.get(i).map_or(0, |b| u32::from_le_bytes(*b));
+    let mut sum = word(64 + ViewId::Ce as usize).wrapping_add(word(64 + ViewId::Chars as usize));
+    let mut m = READS;
+    while m != 0 {
+        sum = sum.wrapping_add(word(m.trailing_zeros() as usize));
+        m &= m - 1;
+    }
+    if codes & (dyn_code::DURING_YOUR_TURN | dyn_code::OTHER) != 0 {
+        sum = sum.wrapping_add(word(facet::TURN.trailing_zeros() as usize));
+    }
+    sealed(sum)
+}
+
+/// Whether [`dirty`] said no and nothing it depends on was written since: a
+/// pull that finds its views fresh then has nothing to do.
+fn answered(parts: &Parts<'_>) -> bool {
+    let stamp = answer_stamp(parts.dr.generations, crate::ce::dyn_codes(parts.ce_orders));
+    stamp != 0 && parts.dr.view_generation(ANSWERED) == stamp
+}
+
 /// Whether a pull of `v` would do nothing by the fresh mask alone: one word
 /// load and a test (the first test of [`super::pull`], [`DYN`] included).
 pub fn fresh_by_mask<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
@@ -298,8 +343,13 @@ pub(super) fn refresh(
     mask: u32,
     (views, moved): (&mut u8, &mut u8),
 ) -> Result<u32, DeriveError> {
+    if mask & u32::from(need) == u32::from(need) && answered(parts) {
+        return Ok(0);
+    }
     if !dirty(&parts.dr, (parts.ce_orders, parts.chars), facts, prog) {
         if mask & u32::from(need) == u32::from(need) {
+            let stamp = answer_stamp(parts.dr.generations, crate::ce::dyn_codes(parts.ce_orders));
+            set_view_generation(&mut parts.dr, ANSWERED, stamp);
             return Ok(0);
         }
         return refresh_closure(facts, parts, prog, work, need, false, (views, moved));
