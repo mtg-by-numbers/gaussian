@@ -1,7 +1,7 @@
 # Mana that can't be spent to cast a nonartifact spell pays a cost to attack,
 # which is no spell (CR 106.6, 508.1h, 508.1j). Mana to be spent only on a
 # spell of a subtype pays no such cost: it counts for no second attacker, and
-# the mana window does not list its source. Stand-in cards.
+# made in the mana window it stays in the pool. Stand-in cards.
 scenario mana-barred-from-nonartifact-spells-pays-an-attack-tax
 cites 106.6 508.1h 508.1i 508.1j
 source cr-rule 106.6
@@ -38,7 +38,13 @@ p1 attack @first p2
 [expect]
 decision p1 choose attackers
 offered activate @spring 0
-not-offered activate @halo 0
+
+[actions]
+p1 activate @halo
+
+[expect]
+decision p1 choose attackers
+pool p1 1
 
 [actions]
 p1 activate @spring
@@ -47,5 +53,4 @@ p1 activate @spring
 attacking @first
 tapped @first
 tapped @spring
-untapped @halo
-pool p1 0
+pool p1 1

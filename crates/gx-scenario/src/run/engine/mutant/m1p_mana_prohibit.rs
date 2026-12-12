@@ -44,7 +44,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BarredManaPaysNoCost,
-        &["118.12"],
+        &["118.12", "702.37e"],
         &[
             "mana-barred-from-nonartifact-spells-pays-a-ward-cost",
             "mana-barred-from-nonartifact-spells-turns-a-creature-face-up",
