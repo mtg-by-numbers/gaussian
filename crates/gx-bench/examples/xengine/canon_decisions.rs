@@ -335,6 +335,9 @@ impl<P: Program> CanonSession<'_, P> {
         if let Some(res) = self.altpay_pick_answer(&d, &buf[..n]) {
             return res;
         }
+        if let Some(i) = self.object_pick(&d, &buf[..n]) {
+            return self.apply_native(&d, i);
+        }
         if let Some(i) = self.cost_choice_answer(&d, &buf[..n], purpose) {
             return self.apply_native(&d, i);
         }
@@ -365,7 +368,7 @@ impl<P: Program> CanonSession<'_, P> {
 
     /// Fills the session's candidate scratch from the listing (the caller
     /// poses it). `None` once the listing stopped the game.
-    fn encode_choose_options(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
+    pub(super) fn encode_choose_options(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
         match d.topic {
             Topic::Target => self.encode_targets(codes),
             Topic::YesNo if self.is_spell_pay_ask(d) => self.encode_spell_pay(codes),

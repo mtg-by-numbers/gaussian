@@ -1,0 +1,176 @@
+//! Mana abilities whose cost takes other objects: "Sacrifice a creature: Add
+//! one mana of any color", "`{T}`, Tap an untapped creature you control: ..."
+//! (D-XPAR1; CR 605.1a, 602.2b; `canon.rs` grain rule 2).
+//!
+//! The source is one candidate however often it is activated. One without
+//! `{T}` offers the plan one alternative per number of activations and choice
+//! of their types ([`SlotYield::repeat`](super::multi::SlotYield::repeat)), the
+//! fewest activations first; [`ABIL_REPEAT`] marks such an alternative, and
+//! `repeat_steps` turns a chosen one back into its activations.
+//!
+//! Which objects such a cost takes is no decision: `object_pick` answers by the
+//! contract's rule and writes a `G` record, so that a trace says how many picks
+//! were made this way and not compared.
+
+use gx_core::control::activate::object_reps;
+use gx_core::control::cast::autopay::plan::{Cand as PlanCand, MAX_CANDS, Yield};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, FrameKind, Topic, frame_at};
+use gx_core::legal::operand::{Action, decode};
+use gx_oracle::canon::{REF_NONE, unpack};
+use gx_prog::spell::{Ability, leg};
+use gx_prog::spell_legs;
+use gx_state::event::{EmitStore, mana as unit};
+use gx_state::journal::NoJournal;
+use gx_view::ce::part::Program;
+
+use super::CanonSession;
+use crate::canon_adapter::St;
+use crate::canon_state::CountingRng;
+
+/// The ability index of an alternative made of several activations.
+pub(super) const ABIL_REPEAT: u8 = 252;
+
+/// Whether `ab` is a mana ability that costs no mana and takes other objects.
+/// One that sacrifices is admitted only when `sacrifice` is set (the second
+/// pass, CR 601.2g).
+pub(super) fn object_cost(ab: &Ability<'_>, sacrifice: bool) -> bool {
+    let sacrifices = |k| matches!(k, leg::SACRIFICE | leg::SACRIFICE_OTHER);
+    let takes = |k| {
+        matches!(
+            k,
+            leg::TAP_UNTAPPED | leg::DISCARD | spell_legs::EXILE_FROM_GRAVEYARD
+        ) || (sacrifice && sacrifices(k))
+    };
+    ab.mana
+        && ab.cost == [0; 8]
+        && ab.costs.iter().any(|l| takes(l.kind))
+        && ab
+            .costs
+            .iter()
+            .all(|l| takes(l.kind) || matches!(l.kind, leg::REQUIRES_CONTROL | leg::ONCE_PER_TURN))
+}
+
+impl<P: Program> CanonSession<'_, P> {
+    /// How often `seat` can pay the objects `ab` of `slot` takes now.
+    pub(super) fn object_reps(&mut self, seat: u8, slot: u16, ab: &Ability<'_>) -> u8 {
+        let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
+        let mut log = ();
+        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
+        object_reps(&mut cx, seat, slot, ab)
+    }
+
+    /// Remembers that `code`, the step about to be taken in payment window `d`,
+    /// activates a mana ability that takes objects.
+    pub(crate) fn note_taking(&mut self, d: &Decision, code: u32) {
+        self.mana_plan.taking = None;
+        if let Action::Mana { slot, ability } = decode(code)
+            && self
+                .slot_ability(slot, ability)
+                .is_some_and(|ab| object_cost(&ab, true))
+        {
+            let source = self.refs.ref_of(self.g, slot).unwrap_or(REF_NONE);
+            self.mana_plan.taking = Some((d.frame, source));
+        }
+    }
+
+    /// Whether `d` asks for an object the payment step just taken costs: a pick
+    /// of the activation's own frame, not of the spell or ability being paid
+    /// for, whose cost picks are decisions.
+    pub(crate) fn taking_objects(&mut self, d: &Decision) -> bool {
+        let r = EmitStore::regions(self.g);
+        self.mana_plan.taking.is_some_and(|t| t.0 != d.frame)
+            && d.kind == DecisionKind::Choose
+            && d.topic == Topic::Permanent
+            && frame_at(r.frames, r.control.used, d.frame)
+                .is_some_and(|f| f.kind == FrameKind::Activate)
+    }
+
+    /// The object a mana ability's cost takes next in a payment (`canon.rs`
+    /// grain rule 2): the lowest ref on offer that is no source the plan has
+    /// still to activate, else the lowest on offer. Writes the `G` record.
+    pub(crate) fn object_pick(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
+        if !self.taking_objects(d) {
+            return None;
+        }
+        let source = self.mana_plan.taking?.1;
+        self.encode_choose_options(d, codes)?;
+        let p = &self.mana_plan;
+        let waits =
+            |r: u16| (0..usize::from(p.len)).any(|i| p.used & (1 << i) == 0 && p.refs[i] == r);
+        let (taken, native) = self
+            .cands
+            .iter()
+            .map(|c| (unpack(c.code).a, c.native_idx))
+            .min_by_key(|&(r, _)| (waits(r), r))?;
+        let line = format!(
+            "G\t{}\t{}\t{}\t{source}\t{taken}",
+            self.out.game_idx, self.k, d.answerer
+        );
+        self.out.pay_line(&line);
+        Some(native)
+    }
+
+    /// Writes the activations of each chosen [`ABIL_REPEAT`] candidate to `out`
+    /// as `(ref, ability)`, takes it out of `chosen`, and returns how many there
+    /// are: an ability makes the units of its own type. `None` when they do not
+    /// add up or do not fit.
+    pub(super) fn repeat_steps(
+        &mut self,
+        (seat, admit): (u8, u128),
+        codes: &[u32],
+        cands: &[PlanCand],
+        chosen: &mut [bool],
+        out: &mut [(u16, u8); MAX_CANDS],
+    ) -> Option<usize> {
+        let mut k = 0;
+        for (c, on) in cands.iter().zip(chosen).filter(|(_, on)| **on) {
+            let Yield::Fixed {
+                mut words,
+                len,
+                abil,
+            } = c.yield_
+            else {
+                continue;
+            };
+            if abil != ABIL_REPEAT {
+                continue;
+            }
+            *on = false;
+            let owed = &mut words[..usize::from(len)];
+            for &code in codes {
+                let Action::Mana { slot, ability } = decode(code) else {
+                    continue;
+                };
+                if self.refs.ref_of(self.g, slot).map(u32::from) != Some(c.key) {
+                    continue;
+                }
+                let Some(ab) = self.slot_ability(slot, ability) else {
+                    continue;
+                };
+                let Some(y) = self.linear_yield(seat, slot, &ab, admit) else {
+                    continue;
+                };
+                let (key, each) = (unit::key_of(y.words[0]), unit::count(y.words[0]));
+                let Some(w) = owed
+                    .iter_mut()
+                    .find(|w| unit::count(**w) > 0 && unit::key_of(**w) == key)
+                else {
+                    continue;
+                };
+                for _ in 0..unit::count(*w) / each.max(1) {
+                    *out.get_mut(k)? = (u16::try_from(c.key).ok()?, ability);
+                    k += 1;
+                }
+                *w = 0;
+            }
+            if owed.iter().any(|&w| unit::count(w) > 0) {
+                return None;
+            }
+        }
+        Some(k)
+    }
+}
+
+#[cfg(test)]
+#[path = "canon_mana_objects_tests.rs"]
+mod tests;
