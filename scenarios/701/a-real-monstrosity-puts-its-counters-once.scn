@@ -1,0 +1,48 @@
+# Four seats. A real 3/3 creature (Oracle id 07f62413-92cc-4f44-a827-a7c3a7318602)
+# has an activated ability that makes it monstrous with three +1/+1 counters.
+# p1 activates it: the creature becomes a monstrous 6/6. Activating it again
+# does nothing at all, since a permanent that is monstrous already gets no
+# counters and no second designation (CR 701.37a).
+scenario a-real-monstrosity-puts-its-counters-once
+cites 701.37a
+source cr-rule 701.37a
+seats 4
+format commander
+tag keyword activated counters designation oracle multiplayer
+def "Big Cyclops" oracle 07f62413-92cc-4f44-a827-a7c3a7318602
+
+[setup]
+card p1 battlefield "Big Cyclops" as @cy
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {10}{R}{R}
+turn p1 main1
+priority p1
+
+[expect]
+not-monstrous @cy
+stats @cy 3 3
+
+[actions]
+p1 activate @cy ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monstrous @cy
+stats @cy 6 6
+
+[actions]
+p1 activate @cy ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monstrous @cy
+stats @cy 6 6

@@ -85,6 +85,10 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             super::tokens(k, seen);
             obj_ref(*host, seen);
         }
+        Effect::CreateTokensAttacking(k, _, at) => {
+            super::tokens(k, seen);
+            at.iter().for_each(|p| player_ref(*p, seen));
+        }
         Effect::PutAttached {
             set,
             controller,

@@ -54,7 +54,18 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
     let jump = hole(t);
     t.release(mark, c);
     let found_before = t.found_live;
-    crate::routine::created::lines(steps, c, t)?;
+    match steps {
+        // CR 608.2c: "discard [cards], then draw that many": the later steps
+        // read what the discard moved, and none of them is read itself.
+        [first @ Effect::Discard(_), rest @ ..] if !rest.is_empty() && t.this_way.read() => {
+            crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
+            t.this_way.quiet = true;
+            let done = crate::routine::created::lines(rest, c, t);
+            t.this_way.quiet = false;
+            done?;
+        }
+        _ => crate::routine::created::lines(steps, c, t)?,
+    }
     t.found_live |= found_before;
     let end = t.pc();
     fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
@@ -80,14 +91,16 @@ fn may_targets(steps: &[Effect], t: &Text<'_>) -> Option<Vec<u8>> {
     if crate::toggle::on("may-without-target-asks") {
         return None;
     }
-    let mut all = 0u8;
-    for e in steps {
-        let m = crate::routine::targets::mask(core::slice::from_ref(e));
-        if m == 0 {
-            return None;
-        }
-        all |= m;
+    // CR 118.3, 608.2d: the first step is what is chosen; when it acts on
+    // targets that are gone, nothing is asked and no later step runs, whatever
+    // it reads.
+    let first = crate::routine::targets::mask(steps.get(..1)?);
+    if first == 0 {
+        return None;
     }
+    let all = steps.iter().fold(0u8, |a, e| {
+        a | crate::routine::targets::mask(core::slice::from_ref(e))
+    });
     let mut regs = Vec::new();
     for i in 0..8u8 {
         if all >> i & 1 == 0 {

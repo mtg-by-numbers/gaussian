@@ -1,0 +1,51 @@
+# Four seats. A real enchantment (Oracle id aa1de5ce-ddd4-4c1f-8c52-0311f4419e7b)
+# makes a small token, tapped and attacking, whenever a creature its controller
+# has attacks. The source is no attacker, so there is no player it attacks to
+# start from (CR 508.4): the token starts at the first opponent, and its
+# controller is asked which player or planeswalker it attacks (here p4). Its
+# damage goes to p4; the creature that was declared attacks p2.
+scenario an-enchantment-making-an-attacking-token-asks-for-the-defender
+cites 508.4 508.7
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack token oracle multiplayer
+def "Stand-in Banner" oracle aa1de5ce-ddd4-4c1f-8c52-0311f4419e7b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Banner"
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 2
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+life p3 40
+life p4 39

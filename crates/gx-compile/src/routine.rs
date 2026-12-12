@@ -67,7 +67,7 @@ mod follow;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
-mod keyword_act;
+pub mod keyword_act;
 mod library;
 pub(crate) mod linked;
 pub(crate) mod m1p;
@@ -433,6 +433,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
             attach::later(e, c, t)?
         }
         Effect::CreateTokensAttached(..)
+        | Effect::CreateTokensAttacking(..)
         | Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.

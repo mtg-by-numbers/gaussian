@@ -20,12 +20,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PayByDoingNotAsked,
         &["118.12"],
-        &["a-real-may-draw-then-discard-declined-does-nothing"],
+        &[
+            "a-real-may-draw-then-discard-declined-does-nothing",
+            "a-real-may-destroy-then-gain-life-declined-does-nothing",
+        ],
     ),
     (
         M::PayByDoingRestUnconditional,
         &["118.12"],
-        &["a-real-may-draw-then-discard-declined-does-nothing"],
+        &[
+            "a-real-may-draw-then-discard-declined-does-nothing",
+            "a-real-may-destroy-then-gain-life-declined-does-nothing",
+            "a-real-may-put-a-hand-card-on-the-bottom-declined-draws-nothing",
+        ],
     ),
 ];
 

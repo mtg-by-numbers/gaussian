@@ -239,6 +239,12 @@ fn is_monarch_you(a: &Value) -> bool {
         && kind(field(a, "player")) == Some("AbilityController")
 }
 
+/// `a` names the controller and the descended state (CR 700.11).
+fn is_descended_you(a: &Value) -> bool {
+    field(a, "state").str() == Some("Descended")
+        && kind(field(a, "player")) == Some("AbilityController")
+}
+
 /// `a` names the controller and max speed (`speed >= 4`, CR 702.178a, 702.179e).
 pub(crate) fn is_max_speed_you(a: &Value) -> bool {
     field(a, "state").str() == Some("MaxSpeed")
@@ -275,6 +281,18 @@ fn has_max_speed_test(v: &Value) -> bool {
     }
 }
 
+/// Whether `v` holds a `PlayerState` of `Descended` for the controller.
+fn has_descended_test(v: &Value) -> bool {
+    match v {
+        Value::Arr(a) => a.iter().any(has_descended_test),
+        Value::Obj(m) => {
+            (kind(v) == Some("PlayerState") && is_descended_you(args(v)))
+                || m.iter().any(|(_, x)| has_descended_test(x))
+        }
+        _ => false,
+    }
+}
+
 /// `a` names the controller and a full party (CR 700.8c).
 fn is_full_party_you(a: &Value) -> bool {
     field(a, "state").str() == Some("FullParty")
@@ -293,8 +311,9 @@ fn has_full_party_test(v: &Value) -> bool {
     }
 }
 
-/// Exempts the parser kinds of the monarch, max-speed or full-party test inside
-/// an ability that holds it for the controller (CR 726.2, 702.179e, 700.8c).
+/// Exempts the parser kinds of the monarch, max-speed, full-party or descended
+/// test inside an ability that holds it for the controller (CR 726.2, 702.179e,
+/// 700.8c, 700.11).
 fn exempt(a: &Value, k: &str) -> bool {
     (matches!(k, "Condition::PlayerState" | "PlayerState::FullParty") && has_full_party_test(a))
         ||
@@ -303,6 +322,8 @@ fn exempt(a: &Value, k: &str) -> bool {
             && has_max_speed_test(a))
         || (matches!(k, "Condition::PlayerState" | "PlayerState::CommittedCrime")
             && has_crime_test(a))
+        || (matches!(k, "Condition::PlayerState" | "PlayerState::Descended")
+            && has_descended_test(a))
 }
 
 /// A condition `c` of kind `PlayerState`: "you're the monarch" lowers to
@@ -321,6 +342,16 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
                 Num::Expr(Box::new(Expr::TurnHistory(
                     PlayerSet::One(PlayerRef::You),
                     History::Crimes,
+                ))),
+                Cmp::Ge,
+                Num::Fixed(1),
+            ))
+        } else if is_descended_you(a) {
+            // CR 700.11: a permanent card went to the controller's graveyard.
+            Ok(Cond::Compare(
+                Num::Expr(Box::new(Expr::TurnHistory(
+                    PlayerSet::One(PlayerRef::You),
+                    History::Descended,
                 ))),
                 Cmp::Ge,
                 Num::Fixed(1),

@@ -74,6 +74,10 @@ pub mod prop {
     /// it controls that fill distinct roles among Cleric, Rogue, Warrior and
     /// Wizard; the operand is a seat.
     pub const PARTY: u8 = 25;
+    /// 1 if the object has the monstrous designation (the `facts` word's
+    /// `MONSTROUS` is not 0), else 0 (CR 701.37b); a departed object reads its
+    /// held word.
+    pub const MONSTROUS: u8 = 26;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in
