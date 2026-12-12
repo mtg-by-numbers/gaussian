@@ -64,6 +64,7 @@ use gx_view::ce::part::layout;
 use gx_view::chars;
 
 use super::{FLAGS, Listing, SlotWalk, costmods, flag, locked_total, operand};
+use crate::control::player_rules::Sources;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
@@ -155,10 +156,12 @@ use alt_ask::{alt_record, face_of};
 /// its graveyard with a flashback permission (CR 702.34a), with a permission
 /// at the card's own cost (CR 601.3), or marked by a permission a resolving
 /// ability granted this turn ([`turn_permit`]), ascending by slot.
+/// `rules` gives the player rules this listing found to the printed one.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
+    rules: &mut Option<Sources>,
 ) {
     let prog = cx.env.derive.prog;
     let casting = prog.has_casting();
@@ -175,10 +178,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // One copy of the listing for a program with cost modifiers, one for a
     // program with none, as the printed listing does.
     match (prog.has_cost_mods(), cx.env.flex_pips) {
-        (false, false) => others(cx, seat, sink, casting, &mut Listing::<false, false>::new()),
-        (true, false) => others(cx, seat, sink, casting, &mut Listing::<true, false>::new()),
-        (false, true) => others(cx, seat, sink, casting, &mut Listing::<false, true>::new()),
-        (true, true) => others(cx, seat, sink, casting, &mut Listing::<true, true>::new()),
+        (false, false) => others::<_, _, _, _, false, false>(cx, seat, sink, casting, rules),
+        (true, false) => others::<_, _, _, _, true, false>(cx, seat, sink, casting, rules),
+        (false, true) => others::<_, _, _, _, false, true>(cx, seat, sink, casting, rules),
+        (true, true) => others::<_, _, _, _, true, true>(cx, seat, sink, casting, rules),
     }
 }
 
@@ -200,8 +203,12 @@ fn others<
     seat: u8,
     sink: &mut Sink,
     casting: bool,
-    memo: &mut Listing<MODS, FLEX>,
+    rules: &mut Option<Sources>,
 ) {
+    let memo = &mut Listing::<MODS, FLEX>::new();
+    if let Some(found) = rules {
+        memo.sources = Some(*found);
+    }
     let prog = cx.env.derive.prog;
     // The record and mark walks are filled in place: a walk is a bit per slot
     // of the largest layout, too wide to build and copy out at every listing.
@@ -212,7 +219,10 @@ fn others<
     let mut marks = SlotWalk::empty();
     turn_permit::slots(cx, seat, &mut marks);
     let mut permits = exile_permit::slots(cx, seat, false);
-    let mut offers = top_permit::offers(cx, seat);
+    let mut offers = top_permit::offers(cx, seat, memo);
+    if let (None, Some(found)) = (&rules, &memo.sources) {
+        *rules = Some(*found);
+    }
     while let Some((slot, [recorded, marked, permitted, offered])) =
         next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk])
     {

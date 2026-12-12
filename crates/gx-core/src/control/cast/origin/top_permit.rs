@@ -33,9 +33,9 @@
 //! (CR 305.1, 305.2): `control::land` asks [`lands`] and [`land_ok`] (module
 //! `lands`), and the play counts against the turn's land plays.
 //!
-//! Cost: `Program::has_play_permits` false is one flag per listing; else one
-//! `chars` pull and one battlefield walk per listing, then a test per card
-//! offered.
+//! Cost: `Program::has_play_permits` false is one flag per listing; else the
+//! listing's one walk for player rules (`Listing::sources`), then a test per
+//! card and permission. A listing writes nothing, so its cards share the walk.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
@@ -170,23 +170,27 @@ impl Permits {
     /// sources the rest are dropped.
     fn add(&mut self, obj: ObjRef, seat: u8, (card, face): (u16, u8), list: &[PlayerRule]) {
         for (i, rule) in list.iter().enumerate() {
-            let Ok(idx) = u8::try_from(i) else { break };
-            if !kind::is_permit(rule.kind) {
-                continue;
-            }
-            if let Some(at) = self.src.get_mut(self.n) {
-                *at = Src {
-                    obj,
-                    seat,
-                    kind: rule.kind,
-                    n: rule.n,
-                    face,
-                    idx,
-                    card,
-                };
-                self.n += 1;
+            if kind::is_permit(rule.kind) {
+                self.push(obj, seat, (card, face), i, rule);
             }
         }
+    }
+
+    /// Keeps the permission `rule`, the `i`th player rule of `(card, face)`.
+    fn push(&mut self, obj: ObjRef, seat: u8, at: (u16, u8), i: usize, rule: &PlayerRule) {
+        let (Ok(idx), Some(src)) = (u8::try_from(i), self.src.get_mut(self.n)) else {
+            return;
+        };
+        *src = Src {
+            obj,
+            seat,
+            kind: rule.kind,
+            n: rule.n,
+            face: at.1,
+            idx,
+            card: at.0,
+        };
+        self.n += 1;
     }
 
     /// The permissions of kind `k`.
@@ -197,6 +201,39 @@ impl Permits {
     fn any(&self, k: u8) -> bool {
         self.of_kind(k).next().is_some()
     }
+}
+
+/// The permissions of `seat` a listing reads: from the player rules it holds
+/// (`Listing::sources`), or [`gather`]ed when those are more than it keeps.
+fn listed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+) -> Result<Permits, StepError> {
+    let prog = cx.env.derive.prog;
+    if !prog.has_play_permits() {
+        return Ok(Permits::NONE);
+    }
+    let Some(rules) = memo.sources(cx, seat)?.rules(prog) else {
+        return gather(cx, seat);
+    };
+    let mut out = Permits::NONE;
+    let slots = cx.g.regions().slots;
+    for (s, i, rule) in rules.filter(|(_, _, r)| kind::is_permit(r.kind)) {
+        let obj = ObjRef {
+            slot: s.slot,
+            incarnation: slots.get(usize::from(s.slot)).map_or(0, |x| x.incarnation),
+        };
+        out.push(obj, seat, (s.card, s.face), i, rule);
+    }
+    Ok(out)
 }
 
 /// The permissions `seat` has now: none, with no walk, for a program with no
@@ -287,12 +324,20 @@ pub(super) struct Offers {
 
 /// The slots `seat` may cast from by a static play permission, ascending, and
 /// the permissions behind them (an empty walk when there is none).
-pub(super) fn offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn offers<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    memo: &mut Listing<MODS, FLEX>,
 ) -> Offers {
     let mut walk = SlotWalk::empty();
-    let permits = gather(cx, seat).unwrap_or(Permits::NONE);
+    let permits = listed(cx, memo, seat).unwrap_or(Permits::NONE);
     if permits.n == 0 {
         return Offers { walk, permits };
     }
@@ -635,11 +680,21 @@ pub(in crate::control::cast) fn spends_any<
     card: u16,
 ) -> Result<bool, StepError> {
     let p = gather(cx, seat)?;
-    let prog = cx.env.derive.prog;
-    Ok(p.of_kind(kind::SPEND_ANY_TYPE)
-        .any(|s| passes(prog, cx.g, seat, card, None, s))
+    Ok(any_type(cx.env.derive.prog, cx.g, seat, card, &p))
+}
+
+/// [`spends_any`] under the permissions `p`.
+fn any_type<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    seat: u8,
+    card: u16,
+    p: &Permits,
+) -> bool {
+    p.of_kind(kind::SPEND_ANY_TYPE)
+        .any(|s| passes(prog, g, seat, card, None, s))
         || p.of_kind(kind::PLAY_FROM_TOP)
-            .any(|s| s.n & permit::ANY_MANA != 0 && passes(prog, cx.g, seat, card, None, s)))
+            .any(|s| s.n & permit::ANY_MANA != 0 && passes(prog, g, seat, card, None, s))
 }
 
 /// `spell` priced as the printed listing tests it: with every coloured pip
@@ -651,13 +706,21 @@ pub(in crate::control::cast) fn listed_any<
     L: FullLog + ?Sized,
     G: GameStore,
     C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     card: u16,
     spell: &gx_prog::spell::Spell<'a>,
 ) -> Result<Option<gx_prog::spell::Spell<'a>>, StepError> {
-    if !cx.env.derive.prog.has_play_permits() || !spends_any(cx, seat, card)? {
+    let prog = cx.env.derive.prog;
+    if !prog.has_play_permits() {
+        return Ok(None);
+    }
+    let p = listed(cx, memo, seat)?;
+    if !any_type(prog, cx.g, seat, card, &p) {
         return Ok(None);
     }
     let mut out = *spell;
@@ -665,67 +728,12 @@ pub(in crate::control::cast) fn listed_any<
     Ok(Some(out))
 }
 
-/// The seats that look at the top card of their library now (CR 401.5, 701.20):
-/// before a seat gets priority, each seat whose permanent has the permission
-/// with the look bit learns the top card of its library, as a `LookAt` row to
-/// that seat alone (the seat view and the blob redaction read the slot's
-/// `known` mask, so they agree). A top card the seat already knows costs no
-/// row; a program with no play permission pays one flag.
-pub(in crate::control) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<(), StepError> {
-    let prog = cx.env.derive.prog;
-    if !prog.has_play_permits() {
-        return Ok(());
-    }
-    cx.pull(ViewId::Chars)?;
-    let p = Permits::of(prog, cx.g, &cx.d.view(), None);
-    let mut batch = None;
-    for src in p
-        .of_kind(kind::PLAY_FROM_TOP)
-        .filter(|s| s.n & permit::LOOK != 0)
-    {
-        let r = cx.g.regions();
-        let top = zone::segment(
-            r.order,
-            r.zones,
-            r.index,
-            zone::library(usize::from(src.seat)),
-        )
-        .first()
-        .and_then(|&s| r.slots.get(usize::from(s)).map(|x| (s, *x)));
-        let Some((si, x)) = top else { continue };
-        let bit = 1u32 << src.seat;
-        if u32::from(x.known) & bit != 0 {
-            continue;
-        }
-        // The wrong engine shows the card to every seat.
-        let mask = if gx_state::mutant::on("permit-top-looked-by-all") {
-            (1u32 << r.n) - 1
-        } else {
-            bit
-        };
-        let obj = ObjRef {
-            slot: si,
-            incarnation: x.incarnation,
-        };
-        let b = match batch {
-            Some(b) => b,
-            None => {
-                let b = cx.batch()?;
-                batch = Some(b);
-                b
-            }
-        };
-        cx.emit(&Event::new(K::LookAt, b).with_a(obj.to_u32()).with_b(mask))?;
-    }
-    Ok(())
-}
-
 mod grant;
 pub(in crate::control) use grant::entering;
 mod lands;
 pub(in crate::control) use lands::{land_ok, lands};
+mod look;
+pub(in crate::control) use look::look;
 mod each_turn;
 
 #[cfg(test)]
