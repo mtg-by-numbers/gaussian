@@ -41,10 +41,11 @@ pub const KINDS: &[&str] = &[
     "ObjectState::CostPaid",
     "CastCost::Spectacle",
     "ObjectFilter::KickedWith",
+    "ObjectFilter::Cast",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/8";
+pub const VERSION: &str = "flow/9";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -226,7 +227,11 @@ fn tests_source(e: &Effect) -> bool {
     fn cond(c: &Cond) -> bool {
         match c {
             Cond::Is(ObjRef::Source, _) | Cond::Kicked | Cond::KickedWith(_) => true,
-            Cond::Is(..) | Cond::Compare(..) | Cond::GiftPromised | Cond::AltCostPaid => false,
+            Cond::Is(..)
+            | Cond::Compare(..)
+            | Cond::GiftPromised
+            | Cond::AltCostPaid
+            | Cond::SourceCast(_) => false,
             // Tested only when the event occurs, while the source exists.
             Cond::OnEvent(_) => false,
             Cond::Paid(_) => false,
@@ -436,8 +441,15 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
         if kind(f) == Some("KickedWith") {
             return Ok(Cond::KickedWith(kicked_with(f)?));
         }
+        // CR 601.2, 603.4: "if you cast it (from your hand)".
+        if kind(f) == Some("Cast") {
+            return Ok(Cond::SourceCast(cast_from(f)?));
+        }
         if kind(f) == Some("Not") {
             let inner = args(f);
+            if kind(inner) == Some("Cast") {
+                return Ok(Cond::Not(Box::new(Cond::SourceCast(cast_from(inner)?))));
+            }
             if kind(inner) == Some("State") {
                 if args(inner).str() == Some("Kicked") {
                     return Ok(Cond::Not(Box::new(Cond::Kicked)));
@@ -451,5 +463,41 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
             }
         }
     }
+    if kind(f) == Some("Cast") || (kind(f) == Some("Not") && kind(args(f)) == Some("Cast")) {
+        return Err(shape("cast test of another object"));
+    }
     Ok(Cond::Is(obj_ref(o)?, filter(f)?))
+}
+
+/// The zone a `Cast` object filter `f` names (CR 601.2a): none for "was
+/// cast", else the hand, graveyard or exile it was cast from. The caster is
+/// not recorded (owner decision on #2733): `by` is absent or the ability's
+/// controller, and a hand or graveyard names its owner or every player.
+fn cast_from(f: &Value) -> Result<Option<Zone>, Refusal> {
+    let a = args(f);
+    match field(a, "by") {
+        Value::Null => {}
+        by if kind(by) == Some("One") && kind(args(by)) == Some("AbilityController") => {}
+        _ => return Err(shape("cast by another player")),
+    }
+    let from = field(a, "from");
+    if matches!(from, Value::Null) {
+        return Ok(None);
+    }
+    if from.get("Shared").and_then(Value::str) == Some("Exile") {
+        return Ok(Some(Zone::Exile));
+    }
+    let Some(p) = from.get("Players") else {
+        return Err(shape("cast from zone"));
+    };
+    let who = field(p, "players");
+    let mine = kind(who) == Some("One") && kind(args(who)) == Some("AbilityController");
+    if !mine && kind(who) != Some("All") {
+        return Err(shape("cast from another player's zone"));
+    }
+    match field(p, "zone").str() {
+        Some("Hand") => Ok(Some(Zone::Hand)),
+        Some("Graveyard") => Ok(Some(Zone::Graveyard)),
+        _ => Err(shape("cast from zone")),
+    }
 }

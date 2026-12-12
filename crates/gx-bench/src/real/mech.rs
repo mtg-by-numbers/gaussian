@@ -130,6 +130,15 @@ pub(super) fn rebound(rows: &[Row], card: u16) -> bool {
         .is_some_and(|r| r.mech.rebound)
 }
 
+/// Whether card id `card` (row `card - 1`) reads the zone it was cast from
+/// (`Program::reads_cast_from`, CR 601.2a).
+pub(super) fn reads_cast_from(rows: &[Row], card: u16) -> bool {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .is_some_and(|r| r.mech.cast_from)
+}
+
 impl Facts {
     /// The facts of `rows`, compiled with the subtype table `st` (the one
     /// table the program's faces and filters share). A basic land type no

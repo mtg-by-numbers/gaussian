@@ -670,7 +670,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
         // CR 122.1f, 102.2, 800.4a: some living opponent's seat counters.
         C::OpponentCounters(k, op, n) => super::counter::opponent_counters(*k, *op, n, c, t)?,
-        C::EchoDue | C::AltCostPaid | C::Renowned => row::source_test(k, t)?,
+        C::EchoDue | C::AltCostPaid | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
     })
 }
 

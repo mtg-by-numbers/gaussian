@@ -326,6 +326,7 @@ impl Program for OracleBook {
         fn madness_cost(&self, card: u16, face: u8) -> Option<Pips>;
         fn has_rebound(&self) -> bool;
         fn rebound(&self, card: u16, face: u8) -> bool;
+        fn reads_cast_from(&self, card: u16, face: u8) -> bool;
         fn has_alt_riders(&self) -> bool;
         fn alt_rider(&self, card: u16, face: u8) -> u8;
         fn casting(&self, card: u16, face: u8) -> &[Casting];

@@ -46,16 +46,34 @@ fn rebound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         })
 }
 
-/// CR 702.88a: as the cast of `o` (the `Cast` frame's bytes at `at`)
-/// commits, a rebound face cast from a hand gets the cast-from fact its
-/// resolution reads. Returns the frame's cast-from zone code.
+/// Whether the live stack object `o` is a face whose program reads the zone it
+/// was cast from (`Program::reads_cast_from`, CR 601.2a, 603.4), not a copy or
+/// a token.
+fn reads_cast_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> bool {
+    let prog: &dyn Program = cx.env.derive.prog;
+    let r = cx.g.regions();
+    r.slots
+        .get(usize::from(o.slot))
+        .filter(|s| s.incarnation == o.incarnation)
+        .is_some_and(|s| {
+            s.status & (status::TOKEN | status::COPY) == 0 && prog.reads_cast_from(s.card, s.face)
+        })
+}
+
+/// CR 702.88a, 601.2a: as the cast of `o` (the `Cast` frame's bytes at `at`)
+/// commits, a rebound face cast from a hand, and a face whose program reads
+/// where it was cast from, gets the cast-from fact its resolution or its
+/// triggers read. Returns the frame's cast-from zone code.
 pub(in crate::control) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
     o: ObjRef,
 ) -> Result<u8, StepError> {
     let from = cx.read(at + super::super::FROM, 1) as u8;
-    if from != zone_code::HAND || !rebound(cx, o) {
+    if (from != zone_code::HAND || !rebound(cx, o)) && !reads_cast_from(cx, o) {
         return Ok(from);
     }
     let bt = cx.batch()?;

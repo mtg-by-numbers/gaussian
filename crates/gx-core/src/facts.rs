@@ -34,6 +34,8 @@ pub fn flag_prop(w: u64, p: u8) -> u32 {
     match p {
         prop::GIFT_PROMISED => u32::from(get(w, gx_state::facts::GIFT) != 0),
         prop::ALT_PAID => u32::from(get(w, gx_state::facts::ALT) != 0),
+        // CR 601.2a: the zone the spell was cast from + 1, 0 when never cast.
+        prop::CAST_FROM => get(w, gx_state::facts::ZONE) as u32,
         _ => renowned(w),
     }
 }
