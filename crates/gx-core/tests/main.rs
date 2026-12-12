@@ -151,6 +151,7 @@ files! {
     filter_anyclause = "filter_anyclause.rs",
     filter_computed_read = "filter_computed_read.rs",
     filter_cx_prepared = "filter_cx_prepared.rs",
+    filter_names_zone = "filter_names_zone.rs",
     flex_alt_cost = "flex_alt_cost.rs",
     flow = "flow.rs",
     follow_event_subject = "follow_event_subject.rs",

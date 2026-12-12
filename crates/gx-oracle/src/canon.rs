@@ -164,7 +164,8 @@
 //!    printed (an ability another object grants comes after the printed ones), source by source in
 //!    ascending key order. This never changes which sources are chosen.
 //!    Where a step adds more mana than the set counted on (a triggered mana ability, CR 605.4a),
-//!    the rest is chosen again by this rule from the pool as it then stands.
+//!    the rest is chosen again by this rule from the pool as it then stands. Where no set pays, each
+//!    source counts with all the mana one tap of it adds, such a trigger's too.
 //!
 //! 2a. In a followed run the follower does not apply this rule. It pays exactly the leader's `M`
 //! steps, in order, through its own offered options, and stops with `X follow` when it cannot. The

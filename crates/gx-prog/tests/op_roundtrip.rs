@@ -119,10 +119,10 @@ fn the_filter_example_assembles() {
 #[test]
 fn malformed_ops_are_refused() {
     let free = Op {
-        opcode: 0xB0,
+        opcode: 0xB1,
         ..Op::ZERO
     };
-    assert_eq!(Instr::decode(free), Err(DecodeError::Opcode(0xB0)));
+    assert_eq!(Instr::decode(free), Err(DecodeError::Opcode(0xB1)));
     let reserved = Op {
         opcode: 0xC0,
         ..Op::ZERO

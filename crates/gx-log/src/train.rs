@@ -23,8 +23,9 @@
 //! game   = seed:var rotation:u8 end:u8 turn:var place2:u8*seats
 //!          share:var*seats left:var*seats samples:var sample*
 //! sample = len:var at:var turn:var seat:u8 choice:var rows:var*blocks zz*
-//!          options:var zz* cands:var cand* value:zz*seats
+//!          options:var zz* cands:var cand* value:zz*seats random:var?
 //! cand   = option:var visits:var prior:var q:zz
+//! random = 0 for none, else the marked candidate's index in `cands` plus 1
 //! var    = unsigned LEB128;  zz = zigzag, then var;  str = len:var UTF-8
 //! ```
 //!
@@ -50,6 +51,14 @@
 //! game only: [`read`] stops at a torn tail and says how many bytes it
 //! dropped. A sample has its length in front, so a later minor version may
 //! append fields to it that this reader skips.
+//!
+//! **Minor 1** appends `random` to each sample: which root candidate the
+//! search drew at random from the moves its limit cut (`cand_random`,
+//! `Outcome::root_random`), so a trainer can tell it from the search's own
+//! picks: its visits are the budget's, not a judgement. A file is minor 1
+//! only when its writer marks ([`Writer::marking`], [`header_marked`]); any
+//! other file is byte for byte a minor 0 file, and a reader of one sees
+//! `random == None`.
 
 use crate::game::{Cur, End, fnv64, framed, text, var};
 
@@ -58,7 +67,7 @@ pub const MAGIC: [u8; 7] = *b"gxtrain";
 /// The major version: a reader refuses any other.
 pub const MAJOR: u16 = 1;
 /// The minor version: additions a version-1 reader may skip.
-pub const MINOR: u16 = 0;
+pub const MINOR: u16 = 1;
 
 /// A block's shape: its name, cells a row, and its row bound.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,6 +154,9 @@ pub struct Sample {
     pub options: Vec<i32>,
     pub cands: Vec<Cand>,
     pub value: Vec<i64>,
+    /// The index in `cands` of the candidate drawn at random (minor 1); `None`
+    /// for none drawn and for a file of minor 0.
+    pub random: Option<u16>,
 }
 
 /// What the end of a game knows.
@@ -218,11 +230,20 @@ fn shape(b: &mut Vec<u8>, s: &Shape) {
     var(b, u64::from(s.max));
 }
 
-/// The file's opening bytes: magic, version and header.
+/// The file's opening bytes: magic, version 1.0 and header.
 pub fn header(h: &Header, out: &mut Vec<u8>) {
+    opening(h, 0, out);
+}
+
+/// The opening bytes of a file whose samples carry `random` (minor 1).
+pub fn header_marked(h: &Header, out: &mut Vec<u8>) {
+    opening(h, 1, out);
+}
+
+fn opening(h: &Header, minor: u16, out: &mut Vec<u8>) {
     out.extend_from_slice(&MAGIC);
     out.extend_from_slice(&MAJOR.to_le_bytes());
-    out.extend_from_slice(&MINOR.to_le_bytes());
+    out.extend_from_slice(&minor.to_le_bytes());
     let mut b = Vec::new();
     text(&mut b, &h.commit);
     text(&mut b, &h.cards);
@@ -256,11 +277,32 @@ pub struct Writer {
     sample: Vec<u8>,
     n: u64,
     last: u64,
+    marks: bool,
 }
 
 impl Writer {
-    /// Appends `d`, or refuses it by the field that does not fit `h`.
+    /// A writer of minor 1 samples (each ends with `random`); pair it with
+    /// [`header_marked`].
+    pub fn marking() -> Writer {
+        Writer {
+            marks: true,
+            ..Writer::default()
+        }
+    }
+
+    /// Appends `d` with no candidate marked.
     pub fn sample(&mut self, h: &Header, d: &Decision<'_>) -> Result<(), Refused> {
+        self.sample_marked(h, d, None)
+    }
+
+    /// Appends `d`, with the candidate index `random` marked as the random
+    /// one, or refuses it by the field that does not fit `h`.
+    pub fn sample_marked(
+        &mut self,
+        h: &Header,
+        d: &Decision<'_>,
+        random: Option<u16>,
+    ) -> Result<(), Refused> {
         let seats = usize::from(h.seats);
         let ow = usize::from(h.options.width);
         let n = d.options.len() / ow.max(1);
@@ -286,6 +328,8 @@ impl Writer {
         )?;
         unfit(d.value.len() == seats, "value")?;
         unfit(d.cands.iter().all(|c| usize::from(c.option) < n), "cands")?;
+        let drawn = random.is_none_or(|i| self.marks && usize::from(i) < d.cands.len());
+        unfit(drawn, "random")?;
         let cells: usize = h
             .blocks
             .iter()
@@ -324,6 +368,9 @@ impl Writer {
         }
         for v in d.value {
             zz(b, *v);
+        }
+        if self.marks {
+            var(b, random.map_or(0, |i| u64::from(i) + 1));
         }
         framed(&mut self.body, b, false);
         self.n += 1;
@@ -460,6 +507,15 @@ fn parse_sample(b: &[u8], h: &Header, minor: u16, last: u64) -> Option<Sample> {
         });
     }
     let value = zzs(&mut c, usize::from(h.seats))?;
+    let random = if minor >= 1 && !c.done() {
+        let r: u16 = c.small()?;
+        if usize::from(r) > cands.len() {
+            return None;
+        }
+        r.checked_sub(1)
+    } else {
+        None
+    };
     let choice_ok = if n == 0 { choice == 0 } else { choice < n };
     let ok = seat < h.seats && choice_ok && cands.iter().all(|c| c.option < n);
     (ok && n <= h.options.max && (c.done() || minor > MINOR)).then_some(Sample {
@@ -473,6 +529,7 @@ fn parse_sample(b: &[u8], h: &Header, minor: u16, last: u64) -> Option<Sample> {
         options,
         cands,
         value,
+        random,
     })
 }
 

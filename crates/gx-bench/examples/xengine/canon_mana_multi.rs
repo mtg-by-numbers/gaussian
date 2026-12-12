@@ -29,6 +29,8 @@ use crate::canon_state::CountingRng;
 
 /// Most abilities one source may offer to the plan as alternatives.
 pub(super) const MAX_ALTS: usize = 16;
+/// Most activations of one source a plan with sources that cost mana counts.
+const MAX_COPIES: u8 = 4;
 /// Most multi sources one window may carry.
 const MAX_MULTI: usize = 8;
 /// Most combinations of the multi sources' abilities one window may try.
@@ -180,6 +182,27 @@ impl SlotYield {
             self.ways(&one[..n], &most, &mut count, (0, k));
         }
         self.big |= self.n > n;
+    }
+
+    /// Beside sources that cost mana (no `pips`), one activation may pay such a
+    /// source and the next the cost itself: the candidate just pushed stands
+    /// once for each activation, at most [`MAX_COPIES`] times.
+    pub(super) fn copies(
+        &self,
+        pips: Option<&[u8; 8]>,
+        out: &mut [PlanCand; MAX_CANDS],
+        n: &mut usize,
+    ) {
+        if pips.is_some() || !self.all || self.n == 0 || self.big {
+            return;
+        }
+        for _ in 1..self.uses.min(MAX_COPIES) {
+            let Some(&last) = n.checked_sub(1).and_then(|i| out.get(i)) else {
+                return;
+            };
+            let Some(to) = out.get_mut(*n) else { return };
+            (*to, *n) = (last, *n + 1);
+        }
     }
 
     /// Pushes one alternative for each way to give abilities `at` and on the

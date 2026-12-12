@@ -95,6 +95,7 @@ impl super::Mutation {
             Self::CrCompile(m) => Some(toggle(m)),
             Self::CrCompileA(m) => Some(super::cr_compile_a::toggle(m)),
             Self::CrCompileB(m) => Some(super::cr_compile_b::toggle(m)),
+            Self::M1State(m) => super::m1_state::toggle(m),
             Self::CrCompileC(m) => Some(super::cr_compile_c::toggle(m)),
             Self::CrCompile700(m) => Some(super::cr_compile_700::toggle(m)),
             Self::CrCompileKw2a(m) => Some(super::cr_compile_kw2a::toggle(m)),

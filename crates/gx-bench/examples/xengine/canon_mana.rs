@@ -73,6 +73,8 @@ pub(super) struct ManaPlan {
     pub(super) taking: Option<(u16, u16)>,
     /// The units the pool holds after the step just taken, as planned.
     pub(super) expect: u32,
+    /// The payment whose plan counts the extra mana of a tap (`canon_mana_extra.rs`).
+    pub(super) trial: Option<Decision>,
 }
 
 impl ManaPlan {
@@ -86,6 +88,7 @@ impl ManaPlan {
             used: 0,
             taking: None,
             expect: u32::MAX,
+            trial: None,
         }
     }
 
@@ -451,7 +454,7 @@ impl<P: Program> CanonSession<'_, P> {
         let mut cur: Option<SlotMech> = None;
         let mut cy = SlotYield::new();
         let mut slot_life = 0u32;
-        for &c in codes {
+        for (idx, &c) in codes.iter().enumerate() {
             let Action::Mana { slot, ability } = decode(c) else {
                 continue;
             };
@@ -461,6 +464,7 @@ impl<P: Program> CanonSession<'_, P> {
                 budget.charge(slot_life);
                 cy.repeat(again);
                 self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
+                cy.copies(again, out, &mut n);
                 (cur, cy, slot_life) = (None, SlotYield::new(), 0);
             }
             let Some(ab) = self.slot_ability(slot, ability) else {
@@ -495,6 +499,11 @@ impl<P: Program> CanonSession<'_, P> {
                     .map(|(pk, amt)| LinearYield::single(pk, amt));
                 (Some(k), y)
             };
+            let (own, y) = (y, self.with_extra(idx, y, admit));
+            let unit_key = match (own, y) {
+                (Some(a), Some(b)) if b.total > a.total => None,
+                _ => unit_key,
+            };
             let cm = cur.get_or_insert_with(|| SlotMech::new(slot));
             cm.note(ability, unit_key);
             cy.note(ability, y);
@@ -509,22 +518,12 @@ impl<P: Program> CanonSession<'_, P> {
             budget.charge(slot_life);
             cy.repeat(again);
             self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
+            cy.copies(again, out, &mut n);
         }
         Some(n)
     }
 
-    pub(super) fn compute_mana_plan(
-        &mut self,
-        d: &Decision,
-        codes: &[u32],
-    ) -> Result<(), &'static str> {
-        match self.plan_with(d, codes, false) {
-            Err("life") => self.plan_with(d, codes, true),
-            res => res,
-        }
-    }
-
-    fn plan_with(
+    pub(super) fn plan_with(
         &mut self,
         d: &Decision,
         codes: &[u32],
@@ -703,6 +702,8 @@ mod tap_once;
 
 #[path = "canon_mana_again.rs"]
 mod again;
+#[path = "canon_mana_extra.rs"]
+mod extra;
 
 #[path = "canon_mana_slot.rs"]
 mod slot;

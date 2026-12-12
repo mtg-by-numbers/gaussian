@@ -138,7 +138,7 @@ impl Exec<'_> {
 
     /// Stages the creation of an emblem of face `card` for `seat` in the
     /// command zone (CR 114.1). No free slot is a capacity refusal.
-    fn stage_create<G: EmitStore + ?Sized>(
+    pub(super) fn stage_create<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         card: u16,

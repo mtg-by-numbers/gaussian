@@ -25,6 +25,7 @@ mod cr2_queries;
 mod cr2_status;
 mod cr2_tokens;
 mod cr2_turns;
+mod dungeon;
 mod effects;
 mod either;
 pub(super) mod face;
@@ -125,6 +126,7 @@ ext_program! {
 #[derive(Default)]
 pub struct ScenarioProgram {
     rows: Vec<Row>,
+    dungeons: Vec<gx_prog::dungeon::Dungeon>,
     /// Layer-4 parts of `static` words, by routine.
     parts: BTreeMap<u16, Part>,
     /// Program filters of `static ... where ...` parts, by routine (`Program::part_filter`).
@@ -266,6 +268,7 @@ impl ScenarioProgram {
         tokens::link(&mut p, defs, mutation)?;
         flow::link(&mut p, defs, &mut ids, mutation)?;
         ext_link(&mut p, defs, &mut ids, mutation)?;
+        dungeon::link(&mut p, defs)?;
         p.init_name_universe();
         p.flex = mana::flex(&p, mutation);
         p.restricted = mana::restricted(&p, mutation);
@@ -319,6 +322,9 @@ impl Program for ScenarioProgram {
     }
     fn has_aftermath(&self) -> bool {
         self.aftermath
+    }
+    fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] {
+        &self.dungeons
     }
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
         &self.tally
