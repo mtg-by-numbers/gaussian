@@ -1,0 +1,204 @@
+//! Per-seat value targets and completed-Q policy targets shared by `mlp/1`
+//! and `attn/1` (`#4176`).
+
+use crate::corpus::Record;
+use crate::fit::Value;
+
+/// Default visit offset `c_visit` for [`Policy::CompletedQ`].
+pub const COMPLETED_Q_VISIT: f32 = 50.0;
+/// Default linear Q scale `c_scale` for [`Policy::CompletedQ`].
+pub const COMPLETED_Q_SCALE: f32 = 0.1;
+
+/// What the policy head is trained toward.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Policy {
+    /// Each option's share of the root visits.
+    #[default]
+    Visits,
+    /// Completed-Q policy improvement target:
+    /// `softmax(ln(prior[a]) + sigma(completed_q[a]))`, completing unvisited
+    /// candidates with `v_mix` and `sigma(q) = (c_visit + max_visits) * c_scale * q`.
+    CompletedQ {
+        /// Visit count offset (`c_visit >= 0`, default `50.0`).
+        c_visit: f32,
+        /// Linear Q-value scale (`c_scale >= 0`, default `0.1`).
+        c_scale: f32,
+    },
+    /// No policy target (value-target-only training).
+    None,
+}
+
+impl Policy {
+    /// [`Policy::CompletedQ`] with defaults (`c_visit = 50.0`, `c_scale = 0.1`).
+    pub const fn completed_q() -> Policy {
+        Policy::CompletedQ {
+            c_visit: COMPLETED_Q_VISIT,
+            c_scale: COMPLETED_Q_SCALE,
+        }
+    }
+
+    /// `visits`, `completed-q`, `completed-q:SCALE`, `completed-q:VISIT:SCALE`, or `none`.
+    pub fn parse(s: &str) -> Option<Policy> {
+        let ok = |t: &str| t.parse::<f32>().ok().filter(|v| v.is_finite() && *v >= 0.0);
+        match s {
+            "visits" => Some(Policy::Visits),
+            "none" => Some(Policy::None),
+            "completed-q" => Some(Policy::completed_q()),
+            _ => {
+                let mut it = s.strip_prefix("completed-q:")?.split(':');
+                let a = ok(it.next()?)?;
+                let (c_visit, c_scale) = match (it.next(), it.next()) {
+                    (None, _) => (COMPLETED_Q_VISIT, a),
+                    (Some(b), None) => (a, ok(b)?),
+                    _ => return None,
+                };
+                Some(Policy::CompletedQ { c_visit, c_scale })
+            }
+        }
+    }
+}
+
+impl core::fmt::Display for Policy {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match *self {
+            Policy::Visits => write!(f, "visits"),
+            Policy::None => write!(f, "none"),
+            Policy::CompletedQ { c_visit, c_scale }
+                if c_visit == COMPLETED_Q_VISIT && c_scale == COMPLETED_Q_SCALE =>
+            {
+                write!(f, "completed-q")
+            }
+            Policy::CompletedQ { c_visit, c_scale } => write!(f, "completed-q:{c_visit}:{c_scale}"),
+        }
+    }
+}
+
+/// `v` over its sum, rounded once to `f32`; none when the sum is not positive.
+pub(crate) fn norm(v: &[f64]) -> Option<Vec<f32>> {
+    let sum: f64 = v.iter().sum();
+    (sum > 0.0).then(|| v.iter().map(|x| (x / sum) as f32).collect())
+}
+
+/// Pure per-seat game outcome shares over `m` seat rows, rotated via `abs_at`.
+/// Returns `None` when no seat row has a positive share (a stalled game).
+pub fn outcome_target(r: &Record, m: usize, abs_at: impl Fn(usize) -> usize) -> Option<Vec<f32>> {
+    let raw: Vec<f64> = (0..m)
+        .map(|row| r.shares.get(abs_at(row)).map_or(0.0, |&v| v as f64))
+        .collect();
+    norm(&raw)
+}
+
+/// Per-seat value target over `m` seat rows under `value`, rotated via `abs_at`.
+pub fn value_target(
+    r: &Record,
+    m: usize,
+    value: Value,
+    abs_at: impl Fn(usize) -> usize,
+) -> Option<Vec<f32>> {
+    let outcome = || outcome_target(r, m, &abs_at);
+    let root = || {
+        let raw: Vec<f64> = (0..m)
+            .map(|row| r.root.get(abs_at(row)).map_or(0.0, |&v| v.max(0) as f64))
+            .collect();
+        norm(&raw)
+    };
+    match value {
+        Value::Outcome => outcome(),
+        Value::Root => root(),
+        Value::Mix(w) => match (outcome(), root()) {
+            (Some(o), Some(q)) => {
+                let w = f64::from(w.clamp(0.0, 1.0));
+                let mix = |(a, b): (&f32, &f32)| f64::from(*a) * w + f64::from(*b) * (1.0 - w);
+                norm(&o.iter().zip(&q).map(mix).collect::<Vec<_>>())
+            }
+            (o, q) => o.or(q),
+        },
+    }
+}
+
+/// Policy target over `r`'s options under `policy` (`one`: pot units).
+/// Returns `None` for `Policy::None` or when `r` has no visits.
+pub fn policy_target(r: &Record, one: u64, policy: Policy) -> Option<Vec<f32>> {
+    match policy {
+        Policy::None => None,
+        Policy::Visits => norm(&r.visits.iter().map(|&v| f64::from(v)).collect::<Vec<_>>()),
+        Policy::CompletedQ { c_visit, c_scale } => completed_q(r, one, c_visit, c_scale),
+    }
+}
+
+/// Normalised search prior over `r`'s root candidate support (0 outside support).
+fn option_priors(r: &Record) -> Option<Vec<f64>> {
+    let n = r.visits.len();
+    let p_sum: u64 = if r.opt_prior.len() == n {
+        r.opt_prior.iter().map(|&p| u64::from(p)).sum()
+    } else {
+        0
+    };
+    let floor = (p_sum as f64 * 1e-6).max(1e-6);
+    let mut pi: Vec<f64> = (0..n)
+        .map(|i| {
+            let pr = r.opt_prior.get(i).copied().unwrap_or(0);
+            if p_sum > 0 && pr > 0 {
+                f64::from(pr)
+            } else if r.visits[i] > 0 {
+                if p_sum > 0 { floor } else { 1.0 }
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    let tot: f64 = pi.iter().sum();
+    (tot > 0.0).then(|| {
+        pi.iter_mut().for_each(|p| *p /= tot);
+        pi
+    })
+}
+
+/// Completed-Q policy improvement target over `r`'s root candidates.
+fn completed_q(r: &Record, one: u64, c_visit: f32, c_scale: f32) -> Option<Vec<f32>> {
+    let total_visits: u64 = r.visits.iter().map(|&v| u64::from(v)).sum();
+    if r.visits.is_empty() || total_visits == 0 {
+        return None;
+    }
+    let pi = option_priors(r)?;
+    let max_v = r.visits.iter().copied().max().unwrap_or(0);
+    let one_f = one.max(1) as f64;
+    let q_of = |i| {
+        r.opt_q
+            .get(i)
+            .map_or(0.0, |&v| (v as f64 / one_f).clamp(-1.0, 1.0))
+    };
+    let (mut p_vis, mut q_pi, mut q_vis) = (0.0, 0.0, 0.0);
+    for (i, &vis) in r.visits.iter().enumerate().filter(|&(_, &v)| v > 0) {
+        let qi = q_of(i);
+        p_vis += pi[i];
+        q_pi += pi[i] * qi;
+        q_vis += f64::from(vis) * qi;
+    }
+    let n_tot = total_visits as f64;
+    let q_vis = q_vis / n_tot;
+    let q_bar = if p_vis > 0.0 { q_pi / p_vis } else { q_vis };
+    let has_root = r.root.iter().any(|&v| v != 0);
+    let v_root = has_root
+        .then(|| r.root.get(usize::from(r.seat)).copied())
+        .flatten()
+        .map_or(q_vis, |v| (v as f64 / one_f).clamp(-1.0, 1.0));
+    let v_mix = (v_root + n_tot * q_bar) / (1.0 + n_tot);
+    let mult = (f64::from(c_visit) + f64::from(max_v)) * f64::from(c_scale);
+
+    let mut max_l = f64::NEG_INFINITY;
+    let mut buf = vec![f64::NEG_INFINITY; pi.len()];
+    for (i, b) in buf.iter_mut().enumerate().filter(|&(i, _)| pi[i] > 0.0) {
+        let delta = if r.visits[i] > 0 {
+            q_of(i) - v_mix
+        } else {
+            0.0
+        };
+        *b = pi[i].ln() + mult * delta;
+        max_l = max_l.max(*b);
+    }
+    for (w, &p) in buf.iter_mut().zip(&pi) {
+        *w = if p > 0.0 { (*w - max_l).exp() } else { 0.0 };
+    }
+    norm(&buf)
+}

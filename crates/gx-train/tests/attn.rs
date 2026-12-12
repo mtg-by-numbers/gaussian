@@ -16,6 +16,7 @@ use gx_train::attn::fit::{AttnData, AttnSettings, evaluate_parallel, fit, report
 use gx_train::attn::input::{InputScratch, InputV3};
 use gx_train::attn::{AttnTrainCfg, quant};
 use gx_train::corpus::{Corpus, Record};
+use gx_train::fit::{Policy, Value};
 
 fn synthetic_corpus(games: u64) -> Corpus {
     let one = 10_000u64;
@@ -64,6 +65,7 @@ fn synthetic_corpus(games: u64) -> Corpus {
                 place2: place2.clone(),
                 left: left.clone(),
                 opt_q,
+                opt_prior: vec![(one / n_opts.max(1) as u64) as u32; n_opts],
             });
         }
     }
@@ -450,4 +452,66 @@ fn gxtrain_place2_aux_head_outcome_value_and_compat_files() {
     assert_eq!(p_m1_fit.digest(), p_with.digest());
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn attn_per_seat_outcome_stalled_leaf_and_completed_q_fits() {
+    let lv = Level::SCALAR;
+    let (mut tr, ev) = (synthetic_corpus(6), synthetic_corpus(2));
+    for (i, r) in tr.records.iter_mut().enumerate() {
+        if i % 2 == 1 {
+            r.visits.fill(0);
+            r.opt_prior.fill(0);
+            r.root.fill(0);
+        }
+        if r.seed == 105 {
+            r.shares.fill(0);
+        }
+    }
+    let mk = |policy, threads| AttnSettings {
+        seed: 7,
+        epochs: 2,
+        batch: 8,
+        lr: 2e-3,
+        threads,
+        value: Some(Value::Outcome),
+        policy,
+        cfg: AttnTrainCfg {
+            model: Cfg::DEFAULT,
+            aux: false,
+            ..AttnTrainCfg::default()
+        },
+        ..AttnSettings::default()
+    };
+    let d_vo = AttnData::from_split(&tr, &ev, &mk(Policy::None, 1), None).expect("d_vo");
+    assert!(d_vo.targets.iter().all(|t| d_vo.policy_slice(t).is_empty()));
+    assert!((30..36).all(|i| d_vo.targets[i].value().is_empty()));
+    let mut eps = Vec::new();
+    let p_vo = fit(lv, &mk(Policy::None, 1), &d_vo, |e| eps.push(*e)).expect("vo1");
+    assert_eq!(
+        p_vo.digest(),
+        fit(lv, &mk(Policy::None, 4), &d_vo, |_| {})
+            .expect("v4")
+            .digest()
+    );
+    assert!(
+        eps.iter()
+            .all(|e| e.eval.pol_samples == 0 && e.train_pol == 0.0)
+    );
+    let rep = report(lv, &d_vo, &p_vo, "attn-vo").expect("rep");
+    let m = gx_infer::load(&rep.file, &Registry::builtin(), &Archs::for_level(lv)).expect("load");
+    check(m.as_ref(), &ROWS_2, &[]).expect("kit");
+
+    let d_cq = AttnData::from_split(&tr, &ev, &mk(Policy::completed_q(), 1), None).expect("d_cq");
+    assert!(d_cq.policy_slice(&d_cq.targets[1]).is_empty());
+    let p0 = d_cq.policy_slice(&d_cq.targets[0]);
+    let s0: f32 = p0.iter().sum();
+    assert!((s0 - 1.0).abs() < 1e-5, "len={} sum={s0}", p0.len());
+    let mut ecq = Vec::new();
+    let p_cq = fit(lv, &mk(Policy::completed_q(), 1), &d_cq, |e| ecq.push(*e)).expect("cq1");
+    let cq4 = fit(lv, &mk(Policy::completed_q(), 4), &d_cq, |_| {})
+        .expect("cq4")
+        .digest();
+    assert!(p_cq.digest() == cq4 && ecq.iter().all(|e| e.train_pol > 0.0));
+    assert_ne!(p_cq.digest(), p_vo.digest());
 }
