@@ -7,7 +7,7 @@
 # attacks any more, and both players were attacked in this step all the same;
 # the attacker and the player nobody attacked were not. Four seats.
 scenario a-spell-for-the-attacked-asks-the-declaration-not-the-attackers
-cites 601.3 506.4 508.6
+cites 601.3 508.6
 source cr-rule 601.3
 seats 4
 format commander
