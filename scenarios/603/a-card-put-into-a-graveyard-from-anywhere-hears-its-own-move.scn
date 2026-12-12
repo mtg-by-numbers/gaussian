@@ -1,0 +1,24 @@
+# A card's own trigger "when this is put into a graveyard from anywhere"
+# (CR 603.6c) still hears the card go there from the battlefield: the card is
+# the object that moved, and the row reads it as it is in the graveyard.
+scenario a-card-put-into-a-graveyard-from-anywhere-hears-its-own-move
+cites 603.6c
+source cr-rule 603.6c
+seats 2
+format duel
+tag trigger zone look-back
+def "Stand-in Relic" artifact triggered to-graveyard this "GAIN_LIFE ctx.controller, #1; RET" activated {0} "RET" cost sacrifice this
+
+[setup]
+card p1 battlefield "Stand-in Relic" as @relic
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @relic
+
+[expect]
+zone @relic graveyard
+count p1 stack 2
