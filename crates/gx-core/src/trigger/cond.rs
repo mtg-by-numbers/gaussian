@@ -720,7 +720,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         }
         // CR 603.4, 500.4: a this-turn tally when the event occurs, the same
         // read `GET_TALLY` makes as the ability resolves.
-        cond::TURN_HISTORY => c.tally_id().is_some_and(|id| turn_history(g, c, ctl, id)),
+        cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
+            gx_prog::spell::tally::assert_read(prog.tally_reads(), id);
+            turn_history(g, c, ctl, id)
+        }),
         // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
         // "if you didn't" (value 0), when the event occurs.
         cond::ATTACKED_THIS_TURN => attacked_this_turn(g, ctl) == (c.value != 0),

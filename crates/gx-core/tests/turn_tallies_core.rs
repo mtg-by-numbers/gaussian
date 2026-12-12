@@ -14,7 +14,7 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE, INSTANT, LAND, SORCERY};
 use gx_core::act::{self, Acted};
 use gx_prog::filter::Subtypes;
 use gx_prog::spell::tally::{
-    FREERUNNING_DAMAGE, INSTANT_SORCERY_SPELLS_CAST, NONCREATURE_SPELLS_CAST, SACRIFICES,
+    DESCENDED, FREERUNNING_DAMAGE, INSTANT_SORCERY_SPELLS_CAST, NONCREATURE_SPELLS_CAST, SACRIFICES,
 };
 use gx_state::event::tally::{CASTS, CREATURES_DIED, NONLAND_ENTERED};
 use gx_state::event::{
@@ -44,10 +44,23 @@ const FREE: usize = FREERUNNING_DAMAGE as usize;
 const NONCREATURE_CAST: usize = NONCREATURE_SPELLS_CAST as usize;
 const INSTANT_SORCERY_CAST: usize = INSTANT_SORCERY_SPELLS_CAST as usize;
 const SACRIFICE_COUNT: usize = SACRIFICES as usize;
+const DESCENDED_COUNT: usize = DESCENDED as usize;
 
 struct Book;
 
+/// `Book` with no reader of any tally (`Program::tally_reads` is 0).
+struct Quiet;
+
+impl Program for Quiet {
+    fn face(&self, card: u16, face: u8) -> Face {
+        Book.face(card, face)
+    }
+}
+
 impl Program for Book {
+    fn tally_reads(&self) -> u64 {
+        1 << DESCENDED
+    }
     fn face(&self, card: u16, _face: u8) -> Face {
         let types = match card {
             FIELD => LAND,
@@ -128,8 +141,12 @@ fn put(g: &mut St, d: &mut Dv, seat: u8, zone_id: u8, card: u16) -> ObjRef {
 }
 
 fn run(g: &mut St, d: &mut Dv, x: &mut Scratch, events: &[Event]) {
+    run_with(&Book, g, d, x, events);
+}
+
+fn run_with(prog: &dyn Program, g: &mut St, d: &mut Dv, x: &mut Scratch, events: &[Event]) {
     let mut pcx = PullCx {
-        prog: &Book,
+        prog,
         work: Work::work(x),
     };
     let res = act::act::<Full, _, _>(g, d, &mut NoLog, &mut pcx, events, &[], &[]).expect("act");
@@ -416,4 +433,57 @@ fn sacrifice_moves_record_controller_sacrifice_tally() {
     for s in 0..4 {
         assert_eq!(g.history[s][SACRIFICE_COUNT], 0);
     }
+}
+
+/// CR 700.11, 500.4: a permanent card put into its owner's graveyard from any
+/// zone counts once for that owner; a token, an instant, a sorcery and a move
+/// that did not end in a graveyard do not; the tally starts over next turn.
+#[test]
+fn permanent_cards_put_into_a_graveyard_from_any_zone_descend() {
+    let (mut g, mut d, mut x) = world();
+    let bf = zone::battlefield(4);
+    let held = put(&mut g, &mut d, 1, zone::hand(1), BEAR);
+    let milled = put(&mut g, &mut d, 1, zone::library(1), FIELD);
+    let stack_spell = put(&mut g, &mut d, 1, zone::hand(1), BOLT);
+    let sorcery = put(&mut g, &mut d, 1, zone::library(1), RITUAL);
+    let exiled = put(&mut g, &mut d, 1, zone::hand(1), BEAR);
+    let theirs = put(&mut g, &mut d, 2, bf, RELIC);
+    let (make, tok) = token(&mut g, 1);
+    run(&mut g, &mut d, &mut x, &[make]);
+    let gy1 = to(zone::graveyard(1));
+    run(
+        &mut g,
+        &mut d,
+        &mut x,
+        &[
+            Event::zone_move(0, held.to_u32(), gy1, Cause::Discard),
+            Event::zone_move(0, milled.to_u32(), gy1, Cause::Mill),
+            Event::zone_move(0, stack_spell.to_u32(), gy1, Cause::Discard),
+            Event::zone_move(0, sorcery.to_u32(), gy1, Cause::Mill),
+            Event::zone_move(0, exiled.to_u32(), to(zone::exile(4)), Cause::Effect),
+            Event::zone_move(0, tok.to_u32(), gy1, Cause::Destroy),
+            Event::zone_move(0, theirs.to_u32(), to(zone::graveyard(2)), Cause::Destroy),
+        ],
+    );
+    assert_eq!(g.history[1][DESCENDED_COUNT], 2);
+    assert_eq!(g.history[2][DESCENDED_COUNT], 1);
+    for s in [0, 3] {
+        assert_eq!(g.history[s][DESCENDED_COUNT], 0);
+    }
+    let tb = Event::new(K::TurnBegin, 0).with_seat(0);
+    gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &tb, &[]).expect("turn");
+    for s in 0..4 {
+        assert_eq!(g.history[s][DESCENDED_COUNT], 0);
+    }
+}
+
+/// A program that reads no tally pays for none: a permanent card put into a
+/// graveyard writes no `DESCENDED` row (`Program::tally_reads`).
+#[test]
+fn an_unread_descended_tally_is_not_written() {
+    let (mut g, mut d, mut x) = world();
+    let milled = put(&mut g, &mut d, 1, zone::library(1), FIELD);
+    let ev = Event::zone_move(0, milled.to_u32(), to(zone::graveyard(1)), Cause::Mill);
+    run_with(&Quiet, &mut g, &mut d, &mut x, &[ev]);
+    assert_eq!(g.history[1][DESCENDED_COUNT], 0);
 }
