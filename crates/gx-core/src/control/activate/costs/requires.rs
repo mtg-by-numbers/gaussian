@@ -229,3 +229,26 @@ pub(super) fn same_name<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                 >= need
     })
 }
+
+/// Whether leg kind `k` is an activation test the cost stage passes by.
+pub(super) const fn never_paid(k: u8) -> bool {
+    matches!(
+        k,
+        leg::REQUIRES_CONTROL | leg::REQUIRES_SAME_NAME | gx_prog::spell_legs::COULD_PRODUCE
+    )
+}
+
+/// [`same_name`] for `leg::REQUIRES_SAME_NAME`, [`super::could::holds`] for
+/// `spell_legs::COULD_PRODUCE` (CR 602.5b, 106.7).
+pub(super) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    if l.kind == gx_prog::spell_legs::COULD_PRODUCE {
+        super::could::holds(cx, seat, slot, l)
+    } else {
+        same_name(cx, seat, slot, l)
+    }
+}

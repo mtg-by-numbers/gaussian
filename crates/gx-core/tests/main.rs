@@ -20,6 +20,7 @@ files! {
     act_ready = "act_ready.rs",
     act_replace = "act_replace.rs",
     act_review = "act_review.rs",
+    activate_could_produce = "activate_could_produce.rs",
     activate_mana = "activate_mana.rs",
     activate_reduce = "activate_reduce.rs",
     activate_requires = "activate_requires.rs",
