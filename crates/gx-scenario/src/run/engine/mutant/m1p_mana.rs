@@ -95,6 +95,11 @@ group! {
     /// A permanent tapped for another source's cost still pays its own mana
     /// (wrong, CR 118.10, 605.1a, 601.2g).
     TapCostSourceKeepsMana,
+    /// Mana restricted to abilities of sources in any zone is read as the
+    /// battlefield's, so it pays no cycling ability from a hand (wrong, CR
+    /// 106.6, 109.2c, 602.2b, 702.29a). Engine point `mana-any-zone-ignored`
+    /// in `gx-core::control::admit`.
+    AnyZoneFlagIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -149,6 +154,7 @@ pub const POINTS: &[(M, &str)] = &[
         "counter-mana-potential-ignored",
     ),
     (M::TapCostSourceKeepsMana, "tap-cost-source-keeps-mana"),
+    (M::AnyZoneFlagIgnored, "mana-any-zone-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -238,6 +244,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["artifact-ability-mana-rejects-cycling-an-artifact-card-in-hand"],
     ),
     (
+        M::AnyZoneFlagIgnored,
+        &["106.6"],
+        &["artifact-ability-mana-of-any-source-pays-cycling-an-artifact-card-in-hand"],
+    ),
+    (
         M::CoupledFilterTapOnly,
         &["605.3a", "601.2g"],
         &["paid-and-repeatable-mana-filters-pay-a-cast"],
@@ -315,6 +326,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs",
     ),
     (M::AbilityRestrictionIgnoresZone, "gx-core::control::admit"),
+    (M::AnyZoneFlagIgnored, "gx-core::control::admit"),
     (
         M::CoupledFilterTapOnly,
         "gx-core::control::activate::potential::coupled",
@@ -378,7 +390,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledCostSkipsAbilityMana
         | M::CoupledBundlesFirstOnly
         | M::CounterManaPotentialIgnored
-        | M::TapCostSourceKeepsMana => None,
+        | M::TapCostSourceKeepsMana
+        | M::AnyZoneFlagIgnored => None,
     }
 }
 

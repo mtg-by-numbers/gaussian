@@ -252,6 +252,7 @@ fn spell_cast_and_sacrifice_histories_compile() {
         ),
         (History::Sacrifices, tally::SACRIFICES),
         (History::Crimes, tally::CRIMES),
+        (History::TokensCreated, tally::TOKENS_CREATED),
     ];
     for (h, id) in cases {
         let own = Cond::Compare(

@@ -108,6 +108,7 @@ gx_tests(
         "cite_homes",
         "coloured_mana_mutants",
         "corpus",
+        "emblem_mutants",
         "follows_edges_a",
         "fuse_mutants",
         "ledger",
@@ -146,6 +147,7 @@ gx_tests(
         "cite_homes",
         "coloured_mana_mutants",
         "corpus",
+        "emblem_mutants",
         "follows_edges_a",
         "fuse_mutants",
         "ledger",
@@ -196,6 +198,7 @@ gx_tests(
         # changes that add one word conflict in git (docs/hld/16-scenarios.md, "Word groups").
         "word_claims": glob(["claims/**"]),
         "coloured_mana_mutants": LEDGER_DATA,
+        "emblem_mutants": LEDGER_DATA,
         "core_copy_mutants": LEDGER_DATA,
         "optional_discard_pick": LEDGER_DATA,
         "core_link_mutants": LEDGER_DATA,

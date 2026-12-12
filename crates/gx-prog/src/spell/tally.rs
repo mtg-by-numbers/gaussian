@@ -66,6 +66,10 @@ pub const CRIMES: u16 = 17;
 /// (CR 700.11), from any zone: the row's eleventh open id, written beside
 /// `ZoneMove` rows in `gx-core::act::tally`.
 pub const DESCENDED: u16 = 18;
+/// Tokens the seat created this turn (CR 111.2), whoever they enter under:
+/// the row's twelfth open id, written beside `Cause::Create` `ZoneMove` rows in
+/// `gx-core::act::tally`.
+pub const TOKENS_CREATED: u16 = 19;
 /// Every this-turn tally id above, with its name: the registry the id
 /// test reads (no id twice, every constant listed, every id under
 /// [`WATCH_FROM`]). A new tally is a line here.
@@ -88,11 +92,12 @@ pub const ALL: &[(u16, &str)] = &[
     (SACRIFICES, "SACRIFICES"),
     (CRIMES, "CRIMES"),
     (DESCENDED, "DESCENDED"),
+    (TOKENS_CREATED, "TOKENS_CREATED"),
 ];
 
 /// The tallies `act` writes only for a program that reads them
-/// (`Program::tally_reads`), a mask by id: [`DESCENDED`].
-pub const GATED: u64 = 1 << DESCENDED;
+/// (`Program::tally_reads`), a mask by id: [`DESCENDED`], [`TOKENS_CREATED`].
+pub const GATED: u64 = 1 << DESCENDED | 1 << TOKENS_CREATED;
 
 /// The guard against a silent zero: an engine read of tally `id` (flags
 /// ignored) whose id is gated asserts the program's `reads` mask holds it, so
@@ -106,7 +111,7 @@ pub fn assert_read(reads: u64, id: u16) {
 }
 
 /// The first id of the watched filters (#4400): watch `k` of the program counts
-/// in id `WATCH_FROM + k`. Ids 19 to 23 stay free; ids from
+/// in id `WATCH_FROM + k`. Ids 20 to 23 stay free; ids from
 /// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
 /// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
 /// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).

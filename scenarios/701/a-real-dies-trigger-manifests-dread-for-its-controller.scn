@@ -1,0 +1,53 @@
+# Four seats. A real creature (Oracle id 114725ef-ac81-4d13-9153-0a303c3ce9c4)
+# manifests dread when it dies: its controller looks at the top two cards of
+# their library, manifests one as a face-down 2/2 and puts the other into
+# their graveyard (CR 701.62a). Only the controller sees the two cards
+# while they choose (CR 708.5).
+scenario a-real-dies-trigger-manifests-dread-for-its-controller
+cites 701.62a
+source cr-rule 701.62a
+seats 4
+format commander
+tag token faces trigger oracle multiplayer
+def "Dread Rodent" oracle 114725ef-ac81-4d13-9153-0a303c3ce9c4
+def "Hidden Drake" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Hidden Colossus" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Dread Rodent" as @rat
+card p1 library "Hidden Colossus" as @first
+card p1 library "Hidden Drake" as @second
+card p1 library "Filler Card" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @rat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @rat graveyard
+decision p1 choose
+known-to @first p1
+hidden-from @first p2
+hidden-from @second p3
+
+[actions]
+p1 choose @second
+
+[expect]
+zone @second battlefield
+face-down @second
+stats @second 2 2
+hidden-from @second p2
+zone @first graveyard
+zone @third library
+count p1 battlefield 1
+count p2 battlefield 0

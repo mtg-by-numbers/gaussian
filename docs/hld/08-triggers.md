@@ -287,6 +287,17 @@ declaration's batch (`control::combat::attack_count`, skipping put-attacking
 entries and reselects). A `cond::OBJ_TURN_NTH` row carries the link id in
 its filter slot (`spell::obj_turn_nth`) and compares the event object's
 count (0 when absent) against `value` (`trigger::cond::turn_count`).
+`gx-compile` has no `gx-core` edge, so the id is restated as
+`gx_prog::spell::ATTACKS_TURN`, which the `marks_registry` test pins to
+`marks::link::ATTACKS_TURN`; a link id is read by `Cond::link_id`, never `Cond::tally_id`, whose
+ids a program link may rewrite as a watch's (a link id carries those bits).
+"The first time this creature attacks each turn" (`NthEachTurn(Attacks(this), 1)`)
+compiles to this row, never to the once-each-turn mark (CR 603.2h: an attack
+before the source arrived, or one that did not trigger, still counts); with
+the intervening "if" the attacked player has the most life
+(`Cond::DefenderHasMostLife`, CR 702.105a) the trigger row is `ALL_OF` of the
+two tests when the attack is declared, and the routine tests the "if" again as
+it resolves (CR 603.4).
 
 Cost: one condition lookup and one kind compare per program entry whose
 subject passed; a count reads every slot once.

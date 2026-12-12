@@ -14,9 +14,24 @@ use gx_core::marks::{link, routine, used_rows};
 /// that says why it is not an id. A line the tree no longer has is stale.
 const ALLOWED: &[(&str, &str, &str)] = &[
     (
+        "gx-prog/src/spell/cond_row.rs",
+        "0x7E07",
+        "mirror of link::ATTACKS_TURN (gx-compile has no gx-core edge), pinned by the test below",
+    ),
+    (
         "gx-blob/src/canon/rewrite.rs",
         "0x7F70",
         "mirror of link::PREPARED_COPY (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E10",
+        "mirror of link::ONCE_TAKEN (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E17",
+        "mirror of the last id of link::ONCE_TAKEN's eight, pinned by blob_link_tag",
     ),
     (
         "gx-core/src/control/activate/costs/loyalty.rs",
@@ -351,4 +366,11 @@ fn no_engine_id_is_written_outside_the_registry() {
         offenders.join("\n  ")
     );
     assert!(stale.is_empty(), "{} stale allowance(s)", stale.len());
+}
+
+/// The attack count's id gx-prog restates for the compile (`spell::
+/// ATTACKS_TURN`, read by `cond::OBJ_TURN_NTH`) is the registry's.
+#[test]
+fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
+    assert_eq!(gx_prog::spell::ATTACKS_TURN, gx_core::marks::link::ATTACKS_TURN);
 }

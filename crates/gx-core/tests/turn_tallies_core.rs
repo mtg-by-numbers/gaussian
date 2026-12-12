@@ -15,6 +15,7 @@ use gx_core::act::{self, Acted};
 use gx_prog::filter::Subtypes;
 use gx_prog::spell::tally::{
     DESCENDED, FREERUNNING_DAMAGE, INSTANT_SORCERY_SPELLS_CAST, NONCREATURE_SPELLS_CAST, SACRIFICES,
+    TOKENS_CREATED,
 };
 use gx_state::event::tally::{CASTS, CREATURES_DIED, NONLAND_ENTERED};
 use gx_state::event::{
@@ -45,6 +46,7 @@ const NONCREATURE_CAST: usize = NONCREATURE_SPELLS_CAST as usize;
 const INSTANT_SORCERY_CAST: usize = INSTANT_SORCERY_SPELLS_CAST as usize;
 const SACRIFICE_COUNT: usize = SACRIFICES as usize;
 const DESCENDED_COUNT: usize = DESCENDED as usize;
+const CREATED_COUNT: usize = TOKENS_CREATED as usize;
 
 struct Book;
 
@@ -59,7 +61,7 @@ impl Program for Quiet {
 
 impl Program for Book {
     fn tally_reads(&self) -> u64 {
-        1 << DESCENDED
+        1 << DESCENDED | 1 << TOKENS_CREATED
     }
     fn face(&self, card: u16, _face: u8) -> Face {
         let types = match card {
@@ -486,4 +488,55 @@ fn an_unread_descended_tally_is_not_written() {
     let ev = Event::zone_move(0, milled.to_u32(), to(zone::graveyard(1)), Cause::Mill);
     run_with(&Quiet, &mut g, &mut d, &mut x, &[ev]);
     assert_eq!(g.history[1][DESCENDED_COUNT], 0);
+}
+
+/// CR 111.2, 500.4: each token created counts once for the seat that created
+/// it (two make two), another seat's creation does not count for
+/// it, and the tally starts over next turn.
+#[test]
+fn each_token_created_counts_once_for_its_creator() {
+    let (mut g, mut d, mut x) = world();
+    for seat in [1, 1, 2] {
+        let (make, _) = token(&mut g, seat);
+        run(&mut g, &mut d, &mut x, &[make]);
+    }
+    assert_eq!(g.history[1][CREATED_COUNT], 2);
+    assert_eq!(g.history[2][CREATED_COUNT], 1);
+    for s in [0, 3] {
+        assert_eq!(g.history[s][CREATED_COUNT], 0);
+    }
+    let tb = Event::new(K::TurnBegin, 0).with_seat(0);
+    gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &tb, &[]).expect("turn");
+    for s in 0..4 {
+        assert_eq!(g.history[s][CREATED_COUNT], 0);
+    }
+}
+
+/// A program that reads no tally pays for none: a token created writes no
+/// `TOKENS_CREATED` row (`Program::tally_reads`).
+#[test]
+fn an_unread_tokens_created_tally_is_not_written() {
+    let (mut g, mut d, mut x) = world();
+    let (a, _) = token(&mut g, 1);
+    run_with(&Quiet, &mut g, &mut d, &mut x, &[a]);
+    assert_eq!(g.history[1][CREATED_COUNT], 0);
+}
+
+/// A program that reads only one gated tally does not pay for the other: a
+/// token created is not counted when only `DESCENDED` is read.
+#[test]
+fn a_program_reading_descended_alone_does_not_count_tokens() {
+    struct OnlyDescended;
+    impl Program for OnlyDescended {
+        fn tally_reads(&self) -> u64 {
+            1 << DESCENDED
+        }
+        fn face(&self, card: u16, face: u8) -> Face {
+            Book.face(card, face)
+        }
+    }
+    let (mut g, mut d, mut x) = world();
+    let (a, _) = token(&mut g, 1);
+    run_with(&OnlyDescended, &mut g, &mut d, &mut x, &[a]);
+    assert_eq!(g.history[1][CREATED_COUNT], 0);
 }

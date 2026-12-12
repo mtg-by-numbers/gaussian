@@ -85,7 +85,7 @@ fn each_partner_ability_is_a_pairing() {
 fn no_partner_ability_no_pairing() {
     let f = facts(&face(r#""Creature""#, r#""Human""#, ""));
     assert_eq!(f.pairings, [Pairing::None; 2]);
-    assert_eq!(f.kinds, Kinds(0));
+    assert_eq!(f.kinds, Kinds::CREATURE.or(Kinds::LEGENDARY));
 }
 
 /// CR 702.124k: a legendary Background enchantment card is a Background.

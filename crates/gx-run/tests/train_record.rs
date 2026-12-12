@@ -21,6 +21,8 @@ use gx_search::tree::Outcome;
 const CAP: u64 = 600;
 const COMMIT: &str = "test-commit";
 const SEARCH: &str = "search-tree-4";
+/// [`SEARCH`] without the base policy's share of the prior (D31): its prior is uniform.
+const UNIFORM: &str = "search-tree-4[base_prior_own=0.0]";
 
 /// An arm that counts the tree searches its inner arm ran, then hands each
 /// on as the inner arm would.
@@ -65,17 +67,17 @@ fn path(name: &str, ext: &str) -> std::path::PathBuf {
     dir.join(format!("gx-run-{name}-{}.{ext}", std::process::id()))
 }
 
-/// The search arm at seat `rot`, `hbot` at the others, its searches counted
+/// The search arm `arm` at seat `rot`, `hbot` at the others, its searches counted
 /// in `n`.
 fn seated<'p>(
     t: &'p Tables,
     p: &Policies,
     rot: usize,
     n: &Rc<Cell<u64>>,
-    mark: bool,
+    (arm, mark): (&str, bool),
 ) -> [Box<dyn Arm + 'p>; 4] {
     core::array::from_fn(|s| {
-        let name = if s == rot { SEARCH } else { "hbot" };
+        let name = if s == rot { arm } else { "hbot" };
         let inner = arm::arm(p, name, &t.book, &t.facts).expect("arm");
         let searched = if s == rot {
             Rc::clone(n)
@@ -94,15 +96,15 @@ fn seated<'p>(
 /// Two games recorded both ways: the training file's bytes, the game
 /// record's header and the recorded seat's searched decisions.
 fn run(t: &Tables, name: &str) -> (Vec<u8>, gx_log::game::Header, u64) {
-    run_as(t, name, SEARCH, false)
+    run_as(t, name, SEARCH, (SEARCH, false))
 }
 
-/// [`run`] with the recorded arm's settings label `label`, marking its roots when `mark`.
+/// [`run`] of the arm `arm.0` with the settings label `label`, marking its roots when `arm.1`.
 fn run_as(
     t: &Tables,
     name: &str,
     label: &str,
-    mark: bool,
+    arm: (&str, bool),
 ) -> (Vec<u8>, gx_log::game::Header, u64) {
     let p = Policies::builtin();
     let labels = [SEARCH, "hbot", "hbot", "hbot"].map(String::from);
@@ -121,12 +123,12 @@ fn run_as(
             t,
             seed,
             rot,
-            &mut seated(t, &p, rot, &searched, mark),
+            &mut seated(t, &p, rot, &searched, arm),
             CAP,
             &mut sinks,
         );
         let (spare, none) = (Rc::default(), &mut record::Sinks::default());
-        let bare = record::play(t, seed, rot, &mut seated(t, &p, rot, &spare, mark), CAP, none);
+        let bare = record::play(t, seed, rot, &mut seated(t, &p, rot, &spare, arm), CAP, none);
         assert_eq!(got, bare, "seed {seed}: recording changed the game");
     }
     let lines = sinks.finish().expect("written");
@@ -165,14 +167,18 @@ fn a_training_record_samples_every_searched_decision() {
             assert_eq!(s.seat, rot, "only the recorded seat");
             assert!(s.cands.len() >= 2 && usize::from(s.choice) < usize::from(s.n));
             let visits: u32 = s.cands.iter().map(|c| c.visits).sum();
-            let prior = 65_536 / s.cands.len() as u32;
-            assert!(s.cands.iter().all(|c| c.prior == prior));
+            assert_priors_sum(s);
             if visits > 0 {
                 let total: i64 = s.value.iter().sum();
                 assert!((60_000..=65_536).contains(&total), "value {:?}", s.value);
             }
         }
     }
+    // D31: by default the base policy's answer takes a share of the prior.
+    assert!(
+        r.games.iter().flat_map(|g| &g.samples).any(|s| !uniform(s)),
+        "no recorded prior holds the base policy's share"
+    );
     tr::inspect(&bytes).expect("inspects");
 
     // A second run is the same bytes.
@@ -195,6 +201,32 @@ fn a_training_record_samples_every_searched_decision() {
         h.check("rows/1", ROWS_2.hash(), &widths),
         Err(Refused::Encoder { .. })
     ));
+}
+
+/// Whether every candidate of `s` holds the same prior, `1 / n` in Q16.
+fn uniform(s: &tr::Sample) -> bool {
+    let prior = 65_536 / s.cands.len() as u32;
+    s.cands.iter().all(|c| c.prior == prior)
+}
+
+/// The priors of `s` sum to one in Q16, less at most one unit of rounding a candidate.
+fn assert_priors_sum(s: &tr::Sample) {
+    let sum: u32 = s.cands.iter().map(|c| c.prior).sum();
+    let least = 65_536 - s.cands.len() as u32;
+    assert!((least..=65_536).contains(&sum), "priors sum to {sum}");
+}
+
+#[test]
+fn without_the_base_share_every_recorded_prior_is_uniform() {
+    let t = game::fixed().expect("the pinned card release is present");
+    let (bytes, _, searched) = run_as(&t, "train-uniform", UNIFORM, (UNIFORM, false));
+    let r = tr::read(&bytes).expect("a gxtrain/1 file");
+    let samples: Vec<&tr::Sample> = r.games.iter().flat_map(|g| &g.samples).collect();
+    assert!(searched > 0 && samples.len() as u64 == searched);
+    for s in samples {
+        assert!(uniform(s), "{:?}", s.cands.iter().map(|c| c.prior).collect::<Vec<_>>());
+        assert_priors_sum(s);
+    }
 }
 
 fn pair_dir(name: &str) -> std::path::PathBuf {
@@ -472,7 +504,7 @@ fn a_cand_random_recording_marks_the_random_candidate() {
     let (plain, _, _) = run(&t, "train-off");
     assert_eq!(&plain[7..11], &[1, 0, 0, 0], "the key off writes minor 0");
     let label = "search-tree-4[cand_random=true]";
-    let (bytes, _, _) = run_as(&t, "train-on", label, true);
+    let (bytes, _, _) = run_as(&t, "train-on", label, (SEARCH, true));
     assert_eq!(&bytes[7..11], &[1, 0, 1, 0], "the key on writes minor 1");
     let r = tr::read(&bytes).expect("a gxtrain/1.1 file");
     let samples: Vec<&tr::Sample> = r.games.iter().flat_map(|g| &g.samples).collect();

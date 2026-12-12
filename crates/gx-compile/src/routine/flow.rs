@@ -35,6 +35,7 @@
 mod cmps;
 mod count;
 mod may;
+pub(in crate::routine) mod once;
 mod row;
 mod union;
 
@@ -124,6 +125,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         }
         // CR 608.2d: the controller chooses; no, and the steps are skipped.
         Effect::May(steps) => may::line(steps, c, t)?,
+        // CR 603.2h, 608.2d: the controller may do the steps, unless the action was taken this turn.
+        Effect::MayOnceEachTurn(steps) => once::line(steps, c, t)?,
         // CR 608.2d, 800.4a: the named player chooses (the seat is read first, so
         // a target's controller is read as it last was, CR 608.2h); a player who
         // left the game decides nothing and the steps are skipped.
@@ -669,7 +672,8 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
         C::DuringStep(st) => step_now(*st, t)?,
-        C::DefenderHasMostLife => return cmps::not_built(),
+        // CR 702.105a, 508.1, 603.4: the source's defending player, again as it resolves.
+        C::DefenderHasMostLife => super::players::defender_most_life(t)?,
         // CR 102.1 (seam M1P): built by the history lane.
         C::ActivePlayerIs(p) => super::m1p::history::active(p, t)?,
         // CR 102.2, 120.3a, 500.4: some opponent's tally of this turn.
