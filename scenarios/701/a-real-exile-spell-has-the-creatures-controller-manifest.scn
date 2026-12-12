@@ -1,0 +1,56 @@
+# Four seats. A real instant (Oracle id 70dc830e-d05b-4fc7-88dd-879e140b3fbf)
+# exiles a target creature, then the creature's controller manifests the top
+# card of their own library (CR 701.40a). The creature is owned by p3 and
+# controlled by p2, and p1 casts the spell: p2, not the caster and not the
+# owner, gets the face-down 2/2 from p2's library, and only p2 may look at it
+# (CR 608.2h, 708.2a, 708.5). The creature goes to exile and p1 and p3 manifest
+# nothing.
+scenario a-real-exile-spell-has-the-creatures-controller-manifest
+cites 701.40a 608.2h 708.5
+source cr-rule 701.40a
+seats 4
+format commander
+tag token faces oracle target multiplayer
+def "Swap Shard" oracle 70dc830e-d05b-4fc7-88dd-879e140b3fbf
+def "Borrowed Bear" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Hidden Drake" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Hidden Colossus" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p3 battlefield "Borrowed Bear" as @bear controller p2
+card p1 hand "Swap Shard" as @shard
+mana p1 {1}{U}
+card p1 library "Hidden Colossus" as @mine
+card p2 library "Hidden Drake" as @top
+card p2 library "Filler Card" x 5
+card p3 library "Hidden Colossus" as @owners
+card p3 library "Filler Card" x 5
+card p4 library "Hidden Colossus" as @fourth
+card p4 library "Filler Card" x 5
+card p1 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @shard target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @shard graveyard
+zone @bear exile
+zone @top battlefield
+face-down @top
+stats @top 2 2
+known-to @top p2
+hidden-from @top p1
+hidden-from @top p3
+hidden-from @top p4
+zone @mine library
+zone @owners library
+zone @fourth library
+count p1 battlefield 0
+count p2 battlefield 1
+count p3 battlefield 0

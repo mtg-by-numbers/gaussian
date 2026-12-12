@@ -28,7 +28,7 @@ pub use target::{Target, TargetBase, TargetForm, TargetKind};
 mod who;
 pub use who::Players;
 mod keyword_act;
-pub use keyword_act::KeywordAct;
+pub use keyword_act::{KeywordAct, ManifestKind};
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 

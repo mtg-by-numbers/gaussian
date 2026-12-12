@@ -174,6 +174,7 @@ files! {
     mana_bundles = "mana_bundles.rs",
     mana_counted = "mana_counted.rs",
     mana_spent = "mana_spent.rs",
+    manifest = "manifest.rs",
     mech_refusals = "mech_refusals.rs",
     megamorph = "megamorph.rs",
     modes_count = "modes_count.rs",
