@@ -31,9 +31,10 @@
 #   gen-tests   python3 -m unittest tools/gen/test_gen.py, when the diff touches docs/hld/spec/*.toml,
 #               docs/hld/layouts/**, docs/hld/spec/layouts.lock or tools/gen/**; SKIP otherwise
 #   registry    cargo test -p gx-core --test tests marks_registry:: (nice -n 10, job budget), plus
-#               gx-state's event_catalogue or gx-prog's op_catalogue, when the diff touches the link-id
-#               registry (gx-core/src/marks), event kinds (spec/events.toml, gx-state/src/event) or the
-#               op table (gx-prog/src/op); SKIP otherwise
+#               gx-state's event_catalogue and gx-bench's replay_kinds (every folded kind has a replay
+#               test) or gx-prog's op_catalogue, when the diff touches the link-id registry
+#               (gx-core/src/marks), event kinds (spec/events.toml, gx-state/src/event) or the op table
+#               (gx-prog/src/op); SKIP otherwise
 #   downstream  WARN listing the crates that depend on touched gx-ir/front/compile/core/view/prog/state
 #               src (tools/ci/scope.py, as `tools/gate.sh --group test --pr` picks them); prints only
 #
@@ -557,13 +558,14 @@ else
 fi
 
 # 11c. registry: a new link id, event kind or op must pass the registries' tests, which main may
-# have gained since the branch was cut (R59: two PRs went red on marks_registry after a rebase).
+# have gained since the branch was cut (R59: two PRs went red on marks_registry after a rebase), and a
+# newly folded event kind needs a replay test (#4604 went red on replay_kinds in CI).
 t0=$SECONDS
 reg=()
 if grep -qE '^(crates/gx-core/src/marks(\.rs$|/)|docs/hld/spec/events\.toml$|crates/gx-state/src/event(\.rs$|/)|crates/gx-prog/src/op(\.rs$|/))' "$changed_file"; then
 	reg+=(gx-core:marks_registry)
 fi
-grep -qE '^(docs/hld/spec/events\.toml$|crates/gx-state/src/event(\.rs$|/))' "$changed_file" && reg+=(gx-state:event_catalogue)
+grep -qE '^(docs/hld/spec/events\.toml$|crates/gx-state/src/event(\.rs$|/))' "$changed_file" && reg+=(gx-state:event_catalogue gx-bench:replay_kinds)
 grep -qE '^crates/gx-prog/src/op(\.rs$|/)' "$changed_file" && reg+=(gx-prog:op_catalogue)
 if [ "${#reg[@]}" -eq 0 ]; then
 	report registry SKIP $((SECONDS - t0)) "no link id, event kind or op change"

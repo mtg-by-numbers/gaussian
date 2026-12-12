@@ -122,6 +122,29 @@ pub struct ManaRider {
     pub until: RiderUntil,
 }
 
+// #4577 mana that does something when it is spent (D-LABEL append)
+/// The spells a mana rider's trigger is made for (CR 106.6, 603.7a), a closed
+/// set; any other filter is refused at lowering, never approximated.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SpentOn {
+    /// A creature spell of this subtype (CR 205.3; a face-down spell has none, CR 708.2).
+    CreatureSubtype(String),
+}
+
+/// Mana that may be spent on anything and, when a unit of it is spent on a
+/// spell of a kind, makes a delayed triggered ability its controller controls,
+/// once for each such unit (CR 106.6, 603.7a); it goes on the stack above the
+/// spell (CR 603.3).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ManaWhenSpent {
+    /// Fixed mana types added and how many units of each (CR 106.3).
+    pub mana: Vec<(Mana, u8)>,
+    /// The spells whose casting it triggers on.
+    pub spells: SpentOn,
+    /// What the trigger does: effects that read only its controller (refused otherwise at lowering).
+    pub body: crate::effect::Body,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

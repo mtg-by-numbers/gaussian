@@ -441,7 +441,12 @@ impl Exec<'_> {
                     .with_b(t)
                     .with_seat(active)
                     .with_c(u32::from(def) + 1)
-                    .with_flags(ENTERED),
+                    // Engine point (CR 508.4): the creature counts as declared.
+                    .with_flags(if gx_state::mutant::on("attacking-token-was-declared") {
+                        0
+                    } else {
+                        ENTERED
+                    }),
                 pc,
             )?;
         }

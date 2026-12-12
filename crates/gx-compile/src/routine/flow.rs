@@ -10,6 +10,7 @@
 //! | `AddManaChoice` outside a mana ability ([`mana_pick`]) | `CHOOSE_VALUE rD, #(OPTION_BASE + n)`, then per type `EQ`, `JUMP_IF_NOT`, `ADD_MANA`, `JUMP #end` | 608.2d, 106.4 |
 //! | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, `steps`, end | 608.2d |
 //! | `May([PutFromHand \| PutAttacking \| ChooseCards { n: 1 }])` | the step alone, its `CHOOSE_HAND` "up to one": one pick list and a done, no yes or no | 608.2d |
+//! | `May([ChooseCards { n: 1 }, rest..])` | the same pick list, and `rest` only after a card moved (`COUNT_SET` of the pick) | 608.2c, 608.2d |
 //! | `May([Sacrifice { one: true } \| ChooseMove \| Discard(1), rest..])` | one up-to-one `CHOOSE_OBJ`/`CHOOSE_HAND` pick list + `MOVE_SET`, guarding `rest` (or its reflexive trigger) on a non-empty set, no yes or no | 608.2d |
 //! | `May([PayMust(p) \| Pay(p)])` or `May([PayMust(p) \| Pay(p), Reflexive { after: 0, .. }])` | `Pay(p)` directly (and the guarded `REFLEX`), so `PAY_COST` tests affordability before posing a choice | 118.3, 118.12, 608.2d |
 //! | `Intervening(c)` | `cond`, `JUMP_IF rD, #next`, `RET`, next: (first in the routine) | 603.4 |
@@ -324,6 +325,13 @@ fn try_may_pick(
             player: PlayerRef::You,
             ..
         } => super::attach::choose_host(first, true, c, t),
+        // CR 608.2d: one card of the hand to a zone, then more steps: the pick
+        // list is the question, and what follows runs only when a card moved.
+        Effect::ChooseCards(x) if x.n == 1 && x.player == PlayerRef::You && !rest.is_empty() => {
+            let mut x = x.clone();
+            x.upto = true;
+            super::line(&Effect::ChooseCards(x), c, t)
+        }
         Effect::Discard(x)
             if !t.this_way.read()
                 && matches!(

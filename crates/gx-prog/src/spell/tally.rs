@@ -62,8 +62,27 @@ pub const SACRIFICES: u16 = 16;
 /// Crimes the seat committed this turn (CR 700.13): the row's tenth open id,
 /// written by `gx-core::trigger::crime` with the `Act` row it observes.
 pub const CRIMES: u16 = 17;
+/// Permanent cards the seat owned that were put into its graveyard this turn
+/// (CR 700.11), from any zone: the row's eleventh open id, written beside
+/// `ZoneMove` rows in `gx-core::act::tally`.
+pub const DESCENDED: u16 = 18;
+/// The tallies `act` writes only for a program that reads them
+/// (`Program::tally_reads`), a mask by id: [`DESCENDED`].
+pub const GATED: u64 = 1 << DESCENDED;
+
+/// The guard against a silent zero: an engine read of tally `id` (flags
+/// ignored) whose id is gated asserts the program's `reads` mask holds it, so
+/// a reader the mask missed fails in every debug test.
+#[inline]
+pub fn assert_read(reads: u64, id: u16) {
+    debug_assert!(
+        GATED & (1 << (id & 0xFF).min(63)) == 0 || reads & (1 << (id & 0xFF)) != 0,
+        "tally {id} is read but not in Program::tally_reads"
+    );
+}
+
 /// The first id of the watched filters (#4400): watch `k` of the program counts
-/// in id `WATCH_FROM + k`. Ids 18 to 23 stay free; ids from
+/// in id `WATCH_FROM + k`. Ids 19 to 23 stay free; ids from
 /// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
 /// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
 /// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).
@@ -169,11 +188,11 @@ pub const IDS: usize = 64;
 /// Built when the program is, from the rows and routines that compare a
 /// tally ([`Clamp::compares`]); never in the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Clamp([u16; IDS]);
+pub struct Clamp([u16; IDS], u64);
 
 impl Clamp {
     /// Every tally masked: no condition compares one.
-    pub const MASKED: Clamp = Clamp([0; IDS]);
+    pub const MASKED: Clamp = Clamp([0; IDS], 0);
 
     /// The cap of tally `id` (flags ignored); 0 for an id past the row.
     pub fn of(&self, id: usize) -> u16 {
@@ -193,15 +212,23 @@ impl Clamp {
         self.raise(id, u16::MAX);
     }
 
+    /// The tallies any condition reads, a mask by id (bit `id`): the ids whose
+    /// cap is not 0 (`Program::tally_reads`).
+    pub fn reads(&self) -> u64 {
+        self.1
+    }
+
     /// Every tally is kept whole.
     pub fn unbounded_all(&mut self) {
         self.0 = [u16::MAX; IDS];
+        self.1 = u64::MAX;
     }
 
     fn raise(&mut self, id: u16, cap: u16) {
         let i = usize::from(id & 0xFF);
         if let Some(c) = self.0.get_mut(i) {
             *c = (*c).max(cap);
+            self.1 |= u64::from(*c != 0) << i;
         }
     }
 
@@ -220,6 +247,12 @@ impl Clamp {
                 *c = (*c).max(cap);
             }
         }
+        let (from, n) = (usize::from(WATCH_FROM), MAX_WATCHES);
+        let ours = self.0.iter().skip(from).take(n);
+        let now = ours
+            .enumerate()
+            .fold(0, |m, (k, &c)| m | u64::from(c != 0) << (from + k));
+        self.1 = self.1 & !(((1u64 << n) - 1) << from) | now;
     }
 
     /// The caps of both.
@@ -227,6 +260,7 @@ impl Clamp {
         for (c, &o) in self.0.iter_mut().zip(&other.0) {
             *c = (*c).max(o);
         }
+        self.1 |= other.1;
     }
 
     /// Notes the tally a row compares ([`super::Cond::tally_id`]) with its

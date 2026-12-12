@@ -1,0 +1,128 @@
+# A real commander (Oracle id 9fb7982f-fe35-4dea-a515-a0039ddbbaec) whose end step
+# trigger takes a hidden card from the library of every opponent with enough
+# poison, for its controller to see and play. At four seats p2 and p3 have three
+# poison counters and p4 two, one short: exactly two cards are exiled, and p4
+# keeps its top card. Both are face down and p1 alone knows them: not p4, and not
+# the player whose library it was, who never saw the card (CR 406.3). p1 is
+# offered the creature as a cast with any colour of mana and the land as a land
+# play; their owners are offered neither on their own turns. White mana pays {G}:
+# the card is turned face up just before it is cast (CR 406.3a), so the spell is
+# public. The land is p1's land play and enters face up under p1's control.
+scenario a-hidden-card-taken-from-each-poisoned-opponent-is-shown-to-one-player
+cites 406.3 406.3a
+source cr-rule 406.3
+seats 4
+format commander
+tag exile cast zone view oracle multiplayer
+def "Vault Seraph" oracle 9fb7982f-fe35-4dea-a515-a0039ddbbaec
+def "Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Verdant Imp" oracle 96b3c4ff-b5f7-4315-9b39-2e2146ef10d1
+def "Ember Plot" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Vault Seraph"
+card p1 battlefield "Field" as @field
+card p1 library "Filler Card" x 8
+card p2 library "Verdant Imp" as @imp
+card p2 library "Filler Card" x 8
+card p3 library "Ember Plot" as @plot
+card p3 library "Filler Card" x 8
+card p4 library "Verdant Imp" as @safe
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 3
+p1 op ADD_COUNTERS p3 poison 3
+p1 op ADD_COUNTERS p4 poison 2
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+# Not before the end step, and not before the trigger resolves.
+[expect]
+zone @imp library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @imp exile
+zone @plot exile
+zone @safe library
+count p2 library 8
+count p3 library 8
+count p4 library 9
+face-down @imp
+face-down @plot
+known-to @imp p1
+known-to @plot p1
+hidden-from @imp p2
+hidden-from @imp p3
+hidden-from @imp p4
+hidden-from @plot p2
+hidden-from @plot p3
+hidden-from @plot p4
+
+# The players who exiled them are offered neither on their own turns.
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+not-castable-as @imp held-colour
+hidden-from @imp p2
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+decision p3 priority main1
+not-playable @plot
+hidden-from @plot p3
+
+# A round on they are still p1's to look at and to play.
+[actions]
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+face-down @imp
+castable-as @imp held-colour
+playable @plot
+hidden-from @imp p2
+
+[actions]
+p1 cast @imp face 4 as impulse pay @field 0
+
+[expect]
+zone @imp stack
+face-up @imp
+known-to @imp p2
+known-to @imp p4
+hidden-from @plot p3
+events TurnFaceUp 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @plot
+
+[expect]
+zone @imp battlefield
+controller @imp p1
+zone @plot battlefield
+controller @plot p1
+face-up @plot
+known-to @plot p3

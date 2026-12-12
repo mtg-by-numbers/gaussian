@@ -7,7 +7,16 @@
 //! "each opponent" (`OpponentsOf` the controller), "each other player"
 //! (`OthersThan` the controller, 102.3: every other seat in a free-for-all
 //! game) and a `Union` or `Intersection` of those. Any other set refuses
-//! `shape:player set <kind>`, so the count of each is the census's. A loop
+//! `shape:player set <kind>`, so the count of each is the census's.
+//!
+//! A set cut down to the players with enough poison is an `Intersection`
+//! of one of those sets with one `Matching { binding, condition }`
+//! ([`matching`]): the loop over the set with its whole body under an
+//! [`Effect::If`] of the condition, the binding the loop's player. The rules
+//! find the players once, as the instruction is followed (CR 608.2c, 608.2h);
+//! the loop asks at each seat. The two agree because the condition read is a
+//! number of poison counters, which no pass changes for a later seat: a body of
+//! anything but life, a draw, a mill or an exile to be played refuses. A loop
 //! that names its first player (`starting_with`) or runs in a chosen
 //! direction is refused: the engine starts at the active seat.
 //!
@@ -23,9 +32,13 @@
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::effect::Effect;
-use gx_ir::filter::PlayerRef;
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Counter, Effect};
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
+use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
+use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -35,10 +48,11 @@ pub const KINDS: &[&str] = &[
     "PlayerSet::OthersThan",
     "PlayerSet::Union",
     "PlayerSet::Intersection",
+    "PlayerSet::Matching",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/3";
+pub const VERSION: &str = "players/4";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -67,7 +81,10 @@ fn binding(v: &Value) -> Result<u8, Refusal> {
 /// A `ForEachPlayer`'s arguments `a` (CR 608.2c, 101.4).
 fn for_each(a: &Value) -> Result<Effect, Refusal> {
     let set = a.get("players").unwrap_or(&Value::Null);
-    let seats = seats(set)?;
+    let (seats, only) = match matching(set) {
+        Some((outer, m)) => (seats(outer)?, Some(poisoned(m, a)?)),
+        None => (seats(set)?, None),
+    };
     let null = |k: &str| a.get(k).is_none_or(Value::is_null);
     if !null("starting_with") {
         return Err(shape("for each starting player"));
@@ -76,12 +93,73 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("for each direction"));
     }
     let bound = binding(a.get("binding").unwrap_or(&Value::Null))?;
-    let body = super::ability::body(a.get("body"), Vec::new())?.effects;
+    let mut body = super::ability::body(a.get("body"), Vec::new())?.effects;
+    if let Some(cond) = only {
+        if !body.iter().all(keeps_poison) {
+            return Err(shape("player set Matching"));
+        }
+        // The wrong lowering (`matching-players-ignored`) visits every one.
+        if !crate::toggle::on("matching-players-ignored") {
+            body = vec![Effect::If {
+                cond,
+                then: body,
+                otherwise: Vec::new(),
+            }];
+        }
+    }
     Ok(Effect::ForEachPlayer(Box::new(ForEach {
         binding: bound,
         seats,
         body,
     })))
+}
+
+/// The set and the `Matching` of an `Intersection` of one set with one
+/// `Matching`, in either order; `None` for any other set.
+fn matching(set: &Value) -> Option<(&Value, &Value)> {
+    let is = |v: &Value| kind(v) == Some("Matching");
+    match args(set).arr()? {
+        [a, b] if kind(set) == Some("Intersection") && is(a) != is(b) => {
+            Some(if is(a) { (b, args(a)) } else { (a, args(b)) })
+        }
+        _ => None,
+    }
+}
+
+/// The condition of a `Matching` `m` of the loop `a`: the poison counters of the
+/// loop's player compared with a constant (CR 122.1f); any other keeps the
+/// refusal by kind.
+fn poisoned(m: &Value, a: &Value) -> Result<Cond, Refusal> {
+    let deny = || shape("player set Matching");
+    let bound = binding(a.get("binding").unwrap_or(&Value::Null))?;
+    if binding(m.get("binding").unwrap_or(&Value::Null))? != bound {
+        return Err(deny());
+    }
+    let c = m.get("condition").ok_or_else(deny)?;
+    if kind(c) != Some("Compare") {
+        return Err(deny());
+    }
+    match super::flow::condition(c).map_err(|_| deny())? {
+        Cond::Compare(Num::Expr(x), by, Num::Fixed(n))
+            if *x
+                == Expr::PlayerCounters(
+                    Counter::Poison,
+                    PlayerSet::One(PlayerRef::Bound(bound)),
+                ) =>
+        {
+            Ok(Cond::Compare(Num::Expr(x), by, Num::Fixed(n)))
+        }
+        _ => Err(deny()),
+    }
+}
+
+/// Whether `e` leaves every player's poison counters as they are.
+fn keeps_poison(e: &Effect) -> bool {
+    match e {
+        Effect::GainLife(..) | Effect::LoseLife(..) | Effect::Draw(..) | Effect::Mill(..) => true,
+        Effect::Library(l) => matches!(**l, Library::ExileHeld { .. }),
+        _ => false,
+    }
 }
 
 /// A `PlayerSet` as the seats the engine's loop visits, or its refusal.

@@ -67,7 +67,7 @@ mod follow;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
-mod keyword_act;
+pub mod keyword_act;
 mod library;
 pub(crate) mod linked;
 pub(crate) mod m1p;
@@ -361,6 +361,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::AddMana(_)
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
+        | Effect::AddManaWhenSpent(_)
         | Effect::AddManaCounted { .. } => mana_line(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
@@ -433,6 +434,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
             attach::later(e, c, t)?
         }
         Effect::CreateTokensAttached(..)
+        | Effect::CreateTokensAttacking(..)
         | Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
@@ -459,6 +461,7 @@ fn mana_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Effect::AddMana(list) => add_mana(list, c, t),
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
         Effect::AddManaRider(_) => m1p::mana::not_built()?,
+        Effect::AddManaWhenSpent(x) => mana::when_spent(x, c, t)?,
         Effect::AddManaCounted {
             mana: m,
             per,

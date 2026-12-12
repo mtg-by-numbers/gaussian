@@ -51,6 +51,7 @@ fn produced(c: &Card, choices: bool) -> u8 {
                     // spells" puts W in its commander's identity.
                     Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
+                    Effect::AddManaWhenSpent(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
                     _ => continue,
                 };

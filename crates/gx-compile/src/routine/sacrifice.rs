@@ -435,6 +435,9 @@ pub(super) struct ThisWay {
     milled: u8,
     /// Each recorded single-card draw: (effect index, register filled by `DRAWN`).
     drawn: Vec<(usize, u8)>,
+    /// The steps being compiled only read the move of the one before them in
+    /// a "may" (`flow::may`): none of them is read itself.
+    pub(super) quiet: bool,
 }
 
 impl ThisWay {
@@ -491,7 +494,7 @@ impl ThisWay {
 
     /// Whether a later instruction reads the move of the effect being compiled.
     pub(super) fn read(&self) -> bool {
-        self.at < 8 && self.reads & (1 << self.at) != 0
+        !self.quiet && self.at < 8 && self.reads & (1 << self.at) != 0
     }
 
     /// One past the highest scalar register holding captured properties or drawn cards.
