@@ -775,6 +775,16 @@ fn optional_or_cost_matcher_is_narrow() {
     assert!(!is_optional_or_cost("Whenever a land enters, add {R} or {G}."));
     assert!(!is_optional_or_cost("Target player sacrifices a creature unless they pay {2}."));
     assert!(!is_optional_or_cost("You may draw a card or gain 2 life."));
+    // Single-object compound type filters ("an artifact or creature") are one pick list, not an either-or cost.
+    assert!(!is_optional_or_cost(
+        "When this creature enters, you may sacrifice an artifact or creature. If you do, draw a card."
+    ));
+    assert!(!is_optional_or_cost(
+        "You may discard a creature or land card. If you do, draw two cards."
+    ));
+    assert!(!is_optional_or_cost(
+        "You may tap an untapped artifact or creature you control. If you do, draw a card."
+    ));
 }
 
 /// Optional either-or resolution cost records follow `spell-pay-as-mode` (`MODE x=0` pays, `MODE x=1` declines)
@@ -901,4 +911,125 @@ fn madness_may_cast_gates_on_payable_plan() {
     // Flex madness cost ({R/P}): payable with 2 life, unpayable with 1 life and no red source.
     assert!(has_payable_plan(&zero, &[Flex::Phyrexian(R)], &[], &[], 2));
     assert!(!has_payable_plan(&zero, &[Flex::Phyrexian(R)], &[], &[], 1));
+}
+
+/// Issue #4186 repro 1 (CR 608.2d, 701.21a): permanent with an enters trigger "you may sacrifice another
+/// creature", one other creature in play (plus multi-candidate order and zero candidates). Poses one
+/// `CHOOSE` pick list (`PICK.. ; DONE`, purpose 0), remembers the pick for partner B's follow-up
+/// `ChooseCards` without posing a second decision, and skips silently with zero candidates.
+#[test]
+fn repro1_optional_sacrifice_one_pick_list() {
+    let at = At { turn: 3, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: false };
+    let ally = dealt_ref(0, 4);
+    let source = 100u32;
+    let ally_id = 200u32;
+
+    // One other creature in play: poses ONE `CHOOSE` with `[PICK(ally), DONE]`, purpose 0 (never YES/NO).
+    let mut s = Session::new(PolicyName::Fixed, 1, 7, 2, false);
+    let picked = decide_optional_pick(&mut s, 0, 0, &[(ally, Some(0))], &at);
+    assert_eq!(picked, Some(0));
+    let mut pending = picked.map(|_| PendingPick { seat: 0, source, card: ally_id });
+    assert_eq!((s.k, s.elided), (1, 0), "single pick list must not elide or double-pose");
+    let want_codes = [pack(act::PICK, ally, 0, 0, owner_flag(Some(0))), pack(act::DONE, 0, 0, 0, 0)];
+    let expected_line = format!(
+        "D\t1\t0\t0\t{}\t{:016x}\t2\t{:016x}\t0\t{:016x}",
+        kind::CHOOSE,
+        0u64,
+        canon::options_hash(&want_codes),
+        want_codes[0],
+    );
+    assert_eq!(s.lines.trim_end(), expected_line);
+    // Mismatched seat or source does not consume the pending pick; matching follow-up consumes it unposed.
+    assert_eq!(PendingPick::take_for(&mut pending, 1, source), None);
+    assert_eq!(PendingPick::take_for(&mut pending, 0, source + 1), None);
+    assert_eq!(PendingPick::take_for(&mut pending, 0, source), Some(ally_id));
+    assert_eq!(pending, None);
+    assert_eq!((s.k, s.elided), (1, 0), "follow-up ChooseCards consumes pick with no second decision");
+
+    // Two candidates listed out of ref order: options sort ascending (`PICK(lo)`, `PICK(hi)`, `DONE`) and
+    // return the index of `lo` in the caller's slice.
+    let (lo, hi) = (dealt_ref(0, 2), dealt_ref(0, 9));
+    let mut s2 = Session::new(PolicyName::Fixed, 2, 7, 2, false);
+    assert_eq!(decide_optional_pick(&mut s2, 0, 0, &[(hi, Some(0)), (lo, Some(0))], &at), Some(1));
+    assert_eq!((s2.k, s2.elided), (1, 0));
+
+    // Zero other creatures in play: returns None with no decision and no elision (matches gaussian Choose::run).
+    let mut s0 = Session::new(PolicyName::Fixed, 3, 7, 2, false);
+    assert_eq!(decide_optional_pick(&mut s0, 0, 0, &[], &at), None);
+    assert_eq!((s0.k, s0.elided), (0, 0));
+    assert!(s0.lines.is_empty());
+}
+
+/// Issue #4186 repro 2 (CR 608.2d, 118.12): land with "sacrifice this unless you tap an untapped permanent
+/// you control", one untapped permanent in play. Poses `CHOOSE` (`PICK(perm) ; DONE`, purpose 0) rather than
+/// `UNLESS` (`PAY | DECLINE`); choosing `DONE` leaves `PendingPick` empty so the first request declines.
+#[test]
+fn repro2_unless_tap_permanent_one_pick_list() {
+    let at = At { turn: 2, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: false };
+    let perm = dealt_ref(0, 2);
+    let want_codes = [pack(act::PICK, perm, 0, 0, owner_flag(Some(0))), pack(act::DONE, 0, 0, 0, 0)];
+    let want_hash = canon::options_hash(&want_codes);
+
+    // Fixed policy picks the permanent (index 0): one `CHOOSE` D line, purpose 0, saved for follow-up.
+    let mut s = Session::new(PolicyName::Fixed, 10, 42, 2, false);
+    let idx = decide_optional_pick(&mut s, 0, 0, &[(perm, Some(0))], &at);
+    assert_eq!(idx, Some(0));
+    let mut pending = idx.map(|_| PendingPick { seat: 0, source: 77, card: 88 });
+    assert_eq!((s.k, s.elided), (1, 0));
+    assert!(s.lines.starts_with(&format!("D\t10\t0\t0\t{}\t0000000000000000\t2\t{want_hash:016x}\t0\t", kind::CHOOSE)));
+    assert_eq!(PendingPick::take_for(&mut pending, 0, 77), Some(88));
+
+    // Random policy that chooses `DONE`: returns `None`, leaves `PendingPick` empty, records `DONE` as chosen.
+    let done_seed = (0u64..1000)
+        .find(|&seed| {
+            let mut r = Session::new(PolicyName::Random, 10, seed, 2, false);
+            decide_optional_pick(&mut r, 0, 0, &[(perm, Some(0))], &at).is_none()
+        })
+        .expect("a seed where CanonRandom chooses DONE");
+    let mut r = Session::new(PolicyName::Random, 10, done_seed, 2, false);
+    assert_eq!(decide_optional_pick(&mut r, 0, 0, &[(perm, Some(0))], &at), None);
+    assert_eq!((r.k, r.elided), (1, 0));
+    assert!(r.lines.trim_end().ends_with(&format!("\t1\t{:016x}", want_codes[1])));
+
+    // Zero untapped permanents: no decision, no elision.
+    let mut empty = Session::new(PolicyName::Fixed, 10, 42, 2, false);
+    assert_eq!(decide_optional_pick(&mut empty, 0, 0, &[], &at), None);
+    assert_eq!((empty.k, empty.elided), (0, 0));
+    assert!(empty.lines.is_empty());
+}
+
+/// Issue #4186 repro 3 (CR 608.2d, 118.12, 701.9a): draw spell followed by "discard two cards unless you
+/// discard a creature card", one creature card in hand. Poses `CHOOSE` (`PICK(creature) ; DONE`, purpose 0)
+/// rather than `UNLESS` (`PAY | DECLINE`); non-object payments still keep `UNLESS` (`PAY | DECLINE`).
+#[test]
+fn repro3_unless_discard_creature_one_pick_list() {
+    let at = At { turn: 4, step: step::POSTCOMBAT_MAIN, active: 1, stack_empty: false };
+    let creature_card = dealt_ref(1, 5);
+    let want_codes = [pack(act::PICK, creature_card, 0, 0, owner_flag(Some(1))), pack(act::DONE, 0, 0, 0, 0)];
+    let want_hash = canon::options_hash(&want_codes);
+
+    // One creature card in hand: poses one `CHOOSE` pick list with owner flag for seat 1 (`own=1` -> flags 2).
+    let mut s = Session::new(PolicyName::Fixed, 20, 99, 2, false);
+    let idx = decide_optional_pick(&mut s, 1, 0, &[(creature_card, Some(1))], &at);
+    assert_eq!(idx, Some(0));
+    let mut pending = idx.map(|_| PendingPick { seat: 1, source: 300, card: 301 });
+    assert_eq!((s.k, s.elided), (1, 0));
+    let expected_line = format!(
+        "D\t20\t0\t1\t{}\t0000000000000000\t2\t{want_hash:016x}\t0\t{:016x}",
+        kind::CHOOSE,
+        want_codes[0],
+    );
+    assert_eq!(s.lines.trim_end(), expected_line);
+    assert_eq!(PendingPick::take_for(&mut pending, 1, 300), Some(301));
+
+    // Zero creature cards in hand: returns None with no decision and no elision (spell proceeds to discard 2).
+    let mut s0 = Session::new(PolicyName::Fixed, 21, 99, 2, false);
+    assert_eq!(decide_optional_pick(&mut s0, 1, 0, &[], &at), None);
+    assert_eq!((s0.k, s0.elided), (0, 0));
+    assert!(s0.lines.is_empty());
+
+    // Non-object payments (e.g. mana or life) still encode as `UNLESS` (`PAY | DECLINE`), not `PICK | DONE`.
+    let unless_recs = canonicalize(&[OptRec::new(act::PAY), OptRec::new(act::DECLINE)]);
+    assert_eq!(unless_recs.codes, vec![0xc500_0000_0000_0000, 0xc600_0000_0000_0000]);
+    assert_eq!(canon::options_hash(&unless_recs.codes), 0xcc76_df80_533a_a7ec);
 }

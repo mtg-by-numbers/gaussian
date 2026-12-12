@@ -24,17 +24,6 @@ impl Canon {
         {
             return Some(Answer::Cards(all));
         }
-        // "You may sacrifice a ..." (up to one) is gaussian's YES / NO, then the pick without `DONE`.
-        let mut must = false;
-        if let RequestKind::ChooseCards { purpose: Purpose::Sacrifice, rule, .. } = &request.kind
-            && format!("{rule:?}").contains("count: UpTo(1)")
-        {
-            let yes = self.sess.decide(me.0, kind::CHOOSE, purpose, &[OptRec::new(act::YES), OptRec::new(act::NO)], &at)?;
-            if yes != 0 {
-                return Some(Answer::Cards(Vec::new()));
-            }
-            must = true;
-        }
         let mut chosen: Vec<ObjectId> = Vec::new();
         loop {
             let (cards, addable, complete): (Vec<ObjectId>, Vec<bool>, bool) = match &request.kind {
@@ -71,7 +60,7 @@ impl Canon {
                 self.sess.exception(ExceptionClass::Unencodable, "pick list cannot close");
                 return None;
             }
-            if complete && !(must && chosen.is_empty()) {
+            if complete {
                 recs.push(OptRec::new(act::DONE));
             }
             let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at).unwrap_or(0);
@@ -206,8 +195,9 @@ impl Canon {
     }
 
     /// An "unless you pay" (CR 118.12) as the contract's `UNLESS` election, `PAY` or `DECLINE`, purpose 0, or with
-    /// `may` (a "you may pay") the ordinary `YES` / `NO` choose. `Some(true)` to pay; the payment is the glue's.
-    /// `None` (native) without a decline option.
+    /// `may` (a "you may pay") the ordinary `YES` / `NO` choose. Single-object choices by the source's controller
+    /// are collapsed into one `PICK` / `DONE` list by [`Self::collapse_optional_pick`] first; this handles mana,
+    /// life, multi-object and another player's payments. `Some(true)` to pay; `None` (native) without a decline option.
     pub(crate) fn unless(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], may: bool) -> Option<bool> {
         options.iter().find(|o| o.kind == ActionKind::DeclineCost)?;
         let (recs, ask) = if may {
@@ -216,6 +206,66 @@ impl Canon {
             ([OptRec::new(act::PAY), OptRec::new(act::DECLINE)], kind::UNLESS)
         };
         Some(self.sess.decide(me.0, ask, 0, &recs, &at(game))? == 0)
+    }
+
+    /// Collapses a two-step optional or unless single-object choice by `source`'s controller (CR 608.2d,
+    /// 118.12, 701.21a, 701.9a) into one `CHOOSE` pick list (`PICK` per candidate, plus `DONE`, purpose `0`):
+    /// probes `accept` on a clone; when game state did not mutate and the immediate follow-up is a single-object
+    /// `ChooseCards` for the same seat (not a compound cost that asks `PayCosts` afterwards), poses the pick
+    /// list once, remembers the picked card in `self.pending_pick`, and answers the first request with `accept`
+    /// (or `decline` on `DONE` or with zero candidates, matching gaussian's `Choose::run`). Returns `None` when
+    /// the prompt is not a single-object choice (mana, life, self-sacrifice, multi-object, another player's
+    /// payment, or an effect that acts before asking to pick).
+    pub(crate) fn collapse_optional_pick(
+        &mut self,
+        game: &Game,
+        request: &Request,
+        source: ObjectId,
+        accept: impl Fn() -> Answer,
+        decline: Answer,
+    ) -> Option<Answer> {
+        let me = request.player;
+        if game.state.obj(source).controller != me {
+            return None;
+        }
+        let mut probe = game.clone();
+        if probe.answer(request.id, me, accept()).is_err() || state_mutated(game, &probe) {
+            return None;
+        }
+        let follow = probe.pending().cloned()?;
+        if follow.player != me {
+            return None;
+        }
+        let RequestKind::ChooseCards { source: follow_source, rule, .. } = &follow.kind else {
+            return None;
+        };
+        if !matches!(rule.count, Count::Exactly(1) | Count::AsManyAsCan(1) | Count::UpTo(1)) {
+            return None;
+        }
+        let (cards, v) = selection_verdict(&probe, &follow, &[])?;
+        let cands: Vec<ObjectId> = cards
+            .into_iter()
+            .enumerate()
+            .filter(|&(i, _)| v.addable.get(i))
+            .map(|(_, c)| c)
+            .collect();
+        // A compound cost ("sacrifice a creature and pay {2}") asks `PayCosts` after the pick; keep YES/NO or UNLESS.
+        if let Some(&first) = cands.first() {
+            let mut after_pick = probe.clone();
+            if after_pick.answer(follow.id, me, Answer::Cards(vec![first])).is_ok()
+                && matches!(after_pick.pending().map(|r| &r.kind), Some(RequestKind::PayCosts { .. }))
+            {
+                return None;
+            }
+        }
+        self.follow(game);
+        let cand_recs: Vec<(u16, Option<u8>)> = cands.iter().map(|&c| (self.r(Some(c)), owner_of(game, c))).collect();
+        if let Some(i) = decide_optional_pick(&mut self.sess, me.0, 0, &cand_recs, &at(game)) {
+            self.pending_pick = Some(PendingPick { seat: me.0, source: *follow_source, card: cands[i] });
+            Some(accept())
+        } else {
+            Some(decline)
+        }
     }
 
     /// A look at some cards that sets up to `max` of them aside (to the hand, exile or the graveyard: CR 702.75a
@@ -314,6 +364,41 @@ impl Canon {
         }
         Some(Answer::Shares(shares))
     }
+}
+
+/// Whether accepting a two-step optional or unless prompt mutated game state before the follow-up request
+/// (e.g., "you may draw a card; if you do, discard a card" draws before asking to discard): such a prompt is
+/// not a single-object choice and keeps `YES` / `NO` or `UNLESS`.
+fn state_mutated(before: &Game, after: &Game) -> bool {
+    if before.state.objects.len() != after.state.objects.len()
+        || before.state.stack.len() != after.state.stack.len()
+        || before.state.zone(Zone::BATTLEFIELD) != after.state.zone(Zone::BATTLEFIELD)
+    {
+        return true;
+    }
+    if before
+        .state
+        .zone(Zone::BATTLEFIELD)
+        .iter()
+        .any(|&o| before.state.obj(o).tapped != after.state.obj(o).tapped)
+    {
+        return true;
+    }
+    for (a, b) in before.state.players.iter().zip(after.state.players.iter()) {
+        if a.life != b.life || a.pool.0 != b.pool.0 {
+            return true;
+        }
+    }
+    for s in 0..before.state.players.len() {
+        let p = PlayerId(s as u8);
+        if before.state.zone(Zone::hand(p)) != after.state.zone(Zone::hand(p))
+            || before.state.zone(Zone::graveyard(p)) != after.state.zone(Zone::graveyard(p))
+            || before.state.library_cards(p).count() != after.state.library_cards(p).count()
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// Every candidate of `request`, when the pick must take them all: each step can add every candidate not yet
