@@ -239,15 +239,15 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) | Expr::PartySize(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) | Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::Performed(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated
+            | Expr::LowestLife
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. } => {}
-            Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
             Expr::Of(_, o)

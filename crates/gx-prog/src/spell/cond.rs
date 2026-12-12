@@ -170,6 +170,10 @@ pub const ATTACKS_ALONE: u8 = 40;
 /// ability resolves (`ONCE_TAKEN`), for two such abilities may be on the stack.
 /// Not the row's `once` flag, which limits the triggering.
 pub const ONCE_NOT_TAKEN: u8 = 41;
+/// The lowest life total among the seats still in the game (CR 119.1, 800.4a)
+/// compared by `cmp` with `value`: "a player has N or less life". A seat that
+/// has left the game has no life total and is skipped.
+pub const LOWEST_LIFE: u8 = 42;
 
 /// How many abilities of one face may carry the once-each-turn action
 /// ([`ONCE_NOT_TAKEN`]): the value is the face's ability index below this, and

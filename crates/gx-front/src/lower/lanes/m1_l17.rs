@@ -136,31 +136,87 @@ fn opponents(p: &Value) -> bool {
     kind(p) == Some("OpponentsOf") && kind(args(p)) == Some("AbilityController")
 }
 
+/// `p` is every player other than the controller (CR 102.3).
+fn others(p: &Value) -> bool {
+    kind(p) == Some("OthersThan") && kind(args(p)) == Some("AbilityController")
+}
+
+/// `p` is the controller alone.
+fn you(p: &Value) -> bool {
+    kind(p) == Some("One") && kind(args(p)) == Some("AbilityController")
+}
+
 /// A condition `c` of kind `ExistsPlayer`, or `None` for another kind
 /// (`lower::flow::condition`'s last arm).
+///
+/// The sets (CR 102.1, 102.3): the opponents, or every other player (all of
+/// them opponents in free-for-all), is the opponents' form; the controller
+/// alone is the test with the bound player read as the controller; every
+/// player is `Any` of the two, tested as it resolves too (CR 603.4).
 pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
     (kind(c) == Some("ExistsPlayer")).then(|| {
         let a = args(c);
-        if !opponents(field(a, "players")) {
+        let (bound, cond, players) = (field(a, "binding"), field(a, "condition"), field(a, "players"));
+        let b = bound.int().ok_or_else(|| shape("exists player binding"))?;
+        if you(players) {
+            return super::super::flow::condition(&unbound(cond, b));
+        }
+        if kind(players) == Some("All") {
+            return every_player(bound, cond, b);
+        }
+        if !opponents(players) && !others(players) {
             return Err(shape("exists player players"));
         }
-        // M1P-5c: the compared side is an event history, not a measure.
-        let (bound, cond) = (field(a, "binding"), field(a, "condition"));
-        if kind(field(args(cond), "left")) == Some("EventHistory") {
-            return super::m1p_history::opponent_history(bound, cond);
-        }
-        // M1P-5c: "during an opponent's turn".
-        if kind(cond) == Some("PlayerIsActive") {
-            return super::m1p_history::opponent_active(bound, cond);
-        }
-        // CR 122.1f, 102.2: "an opponent has N or more poison counters" (corrupted).
-        if kind(cond) == Some("Compare")
-            && kind(field(args(cond), "left")) == Some("CountCounters")
-        {
-            return opponent_counters(bound, cond);
-        }
-        measure(bound, cond).map(Cond::OpponentHasMore)
+        opponent_form(bound, cond)
     })
+}
+
+/// "A player ..." over every player: the lowest life total, or the test of
+/// the controller alone and of some opponent. Only a form that has both
+/// halves lowers; any other measure refuses by its shape.
+fn every_player(bound: &Value, cond: &Value, b: i64) -> Result<Cond, Refusal> {
+    // CR 119.1, 800.4a: "a player has N or less life".
+    if kind(cond) == Some("Compare") && bound_life(field(args(cond), "left"), b) {
+        let t = field(args(cond), "test");
+        let (op, n) = (comparison(field(args(t), "comparison"))?, number(field(args(t), "value"))?);
+        return match (op, n) {
+            (Cmp::Le, n @ Num::Fixed(_)) => {
+                Ok(Cond::Compare(Num::Expr(Box::new(Expr::LowestLife)), Cmp::Le, n))
+            }
+            _ => Err(shape("exists player life")),
+        };
+    }
+    let theirs = opponent_form(bound, cond)?;
+    if !matches!(theirs, Cond::OpponentHistory(..)) {
+        return Err(shape("exists player players"));
+    }
+    let yours = super::super::flow::condition(&unbound(cond, b))?;
+    Ok(Cond::Any(vec![yours, theirs]))
+}
+
+/// `v` is the life total of the bound player `b`.
+fn bound_life(v: &Value, b: i64) -> bool {
+    kind(v) == Some("PlayerNumber")
+        && field(args(v), "number").str() == Some("Life")
+        && kind(field(args(v), "player")) == Some("Bound")
+        && args(field(args(v), "player")).int() == Some(b)
+}
+
+/// The condition of an `ExistsPlayer` over the controller's opponents.
+fn opponent_form(bound: &Value, cond: &Value) -> Result<Cond, Refusal> {
+    // M1P-5c: the compared side is an event history, not a measure.
+    if kind(field(args(cond), "left")) == Some("EventHistory") {
+        return super::m1p_history::opponent_history(bound, cond);
+    }
+    // M1P-5c: "during an opponent's turn".
+    if kind(cond) == Some("PlayerIsActive") {
+        return super::m1p_history::opponent_active(bound, cond);
+    }
+    // CR 122.1f, 102.2: "an opponent has N or more poison counters" (corrupted).
+    if kind(cond) == Some("Compare") && kind(field(args(cond), "left")) == Some("CountCounters") {
+        return opponent_counters(bound, cond);
+    }
+    measure(bound, cond).map(Cond::OpponentHasMore)
 }
 
 /// If `c` is an `ExistsPlayer` over the controller's opponents comparing a

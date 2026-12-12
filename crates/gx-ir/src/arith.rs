@@ -188,6 +188,11 @@ pub enum Expr {
     /// the player controls that fill distinct roles among Cleric, Rogue,
     /// Warrior and Wizard. A full party is `Compare(PartySize(p), Ge, 4)`.
     PartySize(PlayerRef),
+    // #4684 (D-LABEL append)
+    /// The lowest life total among the players still in the game (CR 119.1,
+    /// 800.4a): a player who has left has none and is skipped. "A player has
+    /// N or less life" is `Compare(LowestLife, Le, N)`.
+    LowestLife,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

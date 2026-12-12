@@ -398,6 +398,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::EventAmount
             | Expr::Devotion(_)
             | Expr::TimesMutated
+            | Expr::LowestLife
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. } => {}
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,

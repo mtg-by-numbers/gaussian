@@ -250,6 +250,7 @@ files! {
     shared_name = "shared_name.rs",
     size_one_side = "size_one_side.rs",
     snow_mana = "snow_mana.rs",
+    some_player = "some_player.rs",
     source_cache = "source_cache.rs",
     source_matches_static = "source_matches_static.rs",
     spectacle = "spectacle.rs",

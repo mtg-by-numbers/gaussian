@@ -135,8 +135,26 @@ pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> 
     }
     is(h, "measure", "TotalAmount", "history measure")?;
     is(h, "window", "ThisTurn", "history window")?;
+    // CR 119.3: the points of life the bound player lost, one tally with
+    // damage and life paid (CR 119.4, 120.3a).
+    if at(h, "event").get("Player").is_some() {
+        lost_points(h, b)?;
+        return opponent_cmp(History::LifeLost, t);
+    }
     damage(at(h, "event"), b)?;
     opponent_cmp(History::DamageTaken, t)
+}
+
+/// The event of `h` is a loss of life of the bound player `b`, with no object
+/// filter (CR 119.3); any other event or player refuses by shape.
+fn lost_points(h: &Value, b: i64) -> Result<(), Refusal> {
+    let p = at(h, "event")
+        .get("Player")
+        .ok_or_else(|| shape("history event"))?;
+    is(p, "event", "LosesLife", "history event")?;
+    (bound_player(at(p, "players"), b) && at(p, "objects").is_null())
+        .then_some(())
+        .ok_or_else(|| shape("history recipient"))
 }
 
 /// Compares opponent tally `hist` against the constant in `Compare` test `t`.
@@ -195,6 +213,12 @@ fn lost_life(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
         (gx_ir::value::Cmp::Ge, n @ Num::Fixed(1)) => {
             Ok(Cond::OpponentHistory(History::LifeLost, op, n))
         }
+        // No loss is of 0 life: more than none is at least one.
+        (gx_ir::value::Cmp::Gt, Num::Fixed(0)) => Ok(Cond::OpponentHistory(
+            History::LifeLost,
+            gx_ir::value::Cmp::Ge,
+            Num::Fixed(1),
+        )),
         _ => Err(shape("history count")),
     }
 }
