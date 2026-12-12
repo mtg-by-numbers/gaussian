@@ -234,7 +234,15 @@ fn object(
         Zone::Stack => ("spell", Some(usize::from(o.controller))),
         _ => ("zone_card", None),
     };
-    let (creature, face_up) = (o.types & (1 << 3) != 0, !o.face_down());
+    let face_up = !o.face_down();
+    // CR 708.2, 708.2a: a face-down spell or permanent has its derived
+    // characteristics (a 2/2 colourless creature with no name, supertypes, or
+    // subtypes, plus continuous effects). Off the stack and battlefield a
+    // face-down card has no characteristics (CR 406.3a, 406.4).
+    let has_chars = face_up
+        || (matches!(z, Zone::Battlefield | Zone::Stack)
+            && o.status & gx_state::zone::status::PILE_DOWN == 0);
+    let creature = has_chars && o.types & (1 << 3) != 0;
     let name = face_up
         .then(|| o.name.as_deref().map(|n| card_name(n, o.token())))
         .flatten();
@@ -273,7 +281,7 @@ fn object(
             .map(|(k, v)| (counter_name(k), *v))
             .collect(),
         name,
-        chars: face_up.then(|| {
+        chars: has_chars.then(|| {
             [
                 bits(u32::from(o.colours), &COLOURS),
                 bits(u32::from(o.supertypes), &SUPERTYPES),
@@ -444,6 +452,79 @@ mod tests {
         let labels = vec!["A".into(), "B".into()];
         let ob_down = object("down", down, Zone::Battlefield, None, &labels, read.turn);
         assert_eq!(ob_down.name, None);
+    }
+
+    #[test]
+    fn face_down_chars_follow_derived_view_on_battlefield_and_omit_in_exile() {
+        let sc = dsl::parse(
+            "scenario face-down-chars\ncites 708.2\nsource cr-rule 708.2\nseats 2\n\
+             def \"Test Drake\" creature 3/4 cost {2}{U} subtype Drake\n\
+             [setup]\n\
+             card p1 battlefield \"Test Drake\" as @up\n\
+             card p1 battlefield \"Test Drake\" as @down face-down\n\
+             card p1 exile \"Test Drake\" as @exiled face-down\n\
+             turn p1 main1\npriority p1\n",
+        )
+        .expect("scenario");
+        let mut eng = CoreEngine::new();
+        eng.setup(&sc).expect("setup");
+        let read = eng.read().expect("game").expect("read");
+        let find = |z: Zone, handle: &str| {
+            read.zones
+                .iter()
+                .filter(|zr| zr.0 == z)
+                .flat_map(|zr| &zr.2)
+                .find(|o| o.handles.iter().any(|h| h == handle))
+                .expect("object")
+        };
+        let labels = vec!["A".into(), "B".into()];
+
+        let up = object(
+            "up",
+            find(Zone::Battlefield, "up"),
+            Zone::Battlefield,
+            None,
+            &labels,
+            read.turn,
+        );
+        assert_eq!(
+            up.chars,
+            Some([
+                vec!["blue".into()],
+                vec![],
+                vec!["Creature".into()],
+                vec!["Drake".into()],
+            ])
+        );
+
+        let down = object(
+            "down",
+            find(Zone::Battlefield, "down"),
+            Zone::Battlefield,
+            None,
+            &labels,
+            read.turn,
+        );
+        assert_eq!(down.name, None);
+        assert_eq!(
+            down.chars,
+            Some([vec![], vec![], vec!["Creature".into()], vec![]])
+        );
+        assert_eq!(down.power, Some(2));
+        assert_eq!(down.toughness, Some(2));
+
+        let exiled = object(
+            "exiled",
+            find(Zone::Exile, "exiled"),
+            Zone::Exile,
+            None,
+            &labels,
+            read.turn,
+        );
+        assert_eq!(exiled.name, None);
+        assert_eq!(exiled.chars, None);
+        assert_eq!(exiled.power, None);
+        assert_eq!(exiled.toughness, None);
     }
 
     #[test]

@@ -11,6 +11,8 @@ use gx_scenario::vizier::answer;
 
 /// Creature with megamorph {4}{W} (from scenarios/702/).
 const MEGAMORPH: &str = "aa7a9689-e79a-4562-a621-eadc45966ce8";
+/// Creature with reach (line 1) and disguise {4}{R/G}{R/G} (line 2), red/green Hellion 6/7.
+const DISGUISE: &str = "e121f9cb-ed25-4be1-9822-b68cce2f2623";
 /// Creature with suspend 5—{G} (from scenarios/702/).
 const SUSPEND: &str = "1732cd31-1393-426f-a2fe-9b6b3f27136b";
 /// Creature with flying (line 1) and foretell {1}{U} (line 2) (from scenarios/702/).
@@ -303,4 +305,95 @@ fn special_actions_support_hold_explicit_payments_and_reject_wrong_state() {
         "A activate $s ability printed 1;\nA payment spend green;\nA payment commit;",
         &["$s.zone = exile", "$s.counter[\"time\"] = 5"],
     );
+}
+
+#[test]
+fn face_down_spell_and_permanent_report_derived_chars_and_restore_on_turn_up() {
+    if !have_release() {
+        return;
+    }
+    // Minimal repro (CR 708.2, 708.2a, 702.168a): disguise creature with six blue mana.
+    let blue_st = format!(
+        "{}mana A = {{ blue: 6 }};\n",
+        card(DISGUISE, "d", "A", "hand"),
+    );
+    // 1. Face down on the stack: 2/2 colourless creature, no supertypes, no subtypes, no name.
+    let stack_out = ok(
+        &blue_st,
+        "A activate $d ability printed 2 hold;",
+        &[
+            "$d.zone = stack",
+            "$d.face_down = true",
+            "$d.colors = []",
+            "$d.supertypes = []",
+            "$d.card_types = [\"Creature\"]",
+            "$d.subtypes = []",
+            "$d.power = 2",
+            "$d.toughness = 2",
+        ],
+    );
+    assert!(!stack_out.contains("$d.name ="), "face-down spell has no name:\n{stack_out}");
+
+    // 2. Face down on the battlefield: derived 2/2 colourless creature, printed face never leaks.
+    let bf_out = ok(
+        &blue_st,
+        "A activate $d ability printed 2;",
+        &[
+            "$d.zone = battlefield",
+            "$d.face_down = true",
+            "$d.colors = []",
+            "$d.supertypes = []",
+            "$d.card_types = [\"Creature\"]",
+            "$d.subtypes = []",
+            "$d.power = 2",
+            "$d.toughness = 2",
+        ],
+    );
+    assert!(!bf_out.contains("$d.name ="), "face-down permanent has no name:\n{bf_out}");
+
+    // 3. Turned face up again: printed colours, card types, subtypes, size and name return.
+    let up_st = format!(
+        "{}mana A = {{ red: 2, colorless: 7 }};\n",
+        card(DISGUISE, "d", "A", "hand"),
+    );
+    let up_out = ok(
+        &up_st,
+        "A activate $d ability printed 2;\nA activate $d ability printed 2;",
+        &[
+            "$d.zone = battlefield",
+            "$d.face_down = false",
+            "$d.colors = [green, red]",
+            "$d.supertypes = []",
+            "$d.card_types = [\"Creature\"]",
+            "$d.subtypes = [\"Hellion\"]",
+            "$d.power = 6",
+            "$d.toughness = 7",
+        ],
+    );
+    assert!(up_out.contains("$d.name = "), "turned-up permanent has its name:\n{up_out}");
+
+    // 4. Face-down card in exile (foretell, CR 406.3a) has no characteristics or creature P/T.
+    let ex_st = format!(
+        "{}mana A = {{ colorless: 2 }};\n",
+        card(FORETELL, "f", "A", "hand"),
+    );
+    let ex_out = ok(
+        &ex_st,
+        "A activate $f ability printed 2;",
+        &["$f.zone = exile", "$f.face_down = true"],
+    );
+    for omitted in [
+        "$f.name =",
+        "$f.colors =",
+        "$f.supertypes =",
+        "$f.card_types =",
+        "$f.subtypes =",
+        "$f.power =",
+        "$f.toughness =",
+    ] {
+        assert!(
+            !ex_out.contains(omitted),
+            "exiled face-down card must omit {omitted}:\n{ex_out}"
+        );
+    }
 }
