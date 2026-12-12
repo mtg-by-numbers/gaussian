@@ -144,6 +144,45 @@ pub const WORN: u8 = 31;
 /// convoke") must set its bit too when that grant is lowered.
 pub const FAMILY: u8 = 32;
 
+/// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
+pub const ALL: &[(u8, &str)] = &[
+    (POWER, "POWER"),
+    (TOUGHNESS, "TOUGHNESS"),
+    (MANA_VALUE, "MANA_VALUE"),
+    (SUBTYPE, "SUBTYPE"),
+    (SOURCE, "SOURCE"),
+    (TYPE_ANY, "TYPE_ANY"),
+    (ATTACHED, "ATTACHED"),
+    (EVENT_GROUP, "EVENT_GROUP"),
+    (COMMANDER, "COMMANDER"),
+    (SOURCE_CARD, "SOURCE_CARD"),
+    (CHOSEN_TYPE, "CHOSEN_TYPE"),
+    (CHOSEN_COLOUR, "CHOSEN_COLOUR"),
+    (COUNTERS, "COUNTERS"),
+    (DEALT_TO_CONTROLLER, "DEALT_TO_CONTROLLER"),
+    (ATTACKING_SEAT, "ATTACKING_SEAT"),
+    (PROTECTOR, "PROTECTOR"),
+    (SUBTYPE_IN, "SUBTYPE_IN"),
+    (TARGET_REF, "TARGET_REF"),
+    (
+        ATTACKED_CONTROLLER_THIS_COMBAT,
+        "ATTACKED_CONTROLLER_THIS_COMBAT",
+    ),
+    (DEFENDING_PLAYER, "DEFENDING_PLAYER"),
+    (EVENT_PLAYER, "EVENT_PLAYER"),
+    (PRINTED, "PRINTED"),
+    (SEAT_OFFSET, "SEAT_OFFSET"),
+    (UNBLOCKED, "UNBLOCKED"),
+    (ENTERED_THIS_TURN, "ENTERED_THIS_TURN"),
+    (WAS_DEALT_DAMAGE_THIS_TURN, "WAS_DEALT_DAMAGE_THIS_TURN"),
+    (ATTACKED_THIS_TURN, "ATTACKED_THIS_TURN"),
+    (DEALT_DAMAGE_THIS_TURN, "DEALT_DAMAGE_THIS_TURN"),
+    (ATTACHED_TO_SOURCE, "ATTACHED_TO_SOURCE"),
+    (ATTACHED_TO_TARGET, "ATTACHED_TO_TARGET"),
+    (WORN, "WORN"),
+    (FAMILY, "FAMILY"),
+];
+
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
 /// `gx_state::facts::TURN_HISTORY` (facts word bits 53 to 56).
 pub mod turn_history {

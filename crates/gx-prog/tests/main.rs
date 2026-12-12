@@ -30,6 +30,7 @@ files! {
     format_rules = "format_rules.rs",
     r#gen = "gen.rs",
     headroom = "headroom.rs",
+    id_registry = "id_registry.rs",
     history_atom = "history_atom.rs",
     op_alloc = "op_alloc.rs",
     op_catalogue = "op_catalogue.rs",
