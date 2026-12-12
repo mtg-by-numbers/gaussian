@@ -314,13 +314,11 @@ pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
                     if op == cmp { v } else { 1 },
                 )
             })
-        } else if let Some(counted) = counted_event(h, p) {
-            counted.and_then(|e| match e {
+        } else {
+            counted_event(h, p)?.and_then(|e| match e {
                 Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
                 _ => Err(shape("history count")),
             })
-        } else {
-            return None;
         }
     } else if let Some(s) = at(h, "event").get("Spell") {
         if at(s, "event").str() != Some("Cast") {
