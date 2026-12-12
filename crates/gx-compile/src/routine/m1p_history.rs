@@ -114,6 +114,7 @@ pub(crate) fn watch(
         edge: match edge {
             WatchEdge::Entered => watch_tally::edge::ENTERED,
             WatchEdge::Died => watch_tally::edge::DIED,
+            WatchEdge::Attacked => watch_tally::edge::ATTACKED,
         },
         filter: crate::filter::compile(f, crate::filter::Site::Other, t.st)?,
     };

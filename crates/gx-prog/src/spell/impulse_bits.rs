@@ -4,7 +4,9 @@
 //! The compiler, the link step (`gx-bench`) and the engine read these, never a
 //! literal shift; the `const` assertions below fail the build when two fields of
 //! one word share a bit. Window operand: choose one 0, until 1-2, cast only 3,
-//! any type 4, controller plays 5, any colour 6, face down 7. Held value: seat 0-2, cast only 3, any type 4, any colour 5.
+//! any type 4, controller plays 5, any colour 6, face down 7, watch plus one
+//! 8-12. Held value: seat 0-2, cast only 3, any type 4, any colour 5, watch plus
+//! one 6-10 (0 is no watch).
 
 /// One field of a packed word: its lowest bit and its width in bits.
 #[derive(Clone, Copy)]
@@ -51,9 +53,11 @@ pub mod window {
     pub const ANY_COLOUR: Field = f(6, 1);
     /// Exiled face down, looked at by the player alone.
     pub const FACE_DOWN: Field = f(7, 1);
+    /// The watch plus one the permission is conditional on, 0 none.
+    pub const WATCH: Field = f(8, 5);
     /// Every field.
-    pub const ALL: [Field; 7] = [
-        CHOOSE, UNTIL, CAST_ONLY, ANY_TYPE, CONTROLLER, ANY_COLOUR, FACE_DOWN,
+    pub const ALL: [Field; 8] = [
+        CHOOSE, UNTIL, CAST_ONLY, ANY_TYPE, CONTROLLER, ANY_COLOUR, FACE_DOWN, WATCH,
     ];
 }
 
@@ -68,8 +72,10 @@ pub mod held {
     pub const ANY_TYPE: Field = f(4, 1);
     /// Mana of any colour.
     pub const ANY_COLOUR: Field = f(5, 1);
+    /// The watch plus one the permission is conditional on, 0 none.
+    pub const WATCH: Field = f(6, 5);
     /// Every field.
-    pub const ALL: [Field; 4] = [SEAT, CAST_ONLY, ANY_TYPE, ANY_COLOUR];
+    pub const ALL: [Field; 5] = [SEAT, CAST_ONLY, ANY_TYPE, ANY_COLOUR, WATCH];
 }
 
 /// Whether two fields of `all` share a bit, or one leaves its 16-bit word.
@@ -88,11 +94,13 @@ pub const fn overlap(all: &[Field]) -> bool {
 }
 
 /// One past the highest window bit: a window at or past `1 << WINDOW_END` is unknown.
-pub const WINDOW_END: u8 = window::FACE_DOWN.shift + window::FACE_DOWN.width;
+pub const WINDOW_END: u8 = window::WATCH.shift + window::WATCH.width;
 
-// Backstop: no two fields of one word overlap.
+// Backstop: no two fields of one word overlap, and a watch plus one fits.
 const _: () = assert!(!overlap(&window::ALL), "window operand fields overlap");
 const _: () = assert!(!overlap(&held::ALL), "held value fields overlap");
+const _: () = assert!(super::tally::MAX_WATCHES < 1 << window::WATCH.width);
+const _: () = assert!(super::tally::MAX_WATCHES < 1 << held::WATCH.width);
 
 #[cfg(test)]
 mod tests {
@@ -107,8 +115,10 @@ mod tests {
         assert_eq!(window::CONTROLLER.mask(), 1 << 5);
         assert_eq!(window::ANY_COLOUR.mask(), 1 << 6);
         assert_eq!(window::FACE_DOWN.mask(), 1 << 7);
+        assert_eq!(window::WATCH.mask(), 0b1_1111 << 8);
         assert_eq!((held::SEAT.mask(), held::ANY_COLOUR.mask()), (7, 1 << 5));
-        assert_eq!(WINDOW_END, 8);
+        assert_eq!(held::WATCH.mask(), 0b1_1111 << 6);
+        assert_eq!(WINDOW_END, 13);
     }
 
     #[test]
