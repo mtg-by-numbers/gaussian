@@ -374,6 +374,7 @@ impl Program for OracleBook {
         fn name_count(&self) -> u32;
         fn has_repl_defs(&self) -> bool;
         fn repl_token(&self, card: u16, rider: u16) -> u16;
+        fn repl_filter(&self, card: u16, face: u8, k: u16) -> Option<&Filter>;
         fn has_repl_routines(&self) -> bool;
         fn has_sagas(&self) -> bool;
         fn saga_subtype(&self) -> u16;

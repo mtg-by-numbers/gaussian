@@ -1,0 +1,133 @@
+//! `gx-core::replace::program_filter`: the cold arm of a replacement entry's
+//! affected or source filter that names a compiled filter row of its card
+//! (`gx_view::repl_index::program`; CR 614.1, 615.1).
+//!
+//! The probe reaches it only after every fixed relation failed, so the fixed
+//! codes pay one bit test. The row is `Program::repl_filter(card, face, k)` of
+//! the entry's source's ability face, tested with `gx_prog::filter::test`. An
+//! affected object is read as it is now; a damage source that has left is read
+//! as it last existed (CR 113.7a, 608.2h, 609.7). A player relation passes a
+//! seat and no object; a shield row and a source that is a seat pass no row.
+//! Nothing here allocates.
+
+use super::{Affected, affected, slot_of, source as source_mod, you_of};
+use gx_prog::filter::{self as pf, Candidate, FilterCx};
+use gx_state::event::{EmitStore, Event};
+use gx_state::store::d07_replacement::ReplEntry;
+use gx_state::store::{self, ObjRef};
+use gx_view::ce::part::Program;
+use gx_view::chars;
+use gx_view::derive::View;
+use gx_view::repl_index::{NIL, program};
+
+/// Whether `ev`'s affected player or object passes `e`'s program affected filter.
+#[cold]
+#[inline(never)]
+pub(super) fn affected_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    ev: &Event,
+) -> bool {
+    let code = e.affected_filter;
+    if program::is_player(code) {
+        let Affected::Seat(s) = affected(ev) else {
+            return false;
+        };
+        let you = you_of(g, ch, e);
+        return match code {
+            program::PLAYER_YOU => you == Some(s),
+            program::PLAYER_OPPONENT => you.is_some_and(|y| y != s),
+            program::PLAYER_ANY => true,
+            _ => false,
+        };
+    }
+    let Some(k) = program::row(code) else {
+        return false;
+    };
+    let Some((f, fx)) = row(g, prog, ch, e, k) else {
+        return false;
+    };
+    match affected(ev) {
+        Affected::Obj(v) => object_ok(g, prog, ch, (f, &fx), v),
+        _ => false,
+    }
+}
+
+/// Whether damage source `src` passes `e`'s program source filter, as it is
+/// now or, once it has left, as it last existed (CR 113.7a, 608.2h, 609.7).
+#[cold]
+#[inline(never)]
+pub(super) fn source_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    src: u32,
+) -> bool {
+    let Some(k) = program::row(e.source_filter) else {
+        return false;
+    };
+    let Some((f, fx)) = row(g, prog, ch, e, k) else {
+        return false;
+    };
+    if slot_of(g, src).is_none() {
+        return source_mod::source_chars(g, ch, src)
+            .is_some_and(|c| pf::test(f, &chars::candidate(prog, &c, src, f, None), &fx));
+    }
+    object_ok(g, prog, ch, (f, &fx), src)
+}
+
+/// The filter row `k` of entry `e`'s card and its context: "you" the entry's
+/// controller, the source itself and its entry choices (CR 109.5, 607.2).
+fn row<'p, G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &'p dyn Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    k: u16,
+) -> Option<(&'p pf::Filter, FilterCx)> {
+    if e.shield != NIL {
+        return None;
+    }
+    let si = slot_of(g, e.source)?;
+    let slot = *g.regions().slots.get(si)?;
+    let (card, face) = chars::ability_face(prog, chars::copies(ch.ce_orders), &slot, ch.chars, si)?;
+    let f = prog.repl_filter(card, face, k)?;
+    let mut fx = FilterCx {
+        controller: you_of(g, ch, e)?,
+        source: e.source,
+        ..FilterCx::default()
+    };
+    if f.reads_chosen() {
+        crate::chosen::fill_cx(g, &mut fx);
+    }
+    Some((f, fx))
+}
+
+/// Whether live object `v` passes `f` as it is now (its `chars` entry).
+fn object_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (f, fx): (&pf::Filter, &FilterCx),
+    v: u32,
+) -> bool {
+    if v < crate::exec::SEAT_LIMIT {
+        return false;
+    }
+    let r = g.regions();
+    let Some(si) = store::resolve(r.slots, ObjRef::from_u32(v)).map(usize::from) else {
+        return false;
+    };
+    let Some(entry) = chars::get(ch, si) else {
+        return false;
+    };
+    let slot = r.slots.get(si);
+    let mut c: Candidate = chars::candidate(prog, &entry, v, f, slot);
+    chars::fill_counters(&mut c, f, r.counter_spill, slot);
+    chars::fill_worn(&mut c, f, (ch, prog), (r.slots, r.counter_spill), si);
+    crate::facts::fill_turn_history_opt(&mut c, f, &r, Some(si));
+    pf::test(f, &c, fx)
+}

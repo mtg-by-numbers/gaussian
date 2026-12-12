@@ -297,6 +297,9 @@ pub struct Row {
     pub cost_mods: crate::costred::Rows,
     /// Its replacement and prevention definitions (CR 614.1, 615.1; [`crate::replace`]).
     pub repl: Vec<crate::replace::ReplDef>,
+    /// The compiled filter rows its replacement definitions name by a
+    /// [`crate::replace::filter::PROGRAM`] code (`Program::repl_filter`).
+    pub repl_filters: Vec<gx_prog::filter::Filter>,
     /// The shields its spell's resolution creates (CR 615.1, 615.3;
     /// [`crate::replace::created`]), served by its spell routine's id
     /// (`Program::repl_routine`).

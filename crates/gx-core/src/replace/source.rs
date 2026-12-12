@@ -39,7 +39,7 @@ fn source_lki<G: EmitStore + ?Sized>(
 /// Characteristics of damage source `obj`: live `chars` when it resolves,
 /// else the last-known information held by the resolving stack ability when
 /// the source has left its zone (CR 113.7a, 608.2h, 615.1).
-fn source_chars<G: EmitStore + ?Sized>(
+pub(super) fn source_chars<G: EmitStore + ?Sized>(
     g: &mut G,
     ch: &View<'_>,
     obj: u32,

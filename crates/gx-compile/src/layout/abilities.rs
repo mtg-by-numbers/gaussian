@@ -275,7 +275,10 @@ pub(super) fn abilities<'a>(
             Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
             // CR 903.3a: read by the deck check (`identity::deck_facts`) only.
             Ability::CanBeCommander => {}
-            Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
+            Ability::Replacement(r) => {
+                let mut pf = crate::replace::ProgFilters::new(st, &mut row.repl_filters);
+                crate::replace::row(r, &mut row.repl, &mut pf)?;
+            }
             Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
             a @ (Ability::CounterBand(_) | Ability::EntersPrepared) => {
                 return Err(pending::ability(a));

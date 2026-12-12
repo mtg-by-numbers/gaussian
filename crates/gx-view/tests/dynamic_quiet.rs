@@ -545,6 +545,10 @@ fn each_condition_on_a_shared_board_answers_for_its_own_reads() {
 #[path = "dynamic_quiet/linked.rs"]
 mod linked;
 
+/// Changes on the stack alone.
+#[path = "dynamic_quiet/stack.rs"]
+mod stack;
+
 /// The random walk against a rebuild from zero.
 #[path = "dynamic_quiet/walk.rs"]
 mod walk;
