@@ -54,6 +54,7 @@ use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program, View, ViewId};
 
 use super::super::{Listing, SlotWalk, header_byte, operand};
+use super::spend::Spend;
 use super::{FREE_HAND, GRAVE_TYPE, TOP, TOP_GRANT, printed_testable};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::cost::WidePips;
@@ -288,16 +289,16 @@ fn any_mana_off() -> bool {
     gx_state::mutant::on("permit-any-mana-ignored")
 }
 
-/// `cost` with every coloured and colourless pip made generic (CR 609.4b: mana
-/// of any type pays any of them); snow pips stay, they ask for a snow source.
-pub(in crate::control::cast) fn generic(cost: Pips) -> Pips {
+/// `cost` with the pips `spend` reaches made generic (CR 609.4b); snow pips
+/// stay, they ask for a snow source.
+pub(in crate::control::cast) fn generic(cost: Pips, spend: Spend) -> Pips {
     if any_mana_off() {
         return cost;
     }
     let mut out = cost;
     let mut sum = 0u8;
     for (i, p) in out.iter_mut().enumerate() {
-        if i != gx_prog::spell::SNOW && i != GENERIC {
+        if spend.reaches(i) {
             sum = sum.saturating_add(core::mem::take(p));
         }
     }
@@ -308,10 +309,12 @@ pub(in crate::control::cast) fn generic(cost: Pips) -> Pips {
 }
 
 /// [`generic`] over a 16-bit generic pip count (CR 609.4b, 107.3a).
-pub(in crate::control::cast) fn generic_wide(mut cost: WidePips) -> WidePips {
+pub(in crate::control::cast) fn generic_wide(mut cost: WidePips, spend: Spend) -> WidePips {
     if !any_mana_off() {
-        for p in cost.typed.iter_mut().take(gx_prog::spell::SNOW) {
-            cost.generic = cost.generic.saturating_add(u16::from(core::mem::take(p)));
+        for (i, p) in cost.typed.iter_mut().enumerate() {
+            if spend.reaches(i) {
+                cost.generic = cost.generic.saturating_add(u16::from(core::mem::take(p)));
+            }
         }
     }
     cost
@@ -483,24 +486,25 @@ fn push<
         let rules = p
             .of_kind(kind::PLAY_FROM_TOP)
             .filter(|s| passes(prog, cx.g, seat, card, entry, s));
-        let mut any = false;
+        let mut any = Spend::No;
         let (mut hit, mut grants) = (false, false);
         for s in rules {
             hit |= s.n & permit::GRANT_HASTE == 0;
             grants |= s.n & permit::GRANT_HASTE != 0;
-            any |= s.n & permit::ANY_MANA != 0;
+            any = any.max(Spend::of(
+                s.n & permit::ANY_MANA != 0,
+                s.n & permit::ANY_COLOUR != 0,
+            ));
         }
         // The wrong engine offers the card whatever the filter says.
         let hit = hit || gx_state::mutant::on("permit-top-ignores-filter");
         if !(hit || grants) || prog.face(card, 0).no_cost {
             return true;
         }
-        if any {
-            spell.cost = generic(spell.cost);
-        }
+        spell.cost = generic(spell.cost, any);
         // The printed hybrid and Phyrexian symbols are paid as the cost's own,
         // with mana of any type when the rule says so (CR 609.4b, 107.4e).
-        let printed_cost = !(any && gx_state::mutant::on("permit-top-skips-flex"));
+        let printed_cost = !(any.any() && gx_state::mutant::on("permit-top-skips-flex"));
         let ok = castable(cx, seat, (slot, card), &spell, memo, printed_cost);
         // CR 611.2c: a rule that grants a keyword is cast in its own mode.
         return !ok
@@ -639,10 +643,10 @@ pub(in crate::control::cast) fn burn<
     Ok(())
 }
 
-/// The total a cast locks when a rule lets mana of any type pay (CR 609.4b): a
-/// `SPEND_ANY_TYPE` rule over the spell, or the any-type bit of the top
-/// permission of a `TOP` cast. `t` with every coloured pip made generic; `t`
-/// itself for any other cast.
+/// The total a cast locks when a rule lets mana of any type or colour pay (CR
+/// 609.4b): a `SPEND_ANY_TYPE` rule over the spell, or the any-type or
+/// any-colour bit of the top permission of a `TOP` cast. `t` with the pips the
+/// rule reaches made generic; `t` itself for any other cast.
 pub(in crate::control::cast) fn any_mana<
     J: Journal,
     L: FullLog + ?Sized,
@@ -661,8 +665,8 @@ pub(in crate::control::cast) fn any_mana<
     else {
         return Ok(t);
     };
-    let any = spends_any(cx, caster, card)? || super::exile_permit::paid_any(cx.g, o.slot);
-    Ok(if any { generic_wide(t) } else { t })
+    let any = spends(cx, caster, card)?.max(super::exile_permit::paid_any(cx.g, o.slot));
+    Ok(generic_wide(t, any))
 }
 
 mod grant;
@@ -673,7 +677,7 @@ mod look;
 pub(in crate::control) use look::look;
 mod any_type;
 mod each_turn;
-pub(in crate::control::cast) use any_type::{listed_any, spends_any};
+pub(in crate::control::cast) use any_type::{listed_any, spends};
 
 #[cfg(test)]
 mod tests;

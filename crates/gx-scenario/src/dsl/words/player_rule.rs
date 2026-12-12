@@ -12,7 +12,7 @@ use crate::dsl::{Cur, err};
 pub enum RuleWord {
     /// `no-max-hand`: its controller has no maximum hand size (CR 402.2).
     NoMaxHand,
-    /// `player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof|play-from-top \"FILTER\" [look] [any-mana] [grant-haste]|cast-from-hand-free \"FILTER\"|play-from-grave-per-type: a rule of its controller (CR 402.2, 305.2, 601.3, 601.3e, 702.11c)`: its controller may play N more lands each turn
+    /// `player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof|play-from-top \"FILTER\" [look] [any-mana|any-colour] [grant-haste]|cast-from-hand-free \"FILTER\"|play-from-grave-per-type: a rule of its controller (CR 402.2, 305.2, 601.3, 601.3e, 702.11c)`: its controller may play N more lands each turn
     /// (CR 305.2).
     ExtraLands(u8),
     /// `flash-for "FILTER"`: its controller may cast the spells the filter
@@ -20,9 +20,10 @@ pub enum RuleWord {
     FlashFor(super::ability::FilterWords),
     /// `hexproof`: its controller has hexproof (CR 702.11c).
     Hexproof,
-    /// `play-from-top "FILTER" [look] [any-mana]`: its controller may cast the
-    /// spells the filter passes from the top of its library, look at that card
-    /// any time and spend mana of any type on them (CR 601.3, 401.5, 609.4b).
+    /// `play-from-top "FILTER" [look] [any-mana|any-colour]`: its controller may
+    /// cast the spells the filter passes from the top of its library, look at
+    /// that card any time and spend mana of any type (or of any colour, which
+    /// does not pay {C}) on them (CR 601.3, 401.5, 609.4b, 107.4c).
     PlayFromTop {
         /// The spells it covers.
         filter: super::ability::FilterWords,
@@ -30,6 +31,8 @@ pub enum RuleWord {
         look: bool,
         /// Mana of any type may be spent.
         any_mana: bool,
+        /// Mana of any colour may be spent, not {C}.
+        any_colour: bool,
         /// A creature spell cast this way gains haste until end of turn
         /// (CR 611.2c).
         grant_haste: bool,
@@ -94,20 +97,23 @@ fn player_rule(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         "hexproof" => RuleWord::Hexproof,
         "play-from-top" => {
             let filter = filter_words(line, &c.string("a spell filter")?)?;
-            let (mut look, mut any_mana, mut grant_haste) = (false, false, false);
+            let (mut look, mut any_mana, mut any_colour, mut grant_haste) =
+                (false, false, false, false);
             while let Some(w) = c.peek_word() {
                 match w {
                     "look" => look = true,
                     "any-mana" => any_mana = true,
+                    "any-colour" => any_colour = true,
                     "grant-haste" => grant_haste = true,
                     _ => break,
                 }
-                c.word("look, any-mana or grant-haste")?;
+                c.word("look, any-mana, any-colour or grant-haste")?;
             }
             RuleWord::PlayFromTop {
                 filter,
                 look,
                 any_mana,
+                any_colour,
                 grant_haste,
             }
         }

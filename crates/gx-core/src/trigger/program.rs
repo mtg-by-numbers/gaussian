@@ -304,9 +304,10 @@ fn from_zone_ok<G: EmitStore + ?Sized>(
 }
 
 /// Whether seat `s` stands in relation `rel` to controller `ctl`.
-fn seat_ok(rel: u8, s: u8, ctl: u8) -> bool {
+pub(super) fn seat_ok(rel: u8, s: u8, ctl: u8) -> bool {
     match rel {
-        seat::YOU => s == ctl,
+        // Engine point (CR 113.8, 508.3d): another seat is the controller's.
+        seat::YOU => s == ctl || gx_state::mutant::on("trigger-you-is-any-seat"),
         seat::OPPONENT => s != ctl,
         _ => true,
     }

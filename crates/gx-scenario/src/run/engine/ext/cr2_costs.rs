@@ -91,6 +91,9 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 609.4b: a held permission's cast with mana of any type
         // (`gx_core::control::cast::origin::exile_permit::HELD_FACE`, face nibble 3).
         "held-any" => Some((IMPULSE, 3)),
+        // CR 609.4b, 107.4c: the same for mana of any colour, which leaves {C}
+        // (`exile_permit::HELD_FACE_COLOUR`, face nibble 4).
+        "held-colour" => Some((IMPULSE, 4)),
         // CR 702.81a: a retrace card's cast from its owner's graveyard
         // (`gx_core::control::cast::origin::retrace::FACE`, face nibble 1).
         "retrace" => Some((YARD, 1)),

@@ -1,8 +1,7 @@
-# Four seats. A real sorcery "Amass Zombies 3." (Oracle id
-# f54573d1-9950-46c3-b8f1-cd6f081d62ad). To amass Zombies 3 means "If you
-# don't control an Army creature, create a 0/0 black Zombie Army creature
-# token. Choose an Army creature you control. Put three +1/+1 counters on that
-# creature." (CR 701.47, 701.47a). p1 controls no Army: one token is made and
+# Four seats. A real sorcery that amasses Zombies 3 (Oracle id
+# f54573d1-9950-46c3-b8f1-cd6f081d62ad). Amassing (CR 701.47, 701.47a) first
+# creates a 0/0 Army token if the player has no Army, then puts the stated number
+# of +1/+1 counters on an Army the player chooses. p1 controls no Army: one token is made and
 # gets three counters, so it is a 3/3 black Zombie Army.
 scenario a-real-amass-creates-an-army-then-adds-counters
 cites 701.47 701.47a

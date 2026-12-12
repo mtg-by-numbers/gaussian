@@ -16,17 +16,17 @@
 //! `engine:impulse choose one` until a lane builds the choice (the release has
 //! no parse tree for it, so no card reaches this refusal).
 //!
-//! `Library::ExileHeld { owner, n, player: You, until, cast_only, any_mana }` is
+//! `Library::ExileHeld { owner, n, player: You, until, cast_only, any_mana, any_colour }` is
 //! `IMPULSE_EXILE owner, #n, #window` too (CR 611.2a, 400.7, 609.4b): the window
 //! adds `until` 3 (while the card stays in exile), bit 3 cast only, bit 4 mana of
-//! any type and bit 5 "the controller plays, not the library's owner". Cast only
-//! or any type with a window that ends on time refuses `engine:impulse held
-//! window`, a player other than the controller `engine:impulse held player`.
+//! any type, bit 5 "the controller plays, not the library's owner" and bit 6 any
+//! colour (not {C}; not with bit 4). Any of them with a window that ends on time
+//! refuses `engine:impulse held window`, a player other than the controller `engine:impulse held player`.
 
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text, player};
 use gx_ir::filter::PlayerRef;
-use gx_ir::library::{HeldUntil, PlayUntil};
+use gx_ir::library::{HeldUntil, Library, PlayUntil};
 use gx_ir::value::Value;
 
 /// Compiles `who` exiling the top `n` cards, playable until `until`.
@@ -48,14 +48,20 @@ pub(crate) fn line(
 
 /// Compiles `owner` exiling the top `n` cards for the controller to play
 /// (`Library::ExileHeld`, CR 611.2a, 400.7, 609.4b).
-pub(crate) fn held(
-    (owner, player): (&PlayerRef, &PlayerRef),
-    n: &Value,
-    until: HeldUntil,
-    (cast_only, any_mana): (bool, bool),
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
+pub(crate) fn held(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Library::ExileHeld {
+        owner,
+        n,
+        player,
+        until,
+        cast_only,
+        any_mana,
+        any_colour,
+    } = x
+    else {
+        return Err("engine:impulse held".into());
+    };
+    let (until, (cast_only, any_mana, any_colour)) = (*until, (*cast_only, *any_mana, *any_colour));
     if *player != PlayerRef::You {
         return Err("engine:impulse held player".into());
     }
@@ -65,10 +71,11 @@ pub(crate) fn held(
         HeldUntil::YourNextEndStep => 2,
         HeldUntil::WhileExiled => 3,
     };
-    if until != 3 && (cast_only || any_mana) {
+    if until != 3 && (cast_only || any_mana || any_colour) || any_mana && any_colour {
         return Err("engine:impulse held window".into());
     }
-    let window = until << 1 | u16::from(cast_only) << 3 | u16::from(any_mana) << 4 | 1 << 5;
+    let flags = u16::from(cast_only) << 3 | u16::from(any_mana) << 4 | u16::from(any_colour) << 6;
+    let window = until << 1 | flags | 1 << 5;
     emit(owner, n, false, window, c, t)
 }
 

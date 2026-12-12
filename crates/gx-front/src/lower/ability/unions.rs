@@ -28,7 +28,7 @@ fn sentinel(then: Vec<Effect>) -> Effect {
 /// 608.2f). Each act is its own nested batch, one arm or many: inside an act
 /// the arms are a union, whose members act once each; an object that two acts
 /// name is acted on by both (CR 608.2c, `gx-compile::routine::flow::union`).
-fn acts(acts: Vec<Vec<Effect>>) -> Vec<Effect> {
+pub(crate) fn acts(acts: Vec<Vec<Effect>>) -> Vec<Effect> {
     let nested = acts.into_iter().map(|mut act| match act.as_slice() {
         [Effect::If { cond, .. }] if is_sentinel(cond) => act.remove(0),
         _ => sentinel(act),

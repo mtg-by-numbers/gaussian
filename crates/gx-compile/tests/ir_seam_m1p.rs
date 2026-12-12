@@ -147,6 +147,7 @@ fn play_from_top_refuses() {
         filter: Box::new(Filter::Any),
         look: true,
         any_mana_type: false,
+        any_colour: false,
     };
     // M1P-4: a permission names its seat, so over the source it is a player
     // rule under an object scope.

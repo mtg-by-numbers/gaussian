@@ -1,8 +1,8 @@
-# Four seats. Madness (CR 702.35a, 608.2g): "When this card is exiled this
-# way, its owner may cast it by paying [cost] rather than paying its mana
-# cost. If that player doesn't, they put this card into their graveyard." A
-# real creature card with "Discard a card: this gets +1/+1 until end of turn"
-# and madness {2}{B} (Oracle id 64aa732c-d939-48c7-b1d6-c73fa1eedb40) is the
+# Four seats. Madness (CR 702.35a, 608.2g): a card discarded this way is
+# exiled and its owner may cast it for the madness cost; if the owner does not,
+# it goes to the graveyard. A
+# real creature card whose discard-a-card ability gives it +1/+1 until end of turn,
+# with madness {2}{B} (Oracle id 64aa732c-d939-48c7-b1d6-c73fa1eedb40), is the
 # discard outlet. A real instant with madness {R} (Oracle id
 # f07bd49d-8e71-4d56-be2a-638514011318) is discarded and exiled with {R} in
 # p1's pool: p1 is offered the cast, declines it, and it goes to p1's
