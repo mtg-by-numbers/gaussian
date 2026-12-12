@@ -1,0 +1,59 @@
+# "If you had a land enter the battlefield under your control this turn" (CR
+# 603.4, 305.1, 603.6a): a land played enters the battlefield, so the tally of
+# lands that entered under its player's control holds it for the rest of that
+# turn, and it clears as the turn ends (CR 500.4). Real Oracle card, an instant
+# (3708eaae-9306-46b2-ae41-7ce6c50be3c7): draws two cards, or three instead if
+# a land entered under its controller's control this turn.
+scenario a-land-played-this-turn-counts-as-a-land-entering-under-your-control
+cites 110.1
+source cr-rule 110.1
+seats 4
+format commander
+tag history land multiplayer oracle
+def "Landfall Draw" oracle 3708eaae-9306-46b2-ae41-7ce6c50be3c7
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Green Isle" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Blue Isle" as @i1
+card p1 battlefield "Blue Isle" as @i2
+card p1 battlefield "Blue Isle" as @i3
+card p1 battlefield "Blue Isle" as @i4
+card p1 battlefield "Blue Isle" as @i5
+card p1 hand "Green Isle" as @plot
+card p1 hand "Landfall Draw" as @first
+card p1 hand "Landfall Draw" as @second
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# A land is played, then the instant draws three instead of two.
+[actions]
+p1 play @plot
+p1 cast @first pay @i1 pay @i2 pay @i3 pay @i4 pay @i5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 4
+
+# Its next turn: no land is played, so the tally of the last turn is gone and
+# the instant draws two.
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 cast @second pay @i1 pay @i2 pay @i3 pay @i4 pay @i5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 6

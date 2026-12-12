@@ -483,6 +483,11 @@ impl<B: MarkOps> Regions<'_, B> {
                 if *c == [0; 4] {
                     continue;
                 }
+                // Engine point: a watched filter's tally (ids 24 and up,
+                // #4400) is never cleared as a turn begins.
+                if 4 * w >= 24 && crate::mutant::on("watch-never-cleared") {
+                    continue;
+                }
                 let keep = tally::COMMANDER_CASTS.checked_sub(4 * w).filter(|&k| k < 4);
                 let kept = keep.and_then(|k| c.get(k).copied());
                 *c = [0; 4];

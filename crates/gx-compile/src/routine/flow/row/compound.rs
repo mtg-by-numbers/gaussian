@@ -61,6 +61,14 @@ pub(super) fn pair(
             Err(why)
         };
     };
+    // #4400: a watched filter's row id is its routine's first watch, which
+    // two members cannot both be.
+    if format!("{k:?}").contains("Watched") {
+        return Err(format!(
+            "engine:intervening if {} of a watched filter",
+            name(k)
+        ));
+    }
     let row = Cond { kind, ..Cond::NONE };
     Ok((row, [member(a, k, on, st)?, member(b, k, on, st)?]))
 }
