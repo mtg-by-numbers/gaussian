@@ -277,7 +277,7 @@ impl<'a> Budget<'a> {
         let mut it = ab.costs.iter().filter(|l| is_pool_leg(l.kind));
         let Some(first) = it.next() else { return Ok(0) };
         let reps = if it.next().is_none() {
-            claim_leg(cx, who, (ab, first, skip, lost), cap, p)?
+            claim_leg(cx, who, (ab, first, skip, lost), (cap, commit), p)?
         } else {
             claim_multi(cx, who, (ab, skip, lost), cap, p)?
         };
@@ -299,7 +299,7 @@ fn claim_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while n < cap {
         let mut t = *p;
         for l in ab.costs.iter().filter(|l| is_pool_leg(l.kind)) {
-            if claim_leg(cx, who, (ab, l, skip, lost), 1, &mut t)? == 0 {
+            if claim_leg(cx, who, (ab, l, skip, lost), (1, true), &mut t)? == 0 {
                 return Ok(n);
             }
         }
@@ -580,7 +580,7 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     (ab, l, skip, lost): (&Ability<'_>, &Leg, Skip<'_>, Option<&Lost>),
-    cap: u16,
+    (cap, keep): (u16, bool),
     pools: &mut Pools,
 ) -> Result<u16, StepError> {
     let who: costs::Who = (
@@ -591,12 +591,19 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ab.tap.then_some(slot),
     );
     let (mut cands, mut total) = ([0u32; SLOT_WORDS], 0u16);
+    // A dry run asks only how often the leg can be paid, so `cap` times is
+    // enough. A tapped source may be struck off below: there all are read.
+    let enough = if keep || l.kind == leg::TAP_UNTAPPED {
+        u16::MAX
+    } else {
+        cap.saturating_mul(l.n)
+    };
     costs::each_unordered(cx, l, who, |cand| {
         if !pools.excluded(lost, skip, l.kind, slot, cand) {
             set_bit(&mut cands, cand);
             total = total.saturating_add(1);
         }
-        true
+        total < enough
     });
     if l.kind == leg::TAP_UNTAPPED && total != 0 {
         let raw = cands;
@@ -608,6 +615,9 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     let reps = total.checked_div(l.n).unwrap_or(0).min(cap);
+    if !keep {
+        return Ok(reps);
+    }
     let (v, mut rem) = (&cx.d.view(), reps.saturating_mul(l.n));
     let all = rem >= total;
     for pass in 0..3u8 {
