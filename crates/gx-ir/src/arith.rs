@@ -72,6 +72,9 @@ pub enum History {
     /// Permanents the player sacrificed this turn, one each (CR 701.21a,
     /// 500.4).
     Sacrifices,
+    // #3476 (D-LABEL, appended)
+    /// Crimes the player committed this turn, one each (CR 700.13, 500.4).
+    Crimes,
 }
 
 /// A number computed from other numbers (CR 107.1).
