@@ -44,6 +44,7 @@ TITLES = {
     "agents/README.md": "Agent skills",
     "agents/do-not.md": "Do not",
     "agents/repo-map.md": "Repo map",
+    "agents/coverage.md": "Coverage table",
     "templates/core-topic.md": "Design doc template",
     "templates/rules-doc.md": "Rules doc template",
     "reports/README.md": "Measurements",
