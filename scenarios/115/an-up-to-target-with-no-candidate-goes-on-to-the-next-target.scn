@@ -1,0 +1,57 @@
+# A real artifact (Oracle id 85d06533-3c0b-46a8-8fdb-379db9ae7e2e) whose enter
+# trigger has two targets: up to one creature its controller has, then an
+# opponent, whose creatures it taps. With no creature there the first is not asked, and the question that
+# comes is the second's own: the three opponents, and no way to leave it
+# unchosen (CR 115.6, 601.2c, 603.3d).
+scenario an-up-to-target-with-no-candidate-goes-on-to-the-next-target
+cites 115.6
+source cr-rule 115.6
+seats 4
+format commander
+tag target trigger oracle multiplayer
+def "Stand-in Relic" oracle 85d06533-3c0b-46a8-8fdb-379db9ae7e2e
+def "Stand-in Beast" oracle be8d3788-709b-4d10-861c-a6f27d4b63a6
+
+[setup]
+card p1 hand "Stand-in Relic" as @relic
+mana p1 {2}{U}
+card p2 battlefield "Stand-in Beast" as @theirs
+card p3 battlefield "Stand-in Beast" as @chosen
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @relic battlefield
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose done
+
+[actions]
+p1 choose p3
+
+[expect]
+count p1 stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @chosen
+untapped @theirs
