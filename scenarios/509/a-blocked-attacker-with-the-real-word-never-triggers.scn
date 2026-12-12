@@ -1,0 +1,57 @@
+# "Whenever this creature attacks and isn't blocked" does not fire for an
+# attacker that is blocked (CR 509.1h, 508.3f, 509.3g); the synthetic
+# `an-unblocked-attacker-triggers-after-blockers-are-declared` covers a blocker
+# that leaves combat before damage. The real card is Oracle id
+# ca173221-1661-41f6-a353-29a32d6ccce0, a 2/1 that gets +X/+0 for each
+# attacking artifact creature. Four seats.
+scenario a-blocked-attacker-with-the-real-word-never-triggers
+cites 509.3g 508.3f
+source cr-rule 509.3g
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Rust Crawler" oracle ca173221-1661-41f6-a353-29a32d6ccce0
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Rust Crawler" as @crawler
+card p2 battlefield "Field Hound" as @h1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @crawler p2
+
+# Nothing fires at the attack: the word waits for the blockers.
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @h1 @crawler
+
+[expect]
+blocked @crawler
+events TriggerPend 0
+
+# Priority passes with the block in place: the trigger never fires.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 0
+power @crawler 2

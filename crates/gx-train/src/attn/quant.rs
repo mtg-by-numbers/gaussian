@@ -7,7 +7,9 @@ use core::f64::consts::LN_2;
 
 use gx_encode::Registry;
 use gx_encode::rows::ROWS_2;
-use gx_infer::attn::{ENCODER, FRONT, LAYER_COUNT, LN_Q8, LayerNorm, MAJOR, NAME, write_net};
+use gx_infer::attn::{
+    ENCODER, FRONT, FRONT_NO_FACTS, LAYER_COUNT, LN_Q8, LayerNorm, MAJOR, NAME, write_net,
+};
 use gx_infer::file::Archs;
 use gx_infer::mlp::Dense;
 use gx_infer::model::{HeadSpec, ModelInfo, Norm, Shape, Unit, most};
@@ -115,7 +117,12 @@ fn quant_ln(p: &AttnParams, span: LnSpan) -> Vec<u8> {
     LayerNorm::bytes(&qg, &qb)
 }
 
-fn build_file(p: &AttnParams, name: &str, seats: u8, gold: Option<[u64; 2]>) -> Vec<u8> {
+fn build_file(
+    p: &AttnParams,
+    name: &str,
+    (seats, facts): (u8, bool),
+    gold: Option<[u64; 2]>,
+) -> Vec<u8> {
     let l = p.layout;
     let head = |name: &str, shape, len, unit, norm| HeadSpec {
         name: name.to_owned(),
@@ -128,7 +135,7 @@ fn build_file(p: &AttnParams, name: &str, seats: u8, gold: Option<[u64; 2]>) -> 
         name: name.to_owned(),
         arch: NAME.to_owned(),
         major: MAJOR,
-        front: FRONT,
+        front: if facts { FRONT } else { FRONT_NO_FACTS },
         digest: 0,
         encoder: ENCODER.to_owned(),
         encoder_hash: ROWS_2.hash(),
@@ -178,16 +185,17 @@ pub fn load(b: &[u8], level: Level) -> Result<Loaded, Error> {
 
 /// Quantizes `p` (dropping the 4 `M4` aux heads), computes its `GOLD` digests
 /// through `gx_infer::kit::gold`, and returns the final `gxnet/2` bytes.
-pub fn export(p: &AttnParams, name: &str, seats: u8) -> Result<Vec<u8>, Error> {
+/// `facts`: it was trained on card facts, so it reads them in play.
+pub fn export(p: &AttnParams, name: &str, seats: u8, facts: bool) -> Result<Vec<u8>, Error> {
     finite("weights", &p.data)?;
     if !(1..=8).contains(&seats) {
         return Err(Error::Input("a value head of 1 to 8 seats"));
     }
-    let raw = build_file(p, name, seats, None);
+    let raw = build_file(p, name, (seats, facts), None);
     let m = load(&raw, Level::SCALAR)?;
     let gold = gx_infer::kit::gold(m.as_ref(), &ROWS_2)
         .map_err(|_| Error::Input("the integer attn/1 net failed a fixed observation"))?;
-    Ok(build_file(p, name, seats, Some(gold)))
+    Ok(build_file(p, name, (seats, facts), Some(gold)))
 }
 
 fn first_max<T: PartialOrd + Copy>(x: &[T]) -> usize {

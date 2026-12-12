@@ -405,6 +405,23 @@ fn is_costed(game: &Game, q: &ActionOption) -> bool {
     mana_ability(game, q).is_some_and(|a| costed_parts(q, a).is_some())
 }
 
+/// The life each source's ability takes from `me` (a life cost, or damage it deals them), read off a copy of the game
+/// that activates it. Asked only where a permanent lists two or more, the only place it can make a difference.
+fn pains(game: &Game, me: PlayerId, srcs: &[PaySource], opts: &[Option<&ActionOption>]) -> Vec<u32> {
+    let life = game.state.player(me).life;
+    let of = |i: usize| {
+        let o = opts[i].filter(|o| mana_ability(game, o).is_some())?;
+        if srcs.iter().filter(|s| s.source == srcs[i].source).count() < 2 {
+            return None;
+        }
+        let mut copy = game.clone();
+        let id = copy.pending()?.id;
+        copy.answer(id, me, Answer::Act(mana_action(o, None))).ok()?;
+        u32::try_from(life - copy.state.player(me).life).ok()
+    };
+    (0..srcs.len()).map(|i| of(i).unwrap_or(0)).collect()
+}
+
 /// A payment under way that needs a costed source (`canon_map::costed_plan`).
 struct CostedRun {
     /// The whole cost, and the taps still to make.
@@ -540,6 +557,8 @@ pub struct Canon {
     /// follow-up `ChooseCards` request (CR 608.2d, 118.12).
     pub(crate) pending_pick: Option<PendingPick<ObjectId>>,
     costed_run: Option<CostedRun>,
+    /// The answers to the modes and targets of triggers whose order was just chosen (`Canon::order`).
+    pub(crate) early: std::collections::VecDeque<Answer>,
     /// The spell or ability whose payment needs a source that sacrifices itself (grain rule 2).
     sacrificing: Option<ObjectId>,
 }
@@ -556,7 +575,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, costed_run: None, sacrificing: None }
+        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -1355,7 +1374,8 @@ impl Canon {
         match split(game, me, remaining, Some(0), &srcs) {
             Some(Some((ow, _))) => {
                 let actionable: Vec<bool> = opts.iter().map(Option::is_some).collect();
-                match next_pay_decision(&ow, &srcs, &actionable) {
+                let pains = pains(game, me, &srcs, &opts);
+                match next_pay_decision(&ow, &srcs, &pains, &actionable) {
                     // Nothing listed is left to do: the mana phase ends, or the cost is paid (the pool, or Phyrexian
                     // life the split locked, CR 119.4).
                     PayDecision::Confirm => {
@@ -1569,7 +1589,9 @@ impl Canon {
         let me = request.player;
         self.mint_created(game);
         match &request.kind {
+            RequestKind::ChooseTarget { .. } | RequestKind::ChooseModes { .. } if !self.early.is_empty() => self.early.pop_front().unwrap_or(Answer::Cancel),
             RequestKind::Priority { options } => {
+                self.early.clear();
                 self.unless_paying = None;
                 self.pending_pick = None;
                 self.costed_run = None;
@@ -1643,7 +1665,7 @@ impl Canon {
                 let names: Vec<String> = choices.iter().map(|t| format!("{t:?}")).collect();
                 self.native_unless(game, p, request, st, |c| c.subtype(game, me, &names).map(|i| Answer::Subtype(choices[i])))
             }
-            RequestKind::OrderTriggers { sources, .. } => self.native_unless(game, p, request, st, |c| c.order(game, me, sources)),
+            RequestKind::OrderTriggers { sources, .. } => self.order(game, p, request, sources, st),
             RequestKind::ChooseColors { choices, count: 1, .. } => {
                 let choices: Vec<Color> = choices.iter().collect();
                 self.native_unless(game, p, request, st, |c| c.color(game, me, 0, &choices))

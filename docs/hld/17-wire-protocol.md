@@ -185,7 +185,11 @@ none (`Session::watch`).
 After those members a listed object carries its board facts, each only when
 present: `ctr` (counter kind and count pairs, CR 122; public), `att` (the
 slot it is attached to, CR 701.3; public), `tg` (a stack object's targets,
-seats or objects, CR 601.2c), and, only for a battlefield object the seat
+seats or objects, CR 601.2c), `trig` and `src` (an ability on the stack: `trig` is 1 for a
+triggered ability, CR 603.3, absent for an activated one, CR 602.2; `src` is the slot of its source
+while that is in a zone, CR 113.7, and absent for an inherent trigger or a source that left), `blk`
+(an attacker's live blockers' slots in pair order, CR 509.1) and `blkd` (1 while the attacker is
+blocked, CR 509.1h; it stays set after the blockers leave), and, only for a battlefield object the seat
 knows or one that is face down (its face-down characteristics are public,
 CR 708.2; `seat_view::public_chars`), `pt` (power and toughness after layer
 7) and `kw` (keyword bits after layer 6), read from `chars` (CR 613.4). A face-down object
@@ -453,7 +457,8 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | `POST /api/table`, `POST /api/concede` (token) | not in the client: a new game with an optional deck; a concession | `table::read_deck` and `format::deck::check`; `Session::concede` | added (17 "Commander at the table") |
 | `GET .../matches/1/view?seq&seat&token` | `View`: `viewer`, `visibility`, `turn`, `step`, `phase`, `active`, `priority`, `over`, `winner`, `players` (`PlayerView`), `stack` (`StackView`), `pending`, `decision` | the `view` member: seat rows give life and counts, zones give hand (own only), battlefield by controller, graveyards, exile and command by owner, stack | mapped; `seq` must equal the current position (`409 unsupported` otherwise); rebuilding a past view awaits #646 |
 | `PlayerView` Commander fields | `command`, `commanders` (roster), `commander_casts`, `cmd_damage` (by commander object id); `lost_to` added | seat rows `cmdrs`, `cmd_casts`, `cmd_dmg`; objects' `cmdr` (17 "Commander at the table") | mapped |
-| `CardView` | `id`, `name`, `types`, `mana_cost`, `printing.name`, `tapped`, `power`, `toughness`, `printed_pt`, `damage`, `attacking`, `counters`, `keywords`, `attached_to`, `controller`, `owner`, `summon_sick`, `face_down` | object `o`, `card` (when visible), `own`, `ctl`, `st` bits, `dmg`, `ctr`, `att`, `pt`, `kw`; `defs` give name, type bits, printed power and toughness, cost | mapped; counters keyed `P1P1`, `M1M1`, `LOYALTY`, a keyword counter by its keyword |
+| `CardView` | `id`, `name`, `types`, `mana_cost`, `printing.name`, `tapped`, `power`, `toughness`, `printed_pt`, `damage`, `attacking`, `blocked_by`, `blocked`, `counters`, `keywords`, `attached_to`, `controller`, `owner`, `summon_sick`, `face_down` | object `o`, `card` (when visible), `own`, `ctl`, `st` bits, `dmg`, `ctr`, `att`, `blk`, `blkd`, `pt`, `kw`; `defs` give name, type bits, printed power and toughness, cost | mapped; counters keyed `P1P1`, `M1M1`, `LOYALTY`, a keyword counter by its keyword |
+| `StackView.kind`, `source` | `trigger` for a triggered ability, else `ability` or `spell`; `source` the source's id | `trig`, `src` | mapped; mode labels stay `Mode n` until the card text is a source (#647) |
 | `StackView.targets` | `TargetView`: `obj` or `player`, `is_player` | `tg` | mapped |
 | object ids | stable per object | slot reused after an object leaves (CR 400.7): `id = moves of the slot * 65536 + slot + 1` | mapped |
 | `GET .../events?since&seat&token` | `EventBody[]` from `since` | the adapter's event list | mapped |

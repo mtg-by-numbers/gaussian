@@ -14,7 +14,7 @@
 
 use crate::file::{Arch, Layer, LoadError, Loaded, NetFile, Spec, write};
 use crate::mlp::model::{HID, Layers, Mlp, OPT_IN, TRUNK_IN};
-use crate::mlp::{Dense, EMB, ENCODER, FRONT, OBJ, SEAT_IN};
+use crate::mlp::{Dense, Dims, EMB, ENCODER, FRONT, OBJ, SEAT_IN};
 use crate::model::{HeadSpec, ModelInfo, Norm, Shape, Unit, most};
 use gx_encode::Schema;
 use gx_encode::rows::ROWS_2;
@@ -104,6 +104,7 @@ impl Arch for MlpArch {
             _ => return Err(LoadError::Shape("the pool and context shifts")),
         };
         let l = Layers {
+            dims: Dims::V1,
             obj: dense(1)?,
             seat: dense(2)?,
             trunk: dense(3)?,
