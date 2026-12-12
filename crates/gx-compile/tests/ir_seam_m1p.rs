@@ -18,7 +18,6 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Recipient};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
-use gx_ir::keyword::Keyword;
 use gx_ir::library::{Dest, Library, PlayUntil, Rest, Take};
 use gx_ir::shield::PreventToObject;
 use gx_ir::statics::{Scope, StaticAbility};
@@ -251,13 +250,14 @@ fn fight_compiles() {
     assert_eq!(got, None);
 }
 
-/// `Effect::CreateEmblem` (CR 114.1).
+/// `Effect::CreateEmblem` (CR 114.1): built, proven in `emblem.rs`.
 #[test]
-fn create_emblem_refuses() {
-    let got = refusal(Effect::CreateEmblem(Box::new(Ability::Keyword(
-        Keyword::Flying,
-    ))));
-    assert_eq!(got, want("engine:m1p loyalty not built"));
+fn create_emblem_compiles() {
+    let got = refusal(Effect::CreateEmblem(Box::new(static_of(Change::Pump {
+        power: gx_ir::change::Amount::Fixed(1),
+        toughness: gx_ir::change::Amount::Fixed(1),
+    }))));
+    assert_eq!(got, None);
 }
 
 /// `Effect::PutAttacking` (CR 508.4): built by the combat lane (M1P-10b),

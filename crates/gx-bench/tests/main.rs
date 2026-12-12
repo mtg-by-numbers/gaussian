@@ -22,6 +22,7 @@ files! {
     backup = "backup.rs",
     cda_statics = "cda_statics.rs",
     cmdr_set = "cmdr_set.rs",
+    emblem_link = "emblem_link.rs",
     fork_extent = "fork_extent.rs",
     fork_live = "fork_live.rs",
     granted_trigger = "granted_trigger.rs",
