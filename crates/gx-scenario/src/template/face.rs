@@ -13,11 +13,15 @@ use gx_front::ogram::{self, FaceRec, Release};
 /// One mana symbol of a printed cost (CR 107.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sym {
+    /// `{N}` (CR 107.4b).
+    Generic(u32),
     /// One coloured symbol, as its letter `WUBRG` (CR 107.4a).
     Color(char),
     /// A hybrid symbol of two colours (CR 107.4e).
     Hybrid(char, char),
-    /// Any other symbol (`{X}`, Phyrexian, snow): a template that meets one refuses the card.
+    /// `{X}` (CR 107.3).
+    X,
+    /// Any other symbol (Phyrexian, snow): a template that meets one refuses the card.
     Other,
 }
 
@@ -95,6 +99,9 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 }
 
 fn sym(v: &Value) -> Sym {
+    if let Some(n) = v.get("Generic").and_then(Value::int) {
+        return Sym::Generic(n as u32);
+    }
     if let Some(c) = v.get("Color").and_then(Value::str).and_then(letter) {
         return Sym::Color(c);
     }
@@ -102,6 +109,9 @@ fn sym(v: &Value) -> Sym {
         && let (Some(a), Some(b)) = (a.str().and_then(letter), b.str().and_then(letter))
     {
         return Sym::Hybrid(a, b);
+    }
+    if v.str() == Some("X") {
+        return Sym::X;
     }
     Sym::Other
 }

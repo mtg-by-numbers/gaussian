@@ -3,7 +3,7 @@
 //! Design: [16-scenarios.md](../../../../docs/hld/16-scenarios.md), "Templates and relations".
 //! Deterministic: Oracle-id order, a fixed hash, no clock and no random source.
 
-use super::face::Face;
+use super::face::{Face, Sym};
 use std::collections::BTreeMap;
 
 /// At most this many cards of one shape class.
@@ -102,4 +102,76 @@ pub fn pick<'a>(
 pub fn seats(i: usize) -> (usize, usize) {
     let c = 1 + i % 4;
     (c, (c + i / 4 % 3) % 4 + 1)
+}
+
+/// The mana that pays `cost` exactly with `x` for each `{X}`: one unit per symbol, a hybrid
+/// symbol as its first half, `{N}` as N colourless. `None` for a symbol it does not know.
+/// Colourless units come first, then the coloured ones in cost order.
+pub fn mana(cost: &[Sym], x: u32) -> Option<String> {
+    let mut generic = 0;
+    let mut coloured = String::new();
+    for s in cost {
+        match s {
+            Sym::Generic(n) => generic += n,
+            Sym::X => generic += x,
+            Sym::Color(c) | Sym::Hybrid(c, _) => coloured.push_str(&format!("{{{c}}}")),
+            Sym::Other => return None,
+        }
+    }
+    Some(if generic > 0 {
+        format!("{{{generic}}}{coloured}")
+    } else {
+        coloured
+    })
+}
+/// The units a cost needs in all (the length of its exact payment).
+pub fn units(cost: &[Sym], x: u32) -> u32 {
+    cost.iter()
+        .map(|s| match s {
+            Sym::Generic(n) => *n,
+            Sym::X => x,
+            _ => 1,
+        })
+        .sum()
+}
+/// `cost` paid exactly but one unit short: a coloured one if it has any, else a generic one.
+pub fn mana_short(cost: &[Sym], x: u32) -> Option<String> {
+    let at = cost.iter().position(|s| matches!(s, Sym::Color(_)));
+    let mut c = cost.to_vec();
+    match at {
+        Some(i) => {
+            c.remove(i);
+        }
+        None => {
+            let g = c
+                .iter()
+                .position(|s| matches!(s, Sym::Generic(n) if *n > 0));
+            match g {
+                Some(i) => {
+                    let Sym::Generic(n) = c[i] else { return None };
+                    c[i] = Sym::Generic(n - 1);
+                }
+                None => {
+                    // Only hybrid symbols are left: one fewer of them is one unit short.
+                    let i = c
+                        .iter()
+                        .position(|s| matches!(s, Sym::Hybrid(..) | Sym::X))?;
+                    c.remove(i);
+                }
+            }
+        }
+    }
+    mana(&c, x)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mana_is_one_unit_per_symbol() {
+        let c = [Sym::Generic(2), Sym::Color('G'), Sym::Hybrid('W', 'U')];
+        assert_eq!(mana(&c, 0).as_deref(), Some("{2}{G}{W}"));
+        assert_eq!(units(&c, 0), 4);
+        assert_eq!(mana_short(&c, 0).as_deref(), Some("{2}{W}"));
+        assert_eq!(mana(&[Sym::Other], 0), None);
+    }
 }
