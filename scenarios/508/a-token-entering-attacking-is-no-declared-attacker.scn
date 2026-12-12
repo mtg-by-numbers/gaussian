@@ -1,0 +1,58 @@
+# Four seats. A real creature (Oracle id da1c1c70-c2fa-4ba7-89fe-d9af3fb353b9,
+# a Goblin) makes a Goblin token, tapped and attacking, when Goblins of its
+# controller attack, and pings the opponents when another creature enters under
+# its controller. p1 attacks p2 with it. The token is tapped and attacking, and
+# its controller chooses the player it attacks (here p3). It was never declared
+# as an attacker (CR 508.4), so the first ability does not trigger again for
+# it. Only the ping is pending (two triggers in all), and the token's damage
+# lands on p3, the player chosen.
+scenario a-token-entering-attacking-is-no-declared-attacker
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack trigger token oracle multiplayer
+def "Stand-in Chief" oracle da1c1c70-c2fa-4ba7-89fe-d9af3fb353b9
+
+[setup]
+card p1 battlefield "Stand-in Chief" as @chief
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @chief p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 priority attackers
+events TriggerPend 2
+life p3 40
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+life p3 38
+life p4 39

@@ -497,7 +497,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::AddMana(_)
         | Effect::AddManaChoice { .. }
         | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_) => {}
+        | Effect::AddManaRider(_)
+        | Effect::AddManaWhenSpent(_) => {}
         Effect::AddManaCounted { count, .. } => value(count, seen),
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)
@@ -509,6 +510,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
             obj_ref(*host, seen);
+        }
+        Effect::CreateTokensAttacking(k, _, at) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            at.iter().for_each(|p| player_ref(*p, seen));
         }
         Effect::PutAttached {
             set,
