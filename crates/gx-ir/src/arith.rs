@@ -188,6 +188,13 @@ pub enum Expr {
     /// the player controls that fill distinct roles among Cleric, Rogue,
     /// Warrior and Wizard. A full party is `Compare(PartySize(p), Ge, 4)`.
     PartySize(PlayerRef),
+    // #4666 (D-LABEL append)
+    /// The number of different opponents the player attacked this turn, each
+    /// once however many creatures or combat phases (CR 508.6, 500.4): a
+    /// creature that attacked a planeswalker or a battle attacked no player
+    /// (CR 508.1b), one put onto the battlefield attacking did not attack (CR
+    /// 508.4). A player who left the game since still counts.
+    OpponentsAttacked(PlayerRef),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.
