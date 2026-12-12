@@ -129,6 +129,11 @@ pub struct ManaRider {
 pub enum SpentOn {
     /// A creature spell of this subtype (CR 205.3; a face-down spell has none, CR 708.2).
     CreatureSubtype(String),
+    /// A creature spell that shares a creature type with a commander its
+    /// controller owns, in any zone (CR 903.3, 205.3m, 702.73a; a face-down
+    /// spell has none, CR 708.2). The compile refuses it by name until the
+    /// engine reads it.
+    SharesCommanderType,
 }
 
 /// Mana that may be spent on anything and, when a unit of it is spent on a

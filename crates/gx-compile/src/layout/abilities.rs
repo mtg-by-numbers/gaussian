@@ -287,6 +287,7 @@ pub(super) fn abilities<'a>(
                 crate::replace::row(r, &mut row.repl, &mut pf)?;
             }
             Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
+            Ability::TriggersAgain(x) => super::again::row(x, st, &mut row.again)?,
             a @ (Ability::CounterBand(_) | Ability::EntersPrepared) => {
                 return Err(pending::ability(a));
             }

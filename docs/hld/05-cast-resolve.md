@@ -276,6 +276,9 @@ snow pip accepts any unit with `snow`.
   one trigger of the row's routine is pended for each unit (CR 603.3, 601.2i, 734.1).
   A haste row (`grant`: until end of turn, or with no end) marks the spell once however many
   units paid it; the permanent it becomes has the haste once (CR 400.7, 611.2c, 702.10).
+  A row may name the spells by a creature subtype or by a creature type shared with a commander
+  the caster owns, in any zone (`SpentOn::SharesCommanderType`; CR 903.3, 205.3m); the compile
+  refuses the second by name (`engine:mana rider commander type`) until the engine reads it.
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.

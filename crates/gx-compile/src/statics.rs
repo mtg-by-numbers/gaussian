@@ -490,6 +490,29 @@ fn cond_arg(
             }
         }
         // CR 122.1f, 611.3a, 102.2, 800.4a: living opponent seat counter id and threshold.
+        // CR 611.3a, 508.1c, 509.1b: the inner gate with its answer turned
+        // round, a flag in the top bit of its count byte.
+        Some(StaticCond::Not(inner)) => {
+            if matches!(**inner, StaticCond::Not(_)) {
+                return Err("engine:static not condition".to_owned());
+            }
+            let (code, (mask, n)) = cond_arg(Some(inner), no_parts, tax_flags)?;
+            if !matches!(
+                code,
+                cond::CONTROLS_AT_LEAST
+                    | cond::LIFE_AT_LEAST
+                    | cond::LIFE_OVER_START
+                    | cond::YARD_AT_LEAST
+                    | cond::TURN_HISTORY
+                    | cond::SOURCE_MATCHES
+            ) {
+                return Err("engine:static not condition".to_owned());
+            }
+            if n & cond::NOT != 0 {
+                return Err("engine:static not count".to_owned());
+            }
+            (code, (mask, n | cond::NOT))
+        }
         Some(&StaticCond::OpponentCountersAtLeast(k, n)) => {
             let id = crate::routine::counter::seat_of(k)?;
             (cond::OPPONENT_SEAT_COUNTERS, (u16::from(id), n))
@@ -545,6 +568,7 @@ fn cond_gate(
             Some(gate::filter(filter, parts, st, "host matches")?)
         }
         Some(StaticCond::SourceMatches(filter)) => Some(gate::source_filter(filter, parts, st)?),
+        Some(StaticCond::Not(inner)) => cond_gate(Some(inner), parts, st)?,
         _ => None,
     })
 }

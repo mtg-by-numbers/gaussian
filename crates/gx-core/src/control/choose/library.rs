@@ -17,21 +17,35 @@
 //! that left before choosing delivers nothing and the register stays empty
 //! (CR 800.4a).
 //!
+//! A **pair** search (CR 701.23b) sets [`PAIR`] and `n` in the `filter` byte;
+//! [`mark_filter`] keeps each filter's cards in a set register of the
+//! destination frame, and [`member`] offers a card only while the picks and it
+//! fit ([`fit`], Hall's condition; picks in any order, `DONE` always legal).
+//!
 //! Cost: one `pf::test` per card of the library when a search is posed (a
 //! resolution-time cost, not a per-priority one), and one `FrameSet` per
 //! 64 slots that hold a candidate.
 
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_state::event::emit::set_tail;
 use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
 
-use super::{DEST, Pick, REG, SEAT, SET, byte, has, set_bytes};
+use super::{CKIND, DEST, FILTER, Pick, REG, SEAT, SET, byte, has, set_bytes};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
+
+/// `ckind` bit on a `LIBRARY` choice: a pair search, `n` in the `filter` byte.
+/// It is [`super::UNLESS`]'s value, a bit only a `PAY` ask reads.
+pub const PAIR: u8 = 0x10;
+
+/// The most cards a pair choice holds: one per filter, at most five.
+const PAIR_MAX: usize = 5;
 
 /// The kind's picks are objects, not answers.
 pub(super) const ANSWERS: bool = false;
@@ -45,14 +59,64 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
 
 /// Whether slot `i` is a candidate of the frame at `at` for `seat`: marked
 /// by [`begin`] and still in the seat's library (CR 701.23a).
+#[inline]
 pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, seat: u8, i: usize) -> bool {
     let s = g.regions().slots.len();
     let marked = byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0;
-    marked
+    let here = marked
         && g.regions()
             .slots
             .get(i)
-            .is_some_and(|sl| sl.zone == zone::library(usize::from(seat)))
+            .is_some_and(|sl| sl.zone == zone::library(usize::from(seat)));
+    here && (byte(g, at + CKIND) & PAIR == 0 || fits(g, at, s, i))
+}
+
+/// The pair's filters card `slot` passes, one bit each ([`mark_filter`]'s registers).
+fn passes<G: EmitStore>(g: &mut G, dest: usize, n: usize, s: usize, slot: usize) -> u8 {
+    let sets = dest + FrameResolve::SIZE + set_tail::SETS;
+    (0..n).fold(0, |m, f| {
+        m | (byte(g, sets + (1 + f) * (s / 8) + slot / 8) >> (slot % 8) & 1) << f
+    })
+}
+
+/// Whether the picks of the pair frame at `at`, and slot `i`, fit (CR 701.23b).
+#[cold]
+#[inline(never)]
+fn fits<G: EmitStore>(g: &mut G, at: usize, s: usize, i: usize) -> bool {
+    let n = usize::from(byte(g, at + FILTER));
+    let dest = usize::from(byte(g, at + DEST)) | usize::from(byte(g, at + DEST + 1)) << 8;
+    let mut slots = [i; PAIR_MAX + 1];
+    let mut k = 0;
+    for j in (0..s).filter(|&j| byte(g, at + SET + j / 8) >> (j % 8) & 1 != 0) {
+        let Some(c) = slots.get_mut(k) else {
+            return false;
+        };
+        (*c, k) = (j, k + 1);
+    }
+    let Some(last) = slots.get_mut(k) else {
+        return false;
+    };
+    (*last, k) = (i, k + 1);
+    let mut cards = [0u8; PAIR_MAX + 1];
+    for (c, &j) in cards.iter_mut().zip(&slots).take(k) {
+        *c = passes(g, dest, n, s, j);
+    }
+    // Engine point `search-pair-takes-two-of-one-kind`: any candidate fits, so
+    // two cards may stand for one filter (the wrong engine for CR 701.23b).
+    gx_state::mutant::on("search-pair-takes-two-of-one-kind") || cards.get(..k).is_some_and(fit)
+}
+
+/// Whether each card (the filters it passes, one bit each) can have a filter
+/// of its own: Hall's condition, every group passes as many filters as it has cards.
+fn fit(cards: &[u8]) -> bool {
+    (1u32..1 << cards.len()).all(|group| {
+        let (size, union) = cards
+            .iter()
+            .enumerate()
+            .filter(|&(j, _)| group >> j & 1 != 0)
+            .fold((0, 0u8), |(z, u), (_, &c)| (z + 1, u | c));
+        union.count_ones() >= size
+    })
 }
 
 /// The row an object pick of `seat` becomes at a destination of kind
@@ -89,6 +153,50 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     fcx: &FilterCx,
     within: Option<usize>,
 ) -> Result<(), StepError> {
+    mark(cx, at, seat, (f, fcx), within, None)?;
+    if within.is_some() {
+        return Ok(());
+    }
+    look_at_library(cx, seat)
+}
+
+/// Starts a pair choice: the frame at `at` keeps `n`, its filter count.
+pub(crate) fn pair_head<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    n: u8,
+) -> Result<(), StepError> {
+    cx.set(usize::from(at) + FILTER, 1, u64::from(n))
+}
+
+/// Marks filter `j` of the pair choice at `at`: its passing cards go to set
+/// register `1 + j` of the destination `Resolve` frame and join the candidates.
+pub(crate) fn mark_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    seat: u8,
+    j: usize,
+    (f, fcx): (&pf::Filter, &FilterCx),
+) -> Result<(), StepError> {
+    let dest = usize::from(cx.read(usize::from(at) + DEST, 2) as u16);
+    let tail = dest + FrameResolve::SIZE;
+    if cx.read(tail + set_tail::K, 1) as usize <= 1 + j {
+        return Err(StepError::BadFrame(dest as u16));
+    }
+    let reg = tail + set_tail::SETS + (1 + j) * (cx.g.regions().slots.len() / 8);
+    mark(cx, at, seat, (f, fcx), None, Some(reg))
+}
+
+/// Writes the slots of `seat`'s library that pass `f` as bits into the
+/// candidate set (OR-ed in) and, with `reg` (a frame offset), that register.
+fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    seat: u8,
+    (f, fcx): (&pf::Filter, &FilterCx),
+    within: Option<usize>,
+    reg: Option<usize>,
+) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     // CR 608.2h: the values the routine computed before the search.
     let mut filled = *fcx;
@@ -101,10 +209,12 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let lib = zone::library(usize::from(seat));
     let mut word = 0u64;
     for i in 0..s {
-        let looked = within.is_none_or(|w| byte(cx.g, w + i / 8) & (1 << (i % 8)) != 0);
+        // Most slots hold another seat's card or one that is in no library.
+        let here = cx.g.regions().slots.get(i).is_some_and(|sl| sl.zone == lib);
+        let looked = here && within.is_none_or(|w| byte(cx.g, w + i / 8) & (1 << (i % 8)) != 0);
         // CR 508.1b: a card in a library is not attacking, and the atom is
         // read from the combat table once per slot anyway.
-        let defender = if f.reads_defender() {
+        let defender = if looked && f.reads_defender() {
             crate::control::combat::defender_code(&cx.g.regions(), i, fcx.controller, f)
         } else {
             gx_prog::filter::defender::NONE
@@ -117,33 +227,38 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                     slot: i as u16,
                     incarnation: sl.incarnation,
                 };
-                sl.zone == lib
-                    && chars::get(&v, i).is_some_and(|e| {
-                        let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
-                        c.defender = defender;
-                        crate::facts::fill_turn_history(&mut c, f, &r, i);
-                        // CR 122.1: the count of counters on the card.
-                        chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
-                        chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), i);
-                        // CR 702.29b: a card in a library "has cycling".
-                        chars::fill_printed(&mut c, f, prog, Some(sl));
-                        chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
-                        pf::test(f, &c, fcx)
-                    })
+                chars::get(&v, i).is_some_and(|e| {
+                    let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
+                    c.defender = defender;
+                    crate::facts::fill_turn_history(&mut c, f, &r, i);
+                    // CR 122.1: the count of counters on the card.
+                    chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
+                    chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), i);
+                    // CR 702.29b: a card in a library "has cycling".
+                    chars::fill_printed(&mut c, f, prog, Some(sl));
+                    chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
+                    pf::test(f, &c, fcx)
+                })
             })
         };
         word |= u64::from(hit) << (i % 64);
         if i % 64 == 63 || i + 1 == s {
-            if word != 0 {
-                cx.set(base + i / 64 * 8, 8, word)?;
+            let w = i / 64 * 8;
+            if let Some(r) = reg {
+                if cx.read(r + w, 8) != word {
+                    cx.set(r + w, 8, word)?;
+                }
+                let cands = cx.read(base + w, 8);
+                if cands | word != cands {
+                    cx.set(base + w, 8, cands | word)?;
+                }
+            } else if word != 0 {
+                cx.set(base + w, 8, word)?;
             }
             word = 0;
         }
     }
-    if within.is_some() {
-        return Ok(());
-    }
-    look_at_library(cx, seat)
+    Ok(())
 }
 
 /// Copies up to `out.len()` unknown object refs from `seat`'s library starting
@@ -185,7 +300,7 @@ fn library_unknown_chunk<G: EmitStore>(
 /// `LookAt` row per card in zone order that `seat` does not already know, in
 /// one batch, so the seat view shows it the whole library for the choice and
 /// no other seat sees it.
-fn look_at_library<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn look_at_library<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<(), StepError> {
@@ -295,4 +410,18 @@ fn reveal_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit;
+
+    /// Filters 0 and 1: a card of both, then a card of one, still fit in
+    /// either order (a greedy first match would refuse); two of one kind do not.
+    #[test]
+    fn a_card_of_both_kinds_leaves_room_for_a_card_of_one() {
+        assert!(fit(&[0b11, 0b01]) && fit(&[0b11, 0b10]) && fit(&[0b01, 0b11]));
+        assert!(!fit(&[0b01, 0b01]) && !fit(&[0b11, 0b01, 0b01]));
+        assert!(!fit(&[0b11, 0b11, 0b11]) && fit(&[0b11, 0b110, 0b101]));
+    }
 }

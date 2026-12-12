@@ -178,3 +178,24 @@ fn one_pass_counts_for_every_source_and_seat() {
     w.leave(6);
     assert_eq!((w.pt(4), w.pt(1)), ((2, 2), (4, 4)), "counted again");
 }
+
+/// CR 611.3a: a reader that asks whether a pull would do anything gets the kept
+/// answer too, so beside a live condition it needs no pull. A write the
+/// condition reads takes it back, a pass of priority does not.
+#[test]
+fn an_answered_board_is_fresh_without_a_pull() {
+    let mut w = World::new();
+    w.setup(2);
+    w.create(0, 0, SENTRY);
+    w.create(1, 2, BYSTANDER);
+    let _ = w.pt(0);
+    let _ = w.pull_sba();
+    let fresh = |w: &World| derive::fresh_or_answered(&*w.d, ViewId::Chars);
+    assert_eq!(w.pt(0), (3, 3), "untapped");
+    assert!(fresh(&w), "nothing was written");
+    w.em(Event::new(EventKind::PriorityTo, 0).with_seat(1));
+    assert!(fresh(&w), "a pass");
+    w.turn(0, EventKind::Tap);
+    assert!(!fresh(&w), "the source is tapped");
+    assert_eq!(w.pt(0), (1, 1), "and read");
+}

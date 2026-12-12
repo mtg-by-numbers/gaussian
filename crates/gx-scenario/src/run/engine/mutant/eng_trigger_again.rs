@@ -15,6 +15,10 @@ group! {
     /// An extra-trigger ability that names a cause doubles every event the
     /// ability hears, not only that one (CR 603.2d).
     ExtraTriggerIgnoresCause,
+    /// Each extra copy of a leading match counts against the 32 members of its
+    /// "one or more" group, so the last members of a large batch are dropped
+    /// (CR 603.2c, 603.2d).
+    ExtraCopiesCountAsMembers,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,6 +26,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TriggersOnceOnly, "extra-triggers-once-only"),
     (M::ExtraTriggersMultiply, "extra-triggers-multiply"),
     (M::ExtraTriggerIgnoresCause, "extra-trigger-ignores-cause"),
+    (M::ExtraCopiesCountAsMembers, "extra-copies-count-as-members"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -45,6 +50,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2d"],
         &["an-extra-trigger-named-for-creatures-ignores-other-permanents-entering"],
     ),
+    (
+        M::ExtraCopiesCountAsMembers,
+        &["603.2d"],
+        &["extra-copies-leave-room-for-thirty-two-group-members"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -52,4 +62,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TriggersOnceOnly, "gx-core::trigger::again"),
     (M::ExtraTriggersMultiply, "gx-core::trigger::again"),
     (M::ExtraTriggerIgnoresCause, "gx-core::trigger::again"),
+    (M::ExtraCopiesCountAsMembers, "gx-core::trigger::group"),
 ];

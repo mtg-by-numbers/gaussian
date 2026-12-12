@@ -500,6 +500,7 @@ impl Program for RealBook {
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         self.mana.riders()
     }
+    rule::again_methods!(self);
     fn has_rules(&self) -> bool {
         self.rules.any()
     }
@@ -596,8 +597,6 @@ impl RealBook {
         }
         let rows = compiled;
         let (words, trigger_words, spell_words) = rows::words(&rows);
-        let triggers = rows.iter().any(|r| !r.triggers.is_empty());
-        let any_player = rows_of::any_player(&rows);
         let statics = statics::Statics::of(&rows)?.with_off_field(|c, f| dfc.row_of(c, f));
         let class = class::Levels::of(&rows);
         let sagas = saga::Sagas::of(&rows, &st)?;
@@ -636,8 +635,10 @@ impl RealBook {
                     .is_some_and(|g| g.iter().any(|a| free(&a)))
         });
         let flex_pips = rows.iter().any(|r| !r.flex.is_empty());
-        let mana_trigger = rows_of::mana_trigger(&rows);
         Ok(Self {
+            mana_trigger: rows_of::mana_trigger(&rows),
+            any_player: rows_of::any_player(&rows),
+            triggers: rows.iter().any(|r| !r.triggers.is_empty()),
             crimes: rows::crimes(&rows),
             tally: rows::tally(&rows),
             statics,
@@ -653,16 +654,13 @@ impl RealBook {
             words,
             trigger_words,
             spell_words,
-            triggers,
             flex,
             flex_pips,
-            mana_trigger,
             mech,
             enter,
             cmdr,
             cost_mods,
             modes,
-            any_player,
             hand,
             cda,
             pay,
