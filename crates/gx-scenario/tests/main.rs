@@ -60,6 +60,7 @@ files! {
     skip_untap_id = "skip_untap_id.rs",
     snapshot = "snapshot.rs",
     stand_in_names = "stand_in_names.rs",
+    tap_own_mutant = "tap_own_mutant.rs",
     trig_faces = "trig_faces.rs",
     until_return_id = "until_return_id.rs",
     vizier = "vizier.rs",

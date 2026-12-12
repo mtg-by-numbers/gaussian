@@ -17,7 +17,9 @@
 //! [`Library::RevealFound`] reveals what a search found (CR 701.20a).
 //! [`Library::SplitFound`] splits what a search found between two places.
 //! [`Library::ExileTop`] exiles the top cards of a library face up (CR 401.1,
-//! 406.1, 406.2, 608.2c).
+//! 406.1, 406.2, 608.2c). [`Library::ExileHeld`] exiles them from any
+//! player's library for the controller to play, with a window of
+//! [`HeldUntil`] (CR 611.2a, 400.7, 609.4b, 406.3).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -55,6 +57,20 @@ pub enum PlayUntil {
     EndOfYourNextTurn,
     /// Until the end step of its controller's next turn.
     YourNextEndStep,
+}
+
+/// How long the permission of a [`Library::ExileHeld`] lasts (CR 611.2a, 400.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum HeldUntil {
+    /// Until the end of this turn.
+    ThisTurn,
+    /// Until the end of its controller's next turn.
+    EndOfYourNextTurn,
+    /// Until the end step of its controller's next turn.
+    YourNextEndStep,
+    /// For as long as the card stays in exile: the permission ends only when
+    /// the card leaves it (CR 400.7), whatever the source does (CR 611.2a).
+    WhileExiled,
 }
 
 /// How many cards [`Library::LookArrange`] takes (CR 701.20).
@@ -273,5 +289,26 @@ pub enum Library {
         player: PlayerRef,
         /// How many cards from the top.
         n: Value,
+    },
+    // M1P-1b (D-LABEL append)
+    /// `owner` exiles the top `n` cards of their library face up (all of them
+    /// when it holds fewer, CR 406.1, 401.2) and `player` may play them until
+    /// `until` (CR 601.2, 305.1); the cards stay their owner's (CR 108.3,
+    /// 400.3). `cast_only` lets `player` cast them but not play a land of
+    /// them; `any_mana` lets mana of any type pay for the cast (CR 609.4b).
+    /// Both only with [`HeldUntil::WhileExiled`].
+    ExileHeld {
+        /// Whose library.
+        owner: PlayerRef,
+        /// How many cards from the top.
+        n: Value,
+        /// Who may play the exiled cards.
+        player: PlayerRef,
+        /// How long they may be played.
+        until: HeldUntil,
+        /// The cards may be cast but a land of them is not played.
+        cast_only: bool,
+        /// Mana of any type may be spent to cast them.
+        any_mana: bool,
     },
 }

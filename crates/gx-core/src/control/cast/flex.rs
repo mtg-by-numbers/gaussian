@@ -328,7 +328,10 @@ impl<'p> XPay<'p> {
             .get(usize::from(o.slot))
             .map(|s| s.card)
         {
-            Some(card) => super::origin::top_permit::spends_any(cx, seat, card)?,
+            Some(card) => {
+                super::origin::top_permit::spends_any(cx, seat, card)?
+                    || super::origin::exile_permit::paid_any(cx.g, o.slot)
+            }
             None => false,
         };
         Ok(Some(Self { flex, life, any }))
@@ -431,7 +434,10 @@ impl<'p> Judge<'p> {
             .get(usize::from(o.slot))
             .map(|s| s.card)
         {
-            Some(card) => super::origin::top_permit::spends_any(cx, seat, card)?,
+            Some(card) => {
+                super::origin::top_permit::spends_any(cx, seat, card)?
+                    || super::origin::exile_permit::paid_any(cx.g, o.slot)
+            }
             None => false,
         };
         Ok(Self {
@@ -533,7 +539,8 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     } else {
         (cells, 0)
     };
-    let any = super::origin::top_permit::spends_any(cx, seat, card).unwrap_or(false);
+    let any = super::origin::top_permit::spends_any(cx, seat, card).unwrap_or(false)
+        || super::origin::exile_permit::held_any(cx, seat, slot);
     let pay = PayCx {
         cells: supply,
         gen_only,

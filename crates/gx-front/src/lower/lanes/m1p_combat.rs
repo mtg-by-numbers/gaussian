@@ -21,6 +21,11 @@
 //! including: null }`; it lowers to [`TriggerEvent::AttacksWith`] by any
 //! player with the attackers' own filter and a minimum of one, so it fires
 //! once when the first passing attacker is declared, never once per creature.
+//! "Whenever one or more creatures you control attack a player" is the same
+//! batch with `per: Defender` and `defenders: Players(All | OpponentsOf(you))`
+//! (CR 508.3b, 603.2c); it lowers to [`TriggerEvent::AttacksPlayer`] with the
+//! count as `min`, once for each player attacked. A set `by`, an `including` or a
+//! planeswalker among the defenders keeps the `BatchPer::Defender` refusal.
 //! A batch whose `by` is set is `m1_z14`'s; a count, another `per`, an
 //! `including` or another defender set keeps today's refusal.
 
@@ -31,7 +36,7 @@ use crate::lower::lanes::Answer;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -106,6 +111,9 @@ fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
         }));
     }
     let min = batch_min(at(b, "count"))?;
+    if let Some(r) = attacks_player(b, a, min) {
+        return Some(r);
+    }
     if !at(a, "by").is_null()
         || at(b, "per").str() != Some("Whole")
         || !at(b, "including").is_null()
@@ -116,11 +124,68 @@ fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
     Some(one_or_more_attack(a, min))
 }
 
+/// "Whenever one or more [attackers] attack a player" (CR 508.3b, 603.2c): the
+/// release's `Batch { per: Defender, event: Attack { by: null, defenders:
+/// Players(All | OpponentsOf(you)) } }`, once for each player attacked. A set
+/// `by`, an `including` or a planeswalker among the defenders is not this, and
+/// neither is "one of your opponents" with attackers that need not be yours.
+fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, Refusal>> {
+    if at(b, "per").str() != Some("Defender") || !at(b, "including").is_null() || !plain_attack(a) {
+        return None;
+    }
+    let [(k, set)] = at(a, "defenders").obj()? else {
+        return None;
+    };
+    if k != "Players" {
+        return None;
+    }
+    let set = player_set(set).ok()?;
+    let attackers = match filter(at(a, "attackers")) {
+        Ok(f) => f,
+        Err(e) => return Some(Err(e)),
+    };
+    // "One of your opponents" says nothing more only when the attackers are
+    // yours: another player's creatures may attack you, which is no trigger.
+    let ok = match set {
+        PlayerSet::All => true,
+        PlayerSet::Opponents(PlayerRef::You) => yours(&attackers),
+        _ => false,
+    };
+    ok.then_some(Ok(TriggerEvent::AttacksPlayer { attackers, min }))
+}
+
+/// Whether `f` takes only creatures the ability's controller controls.
+fn yours(f: &Filter) -> bool {
+    match f {
+        Filter::Controller(r) => *r == Relation::You,
+        Filter::AllOf(xs) => xs.iter().any(yours),
+        _ => false,
+    }
+}
+
+/// An `Attack` with no `by` and no member besides the three it names.
+fn plain_attack(a: &Value) -> bool {
+    at(a, "by").is_null()
+        && !a.obj().is_some_and(|kv| {
+            kv.iter().any(|(k, x)| {
+                !matches!(k.as_str(), "attackers" | "by" | "defenders") && !x.is_null()
+            })
+        })
+}
+
+/// Whether `b` is the per-player attack batch [`attacks_player`] lowers.
+fn per_player(b: &Value) -> bool {
+    let Some(a) = at(b, "event").get("Attack") else {
+        return false;
+    };
+    batch_min(at(b, "count")).is_some_and(|min| attacks_player(b, a, min).is_some())
+}
+
 fn scan_defender_batches(v: &Value, total: &mut usize, ok: &mut usize) {
     if let Value::Obj(kv) = v {
         if let Some(b) = v.get("Batch") && at(b, "per").str() == Some("Defender") {
             *total += 1;
-            *ok += usize::from(single_defender_batch(b).is_some());
+            *ok += usize::from(single_defender_batch(b).is_some() || per_player(b));
         }
         kv.iter().for_each(|(_, x)| scan_defender_batches(x, total, ok));
     } else if let Value::Arr(xs) = v {

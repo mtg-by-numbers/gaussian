@@ -49,15 +49,15 @@ rust_binary(
     srcs = ["examples/%s.rs" % name],
     deps = [":gx_run"] + DEPS,
     visibility = ["//visibility:public"],
-) for name in ["replay", "census", "regret", "mistakes", "inspect", "live"]]
+) for name in ["replay", "census", "regret", "mistakes", "inspect", "live", "decisions"]]
 
 gx_tests(
     lib = ":gx_run",
     # Files per bundled test binary (tools/build/tests.bzl): this crate's tests are slow, so its
     # bundles are small enough to stay well under the slow-test limit.
     bundle_size = 3,
-    card_data = ["botkit", "census_replay", "game_record", "inspect", "outside_bot", "regret_walk", "seat_fair", "train_record"],
-    census_data = ["botkit", "census_replay", "game_record", "inspect", "outside_bot", "regret_walk", "seat_fair", "train_record"],
+    card_data = ["botkit", "census_replay", "faults", "game_record", "inspect", "outside_bot", "regret_walk", "seat_fair", "train_record"],
+    census_data = ["botkit", "census_replay", "faults", "game_record", "inspect", "outside_bot", "regret_walk", "seat_fair", "train_record"],
     oracle = ORACLE,
     # A seeded `mlp/1` test net for the search arm's `net` key (nets N1b).
     deps = DEPS + ["//crates/gx-infer:gx_infer"],

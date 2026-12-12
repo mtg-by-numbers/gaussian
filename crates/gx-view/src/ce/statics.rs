@@ -14,6 +14,16 @@ use crate::derive::{DeriveError, Facts, Program};
 use gx_state::store::ObjRef;
 use gx_state::zone::status;
 
+/// The Class level in `ctl_base` (CR 717.2d), `0` in a program with no Class.
+#[inline(always)]
+fn class_level(prog: &dyn Program, ctl_base: u8) -> u8 {
+    if prog.has_class_levels() {
+        gx_state::event::emit::class_level(ctl_base)
+    } else {
+        0
+    }
+}
+
 #[inline(never)]
 pub(super) fn add(
     f: &Facts<'_>,
@@ -70,11 +80,7 @@ pub(super) fn add(
             slot: si as u16,
             incarnation: slot.incarnation,
         };
-        let level = if prog.has_class_levels() {
-            gx_state::event::emit::class_level(slot.ctl_base)
-        } else {
-            0
-        };
+        let level = class_level(prog, slot.ctl_base);
         let cases = prog.has_cases();
         let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
         for (idx, st) in statics.iter().enumerate() {
@@ -88,6 +94,7 @@ pub(super) fn add(
             if zones & here == 0 {
                 continue;
             }
+            let codes = b.dyn_codes;
             let Some(reserve) = (!conds).then_some(0).or_else(|| {
                 cond_reserve(
                     f,
@@ -103,6 +110,7 @@ pub(super) fn add(
             if effect >= effects {
                 return Err(DeriveError::Capacity(ID));
             }
+            let before = b.n;
             push_static_parts(
                 prog,
                 b,
@@ -110,6 +118,11 @@ pub(super) fn add(
                 (src.to_u32(), slot.timestamp, zones),
                 (effect as u16, reserve),
             )?;
+            // A static with no layer part is in no entry: the walk reads no
+            // condition for it, so none is recorded.
+            if b.n == before {
+                b.dyn_codes = codes;
+            }
             effect += 1;
         }
     }

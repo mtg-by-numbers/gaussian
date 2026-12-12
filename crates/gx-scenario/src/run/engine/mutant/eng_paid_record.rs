@@ -18,8 +18,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::RecordPaidDropped,
-    &["400.7j"],
-    &["x-is-the-paid-cards-or-tapped-creatures-number"],
+    &["400.7j", "702.184a"],
+    &[
+        "x-is-the-paid-cards-or-tapped-creatures-number",
+        "station-puts-the-tapped-creatures-power-as-charge-counters",
+    ],
 )];
 
 /// The module each engine point breaks.

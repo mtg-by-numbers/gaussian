@@ -1,0 +1,47 @@
+# A mana ability that asks a colour for each of its two mana, activated in the
+# mana window of a spell that costs {R}{U}: the pool holds one {U}, the two
+# choices are made there one at a time, and nothing goes on the stack for the
+# ability (CR 605.3b, 601.2g). The spell is paid from the pool and one mana
+# stays in it.
+scenario two-mana-in-any-combination-is-chosen-in-the-mana-window
+cites 605.3b 601.2g
+source cr-rule 605.3b
+seats 2
+format duel
+tag mana
+def "Stand-in Bard" artifact activated {T} "CHOOSE_VALUE r0, #261, ctx.controller; ADD r1, r0, #288; MUL r2, r1, #256; ADD_MANA ctx.controller, r2; CHOOSE_VALUE r3, #261, ctx.controller; ADD r4, r3, #288; MUL r5, r4, #256; ADD_MANA ctx.controller, r5; RET"
+def "Stand-in Wood" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Stand-in Jab" instant cost {R}{U} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 battlefield "Stand-in Bard" as @bard
+card p1 battlefield "Stand-in Wood" as @wood
+card p1 hand "Stand-in Jab" as @jab
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @jab
+
+[actions]
+p1 cast @jab target p2
+p1 activate @bard
+p1 choose 3
+p1 choose 3
+
+[expect]
+tapped @bard
+count p1 stack 1
+pool p1 3
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @jab stack
+pool p1 1

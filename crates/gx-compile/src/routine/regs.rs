@@ -11,6 +11,12 @@ use super::{Compiled, NO_COPY, Text};
 use crate::filter::Refusal;
 
 impl Text<'_> {
+    /// Whether an earlier instruction of this body left a move in a set
+    /// register that a later `Moved(k)` read can name.
+    pub(crate) fn has_this_way_moves(&self) -> bool {
+        self.this_way.has_moves()
+    }
+
     /// Allocates the next free scalar register, updating the peak count.
     pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
         let r = self.next;

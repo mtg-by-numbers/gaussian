@@ -98,7 +98,20 @@ impl Canon {
             put.push(cards.remove(i));
         }
         put.extend(cards);
+        self.put_top = if why == "PutOnTop" { put.clone() } else { Vec::new() };
         put
+    }
+
+    /// Partner B's second request for cards just ordered by [`Self::put_order`] (moved from a graveyard, say): where in
+    /// the library, with its top the only place, the top card first. It is the same order, and no second decision.
+    pub(crate) fn put_on_top(&mut self, cards: &[ObjectId], dests: &[Destination]) -> Option<Answer> {
+        let mut put = std::mem::take(&mut self.put_top);
+        let [only] = dests else { return None };
+        if only.kind != DestinationKind::LibraryTop || put.len() != cards.len() || !cards.iter().all(|c| put.contains(c)) {
+            return None;
+        }
+        put.reverse();
+        Some(Answer::Placements { placements: vec![put], shuffle: false })
     }
 
     /// A scry or surveil (CR 701.22, 701.25) as the contract's `ARRANGE`: one decision per card in ascending

@@ -4,15 +4,18 @@
 
 use std::mem::offset_of;
 
-use gx_core::control::{Decision, FrameKind, choose, frame_at};
+use gx_core::control::{Ctx, Decision, Env, FrameKind, choose, frame_at};
 use gx_core::legal::operand::{Action, OBJECT_BASE, decode};
 use gx_oracle::canon::{act, pack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
+use gx_state::journal::NoJournal;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_view::ce::part::Program;
 
 use super::{Cand, CanonSession};
+use crate::canon_adapter::St;
+use crate::canon_state::CountingRng;
 
 impl<P: Program> CanonSession<'_, P> {
     /// A chosen creature type (CR 205.3m, 614.1c) as `MODE` over its place in
@@ -45,6 +48,14 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
+    fn asks_host(&mut self, d: &Decision) -> bool {
+        let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
+        let mut log = ();
+        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
+        cx.frame(d.frame)
+            .is_some_and(|f| choose::asks_host(&mut cx, f))
+    }
+
     /// A plain choose (CR 608.2d) by its kind: a damage or object count, an
     /// object pick, a colour or a creature type.
     pub(super) fn encode_plain_choose(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
@@ -68,6 +79,9 @@ impl<P: Program> CanonSession<'_, P> {
             Some(choose::kind::COLOUR | choose::kind::OPTION | choose::kind::WORD) => {
                 self.encode_numbers(codes, act::MODE)
             }
+            // What an Aura put onto the battlefield enchants (CR 303.4f) is
+            // asked in the same frame: a permanent, as a cast Aura's target is.
+            Some(choose::kind::TYPE) if self.asks_host(d) => self.encode_targets(codes),
             Some(choose::kind::TYPE) => self.encode_types(codes),
             _ => {
                 self.stop_with(ExceptionClass::Unencodable, "unsupported plain choose");

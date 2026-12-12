@@ -1,0 +1,103 @@
+//! The program's watched filters (#4400, CR 603.4, 608.2h, 700.4): two cards
+//! that watch the same filter share one tally id after linking
+//! (`gx_bench::real::watches`), two routines whose local id 0 names different
+//! filters keep their own, a trigger row's condition and a routine's loop caps
+//! move with it, an id the routine's list lacks and more than 24 watches fail
+//! the build. Hand-built rows, no card data.
+
+gx_alloc::install!();
+
+use gx_bench::real::watches::link;
+use gx_compile::layout::{Row, TriggerRow};
+use gx_compile::routine::assemble_text;
+use gx_prog::filter::Filter;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::spell::tally::{self, Watch, edge};
+use gx_prog::spell::{self};
+
+fn watch(edge: u8, subtype: u32) -> Watch {
+    let mut filter = Filter::ANY;
+    filter.clauses[0].want = u128::from(subtype);
+    Watch { edge, filter }
+}
+
+fn ops(local: u16) -> Vec<Op> {
+    assemble_text(&format!("GET_TALLY r0, ctx.controller, #{local}\nRET")).expect("assembles")
+}
+
+/// The tally id of the one `GET_TALLY` of `ops`.
+fn read(ops: &[Op]) -> u16 {
+    let ins = ops
+        .iter()
+        .filter_map(|o| Instr::decode(*o).ok())
+        .find(|i| i.op == Opcode::GetTally)
+        .expect("a tally read");
+    let Some(Arg::Imm(id)) = ins.args.get(2).copied() else {
+        panic!("immediate operand")
+    };
+    id
+}
+
+fn row(k: usize, w: Watch) -> Row {
+    Row {
+        ops: ops(tally::watch_local(k)),
+        watches: vec![w],
+        ..Row::default()
+    }
+}
+
+#[test]
+fn two_cards_with_the_same_watch_share_an_id() {
+    let (a, b) = (watch(edge::DIED, 7), watch(edge::ENTERED, 7));
+    let mut rows = vec![row(0, a), row(0, b)];
+    let mut backs = vec![row(0, a)];
+    let t = link(&mut rows, &mut backs).expect("links");
+    assert_eq!(t.all(), &[a, b], "the repeated watch is one entry");
+    let want = [tally::WATCH_FROM, tally::WATCH_FROM + 1, tally::WATCH_FROM];
+    let got = [read(&rows[0].ops), read(&rows[1].ops), read(&backs[0].ops)];
+    assert_eq!(got, want, "equal watches share an id across rows and back faces");
+    assert!(rows[0].watches.is_empty());
+}
+
+#[test]
+fn a_trigger_row_and_its_caps_move_with_the_id() {
+    let (a, b) = (watch(edge::DIED, 7), watch(edge::DIED, 9));
+    let mut first = row(0, a);
+    let local = tally::watch_local(0);
+    let mut tr = TriggerRow {
+        ops: ops(local),
+        watches: vec![b],
+        cond: spell::turn_history(local, gx_prog::filter::cmp::GE, 1),
+        ..TriggerRow::default()
+    };
+    tr.tally.row(&tr.cond);
+    first.triggers.push(tr);
+    let mut rows = vec![row(0, a), first];
+    link(&mut rows, &mut []).expect("links");
+    let tr = &rows[1].triggers[0];
+    let id = tally::WATCH_FROM + 1;
+    assert_eq!(read(&tr.ops), id);
+    assert_eq!(tr.cond.tally_id(), Some(id), "the row names the program's id");
+    assert_eq!(tr.tally.of(usize::from(id)), 2, "the cap moved with it");
+    assert_eq!(tr.tally.of(usize::from(tally::WATCH_FROM)), 0);
+}
+
+#[test]
+fn an_id_missing_from_its_list_fails_the_build() {
+    let mut r = row(0, watch(edge::DIED, 1));
+    r.ops = ops(tally::watch_local(1));
+    assert!(link(&mut [r], &mut []).is_err());
+}
+
+#[test]
+fn more_than_twenty_four_watches_fail_the_build_with_a_clear_text() {
+    let ok: Vec<Row> = (0..tally::MAX_WATCHES as u32)
+        .map(|s| row(0, watch(edge::DIED, s)))
+        .collect();
+    assert_eq!(link(&mut ok.clone(), &mut []).expect("24 fit").all().len(), 24);
+    let mut over = ok;
+    over.push(row(0, watch(edge::DIED, 99)));
+    let err = link(&mut over, &mut []).err().expect("25 do not");
+    assert!(err.contains("more than 24 distinct watched filters"), "{err}");
+}

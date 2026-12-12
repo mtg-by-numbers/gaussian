@@ -1,0 +1,35 @@
+# Two regeneration shields beside one real umbra armor Aura on the same
+# creature: the Aura's replacement is another effect, so the choice comes back
+# (CR 616.1). Choosing the Aura destroys it in place of the creature
+# (CR 702.89a) and leaves both shields unused.
+scenario regeneration-shields-beside-umbra-armor-are-still-a-choice
+cites 616.1 702.89a
+source cr-rule 616.1
+seats 2
+format duel
+tag replace attach oracle
+def "Pale Mantle" oracle 354affb3-1be7-4a9e-91da-2989eb54f62d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Ash Bear" as @bear
+card p2 battlefield "Pale Mantle" attached @bear as @aura
+regen @bear
+regen @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @aura
+
+[expect]
+zone @bear battlefield
+stale @aura

@@ -99,3 +99,22 @@ fn a_counted_spell_on_the_stack_counts_the_board() {
     let n = 1 + others;
     assert_eq!(w.pt(top), (2 * n, 2 * n), "resolved");
 }
+
+/// CR 611.3a: an entry that reaches no walked object decides no condition. An
+/// ability on the stack asks none, a creature that enters asks.
+#[test]
+fn an_ability_on_the_stack_decides_no_condition() {
+    let mut w = board(BANNER);
+    let asked = |w: &mut World| {
+        let before = w.p.args.get();
+        let _ = cost(w);
+        w.p.args.get() - before
+    };
+    put(&mut w, HOST, zone::stack(N));
+    let on = asked(&mut w);
+    go(&mut w, zone::NONE, Cause::Cease);
+    let off = asked(&mut w);
+    put(&mut w, HOST, zone::battlefield(N));
+    assert_ne!(asked(&mut w), 0, "a creature enters");
+    assert_eq!((on, off), (0, 0), "the stack alone");
+}

@@ -8,7 +8,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::PlayerRef;
-use gx_ir::library::{Library, PlayUntil};
+use gx_ir::library::{HeldUntil, Library, PlayUntil};
 use gx_ir::value::Value;
 use gx_prog::op::{Arg, Instr, Opcode};
 
@@ -123,4 +123,53 @@ fn choosing_one_refuses() {
         impulse(&b).err().as_deref(),
         Some("engine:impulse choose one")
     );
+}
+
+fn held(
+    (owner, player): (PlayerRef, PlayerRef),
+    until: HeldUntil,
+    (cast_only, any_mana): (bool, bool),
+) -> Body {
+    Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Library(Box::new(Library::ExileHeld {
+            owner,
+            n: Value::Fixed(2),
+            player,
+            until,
+            cast_only,
+            any_mana,
+        }))],
+        ..Default::default()
+    }
+}
+
+/// CR 611.2a, 609.4b: the held window is `until` 3, bit 3 cast only, bit 4 any
+/// type, bit 5 "the controller plays"; the first operand is the library's player.
+#[test]
+fn the_held_window_is_the_index_operand() {
+    for (flags, imm) in [
+        ((false, false), 0b10_0110),
+        ((true, false), 0b10_1110),
+        ((false, true), 0b11_0110),
+        ((true, true), 0b11_1110),
+    ] {
+        let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::WhileExiled, flags);
+        let (args, library) = impulse(&b).expect("compiles");
+        assert_eq!(args[2], Arg::Imm(imm), "{flags:?}");
+        assert!(library);
+    }
+    let b = held((PlayerRef::Target(0), PlayerRef::You), HeldUntil::ThisTurn, (false, false));
+    let (args, _) = impulse(&b).expect("compiles");
+    assert_eq!(args[2], Arg::Imm(0b10_0000), "another library for a turn");
+    assert_ne!(args[0], Arg::Imm(0), "the library's player is read");
+}
+
+/// Cast only needs the held window, and the owner may not play: refused by name.
+#[test]
+fn a_held_part_without_its_window_refuses() {
+    let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::ThisTurn, (true, false));
+    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held window"));
+    let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), HeldUntil::WhileExiled, (false, false));
+    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held player"));
 }

@@ -42,12 +42,23 @@
 //!   614.6) counts once for the seat that controlled it on the battlefield
 //!   (CR 608.2h).
 //!
-//! Cost: a batch with no `ZoneMove`, `CastCommitted`, or combat `DamageDealt`
+//! - Watches (#4400, `Program::history_watches`; ids `WATCH_FROM + k`): a
+//!   permanent that enters under a seat's control and passes watch `k`'s
+//!   filter, tested on the post-batch `chars` (CR 603.6a, 613), or a
+//!   permanent put into a graveyard from the battlefield that passed it as it
+//!   last was there, tested on the pre-batch `chars` (CR 608.2h, 700.4), a
+//!   token included, counts once for the seat that controls it there (CR
+//!   110.2a). A land play is tested too once the program watches anything.
+//!
+//! Cost: a program that watches nothing pays one length test a batch that holds
+//! an enter or a die. A batch with no `ZoneMove`, `CastCommitted`, or combat `DamageDealt`
 //! to a player pays one kind test per row; a batch whose moves neither die nor
 //! enter pays a slot lookup per move. `chars` is pulled only for a batch that
 //! holds such a move, committed spell cast, or combat damage to a player; a
 //! land play is not one.
 
+use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge};
 use gx_prog::subtype_kinds::ty::{CREATURE, INSTANT, LAND, SORCERY};
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, tally};
@@ -112,6 +123,11 @@ const _: () = assert!(
 pub(crate) const SACRIFICES: usize = tally::FIRST + 8;
 const _: () = assert!(SACRIFICES == gx_prog::spell::tally::SACRIFICES as usize);
 
+// Watch `k` counts in id `WATCH_FROM + k`: the ids stay in the row's this-turn
+// range, which the `Tally` fold takes and a turn's start clears.
+const _: () = assert!(WATCH_FROM as usize + MAX_WATCHES <= tally::HISTORY_FROM);
+const _: () = assert!(WATCH_FROM as usize > gx_prog::spell::tally::SACRIFICES as usize);
+
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT_FLAG: u8 = 1;
 
@@ -120,11 +136,15 @@ const SEATS: usize = 8;
 /// Words of the entering-row bit set, one bit per batch row.
 const WORDS: usize = MAX_ROWS.div_ceil(64);
 
+/// Per seat and watch: the dying permanents that passed it (pre-batch).
+pub(super) type WatchDied = [[u16; MAX_WATCHES]; SEATS];
+/// No death passed a watch.
+const NO_WATCH_DIED: WatchDied = [[0; MAX_WATCHES]; SEATS];
+
 /// What phase 2 saw of a batch's moves: the creatures that die, counted by
 /// owner from the pre-batch types, and the rows that move a permanent onto
 /// the battlefield, whose types are read once the batch is written.
-#[derive(Clone, Copy)]
-pub(super) struct Pre {
+pub(super) struct Pre<'w> {
     died: [u16; SEATS],
     died_ctl: [u16; SEATS],
     left: [u16; SEATS],
@@ -133,24 +153,30 @@ pub(super) struct Pre {
     noncreature_cast: [u16; SEATS],
     instant_sorcery_cast: [u16; SEATS],
     sacrifices: [u16; SEATS],
+    /// The watches' deaths: made by the first one, so a program that watches
+    /// nothing never fills the table.
+    watch_died: &'w mut Option<WatchDied>,
     enter: [u64; WORDS],
     any: bool,
 }
 
-impl Pre {
-    /// No tally to write.
-    pub(super) const NONE: Self = Self {
-        died: [0; SEATS],
-        died_ctl: [0; SEATS],
-        left: [0; SEATS],
-        creature_left: [0; SEATS],
-        freerunning: [0; SEATS],
-        noncreature_cast: [0; SEATS],
-        instant_sorcery_cast: [0; SEATS],
-        sacrifices: [0; SEATS],
-        enter: [0; WORDS],
-        any: false,
-    };
+impl<'w> Pre<'w> {
+    /// No tally to write; `watch_died` (`None`) is where a watched death goes.
+    pub(super) const fn none(watch_died: &'w mut Option<WatchDied>) -> Self {
+        Self {
+            died: [0; SEATS],
+            died_ctl: [0; SEATS],
+            left: [0; SEATS],
+            creature_left: [0; SEATS],
+            freerunning: [0; SEATS],
+            noncreature_cast: [0; SEATS],
+            instant_sorcery_cast: [0; SEATS],
+            sacrifices: [0; SEATS],
+            watch_died,
+            enter: [0; WORDS],
+            any: false,
+        }
+    }
 
     /// Whether the batch writes a tally row (or may: an entering permanent
     /// whose types are read after the write).
@@ -159,13 +185,13 @@ impl Pre {
     }
 }
 
-/// Phase 2's look at `rows` against the pre-batch state, into `pre` (from [`Pre::NONE`]).
+/// Phase 2's look at `rows` against the pre-batch state, into `pre` (from [`Pre::none`]).
 pub(super) fn scan<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &[Event],
-    pre: &mut Pre,
+    pre: &mut Pre<'_>,
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -176,6 +202,7 @@ where
     let n = g.regions().n;
     let bf = zone::battlefield(n);
     let mut pulled = false;
+    let watches = pcx.prog.history_watches();
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         if kind_of(ev.kind) != Some(K::ZoneMove) {
             continue;
@@ -194,7 +221,9 @@ where
         match zone::zone_class(ev.cause, from, to, n) {
             // A played land enters as a land (CR 305.1, 712.9: its played
             // face), so a land play keeps the quiet one-row path.
-            ZoneClass::Enter if from != bf && ev.cause != zone::Cause::Play as u8 => {
+            ZoneClass::Enter
+                if from != bf && (ev.cause != zone::Cause::Play as u8 || !watches.is_empty()) =>
+            {
                 if let Some(w) = pre.enter.get_mut(i / 64) {
                     *w |= 1 << (i % 64);
                     pre.any = true;
@@ -207,6 +236,10 @@ where
                     pulled = true;
                 }
                 let e = chars::get(&d.view(), usize::from(si));
+                if !watches.is_empty() {
+                    let slot = g.regions().slots.get(usize::from(si));
+                    tally_watch_die(pcx.prog, (e.as_ref(), ev.a, slot), pre);
+                }
                 if e.as_ref().is_some_and(|e| chars::types(e) & CREATURE != 0) {
                     if let Some(c) = pre.died.get_mut(usize::from(owner)) {
                         *c = c.saturating_add(1);
@@ -238,7 +271,7 @@ fn tally_leave<G: EmitStore + Source>(
     pcx: &mut PullCx<'_>,
     pulled: &mut bool,
     (si, cause): (usize, u8),
-    pre: &mut Pre,
+    pre: &mut Pre<'_>,
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -284,7 +317,7 @@ pub(super) fn write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     rows: &[Event],
     batch: u16,
-    pre: &Pre,
+    pre: &Pre<'_>,
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -355,6 +388,137 @@ where
             k += 1;
         }
     }
+    if !pcx.prog.history_watches().is_empty() {
+        write_watches::<J, L, G>((g, d, log, pcx), rows, batch, pre, k)?;
+    }
+    Ok(())
+}
+
+/// Counts the death of the permanent `obj` (last seen as `e`) for each watch of the program it passes, by its controller
+/// (CR 608.2h, 700.4).
+fn tally_watch_die(
+    prog: &dyn gx_view::derive::Program,
+    (e, obj, slot): (
+        Option<&gx_state::store::d06_layers::ChEntry>,
+        u32,
+        Option<&gx_state::store::d01_store_identity_zones::Slot>,
+    ),
+    pre: &mut Pre<'_>,
+) {
+    let Some(e) = e else { return };
+    let by = e.controller();
+    watch_hits(
+        prog,
+        prog.history_watches(),
+        edge::DIED,
+        (e, obj, slot),
+        by,
+        |k| {
+            if let Some(c) = pre
+                .watch_died
+                .get_or_insert(NO_WATCH_DIED)
+                .get_mut(usize::from(by))
+                .and_then(|r| r.get_mut(k))
+            {
+                *c = c.saturating_add(1);
+                pre.any = true;
+            }
+        },
+    );
+}
+
+/// Calls `hit(k)` for each watch `k` of `edge` that `e` (the permanent `obj`
+/// in `slot`) passes for the controlling seat `ctl` (CR 109.4).
+fn watch_hits(
+    prog: &dyn gx_view::derive::Program,
+    watches: &[Watch],
+    edge: u8,
+    (e, obj, slot): (
+        &gx_state::store::d06_layers::ChEntry,
+        u32,
+        Option<&gx_state::store::d01_store_identity_zones::Slot>,
+    ),
+    ctl: u8,
+    mut hit: impl FnMut(usize),
+) {
+    let cx = FilterCx {
+        controller: ctl,
+        ..FilterCx::EMPTY
+    };
+    for (k, w) in watches.iter().enumerate().take(MAX_WATCHES) {
+        if w.edge != edge {
+            continue;
+        }
+        let cand = chars::candidate(prog, e, obj, &w.filter, slot);
+        if pf::test(&w.filter, &cand, &cx) {
+            hit(k);
+        }
+    }
+}
+
+/// The watches' `Tally` rows (ids `WATCH_FROM + k`), after the batch's others:
+/// the deaths counted in [`scan`] and the entering rows read from the
+/// post-batch `chars`, one row per seat and watch in seat order.
+fn write_watches<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
+    rows: &[Event],
+    batch: u16,
+    pre: &Pre<'_>,
+    mut k: usize,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    let watches = pcx.prog.history_watches();
+    let mut came = [[0u16; MAX_WATCHES]; SEATS];
+    if pre.enter.iter().any(|&w| w != 0) {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        let bf = zone::battlefield(g.regions().n);
+        for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
+            if pre.enter.get(i / 64).is_none_or(|w| w & 1 << (i % 64) == 0) {
+                continue;
+            }
+            let si = usize::from(ObjRef::from_u32(ev.a).slot);
+            let slot = g.regions().slots.get(si);
+            // Only an entry, or a death the engine point reads late.
+            let entering = unpack_dest(ev.c()).0 == bf;
+            if slot.is_none_or(|s| entering && s.zone != bf) {
+                continue;
+            }
+            let Some(e) = chars::get(&d.view(), si) else {
+                continue;
+            };
+            let ctl = e.controller();
+            watch_hits(
+                pcx.prog,
+                watches,
+                if entering { edge::ENTERED } else { edge::DIED },
+                (&e, ev.a, slot),
+                ctl,
+                |w| {
+                    if let Some(c) = came.get_mut(usize::from(ctl)).and_then(|r| r.get_mut(w)) {
+                        *c = c.saturating_add(1);
+                    }
+                },
+            );
+        }
+    }
+    let died = pre.watch_died.as_ref().unwrap_or(&NO_WATCH_DIED);
+    for (s, (died, came)) in died.iter().zip(&came).enumerate() {
+        for (w, (&a, &b)) in died.iter().zip(came).enumerate() {
+            let n = a.saturating_add(b);
+            if n == 0 {
+                continue;
+            }
+            let id = u32::from(WATCH_FROM) + w as u32;
+            let ev = Event::new(K::Tally, batch)
+                .with_seat(s as u8)
+                .with_c(id | u32::from(n) << 8);
+            emit::<J, L, G>(g, d, log, &ev, &[])
+                .map_err(|err| ActError::Emit { row: k as u16, err })?;
+            k += 1;
+        }
+    }
     Ok(())
 }
 
@@ -367,7 +531,7 @@ fn scan_cast_and_damage<G: EmitStore + Source>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &[Event],
-    pre: &mut Pre,
+    pre: &mut Pre<'_>,
 ) -> Result<bool, ActError>
 where
     G::Derived: Buffer,
@@ -416,7 +580,7 @@ where
 /// filtered spell-cast tallies (`NONCREATURE_SPELLS_CAST` when the spell is not
 /// a creature, `INSTANT_SORCERY_SPELLS_CAST` when it is an instant or sorcery).
 /// Assumes `d` holds fresh `chars`.
-fn tally_cast<D: Buffer>(d: &D, si: usize, pre: &mut Pre) {
+fn tally_cast<D: Buffer>(d: &D, si: usize, pre: &mut Pre<'_>) {
     let Some(e) = chars::get(&d.view(), si) else {
         return;
     };
@@ -444,7 +608,7 @@ fn tally_freerunning<G: EmitStore + Source>(
     d: &G::Derived,
     prog: &dyn gx_view::derive::Program,
     src: u32,
-    pre: &mut Pre,
+    pre: &mut Pre<'_>,
 ) where
     G::Derived: Buffer,
 {

@@ -29,7 +29,7 @@ enum Kind {
     /// A triggered ability (CR 603.1).
     Trigger(Box<TriggerRow>),
     /// An activated ability (CR 602.1), a mana ability among them (605.1a).
-    Activated(AbilityRow),
+    Activated(Box<AbilityRow>),
 }
 
 /// One granted ability, compiled: its row and its per-row tables.
@@ -127,12 +127,12 @@ pub(crate) fn grant_all(
                                     l.n = shared_once;
                                 }
                             }
-                            Ok((Kind::Activated(r), b))
+                            Ok((Kind::Activated(Box::new(r)), b))
                         })
                         .collect::<Result<Vec<_>, Refusal>>()?
                 }
                 None => vec![(
-                    Kind::Activated(ability_row(cost, limits, body, st, 0)?),
+                    Kind::Activated(Box::new(ability_row(cost, limits, body, st, 0)?)),
                     body.clone(),
                 )],
             }
@@ -257,7 +257,7 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
                 row.tokens.triggers.push(g.tokens);
             }
             Kind::Activated(a) => {
-                row.abilities.push(a);
+                row.abilities.push(*a);
                 row.effects.abilities.push(g.effects);
                 row.tokens.abilities.push(g.tokens);
             }

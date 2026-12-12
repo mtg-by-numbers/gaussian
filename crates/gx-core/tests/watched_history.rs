@@ -1,0 +1,136 @@
+//! Watched filters (#4400, CR 603.6a, 608.2h, 700.4, 110.2a): the permanents
+//! that enter or die under a seat's control and pass a watch of the program
+//! count in the watch's tally id (`WATCH_FROM + k`), one `Tally` row per seat
+//! and id, in the batch that moved them. Two watches in one batch each count
+//! their own; a death reads the controller and the types it last had on the
+//! battlefield; a played land counts; a program that watches nothing writes
+//! no watch row.
+
+gx_alloc::install!();
+
+mod combat_support;
+use combat_support::*;
+use gx_compile::filter::{Site, Subtypes, compile};
+use gx_compile::layout::types::{CREATURE, LAND};
+use gx_core::act::{self, Acted};
+use gx_ir::filter::{CardType, Filter};
+use gx_prog::spell::tally::{WATCH_FROM, Watch, edge};
+use gx_state::event::Event;
+use gx_view::ce::part::{Face, Program};
+use gx_view::derive::PullCx;
+
+const BEAR: u16 = 301;
+const FOREST: u16 = 302;
+
+fn watch(edge: u8, t: CardType) -> Watch {
+    let st = Subtypes::default();
+    Watch {
+        edge,
+        filter: compile(&Filter::Type(t), Site::Other, &st).expect("compiles"),
+    }
+}
+
+struct Prog(Vec<Watch>);
+
+impl Program for Prog {
+    fn face(&self, card: u16, _: u8) -> Face {
+        match card {
+            BEAR => Face { types: CREATURE, power: 2, toughness: 2, ..Default::default() },
+            FOREST => Face { types: LAND, ..Default::default() },
+            _ => Face::default(),
+        }
+    }
+    fn history_watches(&self) -> &[Watch] {
+        &self.0
+    }
+}
+
+struct Rig {
+    prog: Prog,
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<gx_state::scratch::n4::Scratch>,
+}
+
+impl Rig {
+    fn new(watches: Vec<Watch>) -> Self {
+        let mut g = Box::new(St::EMPTY);
+        g.header.seat_fields[0] = 2;
+        g.turn_plan.turn_no = 1;
+        (g.seats[0].life, g.seats[1].life) = (20, 20);
+        Self {
+            prog: Prog(watches),
+            g,
+            d: Box::new(Dv::ZERO),
+            x: Box::new(gx_state::scratch::n4::Scratch::ZERO),
+        }
+    }
+    /// Setup at turn 0, as `turn_history_record` does.
+    fn put(&mut self, slot: u16, card: u16, owner: u8, dest: u8) -> ObjRef {
+        let ev = Event::zone_move(0, u32::from(slot), pack_dest(dest, Pos::Bottom), Cause::Create)
+            .with_b(u32::from(card) | u32::from(owner) << 24);
+        let turn = std::mem::replace(&mut self.g.turn_plan.turn_no, 0);
+        let made = gx_state::event::emit::<J, (), St>(&mut self.g, &mut self.d, &mut (), &ev, &[]).unwrap();
+        self.g.turn_plan.turn_no = turn;
+        made
+    }
+    fn act(&mut self, rows: &[Event]) {
+        let mut pcx = PullCx::new(&self.prog, &mut *self.x);
+        let res = act::act::<J, (), St>(&mut self.g, &mut self.d, &mut (), &mut pcx, rows, &[], &[])
+            .unwrap();
+        assert!(matches!(res, Acted::Done { .. }));
+    }
+    /// The seat's tally of watch `k`.
+    fn tally(&self, seat: usize, k: usize) -> u16 {
+        self.g.history[seat][usize::from(WATCH_FROM) + k]
+    }
+}
+
+/// Two watches in one batch: a creature and a land die together under seat 0,
+/// a second creature dies under seat 1; each watch counts its own, per seat.
+#[test]
+fn two_watches_in_one_batch_each_count_their_own() {
+    let mut r = Rig::new(vec![watch(edge::DIED, CardType::Creature), watch(edge::DIED, CardType::Land)]);
+    let bf = zone::battlefield(n4::N);
+    let objs = [
+        r.put(0, BEAR, 0, bf),
+        r.put(1, BEAR, 0, bf),
+        r.put(2, FOREST, 0, bf),
+        r.put(3, BEAR, 1, bf),
+    ];
+    let gy = |s| pack_dest(zone::graveyard(s), Pos::Top);
+    let rows: Vec<Event> = [(0, 0), (1, 0), (2, 0), (3, 1)]
+        .iter()
+        .map(|&(i, s)| Event::zone_move(0, objs[i].to_u32(), gy(s), Cause::Destroy))
+        .collect();
+    r.act(&rows);
+    assert_eq!((r.tally(0, 0), r.tally(0, 1)), (2, 1), "two bears, one land under seat 0");
+    assert_eq!((r.tally(1, 0), r.tally(1, 1)), (1, 0), "one bear under seat 1");
+}
+
+/// A watch on entering counts a creature put onto the battlefield and a
+/// played land alike, for the seat that controls it (CR 110.2a).
+#[test]
+fn an_entering_permanent_and_a_played_land_count() {
+    let mut r = Rig::new(vec![watch(edge::ENTERED, CardType::Creature), watch(edge::ENTERED, CardType::Land)]);
+    let bf = zone::battlefield(n4::N);
+    let bear = r.put(0, BEAR, 0, zone::hand(0));
+    let forest = r.put(1, FOREST, 0, zone::hand(0));
+    r.act(&[Event::zone_move(0, bear.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect)]);
+    assert_eq!((r.tally(0, 0), r.tally(0, 1)), (1, 0));
+    r.act(&[Event::zone_move(0, forest.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Play)]);
+    assert_eq!((r.tally(0, 0), r.tally(0, 1)), (1, 1), "a land play is tested too");
+    assert_eq!((r.tally(1, 0), r.tally(1, 1)), (0, 0));
+}
+
+/// A program that watches nothing writes no watch tally and keeps the quiet
+/// land-play path.
+#[test]
+fn a_program_with_no_watch_writes_none() {
+    let mut r = Rig::new(Vec::new());
+    let bf = zone::battlefield(n4::N);
+    let forest = r.put(0, FOREST, 0, zone::hand(0));
+    r.act(&[Event::zone_move(0, forest.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Play)]);
+    let row = &r.g.history[0];
+    assert!(row[usize::from(WATCH_FROM)..usize::from(WATCH_FROM) + 24].iter().all(|&n| n == 0));
+}

@@ -9,9 +9,12 @@ use gx_compile::layout;
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, ActCond};
 use gx_ir::change::Change;
-use gx_ir::filter::Filter;
+use gx_ir::cost::CostPart;
+use gx_ir::effect::{Counter, Effect};
+use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::StaticCond;
 
@@ -92,7 +95,45 @@ fn what_is_not_read_refuses_by_name() {
         refused(stages("{}", &stage("3", "null", false, "null", FLYING))),
         "shape:counter stages level up"
     );
-    // A triggered or activated ability of a band is a later slice: it refuses.
-    let triggered = r#"{"kind":"Triggered","args":{}}"#;
-    assert!(lower::lower(&face(&stages("null", &stage("3", "null", false, "null", triggered)))).is_err());
+}
+
+const STATION: &str = r#"{"kind":"Mechanic","args":{"amount":null,"cost":null,"filter":null,"mechanic":"Station"}}"#;
+
+/// CR 702.184a: Station is a sorcery-speed activated ability whose cost taps
+/// another untapped creature and whose counters are that creature's power.
+#[test]
+fn the_station_ability_taps_another_creature_for_its_power() {
+    let card = lower::lower(&face(STATION)).expect("lowers");
+    let [Ability::Activated { cost, limits, body }] = &card.abilities[..] else {
+        panic!("one activated ability, got {:?}", card.abilities);
+    };
+    assert!(limits.sorcery);
+    assert!(matches!(cost.parts[..], [CostPart::TapUntapped { count: 1, .. }]));
+    assert!(matches!(
+        body.effects[..],
+        [Effect::AddCounters { counter: Counter::Charge, .. }]
+    ));
+    layout::compile(&card, &Subtypes::default()).expect("compiles");
+}
+
+const ATTACKS: &str = r#"{"kind":"Triggered","args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Draw"},"result":4294967295},"kind":"Effect"}]},"event":{"Object":{"event":"Attacks","objects":{"args":{"kind":"Source"},"kind":"SameObject"}}},"intervening_if":null,"limits":{"per_turn":null,"total":null}}}"#;
+const TAPPED: &str = r#"{"kind":"Activated","args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Draw"},"result":4294967295},"kind":"Effect"}]},"cost":{"parts":["TapSymbol"]},"limits":{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false},"origin":"Ordinary"}}"#;
+
+/// A triggered or activated ability of a band carries the band's gate on its
+/// own row (CR 603.2, 602.5b): an event-time condition on the source for a
+/// trigger, an activation limit for an activated ability.
+#[test]
+fn a_bands_triggered_and_activated_abilities_carry_the_gate() {
+    let band = stages("null", &stage("3", "null", false, "null", &format!("{ATTACKS},{TAPPED}")));
+    let card = lower::lower(&face(&band)).expect("lowers");
+    let [Ability::Triggered { body, .. }, Ability::Activated { limits, .. }] = &card.abilities[..]
+    else {
+        panic!("a trigger and an activated ability, got {:?}", card.abilities);
+    };
+    let Some(Effect::Intervening(Cond::OnEvent(c))) = body.effects.first() else {
+        panic!("a leading event condition, got {:?}", body.effects);
+    };
+    assert!(matches!(**c, Cond::Is(ObjRef::Source, Filter::Counters { .. })));
+    assert!(matches!(&limits.cond, Some(ActCond::SourceMatches(Filter::Counters { .. }))));
+    layout::compile(&card, &Subtypes::default()).expect("compiles");
 }

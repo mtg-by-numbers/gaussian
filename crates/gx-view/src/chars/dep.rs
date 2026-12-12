@@ -21,7 +21,7 @@ mod types;
 
 use super::{ID, Walk};
 use crate::ce;
-use crate::ce::part::{Part, layer};
+use crate::ce::part::{Op, Part, Program, layer};
 use crate::derive::DeriveError;
 use gx_state::store::d06_layers::CeEntry;
 
@@ -278,6 +278,7 @@ pub(super) fn layer(
     } else {
         (1u32 << ng) - 1
     };
+    let gate = Gate::of(w.prog, entries);
     let mut applied = 0u32;
     let mut first: Option<[u32; MAX]> = None;
     while applied != all {
@@ -291,7 +292,7 @@ pub(super) fn layer(
             entries,
             &groups,
             (ng, applied),
-            provider,
+            (provider, &gate),
             (earliest, &mut waits),
         )?;
         if waits_once() || waits.get(earliest).is_some_and(|&m| m != 0) {
@@ -302,7 +303,7 @@ pub(super) fn layer(
                         entries,
                         &groups,
                         (ng, applied),
-                        provider,
+                        (provider, &gate),
                         (gx, &mut waits),
                     )?;
                 }
@@ -319,6 +320,47 @@ pub(super) fn layer(
     Ok(())
 }
 
+/// What the entries of one layer run can do to each other at most, a bit per
+/// entry, read once from their parts and scopes. Layer 6 alone: the other
+/// layers' runs are short, and their gate lets every pair through.
+struct Gate {
+    /// Takes abilities away, so it can end the effect another entry comes from.
+    removes: u32,
+    /// Gives or takes a keyword.
+    writes: u32,
+    /// Applies to objects by their keywords.
+    reads: u32,
+}
+
+impl Gate {
+    fn of(prog: &dyn Program, entries: &[Entry]) -> Self {
+        let mut g = Self {
+            removes: 0,
+            writes: 0,
+            reads: 0,
+        };
+        if entries.first().is_none_or(|e| e.ce.layer != layer::L6) {
+            g.removes = u32::MAX;
+            return g;
+        }
+        for (i, e) in entries.iter().enumerate() {
+            let Some(p) = &e.part else { continue };
+            g.removes |= u32::from(p.op == Op::RemoveAll) << i;
+            g.writes |= u32::from(writes_keywords(p) != 0) << i;
+            g.reads |= u32::from(reads_keywords(prog, &e.ce, p) != 0) << i;
+        }
+        g
+    }
+
+    /// Whether group `y_mask` can be a provider of group `x_mask` at all (CR
+    /// 613.8a). No is exact: [`abilities::provides`] needs a `RemoveAll` in
+    /// `y`, and [`keywords::provides`] a keyword that `y` writes and `x`
+    /// reads. Both facts are the parts' own, so no application changes them.
+    fn may(&self, y_mask: u32, x_mask: u32) -> bool {
+        y_mask & self.removes != 0 || (y_mask & self.writes != 0 && x_mask & self.reads != 0)
+    }
+}
+
 /// Decides which unapplied groups group `gx` waits for, for the hot `u32`
 /// layer pass: row `gx` of `waits`.
 fn fill_waits(
@@ -326,7 +368,7 @@ fn fill_waits(
     entries: &[Entry],
     groups: &[u32; MAX],
     (ng, applied): (usize, u32),
-    provider: Provider,
+    (provider, gate): (Provider, &Gate),
     (gx, waits): (usize, &mut [u32; MAX]),
 ) -> Result<(), DeriveError> {
     let x_mask = groups.get(gx).copied().unwrap_or(0);
@@ -334,6 +376,7 @@ fn fill_waits(
         if gy != gx
             && applied & (1 << gy) == 0
             && let Some(&y_mask) = groups.get(gy)
+            && gate.may(y_mask, x_mask)
             && provider(w, entries, y_mask, x_mask)?
             && let Some(wx) = waits.get_mut(gx)
         {

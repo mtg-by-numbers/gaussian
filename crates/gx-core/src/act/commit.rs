@@ -55,7 +55,8 @@ where
     let combat = crate::control::combat::rows(&*g.regions().combat) != 0
         && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
         && !combat_skip::cannot_touch_combat(g, pcx.prog, rows);
-    let mut pre = tally::Pre::NONE;
+    let mut watch_died = None;
+    let mut pre = tally::Pre::none(&mut watch_died);
     tally::scan(g, d, pcx, rows, &mut pre)?;
     commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre))
 }
@@ -67,7 +68,7 @@ fn commit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat, pre): (Run<'_, O>, bool, &tally::Pre),
+    (run, combat, pre): (Run<'_, O>, bool, &tally::Pre<'_>),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -99,7 +100,7 @@ fn commit_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat, snaps, pre): (Run<'_, O>, bool, lki::Snaps<'_>, &tally::Pre),
+    (run, combat, snaps, pre): (Run<'_, O>, bool, lki::Snaps<'_>, &tally::Pre<'_>),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -177,7 +178,7 @@ where
 fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     (rows, hosts, batch): (&[Event], &[u32], u16),
-    (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, &tally::Pre),
+    (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, &tally::Pre<'_>),
     (combat, inherent_dmg, speed_loss, siege_watch): (
         bool,
         bool,
