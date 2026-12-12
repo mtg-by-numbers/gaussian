@@ -8,7 +8,8 @@ gx_alloc::install!();
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, families, mana};
 use gx_ir::effect::{Effect, Mana};
-use gx_ir::mana::{ManaMore, ManaWhenSpent, SpentOn, Use};
+use gx_ir::keyword::Keyword;
+use gx_ir::mana::{ManaMore, ManaRider, ManaWhenSpent, RiderUntil, SpentOn, Use};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -94,6 +95,7 @@ fn mana_registers_its_kinds() {
             "ManaUse::ActivateAbility",
             "ManaUse::Either",
             "ManaUse::WhenSpent",
+            "ManaUse::SpentOn",
             "Operand::Program",
             "ManaProduction::CouldProduce",
         ]
@@ -335,12 +337,63 @@ fn a_chosen_type_and_a_spend_rider_refuse_by_name() {
         lower(&any_colour(), &cast(&chosen)),
         Err("shape:mana restriction chosen type".into())
     );
-    let rider = r#"{"SpentOn":{"changes":[{"kind":"GrantKeyword","args":{"kind":"Haste"}}],
-        "spells":{"kind":"Any"},"until":"EndOfTurn"}}"#;
+    // A change that is not haste is no rider this family knows (CR 106.6).
+    let flying = r#"[{"kind":"GrantKeyword","args":{"kind":"Flying"}}]"#;
     assert_eq!(
-        lower(&amount("Red", 1), rider),
+        spent_on("Red", 1, flying, CREATURE, "EndOfTurn"),
         Err("shape:mana when spent".into())
     );
+}
+
+fn spent_on(colour: &str, n: u8, changes: &str, spells: &str, until: &str) -> Result<Effect, String> {
+    let r = format!(r#"{{"SpentOn":{{"changes":{changes},"spells":{spells},"until":"{until}"}}}}"#);
+    lower(&amount(colour, n), &r)
+}
+
+const HASTE: &str = r#"[{"kind":"GrantKeyword","args":{"kind":"Haste"}}]"#;
+
+fn haste_rider(n: u8, sub: Option<&str>, until: RiderUntil) -> Effect {
+    Effect::AddManaRider(Box::new(ManaRider {
+        mana: vec![(Mana::R, n)],
+        spell: Use::Creature,
+        spell_subtype: sub.map(str::to_owned),
+        keyword: Keyword::Haste,
+        until,
+    }))
+}
+
+/// CR 106.6, 702.10, 611.2a: mana that gives haste to the creature spell it is spent
+/// on lowers: a creature spell of one subtype until end of turn (Oracle id
+/// 651c967c-8f71-4eb5-b22f-545e55ea050e), any creature spell with no end
+/// (32fe7ac4-86f5-44af-9f73-ee8f6a9ce2ba), two units until end of turn
+/// (68ac061a-e4a3-46df-9169-62f6a8481584).
+#[test]
+fn mana_that_gives_haste_to_a_creature_spell_lowers() {
+    assert_eq!(
+        spent_on("Red", 1, HASTE, &dragon(), "EndOfTurn"),
+        Ok(haste_rider(1, Some("Dragon"), RiderUntil::EndOfTurn))
+    );
+    assert_eq!(
+        spent_on("Red", 1, HASTE, CREATURE, "Indefinite"),
+        Ok(haste_rider(1, None, RiderUntil::Indefinite))
+    );
+    assert_eq!(
+        spent_on("Red", 2, HASTE, CREATURE, "EndOfTurn"),
+        Ok(haste_rider(2, None, RiderUntil::EndOfTurn))
+    );
+}
+
+/// What stays refused, each by name: another change, a spell filter outside the
+/// table, an end it does not know, a colour the source picks.
+#[test]
+fn a_haste_rider_outside_the_table_refuses_by_name() {
+    let by = |r: Result<Effect, String>, s: &str| assert_eq!(r, Err(s.into()));
+    let two = r#"[{"kind":"GrantKeyword","args":{"kind":"Haste"}},{"kind":"GrantKeyword","args":{"kind":"Flying"}}]"#;
+    by(spent_on("Red", 1, two, CREATURE, "EndOfTurn"), "shape:mana when spent");
+    by(spent_on("Red", 1, "[]", CREATURE, "EndOfTurn"), "shape:mana when spent");
+    by(spent_on("Red", 1, HASTE, CREATURE, "UntilNextTurn"), "shape:mana when spent");
+    by(spent_on("Red", 1, HASTE, r#"{"kind":"Any"}"#, "EndOfTurn"), "shape:mana rider filter");
+    by(spent_on("Chosen", 1, HASTE, CREATURE, "EndOfTurn"), "shape:mana restricted colour");
 }
 
 /// Mana for another player, or a restriction with no controller, keeps
