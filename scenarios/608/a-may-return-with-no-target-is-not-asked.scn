@@ -3,7 +3,8 @@
 # then may return a creature card, an optional target, from their graveyard
 # to their hand. The graveyard is empty, so no target was chosen and the
 # return cannot do anything: nobody is asked a yes or no, and the game goes
-# on with the life gained (CR 608.2d).
+# on with the life gained (CR 608.2d). The optional target has no candidate, so
+# it is not asked either: its only answer would be done (CR 601.2c, 603.3d).
 scenario a-may-return-with-no-target-is-not-asked
 cites 608.2d
 source cr-rule 608.2d
@@ -31,11 +32,10 @@ p1 pass
 p2 pass
 
 [expect]
-decision p1 choose
-offered choose done
+decision p1 priority
+count p1 stack 1
 
 [actions]
-p1 choose done
 p1 pass
 p2 pass
 

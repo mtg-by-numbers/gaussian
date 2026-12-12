@@ -284,9 +284,14 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         crate::trigger::becomes_target::targeted(cx, o, by.0)?;
         return Ok(Stage::Done);
     };
-    // CR 601.2c: an "up to" target lists `DONE` even with no candidate.
     let mask = upto::mask_of(cx, o.slot);
     let has = if upto::optional(mask, i) {
+        // CR 601.2c, 603.3d: an "up to" target with no candidate is not asked
+        // (its only answer would be `DONE`): it and the rest of its word stay
+        // unchosen, and the stage goes on at the target after the word.
+        if let Some(next) = skip_empty(cx, f, (o.slot, by), &t, (mask, i, n))? {
+            return stage(cx, next);
+        }
         true
     } else if upto::continues(mask, i) {
         let mut found = false;
@@ -308,6 +313,34 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(Stage::Ask(by.0));
     }
     removed(cx, f, o)
+}
+
+/// The frame at the target after the word of "up to" target `i`, when `i` has
+/// no candidate: the cursor is moved past the word, left unchosen (CR 601.2c).
+fn skip_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (slot, by): (u16, (u8, u32)),
+    t: &Trigger<'_>,
+    (mask, i, n): (u16, usize, usize),
+) -> Result<Option<FrameRef>, StepError> {
+    let mut found = false;
+    listed(
+        cx,
+        (t.effect.targets, i),
+        (slot, t.effect.modes == 0),
+        by,
+        |_| {
+            found = true;
+            false
+        },
+    )?;
+    if found {
+        return Ok(None);
+    }
+    let pc = BASE + upto::word_end(mask, i, n) as u16;
+    cx.set_pc(f.at, pc)?;
+    Ok(Some(FrameRef { pc, ..f }))
 }
 
 /// Pops the ability `o` off the stack and puts the frame back at ordering, the

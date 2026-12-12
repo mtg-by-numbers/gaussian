@@ -1,0 +1,60 @@
+# The same stand-in hideaway land (Oracle id 7cb9e29f-835f-4155-a2a5-4b778866c773)
+# with a card still hidden in exile: the card can be played, so the player is
+# asked yes or no. The counter-case of a-may-play-with-no-exiled-card-is-not-asked
+# (CR 608.2d).
+scenario a-may-play-with-an-exiled-card-is-asked
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag x oracle
+def "Moss Span" oracle 7cb9e29f-835f-4155-a2a5-4b778866c773
+def "Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Big Worm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 hand "Moss Span" as @b
+card p1 battlefield "Big Worm" x 2
+card p1 library "Woods" as @w
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+tape pick 3 0
+tape pick 2 0
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @b
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @w
+
+[actions]
+p1 choose @w
+
+[expect]
+zone @w exile
+
+[actions]
+p1 op UNTAP @b
+p1 activate @b ability 1
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 priority

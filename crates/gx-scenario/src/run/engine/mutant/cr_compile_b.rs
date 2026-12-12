@@ -197,8 +197,9 @@ group! {
     /// prevention half (`PreventToObject`), leaving permanents unprotected
     /// (wrong, CR 615.1, 615.1a, 615.3).
     PreventObjectsAndPlayersDropsObjects,
-    /// An optional action on targets asks its yes or no even when no target
-    /// was chosen, so the question has nothing to do (wrong, CR 608.2d).
+    /// An optional action on targets, or on the card a hideaway exiled, asks
+    /// its yes or no even when no target was chosen or no card is left in
+    /// exile, so the question has nothing to do (wrong, CR 608.2d).
     MayWithoutTargetAsks,
 }
 
@@ -523,7 +524,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     (
         M::MayWithoutTargetAsks,
         &["608.2d"],
-        &["a-may-return-with-no-target-is-not-asked"],
+        &[
+            "a-may-return-with-no-target-is-not-asked",
+            "a-may-play-with-no-exiled-card-is-not-asked",
+        ],
     ),
 ];
 
