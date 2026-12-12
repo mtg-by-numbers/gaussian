@@ -1,0 +1,200 @@
+# One turn resolves thirty-two "until end of turn" pumps, each over the creatures
+# its controller has at that moment (CR 611.2c). A creature enters after each of
+# the first nine, and no set ever empties. More pumps than the store has locked
+# sets must all count: a creature gets each pump that resolved after it entered
+# and none of the earlier ones. Two of the pumps add +2/-1, which keeps power and
+# toughness apart.
+scenario more-growing-pumps-in-a-turn-than-locked-sets-all-count
+cites 611.2c
+source cr-rule 611.2c
+seats 2
+format duel
+tag effect layers
+def "Rally Horn" sorcery cost {0} filter "creature you-control" effect pump +1/+1 each-yours eot
+def "Wild Horn" sorcery cost {0} filter "creature you-control" effect pump +2/-1 each-yours eot
+def "Small Pup" creature 1/3 cost {0}
+
+[setup]
+card p1 hand "Rally Horn" as @h0
+card p1 hand "Rally Horn" as @h1
+card p1 hand "Rally Horn" as @h2
+card p1 hand "Rally Horn" as @h3
+card p1 hand "Rally Horn" as @h4
+card p1 hand "Wild Horn" as @h5
+card p1 hand "Rally Horn" as @h6
+card p1 hand "Rally Horn" as @h7
+card p1 hand "Rally Horn" as @h8
+card p1 hand "Rally Horn" as @h9
+card p1 hand "Rally Horn" as @h10
+card p1 hand "Rally Horn" as @h11
+card p1 hand "Rally Horn" as @h12
+card p1 hand "Rally Horn" as @h13
+card p1 hand "Rally Horn" as @h14
+card p1 hand "Rally Horn" as @h15
+card p1 hand "Rally Horn" as @h16
+card p1 hand "Rally Horn" as @h17
+card p1 hand "Rally Horn" as @h18
+card p1 hand "Rally Horn" as @h19
+card p1 hand "Rally Horn" as @h20
+card p1 hand "Rally Horn" as @h21
+card p1 hand "Rally Horn" as @h22
+card p1 hand "Rally Horn" as @h23
+card p1 hand "Wild Horn" as @h24
+card p1 hand "Rally Horn" as @h25
+card p1 hand "Rally Horn" as @h26
+card p1 hand "Rally Horn" as @h27
+card p1 hand "Rally Horn" as @h28
+card p1 hand "Rally Horn" as @h29
+card p1 hand "Rally Horn" as @h30
+card p1 hand "Rally Horn" as @h31
+card p1 hand "Small Pup" as @c0
+card p1 hand "Small Pup" as @c1
+card p1 hand "Small Pup" as @c2
+card p1 hand "Small Pup" as @c3
+card p1 hand "Small Pup" as @c4
+card p1 hand "Small Pup" as @c5
+card p1 hand "Small Pup" as @c6
+card p1 hand "Small Pup" as @c7
+card p1 hand "Small Pup" as @c8
+card p1 battlefield "Small Pup" as @first
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+p1 pass
+p2 pass
+p1 cast @c0
+p1 pass
+p2 pass
+p1 cast @h1
+p1 pass
+p2 pass
+p1 cast @c1
+p1 pass
+p2 pass
+p1 cast @h2
+p1 pass
+p2 pass
+p1 cast @c2
+p1 pass
+p2 pass
+p1 cast @h3
+p1 pass
+p2 pass
+p1 cast @c3
+p1 pass
+p2 pass
+p1 cast @h4
+p1 pass
+p2 pass
+p1 cast @c4
+p1 pass
+p2 pass
+p1 cast @h5
+p1 pass
+p2 pass
+p1 cast @c5
+p1 pass
+p2 pass
+p1 cast @h6
+p1 pass
+p2 pass
+p1 cast @c6
+p1 pass
+p2 pass
+p1 cast @h7
+p1 pass
+p2 pass
+p1 cast @c7
+p1 pass
+p2 pass
+p1 cast @h8
+p1 pass
+p2 pass
+p1 cast @c8
+p1 pass
+p2 pass
+p1 cast @h9
+p1 pass
+p2 pass
+p1 cast @h10
+p1 pass
+p2 pass
+p1 cast @h11
+p1 pass
+p2 pass
+p1 cast @h12
+p1 pass
+p2 pass
+p1 cast @h13
+p1 pass
+p2 pass
+p1 cast @h14
+p1 pass
+p2 pass
+p1 cast @h15
+p1 pass
+p2 pass
+p1 cast @h16
+p1 pass
+p2 pass
+p1 cast @h17
+p1 pass
+p2 pass
+p1 cast @h18
+p1 pass
+p2 pass
+p1 cast @h19
+p1 pass
+p2 pass
+p1 cast @h20
+p1 pass
+p2 pass
+p1 cast @h21
+p1 pass
+p2 pass
+p1 cast @h22
+p1 pass
+p2 pass
+p1 cast @h23
+p1 pass
+p2 pass
+p1 cast @h24
+p1 pass
+p2 pass
+p1 cast @h25
+p1 pass
+p2 pass
+p1 cast @h26
+p1 pass
+p2 pass
+p1 cast @h27
+p1 pass
+p2 pass
+p1 cast @h28
+p1 pass
+p2 pass
+p1 cast @h29
+p1 pass
+p2 pass
+p1 cast @h30
+p1 pass
+p2 pass
+p1 cast @h31
+p1 pass
+p2 pass
+
+[expect]
+power @first 35
+toughness @first 31
+power @c0 34
+toughness @c0 30
+power @c4 30
+toughness @c4 26
+power @c5 28
+toughness @c5 27
+power @c8 25
+toughness @c8 24

@@ -12,24 +12,41 @@ group! {
     /// finds none, so the next effect that fixes a set is not made
     /// (CR 611.2c).
     EmptiedLockedSetNotReclaimed,
+    /// With every locked set held and none empty, the sum of the records that
+    /// only add to power and toughness gives each binary digit of a member's
+    /// count the weight one, so pumps are lost (CR 611.2c).
+    LockedSetSumUnweighted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(
-    M::EmptiedLockedSetNotReclaimed,
-    "emptied-locked-set-not-reclaimed",
-)];
+pub const POINTS: &[(M, &str)] = &[
+    (
+        M::EmptiedLockedSetNotReclaimed,
+        "emptied-locked-set-not-reclaimed",
+    ),
+    (M::LockedSetSumUnweighted, "locked-set-sum-unweighted"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::EmptiedLockedSetNotReclaimed,
-    &["611.2c"],
-    &["an-emptied-locked-set-is-reused-when-all-sets-are-held"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EmptiedLockedSetNotReclaimed,
+        &["611.2c"],
+        &["an-emptied-locked-set-is-reused-when-all-sets-are-held"],
+    ),
+    (
+        M::LockedSetSumUnweighted,
+        &["611.2c"],
+        &["more-growing-pumps-in-a-turn-than-locked-sets-all-count"],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::EmptiedLockedSetNotReclaimed, "gx-core::exec::effect")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::EmptiedLockedSetNotReclaimed, "gx-core::exec::effect"),
+    (M::LockedSetSumUnweighted, "gx-core::exec::effect"),
+];
