@@ -40,7 +40,7 @@ fn cmdr_registers_its_kind() {
         ]
     );
     assert!(families::lowered("ManaProduction::CommanderIdentity"));
-    assert!(!families::lowered("ManaProduction::CouldProduce"));
+    assert!(families::lowered("ManaProduction::CouldProduce"));
 }
 
 /// CR 903.4, 903.4f: one mana of any colour in the commander's identity
