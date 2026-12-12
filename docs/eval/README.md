@@ -132,5 +132,14 @@ python3 tools/eval/ladder.py --bin target/release/pair --arm 'search-tree-100[x=
     --seeds 1..50 --jobs 8 --commit "$(git rev-parse HEAD)" --out target/ladder
 ```
 
+Options: `--rungs A,B` plays only those rungs (commas inside `[...]` do not split); `--fixed-decks`
+(or `lists = "fixed"` in the config) leaves out `--lists`, `--decks` and `--standins` so `pair` plays
+its built-in fixed decks, the games of the earlier studies; `--record DIR` is passed on to every run
+for the mistake counters. The seeds are cut into chunks (`--chunk N` seeds, config `chunk`), each its
+own `pair` run with a time limit (`--timeout S`, config `timeout`), played in turn over every arm and
+rung so the CPU ratio of two arms compares them under the same load. A stopped run starts again at
+its first unfinished chunk; a chunk that times out is listed in the report and in `ladder.json`
+(`timed_out`), never dropped in silence, and the run then exits 1.
+
 Name `search-tree-100` (today's default) among the arms to get the paired read; `--out` is under
 `target/`. The report is also written to `DIR/ladder.json`; results are not kept in the repository.

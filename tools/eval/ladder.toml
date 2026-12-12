@@ -5,11 +5,13 @@
 
 # tuning block: how each `pair` run is set up (the seeds are given on the command line)
 cap = 8000
-lists = "crates/gx-bench/tests/m1"
+lists = "crates/gx-bench/tests/m1"   # or "fixed": pair's built-in decks (no --lists)
 decks = ["001", "002", "004", "005"]
 standins = true
 game_seats = 4
 seeds = "1..50"         # used when --seeds is not given
+chunk = 10             # seeds a `pair` run; 0 is one run (a chunk is the unit of resume and of timeout)
+timeout = 1800         # seconds a chunk may run; 0 is no limit
 
 # the default-move rule's reference: the rung marked `today` is the current default
 [[rung]]

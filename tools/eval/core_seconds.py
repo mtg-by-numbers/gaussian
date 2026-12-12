@@ -84,18 +84,25 @@ def render(m):
     return line
 
 
-def run(cmd, time_bin=TIME):
-    """Runs `cmd` under the time program: (exit status, its stdout, the measure or None)."""
+def run(cmd, time_bin=TIME, timeout=None):
+    """Runs `cmd` under the time program: (exit status, its stdout, the measure or None).
+    After `timeout` seconds the whole process group is killed and subprocess.TimeoutExpired raised."""
     with tempfile.TemporaryDirectory() as tmp:
         tfile = os.path.join(tmp, "time")
-        p = subprocess.run([time_bin, "-f", "%U %S %e %M", "-o", tfile] + cmd,
-                           stdout=subprocess.PIPE, text=True)
+        p = subprocess.Popen([time_bin, "-f", "%U %S %e %M", "-o", tfile] + cmd,
+                             stdout=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            out, _ = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, 9)
+            p.communicate()
+            raise
         with open(tfile) as f:
             timing = f.read()
-    seen = parse_summary(p.stdout)
+    seen = parse_summary(out)
     if seen is None:
-        return p.returncode, p.stdout, None
-    return p.returncode, p.stdout, measure(*parse_time(timing), *seen, peak_kb=parse_peak_kb(timing))
+        return p.returncode, out, None
+    return p.returncode, out, measure(*parse_time(timing), *seen, peak_kb=parse_peak_kb(timing))
 
 
 def main(argv):
