@@ -1,6 +1,6 @@
-# Offspring (CR 702.175a): "You may pay an additional [cost] as you cast this
-# spell. If you do, when this creature enters, create a 1/1 token that's a copy
-# of it." The size is an exception of the copy, a copiable value (CR 707.9b).
+# Offspring (CR 702.175a): an extra cost of the cast; when it was paid, the
+# creature makes one token copy of itself as it enters, at size 1/1. The size is
+# an exception of the copy, a copiable value (CR 707.9b).
 # A real 4/4 creature (Oracle id 23878990-dcbd-4a2a-b4f7-ee7edb396c71), mana
 # cost {3}{G}, offspring {2}: p1 pays the offspring cost, six mana in all. It
 # enters and makes one token copy that is 1/1 yet has the creature's mana value
