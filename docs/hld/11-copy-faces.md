@@ -104,6 +104,16 @@ needs the store pools below; the ledger in 01 sizes and places them (D8).
 | pile pool | `Pile`, 48 B | 16 to start | freed by the `ZoneMove` fold that moves the pile's permanent |
 | day or night | a game designation, 2 bits in the store header (`DESIGNATION`) | 1 | `SetFace{day-night}` |
 
+**A size in a patch.** A token whose power and toughness are a number its effect
+read as it was made (CR 111.3, 208.2, 608.2h) is a copiable value no program
+holds: a copy of it has it (707.2), "becomes 1/1" goes over it, counters add to
+it. It lives in the patch the token's `base` names: `power` and `toughness`
+(`i16`) and `flags` bit 0; a patch may have a size and no template. Layer 0
+applies a chain root to leaf. `CREATE_TOKEN_SIZED` reads the number once (a
+negative number is 0, CR 107.1b) and reuses a patch staged in the batch or, when
+nothing staged could free it, a live row of the same content: the pool holds
+sizes, not tokens, and a full pool is the counted capacity stall.
+
 **Patch lifetime.** A patch's `refs` counts its holders: `CeRecord`s whose copy
 value names it, slot `base` values that name it, LKI records, and child patches.
 Only event folds in `gx-state::emit` change it: `CeAdd` and a `ZoneMove{cause

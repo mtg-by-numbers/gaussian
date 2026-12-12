@@ -445,6 +445,10 @@ characteristics of the def NAME, which takes a reserved card id below the
 stub range, created in one batch by the spell's controller, who owns and
 controls it (CR 111.1, 111.2, 111.3, 701.7a). It replaces the spell's
 `does` routine, as `gx-compile` compiles a token-making effect.
+`token own "NAME"` only binds the def as a token face (the same reserved card
+id) and keeps the spell's `does` routine, so that routine can make the token
+with an op of its own, such as `CREATE_TOKEN_SIZED` (a size read once from a
+register, CR 111.3).
 
 </details>
 

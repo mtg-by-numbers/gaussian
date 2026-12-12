@@ -18,25 +18,37 @@ use crate::ce::part::{Face, Program, copy_val, layout};
 use crate::derive::Facts;
 use gx_prog::copy::flag as copy_flag;
 use gx_prog::filter::{OBJECT_SUBTYPE_CELLS, object_subtypes};
+use gx_state::event::emit::patch::PATCH_SIZE;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::status;
 
 const MAX_PATCH_DEPTH: usize = 16;
 
-fn patch_chain(patches: &[Patch], mut patch: u8) -> ([u16; MAX_PATCH_DEPTH], usize) {
-    let (mut chain, mut len) = ([0u16; MAX_PATCH_DEPTH], 0usize);
+/// One patch of a chain: its template (`0` none) and its size, when it sets one.
+type Link = (u16, Option<(i16, i16)>);
+
+fn patch_chain(patches: &[Patch], mut patch: u8) -> ([Link; MAX_PATCH_DEPTH], usize) {
+    let (mut chain, mut len) = ([(0u16, None); MAX_PATCH_DEPTH], 0usize);
     while patch != 0 && len < MAX_PATCH_DEPTH {
         let Some(p) = patches.get(usize::from(patch - 1)) else {
             break;
         };
         if let Some(dst) = chain.get_mut(len) {
-            *dst = p.template;
+            let size = (p.flags & PATCH_SIZE != 0).then_some((p.power, p.toughness));
+            *dst = (p.template, size);
             len += 1;
         }
         patch = p.parent;
     }
     (chain, len)
+}
+
+/// A patch's size, when it has one, replaces the face's power and toughness.
+fn set_size(f: &mut Face, size: Option<(i16, i16)>) {
+    if let Some((p, t)) = size {
+        (f.power, f.toughness) = (p, t);
+    }
 }
 
 /// Types and keywords added, supertypes removed (CR 707.9b), before the
@@ -76,7 +88,10 @@ pub(super) fn apply_patch_face(
         object_subtypes(prog.subtypes(copy_val::card(v), fi))
     };
     let mut changed = false;
-    for &tmpl in chain.get(..len).unwrap_or(&[]).iter().rev() {
+    for &(tmpl, size) in chain.get(..len).unwrap_or(&[]).iter().rev() {
+        // CR 111.3, 707.2: a size set when the token was made, in chain order.
+        set_size(f, size);
+        // Template 0 is none: every program answers it with no exception.
         let ex = prog.copy_except(tmpl);
         if ex.flags & copy_flag::SET_COLOURS != 0 {
             f.colours = ex.colours;

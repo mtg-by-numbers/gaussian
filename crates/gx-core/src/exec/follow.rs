@@ -410,6 +410,10 @@ impl Exec<'_> {
                 let dst = Arg::Reg(gx_prog::copy::op_reg(Self::imm(a)));
                 return self.restart_copy(g, dst, pc);
             }
+            Opcode::CreateTokenSized if self.aux != 0 => {
+                let dst = Arg::Reg(gx_prog::copy::sized_dst(Self::imm(a)));
+                return self.restart_copy(g, dst, pc);
+            }
             Opcode::BatchClose => self.unmade_settle(g),
             _ => {}
         }

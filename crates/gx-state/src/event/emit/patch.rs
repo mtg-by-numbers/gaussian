@@ -36,25 +36,72 @@ pub mod copy_val {
     }
 }
 
-/// u16 words of a staged `PatchAdd` payload: `[parent as u16, template]`.
-pub const PATCH_WORDS: usize = 2;
+/// u16 words of a staged `PatchAdd` payload:
+/// `[parent as u16, template, power, toughness, flags]` (11 "Patch": a size
+/// is set when a token is made, CR 111.3, 707.2).
+pub const PATCH_WORDS: usize = 5;
+
+/// `Patch::flags` bit 0: the patch holds a size (`power`, `toughness`).
+pub const PATCH_SIZE: u8 = 1;
 
 const MAX_PATCHES: usize = 80;
 const _: () = assert!(crate::store::n8::S / 16 <= MAX_PATCHES);
 
-/// Stages `{parent, template}` into two `u16` words for `PatchAdd`.
+/// A patch's staged content: its parent, program template, and optional size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PatchBody {
+    /// Parent patch id (`0` none).
+    pub parent: u8,
+    /// Program copy-exception template id (`0` none).
+    pub template: u16,
+    /// `Some((power, toughness))`: the patch sets the size (CR 111.3, 208.2).
+    pub size: Option<(i16, i16)>,
+}
+
+/// Stages `{parent, template}` (no size) into `PatchAdd` words.
 pub fn patch_to_words(parent: u8, template: u16, out: &mut [u16]) -> bool {
-    let Some([w0, w1, ..]) = out.get_mut(..) else {
+    patch_body_to_words(
+        &PatchBody {
+            parent,
+            template,
+            size: None,
+        },
+        out,
+    )
+}
+
+/// Stages a [`PatchBody`] into `PATCH_WORDS` words for `PatchAdd`.
+pub fn patch_body_to_words(b: &PatchBody, out: &mut [u16]) -> bool {
+    let Some([w0, w1, w2, w3, w4, ..]) = out.get_mut(..) else {
         return false;
     };
-    (*w0, *w1) = (u16::from(parent), template);
+    let (p, t) = b.size.unwrap_or((0, 0));
+    (*w0, *w1) = (u16::from(b.parent), b.template);
+    (*w2, *w3) = (p as u16, t as u16);
+    *w4 = u16::from(b.size.is_some());
     true
 }
 
 /// Decodes `{parent, template}` from a staged `PatchAdd` payload.
 pub fn patch_from_words(w: &[u16]) -> Option<(u8, u16)> {
-    let &[w0, w1, ..] = w else { return None };
-    Some((u8::try_from(w0).ok()?, w1))
+    patch_body_from_words(w).map(|b| (b.parent, b.template))
+}
+
+/// Decodes a [`PatchBody`] from a staged `PatchAdd` payload.
+pub fn patch_body_from_words(w: &[u16]) -> Option<PatchBody> {
+    let &[w0, w1, w2, w3, w4, ..] = w else {
+        return None;
+    };
+    let size = match w4 {
+        0 => None,
+        1 => Some((w2 as i16, w3 as i16)),
+        _ => return None,
+    };
+    Some(PatchBody {
+        parent: u8::try_from(w0).ok()?,
+        template: w1,
+        size,
+    })
 }
 
 /// A `Patch` record as its 24 spec bytes.
@@ -62,19 +109,25 @@ pub fn patch_to_bytes(p: &Patch) -> [u8; Patch::SIZE] {
     let mut b = [0u8; Patch::SIZE];
     (b[0], b[1]) = (p.parent, p.refs);
     b[2..4].copy_from_slice(&p.template.to_le_bytes());
-    b[4..24].copy_from_slice(&p.reserve);
+    b[4..6].copy_from_slice(&p.power.to_le_bytes());
+    b[6..8].copy_from_slice(&p.toughness.to_le_bytes());
+    b[8] = p.flags;
+    b[9..24].copy_from_slice(&p.reserve);
     b
 }
 
 /// A `Patch` record from its 24 spec bytes.
 pub fn patch_from_bytes(p: &[u8]) -> Option<Patch> {
     let b: &[u8; Patch::SIZE] = p.try_into().ok()?;
-    let mut reserve = [0u8; 20];
-    reserve.copy_from_slice(&b[4..24]);
+    let mut reserve = [0u8; 15];
+    reserve.copy_from_slice(&b[9..24]);
     Some(Patch {
         parent: b[0],
         refs: b[1],
         template: u16::from_le_bytes([b[2], b[3]]),
+        power: i16::from_le_bytes([b[4], b[5]]),
+        toughness: i16::from_le_bytes([b[6], b[7]]),
+        flags: b[8],
         reserve,
     })
 }
@@ -139,7 +192,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// `PatchAdd` (ordinal 128, internal; CR 707.9b): allocates patch id `c`
-    /// with staged `{parent, template}` at `a`, linking `parent` if nonzero.
+    /// with staged `{parent, template, size}` at `a`, linking `parent` if nonzero.
     pub(super) fn fold_patch_add(
         &mut self,
         ev: &Event,
@@ -151,10 +204,15 @@ impl<B: MarkOps> Regions<'_, B> {
         if row >= self.patches.len() || !is_free(self.patches_free, row) {
             return Err(bad);
         }
-        let (parent, template) = payload
+        let PatchBody {
+            parent,
+            template,
+            size,
+        } = payload
             .get(ev.a as usize..)
-            .and_then(patch_from_words)
+            .and_then(patch_body_from_words)
             .ok_or(bad)?;
+        let (power, toughness) = size.unwrap_or((0, 0));
         self.patch_hold_save(parent, K::PatchAdd, ev.batch)?;
         self.save_patch(row, ev.batch)?;
         self.save_patch_free(row, ev.batch)?;
@@ -163,7 +221,10 @@ impl<B: MarkOps> Regions<'_, B> {
                 parent,
                 refs: 0,
                 template,
-                reserve: [0; 20],
+                power,
+                toughness,
+                flags: if size.is_some() { PATCH_SIZE } else { 0 },
+                reserve: [0; 15],
             };
         }
         zone::set_bit(self.patches_free, row, false);

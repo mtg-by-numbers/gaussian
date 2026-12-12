@@ -7,9 +7,8 @@
 //! tokens or faces never enters this module.
 
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_state::event::emit::{
-    CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face, face_change, patch_to_words,
-};
+use gx_state::event::emit::patch::{PatchBody, patch_body_to_words};
+use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face, face_change};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
@@ -54,23 +53,43 @@ impl Exec<'_> {
         let [a, b, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
         match op {
-            Opcode::CreateToken => {
+            Opcode::CreateToken | Opcode::CreateTokenSized => {
+                let (dst, size) = if op == Opcode::CreateTokenSized {
+                    let imm = Self::imm(a);
+                    let (dst, size) =
+                        (gx_prog::copy::sized_dst(imm), gx_prog::copy::sized_reg(imm));
+                    (Arg::Reg(dst), Some(Arg::Reg(size)))
+                } else {
+                    (a, None)
+                };
                 let Some(card) = self.val(routine, b, pc, op)? else {
-                    self.kill(a);
+                    self.kill(dst);
                     return Ok(());
                 };
                 let Some(who) = self.val(routine, c, pc, op)? else {
-                    self.kill(a);
+                    self.kill(dst);
                     return Ok(());
                 };
                 let seat = Self::seat(g, who, pc, op)?;
                 let card = u16::try_from(card).map_err(|_| bad)?;
+                // CR 111.3, 608.2h: the size is read once, here, before the
+                // token exists; a count that moves later does not move it.
+                let size = match size {
+                    Some(r) => match self.val(routine, r, pc, op)? {
+                        Some(n) => Some(token_size(g, n, seat)),
+                        None => {
+                            self.kill(dst);
+                            return Ok(());
+                        }
+                    },
+                    None => None,
+                };
                 self.create_token::<J, L, G>(
                     g,
                     d,
                     log,
-                    a,
-                    (copy_val::pack(card, 0, 0), seat, false),
+                    dst,
+                    (copy_val::pack(card, 0, 0), seat, false, size),
                     pc,
                 )
             }
@@ -159,6 +178,10 @@ impl Exec<'_> {
                     true => copy_val::pack(copy_val::card(v), 0, copy_val::patch(v)),
                     false => v,
                 })
+                .map(|v| match gx_state::mutant::on("token-size-not-copied") {
+                    true => copy_val::pack(copy_val::card(v), copy_val::face(v), 0),
+                    false => v,
+                })
                 .ok_or(ExecError::Operand { pc, op })?
         } else if let Some(e) = crate::act::held_lki(g, self.group, src) {
             e.copy
@@ -182,22 +205,32 @@ impl Exec<'_> {
             return Ok(());
         }
         let v = if template != 0 {
-            let patch = self.stage_patch(g, copy_val::patch(v), template, pc)?;
+            let body = PatchBody {
+                parent: copy_val::patch(v),
+                template,
+                size: None,
+            };
+            let patch = self.stage_patch(g, &body, pc)?;
             copy_val::pack(card, face, patch)
         } else {
             v
         };
-        self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped), pc)
+        self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None), pc)
     }
 
-    /// Reuses an identical staged `PatchAdd` in this batch or stages a new one (CR 707.9b).
+    /// Reuses an identical staged `PatchAdd` in this batch, or (nothing staged
+    /// that could free it) a live pool row with the same content, or stages a
+    /// new one (CR 707.9b, 111.3). A patch is a value: its holders only count.
     fn stage_patch<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
-        parent: u8,
-        template: u16,
+        body: &PatchBody,
         pc: u16,
     ) -> Result<u8, ExecError> {
+        let mut want = [0u16; PATCH_WORDS];
+        if !patch_body_to_words(body, &mut want) {
+            return Err(ExecError::Staging(pc));
+        }
         let mut used = [0u32; 4];
         for ev in self.work.staged.get(..self.staged).unwrap_or(&[]) {
             if ev.event_kind() != Some(K::PatchAdd) || ev.c() == 0 {
@@ -207,11 +240,20 @@ impl Exec<'_> {
             if let Some(w) = used.get_mut(usize::from(id - 1) / 32) {
                 *w |= 1 << (usize::from(id - 1) % 32);
             }
-            if self.work.payload.get(ev.a as usize..ev.a as usize + 2)
-                == Some(&[u16::from(parent), template])
+            if self
+                .work
+                .payload
+                .get(ev.a as usize..ev.a as usize + PATCH_WORDS)
+                == Some(&want[..])
             {
                 return Ok(id);
             }
+        }
+        if self.staged == 0
+            && body.size.is_some()
+            && let Some(id) = live_patch(g, body)
+        {
+            return Ok(id);
         }
         let id = free_patch_id(g, &used).ok_or(ExecError::Staging(pc))?;
         let off = self.payload;
@@ -220,9 +262,7 @@ impl Exec<'_> {
             .payload
             .get_mut(off..off + PATCH_WORDS)
             .ok_or(ExecError::Staging(pc))?;
-        if !patch_to_words(parent, template, dst) {
-            return Err(ExecError::Staging(pc));
-        }
+        dst.copy_from_slice(&want);
         self.payload += PATCH_WORDS;
         self.stage(
             Event::new(K::PatchAdd, 0)
@@ -535,7 +575,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         a: Arg,
-        (v, seat, tapped): (u32, u8, bool),
+        (v, seat, tapped, size): (u32, u8, bool, Option<(i16, i16)>),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -566,7 +606,19 @@ impl Exec<'_> {
             let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
             (slot, inc, zone::battlefield(r.n))
         };
-        let patch = copy_val::patch(v);
+        // CR 111.3, 707.2: a size set by the effect is a copiable value; it
+        // rides in a patch the token holds (a copy of it names the same one).
+        let patch = match size {
+            Some(_) => {
+                let body = PatchBody {
+                    parent: copy_val::patch(v),
+                    template: 0,
+                    size,
+                };
+                self.stage_patch(g, &body, pc)?
+            }
+            None => copy_val::patch(v),
+        };
         let top = if patch != 0 { patch } else { seat };
         let flags = CREATE_TOKEN
             | if tapped { enter_face::CREATE_TAPPED } else { 0 }
@@ -603,6 +655,48 @@ impl Exec<'_> {
         self.aux = 0;
         Ok(())
     }
+}
+
+/// A token's size from the number its effect read: a negative number is 0
+/// (CR 107.1b); power and toughness are the one number.
+#[inline(never)]
+#[cold]
+fn token_size<G: EmitStore + ?Sized>(g: &mut G, n: u32, seat: u8) -> (i16, i16) {
+    let mut n = n as i32;
+    if gx_state::mutant::on("token-size-read-late") {
+        // Wrong: the number is taken once the token has entered, so it counts
+        // the token (here: every permanent the seat controls, plus it).
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        n = 1 + r
+            .slots
+            .iter()
+            .filter(|s| s.zone == bf && s.controller() == seat)
+            .count() as i32;
+    }
+    let n = i16::try_from(n.max(0)).unwrap_or(i16::MAX);
+    (n, n)
+}
+
+/// A live patch row holding exactly `body`, with room for more holders.
+#[cold]
+#[inline(never)]
+fn live_patch<G: EmitStore + ?Sized>(g: &mut G, body: &PatchBody) -> Option<u8> {
+    let (parent, template) = (body.parent, body.template);
+    let (p, t) = body.size?;
+    let r = g.regions();
+    r.patches
+        .iter()
+        .enumerate()
+        .find(|&(i, row)| {
+            r.patches_free
+                .get(i / 32)
+                .is_some_and(|w| w & (1 << (i % 32)) == 0)
+                && row.refs < 128
+                && (row.parent, row.template, row.flags) == (parent, template, 1)
+                && (row.power, row.toughness) == (p, t)
+        })
+        .and_then(|(i, _)| u8::try_from(i + 1).ok())
 }
 
 /// Lowest free 1-based patch id in `g.patches_free` not set in `used`.

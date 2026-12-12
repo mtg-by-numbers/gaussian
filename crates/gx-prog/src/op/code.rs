@@ -442,6 +442,8 @@ ops! {
     ChangeTargets = 0x5B "CHANGE_TARGETS" Zone [Obj None None] reads [STACK] chars [] emits [];
     CreateTokenCopyExcept = 0x5C "CREATE_TOKEN_COPY_EXCEPT" Zone [Index Obj Obj]
         reads [LKI CHARS_BASE] chars [CHARS_COPY] emits [ZoneMove];
+    CreateTokenSized = 0x5D "CREATE_TOKEN_SIZED" Zone [Index Card Obj] reads [ZONE] chars []
+        emits [ZoneMove];
 
     Tap = 0x60 "TAP" Status [Obj None None] reads [TAPPED] chars [] emits [Tap];
     Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];

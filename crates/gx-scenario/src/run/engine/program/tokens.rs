@@ -100,6 +100,9 @@ pub(super) fn link(
             .ok_or((i, format!("token {:?} has no def", t.name)))?;
         let card = id(row).map_err(|e| (i, e))?;
         p.bound.insert(card, row);
+        if t.own {
+            continue;
+        }
         let ops = routine(Some(&text(t.count, card, t.attached, m))).map_err(|e| (i, e))?;
         if let Some(r) = p.rows.get_mut(i) {
             r.ops = ops;
