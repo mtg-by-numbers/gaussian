@@ -668,9 +668,12 @@ recorded class reads moved:
   fold that writes a flag marks a seat's tallies or the slot, and a rollback marks the
   slot. While a tally bit is set the battlefield is in R: the flag decides whom the
   effect reaches, so a permanent that was or is now in the scope is walked.
-- **Any recorded class.** The quiet test reruns the build when any slot is dirty in a
-  slot input, counters aside: a source that arrives, leaves or turns can add or drop a
-  class.
+- **A class decided at the build** (`SOURCE_UNTAPPED`, `SOURCE_ATTACKING`:
+  `dyn_code::BUILD_TIME`). While the condition is false its source has no entry, so the
+  quiet test reruns the build when any slot is dirty in a slot input, counters aside: a
+  source that leaves or turns can drop the class unseen. A class the walk decides keeps
+  its source's entries, so the tests made for every static find the source, and no other
+  permanent's move reruns the build.
 - **A code with no class** (`dyn_code::OTHER`) rebuilds at every pull, the rule a new code
   starts under until its reads are written down.
 
