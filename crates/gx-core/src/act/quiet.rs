@@ -76,8 +76,23 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 ) -> Result<(), ActError> {
     take_batch(g, batch)?;
     let mut shuffled = 0u16;
+    // Shuffles waiting for the last row that names a card of their library:
+    // (marker row, row to follow). A fifth is settled where its marker stands.
+    let mut due = [(0usize, 0usize); 4];
+    let mut waiting = 0;
     for (i, ev) in rows.iter().enumerate() {
         if let Some(m) = shuffle::read(ev) {
+            let at = shuffle::last_naming(g, rows, (i, m.0));
+            if at > i && gx_state::mutant::on("zonerepl-shuffle-lost-after-move") {
+                continue;
+            }
+            if at > i
+                && let Some(slot) = due.get_mut(waiting)
+            {
+                *slot = (i, at);
+                waiting += 1;
+                continue;
+            }
             shuffle::settle::<J, L, G>(
                 (g, d, log),
                 (rows, i, batch),
@@ -94,6 +109,16 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
         emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
+        for &(at, _) in due.iter().take(waiting).filter(|w| w.1 == i) {
+            if let Some(m) = rows.get(at).and_then(shuffle::read) {
+                shuffle::settle::<J, L, G>(
+                    (g, d, log),
+                    (rows, at, batch),
+                    m,
+                    (&mut shuffled, pay.shuf),
+                )?;
+            }
+        }
     }
     Ok(())
 }
