@@ -464,6 +464,7 @@ impl<P: Program> CanonSession<'_, P> {
                 budget.charge(slot_life);
                 cy.repeat(again);
                 self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
+                cy.copies(again, out, &mut n);
                 (cur, cy, slot_life) = (None, SlotYield::new(), 0);
             }
             let Some(ab) = self.slot_ability(slot, ability) else {
@@ -517,6 +518,7 @@ impl<P: Program> CanonSession<'_, P> {
             budget.charge(slot_life);
             cy.repeat(again);
             self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
+            cy.copies(again, out, &mut n);
         }
         Some(n)
     }
