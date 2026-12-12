@@ -123,6 +123,51 @@ class OneSidedKinds(unittest.TestCase):
         self.assertEqual(trace.header_line(ta, ta), "")
 
 
+class Excluded(unittest.TestCase):
+    """A trace that stopped on purpose ends in an `X` record the other side does not have."""
+
+    def parse(self, x_k=1, **kw):
+        a, b = two_seat(**kw)
+        a = a.replace(d(0, 1, "3000100000000001"), f"X\t0\t{x_k}\tchance\tcoin flip\n")
+        return trace.parity.parse_trace("l", a), trace.parity.parse_trace("r", b)
+
+    def test_a_stopped_game_is_excluded_not_identical(self):
+        ta, tb = self.parse()
+        r = trace.diff_traces(ta, tb)[0]
+        self.assertEqual(r, {"status": "excluded", "reason": "chance", "side": "left", "k": 1,
+                             "detail": "coin flip"})
+        self.assertIn("game 0: excluded (chance) at k=1, left: coin flip", trace.format_diff({0: r}))
+        self.assertNotIn("X", trace.header_line(ta, tb).split("carries")[1])
+
+    def test_a_difference_before_the_stop_is_still_a_difference(self):
+        a, b = two_seat(chosen1="3000100000000002")
+        a += "X\t0\t2\tchance\tcoin flip\n"
+        ta, tb = trace.parity.parse_trace("l", a), trace.parity.parse_trace("r", b)
+        self.assertEqual(trace.diff_traces(ta, tb)[0]["status"], "diverged")
+
+
+class Choices(unittest.TestCase):
+    def test_codes_have_names(self):
+        self.assertEqual(trace.code_text("3000100000000011"), "CAST a=0010 flags=11")
+        self.assertEqual(trace.code_text("9000000000000000"), "TARGET b=0000")
+        self.assertEqual(trace.code_text("9100000000000200"), "MODE x=2")
+        self.assertEqual(trace.code_text("ff00000000000000"), "ff")
+
+    def test_after_adds_the_next_decisions_of_both_sides(self):
+        a, b = two_seat(chosen1="3000100000000002")
+        ta, tb = trace.parity.parse_trace("l", a), trace.parity.parse_trace("r", b)
+        r = trace.diff_traces(ta, tb, after=3)[0]
+        self.assertEqual([c["k"] for c in r["after"]["left"]], [1])
+        self.assertIn("from there on (right):", trace.format_diff({0: r}))
+        self.assertNotIn("after", trace.diff_traces(ta, tb)[0])
+
+    def test_choices_command(self):
+        path = os.path.join(FIX, "main", "gaussian.tsv")
+        code, out, _ = run("choices", path, "--game", "1", "--first", "1", "--last", "1")
+        self.assertEqual((code, out.count("k=1 ")), (0, 1))
+        self.assertEqual(run("choices", path, "--game", "99")[0], 2)
+
+
 class Board(unittest.TestCase):
     def test_board_at_decision(self):
         b = trace.board_at(load("main", "gaussian"), 2)
