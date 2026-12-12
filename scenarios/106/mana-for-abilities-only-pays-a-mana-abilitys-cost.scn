@@ -1,0 +1,23 @@
+# Mana that may only be spent to activate abilities pays the {1} of a mana
+# ability, "{1}, {T}: Add {U}{R}"; the {R} then pays another ability.
+scenario mana-for-abilities-only-pays-a-mana-abilitys-cost
+cites 106.6 601.2g
+source cr-rule 106.6
+seats 2
+format duel
+tag mana oracle
+def "Stand-in Advisor" oracle 215fd0b4-5817-4335-a0ed-1694e44bde41
+def "Stand-in Lake" oracle 62c15af0-40e1-407d-b056-7a3d909e3fdb
+def "Stand-in Lizard" oracle d43f5977-0532-4653-bc57-ce29f9a531c9
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @advisor
+card p1 battlefield "Stand-in Lake" as @lake
+card p1 battlefield "Stand-in Lizard" as @lizard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @lizard
