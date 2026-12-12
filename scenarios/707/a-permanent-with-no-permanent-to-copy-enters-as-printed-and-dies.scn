@@ -1,0 +1,31 @@
+# The replacement that lets a permanent enter as a copy of another (CR 614.1c, 707.5): with no
+# permanent on the battlefield that it may copy, nothing is asked (CR 614.1c) and the object
+# enters as printed (CR 614.12), here a 0/0 creature that is put into its owner's graveyard
+# as a state-based action (CR 704.5f).
+scenario a-permanent-with-no-permanent-to-copy-enters-as-printed-and-dies
+cites 707.5 614.1c 704.5f
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry oracle
+def "Stand-in Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 hand "Stand-in Mimic" as @mimic
+mana p1 {U}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mimic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mimic graveyard

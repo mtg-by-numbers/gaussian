@@ -116,6 +116,7 @@ files! {
     embalm = "embalm.rs",
     emblem = "emblem.rs",
     enter_attached = "enter_attached.rs",
+    entry_copy = "entry_copy.rs",
     entry_grant = "entry_grant.rs",
     event_destination = "event_destination.rs",
     event_placements = "event_placements.rs",

@@ -279,7 +279,7 @@ fn entry_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     under_mark(cx, |cx| {
         cx.pop().map_err(act::ActError::Frame)?;
         let env = &mut *cx.env;
-        act::commit_done::<J, L, G>(
+        let done = act::commit_done::<J, L, G>(
             cx.g,
             cx.d,
             cx.log,
@@ -290,7 +290,17 @@ fn entry_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 &*env.staging,
                 Some(&crate::act::shuffle::Via::new(&mut *env.chance)),
             ),
-        )
+        )?;
+        if cfg!(debug_assertions) {
+            crate::act::entering::copying::wrong_records::<J, L, G>(
+                cx.g,
+                cx.d,
+                cx.log,
+                &mut env.derive,
+                rows,
+            )?;
+        }
+        Ok(done)
     })
     .map_err(|e| step_error(e, f))
 }
