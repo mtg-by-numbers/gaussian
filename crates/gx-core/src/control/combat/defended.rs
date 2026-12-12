@@ -182,6 +182,16 @@ where
 /// Cost: one pass over the combat table's live rows; a game with no combat
 /// pays a zero-row test.
 pub(crate) fn attacked_seat<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> Option<u8> {
+    let t = attacked_target(r, si)?;
+    // 508.1b: only a seat target is a player being attacked.
+    (t < crate::exec::SEAT_LIMIT)
+        .then(|| u8::try_from(t).ok())
+        .flatten()
+}
+
+/// The combat row's target of the live attacker in slot `si`: a seat, or an
+/// object (a planeswalker or battle; CR 508.1b), `None` for a non-attacker.
+pub(crate) fn attacked_target<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> Option<u32> {
     let n = super::rows(r.combat).min(r.combatants.len());
     let row = r.combatants.get(..n)?.iter().position(|c| {
         c.obj != 0
@@ -189,11 +199,7 @@ pub(crate) fn attacked_seat<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> Option<
                 == gx_state::event::emit::combat_role::ATTACKER
             && usize::from(ObjRef::from_u32(c.obj).slot) == si
     })?;
-    let t = r.combatants.get(row)?.target;
-    // 508.1b: only a seat target is a player being attacked.
-    (t < crate::exec::SEAT_LIMIT)
-        .then(|| u8::try_from(t).ok())
-        .flatten()
+    Some(r.combatants.get(row)?.target)
 }
 
 /// Whether slot `si` is an unblocked attacker from declare blockers to end
@@ -223,7 +229,14 @@ pub(crate) fn is_unblocked_attacker<B: ?Sized>(r: &Regions<'_, B>, si: usize) ->
 /// The [`gx_prog::filter::defender`] code of slot `si` for controller `you`
 /// (CR 508.1b, 509.1h, 508.7a): seat code, [`UNBLOCKED`](gx_prog::filter::defender::UNBLOCKED)
 /// (only when `f` tests it) and the declared seat plus 1 in the high nibble.
-pub(crate) fn defender_code<B: ?Sized>(r: &Regions<'_, B>, si: usize, you: u8, f: &Filter) -> u8 {
+#[inline(always)]
+pub(crate) fn defender_code<B: ?Sized>(
+    r: &Regions<'_, B>,
+    v: &gx_view::derive::View<'_>,
+    si: usize,
+    you: u8,
+    f: &Filter,
+) -> u8 {
     let mut code = attacked_seat(r, si).map_or(gx_prog::filter::defender::NONE, |s| {
         gx_prog::filter::defender::code(s, you)
     }) | super::declared::declared_bits(r, si)
@@ -231,7 +244,46 @@ pub(crate) fn defender_code<B: ?Sized>(r: &Regions<'_, B>, si: usize, you: u8, f
     if f.reads_unblocked() && is_unblocked_attacker(r, si) {
         code |= gx_prog::filter::defender::UNBLOCKED;
     }
+    // CR 506.4c: an attacker of a permanent: only a filter that may hold the
+    // planeswalker atom pays for the controller of the permanent.
+    if code & gx_prog::filter::defender::SEAT_MASK == 0 && f.may_read_walker() {
+        code |= walker_code(r, v, (si, you), f);
+    }
     code
+}
+
+/// [`YOUR_WALKER`](gx_prog::filter::defender::YOUR_WALKER) when the attacker in
+/// slot `si` attacks a planeswalker that `you` controls now (CR 508.1b, 506.4c),
+/// else [`NONE`](gx_prog::filter::defender::NONE): a battle is neither (CR
+/// 310.8), and a planeswalker that left, stopped being one or changed
+/// controller is not one of yours, though the creature stays attacking.
+#[cold]
+#[inline(never)]
+fn walker_code<B: ?Sized>(
+    r: &Regions<'_, B>,
+    v: &gx_view::derive::View<'_>,
+    (si, you): (usize, u8),
+    f: &Filter,
+) -> u8 {
+    use gx_prog::filter::defender::{NONE, YOUR_WALKER};
+    if !f.reads_walker() || gx_state::mutant::on("attacking-walker-not-counted") {
+        return NONE;
+    }
+    let Some(target) = attacked_target(r, si).filter(|&t| t >= crate::exec::SEAT_LIMIT) else {
+        return NONE;
+    };
+    let Some(slot) = gx_state::store::resolve(r.slots, ObjRef::from_u32(target)) else {
+        return NONE;
+    };
+    let Some(e) = chars::get(v, usize::from(slot)) else {
+        return NONE;
+    };
+    let mine = e.controller() == you || gx_state::mutant::on("attacking-walker-any-controller");
+    if chars::types(&e) & ty::PLANESWALKER != 0 && mine {
+        YOUR_WALKER
+    } else {
+        NONE
+    }
 }
 
 /// The seat the permanent `t` defends: its controller, or a battle's

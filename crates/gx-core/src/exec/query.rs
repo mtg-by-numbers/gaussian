@@ -241,7 +241,8 @@ impl Exec<'_> {
         // CR 508.1b: whom the creature attacks, from the combat table.
         let r = g.regions();
         if f.reads_defender() {
-            c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
+            let v = d.view();
+            c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
             c.turn_history = crate::facts::turn_history_of(&r, si);
         }
         // CR 122.1: the count of counters on the object.

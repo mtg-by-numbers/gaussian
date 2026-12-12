@@ -308,3 +308,39 @@ fn all_combat_damage_with_any_source_kind_lowers() {
         }))
     );
 }
+
+/// `ObjectFilter::AttackingDefender { PlayersAndPlaneswalkers: <players> }`
+/// (CR 508.1b, 506.4c): "attacking you or a planeswalker you control" of the
+/// release's target filter `52bd4331-67b6-4eb8-9566-e00359889fc6`.
+fn attacking_defender_or_walkers(players: &str) -> String {
+    format!(r#"{{"args":{{"PlayersAndPlaneswalkers":{players}}},"kind":"AttackingDefender"}}"#)
+}
+
+#[test]
+fn attacking_you_or_your_planeswalker_is_its_own_filter() {
+    let got = filter::filter(&json(&format!(
+        r#"{{"args":[{{"args":"Creature","kind":"CardType"}},{}],"kind":"AllOf"}}"#,
+        attacking_defender_or_walkers(YOU)
+    )))
+    .expect("the filter lowers");
+    assert_eq!(
+        got,
+        Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::AttackingPlayerOrWalker(Relation::You),
+        ])
+    );
+}
+
+#[test]
+fn the_wider_filter_for_opponents_stays_refused() {
+    // Opponents and their planeswalkers (a0753b28-e693-4f5b-a4e4-846e933058d3).
+    for players in [
+        r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#,
+        r#"{"args":{"kind":"All"},"kind":"All"}"#,
+    ] {
+        let got =
+            filter::filter(&json(&attacking_defender_or_walkers(players))).expect_err("refused");
+        assert_eq!(got, "shape:attacking defender");
+    }
+}
