@@ -20,11 +20,18 @@ type Dv = n4::Derived;
 const N: usize = n4::N;
 
 /// Card 1 is a plain 2/2; card 2 is a 2/2 whose own static says it does not
-/// untap (the rules part's bit 4 is the signature's spare byte).
+/// untap (the rules part's bit 4 is the signature's spare byte); card 3's
+/// sets the two block requirements of an effect (CR 509.1c).
 struct Book;
 
 const STUCK: [Static; 1] = [Static {
     routine: 2,
+    parts: 1,
+    zones: 0,
+}];
+
+const TAUNTS: [Static; 1] = [Static {
+    routine: 3,
     parts: 1,
     zones: 0,
 }];
@@ -40,14 +47,23 @@ impl Program for Book {
         }
     }
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
-        if card == 2 { &STUCK } else { &[] }
+        match card {
+            2 => &STUCK,
+            3 => &TAUNTS,
+            _ => &[],
+        }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
-        (routine == 2 && i == 0).then_some(Part {
+        let bits = match (routine, i) {
+            (2, 0) => ch_flag::spare::CANT_UNTAP,
+            (3, 0) => ch_flag::spare::BLOCK_REQS,
+            _ => return None,
+        };
+        Some(Part {
             ext: 0,
             layer: layer::RULES,
             op: Op::Rule,
-            arg: 1 << ch_flag::RULE_SPARE_SHIFT,
+            arg: u64::from(bits) << ch_flag::RULE_SPARE_SHIFT,
             p: 0,
             t: 0,
             from_regs: false,
@@ -91,6 +107,7 @@ fn the_walk_sets_the_spare_bit_and_diff_reports_it() {
     let mut w = Box::new(Scratch::ZERO);
     let plain = create(&mut g, &mut d, 1, 0);
     let stuck = create(&mut g, &mut d, 2, 0);
+    let taunt = create(&mut g, &mut d, 3, 0);
     chars::pull(&*g, &mut *d, &Book, &mut *w).expect("chars builds");
     let v = d.view();
     let e = |slot: u16| chars::get(&v, usize::from(slot)).expect("an entry");
@@ -99,6 +116,12 @@ fn the_walk_sets_the_spare_bit_and_diff_reports_it() {
     assert_ne!(signature(&e(stuck)) & bit, 0, "the spare bit is set");
     assert!(!chars::cant_untap(&v, usize::from(plain)));
     assert!(chars::cant_untap(&v, usize::from(stuck)));
+    assert!(!chars::cant_untap(&v, usize::from(taunt)));
+    assert_eq!(
+        [plain, stuck, taunt].map(|s| chars::block_reqs(&e(s))),
+        [0, 0, ch_flag::spare::BLOCK_REQS]
+    );
+    assert_ne!(e(taunt).changed & cf::CHARS_RULES, 0);
     assert_eq!(
         e(plain).changed & cf::CHARS_RULES,
         0,

@@ -469,6 +469,8 @@ fn cond_arg(
         Some(&StaticCond::ControlsWhere { n, .. }) => (cond::CONTROLS_AT_LEAST, (0, n)),
         // CR 611.3a, 303.4: the host's filter rides beside the row (`gate`).
         Some(StaticCond::HostMatches(_)) => (cond::HOST_MATCHES, (0, 0)),
+        // CR 611.3a, 122.1: the source's own filter rides beside the row.
+        Some(StaticCond::SourceMatches(_)) => (cond::SOURCE_MATCHES, (0, 0)),
         // CR 611.3a, 404.1: cards of a type mask in the controller's graveyard.
         Some(StaticCond::YardAtLeast { filter, n }) => {
             (cond::YARD_AT_LEAST, (gate::yard_mask(filter)?, *n))
@@ -528,7 +530,8 @@ fn counter_site(sc: &Scope, parts: &[PartRow]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The filter that rides beside a `ControlsWhere` or `HostMatches` row (`gate`).
+/// The filter that rides beside a `ControlsWhere`, `HostMatches` or
+/// `SourceMatches` row (`gate`).
 fn cond_gate(
     c: Option<&StaticCond>,
     parts: &[PartRow],
@@ -541,6 +544,7 @@ fn cond_gate(
         Some(StaticCond::HostMatches(filter)) => {
             Some(gate::filter(filter, parts, st, "host matches")?)
         }
+        Some(StaticCond::SourceMatches(filter)) => Some(gate::source_filter(filter, parts, st)?),
         _ => None,
     })
 }

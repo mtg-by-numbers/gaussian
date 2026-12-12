@@ -19,6 +19,7 @@
 #   census-data tools/build/tests/census_data_test.py
 #   mutant-points tools/static/mutant_points.py (every on(..) site has its POINTS row; no build)
 #   test-binaries tools/static/test_binaries.py (one test binary per crate; no build)
+#   install-check cargo test -p gx-alloc --test tests install:: , when the diff adds a crates/*/tests or benches file
 #   docs-site   tools/site/build.py --check, when the diff touches docs/, tools/site/ or a page builder
 #               (~6 s, as the gate's docs-site); SKIP otherwise or when the markdown package is missing
 #   fmt         cargo fmt --all --check
@@ -584,6 +585,22 @@ else
 	else
 		report registry PASS $((SECONDS - t0)) "${reg_ran[*]} ok"
 	fi
+fi
+
+# 11c2. install-check: a new test or bench file without `gx_alloc::install!();` failed the lint group
+# (#4378, #4394) after the push; gx-alloc's own install test finds it. Runs only when the diff ADDS a file.
+t0=$SECONDS
+added_bins=$(git diff --name-only --no-renames --diff-filter=A "$mb" "$wt_commit" 2>/dev/null |
+	grep -E '^crates/[^/]+/(tests|benches)/[^/]+\.rs$' | head -1 || true)
+if [ -z "$added_bins" ]; then
+	report install-check SKIP $((SECONDS - t0)) "no added test or bench file"
+elif [ ! -f crates/gx-alloc/tests/install.rs ]; then
+	report install-check SKIP $((SECONDS - t0)) "crates/gx-alloc/tests/install.rs absent"
+elif ic_out=$(nice -n 10 env CARGO_BUILD_JOBS="$JOBS" cargo test -q -p gx-alloc --test tests install:: 2>&1); then
+	report install-check PASS $((SECONDS - t0)) "gx-alloc install:: ok ($added_bins added)"
+else
+	first=$(printf '%s\n' "$ic_out" | grep -m1 -E "panicked at|^error" || printf '%s\n' "$ic_out" | tail -1)
+	report install-check FAIL $((SECONDS - t0)) "$first"
 fi
 
 # 11d. downstream: a change to engine, IR or compile behaviour can break a crate that depends on it

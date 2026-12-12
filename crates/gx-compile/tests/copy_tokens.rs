@@ -21,6 +21,7 @@ fn copies_with(count: i32, except: CopyExcept) -> Body {
             who: PlayerRef::You,
             of: ObjRef::Source,
             except,
+            tapped: false,
         }))],
         ..Default::default()
     }
@@ -83,10 +84,11 @@ fn copy_exceptions_compile_to_templates_and_op() {
         add_subtypes: vec!["Zombie".into()],
         set_pt: pt,
         no_mana_cost: true,
+        ..CopyExcept::default()
     };
     let (sc, sp, nc) = (copy::flag::SET_COLOURS, copy::flag::SET_PT, copy::flag::NO_COST);
     let want = |flags, c, (power, toughness)| {
-        vec![ProgCopyExcept { flags, colours: 1 << (c as u8), power, toughness, add_subtypes: [zombie, 0, 0, 0] }]
+        vec![ProgCopyExcept { flags, colours: 1 << (c as u8), power, toughness, add_subtypes: [zombie, 0, 0, 0], ..ProgCopyExcept::NONE }]
     };
     let et = routine::compile(&copies_with(1, mk(Colour::B, Some((4, 4)))), &st).unwrap();
     assert_eq!(et.copy_excepts, want(sc | sp | nc, Colour::B, (4, 4)));
@@ -99,4 +101,47 @@ fn copy_exceptions_compile_to_templates_and_op() {
         ..CopyExcept::default()
     };
     assert_eq!(routine::compile(&copies_with(1, bad), &st).unwrap_err(), "engine:copy exception subtypes");
+}
+
+/// CR 707.9a, 707.9b: added types, removed supertypes and plain keywords
+/// compile to template bits; a tapped plain copy is `CREATE_TOKEN_COPY_TAPPED`
+/// and a tapped exception copy sets the op's tapped bit.
+#[test]
+fn type_supertype_keyword_exceptions_and_tapped_entry_compile() {
+    use gx_ir::filter::{CardType, Supertype};
+    use gx_ir::keyword::Keyword;
+    let st = Subtypes::default();
+    let ex = CopyExcept {
+        add_types: vec![CardType::Artifact, CardType::Creature],
+        remove_supertypes: vec![Supertype::Legendary],
+        add_keywords: vec![Keyword::Haste],
+        ..CopyExcept::default()
+    };
+    let mut body = copies_with(1, ex);
+    let Some(Effect::CreateTokenCopies(k)) = body.effects.first_mut() else {
+        panic!("one copy effect");
+    };
+    k.tapped = true;
+    let et = routine::compile(&body, &st).unwrap();
+    let want = ProgCopyExcept {
+        add_types: (1 << CardType::Artifact as u16) | (1 << CardType::Creature as u16),
+        remove_supertypes: 1 << Supertype::Legendary as u8,
+        add_keywords: gx_compile::layout::keyword_bit(Keyword::Haste),
+        ..ProgCopyExcept::NONE
+    };
+    assert_eq!(et.copy_excepts, vec![want]);
+    let packed = copy::pack_op(0, true, 1);
+    assert_eq!(
+        format!("{:?}", et.ops),
+        text(&format!("CREATE_TOKEN_COPY_EXCEPT #{packed}, ctx.self, ctx.controller\nRET"))
+    );
+    let mut plain = copies(1);
+    let Some(Effect::CreateTokenCopies(k)) = plain.effects.first_mut() else {
+        panic!("one copy effect");
+    };
+    k.tapped = true;
+    assert_eq!(
+        ops(&plain),
+        text("CREATE_TOKEN_COPY_TAPPED r0, ctx.self, ctx.controller\nRET")
+    );
 }

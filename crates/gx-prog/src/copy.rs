@@ -24,6 +24,12 @@ pub struct CopyExcept {
     pub power: i16,
     pub toughness: i16,
     pub add_subtypes: [u16; SUBTYPE_CELLS],
+    /// Card types added to the face's (`Face::types` bits; CR 707.9b).
+    pub add_types: u16,
+    /// Supertype bits removed from the face's (CR 707.9b, 205.4).
+    pub remove_supertypes: u8,
+    /// Signature keyword bits added to the face's (CR 707.9a).
+    pub add_keywords: u64,
 }
 
 impl CopyExcept {
@@ -33,6 +39,9 @@ impl CopyExcept {
         power: 0,
         toughness: 0,
         add_subtypes: [0; SUBTYPE_CELLS],
+        add_types: 0,
+        remove_supertypes: 0,
+        add_keywords: 0,
     };
 }
 
