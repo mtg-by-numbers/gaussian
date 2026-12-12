@@ -1,7 +1,7 @@
-# Four seats. "Embalm [cost]" means "[Cost], Exile this card from your
-# graveyard: Create a token that's a copy of this card, except it's white, it's
-# a Zombie in addition to its other types, and it has no mana cost. Activate
-# only as a sorcery." (CR 702.128a). The exceptions are copiable values (CR
+# Four seats. Embalm (CR 702.128a) is an activated ability that works from the
+# graveyard: its cost is a mana payment and exiling the card, and it makes a
+# token copy that is white, an added Zombie and without a mana cost, at sorcery
+# speed only. The exceptions are copiable values (CR
 # 707.9b), the copy is made from the card as it last existed in the graveyard
 # (CR 608.2h, 707.2), and an ability that functions only from a graveyard works
 # only there (CR 113.6b). A real blue 2/1 Snake Warrior card with embalm

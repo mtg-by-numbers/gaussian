@@ -1,7 +1,7 @@
-# Four seats. "Eternalize [cost]" means "[Cost], Exile this card from your
-# graveyard: Create a token that's a copy of this card, except it's black, it's
-# 4/4, it's a Zombie in addition to its other types, and it has no mana cost.
-# Activate only as a sorcery." (CR 702.129a). The exceptions are copiable
+# Four seats. Eternalize (CR 702.129a) is an activated ability that works from
+# the graveyard: its cost is a mana payment and exiling the card, and it makes a
+# token copy that is black, 4/4, an added Zombie and without a mana cost, at
+# sorcery speed only. The exceptions are copiable
 # values (CR 707.9b) and the copy is made from the card as it last existed in
 # the graveyard (CR 608.2h). A real blue 1/1 Human Warrior card with
 # eternalize {4}{U}{U} (Oracle id 24ce3dbe-2b61-43a6-ab16-32b37e385127) is

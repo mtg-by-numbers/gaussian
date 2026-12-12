@@ -1,8 +1,7 @@
-# Four seats. "Warp [cost]" means "You may cast this card from your hand by
-# paying [cost] rather than its mana cost" and "If this spell's warp cost was
-# paid, exile the permanent this spell becomes at the beginning of the next
-# end step. Its owner may cast this card after the current turn has ended for
-# as long as it remains exiled." (CR 702.185a, 702.185b). A real 9/9 artifact
+# Four seats. Warp (CR 702.185a, 702.185b) lets a card be cast from hand for its
+# warp cost instead of its mana cost; a permanent whose warp cost was paid is
+# exiled at the next end step, and its owner may cast it from exile on a later
+# turn. A real 9/9 artifact
 # creature with mana cost {9} and warp {3} (Oracle id
 # 1bd584d5-4e11-428c-b51e-462e4292b07f): p1 casts it from hand for its warp
 # cost {3}. It enters without haste, is exiled at the beginning of the next
