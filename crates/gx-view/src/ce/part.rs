@@ -439,10 +439,6 @@ pub trait Program {
     fn has_casting(&self) -> bool {
         false
     }
-    /// Whether some face asks "attacked this step" (CR 601.3, 508.1); `has_casting` by default.
-    fn has_when_attacked(&self) -> bool {
-        self.has_casting()
-    }
     /// Whether some spell has a mode with a cost of its own (CR 700.2h). False by default.
     fn has_mode_costs(&self) -> bool {
         false

@@ -7,6 +7,10 @@
 
 macro_rules! items {
     () => {
+        /// Whether some face asks "attacked this step" (CR 601.3, 508.1); `has_casting` by default.
+        fn has_when_attacked(&self) -> bool {
+            self.has_casting()
+        }
         /// The program's ward table: costs a ward code holds by index when the
         /// compact form cannot (CR 702.21a); at most 128 entries.
         fn ward_costs(&self) -> &[gx_prog::spell::Pips] {
