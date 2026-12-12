@@ -1,0 +1,38 @@
+# The same trigger as the returning scenario (CR 400.7e, 603.6c): the creature
+# died and the trigger is pending. Before it resolves the card is exiled and put
+# back into the graveyard: each move makes a new object (CR 400.7), so the
+# trigger no longer finds the card it was waiting for and returns nothing.
+# Real Oracle cards, by Oracle id; the names here are invented.
+scenario a-card-that-left-and-came-back-to-the-graveyard-is-not-returned-by-the-aura-trigger
+cites 400.7e
+source cr-rule 400.7e
+seats 2
+format duel
+tag trigger attach zone oracle
+def "Revival Wrap" oracle 50ffa9f0-fb3b-4de4-b463-6d7ee8b5e93a
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Cub" as @host
+card p1 battlefield "Revival Wrap" attached @host as @wrap
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @host
+
+[expect]
+zone @host graveyard
+events TriggerPend 1
+
+[actions]
+p1 op EXILE @host
+p1 op MOVE @host graveyard
+p1 pass
+p2 pass
+
+[expect]
+zone @host graveyard
+count p1 stack 0

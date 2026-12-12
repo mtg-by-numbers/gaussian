@@ -287,6 +287,15 @@ fn subject_ok<G: EmitStore, D: Buffer + ?Sized>(
     let r = g.regions();
     let mut c = chars::candidate(prog, &ch, src.to_u32(), &t.filter, r.slots.get(si));
     crate::facts::fill_turn_history(&mut c, &t.filter, &r, si);
+    // CR 122.1, 700.9: the source's counters and attachment state.
+    chars::fill_counters(&mut c, &t.filter, r.counter_spill, r.slots.get(si));
+    chars::fill_worn(
+        &mut c,
+        &t.filter,
+        (&v, prog),
+        (&*r.slots, &*r.counter_spill),
+        si,
+    );
     let mut fcx = FilterCx {
         controller: ctl,
         source: entry_source,

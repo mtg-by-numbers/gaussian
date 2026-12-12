@@ -1,0 +1,31 @@
+# A creature that attacks each combat if able but may attack no defender is not
+# owed (CR 508.1c, 508.1d): the declaration may end. Two seats: p2 has a
+# permanent that stops p1's creatures with power 3 or more attacking p2, so
+# the boar has no defender and the bear still does.
+scenario a-required-attacker-with-no-defender-it-may-attack-is-not-owed
+cites 802.3a
+source cr-rule 802.3a
+seats 2
+format duel
+tag combat
+def "Rampage Boar" creature 3/3 must-attack self
+def "Filler Bear" creature 2/2
+def "Warding Totem" artifact combat-check cant-attack-you all who "creature power>=3"
+
+[setup]
+card p1 battlefield "Rampage Boar" as @boar
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Warding Totem" as @totem
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @boar p2
+offered attack @bear p2
+done-offered

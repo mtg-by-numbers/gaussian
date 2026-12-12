@@ -1,0 +1,41 @@
+# Two seats. An enters trigger with an intervening "if" tests whether its
+# source was cast from a hand (CR 603.4, 601.2a). A real 7/7 creature card
+# {5}{W}{W}{W} (Oracle id 3c2aec69-ffd9-4a34-888c-58adbbb99bb5) with "When this
+# enters, if you cast it from your hand, destroy all non-Dinosaur creatures":
+# cast from p1's hand, it resolves, its trigger goes on the stack and
+# resolves, and p2's real {B} creature is destroyed while the 7/7 (a Dinosaur)
+# stays.
+scenario a-real-enters-trigger-asking-if-you-cast-it-from-your-hand-fires-for-a-cast-creature
+cites 603
+source cr-rule 603
+seats 2
+format duel
+tag trigger cast oracle
+def "Dawn Colossus" oracle 3c2aec69-ffd9-4a34-888c-58adbbb99bb5
+def "Bog Rat" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+
+[setup]
+card p1 hand "Dawn Colossus" as @colossus
+card p2 battlefield "Bog Rat" as @rat
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @colossus
+p1 pass
+p2 pass
+
+[expect]
+zone @colossus battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @colossus battlefield
+zone @rat graveyard

@@ -28,6 +28,10 @@ pub(super) const AT_SCOPE: u16 = needs::COUNTERS;
 /// 122.1): `gx-core::trigger::cond` counts the source's counters.
 pub(super) const AT_STATE: u16 = needs::COUNTERS;
 
+/// The [`needs`] bit a trigger's subject filter fills for this atom (CR 603.2,
+/// 122.1): `gx-core::trigger` counts the subject's counters as the event is seen.
+pub(super) const AT_TRIGGER: u16 = needs::COUNTERS;
+
 /// The refusal of a counters atom at a site that does not count them.
 pub(super) const SITE: &str = "engine:counter filter site";
 /// The refusal of a filter that counts two kinds of counter: one count serves

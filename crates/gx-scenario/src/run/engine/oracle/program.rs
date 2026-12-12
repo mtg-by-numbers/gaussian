@@ -280,6 +280,7 @@ impl Program for OracleBook {
         fn basic_land_subtypes(&self) -> [u16; 5];
         fn siege_subtype(&self) -> u16;
         fn role_subtype(&self) -> u16;
+        fn attachment_subtypes(&self) -> [u16; 2];
         fn has_entries(&self) -> bool;
         fn entry(&self, card: u16, face: u8) -> Entry;
         fn printed_defense(&self, card: u16, face: u8) -> i16;
@@ -326,6 +327,7 @@ impl Program for OracleBook {
         fn madness_cost(&self, card: u16, face: u8) -> Option<Pips>;
         fn has_rebound(&self) -> bool;
         fn rebound(&self, card: u16, face: u8) -> bool;
+        fn reads_cast_from(&self, card: u16, face: u8) -> bool;
         fn has_alt_riders(&self) -> bool;
         fn alt_rider(&self, card: u16, face: u8) -> u8;
         fn casting(&self, card: u16, face: u8) -> &[Casting];

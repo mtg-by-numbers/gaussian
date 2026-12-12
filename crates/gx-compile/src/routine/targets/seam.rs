@@ -110,6 +110,13 @@ fn planned(e: &Effect, seen: &mut Seen) {
             player_ref(*player, seen);
             obj_set(set, seen);
         }
+        // CR 608.2d: the chooser and the set the pick is made from; the
+        // attachment is read by name.
+        Effect::AttachToChosen { what, player, set } => {
+            obj_ref(*what, seen);
+            player_ref(*player, seen);
+            obj_set(set, seen);
+        }
         Effect::ChooseAct(x) => {
             player_ref(x.player, seen);
             obj_set(&x.set, seen);

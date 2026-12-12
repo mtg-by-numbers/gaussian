@@ -14,6 +14,7 @@ use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::{Cond, On, cond};
 
 pub(in crate::routine) mod alt;
+pub(in crate::routine) mod cast;
 mod compound;
 pub(in crate::routine) mod echo;
 pub(in crate::routine) mod renowned;
@@ -76,7 +77,18 @@ pub(in crate::routine) fn source_test(k: &C, t: &mut Text<'_>) -> Result<String,
     match k {
         C::EchoDue => echo::test(t),
         C::AltCostPaid => alt::test(t),
+        C::SourceCast(z) => cast::test(*z, t),
         _ => renowned::test(t),
+    }
+}
+
+/// The trigger row's test of a source-state condition: echo due (CR 702.30a),
+/// the cast-from zone (601.2a) or, for the rest, the alternative cost paid (702.74a).
+fn source_row(k: &C) -> Cond {
+    match k {
+        C::EchoDue => echo::row(),
+        C::SourceCast(z) => cast::row(*z),
+        _ => alt::row(),
     }
 }
 
@@ -198,7 +210,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::ActivePlayerIs(_) | C::OpponentHistory(..) => Fold::Versus(k.clone()),
         // CR 702.30a: the echo-due mark (`echo::row`); CR 702.74a: the
         // alternative cost paid (`alt::row`).
-        C::EchoDue | C::AltCostPaid => Fold::Versus(k.clone()),
+        C::EchoDue | C::AltCostPaid | C::SourceCast(_) => Fold::Versus(k.clone()),
         // CR 702.112a, 702.112b: the source's renowned designation.
         C::Renowned => Fold::Renowned(true),
         // CR 702.178a, 702.179e: seat has max speed (`speed >= 4`).
@@ -368,8 +380,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }
         }
-        Fold::Versus(C::EchoDue) => echo::row(),
-        Fold::Versus(C::AltCostPaid) => alt::row(),
+        Fold::Versus(k @ (C::EchoDue | C::AltCostPaid | C::SourceCast(_))) => source_row(&k),
         Fold::Renowned(on) => renowned::row(on),
         Fold::Versus(k) => super::super::players::row(&k, st)?,
         // CR 603.10a: the subject as it left, tested when the event occurs.

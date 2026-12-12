@@ -648,10 +648,13 @@ recorded class reads moved:
 - **The codes that read a seat** (`LIFE_AT_LEAST`, `LIFE_OVER_START`, `DURING_YOUR_TURN`
   and the like). The pull tests the seats' dirty bits, of the game's seats only: the setup
   of a two-seat game in a four-seat store marks all four, and no refresh takes a bit of a
-  seat past the count. `chars` takes `TURN` once it has walked, since no view's refresh
-  reads it; `sba_cand` takes the facets it reads. A seat bit left set rebuilds at every
-  pull, as the this-turn tallies' do while a `TURN_HISTORY` condition or a scope that
-  reads the history flags is recorded.
+  seat past the count. `chars` takes `TURN` and the this-turn tallies' facets once it
+  has walked, since no view's refresh reads them; `sba_cand` takes the facets it reads. A
+  seat bit left set rebuilds at every pull.
+- **A scope that reads the per-object history flags** is recorded as `TURN_HISTORY`. A
+  fold that writes a flag marks a seat's tallies or the slot, and a rollback marks the
+  slot. While a tally bit is set the battlefield is in R: the flag decides whom the
+  effect reaches, so a permanent that was or is now in the scope is walked.
 - **Any recorded class.** The quiet test reruns the build when any slot is dirty in a
   slot input, counters aside: a source that arrives, leaves or turns can add or drop a
   class.

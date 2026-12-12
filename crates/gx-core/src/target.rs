@@ -364,6 +364,14 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     });
     // CR 122.1: the count of counters, read from the slot's cells.
     chars::fill_counters(&mut c, &spec.filter, regions.counter_spill, slot);
+    // CR 700.9: the attachment state of the candidate.
+    chars::fill_worn(
+        &mut c,
+        &spec.filter,
+        (&cx.d.view(), prog),
+        (regions.slots, regions.counter_spill),
+        si,
+    );
     chars::fill_printed(&mut c, &spec.filter, prog, slot); // CR 702.29b
     if spec.filter.reads_defender() {
         let fill_defender = if gx_state::mutant::on("target-defender-unblocked-only") {

@@ -10,7 +10,9 @@
 //! reads its count by `COUNT_COUNTERS` (the live cells, or once it left the
 //! counts its ability's last-known row holds, CR 608.2h, 122.2); every other
 //! object refuses
-//! `engine:counter test of a gone object`, never a wrong answer.
+//! `engine:counter test of a gone object`, never a wrong answer. An
+//! attachment-state test (CR 700.9) follows the same rule and refuses
+//! `engine:attachment state of a gone object`.
 
 use super::{Compiled, Refusal, Text};
 use gx_ir::filter::{Filter, ObjRef};
@@ -19,6 +21,8 @@ use gx_prog::op::{Opcode, spec::EventKind as K};
 
 /// The refusal.
 const GONE: &str = "engine:counter test of a gone object";
+/// The refusal of an attachment-state test of an object that may have left (CR 608.2h).
+const WORN_GONE: &str = "engine:attachment state of a gone object";
 
 /// Whether `f` names a count of counters anywhere in it.
 pub(crate) fn in_filter(f: &Filter) -> bool {
@@ -26,6 +30,17 @@ pub(crate) fn in_filter(f: &Filter) -> bool {
         Filter::Counters { .. } => true,
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(in_filter),
         Filter::Not(x) => in_filter(x),
+        _ => false,
+    }
+}
+
+/// Whether `f` tests attachment state anywhere in it (CR 700.9): the chain of
+/// attachments of a departed object is gone and its last-known row keeps none.
+pub(crate) fn worn_in_filter(f: &Filter) -> bool {
+    match f {
+        Filter::Modified | Filter::Equipped | Filter::Enchanted => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(worn_in_filter),
+        Filter::Not(x) => worn_in_filter(x),
         _ => false,
     }
 }
@@ -46,7 +61,8 @@ pub(super) fn guard(
     lines: &[String],
     targets: usize,
 ) -> Result<(), Refusal> {
-    if !in_filter(f) {
+    let (counts, worn) = (in_filter(f), worn_in_filter(f));
+    if !counts && !worn {
         return Ok(());
     }
     let live = match o {
@@ -54,7 +70,11 @@ pub(super) fn guard(
         ObjRef::AttachedToSource => true,
         _ => false,
     };
-    if live { Ok(()) } else { Err(GONE.into()) }
+    match (live, counts) {
+        (true, _) => Ok(()),
+        (false, true) => Err(GONE.into()),
+        (false, false) => Err(WORN_GONE.into()),
+    }
 }
 
 /// The one counters atom of `f` and whether it is negated, when `f` is that

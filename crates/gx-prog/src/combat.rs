@@ -46,6 +46,15 @@ pub enum Kind {
     /// Creatures in scope attack the controller of the permanent the source is
     /// attached to each combat if able (CR 508.1d).
     AttackHostController = 8,
+    /// Creatures in scope that pass [`Check::who`] can't attack the source's
+    /// controller, nor with [`flags::OR_PLANESWALKERS`] a planeswalker that
+    /// player controls (CR 508.1c, 802.3a). A battle is attacked through its
+    /// protector and is not "you".
+    CantAttackYou = 9,
+    /// Creatures in scope that pass [`Check::who`] can't attack a defender
+    /// who controls no permanent that passes [`Check::by`], read with that
+    /// defending player as "you" (CR 508.1c, 506.3).
+    CantAttackUnless = 10,
 }
 
 /// Which creatures or pairs a combat check applies to, relative to its source
@@ -109,6 +118,9 @@ pub mod flags {
     /// The check applies only while its source is an attacking creature
     /// (CR 506.4).
     pub const SOURCE_ATTACKING: u8 = 2;
+    /// A [`super::Kind::CantAttackYou`] check also covers the planeswalkers
+    /// its controller controls (CR 508.1c).
+    pub const OR_PLANESWALKERS: u8 = 4;
 }
 
 impl Check {

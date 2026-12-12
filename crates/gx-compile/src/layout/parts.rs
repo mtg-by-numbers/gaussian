@@ -190,6 +190,7 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         }),
         // CR 602.5b, 102.1, 404.1, 402.1, 702.178a: turn, card-count, history and max-speed modes.
         c @ (ActCond::YourTurn
+        | ActCond::YourUpkeep
         | ActCond::CardsIn { .. }
         | ActCond::TurnHistory { .. }
         | ActCond::MaxSpeed) => act_mode::leg(c),

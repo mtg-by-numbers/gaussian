@@ -9,18 +9,20 @@
 
 gx_alloc::install!();
 
+mod pinned_cards;
+
 use gx_bench::real::RealBook;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::cost::CostPart;
 use gx_front::ir::effect::Effect;
-use gx_front::lower::{self, Lowered};
+use gx_front::lower::Lowered;
 use gx_front::ogram;
 use gx_view::ce::part::Program;
 
-fn pool() -> Option<Vec<Lowered>> {
+fn pool(ids: &[&str]) -> Option<Vec<Lowered>> {
     let dir = ogram::default_dir()?;
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    Some(lower::cached(&rel).expect("the faces decode"))
+    Some(pinned_cards::lower_ids(&rel, ids))
 }
 
 /// The count of a `{T}` ability that adds that many units of a type chosen
@@ -52,7 +54,7 @@ fn restricted(l: &Lowered) -> bool {
 
 #[test]
 fn a_real_source_of_several_mana_of_one_type_is_one_ability_per_type() {
-    let Some(pool) = pool() else {
+    let Some(pool) = pool(&[CARD]) else {
         println!("real_mana_more: SKIP: {}", ogram::ABSENT);
         return;
     };
@@ -78,7 +80,7 @@ fn a_real_source_of_several_mana_of_one_type_is_one_ability_per_type() {
 
 #[test]
 fn restricted_mana_lowers_compiles_and_the_program_has_it() {
-    let Some(pool) = pool() else {
+    let Some(pool) = pool(&[CARD]) else {
         println!("real_mana_more: SKIP: {}", ogram::ABSENT);
         return;
     };

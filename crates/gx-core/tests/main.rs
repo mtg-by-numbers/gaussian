@@ -62,6 +62,7 @@ files! {
     cda_costmods = "cda_costmods.rs",
     changeling_chosen_type_trigger = "changeling_chosen_type_trigger.rs",
     choose_collect = "choose_collect.rs",
+    choose_host = "choose_host.rs",
     choose_name = "choose_name.rs",
     choose_name_universe = "choose_name_universe.rs",
     choose_operand = "choose_operand.rs",
