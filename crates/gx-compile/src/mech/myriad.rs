@@ -1,0 +1,122 @@
+//! `gx-compile::mech::myriad`: myriad (CR 702.116a, 702.116b) as a triggered
+//! ability row.
+//!
+//! Every instance is its own `On::Attacks` (`this::SOURCE`) row, so each
+//! triggers separately (CR 702.116b). The routine reads the defending player
+//! (`ctx.event_n` less one, else `GET #DEFENDING`, as annihilator does), then:
+//!
+//! 1. For each opponent but that player, in turn order, `CHOOSE_MAY` by the
+//!    controller; each accepted seat is pushed on a base-16 list in `r1`
+//!    (digit `seat + 1`), so every choice is made before anything is created.
+//! 2. One `BATCH_OPEN` makes the token copies tapped
+//!    (`CREATE_TOKEN_COPY_TAPPED` of the source, its last known values when it
+//!    left, CR 608.2h) so they enter together, collected into `s0` (`COLLECT_NEXT`).
+//! 3. Each token, in creation order, `ENTER_ATTACKING` its seat (never
+//!    declared, so no attack trigger, CR 508.4), is linked and delayed to
+//!    `MYRIAD_EXILE` at the next end of combat step, once (CR 603.7a).
+//!
+//! Attacking a planeswalker the opponent controls is not offered: the token
+//! attacks the player. Design: [10 combat](../../../../docs/hld/10-combat.md).
+
+use crate::filter::Refusal;
+use crate::layout::{Row, TriggerRow};
+use crate::routine;
+use gx_prog::filter::{prop, seats};
+use gx_prog::spell::{MAX_TRIGGERS, On, seat, this};
+
+/// The engine's end-of-combat exile routine (`gx-core::marks::routine::MYRIAD_EXILE`).
+pub const ROUTINE: u16 = 0x7F44;
+/// `gx-state::event::EventKind::StepBegin`.
+const STEP_BEGIN: u16 = 39;
+/// `gx-core::control::step::id::END_COMBAT`, plus one (the key's qualifier).
+const END_COMBAT: u16 = 8 + 1;
+/// The delayed record's key: a `StepBegin` of the end of combat step, once
+/// (bit 7, CR 603.7b).
+pub const KEY: u16 = STEP_BEGIN | 1 << 7 | END_COMBAT << 8;
+
+/// `r7` = the low base-16 digit of `r6`, `r6` = the rest.
+fn pop(l: &mut Vec<String>) {
+    l.push("DIV r4, r6, #16".into());
+    l.push("MUL r2, r4, #16".into());
+    l.push("SUB r7, r6, r2".into());
+    l.push("LOAD r6, r4".into());
+}
+
+/// The ops of one instance.
+fn text() -> String {
+    let mut l: Vec<String> = vec![
+        "NE r2, ctx.event_n, #0".into(),
+        "JUMP_IF r2, #4".into(),
+        format!("GET r0, ctx.self, #{}", prop::DEFENDING),
+        "JUMP #5".into(),
+        "SUB r0, ctx.event_n, #1".into(),
+        "LOAD r1, #0".into(),
+    ];
+    // 1: the choices, in turn order.
+    let head = l.len();
+    l.push(String::new());
+    // Scoped wrong compile (CR 702.116a): the defending player is asked too.
+    if crate::toggle::on("myriad-copies-defender") {
+        l.push("EQ r2, r3, #99".into());
+    } else {
+        l.push("EQ r2, r3, r0".into());
+    }
+    let skip = l.len() + 6;
+    l.push(format!("JUMP_IF r2, #{skip}"));
+    l.push("CHOOSE_MAY r4, ctx.controller".into());
+    l.push(format!("JUMP_IF_NOT r4, #{skip}"));
+    l.push("MUL r1, r1, #16".into());
+    l.push("ADD r2, r3, #1".into());
+    l.push("ADD r1, r1, r2".into());
+    l.push(format!("NEXT #{head}"));
+    l[head] = format!("FOR_EACH_SEAT r3, #{}, #{}", seats::OPPONENTS, l.len());
+    // 2: the tokens, together.
+    l.push("COLLECT_NEXT s0".into());
+    l.push("BATCH_OPEN".into());
+    l.push("LOAD r6, r1".into());
+    let top = l.len();
+    l.push(String::new());
+    pop(&mut l);
+    l.push("CREATE_TOKEN_COPY_TAPPED r5, ctx.self, ctx.controller".into());
+    l.push(format!("JUMP #{top}"));
+    l[top] = format!("JUMP_IF_NOT r6, #{}", l.len());
+    l.push("BATCH_CLOSE".into());
+    // 3: each token attacks its seat and is exiled at end of combat.
+    l.push("LOAD r6, r1".into());
+    let head = l.len();
+    l.push(String::new());
+    pop(&mut l);
+    l.push("SUB r7, r7, #1".into());
+    l.push("ENTER_ATTACKING r5, r7".into());
+    // Scoped wrong compile (CR 702.116a): the tokens are never exiled.
+    if !crate::toggle::on("myriad-tokens-stay") {
+        l.push(format!("LINK r5, #{ROUTINE}"));
+        l.push(format!("DELAY #{ROUTINE}, #0, #{KEY}"));
+    }
+    l.push(format!("NEXT #{head}"));
+    l[head] = format!("FOR_EACH_IN r5, s0, #{}", l.len());
+    l.push("RET".into());
+    l.join("\n")
+}
+
+/// Pushes one myriad trigger onto `row` (CR 702.116a, 702.116b).
+pub(crate) fn keyword(row: &mut Row) -> Result<(), Refusal> {
+    if row.triggers.len() == usize::from(MAX_TRIGGERS) {
+        return Err("engine:triggers per face".into());
+    }
+    let pf = gx_prog::filter::Filter::ANY;
+    let mut words = vec![0u32; pf.words()];
+    pf.encode(&mut words);
+    row.triggers.push(TriggerRow {
+        on: On::Attacks,
+        seat: seat::ANY,
+        this: this::SOURCE,
+        filter: gx_prog::filter::Filter::ANY,
+        ops: routine::assemble_text(&text())?,
+        words,
+        // 1 set register (`s0`, high nibble), 8 scalar registers.
+        regs: (1 << 4) | 8,
+        ..TriggerRow::default()
+    });
+    Ok(())
+}

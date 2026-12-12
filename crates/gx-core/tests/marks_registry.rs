@@ -44,6 +44,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the lowest engine-mark id: a range boundary, not an id",
     ),
     (
+        "gx-compile/src/mech/myriad.rs",
+        "0x7F44",
+        "mirror of marks::routine::MYRIAD_EXILE: gx-compile is below gx-core \
+         (gx-scenario tests/until_return_id.rs holds them equal)",
+    ),
+    (
         "gx-compile/src/routine/until.rs",
         "0x7F3C",
         "mirror of marks::routine::UNTIL_RETURN: gx-compile is below gx-core \

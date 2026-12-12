@@ -231,6 +231,7 @@ files! {
     move_cost = "move_cost.rs",
     multikicker = "multikicker.rs",
     must_attack = "must_attack.rs",
+    myriad = "myriad.rs",
     named_counters = "named_counters.rs",
     named_graveyard_members = "named_graveyard_members.rs",
     named_members = "named_members.rs",

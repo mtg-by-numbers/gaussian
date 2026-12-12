@@ -33,7 +33,7 @@ use gx_state::rng::ChanceSource;
 
 use super::{Ctx, GameStore, StepError, used};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
-pub use crate::marks::routine::UNTIL_RETURN;
+pub use crate::marks::routine::{MYRIAD_EXILE, UNTIL_RETURN};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Mode, Opcode};
 
@@ -76,6 +76,25 @@ pub fn spell() -> gx_prog::spell::Spell<'static> {
         x: 0,
         divide: 0,
         gift: false,
+    }
+}
+
+/// The exile of [`MYRIAD_EXILE`] (CR 702.116a): `EXILE ctx.event_a; RET`, the
+/// token the delayed record names, if it is still the same object (CR 400.7).
+pub const MYRIAD_EXILE_OPS: [Op; 2] = [
+    Op::new(Opcode::Exile, Mode::Ctx as u8, Slot::EventA as u16, 0, 0),
+    Op::new(Opcode::Ret, 0, 0, 0, 0),
+];
+
+/// The [`MYRIAD_EXILE`] routine as a stack object's effect: myriad's
+/// "exile the tokens at end of combat" is a delayed triggered ability
+/// (CR 603.7a, 702.116a), the token in `ctx.event_a`.
+pub fn exile_spell() -> gx_prog::spell::Spell<'static> {
+    gx_prog::spell::Spell {
+        ops: &MYRIAD_EXILE_OPS,
+        regs: 0,
+        routine: MYRIAD_EXILE,
+        ..spell()
     }
 }
 
