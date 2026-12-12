@@ -117,6 +117,7 @@ impl ScenarioProgram {
             any_player: any(|r| r.abilities.iter().any(|a| a.any_player)),
             flex_pips: any(|r| !r.flex.is_empty()),
             mana_trigger: false,
+            tally_reads: 0,
             yard_triggers: any(|r| r.triggers.iter().any(super::serve::from_yard)),
             crimes: any(|r| {
                 r.triggers
