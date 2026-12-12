@@ -74,6 +74,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Life(p) => life(p, t),
         // CR 400.7j, 608.2h: the power (toughness, mana value) of the object
         // a cost moved is the number the activation leg wrote into X.
+        // The second number of the same object is choice word 0 (CR 602.2b).
+        Expr::Of(p, ObjRef::Paid(_)) if t.paid_second == Some(*p) => Ok("ctx.event_a".into()),
         Expr::Of(_, ObjRef::Paid(_)) => {
             c.x = true;
             Ok("ctx.x".into())

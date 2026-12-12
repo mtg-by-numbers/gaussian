@@ -42,8 +42,11 @@ struct Seen {
     /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))`
     /// (CR 400.7j).
     paid: u8,
-    /// The one property `p` those reads name.
+    /// The first property `p` those reads name (the ability's X).
     paid_prop: Option<Prop>,
+    /// A second, different property of the same object (the choice run's
+    /// word 0, CR 602.2b).
+    paid_second: Option<Prop>,
     /// A `Paid` reference in any other position: no engine form (CR 400.7j).
     paid_other: bool,
     /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
@@ -189,6 +192,14 @@ pub(crate) fn paid_prop(b: &Body) -> Option<Prop> {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.paid_prop
+}
+
+/// The second property the body reads of a paid object ([`paid_prop`] is the
+/// first): it travels in the ability's choice run, not X (CR 400.7j, 602.2b).
+pub(crate) fn paid_second(b: &Body) -> Option<Prop> {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.paid_second
 }
 
 /// Whether the body names a paid object anywhere but a power read: such a
@@ -430,9 +441,15 @@ fn value(v: &Value, seen: &mut Seen) {
                 // CR 400.7j, 608.2h: the power, toughness or mana value of
                 // the object a cost paid; two different ones have no form.
                 ObjRef::Paid(k) => {
-                    if k < 8 && seen.paid_prop.is_none_or(|q| q == *p) {
+                    let known = |q: Option<Prop>| q == Some(*p);
+                    if k >= 8 {
+                        seen.paid_other = true;
+                    } else if seen.paid_prop.is_none() || known(seen.paid_prop) {
                         seen.paid |= 1 << k;
                         seen.paid_prop = Some(*p);
+                    } else if seen.paid_second.is_none() || known(seen.paid_second) {
+                        seen.paid |= 1 << k;
+                        seen.paid_second = Some(*p);
                     } else {
                         seen.paid_other = true;
                     }

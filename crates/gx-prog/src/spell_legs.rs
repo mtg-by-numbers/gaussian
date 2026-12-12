@@ -69,8 +69,12 @@ pub const EXILE_FROM_HAND: u8 = 38;
 /// the engine writes that number into the ability's X as the object is paid
 /// (CR 400.7j, 602.2b, 608.2h): a discarded or exiled card's mana value or power
 /// as it was in its zone, a tapped creature's power as it was tapped. The
-/// leg paid is the one chosen leg of that kind in the cost.
+/// leg paid is the one chosen leg of that kind in the cost. With [`SECOND`]
+/// set in the code the number goes into word 0 of the activation's choice run
+/// instead of X: a second number of the same object (CR 602.2b).
 pub const RECORD_PAID: u8 = 40;
+/// The flag bit of a [`RECORD_PAID`] code: write the number into choice word 0.
+pub const SECOND: u8 = 0x80;
 /// Discards every card of the activator's hand at once as a cost, in one
 /// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).
 pub const DISCARD_HAND: u8 = 41;
