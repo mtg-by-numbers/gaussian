@@ -25,6 +25,12 @@
 //! since the colour identity reads the production (`gx-compile`
 //! `layout::produced`).
 //!
+//! [`could_produce`] lowers "one mana of any colour (or type) that a permanent
+//! could produce" (CR 106.7) to a choice of types whose activated ability is
+//! gated by `ActCond::CouldProduce` of the permanents read; only an activated
+//! ability of one such mana body lowers ([`CouldGuard`]), any other place
+//! refuses `shape:mana could produce`.
+//!
 //! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
 //! `super::families::key`).
 //!
@@ -34,7 +40,7 @@ use super::filter::{number, player_set};
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{Effect, Mana};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
 use gx_ir::mana::{ManaMore, Use};
 use gx_ir::value::Value as Num;
 
@@ -46,10 +52,11 @@ pub const KINDS: &[&str] = &[
     "ManaUse::CastSpell",
     "ManaUse::ActivateAbility",
     "ManaUse::Either",
+    "ManaProduction::CouldProduce",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/9";
+pub const VERSION: &str = "mana/10";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -217,6 +224,73 @@ fn repeat(r: &Value, times: u8) -> Result<Prod, Refusal> {
         return Err(shape("mana each unit"));
     }
     Ok(p)
+}
+
+thread_local! {
+    /// While an activated ability lowers: `Some(None)` before its "could
+    /// produce" production is met, `Some(Some(f))` after (the permanents
+    /// read); `None` anywhere else, where the production refuses.
+    static COULD: std::cell::RefCell<Option<Option<Filter>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Allows a "could produce" production while an activated ability lowers
+/// (CR 106.7, 602.5b); [`CouldGuard::take`] ends it and gives the filter.
+pub struct CouldGuard(Option<Option<Filter>>);
+
+/// Opens the scope of an activated ability's body (see [`CouldGuard`]).
+pub fn could_scope() -> CouldGuard {
+    CouldGuard(COULD.with(|c| c.replace(Some(None))))
+}
+
+impl CouldGuard {
+    /// The permanents the body's production read, if it had one.
+    pub fn take(&self) -> Option<Filter> {
+        COULD.with(|c| c.borrow_mut().as_mut().and_then(Option::take))
+    }
+}
+
+impl Drop for CouldGuard {
+    fn drop(&mut self) {
+        COULD.with(|c| *c.borrow_mut() = self.0.take());
+    }
+}
+
+/// CR 106.7: "any colour (any type) that a permanent could produce" as the
+/// choice of types it names, and records the permanents read for the
+/// ability's gate. `None` when `m` is another production.
+fn could_produce(m: &Value) -> Option<Result<Effect, Refusal>> {
+    let c = m.get("CouldProduce")?;
+    Some((|| {
+        let colours_only = matches!(c.get("colors_only"), Some(Value::Bool(true)));
+        let f = battlefield(field(c, "objects"))?;
+        let open = COULD.with(|x| matches!(&*x.borrow(), Some(None)));
+        if !open {
+            return Err(shape("mana could produce"));
+        }
+        COULD.with(|x| *x.borrow_mut() = Some(Some(f)));
+        let mut colours = FIVE.to_vec();
+        if !colours_only {
+            colours.push(Mana::C);
+        }
+        Ok(Effect::AddManaChoice {
+            colours,
+            amount: 1,
+            identity: false,
+        })
+    })())
+}
+
+/// The filter of a set of battlefield permanents, nothing else.
+fn battlefield(v: &Value) -> Result<Filter, Refusal> {
+    match super::filter::set(v)? {
+        gx_ir::filter::ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        } => Ok(filter),
+        _ => Err(shape("mana could produce")),
+    }
 }
 
 /// The effect a `ManaProduction` `m` that no other arm takes lowers to, or `None` for today's `ManaProduction::` refusal (`add_mana`, before the commander-identity family).
@@ -452,7 +526,10 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
             Err(e) => bundles(xs).ok_or(e),
         };
     } else {
-        if let Some(r) = production(m).or_else(|| super::cmdr::mana(m)) {
+        if let Some(r) = production(m)
+            .or_else(|| could_produce(m))
+            .or_else(|| super::cmdr::mana(m))
+        {
             return r;
         }
         return Err(format!(
