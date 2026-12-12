@@ -60,6 +60,7 @@ READERS = {
     "cached_with_verdicts(": "gx-front lower::cached_with_verdicts -> both caches",
     "lower::verdicts(": "gx-front lower::verdicts -> verdicts_cache_path",
     "Index::open(": "gx-front lower::index::Index::open -> cache_path",
+    "pinned_cards::lower_": "gx-bench tests/pinned_cards -> Index::open -> cache_path",
     "Pool::load()": "gx-bench real_cmdr::link::Pool::load -> Index::open + lower::verdicts",
     "real::load()": "gx-bench real::load -> lower::cached",
     "real_cmdr::load(": "gx-bench real_cmdr::load -> lower::cached",
@@ -71,6 +72,9 @@ READERS = {
 
 READER_PATTERN = re.compile("|".join(re.escape(m) for m in READERS))
 CENSUS_DECL = "gx_census("
+# A `tests/<dir>/` that is a helper, not a test: it holds the reader (`Index::open(`) its callers
+# are named for through `READERS`, and no `gx_tests` target is named after it.
+HELPER_DIRS = frozenset({"pinned_cards"})
 # The one crate that declares the shared census (`tests.bzl`'s CENSUS_PACKAGE).
 CENSUS_CRATE = "gx-front"
 
@@ -200,6 +204,9 @@ class CensusDataTest(unittest.TestCase):
         self.assertEqual(reader_hits("let (_, cards) = lower::census(&rel);"), [])
         self.assertEqual(reader_hits("use gx_bench::real::RealBook;"), [])
         self.assertEqual(reader_hits("let ix = Index::from_cards(cards);"), [])
+        self.assertEqual(
+            reader_hits("pinned_cards::lower_with_basics(&rel, ids)"), ["pinned_cards::lower_"]
+        )
 
     def test_test_name_for_path(self) -> None:
         tests_dir = pathlib.Path("crates/example/tests")
@@ -239,7 +246,7 @@ class CensusDataTest(unittest.TestCase):
                 if not hits:
                     continue
                 name = test_name_for_path(tests_dir, rs)
-                if name in census:
+                if name in HELPER_DIRS or name in census:
                     continue
                 rel = rs.relative_to(self.root)
                 why = "; ".join(f"{hit} -> {READERS[hit]}" for hit in hits)

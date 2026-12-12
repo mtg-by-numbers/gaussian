@@ -13,27 +13,25 @@
 
 gx_alloc::install!();
 
+mod pinned_cards;
 mod real_faces_support;
 
 use gx_bench::real::RealBook;
 use gx_core::control::Outcome;
-use gx_front::lower::{self, Lowered};
+use gx_front::lower::Lowered;
 use gx_state::event::emit::cast_as;
 use gx_state::store::n4;
 use gx_state::zone;
 use gx_view::ce::part::{Program, layout};
 use gx_view::chars;
 use gx_view::derive::Buffer;
-use real_faces_support::{W, is_cast, is_cast_of, is_play, pool_from, release};
+use real_faces_support::{W, is_cast, is_cast_of, is_play, release};
 
 /// The lowered cards of `ids` and the five basics, `None` (saying so) without
 /// the pinned release.
 fn pool(ids: &[&str]) -> Option<Vec<Lowered>> {
     let rel = release("real_adventure")?;
-    Some(pool_from(
-        &lower::cached(&rel).expect("the release lowers"),
-        ids,
-    ))
+    Some(pinned_cards::lower_with_basics(&rel, ids))
 }
 
 /// A creature with a sorcery Adventure.

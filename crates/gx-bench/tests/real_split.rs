@@ -13,30 +13,27 @@
 
 gx_alloc::install!();
 
+mod pinned_cards;
 mod real_faces_support;
 
 use gx_bench::real::RealBook;
 use gx_compile::layout::types;
 use gx_core::control::Outcome;
 use gx_core::legal::{class, class_of};
-use gx_front::lower::{self, Lowered};
-use gx_front::ogram;
+use gx_front::lower::Lowered;
 use gx_state::event::emit::cast_as;
 use gx_state::store::n4;
 use gx_state::zone;
 use gx_view::ce::part::{Program, layout};
 use gx_view::chars;
 use gx_view::derive::Buffer;
-use real_faces_support::{W, is_cast, is_cast_of, pool_from, release};
+use real_faces_support::{W, is_cast, is_cast_of, release};
 
 /// The lowered cards of `ids` and the five basics, `None` (saying so) without
 /// the pinned release.
 fn pool(ids: &[&str]) -> Option<Vec<Lowered>> {
     let rel = release("real_split")?;
-    Some(pool_from(
-        &lower::cached(&rel).expect("the release lowers"),
-        ids,
-    ))
+    Some(pinned_cards::lower_with_basics(&rel, ids))
 }
 
 /// An instant/instant split card.
@@ -157,9 +154,6 @@ fn card_and_token_ids_do_not_move() {
     let Some(p) = pool(&[SPLIT, ADVENTURER, TOKEN_MAKER]) else {
         return;
     };
-    let dir = ogram::default_dir().expect("the release is present");
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let _ = lower::cached(&rel).expect("the release lowers");
     // One-faced: the token maker and the five basics (card ids 1 to 6).
     let mut one: Vec<&Lowered> = vec![&p[2]];
     one.extend(p[3..].iter());
