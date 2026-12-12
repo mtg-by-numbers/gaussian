@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
-load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
+load("//tools/build:card_data.bzl", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
@@ -50,14 +50,6 @@ rust_binary(
     deps = [":gx_run"] + DEPS,
     visibility = ["//visibility:public"],
 ) for name in ["replay", "census", "regret", "mistakes"]]
-
-# The shared census (D-AP12): the kit plays real-card Commander games through
-# `gx-bench`'s `link::Pool::load`, which reads the lowered table and verdicts caches.
-gx_census(
-    name = "census_table",
-    tool = "//crates/gx-front:gx_census",
-    oracle = ORACLE,
-)
 
 gx_tests(
     lib = ":gx_run",

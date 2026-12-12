@@ -10,9 +10,11 @@ says so by passing `oracle = ORACLE`.
 `@oracle_grammar//:release` filegroup; every reference to the external
 repository is here, so `tests.bzl` names none.
 
-`gx_census` declares the shared census `genrule` (D-AP12) for a crate whose
-tests read the lowered table: one build per (release digest, crate sources),
-under fixed names, instead of one derive per test binary.
+`gx_census` declares the shared census `genrule` (D-AP12), once, in `gx-front`
+(`//crates/gx-front:census_table`): one build per (release digest, gx-front
+sources) for every crate whose tests read the lowered table, instead of one
+derive per test binary or one table per crate. No other package declares it
+(`//tools/build:census_data_test`).
 """
 
 load("@oracle_grammar//:defs.bzl", _ORACLE_MANIFEST = "MANIFEST", _ORACLE_PRESENT = "PRESENT")
@@ -34,7 +36,7 @@ CENSUS_FILES = ["lowered.jsonl", "lowered.idx", "verdicts.tsv", "key.txt"]
 CENSUS_OUTS = [CENSUS_DIR + name for name in CENSUS_FILES]
 
 def gx_census(name = "census_table", tool = None, oracle = ORACLE):
-    """Declares the shared census `genrule`, only when the release is present.
+    """Declares the shared census `genrule` (gx-front only), only when the release is present.
 
     Bazel keys the genrule on the digest of its inputs (the release's five
     files) and on the census binary, hence on every source that builds it: the
