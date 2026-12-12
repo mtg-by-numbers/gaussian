@@ -11,7 +11,7 @@ use gx_core::control::Decision;
 
 use crate::eval::Ask;
 use crate::sim::walk::{self, At};
-use crate::sim::{Leaf, MAX_CANDIDATES, SEATS, Settle};
+use crate::sim::{Config, Leaf, MAX_CANDIDATES, SEATS, Settle};
 use crate::tree::key::Cands;
 use crate::tree::node::{ONE, Priors};
 
@@ -23,6 +23,14 @@ use super::Sim;
 use super::{Policy, Searcher};
 
 impl<'a, P: Policy + Clone> Searcher<'a, P> {
+    /// Whether this run seeds edge priors (net, root noise, or base prior).
+    pub(super) fn uses_priors(&self, cfg: &Config) -> bool {
+        self.eval.prior_on()
+            || cfg.noise > 0
+            || self.eval.prior_base() > 0
+            || self.eval.prior_base_opp() > 0
+    }
+
     /// The net prior over `cands` at `dec` (legal list `codes`) where the
     /// world stands, when the evaluator reads one; a refusal is counted and
     /// the node keeps the uniform prior.
@@ -34,7 +42,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         out: &mut Outcome,
     ) -> Option<Priors> {
         if !self.eval.prior_on() {
-            return None;
+            return base_priors(cands, self.eval.prior_base());
         }
         let (mut p, code) = priors_of(cands);
         let n = usize::from(p.n);
@@ -69,7 +77,13 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             return (self.leaf_at(at, sim, out), None);
         };
         if !self.eval.prior_on() {
-            return (self.leaf_at(at, sim, out), None);
+            let b = if dec.answerer == sim.searching {
+                self.eval.prior_base()
+            } else {
+                self.eval.prior_base_opp()
+            };
+            let p = base_priors(cands, b);
+            return (self.leaf_at(at, sim, out), p);
         }
         let still = match sim.cfg.leaf_settle {
             Settle::None => true,
@@ -125,6 +139,24 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         out.prior_refused += 1;
         None
     }
+}
+
+/// The base answer (candidate 0) at `base` of 65,536, the rest evenly (each
+/// at least 1, so the sum stays at most `ONE`); `None` when off or a single
+/// candidate.
+pub(super) fn base_priors(cands: &Cands, base: u32) -> Option<Priors> {
+    let n = usize::from(cands.n).min(MAX_CANDIDATES);
+    if base == 0 || n < 2 {
+        return None;
+    }
+    let (mut p, _) = priors_of(cands);
+    let others = n as u32 - 1;
+    let p0 = base.min((ONE as u32) - others);
+    let rest = ((ONE as u32) - p0) / others;
+    for (i, x) in p.p[..n].iter_mut().enumerate() {
+        *x = if i == 0 { p0 } else { rest };
+    }
+    Some(p)
 }
 
 /// The keys of `cands` in a [`Priors`] with no prior yet, and each one's
@@ -201,4 +233,42 @@ pub(super) fn apply_root_noise(
         p.p[max_i] = p.p[max_i].saturating_add(target - sum_q);
     }
     Some(p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tree::key::{Cand, EdgeKey};
+
+    fn make_cands(n: u8) -> Cands {
+        let mut cands = Cands {
+            n,
+            ..Cands::default()
+        };
+        for i in 0..usize::from(n) {
+            cands.c[i] = Cand {
+                key: EdgeKey(i as u64 + 1),
+                code: i as u16,
+                variant: None,
+            };
+        }
+        cands
+    }
+
+    #[test]
+    fn base_priors_shares_bounds_and_single_candidate() {
+        let one = ONE as u32;
+        assert!(base_priors(&make_cands(0), 45_875).is_none());
+        assert!(base_priors(&make_cands(1), 45_875).is_none());
+        assert!(base_priors(&make_cands(4), 0).is_none());
+        for n in 2..=MAX_CANDIDATES as u8 {
+            let (cands, others, k) = (make_cands(n), u32::from(n) - 1, usize::from(n));
+            for base in [1u32, 19_661, 32_768, 45_875, one - 1, one] {
+                let p = base_priors(&cands, base).expect("prior");
+                assert_eq!((p.n, p.p[0]), (n, base.min(one - others)));
+                assert!(p.p[1..k].iter().all(|&x| x >= 1 && x == p.p[1]));
+                assert!(p.p[..k].iter().sum::<u32>() <= one);
+            }
+        }
+    }
 }

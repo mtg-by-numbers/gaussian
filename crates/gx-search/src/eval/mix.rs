@@ -70,3 +70,17 @@ impl Normalise {
         }
     }
 }
+
+/// The net slots' summed score in material points ([`super::NET_UNIT`]), rounded
+/// symmetrically to the nearest integer (half away from zero).
+pub(super) fn net_points(score: i64) -> i64 {
+    const HALF: i128 = super::NET_UNIT as i128 / 2;
+    const UNIT: i128 = super::NET_UNIT as i128;
+    let s = i128::from(score);
+    let r = if s >= 0 {
+        (s + HALF) / UNIT
+    } else {
+        -((-s + HALF) / UNIT)
+    };
+    r as i64
+}

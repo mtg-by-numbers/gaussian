@@ -288,7 +288,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let (sim_budget, reserve_sims) = sim_budgets(cfg, cx.seed);
         self.world.hold(cfg.worlds);
         self.tree.set_cpuct(cfg.cpuct);
-        self.tree.set_priors(self.eval.prior_on() || cfg.noise > 0);
+        self.tree.set_priors(self.uses_priors(cfg));
         self.tree.set_paranoid((!cfg.max_n).then_some(seat));
         self.tree.reserve(reserve_sims);
         // One generation a run, and the root is the first position in it.

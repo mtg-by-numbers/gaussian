@@ -14,6 +14,8 @@
 
 gx_alloc::install!();
 
+#[path = "tree_opts/base_prior.rs"]
+mod base_prior;
 #[path = "tree_opts/land.rs"]
 mod land;
 #[path = "tree_opts/opp.rs"]
