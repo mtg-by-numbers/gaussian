@@ -1,0 +1,77 @@
+# Mana spent as though it were of any color, or of any type, on a card held in exile (CR 609.4b):
+# any color leaves {C} to colourless mana (CR 107.4c), any type does not. p1 (any color)
+# is not offered the {C} spell, p2 (any type) is; p3 and p4 are offered a green spell.
+scenario any-colour-does-not-pay-colourless-from-exile
+cites 609.4b
+source cr-rule 609.4b
+seats 4
+format commander
+tag exile cast mana
+def "Colour Brazier" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #102; RET"
+def "Type Brazier" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #54; RET"
+def "Hollow Drone" creature 1/1 cost {C}
+def "Verdant Imp" creature 2/2 colour G cost {G}
+def "Ember Plot" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 battlefield "Colour Brazier" as @b1
+card p1 battlefield "Ember Plot"
+card p1 library "Hollow Drone" as @c1
+card p2 battlefield "Type Brazier" as @b2
+card p2 battlefield "Ember Plot"
+card p2 library "Filler Card"
+card p2 library "Hollow Drone" as @c2
+card p3 battlefield "Colour Brazier" as @b3
+card p3 battlefield "Ember Plot"
+card p3 library "Filler Card"
+card p3 library "Verdant Imp" as @c3
+card p4 battlefield "Type Brazier" as @b4
+card p4 battlefield "Ember Plot"
+card p4 library "Filler Card"
+card p4 library "Verdant Imp" as @c4
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 exile
+not-castable-as @c1 held-colour
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @b2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+castable-as @c2 held-any
+
+[actions]
+p2 pass-to p3 main1
+p3 activate @b3
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+castable-as @c3 held-colour
+
+[actions]
+p3 pass-to p4 main1
+p4 activate @b4
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+castable-as @c4 held-any

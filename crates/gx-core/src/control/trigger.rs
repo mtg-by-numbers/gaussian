@@ -44,7 +44,7 @@ use crate::legal::{Sink, class, class_of, code};
 pub(crate) mod targets;
 mod until;
 
-pub(super) use until::spell as until_return_spell;
+pub(super) use until::{exile_spell as myriad_exile_spell, spell as until_return_spell};
 
 /// The used rows of the pending area, ascending: one step per used row,
 /// read from the free words (not one test per row).
@@ -330,7 +330,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 answerer: seat,
                 kind: DecisionKind::Choose,
             })),
-            targets::Stage::Removed => Ok(Flow::Continue),
+            targets::Stage::Removed | targets::Stage::Moved => Ok(Flow::Continue),
             targets::Stage::Done => cx.set_pc(f.at, 0).map(|()| Flow::Continue),
         };
     }

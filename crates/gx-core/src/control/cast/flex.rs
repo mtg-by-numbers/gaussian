@@ -19,6 +19,8 @@ use gx_view::derive::Program;
 use super::super::pay::{can_pay_life, spare_life};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::origin::FLASHBACK;
+use super::origin::spend::Spend;
+use super::origin::top_permit::generic_wide;
 use super::{FLAGS, PLAN, flag, total};
 use crate::cost::{self, PipCost, WidePips};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -251,7 +253,7 @@ struct PayCx<'a> {
     admit: u128,
     /// A rule lets mana of any type pay this spell (CR 609.4b): the symbols a
     /// choice adds are paid with any mana, so each is generic in the total.
-    any: bool,
+    any: Spend,
 }
 
 impl PayCx<'_> {
@@ -270,9 +272,7 @@ impl PayCx<'_> {
             else {
                 return false;
             };
-            if self.any {
-                t = super::origin::top_permit::generic_wide(t);
-            }
+            t = generic_wide(t, self.any);
             t.generic = t.generic.saturating_sub(u16::from(self.gen_only));
             return mana::pays(self.cells, &t, self.admit);
         };
@@ -297,7 +297,7 @@ impl PayCx<'_> {
 pub(super) struct XPay<'p> {
     flex: &'p [FlexPip],
     life: i32,
-    any: bool,
+    any: Spend,
 }
 
 impl<'p> XPay<'p> {
@@ -328,11 +328,9 @@ impl<'p> XPay<'p> {
             .get(usize::from(o.slot))
             .map(|s| s.card)
         {
-            Some(card) => {
-                super::origin::top_permit::spends_any(cx, seat, card)?
-                    || super::origin::exile_permit::paid_any(cx.g, o.slot)
-            }
-            None => false,
+            Some(card) => super::origin::top_permit::spends(cx, seat, card)?
+                .max(super::origin::exile_permit::paid_any(cx.g, o.slot)),
+            None => Spend::No,
         };
         Ok(Some(Self { flex, life, any }))
     }
@@ -378,7 +376,7 @@ struct Judge<'p> {
     rest: &'p [FlexPip],
     pip: FlexPip,
     on: bool,
-    any: bool,
+    any: Spend,
 }
 
 impl<'p> Judge<'p> {
@@ -434,11 +432,9 @@ impl<'p> Judge<'p> {
             .get(usize::from(o.slot))
             .map(|s| s.card)
         {
-            Some(card) => {
-                super::origin::top_permit::spends_any(cx, seat, card)?
-                    || super::origin::exile_permit::paid_any(cx.g, o.slot)
-            }
-            None => false,
+            Some(card) => super::origin::top_permit::spends(cx, seat, card)?
+                .max(super::origin::exile_permit::paid_any(cx.g, o.slot)),
+            None => Spend::No,
         };
         Ok(Self {
             cells,
@@ -539,8 +535,9 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     } else {
         (cells, 0)
     };
-    let any = super::origin::top_permit::spends_any(cx, seat, card).unwrap_or(false)
-        || super::origin::exile_permit::held_any(cx, seat, slot);
+    let any = super::origin::top_permit::spends(cx, seat, card)
+        .unwrap_or(Spend::No)
+        .max(super::origin::exile_permit::held_any(cx, seat, slot));
     let pay = PayCx {
         cells: supply,
         gen_only,

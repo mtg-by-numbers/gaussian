@@ -30,6 +30,7 @@ files! {
     another_card_dies = "another_card_dies.rs",
     any_player_activation = "any_player_activation.rs",
     anyof_words = "anyof_words.rs",
+    anytype = "anytype.rs",
     attached_to = "attached_to.rs",
     attached_to_filter = "attached_to_filter.rs",
     attachment_state_filter = "attachment_state_filter.rs",

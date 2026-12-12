@@ -43,11 +43,12 @@ fn prog(f: &Filter) -> gx_prog::filter::Filter {
 /// CR 601.3, 401.5, 609.4b: the look and any-mana bits ride in `n`.
 #[test]
 fn play_from_top_compiles_to_one_rule() {
-    for (look, any, bits) in [
-        (true, true, permit::LOOK | permit::ANY_MANA),
-        (true, false, permit::LOOK),
-        (false, true, permit::ANY_MANA),
-        (false, false, 0),
+    for (look, any, colour, bits) in [
+        (true, true, false, permit::LOOK | permit::ANY_MANA),
+        (true, false, false, permit::LOOK),
+        (false, true, false, permit::ANY_MANA),
+        (false, false, true, permit::ANY_COLOUR),
+        (false, false, false, 0),
     ] {
         let row = compile(
             you(),
@@ -55,6 +56,7 @@ fn play_from_top_compiles_to_one_rule() {
                 filter: Box::new(creature()),
                 look,
                 any_mana_type: any,
+                any_colour: colour,
             },
         )
         .expect("compiles");
@@ -79,6 +81,7 @@ fn a_granting_top_permission_compiles_with_the_haste_bit() {
         filter: Box::new(creature()),
         look: true,
         any_mana_type: false,
+        any_colour: false,
         grant: k,
     };
     let row = compile(you(), grant(Keyword::Haste)).expect("compiles");
@@ -202,6 +205,7 @@ fn a_permission_over_objects_or_other_seats_refuses() {
                 filter: Box::new(Filter::Any),
                 look: true,
                 any_mana_type: false,
+                any_colour: false,
             },
         ] {
             assert_eq!(

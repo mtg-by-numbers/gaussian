@@ -26,7 +26,9 @@
 //! with `flag::TARGETS_MATCH` and F in `alt.filter`: stage `TOTAL` reads the
 //! chosen target, the listing any legal target passing F. A face whose spell
 //! has another number of target slots than one, or modes, refuses
-//! (`engine:targets match slots`, [`one_target`]).
+//! (`engine:targets match slots`, [`one_target`]); a filter that reads a fact the
+//! target test does not fill refuses by its name (`engine:target reduction of
+//! unblocked attackers`).
 //!
 //! The same condition over the caster's own graveyard ("if there are N or
 //! more instant and sorcery cards in your graveyard") adds `flag::FROM_YARD`
@@ -43,7 +45,7 @@
 //! subtype (`gx_prog::casting::Casting::filtered`): the engine's counted walk
 //! tests each permanent against it, the caster being "you". A filter that reads
 //! a fact the walk does not fill refuses by the fact's name
-//! (`engine:count reduction of counters`, [`unfilled`]). A filtered count under
+//! (`engine:count reduction of counters`, [`unfilled`](crate::filter::sites::unfilled)). A filtered count under
 //! an alternative cost refuses.
 
 use crate::casting::{pips_of, type_mask};
@@ -68,6 +70,12 @@ pub(crate) fn conditional(
     if let (Cond::Is(ObjRef::Target(0), f), Casting::ReduceSelf(pips)) = (cond, rule) {
         let mut alt = prog::Casting::NONE.alt;
         alt.filter = crate::filter::compile(f, crate::filter::Site::SpellTarget, st)?;
+        // The reduction tests the target from its characteristics alone
+        // (`target_match::passes`), as the counted walk does: a fact the walk
+        // does not fill refuses by name.
+        if let Some(fact) = crate::filter::sites::unfilled(&alt.filter) {
+            return Err(format!("engine:target reduction of {fact}"));
+        }
         return Ok(prog::Casting {
             flags: flag::REDUCE | flag::TARGETS_MATCH,
             pips: pips_of(pips)?,
@@ -238,7 +246,7 @@ fn yard_mask(set: &ObjSet) -> Option<u16> {
 /// "you", so a controller, keyword, colour, attacking, legendary or negated
 /// clause rides in the filter. A set that is not the battlefield, or whose
 /// filter holds no clause at all, refuses; so does one that reads a fact the
-/// count does not fill ([`unfilled`]), by that fact's name.
+/// count does not fill ([`unfilled`](crate::filter::sites::unfilled)), by that fact's name.
 pub(crate) fn filtered(set: &ObjSet, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
     let ObjSet::Zone {
         zone: Zone::Battlefield,
@@ -253,52 +261,10 @@ pub(crate) fn filtered(set: &ObjSet, st: &Subtypes) -> Result<gx_prog::filter::F
     if f.is_any() {
         return Err(COUNT.into());
     }
-    match unfilled(&f) {
+    match crate::filter::sites::unfilled(&f) {
         Some(fact) => Err(format!("engine:count reduction of {fact}")),
         None => Ok(f),
     }
-}
-
-/// The first fact `f` reads that `gx-core::control::cast::affinity` does not
-/// fill as it counts (CR 601.2f): it tests the object's signature (types,
-/// colours, keywords, controller, owner, tapped, attacking, blocking, token),
-/// power, toughness, mana value, subtypes, commander mark and this-turn
-/// history, with the caster as "you" and no source. "Another" holds for every
-/// permanent, as the spell is not one (CR 601.2a). The list names what is
-/// filled, so an atom added later refuses until the count fills it.
-fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
-    use gx_prog::filter::{atom, cmp};
-    f.atoms.iter().take(f.atoms_n.into()).find_map(|a| {
-        if a.cmp & cmp::OPND_MASK != 0 {
-            return Some("a computed number");
-        }
-        Some(match a.kind {
-            atom::POWER
-            | atom::TOUGHNESS
-            | atom::MANA_VALUE
-            | atom::SUBTYPE
-            | atom::SUBTYPE_IN
-            | atom::SOURCE
-            | atom::TYPE_ANY
-            | atom::COMMANDER
-            | atom::ENTERED_THIS_TURN
-            | atom::WAS_DEALT_DAMAGE_THIS_TURN
-            | atom::ATTACKED_THIS_TURN
-            | atom::DEALT_DAMAGE_THIS_TURN => return None,
-            atom::COUNTERS => "counters",
-            atom::WORN => "attachment state",
-            atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_TO_TARGET => "an attachment",
-            atom::ATTACKING_SEAT | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
-            atom::UNBLOCKED => "unblocked attackers",
-            atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
-            atom::DEALT_TO_CONTROLLER => "damage by the source",
-            atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
-                "a named player"
-            }
-            atom::TARGET_REF => "a target",
-            _ => "another fact",
-        })
-    })
 }
 
 /// The battlefield count of `set`: whether only the caster's permanents

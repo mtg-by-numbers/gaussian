@@ -74,6 +74,7 @@ use crate::routine;
 pub(crate) mod annihilator;
 mod dethrone;
 mod foretell;
+pub mod myriad;
 mod plot;
 mod suspend;
 
@@ -566,7 +567,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Annihilator(n) => return annihilator::keyword(*n, row),
         // CR 702.179a: 0-part static row checked by SBAs to set speed 0 -> 1.
         Keyword::StartYourEngines => return start_your_engines(row),
-        Keyword::Myriad => return crate::routine::m1p::combat::not_built(),
+        Keyword::Myriad => return myriad::keyword(row),
         Keyword::Rebound => return rebound(c, row),
         _ => return Ok(()),
     };

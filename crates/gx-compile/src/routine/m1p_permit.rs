@@ -68,10 +68,12 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             filter,
             look,
             any_mana_type,
+            any_colour,
         } => PlayerRule {
             kind: kind::PLAY_FROM_TOP,
             n: if *look { permit::LOOK } else { 0 }
                 | if *any_mana_type { permit::ANY_MANA } else { 0 }
+                | if *any_colour { permit::ANY_COLOUR } else { 0 }
                 | if lands(filter) { permit::LANDS } else { 0 },
             filter: crate::filter::compile(filter, Site::Other, st)?,
         },
@@ -81,6 +83,7 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             filter,
             look,
             any_mana_type,
+            any_colour,
             grant,
         } => {
             if *grant != Keyword::Haste {
@@ -91,6 +94,7 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 n: permit::GRANT_HASTE
                     | if *look { permit::LOOK } else { 0 }
                     | if *any_mana_type { permit::ANY_MANA } else { 0 }
+                    | if *any_colour { permit::ANY_COLOUR } else { 0 }
                     | if lands(filter) { permit::LANDS } else { 0 },
                 filter: crate::filter::compile(filter, Site::Other, st)?,
             }

@@ -381,6 +381,14 @@ requirements (`BlockRequire`, `BeBlockedRequire`, `LureRequire` through
 (`AttackCost`, `BlockCost` through `combat::checks` and `combat::pay`,
 508.1a, 508.1g-508.1j, 509.1d-509.1f) are built.
 
+Myriad (702.116a, 702.116b) is one `On::Attacks` row per instance
+(`gx-compile::mech::myriad`): the controller's `CHOOSE_MAY` for each opponent
+but the defending player in turn order, then one batch of
+`CREATE_TOKEN_COPY_TAPPED`, each token `ENTER_ATTACKING` its seat (never
+declared, 508.4), and a once-only delayed record of the engine routine
+`MYRIAD_EXILE` at the end of combat step (603.7a), one per token. The token
+attacks the player; a planeswalker the opponent controls is not offered.
+
 ### Read-sets and write-sets
 
 <details>

@@ -2,16 +2,19 @@
 //! choice of those objects (`canon.rs` grain rule 2; CR 601.2g, 602.2b, 605.1a).
 
 use gx_compile::layout::types;
-use gx_core::control::{DecisionKind, Outcome};
+use gx_core::control::{Ctx, DecisionKind, Env, Outcome};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, On, Spell, Timing, Trigger, leg, seat, this};
-use gx_state::event::{EmitStore, mana as unit};
+use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
+use gx_state::journal::NoJournal;
+use gx_state::store::ObjRef;
 use gx_state::zone::status;
 use gx_view::ce::part::{Face, Program, features::Features};
 
 use super::super::tests::with_book_cast;
+use crate::canon_adapter::St;
 
 const SP_1: u16 = 2;
 const SP_2: u16 = 3;
@@ -41,6 +44,12 @@ const TEAM: u16 = 18;
 const DEPTH: u16 = 19;
 /// Artifact: whenever you tap a permanent for `{C}`, add `{C}`.
 const ECHO: u16 = 20;
+/// Artifact: `{T}`: add `{W}`; `{T}`, remove two counters from this: add `{C}{C}`.
+const VIAL: u16 = 24;
+/// Artifact: remove a counter from this: add `{C}{C}`.
+const SHELL: u16 = 25;
+/// The kind of those counters.
+const CHARGE: u32 = 9;
 const ECHO_ROUTINE: u16 = 0x6100;
 /// Artifact: `{2}`, tap creatures with total power 4 or more: nothing.
 const WAGON: u16 = 21;
@@ -84,6 +93,7 @@ struct Book {
     tap_creature: [Leg; 1],
     tap_two: [Leg; 1],
     tap_power: [Leg; 1],
+    counters: [Leg; 2],
 }
 
 impl Book {
@@ -105,6 +115,10 @@ impl Book {
                 n: 4,
                 ..takes(leg::TAP_POWER, types::CREATURE)
             }],
+            counters: [1, 2].map(|n| Leg {
+                n: n | (CHARGE as u16) << 8,
+                ..takes(leg::REMOVE_COUNTERS_SELF, 0)
+            }),
         }
     }
 }
@@ -113,7 +127,9 @@ impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let types = match c {
             SP_1..=SP_3WU => types::INSTANT,
-            SMELTER | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON => types::ARTIFACT,
+            SMELTER | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON | VIAL | SHELL => {
+                types::ARTIFACT
+            }
             DRONE | TEAM => types::ARTIFACT | types::CREATURE,
             STOKER | GIANT | WALL => types::CREATURE,
             _ => types::LAND,
@@ -187,6 +203,9 @@ impl Program for Book {
             (WASTE | STABLE, 0) => (true, &[], &C),
             (DEPTH, 0) => (true, &[], &CC),
             (TEAM, 0) => (false, &self.tap_two, &C),
+            (VIAL, 0) => (true, &[], &W),
+            (VIAL, 1) => (true, &self.counters[1..], &CC),
+            (SHELL, 0) => (false, &self.counters[..1], &CC),
             (PIT, 0) => (false, &self.sac_creature, &[]),
             (WAGON, 0) => (false, &self.tap_power, &[]),
             _ => return None,
@@ -231,13 +250,30 @@ struct Paid {
 /// Pays for `sp`, or for the first ability on offer, from `board` (its
 /// permanents in ascending ref order). The game must not stop or fall back.
 fn pay(sp: u16, board: &[u16], activate: bool) -> Paid {
+    pay_with(sp, board, activate, 0)
+}
+
+/// [`pay`], with `n` counters on the first permanent.
+fn pay_with(sp: u16, board: &[u16], activate: bool, n: u32) -> Paid {
     let placed: Vec<(u32, u16)> = (300..).zip(board.iter().copied()).collect();
     with_book_cast(
         &Book::new(),
         sp,
         &placed,
         (activate, true),
-        |_, _, _| {},
+        |s, _, b| {
+            let slot = b.slots[0];
+            let incarnation = EmitStore::regions(s.g).slots[usize::from(slot)].incarnation;
+            let at = ObjRef { slot, incarnation };
+            let mut env = Env::new(&mut s.rng, s.book, &mut *s.x);
+            let mut log = ();
+            let mut cx = Ctx::<NoJournal, (), St, _>::new(s.g, s.d, &mut log, &mut env);
+            let ev = Event::new(EventKind::AddCounters, cx.batch().expect("batch"));
+            let ev = ev.with_a(at.to_u32()).with_c(CHARGE | n << 8);
+            if n > 0 {
+                cx.emit_with(&ev, &[]).expect("counters");
+            }
+        },
         |s, mut o, b| {
             assert!(b.refs.is_sorted());
             let from = s.out.trace.len();
@@ -311,6 +347,19 @@ fn another_planned_source_is_not_given_up() {
     );
     // Tapped first, it is a source already used: the lowest ref that fits.
     assert_eq!(pay(SP_WR, &[STOKER, PYRE, DRONE], false).given, [0]);
+}
+
+/// An ability that removes counters from its own source pays like any other: two mana from one source are a smaller set
+/// than a land more, and it is activated again while counters last (grain rule 2; CR 118.3, 602.2b).
+#[test]
+fn a_source_pays_with_its_counters() {
+    let vial = [VIAL, WASTE, WASTE, WASTE];
+    assert_eq!(pay(SP_3, &vial, false), paid(&[0, 1, 2], &[], 0));
+    assert_eq!(pay_with(SP_3, &vial, false, 2), paid(&[0, 1], &[], 0));
+    assert_eq!(pay_with(SP_3, &vial, false, 1), paid(&[0, 1, 2], &[], 0));
+    let shell = [SHELL, WASTE, WASTE, WASTE];
+    assert_eq!(pay_with(SP_3, &shell, false, 1), paid(&[1], &[], 0));
+    assert_eq!(pay_with(SP_3, &shell, false, 2), paid(&[], &[], 0));
 }
 
 /// An ability that sacrifices another permanent pays only where no set without
