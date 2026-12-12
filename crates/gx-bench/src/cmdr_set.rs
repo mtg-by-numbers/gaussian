@@ -280,6 +280,49 @@ impl Fixture {
         Ok(last as u64 + 1)
     }
 
+    /// Plays every recorded game again and, at each decision, compares the
+    /// incremental `chars` of every slot with a rebuild from zero (D11): a
+    /// slot a refresh wrongly left out is silent wrong play. Returns the
+    /// decisions checked; the first difference is the error.
+    pub fn check_views(&mut self) -> Result<u64, Error> {
+        let (mut g, mut inc) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+        let mut full = Box::new(Dv::ZERO);
+        let mut x = Box::new(Scratch::ZERO);
+        let mut checked = 0;
+        for k in 0..self.games.len() {
+            let mut d = self.start(self.games[k].seed)?;
+            for i in 0..self.games[k].answers.len() {
+                let (live, derived, program, _) = self.world.posed(&d, &mut self.codes);
+                (*g, *inc, *full) = (*live, *derived, Dv::ZERO);
+                for v in [&mut inc, &mut full] {
+                    gx_view::chars::pull(&*g, &mut **v, &program, &mut *x)
+                        .map_err(Error::of("cmdr_set: chars"))?;
+                }
+                // `gen` and `changed` are an entry's history, not its value.
+                let entry = |v: &Dv, si: usize| {
+                    gx_view::chars::get(&v.view(), si).map(|mut e| {
+                        (e.r#gen, e.changed) = (0, 0);
+                        e
+                    })
+                };
+                if let Some(si) = (0..g.slots.len()).find(|&s| entry(&inc, s) != entry(&full, s)) {
+                    let at = (self.games[k].seed, i, si);
+                    return Err(Error::at(
+                        "cmdr_set: chars differ (seed, decision, slot)",
+                        at,
+                    ));
+                }
+                checked += 1;
+                let a = self.games[k].answers[i];
+                match self.world.play_at::<NoJournal>(&d, a)? {
+                    Outcome::Decision(next) => d = next,
+                    _ => break,
+                }
+            }
+        }
+        Ok(checked)
+    }
+
     /// `n` units: every recorded game, `n` times, under the armed allocator.
     pub fn run(&mut self, n: u64) -> Result<Run, Error> {
         let armed = gx_alloc::check::arm();
@@ -331,13 +374,19 @@ pub fn run<const T: usize>(n: u64) -> Result<Run, Error> {
 }
 
 /// The same measurement over any four lists: the games' lines and the bench
-/// line as text, `Ok(None)` when the release is absent.
-pub fn table(decks: &[&str; N], seeds: &[u64], n: u64) -> Result<Option<String>, Error> {
+/// line as text, `Ok(None)` when the release is absent. With no `n`, checks
+/// the views ([`Fixture::check_views`]) and measures nothing.
+pub fn table(decks: &[&str; N], seeds: &[u64], n: Option<u64>) -> Result<Option<String>, Error> {
     let Some(pool) = pool()? else {
         return Ok(None);
     };
     let mut fx = Fixture::new(&pool, decks, seeds)?;
     let mut out: String = fx.games.iter().map(|g| format!("{g}\n")).collect();
+    let Some(n) = n else {
+        let c = fx.check_views()?;
+        out += &format!("views: {c} decisions, chars equal a rebuild from zero at each\n");
+        return Ok(Some(out));
+    };
     let r = fx.run(n)?;
     let (a, b, w) = (r.allocs, r.bytes, r.work);
     out += &format!("bench=cmdr_table seats=4 n={n} allocs={a} bytes={b} work={w}\n");
