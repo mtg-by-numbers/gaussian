@@ -100,6 +100,9 @@ macro_rules! forward_program {
         fn role_subtype(&$s) -> u16 {
             $inner.role_subtype()
         }
+        fn attachment_subtypes(&$s) -> [u16; 2] {
+            $inner.attachment_subtypes()
+        }
         fn trigger(&$s, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
             $inner.trigger(card, face, i)
         }

@@ -132,6 +132,10 @@ pub const ATTACHED_TO_SOURCE: u8 = 29;
 /// against [`Candidate::attached_to`](super::Candidate::attached_to) and
 /// [`FilterCx::targets`](super::FilterCx::targets).
 pub const ATTACHED_TO_TARGET: u8 = 30;
+/// The candidate carries a state in `value`'s mask ([`worn`] bits; CR 700.9,
+/// 301.5, 303.4): `EQ` holds when any bit of the mask is in
+/// [`Candidate::worn`](super::Candidate::worn), `NE` when none is.
+pub const WORN: u8 = 31;
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
 /// `gx_state::facts::TURN_HISTORY` (facts word bits 53 to 56).
@@ -152,4 +156,15 @@ pub mod printed {
     pub const CYCLING: u8 = 1;
     /// Reinforce (CR 702.77b).
     pub const REINFORCE: u8 = 2;
+}
+
+/// Bits of a [`WORN`] atom's mask and of [`Candidate::worn`](super::Candidate::worn).
+pub mod worn {
+    /// An Equipment is attached (CR 301.5, 700.9).
+    pub const EQUIPPED: u8 = 1;
+    /// An Aura is attached (CR 303.4, 700.9).
+    pub const ENCHANTED: u8 = 2;
+    /// A counter of any kind, an Equipment, or an Aura its controller
+    /// controls (CR 700.9).
+    pub const MODIFIED: u8 = 4;
 }

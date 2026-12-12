@@ -13,6 +13,10 @@
 //! walk. A filter test fills the candidate's cells only when the filter has
 //! a subtype atom: one program lookup per candidate tested.
 
+#[path = "worn.rs"]
+mod worn;
+pub use worn::fill_worn;
+
 use super::{ChEntry, ID, ch_flag};
 use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::DeriveError;
@@ -308,6 +312,7 @@ pub fn candidate(
         } else {
             0
         },
+        worn: 0,
     }
 }
 

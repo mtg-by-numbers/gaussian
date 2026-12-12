@@ -273,6 +273,10 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
     if pf.reads_mark() {
         return Err(HISTORY_IN_STATIC.into());
     }
+    // CR 700.9: the scope walk does not fill the attachment state.
+    if pf.reads_worn() {
+        return Err("engine:attachment state in a static scope".into());
+    }
     if pf.chars_reads & cf::CHARS_PT != 0 && !rules_only {
         return Err(atom("compare"));
     }

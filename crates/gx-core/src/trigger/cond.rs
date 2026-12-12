@@ -579,6 +579,8 @@ fn obj_matches<G: EmitStore + ?Sized>(
             if counters {
                 chars::fill_counters(&mut k, f, r.counter_spill, slot);
             }
+            // CR 700.9: the attachment state, for the source and for its host.
+            chars::fill_worn(&mut k, f, (v, prog), (r.slots, r.counter_spill), si);
             pf::test(f, &k, cx)
         })
     })

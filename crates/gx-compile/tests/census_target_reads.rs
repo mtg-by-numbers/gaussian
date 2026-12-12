@@ -222,7 +222,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
-        | Filter::DealtDamageThisTurn => {}
+        | Filter::DealtDamageThisTurn
+        | Filter::Modified
+        | Filter::Equipped
+        | Filter::Enchanted => {}
     }
 }
 
