@@ -23,6 +23,9 @@ group! {
     /// `CHOOSE_MAY` guarding `MOVE_COUNTERS` poses a choice even when the move
     /// is impossible (CR 122.5, 608.2d, 702.58a broken).
     MayMoveCountersAlwaysAsks,
+    /// `CHOOSE_MAY` guarding one `FIGHT_EACH` body poses a choice even when
+    /// no fight can happen (CR 608.2d, 701.14b broken).
+    MayFightAlwaysAsks,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -32,6 +35,7 @@ pub const POINTS: &[(M, &str)] = &[
         "move-counters-ignores-dest-zone",
     ),
     (M::MayMoveCountersAlwaysAsks, "may-move-counters-always-asks"),
+    (M::MayFightAlwaysAsks, "may-fight-always-asks"),
 ];
 
 /// No mutation here is rule-wide: each is claim-scoped to its scenarios.
@@ -63,12 +67,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.58a"],
         &["a-real-graft-trigger-skips-the-choice-when-donor-or-receiver-leaves"],
     ),
+    (
+        M::MayFightAlwaysAsks,
+        &["115.6"],
+        &["a-may-fight-asks-nothing-when-no-fight-can-happen"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::MoveCountersIgnoresDestZone, "gx-core::exec::counters"),
     (M::MayMoveCountersAlwaysAsks, "gx-core::exec::counters"),
+    (M::MayFightAlwaysAsks, "gx-core::exec::damage::fight"),
 ];
 
 impl Hooks for M {
@@ -86,7 +96,9 @@ impl Hooks for M {
                 "MOVE_COUNTERS r0, r1, #1",
                 "REMOVE_COUNTERS r0, #1, #3; ADD_COUNTERS r1, #1, #3",
             )),
-            M::MoveCountersIgnoresDestZone | M::MayMoveCountersAlwaysAsks => None,
+            M::MoveCountersIgnoresDestZone
+            | M::MayMoveCountersAlwaysAsks
+            | M::MayFightAlwaysAsks => None,
         }
     }
 }

@@ -24,9 +24,103 @@ use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Source, ViewId};
 
-use crate::exec::{Exec, ExecError, Opcode, derive_err, live};
+use crate::exec::{Exec, ExecError, Opcode, Routine, derive_err, live};
+use gx_prog::op::Arg;
+
+/// The powers of two objects that can fight: both live, on the battlefield
+/// and creatures (CR 701.14b), read from the pulled `Chars` view; `None` when
+/// either test fails. `fight_step` and the `may` skip share it so they cannot
+/// drift.
+fn fight_powers<G: EmitStore + Source>(
+    g: &mut G,
+    d: &G::Derived,
+    x: u32,
+    y: u32,
+) -> Option<(i32, i32)>
+where
+    G::Derived: Buffer,
+{
+    let (sx, sy) = (live(g, x)?, live(g, y)?);
+    let bf = zone::battlefield(g.regions().n);
+    let on = |g: &mut G, si: usize| g.regions().slots.get(si).is_some_and(|s| s.zone == bf);
+    if !on(g, sx) || !on(g, sy) {
+        return None;
+    }
+    let v = d.view();
+    let (ex, ey) = (chars::get(&v, sx)?, chars::get(&v, sy)?);
+    // CR 701.14b: both must be creatures.
+    if chars::types(&ex) & crate::control::combat::ty::CREATURE == 0
+        || chars::types(&ey) & crate::control::combat::ty::CREATURE == 0
+    {
+        return None;
+    }
+    Some((i32::from(ex.power), i32::from(ey.power)))
+}
 
 impl Exec<'_> {
+    /// Whether `CHOOSE_MAY reg, seat` at `pc` guards solely one `Effect::Fight`
+    /// body (the five ops `gx-compile::routine::m1p_fight` emits) that cannot
+    /// happen: a dead register or an object that is gone, off the battlefield
+    /// or no creature (CR 608.2d, 701.14b). A creature told to fight itself
+    /// (701.14c) or with no power (701.14d) is still a legal choice.
+    pub(in crate::exec) fn skip_impossible_fight<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        reg: Arg,
+        pc: u16,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        if gx_state::mutant::on("may-fight-always-asks") {
+            return false;
+        }
+        let at = |n: u16| {
+            routine
+                .ops
+                .get(usize::from(pc.wrapping_add(n)))
+                .and_then(|&w| Instr::decode(w).ok())
+        };
+        let Some(jump) = at(1) else { return false };
+        if jump.op != Opcode::JumpIfNot
+            || jump.args[0] != reg
+            || jump.args[1] != Arg::Imm(pc.wrapping_add(7))
+        {
+            return false;
+        }
+        let ops: [Option<Instr>; 5] = [at(2), at(3), at(4), at(5), at(6)];
+        let [Some(o0), Some(o1), Some(o2), Some(o3), Some(o4)] = ops else {
+            return false;
+        };
+        let (Arg::Imm(sa), Arg::Imm(sb)) = (o0.args[0], o2.args[0]) else {
+            return false;
+        };
+        let shape = o0.op == Opcode::SetOp
+            && o1.op == Opcode::SetAdd
+            && o2.op == Opcode::SetOp
+            && o3.op == Opcode::SetAdd
+            && o4.op == Opcode::FightEach
+            && o1.args[0] == Arg::Imm(sa)
+            && o3.args[0] == Arg::Imm(sb)
+            && o4.args[0] == Arg::Imm(sa)
+            && o4.args[1] == Arg::Imm(sb);
+        if !shape {
+            return false;
+        }
+        let (Ok(Some(x)), Ok(Some(y))) = (
+            self.val(routine, o1.args[1], pc, Opcode::SetAdd),
+            self.val(routine, o3.args[1], pc, Opcode::SetAdd),
+        ) else {
+            return true;
+        };
+        if self.work.derive.pull(&*g, d, ViewId::Chars).is_err() {
+            return false;
+        }
+        fight_powers(g, d, x, y).is_none()
+    }
+
     /// One op of this module.
     pub(in crate::exec) fn fight_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
@@ -74,30 +168,10 @@ impl Exec<'_> {
                 ) {
                     fa = usize::from(ObjRef::from_u32(x).slot) + 1;
                     fb = usize::from(ObjRef::from_u32(y).slot) + 1;
-                    let (Some(sx), Some(sy)) = (live(g, x), live(g, y)) else {
+                    let Some((px, py)) = fight_powers(g, d, x, y) else {
                         continue;
                     };
-                    let bf = zone::battlefield(g.regions().n);
-                    let on = |g: &mut G, si: usize| {
-                        g.regions().slots.get(si).is_some_and(|s| s.zone == bf)
-                    };
-                    if !on(g, sx) || !on(g, sy) {
-                        continue;
-                    }
-                    let v = d.view();
-                    let (Some(ex), Some(ey)) = (chars::get(&v, sx), chars::get(&v, sy)) else {
-                        continue;
-                    };
-                    // CR 701.14b: both must be creatures.
-                    if chars::types(&ex) & crate::control::combat::ty::CREATURE == 0
-                        || chars::types(&ey) & crate::control::combat::ty::CREATURE == 0
-                    {
-                        continue;
-                    }
-                    let (px, py) = (
-                        i32::from(ex.power).max(0) as u32,
-                        i32::from(ey.power).max(0) as u32,
-                    );
+                    let (px, py) = (px.max(0) as u32, py.max(0) as u32);
                     if px > 0 {
                         self.stage(crate::exec::damage(x, y, px, false), pc)?;
                     }
