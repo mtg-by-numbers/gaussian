@@ -290,6 +290,7 @@ files! {
     sb_trig = "sb_trig.rs",
     scoped_effects = "scoped_effects.rs",
     search_any_number = "search_any_number.rs",
+    search_in_body = "search_in_body.rs",
     seat_guards = "seat_guards.rs",
     shared_name = "shared_name.rs",
     shuffle_after_batch = "shuffle_after_batch.rs",

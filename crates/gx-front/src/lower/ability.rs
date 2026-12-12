@@ -348,6 +348,7 @@ fn excess_rider(
 /// `flow::effects`), matching whole look-take, reveal-until and post-search
 /// reveal chains (`super::library::look`) before single-instruction arms.
 pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
+    let _scope = super::library::SearchScope::enter();
     let mut out = Vec::with_capacity(ins.len());
     let mut searched = Vec::new();
     let mut i = 0;
@@ -374,6 +375,7 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         }
         let inst = &ins[i];
         super::library::look::note_search(inst, &mut searched);
+        super::library::note_live(inst);
         if kind(inst) == Some("Effect") {
             let a = args(inst);
             let op = field(a, "operation");
