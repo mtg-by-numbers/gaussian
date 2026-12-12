@@ -1,0 +1,42 @@
+# A flip card's top half is its normal half (CR 710.1a): in hand and on the
+# battlefield before it flips it has the top half's characteristics. It costs
+# the top half's cost to cast, and it is the top half's size until a flip
+# makes it the bottom half's.
+scenario a-flip-card-uses-its-top-half-until-it-flips
+cites 710.1a
+source cr-rule 710.1a
+seats 2
+format duel
+tag faces layers
+def "Dawn Monk" creature 1/1 cost {1}{G} back "Dusk Monk" layout flip
+def "Dusk Monk" creature 3/3 cost {5}
+def "Flip Rite" sorcery cost {G} target creature does "SET_FACE r0, #2, #1; RET"
+
+[setup]
+card p1 hand "Dawn Monk" as @h
+card p1 hand "Flip Rite" as @r
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+card-stats @h 1 1
+mana-value @h 2
+not-offered cast @h
+
+[actions]
+p1 op MOVE @h battlefield
+
+[expect]
+card-stats @h 1 1
+mana-value @h 2
+
+[actions]
+p1 cast @r target @h
+p1 pass
+p2 pass
+
+[expect]
+card-stats @h 3 3

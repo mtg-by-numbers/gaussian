@@ -20,6 +20,9 @@ group! {
     /// A Saga with read ahead is read as one without it: no chapter is chosen
     /// and it enters with one lore counter (CR 702.155a, 702.155b, 715.3b).
     ReadAheadIgnored,
+    /// A Saga's final chapter number is the count of its chapter abilities, not
+    /// the greatest chapter number (CR 715.2d, 715.2e).
+    FinalChapterIsChapterCount,
 }
 
 /// This group declares no rule-wide row: each wrong engine breaks one case.
@@ -55,5 +58,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "read-ahead-a-lore-counter-later-that-turn-triggers-the-next-chapter",
             "read-ahead-the-choice-offers-1-to-the-final-chapter-number",
         ],
+    ),
+    (
+        M::FinalChapterIsChapterCount,
+        &["715.2d", "715.2e"],
+        &["the-final-chapter-is-the-greatest-number-not-the-count-of-chapters"],
     ),
 ];
