@@ -1,0 +1,75 @@
+# A real legendary 0/5 (Oracle id a46d96d9-8e59-4777-8208-7730b9e33240) makes
+# every creature assign combat damage equal to its toughness instead of its
+# power (CR 510.1c, 609.4). p1 attacks p2 with it and a vanilla 3/3: unblocked,
+# the 0/5 deals 5 although its power is 0 (CR 510.1a); p2's vanilla 2/5 blocks
+# the 3/3 and deals 5, not 2, so the 3/3 dies. The rule is every creature's,
+# whoever controls the source (CR 613.11). On p1's next turn the same attack
+# is made again with a second 3/3, and once p2's 2/5 has blocked it p2 destroys
+# the attacking 0/5 with a real instant: the rule ends as its source leaves
+# (CR 611.3a), the damage is dealt later (CR 510.1), so the 2/5 deals its power,
+# 2, the 3/3 survives and p2 takes nothing.
+scenario a-creature-deals-combat-damage-by-its-toughness-while-the-rule-lasts
+cites 510.1a 611.3a
+source cr-rule 510.1a
+seats 2
+format duel
+tag combat static oracle
+def "Stand-in Siege Tower" oracle a46d96d9-8e59-4777-8208-7730b9e33240
+def "Stand-in Brute" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Guard" oracle 17aa790d-d16a-4a90-b8ba-cd50e62f02f0
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Glare" oracle 046b6989-5b56-4b52-a655-109b1eb26a93
+
+[setup]
+card p1 battlefield "Stand-in Siege Tower" as @siege
+card p1 battlefield "Stand-in Brute" as @brute1
+card p1 battlefield "Stand-in Brute" as @brute2
+card p2 battlefield "Stand-in Guard" as @guard
+card p2 hand "Stand-in Glare" as @glare
+card p2 battlefield "Stand-in Meadow" as @meadow1
+card p2 battlefield "Stand-in Meadow" as @meadow2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @siege p2
+p1 attack @brute1 p2
+p1 attack done
+p1 pass
+p2 pass
+p2 block @guard @brute1
+p1 pass-to p1 main2
+
+[expect]
+life p2 15
+zone @brute1 graveyard
+damage @guard 3
+zone @siege battlefield
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @siege p2
+p1 attack @brute2 p2
+p1 pass
+p2 pass
+p2 block @guard @brute2
+p1 pass
+p2 cast @glare target @siege pay @meadow1 0 pay @meadow2 0
+p2 pass
+p1 pass
+p1 pass-to p1 main2
+
+[expect]
+zone @siege graveyard
+zone @brute2 battlefield
+damage @brute2 2
+life p2 15

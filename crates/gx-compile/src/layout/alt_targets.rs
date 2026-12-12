@@ -46,6 +46,12 @@ fn walk(list: &[Effect], ctx: u8, out: &mut [u8; 2]) {
             Effect::ChooseAmong(a) => a.iter().for_each(|v| walk(v, ctx, out)),
             Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| walk(v, ctx, out)),
             Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| walk(v, ctx, out)),
+            Effect::ModalWeighted(p) => p
+                .pick
+                .modal
+                .modes
+                .iter()
+                .for_each(|(_, v)| walk(v, ctx, out)),
             other => note(
                 ctx,
                 out,
@@ -72,10 +78,12 @@ pub(super) fn apply(row: &mut Row, b: &Body) -> Result<(), Refusal> {
     let Some(rec) = row.casting.records.iter_mut().find(|r| r.alternative()) else {
         return Err("compile:alt target without alternative cost".into());
     };
-    if crate::walk::all(&b.effects)
-        .iter()
-        .any(|e| matches!(e, Effect::Modal(_) | Effect::ModalPick(_)))
-    {
+    if crate::walk::all(&b.effects).iter().any(|e| {
+        matches!(
+            e,
+            Effect::Modal(_) | Effect::ModalPick(_) | Effect::ModalWeighted(_)
+        )
+    }) {
         return Err("compile:alt target in modes".into());
     }
     if b.divided.is_some() || routine::targets::share_mask(&b.effects) != 0 {

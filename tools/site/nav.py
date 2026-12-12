@@ -91,7 +91,7 @@ TITLES = {
     "blog/10-wire-protocol-and-clients.md": "Intents in, views out",
     "blog/12-from-reference-server-to-service.md": "Server to service",
     "blog/13-search-primer.md": "Search, a primer",
-    "blog/19-engine-interface-differences.md": "Talking to an engine",
+    "blog/19-engine-interface-differences.md": "Interfaces compared",
     "blog/23-cheaper-decisions.md": "Cheaper decisions",
     "blog/27-cheaper-decisions-2.md": "Cheaper decisions 2",
     "blog/30-cheaper-decisions-3.md": "Cheaper decisions 3",

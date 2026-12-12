@@ -49,6 +49,7 @@ use gx_ir::mana::{ManaMore, ManaRider, ManaWhenSpent, RiderUntil, SpentOn, Use};
 use gx_ir::value::Value as Num;
 
 mod commander;
+mod prohibit;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -60,6 +61,7 @@ pub const KINDS: &[&str] = &[
     "ManaUse::Either",
     "ManaUse::WhenSpent",
     "ManaUse::SpentOn",
+    "ManaUse::Not",
     "ObjectFilter::SharesWithAny",
     "ObjectSet::AnyZone",
     "DistinctProperty::CreatureTypes",
@@ -68,9 +70,9 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/16";
+pub const VERSION: &str = "mana/17";
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
@@ -355,13 +357,14 @@ pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
             spell_subtype: None,
             ability_subtype: None,
             ability_any_zone: false,
+            prohibition: false,
         })),
         Prod::Counted(mana, per, count) => Effect::AddManaCounted { mana, per, count },
     }))
 }
 
 /// A `CardType` name as the use it names, when the set has one.
-fn card_type(name: &str) -> Option<Use> {
+pub(super) fn card_type(name: &str) -> Option<Use> {
     Some(match name {
         "Creature" => Use::Creature,
         "Artifact" => Use::Artifact,
@@ -600,6 +603,9 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
         return None;
     }
     let r = field(a, "restriction");
+    if r.get("Not").is_some() {
+        return Some(prohibit::lower(a, r));
+    }
     if let Some(w) = r.get("WhenSpent") {
         return Some(when_spent(a, w));
     }
@@ -617,7 +623,6 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
         "SpentGives",
         "SpendAs",
         "Purpose",
-        "Not",
     ];
     if r.obj()
         .and_then(<[_]>::first)
@@ -669,6 +674,7 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
                 spell_subtype: subtype,
                 ability_subtype: ability_sub,
                 ability_any_zone: any_zone == Some(true),
+                prohibition: false,
             })))
         });
     Some(lowered)
@@ -730,7 +736,7 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
 /// printed symbol its card's colour identity reads (CR 903.4), which
 /// `gx-compile` `layout::produced` reads from `AddManaMore`; "any colour"
 /// prints none. The colour its source chose is refused.
-fn mana_of(m: &Value) -> Result<Vec<(Mana, u8)>, Refusal> {
+pub(super) fn mana_of(m: &Value) -> Result<Vec<(Mana, u8)>, Refusal> {
     match prod(m, 1)? {
         Prod::Choice(colours, n) if colours == FIVE => Ok(vec![(Mana::Any, n)]),
         Prod::Choice(..) => Err(shape("mana restricted choice")),

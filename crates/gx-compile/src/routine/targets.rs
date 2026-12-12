@@ -392,7 +392,7 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) | Expr::PartySize(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
             Expr::EventAmount
@@ -463,7 +463,11 @@ fn cond(c: &Cond, seen: &mut Seen) {
                 cond(x, seen);
             }
         }
-        Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
+        Cond::Paid(_)
+        | Cond::Kicked
+        | Cond::KickedWith(_)
+        | Cond::GiftPromised
+        | Cond::SpellCastFrom(_) => {}
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
@@ -618,6 +622,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => exclusive_modes(&m.modes, seen),
         Effect::ModalPick(p) => modal_pick(p, seen),
+        Effect::ModalWeighted(p) => modal_pick(&p.pick, seen),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => paid_by::reads(p, seen),
         Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
@@ -629,7 +634,9 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
                 obj_ref(*o, seen);
                 value(n, seen);
             }
-            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::ExtraTurn(p) | gx_ir::effect::KeywordAct::RingTempts(p) => {
+                player_ref(*p, seen)
+            }
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {

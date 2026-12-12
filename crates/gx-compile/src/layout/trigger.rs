@@ -54,6 +54,43 @@ fn once_body(body: &Body) -> Result<bool, Refusal> {
     }
 }
 
+/// The trigger's routine: a held delayed trigger's, one whose whole body is
+/// limited to once each turn under mark `once_ix` (CR 603.2h), or a plain one.
+fn routine_of(
+    ev: &TriggerEvent,
+    body: &Body,
+    st: &Subtypes,
+    (held, once_ix): (bool, Option<u8>),
+) -> Result<routine::Compiled, Refusal> {
+    let became = routine::became_in(ev);
+    match once_ix {
+        _ if held => routine::compile_trigger_held(body, st, became),
+        Some(ix) => routine::compile_trigger_once(body, st, became, ix),
+        None => routine::compile_trigger(body, st, became),
+    }
+}
+
+/// The row's condition: `cond`, or for a body limited to once each turn under
+/// mark `once_ix` the test that it was not taken this turn. The action is
+/// limited, not the trigger (CR 603.2h). A row with a condition of its own is
+/// the pair form's (not built here).
+fn once_cond(
+    cond: gx_prog::spell::Cond,
+    once_ix: Option<u8>,
+) -> Result<gx_prog::spell::Cond, Refusal> {
+    match once_ix {
+        Some(_) if cond.kind != gx_prog::spell::cond::NONE => {
+            Err("engine:once each turn with a row condition".into())
+        }
+        Some(ix) => Ok(gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::ONCE_NOT_TAKEN,
+            value: i16::from(ix),
+            ..gx_prog::spell::Cond::NONE
+        }),
+        None => Ok(cond),
+    }
+}
+
 pub(super) fn trigger_row_with(
     ev: &TriggerEvent,
     body: &Body,
@@ -86,13 +123,8 @@ pub(super) fn trigger_row_with(
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     worn_subject(&filter, ev)?;
     let mode_history = routine::m1p::fight::mode_history(body)?;
-    let c = if held {
-        routine::compile_trigger_held(body, st, routine::became_in(ev))?
-    } else if let (true, Some(ix)) = (limited, once_ix) {
-        routine::compile_trigger_once(body, st, routine::became_in(ev), ix)?
-    } else {
-        routine::compile_trigger(body, st, routine::became_in(ev))?
-    };
+    let once_ix = once_ix.filter(|_| limited);
+    let c = routine_of(ev, body, st, (held, once_ix))?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
@@ -117,19 +149,7 @@ pub(super) fn trigger_row_with(
     )?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
-    let cond = match once_ix.filter(|_| limited) {
-        // CR 603.2h: the action is limited, not the trigger. A row with a
-        // condition of its own is the pair form's (not built here).
-        Some(_) if cond.kind != gx_prog::spell::cond::NONE => {
-            return Err("engine:once each turn with a row condition".into());
-        }
-        Some(ix) => gx_prog::spell::Cond {
-            kind: gx_prog::spell::cond::ONCE_NOT_TAKEN,
-            value: i16::from(ix),
-            ..gx_prog::spell::Cond::NONE
-        },
-        None => cond,
-    };
+    let cond = once_cond(cond, once_ix)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
     let mut tally = Box::new(c.tally);
     tally.row(&cond);
@@ -343,19 +363,32 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
 /// of a departed one: opening the trigger site to both must not let the row
 /// answer no.
 fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(), Refusal> {
-    if !matches!(ev, TriggerEvent::Damage(_)) {
+    let TriggerEvent::Damage(x) = ev else {
         return Ok(());
-    }
-    if filter.reads_worn() {
+    };
+    if filter.reads_worn() && !live_source(x) {
         return Err("engine:attachment state of a gone object".into());
     }
     if filter.reads_family() {
         return Err("engine:keyword family of a gone object".into());
     }
-    if filter.reads_counters() {
+    // "Modified" counts counters as part of the attachment test (CR 700.9).
+    if filter.reads_counters() && !(filter.reads_worn() && live_source(x)) {
         return Err("engine:counter filter site".into());
     }
     Ok(())
+}
+
+/// CR 506.4, 510.1, 510.2, 704.3: combat damage is dealt by a creature on the
+/// battlefield and in combat, and the row is matched as the batch is dealt, before
+/// state-based actions remove anything; a row that tests the source reads its
+/// attachments and counters live. Damage that is not combat damage, and a row
+/// that tests the recipient, are not read that way.
+fn live_source(x: &gx_ir::dmgtrig::DamageEvent) -> bool {
+    x.combat_only
+        && x.subject == gx_ir::dmgtrig::Subject::Source
+        && crate::dmgtrig::row(x)
+            .is_ok_and(|(_, seat, _)| seat & crate::dmgtrig::bits::ON_RECIPIENT == 0)
 }
 
 #[cfg(test)]
@@ -392,10 +425,19 @@ mod tests {
         };
         let worn = Filter::AllOf(vec![creature.clone(), Filter::Modified]);
         assert_eq!(worn_subject(&site(&creature), &damage()), Ok(()));
-        assert_eq!(
-            worn_subject(&site(&worn), &damage()),
-            Err("engine:attachment state of a gone object".to_owned())
-        );
+        // Combat damage tested on its source: read live (CR 510.2, 704.3).
+        assert_eq!(worn_subject(&site(&worn), &damage()), Ok(()));
+        let refused = Err("engine:attachment state of a gone object".to_owned());
+        let mut noncombat = damage();
+        if let TriggerEvent::Damage(n) = &mut noncombat {
+            n.combat_only = false;
+        }
+        assert_eq!(worn_subject(&site(&worn), &noncombat), refused);
+        let mut on_recipient = damage();
+        if let TriggerEvent::Damage(r) = &mut on_recipient {
+            r.recipients = Recipients::Objects(creature.clone());
+        }
+        assert_eq!(worn_subject(&site(&worn), &on_recipient), refused);
         assert_eq!(
             worn_subject(&site(&counted), &damage()),
             Err("engine:counter filter site".to_owned())

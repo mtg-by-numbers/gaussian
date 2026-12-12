@@ -31,7 +31,7 @@ use super::sacrifice::free_set;
 use super::{Compiled, Text, counter::PLUS_ONE, filter_ref, guards::resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::effect::{KeywordAct, ManifestKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
 
@@ -50,7 +50,60 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Monstrosity(n) => monstrosity(n, c, t),
         KeywordAct::PhaseOut(s) => phase_out(s, c, t),
         KeywordAct::Manifest { who, kind, count } => manifest(who, *kind, count, c, t),
+        KeywordAct::RingTempts(p) => ring_tempts(p, c, t),
     }
+}
+
+/// `DESIGNATE seat, RING_TEMPT_STEP, emblem`: the seat's Ring level rises by
+/// one, and its emblem is made on the first (`gx_core::control::combat::require`,
+/// held equal by the scenario crate's `ring_ids_are_the_engine_ones` test).
+pub const RING_TEMPT_STEP: u8 = 12;
+/// `DESIGNATE seat, RING_TEMPT_ACT, #0`: the event "the Ring tempts you".
+pub const RING_TEMPT_ACT: u8 = 13;
+/// `ADD_EFFECT`'s duration code "for as long as the controller stays": the
+/// Ring-bearer designation ends when its controller changes (CR 701.54a).
+const WHILE_CONTROLLED: u16 = 4;
+
+/// The Ring tempts the player `p` (CR 701.54a, 701.54c, 701.54d): the level
+/// rises (the emblem is made on the first tempt); the player chooses a
+/// creature they control, which becomes their Ring-bearer for as long as they
+/// control it, when there is one; and the event happens even with none. The
+/// emblem's face is the routine's next one (`CREATE_EMBLEM`'s numbering),
+/// linked into operand 2 of the first `DESIGNATE`.
+fn ring_tempts(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:ring tempts in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:ring tempts in a batch".into());
+    }
+    let seat = super::player(p, t)?;
+    let face = super::tokens::made(t);
+    let set = free_set(t, "ring tempts")?;
+    t.lines
+        .push(format!("DESIGNATE {seat}, #{RING_TEMPT_STEP}, #{face}"));
+    let mine = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]);
+    let mark = t.next;
+    let f = super::filter_ref_regs(c, &mine, t)?;
+    t.lines.push(format!("CHOOSE_OBJ r{set}, {f}, {seat}"));
+    t.next = mark;
+    let part = crate::effects::next_part(t)?;
+    let o = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("ADD_EFFECT #{part}, r{o}, #{WHILE_CONTROLLED}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
+    }
+    t.lines
+        .push(format!("DESIGNATE {seat}, #{RING_TEMPT_ACT}, #0"));
+    Ok(())
 }
 
 /// The player `who` manifests, cloaks or manifests dread from the top of their

@@ -684,6 +684,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::ALT_PAID => alt_paid(g, source),
         // CR 601.2a, 603.4: "if you cast it (from your hand)".
         cond::CAST_FROM => cast_from(g, source, c.value),
+        // CR 601.2a, 603.2: the cast zone `CastCommitted` carries.
+        cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(e, c.value)),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),

@@ -11,7 +11,7 @@ extending the engine.
 
 1. [Lessons from gorge and dirac](01-gorge-lessons.md): what an earlier engine did the hard way, and the decision and check each lesson became.
 2. [Why effects are routines](04-effects-are-routines.md): which abilities become data and which become programs, against four other engines.
-3. [How players and bots talk to an engine](19-engine-interface-differences.md): a survey of engine interfaces, and how the harness bridges gaussian and gorge decision by decision.
+3. [Engine interfaces compared: how players and bots talk to one](19-engine-interface-differences.md): a survey of engine interfaces, and how the harness bridges gaussian and gorge decision by decision.
 4. [Intents in, views out](10-wire-protocol-and-clients.md): why a client sends only listed option ids, and what that leaves a client to do.
 5. [From server to service](12-from-reference-server-to-service.md): why a stored game is its setup and answers, and what that buys a service.
 

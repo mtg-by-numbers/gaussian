@@ -123,3 +123,41 @@ fn a_test_of_a_gone_object_refuses() {
         assert_eq!(tested(ObjRef::Source, not, Vec::new(), 0), gone);
     }
 }
+
+/// "Whenever an enchanted (or modified) creature you control deals combat damage
+/// to a player": the row is matched as the damage is dealt, before state-based
+/// actions, so the source has its attachments and counters (CR 506.4, 510.2, 704.3).
+/// Damage of any kind still refuses by name (a row that tests the recipient is
+/// the unit test of `layout::trigger`).
+#[test]
+fn a_combat_damage_row_reads_the_worn_state_of_its_source() {
+    use gx_compile::layout;
+    use gx_ir::ability::{Ability, TriggerEvent};
+    use gx_ir::card::Card;
+    use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+    let row = |worn: Filter, combat_only: bool, recipients: Recipients| {
+        let event = TriggerEvent::Damage(Box::new(DamageEvent {
+            sources: Filter::AllOf(vec![Filter::Type(CardType::Creature), worn]),
+            recipients,
+            combat_only,
+            subject: Subject::Source,
+            per: Per::SourceRecipient,
+        }));
+        let body = Body {
+            effects: vec![Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+            ..Default::default()
+        };
+        let card = Card {
+            types: vec![CardType::Creature],
+            abilities: vec![Ability::Triggered { event, body }],
+            ..Card::default()
+        };
+        layout::compile(&card, &Subtypes::default()).map(|_| ())
+    };
+    let gone = Err("engine:attachment state of a gone object".to_owned());
+    let players = || Recipients::Players(PlayerSet::Opponents(PlayerRef::You));
+    for f in [Filter::Modified, Filter::Enchanted, Filter::Equipped] {
+        assert_eq!(row(f.clone(), true, players()), Ok(()));
+        assert_eq!(row(f, false, players()), gone);
+    }
+}

@@ -22,6 +22,8 @@ use gx_prog::spell::ModePick;
 pub struct Modes {
     by_card: Vec<Vec<u8>>,
     picks: Vec<ModePick>,
+    extra: Vec<(Vec<u8>, Vec<gx_prog::spell::Pips>, u32)>,
+    costs: bool,
     by_trigger: Vec<Vec<Vec<u8>>>,
     /// Each card's triggers' `TriggerRow::mode_history`.
     history: Vec<Vec<u8>>,
@@ -33,6 +35,8 @@ impl Modes {
         Self {
             by_card: rows.iter().map(|r| r.mode_targets.clone()).collect(),
             picks: rows.iter().map(|r| r.mode_pick).collect(),
+            extra: rows.iter().map(|r| r.mode_extra.clone()).collect(),
+            costs: rows.iter().any(|r| !r.mode_extra.1.is_empty()),
             by_trigger: rows
                 .iter()
                 .map(|r| r.triggers.iter().map(|t| t.mode_targets.clone()).collect())
@@ -77,6 +81,25 @@ impl Modes {
             .unwrap_or(ModePick::ONE)
     }
 
+    pub fn any_costs(&self) -> bool {
+        self.costs
+    }
+
+    /// The weights, own costs and repeat marks of the spell whose routine is
+    /// `routine` (`Program::mode_weights`, `mode_costs`, `mode_same`).
+    pub fn extra_of_routine(
+        &self,
+        routine: u16,
+    ) -> Option<&(Vec<u8>, Vec<gx_prog::spell::Pips>, u32)> {
+        (routine < statics::BASE)
+            .then(|| {
+                usize::from(routine)
+                    .checked_sub(1)
+                    .and_then(|k| self.extra.get(k))
+            })
+            .flatten()
+    }
+
     /// How long the trigger whose routine is `routine` remembers its chosen
     /// modes (`Program::mode_history`); `NONE` for a spell or another id.
     pub fn history_of_routine(&self, routine: u16) -> u8 {
@@ -89,3 +112,23 @@ impl Modes {
             .unwrap_or(gx_prog::spell::mode_history::NONE)
     }
 }
+
+/// `Program`'s mode facts (weights, own costs, repeat marks) from the
+/// [`Modes`] of [`super::RealBook`], for its impl.
+macro_rules! mode_methods {
+    ($s:ident) => {
+        fn has_mode_costs(&$s) -> bool {
+            $s.modes.any_costs()
+        }
+        fn mode_weights(&$s, r: u16) -> &[u8] {
+            $s.modes.extra_of_routine(r).map_or(&[], |e| &e.0)
+        }
+        fn mode_costs(&$s, r: u16) -> &[gx_prog::spell::Pips] {
+            $s.modes.extra_of_routine(r).map_or(&[], |e| &e.1)
+        }
+        fn mode_same(&$s, r: u16) -> u32 {
+            $s.modes.extra_of_routine(r).map_or(0, |e| e.2)
+        }
+    };
+}
+pub(crate) use mode_methods;

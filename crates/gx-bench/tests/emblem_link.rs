@@ -97,3 +97,39 @@ fn the_same_emblem_is_one_row() {
     assert_eq!(imms(&rows[0], Opcode::CreateEmblem, 0), vec![3]);
     assert_eq!(imms(&rows[1], Opcode::CreateEmblem, 0), vec![3]);
 }
+
+/// The `DESIGNATE seat, RING_TEMPT_STEP, #emblem` of `row`: its third operand.
+fn ring_emblems(row: &Row) -> Vec<u16> {
+    let step = gx_compile::routine::keyword_act::RING_TEMPT_STEP;
+    row.ops
+        .iter()
+        .filter_map(|o| Instr::decode(*o).ok())
+        .filter(|i| i.op == Opcode::Designate && i.args[1] == Arg::Imm(u16::from(step)))
+        .map(|i| match i.args[2] {
+            Arg::Imm(n) => n,
+            a => panic!("not an immediate: {a:?}"),
+        })
+        .collect()
+}
+
+fn tempt() -> Effect {
+    use gx_front::ir::effect::KeywordAct;
+    Effect::KeywordAct(Box::new(KeywordAct::RingTempts(PlayerRef::You)))
+}
+
+/// CR 701.54c, 114.1: a card that tempts links the Ring's emblem face past the
+/// cards, into operand 2 of the one `DESIGNATE` with `RING_TEMPT_STEP` and no
+/// other op; the face has no ability (an emblem linked as any card would have
+/// that card's abilities), no name, and one row serves every tempt.
+#[test]
+fn the_rings_emblem_is_its_own_row_with_no_abilities() {
+    let mut rows = vec![card(vec![tempt(), tempt()]), card(vec![tempt()])];
+    let mut backs = Vec::new();
+    let linked = link(&mut rows, &mut backs).expect("links");
+    assert_eq!(rows.len(), 3, "two cards and one emblem row");
+    assert_eq!(ring_emblems(&rows[0]), vec![3, 3]);
+    assert_eq!(ring_emblems(&rows[1]), vec![3]);
+    let emblem = &rows[2];
+    assert!(emblem.abilities.is_empty() && emblem.triggers.is_empty() && emblem.statics.is_empty());
+    assert_eq!(linked.names[0], 0, "an emblem has no name (CR 114.3)");
+}

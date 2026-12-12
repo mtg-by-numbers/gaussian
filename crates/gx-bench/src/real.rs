@@ -388,9 +388,9 @@ impl Program for RealBook {
     fn mode_targets(&self, routine: u16) -> &[u8] {
         self.modes.of_routine(routine)
     }
-    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
-        self.modes.pick_of_routine(routine)
-    }
+    #[rustfmt::skip]
+    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { self.modes.pick_of_routine(routine) }
+    modal::mode_methods!(self);
     fn up_to_targets(&self, routine: u16) -> u16 {
         upto::of(&self.rows, routine)
     }

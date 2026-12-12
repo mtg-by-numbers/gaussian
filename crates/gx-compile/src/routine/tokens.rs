@@ -45,6 +45,14 @@ pub(super) fn made(t: &Text<'_>) -> usize {
                     l.strip_prefix("CREATE_EMBLEM ")
                         .and_then(|l| l.split(", ").next())
                 })
+                // The Ring's emblem (CR 701.54c): the third operand of the
+                // `DESIGNATE seat, RING_TEMPT_STEP, #J` of a tempt.
+                .or_else(|| {
+                    let l = l.strip_prefix("DESIGNATE ")?;
+                    let l =
+                        l.split_once(&format!(", #{}, ", super::keyword_act::RING_TEMPT_STEP))?;
+                    Some(l.1)
+                })
         })
         .collect();
     ks.sort_unstable();

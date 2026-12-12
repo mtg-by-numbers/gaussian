@@ -19,6 +19,8 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::Not(x) | Cond::OnEvent(x) => cond_mentions_kick(x),
         Cond::All(v) | Cond::Any(v) => v.iter().any(cond_mentions_kick),
         Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
+        // CR 601.2a, 603.2: the zone the event's spell was cast from.
+        Cond::SpellCastFrom(_) => false,
         // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
         Cond::OpponentHasMore(_)
         | Cond::Monarch(_)
@@ -115,6 +117,11 @@ fn walk_kicked_targets(
                     walk_kicked_targets(v, in_kicked, kicked, uncond);
                 }
             }
+            Effect::ModalWeighted(p) => {
+                for (_, v) in &p.pick.modal.modes {
+                    walk_kicked_targets(v, in_kicked, kicked, uncond);
+                }
+            }
             other => {
                 let m = routine::targets::mask(core::slice::from_ref(other));
                 if in_kicked {
@@ -204,6 +211,11 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
                     walk_only(v, ctx, outside, with);
                 }
             }
+            Effect::ModalWeighted(p) => {
+                for (_, v) in &p.pick.modal.modes {
+                    walk_only(v, ctx, outside, with);
+                }
+            }
             other => put(
                 ctx,
                 outside,
@@ -217,7 +229,7 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
 /// Whether any effect at any depth of `list` is a modal choice.
 fn has_modes(list: &[Effect]) -> bool {
     list.iter().any(|e| match e {
-        Effect::Modal(_) | Effect::ModalPick(_) => true,
+        Effect::Modal(_) | Effect::ModalPick(_) | Effect::ModalWeighted(_) => true,
         Effect::If {
             then, otherwise, ..
         } => has_modes(then) || has_modes(otherwise),
