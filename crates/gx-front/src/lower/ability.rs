@@ -173,6 +173,7 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         "OwnersHand" => Destination::Hand,
         "OwnersGraveyard" => Destination::Graveyard,
         "Exile" if field(a, "visibility").str() == Some("FaceUp") => Destination::Exile,
+        "Library" if top_or_bottom(a) => Destination::LibraryTopOrBottom,
         "Library" => match field(a, "position").str() {
             Some("Top") => Destination::LibraryTop,
             Some("Bottom") => Destination::LibraryBottom,
@@ -187,6 +188,15 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         return Err(shape("arrival"));
     }
     Ok(dest)
+}
+
+/// A library destination whose owner chooses top or bottom, arriving plain in
+/// the default order (CR 401.4: the owner decides; 400.3).
+fn top_or_bottom(a: &Value) -> bool {
+    field(a, "position")
+        .get("TopOrBottom")
+        .is_some_and(|p| field(p, "chooser").str() == Some("Owners"))
+        && field(a, "order").str() == Some("DestinationDefault")
 }
 
 fn counter(k: &Value) -> Result<Counter, Refusal> {

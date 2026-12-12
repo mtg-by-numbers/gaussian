@@ -16,6 +16,8 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::Compiled;
+
+mod top_or_bottom;
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -40,6 +42,9 @@ pub(super) fn line(
         && t.copy(*i) != *i
     {
         return Err("compile:target read after return".into());
+    }
+    if d == Destination::LibraryTopOrBottom {
+        return top_or_bottom::line(s, alone, c, t);
     }
     if d == Destination::LibraryShuffled {
         return shuffled(s, alone, t, c);
@@ -92,6 +97,8 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
         // A move into the shuffled library is [`shuffled`]'s: one move and a
         // shuffle of the library, never a lone op.
         Destination::LibraryShuffled => return Err("compile:shuffled library move".into()),
+        // One object's own routine ([`super::top_or_bottom`]), never a lone op.
+        Destination::LibraryTopOrBottom => return Err("compile:top or bottom move".into()),
     })
 }
 
@@ -105,7 +112,9 @@ pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
         Destination::Graveyard => (3, 0),
         Destination::LibraryTop => (0, 0),
         Destination::LibraryBottom => (256, 0),
-        Destination::LibraryFromTop(_) | Destination::LibraryShuffled => {
+        Destination::LibraryFromTop(_)
+        | Destination::LibraryShuffled
+        | Destination::LibraryTopOrBottom => {
             return Err(super::sacrifice::THIS_WAY.into());
         }
     })
@@ -367,6 +376,7 @@ pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
         | Destination::LibraryTop
         | Destination::LibraryBottom
         | Destination::LibraryFromTop(_)
-        | Destination::LibraryShuffled => false,
+        | Destination::LibraryShuffled
+        | Destination::LibraryTopOrBottom => false,
     }
 }
