@@ -173,7 +173,7 @@ pub const KEYS: &[Key] = &[
     Key { name: "walk", section: Search, state: Built, default: "\"hbot\"", set: |s, k, v| { s.walk = if word(k, v, &["hbot", "heuristic"])? == "hbot" { Walk::Hbot } else { Walk::Heuristic }; Ok(()) }, label: |s| (s.walk == Walk::Heuristic).then(|| "walk=heuristic".into()) },
     Key { name: "sims", section: Search, state: Built, default: "100", set: |s, k, v| { s.config.sims = int(k, v, 1, MAX)? as u32; Ok(()) }, label: |s| num("sims", s.config.sims, D.sims) },
     Key { name: "sims_pool", section: Search, state: Built, default: "\"\"", set: set_sims_pool, label: sims_pool_label },
-    Key { name: "worlds", section: Search, state: Built, default: "0", set: |s, k, v| { s.config.worlds = int(k, v, 0, MAX)? as u32; Ok(()) }, label: |s| num("worlds", s.config.worlds, D.worlds) },
+    Key { name: "worlds", section: Search, state: Built, default: "0", set: |s, k, v| { s.config.worlds = int(k, v, 0, MAX)? as u32; if s.config.worlds > 0 { s.config.world_seeds = true; } /* held worlds need seeds to resume */ Ok(()) }, label: |s| num("worlds", s.config.worlds, D.worlds) },
     Key { name: "max_steps", section: Search, state: Built, default: "256", set: |s, k, v| { s.config.walk_cap = int(k, v, 1, MAX)? as u32; Ok(()) }, label: |s| num("max_steps", s.config.walk_cap, D.walk_cap) },
     Key { name: "limit", section: Search, state: Built, default: "6", set: |s, k, v| { s.config.candidates = int(k, v, 1, CAND)? as u8; Ok(()) }, label: |s| num("limit", s.config.candidates.into(), D.candidates.into()) },
     Key { name: "cpuct", section: Search, state: Built, default: "1.25", set: |s, k, v| { s.config.cpuct = cpuct(k, v)?; Ok(()) }, label: |s| num("cpuct_q16", s.config.cpuct, D.cpuct) },

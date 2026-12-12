@@ -184,7 +184,8 @@ impl<P: Clone> Snaps<P> {
     /// `world`, with the point `(dec, codes, cands, plans)`, the policies and
     /// the two counters. A world at its quota (or a full pool) replaces its
     /// childless snapshot whose edge has the fewest visits (`visits`), when
-    /// that is fewer than `edge`'s; `None` when it has no such slot.
+    /// that is fewer than `edge`'s; `None` when it has no such slot. The
+    /// flag is whether the slot replaced one.
     pub(super) fn save(
         &mut self,
         key: (u32, u16, u32),
@@ -193,7 +194,7 @@ impl<P: Clone> Snaps<P> {
         point: (Decision, &[u32], &Cands, &Plans),
         counters: (u32, u32),
         visits: impl Fn(u32) -> u32,
-    ) -> Option<u16> {
+    ) -> Option<(u16, bool)> {
         let wi = key.0 as usize;
         let per = *self.per.get(wi)?;
         let fresh = self.used < self.cap && per < self.quota;
@@ -235,7 +236,7 @@ impl<P: Clone> Snaps<P> {
                 self.insert(j);
             }
         }
-        Some(i)
+        Some((i, !fresh))
     }
 
     /// Enters slot `i` under its key.

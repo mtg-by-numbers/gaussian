@@ -209,6 +209,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// deal could not be copied.
     fn go_live(&mut self, root: &Root<'_>, cur: u16, sim: &Sim, out: &mut Outcome) -> bool {
         if cur == ROOT {
+            out.root_starts += 1;
             self.reset(sim.seed);
             return self
                 .world
@@ -249,8 +250,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             (sim.ord, sim.spent),
             |e| self.tree.edge(e).n,
         ) {
-            Some(s) => {
+            Some((s, replaced)) => {
                 out.snapshots += 1;
+                out.slots_replaced += u32::from(replaced);
                 s
             }
             None => {

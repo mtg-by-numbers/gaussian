@@ -173,6 +173,12 @@ static TT_HITS: AtomicU64 = AtomicU64::new(0);
 static RESUMED: AtomicU64 = AtomicU64::new(0);
 static SNAPSHOTS: AtomicU64 = AtomicU64::new(0);
 static RESTORES: AtomicU64 = AtomicU64::new(0);
+/// Points with no slot, slots replaced, simulations that started at the root
+/// in a held world, and searches unarmed with `worlds > 0`.
+static NO_SLOT: AtomicU64 = AtomicU64::new(0);
+static REPLACED: AtomicU64 = AtomicU64::new(0);
+static ROOT_STARTS: AtomicU64 = AtomicU64::new(0);
+static UNARMED: AtomicU64 = AtomicU64::new(0);
 /// The summed depth of every search's deepest node.
 static DEPTHS: AtomicU64 = AtomicU64::new(0);
 /// The knob counters of every tree search: passes skipped (`skip_pass`), and
@@ -310,7 +316,8 @@ pub fn report() -> Option<String> {
          {:.2} plans merged, {:.2} plans short, {:.2} plans floating, {:.2} plans exact; \
          plans played by the seat: {} searches listed a plan, {} chose one, {} played to the \
          cast, {} dropped; live pool at the cast: {} exact, {} short, {} floating; resume per \
-         search: {:.1} edges resumed, {:.2} snapshots, {:.2} restores",
+         search: {:.1} edges resumed, {:.2} snapshots, {:.2} restores, {:.2} points with no slot, \
+         {:.2} slots replaced, {:.2} root starts, {:.1}% edges resumed{}",
             per(&NODES),
             per(&WALKED),
             per(&REPLAYED),
@@ -335,6 +342,14 @@ pub fn report() -> Option<String> {
             per(&RESUMED),
             per(&SNAPSHOTS),
             per(&RESTORES),
+            per(&NO_SLOT),
+            per(&REPLACED),
+            per(&ROOT_STARTS),
+            edge_rate(),
+            match UNARMED.load(Ordering::Relaxed) {
+                0 => String::new(),
+                u => format!(", {u} searches unarmed with worlds > 0"),
+            },
         ) + &leaves()
             + &changed(),
     )
@@ -381,7 +396,20 @@ fn hit_rate() -> f64 {
     100.0 * TT_HITS.load(Ordering::Relaxed) as f64 / probes as f64
 }
 
-fn count(o: &tree::Outcome) {
+/// The share of tree edges descended from a snapshot, in percent: `resumed /
+/// (resumed + replayed)`; `0.0` when both are 0.
+fn edge_rate() -> f64 {
+    let (r, p) = (
+        RESUMED.load(Ordering::Relaxed),
+        REPLAYED.load(Ordering::Relaxed),
+    );
+    if r + p == 0 {
+        return 0.0;
+    }
+    100.0 * r as f64 / (r + p) as f64
+}
+
+fn count(o: &tree::Outcome, worlds: u32) {
     SEARCHES.fetch_add(1, Ordering::Relaxed);
     NODES.fetch_add(u64::from(o.nodes), Ordering::Relaxed);
     WALKED.fetch_add(o.decisions, Ordering::Relaxed);
@@ -403,6 +431,10 @@ fn count(o: &tree::Outcome) {
     RESUMED.fetch_add(o.resumed, Ordering::Relaxed);
     SNAPSHOTS.fetch_add(u64::from(o.snapshots), Ordering::Relaxed);
     RESTORES.fetch_add(u64::from(o.restores), Ordering::Relaxed);
+    NO_SLOT.fetch_add(u64::from(o.resume_full), Ordering::Relaxed);
+    REPLACED.fetch_add(u64::from(o.slots_replaced), Ordering::Relaxed);
+    ROOT_STARTS.fetch_add(u64::from(o.root_starts), Ordering::Relaxed);
+    UNARMED.fetch_add(u64::from(o.resume_unarmed && worlds > 0), Ordering::Relaxed);
 }
 
 /// Counts what a followed plan step reported: the cast played with the pool
@@ -469,7 +501,7 @@ impl Seat {
         }
         let root = Root::new(&*pos.g, &*pos.d, pos.program, *dec, codes).after(self.prev.as_ref());
         let o = s.run(&root, &SearchCtx { seed: cx.seed }, &self.cfg, &mut Never);
-        count(&o);
+        count(&o, self.cfg.worlds);
         self.depth.add(&o);
         self.qgap.add(&o);
         self.root = Some(o);
