@@ -10,7 +10,7 @@
 //! source can still add) pays the locked total:
 //!
 //! 1. The ability is the lowest slot and index that is ready, adds constant
-//!    mana and has one chosen leg of the kinds above.
+//!    mana and has one chosen leg of the kinds above, for one object.
 //! 2. Its object is the lowest-slot one among those that are no source the
 //!    payment may still use, then the lowest among the mechanical sources,
 //!    then the source (the ability's own or another) that leaves the potential
@@ -103,12 +103,7 @@ fn units_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<u32, StepError> {
     let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
     try_potential_into_without(cx, seat, ([Some(slot), None], None), &mut s)?;
-    let units: u32 = s
-        .cells
-        .iter()
-        .map(|&c| u32::from(gx_state::event::mana::count(c)))
-        .sum();
-    Ok(units + u32::from(s.coupled.len))
+    Ok(s.units())
 }
 
 /// The rank of the candidate in `slot` (0: no source; 1: a mechanical source,
@@ -237,7 +232,8 @@ pub(crate) fn try_first_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
                 break;
             };
             let mask = pure_ops_admit(&ab, admit);
-            let Some(l) = the_leg(&ab).filter(|_| ab.mana && free(&ab) && mask != 0) else {
+            let Some(l) = the_leg(&ab).filter(|l| l.n == 1 && ab.mana && free(&ab) && mask != 0)
+            else {
                 continue;
             };
             if life_cost(&ab) == 0 && !bar.bars(slot, &ab) && try_ready(cx, seat, slot, &ab, true)?

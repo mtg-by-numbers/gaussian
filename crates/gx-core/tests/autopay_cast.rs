@@ -59,8 +59,8 @@ const ELDER: u16 = 16;
 const fn sac(kind: u8) -> [Leg; 1] {
     [Leg { kind, n: 1, filter: Filter::ANY }]
 }
-const SAC_ANY: [Leg; 1] = sac(leg::SACRIFICE);
-const SAC_OTHER: [Leg; 1] = sac(leg::SACRIFICE_OTHER);const WHITE: u32 = mana::word(mana::key(0, 0, mana::GENERIC), 1);
+const SAC_OTHER: [Leg; 1] = sac(leg::SACRIFICE_OTHER);
+const WHITE: u32 = mana::word(mana::key(0, 0, mana::GENERIC), 1);
 const COLOURLESS: u32 = mana::word(mana::key(0, 5, mana::GENERIC), 1);
 const COLOUR_WORDS: [[u32; 1]; 5] = [
     [WHITE],
@@ -131,7 +131,7 @@ impl Book {
         let (tap, costs): (bool, &[Leg]) = match card {
             ONCE_PRISM => (false, &ONCE_LEG),
             BLOOD_PRISM => (true, &LIFE_LEG),
-            ALTAR => (false, &SAC_ANY),
+            ALTAR => (false, &const { sac(leg::SACRIFICE) }),
             ELDER => (false, &SAC_OTHER),
             _ => (true, &[]),
         };
