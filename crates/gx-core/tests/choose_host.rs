@@ -1,6 +1,7 @@
 //! The pick list of a compiled `Effect::AttachToChosen` (CR 608.2d, 701.3a, 115.10):
-//! one `CHOOSE_OBJ` for the named seat over the lands, no yes or no first (the
-//! control layer poses no question when no land is a candidate).
+//! one `CHOOSE_OBJS` of exactly one land for the named seat, any controller's, no
+//! yes or no first (the control layer poses no question when no land is a
+//! candidate).
 
 gx_alloc::install!();
 
@@ -130,7 +131,9 @@ impl W {
 /// The routine `AttachToChosen { what: Source, player, set: lands }` compiles to,
 /// with the chooser's seat spelled as `seat`.
 fn routine(seat: &str) -> String {
-    format!("CHOOSE_OBJ r0, #0, {seat}\nFOR_EACH_IN r0, s0, #4\nATTACH_TO ctx.self, r0\nNEXT #1\nRET")
+    format!(
+        "ADD r2, {seat}, #64768\nCHOOSE_OBJS r3, #0, r2\nFOR_EACH_IN r0, s0, #5\nATTACH_TO ctx.self, r0\nNEXT #2\nRET"
+    )
 }
 
 #[test]
@@ -146,7 +149,7 @@ fn another_seat_gets_one_pick_list() {
                 seat: 1,
                 min: 1,
                 max: 1,
-                reg: 0,
+                reg: 3,
                 ..
             })
         ),
