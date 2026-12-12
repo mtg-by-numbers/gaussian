@@ -223,6 +223,7 @@ files! {
     search_any_number = "search_any_number.rs",
     search_in_body = "search_in_body.rs",
     shared_name = "shared_name.rs",
+    size_one_side = "size_one_side.rs",
     snow_mana = "snow_mana.rs",
     source_cache = "source_cache.rs",
     spectacle = "spectacle.rs",
