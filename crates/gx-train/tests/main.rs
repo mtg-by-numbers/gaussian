@@ -28,4 +28,5 @@ files! {
     quant = "quant.rs",
     score = "score.rs",
     train = "train.rs",
+    two_seat = "two_seat.rs",
 }
