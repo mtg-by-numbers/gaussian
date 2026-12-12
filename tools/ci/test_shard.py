@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -117,10 +118,103 @@ class Deal(unittest.TestCase):
             self.assertIn(row, gated)
 
     def test_missing_cost_file_is_empty(self):
-        self.assertEqual(shard.load_cost(os.path.join(HERE, "no-such-cost.json")), {"test": {}, "bench": {}})
+        self.assertEqual(shard.load_cost(os.path.join(HERE, "no-such-cost.json")), {"test": {}, "target": {}, "bench": {}})
 
     def test_empty_shard_prints_nothing(self):
         self.assertEqual(shard.test_patterns([("crates/a", 1)], 2, 3), [])
+
+
+GB = "crates/gx-bench"
+GB_TARGETS = ["//crates/gx-bench:t%d" % n for n in range(9)]
+SPLIT = {GB: GB_TARGETS}
+SPLIT_FIXTURE = FIXTURE + [(GB, 90)]
+
+
+def covered(weights, k, split, seconds=None, only=None):
+    """(label or crate dir -> how many shards run it) over shards 1..k, shard 1's `//...` minus its exclusions."""
+    items = [d for d, _ in shard.split_weights(weights, split, seconds)]
+    runs = dict.fromkeys(items, 0)
+    for i in range(1, k + 1):
+        out = shard.test_patterns(weights, i, k, only, split, seconds)
+        if i == 1 and (only is None or "//..." in only):
+            self_out = {p[1:] for p in out[1:]}
+            for d in items:
+                if shard.pattern(d) not in self_out:
+                    runs[d] += 1
+        else:
+            for d in items:
+                runs[d] += out.count(shard.pattern(d))
+    return runs
+
+
+class SplitByTarget(unittest.TestCase):
+    def test_every_target_runs_in_exactly_one_shard(self):
+        for k in range(1, 9):
+            runs = covered(SPLIT_FIXTURE, k, SPLIT)
+            self.assertEqual(set(runs.values()), {1}, k)
+            self.assertTrue(set(GB_TARGETS) <= set(runs) and GB not in runs, k)
+
+    def test_the_crate_is_spread_over_shards(self):
+        dealt = shard.deal(shard.split_weights(SPLIT_FIXTURE, SPLIT), 4)
+        self.assertGreater(sum(1 for s in dealt if any(d in GB_TARGETS for d in s)), 1)
+
+    def test_a_target_with_no_recorded_cost_still_runs(self):
+        seconds = {t: 50 for t in GB_TARGETS[:-1]}  # the last one has no entry
+        for k in range(1, 9):
+            self.assertEqual(set(covered(SPLIT_FIXTURE, k, SPLIT, seconds).values()), {1}, k)
+        weights = dict(shard.split_weights(SPLIT_FIXTURE, SPLIT, seconds))
+        self.assertEqual(weights[GB_TARGETS[-1]], 10)  # an equal share of the crate's 90
+
+    def test_a_recorded_cost_for_a_vanished_target_is_ignored(self):
+        seconds = {"//crates/gx-bench:gone": 999}
+        runs = covered(SPLIT_FIXTURE, 4, SPLIT, seconds)
+        self.assertNotIn("//crates/gx-bench:gone", runs)
+        self.assertEqual(set(runs.values()), {1})
+
+    def test_only_keeps_the_targets_of_an_affected_crate(self):
+        only = {"//crates/gx-bench/..."}
+        for k in range(1, 6):
+            self.assertEqual(set(covered(SPLIT_FIXTURE, k, SPLIT, None, only).values()) - {0}, {1}, k)
+            runs = covered(SPLIT_FIXTURE, k, SPLIT, None, only)
+            self.assertTrue(all(runs[t] == 1 for t in GB_TARGETS), k)
+        out = [p for i in (1, 2, 3) for p in shard.test_patterns(SPLIT_FIXTURE, i, 3, {"//crates/a/..."}, SPLIT)]
+        self.assertEqual(out, ["//crates/a/..."])
+
+    def test_unsplit_crates_are_unchanged(self):
+        for k in range(1, 7):
+            self.assertEqual(shard.test_patterns(FIXTURE, 1, k, None, {}), shard.test_patterns(FIXTURE, 1, k))
+
+    def test_a_heavy_target_is_not_dealt_with_the_whole_crate(self):
+        seconds = {GB_TARGETS[0]: 500}
+        shards = shard.deal(shard.split_weights(SPLIT_FIXTURE, SPLIT, seconds), 3)
+        home = [s for s in shards if GB_TARGETS[0] in s][0]
+        self.assertEqual([d for d in home if d.startswith("//")], [GB_TARGETS[0]])
+
+    def test_the_query_failing_fails_the_job(self):
+        with mock.patch.object(shard, "list_targets", side_effect=RuntimeError("no bazelisk")):
+            self.assertEqual(run_main(["test", "1/2"])[0], 1)
+        self.assertEqual(run_main(["test", "1/1"])[0], 0)
+
+    def test_the_query_runs_only_for_the_crate_and_not_for_one_shard(self):
+        with mock.patch.object(shard, "list_targets", return_value=GB_TARGETS) as q:
+            run_main(["test", "1/1"])
+            self.assertEqual(q.call_count, 0)
+            rc, out = run_main(["test", "1/4"])
+            q.assert_called_once_with(GB, ROOT)
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.split()[0], "//...")
+
+    def test_list_targets_reads_the_query_and_refuses_a_failure(self):
+        ok = subprocess.CompletedProcess([], 0, "//crates/gx-bench:b\n//crates/gx-bench:a\nLoading\n", "")
+        with mock.patch.object(subprocess, "run", return_value=ok):
+            self.assertEqual(shard.list_targets(GB), ["//crates/gx-bench:a", "//crates/gx-bench:b"])
+        bad = subprocess.CompletedProcess([], 7, "", "boom")
+        with mock.patch.object(subprocess, "run", return_value=bad):
+            with self.assertRaises(RuntimeError):
+                shard.list_targets(GB)
+        with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("x")):
+            with self.assertRaises(RuntimeError):
+                shard.list_targets(GB)
 
 
 class Only(unittest.TestCase):
@@ -155,7 +249,8 @@ class Only(unittest.TestCase):
         self.addCleanup(os.remove, p)
         with open(p, "w") as fh:
             fh.write("//crates/gx-core/...\n\n")
-        outs = [run_main(["test", f"{i}/2", "--only", p]) for i in (1, 2)]
+        with mock.patch.object(shard, "list_targets", return_value=[]):
+            outs = [run_main(["test", f"{i}/2", "--only", p]) for i in (1, 2)]
         self.assertEqual([rc for rc, _ in outs], [0, 0])
         lines = [ln for _, o in outs for ln in o.split()]
         self.assertEqual(lines, ["//crates/gx-core/..."])

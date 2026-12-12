@@ -13,6 +13,14 @@ print `//crates/<dir>/...` for their crates. Shard 1 prints `//...` and then `-/
 for every crate dealt elsewhere, so what lies outside `crates/` is always in shard 1 and the union
 is `//...` by construction. K=1 prints `//...` alone.
 
+A crate in SPLIT (gx-bench: its tests are half of all test time) is dealt by test target, not whole:
+`bazelisk query 'tests(//crates/gx-bench:all)'` lists them, each is weighed by its recorded seconds
+("target" in shard-cost.json, by label) or, when none is recorded, an equal share of the crate's
+weight, and each goes to exactly one shard as `//crates/gx-bench:<name>`; shard 1 prints
+`-//crates/gx-bench:<name>` for the ones dealt elsewhere. A target the file does not know still runs,
+since the list comes from the query. When the query fails the job fails (exit 1): a shard that dealt the
+crate whole would disagree with the others.
+
 `--only FILE` keeps only the crates named in the patterns scope.py printed (`//...` means all): a
 shard that is left with nothing prints nothing. A pattern that names no crate here goes to shard 1.
 
@@ -27,22 +35,24 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 COST = os.path.join(HERE, "shard-cost.json")
+SPLIT = ("crates/gx-bench",)
 
 
 def load_cost(path=COST):
-    """{"test": {crate name: seconds}, "bench": {row: seconds}} from the recorded cost file; empty when absent."""
+    """{"test": {crate name: seconds}, "target": {label: seconds}, "bench": {row: seconds}} from the recorded cost file; empty when absent."""
     try:
         with open(path) as fh:
             doc = json.load(fh)
     except FileNotFoundError:
-        return {"test": {}, "bench": {}}
-    return {"test": dict(doc.get("test") or {}), "bench": dict(doc.get("bench") or {})}
+        return {"test": {}, "target": {}, "bench": {}}
+    return {k: dict(doc.get(k) or {}) for k in ("test", "target", "bench")}
 
 
 def parse_spec(spec):
@@ -86,17 +96,55 @@ def deal(weights, k):
     return [sorted(s) for s in shards]
 
 
-def test_patterns(weights, i, k, only=None):
-    """Bazel patterns of test shard `i` of `k`; `only` is a set of patterns (or None for all)."""
-    shards = deal(weights, k)
-    pat = lambda d: "//%s/..." % d  # noqa: E731
-    known = {pat(d) for d, _ in weights}
+def list_targets(crate, root=ROOT):
+    """Labels of the test targets of `crate` (`crates/<dir>`), sorted. RuntimeError when the query fails: every
+    shard must deal the same list, so one that dealt the crate whole would run its tests twice or never."""
+    cmd = [os.path.join(root, ".bin", "bazelisk"), "query", "--output=label", "tests(//%s:all)" % crate]
+    try:
+        res = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=240)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise RuntimeError("cannot list the test targets of %s: %s" % (crate, e))
+    if res.returncode != 0:
+        raise RuntimeError("cannot list the test targets of %s: %s" % (crate, res.stderr.strip()[-300:]))
+    return sorted({ln.strip() for ln in res.stdout.splitlines() if ln.strip().startswith("//")})
+
+
+def split_weights(weights, split, seconds=None):
+    """`weights` with each crate in `split` ({dir: [labels]}) replaced by one item per label: its recorded
+    seconds (`seconds`, by label), else an equal share of the crate's weight (at least 1)."""
+    seconds = seconds or {}
+    out = []
+    for d, w in weights:
+        labels = split.get(d) or []
+        if not labels:
+            out.append((d, w))
+            continue
+        out += [(t, seconds.get(t, max(1, w / len(labels)))) for t in labels]
+    return out
+
+
+def pattern(item):
+    """Bazel pattern of a dealt item: a crate directory or a target label."""
+    return item if item.startswith("//") else "//%s/..." % item
+
+
+def parent(item):
+    """The crate directory of a dealt item."""
+    return item[2:].split(":")[0] if item.startswith("//") else item
+
+
+def test_patterns(weights, i, k, only=None, split=None, seconds=None):
+    """Bazel patterns of test shard `i` of `k`; `only` is a set of patterns (or None for all);
+    `split` is {crate dir: [target labels]} for the crates dealt by target."""
+    items = split_weights(weights, split or {}, seconds)
+    shards = deal(items, k)
+    known = {pattern(d) for d, _ in weights}
     mine = shards[i - 1]
     if only is None or "//..." in only:
         if i == 1:
-            return ["//..."] + ["-" + pat(d) for j, s in enumerate(shards) if j != 0 for d in s]
-        return [pat(d) for d in mine]
-    out = [pat(d) for d in mine if pat(d) in only]
+            return ["//..."] + ["-" + pattern(d) for j, s in enumerate(shards) if j != 0 for d in s]
+        return [pattern(d) for d in mine]
+    out = [pattern(d) for d in mine if pattern(parent(d)) in only]
     if i == 1:
         out += sorted(p for p in only if p not in known)
     return out
@@ -179,7 +227,14 @@ def main(argv=None):
         if a.only:
             with open(a.only) as fh:
                 only = {ln.strip() for ln in fh if ln.strip()}
-        for ln in test_patterns(crate_weights(a.root, load_cost()["test"]), i, k, only):
+        cost = load_cost()
+        weights = crate_weights(a.root, cost["test"])
+        try:
+            split = {d: list_targets(d, a.root) for d, _ in weights if d in SPLIT} if k > 1 else {}
+        except RuntimeError as e:
+            print("shard: %s" % e, file=sys.stderr)
+            return 1
+        for ln in test_patterns(weights, i, k, only, split, cost["target"]):
             print(ln)
     elif a.group == "bench-all":
         print(",".join(bench_all_rows(i, k)))
