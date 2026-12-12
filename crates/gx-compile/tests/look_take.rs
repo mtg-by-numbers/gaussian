@@ -133,7 +133,7 @@ fn a_reveal_until_compiles_to_the_scenario_ops() {
 #[test]
 fn a_search_then_reveal_found_reveals_the_finds() {
     let text = "LOAD r0, #1; SEARCH r0, #0, ctx.controller; BATCH_OPEN; \
-        FOR_EACH_IN r1, s0, #6; REVEAL r1, #255; NEXT #3; BATCH_CLOSE; RET";
+        FOR_EACH_IN r0, s0, #6; REVEAL r0, #255; NEXT #3; BATCH_CLOSE; RET";
     let b = body(vec![search(), Library::RevealFound(0)]);
     assert_eq!(ops_of(&b), want(text));
 }

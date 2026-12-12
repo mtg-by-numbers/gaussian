@@ -44,16 +44,15 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Seats::Opponents => seats::OPPONENTS,
     };
     // The seat register and every temporary the body takes are dead once the
-    // loop exits; the one shared token destination survives only if the body
-    // took it (CR 701.16a).
+    // loop exits; any live binding or payment survives via `release`.
     let mark = t.next;
-    let values = t.bound_values.len();
     let batch = !t.batched && x.body.iter().any(makes_or_moves);
     if batch {
         t.lines.push("BATCH_OPEN".into());
         t.after_batch.clear();
     }
     let s = t.reg()?;
+    let body_mark = t.next;
     let head = t.pc();
     t.lines.push(String::new());
     t.bound.push((x.binding, s));
@@ -61,10 +60,11 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     if batch {
         t.batched = true;
     }
-    let done = x
-        .body
-        .iter()
-        .try_for_each(|e| effect(&bind(e, x.binding, s), c, t));
+    let done = x.body.iter().try_for_each(|e| {
+        effect(&bind(e, x.binding, s), c, t)?;
+        t.release(body_mark, c);
+        Ok(())
+    });
     t.batched = outer;
     t.bound.pop();
     if let Err(err) = done {
@@ -87,15 +87,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");
     }
-    let taken = t.next;
-    // A value bound inside the body is still in scope after the loop, so its
-    // register stays taken; otherwise only the seat register and the body's
-    // temporaries are freed.
-    t.next = if t.bound_values.len() > values {
-        taken
-    } else {
-        mark.max(t.token_dest.map_or(mark, |d| d + 1))
-    };
+    t.release(mark, c);
     Ok(())
 }
 

@@ -97,7 +97,7 @@ fn the_pick_list_is_any_count_of_the_controllers_permanents() {
     let mut text = String::new();
     gx_prog::op::disassemble(&c.ops, &mut text).expect("disassembles");
     let want = "ADD r0, ctx.controller, #65280\nCHOOSE_OBJS r1, #0, r0\n\
-MOVE_SET #0, #3, #2\nCOUNT_SET r2, #0, #0\nDRAW ctx.controller, r2\nRET\nRET\n";
+MOVE_SET #0, #3, #2\nCOUNT_SET r0, #0, #0\nDRAW ctx.controller, r0\nRET\nRET\n";
     assert_eq!(text, want);
 }
 

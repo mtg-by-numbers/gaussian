@@ -85,7 +85,7 @@ fn may_move_then_read_uses_the_copy() {
         &b,
         &format!(
             "LOAD r1, r0\nCHOOSE_MAY r2, ctx.controller\nJUMP_IF_NOT r2, #4\nEXILE r0\n\
-             GET r3, r1, #{}\nGAIN_LIFE ctx.controller, r3",
+             GET r2, r1, #{}\nGAIN_LIFE ctx.controller, r2",
             prop::POWER
         ),
     );
@@ -114,7 +114,7 @@ fn if_move_then_read_uses_the_copy() {
         &b,
         &format!(
             "LOAD r1, r0\nEQ r2, #1, #1\nJUMP_IF r2, #4\nJUMP #5\nEXILE r0\n\
-             GET r3, r1, #{}\nGAIN_LIFE ctx.controller, r3",
+             GET r2, r1, #{}\nGAIN_LIFE ctx.controller, r2",
             prop::POWER
         ),
     );

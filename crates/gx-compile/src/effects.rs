@@ -493,7 +493,9 @@ fn double_each(
     }
     let head = t.lines.len();
     t.lines.push(String::new());
+    let skip_mark = t.next;
     let skips = emit_skips(&mut t.lines, &mut t.next, r, excluded)?;
+    t.release(skip_mark, c);
     load_size(&format!("r{r}"), c, t)?;
     t.lines.push(format!("ADD_EFFECT #{part}, r{r}, #{dur}"));
     let nx = t.lines.len();
@@ -552,6 +554,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }
         Recipient::Objects(s) => {
+            let mark = t.next;
             let (f, excluded, seats) = if matches!(s, ObjSet::EventGroup) {
                 (event_group_filter_ref(c), Vec::new(), Vec::new())
             } else {
@@ -581,6 +584,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
                 *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
             }
             patch_skips(&mut t.lines, &skips, nx);
+            t.release(mark, c);
             crate::layout::copy::line(x, c, t)?;
             emit_pump(x, c, t)?;
             let a = part as u16 | SET_SCOPE;

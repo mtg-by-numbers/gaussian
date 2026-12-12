@@ -28,6 +28,7 @@ pub(super) fn line(x: &Modal, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     }
     let word = t.reg()?;
     let test = t.reg()?;
+    let mark = t.next;
     t.lines.push(format!("MODE r{word}"));
     for (m, (_, effects)) in x.modes.iter().enumerate() {
         if m > 0 {
@@ -39,6 +40,7 @@ pub(super) fn line(x: &Modal, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         let skip = t.pc();
         t.lines.push(String::new());
         super::created::lines(effects, c, t)?;
+        t.release(mark, c);
         let next = t.pc();
         if let Some(l) = t.lines.get_mut(skip) {
             *l = format!("JUMP_IF_NOT r{test}, #{next}");

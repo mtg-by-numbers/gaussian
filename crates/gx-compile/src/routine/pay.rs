@@ -323,6 +323,17 @@ pub(super) fn ordinal(t: &Text<'_>) -> usize {
     t.chosen_pays.len() + ops(t).iter().filter(|o| !o.1).count()
 }
 
+/// One past the highest scalar register holding a `PAY_COST` result read by a
+/// later `Cond::Paid`, `unless`, or `Effect::Reflexive`.
+pub(super) fn live_floor(t: &Text<'_>) -> u8 {
+    ops(t)
+        .into_iter()
+        .filter(|o| !o.1)
+        .map(|o| o.0 + 1)
+        .max()
+        .unwrap_or(0)
+}
+
 /// Compiles a payment `x` into `t`: the ask op, then the pay op (CR 118.12).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if super::pay_any::is(x) {

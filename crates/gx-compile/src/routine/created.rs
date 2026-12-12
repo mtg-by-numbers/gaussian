@@ -64,13 +64,16 @@ pub(super) fn collects(list: &[Effect], i: usize) -> bool {
 }
 
 /// Compiles the instructions of `list` in order, each `CreateTokens` the next
-/// one reads collecting its objects first ([`collects`]).
+/// one reads collecting its objects first ([`collects`]), releasing scratch
+/// registers after each instruction.
 pub(super) fn lines(list: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mark = t.next;
     for i in 0..list.len() {
         if collects(list, i) {
             t.lines.push(COLLECT.into());
         }
         super::reflexive::step(list, i, c, t)?;
+        t.release(mark, c);
     }
     Ok(())
 }

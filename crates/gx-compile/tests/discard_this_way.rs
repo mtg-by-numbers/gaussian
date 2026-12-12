@@ -59,7 +59,7 @@ fn a_discard_that_a_count_reads_leaves_its_cards_in_a_set() {
     ]);
     assert_ops(
         &b,
-        "ADD r0, ctx.controller, #512\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #3, #4\nCOUNT_SET r1, s0, #0\nDRAW ctx.controller, r1",
+        "ADD r0, ctx.controller, #512\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #3, #4\nCOUNT_SET r0, s0, #0\nDRAW ctx.controller, r0",
     );
 }
 
@@ -83,7 +83,7 @@ fn a_filtered_count_reads_the_set() {
     ]);
     assert_ops(
         &b,
-        "ADD r0, ctx.controller, #256\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #3, #4\nLOAD r1, #0\nFOR_EACH_IN r2, s0, #8\nTEST r3, #1, r2\nADD r1, r1, r3\nNEXT #4\nDRAW ctx.controller, r1",
+        "ADD r0, ctx.controller, #256\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #3, #4\nLOAD r0, #0\nFOR_EACH_IN r1, s0, #8\nTEST r2, #1, r1\nADD r0, r0, r2\nNEXT #4\nDRAW ctx.controller, r0",
     );
 }
 
@@ -101,7 +101,7 @@ fn discarding_the_hand_collects_the_hand() {
     ]);
     assert_ops(
         &b,
-        "SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nMOVE_SET s0, #3, #4\nCOUNT_SET r1, s0, #0\nDRAW ctx.controller, r1",
+        "SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nMOVE_SET s0, #3, #4\nCOUNT_SET r0, s0, #0\nDRAW ctx.controller, r0",
     );
 }
 

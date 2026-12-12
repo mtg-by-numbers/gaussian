@@ -30,7 +30,6 @@ use gx_ir::effect::{Body, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
-use gx_prog::op::REGS;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
@@ -85,6 +84,7 @@ mod proliferate;
 pub mod put_counter;
 mod put_from_hand;
 pub(crate) mod reflexive;
+mod regs;
 pub mod renowned;
 mod sacrifice;
 mod sacrifice_any;
@@ -173,6 +173,8 @@ impl Compiled {
 pub(crate) struct Text<'s> {
     pub(crate) lines: Vec<String>,
     pub(crate) next: u8,
+    /// Peak scalar register count ever allocated in this routine.
+    pub(super) peak: u8,
     /// The program's subtype ids (02 "Subtypes in faces and filters").
     pub(crate) st: &'s Subtypes,
     /// The register of each for-each-player binding in scope
@@ -249,29 +251,6 @@ pub(crate) struct Text<'s> {
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
 pub(super) const NO_COPY: u8 = 0xFF;
-
-impl Text<'_> {
-    pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
-        let r = self.next;
-        if u16::from(r) >= REGS {
-            return Err("compile:registers".into());
-        }
-        self.next += 1;
-        Ok(r)
-    }
-    fn pc(&self) -> usize {
-        self.lines.len()
-    }
-
-    /// The register holding target `i`'s original reference, or `i` when the
-    /// body reads no information about it (CR 608.2h).
-    pub(super) fn copy(&self, i: u8) -> u8 {
-        match self.copies.get(usize::from(i)) {
-            Some(&k) if k != NO_COPY => k,
-            _ => i,
-        }
-    }
-}
 
 /// A placeholder for the event-group filter in [`Compiled::words`].
 pub(crate) fn event_group_filter_ref(c: &mut Compiled) -> String {
@@ -652,9 +631,11 @@ fn compile_at(
         targets: targets::used(b),
         ..Compiled::default()
     };
+    let base = c.targets.max(b.targets.len().min(8) as u8);
     let mut t = Text {
         lines: Vec::new(),
-        next: c.targets.max(b.targets.len().min(8) as u8),
+        next: base,
+        peak: base,
         st,
         bound: Vec::new(),
         bound_values: Vec::new(),
@@ -702,6 +683,7 @@ fn compile_at(
     }
     counters_on::pre_count(b, &mut t)?;
     t.prologue = t.lines.len();
+    let mark = t.next;
     for (i, e) in b.effects.iter().enumerate() {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
@@ -714,6 +696,7 @@ fn compile_at(
         if let Some(regs) = open {
             arith::performed_after(e, i, regs, &mut c, &mut t)?;
         }
+        t.release(mark, &mut c);
     }
     t.lines.push("RET".into());
     let eg = t
@@ -743,7 +726,7 @@ fn compile_at(
         text.push_str(&l);
         text.push('\n');
     }
-    c.regs = c.regs.max(t.next).max(1) | crate::effects::sets(&t.lines);
+    c.regs = c.regs.max(t.peak).max(t.next).max(1) | crate::effects::sets(&t.lines);
     c.reads_event_subject = t.reads_event_subject;
     c.ops = assemble_text(text.trim_end())?;
     Ok(c)
