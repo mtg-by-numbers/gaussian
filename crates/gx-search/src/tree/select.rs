@@ -38,6 +38,7 @@ mod clair;
 use resume::{MAX_SNAPS, Snaps};
 
 mod budget;
+mod cand;
 use budget::{adapt_budget, sample_root_temp, sim_budgets};
 mod depth;
 mod leaf;
@@ -543,6 +544,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         };
         let mut rc = rc;
         self.drop_repeats(root, seat, &mut rc);
+        out.root_random = self.draw_random(root, cx.seed, cfg, (cap, out.base), &mut rc);
         out.raw_keyed += u32::from(rc.raw);
         out.cut += u32::from(rc.cut);
         out.root_n = rc.n;
