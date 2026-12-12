@@ -21,6 +21,7 @@ const SP_2: u16 = 3;
 const SP_3: u16 = 4;
 const SP_WR: u16 = 5;
 const SP_3WU: u16 = 6;
+const SP_UUR: u16 = 9;
 const FILLER: u16 = 7;
 /// Artifact: sacrifice an artifact: add `{C}{C}`.
 const SMELTER: u16 = 10;
@@ -38,6 +39,8 @@ const WASTE: u16 = 15;
 const SLUICE: u16 = 26;
 /// Creature: `{T}`: add `{U}` that only activates abilities.
 const SAGE: u16 = 28;
+/// Land: `{1}`, `{T}`: add `{U}{R}`.
+const CONFLUX: u16 = 29;
 /// Artifact: `{2}`, sacrifice a creature: nothing.
 const PIT: u16 = 16;
 /// Land: `{T}`: add `{C}`; `{T}`, tap an untapped creature you control: add `{G}`.
@@ -92,6 +95,7 @@ const U: [u32; 1] = made(1, 1);
 const R: [u32; 1] = made(3, 1);
 const G: [u32; 1] = made(4, 1);
 const GG: [u32; 1] = made(4, 2);
+const UR: [u32; 2] = [made(1, 1)[0], made(3, 1)[0]];
 const U_ABILITIES: [u32; 1] = [unit::word(unit::key(1, 1, unit::GENERIC), 1)];
 const C: [u32; 1] = made(5, 1);
 const CC: [u32; 1] = made(5, 2);
@@ -100,6 +104,7 @@ struct Book {
     ret: [Op; 1],
     add: [Op; 2],
     each: [Op; 13],
+    add_two: [Op; 3],
     sac_artifact: [Leg; 1],
     sac_creature: [Leg; 1],
     tap_creature: [Leg; 1],
@@ -110,7 +115,9 @@ struct Book {
 
 impl Book {
     fn new() -> Self {
-        let (mut ret, mut add) = ([Op::ZERO; 1], [Op::ZERO; 2]);
+        let (mut ret, mut add, mut add_two) = ([Op::ZERO; 1], [Op::ZERO; 2], [Op::ZERO; 3]);
+        let two = "ADD_MANA ctx.controller, k0\nADD_MANA ctx.controller, k1\nRET";
+        assemble(two, &mut add_two).unwrap();
         assemble("RET", &mut ret).unwrap();
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
         let mut each = [Op::ZERO; 13];
@@ -119,6 +126,7 @@ impl Book {
             ret,
             add,
             each,
+            add_two,
             sac_artifact: [takes(leg::SACRIFICE, types::ARTIFACT)],
             sac_creature: [takes(leg::SACRIFICE, types::CREATURE)],
             tap_creature: [takes(leg::TAP_UNTAPPED, types::CREATURE)],
@@ -141,7 +149,7 @@ impl Book {
 impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let types = match c {
-            SP_1..=SP_3WU => types::INSTANT,
+            SP_1..=SP_3WU | SP_UUR => types::INSTANT,
             SMELTER | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON | VIAL | SHELL => {
                 types::ARTIFACT
             }
@@ -198,6 +206,7 @@ impl Program for Book {
             SP_3 => [0, 0, 0, 0, 0, 0, 0, 3],
             SP_WR => [1, 0, 0, 1, 0, 0, 0, 0],
             SP_3WU => [1, 1, 0, 0, 0, 0, 0, 3],
+            SP_UUR => [0, 2, 0, 1, 0, 0, 0, 0],
             _ => return None,
         };
         Some(Spell {
@@ -219,6 +228,7 @@ impl Program for Book {
             (HARNESS, 0) | (STABLE, 1) => (true, &self.tap_creature, &G),
             (SLUICE, 0) => (true, &[], &GG),
             (BRAID, 0) => (true, &[], &WU),
+            (CONFLUX, 0) => (true, &[], &UR),
             (STOKER, 0) => (true, &[], &R),
             (SAGE, 0) => (true, &[], &U_ABILITIES),
             (WASTE | STABLE, 0) => (true, &[], &C),
@@ -234,12 +244,13 @@ impl Program for Book {
         let mana = !consts.is_empty();
         let ops: &[Op] = match c {
             BRAID => &self.each,
+            CONFLUX => &self.add_two,
             _ if mana => &self.add,
             _ => &self.ret,
         };
         Some(Ability {
             cost: match c {
-                SLUICE => [0, 0, 0, 0, 0, 0, 0, 1],
+                SLUICE | CONFLUX => [0, 0, 0, 0, 0, 0, 0, 1],
                 _ if mana => [0; 8],
                 _ => [0, 0, 0, 0, 0, 0, 0, 2],
             },
@@ -465,6 +476,16 @@ fn mana_for_abilities_pays_a_sources_cost() {
     assert_eq!(
         pay(SP_2, &[SAGE, SLUICE, WASTE], false),
         paid(&[1, 2], &[], 0)
+    );
+}
+
+/// The second source's `{1}` takes the colour the spell can spare, whichever comes first in the pool (CR 601.2g,
+/// 605.3a).
+#[test]
+fn a_sources_cost_spares_what_the_spell_needs() {
+    assert_eq!(
+        pay(SP_UUR, &[CONFLUX, CONFLUX, WASTE], false),
+        paid(&[0, 1, 2], &[], 0)
     );
 }
 

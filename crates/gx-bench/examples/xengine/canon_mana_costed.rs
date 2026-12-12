@@ -21,8 +21,8 @@ use super::yield_::LinearYield;
 use crate::{canon_adapter::St, canon_state::CountingRng};
 
 const MAX_C: usize = 24;
-/// Kinds of mana one generic unit may take.
-const MAX_WAYS: usize = 6;
+/// Most ways to spend mana on one source's own cost the search tries.
+const MAX_WAYS: usize = 12;
 const C_TY: u8 = 5;
 const F_CR: u8 = 1;
 const F_TAP: u8 = 2;
@@ -95,8 +95,8 @@ fn less(pool: &Pool, take: &[u16; unit::CELLS]) -> Pool {
 }
 
 /// The pools `cost` can leave, at most [`MAX_WAYS`]: what the engine's plan
-/// takes first, then, for one generic unit over unrestricted mana, each other
-/// kind it could take (the engine spends the one the total needs least; CR
+/// takes first, then, for one or two generic units over unrestricted mana, each
+/// other kind they could be (the engine spends what the total needs least; CR
 /// 601.2g, 605.3a).
 fn spend(pool: &Pool, cost: &[u8; 8]) -> ([Pool; MAX_WAYS], usize) {
     let (mut out, mut n) = ([[0; unit::CELLS]; MAX_WAYS], 0);
@@ -107,18 +107,30 @@ fn spend(pool: &Pool, cost: &[u8; 8]) -> ([Pool; MAX_WAYS], usize) {
     let mut colours = *cost;
     colours[GENERIC] = 0;
     let plain = |&c: &u32| unit::count(c) == 0 || unit::class(unit::key_of(c)) == 0;
-    if cost[GENERIC] != 1 || !pool.iter().all(plain) {
+    if !(1..=2).contains(&cost[GENERIC]) || !pool.iter().all(plain) {
         return (out, n);
     }
     let Some(fixed) = mana::plan(pool, &colours, COST_ADMIT) else {
         return (out, n);
     };
+    let mut add = |take: &[u16; unit::CELLS]| {
+        let fits = pool.iter().zip(take).all(|(&c, &t)| unit::count(c) >= t);
+        let left = less(pool, take);
+        if n < MAX_WAYS && fits && !out[..n].contains(&left) {
+            (out[n], n) = (left, n + 1);
+        }
+    };
     for i in 0..unit::CELLS {
         let mut one = fixed;
         one[i] += 1;
-        let left = less(pool, &one);
-        if n < MAX_WAYS && unit::count(pool[i]) >= one[i] && !out[..n].contains(&left) {
-            (out[n], n) = (left, n + 1);
+        if cost[GENERIC] == 1 {
+            add(&one);
+            continue;
+        }
+        for j in i..unit::CELLS {
+            let mut two = one;
+            two[j] += 1;
+            add(&two);
         }
     }
     (out, n)
