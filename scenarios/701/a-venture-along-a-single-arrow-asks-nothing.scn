@@ -1,7 +1,8 @@
 # A venture moves the marker along one arrow of its room (CR 701.49b), and the
 # player chooses only among two or more arrows (CR 101.3). Room 1 has arrows to
 # rooms 2 and 3: the second picked puts the marker on room 3 and no further. Room
-# 3's one arrow leads to room 4, and that venture asks nothing.
+# 3's one arrow leads to room 4, and that venture asks nothing; room 4 is not the
+# bottom room, so the dungeon stays.
 scenario a-venture-along-a-single-arrow-asks-nothing
 cites 701.49b 101.3
 source cr-rule 701.49b
@@ -9,7 +10,7 @@ seats 2
 format duel
 tag keyword-action
 def "Delve Order" sorcery cost {0} venture
-def "Stone Vault" dungeon dungeon-rooms "2 3;4;4;"
+def "Stone Vault" dungeon dungeon-rooms "2 3;4;4;5;"
 
 [setup]
 card p1 hand "Delve Order" as @one
