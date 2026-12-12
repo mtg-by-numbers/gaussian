@@ -10,13 +10,13 @@ seats 4
 format commander
 tag keyword token counters faces oracle multiplayer
 def "Grafting Giant" oracle f2c75577-c9be-48f3-8398-3020c79bd34e
-def "Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
 card p1 hand "Grafting Giant" as @giant
 await @egg "0/0 Incubator"
-card p1 library "Swamp" x 6
+card p1 library "Black Mire" x 6
 card p2 library "Moss Bear" x 5
 card p3 library "Moss Bear" x 5
 card p4 library "Moss Bear" x 5
