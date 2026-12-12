@@ -22,7 +22,7 @@ use crate::mana::{self, ALTS};
 
 /// The class-and-attributes part of a unit key (`k & 0xf0ff`): the type nibble
 /// is what a bucket's mask holds instead.
-const REST: u16 = 0xf0ff;
+pub(super) const REST: u16 = 0xf0ff;
 
 /// Encoded multi-unit alternatives for a source past [`ALTS`] distinct keys,
 /// ready for [`crate::mana::Multi::push_with`].

@@ -83,6 +83,9 @@ group! {
     CoupledCostSkipsMulti,
     /// Potential omits zero-mana counter-removing mana abilities (wrong, CR 122.6, 605.3a).
     CounterManaPotentialIgnored,
+    /// A permanent tapped for another source's cost still pays its own mana
+    /// (wrong, CR 118.10, 605.1a, 601.2g).
+    TapCostSourceKeepsMana,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -128,6 +131,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::CounterManaPotentialIgnored,
         "counter-mana-potential-ignored",
     ),
+    (M::TapCostSourceKeepsMana, "tap-cost-source-keeps-mana"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -240,6 +244,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a", "601.2g"],
         &["a-counter-removing-mana-ability-pays-per-counter"],
     ),
+    (
+        M::TapCostSourceKeepsMana,
+        &["118.10"],
+        &["a-source-that-taps-another-permanent-needs-one"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -294,6 +303,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::CounterManaPotentialIgnored,
         "gx-core::control::activate::potential::legs",
     ),
+    (
+        M::TapCostSourceKeepsMana,
+        "gx-core::control::activate::potential::legs",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -318,7 +331,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledFilterLifeIgnored
         | M::CoupledCostSkipsMulti
         | M::CoupledBundlesFirstOnly
-        | M::CounterManaPotentialIgnored => None,
+        | M::CounterManaPotentialIgnored
+        | M::TapCostSourceKeepsMana => None,
     }
 }
 

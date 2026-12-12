@@ -660,9 +660,7 @@ pub(crate) fn try_potential_into_without_life<
     s: &mut Supply,
 ) -> Result<(), StepError> {
     s.cells = mana::pool(cx.g, seat);
-    s.flex.len = 0;
-    s.multi.len = 0;
-    s.coupled.len = 0;
+    (s.flex.len, s.multi.len, s.coupled.len) = (0, 0, 0);
     let note = coupled::begin(cx);
     let mut budget = Budget::with_skip(extra_life, &skip);
     if !cx.env.derive.prog.features().flex_mana {
@@ -736,6 +734,7 @@ pub(crate) fn try_potential_into_without_life<
             Ok(true)
         })?;
     }
+    budget.settle(cx, seat, lost, s)?;
     if coupled::end(cx, note) {
         coupled::fill(cx, seat, (skip, lost), &mut budget.life, s)?;
     }
