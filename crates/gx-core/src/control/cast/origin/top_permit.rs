@@ -29,8 +29,8 @@
 //! turn's end frees every per-turn row (CR 514.2).
 //!
 //! **A land** from the library's top or the graveyard is a land play
-//! (CR 305.1, 305.2): `control::land` asks [`lands`] and [`land_ok`], and the
-//! play counts against the turn's land plays.
+//! (CR 305.1, 305.2): `control::land` asks [`lands`] and [`land_ok`] (module
+//! `lands`), and the play counts against the turn's land plays.
 //!
 //! Cost: `Program::has_play_permits` false is one flag per listing; else one
 //! `chars` pull and one battlefield walk per listing, then a test per card
@@ -615,77 +615,6 @@ pub(in crate::control::cast) fn listed_any<
     Ok(Some(out))
 }
 
-/// Adds to `walk` the lands `seat` may play by a static permission: the
-/// library's top card when a rule's filter passes it, and each land card of
-/// the graveyard with the per-type permission (CR 305.1, 305.2).
-pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    walk: &mut SlotWalk,
-) -> Result<(), StepError> {
-    let p = gather(cx, seat)?;
-    if p.n == 0 {
-        return Ok(());
-    }
-    let prog = cx.env.derive.prog;
-    let n = usize::from(seat);
-    let land = |card: u16| prog.face(card, 0).types & ty::LAND != 0;
-    let top_land = {
-        let r = cx.g.regions();
-        zone::segment(r.order, r.zones, r.index, zone::library(n))
-            .first()
-            .copied()
-            .and_then(|s| r.slots.get(usize::from(s)).map(|x| (s, x.card)))
-            .filter(|&(_, card)| land(card))
-    };
-    if let Some((s, card)) = top_land {
-        let entry = chars::get(&cx.d.view(), usize::from(s));
-        if p.of_kind(kind::PLAY_FROM_TOP)
-            .any(|src| passes(prog, cx.g, seat, card, entry, src))
-        {
-            walk.insert(s);
-        }
-    }
-    let r = cx.g.regions();
-    if p.any(kind::PLAY_FROM_GRAVE_PER_TYPE) {
-        for &s in zone::segment(r.order, r.zones, r.index, zone::graveyard(n)) {
-            if r.slots
-                .get(usize::from(s))
-                .is_some_and(|x| x.status & (status::TOKEN | status::COPY) == 0 && land(x.card))
-            {
-                walk.insert(s);
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Whether the card in `slot` is a land `seat` may play by a static
-/// permission now ([`lands`]).
-pub(in crate::control) fn land_ok<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-) -> Result<bool, StepError> {
-    if !cx.env.derive.prog.has_play_permits() {
-        return Ok(false);
-    }
-    let mut walk = SlotWalk::empty();
-    lands(cx, seat, &mut walk)?;
-    let mut at = walk;
-    while let Some(s) = at.pop() {
-        if s == slot {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
 /// The seats that look at the top card of their library now (CR 401.5, 701.20):
 /// before a seat gets priority, each seat whose permanent has the permission
 /// with the look bit learns the top card of its library, as a `LookAt` row to
@@ -745,6 +674,8 @@ pub(in crate::control) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 
 mod grant;
 pub(in crate::control) use grant::entering;
+mod lands;
+pub(in crate::control) use lands::{land_ok, lands};
 
 #[cfg(test)]
 mod tests;

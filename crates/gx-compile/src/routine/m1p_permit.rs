@@ -12,6 +12,7 @@
 //! | `PlayFromTopGrant { grant: Haste, .. }` | the same rule with bit [`permit::GRANT_HASTE`]; another keyword is `engine:play permission grants keyword` | 611.2c, 400.7 | built |
 //! | `CastFromHandFree(filter)` | [`kind::CAST_FROM_HAND_FREE`], the filter in `filter` | 118.9, 601.3 | built |
 //! | `PlayFromGraveyardPerType` | [`kind::PLAY_FROM_GRAVE_PER_TYPE`] | 305.2, 601.3, 205.2a | built |
+//! | `PlayLandsFromGraveyard(filter)` | [`kind::PLAY_LANDS_FROM_GRAVE`], the filter in `filter` | 305.1, 305.2, 601.3 | built |
 //!
 //! As a resolving effect's change none of them is built
 //! ([`not_built`]: `engine:m1p permit not built`), and under an object
@@ -41,6 +42,7 @@ pub(crate) const fn is_permit(c: &Change) -> bool {
             | Change::PlayFromTopGrant { .. }
             | Change::CastFromHandFree(_)
             | Change::PlayFromGraveyardPerType
+            | Change::PlayLandsFromGraveyard(_)
     )
 }
 
@@ -85,6 +87,12 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         Change::PlayFromGraveyardPerType => PlayerRule {
             kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
             ..PlayerRule::NONE
+        },
+        // CR 305.1, 305.2: the lands the filter passes, no allowance row.
+        Change::PlayLandsFromGraveyard(filter) => PlayerRule {
+            kind: kind::PLAY_LANDS_FROM_GRAVE,
+            n: 0,
+            filter: crate::filter::compile(filter, Site::Other, st)?,
         },
         _ => return not_built(),
     })
