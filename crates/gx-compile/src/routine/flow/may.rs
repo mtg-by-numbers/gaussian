@@ -1,0 +1,104 @@
+//! `gx-compile::routine::flow::may`: a plain "you may" (CR 608.2d) and the
+//! tests that skip its question when the action cannot do anything: an
+//! "up to" target not chosen, or no card left in exile under a link.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md) "Routine compile".
+
+use super::{fill, hole, try_may_pick};
+use crate::filter::Refusal;
+use crate::routine::{Compiled, Text};
+use gx_ir::effect::{Effect, TargetBase, TargetKind};
+
+/// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
+/// skipped (CR 608.2d).
+pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some(res) = try_may_pick(steps, c, t) {
+        return res;
+    }
+    // A mana ability refuses a `May` in `layout` (CR 605.1a).
+    // CR 608.2d: a player cannot choose an impossible option. When every
+    // step acts on object targets and none was chosen (or none is legal),
+    // nothing is asked: a dead register skips `JUMP_IF`, so the fall
+    // through jumps past the question.
+    // Wrong compile (rule-wide scenario mutant `MayForced`): the guard is
+    // inverted, so a live target is never asked about and none is.
+    let inverted = crate::toggle::on("split-found-choice-skipped");
+    let hidden = hidden_link(steps).filter(|_| !crate::toggle::on("may-without-target-asks"));
+    // CR 608.2d: "you may play the exiled card" with no card left in
+    // exile is not asked: `LINKED_SET` and `COUNT_SET` read it, and
+    // `JUMP_IF` takes the fall through past the question only on 0. The set
+    // register is one no earlier line names (CR 608.2c).
+    let none = match hidden {
+        Some(link) => {
+            let s = crate::routine::sacrifice::free_set(t, "may play")?;
+            let mark = t.next;
+            let n = t.reg()?;
+            t.lines.push(format!("LINKED_SET s{s}, #{link}"));
+            t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+            let at = t.pc() + 2 + usize::from(inverted);
+            t.lines.push(format!("JUMP_IF r{n}, #{at}"));
+            t.release(mark, c);
+            (!inverted).then(|| hole(t))
+        }
+        None => may_targets(steps, t).and_then(|regs| {
+            let at = t.pc() + regs.len() + 1 + usize::from(inverted);
+            for r in &regs {
+                t.lines.push(format!("JUMP_IF r{r}, #{at}"));
+            }
+            (!inverted).then(|| hole(t))
+        }),
+    };
+    let mark = t.next;
+    let d = t.reg()?;
+    t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
+    let jump = hole(t);
+    t.release(mark, c);
+    let found_before = t.found_live;
+    crate::routine::created::lines(steps, c, t)?;
+    t.found_live |= found_before;
+    let end = t.pc();
+    fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
+    if let Some(skip) = none {
+        fill(t, skip, format!("JUMP #{end}"));
+    }
+    Ok(())
+}
+
+/// The link of a "you may" whose one step plays the card exiled under it.
+fn hidden_link(steps: &[Effect]) -> Option<u8> {
+    match steps {
+        [Effect::PlayHidden { link }] => Some(*link),
+        _ => None,
+    }
+}
+
+/// The registers of the "up to" object targets a "you may" acts on, when every
+/// step reads at least one target and all of them are such (a required target
+/// leaves the ability off the stack when none is legal; a seat is a number a
+/// `JUMP_IF` cannot test); `None` for any other body.
+fn may_targets(steps: &[Effect], t: &Text<'_>) -> Option<Vec<u8>> {
+    if crate::toggle::on("may-without-target-asks") {
+        return None;
+    }
+    let mut all = 0u8;
+    for e in steps {
+        let m = crate::routine::targets::mask(core::slice::from_ref(e));
+        if m == 0 {
+            return None;
+        }
+        all |= m;
+    }
+    let mut regs = Vec::new();
+    for i in 0..8u8 {
+        if all >> i & 1 == 0 {
+            continue;
+        }
+        let kind = t.targets.get(usize::from(i))?.kind;
+        let object = matches!(kind, TargetKind::UpTo(TargetBase::Object(_), _));
+        if !object {
+            return None;
+        }
+        regs.push(i);
+    }
+    Some(regs)
+}

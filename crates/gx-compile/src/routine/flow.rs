@@ -33,12 +33,13 @@
 
 mod cmps;
 mod count;
+mod may;
 mod row;
 mod union;
 
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj};
 use crate::filter::Refusal;
-use gx_ir::effect::{Effect, TargetBase, TargetKind};
+use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
@@ -121,39 +122,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             }
         }
         // CR 608.2d: the controller chooses; no, and the steps are skipped.
-        Effect::May(steps) => {
-            if let Some(res) = try_may_pick(steps, c, t) {
-                return res;
-            }
-            // A mana ability refuses a `May` in `layout` (CR 605.1a).
-            // CR 608.2d: a player cannot choose an impossible option. When every
-            // step acts on object targets and none was chosen (or none is legal),
-            // nothing is asked: a dead register skips `JUMP_IF`, so the fall
-            // through jumps past the question.
-            // Wrong compile (rule-wide scenario mutant `MayForced`): the guard is
-            // inverted, so a live target is never asked about and none is.
-            let inverted = crate::toggle::on("split-found-choice-skipped");
-            let none = may_targets(steps, t).and_then(|regs| {
-                let at = t.pc() + regs.len() + 1 + usize::from(inverted);
-                for r in &regs {
-                    t.lines.push(format!("JUMP_IF r{r}, #{at}"));
-                }
-                (!inverted).then(|| hole(t))
-            });
-            let mark = t.next;
-            let d = t.reg()?;
-            t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
-            let jump = hole(t);
-            t.release(mark, c);
-            let found_before = t.found_live;
-            super::created::lines(steps, c, t)?;
-            t.found_live |= found_before;
-            let end = t.pc();
-            fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
-            if let Some(skip) = none {
-                fill(t, skip, format!("JUMP #{end}"));
-            }
-        }
+        Effect::May(steps) => may::line(steps, c, t)?,
         // CR 608.2d, 800.4a: the named player chooses (the seat is read first, so
         // a target's controller is read as it last was, CR 608.2h); a player who
         // left the game decides nothing and the steps are skipped.
@@ -169,37 +138,6 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         _ => return Err("engine:flow".into()),
     }
     Ok(())
-}
-
-/// The registers of the "up to" object targets a "you may" acts on, when every
-/// step reads at least one target and all of them are such (a required target
-/// leaves the ability off the stack when none is legal; a seat is a number a
-/// `JUMP_IF` cannot test); `None` for any other body.
-fn may_targets(steps: &[Effect], t: &Text<'_>) -> Option<Vec<u8>> {
-    if crate::toggle::on("may-without-target-asks") {
-        return None;
-    }
-    let mut all = 0u8;
-    for e in steps {
-        let m = super::targets::mask(core::slice::from_ref(e));
-        if m == 0 {
-            return None;
-        }
-        all |= m;
-    }
-    let mut regs = Vec::new();
-    for i in 0..8u8 {
-        if all >> i & 1 == 0 {
-            continue;
-        }
-        let kind = t.targets.get(usize::from(i))?.kind;
-        let object = matches!(kind, TargetKind::UpTo(TargetBase::Object(_), _));
-        if !object {
-            return None;
-        }
-        regs.push(i);
-    }
-    Some(regs)
 }
 
 /// Compiles `Effect::MayBy(who, steps)`: `CHOOSE_MAY` posed to `who`'s seat.
