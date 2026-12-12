@@ -888,6 +888,13 @@ clears a facet's dirty bits only when every other built view that reads that
 facet is fresh, so no reader misses a write. A bit left set is only re-tested at
 the next refresh, which costs a test and changes no result.
 
+**Which slots a rebuild asks.** A rebuild visits every slot in order, so entries
+keep their numbers (613.7), but asks the program for the statics of a card in a
+library, a hand or a graveyard only when the program names the card
+(`Program::statics_off_field`): some face of it has a static that works off the
+battlefield (CR 113.6b, 604.3). Any other card there has no static that functions
+where it is, so asking it would add no entry.
+
 **Quiet refresh of `ce`.** A stale `ce` keeps its entries and header when a
 rebuild would write the same bytes: it was built before; no record or locked
 set was written since (view word 10, the **record-write count**, which `emit`
