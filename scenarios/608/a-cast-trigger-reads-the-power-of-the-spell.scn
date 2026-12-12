@@ -1,0 +1,92 @@
+# "Whenever you cast a creature spell, if that spell's power is 4 or greater,
+# draw a card" tests the object the cast names, the spell on the stack (CR
+# 603.2, 601.2i): a power-4 spell draws, a power-3 one does not. A spell
+# countered in response to the trigger is read as it last was (CR 608.2h), so
+# the trigger still draws.
+scenario a-cast-trigger-reads-the-power-of-the-spell
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag cast trigger flow
+def "Keen Observer" enchantment triggered cast "LOAD r1, #0; FOR_EACH_OBJ r0, #0, #5; TEST r2, #65, r0; MAX r1, r1, r2; NEXT #1; JUMP_IF r1, #7; RET; DRAW ctx.controller, #1; RET" filter "event-group" filter "creature in-stack power>=4"
+def "Big Brute" creature 4/4 cost {0}
+def "Small Brute" creature 3/3 cost {0}
+def "Hush Snare" instant cost {U} target spell does "COUNTER r0; RET"
+
+[setup]
+card p1 battlefield "Keen Observer"
+card p1 hand "Big Brute" as @big
+card p1 hand "Small Brute" as @small
+card p1 hand "Big Brute" as @doomed
+card p1 hand "Hush Snare" as @snare
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A power-4 spell is cast: the trigger draws.
+[actions]
+p1 cast @big
+
+[expect]
+events TriggerPend 1
+count p1 hand 3
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 4
+
+[actions]
+p1 pass
+p2 pass
+
+# A power-3 spell is cast: the trigger finds nothing to draw for.
+[actions]
+p1 cast @small
+
+[expect]
+events TriggerPend 2
+count p1 hand 3
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 3
+
+[actions]
+p1 pass
+p2 pass
+
+# A power-4 spell is countered in response to the trigger: the trigger reads
+# it as it last was, on the stack, and draws.
+[actions]
+p1 cast @doomed
+
+[expect]
+events TriggerPend 3
+count p1 hand 2
+
+[actions]
+p1 cast @snare target @doomed
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @doomed graveyard
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 2

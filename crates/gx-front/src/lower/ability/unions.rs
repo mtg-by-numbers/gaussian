@@ -183,6 +183,51 @@ fn deal_damage(op: &Value, a: &Value) -> Result<Vec<Effect>, Refusal> {
     ))
 }
 
+/// Several placements in one instruction (CR 608.2f, 122.1): each entry lowers
+/// as the one placement it is, all in one batch, so a trigger on counters put
+/// sees one event (CR 603.2c) and every amount is read before the first counter
+/// goes on.
+fn placements(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    let mut arms = Vec::new();
+    for p in field(a, "placements").arr().unwrap_or(&[]) {
+        let mut one = a.obj().unwrap_or(&[]).to_vec();
+        one.iter_mut()
+            .filter(|(k, _)| k == "placements")
+            .for_each(|(_, v)| *v = Value::Arr(vec![p.clone()]));
+        let one = Value::Obj(vec![
+            ("kind".into(), Value::Str("PutCounters".into())),
+            ("args".into(), Value::Obj(one)),
+        ]);
+        // An entry's own batch (a union of recipients) joins this one.
+        for e in expand(&one)? {
+            match e {
+                Effect::If {
+                    cond: Cond::OnEvent(c),
+                    then,
+                    ..
+                } if *c == Cond::All(Vec::new()) => arms.extend(then),
+                e => arms.push(e),
+            }
+        }
+    }
+    // A batch skips a later instruction on an object an earlier one
+    // of it named (`routine::members`): two entries on one object
+    // would lose the second, so they refuse by name.
+    let ones: Vec<_> = arms
+        .iter()
+        .filter_map(|e| match e {
+            Effect::AddCounters {
+                on: ObjSet::One(o), ..
+            } => Some(*o),
+            _ => None,
+        })
+        .collect();
+    if ones.iter().enumerate().any(|(i, o)| ones[..i].contains(o)) {
+        return Err(shape("placements on one object"));
+    }
+    Ok(batch(arms))
+}
+
 /// One `Operation` whose object set or recipients may be a union, lowered as
 /// one simultaneous batch when it expands to multiple arms (CR 608.2f); any
 /// other operation goes to [`super::effect`].
@@ -242,6 +287,10 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
         // A rider is `super::effect`'s alone (until schema 238 its own
         // operation, `DealDamageWith`): no union arm carries one.
         Some("DealDamage") if null(a.get("rider")) => deal_damage(op, a),
+        // Several placements in one instruction (CR 608.2f, 122.1).
+        Some("PutCounters") if field(a, "placements").arr().is_some_and(|p| p.len() > 1) => {
+            placements(a)
+        }
         Some("PutCounters") => {
             // A named counter this engine has an id for (CR 122.1, 122.1d) is
             // the M1 counter lane's; `None` keeps the `±1/±1` arm below.

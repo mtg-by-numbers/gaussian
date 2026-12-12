@@ -7,18 +7,19 @@
 //! reads the condition as the shared lowering's `ObjectMatches` over the
 //! source (the same filter), lets the shared lowering lower the rest of the
 //! ability, and turns exactly the conditions it rewrote into the event
-//! subject's. The event must name one object (a `ZoneChange`, which an
-//! enters event lowers to); any other event refuses `shape:event subject
+//! subject's. The event must name one object
+//! ([`evsubj::names_one_object`]: a zone change, a leave, a tap, an attack or
+//! block, a cast, damage with one source or one recipient object); any other event refuses `shape:event subject
 //! outside a trigger`, as does a body that also tests the source by filter
 //! (the two would be confused). The `ObjectRef::EventSubject` kind is exempt
 //! only inside a triggered ability whose body holds the condition; an
 //! activated ability keeps the census refusal.
 
-use super::super::{args, kind, shape};
+use super::super::{args, evsubj, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::triggered as shared_triggered;
-use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::ObjRef;
 use gx_ir::flow::Cond;
@@ -224,10 +225,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     }
     let x2 = map_members(x, |k, v| if k == "body" { as_source(v) } else { v.clone() });
     Some(shared_triggered(&x2, ev).and_then(|a| match a {
-        Ability::Triggered {
-            event: event @ TriggerEvent::ZoneChange { .. },
-            mut body,
-        } => {
+        Ability::Triggered { event, mut body } if evsubj::names_one_object(&event) => {
             if convert(&mut body.effects) != subject {
                 return Err(shape("event subject condition"));
             }

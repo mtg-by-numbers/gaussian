@@ -241,6 +241,12 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         // CR 303.4, 603.2: a step row about the controller of the
                         // enchanted object reads that object as "that creature".
                         subject::step_host(g, &e)
+                    } else if ev.kind == K::CastCommitted as u8
+                        && gx_state::mutant::on("cast-subject-reads-source")
+                    {
+                        // Engine point (CR 603.2, 601.2i): the cast's group names the
+                        // trigger's own source, not the spell that was cast.
+                        e.source
                     } else {
                         at.subject
                     };
