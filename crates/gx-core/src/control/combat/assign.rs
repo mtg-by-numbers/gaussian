@@ -365,7 +365,7 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let Some(u) = damage::unit_of(cx, c.obj) else {
         return Ok(Walk::Done(k));
     };
-    let power = u.power.max(0) as u32;
+    let power = damage::dealt(cx, &u);
     if power == 0 || !damage::deals(c, &u, step) {
         return Ok(Walk::Done(k));
     }
@@ -636,7 +636,7 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let deathtouch = u.any(kw::DEATHTOUCH);
     let mut dv = Division {
         attacker: c.obj,
-        total: u.power.max(0) as u32,
+        total: damage::dealt(cx, &u),
         n: 0,
         blockers: [0; DIVISION_MAX],
         lethal: [0; DIVISION_MAX],

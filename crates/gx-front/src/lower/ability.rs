@@ -444,6 +444,24 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     })
 }
 
+/// The event `ev` without its test of the zone the spell was cast from, and
+/// the leading effect: `lead`, or that test, made as the spell is cast (CR
+/// 601.2a, 603.2). Both at once refuse.
+fn cast_lead(
+    ev: &Value,
+    lead: Option<Effect>,
+) -> Result<(std::borrow::Cow<'_, Value>, Option<Effect>), Refusal> {
+    use std::borrow::Cow;
+    let Some(r) = super::flow::cast_zone_of_event(ev) else {
+        return Ok((Cow::Borrowed(ev), lead));
+    };
+    let (inner, test) = r?;
+    if lead.is_some() && test.is_some() {
+        return Err(shape("cast zone with an intervening if"));
+    }
+    Ok((Cow::Owned(inner), lead.or(test)))
+}
+
 /// A triggered ability's arguments `x` with the event `ev` (its own
 /// `event`, or one event of several for `super::anyof`), checked in today's
 /// order: the intervening "if" (the flow family's leading effect, else
@@ -475,6 +493,8 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
             (inner, Some(e))
         }
     };
+    let (ev, lead) = cast_lead(ev, lead)?;
+    let ev = &*ev;
     // CR 702.105a, 508.1: "attacks a player with the most life" is the
     // source's attack with dethrone's test of the defender at the declaration.
     let (event, lead) = match super::atkdef::most_life(ev) {

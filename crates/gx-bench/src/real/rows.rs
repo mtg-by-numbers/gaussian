@@ -106,6 +106,8 @@ pub(crate) struct Rare {
     pub(crate) crimes: bool,
     /// `Program::has_turn_rules` ([`turn_rules`]).
     pub(crate) turn_rules: bool,
+    /// `Program::has_mana_spent`: some row reads the mana spent on a spell (CR 601.2h).
+    pub(crate) mana_spent: bool,
 }
 
 impl Rare {
@@ -114,6 +116,7 @@ impl Rare {
         Self {
             crimes: crimes(rows),
             turn_rules: turn_rules(rows),
+            mana_spent: rows.iter().any(Row::reads_mana_spent),
         }
     }
 }
@@ -126,6 +129,9 @@ macro_rules! rare_methods {
         }
         fn has_turn_rules(&$s) -> bool {
             $s.rare.turn_rules
+        }
+        fn has_mana_spent(&$s) -> bool {
+            $s.rare.mana_spent
         }
     };
 }
