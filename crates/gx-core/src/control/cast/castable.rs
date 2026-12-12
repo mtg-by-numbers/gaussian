@@ -78,7 +78,8 @@ pub(super) fn castable_card<
     origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo)
 }
 
-/// Whether face `face` of `card` has casting records (CR 601.2b): one
+/// Whether face `face` of `card` has casting records (CR 601.2b) or modes with
+/// a cost of their own ([`mode_cost::face`]; CR 700.2h): one
 /// program read per card, so a face without them takes the listing's lean
 /// path (#2523). The record tests the full path asks (a turn bound, a
 /// flash-for surcharge, a required cost, an alternative cost) each read only
@@ -90,6 +91,7 @@ fn records<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     face: u8,
 ) -> bool {
     !cx.env.derive.prog.casting(card, face).is_empty()
+        || (cx.env.has_mode_costs && mode_cost::face(cx.env.derive.prog, card, face))
 }
 
 /// The printed cast's test for a card no earlier copy answered (CR 601.2,
@@ -176,7 +178,8 @@ fn printed<
     }
     let spell = own.as_ref().unwrap_or(spell);
     let at = (slot, card, face);
-    if spell.modes != 0
+    if CASTING
+        && spell.modes != 0
         && let Some(ok) = mode_cost::list(cx, memo, seat, at, spell, command)?
     {
         return Ok(ok);

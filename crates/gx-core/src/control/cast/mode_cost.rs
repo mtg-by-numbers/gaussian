@@ -5,9 +5,10 @@
 //! cast began, so a spell with no payable mode would be a dead end. The
 //! listing tests the printed cost with each feasible mode's cost added and
 //! lists the spell when one passes. A pick that may choose no mode (a
-//! budget, `ModePick::least` 0) takes the plain path. Cost: a spell that is
-//! not modal pays one `Spell::modes` test; a modal one reads [`own`]; only
-//! one with own costs comes here, out of line.
+//! budget, `ModePick::least` 0) takes the plain path. Cost: the test is in the
+//! listing's copy for programs with casting records only (`Env::has_casting`
+//! counts own-cost modes), on a face [`face`] names or one with records;
+//! every other face keeps the lean path and reads one bool.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md) "Modes and their targets".
 
@@ -22,6 +23,14 @@ use super::{Listing, MAX_MODES, costmods, list_help, modes, origin};
 /// Whether one of `spell`'s own-cost modes must be paid.
 pub(super) fn own(prog: &dyn Program, spell: &Spell<'_>) -> bool {
     !prog.mode_costs(spell.routine).is_empty() && prog.mode_pick(spell.routine).least() >= 1
+}
+
+/// Whether one of the own-cost modes of face `face` of `card` must be paid: such a
+/// face takes the listing's full path, as one with casting records does.
+#[cold]
+#[inline(never)]
+pub(super) fn face(prog: &dyn Program, card: u16, face: u8) -> bool {
+    prog.spell(card, face).is_some_and(|s| own(prog, &s))
 }
 
 /// The listing of a spell that [`own`]s costs, else `None`: the printed cost plus each feasible mode's cost (CR

@@ -172,7 +172,9 @@ fn list_with<
         {
             return false;
         }
-        let more = if faced {
+        let more = if faced && !CASTING {
+            faces::list_card_lean::<_, _, _, _, MODS, FLEX>(cx, seat, slot, sink, &mut memo)
+        } else if faced {
             faces::list_card::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, sink, &mut memo)
         } else {
             !castable_in::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, 0, &mut memo)
