@@ -147,6 +147,42 @@ fn on_battlefield(f: &Facts<'_>, s: &Slot) -> bool {
     s.zone == zone::battlefield(f.n) && s.status & status::PHASED_OUT == 0
 }
 
+/// The slots on the battlefield, as a set in slot order: every permanent a
+/// group check can see (CR 110.1), read from the zone's own list. A check that
+/// looks at all permanents goes over these, never over the libraries.
+#[derive(Clone, Copy)]
+struct Field([u64; FIELD_WORDS]);
+
+/// Words of [`Field`] at the largest layout.
+const FIELD_WORDS: usize = gx_state::store::n8::S.div_ceil(64);
+
+impl Field {
+    fn of(f: &Facts<'_>) -> Field {
+        let mut set = [0u64; FIELD_WORDS];
+        for &si in zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n)) {
+            if let Some(w) = set.get_mut(usize::from(si) / 64) {
+                *w |= 1 << (si % 64);
+            }
+        }
+        Field(set)
+    }
+
+    /// The slots, ascending.
+    fn slots(&self) -> impl Iterator<Item = usize> + '_ {
+        let (mut live, mut at, mut rest) = (0u64, 0usize, self.0.as_slice());
+        core::iter::from_fn(move || {
+            while live == 0 {
+                let (&w, tail) = rest.split_first()?;
+                (live, rest) = (w, tail);
+                at += 64;
+            }
+            let si = at - 64 + live.trailing_zeros() as usize;
+            live &= live - 1;
+            Some(si)
+        })
+    }
+}
+
 /// The object checks other than 704.5j that slot `si` meets now, a bit per
 /// [`obj`] index (09 "Refresh": a pure function of the store and `chars`).
 pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u32 {
@@ -216,6 +252,9 @@ pub use commander::commander_returns;
 use commander::return_set;
 
 mod legend;
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub use legend::group_probes;
 pub use legend::legend_key;
 use legend::*;
 mod world;

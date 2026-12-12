@@ -14,7 +14,8 @@
 //!
 //! ```text
 //! q     = sum(children.sum[s]) / sum(children.visits)  (Q16 of the pot)
-//!         or, unvisited, the node's own mean for s (first-play value)
+//!         or, unvisited, the node's own mean for s (first-play value),
+//!         less `Config::fpu` (0 by default), at least 0
 //! Q     = (q - lo) x 65_536 / (hi - lo)         (lo, hi: the least and
 //!         greatest q among the available edges; 0 when they are equal)
 //! P     = 65_536 / A                            (A = available candidates)
@@ -175,6 +176,8 @@ pub struct Tree {
     len: u32,
     /// The exploration constant in Q16 ([`C_PUCT`] until a search sets it).
     cpuct: i128,
+    /// The first-play reduction in Q16 of the pot ([`Tree::set_fpu`]).
+    fpu: i128,
     /// Whether selection reads the edges' priors ([`Tree::set_priors`]).
     priors: bool,
     /// When `Some(me)`, opponent nodes select by `ONE - q(me)` (paranoid
@@ -190,6 +193,7 @@ impl Default for Tree {
             sums: Vec::new(),
             len: 0,
             cpuct: C_PUCT,
+            fpu: 0,
             priors: false,
             paranoid: None,
         }
@@ -205,6 +209,11 @@ impl Tree {
     /// Sets the exploration constant, in Q16 (`Config::cpuct`).
     pub fn set_cpuct(&mut self, cpuct: u32) {
         self.cpuct = i128::from(cpuct);
+    }
+
+    /// Sets the first-play reduction, in Q16 of the pot (`Config::fpu`).
+    pub fn set_fpu(&mut self, fpu: u32) {
+        self.fpu = i128::from(fpu);
     }
 
     /// Whether selection reads the edges' priors (a net prior); off, `P` is
@@ -493,6 +502,18 @@ impl Tree {
         if invert { ONE - raw } else { raw }
     }
 
+    /// The value selection reads for edge `e`: [`Tree::q`], less the
+    /// first-play reduction (at least 0) while no simulation has scored a
+    /// child of `e`. The reduction comes off the value the node maximises, so
+    /// after a paranoid node's inversion. [`Tree::q_of`] never reads it.
+    fn play_q(&self, i: u32, e: u32) -> i128 {
+        let q = self.q(i, e);
+        if self.fpu == 0 || self.children(e).any(|c| self.nodes[c as usize].visits > 0) {
+            return q;
+        }
+        (q - self.fpu).max(0)
+    }
+
     /// [`Tree::q`] of node `i`'s edge keyed `key` in Q16 (saturated to
     /// `i64`), or 0 when the node has no such edge: `Outcome::root_q`.
     pub fn q_of(&self, i: u32, key: EdgeKey) -> i64 {
@@ -512,7 +533,7 @@ impl Tree {
     pub fn score(&self, i: u32, e: u32, a: usize, lo: i128, hi: i128, psum: i128) -> i128 {
         let edge = &self.edges[e as usize];
         let q = if hi > lo {
-            (self.q(i, e) - lo) * ONE / (hi - lo)
+            (self.play_q(i, e) - lo) * ONE / (hi - lo)
         } else {
             0
         };
@@ -540,7 +561,7 @@ impl Tree {
         let (mut lo, mut hi) = (i128::MAX, i128::MIN);
         let mut psum = 0;
         for &e in avail {
-            let q = self.q(i, e);
+            let q = self.play_q(i, e);
             lo = lo.min(q);
             hi = hi.max(q);
             if self.priors {
@@ -633,6 +654,54 @@ pub const fn isqrt(x: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A root for seat 0 with three edges, the first two scored at 0.50 and
+    /// 0.40 of the pot and the third never tried.
+    fn half_tried() -> (Tree, [u32; 3]) {
+        let mut t = Tree::new();
+        t.reserve(8);
+        let r = t.add(0, 0, NONE, NONE).expect("root");
+        let mut e = [0u32; MAX_CANDIDATES];
+        for v in [32_768i64, 26_214] {
+            t.visit(r, (1..=3).map(EdgeKey), MAX_CANDIDATES, &mut e);
+            let i = usize::from(v != 32_768);
+            let c = t.add(0, 0, r, e[i]).expect("child");
+            t.backup(c, &[v, 65_536 - v, 0, 0]);
+        }
+        t.visit(r, (1..=3).map(EdgeKey), MAX_CANDIDATES, &mut e);
+        (t, [e[0], e[1], e[2]])
+    }
+
+    #[test]
+    fn first_play_reduction_delays_an_untried_edge_and_leaves_root_q() {
+        let (mut t, e) = half_tried();
+        t.set_cpuct(1 << 12);
+        let q = |t: &Tree| [1, 2, 3].map(|k| t.q_of(0, EdgeKey(k)));
+        let before = q(&t);
+        assert_eq!(before, [32_768, 26_214, 29_491]);
+        let plain = e.map(|x| t.score(0, x, 3, 26_214, 32_768, 0));
+        t.set_cpuct(3 << 16);
+        assert_eq!(t.select(0, &e), Some(e[2]), "off, the untried edge is next");
+        t.set_fpu(6_554);
+        assert_eq!(t.select(0, &e), Some(e[0]), "0.1 below the mean it waits");
+        assert_eq!(q(&t), before, "root_q never reads it");
+        assert_eq!(t.play_q(0, e[0]), 32_768, "a scored edge keeps its value");
+        t.set_fpu(1 << 16);
+        assert_eq!(t.play_q(0, e[2]), 0, "never below 0");
+        t.set_fpu(0);
+        t.set_cpuct(1 << 12);
+        assert_eq!(e.map(|x| t.score(0, x, 3, 26_214, 32_768, 0)), plain);
+    }
+
+    #[test]
+    fn first_play_reduction_comes_off_a_paranoid_nodes_own_value() {
+        let (mut t, e) = half_tried();
+        t.set_paranoid(Some(1));
+        t.set_fpu(6_554);
+        // Seat 1 holds 0.55 on average, so the node reads 0.45, less 0.10.
+        assert_eq!(t.q(0, e[2]), 65_536 - 36_045);
+        assert_eq!(t.play_q(0, e[2]), 65_536 - 36_045 - 6_554);
+    }
 
     #[test]
     fn isqrt_is_the_floor_root() {

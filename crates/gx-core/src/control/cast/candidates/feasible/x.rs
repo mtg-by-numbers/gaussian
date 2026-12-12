@@ -80,16 +80,21 @@ fn spec_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(ViewId::Chars)?;
     let (src, colours, q) = super::super::resolve_source_pulled(cx, slot, src);
     let fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
-    let slots = cx.g.facts().slot_high;
-    for i in 0..slots {
-        let Some(inc) = cx.g.regions().slots.get(i).map(|s| s.incarnation) else {
+    let layout = cx.layout_seats();
+    for si in super::super::ascending(super::super::named_slots(cx, t.zones, layout)) {
+        let Some(inc) =
+            cx.g.regions()
+                .slots
+                .get(usize::from(si))
+                .map(|s| s.incarnation)
+        else {
             break;
         };
-        if i as u16 == slot {
+        if si == slot {
             continue;
         }
         let v = ObjRef {
-            slot: i as u16,
+            slot: si,
             incarnation: inc,
         }
         .to_u32();

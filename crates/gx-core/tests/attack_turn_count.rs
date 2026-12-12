@@ -16,7 +16,7 @@ use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program};
 use gx_view::chars::kw;
@@ -406,4 +406,51 @@ fn a_zone_change_starts_at_zero() {
     let dec = w.pass_to_declare_attackers(dec, 0);
     let _dec = w.declare_one_attacker(dec, blinked, 1);
     assert_eq!(w.attacks_count(blinked), 1);
+}
+
+impl World {
+    /// Declares every creature in `objs` against `target_seat`, then `DONE`.
+    fn declare_all(&mut self, mut dec: Decision, objs: &[ObjRef], target_seat: u32) -> Decision {
+        for obj in objs {
+            assert_eq!(dec.kind, DecisionKind::DeclareAttackers);
+            let want = combat::operand(obj.slot, target_seat);
+            let idx = self
+                .actions(&dec)
+                .iter()
+                .position(|&a| class_of(a) == class::ATTACK && arg_of(a) == want)
+                .expect("attack option offered") as u16;
+            dec = self.apply_idx(&dec, idx);
+        }
+        if dec.kind == DecisionKind::DeclareAttackers {
+            let done = self
+                .actions(&dec)
+                .iter()
+                .position(|&a| class_of(a) == class::DONE)
+                .expect("DONE offered") as u16;
+            dec = self.apply_idx(&dec, done);
+        }
+        dec
+    }
+}
+
+/// CR 508.1f, 508.7a, 603.2: 120 attackers stage three rows each (a tap, the
+/// declared seat, the attack count): 360 rows, past the 320 staged. The taps
+/// stay one batch; the bookkeeping rows go out in parts before it.
+#[test]
+fn a_declaration_of_more_rows_than_the_staged_buffer_holds_is_written_in_parts() {
+    let mut w = World::new();
+    let bf = w.bf();
+    let crowd: Vec<ObjRef> = (0..120).map(|_| w.put(0, bf, BRUTE)).collect();
+    let dec = w.step();
+    let dec = w.pass_to_declare_attackers(dec, 0);
+    let _dec = w.declare_all(dec, &crowd, 1);
+    for &o in &crowd {
+        assert_eq!(w.attacks_count(o), 1, "every attacker counted once");
+    }
+    let r = w.g.regions();
+    let tapped = crowd
+        .iter()
+        .filter(|o| r.slots[usize::from(o.slot)].status & status::TAPPED != 0)
+        .count();
+    assert_eq!(tapped, 120, "every attacker tapped");
 }

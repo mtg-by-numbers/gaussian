@@ -1,0 +1,43 @@
+# Four seats. A real split card (Oracle id 0b1f2522-960c-405f-9622-4cadbc7ba545)
+# whose aftermath half has each player shuffle their graveyard into their
+# library. Cast from p1's graveyard and resolved: every player's graveyard
+# card moves into that player's library in one batch, and each library is
+# shuffled once after the batch closes (CR 701.24a, 101.4).
+scenario a-split-card-second-half-shuffles-every-graveyard-into-its-library
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag cast split library oracle
+def "Strife Pair" oracle 0b1f2522-960c-405f-9622-4cadbc7ba545
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+tape shuffle p1 6 5 4 3 2 1
+tape shuffle p2 6 5 4 3 2 1
+tape shuffle p3 5 4 3 2 1
+tape shuffle p4 5 4 3 2 1
+card p1 graveyard "Strife Pair" as @sp
+card p1 graveyard "Rune Brace" as @y1
+card p2 graveyard "Rune Brace" as @y2
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sp face 2 as aftermath
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 0
+count p2 graveyard 0
+count p1 library 6
+count p2 library 6
+events Shuffle 4

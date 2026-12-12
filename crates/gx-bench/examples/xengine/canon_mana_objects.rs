@@ -24,7 +24,7 @@ use gx_state::journal::NoJournal;
 use gx_view::ce::part::Program;
 
 use super::CanonSession;
-use super::tap_once::{self, TapSet};
+use super::tap_once::{self, Taken};
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
 
@@ -52,28 +52,29 @@ pub(super) fn object_cost(ab: &Ability<'_>, sacrifice: bool) -> bool {
 }
 
 impl<P: Program> CanonSession<'_, P> {
-    /// How often `seat` can pay the objects `ab` of `slot` takes now; `tapped`
-    /// gets the refs of those it could tap.
+    /// How often `seat` can pay the objects `ab` of `slot` takes now; `taken`
+    /// gets the refs of the permanents it could tap or sacrifice.
     pub(super) fn object_reps(
         &mut self,
         seat: u8,
         slot: u16,
         ab: &Ability<'_>,
-        tapped: &mut TapSet,
+        taken: &mut Taken,
     ) -> u8 {
         let mut slots = [0u16; tap_once::MAX_TAPPED];
         let mut n = 0;
         let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
         let mut log = ();
         let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
-        let reps = object_reps(&mut cx, seat, slot, ab, |s| {
+        let reps = object_reps(&mut cx, seat, slot, ab, |kind, s| {
+            taken.gives = kind != leg::TAP_UNTAPPED;
             if let Some(to) = slots.get_mut(n) {
                 (*to, n) = (s, n + 1);
             }
         });
         for &s in &slots[..n] {
             if let Some(r) = self.refs.ref_of(self.g, s) {
-                tapped.push(r);
+                taken.set.push(r);
             }
         }
         reps

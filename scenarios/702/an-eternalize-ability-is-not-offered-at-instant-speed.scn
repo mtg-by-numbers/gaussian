@@ -1,0 +1,26 @@
+# Four seats. Eternalize's ability may be activated only as a sorcery (CR
+# 702.129a, 602.5d): only during its controller's main phase with an empty
+# stack. A real card with eternalize {4}{U}{U} (Oracle id
+# 24ce3dbe-2b61-43a6-ab16-32b37e385127) in p1's graveyard is not offered in
+# p1's beginning of combat, though p1 has the mana, and is not offered to p1
+# in an opponent's main phase.
+scenario an-eternalize-ability-is-not-offered-at-instant-speed
+cites 702.129a
+source cr-rule 702.129a
+seats 4
+format commander
+tag keyword eternalize oracle zone sorcery-timing
+def "Stand-in Eternal" oracle 24ce3dbe-2b61-43a6-ab16-32b37e385127
+
+[setup]
+card p1 graveyard "Stand-in Eternal" as @eter
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{U}{U}
+turn p1 begin-combat
+priority p1
+
+[expect]
+not-offered activate @eter 0

@@ -500,8 +500,8 @@ impl<P: Program> CanonSession<'_, P> {
             cy.note(ability, y);
             cy.tap |= ab.tap;
             if objects {
-                let reps = self.object_reps(seat, slot, &ab, &mut cy.tapped);
-                cy.uses(ability, reps, tap_once::tapped_by(&ab));
+                let reps = self.object_reps(seat, slot, &ab, &mut cy.taken);
+                cy.uses(ability, reps, tap_once::taken_by(&ab));
             }
             slot_life = slot_life.max(life);
         }

@@ -29,6 +29,12 @@ use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::status;
 
+/// Entry `i`'s walk-time condition code, read in place (`reserve`'s low byte).
+pub(crate) fn cond_at(entries: &[u8], i: usize) -> u8 {
+    let at = super::CeEntry::SIZE * i + core::mem::offset_of!(super::CeEntry, reserve);
+    entries.get(at).copied().unwrap_or(0)
+}
+
 /// The slot facets the recorded codes `codes` ([`head::dyn_code`]) read on
 /// their own source and on no other slot (CR 611.3a): `TAPPED` for
 /// `SOURCE_UNTAPPED` (CR 110.5), `COMBAT` for `SOURCE_ATTACKING` (CR 506.4).
