@@ -65,7 +65,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/15";
+pub const VERSION: &str = "mana/16";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -214,12 +214,35 @@ fn counted(r: &Value, c: Num, times: u8) -> Result<Prod, Refusal> {
     }
 }
 
+/// Whether `n` is read from the board when the ability resolves: a count of
+/// objects, the counters on the source, its power, or the greatest power or
+/// toughness among a set (CR 106.4, 122.1, 208.1). Any other expression (the
+/// property of a paid object, a sum, a party size) keeps its refusal.
+fn board_amount(n: &Num) -> bool {
+    use gx_ir::arith::Expr;
+    use gx_ir::filter::{ObjRef, Prop};
+    match n {
+        Num::Count(_) => true,
+        Num::Expr(e) => matches!(
+            &**e,
+            Expr::CountersOn(_, ObjRef::Source)
+                | Expr::Of(Prop::Power, ObjRef::Source)
+                | Expr::Most(Prop::Power | Prop::Toughness, _)
+        ),
+        _ => false,
+    }
+}
+
 /// A `Repeat` (CR 106.1): its production made `count` times, the choice of a
 /// type, if any, made once.
 fn repeat(r: &Value, times: u8) -> Result<Prod, Refusal> {
     // A count of objects ("for each Elf you control") is read when the
     // ability resolves (CR 106.4, 605.3b): one type, so no choice to make.
-    if let Ok(c @ Num::Count(_)) = number(field(r, "amount")) {
+    // So is a number read from the source itself (its counters, its power) or
+    // the greatest power or toughness of a set (CR 122.1, 208.1).
+    if let Ok(c) = number(field(r, "amount"))
+        && board_amount(&c)
+    {
         return counted(r, c, times);
     }
     let n = count(r)?;

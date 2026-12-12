@@ -419,6 +419,9 @@ impl<'w> Exec<'w> {
                     // CR 608.2h: its ability reads the count it last had, from
                     // the last-known row it holds (zero when it holds none).
                     match live(g, o) {
+                        Some(si) if gx_state::mutant::on("mana-amount-counters-fixed-at-one") => {
+                            counters_on(g, si, id as u8).min(1)
+                        }
                         Some(si) => counters_on(g, si, id as u8),
                         None => crate::act::held_lki_counters(g, self.group, o, id as u8)
                             .unwrap_or_else(|| {

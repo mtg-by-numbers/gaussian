@@ -425,9 +425,9 @@ pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                     crate::mana::slot_is_snow(&*cx.d, slot),
                 );
                 if n == 2 {
-                    alt.note(cx, seat, &ab0, src);
+                    alt.note(cx, seat, Some(slot), &ab0, src);
                 }
-                alt.note(cx, seat, &ab, src);
+                alt.note(cx, seat, Some(slot), &ab, src);
             }
         }
         let (mut cap, lc) = pool_cap(cx, seat, &ab0, &mut budget.life);

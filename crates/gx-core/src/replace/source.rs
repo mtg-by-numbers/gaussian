@@ -49,6 +49,30 @@ pub(super) fn source_chars<G: EmitStore + ?Sized>(
         .or_else(|| source_lki(g, obj))
 }
 
+/// Held last-known entry of damage source `obj` that has left the battlefield
+/// or the stack (or whose slot is gone or in another zone) (CR 113.7a, 608.2h,
+/// 609.7): it is read as it last existed, not as the card it is now. `None`
+/// for a source on either zone, a seat, or one with no held entry.
+#[cold]
+#[inline(never)]
+pub(super) fn departed_chars<G: EmitStore + ?Sized>(
+    g: &mut G,
+    obj: u32,
+) -> Option<gx_state::store::d06_layers::ChEntry> {
+    if let Some(si) = slot_of(g, obj) {
+        let r = g.regions();
+        let z = r.slots.get(si)?.zone;
+        if z == zone::battlefield(r.n) || z == zone::stack(r.n) {
+            return None;
+        }
+    }
+    // Wrong engine `left-source-has-no-zone`: the held entry is not read.
+    if gx_state::mutant::on("left-source-has-no-zone") {
+        return None;
+    }
+    source_lki(g, obj)
+}
+
 /// Last-known controller of departed damage source `obj` (CR 113.7a, 608.2h, 615.1).
 #[cold]
 #[inline(never)]

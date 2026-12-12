@@ -66,18 +66,26 @@ fn held(owner: gx_ir::filter::PlayerRef, n: &Value, seen: &mut Seen) {
     value(n, seen);
 }
 
+/// The filters a pair reads.
+fn pair_filters(p: &Pair) -> &[gx_ir::filter::Filter] {
+    match p {
+        Pair::OfEach(fs) => fs,
+        Pair::SharedLandType { filter, .. } => core::slice::from_ref(filter),
+    }
+}
+
 /// The seats, filters and count a pair or counted search reads.
 fn pair_reads(l: &Library, seen: &mut Seen) {
     match l {
         Library::SearchPair {
             searcher,
             owner,
-            pair: Pair::OfEach(fs),
+            pair,
             ..
         } => {
             player_ref(*searcher, seen);
             player_ref(*owner, seen);
-            fs.iter().for_each(|f| filter(f, seen));
+            pair_filters(pair).iter().for_each(|f| filter(f, seen));
         }
         Library::SearchUpTo {
             searcher,

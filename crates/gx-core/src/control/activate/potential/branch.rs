@@ -143,9 +143,16 @@ pub(crate) fn counted_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     ops: &[Op],
     consts: &[u32],
     seat: u8,
+    me: Option<u16>,
     at: usize,
 ) -> Option<u32> {
-    cond::counted_word(cx, ops, consts, seat, at)
+    cond::counted_word(cx, ops, consts, seat, me, at)
+}
+
+/// The index just past the pure fold loop headed at `head` (a greatest or a
+/// total over a set, [`cond::fold_end`]): autopay steps over it.
+pub(crate) fn fold_end(ops: &[Op], head: usize) -> Option<usize> {
+    cond::fold_end(ops, head)
 }
 
 /// Merges into `cells` each `ADD_MANA` of `ab` whose amount is counted from
@@ -159,11 +166,12 @@ pub(super) fn merge_counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
+    me: Option<u16>,
     snow: bool,
 ) {
     let ops = ab.effect.ops;
     for pc in 0..ops.len() {
-        let Some(mut w) = cond::counted_word(cx, ops, ab.effect.consts, seat, pc) else {
+        let Some(mut w) = cond::counted_word(cx, ops, ab.effect.consts, seat, me, pc) else {
             continue;
         };
         if gx_state::mutant::on("potential-counted-adds-one") && (w >> 16) & 0xff > 1 {

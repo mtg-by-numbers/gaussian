@@ -96,6 +96,8 @@ struct Book {
     flex: bool,
     /// Printed abilities read: the work a test counts.
     reads: Cell<u32>,
+    /// Whether some card of the game has a "tapped for mana" trigger.
+    mana_trigger: Cell<bool>,
 }
 
 impl Book {
@@ -121,6 +123,7 @@ impl Book {
             cost,
             flex: false,
             reads: Cell::new(0),
+            mana_trigger: Cell::new(false),
         }
     }
     fn spell(&self) -> Spell<'_> {
@@ -217,6 +220,9 @@ impl Program for Book {
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         self.reads.set(self.reads.get() + 1);
         self.ability_of(card, i)
+    }
+    fn has_mana_trigger(&self) -> bool {
+        self.mana_trigger.get()
     }
     fn features(&self) -> Features {
         Features {

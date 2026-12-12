@@ -9,7 +9,7 @@ mod cells;
 pub(super) mod coupled;
 mod each;
 mod legs;
-mod manatrig;
+pub(super) mod manatrig;
 pub mod proved;
 mod slot;
 pub(crate) use alts::buckets;
@@ -21,7 +21,7 @@ use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
 };
 
-pub(crate) use branch::counted_yield;
+pub(crate) use branch::{counted_yield, fold_end};
 use branch::{
     has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, unmerge_branched,
     unmerge_units,
@@ -149,6 +149,7 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
+    me: Option<u16>,
     src: (u8, bool),
 ) {
     let (mut first, mut counted) = (None, false);
@@ -174,7 +175,7 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         mana::merge(cells, w);
     }
     if counted {
-        merge_counted(cx, cells, ab, seat, src.1);
+        merge_counted(cx, cells, ab, seat, me, src.1);
     }
 }
 
@@ -298,8 +299,7 @@ impl SlotPot {
         self.fixed_sac_len = 0;
         self.contributed = [0; super::SLOT_WORDS];
         self.flex_contributed = [0; super::SLOT_WORDS];
-        // CR 106.12a: mana triggers prevent O(1) removal; `without_slot` recomputes.
-        self.overflowed = cx.env.derive.prog.has_mana_trigger();
+        self.overflowed = false;
         let skip = bar.reserved();
         let lost = bar.lost.as_ref();
         let has_flex = cx.env.derive.prog.features().flex_mana;
@@ -327,7 +327,7 @@ impl SlotPot {
                     if each::fixed(cx, slot, want, &ab) {
                         self.mark_contributed(slot);
                         let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-                        merge_all(cx, &mut self.full.cells, &ab, seat, src);
+                        merge_all(cx, &mut self.full.cells, &ab, seat, Some(slot), src);
                     } else {
                         self.add_source(cx, seat, slot, lost, &mut budget)?;
                     }
@@ -351,7 +351,9 @@ impl SlotPot {
             self.overflowed |= self.full.coupled.len != 0;
         }
         if cx.env.derive.prog.has_mana_trigger() {
-            manatrig::bonus(cx, seat, [skip, None], lost, 0, &mut self.full.cells)?;
+            // CR 106.12a: a trigger in play prevents O(1) removal; `without_slot` recomputes.
+            let cells = &mut self.full.cells;
+            self.overflowed |= manatrig::bonus(cx, seat, [skip, None], lost, 0, cells)?;
         }
         Ok(())
     }
@@ -694,7 +696,7 @@ pub(crate) fn try_potential_into_without_life<
                         coupled::note(cx, slot, saw);
                         if each::fixed(cx, slot, want, &ab) {
                             let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-                            merge_all(cx, &mut s.cells, &ab, seat, src);
+                            merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
                         } else {
                             // A sacrifice/restriction leg on this source: the flag may
                             // not count it, so read all alternatives, never just first.
