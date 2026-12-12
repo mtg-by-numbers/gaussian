@@ -242,8 +242,7 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     } else {
         ev.a
     };
-    let same = obj == e.source;
-    let rel = t.this & this::RELATION_MASK;
+    let (same, rel) = (obj == e.source, t.this & this::RELATION_MASK);
     if (rel == this::SOURCE && !same) || (rel == this::OTHER && same) {
         return false;
     }
@@ -251,8 +250,7 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return true;
     }
     let v = d.view();
-    // CR 113.7a, 608.2h: a source that has left its zone still dealt the damage, and is
-    // tested by its last known information: the LKI row the resolving stack object holds.
+    // CR 113.7a, 608.2h: a source that left its zone is tested by its last known information.
     let si = slot_of(g, obj);
     let Some(ch) = si.and_then(|si| chars::get(&v, si)).or_else(|| {
         (obj != 0)
@@ -261,14 +259,9 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }) else {
         return false;
     };
-    // CR 903.3: a departed commander still answers the marker its card's slot
-    // keeps through the zone change; a live object reads its own slot.
-    let slots = g.regions().slots;
-    let slot = si
-        .and_then(|si| slots.get(si))
-        .or_else(|| crate::act::lki_card_slot(slots, &ch, obj));
-    let mut c = chars::candidate(prog, &ch, obj, &t.filter, slot);
-    crate::facts::fill_turn_history_obj(&mut c, &t.filter, g, None, obj);
+    let Some(c) = source_candidate(g, prog, (&t.filter, &ch), (&v, si, obj)) else {
+        return false;
+    };
     let mut cx = FilterCx {
         controller: ctl,
         source: e.source,
@@ -288,4 +281,64 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     super::operand::fill(g, d, &t.filter, &mut cx);
     pf::test(&t.filter, &c, &cx)
+}
+
+/// Engine points (CR 700.9, 303.4): the source's attachment state is read from
+/// every object's attachments, or an Aura of any controller makes it modified.
+#[cold]
+#[inline(never)]
+fn wrong_worn<B: ?Sized>(
+    c: &mut pf::Candidate,
+    f: &pf::Filter,
+    view: (&gx_view::derive::View<'_>, &dyn Program),
+    r: gx_state::event::emit::Regions<'_, B>,
+    (any_creature, any_aura): (bool, bool),
+) {
+    if any_creature {
+        for x in 0..r.slots.len() {
+            let mut other = pf::Candidate::default();
+            chars::fill_worn(&mut other, f, view, (r.slots, r.counter_spill), x);
+            c.worn |= other.worn;
+        }
+    }
+    if any_aura && c.worn & pf::atom::worn::ENCHANTED != 0 {
+        c.worn |= pf::atom::worn::MODIFIED;
+    }
+}
+
+/// The candidate for the damage source `obj` (live in slot `si`, or held), with its
+/// turn history, counters and attachment state filled for a filter that reads them;
+/// `None` when the row cannot be answered.
+///
+/// CR 506.4, 510.1, 510.2, 704.3: the row is matched as the batch is dealt, before
+/// state-based actions, so a live source still has its counters and attachments
+/// (CR 122.1, 700.9). A departed source keeps neither (its last-known row holds no
+/// attachments yet): a row that asks for them is not answered, never guessed.
+fn source_candidate<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (f, ch): (&pf::Filter, &gx_state::store::d06_layers::ChEntry),
+    (v, si, obj): (&gx_view::derive::View<'_>, Option<usize>, u32),
+) -> Option<pf::Candidate> {
+    // CR 903.3: a departed commander still answers its card's marker.
+    let slots = g.regions().slots;
+    let slot = si
+        .and_then(|si| slots.get(si))
+        .or_else(|| crate::act::lki_card_slot(slots, ch, obj));
+    let mut c = chars::candidate(prog, ch, obj, f, slot);
+    crate::facts::fill_turn_history_obj(&mut c, f, g, None, obj);
+    let Some(si) = si else {
+        return (!f.reads_worn()).then_some(c);
+    };
+    let r = g.regions();
+    chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+    chars::fill_worn(&mut c, f, (v, prog), (r.slots, r.counter_spill), si);
+    let wrong = (
+        gx_state::mutant::on("worn-damage-any-creature"),
+        gx_state::mutant::on("modified-by-any-aura"),
+    );
+    if wrong.0 || wrong.1 {
+        wrong_worn(&mut c, f, (v, prog), g.regions(), wrong);
+    }
+    Some(c)
 }

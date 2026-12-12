@@ -363,19 +363,32 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
 /// of a departed one: opening the trigger site to both must not let the row
 /// answer no.
 fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(), Refusal> {
-    if !matches!(ev, TriggerEvent::Damage(_)) {
+    let TriggerEvent::Damage(x) = ev else {
         return Ok(());
-    }
-    if filter.reads_worn() {
+    };
+    if filter.reads_worn() && !live_source(x) {
         return Err("engine:attachment state of a gone object".into());
     }
     if filter.reads_family() {
         return Err("engine:keyword family of a gone object".into());
     }
-    if filter.reads_counters() {
+    // "Modified" counts counters as part of the attachment test (CR 700.9).
+    if filter.reads_counters() && !(filter.reads_worn() && live_source(x)) {
         return Err("engine:counter filter site".into());
     }
     Ok(())
+}
+
+/// CR 506.4, 510.1, 510.2, 704.3: combat damage is dealt by a creature on the
+/// battlefield and in combat, and the row is matched as the batch is dealt, before
+/// state-based actions remove anything; a row that tests the source reads its
+/// attachments and counters live. Damage that is not combat damage, and a row
+/// that tests the recipient, are not read that way.
+fn live_source(x: &gx_ir::dmgtrig::DamageEvent) -> bool {
+    x.combat_only
+        && x.subject == gx_ir::dmgtrig::Subject::Source
+        && crate::dmgtrig::row(x)
+            .is_ok_and(|(_, seat, _)| seat & crate::dmgtrig::bits::ON_RECIPIENT == 0)
 }
 
 #[cfg(test)]
@@ -412,10 +425,19 @@ mod tests {
         };
         let worn = Filter::AllOf(vec![creature.clone(), Filter::Modified]);
         assert_eq!(worn_subject(&site(&creature), &damage()), Ok(()));
-        assert_eq!(
-            worn_subject(&site(&worn), &damage()),
-            Err("engine:attachment state of a gone object".to_owned())
-        );
+        // Combat damage tested on its source: read live (CR 510.2, 704.3).
+        assert_eq!(worn_subject(&site(&worn), &damage()), Ok(()));
+        let refused = Err("engine:attachment state of a gone object".to_owned());
+        let mut noncombat = damage();
+        if let TriggerEvent::Damage(n) = &mut noncombat {
+            n.combat_only = false;
+        }
+        assert_eq!(worn_subject(&site(&worn), &noncombat), refused);
+        let mut on_recipient = damage();
+        if let TriggerEvent::Damage(r) = &mut on_recipient {
+            r.recipients = Recipients::Objects(creature.clone());
+        }
+        assert_eq!(worn_subject(&site(&worn), &on_recipient), refused);
         assert_eq!(
             worn_subject(&site(&counted), &damage()),
             Err("engine:counter filter site".to_owned())
