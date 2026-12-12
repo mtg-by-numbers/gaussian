@@ -463,9 +463,11 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   upper bound. The window activates such an ability like any other: its
   `Activate` frame pays its cost from the pool. Paid filters without `{T}`
   (repeatable, `REPEAT`), split colour-choice rows (folded into a type `mask`),
-  and `SACRIFICE_SELF` / `REMOVE_COUNTERS_SELF` / `ONCE_PER_TURN` / `ONCE_EVER`
-  / `REQUIRES_CONTROL` / `REQUIRES_SAME_NAME` legs are modeled in `s.coupled`
-  with bounded multi-step chaining across entries; zero-mana
+  and `SACRIFICE_SELF` / `REMOVE_COUNTERS_SELF` / `LIFE` / `ONCE_PER_TURN` /
+  `ONCE_EVER` / `REQUIRES_CONTROL` / `REQUIRES_SAME_NAME` legs are modeled in `s.coupled`
+  with bounded multi-step chaining across entries (a `LIFE` leg draws on the
+  same life budget as the walk's other life-cost sources, so an entry's uses
+  are the life left divided by its cost); zero-mana
   `REMOVE_COUNTERS_SELF` and once-per-turn/ever mana abilities also count in
   `free` (with non-`{T}` counter-removal counted per counter in `potential::legs`).
   A paid source of several units of one chosen colour ("{1}, {T}: add two
@@ -887,6 +889,20 @@ answering the window with those abilities in slot order, less the
   greedy loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R,
   G, C order before generic and `{S}`). The search covers flexible sources, so
   it runs first whether or not the program has any (D-XPAR1).
+- **A source that costs mana, last.** When no mechanical, life or sacrificing
+  step pays and the supply holds a coupled entry (`activate::filter`), the rule
+  finds a filter (a mana ability of the coupled shape that is ready and adds a
+  constant) whose activation leaves a state the potential still pays: the
+  filter itself when the pool pays its cost and the pool the payment leaves, its
+  yield and every other source pay the locked total, else the lowest-slot plain
+  mechanical source whose mana, floated, leads to that within two units of the
+  filter's cost. The filter's payers are floated before it, so its own
+  payment (the pool, which pays by the same matching) spends exactly them. A
+  restricted unit in the pool, a cost past two units or sixteen candidates, or a
+  surplus whose spent unit the matching picks wrongly for the rest gives no
+  step: the window is posed as without the option, and the cast stays payable
+  by hand. A board with no coupled entry runs one potential walk and nothing
+  more.
 - **Every plan.** Beside the rule, `autopay::plan::each_minimal` walks the
   same source targets in the same order and records every paying subset that
   no recorded subset contains: the distinct plans by what they leave untapped,
