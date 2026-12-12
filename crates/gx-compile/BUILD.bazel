@@ -28,6 +28,7 @@ rust_library(
 gx_tests(
     lib = ":gx_compile",
     card_data = [
+        "flush_pool",
         "annihilator",
         "attacks_player",
         "chosen_value",
