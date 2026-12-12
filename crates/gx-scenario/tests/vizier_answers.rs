@@ -25,6 +25,8 @@ const VICTIM: &str = "18fe834f-4417-4df8-a49c-98e9bf2f87d2";
 const REGENERATOR: &str = "1eb6c28d-ebac-4016-ad07-c90081ee4983";
 /// A destroy spell with one target.
 const DESTROY: &str = "938b4e2c-88d9-4637-bc00-e228920c9a78";
+/// An instant that regenerates its target, cost one white.
+const WARD: &str = "0544b707-ec67-43e3-a25d-fd7005ab673d";
 /// A card that discovers, cast with generic and red mana.
 const DISCOVER: &str = "a0a1cd2b-ed7c-4cce-8497-4873e1e5e3df";
 /// The library under it, bottom to top: a skipped card, the one found (a
@@ -281,4 +283,36 @@ fn a_shield_number_outside_the_shields_or_with_no_regeneration_is_illegal() {
          A choose for $creature choice 0 = 1;",
     );
     assert_eq!(code, Code::Illegal, "{out}");
+}
+
+/// Two shields of the creature's own ability and one of a spell: the engine
+/// asks for none of the three (CR 701.19a), so each number names one, once.
+#[test]
+fn shields_of_different_sources_are_numbered_together() {
+    if !have_release() {
+        return;
+    }
+    let go = |answers: &str| {
+        run(
+            &format!(
+                "card oracle \"{DESTROY}\" as $first_card {{ owner = A; zone = hand; }}\n\
+                 card oracle \"{WARD}\" as $ward_card {{ owner = A; zone = hand; }}\n\
+                 card oracle \"{REGENERATOR}\" as $creature {{ owner = A; controller = A; zone = battlefield; }}\n\
+                 mana A = {{ black: 11, white: 1 }};"
+            ),
+            &format!(
+                "A activate $creature ability printed 1;\nA activate $creature ability printed 1;\n\
+                 A cast $ward_card as $ward targeting $creature;\n\
+                 A cast $first_card as $first targeting $creature;\n{answers}"
+            ),
+        )
+    };
+    for n in 1..=3 {
+        let (code, out) = go(&format!("A choose for $creature choice 0 = {n};"));
+        assert_eq!(code, Code::Legal, "{n}: {out}");
+    }
+    for again in ["4", "1;\nA choose for $creature choice 0 = 1"] {
+        let (code, out) = go(&format!("A choose for $creature choice 0 = {again};"));
+        assert_eq!(code, Code::Illegal, "{again}: {out}");
+    }
 }

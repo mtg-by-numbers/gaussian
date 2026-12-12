@@ -13,7 +13,7 @@ use gx_oracle::vizier::case::Target;
 /// What the driver remembers of the regeneration shields before an action.
 #[derive(Default)]
 pub(super) struct ShieldSnap {
-    /// Shields standing, by recipient and equal rows.
+    /// Shields standing, by recipient.
     before: Vec<ShieldGroup>,
     /// `ShieldUse` events kept so far.
     uses: u32,
@@ -33,6 +33,9 @@ impl Driver<'_> {
         };
         let named = match who {
             Target::Player(p) => *p,
+            // The player asked answers for themselves, with an object of
+            // their own: not a myriad copy's defender.
+            Target::Object(_) if usize::from(asked) == by => return Ok(false),
             Target::Object(_) => {
                 let slots = self.object_slots(std::slice::from_ref(who));
                 let read = self.read()?;
@@ -82,7 +85,7 @@ impl Driver<'_> {
         };
     }
 
-    /// A number at priority naming one of `n` equal regeneration shields: the
+    /// A number at priority naming one of a permanent's `n` regeneration shields: the
     /// engine used one when the action just made regenerated a permanent that
     /// had two or more, so no question was asked (CR 616.1). Taken when the
     /// number is 1 to `n`, the chooser controls the permanent, and not twice.
