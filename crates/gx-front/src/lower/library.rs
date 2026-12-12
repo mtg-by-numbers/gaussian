@@ -40,6 +40,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 pub(crate) mod look;
+pub(crate) mod look_read;
 
 use super::filter::{filter, number, player_ref, player_set, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
@@ -65,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/7";
+pub const VERSION: &str = "library/8";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)

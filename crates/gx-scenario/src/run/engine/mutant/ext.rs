@@ -248,6 +248,7 @@ ext_groups! {
     rules_scn_vz_c::RulesScnVzC,
     r6_mid::R6Mid,
     follows_edges_a::FollowsEdgesA,
+    look_take::LookTake,
 }
 
 #[cfg(test)]

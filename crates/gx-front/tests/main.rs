@@ -148,6 +148,7 @@ files! {
     live_targets = "live_targets.rs",
     locate = "locate.rs",
     look_arrange = "look_arrange.rs",
+    look_read = "look_read.rs",
     look_take = "look_take.rs",
     loses_ability = "loses_ability.rs",
     loses_phases_trigger = "loses_phases_trigger.rs",
