@@ -292,7 +292,8 @@ pub(super) fn after_commit(r: &mut Refresh<'_, '_, '_>, pool: bool) -> Result<bo
     commit(r)
 }
 
-/// Rewrites the pool canonically and writes each slot's head and count into
+/// Keeps the pool when no list of R changed ([`lists_kept`]). Otherwise
+/// rewrites it canonically and writes each slot's head and count into
 /// `chars` (CR 113.10, 613.1f). Called after `refresh` committed R: the list
 /// of a slot in R is this walk's, and the list of every other slot is read
 /// back from the pool. Returns whether any slot's list content changed.
@@ -300,6 +301,11 @@ pub(super) fn commit(r: &mut Refresh<'_, '_, '_>) -> Result<bool, DeriveError> {
     let hi = r.parts.dr.high();
     let cap = r.parts.chars_spill.len() / ENTRY;
     let old_hw = usize::from(high_water(r.parts.chars_spill));
+    // Every list as it was: the pool is canonical, so a rewrite would write
+    // the bytes it holds (D11), and R's entries kept their links.
+    if !r.full && lists_kept(r, hi, old_hw) {
+        return Ok(false);
+    }
     // The walk's records, then every other slot's read back from the pool.
     let mut len = len(r.work.grants);
     read_back(r, hi, old_hw, &mut len)?;
@@ -309,8 +315,44 @@ pub(super) fn commit(r: &mut Refresh<'_, '_, '_>) -> Result<bool, DeriveError> {
     if used + 1 > cap {
         return Err(DeriveError::Capacity(ID));
     }
+    #[cfg(debug_assertions)]
+    POOL_WRITES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     write_pool(r, hi, len, old_hw);
     Ok(changed)
+}
+
+#[cfg(debug_assertions)]
+static POOL_WRITES: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Rewrites of the grant pool since process start; compiled only under
+/// `cfg(debug_assertions)` for tests.
+#[cfg(debug_assertions)]
+pub fn pool_writes() -> usize {
+    POOL_WRITES.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether the walk gave every slot of R the list the pool holds for it. Only
+/// a slot with a list is compared: when those slots' counts add up to the
+/// records and each list matches, no record is left for any other slot.
+fn lists_kept(r: &Refresh<'_, '_, '_>, hi: usize, hw: usize) -> bool {
+    let len = len(r.work.grants);
+    let mut left = len;
+    let words = r.work.sets.get(..hi.div_ceil(32)).unwrap_or(&[]);
+    for si in derive::members(words) {
+        let (head, count) = grants_at(r.parts.chars, si);
+        if count == 0 {
+            continue;
+        }
+        let Some(rest) = left.checked_sub(usize::from(count)) else {
+            return false;
+        };
+        left = rest;
+        let (pool, table) = (&*r.parts.chars_spill, &*r.work.grants);
+        if !unchanged(pool, table, (len, si), (hw, head, count)) {
+            return false;
+        }
+    }
+    left == 0
 }
 
 /// Reads back the chain of every slot outside R: its list is unchanged, so it

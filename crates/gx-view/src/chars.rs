@@ -116,10 +116,10 @@ mod granted;
 pub use granted::{high_water as granted_high_water, landwalks as granted_landwalks};
 pub(crate) use granted::{protections as granted_protections, routines as granted_routines};
 mod members;
+use members::{counter_pt_pass, seed_walk};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
-pub use members::words_visited;
-use members::{counter_pt_pass, seed_walk};
+pub use {granted::pool_writes, members::words_visited};
 mod patch;
 mod protect;
 pub use protect::{face_entry, protected_from};

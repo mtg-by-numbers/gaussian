@@ -161,7 +161,9 @@ numbering and name no code in common: `lki_spill_kind::FACTS` is 0 and
 records the part's routine in walk order; a `RemoveAll` part applied to that
 member drops every grant recorded for it so far (113.10b), and a grant applied
 after that adds again (113.10c). At the end of the walk the pool is rewritten
-canonically: entry 0 is the pool header, its u16 high-water mark (one past the
+canonically, unless every walked slot got the list the pool already holds for
+it, when the rewrite would write the same bytes (`granted::lists_kept`): entry 0
+is the pool header, its u16 high-water mark (one past the
 last used entry) at bytes 0-1; chains follow from entry 1 in ascending slot
 order, six routines an entry, routines in walk order; each `ChEntry.spill`
 names its chain's head and `ChEntry.granted` counts its routines. A game with
