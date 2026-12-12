@@ -34,6 +34,7 @@ files! {
     m1_standins = "m1_standins.rs",
     may_pay_reflexive = "may_pay_reflexive.rs",
     name_universe = "name_universe.rs",
+    offers_complete = "offers_complete.rs",
     play_evidence = "play_evidence.rs",
     play_policy_seats = "play_policy_seats.rs",
     play_standin_stock = "play_standin_stock.rs",
