@@ -513,6 +513,35 @@ fn double_each(
     Ok(())
 }
 
+/// The ops of an effect on one object `s`: `ObjSet::One`, or the one card an
+/// earlier search found, as the object it became (CR 400.7, 608.2c; a register
+/// `routine::library::put_read` leaves). `(part, dur, doubles)`: the table part,
+/// the duration code and whether a size is doubled.
+fn one_object(
+    x: &Continuous,
+    s: &ObjSet,
+    (part, dur, doubles): (usize, u16, bool),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let o = match s {
+        ObjSet::One(o) => object_operand(o, t)?,
+        _ => format!("r{}", crate::routine::found_reg(s, t).unwrap_or(0)),
+    };
+    // The affected object's register must survive the COPY_VALUE: it
+    // is read again by ADD_EFFECT (CR 611.2d).
+    if t.next > crate::layout::copy::COPY_REGS.0 && crate::layout::copy::one(x)?.is_some() {
+        return Err("engine:effect copy registers".into());
+    }
+    crate::layout::copy::line(x, c, t)?;
+    emit_pump(x, c, t)?;
+    if doubles {
+        load_size(&o, c, t)?;
+    }
+    t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
+    Ok(())
+}
+
 /// Emits one effect's ops: the set fill (if a set), the dynamic pump
 /// registers (if any), and `ADD_EFFECT`. `k` is the effect's index in its
 /// routine (count of earlier ones).
@@ -532,19 +561,10 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             }
             t.lines.push(format!("ADD_EFFECT #{part}, r{i}, #{dur}"));
         }
-        Recipient::Objects(ObjSet::One(o)) => {
-            let o = object_operand(o, t)?;
-            // The affected object's register must survive the COPY_VALUE: it
-            // is read again by ADD_EFFECT (CR 611.2d).
-            if t.next > crate::layout::copy::COPY_REGS.0 && crate::layout::copy::one(x)?.is_some() {
-                return Err("engine:effect copy registers".into());
-            }
-            crate::layout::copy::line(x, c, t)?;
-            emit_pump(x, c, t)?;
-            if doubles {
-                load_size(&o, c, t)?;
-            }
-            t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
+        Recipient::Objects(s @ (ObjSet::One(_) | ObjSet::Moved(_)))
+            if matches!(s, ObjSet::One(_)) || crate::routine::found_reg(s, t).is_some() =>
+        {
+            one_object(x, s, (part, dur, doubles), c, t)?;
         }
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).

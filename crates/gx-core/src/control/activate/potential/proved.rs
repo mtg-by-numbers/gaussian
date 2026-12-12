@@ -49,7 +49,8 @@ pub fn coupled_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// How often `seat` could activate `ab` of `slot` with the objects its cost
 /// takes now (CR 602.2b, 605.1a): the fewest times any of its sacrifice, tap,
 /// discard or exile legs can be paid, once for an ability with `{T}` or a limit
-/// on its uses, 0 when a leg cannot be paid. `chars` must be pulled.
+/// on its uses, 0 when a leg cannot be paid. `tapped` is called with each
+/// permanent a [`leg::TAP_UNTAPPED`] leg could tap. `chars` must be pulled.
 /// Read-only: nothing in the engine calls it.
 #[cold]
 #[inline(never)]
@@ -58,6 +59,7 @@ pub fn object_reps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
+    mut tapped: impl FnMut(u16),
 ) -> u8 {
     let once = ab.tap
         || ab
@@ -74,7 +76,10 @@ pub fn object_reps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     );
     for l in ab.costs.iter().filter(|l| costs::takes_objects(l.kind)) {
         let (want, mut have) = (l.n.max(1), 0u16);
-        costs::each_unordered(cx, l, who, |_| {
+        costs::each_unordered(cx, l, who, |s| {
+            if l.kind == leg::TAP_UNTAPPED {
+                tapped(s);
+            }
             have += 1;
             true
         });

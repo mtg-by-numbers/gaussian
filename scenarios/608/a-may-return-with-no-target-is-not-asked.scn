@@ -1,0 +1,45 @@
+# Stand-in Equipment (Oracle id 01c8a554-45a6-46ca-b40a-af0fd4529e40): when
+# the equipped creature deals combat damage, its controller gains 3 life and
+# then may return a creature card, an optional target, from their graveyard
+# to their hand. The graveyard is empty, so no target was chosen and the
+# return cannot do anything: nobody is asked a yes or no, and the game goes
+# on with the life gained (CR 608.2d).
+scenario a-may-return-with-no-target-is-not-asked
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag x oracle
+def "Twin Blade" oracle 01c8a554-45a6-46ca-b40a-af0fd4529e40
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Bear" as @c
+card p1 battlefield "Twin Blade" as @s attached @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+life p1 23
+decision p1 priority

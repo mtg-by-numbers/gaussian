@@ -46,6 +46,7 @@ pub use decode::{cursor_event, load};
 pub(super) use entry::ahead_chapters;
 pub(super) use entry::answer as entry_answer;
 use entry::entry_run;
+pub(super) use entry::excluded_colour;
 pub(super) use entry::{host_choice, hosts};
 use legal::check_entry;
 pub use legal::{choices, enumerate};

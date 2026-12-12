@@ -181,6 +181,21 @@ fn an_unless_payment_marks_its_ask() {
     assert_eq!(asks(&ordinary), vec![0]);
 }
 
+/// "Counter it unless its controller pays {2}. If they do, surveil 2" is one
+/// `If` on the payment with two arms: its ask is marked too.
+#[test]
+fn a_payment_with_an_otherwise_marks_its_ask() {
+    let both = body(vec![
+        pay(vec![two()]),
+        Effect::If {
+            cond: Cond::Paid(0),
+            then: vec![draw(2)],
+            otherwise: vec![draw(1)],
+        },
+    ]);
+    assert_eq!(asks(&both), vec![64]);
+}
+
 /// The mark belongs to the payment the `Not` names, not to the other one.
 #[test]
 fn only_the_negated_payment_is_marked() {

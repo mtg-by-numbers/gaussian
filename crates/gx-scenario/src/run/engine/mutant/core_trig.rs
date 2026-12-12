@@ -26,6 +26,10 @@ group! {
     /// Engine point `to-graveyard-misses-mill` in
     /// `gx-view::trig_index::zone_classes`.
     ToGraveyardMissesMill,
+    /// A "put into a graveyard from anywhere" row about any card looks back, as
+    /// a leaves-the-battlefield ability does (CR 603.6c, 603.10a). Engine point
+    /// `to-graveyard-looks-back` in `gx-view::trig_index::event_entry`.
+    ToGraveyardLooksBack,
     /// "That player controls" in a trigger's target reads the ability's
     /// controller instead of the player the event names (CR 603.2). Engine
     /// point `event-player-is-controller` in `gx-core::trigger::player`.
@@ -46,6 +50,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CounteredGraveyardOnly, "countered-graveyard-only"),
     (M::CounteredStackRowUnlisted, "countered-stack-row-unlisted"),
     (M::ToGraveyardMissesMill, "to-graveyard-misses-mill"),
+    (M::ToGraveyardLooksBack, "to-graveyard-looks-back"),
     (M::EventPlayerIsController, "event-player-is-controller"),
     (M::StampsInSlotOrder, "stamps-in-slot-order"),
     (M::EnterFromAnyZone, "enter-from-any-zone"),
@@ -79,6 +84,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-milled-card-triggers-a-library-to-graveyard-watcher"],
     ),
     (
+        M::ToGraveyardLooksBack,
+        &["603.6c"],
+        &[
+            "a-card-put-into-a-graveyard-from-anywhere-does-not-look-back",
+            "a-card-put-into-a-graveyard-from-anywhere-leaving-with-its-source-hears-neither",
+        ],
+    ),
+    (
         M::EventPlayerIsController,
         &["510.1a"],
         &["a-real-combat-damage-trigger-targets-what-the-damaged-player-controls"],
@@ -104,6 +117,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CounteredGraveyardOnly, "gx-view::trig_index"),
     (M::CounteredStackRowUnlisted, "gx-view::trig_index"),
     (M::ToGraveyardMissesMill, "gx-view::trig_index"),
+    (M::ToGraveyardLooksBack, "gx-view::trig_index"),
     (M::EventPlayerIsController, "gx-core::trigger::player"),
     (M::StampsInSlotOrder, "gx-core::act::entering::stamps"),
     (M::EnterFromAnyZone, "gx-core::trigger::program"),

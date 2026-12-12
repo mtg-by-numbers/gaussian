@@ -6,6 +6,7 @@ use gx_oracle::canon::{FLAG_KICKED, act, kind, owner_flag, pack, special, unpack
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
+use gx_view::chars;
 
 use super::{Cand, CanonSession};
 
@@ -24,13 +25,23 @@ const FREE_HAND: u8 = 14;
 const FACE_DOWN: u8 = 6;
 
 impl<P: Program> CanonSession<'_, P> {
-    fn ability_ordinal(&mut self, slot: u16, ab_idx: u8) -> u16 {
-        let (card, face) = EmitStore::regions(self.g)
-            .slots
-            .get(usize::from(slot))
-            .map_or((0, 0), |s| (s.card, s.face));
+    /// The contract's `x` of an `ACTIVATE`: how many activated, non-mana
+    /// abilities the object has before this one, its own in printed order,
+    /// then the granted ones in the order the engine numbers them (CR 113.10a).
+    pub(super) fn ability_ordinal(&mut self, slot: u16, ab_idx: u8) -> u16 {
+        let pulled = chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).is_ok();
         (0..ab_idx)
-            .filter(|&i| self.book.ability(card, face, i).is_some_and(|a| !a.mana))
+            .filter(|&i| {
+                let ab = if pulled {
+                    self.slot_ability(slot, i)
+                } else {
+                    EmitStore::regions(self.g)
+                        .slots
+                        .get(usize::from(slot))
+                        .and_then(|s| self.book.ability(s.card, s.face, i))
+                };
+                ab.is_some_and(|a| !a.mana)
+            })
             .count() as u16
     }
 
