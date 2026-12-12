@@ -40,6 +40,8 @@ pub(super) struct Has {
     pub(super) mana_trigger: bool,
     /// Any def's "when you cycle this card" (`Program::has_graveyard_triggers`, CR 702.29c).
     pub(super) yard_triggers: bool,
+    /// Any def's "whenever you commit a crime" (`Program::has_crimes`, CR 700.13).
+    pub(super) crimes: bool,
 }
 
 impl ScenarioProgram {
@@ -111,6 +113,11 @@ impl ScenarioProgram {
             flex_pips: any(|r| !r.flex.is_empty()),
             mana_trigger: false,
             yard_triggers: any(|r| r.triggers.iter().any(super::serve::from_yard)),
+            crimes: any(|r| {
+                r.triggers
+                    .iter()
+                    .any(|t| t.on == gx_prog::spell::On::CommitsCrime)
+            }),
         };
         self.faced |= any(|r| r.face_down_cast);
         self.triggers = any(|r| !r.triggers.is_empty() || !r.granted.is_empty());

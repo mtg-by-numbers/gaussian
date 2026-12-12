@@ -49,6 +49,7 @@ use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, obj
 
 mod bestow;
 mod board;
+mod prepared;
 mod protector;
 mod resumed;
 mod rows;

@@ -41,7 +41,7 @@
 //!   `Cause::Sacrifice` (CR 701.21a, even if redirected by a replacement, CR
 //!   614.6) counts once for the seat that controlled it on the battlefield
 //!   (CR 608.2h).
-//! - [`DESCENDED`] (17): a permanent card put into a graveyard from any zone
+//! - [`DESCENDED`] (18): a permanent card put into a graveyard from any zone
 //!   (CR 700.11) counts once for the graveyard's owner. The card's printed
 //!   front is tested, so a token, a copy, an instant and a sorcery do not
 //!   count; the destination is the move's own, so a replaced move counts
@@ -130,9 +130,14 @@ const _: () = assert!(
 pub(crate) const SACRIFICES: usize = tally::FIRST + 8;
 const _: () = assert!(SACRIFICES == gx_prog::spell::tally::SACRIFICES as usize);
 
+/// Crimes a seat committed this turn: the row's tenth open id
+/// (`gx_prog::spell::tally::CRIMES`), written by `trigger::crime`.
+pub(crate) const CRIMES: usize = tally::FIRST + 9;
+const _: () = assert!(CRIMES == gx_prog::spell::tally::CRIMES as usize);
+
 /// Permanent cards a seat owned that were put into its graveyard this turn:
-/// the row's tenth open id (`gx_prog::spell::tally::DESCENDED`).
-pub(crate) const DESCENDED: usize = tally::FIRST + 9;
+/// the row's eleventh open id (`gx_prog::spell::tally::DESCENDED`).
+pub(crate) const DESCENDED: usize = tally::FIRST + 10;
 const _: () = assert!(DESCENDED == gx_prog::spell::tally::DESCENDED as usize);
 
 /// Card types a permanent card has on its printed front (CR 110.4, 700.11).

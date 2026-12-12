@@ -59,6 +59,8 @@ pub const OBJ_RENOWNED: u8 = 16;
 /// `DESIGNATE` object id that marks a permanent not to untap during its
 /// current controller's next untap step (CR 502.3, 611.2a).
 pub const OBJ_SKIP_UNTAP: u8 = 17;
+/// `DESIGNATE`/`UNDESIGNATE obj, OBJ_PREPARED`: the prepared designation (CR 723.3).
+pub const OBJ_PREPARED: u8 = 18;
 /// Bit in [`EXERT_LINK`]'s value marking a controller-following next-untap
 /// lock (CR 502.3, 611.2a), disjoint from the eight exerting-seat bits `0..8`.
 pub const SKIP_UNTAP_BIT: u16 = 1 << 8;

@@ -147,6 +147,7 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
+    (M::EchoAskedNotRecorded, &["702.30a"]),
     (M::CyclingHandIgnored, &["702.29"]),
     (M::AuraAttachesAnywhere, &["702.5a"]),
     (M::ExchangeLifeIgnored, &["701.12", "701.12c"]),

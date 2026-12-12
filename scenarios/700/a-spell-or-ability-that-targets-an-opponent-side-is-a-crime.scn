@@ -1,0 +1,232 @@
+# "Whenever you commit a crime" (CR 700.13, 603.2, 601.2c, 602.2b, 603.3d): a
+# player commits a crime by targeting an opponent, an opponent's permanent,
+# spell or ability, or a card in an opponent's graveyard. A spell that targets
+# an opponent triggers the watcher once, as does one that targets an
+# opponent's permanent, spell or card in a graveyard; two such targets still
+# make one crime; a target the player controls or owns makes none; an
+# activated and a triggered ability count as a spell does.
+scenario a-spell-or-ability-that-targets-an-opponent-side-is-a-crime
+cites 700.13
+source cr-rule 700.13
+seats 4
+format commander
+tag trigger target multiplayer
+def "Stand-in Watcher" artifact triggered commits-crime "GAIN_LIFE ctx.controller, #1; RET"
+def "Poke Player" instant cost {0} target player does "RET"
+def "Poke Permanent" instant cost {0} target permanent does "RET"
+def "Poke Spell" instant cost {0} target spell does "RET"
+def "Poke Card" instant cost {0} target graveyard-card does "RET"
+def "Poke Two" instant cost {0} target player target permanent does "RET"
+def "Field Hound" creature 2/2
+def "Spark Adept" creature 1/4 activated {0} "RET" target permanent
+def "Ember Herald" creature 1/1 cost {0} triggered enters this "RET" target creature where opponent-controls
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @watch
+card p1 battlefield "Field Hound" as @mine
+card p1 battlefield "Spark Adept" as @adept
+card p1 graveyard "Field Hound" as @myyard
+card p1 hand "Poke Player" as @c1
+card p1 hand "Poke Permanent" as @c2
+card p1 hand "Poke Spell" as @c3
+card p1 hand "Poke Card" as @c4
+card p1 hand "Poke Two" as @c5
+card p1 hand "Poke Permanent" as @c6
+card p1 hand "Poke Card" as @c7
+card p1 hand "Ember Herald" as @herald
+card p2 battlefield "Field Hound" as @hound
+card p2 graveyard "Field Hound" as @yard
+card p2 hand "Poke Player" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A spell on an opponent is a crime.
+[actions]
+p1 cast @c1 target p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+zone @c1 graveyard
+
+# A spell on an opponent's permanent is one.
+[actions]
+p1 cast @c2 target @hound
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+
+# A card in an opponent's graveyard is one, by its owner.
+[actions]
+p1 cast @c4 target @yard
+
+[expect]
+events TriggerPend 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+
+# Two qualifying targets are one crime.
+[actions]
+p1 cast @c5 target p2 target @hound
+
+[expect]
+events TriggerPend 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+
+# A permanent the player controls, and a card in the player's own graveyard,
+# are not.
+[actions]
+p1 cast @c6 target @mine
+
+[expect]
+events TriggerPend 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c6 graveyard
+
+[actions]
+p1 cast @c7 target @myyard
+
+[expect]
+events TriggerPend 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+
+# An activated ability is a crime too.
+[actions]
+p1 activate @adept target @hound
+
+[expect]
+events TriggerPend 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+
+# A triggered ability that targets an opponent's permanent is one: the
+# Herald's own trigger pends, then the crime once its target is chosen.
+[actions]
+p1 op MOVE @herald battlefield
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound
+
+[expect]
+events TriggerPend 7
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 46
+
+# A spell an opponent controls is a target too.
+[actions]
+p1 pass
+p2 cast @theirs target p3
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @c3 target @theirs
+
+[expect]
+events TriggerPend 8
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 47
