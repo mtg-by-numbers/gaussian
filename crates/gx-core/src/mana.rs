@@ -139,7 +139,7 @@ impl Supply {
 }
 
 /// The type mask of a key: its type's bit (none for no type).
-fn type_mask(key: u16) -> u8 {
+pub(crate) fn type_mask(key: u16) -> u8 {
     1u8.checked_shl(u32::from(mana::ty(key))).unwrap_or(0)
 }
 

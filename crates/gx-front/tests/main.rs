@@ -191,6 +191,7 @@ files! {
     player_event_subject = "player_event_subject.rs",
     player_rule = "player_rule.rs",
     poison_counters = "poison_counters.rs",
+    pool_basic_land_mana = "pool_basic_land_mana.rs",
     pool_digital_default = "pool_digital_default.rs",
     pool_tracked_formats = "pool_tracked_formats.rs",
     prevent_next = "prevent_next.rs",

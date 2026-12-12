@@ -137,6 +137,14 @@ the staged slice: a batch that aliases is never cut short by the smaller
 staging tier. More than 256 words is a counted stall. On resume the payload is
 copied to the front of `Scratch`'s payload staging.
 
+A replacement that sends a card to a library stages a shuffle marker after the
+card's own move (CR 401.3, 701.24a). Phase 3 settles it, once per library per
+batch, after the last row of the batch that names a card of that library (a
+move out of it or into it, or a draw from it), not at the marker: the shuffle
+moves card identity between the library's slots, so a row written after it
+would name a card no longer there. A batch that mills several cards one of
+which is shuffled back writes every mill row, then the shuffle.
+
 #### Entry numbering ([D17](00-decisions.md))
 
 The frame's sets and the `ChoiceMade` action code name entries by their

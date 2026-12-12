@@ -87,7 +87,7 @@ fn pt(v: &Value) -> Result<Option<(i16, i16)>, Refusal> {
 }
 
 /// One `Defined` recipe as a face.
-pub(super) fn face(d: &Value) -> Result<TokenFace, Refusal> {
+pub fn face(d: &Value) -> Result<TokenFace, Refusal> {
     // CR 111.4: a token the effect names keeps that name.
     let name = match d.get("name") {
         Some(Value::Str(s)) if s == "FromSubtypes" => None,

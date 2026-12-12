@@ -187,6 +187,62 @@ fn step(w: &mut World, rng: &mut Xoshiro256, seats: u32) -> Option<()> {
     w.try_em(ev).then_some(())
 }
 
+/// The Auras that lost their host from `was` to `now`, each a list of (Aura,
+/// host): those taken off a host that stayed, and those whose host left.
+fn lost(w: &World, was: &[(u16, u16)]) -> (u32, u32) {
+    let bf = zone::battlefield(N);
+    let (mut off, mut left) = (0, 0);
+    for &(aura, host) in was {
+        let a = w.g.slots[usize::from(aura)];
+        if w.g.slots[usize::from(host)].zone != bf {
+            left += 1;
+        } else if a.zone == bf && a.attached == 0 {
+            off += 1;
+        }
+    }
+    (off, left)
+}
+
+/// Each Aura on the battlefield with the slot of its host there.
+fn worn(w: &World) -> Vec<(u16, u16)> {
+    let f = derive::Source::facts(&*w.g);
+    let bf = zone::battlefield(N);
+    (0..SLOTS)
+        .filter(|&s| f.slots[usize::from(s)].zone == bf && is_aura(f.slots[usize::from(s)].card))
+        .filter_map(|s| Some((s, f.resolve(f.slots[usize::from(s)].attached)? as u16)))
+        .filter(|&(_, h)| f.slots[usize::from(h)].zone == bf)
+        .collect()
+}
+
+/// An Aura's next step, so that hosts come and go often: a worn one comes off
+/// or its host leaves, any other is brought back and put on a creature.
+fn dress(w: &mut World, rng: &mut Xoshiro256) {
+    let bf = zone::battlefield(N);
+    let at = [4u16, 5, 6, 11][rng.below(4) as usize];
+    if let Some(&(_, host)) = worn(w).iter().find(|&&(a, _)| a == at) {
+        if rng.below(2) == 0 {
+            w.unattach(at);
+        } else {
+            w.leave(host);
+        }
+        return;
+    }
+    let host = [0u16, 1, 2][rng.below(3) as usize];
+    for s in [at, host] {
+        if w.g.slots[usize::from(s)].zone != bf {
+            let o = w.obj(s);
+            w.em(Event::zone_move(
+                0,
+                o,
+                pack_dest(bf, Pos::Top),
+                Cause::Effect,
+            ));
+        }
+    }
+    let (a, h) = (w.obj(at), w.obj(host));
+    let _ = w.try_em(Event::new(EventKind::Attach, 0).with_a(a).with_b(h));
+}
+
 /// After every random event the incremental `ce` and `chars` equal a rebuild
 /// from a zeroed `derived`: no skipped rebuild would have written anything
 /// else. Some pulls are of `ce` alone first, as the control follow's are, and
@@ -196,18 +252,33 @@ fn step(w: &mut World, rng: &mut Xoshiro256, seats: u32) -> Option<()> {
 fn incremental_views_equal_a_rebuild_through_random_events() {
     let mut full = Box::new(Dv::ZERO);
     let (mut events, mut rebuilt, mut kept, mut undone) = (0u32, 0u32, 0u32, 0u32);
-    for seed in 1..=6u64 {
+    let (mut unattached, mut hostless) = (0u32, 0u32);
+    for seed in 1..=10u64 {
         let mut rng = Xoshiro256::from_seed(seed);
         let mut w = World::new();
         let seats = if seed % 2 == 0 { 2 } else { 4 };
         w.setup(seats);
         for (s, &card) in DEAL.iter().enumerate() {
+            // The last boards hold no condition decided at the build.
+            let card = match card {
+                SENTRY | RAIDER | TURNCOAT if seed > 6 => HOST,
+                _ => card,
+            };
             w.create(rng.below(seats) as u8, s as u32, card);
         }
         for step_no in 0..600 {
             // One to three events between pulls.
+            let was = worn(&w);
             for _ in 0..=rng.below(3) {
                 events += u32::from(step(&mut w, &mut rng, seats).is_some());
+            }
+            // With no condition decided at the build, neither rebuilds `ce`.
+            if seed > 6 {
+                if rng.below(2) == 0 {
+                    dress(&mut w, &mut rng);
+                }
+                let (off, left) = lost(&w, &was);
+                (unattached, hostless) = (unattached + off, hostless + left);
             }
             if rng.below(4) == 0 {
                 // A search's look ahead: events under a mark, some pulled,
@@ -253,6 +324,10 @@ fn incremental_views_equal_a_rebuild_through_random_events() {
     }
     assert!(events > 2_000, "events applied: {events}");
     assert!(undone > 500, "events rolled back: {undone}");
+    assert!(
+        unattached > 20 && hostless > 20,
+        "Auras unattached {unattached}, hosts gone {hostless}"
+    );
     assert!(
         rebuilt > 100 && kept > 100,
         "rebuilt {rebuilt}, kept {kept}"

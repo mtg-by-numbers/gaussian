@@ -324,6 +324,20 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             SourceKind::None
         });
     };
+    // CR 106.1, 605.3a: one ability of several units, each of any colour, is
+    // that many flexible units; the slot is recomputed, never removed in O(1).
+    if n == 1
+        && let Some(e) = super::each::shape(&ab, mana::slot_is_snow(&*cx.d, slot))
+    {
+        let units = [(e.key, e.mask); 8];
+        let ok = units
+            .get(..usize::from(e.n))
+            .is_some_and(|u| s.flex.push_buckets(u));
+        if ok {
+            return Ok(SourceKind::Multi);
+        }
+        cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+    }
     if n >= 2 {
         let mut bk = [(0u16, 0u8); unit::TYPES];
         let nb = alt.buckets(&mut bk);

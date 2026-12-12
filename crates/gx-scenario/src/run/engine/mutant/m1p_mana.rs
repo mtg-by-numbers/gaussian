@@ -27,6 +27,11 @@ group! {
     /// `potential-counted-adds-one` in
     /// `gx-core::control::activate::potential::branch`.
     PotentialCountsOne,
+    /// The mana potential credits a source of several units, each of any
+    /// colour, with one unit (wrong, CR 106.1, 605.3a). Engine point
+    /// `potential-each-unit-counts-one` in
+    /// `gx-core::control::activate::potential::each`.
+    PotentialEachUnitCountsOne,
     /// A seat's retained-mana rule is ignored as a step ends, so its unspent
     /// mana empties with the rest (wrong, CR 500.5, 106.4). Engine point
     /// `retain-mana-ignored` in `gx-core::control::step::pool`.
@@ -83,6 +88,9 @@ group! {
     CoupledCostSkipsMulti,
     /// Potential omits zero-mana counter-removing mana abilities (wrong, CR 122.6, 605.3a).
     CounterManaPotentialIgnored,
+    /// A permanent tapped for another source's cost still pays its own mana
+    /// (wrong, CR 118.10, 605.1a, 601.2g).
+    TapCostSourceKeepsMana,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -93,6 +101,10 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::SubtypeManaPaysNoAbility, "mana-ability-subtype-ignored"),
     (M::PotentialCountsOne, "potential-counted-adds-one"),
+    (
+        M::PotentialEachUnitCountsOne,
+        "potential-each-unit-counts-one",
+    ),
     (M::RetainManaIgnored, "retain-mana-ignored"),
     (M::PayAnyOffersNone, "pay-any-offers-none"),
     (M::PayXIgnored, "pay-x-ignored"),
@@ -128,6 +140,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::CounterManaPotentialIgnored,
         "counter-mana-potential-ignored",
     ),
+    (M::TapCostSourceKeepsMana, "tap-cost-source-keeps-mana"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -156,6 +169,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PotentialCountsOne,
         &["605.3b"],
         &["a-real-counted-mana-source-pays-what-it-counts"],
+    ),
+    (
+        M::PotentialEachUnitCountsOne,
+        &["106.6"],
+        &[
+            "two-mana-in-any-combination-pays-a-spell",
+            "two-mana-in-any-combination-pays-an-ability",
+        ],
     ),
     (
         M::RetainManaIgnored,
@@ -240,6 +261,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a", "601.2g"],
         &["a-counter-removing-mana-ability-pays-per-counter"],
     ),
+    (
+        M::TapCostSourceKeepsMana,
+        &["118.10"],
+        &["a-source-that-taps-another-permanent-needs-one"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -253,6 +279,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::PotentialCountsOne,
         "gx-core::control::activate::potential::branch",
+    ),
+    (
+        M::PotentialEachUnitCountsOne,
+        "gx-core::control::activate::potential::each",
     ),
     (M::RetainManaIgnored, "gx-core::control::step::pool"),
     (M::PayAnyOffersNone, "gx-core::exec::pay"),
@@ -294,6 +324,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::CounterManaPotentialIgnored,
         "gx-core::control::activate::potential::legs",
     ),
+    (
+        M::TapCostSourceKeepsMana,
+        "gx-core::control::activate::potential::legs",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -305,6 +339,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::PayAnyZeroTriggers => Some("pay-any-zero-triggers"),
         M::ColouredManaPaysAnySpell => Some("mana-restriction-ignored"),
         M::PotentialCountsOne
+        | M::PotentialEachUnitCountsOne
         | M::RetainManaIgnored
         | M::PayAnyOffersNone
         | M::PayXIgnored
@@ -318,7 +353,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledFilterLifeIgnored
         | M::CoupledCostSkipsMulti
         | M::CoupledBundlesFirstOnly
-        | M::CounterManaPotentialIgnored => None,
+        | M::CounterManaPotentialIgnored
+        | M::TapCostSourceKeepsMana => None,
     }
 }
 

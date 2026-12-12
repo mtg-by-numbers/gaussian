@@ -31,6 +31,19 @@ The grep is a lower bound: a test that reaches a reader through a helper this
 table does not name (`gx-bench`'s `whole_game`, `gx-server`'s session setups) is
 listed by hand and is not detected here.
 
+The second check is `gx-scenario`'s, which reaches the release without any reader above: a
+scenario file with a `def "..." oracle <id>` line plays a real card (docs/hld/16-scenarios.md).
+A `gx-scenario` test target (`tests/<name>.rs`, `tests/<dir>/`) that names such a scenario, or
+walks the whole corpus (`run::files(`), must be in both `card_data` and `census_data`.
+What it sees: a string literal in the target's sources that is a scenario's path under
+`scenarios/` (`716/x.scn`, or with the `scenarios/` prefix), its name (the file stem), or a
+directory of them (`scenarios/716`, `scenarios/716/`). What it cannot see: a path built at run
+time (`format!`, `join` of pieces), a name read from a file, a scenario reached through another
+crate's helper, a `.scn` outside `scenarios/`, and a scenario text written inline in the test
+(`def "..." oracle <id>` in a string: `oracle_face` is listed by hand). The fixtures that prove it
+can fail are text inside the check (`test_the_scenario_check_fails_...`), not a tree, so no
+protected `tools/static/fixtures` path changes.
+
 This is a Bazel test (`//tools/build:census_data_test`), and that was not enough: a
 target runs only when a diff affects it, so #2016 (a new
 `crates/gx-front/tests/copy_of.rs`) and the pull requests before it merged with the
@@ -75,6 +88,13 @@ CENSUS_DECL = "gx_census("
 # A `tests/<dir>/` that is a helper, not a test: it holds the reader (`Index::open(`) its callers
 # are named for through `READERS`, and no `gx_tests` target is named after it.
 HELPER_DIRS = frozenset({"pinned_cards"})
+# The crate whose tests play scenarios, and the call that walks the whole corpus.
+SCENARIO_CRATE = "gx-scenario"
+CORPUS_WALKERS = ("run::files(",)
+STRING_LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+ORACLE_DEF = re.compile(r"^\s*def\s+.*\boracle\s+\S+", re.MULTILINE)
+SCENARIO_NAME = re.compile(r"^\s*scenario\s+(\S+)", re.MULTILINE)
+
 # The one crate that declares the shared census (`tests.bzl`'s CENSUS_PACKAGE).
 CENSUS_CRATE = "gx-front"
 
@@ -177,6 +197,67 @@ def crate_builds(crates_dir: pathlib.Path) -> list[tuple[str, pathlib.Path]]:
     ]
 
 
+def oracle_scenarios(scenarios: dict[str, str]) -> dict[str, str]:
+    """`{key: scenario-relative path}` for every `{path under scenarios/: text}` with an `oracle` def.
+
+    A key is the path under `scenarios/` (`716/x.scn`), the file stem and the `scenario` name.
+    """
+    found: dict[str, str] = {}
+    for rel, text in scenarios.items():
+        if not ORACLE_DEF.search(text):
+            continue
+        found[rel] = rel
+        found[pathlib.PurePosixPath(rel).stem] = rel
+        named = SCENARIO_NAME.search(text)
+        if named:
+            found[named.group(1)] = rel
+    return found
+
+
+def read_scenarios(root: pathlib.Path) -> dict[str, str]:
+    base = root / "scenarios"
+    scns = sorted(base.rglob("*.scn")) if base.is_dir() else []
+    return {p.relative_to(base).as_posix(): p.read_text(encoding="utf-8") for p in scns}
+
+
+def scenario_hits(text: str, oracle: dict[str, str]) -> list[str]:
+    """What in a test's source plays an `oracle` scenario: its paths, or a corpus walk."""
+    code = strip_line_comments(text)
+    hits = {f"{w} walks the corpus" for w in CORPUS_WALKERS if w in code}
+    dirs = {rel.rsplit("/", 1)[0] for rel in oracle.values() if "/" in rel}
+    for lit in STRING_LITERAL.findall(code):
+        lit = lit.removeprefix("scenarios/").removesuffix("/")
+        if lit in oracle:
+            hits.add(f'"{lit}" -> {oracle[lit]}')
+        elif lit in dirs:
+            hits.add(f'"{lit}/" holds oracle scenarios')
+    return sorted(hits)
+
+
+def scenario_missing(build_text: str, sources: dict[str, str], oracle: dict[str, str]) -> list[str]:
+    """One line per `gx-scenario` test target that plays an oracle scenario and lacks a list.
+
+    `sources` is `{test target: its source text}`.
+    """
+    _, card, census = parse_gx_tests(build_text)
+    missing: list[str] = []
+    for name, text in sorted(sources.items()):
+        hits = scenario_hits(text, oracle)
+        for label, listed in (("card_data", card), ("census_data", census)):
+            if hits and name not in listed:
+                missing.append(f"test `{name}` is not in `{label}`: " + "; ".join(hits[:3]))
+    return missing
+
+
+def read_test_sources(tests_dir: pathlib.Path) -> dict[str, str]:
+    """`{test target: the text of its files}` for `tests/*.rs` and `tests/<dir>/**/*.rs`."""
+    out: dict[str, str] = {}
+    for rs in sorted(tests_dir.rglob("*.rs")):
+        name = test_name_for_path(tests_dir, rs)
+        out[name] = out.get(name, "") + rs.read_text(encoding="utf-8") + "\n"
+    return out
+
+
 class CensusDataTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -262,6 +343,55 @@ class CensusDataTest(unittest.TestCase):
             "tests that read the lowered table through the cache must be named in their "
             "crate's `gx_tests(census_data = [...])` (BUILD edit only, no test edit):\n  "
             + "\n  ".join(missing),
+        )
+
+    def test_scenario_hits_reads_paths_names_dirs_and_walks(self) -> None:
+        oracle = {"716/a-b.scn": "716/a-b.scn", "a-b": "716/a-b.scn"}
+        self.assertEqual(scenario_hits('f("scenarios/716/a-b.scn")', oracle), ['"716/a-b.scn" -> 716/a-b.scn'])
+        self.assertEqual(scenario_hits('f("716/a-b.scn")', oracle), ['"716/a-b.scn" -> 716/a-b.scn'])
+        self.assertEqual(scenario_hits('run("a-b")', oracle), ['"a-b" -> 716/a-b.scn'])
+        self.assertEqual(scenario_hits('read_dir(r.join("scenarios/716"))', oracle), ['"716/" holds oracle scenarios'])
+        self.assertEqual(scenario_hits("for f in run::files(&root) {", oracle), ["run::files( walks the corpus"])
+        self.assertEqual(scenario_hits('// "a-b"\nf("other.scn")', oracle), [])
+
+    def test_oracle_scenario_tests_are_card_and_census_data(self) -> None:
+        build_path = self.crates_dir / SCENARIO_CRATE / "BUILD.bazel"
+        tests_dir = build_path.parent / "tests"
+        if not tests_dir.is_dir():
+            return
+        missing = scenario_missing(
+            build_path.read_text(encoding="utf-8"),
+            read_test_sources(tests_dir),
+            oracle_scenarios(read_scenarios(self.root)),
+        )
+        self.assertEqual(
+            missing,
+            [],
+            f"`{SCENARIO_CRATE}` tests that play a scenario with an `oracle` definition read "
+            "the release and the census: name them in `gx_tests(card_data = [...], "
+            "census_data = [...])` (BUILD edit only):\n  " + "\n  ".join(missing),
+        )
+
+    def test_the_scenario_check_fails_on_an_unlisted_target_and_passes_a_listed_one(self) -> None:
+        # The fixtures are text here, not a tree: `tools/static/fixtures*` is protected.
+        scenarios = {
+            "716/plays-a-card.scn": "scenario plays-a-card\ndef \"Stand-in X\" oracle 0-0\n",
+            "716/plain.scn": "scenario plain\ndef \"Hand\" creature\n",
+        }
+        oracle = oracle_scenarios(scenarios)
+        by_path = 'fn t() { run("scenarios/716/plays-a-card.scn"); }'
+        by_name = 'fn t() { play("plays-a-card"); }'
+        by_walk = "fn t() { for f in run::files(&root) {} }"
+        plain = 'fn t() { run("scenarios/716/plain.scn"); }'
+        unlisted = 'gx_tests(lib = ":x", card_data = ["other"], census_data = ["other"])\n'
+        listed = 'gx_tests(lib = ":x", card_data = ["a", "b", "c"], census_data = ["a", "b", "c"])\n'
+        half = 'gx_tests(lib = ":x", card_data = ["a"], census_data = [])\n'
+        sources = {"a": by_path, "b": by_name, "c": by_walk, "d": plain}
+        self.assertEqual(len(scenario_missing(unlisted, sources, oracle)), 6)
+        self.assertEqual(scenario_missing(listed, sources, oracle), [])
+        self.assertEqual(
+            scenario_missing(half, {"a": by_path}, oracle),
+            ['test `a` is not in `census_data`: "716/plays-a-card.scn" -> 716/plays-a-card.scn'],
         )
 
     def test_the_census_is_declared_once(self) -> None:

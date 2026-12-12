@@ -1,0 +1,25 @@
+# A creature whose mana ability taps itself and one more permanent, with two
+# lands: one land is tapped for the cost, the other pays {1} (CR 605.3a, 601.2g).
+scenario a-source-that-taps-another-permanent-is-counted
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag mana oracle
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Stand-in Pollinator" oracle 0a356d04-2e86-435b-9766-27b93b468a61
+def "Stand-in Enforcer" oracle be8d3788-709b-4d10-861c-a6f27d4b63a6
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @wood
+card p1 battlefield "Stand-in Waste" as @waste
+card p1 battlefield "Stand-in Pollinator" as @pollinator
+card p1 hand "Stand-in Enforcer" as @enforcer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @enforcer

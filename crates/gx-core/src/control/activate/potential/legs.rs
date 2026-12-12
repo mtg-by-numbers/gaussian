@@ -12,6 +12,8 @@ use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
 use gx_view::derive::{Buffer, Program, ViewId};
 
+mod convert;
+
 use super::alts::Alts;
 use super::slot::{LifeBudget, emit_pool_unit, life_cost, lost_ab};
 use super::{Ctx, GameStore, StepError, chosen_ty};
@@ -91,7 +93,14 @@ pub(super) struct Budget<'a> {
     legs_touched: bool,
     skip: Skip<'a>,
     pools: Option<Pools>,
+    /// Set while `convert` counts a source whose tap leg took a counted source.
+    converting: bool,
+    /// Slots with a ready tap-leg ability no free helper fit.
+    starved: [u16; STARVED],
+    n_starved: u8,
 }
+/// Starved tap-leg abilities one walk keeps for `convert` (more are not counted).
+const STARVED: usize = 4;
 impl<'a> Budget<'a> {
     #[inline]
     pub(super) const fn new(extra_life: u32) -> Budget<'static> {
@@ -100,6 +109,9 @@ impl<'a> Budget<'a> {
             legs_touched: false,
             skip: None,
             pools: None,
+            converting: false,
+            starved: [0; STARVED],
+            n_starved: 0,
         }
     }
     #[inline]
@@ -109,6 +121,9 @@ impl<'a> Budget<'a> {
             legs_touched: false,
             skip: Some(skip),
             pools: None,
+            converting: false,
+            starved: [0; STARVED],
+            n_starved: 0,
         }
     }
     #[inline]
@@ -123,6 +138,31 @@ impl<'a> Budget<'a> {
     fn can_tap_self(&self, slot: u16) -> bool {
         self.pools.as_ref().is_none_or(|p| !bit(&p.tapped, slot))
     }
+    /// Notes `slot` as one whose tap leg no free helper fit.
+    fn note_starved(&mut self, slot: u16) {
+        let n = usize::from(self.n_starved);
+        let last = n.checked_sub(1).and_then(|k| self.starved.get(k));
+        if last.is_none_or(|&l| l != slot)
+            && let Some(e) = self.starved.get_mut(n)
+        {
+            *e = slot;
+            self.n_starved += 1;
+        }
+    }
+    /// Counts the tap-leg abilities no free helper fit, once the walk is done.
+    #[inline]
+    pub(super) fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        lost: Option<&Lost>,
+        s: &mut Supply,
+    ) -> Result<(), StepError> {
+        if self.n_starved == 0 {
+            return Ok(());
+        }
+        convert::run(cx, seat, lost, self, s)
+    }
     #[inline]
     pub(super) fn tap_fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
@@ -134,7 +174,19 @@ impl<'a> Budget<'a> {
         Ok((!ab.tap || self.can_tap_self(who.1))
             && (!self_sac || self.can_self_sac(who.1))
             && self.life.fits(cx, who.0, life)
-            && (!pooled || self.claim(cx, who, (ab, lost), (1, false))? != 0))
+            && (!pooled || self.claim_or_starve(cx, who, (ab, lost))?))
+    }
+    fn claim_or_starve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        who: (u8, u16),
+        (ab, lost): (&Ability<'_>, Option<&Lost>),
+    ) -> Result<bool, StepError> {
+        let hit = self.claim(cx, who, (ab, lost), (1, false))? != 0;
+        if !hit && has_tap_leg(ab) {
+            self.note_starved(who.1);
+        }
+        Ok(hit)
     }
     #[inline]
     pub(super) fn finish_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -205,6 +257,9 @@ impl<'a> Budget<'a> {
         (cap, commit): (u16, bool),
     ) -> Result<u16, StepError> {
         self.legs_touched = true;
+        if self.converting {
+            return Ok(cap.min(1));
+        }
         let self_sac = costs::sacrifices_self(ab);
         let sac_bar = !self.can_self_sac(slot) || lost.is_some_and(|l| bar::lost_bit(l, 0, slot));
         let tap_bar = !self.can_tap_self(slot) || lost.is_some_and(|l| bar::lost_bit(l, 1, slot));

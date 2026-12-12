@@ -38,6 +38,7 @@ gx_tests(
         "census_mech",
         "census_target_reads",
         "census_cost_order",
+        "choose_objects_shapes",
         "command_zone_trigger",
         "class_census",
         "echo",
@@ -72,6 +73,7 @@ gx_tests(
         "warp",
     ],
     census_data = [
+        "choose_objects_shapes",
         "backup",
         "boast",
         "adventure_rows",
