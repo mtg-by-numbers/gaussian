@@ -143,6 +143,39 @@ fn policy_smoke_plays_and_every_expectation_holds() {
     assert_eq!(d.failures, Vec::<String>::new(), "{}", d.summary);
     assert_eq!(d.rows.len(), 8);
     assert!(d.summary.contains("\"held\":true"), "{}", d.summary);
+    // A registry bot answers for itself, so the runner counts its casts
+    // (CR 601.2a, CR 903.8); the bench world counts only its own policy's.
+    assert!(d.rows.iter().all(|r| r.casts > 0), "a row with no casts");
+    assert!(d.rows.iter().any(|r| r.commander_casts > 0), "no commander cast");
+    assert!(d.rows.iter().all(|r| r.commander_casts <= r.casts));
+}
+
+#[test]
+fn a_search_seat_counts_its_casts_and_rows_agree_at_one_and_two_workers() {
+    let text = include_str!("../../../runs/search-smoke.toml");
+    let a = scratch("search-1.jsonl");
+    let b = scratch("search-2.jsonl");
+    let mut rows = Vec::new();
+    for (path, workers) in [(&a, 1), (&b, 2)] {
+        let _ = std::fs::remove_file(path);
+        let t: String = text
+            .lines()
+            .map(|l| match l.split('=').next().map(str::trim) {
+                Some("out") => format!("out = \"{}\"", path.display()),
+                Some("same_at_workers") => "same_at_workers = [1]".to_owned(),
+                _ => l.to_owned(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let rf = parse(&t).expect("a valid run file");
+        let Some(d) = run(&rf, &opts(workers, false)) else {
+            return;
+        };
+        rows.push(d.expect("played").rows);
+    }
+    assert!(rows[0].iter().all(|r| r.casts > 0), "a row with no casts");
+    assert!(rows[0].iter().any(|r| r.commander_casts > 0));
+    assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
 }
 
 #[test]

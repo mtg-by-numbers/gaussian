@@ -1,0 +1,32 @@
+# The heuristic policy (`hbot`) at all four seats on the committed M1 lists, no
+# stand-ins: 800 games. Cyclic orders give each list every seat, so the win
+# share by seat is the seat's. By hand; see `docs/policies.md`, "Baselines".
+[run]
+name = "hbot-m1"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = false
+orders = "cyclic"
+seeds = [1, 200]
+cap = 20000
+out = "out/hbot-m1.jsonl"
+
+[game]
+autopay = true
+
+[[seat]]
+policy = "hbot"
+
+[[seat]]
+policy = "hbot"
+
+[[seat]]
+policy = "hbot"
+
+[[seat]]
+policy = "hbot"
+
+[expect]
+loops = 0
+panics = 0
+errors = 0
