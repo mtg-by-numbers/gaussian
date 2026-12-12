@@ -124,7 +124,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LimitedNeverBurned,
         &["601.3"],
-        &["one-spell-each-turn-from-your-graveyard"],
+        &[
+            "one-spell-each-turn-from-your-graveyard",
+            "a-free-once-each-turn-cast-pays-no-mana",
+            "a-once-each-turn-cast-from-the-top-and-from-the-hand",
+            "a-second-source-gives-a-second-use-of-a-once-each-turn-cast",
+            "a-source-that-leaves-and-returns-gives-a-new-use-of-a-once-each-turn-cast",
+            "a-once-each-turn-cast-is-free-again-next-turn",
+            "a-reversed-once-each-turn-cast-gives-the-use-back",
+        ],
     ),
     (
         M::LimitedAnyTurn,

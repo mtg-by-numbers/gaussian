@@ -1,0 +1,50 @@
+# The use of a once-each-turn cast is freed when the turn ends (CR 514.2): a
+# creature cast on one turn leaves the next turn's use unspent, on the
+# permission's own turn.
+scenario a-once-each-turn-cast-is-free-again-next-turn
+cites 601.3
+source cr-rule 601.3
+seats 2
+format duel
+tag cast zones limit
+def "Lens of Return" enchantment player-rule play-limited grave "creature"
+def "Wanderer Bear" creature 2/2 colour G cost {1}
+def "Second Bear" creature 2/2 colour G cost {0}
+def "Quick Charm" instant cost {0}
+
+[setup]
+card p1 battlefield "Lens of Return" as @lens
+card p1 graveyard "Wanderer Bear" as @bear
+card p1 graveyard "Second Bear" as @bear2
+mana p1 {C}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p1 hand "Quick Charm" as @charm
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @charm
+
+[expect]
+not-castable-as @bear grave-limited
+
+[actions]
+p1 pass
+p2 pass
+
+[actions]
+p1 cast @bear as grave-limited
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+not-castable-as @bear2 grave-limited
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+castable-as @bear2 grave-limited
