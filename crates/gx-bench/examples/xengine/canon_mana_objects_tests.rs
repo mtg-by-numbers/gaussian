@@ -42,6 +42,12 @@ const DEPTH: u16 = 19;
 /// Artifact: whenever you tap a permanent for `{C}`, add `{C}`.
 const ECHO: u16 = 20;
 const ECHO_ROUTINE: u16 = 0x6100;
+/// Artifact: `{2}`, tap creatures with total power 4 or more: nothing.
+const WAGON: u16 = 21;
+/// Creature of power 4.
+const GIANT: u16 = 22;
+/// Creature of power 0.
+const WALL: u16 = 23;
 
 fn takes(kind: u8, types: u16) -> Leg {
     Leg {
@@ -77,6 +83,7 @@ struct Book {
     sac_creature: [Leg; 1],
     tap_creature: [Leg; 1],
     tap_two: [Leg; 1],
+    tap_power: [Leg; 1],
 }
 
 impl Book {
@@ -94,6 +101,10 @@ impl Book {
                 n: 2,
                 ..takes(leg::TAP_UNTAPPED, types::CREATURE)
             }],
+            tap_power: [Leg {
+                n: 4,
+                ..takes(leg::TAP_POWER, types::CREATURE)
+            }],
         }
     }
 }
@@ -102,14 +113,18 @@ impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let types = match c {
             SP_1..=SP_3WU => types::INSTANT,
-            SMELTER | PYRE | HARNESS | PIT | FILLER | ECHO => types::ARTIFACT,
+            SMELTER | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON => types::ARTIFACT,
             DRONE | TEAM => types::ARTIFACT | types::CREATURE,
-            STOKER => types::CREATURE,
+            STOKER | GIANT | WALL => types::CREATURE,
             _ => types::LAND,
         };
         Face {
             types,
-            power: 1,
+            power: match c {
+                GIANT => 4,
+                WALL => 0,
+                _ => 1,
+            },
             toughness: 1,
             name: u32::from(c),
             ..Face::default()
@@ -173,6 +188,7 @@ impl Program for Book {
             (DEPTH, 0) => (true, &[], &CC),
             (TEAM, 0) => (false, &self.tap_two, &C),
             (PIT, 0) => (false, &self.sac_creature, &[]),
+            (WAGON, 0) => (false, &self.tap_power, &[]),
             _ => return None,
         };
         let mana = !consts.is_empty();
@@ -354,4 +370,17 @@ fn more_mana_than_planned_plans_the_rest_again() {
     assert_eq!(pay(SP_3, &board, false), paid(&[0, 2], &[], 0));
     let echo = [WASTE, WASTE, DEPTH, ECHO];
     assert_eq!(pay(SP_3, &echo, false), paid(&[0, 1], &[], 0));
+}
+
+/// A cost paid with power lists no creature that does not help, and asks nothing while each one that does is needed
+/// (grain rule 3; CR 702.122a).
+#[test]
+fn a_power_cost_asks_only_among_creatures_that_help() {
+    let alone = pay(FILLER, &[WAGON, WASTE, WASTE, WALL, GIANT], true);
+    assert_eq!(alone, paid(&[1, 2, 4], &[], 0));
+    let choice = pay(FILLER, &[WAGON, WASTE, WASTE, WALL, DRONE, GIANT], true);
+    assert!(
+        choice.decisions > 0 && !choice.tapped.contains(&3),
+        "{choice:?}"
+    );
 }

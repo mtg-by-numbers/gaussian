@@ -16,9 +16,9 @@ use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
-use gx_ir::arith::{Expr, History};
+use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -236,7 +236,6 @@ fn a_zone_change_history_lowers_only_its_two_shapes() {
         (died, r#""Graveyard""#, r#""Exile""#),
         (died, r#""Occurrences""#, r#""TotalAmount""#),
         (died, r#""ThisTurn""#, r#""ThisCombat""#),
-        (entered, r#""Land""#, r#""Creature""#),
         (entered, r#""from":null"#, r#""from":"Graveyard""#),
         (entered, r#""AbilityController""#, r#""EventSubject""#),
     ] {
@@ -266,7 +265,6 @@ fn a_death_under_your_control_lowers_to_the_controllers_tally() {
     for (from, to) in [
         (r#""AbilityController""#, r#""EventSubject""#),
         (r#""ControlledBy""#, r#""OwnedBy""#),
-        (r#""Creature""#, r#""Artifact""#),
         (r#""Graveyard""#, r#""Exile""#),
     ] {
         assert!(base.contains(from), "{from}");
@@ -291,7 +289,6 @@ fn a_creature_entering_under_your_control_lowers_to_the_controllers_tally() {
     assert_eq!(lower(base), Ok(Num::Expr(Box::new(want))));
     for (from, to) in [
         (r#""AbilityController""#, r#""EventSubject""#),
-        (r#""Creature""#, r#""Artifact""#),
         (r#""from":null"#, r#""from":"Graveyard""#),
         (r#""Battlefield""#, r#""Graveyard""#),
     ] {
@@ -314,4 +311,118 @@ fn whose_turn_lowers_to_the_active_player() {
         Cond::OnEvent(Box::new(Cond::Not(Box::new(you.clone())))),
     );
     leads_with("52f1b5a4", Cond::OnEvent(Box::new(you)));
+}
+
+/// The history count of `from` to `to` of `objects` (JSON), through the shared number path.
+fn zone_count(from: &str, to: &str, objects: &str) -> Result<Num, String> {
+    let src = format!(
+        r#"{{"args":{{"event":{{"ZoneChange":{{"from":{from},"objects":{objects},"to":"{to}"}}}},"measure":"Occurrences","window":"ThisTurn"}},"kind":"EventHistory"}}"#
+    );
+    lower::filter::number(&json::parse(src.as_bytes()).expect("parses"))
+}
+
+const YOURS: &str = r#"{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}"#;
+
+fn sub(n: &str) -> String {
+    format!(r#"{{"args":"{n}","kind":"Subtype"}}"#)
+}
+
+fn all_of(parts: &[&str]) -> String {
+    format!(r#"{{"args":[{}],"kind":"AllOf"}}"#, parts.join(","))
+}
+
+fn watched(edge: WatchEdge, f: Filter) -> Result<Num, String> {
+    Ok(Num::Expr(Box::new(Expr::Watched {
+        edge,
+        filter: Box::new(f),
+    })))
+}
+
+/// #4400, CR 603.4, 608.2h, 700.4: "a [filter] entered (died) under your
+/// control this turn" is the controller's watched tally of its crossing and
+/// filter; card types, subtypes, token or not and one "any of" are the clauses.
+#[test]
+fn a_filter_entering_or_dying_under_your_control_is_a_watch() {
+    let goblin = all_of(&[&sub("Goblin"), YOURS]);
+    assert_eq!(
+        zone_count("null", "Battlefield", &goblin),
+        watched(WatchEdge::Entered, Filter::Subtype("Goblin".into()))
+    );
+    let creature = r#"{"args":"Creature","kind":"CardType"}"#;
+    let not_token = r#"{"args":{"kind":"Token"},"kind":"Not"}"#;
+    assert_eq!(
+        zone_count("\"Battlefield\"", "Graveyard", &all_of(&[creature, YOURS, not_token])),
+        watched(
+            WatchEdge::Died,
+            Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Not(Box::new(Filter::Token)),
+            ])
+        )
+    );
+    let any = format!(
+        r#"{{"args":[{},{}],"kind":"AnyOf"}}"#,
+        sub("Bird"),
+        sub("Frog")
+    );
+    assert_eq!(
+        zone_count("null", "Battlefield", &all_of(&[&any, YOURS])),
+        watched(
+            WatchEdge::Entered,
+            Filter::AnyOf(vec![
+                Filter::Subtype("Bird".into()),
+                Filter::Subtype("Frog".into())
+            ])
+        )
+    );
+}
+
+/// Every clause outside that list keeps the refusal by name.
+#[test]
+fn a_watch_with_any_other_clause_refuses() {
+    let goblin = sub("Goblin");
+    let power = r#"{"args":{"property":"Power","test":{"args":{"comparison":"GreaterOrEqual","value":{"args":3,"kind":"Constant"}},"kind":"Compare"}},"kind":"Property"}"#;
+    let owned = r#"{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"OwnedBy"}"#;
+    let opp = r#"{"args":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"kind":"ControlledBy"}"#;
+    let another = r#"{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"}"#;
+    let two_any = format!(r#"{{"args":[{goblin}],"kind":"AnyOf"}}"#);
+    let cases = [
+        all_of(&[&goblin, power, YOURS]),
+        all_of(&[&goblin, owned]),
+        all_of(&[&goblin, opp]),
+        all_of(&[&goblin, YOURS, another]),
+        all_of(&[&goblin, YOURS, YOURS]),
+        all_of(&[&two_any, &two_any, YOURS]),
+        all_of(&[YOURS]),
+        goblin.clone(),
+    ];
+    for o in &cases {
+        let e = zone_count("null", "Battlefield", o).expect_err(o);
+        assert!(e.contains("history zone change"), "{o}: {e}");
+    }
+    let ok = all_of(&[&goblin, YOURS]);
+    for (from, to) in [("\"Hand\"", "Battlefield"), ("null", "Exile"), ("\"Battlefield\"", "Hand")] {
+        assert!(zone_count(from, to, &ok).is_err(), "{from} to {to}");
+    }
+    assert!(zone_count("null", "Battlefield", &ok).is_ok());
+}
+
+/// The real faces that held the refusal lower their history now (Oracle ids:
+/// entered 43fea418, d090131d, 0d1c6a82; died e4544369, e5762815; a land
+/// 3708eaae; one of four subtypes 5bb06e6f; the commander list's a6e7cbfc,
+/// which keeps its Incubate refusal).
+#[test]
+fn the_real_faces_lose_the_zone_change_refusal() {
+    for id in [
+        "43fea418", "d090131d", "0d1c6a82", "e4544369", "e5762815", "3708eaae", "5bb06e6f",
+        "a6e7cbfc",
+    ] {
+        let Some(r) = real(id) else { return };
+        if let Err(why) = r {
+            assert!(
+                why.iter().all(|w| !w.contains("history zone change")),
+                "{id}: {why:?}"
+            );
+        }
+    }
 }

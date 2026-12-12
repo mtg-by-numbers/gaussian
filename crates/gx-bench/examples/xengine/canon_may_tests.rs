@@ -4,11 +4,29 @@
 
 use super::*;
 
+pub(super) const TAP_THREE: [Leg; 1] = [Leg {
+    kind: leg::TAP_UNTAPPED,
+    n: 3,
+    filter: Filter::ANY,
+}];
+pub(super) const TAP_TWO: [Leg; 1] = [Leg {
+    kind: leg::TAP_UNTAPPED,
+    n: 2,
+    filter: Filter::ANY,
+}];
+/// The cost of an instruction: give up two other permanents.
+const SAC_TWO: [Leg; 1] = [Leg {
+    kind: leg::SACRIFICE_OTHER,
+    n: 2,
+    filter: Filter::ANY,
+}];
+
 /// Drives one activation of `card` under seat 0 with `others` more untapped
 /// permanents beside the source, and returns the number of candidates of its
 /// first tap pick and whether `forced_pick` elides it.
 fn tap_pick(card: u16, others: u32) -> (usize, Option<u16>) {
-    let book = EncBook::new();
+    let mut book = EncBook::new();
+    book.paid = &SAC_TWO;
     let filler = vec![CARD_FILLER; 20];
     let empty_cmd: Vec<u16> = Vec::new();
     let seats = four_seats(&filler, &empty_cmd, &filler, &filler, &empty_cmd);
@@ -96,4 +114,11 @@ fn a_tap_cost_with_spare_candidates_still_poses() {
     let (n, forced) = tap_pick(CARD_TAP2, 2);
     assert_eq!(n, 3, "three candidates for two picks");
     assert_eq!(forced, None, "a choice of two of three is posed");
+}
+
+/// The same for a cost that an instruction makes (CR 118.12): two to give up and two there is no choice, three is.
+#[test]
+fn a_resolving_effects_cost_is_elided_when_it_takes_every_candidate() {
+    assert_eq!(tap_pick(CARD_PAYER, 2), (2, Some(0)));
+    assert_eq!(tap_pick(CARD_PAYER, 3), (3, None));
 }

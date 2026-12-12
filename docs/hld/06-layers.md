@@ -781,6 +781,17 @@ object may have a counted size itself, so `seed_walk` still loads the entries
 the count reads. An added entry, a seat input or `CONTROL_REACHED` takes the
 counted reach as before.
 
+**The wide reach waits for a reason.** A live removal of abilities (613.1f) and a
+dependency pair (613.8a) put every slot an entry can reach in R, because one
+change may alter who else is affected. They do so only when such a change
+happened, by the same test as a counted size (`unread::counts_moved`): an entry
+came or went, a slot changed that is neither on the stack nor free at both ends,
+a seat input moved, or something a dynamic condition reads did. A status-only
+change is none of these unless a scope reads the status (`STATUS_SCOPE`), so a tap
+is patched. An object on the stack takes effects from itself and from records that
+name it, and its own slot is walked, so the order of the other effects cannot
+change it.
+
 **An entry that reaches nothing.** A one-part effect whose one object is not in R,
 or whose scope is filtered while R holds no battlefield slot, writes nothing, so
 the walk passes it before it decides its condition or its count

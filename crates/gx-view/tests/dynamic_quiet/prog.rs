@@ -2,6 +2,7 @@
 //! and their program.
 
 use super::*;
+use gx_view::ce::part::linked as link_code;
 
 /// A 2/2 creature: a host.
 pub const HOST: u16 = 1;
@@ -46,6 +47,9 @@ pub const BANNER: u16 = 41;
 pub const SWARM: u16 = 42;
 /// A 1/1 with "+2/+2 to this" while a creature card is exiled with it.
 pub const KEEPER: u16 = 43;
+/// A 1/1 that, while a creature card is exiled with it, has that card's base size (a
+/// linked part, CR 607.2a, 613.4b).
+pub const LINKER: u16 = 44;
 /// A 1/1 with "+2/+2 to this" under a condition code nothing classifies.
 pub const ODD: u16 = 40;
 
@@ -79,6 +83,7 @@ pub const S_SWARM: [Static; 1] = [Static {
     zones: ce::part::zone_bit::ALL,
 }];
 pub const S_KEEPER: [Static; 1] = one(43);
+pub const S_LINKER: [Static; 1] = one(44);
 
 /// Passes an object with history flag `kind` set this turn.
 pub fn flagged(kind: u8) -> ProgFilter {
@@ -152,6 +157,7 @@ impl Program for Prog {
             (MEDIC, _) => &S_MEDIC,
             (ODD, _) => &S_ODD,
             (KEEPER, _) => &S_KEEPER,
+            (LINKER, _) => &S_LINKER,
             (LEGION, _) => &S_LEGION,
             (BANNER, _) => &S_BANNER,
             (SWARM, _) => &S_SWARM,
@@ -161,7 +167,7 @@ impl Program for Prog {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let filter = match routine {
             20 | 21 => Filter::ATTACHED,
-            30..=36 | 40 | 42 | 43 => Filter::SELF,
+            30..=36 | 40 | 42..=44 => Filter::SELF,
             37..=39 | 41 => Filter {
                 types_any: CREATURE,
                 ..Filter::default()
@@ -188,6 +194,12 @@ impl Program for Prog {
         };
         (i == 0).then_some(match routine {
             33 | 39 => counted,
+            44 => Part {
+                layer: layer::L7B,
+                op: Op::SetPt,
+                arg: link_code::arg(link_code::SET_PT, 1),
+                ..pump
+            },
             42 => Part {
                 layer: layer::L7A,
                 op: Op::SetPtCount,
@@ -223,7 +235,7 @@ impl Program for Prog {
             (TURNER, _) => static_cond::DURING_YOUR_TURN,
             (HISTORIAN, _) => static_cond::TURN_HISTORY,
             (BANNER, _) => static_cond::CONTROLS_AT_LEAST,
-            (KEEPER, _) => static_cond::LINKED_CREATURE_CARD,
+            (KEEPER | LINKER, _) => static_cond::LINKED_CREATURE_CARD,
             (ODD, _) => UNKNOWN_COND,
             _ => static_cond::NONE,
         }
@@ -233,7 +245,7 @@ impl Program for Prog {
         match card {
             LIFER => (0, 5),
             BANNER => (CREATURE, 3),
-            KEEPER => (0, 1),
+            KEEPER | LINKER => (0, 1),
             HISTORIAN => (tally::LIFE_GAINED as u16, 3),
             _ => (0, 0),
         }
