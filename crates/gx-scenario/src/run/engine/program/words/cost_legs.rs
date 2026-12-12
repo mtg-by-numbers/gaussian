@@ -125,6 +125,7 @@ pub(in super::super) fn legs(
             }
             LegWord::SacrificeAsX(k, fw) => object_leg(m.recording_leg(*k), 1, fw, ids, m),
             LegWord::Tap(n, fw) => object_leg(leg::TAP_UNTAPPED, *n, fw, ids, m),
+            LegWord::TapX(fw) => object_leg(spell_legs::TAP_UNTAPPED_X, 1, fw, ids, m),
             LegWord::TapPower(n, fw) => object_leg(leg::TAP_POWER, *n, fw, ids, m),
             LegWord::MoveToHand(n, fw) | LegWord::MoveToExile(n, fw) => {
                 move_leg(matches!(l, LegWord::MoveToHand(..)), *n, fw, ids, m)

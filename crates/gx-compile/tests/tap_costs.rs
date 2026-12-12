@@ -192,3 +192,31 @@ fn a_tap_cost_of_another_set_is_refused() {
         );
     }
 }
+
+/// CR 107.3a, 602.2b: a tap of X is one `TAP_UNTAPPED_X` leg whose X is
+/// announced; a mana ability announces nothing (CR 605.3b) and refuses it.
+#[test]
+fn a_tap_of_x_is_one_announcing_leg() {
+    let tap = || CostPart::TapX {
+        set: zone(Filter::Type(CardType::Artifact)),
+    };
+    let st = Subtypes::default();
+    let gain = Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::X);
+    let body = |e| Body {
+        effects: vec![e],
+        ..Default::default()
+    };
+    let cost = Cost { parts: vec![tap()] };
+    let row = compile_card(&activated(cost, body(gain), false), &st).expect("compiles");
+    let legs = &row.abilities[0].legs;
+    assert_eq!(
+        legs.iter().map(|l| (l.kind, l.n)).collect::<Vec<_>>(),
+        vec![(gx_prog::spell_legs::TAP_UNTAPPED_X, 1)]
+    );
+    let cost = Cost {
+        parts: vec![CostPart::Tap, tap()],
+    };
+    let mana = Effect::AddMana(vec![(gx_ir::effect::Mana::R, 1)]);
+    let err = compile_card(&activated(cost, body(mana), false), &st).err();
+    assert_eq!(err.as_deref(), Some("engine:activated X"));
+}
