@@ -118,6 +118,9 @@ macro_rules! forward_program {
         fn has_entries(&$s) -> bool {
             $inner.has_entries()
         }
+        fn has_entry_sizes(&$s) -> bool {
+            $inner.has_entry_sizes()
+        }
         fn entry(&$s, card: u16, face: u8) -> gx_prog::enter::Entry {
             $inner.entry(card, face)
         }

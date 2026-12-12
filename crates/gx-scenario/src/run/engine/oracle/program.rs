@@ -285,6 +285,7 @@ impl Program for OracleBook {
         fn role_subtype(&self) -> u16;
         fn attachment_subtypes(&self) -> [u16; 2];
         fn has_entries(&self) -> bool;
+        fn has_entry_sizes(&self) -> bool;
         fn entry(&self, card: u16, face: u8) -> Entry;
         fn printed_defense(&self, card: u16, face: u8) -> i16;
         fn has_entry_grants(&self) -> bool;

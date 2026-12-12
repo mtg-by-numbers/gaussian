@@ -238,6 +238,12 @@ pub trait Program {
         let _ = owner;
         ctl
     }
+    /// Whether some face's [`entry`](Self::entry) lists sizes to choose from (CR
+    /// 208.2b, 614.12a), so a layer walk asks no card for its entry when false.
+    /// [`has_entries`](Self::has_entries) by default, which is never wrong.
+    fn has_entry_sizes(&self) -> bool {
+        self.has_entries()
+    }
     /// Whether some face grants entering counters to other permanents its
     /// controller puts onto the battlefield ([`entry_grants`](Self::entry_grants);
     /// CR 614.1c, 614.12). False by default, so entering pays one flag test
