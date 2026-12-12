@@ -44,6 +44,10 @@ pub(super) fn trigger_row_with(
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
+    // CR 603.3d: a trigger's X is its event's or source's, not announced.
+    if !body.counts.is_empty() {
+        return Err("engine:trigger target count X".into());
+    }
     let (modes, mode_targets) = parts::trigger_modes(body, body.targets.len())?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
     let (mut this, rest) = this_of(objects);

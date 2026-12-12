@@ -1,0 +1,39 @@
+# A real instant (Oracle id 84681f12-2978-4f62-ab89-b579033c5192) that returns "up to X target instant
+# and/or sorcery cards" from its controller's graveyard to hand, then exiles itself. Cast with X = 1,
+# one such card is a candidate, but "up to X" may end with none chosen: `done` is offered at once
+# (CR 601.2c, 107.3a). The spell still resolves with no target (CR 608.2b), so it exiles itself and
+# the card stays in the graveyard; a spell removed as if its targets were illegal would go to the
+# graveyard instead.
+scenario an-up-to-x-spell-with-no-target-still-resolves
+cites 107.3a
+source cr-rule 601.2c
+seats 2
+format duel
+tag cast target x oracle
+def "Stand-in Equation" oracle 84681f12-2978-4f62-ab89-b579033c5192
+
+[setup]
+card p1 hand "Stand-in Equation" as @eq
+card p1 graveyard "Stand-in Equation" as @old
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eq x 1
+
+[expect]
+decision p1 choose
+offered target @old
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+zone @eq exile
+zone @old graveyard
