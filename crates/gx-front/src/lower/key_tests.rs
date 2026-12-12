@@ -71,3 +71,36 @@ fn intrinsic_basic_land_mana_emits_in_canonical_wubrg_order() {
         vec![]
     );
 }
+
+fn token_colours(types: Vec<CardType>, subtypes: &[&str]) -> Vec<Ability> {
+    let subtypes: Vec<String> = subtypes.iter().map(|s| (*s).to_owned()).collect();
+    basic_land_abilities(types.contains(&CardType::Land), &subtypes)
+}
+
+#[test]
+fn a_token_face_gets_the_basic_land_mana_of_each_of_its_types() {
+    use crate::json::parse;
+    let face = |types: &str, subtypes: &str| {
+        let d = parse(
+            format!(
+                r#"{{"name":"FromSubtypes","card_types":[{types}],"subtypes":[{subtypes}],"abilities":[]}}"#
+            )
+            .as_bytes(),
+        )
+        .expect("json");
+        tokens::face(&d).expect("face")
+    };
+    let one = face(r#""Creature","Land""#, r#""Forest""#);
+    assert_eq!(
+        one.abilities,
+        token_colours(vec![CardType::Land], &["Forest"])
+    );
+    assert_eq!(one.abilities.len(), 1);
+    let all = face(
+        r#""Land""#,
+        r#""Forest","Mountain","Swamp","Island","Plains""#,
+    );
+    assert_eq!(all.abilities.len(), 5);
+    // CR 305.6: no land, no ability.
+    assert!(face(r#""Creature""#, r#""Forest""#).abilities.is_empty());
+}

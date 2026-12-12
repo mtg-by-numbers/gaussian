@@ -87,7 +87,7 @@ fn pt(v: &Value) -> Result<Option<(i16, i16)>, Refusal> {
 }
 
 /// One `Defined` recipe as a face.
-fn face(d: &Value) -> Result<TokenFace, Refusal> {
+pub(super) fn face(d: &Value) -> Result<TokenFace, Refusal> {
     // CR 111.4: a token the effect names keeps that name.
     let name = match d.get("name") {
         Some(Value::Str(s)) if s == "FromSubtypes" => None,
@@ -142,6 +142,14 @@ fn face(d: &Value) -> Result<TokenFace, Refusal> {
         if !redundant || !f.abilities.contains(&ab) {
             f.abilities.push(ab);
         }
+    }
+    // CR 305.6: a land token's basic land types give it their mana abilities,
+    // as they do a card.
+    if !crate::toggle::on("token-basic-land-mana-dropped") {
+        f.abilities.extend(super::basic_land_abilities(
+            f.types.contains(&CardType::Land),
+            &f.subtypes,
+        ));
     }
     Ok(f)
 }
