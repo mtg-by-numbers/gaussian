@@ -38,6 +38,7 @@ pub mod riot;
 pub mod stamp;
 mod statics;
 mod sum;
+mod worn;
 
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work,
@@ -591,6 +592,11 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16), De
     let (status, history) = delta::status_scoped(r.prog, b.out, b.n);
     if status {
         special |= head::special::STATUS_SCOPE;
+    }
+    // CR 700.9, 611.3a: a scope that reads attachment state is re-walked with
+    // its attachments, so the walk widens to the battlefield.
+    if worn::worn_scoped(r.prog, b.out, b.n) {
+        special |= head::special::WORN_SCOPE | head::special::FULL_WALK_ANY;
     }
     // CR 611.3a: a scope that reads the this-turn history flags (written with the
     // seat's this-turn facts, `TALLY` and `HISTORY`) is re-walked as a turn-history condition is.

@@ -25,6 +25,16 @@ pub(super) fn counted(
         }
         counted_segment(facts, set, out);
     }
+    // CR 700.9, 611.3a: a scope that reads attachment state reaches a host
+    // when an attachment attaches, leaves, phases or changes controller or
+    // type, and the attachment's slot is the dirty one: any dirty slot walks
+    // the battlefield, so every host is read again.
+    if ce::special(orders) & ce::head::special::WORN_SCOPE != 0
+        && out.nonempty
+        && !gx_state::mutant::on("static-worn-not-rewalked")
+    {
+        counted_segment(facts, set, out);
+    }
     let rd = ReachRead {
         facts,
         prog,

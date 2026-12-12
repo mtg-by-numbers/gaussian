@@ -38,5 +38,6 @@ files! {
     smoke = "smoke.rs",
     table_names = "table_names.rs",
     turn_history_atom = "turn_history_atom.rs",
+    worn_atom = "worn_atom.rs",
     x_mask = "x_mask.rs",
 }

@@ -62,9 +62,10 @@ fn sites_that_do_not_fill_it_refuse() {
     assert_eq!(compile(&f, Site::Other, &st).unwrap_err(), "engine:counter filter site");
 }
 
-/// A static's scope does not read the chain yet: refused by name, whole.
+/// A static's scope reads the chain (the walk fills it, CR 700.9, 611.3a): it
+/// compiles, with a program filter that reads it.
 #[test]
-fn static_scope_refuses_attachment_state() {
+fn static_scope_compiles_attachment_state() {
     let st = Subtypes::default();
     for f in [Filter::Modified, Filter::Equipped, Filter::Enchanted] {
         let ab = StaticAbility {
@@ -77,8 +78,13 @@ fn static_scope_refuses_attachment_state() {
             cond: None,
         };
         let mut checks = Vec::new();
-        let err = statics::row(&ab, &st, &mut checks).expect_err("scope refuses");
-        assert!(err.contains("attachment state"), "{err}");
+        let row = statics::row(&ab, &st, &mut checks).expect("scope compiles");
+        assert!(
+            row.parts
+                .iter()
+                .any(|p| p.scope.prog.as_ref().is_some_and(|f| f.reads_worn())),
+            "the scope tests the attachment state"
+        );
     }
 }
 
