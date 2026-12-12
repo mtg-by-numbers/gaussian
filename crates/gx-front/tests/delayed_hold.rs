@@ -1,0 +1,210 @@
+//! A delayed trigger that acts on one object the creating ability made known:
+//! the object a move of a target made (`Result`), or the new object the
+//! creating trigger's subject became (`EventDestination`, the query for it).
+//! The trigger holds that object as the creating ability resolves and its body
+//! reads the held set (CR 603.7c, 400.7). Any other outer reference, two
+//! different ones, and a named event subject keep `shape:delayed return`.
+//! Invented shapes only.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower::ability;
+use gx_ir::ability::Ability;
+use gx_ir::effect::Effect;
+use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::library::{Chosen, Library};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).unwrap_or_else(|e| panic!("sample JSON parses: {e:?}: {s}"))
+}
+
+const PLAIN: &str = r#"{"controller": null, "counters": [], "states": [], "tapped": false}"#;
+const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+const ANY: &str = r#"{"kind":"All"}"#;
+
+/// Another creature's move from the battlefield to a graveyard.
+const OTHER_DIES: &str = r#"{"ZoneChange":{"from":"Battlefield",
+    "objects":{"kind":"CardType","args":"Creature"},"to":"Graveyard"}}"#;
+/// The source's own move to the graveyard.
+const DIES: &str = r#"{"ZoneChange":{"from":"Battlefield",
+    "objects":{"kind":"SameObject","args":{"kind":"Source"}},"to":"Graveyard"}}"#;
+
+const DEST: &str = r#"{"kind":"EventDestination"}"#;
+const QUERY: &str = r#"{"kind":"Query","args":{"index":0,"objects":{"kind":"InZone","args":{
+    "objects":{"kind":"One","args":{"kind":"EventDestination"}},"zone":"Graveyard"}}}}"#;
+
+fn result(r: u32) -> String {
+    format!(r#"{{"kind":"Result","args":{{"index":0,"phase":"After","result":{r}}}}}"#)
+}
+
+/// A move of `of` (an object reference) to the battlefield.
+fn put(of: &str) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Move","args":{{
+        "destination":{{"Battlefield":{{"arrival":{PLAIN},"controller":"Owner"}}}},
+        "objects":{{"kind":"One","args":{of}}},"qualifiers":[]}}}}}}}}"#
+    )
+}
+
+/// "At the beginning of `players` next end step": a delayed trigger of `ins`.
+fn delayed(players: &str, ins: &[String]) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"CreateDelayedTrigger","args":{{
+        "body":{{"instructions":[{}]}},
+        "event":{{"Turn":{{"players":{players},"point":"EndStepBegins"}}}},
+        "expires":null,"intervening_if":null,"start":"Immediately"}}}}}}}}"#,
+        ins.join(",")
+    )
+}
+
+/// A trigger on `event` whose body is `ins`.
+fn triggered(event: &str, ins: &[String]) -> Value {
+    json(&format!(
+        r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+        "announcement":{{"modes":null,"targets":[]}},
+        "body":{{"instructions":[{}]}},"event":{event}}}}}"#,
+        ins.join(",")
+    ))
+}
+
+fn held(a: Result<Ability, String>) -> Result<(Option<ObjSet>, Vec<Effect>), String> {
+    let Ability::Triggered { body, .. } = a? else {
+        return Err("not a trigger".into());
+    };
+    match body.effects.as_slice() {
+        [Effect::DelayedTrigger(d)] => Ok((d.hold.clone(), d.body.effects.clone())),
+        other => Err(format!("{other:?}")),
+    }
+}
+
+fn of_trigger(event: &str, ref_: &str, players: &str) -> Result<(Option<ObjSet>, Vec<Effect>), String> {
+    held(ability::ability(&triggered(event, &[delayed(players, &[put(ref_)])])))
+}
+
+fn is_held_move(body: &[Effect]) -> bool {
+    let [Effect::Library(l)] = body else {
+        return false;
+    };
+    matches!(&**l, Library::Put { from: Chosen::Set(ObjSet::Held), .. })
+}
+
+/// CR 603.7c, 400.7: "when another creature dies, return that card at the
+/// next end step": the card it became is held, by the query and by the bare
+/// reference alike.
+#[test]
+fn another_objects_new_card_is_held() {
+    for r in [DEST, QUERY] {
+        let (hold, body) = of_trigger(OTHER_DIES, r, ANY).expect("lowers");
+        assert_eq!(hold, Some(ObjSet::One(ObjRef::EventDestination)), "{r}");
+        assert!(is_held_move(&body), "{body:?}");
+    }
+}
+
+/// CR 603.7c, 603.7d: the source's own death holds its new card too, at the
+/// creating player's own end step.
+#[test]
+fn the_sources_own_new_card_is_held() {
+    for r in [DEST, QUERY] {
+        let (hold, body) = of_trigger(DIES, r, YOU).expect("lowers");
+        assert_eq!(hold, Some(ObjSet::One(ObjRef::EventDestination)), "{r}");
+        assert!(is_held_move(&body), "{body:?}");
+    }
+}
+
+/// CR 400.7: the same references of an event that makes no new object findable
+/// (an upkeep, a move to a hand) keep their refusal.
+#[test]
+fn a_reference_with_no_new_object_refuses() {
+    let upkeep = r#"{"Turn":{"players":{"kind":"All"},"point":"UpkeepBegins"}}"#;
+    let to_hand = r#"{"ZoneChange":{"from":"Battlefield",
+        "objects":{"kind":"CardType","args":"Creature"},"to":"Hand"}}"#;
+    for ev in [upkeep, to_hand] {
+        let got = of_trigger(ev, DEST, ANY);
+        assert!(got.is_err(), "{ev}: {got:?}");
+    }
+}
+
+/// CR 603.7c: the event subject itself (not the object it became) is not a
+/// held object.
+#[test]
+fn the_event_subject_refuses() {
+    let got = of_trigger(OTHER_DIES, r#"{"kind":"EventSubject"}"#, ANY);
+    assert!(got.is_err(), "{got:?}");
+}
+
+/// CR 603.7c: two different outer references in one body refuse.
+#[test]
+fn two_different_references_refuse() {
+    let body = [put(DEST), put(&result(0))];
+    let got = held(ability::ability(&triggered(OTHER_DIES, &[delayed(ANY, &body)])));
+    assert!(got.is_err(), "{got:?}");
+}
+
+/// "Exile target creature (result 0), ... at the next end step return that card":
+/// a spell of one or two targets, each moved to exile.
+fn spell(two: bool, ins: &[String]) -> Value {
+    let target = |slot: u32| {
+        format!(
+            r#"{{"chooser":null,"constraints":[],"count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},
+            "distribute":null,"filter":{{"args":"Creature","kind":"CardType"}},
+            "kind":{{"Object":{{"kind":"Permanent","zones":["Battlefield"]}}}},"players":null,"slot":{slot}}}"#
+        )
+    };
+    let exile = |slot: u32| {
+        format!(
+            r#"{{"kind":"Effect","args":{{"result":{slot},"operation":{{"kind":"Move","args":{{
+            "destination":{{"Exile":{{"arrival":{{"counters":[],"states":[]}},"visibility":"FaceUp"}}}},
+            "objects":{{"kind":"One","args":{{"kind":"Target","args":{{"index":0,"slot":{slot}}}}}}},
+            "qualifiers":[]}}}}}}}}"#
+        )
+    };
+    let mut targets = vec![target(0)];
+    let mut all = vec![exile(0)];
+    if two {
+        targets.push(target(1));
+        all.push(exile(1));
+    }
+    all.extend(ins.iter().cloned());
+    json(&format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[{}]}},
+        "body":{{"instructions":[{}]}}}}}}"#,
+        targets.join(","),
+        all.join(",")
+    ))
+}
+
+fn spell_hold(two: bool, ins: &[String]) -> Result<(Option<ObjSet>, Vec<Effect>), String> {
+    match ability::ability(&spell(two, ins))? {
+        Ability::Spell(body) => match body.effects.as_slice() {
+            [_, Effect::DelayedTrigger(d)] | [_, _, Effect::DelayedTrigger(d)] => {
+                Ok((d.hold.clone(), d.body.effects.clone()))
+            }
+            other => Err(format!("{other:?}")),
+        },
+        _ => Err("not a spell".into()),
+    }
+}
+
+/// CR 603.7c, 400.7: the object a move of a target made is held, with the
+/// target the move named (not target 0 whatever the result names).
+#[test]
+fn the_object_a_move_made_is_held() {
+    let (hold, body) = spell_hold(true, &[delayed(YOU, &[put(&result(1))])]).expect("lowers");
+    assert_eq!(hold, Some(ObjSet::One(ObjRef::TargetBecame(1))));
+    assert!(is_held_move(&body), "{body:?}");
+    let (hold, _) = spell_hold(false, &[delayed(ANY, &[put(&result(0))])]).expect("lowers");
+    assert_eq!(hold, Some(ObjSet::One(ObjRef::TargetBecame(0))));
+}
+
+/// CR 400.7: a result of no earlier move, two different results, and the event
+/// destination of a spell (no event) refuse.
+#[test]
+fn a_result_or_destination_left_unresolved_refuses() {
+    let none = spell_hold(false, &[delayed(ANY, &[put(&result(7))])]);
+    assert!(none.is_err(), "{none:?}");
+    let two = spell_hold(true, &[delayed(ANY, &[put(&result(0)), put(&result(1))])]);
+    assert!(two.is_err(), "{two:?}");
+    let dest = spell_hold(false, &[delayed(ANY, &[put(DEST)])]);
+    assert!(dest.is_err(), "{dest:?}");
+}

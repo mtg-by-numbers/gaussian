@@ -77,6 +77,7 @@ fn collect<G: EmitStore + ?Sized>(
     let by_source = gx_state::mutant::on("held-by-source");
     // Engine point (CR 400.7): keep held objects that are no longer the same object.
     let keep_departed = gx_state::mutant::on("held-departed-kept");
+    let follows_card = gx_state::mutant::on("delayed-hold-follows-card");
     for i in crate::marks::used_rows(r.links_free, r.links.len()) {
         let Some(rec) = r.links.get(i) else {
             continue;
@@ -93,20 +94,26 @@ fn collect<G: EmitStore + ?Sized>(
         if !mine {
             continue;
         }
-        let obj = ObjRef::from_u32(rec.owner);
+        let mut obj = ObjRef::from_u32(rec.owner);
         if obj.incarnation == 0 {
             continue;
+        }
+        // Engine point (CR 400.7, 603.7c): the trigger finds the card in
+        // whatever zone it is in now, the slot's present object.
+        if follows_card && let Some(slot) = r.slots.get(obj.slot as usize) {
+            obj.incarnation = slot.incarnation;
         }
         if !keep_departed && store::resolve(r.slots, obj).is_none() {
             continue;
         }
-        if members.iter().take(count).any(|&prev| prev == rec.owner) {
+        let owner = obj.to_u32();
+        if members.iter().take(count).any(|&prev| prev == owner) {
             continue;
         }
         let Some(dst) = members.get_mut(count) else {
             break;
         };
-        *dst = rec.owner;
+        *dst = owner;
         count += 1;
     }
     (members, count)
