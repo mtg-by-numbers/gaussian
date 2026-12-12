@@ -178,10 +178,8 @@ fn printed<
     }
     let spell = own.as_ref().unwrap_or(spell);
     let at = (slot, card, face);
-    if CASTING
-        && spell.modes != 0
-        && let Some(ok) = mode_cost::list(cx, memo, seat, at, spell, command)?
-    {
+    let modal = CASTING && spell.modes != 0;
+    if modal && let Some(ok) = mode_cost::list(cx, memo, seat, at, spell, command)? {
         return Ok(ok);
     }
     // A program with hybrid or Phyrexian pips still pays first for a card
