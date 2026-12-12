@@ -56,13 +56,21 @@ fn base_prior_off_is_identical_and_keys_split_own_and_opp() {
         stop_early: false,
         ..Config::DEFAULT
     };
+    // The default is the share 0.7 at own points (D31); `0` is the earlier search.
     let mut def_t = Searcher::new(prog);
+    let mut spelled_t = Searcher::new(prog).with_eval(eval_with(45_875, 0));
     let mut off_t = Searcher::new(prog).with_eval(eval_with(0, 0));
+    let mut seen_default = false;
     for r in fx.all() {
         let (a, b) = (outcome(&mut def_t, r, prog, SEED, &cfg), outcome(&mut off_t, r, prog, SEED, &cfg));
-        assert_eq!(a, b);
+        assert_eq!(a, outcome(&mut spelled_t, r, prog, SEED, &cfg));
         assert!(!off_t.tree().has_priors() && b.root_prior == [0; 6]);
+        if a.searched {
+            assert_eq!(a.root_prior[0], 45_875);
+            seen_default = true;
+        }
     }
+    assert!(seen_default);
     let (own_q, opp_q) = (45_875, 19_661); // 0.7, 0.3
     let mut own_t = Searcher::new(prog).with_eval(eval_with(own_q, 0));
     let mut opp_t = Searcher::new(prog).with_eval(eval_with(0, opp_q));

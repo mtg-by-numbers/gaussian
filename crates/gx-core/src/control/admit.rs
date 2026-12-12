@@ -153,6 +153,8 @@ fn mask_with(
     prog: Option<&dyn Program>,
 ) -> u128 {
     let mut out = u128::from(type_classes(spell, ability, on_bf));
+    // The pair entries (card-type restrictions on sources of any zone) and the
+    // subtype entries share the list.
     // A subtype restriction admits a spell whose face has the subtype (or
     // every creature type via changeling), and an ability only when its entry
     // is flagged `MANA_SUB_ABILITY` and the source is a permanent on the
@@ -160,12 +162,18 @@ fn mask_with(
     // the source's.
     if spell.is_some() || ability.is_some() {
         for (k, &e) in list.iter().take(64).enumerate() {
+            if e & gx_prog::spell::MANA_SUB_PAIR != 0 {
+                if pair_admits(e, spell, ability, on_bf) {
+                    out |= 1u128 << (64 + k as u32);
+                }
+                continue;
+            }
             let id = entry_id(e);
             let creature_all = all_creature && prog.is_some_and(|p| p.is_creature_subtype(id));
             let has = id != 0 && (subs.contains(&id) || creature_all);
             let ok = match spell {
                 Some(types) => has && entry_admits(e, types),
-                None => on_bf && has && entry_pays_ability(e),
+                None => (on_bf || entry_any_zone(e)) && has && entry_pays_ability(e),
             };
             if ok {
                 out |= 1u128 << (64 + k as u32);
@@ -175,9 +183,34 @@ fn mask_with(
     out
 }
 
-/// The subtype id of a `Program::mana_subtypes` entry, its flag cleared.
+/// The subtype id of a `Program::mana_subtypes` entry, its flags cleared; 0 for
+/// a pair entry, which names no subtype.
 pub const fn entry_id(e: u16) -> u16 {
-    e & !(gx_prog::spell::MANA_SUB_CREATURE | gx_prog::spell::MANA_SUB_ABILITY)
+    if e & gx_prog::spell::MANA_SUB_PAIR != 0 {
+        return 0;
+    }
+    e & !(gx_prog::spell::MANA_SUB_CREATURE
+        | gx_prog::spell::MANA_SUB_ABILITY
+        | gx_prog::spell::MANA_SUB_ANY_ZONE)
+}
+
+/// Whether a `Program::mana_subtypes` entry pays an ability whose source is in
+/// any zone: flagged `MANA_SUB_ANY_ZONE` (CR 109.2c, 113.7, 602.2b).
+pub fn entry_any_zone(e: u16) -> bool {
+    e & gx_prog::spell::MANA_SUB_ANY_ZONE != 0 && !gx_state::mutant::on("mana-any-zone-ignored")
+}
+
+/// Whether a pair entry of `Program::mana_subtypes` (`MANA_SUB_PAIR`, its low six
+/// bits a pair class) admits the payment: a spell by the spell use, or an
+/// ability by the ability use, whose source is on the battlefield iff `on_bf`
+/// unless the entry is flagged any-zone (CR 106.6, 109.2, 602.2b).
+fn pair_admits(e: u16, spell: Option<u16>, ability: Option<u16>, on_bf: bool) -> bool {
+    let class = (e & 63) as u8;
+    match (spell, ability) {
+        (Some(t), _) => group(class >> 3, t),
+        (None, Some(t)) => ability_group(class & 7, t, on_bf || entry_any_zone(e)),
+        _ => false,
+    }
 }
 
 /// Whether a `Program::mana_subtypes` entry also pays an ability whose
@@ -481,6 +514,57 @@ mod tests {
         assert_ne!(on & (1u128 << 1), 0);
         assert_ne!(on & (1u128 << 3), 0, "artifact permanent on battlefield");
         assert_ne!(on & (1u128 << 64), 0, "subtype permanent on battlefield");
+    }
+
+    /// CR 109.2c, 113.7, 602.2b: a subtype entry flagged `MANA_SUB_ANY_ZONE`
+    /// admits an ability whose source is off the battlefield; one without the
+    /// flag does not, and the flag adds nothing else (the subtype is still read).
+    #[test]
+    fn an_any_zone_subtype_entry_skips_only_the_zone_test() {
+        use gx_prog::spell::{MANA_SUB_ABILITY, MANA_SUB_ANY_ZONE};
+        let list = [
+            9u16 | MANA_SUB_ABILITY | MANA_SUB_ANY_ZONE,
+            9 | MANA_SUB_ABILITY,
+        ];
+        let off = mask_ability(ty::ARTIFACT, false, &[9], &list);
+        assert_ne!(off & 1u128 << 64, 0, "flagged: any zone");
+        assert_eq!(off & 1u128 << 65, 0, "unflagged: the battlefield only");
+        let other = mask_ability(ty::ARTIFACT, false, &[7], &list);
+        assert_eq!(other & 1u128 << 64, 0, "a source of another subtype");
+        let on = mask_ability(ty::ARTIFACT, true, &[9], &list);
+        assert_ne!(on & 1u128 << 64, 0);
+        assert_ne!(on & 1u128 << 65, 0);
+        assert_eq!(entry_id(list[0]), 9);
+    }
+
+    /// CR 109.2c, 113.7, 602.2b, 106.6: a pair entry (artifact spell, artifact
+    /// ability) flagged any-zone admits an artifact card's ability from a hand
+    /// and an artifact spell, and no other type; without the flag it is the
+    /// battlefield's. It names no subtype.
+    #[test]
+    fn an_any_zone_pair_entry_admits_the_pair_in_any_zone() {
+        use gx_prog::spell::{MANA_SUB_ANY_ZONE, MANA_SUB_PAIR};
+        let pair = 0b011_011u16;
+        let list = [
+            pair | MANA_SUB_PAIR | MANA_SUB_ANY_ZONE,
+            pair | MANA_SUB_PAIR,
+        ];
+        assert_eq!(entry_id(list[0]), 0);
+        let hand = mask_ability(ty::ARTIFACT, false, &[], &list);
+        assert_ne!(hand & 1u128 << 64, 0, "an artifact card in a hand");
+        assert_eq!(hand & 1u128 << 65, 0, "no flag: the battlefield only");
+        assert_eq!(
+            mask_ability(ty::LAND, false, &[], &list) & 1u128 << 64,
+            0,
+            "not an artifact"
+        );
+        let on = mask_ability(ty::ARTIFACT, true, &[], &list);
+        assert_ne!(on & 1u128 << 64, 0);
+        assert_ne!(on & 1u128 << 65, 0);
+        let spell = mask(Some(ty::ARTIFACT), None, &[], &list);
+        assert_ne!(spell & 1u128 << 64, 0);
+        assert_ne!(spell & 1u128 << 65, 0);
+        assert_eq!(mask(Some(ty::LAND), None, &[], &list) & 3u128 << 64, 0);
     }
 
     /// Rows and columns give what one test for each class gives (CR 106.6).

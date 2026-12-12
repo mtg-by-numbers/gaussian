@@ -43,6 +43,9 @@ pub const KINDS: &[&str] = &[
     "CastCost::Spectacle",
     "ObjectFilter::KickedWith",
     "ObjectFilter::Cast",
+    // CR 702.105a, 508.1: the attacked player has the most life (`mostlife`).
+    "ObjectFilter::AttackingDefender",
+    "Expr::AmongPlayers",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
@@ -503,6 +506,10 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     // CR 603.10a: "if it had counters on it", the subject as it left.
     if super::lanes::m1_l22::had_counters(a) {
         return Ok(Cond::SubjectHadCounters);
+    }
+    // CR 702.105a, 508.1: "if it's attacking a player with the most life".
+    if kind(o) == Some("Source") && super::mostlife::is_defender_filter(f) {
+        return Ok(Cond::DefenderHasMostLife);
     }
     if kind(o) == Some("Source") {
         if kind(f) == Some("State") {

@@ -112,6 +112,7 @@ gx_tests(
         "sweep_m1t15",
         "tap_any_number",
         "tapown",
+        "top_or_bottom",
         "turn_history",
         "activate_only_if",
         "activate_reduce",

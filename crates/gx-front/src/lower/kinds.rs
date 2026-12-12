@@ -253,6 +253,7 @@ pub const LOWERED: &[&str] = &[
     "MovementDestination::OwnersGraveyard",
     "MovementDestination::Exile",
     "MovementDestination::Library",
+    "LibraryChooser::Owners",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

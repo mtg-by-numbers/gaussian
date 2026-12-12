@@ -1,0 +1,44 @@
+# A real card (by Oracle id; the name here is invented): an instant that sends
+# target creature to its owner's library, the owner choosing top or bottom. The
+# creature belongs to the second seat and is controlled by the third; the
+# decision is posed to the owner, not to the caster or the controller (CR
+# 401.4, 400.3, 108.3). The owner picks the bottom: it goes under the rest of
+# the owner's library, and the other libraries are untouched.
+scenario the-owner-of-a-stolen-creature-picks-top-or-bottom
+cites 401.4
+source cr-rule 401.4
+seats 4
+format duel
+tag decision zone owner oracle
+def "Parting Wisp" oracle 09eec5a2-7835-4b24-9dd1-594612ee9152
+def "Field Hound" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Parting Wisp" as @wisp
+card p2 battlefield "Field Hound" as @hound controller p3
+mana p1 {3}{U}
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wisp target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+zone @hound library
+library p2 @a @b @hound
+count p3 library 5
