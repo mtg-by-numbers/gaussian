@@ -69,7 +69,7 @@ fn types(words: &[u32]) -> Types {
 fn worth(mask: u8, pips: &[u8; 8]) -> u8 {
     let named = (0..unit::TYPES).filter(|&t| mask & (1 << t) != 0 && pips[t] > 0);
     match named.fold(0u8, |m, t| m | 1 << t) {
-        0 => mask & mask.wrapping_neg(),
+        0 => mask.isolate_lowest_one(),
         m => m,
     }
 }
