@@ -2,7 +2,8 @@
 # caster was attacked in it (Oracle id 555927b3-bbc8-48b7-9a04-e8ebaabccf3e; CR
 # 601.3, 508.1, 508.6). Two creatures attack one player and one attacks another.
 # Of the two, one is removed from combat and the other destroyed; the third
-# changes its controller, which removes it from combat too (CR 506.4). Nothing
+# is taken by an Aura moved onto it (Oracle id
+# cd0d7141-46d2-4aa3-bc77-6b3b4513803e), which removes it from combat too (CR 506.4). Nothing
 # attacks any more, and both players were attacked in this step all the same;
 # the attacker and the player nobody attacked were not. Four seats.
 scenario a-spell-for-the-attacked-asks-the-declaration-not-the-attackers
@@ -13,6 +14,7 @@ format commander
 tag cast combat control oracle multiplayer
 def "Rally Cry" oracle 555927b3-bbc8-48b7-9a04-e8ebaabccf3e
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mind Leash" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
 def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
 
 [setup]
@@ -20,6 +22,7 @@ card p1 battlefield "Moss Bear" as @one
 card p1 battlefield "Moss Bear" as @two
 card p1 battlefield "Moss Bear" as @three
 card p4 battlefield "Moss Bear" as @four
+card p4 battlefield "Mind Leash" as @leash attached @four
 card p1 hand "Rally Cry" as @r1
 card p1 battlefield "Pale Field" as @f1
 card p2 hand "Rally Cry" as @r2
@@ -45,7 +48,7 @@ p1 attack @two p2
 p1 attack @three p3
 p1 op REMOVE_FROM_COMBAT @one
 p1 op DESTROY @two
-p1 op EXCHANGE_CONTROL @three @four
+p1 op ATTACH_TO @leash @three
 
 [expect]
 out-of-combat @one
