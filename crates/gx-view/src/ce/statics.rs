@@ -14,6 +14,16 @@ use crate::derive::{DeriveError, Facts, Program};
 use gx_state::store::ObjRef;
 use gx_state::zone::status;
 
+/// The Class level in `ctl_base` (CR 717.2d), `0` in a program with no Class.
+#[inline(always)]
+fn class_level(prog: &dyn Program, ctl_base: u8) -> u8 {
+    if prog.has_class_levels() {
+        gx_state::event::emit::class_level(ctl_base)
+    } else {
+        0
+    }
+}
+
 #[inline(never)]
 pub(super) fn add(
     f: &Facts<'_>,
@@ -70,11 +80,7 @@ pub(super) fn add(
             slot: si as u16,
             incarnation: slot.incarnation,
         };
-        let level = if prog.has_class_levels() {
-            gx_state::event::emit::class_level(slot.ctl_base)
-        } else {
-            0
-        };
+        let level = class_level(prog, slot.ctl_base);
         let cases = prog.has_cases();
         let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
         for (idx, st) in statics.iter().enumerate() {
