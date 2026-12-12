@@ -14,8 +14,9 @@
 //!
 //! A build reads the linked cards' zone, incarnation and printed types: slot
 //! facets `ZONE`, `INCARNATION` and `CHARS_BASE`, which `dyn_code::LINKED_CREATURE_CARD`
-//! lists for the pull (`derive::dynamic::reads`); a card enters exile in the batch
-//! that writes its row. Cost: one bitmap test with no live link row, else one
+//! lists for the pull (`derive::dynamic::reads`), and the rows, whose writes mark
+//! `LINK` (`derive::dynamic::link_moved`): a row may be written after a pull that
+//! saw its card enter exile. Cost: one bitmap test with no live link row, else one
 //! pass over the rows.
 
 use super::part::{Op, Part, Program, linked as code};
