@@ -59,6 +59,8 @@ use crate::determinise::St;
 use crate::sim::{MAX_CANDIDATES, SEATS};
 
 use super::macros::Variant;
+use super::pay::Ask;
+use super::rank::Ranker;
 
 /// The class byte a macro edge carries (no engine class uses it).
 pub const MACRO: u8 = 0xFE;
@@ -392,6 +394,29 @@ pub fn candidates(
     cap: usize,
     edge_state: bool,
 ) -> Cands {
+    let ask = Ask {
+        dec,
+        searching,
+        codes,
+        base,
+        cap,
+        edge_state,
+    };
+    candidates_in(g, &ask, None)
+}
+
+/// [`candidates`] for the point `ask` poses, with `rank` ordering the other
+/// candidates at a target decision ([`super::rank`]); `None` is the key order,
+/// bit for bit.
+pub fn candidates_in(g: &St, ask: &Ask<'_>, rank: Option<&Ranker<'_>>) -> Cands {
+    let Ask {
+        dec,
+        searching,
+        codes,
+        base,
+        cap,
+        edge_state,
+    } = *ask;
     let cap = cap.clamp(1, MAX_CANDIDATES);
     let mut out = Cands::default();
     let Some(li) = lead(g, dec, searching, codes, base, edge_state) else {
@@ -404,9 +429,10 @@ pub fn candidates(
         variant: None,
     };
     out.n = 1;
-    // The rest: the `cap - 1` smallest distinct keys other than the base's,
-    // kept sorted, each with how many codes it stands for.
-    let mut rest = [(EdgeKey(0), 0u16, 0u16); MAX_CANDIDATES];
+    let plan = rank.map(|r| r.plan(g, ask, codes[li]));
+    // The rest: the `cap - 1` best distinct keys other than the base's by
+    // (rank, key), kept sorted, each with how many codes it stands for.
+    let mut rest = [(0u64, EdgeKey(0), 0u16, 0u16); MAX_CANDIDATES];
     let mut n_rest = 0usize;
     let mut kept_base = 0u16;
     out.raw = u16::from(braw);
@@ -425,22 +451,29 @@ pub fn candidates(
             kept_base += 1;
             continue;
         }
-        if let Some(e) = rest[..n_rest].iter_mut().find(|e| e.0 == k) {
-            e.2 += 1;
+        let r = match (rank, &plan) {
+            (Some(rk), Some(p)) => match rk.rank(g, dec, p, c) {
+                Some(r) => r,
+                None => continue,
+            },
+            _ => 0,
+        };
+        if let Some(e) = rest[..n_rest].iter_mut().find(|e| e.1 == k) {
+            e.3 += 1;
             continue;
         }
-        let pos = rest[..n_rest].partition_point(|e| e.0 < k);
+        let pos = rest[..n_rest].partition_point(|e| (e.0, e.1) < (r, k));
         if n_rest < cap - 1 {
             rest.copy_within(pos..n_rest, pos + 1);
-            rest[pos] = (k, i as u16, 1);
+            rest[pos] = (r, k, i as u16, 1);
             n_rest += 1;
         } else if pos < n_rest {
             rest.copy_within(pos..n_rest - 1, pos + 1);
-            rest[pos] = (k, i as u16, 1);
+            rest[pos] = (r, k, i as u16, 1);
         }
     }
     let mut kept = u32::from(kept_base);
-    for &(k, code, count) in &rest[..n_rest] {
+    for &(_, k, code, count) in &rest[..n_rest] {
         out.c[usize::from(out.n)] = Cand {
             key: k,
             code,

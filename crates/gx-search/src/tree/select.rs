@@ -539,7 +539,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             };
             let World { g, d, x, .. } = &mut self.world;
             let mut buf = Buf { g, d, x };
-            let (rc, p) = pay::planned(&mut buf, self.program, &ask, cfg.payment_plans);
+            let (rc, p) = pay::planned(&mut buf, self.program, &ask, cfg);
             plans = p;
             rc
         };

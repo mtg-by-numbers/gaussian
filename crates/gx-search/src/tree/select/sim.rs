@@ -13,10 +13,11 @@ use crate::sim::walk::{self, At, WalkCfg};
 use crate::sim::world::World;
 use crate::sim::{CODES, MAX_CANDIDATES, Root};
 use crate::tree::Outcome;
-use crate::tree::key::{Cand, Cands, EdgeKey, candidates, sole};
+use crate::tree::key::{Cand, Cands, EdgeKey, candidates_in, sole};
 use crate::tree::macros::{NO_STEP, Variant, declaration, macro_candidates, macro_step};
 use crate::tree::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE};
 use crate::tree::pay::{self, Ask, Buf, Plan, Plans};
+use crate::tree::rank::{self, Ranker};
 
 use super::resume::{NO_SNAP, ROOT};
 use super::{PATH_CAP, RootPoint, Searcher, Sim, Trail, Transposed};
@@ -445,15 +446,22 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             && !sim.cfg.skip_pass
             && let Some(one) = sole(codes)
         {
-            if self.pols[s].info().needs_chars {
-                let World { g, d, x, .. } = &mut self.world;
+            let World { g, d, x, .. } = &mut self.world;
+            let order = sim.cfg.cand_order;
+            let ranked = rank::pull(order, dec, g, d, self.program, x);
+            if !ranked && self.pols[s].info().needs_chars {
                 let _ = gx_view::chars::pull(&**g, &mut **d, &self.program, &mut **x);
             }
-            return (
-                candidates(&self.world.g, dec, searching, codes, one, cap, state),
-                Plans::default(),
-                one,
-            );
+            let ask = Ask {
+                dec,
+                searching,
+                codes,
+                base: one,
+                cap,
+                edge_state: state,
+            };
+            let r = ranked.then(|| Ranker::new(order, dec, d)).flatten();
+            return (candidates_in(g, &ask, r.as_ref()), Plans::default(), one);
         }
         self.probe.clone_from(&self.pols[s]);
         let pcx = self.pcx(dec.answerer, sim.seed, sim.ord);
@@ -481,14 +489,17 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             edge_state: state,
         };
         let max = sim.cfg.payment_plans;
+        let order = sim.cfg.cand_order;
         let World { g, d, x, .. } = &mut self.world;
         let mut buf = Buf { g, d, x };
         if max > 1 {
-            let (c, p) = pay::planned(&mut buf, self.program, &ask, max);
+            let (c, p) = pay::planned(&mut buf, self.program, &ask, &sim.cfg);
             (c, p, base)
         } else {
+            let ranked = rank::pull(order, dec, &*buf.g, &mut *buf.d, self.program, &mut *buf.x);
+            let r = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
             (
-                candidates(&*buf.g, dec, searching, codes, base, cap, state),
+                candidates_in(&*buf.g, &ask, r.as_ref()),
                 Plans::default(),
                 base,
             )
