@@ -10,6 +10,10 @@
 //! the dirty slots costs one lookup each with the flag true and none with it
 //! false. The flag true walks the same entries: an anthem (CR 613.4c) still
 //! pumps its controller's creatures.
+//!
+//! [`Program::statics_off_field`] names the cards whose statics work off the
+//! battlefield: a rebuild asks no other card of a library, a hand or a
+//! graveyard, and finds the same entries as one that asks them all.
 
 gx_alloc::install!();
 
@@ -22,7 +26,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 // The board's card types, as `gx-compile` numbers them (02).
 use gx_compile::layout::types::CREATURE;
 use gx_view::ce::SLOT_INPUTS;
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer, zone_bit};
 use gx_view::derive::{self, Buffer, ViewId};
 
 type St = n4::Store;
@@ -240,4 +244,71 @@ fn the_flag_true_walks_the_same_entries() {
         [(Some(3), Some(3)), (Some(3), Some(3))],
         "the anthem's +1/+1, CR 613.4c"
     );
+}
+
+/// [`Book`] with a card 3 whose one static works in every zone (CR 604.3), and
+/// the program's list of such cards, or none.
+struct Zoned {
+    calls: Cell<u64>,
+    off_field: Option<[u64; 1]>,
+}
+
+const EVERYWHERE: [Static; 1] = [Static {
+    routine: 2,
+    parts: 1,
+    zones: zone_bit::ALL,
+}];
+
+impl Program for Zoned {
+    fn face(&self, card: u16, face: u8) -> Face {
+        Book.face(card, face)
+    }
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        self.calls.set(self.calls.get() + 1);
+        if card == 3 {
+            &EVERYWHERE
+        } else {
+            Book.statics(card, face)
+        }
+    }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        Book.part(routine, i)
+    }
+    fn statics_off_field(&self) -> Option<&[u64]> {
+        self.off_field.as_ref().map(|w| &w[..])
+    }
+}
+
+/// CR 113.6, 604.3: in a library, a hand and a graveyard only the cards the
+/// program names are asked for their statics; every permanent is asked. The
+/// entries, their order and their numbers are those of a rebuild that asks
+/// every card, so the skipped ones had nothing to say.
+#[test]
+fn a_rebuild_asks_off_the_battlefield_only_the_named_cards() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let field = zone::battlefield(N);
+    for z in [zone::library(0), zone::hand(1), zone::graveyard(2), field] {
+        for card in [1, 2, 1, 3, 1, 2] {
+            let slot = g.alloc_slot().expect("a free slot");
+            let to = pack_dest(z, Pos::Bottom);
+            let ev = Event::zone_move(0, u32::from(slot), to, Cause::Create);
+            em(&mut g, &mut d, &ev.with_b(card));
+        }
+    }
+    let rebuild = |off_field: Option<[u64; 1]>| {
+        let p = Zoned {
+            calls: Cell::new(0),
+            off_field,
+        };
+        let (mut d, mut w) = (Box::new(Dv::ZERO), Box::new(Scratch::ZERO));
+        derive::pull(&*g, &mut *d, &p, &mut *w, ViewId::Ce).expect("ce");
+        (p.calls.get(), d)
+    };
+    let (all, every) = rebuild(None);
+    let (some, named) = rebuild(Some([1 << 3]));
+    assert_eq!(all, 24, "each card");
+    assert_eq!(some, 6 + 3, "six permanents, and one named card a zone");
+    assert!(every.ce_entries == named.ce_entries && every.ce_orders == named.ce_orders);
+    assert_eq!(gx_view::ce::count(&named.view()), 2 + 4, "entries");
 }

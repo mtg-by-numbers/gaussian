@@ -63,13 +63,14 @@ fn world_since(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u3
 /// bit.
 pub(super) fn world_set(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, set: &mut [u8]) -> bool {
     set.fill(0);
-    let count = (0..f.slot_high).filter(|&si| is_world(f, v, si)).count();
+    let field = Field::of(f);
+    let count = field.slots().filter(|&si| is_world(f, v, si)).count();
     let lone = count == 1 && gx_state::mutant::on("world-rule-removes-lone");
     if count < 2 && !lone {
         return false;
     }
     let (mut newest, mut ties) = (0u32, 0u32);
-    for si in (0..f.slot_high).filter(|&si| is_world(f, v, si)) {
+    for si in field.slots().filter(|&si| is_world(f, v, si)) {
         let ts = world_since(f, v, prog, si);
         if ties == 0 || ts > newest {
             (newest, ties) = (ts, 1);
@@ -78,7 +79,7 @@ pub(super) fn world_set(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, set: &m
         }
     }
     let mut any = false;
-    for si in (0..f.slot_high).filter(|&si| is_world(f, v, si)) {
+    for si in field.slots().filter(|&si| is_world(f, v, si)) {
         let ts = world_since(f, v, prog, si);
         let goes = if gx_state::mutant::on("world-rule-keeps-oldest") {
             ts == newest

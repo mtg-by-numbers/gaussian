@@ -19,6 +19,7 @@ macro_rules! files {
 files! {
     adventures_mutants = "adventures_mutants.rs",
     aftermath_mutants = "aftermath_mutants.rs",
+    becomes_mutant = "becomes_mutant.rs",
     blob_link_tag = "blob_link_tag.rs",
     card_abilities = "card_abilities.rs",
     card_table = "card_table.rs",

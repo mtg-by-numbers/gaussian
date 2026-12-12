@@ -49,6 +49,7 @@ pub mod assign;
 pub mod attack;
 mod attack_count;
 mod attack_ext;
+mod attack_tap;
 pub mod block;
 mod checks;
 pub mod count;

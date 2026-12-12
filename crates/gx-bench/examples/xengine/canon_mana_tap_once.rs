@@ -1,4 +1,5 @@
-//! A payment plan taps each permanent once (D-XPAR1; CR 118.3, 601.2h, 602.2b).
+//! A payment plan taps each permanent once, and sacrifices it once (D-XPAR1;
+//! CR 118.3, 601.2h, 602.2b).
 //!
 //! "Tap two untapped creatures you control: Add one mana" may tap a creature
 //! that makes mana with `{T}` itself. The plan counts such a source as often as
@@ -6,6 +7,10 @@
 //! needs. [`TapOnce`] looks for the best set that does not: where the best set
 //! of `plan::best` taps a permanent twice, some source of the clash has to
 //! go, and it tries each one left out in turn.
+//!
+//! The same holds for two sources that each sacrifice a creature. A creature
+//! tapped for mana can still be sacrificed after it, so the two are counted
+//! apart.
 
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS};
 use gx_prog::spell::{Ability, leg};
@@ -48,21 +53,36 @@ impl TapSet {
     }
 }
 
-/// A source that taps other permanents as its cost.
+/// What the cost of a source taps, or with `gives` sacrifices.
+#[derive(Clone, Copy)]
+pub(super) struct Taken {
+    pub(super) set: TapSet,
+    pub(super) gives: bool,
+}
+
+impl Taken {
+    pub(super) const EMPTY: Self = Self {
+        set: TapSet::EMPTY,
+        gives: false,
+    };
+}
+
+/// A source that taps or sacrifices permanents as its cost.
 #[derive(Clone, Copy)]
 pub(super) struct Tapper {
     /// Its candidate.
     pub(super) at: usize,
-    /// How many each of its alternatives taps.
+    /// How many each of its alternatives takes.
     pub(super) taps: [u8; MAX_ALTS],
-    /// The fewest any of them taps.
+    /// The fewest any of them takes.
     pub(super) least: u8,
-    pub(super) tapped: TapSet,
+    pub(super) taken: Taken,
 }
 
-/// How many permanents one activation of `ab` taps as its cost.
-pub(super) fn tapped_by(ab: &Ability<'_>) -> u8 {
-    let legs = ab.costs.iter().filter(|l| l.kind == leg::TAP_UNTAPPED);
+/// How many permanents one activation of `ab` taps or sacrifices as its cost.
+pub(super) fn taken_by(ab: &Ability<'_>) -> u8 {
+    let takes = |k| matches!(k, leg::TAP_UNTAPPED | leg::SACRIFICE | leg::SACRIFICE_OTHER);
+    let legs = ab.costs.iter().filter(|l| takes(l.kind));
     legs.fold(0u8, |n, l| {
         n.saturating_add(u8::try_from(l.n.max(1)).unwrap_or(u8::MAX))
     })
@@ -125,6 +145,7 @@ impl TapOnce<'_> {
                 own |= 1 << i;
             }
         }
+        let mut given = TapSet::EMPTY;
         let mut tappers = 0u32;
         let mut short = false;
         for (t, &need) in self.multi.tappers.iter().flatten().zip(&self.need) {
@@ -133,7 +154,8 @@ impl TapOnce<'_> {
             }
             tappers |= 1 << t.at;
             let mut left = need;
-            for &r in &t.tapped.refs[..t.tapped.n] {
+            let gone = if t.taken.gives { &mut given } else { &mut gone };
+            for &r in &t.taken.set.refs[..t.taken.set.n] {
                 if left > 0 && !gone.has(u32::from(r)) {
                     gone.push(r);
                     left -= 1;
@@ -147,7 +169,8 @@ impl TapOnce<'_> {
         let wanted = |i: &usize| {
             let key = cands[*i].key;
             let all = self.multi.tappers.iter().flatten();
-            all.filter(|t| set[t.at]).any(|t| t.tapped.has(key))
+            all.filter(|t| set[t.at] && !t.taken.gives)
+                .any(|t| t.taken.set.has(key))
         };
         (0..cands.len())
             .filter(|i| own & (1 << i) != 0)

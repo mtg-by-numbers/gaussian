@@ -301,3 +301,67 @@ fn real_scavenge_cards_compile() {
     let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
     compile_card(&faces, l.layout, &st).unwrap_or_else(|e| panic!("{SCAVENGE_CARD} compiles: {e}"));
 }
+
+/// CR 702.128a, 702.129a, 707.9b: every lowered card printing embalm or
+/// eternalize carries a graveyard-scoped sorcery ability whose cost exiles the
+/// source and whose routine makes one token copy with the mechanic's
+/// exceptions (embalm white, eternalize black 4/4; a Zombie; no mana cost).
+/// Prints how many compiled, to show the census line is gone.
+#[test]
+fn real_embalm_and_eternalize_cards_compile() {
+    use gx_ir::ability::Ability;
+    use gx_ir::scoped::ScopeZone;
+    use gx_prog::copy::flag;
+    let Some(dir) = ogram::default_dir() else {
+        panic!("{}", ogram::ABSENT);
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    let st = Subtypes::default();
+    let mut seen = [0usize; 2];
+    for (i, (name, white)) in [("Embalm", true), ("Eternalize", false)].into_iter().enumerate() {
+        let kind = format!("Mechanic::{name}");
+        for l in cards.iter().filter(|l| l.kinds.contains(&kind)) {
+            let mut only = l.card.clone();
+            only.abilities.retain(|a| {
+                matches!(
+                    a,
+                    Ability::Scoped(s)
+                        if s.zone == ScopeZone::Graveyard
+                            && matches!(s.ability, Ability::Activated { .. })
+                )
+            });
+            if only.abilities.is_empty() {
+                continue;
+            }
+            seen[i] += 1;
+            let rows = compile_card(&[&only], l.layout, &st)
+                .unwrap_or_else(|e| panic!("{} {name} compiles: {e}", l.oracle_id));
+            let ab = rows
+                .first()
+                .and_then(|r| r.abilities.first())
+                .expect("one ability row");
+            assert_eq!(ab.zone, gx_compile::cycling::GRAVEYARD, "{}", l.oracle_id);
+            assert!(ab.sorcery, "{}", l.oracle_id);
+            assert!(
+                ab.legs
+                    .iter()
+                    .any(|leg| leg.kind == gx_prog::spell_legs::MOVE_SELF_EXILE),
+                "{} has self-exile cost leg",
+                l.oracle_id
+            );
+            let [ex] = ab.copy_excepts.as_slice() else {
+                panic!("{} has one copy template", l.oracle_id);
+            };
+            let want = flag::SET_COLOURS | flag::NO_COST | if white { 0 } else { flag::SET_PT };
+            assert_eq!(ex.flags, want, "{} {name}", l.oracle_id);
+            assert_eq!(ex.colours, if white { 1 } else { 1 << 2 }, "{}", l.oracle_id);
+            if !white {
+                assert_eq!((ex.power, ex.toughness), (4, 4), "{}", l.oracle_id);
+            }
+            assert_ne!(ex.add_subtypes[0], 0, "{} adds Zombie", l.oracle_id);
+        }
+    }
+    println!("embalm compiled {} eternalize compiled {}", seen[0], seen[1]);
+    assert!(seen[0] > 0 && seen[1] > 0, "lowered cards print both");
+}

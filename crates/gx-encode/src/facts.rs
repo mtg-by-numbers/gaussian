@@ -129,27 +129,7 @@ pub mod effect {
     pub const PROTECTION_HEX: u32 = 1 << 23;
 }
 
-/// Functional effect and cost bits for one activated ability (`rows/3`).
-pub mod ability_effect {
-    /// Effect draws cards (`Opcode::Draw`).
-    pub const DRAW: u16 = 1 << 0;
-    /// Mana ability or `Opcode::AddMana` / land ramp.
-    pub const RAMP: u16 = 1 << 1;
-    /// Effect destroys, exiles, or deals damage.
-    pub const REMOVAL: u16 = 1 << 2;
-    /// Effect creates a token.
-    pub const TOKEN: u16 = 1 << 3;
-    /// Effect adds `+1/+1` counters or grants an effect (`AddEffect`).
-    pub const BUFF: u16 = 1 << 4;
-    /// Effect recurs from graveyard.
-    pub const RECURSION: u16 = 1 << 5;
-    /// Cost includes `{T}` or tapping permanents.
-    pub const TAP_COST: u16 = 1 << 6;
-    /// Cost includes sacrificing the source or permanents.
-    pub const SAC_COST: u16 = 1 << 7;
-    /// Cost includes paying life.
-    pub const LIFE_COST: u16 = 1 << 8;
-}
+pub mod ability_effect;
 
 /// What a mana ability's `ADD_MANA` words add, one bit per type: W, U, B, R,
 /// G, C (CR 106.1, in pip order).
@@ -662,6 +642,9 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
     if ab.tap {
         out.effects |= ability_effect::TAP_COST;
     }
+    if !ab.effect.targets.is_empty() {
+        out.effects |= ability_effect::TARGET;
+    }
     if ab.mana || (routine_eff & effect::RAMP != 0) {
         out.effects |= ability_effect::RAMP;
     }
@@ -688,6 +671,7 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
             | leg::SACRIFICE_OTHER
             | leg::SACRIFICE_OTHER_POWER => out.effects |= ability_effect::SAC_COST,
             leg::LIFE | leg::LIFE_IDENTITY => out.effects |= ability_effect::LIFE_COST,
+            leg::X_MANA => out.effects |= ability_effect::X_COST,
             _ => {}
         }
     }

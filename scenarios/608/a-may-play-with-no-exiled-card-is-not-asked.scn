@@ -1,0 +1,32 @@
+# A stand-in hideaway land (Oracle id 7cb9e29f-835f-4155-a2a5-4b778866c773):
+# "you may play the exiled card without paying its mana cost" when the
+# controller's creatures have total power 10 or more. No card was exiled (or
+# it was played already), so there is nothing to play: a player cannot choose
+# an impossible option, so no question is asked (CR 608.2d).
+scenario a-may-play-with-no-exiled-card-is-not-asked
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag x oracle
+def "Moss Span" oracle 7cb9e29f-835f-4155-a2a5-4b778866c773
+def "Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Big Worm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 battlefield "Moss Span" as @b
+card p1 battlefield "Big Worm" x 2
+mana p1 {G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b ability 1
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+decision p1 priority

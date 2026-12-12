@@ -19,6 +19,7 @@ use gx_ir::value::{Cmp, Value as Num};
 
 pub mod cascade;
 pub mod cumulative;
+pub mod embalm;
 pub mod kw4;
 pub mod scavenge;
 pub mod unearth;
@@ -85,7 +86,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 .or_else(|| unleash::mechanic(name, x))
                 .or_else(|| bestow::mechanic(name, x))
                 .or_else(|| cumulative::mechanic(name, x))
-                .or_else(|| scavenge::mechanic(name, x));
+                .or_else(|| scavenge::mechanic(name, x))
+                .or_else(|| embalm::mechanic(name, x));
         }
     })
 }
@@ -99,6 +101,7 @@ pub fn lowers(m: &str) -> bool {
         || bestow::MECHANICS.contains(&m)
         || cumulative::MECHANICS.contains(&m)
         || scavenge::MECHANICS.contains(&m)
+        || embalm::MECHANICS.contains(&m)
 }
 
 /// A positive constant `amount`.
