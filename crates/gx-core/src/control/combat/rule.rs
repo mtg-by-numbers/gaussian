@@ -73,7 +73,23 @@ pub(super) fn may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let _ = seat;
     !has(cx, u, ch_flag::CANT_BLOCK)
         && !unless_restricts(cx, u, ch_flag::CANT_BLOCK, cache)
-        && !crate::chosen::unleash_bars_block(cx.g, usize::from(u.obj.slot))
+        && !(crate::chosen::unleash_bars_block(cx.g, usize::from(u.obj.slot)) && !lost_all(cx, u))
+}
+
+/// Whether `u` has lost all abilities (CR 613.1f, 702.98a): unleash's bar is
+/// one of them. Read only after a mark says the bar might hold, so a game
+/// without unleash pays nothing. Not [`has`]: that answers false for a program
+/// with no rules, and a loss of abilities is not a rule bit.
+#[cold]
+fn lost_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    if gx_state::mutant::on("unleash-outlives-ability") {
+        return false;
+    }
+    let v = cx.d.view();
+    chars::get(&v, usize::from(u.obj.slot)).is_some_and(|e| e.flags & ch_flag::LOST_ALL != 0)
 }
 
 /// Whether a "can't ... unless" static on `u` restricts `bit` now (CR 508.1c,
