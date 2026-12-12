@@ -1,0 +1,42 @@
+# A land exiled for its controller to play is offered as a land play whether or
+# not a face-down permanent is on the battlefield (CR 305.1, 116.2a): the list
+# that adds turning a permanent face up (CR 116.2b) to the land plays holds the
+# exiled lands too, next to the land in hand.
+scenario a-face-down-permanent-keeps-an-exiled-land-offered
+cites 305.1 116.2a
+source cr-rule 305.1
+seats 2
+format duel
+tag play exile faces
+def "Brazier Alpha" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #0; RET"
+def "Veiled Sage" creature 1/1
+def "Moss Plot" land
+def "Sunlit Plain" land
+
+[setup]
+card p1 battlefield "Brazier Alpha" as @alpha
+card p1 battlefield "Veiled Sage" as @down face-down
+card p1 hand "Sunlit Plain" as @spare
+card p1 library "Moss Plot" as @first
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @alpha
+p1 pass
+p2 pass
+
+[expect]
+zone @first exile
+decision p1 priority main1
+playable @spare
+playable @first
+
+[actions]
+p1 play @first
+
+[expect]
+zone @first battlefield
+lands-played p1 1

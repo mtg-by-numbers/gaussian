@@ -387,3 +387,45 @@ fn more_than_thirty_two_creatures_streams_in_one_trial() {
     pull_all(&g2, &mut d2, &p, &mut w);
     assert!(rebuilt_same(&g2, &d2, &p, &mut w));
 }
+
+/// CR 613.8a: an effect that gives a keyword the scope does not read is no
+/// provider. The board orders nothing and tries nothing, and the scope that
+/// reads that keyword still waits.
+#[test]
+fn a_grant_of_a_keyword_the_scope_does_not_read_is_no_pair() {
+    gx_alloc::alone!();
+    let p = prog();
+    let mut w = Box::new(Scratch::ZERO);
+    let before = chars::trial_count();
+    // Both read flying; one gives indestructible, the other trample.
+    let cards = [CARD_LORD, CARD_FLYER, CARD_X_LOOP, CARD_BEAR];
+    let (g, d) = board(&cards, &p, &mut w);
+    assert_eq!(special(&d) & SP_ABILITY_REACHED, 0, "no pair");
+    assert_eq!(chars::trial_count(), before, "no trial");
+    assert!(chars::has(
+        &entry(&d, 1),
+        kw::FLYING | kw::INDESTRUCTIBLE | kw::TRAMPLE
+    ));
+    assert!(rebuilt_same(&g, &d, &p, &mut w));
+    let (_, d) = board(&[CARD_LORD, CARD_FLYER, CARD_Y_LOOP], &p, &mut w);
+    assert_ne!(special(&d) & SP_ABILITY_REACHED, 0, "flying is given");
+}
+
+/// CR 613.7, 613.8a: while the earliest open effect waits for nothing, only its
+/// own pairs are tried: one per later provider, not one per pair of effects.
+#[test]
+fn the_earliest_ready_effect_is_taken_without_trying_the_rest() {
+    gx_alloc::alone!();
+    let p = prog();
+    let mut w = Box::new(Scratch::ZERO);
+    // Four grants of flying, older than the three scopes that read it.
+    let mut cards = vec![CARD_GIVER; 4];
+    cards.extend([CARD_LORD, CARD_LORD, CARD_LORD, CARD_FLYER]);
+    let before = chars::trial_count();
+    let (g, d) = board(&cards, &p, &mut w);
+    let tried = chars::trial_count() - before;
+    assert_ne!(special(&d) & SP_ABILITY_REACHED, 0);
+    assert_eq!(tried, 0, "a grant reads no keyword, so it waits for nothing");
+    assert!(chars::has(&entry(&d, 7), kw::INDESTRUCTIBLE));
+    assert!(rebuilt_same(&g, &d, &p, &mut w));
+}

@@ -7,11 +7,11 @@ source cr-rule 602.5a
 seats 4
 format duel
 tag activate sickness
-def "Dusk Imp" creature 1/1 activated {T} "GAIN_LIFE ctx.controller, #1; RET"
+def "Stand-in P" creature 1/1 activated {T} "GAIN_LIFE ctx.controller, #1; RET"
 
 [setup]
-card p1 battlefield "Dusk Imp" sick as @new
-card p1 battlefield "Dusk Imp" as @old
+card p1 battlefield "Stand-in P" sick as @new
+card p1 battlefield "Stand-in P" as @old
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5

@@ -8,7 +8,7 @@
 //! fresh-mask test when nothing moved.
 
 use super::{
-    Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, apply_entry, narrow,
+    Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, alike, apply_entry, narrow,
     owner_of, probe, protection, result, rider, shield_answer_ok,
 };
 use gx_state::event::{EmitStore, EventKind as K};
@@ -18,7 +18,9 @@ use gx_view::repl_index::{self, Bits, ReplIndex, flags};
 /// Phase 1 from row `cursor` (07 "Flow"): each member replaced to
 /// completion; `chosen` is an entry the decider picked for row `cursor`, or
 /// [`super::DECLINE`] with an optional entry it declined. A lone candidate
-/// applies with no choice only when it is mandatory (07 "Replace frame step").
+/// applies with no choice only when it is mandatory, and so does the first of
+/// several that are one ability over again ([`super::alike`]; 07 "Replace
+/// frame step").
 pub fn phase1<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -74,10 +76,12 @@ where
         }
         let (sub, cant) = narrow(&idx, &cand);
         let first = repl_index::first(&sub).unwrap_or(0);
-        let mandatory = idx.entry(first).flags() & flags::OPTIONAL == 0;
+        let e = idx.entry(first);
+        let mandatory = e.flags() & flags::OPTIONAL == 0;
+        let n = repl_index::count(&sub);
         // A shield two sources contend for is the shield's player's choice
         // (CR 615.7), even when it is the lone candidate.
-        let lone = repl_index::count(&sub) == 1
+        let lone = n == 1
             && mandatory
             && !super::shield_contested(
                 &mut Reads {
@@ -90,17 +94,16 @@ where
                 cursor,
                 first,
             );
-        if cant || lone {
+        if cant || lone || (n > 1 && alike::all(g, &idx, &ch, &sub, (first, &e))) {
             apply_entry(g, &idx, &ch, rows, cursor, first, 0)?;
-            rider::after(g, pcx.prog, &ch, rows, cursor, &idx.entry(first))?;
+            rider::after(g, pcx.prog, &ch, rows, cursor, &e)?;
             continue;
         }
         // A lone entry its affected object's owner decides (903.9b) asks
         // that owner; otherwise the 616.1 decider chooses.
-        let owner = (repl_index::count(&sub) == 1
-            && repl_index::commander::owner_decides(&idx.entry(first)))
-        .then(|| owner_of(g, ev.a))
-        .flatten();
+        let owner = (n == 1 && repl_index::commander::owner_decides(&e))
+            .then(|| owner_of(g, ev.a))
+            .flatten();
         let decider = owner.unwrap_or_else(|| super::decider_in(g, &ch, &ev, rows.rows()));
         return Ok(Phase1::Choose {
             cursor,

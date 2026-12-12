@@ -18,6 +18,7 @@ use gx_state::zone::{Cause, Pos, ZoneClass, pack_dest, unpack_dest};
 use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, WorkParts};
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, routine};
 
+mod alike;
 mod apnap;
 mod counters;
 mod damage_amount;

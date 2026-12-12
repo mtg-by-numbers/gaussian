@@ -198,7 +198,7 @@ fn five_nested_guards_never_exhaust_the_mark_levels() {
         let k = 300 + 3 * u32::from(seat);
         w.place(k, CHARM, seat);
         w.place(k + 1, stub::GAIN_PLUS_ONE, seat);
-        w.place(k + 2, stub::GAIN_PLUS_ONE, seat);
+        w.place(k + 2, stub::GAIN_PLUS_ONE_TOO, seat);
     }
     let mut d = decision(w.step());
     for _ in 0..2000 {

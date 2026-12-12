@@ -132,8 +132,12 @@ pub(super) fn named_of<G: EmitStore + Source + ?Sized>(
         p.subject = named;
         // CR 610.3, 610.3d: an "until" return is a one-shot effect, never a
         // stack object: `control::trigger::until` runs it with the event's
-        // other returns, in one batch.
-        if d.is_some_and(|d| d.flags & UNTIL != 0) {
+        // other returns, in one batch. A return at the beginning of a step
+        // is a delayed triggered ability (CR 603.7), so it waits as a
+        // trigger and its controller orders it (CR 603.3b).
+        if d.is_some_and(|d| d.flags & UNTIL != 0)
+            && (e.kind != K::StepBegin as u8 || gx_state::mutant::on("step-return-is-one-shot"))
+        {
             p.flags |= pflag::ONE_SHOT;
         }
     }

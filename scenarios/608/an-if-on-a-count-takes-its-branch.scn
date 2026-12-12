@@ -18,7 +18,7 @@ card p1 hand "Herd Call" as @second
 card p1 hand "Marsh Vole" as @vole
 card p1 battlefield "Marsh Vole"
 card p1 battlefield "Stub Draw Two" as @a
-card p1 battlefield "Stub Draw Two" as @b
+card p1 battlefield "Stub Draw Two Too" as @b
 mana p1 {G}{G}
 card p1 library "Filler Card" x 12
 card p2 library "Filler Card" x 5

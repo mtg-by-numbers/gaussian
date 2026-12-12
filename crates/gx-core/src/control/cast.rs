@@ -237,6 +237,8 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     tried: bool,
     /// Sorcery timing's window and the program's player rules, once read (`list_help`).
     window: Option<(bool, bool)>,
+    /// The permanents whose player rules the seat has, once a card needs them (`list_help`).
+    sources: Option<super::player_rules::Sources>,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -251,6 +253,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             active: None,
             tried: false,
             window: None,
+            sources: None,
         }
     }
 

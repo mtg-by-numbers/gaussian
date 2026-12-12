@@ -1,0 +1,49 @@
+# Two permanents with the same once-each-turn permission give two uses, one
+# each (CR 601.3): the first cast spends one source's use, the second
+# the other's, and a third is refused.
+scenario a-second-source-gives-a-second-use-of-a-once-each-turn-cast
+cites 601.3
+source cr-rule 601.3
+seats 2
+format duel
+tag cast zones limit
+def "Lens of Return" enchantment player-rule play-limited grave "creature"
+def "Wanderer Bear" creature 2/2 colour G cost {1}
+def "Second Bear" creature 2/2 colour G cost {1}
+def "Third Bear" creature 2/2 colour G cost {1}
+
+[setup]
+card p1 battlefield "Lens of Return" as @lens
+card p1 battlefield "Lens of Return" as @lens2
+card p1 graveyard "Wanderer Bear" as @bear
+card p1 graveyard "Second Bear" as @bear2
+card p1 graveyard "Third Bear" as @bear3
+mana p1 {C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear as grave-limited
+
+# The second source's use is unspent, but a creature waits for an empty stack.
+[expect]
+not-castable-as @bear2 grave-limited
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+castable-as @bear2 grave-limited
+
+[actions]
+p1 cast @bear2 as grave-limited
+p1 pass
+p2 pass
+
+[expect]
+zone @bear2 battlefield
+not-castable-as @bear3 grave-limited

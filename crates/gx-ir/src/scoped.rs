@@ -19,6 +19,9 @@ pub enum ScopeZone {
     /// The graveyard of the card's owner (CR 113.6b, 404.1): an activated
     /// ability that says it works there. Appended (D-LABEL).
     Graveyard,
+    /// The command zone or the battlefield (CR 113.6b, 903.6): a triggered
+    /// ability that says it works in both. Appended (D-LABEL).
+    CommandOrBattlefield,
 }
 
 /// An ability that works from a zone other than the battlefield.

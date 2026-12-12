@@ -185,3 +185,50 @@ fn a_graveyard_ability_lowers_to_a_graveyard_scope() {
     assert!(!s.cycling);
     assert!(matches!(s.ability, Ability::Activated { .. }));
 }
+
+/// An eminence-style trigger: scoped to `zones`, its "if" the source in the
+/// battlefield or the command zone (CR 113.6b, 603.4, 903.6).
+fn zones_trigger(zones: &str, kind: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Scoped","args":{{"zones":{zones},"condition":null,"ability":{{"kind":"{kind}","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{DRAW}]}},"event":{{"Object":{{"event":"Attacks","objects":{{"args":{{"kind":"Source"}},"kind":"SameObject"}}}}}},"intervening_if":{{"args":{{"filter":{{"args":[{{"args":{{"Shared":"Battlefield"}},"kind":"InZone"}},{{"args":{{"Shared":"Command"}},"kind":"InZone"}}],"kind":"AnyOf"}},"object":{{"kind":"Source"}}}},"kind":"ObjectMatches"}},"limits":{{"per_turn":null,"total":null}}}}}}}}}}"#
+    ))
+}
+
+/// A trigger that works in the command zone or on the battlefield lowers to
+/// its own scope, in either order; the same "if" still leads its body
+/// (CR 603.4: tested again on resolution).
+#[test]
+fn a_command_zone_or_battlefield_trigger_lowers_to_its_scope() {
+    for zones in [r#"["Command","Battlefield"]"#, r#"["Battlefield","Command"]"#] {
+        let a = lower(&zones_trigger(zones, "Triggered")).expect(zones);
+        let Ability::Scoped(x) = a else {
+            panic!("not scoped");
+        };
+        assert_eq!(x.zone, ScopeZone::CommandOrBattlefield);
+        let Ability::Triggered { body, .. } = &x.ability else {
+            panic!("not triggered");
+        };
+        assert!(matches!(
+            body.effects.first(),
+            Some(gx_front::ir::effect::Effect::Intervening(_))
+        ));
+    }
+}
+
+/// The command zone alone, a static in both zones and a hand with a
+/// graveyard stay refused by name.
+#[test]
+fn the_other_command_zone_shapes_stay_refused() {
+    assert_eq!(
+        refusal(&zones_trigger(r#"["Command"]"#, "Triggered")),
+        "shape:scoped command"
+    );
+    assert_eq!(
+        refusal(&zones_trigger(r#"["Command","Battlefield"]"#, "Static")),
+        "shape:scoped zones"
+    );
+    assert_eq!(
+        refusal(&zones_trigger(r#"["Command","Graveyard"]"#, "Triggered")),
+        "shape:scoped zones"
+    );
+}

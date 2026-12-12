@@ -15,17 +15,17 @@ seats 4
 format duel
 tag trigger flow multiplayer
 def "Gloat Angel" creature 4/4 triggered enters this "GAIN_LIFE ctx.controller, #5; RET" if-opponent-more-life
-def "Pack Leader" creature 2/2 triggered enters this "GAIN_LIFE ctx.controller, #3; RET" if-opponent-more "creature you-control"
-def "Lone Wolf" creature 1/1
+def "Stand-in AK" creature 2/2 triggered enters this "GAIN_LIFE ctx.controller, #3; RET" if-opponent-more "creature you-control"
+def "Stand-in AI" creature 1/1
 
 [setup]
 card p1 hand "Gloat Angel" as @first
 card p1 hand "Gloat Angel" as @second
 card p1 hand "Gloat Angel" as @third
-card p1 hand "Pack Leader" as @lead1
-card p1 hand "Pack Leader" as @lead2
-card p1 hand "Pack Leader" as @lead3
-card p2 battlefield "Lone Wolf" x 6
+card p1 hand "Stand-in AK" as @lead1
+card p1 hand "Stand-in AK" as @lead2
+card p1 hand "Stand-in AK" as @lead3
+card p2 battlefield "Stand-in AI" x 6
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5

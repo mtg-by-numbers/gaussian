@@ -11,22 +11,22 @@ source cr-rule 903.5e
 seats 4
 format commander
 tag deck commander multiplayer
-def "Pack Leader" legendary creature 3/3 colour G
+def "Stand-in AK" legendary creature 3/3 colour G
 def "Moss Regent" legendary creature 2/2 colour G
 def "Wide Field" basic land
 def "Wolf Pup" creature 1/1 colour G
 def "Grove Shrine" enchantment colour G
 
 [setup]
-commander-copy-limit "Pack Leader" creature any
-commander p1 "Pack Leader"
+commander-copy-limit "Stand-in AK" creature any
+commander p1 "Stand-in AK"
 card p1 library "Wolf Pup" x 30
 card p1 library "Wide Field" x 69
 commander p2 "Moss Regent"
-card p2 library "Pack Leader"
+card p2 library "Stand-in AK"
 card p2 library "Wolf Pup" x 30
 card p2 library "Wide Field" x 68
-commander p3 "Pack Leader"
+commander p3 "Stand-in AK"
 card p3 library "Grove Shrine" x 2
 card p3 library "Wide Field" x 97
 card p4 library "Filler Card" x 5

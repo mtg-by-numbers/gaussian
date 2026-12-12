@@ -8,10 +8,16 @@
 //!   The per-key minimum of both arms said 2 (1 + 1) and hid the legal play.
 //! - `a_false_condition_keeps_the_else_branch`: the same board with the 5/5
 //!   replaced by a 1/1 is 1 + 1 = 2 green mana.
+//! - `a_battlefield_condition_asks_the_battlefield_only` counts the objects the
+//!   condition looks at: the permanents, not the cards of four libraries.
+//! - `a_graveyard_condition_still_reads_the_graveyard`: a condition over another
+//!   zone is answered from that zone.
 //!
 //! Every engine run is armed: zero allocations.
 
 gx_alloc::install!();
+
+use core::cell::Cell;
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, Row};
@@ -27,6 +33,7 @@ use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::{CardType, Filter, ObjSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
+use gx_prog::filter::SUBTYPE_CELLS;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Spell, Timing};
@@ -51,6 +58,11 @@ const HUGE: u16 = 3;
 const TINY: u16 = 4;
 const COND_G: u16 = 5;
 const COND_M: u16 = 6;
+const COND_D: u16 = 7;
+const COND_Y: u16 = 8;
+
+/// The one subtype's id: the first a fresh [`Subtypes`] hands out.
+const DRUID: u16 = 1;
 
 /// The activated ability routines' base, past the spells' own.
 const ROUTINES: u16 = 1000;
@@ -92,6 +104,17 @@ fn greatest_power_cond() -> Cond {
         Cmp::Ge,
         Value::Fixed(4),
     )
+}
+
+/// "If there is a Druid in `zone`" (CR 205.3, 400.1): the test of a subtype
+/// asks the program once for each object it looks at.
+fn druid_cond(zone: Zone) -> Cond {
+    let set = ObjSet::Zone {
+        zone,
+        players: None,
+        filter: Filter::Subtype("Druid".into()),
+    };
+    Cond::Compare(Value::Count(Box::new(set)), Cmp::Ge, Value::Fixed(1))
 }
 
 /// `{T}: add {G}`, or with `cond` "{T}: add {G}. If `cond`, add {G}{G}
@@ -173,8 +196,14 @@ struct Book {
     cond_g_consts: Vec<u32>,
     cond_m: Row,
     cond_m_consts: Vec<u32>,
+    cond_d: Row,
+    cond_d_consts: Vec<u32>,
+    cond_y: Row,
+    cond_y_consts: Vec<u32>,
     huge: Row,
     tiny: Row,
+    /// Objects whose subtypes were asked.
+    asked: Cell<u32>,
 }
 
 impl Book {
@@ -184,8 +213,15 @@ impl Book {
         let source_g = mana_card(None);
         let cond_g = mana_card(Some(power_four_cond()));
         let cond_m = mana_card(Some(greatest_power_cond()));
+        let cond_d = mana_card(Some(druid_cond(Zone::Battlefield)));
+        let cond_y = mana_card(Some(druid_cond(Zone::Graveyard)));
         Self {
             spell_ops,
+            asked: Cell::new(0),
+            cond_d_consts: pool_of(&cond_d, 0),
+            cond_d,
+            cond_y_consts: pool_of(&cond_y, 0),
+            cond_y,
             source_g_consts: pool_of(&source_g, 0),
             source_g,
             cond_g_consts: pool_of(&cond_g, 0),
@@ -202,6 +238,8 @@ impl Book {
             SOURCE_G => (&self.source_g, &self.source_g_consts),
             COND_G => (&self.cond_g, &self.cond_g_consts),
             COND_M => (&self.cond_m, &self.cond_m_consts),
+            COND_D => (&self.cond_d, &self.cond_d_consts),
+            COND_Y => (&self.cond_y, &self.cond_y_consts),
             _ => return None,
         };
         let a = row.abilities.get(usize::from(i))?;
@@ -236,9 +274,18 @@ impl Program for Book {
             SOURCE_G => face_of(&self.source_g),
             COND_G => face_of(&self.cond_g),
             COND_M => face_of(&self.cond_m),
+            COND_D => face_of(&self.cond_d),
+            COND_Y => face_of(&self.cond_y),
             HUGE => face_of(&self.huge),
             TINY => face_of(&self.tiny),
             _ => Face::default(),
+        }
+    }
+    fn subtypes(&self, card: u16, _: u8) -> [u16; SUBTYPE_CELLS] {
+        self.asked.set(self.asked.get() + 1);
+        match card {
+            HUGE | TINY => [DRUID, 0, 0, 0],
+            _ => [0; SUBTYPE_CELLS],
         }
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
@@ -249,7 +296,7 @@ impl Program for Book {
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
         match card {
-            SOURCE_G | HUGE | TINY | COND_G | COND_M => Some(Spell {
+            SOURCE_G | HUGE | TINY | COND_G | COND_M | COND_D | COND_Y => Some(Spell {
                 timing: Timing::Instant,
                 ops: &self.spell_ops,
                 regs: 1,
@@ -309,18 +356,24 @@ impl World {
             game::start_with(cx, &setup, Options { autopay: false }).unwrap();
         });
         for &card in cards {
-            let id = w.next_slot;
-            w.next_slot += 1;
-            let o = w.with(|cx| {
-                let b = cx.batch().unwrap();
-                let to = pack_dest(zone::battlefield(4), Pos::Bottom);
-                let ev = Event::zone_move(b, id, to, Cause::Create).with_b(u32::from(card));
-                cx.emit_with(&ev, &[]).unwrap()
-            });
-            w.g.slots[o.slot as usize].set_controller(seat);
-            w.g.slots[o.slot as usize].status &= !status::SICK;
+            let slot = w.put(card, zone::battlefield(4));
+            w.g.slots[slot].set_controller(seat);
+            w.g.slots[slot].status &= !status::SICK;
         }
         w
+    }
+
+    /// A new `card` in zone `z`; its slot.
+    fn put(&mut self, card: u16, z: u8) -> usize {
+        let id = self.next_slot;
+        self.next_slot += 1;
+        let o = self.with(|cx| {
+            let b = cx.batch().unwrap();
+            let ev = Event::zone_move(b, id, pack_dest(z, Pos::Bottom), Cause::Create)
+                .with_b(u32::from(card));
+            cx.emit_with(&ev, &[]).unwrap()
+        });
+        usize::from(o.slot)
     }
 
     fn with<T>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, (), St, StoreRng>) -> T) -> T {
@@ -441,4 +494,33 @@ fn a_false_greatest_power_condition_keeps_the_else_branch() {
         2,
         "land 1 + the conditional source's else arm of 1"
     );
+}
+
+/// CR 605.3a, 400.1: a condition over the battlefield looks at the permanents.
+/// The 80 cards of the four libraries cannot pass it, and every listing asks it
+/// again, so looking at them is paid at every decision.
+#[test]
+fn a_battlefield_condition_asks_the_battlefield_only() {
+    let board = [SOURCE_G, HUGE, COND_D];
+    let mut w = World::new(1, &board);
+    assert_eq!(green(&w.potential()), 3, "the Druid is there: 1 + 2");
+    // The views are fresh now: what is asked next, the condition asks.
+    w.book.asked.set(0);
+    let sup = w.with(|cx| potential(cx, 1));
+    assert_eq!(green(&sup), 3);
+    assert_eq!(
+        w.book.asked.get() as usize,
+        board.len(),
+        "one look at each permanent"
+    );
+}
+
+/// CR 400.1: a condition over another zone is answered from that zone, with
+/// the same object on the battlefield or not.
+#[test]
+fn a_graveyard_condition_still_reads_the_graveyard() {
+    let mut w = World::new(1, &[SOURCE_G, HUGE, COND_Y]);
+    assert_eq!(green(&w.potential()), 2, "no Druid in a graveyard: 1 + 1");
+    w.put(HUGE, zone::graveyard(1));
+    assert_eq!(green(&w.potential()), 3, "a Druid in a graveyard: 1 + 2");
 }

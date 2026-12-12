@@ -387,6 +387,16 @@ stubs! {
         zq: 1 << ZoneClass::LeaveExile as u16 | 1 << ZoneClass::ToExile as u16,
         ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
     }];
+    /// [`DRAW_TWO`] printed on another card: the two are still ordered (CR 616.1).
+    DRAW_TWO_TOO = 0xF608, "Stub Draw Two Too" => [
+        def(K::Draw, routine::code(routine::REPEAT, 2), filter::YOU),
+    ];
+    /// [`GAIN_PLUS_ONE`] printed on another card: the two are still ordered (CR 616.1).
+    GAIN_PLUS_ONE_TOO = 0xF609, "Stub Gain Plus One Too" => [
+        def(K::GainLife, routine::code(routine::ADD, 1), filter::YOU),
+    ];
+    /// [`DIE_TO_EXILE`] printed on another card: the two are still ordered (CR 616.1).
+    DIE_TO_EXILE_TOO = 0xF60A, "Stub Die To Exile Too" => [DIE_TO_EXILE_DEF];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
     SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [

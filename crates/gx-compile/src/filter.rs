@@ -15,7 +15,9 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef, Prop, Relation, Supertype, Zone};
+use gx_ir::filter::{
+    CardType, Colour, Filter, KeywordFamily, ObjRef, Prop, Relation, Supertype, Zone,
+};
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{
@@ -28,6 +30,7 @@ use crate::layout::keyword_bit;
 mod clause;
 mod counters;
 mod dnf;
+mod family;
 use dnf::dnf;
 pub use dnf::peel_types;
 mod operand;
@@ -99,7 +102,7 @@ pub(crate) struct Scratch<'a> {
 /// them. A filter that reads one its site does not fill refuses: `compile`
 /// fills none. Each operand lane owns its own constant in its own file.
 pub mod fills {
-    use super::{counters, needs, operand_read, operand_reg, operand_x, relation};
+    use super::{counters, family, needs, operand_read, operand_reg, operand_x, relation};
 
     /// A spell's or an ability's target spec, at choice, at castability and on
     /// resolution (CR 601.2c, 602.2b, 603.3d, 608.2b).
@@ -107,6 +110,7 @@ pub mod fills {
         | operand_read::AT_TARGET
         | relation::AT_TARGET
         | counters::AT_TARGET
+        | family::AT_TARGET
         | needs::DEFENDING
         | needs::EVENT_PLAYER;
     /// A cost leg's object filter, at payment (CR 601.2h).
@@ -114,10 +118,13 @@ pub mod fills {
     /// A blocking restriction, as blockers are declared (CR 509.1b).
     pub const COMBAT: u16 = operand_read::AT_COMBAT;
     /// A routine op's filter operand, once as the effect applies (CR 608.2h).
-    pub const ROUTINE: u16 =
-        needs::X | operand_reg::AT_ROUTINE | relation::AT_ROUTINE | counters::AT_ROUTINE;
+    pub const ROUTINE: u16 = needs::X
+        | operand_reg::AT_ROUTINE
+        | relation::AT_ROUTINE
+        | counters::AT_ROUTINE
+        | family::AT_ROUTINE;
     /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
-    pub const TRIGGER: u16 = operand_read::AT_TRIGGER | counters::AT_TRIGGER;
+    pub const TRIGGER: u16 = operand_read::AT_TRIGGER | counters::AT_TRIGGER | family::AT_TRIGGER;
     /// A static's program scope, as the layer walk tests a member (CR 611.3a).
     pub const SCOPE: u16 = counters::AT_SCOPE;
     /// A state trigger's condition on its own source (CR 603.8).
@@ -247,6 +254,13 @@ fn attached_to_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     }
 }
 
+/// The [`atom::family`] bit of a keyword family.
+fn family_bit(f: KeywordFamily) -> u8 {
+    match f {
+        KeywordFamily::Convoke => atom::family::CONVOKE,
+    }
+}
+
 /// The attachment-state atom for `mask` (`neg`: the opposite).
 fn worn_lit(mask: u8, neg: bool) -> Lit {
     Lit::Atom(
@@ -331,6 +345,13 @@ pub(super) fn literal(
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
         Filter::Equipped => worn_lit(atom::worn::EQUIPPED, neg),
         Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
+        // CR 702.51a: a fact of the face the candidate has, read where the engine
+        // fills it (it shares the printed kinds' sites).
+        Filter::HasFamily(f) => Lit::Atom(
+            atom::FAMILY,
+            [cmp::EQ, cmp::NE][usize::from(neg)],
+            i16::from(family_bit(*f)),
+        ),
         // Handled by `turn_history_lit` above.
         Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
@@ -432,6 +453,7 @@ pub(crate) fn compile_in(
             | needs::TARGETS
             | needs::DEFENDING
             | needs::COUNTERS
+            | needs::PRINTED
             | needs::EVENT_PLAYER)
         & !fills;
     // CR 122.1: only a site that counts counters may test a count of them, and
@@ -441,6 +463,10 @@ pub(crate) fn compile_in(
     }
     if !pf.counter_kinds() {
         return Err(counters::KINDS.into());
+    }
+    // CR 702.51a: the face's keyword families are read only where the engine fills them.
+    if missing & needs::PRINTED != 0 {
+        return Err(family::SITE.into());
     }
     if missing & needs::TARGETS != 0 {
         return Err("engine:filter same object site".into());

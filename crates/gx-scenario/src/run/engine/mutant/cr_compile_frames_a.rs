@@ -19,6 +19,10 @@ group! {
     /// target's dead comparison register skips remaining legal targets
     /// (CR 608.2b).
     UnionBatchDeadPrevSkips,
+    /// The separate acts of one instruction ("a counter on this and a counter
+    /// on that") compile as one union, so an object both name gets only the
+    /// first counter (CR 608.2f, 122.1a).
+    SeparateActsAreOneUnion,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -42,6 +46,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2b"],
         &["a-multi-target-union-batch-acts-on-remaining-legal-target"],
     ),
+    (
+        M::SeparateActsAreOneUnion,
+        &["122.1a"],
+        &["two-placements-on-one-permanent-are-both-put"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -49,6 +58,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AdventureInsetTakesMainTypes, "gx-compile::layout"),
     (M::NamedGraveyardFirstOnly, "gx-compile::routine::members"),
     (M::UnionBatchDeadPrevSkips, "gx-compile::routine::members"),
+    (
+        M::SeparateActsAreOneUnion,
+        "gx-compile::routine::flow::union",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -58,5 +71,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AdventureInsetTakesMainTypes => "adventure-inset-takes-main-types",
         M::NamedGraveyardFirstOnly => "named-graveyard-first-only",
         M::UnionBatchDeadPrevSkips => "union-batch-dead-prev-skips",
+        M::SeparateActsAreOneUnion => "separate-acts-are-one-union",
     }
 }

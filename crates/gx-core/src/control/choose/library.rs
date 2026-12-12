@@ -127,6 +127,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                         chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), i);
                         // CR 702.29b: a card in a library "has cycling".
                         chars::fill_printed(&mut c, f, prog, Some(sl));
+                        chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
                         pf::test(f, &c, fcx)
                     })
             })

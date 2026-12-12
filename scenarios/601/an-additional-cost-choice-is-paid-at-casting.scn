@@ -14,13 +14,13 @@ source cr-rule 601.2b
 seats 4
 format commander
 tag cast cost oracle multiplayer
-def "Grim Feast" oracle d437ecc2-2fd3-4ad3-b23e-217f55e58dae
+def "Stand-in Z" oracle d437ecc2-2fd3-4ad3-b23e-217f55e58dae
 def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
-card p1 hand "Grim Feast" as @first
-card p1 hand "Grim Feast" as @second
-card p1 hand "Grim Feast" as @third
+card p1 hand "Stand-in Z" as @first
+card p1 hand "Stand-in Z" as @second
+card p1 hand "Stand-in Z" as @third
 card p1 battlefield "Ash Bear" as @bear
 card p2 battlefield "Ash Bear" as @foe1
 card p2 battlefield "Ash Bear" as @foe2

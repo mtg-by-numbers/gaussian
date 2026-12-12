@@ -65,7 +65,12 @@ pub(super) fn controller_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let r = g.regions();
     let bf = zone::battlefield(r.n);
     r.slots.get(si).map_or(0, |s| {
-        if s.zone == bf {
+        if s.zone == bf
+            && gx_state::mutant::on("command-zone-trigger-for-the-owner-of-a-stolen-one")
+        {
+            // Engine point (CR 113.8, 603.3a): a permanent's trigger is its owner's.
+            s.owner()
+        } else if s.zone == bf {
             chars::get(&d.view(), si).map_or(s.controller(), |c| c.controller())
         } else {
             s.controller()
@@ -241,6 +246,12 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         // CR 303.4, 603.2: a step row about the controller of the
                         // enchanted object reads that object as "that creature".
                         subject::step_host(g, &e)
+                    } else if ev.kind == K::CastCommitted as u8
+                        && gx_state::mutant::on("cast-subject-reads-source")
+                    {
+                        // Engine point (CR 603.2, 601.2i): the cast's group names the
+                        // trigger's own source, not the spell that was cast.
+                        e.source
                     } else {
                         at.subject
                     };

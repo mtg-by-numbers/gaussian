@@ -8,15 +8,15 @@ source cr-rule 603.2d
 seats 4
 format commander
 tag trigger target oracle multiplayer
-def "Segmented Wurm" oracle eb1baf72-4ef6-4967-8a22-2022c633f3d3
-def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
-def "Giant Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in AR" oracle eb1baf72-4ef6-4967-8a22-2022c633f3d3
+def "Stand-in AA" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in V" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
 
 [setup]
-card p1 battlefield "Segmented Wurm" as @wurm
-card p1 battlefield "Grizzly Bears" as @hound
-card p2 hand "Giant Growth" as @a
-card p2 hand "Giant Growth" as @b
+card p1 battlefield "Stand-in AR" as @wurm
+card p1 battlefield "Stand-in AA" as @hound
+card p2 hand "Stand-in V" as @a
+card p2 hand "Stand-in V" as @b
 mana p2 {G}{G}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5

@@ -2,9 +2,9 @@
 # (CR 508.1c, 508.1d, 802.3a): four seats. p2's Aura bars p1's creature from
 # p2 and p2's planeswalkers; it must attack, and so must attack p3 or p4.
 #
-# - Juggernaut (4ac9116f-36bc-4d71-b696-d6ee064e1d58): attacks each combat if
+# - Stand-in AD (4ac9116f-36bc-4d71-b696-d6ee064e1d58): attacks each combat if
 #   able; can't be blocked by Walls.
-# - Vow of Duty (1e7bddbd-e448-4aea-9d18-b44bd45837c5): can't attack you or
+# - Stand-in BB (1e7bddbd-e448-4aea-9d18-b44bd45837c5): can't attack you or
 #   planeswalkers you control.
 scenario a-real-attacker-that-must-attack-may-not-attack-the-barred-player
 cites 802.3a
@@ -12,12 +12,12 @@ source cr-rule 802.3a
 seats 4
 format duel
 tag combat multiplayer oracle
-def "Juggernaut" oracle 4ac9116f-36bc-4d71-b696-d6ee064e1d58
-def "Vow of Duty" oracle 1e7bddbd-e448-4aea-9d18-b44bd45837c5
+def "Stand-in AD" oracle 4ac9116f-36bc-4d71-b696-d6ee064e1d58
+def "Stand-in BB" oracle 1e7bddbd-e448-4aea-9d18-b44bd45837c5
 
 [setup]
-card p1 battlefield "Juggernaut" as @jug
-card p2 battlefield "Vow of Duty" attached @jug as @vow
+card p1 battlefield "Stand-in AD" as @jug
+card p2 battlefield "Stand-in BB" attached @jug as @vow
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
