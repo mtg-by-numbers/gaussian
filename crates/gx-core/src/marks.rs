@@ -127,7 +127,7 @@ pub mod link {
     /// player (bits 0 to 7, one bit a seat) and the turn plan's `step_no` of the
     /// declare attackers step that declared it (bits 8 to 15), so a second combat
     /// phase does not count the first (CR 508.1, 508.6, 601.3). Written with the
-    /// declaration, and only in a program with a face cast only if its caster was attacked; an attack on a
+    /// declaration, on one attacker of each seat, and only in a program with a face cast only if its caster was attacked; an attack on a
     /// planeswalker or a battle (CR 508.1b) and a creature put onto the battlefield
     /// attacking (CR 508.4) write none. The reader matches id and value and
     /// never asks the owner, so the row stays when the attacker leaves

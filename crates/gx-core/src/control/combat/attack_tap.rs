@@ -79,6 +79,7 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let n = super::n_rows(cx.g);
     // A program fact, read once for the declaration (not for a tap-only part).
     let memory = part != Part::Taps && cx.env.derive.prog.has_when_attacked();
+    let mut seen = 0u8;
     for i in from..n {
         let Some(c) = super::row(cx.g, i) else {
             continue;
@@ -112,23 +113,29 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         // CR 508.1, 508.6: the seat it attacks, for a "been attacked this
         // step" cast restriction; only a program with such a restriction asks.
         if memory {
-            k = stage_memory(cx, k, c.obj, c.declared_target)?;
+            k = stage_memory(cx, k, (c.obj, c.declared_target), &mut seen)?;
         }
     }
     Ok((k, n))
 }
 
 /// Stages the declaration's memory row of attacker `obj` at slot `k`
-/// ([`super::declared::memory`]), returning the next slot index. Cold: only
-/// a program with such a restriction reaches it.
+/// ([`super::declared::memory`]), returning the next slot index. One row a
+/// seat is enough, so the seats in `seen` stage no second one. Cold: only a
+/// program with such a restriction reaches it.
 #[cold]
 #[inline(never)]
 fn stage_memory<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     k: usize,
-    obj: u32,
-    target: u32,
+    (obj, target): (u32, u32),
+    seen: &mut u8,
 ) -> Result<usize, StepError> {
+    let bit = 1u8.checked_shl(target).unwrap_or(0);
+    if *seen & bit != 0 {
+        return Ok(k);
+    }
+    *seen |= bit;
     let step = cx.g.regions().turn_plan.step_no;
     match super::declared::memory(obj, target, step) {
         Some(ev) => {
