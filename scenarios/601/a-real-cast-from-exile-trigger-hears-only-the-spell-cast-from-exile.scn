@@ -1,0 +1,60 @@
+# CR 601.2a, 603.2: the real creature whose trigger asks for a spell its
+# controller casts from exile (Oracle id ecfabd06-c059-4f3d-9e5f-587364033cac)
+# is on the battlefield. The real cascade creature (Oracle id
+# 2afbaa9a-c171-4a8b-90f3-5250d8498356) is cast from hand: no trigger of the
+# creature goes on the stack beside its own cascade trigger. The cascade then
+# casts the vanilla mana value 2 creature (Oracle id
+# 008290c2-499d-425b-9a6c-c4aeb47c33ff) from exile, and the creature's trigger
+# goes on the stack above it. Four seats.
+scenario a-real-cast-from-exile-trigger-hears-only-the-spell-cast-from-exile
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag trigger zone decision oracle multiplayer
+def "Exile Watcher" oracle ecfabd06-c059-4f3d-9e5f-587364033cac
+def "Cascade Beast" oracle 2afbaa9a-c171-4a8b-90f3-5250d8498356
+def "Quick Fox" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Exile Watcher" as @watcher
+card p1 hand "Cascade Beast" as @beast
+mana p1 {1}{G}{U}
+card p1 library "Quick Fox" as @fox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @beast
+
+[expect]
+zone @beast stack
+events TriggerPend 1
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @fox exile
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @fox stack
+decision p1 choose
+
+[actions]
+p1 choose @watcher
+
+[expect]
+count p1 stack 3

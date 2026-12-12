@@ -176,7 +176,7 @@ fn a_goad_effect_compiles_to_the_goad_part_and_a_static_one_refuses() {
     use gx_ir::statics::{Scope, StaticAbility};
     use gx_prog::op::Opcode;
 
-    assert_eq!(rule::GOAD, 128);
+    assert_eq!(rule::GOAD, 1 << 15);
     assert_eq!(rule::bits(&Rule::Goad), None);
     assert_eq!(rule::effect_op(&Rule::Goad), Some(Op::Rule(rule::GOAD)));
     let change = || Change::Rule(Box::new(Rule::Goad));

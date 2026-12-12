@@ -31,6 +31,17 @@ pub(in crate::routine) fn row(z: Option<Zone>) -> Cond {
     }
 }
 
+/// The trigger row's test of the event's spell (CR 601.2a, 603.2):
+/// `cond::EVENT_CAST_FROM`, the zone the `CastCommitted` event carries. It is a
+/// condition of the event, asked as the spell is cast and not again.
+pub(in crate::routine) fn event_row(z: Zone) -> Cond {
+    Cond {
+        kind: cond::EVENT_CAST_FROM,
+        value: zone_code(z) as i16 + 1,
+        ..Cond::NONE
+    }
+}
+
 /// The resolution re-test (CR 603.4): 1 when the source's spell was cast (from
 /// `z`), else 0.
 pub(in crate::routine) fn test(z: Option<Zone>, t: &mut Text<'_>) -> Result<String, Refusal> {
