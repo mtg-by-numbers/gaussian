@@ -2,10 +2,10 @@
 
 Measured at commit `a8af5367e`, with `gx-ledger` run twice (Issue #4303, PR 1 of 2 or more): without the pinned Oracle release linked, the run behind the issue's 214, and with it linked (`tools/cards/fetch.sh`). The class is `follows-unproven` of `tools/spike/gx_claims.py --ledger`: a row whose gx tail says `follows` and whose ledger run reads `partial` or `not-impl` for an id it names. Report only: the class does not fail `check.py`.
 
-| Ledger run | Rows at `a8af5367e` | After this pull request |
+| Ledger run | Rows at `a8af5367e` | After the pull requests |
 |---|---:|---:|
-| without the release (the issue's count) | 214 | 198 |
-| with the release linked | 134 | 121 |
+| without the release (the issue's count) | 214 | 198 (PR 1), 181 (PR 2) |
+| with the release linked | 134 | 121 (PR 1), 104 (PR 2) |
 
 ```
 cargo run -p gx-scenario --bin gx-ledger -- --out .spike/ledger.tsv
@@ -77,7 +77,7 @@ Rows are ranked by compiled cards that use the rule, highest first (ties by pool
 
 ## The 214 rows
 
-The first 20 carry this pull request's decision; the rest are for the next pull requests, about 20 rows each, by section.
+The first 20 carry the first pull request's decision and rows 21 to 40 the second's (column PR 1 holds both); the rest are for the next pull requests, about 20 rows each, by section.
 
 | # | Row | CR | Cards | Open in the run without the release | Class | PR 1 |
 |---:|---|---|---:|---|---|---|
@@ -101,26 +101,26 @@ The first 20 carry this pull request's decision; the rest are for the next pull 
 | 18 | `614-616-replacement-prevention.md:40` | 614.12a | 911 | 614.12a partial | shared mutant | fixed: own row |
 | 19 | `614-616-replacement-prevention.md:47` | 614.15 | 911 | 614.15 not-impl | no kill | fixed with the release linked: own row (the scenario is real Oracle) |
 | 20 | `702-a-static.md:60` | 702.5-702.5b | 720 | 702.5 partial, 702.5a partial | shared mutant | claim now `gx partial` (702.5d unbuilt); own row for 702.5a |
-| 21 | `702-a-evasion.md:72` | 702.20-702.20a | 387 | 702.20 partial | shared mutant |  |
-| 22 | `702-a-zone-permissions.md:69` | 702.8-702.8b | 350 | 702.8 partial | shared mutant |  |
-| 23 | `702-a-evasion.md:60` | 702.10-702.10a | 347 | 702.10 partial | shared mutant |  |
-| 24 | `702-a-zone-permissions.md:65` | 702.6-702.6b | 326 | 702.6 not-impl | no kill |  |
-| 25 | `701-moving-cards.md:53` | 701.17-701.17d | 301 | 701.17 partial, 701.17a partial | release only |  |
-| 26 | `702-a-zone-permissions.md:70` | 702.29-702.29b | 286 | 702.29 not-impl | no kill |  |
-| 27 | `702-a-zone-permissions.md:72` | 702.29e | 286 | 702.29e not-impl | release only |  |
-| 28 | `701-moving-cards.md:47` | 701.6-701.6b | 279 | 701.6 partial, 701.6b partial | shared mutant |  |
-| 29 | `702-a-evasion.md:69` | 702.17-702.17a | 272 | 702.17 partial | shared mutant |  |
-| 30 | `702-a-combat-damage.md:58` | 702.7-702.7a | 216 | 702.7 partial | shared mutant |  |
-| 31 | `702-a-combat-damage.md:59` | 702.7b-702.7c | 216 | 702.7b partial | shared mutant |  |
-| 32 | `702-a-combat-damage.md:61` | 702.15-702.15a | 193 | 702.15 partial | shared mutant |  |
-| 33 | `702-a-evasion.md:54` | 702.3-702.3a | 182 | 702.3 partial | shared mutant |  |
-| 34 | `107-108-numbers-cards.md:26` | 107.3f | 174 | 107.3f not-impl | release only |  |
-| 35 | `702-b-statics.md:59` | 702.111 | 171 | 702.111 partial | subrule open |  |
-| 36 | `702-b-statics.md:60` | 702.111a-702.111b | 171 | 702.111a partial | shared mutant |  |
-| 37 | `702-a-combat-damage.md:49` | 702.2-702.2a | 171 | 702.2 partial | shared mutant |  |
-| 38 | `702-a-combat-damage.md:51` | 702.2c | 171 | 702.2c partial | shared mutant |  |
-| 39 | `702-a-static.md:68` | 702.16-702.16a | 155 | 702.16 partial | shared mutant |  |
-| 40 | `702-a-static.md:70` | 702.16c-702.16d | 155 | 702.16c partial | shared mutant |  |
+| 21 | `702-a-evasion.md:72` | 702.20-702.20a | 387 | 702.20 partial | shared mutant | fixed: own row |
+| 22 | `702-a-zone-permissions.md:69` | 702.8-702.8b | 350 | 702.8 partial | shared mutant | fixed: own row |
+| 23 | `702-a-evasion.md:60` | 702.10-702.10a | 347 | 702.10 partial | shared mutant | fixed: own row |
+| 24 | `702-a-zone-permissions.md:65` | 702.6-702.6b | 326 | 702.6 not-impl | no kill | claim now `gx partial` (702.6e unbuilt); 702.6 cited by the equip scenario, own row |
+| 25 | `701-moving-cards.md:53` | 701.17-701.17d | 301 | 701.17 partial, 701.17a partial | release only | kept: proven with the release linked |
+| 26 | `702-a-zone-permissions.md:70` | 702.29-702.29b | 286 | 702.29 not-impl | no kill | claim now `gx partial` (702.29f unproven); 702.29 cited by the cycling scenario, own row |
+| 27 | `702-a-zone-permissions.md:72` | 702.29e | 286 | 702.29e not-impl | release only | kept: proven with the release linked |
+| 28 | `701-moving-cards.md:47` | 701.6-701.6b | 279 | 701.6 partial, 701.6b partial | shared mutant | fixed: own rows for 701.6, 701.6b |
+| 29 | `702-a-evasion.md:69` | 702.17-702.17a | 272 | 702.17 partial | shared mutant | fixed: own row |
+| 30 | `702-a-combat-damage.md:58` | 702.7-702.7a | 216 | 702.7 partial | shared mutant | fixed: own row |
+| 31 | `702-a-combat-damage.md:59` | 702.7b-702.7c | 216 | 702.7b partial | shared mutant | fixed: own row for 702.7b |
+| 32 | `702-a-combat-damage.md:61` | 702.15-702.15a | 193 | 702.15 partial | shared mutant | fixed: own row |
+| 33 | `702-a-evasion.md:54` | 702.3-702.3a | 182 | 702.3 partial | shared mutant | fixed: own row |
+| 34 | `107-108-numbers-cards.md:26` | 107.3f | 174 | 107.3f not-impl | release only | kept: proven with the release linked |
+| 35 | `702-b-statics.md:59` | 702.111 | 171 | 702.111 partial | subrule open | fixed: own row |
+| 36 | `702-b-statics.md:60` | 702.111a-702.111b | 171 | 702.111a partial | shared mutant | fixed: own row for 702.111a |
+| 37 | `702-a-combat-damage.md:49` | 702.2-702.2a | 171 | 702.2 partial | shared mutant | fixed: own row |
+| 38 | `702-a-combat-damage.md:51` | 702.2c | 171 | 702.2c partial | shared mutant | fixed: own row for 702.2c |
+| 39 | `702-a-static.md:68` | 702.16-702.16a | 155 | 702.16 partial | shared mutant | claim now `gx partial` (702.16f, 702.16g, 702.16i partial; 702.16k, 702.16n, 702.16p unbuilt) |
+| 40 | `702-a-static.md:70` | 702.16c-702.16d | 155 | 702.16c partial | shared mutant | fixed: own row for 702.16c |
 | 41 | `702-a-static.md:72` | 702.16f | 155 | 702.16f partial | shared mutant |  |
 | 42 | `702-a-costs.md:59` | 702.33-702.33c | 137 | 702.33 partial | subrule open |  |
 | 43 | `702-a-costs.md:60` | 702.33d-702.33g | 137 | 702.33e partial | shared mutant |  |
