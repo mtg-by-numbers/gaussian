@@ -649,7 +649,7 @@ mod tests {
                         match s.multi.alt_mask[b][j] {
                             0 => admits(admit, k) && serves(k, type_mask(k)),
                             GEN_ONLY => has(&G_GENERIC),
-                            m => serves(k, m & TYPE_BITS),
+                            m => admits(admit, k) && serves(k, m & TYPE_BITS),
                         }
                     })
                     .map(|j| u32::from(s.multi.alt_amt[b][j]))
