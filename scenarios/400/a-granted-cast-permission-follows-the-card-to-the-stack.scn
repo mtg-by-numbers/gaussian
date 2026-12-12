@@ -1,6 +1,6 @@
-# "If an effect allows a nonland card to be cast, other parts of that effect
-# can find the new object that card becomes after it moves to the stack as a
-# result of being cast this way" (CR 400.7g). A suspended creature card in
+# When an effect lets a nonland card be cast, the rest of that effect can still
+# find the new object the card becomes on the stack (CR 400.7g). A suspended
+# creature card in
 # exile has its last time counter removed at p1's upkeep; the last-counter
 # trigger allows p1 to cast it without paying its mana cost and grants haste
 # to the creature spell cast this way. Moving to the stack makes a new object,

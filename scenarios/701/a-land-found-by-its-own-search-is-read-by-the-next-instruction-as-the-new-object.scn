@@ -1,7 +1,7 @@
-# Four seats. A real land (Oracle id 0c85b8f7-0bd0-4680-9ec5-d4b110460a54):
-# "{T}, sacrifice this land: search your library for a basic land card, put it
-# onto the battlefield tapped, then shuffle. Then if you control four or more
-# lands, untap that land." The found land is a new object (CR 400.7) that the
+# Four seats. A real land (Oracle id 0c85b8f7-0bd0-4680-9ec5-d4b110460a54)
+# sacrifices itself with a tap to fetch a basic land onto the battlefield tapped
+# and shuffle, then untaps that land if its controller has four or more lands.
+# The found land is a new object (CR 400.7) that the
 # last instruction finds (CR 608.2c): with four lands in play it is untapped,
 # with fewer it stays tapped.
 scenario a-land-found-by-its-own-search-is-read-by-the-next-instruction-as-the-new-object

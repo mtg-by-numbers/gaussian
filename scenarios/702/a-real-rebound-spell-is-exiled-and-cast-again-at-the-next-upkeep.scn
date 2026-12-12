@@ -1,9 +1,8 @@
-# Four seats. "Rebound" means "If this spell was cast from your hand,
-# instead of putting it into your graveyard as it resolves, exile it and,
-# at the beginning of your next upkeep, you may cast this card from exile
-# without paying its mana cost." (CR 702.88a). That cast follows the rules
-# for alternative costs (CR 702.88b). A real sorcery "Create a 3/3 green
-# Elephant creature token" with rebound, mana cost {2}{G}{G} (Oracle id
+# Four seats. Rebound (CR 702.88a) sends a spell cast from hand to exile instead
+# of the graveyard as it resolves, and gives its owner a delayed trigger at the
+# next upkeep to cast it from exile for no mana. That cast follows the rules
+# for alternative costs (CR 702.88b). A real sorcery making a 3/3 green
+# Elephant token, with rebound, mana cost {2}{G}{G} (Oracle id
 # 69501650-ed48-4ebf-9287-b0338c5bc5d5): cast from p1's hand, it resolves
 # into exile. The other seats' upkeeps put no trigger; at p1's next upkeep
 # its trigger goes on the stack and p1 casts it from exile with no mana.

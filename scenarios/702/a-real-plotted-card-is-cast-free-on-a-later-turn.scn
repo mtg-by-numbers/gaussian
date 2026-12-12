@@ -1,6 +1,6 @@
-# Four seats. "A plotted card's owner may cast it from exile without paying
-# its mana cost during their main phase while the stack is empty during any
-# turn after the turn in which it became plotted" (CR 702.170d). A real
+# Four seats. A plotted card (CR 702.170d) can be cast from exile for free by its
+# owner in a main phase with an empty stack, on any turn after the one it was
+# plotted. A real
 # creature card with flying, mana cost {4}{U} and plot {3}{U} (Oracle id
 # 7dbb540f-ee96-4115-b6ef-28ffc73da8b7): p1 plots it in its main phase and
 # cannot cast it that turn. In p1's next main phase, with no mana at all, it

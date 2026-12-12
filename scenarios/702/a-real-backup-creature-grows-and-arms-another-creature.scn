@@ -1,7 +1,6 @@
-# Four seats. "Backup N" means "When this creature enters, put N +1/+1
-# counters on target creature. If that's another creature, it also gains the
-# non-backup abilities of this creature printed below this one until end of
-# turn." (CR 702.165a). A real creature with Backup 1 and deathtouch below it
+# Four seats. Backup N (CR 702.165a) is an enter trigger: it puts N +1/+1
+# counters on a target creature, and if that is another creature, it also gets
+# the abilities printed below the backup line until end of turn. A real creature with Backup 1 and deathtouch below it
 # (Oracle id 66a131ae-dbb2-4e7b-b6ce-7695f47c8f87) enters and targets a real
 # vanilla 2/2 (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0): the 2/2 gets
 # the counter and deathtouch, the backup creature neither; after the turn the

@@ -124,6 +124,7 @@ pub(super) fn ability_row(
         targets,
         sorcery: limits.sorcery,
         any_player: limits.any_player,
+        counts: upto::ability_counts(body, &legs)?,
         legs,
         identity,
         up_to: upto::mask(&body.targets) | extra_up_to,

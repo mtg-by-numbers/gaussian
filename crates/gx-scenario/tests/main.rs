@@ -47,6 +47,7 @@ files! {
     m1_z8_mutants = "m1_z8_mutants.rs",
     modes_mutants = "modes_mutants.rs",
     mutant_moves_dirty = "mutant_moves_dirty.rs",
+    no_quoted_text = "no_quoted_text.rs",
     optional_discard_pick = "optional_discard_pick.rs",
     oracle_face = "oracle_face.rs",
     owed_moves_dirty = "owed_moves_dirty.rs",

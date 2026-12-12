@@ -1,6 +1,6 @@
-# "If the draw is replaced, the additional action is not performed on any
-# cards that are drawn as a result of that replacement effect or any
-# subsequent replacement effects" (CR 121.6c; 614.11b). Two draws in one
+# When a draw is replaced, an extra action tied to the drawn card is skipped for
+# every card drawn through that replacement or any later one (CR 121.6c; 614.11b).
+# Two draws in one
 # instruction, each replaced by two draws: four cards reach the hand and the
 # action that would have put the drawn card into the graveyard is performed
 # on none of them.

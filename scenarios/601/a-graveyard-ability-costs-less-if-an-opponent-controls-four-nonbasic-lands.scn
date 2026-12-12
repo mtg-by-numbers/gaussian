@@ -1,9 +1,9 @@
 # A real creature card (Oracle id 580996d4-db9a-4b57-a0e1-a2dbb524121a), a real
 # nonbasic land (0895c9b7-ae7d-4bb3-af17-3b75deb50a25) and a real basic land
-# (56719f6a-1a6c-4c0a-8d21-18f7d7350b68), with
-# "{4}{B}{B}: Return this card from your graveyard to the battlefield with a
-# +1/+1 counter on it. This ability costs {4} less to activate if an opponent
-# controls four or more nonbasic lands." An ability that says it works from a
+# (56719f6a-1a6c-4c0a-8d21-18f7d7350b68). The creature has a graveyard ability
+# costing {4}{B}{B} that returns it to the battlefield with a +1/+1 counter, and
+# the ability costs {4} less while an opponent controls four or more nonbasic
+# lands. An ability that says it works from a
 # zone works only there (CR 113.6b). The reduction is tested for each opponent
 # alone and takes only generic mana (CR 601.2f, 118.7): three nonbasic lands
 # for one opponent (basic lands never count) leave {4}{B}{B}, which {B}{B}

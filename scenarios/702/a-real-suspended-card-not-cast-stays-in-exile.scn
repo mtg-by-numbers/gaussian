@@ -1,6 +1,6 @@
-# Four seats. "When the last time counter is removed from this card, if it's
-# exiled, you may play it without paying its mana cost if able. If you don't,
-# it remains exiled" (CR 702.62a). A card is suspended only while it has a
+# Four seats. When a suspended card's last time counter is removed, its owner may
+# play it for free; if the owner declines, it stays in exile
+# (CR 702.62a). A card is suspended only while it has a
 # time counter (CR 702.62b), so its upkeep trigger does not trigger again. A
 # real sorcery with suspend 1—{R} (Oracle id
 # 2b8afa9f-4236-4c02-a8d5-3c145caecfd6) is in exile with one time counter. At

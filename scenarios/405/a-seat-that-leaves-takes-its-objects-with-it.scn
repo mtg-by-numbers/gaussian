@@ -1,6 +1,5 @@
-# "If a player leaves a multiplayer game, objects may leave the game, cease to
-# exist, change control, or be exiled as a result. These actions happen
-# immediately" (CR 405.6h, 800.4a). Four seats: the second seat concedes while it
+# When a player leaves a multiplayer game, their objects leave with them, and
+# control and exile effects settle at once (CR 405.6h, 800.4a). Four seats: the second seat concedes while it
 # controls a creature the third seat owns. Everything it owns ceases to exist
 # from every zone, the stolen creature is exiled, and all of it has happened at
 # the next decision, before any pass.
