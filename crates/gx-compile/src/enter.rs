@@ -70,6 +70,8 @@ pub struct Rows {
     /// comes under a player's control (CR 702.30a,
     /// [`gx_prog::enter::flags::ECHO`]).
     pub echo: bool,
+    /// It enters prepared (CR 723.3a, 614.1c; `Ability::EntersPrepared`).
+    pub prepared: bool,
 }
 
 /// Whether a triggered ability's body is an echo trigger (its leading
@@ -128,6 +130,7 @@ impl Rows {
             riot: self.choose == Some(Choose::Riot),
             reveal: self.reveal.unwrap_or(Cond::NONE),
             unleash: self.choose == Some(Choose::Unleash),
+            prepared: self.prepared, // CR 723.3a
             pair1_if: self.pair1_if.unwrap_or(Cond::NONE),
             // CR 105.1: the colour it may not choose, as its index plus 1.
             except: match self.choose {

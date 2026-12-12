@@ -192,10 +192,8 @@ fn layouts_two_variants_refuse_by_name() {
         face(Ability::CounterBand(Box::new(band))),
         want("engine:counter band")
     );
-    assert_eq!(
-        face(Ability::EntersPrepared),
-        want("engine:enters prepared")
-    );
+    // CR 723.3a: "enters prepared" compiles (the entry row carries it).
+    assert_eq!(face(Ability::EntersPrepared), None);
     assert_eq!(
         refusal(Effect::UnlockDoor(this())),
         want("engine:door effect")

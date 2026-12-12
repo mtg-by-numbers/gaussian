@@ -123,7 +123,7 @@ impl Exec<'_> {
 /// The two rows that make the copy of `card`'s prepare spell for the permanent
 /// `target` in the free slot `slot` (whose incarnation is `inc` now): the copy
 /// created in exile, owned by `owner`, and its [`PREPARED_COPY`] link.
-fn copy_rows(
+pub(crate) fn copy_rows(
     card: u16,
     owner: u8,
     target: ObjRef,

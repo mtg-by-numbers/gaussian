@@ -68,3 +68,23 @@ fn prepare_cards_lower_over_the_release() {
     println!("prepare_cards: lowered Prepare {n}");
     assert!(n > 0);
 }
+
+/// A creature whose own ability makes it enter prepared.
+const EATER: &str = "02125db4-4507-467a-ac0c-406de2c7d533";
+
+#[test]
+fn an_enters_prepared_card_lowers_to_the_entry_ability() {
+    let Some(rel) = release() else { return };
+    let l = lower::cached(&rel)
+        .expect("census")
+        .into_iter()
+        .find(|l| l.oracle_id == EATER)
+        .expect("an enters-prepared card lowers");
+    assert_eq!(l.layout, Layout::Prepare);
+    // CR 723.3a, 614.1c.
+    assert!(
+        format!("{:?}", l.card.abilities).contains("EntersPrepared"),
+        "{:?}",
+        l.card.abilities
+    );
+}

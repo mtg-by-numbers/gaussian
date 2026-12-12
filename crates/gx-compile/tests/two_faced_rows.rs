@@ -8,7 +8,8 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{compile, compile_card};
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, CounterBand};
+use gx_ir::effect::Counter;
 use gx_ir::card::{Card, Layout};
 use gx_ir::cost::ManaCost;
 use gx_ir::filter::CardType;
@@ -69,7 +70,14 @@ fn single_face_equals_compile() {
 #[test]
 fn a_refusing_back_face_refuses_the_card() {
     let st = Subtypes::default();
-    let (f, b) = (front(), back(vec![Ability::EntersPrepared]));
+    let (f, b) = (front(), back(vec![Ability::CounterBand(Box::new(CounterBand {
+        counter: Counter::Level,
+        min: 1,
+        max: None,
+        pt: None,
+        creature: false,
+        abilities: Vec::new(),
+    }))]));
     let want = compile(&b, &st).err();
     assert!(want.is_some());
     assert_eq!(compile_card(&[&f, &b], Layout::Modal, &st).err(), want);

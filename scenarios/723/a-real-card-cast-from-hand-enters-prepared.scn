@@ -1,0 +1,41 @@
+# A real creature (Oracle id 02125db4-4507-467a-ac0c-406de2c7d533) enters
+# prepared by its own ability (CR 723.3a, 614.1c): cast from the hand and
+# resolved, it is on the battlefield prepared with the copy of its prepare spell
+# in exile at once, with no moment in between and no trigger to wait for.
+scenario a-real-card-cast-from-hand-enters-prepared
+cites 723.3a 723.3c 614.1c
+source cr-rule 723.3a
+seats 4
+format commander
+tag designation oracle cast
+def "Stand-in Eater" oracle 02125db4-4507-467a-ac0c-406de2c7d533
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Eater" as @eater
+card p1 battlefield "Stand-in Marsh" as @s1
+card p1 battlefield "Stand-in Marsh" as @s2
+card p1 battlefield "Stand-in Marsh" as @s3
+card p1 battlefield "Stand-in Marsh" as @s4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+count p1 exile 0
+
+[actions]
+p1 cast @eater pay @s1 0 pay @s2 0 pay @s3 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eater battlefield
+prepared @eater
+count p1 exile 1
+castable-as @eater prepared
