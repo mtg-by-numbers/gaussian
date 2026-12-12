@@ -362,6 +362,16 @@ fn a_source_pays_with_its_counters() {
     assert_eq!(pay_with(SP_3, &shell, false, 2), paid(&[], &[], 0));
 }
 
+/// `{3}` with two lands that add `{C}` each and a permanent that adds one more for each tap: the two lands pay, counted
+/// with what their taps add. Without that permanent nothing is offered (CR 605.4a).
+#[test]
+fn the_extra_mana_of_a_tap_pays_where_nothing_else_does() {
+    assert_eq!(
+        pay(SP_3, &[WASTE, WASTE, ECHO], false),
+        paid(&[0, 1], &[], 0)
+    );
+}
+
 /// An ability that sacrifices another permanent pays only where no set without
 /// one does; one that taps another is a source like any.
 #[test]

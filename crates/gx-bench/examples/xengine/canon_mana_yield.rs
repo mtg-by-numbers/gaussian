@@ -62,7 +62,7 @@ impl LinearYield {
         (self.len == 1 && self.total == 1).then(|| unit::key_of(self.words[0]))
     }
 
-    fn push(&mut self, w: u32) -> Option<()> {
+    pub(super) fn push(&mut self, w: u32) -> Option<()> {
         let key = unit::key_of(w);
         let add = (w >> 16) & 0xff;
         if add == 0 || usize::from(unit::ty(key)) >= unit::TYPES {
