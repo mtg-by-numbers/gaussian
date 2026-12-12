@@ -80,6 +80,7 @@ gx_tests(
     bundle_size = 20,
     heavy = ["source_cache"],
     card_data = [
+        "activate_only_if",
         "activate_reduce",
         "additional_cost_parts",
         "adventure",
@@ -166,6 +167,7 @@ gx_tests(
     # `census_out` reads it with `cached_with_verdicts` to check the census it
     # writes, `ir_version` through `Index::open`.
     census_data = [
+        "activate_only_if",
         "additional_cost_parts",
         "backup",
         "adventure",

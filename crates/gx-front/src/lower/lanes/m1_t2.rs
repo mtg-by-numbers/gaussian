@@ -58,11 +58,36 @@ pub const KINDS: &[&str] = &["ActivationRule::Cost", "Change::ActivationRule"];
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     limits: Some(limits),
+    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
+}
+
+/// Exempts the parser kinds of "activate only during your upkeep" inside an
+/// activated ability whose limits condition is exactly that test and which
+/// holds no other `PlayerState` (CR 602.5b, 503.1): a card with the state
+/// anywhere else keeps its refusal.
+fn exempt(a: &Value, k: &str) -> bool {
+    matches!(k, "Condition::PlayerState" | "PlayerState::InTheirUpkeep")
+        && kind(a) == Some("Activated")
+        && {
+            let c = field(field(args(a), "limits"), "condition");
+            kind(c) == Some("PlayerState") && is_your_upkeep(args(c)) && states(a) == 1
+        }
+}
+
+/// How many `PlayerState` nodes `v` holds.
+fn states(v: &Value) -> usize {
+    match v {
+        Value::Arr(a) => a.iter().map(states).sum(),
+        Value::Obj(m) => {
+            usize::from(kind(v) == Some("PlayerState")) + m.iter().map(|(_, x)| states(x)).sum::<usize>()
+        }
+        _ => 0,
+    }
 }
 
 /// A count of 1 to 255, else `shape:activation limits`.
@@ -176,10 +201,18 @@ fn cond(c: &Value) -> Result<ActCond, Refusal> {
         Some("Compare") => count_cond(a),
         // "Activate only during your turn" (CR 602.5b, 102.1).
         Some("PlayerIsActive") if kind(a) == Some("AbilityController") => Ok(ActCond::YourTurn),
+        // "Activate only during your upkeep" (CR 602.5b, 503.1).
+        Some("PlayerState") if is_your_upkeep(a) => Ok(ActCond::YourUpkeep),
         // "Activate only if this is a creature" (CR 602.5b).
         Some("ObjectMatches") => source_matches(a),
         _ => Err(shape("activation limits")),
     }
+}
+
+/// `a` names the controller and their upkeep.
+pub(super) fn is_your_upkeep(a: &Value) -> bool {
+    field(a, "state").str() == Some("InTheirUpkeep")
+        && kind(field(a, "player")) == Some("AbilityController")
 }
 
 /// An `ObjectMatches` of the ability's own source (CR 602.5b): the filter the

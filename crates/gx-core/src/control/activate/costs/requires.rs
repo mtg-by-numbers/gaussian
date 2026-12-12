@@ -18,7 +18,8 @@
 //! record. A negative difference never holds.
 //!
 //! [`leg::YOUR_TURN`] holds while the activator is the active player (CR
-//! 602.5b, 102.1): "activate only during your turn". [`leg::CARDS_IN`] counts
+//! 602.5b, 102.1): "activate only during your turn"; with [`leg::YOUR_UPKEEP`]
+//! the step must be the upkeep too (CR 503.1). [`leg::CARDS_IN`] counts
 //! every card in the activator's graveyard (or hand, [`leg::IN_HAND`]): at
 //! least `n & 0xFF`, or exactly that many with [`leg::EXACT`] (CR 602.5b).
 //! [`leg::SOURCE_MATCHES`] holds while the ability's own source passes the
@@ -77,7 +78,12 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 602.5b, 102.1: "activate only during your turn".
     if l.n & leg::YOUR_TURN != 0 {
-        return crate::control::step::active(cx.g) == seat;
+        // CR 503.1: the upkeep is the activator's own, so the active seat is
+        // tested with the step.
+        return crate::control::step::active(cx.g) == seat
+            && (l.n & leg::YOUR_UPKEEP == 0
+                || gx_state::mutant::on("upkeep-step-ignored")
+                || cx.g.regions().turn_plan.cursor == crate::control::step::id::UPKEEP);
     }
     if l.n & leg::CARDS_IN != 0 {
         return cards_in(cx, seat, l.n);

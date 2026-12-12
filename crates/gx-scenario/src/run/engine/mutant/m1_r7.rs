@@ -19,6 +19,10 @@ group! {
     /// "activate only if a creature died this turn" offered when none has
     /// (CR 602.5b).
     ActHistoryIgnored,
+    /// `requires::mode` drops the step half of a `YOUR_UPKEEP` leg:
+    /// "activate only during your upkeep" offered in every step of the
+    /// activator's turn (CR 602.5b, 503.1).
+    UpkeepStepIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SameNameCountsAll, "same-name-counts-all"),
     (M::SourceMatchesIgnored, "source-matches-ignored"),
     (M::ActHistoryIgnored, "act-history-ignored"),
+    (M::UpkeepStepIgnored, "upkeep-step-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -50,6 +55,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.5"],
         &["an-ability-activated-only-if-a-creature-died-this-turn"],
     ),
+    (
+        M::UpkeepStepIgnored,
+        &["602.5"],
+        &["a-real-ability-activated-only-during-your-upkeep"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -64,6 +74,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::ActHistoryIgnored,
+        "gx-core::control::activate::costs::requires",
+    ),
+    (
+        M::UpkeepStepIgnored,
         "gx-core::control::activate::costs::requires",
     ),
 ];

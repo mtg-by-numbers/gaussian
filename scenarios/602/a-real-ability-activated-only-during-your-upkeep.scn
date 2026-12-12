@@ -1,0 +1,43 @@
+# "Activate only during your upkeep" (CR 602.5b, 503.1): a real card's ability
+# is offered to the active player in their upkeep, not to an opponent holding
+# priority in it, and not to the active player once the turn moves on to the
+# draw step.
+scenario a-real-ability-activated-only-during-your-upkeep
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag activate restriction oracle multiplayer
+def "Upkeep Relic" oracle 2493fe65-2ecb-418f-8e4e-797f83475c73
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Upkeep Relic" as @mine
+card p2 battlefield "Upkeep Relic" as @theirs
+card p1 battlefield "Field Hound" as @fodder1
+card p2 battlefield "Field Hound" as @fodder2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+offered activate @mine
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority upkeep
+not-offered activate @theirs
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority draw
+not-offered activate @mine

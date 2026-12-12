@@ -458,8 +458,12 @@ pub mod leg {
     pub const LIFE_ABOVE_START: u16 = 0x8000;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests the turn:
     /// activate only during the activator's turn, while they are the active
-    /// player (CR 602.5b, 102.1). The rest of `n` and the filter are unused.
+    /// player (CR 602.5b, 102.1). With [`YOUR_UPKEEP`] in `n` the step must
+    /// also be the upkeep. The rest of `n` and the filter are unused.
     pub const YOUR_TURN: u16 = 0x4000;
+    /// With [`YOUR_TURN`]: the step cursor must be the upkeep too, "activate
+    /// only during your upkeep" (CR 602.5b, 503.1).
+    pub const YOUR_UPKEEP: u16 = 0x0001;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that counts every card in
     /// the activator's graveyard, or their hand with [`IN_HAND`]: at least
     /// `n & 0xFF` cards, or exactly that many with [`EXACT`] (CR 602.5b,

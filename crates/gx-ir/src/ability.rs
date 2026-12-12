@@ -322,6 +322,10 @@ pub enum ActCond {
     /// "Boast — ...": activate only if this creature attacked this turn
     /// (CR 702.142a, 602.5b); paired with `once_each_turn` on [`Limits`].
     Boast,
+    // #3616 (D-LABEL append)
+    /// "Activate only during your upkeep": the activator is the active player
+    /// and the step is the upkeep (CR 602.5b, 503.1).
+    YourUpkeep,
 }
 
 /// Timing limits of an activated ability (CR 602.5).
