@@ -1,0 +1,95 @@
+# A real "choose up to five pawprints worth of modes" sorcery (Oracle id
+# 8e013e51-1684-4f58-8fe1-3588b6fbb5b5; CR 700.2d, 107.18, 700.2i, 601.2b): its
+# middle mode, worth two, exiles a target nonland permanent, and the same mode
+# is chosen twice, each copy with a target of its own. Four pawprints of two
+# copies and one for the token mode make five: the budget is spent and no
+# other mode is offered. The second copy offers the target the first took, as
+# well as another one; each exile copy does its own effect on its own target.
+scenario a-real-pawprint-spell-repeats-a-mode-with-a-target-for-each-copy
+cites 700.2d 107.18 700.2i
+source cr-rule 700.2d
+seats 4
+format commander
+tag cast modes target multiplayer oracle
+def "Burrow Season" oracle 8e013e51-1684-4f58-8fe1-3588b6fbb5b5
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Burrow Season" as @season
+mana p1 {W}{W}{W}{W}{W}
+card p2 battlefield "Ash Bear" as @two
+card p3 battlefield "Ash Bear" as @three
+card p1 library "Ash Bear" x 5
+card p2 library "Ash Bear" x 5
+card p3 library "Ash Bear" x 5
+card p4 library "Ash Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @season
+
+[expect]
+decision p1 choose
+offered mode 5
+not-offered mode 6
+offered mode done
+
+[actions]
+p1 choose 5
+
+[expect]
+offered mode 6
+not-offered mode 5
+
+[actions]
+p1 choose 6
+
+[expect]
+offered mode 0
+not-offered mode 1
+not-offered mode 7
+offered mode done
+
+[actions]
+p1 choose 0
+
+[expect]
+not-offered mode 1
+not-offered mode 7
+offered mode done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 choose
+offered target @two
+offered target @three
+
+[actions]
+p1 choose target @two
+
+[expect]
+decision p1 choose
+offered target @two
+offered target @three
+
+[actions]
+p1 choose target @three
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two exile
+zone @three exile
+count p2 hand 1
+count p3 hand 1
+count p1 battlefield 1

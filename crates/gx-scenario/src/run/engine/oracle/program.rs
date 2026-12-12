@@ -157,6 +157,27 @@ impl Program for OracleBook {
             .map(|t| self.mutate_trigger(t))
     }
 
+    /// `RepeatedModeRunsOnce` (CR 700.2d): a spell with a mode written as copies
+    /// chooses one mode at most, so no copy is chosen after the one before it.
+    fn mode_pick(&self, routine: u16) -> ModePick {
+        let mut pick = self.book.mode_pick(routine);
+        let wrong = Mutation::Cr2Costs(mutant::cr2_costs::M::RepeatedModeRunsOnce);
+        if self.mutation == wrong && self.book.mode_same(routine) != 0 {
+            pick.max = 1;
+        }
+        pick
+    }
+
+    /// `ModeBudgetIgnored` (CR 107.18, 700.2i): no mode has a weight, so each
+    /// weighs one pawprint and the budget admits more than it should.
+    fn mode_weights(&self, routine: u16) -> &[u8] {
+        if self.mutation == Mutation::Cr2Costs(mutant::cr2_costs::M::ModeBudgetIgnored) {
+            &[]
+        } else {
+            self.book.mode_weights(routine)
+        }
+    }
+
     fn trigger_cond(&self, routine: u16) -> Cond {
         let c = self.book.trigger_cond(routine);
         // CR 603.8 (`StateTriggersIgnored`): a state row's condition never holds.
@@ -313,8 +334,6 @@ impl Program for OracleBook {
         fn mode_targets(&self, routine: u16) -> &[u8];
         fn up_to_targets(&self, routine: u16) -> u16;
         fn target_counts(&self, routine: u16) -> u16;
-        fn mode_pick(&self, routine: u16) -> ModePick;
-        fn mode_weights(&self, routine: u16) -> &[u8];
         fn mode_costs(&self, routine: u16) -> &[gx_prog::spell::Pips];
         fn mode_same(&self, routine: u16) -> u32;
         fn mode_history(&self, routine: u16) -> u8;
