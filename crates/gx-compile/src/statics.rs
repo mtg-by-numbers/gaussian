@@ -257,7 +257,11 @@ fn no_part(c: &Change) -> Refusal {
 /// such a filter is live (`gx-view` `ce::head::special::STATUS_SCOPE`). The
 /// commander marker (CR 903.3) is written at setup and kept across a zone
 /// move, so it never moves without a walk either, and a member's counters
-/// (CR 122.1) are a `chars` slot input.
+/// (CR 122.1) are a `chars` slot input. Equipped, enchanted and modified
+/// (CR 700.9) are read from the walk's own entries
+/// (`gx-view` `chars::fill_worn_walk`), and `ce::head::special::WORN_SCOPE`
+/// walks every host when any slot is dirty, so an attachment that attaches,
+/// leaves, phases or changes controller or type moves the scope (CR 611.3a, 613.6).
 ///
 /// A power or toughness compare is a refusal only outside a rules-layer part:
 /// the rules layer applies after every other continuous effect (CR 613.11), so
@@ -272,10 +276,6 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
     // CR 510.2: a scope is read with no seat mask, so a history atom would never hold.
     if pf.reads_mark() {
         return Err(HISTORY_IN_STATIC.into());
-    }
-    // CR 700.9: the scope walk does not fill the attachment state.
-    if pf.reads_worn() {
-        return Err("engine:attachment state in a static scope".into());
     }
     if pf.chars_reads & cf::CHARS_PT != 0 && !rules_only {
         return Err(atom("compare"));

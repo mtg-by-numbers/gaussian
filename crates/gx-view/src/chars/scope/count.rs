@@ -59,6 +59,7 @@ impl Walk<'_, '_> {
         };
         let cx = super::Cx {
             f: self.f,
+            entries: super::entries::Entries::Walk(self.walk),
             prog: self.prog,
             words: self.words,
             stride: self.stride,

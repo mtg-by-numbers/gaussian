@@ -455,7 +455,16 @@ impl<G: Layout> Game<G> {
         let code =
             Opcode::from_name(name).ok_or_else(|| refused(format!("{name} is not an op")))?;
         let objs = a.args.get(1..).unwrap_or(&[]);
-        if objs.len() > 1 && objs.iter().all(|x| matches!(x, Arg::Handle(_))) {
+        // Several handles run a one-object op once per object; an op that takes
+        // two objects (ATTACH_TO, EXCHANGE_CONTROL) takes them as its operands.
+        let one_obj = code
+            .info()
+            .slots
+            .iter()
+            .filter(|s| matches!(s, gx_prog::op::Slot::Obj))
+            .count()
+            < 2;
+        if objs.len() > 1 && one_obj && objs.iter().all(|x| matches!(x, Arg::Handle(_))) {
             return self.batch_op(a, code, objs);
         }
         let (regs, ops, may) = self.operands(a, code)?;

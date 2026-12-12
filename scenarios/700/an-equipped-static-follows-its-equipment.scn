@@ -1,0 +1,76 @@
+# Four seats. A real static: "equipped creatures you control get +1/+1" (Oracle
+# id 8e646a6b-77ba-4f7d-8ee9-b0b084453f77). It reaches a creature while an
+# Equipment is attached to it, whoever controls the Equipment, and stops the
+# moment the Equipment leaves, moves to another creature or phases out (CR 700.9,
+# 301.5, 611.3a, 702.26b). The scope is read again at each change.
+scenario an-equipped-static-follows-its-equipment
+cites 700.9 611.3a
+source cr-rule 700.9
+seats 4
+format commander
+tag static attach filter oracle
+def "Stone Outfitter" oracle 8e646a6b-77ba-4f7d-8ee9-b0b084453f77
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Iron Spur" oracle d669ed30-efe9-4455-813a-c747b123333f
+
+[setup]
+card p1 battlefield "Stone Outfitter" as @outfitter
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Field Hound" as @b
+card p2 battlefield "Field Hound" as @theirs
+card p3 battlefield "Iron Spur" attached @a as @spur
+card p3 battlefield "Iron Spur" attached @theirs as @spare
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Worn at the start: only p1's equipped creature is pumped; an opponent's is not.
+[expect]
+power @a 3
+power @b 2
+power @theirs 2
+
+# The Equipment moves to the other creature: the static stops on one, starts on the other.
+[actions]
+p1 op ATTACH_TO @spur @b
+
+[expect]
+power @a 2
+power @b 3
+
+# It leaves: the static stops.
+[actions]
+p1 op UNATTACH @spur
+
+[expect]
+power @a 2
+power @b 2
+
+# It attaches again, then phases out (702.26b: not there while phased out) and back in.
+[actions]
+p1 op ATTACH_TO @spur @a
+
+[expect]
+power @a 3
+
+[actions]
+p1 op PHASE_OUT @spur
+
+[expect]
+power @a 2
+
+[actions]
+p1 op PHASE_IN @spur
+
+[expect]
+power @a 3
+
+# The equipped creature itself phases out and in again.
+[actions]
+p1 op DESTROY @spur
+
+[expect]
+power @a 2

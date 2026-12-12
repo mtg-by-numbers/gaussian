@@ -66,6 +66,12 @@ pub mod special {
     /// whether the entry reaches it or what its count is. Bit 29, after the
     /// seat mask.
     pub const STATUS_SCOPE: u32 = 1 << 29;
+    /// Some static entry's scope filter reads the attachment state of the
+    /// object it tests (equipped, enchanted or modified; CR 700.9, 611.3a): what
+    /// is attached to an object, and who controls or phases it, decides which
+    /// objects the scope reaches. Set with [`FULL_WALK_ANY`], and `chars` walks
+    /// the battlefield whenever a slot is dirty. Bit 30, after [`STATUS_SCOPE`].
+    pub const WORN_SCOPE: u32 = 1 << 30;
 }
 /// Byte offset of the per-build dynamic static condition word in `ce_orders`
 /// (bytes 12..16, a little-endian u32, before [`DELTA`]): the low 16 bits are

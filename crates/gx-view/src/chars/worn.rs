@@ -19,7 +19,7 @@ use gx_state::zone::status;
 
 /// The [`worn`] bits of the object in slot `si`, whose chars entry is `host`.
 fn bits(
-    (v, prog): (&View<'_>, &dyn Program),
+    (entry, prog): (&dyn Fn(usize) -> Option<ChEntry>, &dyn Program),
     (slots, pool): (&[Slot], &[CounterCell]),
     si: usize,
     host: &ChEntry,
@@ -30,7 +30,7 @@ fn bits(
         let phased = slots
             .get(x)
             .is_none_or(|s| s.status & status::PHASED_OUT != 0);
-        let Some(e) = get(v, x).filter(|_| !phased) else {
+        let Some(e) = entry(x).filter(|_| !phased) else {
             continue;
         };
         let [equipment, aura] = *kinds.get_or_insert_with(|| prog.attachment_subtypes());
@@ -74,6 +74,22 @@ pub fn fill_worn(
     if f.reads_worn()
         && let Some(host) = get(view.0, si)
     {
-        c.worn = bits(view, store, si, &host);
+        let (v, prog) = view;
+        c.worn = bits((&|x| get(v, x), prog), store, si, &host);
+    }
+}
+
+/// [`fill_worn`] for the layer walk, which reads each attachment's entry as the
+/// walk stands (`entry`, by slot) and the host's own (`host`), not the committed
+/// ones: a controller or type change this walk makes counts at once (CR 611.3a, 613.1d).
+pub fn fill_worn_walk(
+    c: &mut Candidate,
+    f: &pf::Filter,
+    (entry, prog): (&dyn Fn(usize) -> Option<ChEntry>, &dyn Program),
+    store: (&[Slot], &[CounterCell]),
+    (si, host): (usize, &ChEntry),
+) {
+    if f.reads_worn() {
+        c.worn = bits((entry, prog), store, si, host);
     }
 }
