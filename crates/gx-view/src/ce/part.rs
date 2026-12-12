@@ -244,6 +244,12 @@ pub trait Program {
         let _ = owner;
         ctl
     }
+    /// Whether some face's [`entry`](Self::entry) lists sizes to choose from (CR
+    /// 208.2b, 614.12a), so a layer walk asks no card for its entry when false.
+    /// [`has_entries`](Self::has_entries) by default, which is never wrong.
+    fn has_entry_sizes(&self) -> bool {
+        self.has_entries()
+    }
     /// Whether some face grants entering counters to other permanents its
     /// controller puts onto the battlefield ([`entry_grants`](Self::entry_grants);
     /// CR 614.1c, 614.12). False by default, so entering pays one flag test
@@ -497,9 +503,11 @@ pub trait Program {
     fn suspend_flex(&self, _card: u16) -> &[gx_prog::spell::Leg] {
         &[]
     }
-    /// Whether some card has a "commits a crime" trigger (CR 700.13): a fact of
-    /// the program, so a spell or ability with its targets chosen looks for a
-    /// crime only when it is true. False by default.
+    /// Whether some card has a "commits a crime" trigger, or a condition or
+    /// count that reads the crime tally (CR 700.13, 500.4): a fact of the
+    /// program, so a spell or ability with its targets chosen looks for a
+    /// crime only when it is true, and a card that only asks whether a crime
+    /// was committed this turn finds it counted. False by default.
     fn has_crimes(&self) -> bool {
         false
     }
@@ -715,4 +723,11 @@ pub trait Program {
     program::protection::items!();
     program::repl::items!();
     program::counters::items!();
+}
+
+/// Whether a program counts crimes (CR 700.13, 500.4): it has a crime trigger,
+/// or a condition or count that reads the crime tally. Engine point: a crime
+/// is counted only for a program with a crime trigger.
+pub fn counts_crimes(trigger: bool, reads: bool) -> bool {
+    trigger || (reads && !gx_state::mutant::on("crime-counted-only-with-a-trigger"))
 }

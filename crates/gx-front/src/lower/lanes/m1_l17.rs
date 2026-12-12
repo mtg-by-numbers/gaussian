@@ -251,6 +251,24 @@ pub(crate) fn is_max_speed_you(a: &Value) -> bool {
         && kind(field(a, "player")) == Some("AbilityController")
 }
 
+/// `a` names the controller and "has committed a crime this turn" (CR 700.13).
+fn is_committed_crime_you(a: &Value) -> bool {
+    field(a, "state").str() == Some("CommittedCrime")
+        && kind(field(a, "player")) == Some("AbilityController")
+}
+
+/// Whether `v` holds a `PlayerState` of `CommittedCrime` for the controller.
+fn has_crime_test(v: &Value) -> bool {
+    match v {
+        Value::Arr(a) => a.iter().any(has_crime_test),
+        Value::Obj(m) => {
+            (kind(v) == Some("PlayerState") && is_committed_crime_you(args(v)))
+                || m.iter().any(|(_, x)| has_crime_test(x))
+        }
+        _ => false,
+    }
+}
+
 /// Whether `v` holds a `PlayerState` of `MaxSpeed` for the controller.
 fn has_max_speed_test(v: &Value) -> bool {
     match v {
@@ -302,6 +320,8 @@ fn exempt(a: &Value, k: &str) -> bool {
     (matches!(k, "Condition::PlayerState" | "PlayerState::Monarch") && has_monarch_test(a))
         || (matches!(k, "Condition::PlayerState" | "PlayerState::MaxSpeed")
             && has_max_speed_test(a))
+        || (matches!(k, "Condition::PlayerState" | "PlayerState::CommittedCrime")
+            && has_crime_test(a))
         || (matches!(k, "Condition::PlayerState" | "PlayerState::Descended")
             && has_descended_test(a))
 }
@@ -316,6 +336,16 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
             Ok(Cond::Monarch(PlayerRef::You))
         } else if is_max_speed_you(a) {
             Ok(Cond::MaxSpeed(PlayerRef::You))
+        } else if is_committed_crime_you(a) {
+            // CR 700.13, 500.4: a crime this turn is a tally of at least one.
+            Ok(Cond::Compare(
+                Num::Expr(Box::new(Expr::TurnHistory(
+                    PlayerSet::One(PlayerRef::You),
+                    History::Crimes,
+                ))),
+                Cmp::Ge,
+                Num::Fixed(1),
+            ))
         } else if is_descended_you(a) {
             // CR 700.11: a permanent card went to the controller's graveyard.
             Ok(Cond::Compare(

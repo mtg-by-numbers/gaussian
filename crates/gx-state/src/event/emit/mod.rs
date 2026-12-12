@@ -491,7 +491,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::TurnFaceDown => self.fold_turn_face_down(ev),
             K::SetFace => self.fold_set_face(ev),
             K::CopyStack => self.fold_copy_stack(ev),
-            K::Reveal | K::LookAt => self.fold_known(kind, ev),
+            K::Reveal | K::LookAt | K::Conceal => self.fold_known(kind, ev),
             K::LinkSet => self.fold_link_set(ev),
             K::LinkClear => self.fold_link_clear(ev),
             K::PatchAdd => self.fold_patch_add(ev, payload),
@@ -513,8 +513,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::Act.mask()
     | crate::event::kinds::K_FACE
     | K::CopyStack.mask()
-    | K::Reveal.mask()
-    | K::LookAt.mask()
+    | known::KINDS
     | K::LinkSet.mask()
     | K::LinkClear.mask()
     | K::Draw.mask()

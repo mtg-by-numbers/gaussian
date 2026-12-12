@@ -1,0 +1,46 @@
+# A cast that cannot be paid for is reversed entirely (CR 734.1): the permanent
+# that was unprepared as the copy became a spell is prepared again and the copy is
+# back in exile, so the cast can be made once more (CR 601.2i, 723.3c).
+scenario a-cast-of-the-prepare-spell-copy-that-is-taken-back-leaves-the-permanent-prepared
+cites 723.3c
+source cr-rule 723.3c
+seats 4
+format commander
+tag designation cast rollback
+def "Dusk Lanternkeep" creature 2/2 cost {1}{W} back "Lanternkeep Jab" layout prepare
+def "Lanternkeep Jab" instant cost {R} target player does "LOSE_LIFE r0, #2; RET"
+def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 battlefield "Dusk Lanternkeep" as @warden
+card p1 battlefield "Split Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @warden prepared 0
+p1 cast @warden as prepared target p2
+p1 activate @spring ability 0
+
+[expect]
+prepared @warden
+count p1 exile 1
+life p2 40
+castable-as @warden prepared
+
+[actions]
+p1 cast @warden as prepared target p2
+p1 activate @spring ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+not-prepared @warden
+count p1 exile 0

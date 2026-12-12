@@ -1,0 +1,43 @@
+# A copy of a prepare spell belongs to its permanent's controller now, not to the
+# copy's owner and not to anyone else (CR 723.3c): the right is read from the
+# permanent, so when control of the permanent changes the new controller may cast
+# the copy and the old one may not.
+scenario a-prepare-spell-copy-is-offered-to-its-permanents-controller-and-nobody-else
+cites 723.3c
+source cr-rule 723.3c
+seats 4
+format commander
+tag designation cast
+def "Dusk Lanternkeep" creature 2/2 cost {1}{W} back "Lanternkeep Flash" layout prepare
+def "Lanternkeep Flash" instant cost {0} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p2 battlefield "Dusk Lanternkeep" as @warden controller p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @warden prepared 0
+
+[expect]
+count p2 exile 1
+decision p1 priority main1
+castable-as @warden prepared
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-castable-as @warden prepared
+
+[actions]
+p2 pass
+
+[expect]
+decision p3 priority main1
+not-castable-as @warden prepared

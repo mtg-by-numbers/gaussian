@@ -292,6 +292,8 @@ impl ScenarioProgram {
         p.has.mana_trigger = manatrig::flag(defs, mutation);
         p.tally = ability::tally_of(&p.conds, &p.rows);
         p.has.tally_reads = p.tally.reads();
+        // CR 700.13: a def that only reads the crime tally needs it counted too.
+        p.has.crime_reads = p.tally.of(usize::from(gx_prog::spell::tally::CRIMES)) > 0;
         Ok(p)
     }
 }
@@ -508,7 +510,7 @@ impl Program for ScenarioProgram {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))
     }
     fn has_crimes(&self) -> bool {
-        self.has.crimes
+        gx_view::ce::part::counts_crimes(self.has.crimes, self.has.crime_reads)
     }
     fn has_graveyard_triggers(&self) -> bool {
         self.has.yard_triggers

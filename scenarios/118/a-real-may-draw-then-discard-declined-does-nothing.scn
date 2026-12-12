@@ -1,0 +1,48 @@
+# Four seats. A real creature (Oracle id 3fd8ba0c-75ec-43ea-8706-f71e6cf1d236):
+# when it enters, its controller may draw cards equal to its power; if they do,
+# they discard cards. The draw is an action chosen with one yes or no (CR
+# 608.2d), not a cost. On a no nothing follows, the discard included (CR
+# 608.2c): the hand and the library stay as they were.
+scenario a-real-may-draw-then-discard-declined-does-nothing
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger choice oracle multiplayer
+def "Stand-in Looter" oracle 3fd8ba0c-75ec-43ea-8706-f71e6cf1d236
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Looter" as @first
+card p1 hand "Ash Bear" as @h1
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+count p1 library 5
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @h1 hand
+count p1 hand 1
+count p1 library 5

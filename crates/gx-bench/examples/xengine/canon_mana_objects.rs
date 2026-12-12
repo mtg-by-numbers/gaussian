@@ -88,6 +88,9 @@ impl<P: Program> CanonSession<'_, P> {
     /// activates a mana ability that takes objects.
     pub(crate) fn note_taking(&mut self, d: &Decision, code: u32) {
         self.mana_plan.taking = None;
+        if let Action::Mana { slot, ability } = decode(code) {
+            self.note_units(d, (slot, ability));
+        }
         if let Action::Mana { slot, ability } = decode(code)
             && self
                 .slot_ability(slot, ability)
@@ -98,10 +101,14 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 
-    /// Whether `d` asks for an object the payment step just taken costs: a pick
+    /// Whether `d` asks for an object the payment step just taken costs, or for
+    /// the type of a unit it adds (`canon_mana_each.rs`): a pick
     /// of the activation's own frame, not of the spell or ability being paid
     /// for, whose cost picks are decisions.
     pub(crate) fn taking_objects(&mut self, d: &Decision) -> bool {
+        if self.choosing_units(d) {
+            return true;
+        }
         let r = EmitStore::regions(self.g);
         self.mana_plan.taking.is_some_and(|t| t.0 != d.frame)
             && d.kind == DecisionKind::Choose
@@ -116,6 +123,9 @@ impl<P: Program> CanonSession<'_, P> {
     pub(crate) fn object_pick(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
         if !self.taking_objects(d) {
             return None;
+        }
+        if self.choosing_units(d) {
+            return self.unit_pick(codes);
         }
         let source = self.mana_plan.taking?.1;
         self.encode_choose_options(d, codes)?;

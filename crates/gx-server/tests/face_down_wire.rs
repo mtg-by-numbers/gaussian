@@ -7,7 +7,7 @@ gx_alloc::install!();
 
 use gx_server::json::Out;
 use gx_server::session::{Dv, N, Scratch, St};
-use gx_server::view::{Defs, For, write_view_with};
+use gx_server::view::{Defs, For, write_event, write_view_with};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -134,4 +134,67 @@ fn a_face_down_permanents_current_types_reach_every_seat() {
         );
     }
     assert!(!o.contains(":7"), "no card id value anywhere: {o}");
+}
+
+/// What `seat` is sent when seat 1's `card` goes from its library to exile face
+/// down for seat 2 to look at (CR 406.3): each event of the batch, the cards first
+/// shown by them, and the view after it.
+fn hidden_exile(card: u16, seat: u8) -> String {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let em = |g: &mut St, d: &mut Dv, ev: Event| {
+        emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).expect("emit");
+    };
+    let lib = pack_dest(zone::library(1), Pos::Top);
+    let ev = Event::zone_move(0, 0, lib, Cause::Create);
+    em(&mut g, &mut d, ev.with_b(u32::from(card) | 1 << 24));
+    let from = g.obj(0).expect("live").to_u32();
+    let exile = pack_dest(zone::exile(N), Pos::Top);
+    let to = Event::zone_move(0, from, exile, Cause::Effect);
+    em(&mut g, &mut d, to);
+    let o = g.obj(0).expect("live").to_u32();
+    let rows = [
+        to,
+        Event::new(K::TurnFaceDown, 0).with_a(o),
+        Event::new(K::Conceal, 0).with_a(o).with_b(1 << 1),
+        Event::new(K::LookAt, 0).with_a(o).with_b(1 << 2),
+        Event::new(K::LinkSet, 0).with_a(o).with_b(0x7F6F | 2 << 16),
+    ];
+    for ev in &rows[1..] {
+        em(&mut g, &mut d, *ev);
+    }
+    let mut c = Box::new(Dv::ZERO);
+    chars::pull(&*g, &mut *c, &Prog, &mut *x).expect("chars");
+    let mut defs = Defs::default();
+    let mut f = For {
+        g: &mut g,
+        seat,
+        defs: &mut defs,
+    };
+    let mut out = Out::new();
+    out.obj();
+    out.arr_at("events");
+    for ev in &rows {
+        write_event(&mut out, &mut f, ev);
+    }
+    out.end_arr();
+    out.end_obj();
+    let mut view = Out::new();
+    view.obj();
+    write_view_with(&mut view, &mut f, Some(&c.view()));
+    view.end_obj();
+    format!("{} {} {:?}", out.finish(), view.finish(), defs.fresh)
+}
+
+/// CR 406.3: the events and the view sent to the card's owner, or to a seat with
+/// no part in it, are the same whatever the card is; only the seat that may look
+/// is sent it.
+#[test]
+fn a_card_exiled_for_one_seat_to_look_at_is_sent_to_no_other() {
+    for seat in 0..4u8 {
+        let (a, b) = (hidden_exile(MORPH, seat), hidden_exile(MORPH + 1, seat));
+        assert_eq!(a == b, seat != 2, "seat {seat}: {a}");
+        assert_eq!(a.contains("\"card\":7"), seat == 2, "seat {seat}: {a}");
+    }
 }

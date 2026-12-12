@@ -123,6 +123,8 @@ pub struct RealBook {
     tally: gx_prog::spell::tally::Clamp,
     /// The tallies some row reads, by id (`Program::tally_reads`), at link.
     tally_reads: u64,
+    /// A crime trigger or a read of the crime tally (`Program::has_crimes`).
+    crimes: bool,
 }
 
 /// The decks and the program they are built from.
@@ -177,6 +179,8 @@ impl Program for RealBook {
     }
     #[rustfmt::skip]
     fn has_aftermath(&self) -> bool { self.dfc.has_aftermath() }
+    #[rustfmt::skip]
+    fn has_crimes(&self) -> bool { self.crimes }
     #[rustfmt::skip]
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
     #[rustfmt::skip]
@@ -334,6 +338,9 @@ impl Program for RealBook {
     }
     fn entry(&self, card: u16, f: u8) -> gx_prog::enter::Entry {
         self.enter.of_card(self.dfc.row_of(card, f))
+    }
+    fn has_entry_sizes(&self) -> bool {
+        self.enter.any_sizes()
     }
     fn has_entry_grants(&self) -> bool {
         self.enter.any_grants()
@@ -633,6 +640,7 @@ impl RealBook {
         let mana_trigger = rows_of::mana_trigger(&rows);
         let tally = rows::tally(&rows);
         Ok(Self {
+            crimes: rows::crimes(&rows),
             tally_reads: tally.reads(),
             tally,
             statics,

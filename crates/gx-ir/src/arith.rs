@@ -72,6 +72,9 @@ pub enum History {
     /// Permanents the player sacrificed this turn, one each (CR 701.21a,
     /// 500.4).
     Sacrifices,
+    // #3476 (D-LABEL, appended)
+    /// Crimes the player committed this turn, one each (CR 700.13, 500.4).
+    Crimes,
     // #3501 (D-LABEL append)
     /// Permanent cards put into the player's graveyard this turn, one each,
     /// from any zone (CR 700.11, 500.4).
