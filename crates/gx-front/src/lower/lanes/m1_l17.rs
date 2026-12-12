@@ -257,9 +257,29 @@ fn has_max_speed_test(v: &Value) -> bool {
     }
 }
 
-/// Exempts the parser kinds of the monarch or max-speed test inside an ability
-/// that holds it for the controller (CR 726.2, 702.178a, 702.179e).
+/// `a` names the controller and a full party (CR 700.8c).
+fn is_full_party_you(a: &Value) -> bool {
+    field(a, "state").str() == Some("FullParty")
+        && kind(field(a, "player")) == Some("AbilityController")
+}
+
+/// Whether `v` holds a `PlayerState` of `FullParty` for the controller.
+fn has_full_party_test(v: &Value) -> bool {
+    match v {
+        Value::Arr(a) => a.iter().any(has_full_party_test),
+        Value::Obj(m) => {
+            (kind(v) == Some("PlayerState") && is_full_party_you(args(v)))
+                || m.iter().any(|(_, x)| has_full_party_test(x))
+        }
+        _ => false,
+    }
+}
+
+/// Exempts the parser kinds of the monarch, max-speed or full-party test inside
+/// an ability that holds it for the controller (CR 726.2, 702.179e, 700.8c).
 fn exempt(a: &Value, k: &str) -> bool {
+    (matches!(k, "Condition::PlayerState" | "PlayerState::FullParty") && has_full_party_test(a))
+        ||
     (matches!(k, "Condition::PlayerState" | "PlayerState::Monarch") && has_monarch_test(a))
         || (matches!(k, "Condition::PlayerState" | "PlayerState::MaxSpeed")
             && has_max_speed_test(a))
@@ -275,6 +295,13 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
             Ok(Cond::Monarch(PlayerRef::You))
         } else if is_max_speed_you(a) {
             Ok(Cond::MaxSpeed(PlayerRef::You))
+        } else if is_full_party_you(a) {
+            // CR 700.8c: a full party is four.
+            Ok(Cond::Compare(
+                Num::Expr(Box::new(Expr::PartySize(PlayerRef::You))),
+                Cmp::Ge,
+                Num::Fixed(4),
+            ))
         } else {
             Err(shape("player state"))
         }

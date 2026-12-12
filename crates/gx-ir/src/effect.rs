@@ -27,6 +27,8 @@ mod target;
 pub use target::{Target, TargetBase, TargetForm, TargetKind};
 mod who;
 pub use who::Players;
+mod keyword_act;
+pub use keyword_act::KeywordAct;
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 
@@ -563,6 +565,9 @@ pub enum Effect {
     /// the whole choice then moves, is destroyed, taps or untaps (CR 608.2d,
     /// 609.3). Appended variant.
     ChooseAct(Box<ChooseAct>),
+    // #2379 (D-LABEL append)
+    /// A keyword action the engine performs as one action (CR 701): see [`KeywordAct`].
+    KeywordAct(Box<KeywordAct>),
 }
 
 /// An ability's announced targets and its effects in order.

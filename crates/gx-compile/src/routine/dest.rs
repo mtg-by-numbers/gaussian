@@ -164,7 +164,11 @@ fn set_reads_library(s: &ObjSet) -> bool {
 /// depends on library order (CR 701.24a, 701.24g).
 pub(super) fn reads_or_moves_library(e: &Effect) -> bool {
     match e {
-        Effect::Draw(..) | Effect::Mill(..) | Effect::Library(_) | Effect::Explore(_) => true,
+        Effect::Draw(..)
+        | Effect::Mill(..)
+        | Effect::Library(_)
+        | Effect::Explore(_)
+        | Effect::KeywordAct(_) => true,
         Effect::Move(s, d) => {
             matches!(
                 d,

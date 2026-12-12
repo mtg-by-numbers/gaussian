@@ -1333,6 +1333,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_FROM_HAND` | 0xAD | `dst` | `obj` seat | - | `ZONE` | `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
 | `FORETELL` | 0xAE | `obj` | - | - | `ZONE`, `TURN` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-b-zones.md) | new |
 | `PLOT` | 0xAF | `obj` | - | - | `ZONE`, `TURN` | `ZoneMove`, `LinkSet` | [702](../rules/702-b-zones.md) | new |
+| `VENTURE` | 0xB0 | `obj` seat | `index` quality | - | `ZONE`, `DESIGNATION` | `ZoneMove`, `Designate`, `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
 
 </details>
 
@@ -1341,10 +1342,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 27
-  bar [13, 16, 16, 10, 29, 12, 14, 16, 13, 14]
+  bar [13, 16, 16, 10, 29, 12, 14, 16, 13, 15]
 ```
 
-153 ops, against the 120 target of the vocabulary chart below. Every op that
+154 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1751,7 +1752,7 @@ Each CR 701 keyword action is one op, a routine of ops, a frame, or a cost leg.
 The rule map rows stay in the 701 rules docs; this table only names the ops.
 
 <details>
-<summary>Every CR 701 keyword action and what it lowers to: 29 rows</summary>
+<summary>Every CR 701 keyword action and what it lowers to: 30 rows</summary>
 
 | CR 701 | Action | Lowers to |
 |---|---|---|
@@ -1777,15 +1778,27 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.27, 701.28 | transform, convert | `SET_FACE` |
 | 701.40, 701.58 | manifest, cloak | `MANIFEST`; face up by `TURN_FACE_UP` |
 | 701.42 | meld | `MELD` |
+| 701.49 | venture | `VENTURE` ([Dungeons](#dungeons)) |
 | 701.65 | airbend | `EXILE`, then `ADD_EFFECT` of a cast permission |
 | 701.69 | heal | `REMOVE_DAMAGE` |
 | 701.4, 701.16, 701.30, 701.34, 701.36, 701.37, 701.39, 701.41, 701.44, 701.46, 701.47, 701.48, 701.50, 701.53, 701.56, 701.57, 701.61, 701.62, 701.63, 701.66, 701.68, 701.70, 701.71 | behold, investigate, clash, proliferate, populate, monstrosity, bolster, support, explore, adapt, amass, learn, connive, incubate, time travel, discover, forage, manifest dread, endure, earthbend, blight, recruit, empower | a `gx-compile::keyword` routine of the ops above |
-| 701.2, 701.5, 701.18, 701.49, 701.55 | activate, cast, play, venture, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md); a cast or play during resolution is the planned `CAST` op, which pushes the `Cast` frame (608.2g) |
+| 701.2, 701.5, 701.18, 701.55 | activate, cast, play, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md); a cast or play during resolution is the planned `CAST` op, which pushes the `Cast` frame (608.2g) |
 | 701.38 | vote | the planned `VOTE` op, which pushes a `Choose` frame of kind vote and fills a tally register; read by `TALLY` ([Planned ops](#planned-ops)) |
 | 701.59, 701.67 | collect evidence, waterbend | `PAY_COST` cost legs ([05](05-cast-resolve.md)) |
 | 701.31, 701.32, 701.33, 701.45, 701.51, 701.52 | planeswalk, set in motion, abandon, assemble, open an Attraction, roll to visit | deferred blocks 0xD8 to 0xEF |
 
 </details>
+
+### Dungeons
+
+A dungeon is a card of type Dungeon whose room graph is program data,
+`Program::dungeons` (`gx-prog::dungeon`): per room, the mask of the later rooms its
+arrows lead to (at most 16 rooms, 4 arrows). `VENTURE seat, quality`: `quality` is 0
+until a venture can name its dungeon (CR 701.49d). A seat's marker is the seat facts `DUNGEON` (card id plus
+one, 0 for none) and `ROOM`, written by `Designate`; the dungeon is a command-zone
+object of its venturer (CR 309.2b), made as an emblem is, and no emblem.
+A choice (a dungeon, an arrow) is asked only among two or more, through the `OPTION`
+choice. Room abilities, completion and the initiative are later parts of #3495.
 
 ### Read-sets and write-sets
 

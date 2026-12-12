@@ -16,6 +16,8 @@ pub(super) struct Has {
     pub(super) unless_rules: bool,
     pub(super) combat_checks: bool,
     pub(super) player_rules: bool,
+    /// Any def's extra-trigger ability (`Program::has_trigger_again`, CR 603.2d).
+    pub(super) again: bool,
     /// Any def's play permission (`Program::has_play_permits`, CR 601.3).
     pub(super) play_permits: bool,
     /// Any def's retained-mana rule (`Program::has_retain_mana`, CR 500.5).
@@ -60,6 +62,7 @@ impl ScenarioProgram {
             rules: rule_part || any(|r| r.rules),
             combat_checks: any(|r| !r.combat_checks.is_empty()),
             player_rules: any(|r| !r.player_rules.is_empty()),
+            again: any(|r| !r.again.is_empty()),
             play_permits: any(|r| {
                 r.player_rules
                     .iter()

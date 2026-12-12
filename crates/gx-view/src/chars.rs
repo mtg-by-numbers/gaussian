@@ -100,6 +100,7 @@ mod commit;
 mod copy;
 pub mod count;
 mod dep;
+pub mod party;
 pub use copy::{ability_face, copies, face_of, face_of_patched, printed_face};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
@@ -163,6 +164,19 @@ pub use trace::{L6Step, has_layer6, layer6_trace};
 #[inline]
 pub fn get(v: &View<'_>, slot: usize) -> Option<ChEntry> {
     (slot < v.s).then(|| entry_at(v.chars, slot))
+}
+
+/// [`get`] for a loop over the slots that tests a filter: with `named`, the
+/// filter names the battlefield ([`Filter::only_zone`]), `None` for an entry
+/// without that bit in its signature, which the filter does not pass (CR 400.1).
+/// One byte read: most cards of a game are in a library.
+///
+/// [`Filter::only_zone`]: gx_prog::filter::Filter::only_zone
+#[inline]
+pub fn get_named(v: &View<'_>, named: bool, slot: usize) -> Option<ChEntry> {
+    let at = ChEntry::SIZE * slot + sig::ZONE as usize / 8;
+    let here = || v.chars.get(at).copied().unwrap_or(0) & ce::part::zone_bit::BATTLEFIELD != 0;
+    (!named || here()).then(|| get(v, slot)).flatten()
 }
 
 /// The entry a 56-byte copy holds (an LKI record's `chars_copy`, D17).

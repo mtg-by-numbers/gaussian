@@ -70,8 +70,12 @@ fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyExcept, Refus
     Ok(out)
 }
 
-fn push_except(c: &mut Compiled, ex: ProgCopyExcept) -> Result<u16, Refusal> {
-    if let Some(i) = c.copy_excepts.iter().position(|e| *e == ex) {
+fn push_except(c: &mut Compiled, ex: ProgCopyExcept, name: &str) -> Result<u16, Refusal> {
+    c.copy_names.resize(c.copy_excepts.len(), String::new());
+    let same = |i: usize| {
+        c.copy_excepts.get(i) == Some(&ex) && c.copy_names.get(i).map(String::as_str) == Some(name)
+    };
+    if let Some(i) = (0..c.copy_excepts.len()).find(|&i| same(i)) {
         return Ok(i as u16 + 1);
     }
     let id = u16::try_from(c.copy_excepts.len() + 1)
@@ -79,6 +83,7 @@ fn push_except(c: &mut Compiled, ex: ProgCopyExcept) -> Result<u16, Refusal> {
         .filter(|&id| id <= copy::MAX_TEMPLATES)
         .ok_or("engine:copy exception templates")?;
     c.copy_excepts.push(ex);
+    c.copy_names.push(name.to_owned());
     Ok(id)
 }
 
@@ -126,7 +131,7 @@ fn make(k: &CopyTokens, of: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         format!("CREATE_TOKEN_COPY{tapped} r{d}, {of}, {who}")
     } else {
         let ex = compile_except(&k.except, t.st)?;
-        let tmpl = push_except(c, ex)?;
+        let tmpl = push_except(c, ex, k.except.name.as_deref().unwrap_or(""))?;
         let packed = copy::pack_op(d, k.tapped, tmpl);
         format!("CREATE_TOKEN_COPY_EXCEPT #{packed}, {of}, {who}")
     };

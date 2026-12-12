@@ -213,6 +213,17 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         M::SnowReductionLost => on_reductions(row, |c| c.pips[gx_prog::spell::SNOW] = 0),
         // CR 702.120a broken: a mode past the first costs nothing more.
         M::SurchargeFree => row.mode_pick.surcharge = [0; 8],
+        // CR 107.18, 700.2i broken: no weight sum is too much.
+        M::ModeBudgetIgnored => row.mode_extra.0.clear(),
+        // CR 700.2d broken: a mode that repeats is chosen once at most.
+        M::RepeatedModeRunsOnce if row.mode_extra.2 != 0 => row.mode_pick.max = 1,
+        // CR 700.2h broken: the first mode's own cost is dropped.
+        M::SpreeFirstModeFree => row
+            .mode_extra
+            .1
+            .iter_mut()
+            .take(1)
+            .for_each(|c| *c = [0; 8]),
         // CR 118.8 broken: an additional cost is not paid.
         M::AdditionalDropped => row.additional = [0; 8],
         // CR 118.8d broken: an additional cost counts in the mana value.
@@ -238,6 +249,7 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::ActivatedSourceLkiDropped
         | M::StackXForgotten
         | M::ModesRunFirstOnly
+        | M::RepeatedModeRunsOnce
         | M::FlashbackStaysInGraveyard
         | M::IdentityLifeIsFixed
         | M::YardCastIgnoresCondition

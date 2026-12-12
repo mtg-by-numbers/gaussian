@@ -170,6 +170,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
         }
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
+        Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
         Expr::PlayerCounters(c, p) => Expr::PlayerCounters(*c, set(p, k, r)),
         other => other.clone(),
     }))
