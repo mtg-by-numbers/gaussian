@@ -17,7 +17,8 @@
 //!
 //! **What a sample holds.** The answering seat's own [`SeatView`] through a
 //! seat encoder (`rows/2` unless `--train-encoder NAME`), nothing else: the
-//! hidden-information fence is the encoder trait's. Option rows are the legal
+//! hidden-information fence is the encoder trait's. The view carries the run's card facts
+//! (`rows/4` writes their stable card keys). Option rows are the legal
 //! list's, in code order, so a candidate's option is the code it plays first
 //! (`Outcome::root_codes`; a plan or macro variant shares its code). Each root
 //! candidate is kept, one not yet visited with 0 visits. `choice` is the
@@ -454,7 +455,7 @@ impl Trainer {
         acting: Option<&Asked<'_>>,
     ) -> Result<(usize, usize), ()> {
         let chars = chars_ok.then(|| self.dv.view());
-        let v = SeatView::new(Board::new(g, chars), viewer);
+        let v = SeatView::new(Board::new(g, chars), viewer).with_facts(&t.facts);
         let e = seat_encoder(&self.reg, &self.name).map_err(|_| ())?;
         let s = e.schema();
         let mut out = Out {

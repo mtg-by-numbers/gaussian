@@ -83,8 +83,8 @@ impl Registry {
         Registry::default()
     }
 
-    /// A registry holding the reference encoders ([`crate::rows::ROWS_1`] and
-    /// [`crate::rows::ROWS_2`]).
+    /// A registry holding the reference encoders ([`crate::rows::ROWS_1`],
+    /// [`crate::rows::ROWS_2`] and [`crate::rows::ROWS_4`]).
     pub fn builtin() -> Self {
         let mut r = Registry::new();
         // The reference schema is a constant this crate's tests check; a
@@ -92,6 +92,7 @@ impl Registry {
         // registry staying without it, and `tests/registry.rs` fails.
         let _ = r.register_seat(Box::new(crate::rows::Rows1));
         let _ = r.register_seat(Box::new(crate::rows::Rows2));
+        let _ = r.register_seat(Box::new(crate::rows::Rows4));
         r
     }
 
