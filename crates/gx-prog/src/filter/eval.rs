@@ -52,6 +52,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         atom::FAMILY => Some((i16::from(c.family & a.value as u8 != 0), 1)),
         // CR 700.9, 301.5, 303.4: a state of the candidate's attachment chain.
         atom::WORN => Some((i16::from(c.worn & a.value as u8 != 0), 1)),
+        // CR 508.1b, 506.4c: the player, or a planeswalker that player controls.
+        atom::ATTACKING_SEAT_OR_WALKER => Some((defender::seat_or_walker(c.defender), 1)),
         _ => turn_history_lhs(a.kind, c.turn_history),
     }
 }

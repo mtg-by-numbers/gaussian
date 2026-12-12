@@ -55,7 +55,12 @@ pub(super) fn cond(
     // declaration, so the row's own count would always hold and the
     // intervening "if" may stand in its place.
     let own = got.0.kind != cond::NONE;
-    let lone = *min <= 1 && matches!(attackers, Filter::Any);
+    // CR 508.1a: only creatures attack, so the creature filter is any attacker.
+    let lone = *min <= 1
+        && matches!(
+            attackers,
+            Filter::Any | Filter::Type(gx_ir::filter::CardType::Creature)
+        );
     if (own || got.1 != 0) && !(own && got.1 == 0 && lone) {
         return Err("engine:attacks with an intervening if".into());
     }

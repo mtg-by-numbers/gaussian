@@ -1,26 +1,22 @@
-//! The target-information census (TLKI-e; CR 608.2b, 608.2h), printed: over
-//! every body of the pinned release's pool that `gx_compile::routine`
-//! compiles, count the bodies that announce two or
-//! more targets (CR 601.2c) and read information about a target: an
-//! `Expr::Of(_, Target(i))` (power, toughness or mana value), a
-//! `PlayerRef::ControllerOf(Target(i))` or a `PlayerRef::OwnerOf(Target(i))`
-//! — the three reads `routine::targets::info_mask` names, walked here over
-//! the `gx_ir` body itself because that mask is private, `Modal`, `May`,
-//! `If`, `ChooseOne`, `Reflexive` and `ForEachPlayer` included.
+//! The target-information census (TLKI-e; CR 608.2b, 608.2h), printed: over every body of the
+//! pinned release's pool that `gx_compile::routine` compiles, count the bodies that announce two or
+//! more targets (CR 601.2c) and read information about a target: an `Expr::Of(_, Target(i))`
+//! (power, toughness or mana value), a `PlayerRef::ControllerOf(Target(i))` or a
+//! `PlayerRef::OwnerOf(Target(i))` — the three reads `routine::targets::info_mask` names, walked
+//! here over the `gx_ir` body itself because that mask is private, `Modal`, `May`, `If`,
+//! `ChooseOne`, `Reflexive` and `ForEachPlayer` included.
 //!
-//! A target that left before its spell resolved is illegal at resolution
-//! (CR 608.2b): the spell still resolves for its other targets, the illegal
-//! one is not affected, but the effect may still need information about it.
-//! Option A (D-LKI1) captures a target's last known information only when it
-//! leaves *during* its resolution, because the `Resolve` frame does not exist
-//! before. So any body counted here would need option B of
-//! `design-target-lki-1202.md` (a stack-lifetime capture held by the stack
-//! object).
+//! A target that left before its spell resolved is illegal at resolution (CR 608.2b): the spell
+//! still resolves for its other targets, the illegal one is not affected, but the effect may still
+//! need information about it. Option A (D-LKI1) captures a target's last known information only
+//! when it leaves *during* its resolution, because the `Resolve` frame does not exist before. So
+//! any body counted here would need option B of `design-target-lki-1202.md` (a stack-lifetime
+//! capture held by the stack object).
 //!
-//! The count is above zero, so the census prints and does not assert the rule: a
-//! body counted is a rule this engine lacks, and the fix is an owner decision
-//! (D-LKI2). It asserts only that it still counts something. It prints `census:
-//! target-read <kind> <bodies>`, and skips, saying so, when the release is absent.
+//! The count is above zero, so the census prints and does not assert the rule: a body counted is a
+//! rule this engine lacks, and the fix is an owner decision (D-LKI2). It asserts only that it still
+//! counts something. It prints `census: target-read <kind> <bodies>`, and skips, saying so, when
+//! the release is absent.
 
 gx_alloc::install!();
 
@@ -187,7 +183,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::Not(x) => filter(x, seen),
         Filter::SameObject(o) | Filter::AttachedTo(o) => obj_ref(*o, seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
-        Filter::Controller(r) | Filter::Owner(r) | Filter::AttackingPlayer(r) => relation(*r, seen),
+        Filter::Controller(r)
+        | Filter::Owner(r)
+        | Filter::AttackingPlayer(r)
+        | Filter::AttackingPlayerOrWalker(r) => relation(*r, seen),
         Filter::Any
         | Filter::Type(_)
         | Filter::Subtype(_)
