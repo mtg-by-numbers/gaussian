@@ -467,6 +467,9 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(x) = act.get("Explore") {
         return explore(x).map(|e| vec![e]);
     }
+    if let Some(x) = act.get("Connive") {
+        return super::keyword_act::connive(a, x).map(|e| vec![e]);
+    }
     if let Some(x) = act.get("Amass") {
         return amass(x);
     }

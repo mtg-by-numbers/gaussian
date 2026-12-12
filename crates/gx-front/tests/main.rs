@@ -73,6 +73,7 @@ files! {
     commander_state = "commander_state.rs",
     conditional_static = "conditional_static.rs",
     conditions = "conditions.rs",
+    connive = "connive.rs",
     convoke = "convoke.rs",
     copy_of = "copy_of.rs",
     copy_tokens = "copy_tokens.rs",

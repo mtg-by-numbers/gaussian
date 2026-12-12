@@ -586,6 +586,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Reveal(s) => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::KeywordAct(a) => match &**a {
+            gx_ir::effect::KeywordAct::Connive(o, n) => {
+                obj_ref(*o, seen);
+                value(n, seen);
+            }
+        },
         Effect::BecomeMonarch(p) | Effect::LookAtRandomInHand { player: p, .. } => {
             player_ref(*p, seen)
         }
