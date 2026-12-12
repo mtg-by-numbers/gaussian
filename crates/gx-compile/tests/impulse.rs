@@ -6,10 +6,13 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
-use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::PlayerRef;
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Body, Counter, Effect};
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
 use gx_ir::library::{HeldUntil, Library, PlayUntil};
-use gx_ir::value::Value;
+use gx_ir::players::{ForEach, Seats};
+use gx_ir::value::{Cmp, Value};
 use gx_prog::op::{Arg, Instr, Opcode};
 
 fn body(player: PlayerRef, n: Value, choose_one: bool, until: PlayUntil) -> Body {
@@ -140,6 +143,7 @@ fn held(
             cast_only,
             any_mana,
             any_colour,
+            face_down: false,
         }))],
         ..Default::default()
     }
@@ -174,4 +178,68 @@ fn a_held_part_without_its_window_refuses() {
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held window"));
     let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), HeldUntil::WhileExiled, (false, false, false));
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held player"));
+}
+
+/// [`held`] of `owner`'s library, face down.
+fn hidden(owner: PlayerRef, until: HeldUntil, spend: (bool, bool, bool)) -> Body {
+    let mut b = held((owner, PlayerRef::You), until, spend);
+    for e in &mut b.effects {
+        if let Effect::Library(l) = e
+            && let Library::ExileHeld { face_down, .. } = &mut **l
+        {
+            *face_down = true;
+        }
+    }
+    b
+}
+
+/// CR 406.3, 609.4b: face down is bit 7 and any colour bit 6: each alone, and
+/// both at once, are different windows. Face down needs the held window.
+#[test]
+fn face_down_and_any_colour_are_two_bits() {
+    let you = PlayerRef::You;
+    let window = |b: &Body| match impulse(b).expect("compiles").0[2] {
+        Arg::Imm(w) => w,
+        other => panic!("an immediate: {other:?}"),
+    };
+    let (none, colour) = ((false, false, false), (false, false, true));
+    let plain = window(&held((you, you), HeldUntil::WhileExiled, none));
+    let any_colour = window(&held((you, you), HeldUntil::WhileExiled, colour));
+    let down = window(&hidden(you, HeldUntil::WhileExiled, none));
+    let both = window(&hidden(you, HeldUntil::WhileExiled, colour));
+    assert_eq!((any_colour ^ plain, down ^ plain), (1 << 6, 1 << 7));
+    assert_eq!(both, plain | 1 << 6 | 1 << 7);
+    let timed = hidden(you, HeldUntil::ThisTurn, none);
+    assert_eq!(impulse(&timed).err().as_deref(), Some("engine:impulse held window"));
+}
+
+/// CR 608.2c, 406.3: a hidden exile from the library of each opponent with enough
+/// poison: the loop's player is tested and is whose library it is; the one who may
+/// play stays the controller.
+#[test]
+fn a_loop_over_some_players_reads_each_ones_library() {
+    let bound = PlayerRef::Bound(0);
+    let one = hidden(bound, HeldUntil::WhileExiled, (false, false, true));
+    let poison = Expr::PlayerCounters(Counter::Poison, PlayerSet::One(bound));
+    let b = Body {
+        effects: vec![Effect::ForEachPlayer(Box::new(ForEach {
+            binding: 0,
+            seats: Seats::Opponents,
+            body: vec![Effect::If {
+                cond: Cond::Compare(Value::Expr(Box::new(poison)), Cmp::Ge, Value::Fixed(3)),
+                then: one.effects,
+                otherwise: Vec::new(),
+            }],
+        }))],
+        ..Default::default()
+    };
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    let ops: Vec<Instr> = c.ops.iter().filter_map(|&w| Instr::decode(w).ok()).collect();
+    let at = |op: Opcode| ops.iter().position(|i| i.op == op).expect("the op is there");
+    let (head, get) = (at(Opcode::ForEachSeat), at(Opcode::CountCounters));
+    let (exile, next) = (at(Opcode::ImpulseExile), at(Opcode::Next));
+    assert!(head < get && get < exile && exile < next, "{ops:?}");
+    assert_eq!(ops[get].args[1], ops[head].args[0], "each one's own counters");
+    assert_eq!(ops[exile].args[0], ops[head].args[0], "each one's own library");
+    assert_eq!(ops[exile].args[2], Arg::Imm(0b1110_0110));
 }

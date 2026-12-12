@@ -275,6 +275,7 @@ fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any: (bool,
         cast_only,
         any_mana: any.0,
         any_colour: any.1,
+        face_down: false,
     }))]
 }
 

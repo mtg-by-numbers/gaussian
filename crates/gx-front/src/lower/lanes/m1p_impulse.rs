@@ -137,6 +137,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             cast_only,
             any_mana,
             any_colour,
+            face_down: false,
         },
     }))))
 }
