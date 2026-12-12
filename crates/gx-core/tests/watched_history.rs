@@ -134,3 +134,45 @@ fn a_program_with_no_watch_writes_none() {
     let row = &r.g.history[0];
     assert!(row[usize::from(WATCH_FROM)..usize::from(WATCH_FROM) + 24].iter().all(|&n| n == 0));
 }
+
+/// #4402, CR 508.1a, 508.4: a declared attacker (the `ATTACKS_TURN` mark of
+/// the declaration batch) that passes an `ATTACKED` watch counts once for the
+/// seat that controls it; one that fails the filter, another mark, and a
+/// creature put onto the battlefield attacking (no mark) count nothing; an
+/// `ENTERED` watch is not asked.
+#[test]
+fn a_declared_attacker_counts_for_its_controller() {
+    let mut r = Rig::new(vec![
+        watch(edge::ATTACKED, CardType::Creature),
+        watch(edge::ATTACKED, CardType::Land),
+        watch(edge::ENTERED, CardType::Creature),
+    ]);
+    let bf = zone::battlefield(n4::N);
+    let (a, b, c) = (r.put(0, BEAR, 0, bf), r.put(1, BEAR, 1, bf), r.put(2, BEAR, 0, bf));
+    let mark = |o: ObjRef, link: u16| {
+        Event::new(gx_state::event::EventKind::LinkSet, 0)
+            .with_a(o.to_u32())
+            .with_b(u32::from(link) | 1 << 16)
+    };
+    let attacks = gx_core::marks::link::ATTACKS_TURN;
+    r.act(&[mark(a, attacks), mark(b, attacks)]);
+    assert_eq!((r.tally(0, 0), r.tally(0, 1), r.tally(0, 2)), (1, 0, 0));
+    assert_eq!((r.tally(1, 0), r.tally(1, 1), r.tally(1, 2)), (1, 0, 0), "its own controller's");
+    r.act(&[mark(c, gx_core::marks::link::ATTACKS_TURN - 1)]);
+    assert_eq!(r.tally(0, 0), 1, "another mark counts nothing");
+    // A second attack in the same turn (an extra combat) counts again: a tally.
+    r.act(&[mark(a, attacks)]);
+    assert_eq!(r.tally(0, 0), 2);
+}
+
+/// A program that watches nothing writes no tally for the attack mark.
+#[test]
+fn an_attack_with_no_watch_writes_none() {
+    let mut r = Rig::new(Vec::new());
+    let a = r.put(0, BEAR, 0, zone::battlefield(n4::N));
+    let ev = Event::new(gx_state::event::EventKind::LinkSet, 0)
+        .with_a(a.to_u32())
+        .with_b(u32::from(gx_core::marks::link::ATTACKS_TURN) | 1 << 16);
+    r.act(&[ev]);
+    assert!(r.g.history[0][usize::from(WATCH_FROM)..usize::from(WATCH_FROM) + 24].iter().all(|&n| n == 0));
+}

@@ -25,8 +25,11 @@
 //! `WhileExiled` or `WhileAnyExiled` of the exile's result (a mark per card
 //! that ends only when the card leaves exile, so the two are one rule). Cast
 //! only and any type lower only with that duration; another library lowers
-//! with the three windows above and `Either`. Any other term (a condition, a
-//! limit, an added cost, a granted effect, flash, a look) keeps
+//! with the three windows above and `Either`. The held form also takes the
+//! terms' `condition` "during any turn you attacked with a [filter]" (#4402,
+//! CR 508.1a): this turn's `Attacks` of objects you control that pass a filter
+//! of the watched kind (`m1p_history::held_condition`), at least 1. Any other
+//! term (another condition, a limit, an added cost, a granted effect, flash, a look) keeps
 //! `shape:impulse permission`.
 //!
 //! The pair is one effect with no result of its own, so the `ability` hook
@@ -102,8 +105,15 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         Some("held") => HeldUntil::WhileExiled,
         _ => return Some(Err(shape("impulse permission"))),
     };
-    // Cast only and mana of any type need the permission's own mark.
-    if until != HeldUntil::WhileExiled && (cast_only || any_mana) {
+    let condition = match a.get("condition").filter(|c| !c.is_null()) {
+        Some(c) => match super::m1p_history::held_condition(c) {
+            Ok(c) => Some(c),
+            Err(e) => return Some(Err(e)),
+        },
+        None => None,
+    };
+    // Cast only, mana of any type and a condition need the permission's own mark.
+    if until != HeldUntil::WhileExiled && (cast_only || any_mana || condition.is_some()) {
         return Some(Err(shape("impulse permission")));
     }
     let owner = match a.get("owner").map(crate::lower::filter::player_ref) {
@@ -136,6 +146,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             until,
             cast_only,
             any_mana,
+            condition,
         },
     }))))
 }
@@ -329,16 +340,23 @@ struct Window {
     until: &'static str,
     cast_only: bool,
     any: bool,
+    /// The condition node of the terms, only with a held window.
+    condition: Option<Value>,
 }
 
-/// The permission's terms: `Some(any_type)` when they hold only a normal cost
-/// and a `spend_as` of any colour or type, `None` for any other term (a
-/// condition, a limit, an added cost, an effect, flash, a look).
-fn terms_of(p: &Value) -> Option<bool> {
+/// What a permission's terms hold: mana of any type, and the node of a
+/// condition on the turn.
+type Terms<'a> = (bool, Option<&'a Value>);
+
+/// The permission's terms: `Some` when they hold only a normal cost, a
+/// `spend_as` of any colour or type and a condition, `None` for any other term
+/// (a limit, an added cost, an effect, flash, a look).
+fn terms_of(p: &Value) -> Option<Terms<'_>> {
     let Some(terms) = p.get("terms").filter(|t| !t.is_null()) else {
-        return Some(false);
+        return Some((false, None));
     };
     let mut any = false;
+    let mut condition = None;
     for (k, v) in terms.obj()? {
         let inert = v.is_null()
             || matches!(v, Value::Bool(false))
@@ -347,19 +365,20 @@ fn terms_of(p: &Value) -> Option<bool> {
             _ if inert => {}
             ("cost", Some("Normal")) => {}
             ("spend_as", Some("AnyColor" | "AnyType")) => any = true,
+            ("condition", _) => condition = Some(v),
             _ => return None,
         }
     }
-    Some(any)
+    Some((any, condition))
 }
 
 /// The permission's own shape: its terms, cards, origin and action. Returns the
-/// any-type flag and the cast-only flag (CR 601.2, 305.1).
-fn permission_shape(p: &Value) -> Result<(bool, bool), Refusal> {
+/// any-type flag, the cast-only flag (CR 601.2, 305.1) and the condition.
+fn permission_shape(p: &Value) -> Result<(bool, bool, Option<&Value>), Refusal> {
     let deny = || shape("impulse permission");
     crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins", "terms"])
         .map_err(|_| deny())?;
-    let any = terms_of(p).ok_or_else(deny)?;
+    let (any, condition) = terms_of(p).ok_or_else(deny)?;
     let cards = p.get("cards").ok_or_else(deny)?;
     let node = cards_node(cards);
     // One card is `Result` index 0 after the move; many are a `Transition`.
@@ -376,7 +395,7 @@ fn permission_shape(p: &Value) -> Result<(bool, bool), Refusal> {
     if kind(p.get("filter").ok_or_else(deny)?) != Some("Any") || !origin || !phase || !index {
         return Err(deny());
     }
-    Ok((any, cast_only))
+    Ok((any, cast_only, condition))
 }
 
 /// The window the pair's permission names, or the shape refusal when any part
@@ -387,7 +406,7 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
     let op = args(inst).get("operation").ok_or_else(deny)?;
     let a = args(op);
     let p = permission_of(inst).ok_or_else(deny)?;
-    let (any, cast_only) = permission_shape(p)?;
+    let (any, cast_only, condition) = permission_shape(p)?;
     let who = |v: &Value| kind(v) == Some("AbilityController");
     let affected = a
         .get("affected")
@@ -405,6 +424,7 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
         until,
         cast_only,
         any,
+        condition: condition.cloned(),
     };
     let held = d.get("WhileExiled").or_else(|| d.get("WhileAnyExiled"));
     if let Some(n) = held {
@@ -417,7 +437,7 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
     }
     // The windows that end on time hold no cast only and no any type: the
     // mark that carries them has no bit for either.
-    if cast_only || any {
+    if cast_only || any || condition.is_some() {
         return Err(deny());
     }
     if d.str() == Some("EndOfTurn") {
@@ -475,6 +495,7 @@ fn instruction(count: Value, owner: Value, window: &Window) -> Value {
                                 ("until", Value::Str(window.until.into())),
                                 ("cast_only", Value::Bool(window.cast_only)),
                                 ("any", Value::Bool(window.any)),
+                                ("condition", window.condition.clone().unwrap_or(Value::Null)),
                             ]),
                         ),
                     ]),

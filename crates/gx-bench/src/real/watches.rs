@@ -75,6 +75,23 @@ fn patch(
         let Ok(mut ins) = Instr::decode(*op) else {
             continue;
         };
+        // #4402: a held permission's window carries its watch's routine-local
+        // index plus one in bits 6 to 10.
+        if ins.op == Opcode::ImpulseExile {
+            if let Some(Arg::Imm(w)) = ins.args.get(2).copied()
+                && w >> 6 & 0x1F != 0
+            {
+                let k = usize::from(w >> 6 & 0x1F) - 1;
+                let g = *map
+                    .get(k)
+                    .ok_or_else(|| format!("impulse watch {k} is not in its routine's list"))?;
+                if let Some(a) = ins.args.get_mut(2) {
+                    *a = Arg::Imm(w & 0x3F | (u16::from(g) + 1) << 6);
+                }
+                *op = ins.encode().map_err(|e| format!("{e:?}"))?;
+            }
+            continue;
+        }
         if ins.op != Opcode::GetTally {
             continue;
         }

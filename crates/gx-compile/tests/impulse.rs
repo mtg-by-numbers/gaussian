@@ -7,9 +7,11 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::PlayerRef;
+use gx_ir::arith::{Expr, WatchEdge};
+use gx_ir::filter::{Filter, PlayerRef};
+use gx_ir::flow::Cond;
 use gx_ir::library::{HeldUntil, Library, PlayUntil};
-use gx_ir::value::Value;
+use gx_ir::value::{Cmp, Value};
 use gx_prog::op::{Arg, Instr, Opcode};
 
 fn body(player: PlayerRef, n: Value, choose_one: bool, until: PlayUntil) -> Body {
@@ -139,9 +141,57 @@ fn held(
             until,
             cast_only,
             any_mana,
+            condition: None,
         }))],
         ..Default::default()
     }
+}
+
+/// "During any turn you attacked with a token": this turn's watched attackers
+/// of the controller, at least 1.
+fn attacked(f: Filter, n: i32) -> Cond {
+    Cond::Compare(
+        Value::Expr(Box::new(Expr::Watched {
+            edge: WatchEdge::Attacked,
+            filter: Box::new(f),
+        })),
+        Cmp::Ge,
+        Value::Fixed(n),
+    )
+}
+
+fn held_if(until: HeldUntil, condition: Cond) -> Body {
+    let mut b = held((PlayerRef::You, PlayerRef::You), until, (false, false));
+    let Effect::Library(l) = &mut b.effects[0] else { unreachable!() };
+    let Library::ExileHeld { condition: c, .. } = &mut **l else { unreachable!() };
+    *c = Some(condition);
+    b
+}
+
+/// #4402: a condition names its watch (routine-local index plus one) in bits 6
+/// to 10 of the window, lists the watch once with the attack edge, and the loop
+/// fingerprint keeps its tally; two permissions over the same filter share it.
+#[test]
+fn a_condition_names_its_watch() {
+    let b = held_if(HeldUntil::WhileExiled, attacked(Filter::Token, 1));
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    let ins = c.ops.iter().filter_map(|&w| Instr::decode(w).ok()).find(|i| i.op == Opcode::ImpulseExile);
+    assert_eq!(ins.map(|i| i.args[2]), Some(Arg::Imm(0b10_0110 | 1 << 6)));
+    assert_eq!(c.watches.len(), 1);
+    assert_eq!(c.watches[0].edge, gx_prog::spell::tally::edge::ATTACKED);
+    assert_eq!(c.tally.of(usize::from(gx_prog::spell::tally::WATCH_FROM)), 2);
+}
+
+/// A condition other than at least one watched attacker, or with a window that
+/// ends on time, refuses by name.
+#[test]
+fn a_condition_that_is_not_the_watch_refuses() {
+    for cond in [attacked(Filter::Token, 2), Cond::Compare(Value::Fixed(1), Cmp::Ge, Value::Fixed(1))] {
+        let b = held_if(HeldUntil::WhileExiled, cond);
+        assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held condition"));
+    }
+    let b = held_if(HeldUntil::ThisTurn, attacked(Filter::Token, 1));
+    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held condition"));
 }
 
 /// CR 611.2a, 609.4b: the held window is `until` 3, bit 3 cast only, bit 4 any

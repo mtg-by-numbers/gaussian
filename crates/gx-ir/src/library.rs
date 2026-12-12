@@ -25,6 +25,7 @@
 
 use crate::effect::Destination;
 use crate::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
+use crate::flow::Cond;
 use crate::value::Value;
 
 /// The objects a [`Library::Put`] moves.
@@ -300,7 +301,11 @@ pub enum Library {
     /// `until` (CR 601.2, 305.1); the cards stay their owner's (CR 108.3,
     /// 400.3). `cast_only` lets `player` cast them but not play a land of
     /// them; `any_mana` lets mana of any type pay for the cast (CR 609.4b).
-    /// Both only with [`HeldUntil::WhileExiled`].
+    /// Both only with [`HeldUntil::WhileExiled`]. `condition`, when set, is a
+    /// test on the turn the permission also needs each time the card is played
+    /// (CR 601.2, 305.1): a count of a watched tally of the controller at least
+    /// 1 ("during any turn you attacked with a token"); only with
+    /// [`HeldUntil::WhileExiled`].
     ExileHeld {
         /// Whose library.
         owner: PlayerRef,
@@ -314,5 +319,7 @@ pub enum Library {
         cast_only: bool,
         /// Mana of any type may be spent to cast them.
         any_mana: bool,
+        /// A test on the turn the permission needs, or none.
+        condition: Option<Cond>,
     },
 }

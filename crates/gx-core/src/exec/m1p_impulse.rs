@@ -15,7 +15,10 @@
 //! `until` 3 holds the permission while the card stays in exile, in its own mark
 //! `marks::link::EXILE_HELD` (CR 611.2a, 400.7); bit 3 cast only, bit 4 mana of
 //! any type (CR 609.4b), bit 5 the controller plays, not the library's owner
-//! (CR 108.3). Bits 3 and 4 with another window, or any higher bit, fail.
+//! (CR 108.3), bits 6 to 10 the program's watch plus one the permission is
+//! conditional on (0 none, #4402: `exile_permit::held_value`). Bits 3, 4 and 6
+//! to 10 with another window, a watch past the most a program holds, or any higher
+//! bit, fail.
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`
 //! and `super::super` is `exec`.
@@ -24,6 +27,7 @@
 //! library and two staged rows per card.
 
 use gx_prog::op::{Ctx, Opcode};
+use gx_prog::spell::tally::MAX_WATCHES;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -56,7 +60,12 @@ impl Exec<'_> {
         let window = Self::imm(c);
         let until = (window >> 1 & 3) as u8;
         let held = until == 3;
-        if window & 1 != 0 || window >> 6 != 0 || (!held && window & 0b1_1000 != 0) {
+        let watch = (window >> 6 & 0x1F) as u8;
+        if window & 1 != 0
+            || window >> 11 != 0
+            || (!held && (window & 0b1_1000 != 0 || watch != 0))
+            || usize::from(watch) > MAX_WATCHES
+        {
             return Err(bad);
         }
         // The wrong engine (`held-permit-for-the-owner`) gives it to the owner.
@@ -79,7 +88,11 @@ impl Exec<'_> {
         let (id, value) = if held {
             (
                 EXILE_HELD,
-                exile_permit::held_value(player, window & 1 << 3 != 0, window & 1 << 4 != 0),
+                exile_permit::held_value(
+                    player,
+                    (window & 1 << 3 != 0, window & 1 << 4 != 0),
+                    watch,
+                ),
             )
         } else {
             (
