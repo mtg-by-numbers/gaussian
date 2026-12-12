@@ -1,0 +1,94 @@
+//! The emblem lane (`gx_front::lower::lanes::emblem`): an effect that gives its
+//! controller an emblem with one static, triggered or activated ability lowers
+//! to `Effect::CreateEmblem` (CR 114.1, 114.2); two abilities, another actor or
+//! another kind of ability refuse `shape:emblem`. The shapes are those of real
+//! planeswalker ultimates, with invented content.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower::{ability, evsubj};
+use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::effect::Effect;
+use gx_ir::filter::Filter;
+
+const TRIGGERED: &str = r#"{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"choose":{"AsManyAsCan":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"players":{"args":{"kind":"EventSubject"},"kind":"One"}},"kind":"Sacrifice"},"result":4294967295},"kind":"Effect"}]},"event":{"Turn":{"players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"point":"UpkeepBegins"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}"#;
+const STATIC: &str = r#"{"args":{"affected":{"Objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}},"changes":[{"args":{"power":{"args":1,"kind":"Constant"},"toughness":{"args":1,"kind":"Constant"}},"kind":"Pump"}],"kind":"Ordinary"},"kind":"Static"}"#;
+const ACTIVATED: &str = r#"{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":4294967295},"kind":"Effect"}]},"cost":{"parts":[{"Mana":[{"Generic":1},{"Color":"Black"}]}]},"limits":{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false},"origin":"Ordinary"},"kind":"Activated"}"#;
+const YOU: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+fn emblem(abilities: &[&str], actor: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"CreateEmblem","args":{{"abilities":[{}],"actor":{actor}}}}}"#,
+        abilities.join(",")
+    ))
+}
+
+fn lowered(op: &Value) -> Ability {
+    match ability::effect(op) {
+        Ok(Effect::CreateEmblem(a)) => *a,
+        other => panic!("expected CreateEmblem, got {other:?}"),
+    }
+}
+
+#[test]
+fn each_of_the_three_kinds_lowers_to_its_ability() {
+    assert!(matches!(
+        lowered(&emblem(&[STATIC], YOU)),
+        Ability::Static(_)
+    ));
+    assert!(matches!(
+        lowered(&emblem(&[TRIGGERED], YOU)),
+        Ability::Triggered { .. }
+    ));
+    assert!(matches!(
+        lowered(&emblem(&[ACTIVATED], YOU)),
+        Ability::Activated { .. }
+    ));
+}
+
+#[test]
+fn two_abilities_or_none_refuse() {
+    for list in [&[STATIC, STATIC][..], &[][..]] {
+        assert_eq!(
+            ability::effect(&emblem(list, YOU)),
+            Err("shape:emblem".to_owned())
+        );
+    }
+}
+
+#[test]
+fn another_player_as_the_actor_refuses() {
+    let target = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
+    assert_eq!(
+        ability::effect(&emblem(&[TRIGGERED], target)),
+        Err("shape:emblem".to_owned())
+    );
+}
+
+#[test]
+fn a_conditional_or_keyword_ability_refuses() {
+    for k in ["Conditional", "Replacement", "Keyword"] {
+        let one = format!(r#"{{"kind":"{k}","args":{{}}}}"#);
+        assert_eq!(
+            ability::effect(&emblem(&[&one], YOU)),
+            Err("shape:emblem".to_owned())
+        );
+    }
+}
+
+/// The emblem is a new object: the body of the trigger that makes it
+/// changes nothing in how its ability lowers (CR 114.3).
+#[test]
+fn the_makers_trigger_context_does_not_leak_into_the_emblem() {
+    let op = emblem(&[TRIGGERED], YOU);
+    let alone = ability::effect(&op);
+    assert!(alone.is_ok(), "{alone:?}");
+    let leaves = TriggerEvent::Leaves(Filter::Any);
+    let inside = evsubj::body(&leaves, || ability::effect(&op));
+    assert_eq!(inside, alone);
+}

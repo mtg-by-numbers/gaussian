@@ -109,6 +109,7 @@ files! {
     dungeon_cards = "dungeon_cards.rs",
     effect_durations = "effect_durations.rs",
     embalm = "embalm.rs",
+    emblem = "emblem.rs",
     enter_attached = "enter_attached.rs",
     entry_grant = "entry_grant.rs",
     event_destination = "event_destination.rs",
