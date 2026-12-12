@@ -88,7 +88,8 @@ pub fn limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> Result<u8, StepError> {
     if !cx.env.derive.prog.has_player_rules() {
-        return Ok(1);
+        // A rule an effect gave for the turn needs no card with a player rule.
+        return Ok(turn_limit(cx.g, seat));
     }
     cx.pull(gx_view::derive::ViewId::Chars)?;
     Ok(limit_of(cx.env.derive.prog, cx.g, &cx.d.view(), seat))
@@ -105,11 +106,18 @@ pub(crate) fn limit_of<G: EmitStore + ?Sized>(
     v: &gx_view::derive::View<'_>,
     seat: u8,
 ) -> u8 {
-    let mut n = 1u16;
+    let mut n = u16::from(turn_limit(g, seat));
     for r in player_rules::collect(prog, g, v, seat, gx_prog::player_rule::kind::EXTRA_LANDS) {
         n += u16::from(r.n);
     }
     n.min(u16::from(u8::MAX)) as u8
+}
+
+/// One land play, plus the plays the effects that resolved this turn gave
+/// `seat` (CR 305.2, 611.2a; `marks::link::TURN_RULE`).
+fn turn_limit<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> u8 {
+    let more = crate::marks::turn_rule::sum(g, seat, gx_prog::player_rule::kind::EXTRA_LANDS);
+    (1 + more).min(u16::from(u8::MAX)) as u8
 }
 
 /// `seat`'s lands played this turn (the seat record's `lands_played`).

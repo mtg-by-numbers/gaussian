@@ -603,6 +603,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        Effect::TurnRule(_) => {}
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {
                 obj_ref(ObjRef::Target(i), seen);

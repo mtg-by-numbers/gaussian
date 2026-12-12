@@ -275,6 +275,7 @@ files! {
     trigger_subject_and_delayed = "trigger_subject_and_delayed.rs",
     turn_history = "turn_history.rs",
     turn_history_filter = "turn_history_filter.rs",
+    turn_player_rules = "turn_player_rules.rs",
     turns_begun = "turns_begun.rs",
     two_faced = "two_faced.rs",
     umbra_armor = "umbra_armor.rs",

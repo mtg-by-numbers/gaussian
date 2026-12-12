@@ -64,6 +64,7 @@ mod evmember;
 mod fight;
 mod flow;
 mod follow;
+mod turn_rule;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
@@ -391,6 +392,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
         Effect::MayCastThisTurn(_)
+        | Effect::TurnRule(_)
         | Effect::CreateShield(_)
         | Effect::PreventNext { .. }
         | Effect::PreventNextFromChosenSource { .. }

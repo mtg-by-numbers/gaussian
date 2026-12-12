@@ -1,0 +1,125 @@
+//! A resolving ability that gives its controller a rule for the turn lowers to
+//! `Effect::TurnRule` (CR 611.2a, 305.2): the affected player is the ability's
+//! controller, and a rule of a player applies to whatever concerns it when it
+//! is checked (CR 611.2c). Any other player, rule or duration keeps the shared
+//! refusals. Invented shapes only, in the form the release writes.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+use gx_ir::ability::Ability;
+use gx_ir::effect::Effect;
+use gx_ir::rule::Rule;
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+/// The controller has `plays` more land plays this turn.
+fn land_plays(plays: u32, evaluation: &str) -> String {
+    format!(
+        r#"{{
+    "affected": {{"Players": {{"args": {{"kind": "AbilityController"}}, "kind": "One"}}}},
+    "changes": [{{
+        "args": {{"AdditionalLandPlays": {{"Exactly": {{"args": {plays}, "kind": "Constant"}}}}}},
+        "kind": "PlayerRule"
+    }}],
+    "duration": "EndOfTurn",
+    "evaluation": "{evaluation}",
+    "source": {{"kind": "Source"}}
+}}"#
+    )
+}
+
+/// A creature with one activated ability: `{T}: <the effect>`.
+fn tapper(effect: &str) -> String {
+    format!(
+        r#"{{
+            "characteristics": {{
+                "card_types": ["Creature"],
+                "supertypes": [],
+                "subtypes": ["Zombie"],
+                "mana_cost": [{{"Generic": 1}}, {{"Color": "Black"}}],
+                "power_toughness": [2, 2]
+            }},
+            "abilities": [{{
+                "kind": "Activated",
+                "args": {{
+                    "announcement": {{"modes": null, "targets": []}},
+                    "body": {{"instructions": [{{
+                        "kind": "Effect",
+                        "args": {{"operation": {{"kind": "CreateContinuousEffect", "args": {effect}}}, "result": 4294967295}}
+                    }}]}},
+                    "cost": {{"parts": ["TapSymbol"]}},
+                    "limits": {{
+                        "activators": null,
+                        "condition": null,
+                        "keyword": null,
+                        "modifiers": [],
+                        "once": false,
+                        "once_each_turn": false,
+                        "sorcery": false
+                    }},
+                    "origin": "Ordinary"
+                }}
+            }}]
+        }}"#
+    )
+}
+
+fn effect_of(effect: &str) -> Result<Vec<Effect>, String> {
+    let rec = FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Ossuary Warden".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json(&tapper(effect)),
+    };
+    let card = lower::lower(&rec)?;
+    let Ability::Activated { body, .. } = &card.abilities[0] else {
+        panic!("the card's one ability is activated");
+    };
+    Ok(body.effects.clone())
+}
+
+/// "You may play an additional land this turn" lowers to the rule for the turn
+/// (CR 305.2, 611.2a); this was `EffectEvaluation::LiveObjects`.
+#[test]
+fn an_additional_land_play_for_the_turn_lowers() {
+    assert_eq!(
+        effect_of(&land_plays(1, "LiveObjects")),
+        Ok(vec![Effect::TurnRule(Rule::ExtraLands(1))])
+    );
+}
+
+/// The number is read: two more plays are two.
+#[test]
+fn the_number_of_plays_is_kept() {
+    assert_eq!(
+        effect_of(&land_plays(2, "LiveObjects")),
+        Ok(vec![Effect::TurnRule(Rule::ExtraLands(2))])
+    );
+}
+
+/// A rule for another player than the controller keeps the shared refusal.
+#[test]
+fn another_player_still_refuses() {
+    let each = land_plays(1, "LiveObjects").replace(
+        r#"{"args": {"kind": "AbilityController"}, "kind": "One"}"#,
+        r#"{"kind": "Each"}"#,
+    );
+    assert!(effect_of(&each).is_err());
+}
+
+/// A rule that lasts longer than the turn is not this lane's.
+#[test]
+fn another_duration_still_refuses() {
+    let game = land_plays(1, "LiveObjects").replace("EndOfTurn", "Indefinite");
+    assert!(effect_of(&game).is_err());
+}

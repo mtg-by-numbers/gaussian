@@ -30,6 +30,8 @@ mod exchange;
 mod foretell;
 #[path = "game_end.rs"]
 mod game_end;
+#[path = "grant_rule.rs"]
+mod grant_rule;
 #[path = "hideaway.rs"]
 mod hideaway;
 #[path = "linked.rs"]
@@ -172,6 +174,8 @@ impl Exec<'_> {
             Opcode::Plot => self.plot_step(g, at)?,
             // CR 701.49: venture into the dungeon.
             Opcode::Venture => self.venture_step(g, at)?,
+            // CR 611.2a, 305.2: a player rule until end of turn.
+            Opcode::GrantRule => self.grant_rule_step(g, at)?,
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers

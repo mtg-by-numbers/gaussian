@@ -81,7 +81,7 @@ fn owned(c: &Value) -> Option<&Value> {
 
 /// The number of additional land plays a `AdditionalLandPlays` names
 /// (CR 305.2): `Exactly` a positive constant.
-fn land_plays(rule: &Value) -> Result<u8, Refusal> {
+pub(crate) fn land_plays(rule: &Value) -> Result<u8, Refusal> {
     let Some(("Exactly", amount)) = only(rule) else {
         return Err(shape("additional land plays"));
     };

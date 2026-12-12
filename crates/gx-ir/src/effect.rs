@@ -178,6 +178,11 @@ pub enum Effect {
     /// The controller may cast that card from the graveyard it lies in until
     /// the turn ends, paying its costs (CR 601.3, 601.2f).
     MayCastThisTurn(ObjRef),
+    /// The controller has a rule until the turn ends (CR 611.2a, 514.2): one
+    /// of `Rule::ExtraLands` (CR 305.2), `Rule::Hexproof` (CR 702.11c). A
+    /// rule of a player applies to whatever it concerns when it is checked, so
+    /// it is not a snapshot of anything (CR 611.2c).
+    TurnRule(crate::rule::Rule),
     /// Prevent all [combat] damage that would be dealt this turn by sources
     /// passing the filter (CR 615.1, 615.3).
     CreateShield(Box<crate::shield::CreatedShield>),
