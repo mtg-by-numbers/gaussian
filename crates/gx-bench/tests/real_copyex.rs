@@ -3,6 +3,8 @@
 //! (`gx_bench::real::copyex`); the packed register and tapped bit survive;
 //! an id the routine's list lacks is an error. Hand-built rows, no card data.
 
+gx_alloc::install!();
+
 use gx_bench::real::copyex::link;
 use gx_compile::layout::{AbilityRow, Row, TriggerRow};
 use gx_compile::routine::assemble_text;
