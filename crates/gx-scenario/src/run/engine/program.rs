@@ -285,7 +285,7 @@ impl ScenarioProgram {
         p.facts();
         // After `facts`, which rebuilds the set. CR 106.12a.
         p.has.mana_trigger = manatrig::flag(defs, mutation);
-        p.tally = ability::tally_of(&p.conds);
+        p.tally = ability::tally_of(&p.conds, &p.rows);
         Ok(p)
     }
 }

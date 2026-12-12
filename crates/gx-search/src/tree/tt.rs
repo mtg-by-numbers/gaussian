@@ -29,6 +29,7 @@
 //! nothing here allocates inside a simulation.
 
 use gx_core::control::loops::fingerprint_redacted;
+use gx_prog::spell::tally::Clamp;
 use gx_state::fork::n4;
 
 use crate::determinise::St;
@@ -114,19 +115,14 @@ impl Tt {
     /// The key of the position in store `g`, as `searching` may know it.
     /// Zero-copy when called via [`Tt::key_mut`]; `key` copies once into
     /// `self.scratch` for immutable callers (e.g. the root).
-    pub fn key(&mut self, g: &St, searching: u8) -> u64 {
+    pub fn key(&mut self, g: &St, clamp: &Clamp, searching: u8) -> u64 {
         n4::copy_store(g, &mut self.scratch);
-        fingerprint_redacted(
-            &mut *self.scratch,
-            &gx_prog::spell::tally::Clamp::MASKED,
-            searching,
-            SEATS,
-        )
+        fingerprint_redacted(&mut *self.scratch, clamp, searching, SEATS)
     }
 
     /// Zero-copy position key directly over `&mut St`: skips the 110 KB
     /// `copy_store` and separate redaction pass on every simulation probe.
-    pub fn key_mut(&mut self, g: &mut St, searching: u8) -> u64 {
-        fingerprint_redacted(g, &gx_prog::spell::tally::Clamp::MASKED, searching, SEATS)
+    pub fn key_mut(&mut self, g: &mut St, clamp: &Clamp, searching: u8) -> u64 {
+        fingerprint_redacted(g, clamp, searching, SEATS)
     }
 }

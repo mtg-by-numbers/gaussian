@@ -321,7 +321,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             && let Some(tt) = self.tt.as_mut()
         {
             tt.clear();
-            root_key = Some(tt.key(self.seat_root.store(), seat));
+            root_key = Some(tt.key(self.seat_root.store(), self.program.tally_clamp(), seat));
         }
         let Some(rp) = self.root_point(root, cx, cfg, &mut out) else {
             self.note_root(root, out.choice);
@@ -637,7 +637,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let Some(tt) = self.tt.as_mut() else {
             return Transposed::Off;
         };
-        let key = tt.key_mut(&mut self.world.g, sim.searching);
+        let key = tt.key_mut(&mut self.world.g, self.program.tally_clamp(), sim.searching);
         out.tt_probes += 1;
         let Some(h) = tt.find(key) else {
             return Transposed::Miss(key);

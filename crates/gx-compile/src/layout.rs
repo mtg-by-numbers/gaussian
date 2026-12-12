@@ -359,6 +359,12 @@ impl Row {
                 all.compares(c.subtype, i32::from(c.at_least));
             }
         }
+        // CR 611.3a, 500.4: "as long as ... this turn" statics compare a tally.
+        for s in &self.statics {
+            if s.cond == crate::statics::cond::TURN_HISTORY {
+                all.compares(s.arg.0, i32::from(s.arg.1));
+            }
+        }
         all
     }
 
