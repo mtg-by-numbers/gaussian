@@ -103,6 +103,7 @@ files! {
     enter_attached = "enter_attached.rs",
     entry_grant = "entry_grant.rs",
     event_destination = "event_destination.rs",
+    event_placements = "event_placements.rs",
     event_subject = "event_subject.rs",
     event_subject_cond = "event_subject_cond.rs",
     event_subject_property = "event_subject_property.rs",

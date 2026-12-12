@@ -12,6 +12,12 @@
 //! at the same time, so each sees the others enter (CR 603.6a), and no
 //! player orders them (CR 610.3: the return is not a triggered ability).
 //!
+//! A return that hears the beginning of a step (CR 603.7: "return it at the
+//! beginning of the next end step") is a delayed triggered ability, not a
+//! one-shot effect: its row is not `ONE_SHOT`, so it waits with the seat's
+//! other triggers, is ordered with them (CR 603.3b), and resolves as a stack
+//! object ([`spell`]).
+//!
 //! A record of the engine's own [`UNTIL_RETURN`] (a real card's "exile ...
 //! until this leaves the battlefield", CR 610.3) runs [`UNTIL_RETURN_OPS`];
 //! any other runs its program row's routine.
@@ -51,6 +57,27 @@ pub const UNTIL_RETURN_OPS: [Op; 3] = [
     ),
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
+
+/// The [`UNTIL_RETURN`] routine as a stack object's effect: a return at the
+/// beginning of a step is a delayed triggered ability (CR 603.7), so it goes
+/// on the stack and resolves through `control::resolve`, the object it names
+/// in `ctx.event_a` (CR 610.3).
+pub fn spell() -> gx_prog::spell::Spell<'static> {
+    gx_prog::spell::Spell {
+        cost: [0; 8],
+        additional: [0; 8],
+        targets: &[],
+        ops: &UNTIL_RETURN_OPS,
+        consts: &[],
+        regs: 2,
+        timing: gx_prog::spell::Timing::Instant,
+        routine: UNTIL_RETURN,
+        modes: 0,
+        x: 0,
+        divide: 0,
+        gift: false,
+    }
+}
 
 /// The lowest event batch with a pending "until" return of a live seat.
 fn lowest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

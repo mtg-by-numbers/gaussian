@@ -8,7 +8,7 @@ use crate::filter::{self, Refusal, Site, Subtypes};
 use crate::routine::Text;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::{Cond, On, cond};
@@ -283,7 +283,7 @@ pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Resul
     let Some(Effect::Intervening(k)) = b.effects.first() else {
         return Ok(Cond::NONE);
     };
-    if crate::toggle::on("intervening-on-resolve-only") {
+    if crate::toggle::on("intervening-on-resolve-only") || source_in_its_zones(k) {
         return Ok(Cond::NONE);
     }
     if let Some(row) = early(k, on)? {
@@ -293,6 +293,22 @@ pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Resul
         Ok(f) => fold_row(f, on, st),
         Err(r) => compound::pair(k, on, st, r).map(|(c, _)| c),
     }
+}
+
+/// Whether `k` is exactly the source in the battlefield or the command zone:
+/// the "if" of a trigger that works in both (CR 113.6b, 903.6). The trigger
+/// index lists the source only from those zones, so the row has nothing to
+/// test when the event occurs; the routine tests it again on resolution (CR
+/// 603.4), when the source has left (a new object, CR 400.7) it fails.
+fn source_in_its_zones(k: &C) -> bool {
+    let C::Is(ObjRef::Source, Filter::AnyOf(zones)) = k else {
+        return false;
+    };
+    matches!(
+        zones.as_slice(),
+        [Filter::Zone(Zone::Battlefield), Filter::Zone(Zone::Command)]
+            | [Filter::Zone(Zone::Command), Filter::Zone(Zone::Battlefield)]
+    )
 }
 
 /// The two members of the compound intervening "if" of body `b` (CR 603.4)

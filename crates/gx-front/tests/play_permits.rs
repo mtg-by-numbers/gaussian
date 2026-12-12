@@ -212,6 +212,41 @@ fn playing_lands_from_the_graveyard_or_the_top_lowers() {
     }
 }
 
+/// CR 305.1, 305.2: the zone's own land filter (type, or a land subtype) joins
+/// the permission's filter; a filter that could pass a nonland card refuses.
+#[test]
+fn the_zones_land_filter_is_taken_for_lands_from_the_graveyard() {
+    let any = r#""filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Graveyard"}}"#;
+    let base = play_land("Graveyard");
+    assert!(base.contains(any));
+    let with = |f: &str| {
+        base.replace(
+            any,
+            &format!(
+                r#""filter":{f},"kind":"Card","scope":{{"Players":{{"players":{{"args":{{"kind":"Affected"}},"kind":"One"}},"zone":"Graveyard"}}}}"#
+            ),
+        )
+    };
+    let land = with(r#"{"args":"Land","kind":"CardType"}"#);
+    if let Some((_, changes)) = the_static(&land) {
+        assert_eq!(
+            changes,
+            vec![Change::PlayLandsFromGraveyard(Box::new(Filter::Type(CardType::Land)))]
+        );
+    }
+    let forest = with(r#"{"args":"Forest","kind":"Subtype"}"#);
+    if let Some((_, changes)) = the_static(&forest) {
+        assert_eq!(
+            changes,
+            vec![Change::PlayLandsFromGraveyard(Box::new(Filter::Subtype("Forest".into())))]
+        );
+    }
+    let elf = with(r#"{"args":"Elf","kind":"Subtype"}"#);
+    if let Some(r) = judge(&elf) {
+        assert!(r.is_err(), "a creature subtype could pass a nonland card");
+    }
+}
+
 /// A spend-as over other spells than the permission's refuses by shape.
 #[test]
 fn a_spend_as_over_other_spells_refuses() {

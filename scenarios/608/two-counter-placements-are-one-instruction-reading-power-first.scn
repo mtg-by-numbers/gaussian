@@ -1,0 +1,53 @@
+# "Put a +1/+1 counter on target creature and a number of +1/+1 counters equal
+# to its power on another target creature" is one instruction: both placements
+# happen together (CR 608.2f), so the number is read before the first counter
+# goes on (CR 122.1, 608.2c): a 2-power creature gets one counter and the
+# other creature two, not three. A target that left before the spell resolved
+# gets nothing and the other placement still happens (CR 608.2b).
+scenario two-counter-placements-are-one-instruction-reading-power-first
+cites 608.2f
+source cr-rule 608.2f
+seats 2
+format duel
+tag counters batch
+def "Twin Boon" sorcery cost {0} target creature target creature does "BATCH_OPEN; ADD_COUNTERS r0, #1, #1; GET r2, r0, #1; ADD_COUNTERS r1, #1, r2; BATCH_CLOSE; RET"
+def "Shard Lance" instant cost {0} target creature does "DESTROY r0; RET"
+def "Oak Vole" creature 2/2
+def "Elm Hare" creature 1/1
+
+[setup]
+card p1 hand "Twin Boon" as @boon
+card p1 hand "Twin Boon" as @boon2
+card p2 hand "Shard Lance" as @lance
+card p1 battlefield "Oak Vole" as @vole
+card p1 battlefield "Elm Hare" as @hare
+card p1 battlefield "Elm Hare" as @gone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Both targets stay: the vole (2) gets one counter, the hare two.
+[actions]
+p1 cast @boon target @vole target @hare
+p1 pass
+p2 pass
+
+[expect]
+power @vole 3
+power @hare 3
+
+# The second target is destroyed in response: the first placement still
+# happens.
+[actions]
+p1 cast @boon2 target @vole target @gone
+p1 pass
+p2 cast @lance target @gone
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @gone graveyard
+power @vole 4

@@ -52,6 +52,17 @@ p2 pass
 p3 pass
 p4 pass
 
+# The return waits at the end step as a delayed trigger (CR 603.7), on the stack.
+[expect]
+zone @pup exile
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
 [expect]
 zone @pup battlefield
 controller @pup p2

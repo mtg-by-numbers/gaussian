@@ -270,6 +270,16 @@ impl Exec<'_> {
         if count == 0 {
             return Ok(());
         }
+        // Engine point (CR 608.2f, 122.1): a counter put after another event
+        // is staged in the open batch is dropped, so a second placement of
+        // one instruction never happens.
+        if op == Opcode::AddCounters
+            && self.open
+            && self.staged > 0
+            && gx_state::mutant::on("second-placement-dropped")
+        {
+            return Ok(());
+        }
         let cw = u32::from(id) | count << 8;
         if entering {
             return self.entering_counters(g, o, cw, pc);
