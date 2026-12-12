@@ -165,6 +165,11 @@ pub mod dyn_code {
     /// word are free) or shares a bit with a class that reads the same things.
     pub const SOURCE_STATE: u16 = 1 << 15;
 
+    /// The codes decided when `ce` is built (`ce::cond::dynamic_holds`): while
+    /// such a condition is false its source has no entry. Every other code is
+    /// decided in the layer walk and its entries stay (`ce::cond::walk_reserve`).
+    pub const BUILD_TIME: u16 = SOURCE_UNTAPPED | SOURCE_ATTACKING | OTHER;
+
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
     pub const fn bit(code: u8) -> u16 {

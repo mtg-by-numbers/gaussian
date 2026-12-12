@@ -315,6 +315,7 @@ files! {
     snow_mana = "snow_mana.rs",
     source_lki_prevent = "source_lki_prevent.rs",
     source_lki_rows = "source_lki_rows.rs",
+    spare_candidates = "spare_candidates.rs",
     stack_ability_counters = "stack_ability_counters.rs",
     stall_count = "stall_count.rs",
     start_engines = "start_engines.rs",

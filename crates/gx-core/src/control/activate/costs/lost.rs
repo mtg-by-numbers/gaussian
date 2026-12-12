@@ -29,6 +29,8 @@ use super::super::walk::decode_overflow_slot;
 use super::super::{SLOT_WORDS, ability_of, bits, try_controlled};
 use super::{Who, each_unordered, needs_candidates, payable_without, removes_self, tap};
 
+mod spare;
+
 /// The mana sources of `seat` whose bit of a [`Lost`] set some reader acts on:
 /// those with a mana ability that takes it away (the first set) and those with
 /// one that has `{T}` (the second). Every mana ability the slot's mask names is
@@ -137,28 +139,82 @@ pub(in super::super) fn lost_with<
     };
     let tap_leg = ab.costs.iter().any(|l| tap::taps(l.kind));
     let sources = try_controlled(cx, seat, true)?;
-    for s in bits(&sources) {
-        // CR 601.2h, 701.21a: a source sacrificed as a candidate, and
-        // CR 601.2h, 702.122a: one tapped as a candidate of a tap leg.
-        if bar::lost_bit(&among, 0, s) && !payable_without(cx, seat, slot, ab, (Some(s), None)) {
-            if let Some(w) = out.get_mut(usize::from(s) / 32) {
-                *w |= 1 << (s % 32);
-            }
-            any = true;
-        }
-        if tap_leg
-            && bar::lost_bit(&among, 1, s)
-            && !payable_without(cx, seat, slot, ab, (None, Some(s)))
-            && let Some(w) = out.get_mut(SLOT_WORDS + usize::from(s) / 32)
-        {
-            *w |= 1 << (s % 32);
-            any = true;
-        }
+    // The sources to decide: one a candidate of any leg that a mana ability
+    // sacrifices, and one of a tap leg that it taps. Mostly there is none.
+    let (sacrificed, tapped) = among.split_at(SLOT_WORDS);
+    let taps = if tap_leg { u32::MAX } else { 0 };
+    let to_ask = sources
+        .iter()
+        .zip(sacrificed.iter().zip(tapped))
+        .fold(0, |all, (&own, (&s, &t))| all | own & (s | t & taps));
+    if to_ask != 0 {
+        any |= mark(cx, (seat, slot), ab, (&sources, &among, taps), &mut out);
     }
     if tap_leg && has_tap_pool(cx, seat)? {
         any |= mark_tap_helpers(cx, (seat, slot), ab, &mut out)?;
     }
     Ok(any.then_some(out))
+}
+
+/// Marks in `out` the mana sources `ab` cannot spare: of `sources`, those of
+/// the first half of `among`, and of the second half those under the mask
+/// `taps`. Whether any was marked. Two or more are decided together
+/// ([`spare::short`]) where that is exact.
+#[inline(never)]
+fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    (sources, among, taps): (&[u32; SLOT_WORDS], &Lost, u32),
+    out: &mut Lost,
+) -> bool {
+    let mut asked = *among;
+    let (sacrificed, tapped) = asked.split_at_mut(SLOT_WORDS);
+    for (&own, (s, t)) in sources.iter().zip(sacrificed.iter_mut().zip(tapped)) {
+        (*s, *t) = (*s & own, *t & own & taps);
+    }
+    let short = if asked.iter().map(|w| w.count_ones()).sum::<u32>() > 1 {
+        spare::short(cx, (seat, slot), ab)
+    } else {
+        None
+    };
+    let mut any = false;
+    for (at, (&a, o)) in asked
+        .iter()
+        .zip(out)
+        .enumerate()
+        .filter(|(_, (a, _))| **a != 0)
+    {
+        let lost = match &short {
+            Some(short) => a & short.get(at).copied().unwrap_or(0),
+            None => each_asked(cx, (seat, slot), ab, (at / SLOT_WORDS, at % SLOT_WORDS), a),
+        };
+        *o |= lost;
+        any |= lost != 0;
+    }
+    any
+}
+
+/// The sources among the bits `asked` of word `i` without which `ab` is no
+/// longer payable, each by a payment test of its own ([`payable_without`]):
+/// gone for half 0, tapped for half 1.
+fn each_asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    (half, i): (usize, usize),
+    asked: u32,
+) -> u32 {
+    let (mut lost, mut left) = (0, asked);
+    while left != 0 {
+        let s = Some((i * 32) as u16 + left.trailing_zeros() as u16);
+        let without = if half == 0 { (s, None) } else { (None, s) };
+        if !payable_without(cx, seat, slot, ab, without) {
+            lost |= left.isolate_lowest_one();
+        }
+        left &= left - 1;
+    }
+    lost
 }
 
 /// Marks non-mana permanents needed by `ab`'s tap legs in half 1 of `out` when
