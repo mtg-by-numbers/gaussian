@@ -35,6 +35,7 @@ use gx_state::store::n4;
 use gx_view::derive::Buffer;
 
 use crate::pair::arm::{Arm, Pos};
+use crate::pair::live as lv;
 use crate::pair::record::Tape;
 use crate::pair::train::{Asked, Trainer};
 
@@ -674,6 +675,7 @@ pub fn play_rotated(
         a.reset(seed, s as u8);
     }
     let mut live = Live::begin_rotated(t, seed, deck_shift)?;
+    lv::begin(seed, cap);
     if let Some(tp) = tape.as_deref_mut() {
         tp.after(&live.g, 0);
     }
@@ -690,6 +692,7 @@ pub fn play_rotated(
         tp.end(&live.g);
     }
     let r = r.map(|()| live.played());
+    lv::game_over(r.is_err(), r.as_ref().is_ok_and(|p| p.capped));
     if let Some(tr) = train {
         tr.end(seed, &r, &live.g);
     }
@@ -706,6 +709,7 @@ fn steps(
     mut tape: Option<&mut Tape>,
     mut train: Option<&mut Trainer>,
 ) -> Result<(), String> {
+    let probe = lv::slot();
     while live.decisions < cap {
         let codes = live.codes(t);
         if codes.is_empty() {
@@ -715,7 +719,9 @@ fn steps(
             ));
         }
         let seat = usize::from(live.dec.answerer);
+        lv::posed(&probe, &live.dec, live.g.turn_plan.turn_no);
         let i = live.ask(t, seed, &mut *arms[seat], &codes);
+        let answered = lv::answered(&probe, &live.dec);
         if let Some(tr) = train.as_deref_mut() {
             let asked = Asked {
                 dec: &live.dec,
@@ -728,7 +734,9 @@ fn steps(
         if let Some(tp) = tape.as_deref_mut() {
             tp.choice(i);
         }
+        let dec = live.dec;
         let more = live.apply(t, i)?;
+        lv::applied(&probe, &dec, answered);
         if let Some(tp) = tape.as_deref_mut() {
             tp.after(&live.g, live.decisions);
         }
