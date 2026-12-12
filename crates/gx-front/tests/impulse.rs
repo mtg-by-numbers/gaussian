@@ -14,7 +14,7 @@ use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
-use gx_ir::library::{Library, PlayUntil};
+use gx_ir::library::{HeldUntil, Library, PlayUntil};
 use gx_ir::value::Value as Num;
 
 fn json(s: &str) -> Value {
@@ -29,6 +29,18 @@ fn exile(n: u32) -> String {
 
 /// [`exile`] of the count node `count`.
 fn exile_counting(count: &str) -> String {
+    exile_from(count, CONTROLLER)
+}
+
+/// The player node of the controller.
+const CONTROLLER: &str = r#"{"args": {"kind": "AbilityController"}, "kind": "One"}"#;
+/// The player node of the player the trigger's event names.
+const SUBJECT: &str = r#"{"args": {"kind": "EventSubject"}, "kind": "One"}"#;
+/// The player node of the first target.
+const TARGET: &str = r#"{"args": {"args": {"index": 0, "slot": 0}, "kind": "Target"}, "kind": "One"}"#;
+
+/// [`exile`] of the count node `count` from the library of the `One` node `who`.
+fn exile_from(count: &str, who: &str) -> String {
     format!(
         r#"{{"kind": "Effect", "args": {{"result": 0, "operation": {{"kind": "Move", "args": {{
             "destination": {{"Exile": {{"arrival": {{"counters": [], "states": []}}, "visibility": "FaceUp"}}}},
@@ -38,7 +50,7 @@ fn exile_counting(count: &str) -> String {
                 "objects": {{"kind": "Zone", "args": {{
                     "filter": {{"kind": "Any"}},
                     "kind": "Card",
-                    "scope": {{"Players": {{"players": {{"args": {{"kind": "AbilityController"}}, "kind": "One"}}, "zone": "Library"}}}}
+                    "scope": {{"Players": {{"players": {who}, "zone": "Library"}}}}
                 }}}}
             }}}},
             "qualifiers": []
@@ -48,6 +60,11 @@ fn exile_counting(count: &str) -> String {
 
 /// The permission instruction over result 0.
 fn permit(action: &str, cards: &str, origin: &str, duration: &str) -> String {
+    permit_with(action, cards, origin, duration, "null")
+}
+
+/// [`permit`] with the permission's `terms` node.
+fn permit_with(action: &str, cards: &str, origin: &str, duration: &str, terms: &str) -> String {
     format!(
         r#"{{"kind": "Effect", "args": {{"result": 4294967295, "operation": {{"kind": "CreateContinuousEffect", "args": {{
             "affected": {{"Players": {{"args": {{"kind": "AbilityController"}}, "kind": "One"}}}},
@@ -55,7 +72,8 @@ fn permit(action: &str, cards: &str, origin: &str, duration: &str) -> String {
                 "action": "{action}",
                 "cards": {cards},
                 "filter": {{"kind": "Any"}},
-                "origins": ["{origin}"]
+                "origins": ["{origin}"],
+                "terms": {terms}
             }}}}}}],
             "duration": {duration},
             "evaluation": "LiveObjects",
@@ -70,6 +88,18 @@ const IN_SET: &str = r#"{"args": {"filter": {"args": {"args": {"phase": "After",
 /// "the number of creatures you control with power 4 or greater".
 const POWER_FOUR: &str = r#"{"args": {"args": {"filter": {"args": [{"args": "Creature", "kind": "CardType"}, {"args": {"args": {"kind": "AbilityController"}, "kind": "One"}, "kind": "ControlledBy"}, {"args": {"property": "Power", "test": {"args": {"comparison": "GreaterOrEqual", "value": {"args": 4, "kind": "Constant"}}, "kind": "Compare"}}, "kind": "Property"}], "kind": "AllOf"}, "kind": "Permanent", "scope": {"Shared": "Battlefield"}}, "kind": "Zone"}, "kind": "CountObjects"}"#;
 const MANY: &str = r#"{"args": {"phase": "After", "result": 0}, "kind": "Transition"}"#;
+/// "for as long as it remains exiled", of the one card and of the many.
+const WHILE_ONE: &str = r#"{"WhileExiled": {"args": {"index": 0, "phase": "After", "result": 0}, "kind": "Result"}}"#;
+const WHILE_MANY: &str = r#"{"WhileExiled": {"args": {"phase": "After", "result": 0}, "kind": "Transition"}}"#;
+const WHILE_ANY: &str = r#"{"WhileAnyExiled": {"args": {"phase": "After", "result": 0}, "kind": "Transition"}}"#;
+/// A normal cost, with `spend_as` `kind`.
+fn terms(spend_as: &str) -> String {
+    format!(
+        r#"{{"cast_filter": null, "condition": null, "cost": "Normal", "during": null, "effects": [],
+            "face_down": null, "flash": false, "into_exile": false, "limit": null, "may_look": false,
+            "spend_as": {spend_as}, "then": null}}"#
+    )
+}
 const THIS_TURN: &str = r#""EndOfTurn""#;
 const NEXT_TURN: &str = r#"{"UntilEndOfNextTurn": {"kind": "AbilityController"}}"#;
 const END_STEP: &str = r#"{"UntilNext": {"players": {"args": {"kind": "AbilityController"}, "kind": "One"}, "point": "EndStepBegins"}}"#;
@@ -234,4 +264,110 @@ fn a_counted_exile() {
     };
     assert!(matches!(n, Num::Count(_)), "{n:?}");
     assert_eq!(*until, PlayUntil::YourNextEndStep);
+}
+
+fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any_mana: bool) -> Vec<Effect> {
+    vec![Effect::Library(Box::new(Library::ExileHeld {
+        owner,
+        n: Num::Fixed(n),
+        player: PlayerRef::You,
+        until,
+        cast_only,
+        any_mana,
+    }))]
+}
+
+/// CR 611.2a, 400.7: "for as long as it remains exiled" of the controller's own
+/// library lowers with its own window.
+#[test]
+fn while_exiled_of_your_library() {
+    let got = effects(&[exile(1), permit("Either", ONE, "Exile", WHILE_ONE)]);
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, false)));
+}
+
+/// CR 611.2a: "while any of them remain exiled" holds each card as long as it stays.
+#[test]
+fn while_any_exiled_of_many_cards() {
+    for d in [WHILE_MANY, WHILE_ANY] {
+        let got = effects(&[exile(3), permit("Either", MANY, "Exile", d)]);
+        assert_eq!(got, Ok(held(PlayerRef::You, 3, HeldUntil::WhileExiled, false, false)), "{d}");
+    }
+}
+
+/// CR 601.2: casting only (no land play) lowers with the permission's own mark.
+#[test]
+fn cast_only_while_exiled() {
+    let got = effects(&[exile(1), permit("CastSpell", ONE, "Exile", WHILE_ONE)]);
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, true, false)));
+}
+
+/// CR 609.4b: mana of any colour or type, with a normal cost.
+#[test]
+fn mana_of_any_type() {
+    for kind in ["AnyColor", "AnyType"] {
+        let t = terms(&format!("\"{kind}\""));
+        let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
+        assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, true)), "{kind}");
+    }
+}
+
+/// CR 108.3, 406.3: the library of the event's player or of a target; the
+/// controller plays and the cards stay their owner's.
+#[test]
+fn another_players_library() {
+    for (who, owner) in [(SUBJECT, PlayerRef::EventSubject), (TARGET, PlayerRef::Target(0))] {
+        let got = effects(&[
+            exile_from(r#"{"args": 1, "kind": "Constant"}"#, who),
+            permit("CastSpell", ONE, "Exile", WHILE_ONE),
+        ]);
+        assert_eq!(got, Ok(held(owner, 1, HeldUntil::WhileExiled, true, false)), "{who}");
+    }
+}
+
+/// Another player's library with a window that ends on time keeps "play".
+#[test]
+fn another_players_library_for_a_turn() {
+    let got = effects(&[
+        exile_from(r#"{"args": 3, "kind": "Constant"}"#, TARGET),
+        permit("Either", MANY, "Exile", THIS_TURN),
+    ]);
+    assert_eq!(got, Ok(held(PlayerRef::Target(0), 3, HeldUntil::ThisTurn, false, false)));
+}
+
+/// The mark of a window that ends on time has no bit for cast only or any type.
+#[test]
+fn cast_only_for_a_turn_refuses() {
+    let got = effects(&[exile(1), permit("CastSpell", ONE, "Exile", THIS_TURN)]);
+    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+    let t = terms("\"AnyType\"");
+    let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", THIS_TURN, &t)]);
+    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+}
+
+/// Any other term refuses by name: a condition, a limit, an added cost, a
+/// look, a free cast, a flash grant.
+#[test]
+fn every_other_term_refuses() {
+    for (key, value) in [
+        ("condition", r#"{"args": {}, "kind": "Compare"}"#),
+        ("limit", r#""OncePerTurn""#),
+        ("then", r#"{"kind": "Draw"}"#),
+        ("may_look", "true"),
+        ("flash", "true"),
+        ("cost", r#""Free""#),
+        ("face_down", r#""Look""#),
+        ("spend_as", r#""Colorless""#),
+    ] {
+        let t = terms("null").replace(&format!("\"{key}\":"), &format!("\"{key}\": {value}, \"x_{key}\":"));
+        let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
+        assert_eq!(got.err().as_deref(), Some("shape:impulse permission"), "{key}");
+    }
+}
+
+/// A `WhileExiled` of another result is not this exile's cards.
+#[test]
+fn while_exiled_of_another_result_refuses() {
+    let other = WHILE_ONE.replace(r#""result": 0"#, r#""result": 7"#);
+    let got = effects(&[exile(1), permit("Either", ONE, "Exile", &other)]);
+    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
 }
