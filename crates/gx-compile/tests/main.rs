@@ -354,6 +354,7 @@ files! {
     trigger_adds_mana = "trigger_adds_mana.rs",
     turn_history = "turn_history.rs",
     turn_history_filter = "turn_history_filter.rs",
+    turn_phase_routine = "turn_phase_routine.rs",
     turns_begun = "turns_begun.rs",
     two_faced_rows = "two_faced_rows.rs",
     two_searches = "two_searches.rs",

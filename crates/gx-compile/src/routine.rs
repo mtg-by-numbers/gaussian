@@ -67,7 +67,7 @@ mod follow;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
-mod keyword_act;
+pub mod keyword_act;
 mod library;
 pub(crate) mod linked;
 pub(crate) mod m1p;
