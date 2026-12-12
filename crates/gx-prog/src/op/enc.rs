@@ -160,6 +160,61 @@ pub enum DecodeError {
     Context(u16),
 }
 
+/// What [`Instr::decode`] needs to know of an opcode, worked out from its
+/// slots at compile time.
+#[derive(Clone, Copy)]
+struct Fits {
+    /// Bit `m` is set when mode bits `m` fit every slot; none at a free number.
+    modes: u64,
+    /// Bit `i` is set when operand `i` is unused.
+    unused: u8,
+    code: Opcode,
+}
+
+impl Fits {
+    const fn of(code: u8) -> Fits {
+        let mut f = Fits {
+            modes: 0,
+            unused: 0,
+            code: Opcode::Ret,
+        };
+        let Some((op, [a, b, c])) = Opcode::slots_of(code) else {
+            return f;
+        };
+        f.code = op;
+        let slots = [(0, a), (1, b), (2, c)];
+        let mut rest = slots.as_slice();
+        f.modes = u64::MAX;
+        while let [(i, slot), tail @ ..] = rest {
+            let none = matches!(slot, Slot::None);
+            f.unused |= (none as u8) << *i;
+            let mut m = 0;
+            while m < 64 {
+                let mode = Mode::from_bits(m >> (2 * *i));
+                if !(slot.accepts(mode) || none && matches!(mode, Mode::Reg)) {
+                    f.modes &= !(1 << m);
+                }
+                m += 1;
+            }
+            rest = tail;
+        }
+        f
+    }
+}
+
+/// [`Fits`] by opcode byte.
+static FITS: [Fits; 256] = {
+    let mut all = [Fits::of(0); 256];
+    let mut rest = all.as_mut_slice();
+    let mut code = 0u16;
+    while let Some((f, tail)) = rest.split_first_mut() {
+        *f = Fits::of(code as u8);
+        rest = tail;
+        code += 1;
+    }
+    all
+};
+
 impl Instr {
     /// An instruction from its opcode and operands.
     pub const fn new(op: Opcode, a: Arg, b: Arg, c: Arg) -> Instr {
@@ -211,7 +266,45 @@ impl Instr {
     }
 
     /// Unpacks an op, checking the opcode, the mode bits and every operand against its slot.
+    ///
+    /// The checks of the mode bits are one test of a bit worked out at compile
+    /// time ([`FITS`]); an op that fails any check goes through
+    /// [`Instr::decode_slots`], which names what is wrong.
+    #[inline]
     pub fn decode(op: Op) -> Result<Instr, DecodeError> {
+        match Instr::decode_fit(op) {
+            Some(i) => Ok(i),
+            None => Instr::decode_slots(op),
+        }
+    }
+
+    /// [`Instr::decode`] of an op with nothing wrong, or `None`.
+    fn decode_fit(op: Op) -> Option<Instr> {
+        let fits = FITS.get(usize::from(op.opcode))?;
+        if op.modes >> 6 != 0 || fits.modes >> op.modes & 1 == 0 {
+            return None;
+        }
+        let arg = |i: u8, v: u16| {
+            if fits.unused >> i & 1 != 0 {
+                return (v == 0).then_some(Arg::None);
+            }
+            match Mode::from_bits(op.modes >> (2 * i)) {
+                Mode::Reg => (v < REGS).then_some(Arg::Reg(v as u8)),
+                Mode::Imm => Some(Arg::Imm(v)),
+                Mode::Const => Some(Arg::Const(v)),
+                Mode::Ctx => Ctx::from_u16(v).map(Arg::Ctx),
+            }
+        };
+        Some(Instr {
+            op: fits.code,
+            args: [arg(0, op.a)?, arg(1, op.b)?, arg(2, op.c)?],
+        })
+    }
+
+    /// [`Instr::decode`], one operand after the other against its slot.
+    #[cold]
+    #[inline(never)]
+    fn decode_slots(op: Op) -> Result<Instr, DecodeError> {
         let info = Opcode::row_from_u8(op.opcode).ok_or(DecodeError::Opcode(op.opcode))?;
         if op.modes >> 6 != 0 {
             return Err(DecodeError::ModeHigh(op.modes));
@@ -282,4 +375,37 @@ pub const fn zone_operand(zone: u8, position: u8) -> u16 {
 pub const fn key_operand(kind: u8, once: bool, qualifier: u8) -> u16 {
     assert!(kind < 128, "an internal event kind cannot be a key (D5)");
     kind as u16 | (once as u16) << 7 | (qualifier as u16) << 8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Instr, Op};
+
+    /// The quick way takes exactly the ops the slot by slot way accepts, with
+    /// the same answer: no well-formed op is checked twice.
+    #[test]
+    fn the_quick_way_takes_every_well_formed_op() {
+        let vals = [0u16, 1, 7, 8, u16::MAX];
+        let mut taken = 0;
+        for k in 0..=u16::MAX {
+            let [opcode, modes] = k.to_le_bytes();
+            for a in vals {
+                for b in vals {
+                    for c in vals {
+                        let op = Op {
+                            opcode,
+                            modes,
+                            a,
+                            b,
+                            c,
+                        };
+                        let quick = Instr::decode_fit(op);
+                        assert_eq!(quick, Instr::decode_slots(op).ok(), "{op:?}");
+                        taken += u32::from(quick.is_some());
+                    }
+                }
+            }
+        }
+        assert_ne!(taken, 0);
+    }
 }

@@ -130,36 +130,51 @@ pub fn entry_to_bytes(e: &CeEntry) -> [u8; CeEntry::SIZE] {
     b
 }
 
-/// The entry from its 32 spec bytes.
+/// The entry from its 32 spec bytes; bytes past the end of `b` read as zero.
+/// Out of line: inlined, it costs the refreshes that decode nothing a spill.
+#[inline(never)]
 pub fn entry_from_bytes(b: &[u8]) -> CeEntry {
-    let mut at = 0;
-    let mut take = |n: usize| -> u32 {
-        let mut v = 0u32;
-        for i in 0..n {
-            v |= (b.get(at + i).copied().unwrap_or(0) as u32) << (8 * i);
-        }
-        at += n;
-        v
-    };
-    CeEntry {
-        src: take(4),
-        ts: take(4),
-        scope: take(4),
-        routine: take(2) as u16,
-        part: take(1) as u8,
-        layer: take(1) as u8,
-        record: take(2) as u16,
-        filter: take(2) as u16,
-        order: take(2) as u16,
-        // Fits: the i16 the encoder wrote in two bytes, read back bit for bit.
-        value: take(2) as u16 as i16,
-        flags: take(1) as u8,
-        zones: take(1) as u8,
-        text_map: take(1) as u8,
-        cluster: take(1) as u8,
-        effect: take(2) as u16,
-        reserve: take(2) as u16,
+    match b.first_chunk::<{ CeEntry::SIZE }>() {
+        Some(x) => decode(x),
+        None => decode_short(b),
     }
+}
+
+/// The entry at the codec's offsets. The length is in the type, so each field
+/// is one load, with no bound to test.
+#[inline]
+fn decode(x: &[u8; CeEntry::SIZE]) -> CeEntry {
+    let byte = |i: usize| x.get(i).copied().unwrap_or(0);
+    CeEntry {
+        src: u32_at(x, 0),
+        ts: u32_at(x, 4),
+        scope: u32_at(x, 8),
+        routine: u16_at(x, 12),
+        part: byte(14),
+        layer: byte(15),
+        record: u16_at(x, 16),
+        filter: u16_at(x, 18),
+        order: u16_at(x, 20),
+        // Fits: the i16 the encoder wrote in two bytes, read back bit for bit.
+        value: u16_at(x, 22) as i16,
+        flags: byte(24),
+        zones: byte(25),
+        text_map: byte(26),
+        cluster: byte(27),
+        effect: u16_at(x, 28),
+        reserve: u16_at(x, 30),
+    }
+}
+
+/// [`entry_from_bytes`] of fewer than 32 bytes: the missing ones are zero.
+#[cold]
+#[inline(never)]
+fn decode_short(b: &[u8]) -> CeEntry {
+    let mut x = [0u8; CeEntry::SIZE];
+    for (d, &s) in x.iter_mut().zip(b) {
+        *d = s;
+    }
+    decode(&x)
 }
 
 /// Entry `i`'s layer byte, read in place (the codec's offset 15), without
