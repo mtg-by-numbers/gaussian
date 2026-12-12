@@ -288,9 +288,9 @@ pub(super) fn abilities<'a>(
             }
             Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
             Ability::TriggersAgain(x) => super::again::row(x, st, &mut row.again)?,
-            a @ (Ability::CounterBand(_) | Ability::EntersPrepared) => {
-                return Err(pending::ability(a));
-            }
+            // CR 723.3a: the entry row carries it (`gx_prog::enter::Entry::prepared`).
+            Ability::EntersPrepared => row.enter.prepared = true,
+            a @ Ability::CounterBand(_) => return Err(pending::ability(a)),
         }
         on_ability(idx, s0, t0, a0, row);
     }

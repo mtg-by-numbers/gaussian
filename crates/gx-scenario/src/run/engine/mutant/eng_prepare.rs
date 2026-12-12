@@ -18,6 +18,10 @@ group! {
     /// A card with a prepare spell lists a cast of the spell from its own
     /// card in hand (wrong, CR 723.3, 723.4).
     PrepareSpellCastFromHand,
+    /// A permanent that enters prepared is not prepared in the batch of its
+    /// entry: no designation and no copy of its prepare spell (CR 723.3a,
+    /// 614.1c).
+    EntersPreparedLate,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
         "prepared-copy-castable-by-owner",
     ),
     (M::PrepareSpellCastFromHand, "prepare-spell-cast-from-hand"),
+    (M::EntersPreparedLate, "enters-prepared-late"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -59,6 +64,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["723.3", "723.4"],
         &["the-prepare-spell-is-never-cast-from-its-card"],
     ),
+    (
+        M::EntersPreparedLate,
+        &["723.3a", "614.1c"],
+        &[
+            "a-real-card-cast-from-hand-enters-prepared",
+            "a-real-card-put-onto-the-battlefield-enters-prepared",
+            "a-token-copy-of-a-prepare-card-enters-prepared",
+            "a-prepare-card-entering-under-another-player-is-prepared-for-them",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -76,4 +91,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::PrepareSpellCastFromHand,
         "gx-core::control::cast::faces",
     ),
+    (M::EntersPreparedLate, "gx-core::act::entering"),
 ];

@@ -1,0 +1,34 @@
+# A real creature (Oracle id 02125db4-4507-467a-ac0c-406de2c7d533) put onto the
+# battlefield by an effect, not cast, enters prepared as well (CR 723.3a,
+# 614.1c): the entry flag is read from the card on every entry, so the permanent
+# is prepared and its spell copy waits in exile.
+scenario a-real-card-put-onto-the-battlefield-enters-prepared
+cites 723.3a 723.3c 614.1c
+source cr-rule 723.3a
+seats 4
+format commander
+tag designation oracle cast
+def "Stand-in Eater" oracle 02125db4-4507-467a-ac0c-406de2c7d533
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Marsh"
+card p1 graveyard "Stand-in Eater" as @eater
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+count p1 exile 0
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @eater p1 0
+
+[expect]
+zone @eater battlefield
+prepared @eater
+count p1 exile 1
+castable-as @eater prepared
