@@ -395,6 +395,7 @@ files! {
     ward_layer6_trace = "ward_layer6_trace.rs",
     ward_life = "ward_life.rs",
     ward_scope_layers = "ward_scope_layers.rs",
+    watched_history = "watched_history.rs",
     wear_off_skip = "wear_off_skip.rs",
     x_max_flex_pips = "x_max_flex_pips.rs",
     x_target_castability = "x_target_castability.rs",
