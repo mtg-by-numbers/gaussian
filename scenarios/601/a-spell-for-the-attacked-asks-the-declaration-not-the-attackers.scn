@@ -53,14 +53,14 @@ p1 op ATTACH_TO @leash @three
 [expect]
 out-of-combat @one
 zone @two graveyard
-controller @three p4
-out-of-combat @three
 not-offered cast @r1
 
 [actions]
 p1 pass
 
 [expect]
+controller @three p4
+out-of-combat @three
 offered cast @r2
 
 [actions]
