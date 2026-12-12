@@ -173,6 +173,22 @@ pub trait Program {
     fn role_subtype(&self) -> u16 {
         0
     }
+    /// The program's subtype ids (02 "Subtypes in faces and filters") of
+    /// `Equipment` and `Aura` (CR 301.5, 303.4, 700.9), in that order; `0` for
+    /// one the program never names. Read only for a host that has an
+    /// attachment, by an attachment-state filter. The default finds them by name
+    /// (one walk of the subtype list); a program that has them to hand overrides it.
+    fn attachment_subtypes(&self) -> [u16; 2] {
+        let mut out = [0; 2];
+        for id in 1..self.subtype_id_end() {
+            match self.subtype_name(id) {
+                Some("Equipment") => out[0] = id,
+                Some("Aura") => out[1] = id,
+                _ => {}
+            }
+        }
+        out
+    }
     /// Triggered ability `i` of face `face` of card `card`, in printed
     /// order (08; `trig_index` and the observe step). None by default.
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {

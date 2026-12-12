@@ -102,6 +102,10 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // CR 301.5, 303.4: permanents attached to an object are tested by the
         // program scope (`program_scope`).
         Filter::AttachedTo(_) => return Err(atom("attached to")),
+        // CR 700.9: a static's scope does not read the attachment chain yet.
+        Filter::Modified | Filter::Equipped | Filter::Enchanted => {
+            return Err(atom("attachment state"));
+        }
     }
     Ok(())
 }

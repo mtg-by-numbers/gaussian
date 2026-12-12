@@ -280,6 +280,7 @@ impl Program for OracleBook {
         fn basic_land_subtypes(&self) -> [u16; 5];
         fn siege_subtype(&self) -> u16;
         fn role_subtype(&self) -> u16;
+        fn attachment_subtypes(&self) -> [u16; 2];
         fn has_entries(&self) -> bool;
         fn entry(&self, card: u16, face: u8) -> Entry;
         fn printed_defense(&self, card: u16, face: u8) -> i16;

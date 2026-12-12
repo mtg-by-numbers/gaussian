@@ -345,6 +345,7 @@ files! {
     w11_players = "w11_players.rs",
     ward = "ward.rs",
     warp = "warp.rs",
+    worn_filter = "worn_filter.rs",
     x_filter = "x_filter.rs",
     yard_cast = "yard_cast.rs",
     yard_cost = "yard_cost.rs",

@@ -500,7 +500,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
-        crate::facts::fill_turn_history_opt(&mut c, &t.filter, &r, si);
+        fill_subject(&mut c, &t.filter, (&v, prog), &r, si);
         let attached = if t.filter.reads_attached() {
             super::attached_of(r.slots, e.source)
         } else {
@@ -614,4 +614,21 @@ pub(super) fn state_held<G: EmitStore + Source + ?Sized>(g: &mut G, e: &TrigEntr
     }
     let f = g.facts();
     zone::segment(f.order, f.zones, f.index, zone::stack(f.n)).len() >= 2
+}
+
+/// Fills a trigger subject's turn history, counters and attachment state from
+/// its live slot (CR 122.1, 700.9); a look-back event is matched before the
+/// batch is written (CR 603.10a), so a leaver still has its slot.
+fn fill_subject<B: ?Sized>(
+    c: &mut pf::Candidate,
+    f: &pf::Filter,
+    view: (&gx_view::derive::View<'_>, &dyn Program),
+    r: &gx_state::event::emit::Regions<'_, B>,
+    si: Option<usize>,
+) {
+    crate::facts::fill_turn_history_opt(c, f, r, si);
+    if let Some(si) = si {
+        chars::fill_counters(c, f, r.counter_spill, r.slots.get(si));
+        chars::fill_worn(c, f, view, (r.slots, r.counter_spill), si);
+    }
 }
