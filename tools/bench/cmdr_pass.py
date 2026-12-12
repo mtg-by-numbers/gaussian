@@ -14,6 +14,9 @@ set and compare two builds game by game. It builds nothing and writes only under
       Plays every table of DIR (each *.ids.tsv at all four seats) and the mix of our four precons, and
       compares the incremental `chars` with a rebuild from zero at every decision. --old also compares
       the games with another build. Exits 1 on any difference. No valgrind.
+  python3 -I tools/bench/cmdr_pass.py cost --lists DIR --out RUN.json [--against EARLIER.json] [--only 001,002]
+      What each list costs to pilot, engine and policy apart, against the median list, with the lists
+      far over it and the turn to profile. --against compares with an earlier run, over equal games.
 
 Counts are Callgrind's, taken as tools/bench/run.py takes them: one unit less the bare setup. BIN is a
 `cargo build --profile profiling -p gx-bench --bin gx-bench` binary (release code plus line tables).
@@ -33,6 +36,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cmdr_cost  # noqa: E402
 import run as R  # noqa: E402
 
 BIN = os.path.join(R.ROOT, "target", "profiling", "gx-bench")
@@ -214,6 +218,13 @@ def check(args):
     return 1 if bad else 0
 
 
+def commit():
+    """The checkout's commit, marked when the tree differs from it. The binary is taken to be built from it."""
+    def git(*a):
+        return subprocess.run(["git", "-C", R.ROOT, *a], capture_output=True, text=True).stdout.strip()
+    return git("rev-parse", "--short=12", "HEAD") + ("+changes" if git("status", "--porcelain", "-uno") else "")
+
+
 def rows_of(args):
     if args.rows:
         return args.rows.split(",")
@@ -238,9 +249,20 @@ def main(argv=None):
     k.add_argument("--old")
     k.add_argument("--lists", required=True)
     k.add_argument("--seeds", default="1,2,3")
+    o = sub.add_parser("cost")
+    o.add_argument("--bin", default=BIN)
+    o.add_argument("--lists", required=True)
+    o.add_argument("--out", required=True)
+    o.add_argument("--against")
+    o.add_argument("--only")
+    o.add_argument("--commit", help="what BIN was built from; else this checkout's commit")
+    o.add_argument("--seeds", default="1,2,3")
     args = ap.parse_args(argv)
     if args.cmd == "check":
         return check(args)
+    if args.cmd == "cost":
+        with ThreadPoolExecutor(max_workers=min(6, R.workers(64))) as ex:
+            return cmdr_cost.main(args, MIX, R.parse_plays, args.commit or commit(), R.scratch(), ex)
     rows = rows_of(args)
     if args.cmd == "profile":
         got = tables(args.bin, rows)

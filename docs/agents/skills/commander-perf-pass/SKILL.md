@@ -31,6 +31,14 @@ Each table prints instructions per decision and decisions per game. Never mix th
 
 Keep the `old` binary. Every later step needs it.
 
+The table set is small. To see which other decks cost far more than usual, and where:
+
+```sh
+python3 -I tools/bench/cmdr_pass.py cost --bin target/bench-scratch/old --lists DIR --out RUN.json
+```
+
+DIR is the directory of step 5. Each list gets its instructions a game, a turn and a decision, with the engine and the policy apart, against the median list. A list at twice the median or more is flagged, with the factor behind it: only *more work a decision* points at the engine. For a flagged list it prints the dearest turn and the command that profiles it; the dump of that turn is one file, which `callgrind_annotate` reads. Keep RUN.json: `--against RUN.json` compares a later run over the games that are the same game.
+
 ## 2. Choose
 
 Look at the share *with callees* as well as the own share. A function that costs 5% itself under a refresh that costs 50% is a symptom of the refresh. Prefer, in this order:
