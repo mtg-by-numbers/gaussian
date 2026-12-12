@@ -111,6 +111,7 @@ impl super::Mutation {
             Self::CrCompileFramesA(m) => Some(super::cr_compile_frames_a::toggle(m)),
             Self::CrCompileR8(m) => Some(super::cr_compile_r8::toggle(m)),
             Self::CrCompileKeywordAct(m) => Some(super::cr_compile_keyword_act::toggle(m)),
+            Self::CrCompileManifest(m) => Some(super::cr_compile_manifest::toggle(m)),
             Self::CrCompilePopulate(m) => Some(super::cr_compile_populate::toggle(m)),
             Self::CrCompileIncubate(m) => Some(super::cr_compile_incubate::toggle(m)),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),

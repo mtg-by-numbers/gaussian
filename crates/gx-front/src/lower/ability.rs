@@ -305,6 +305,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("AddMana") => super::mana::add_mana(a)?,
         Some("CreateTokens") => super::tokens::effect(a)?,
         Some("Keyword") => super::tokens::keyword_action(a)?,
+        Some("Manifest") => super::keyword_act::manifest(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
         Some("PlayCards") => super::play::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
