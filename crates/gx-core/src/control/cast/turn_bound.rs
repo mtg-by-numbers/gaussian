@@ -1,29 +1,51 @@
-//! The cast restriction "only from the caster's `n`-th turn on" (CR 601.3,
-//! 117.1a): the turn bound a face's casting records name, read by
-//! `castable_card` in the parent module.
+//! The cast restrictions "only from the caster's `n`-th turn on" (CR 601.3,
+//! 117.1a) and "only during the declare attackers step and only if you've been
+//! attacked this step" (CR 601.3, 508.1), as a face's casting records name
+//! them, read by `castable_card` in the parent module.
 
+use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::chars;
 
 use super::super::{Ctx, GameStore, StepError};
 use super::Listing;
+use crate::control::step::id;
 
-/// The first turn this face may be cast from: the largest turn bound among its
-/// casting records, `None` when none names one. Cold: only a program with a
+/// The first turn this face may be cast from (the largest turn bound among its
+/// casting records, 0 for none) and whether one holds the cast to the step in
+/// which the caster was attacked. Cold: only a program with a
 /// casting record reaches it, and a program without one never pays for it.
 #[cold]
 #[inline(never)]
-pub(super) fn after_turn(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> Option<u8> {
-    chars::casting_active(prog, card, face)
-        .map(|c| c.after_turn())
-        .filter(|&n| n != 0)
-        .max()
+fn bounds(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> (u8, bool) {
+    chars::casting_active(prog, card, face).fold((0, false), |(n, at), c| {
+        (n.max(c.after_turn()), at || c.when_attacked())
+    })
 }
 
-/// Whether `seat` may cast the card in `slot` now, by the face's turn bound
-/// (CR 601.3, 117.1a): true for a face with no bound, else only once the
-/// seat's own turns begun reach it.
+/// Whether a creature was declared as an attacker against `seat` in the
+/// declare attackers step that runs now (CR 508.1, 508.6): read from what each
+/// permanent was declared to attack, so a reselected attacker and one removed
+/// from combat still count, and one put onto the battlefield attacking (CR
+/// 508.4) or attacking a planeswalker or a battle does not.
+#[cold]
+#[inline(never)]
+fn attacked_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
+    let r = g.regions();
+    if r.turn_plan.cursor != id::ATTACKERS && !gx_state::mutant::on("cast-when-attacked-any-step") {
+        return false;
+    }
+    gx_state::mutant::on("cast-when-attacked-any-seat")
+        || r.facts
+            .iter()
+            .any(|&w| facts::get(w, facts::ATTACKED_SEAT) == u64::from(seat) + 1)
+}
+
+/// Whether `seat` may cast the card in `slot` now, by the face's cast
+/// restrictions (CR 601.3, 117.1a, 508.1): true for a face with none, else
+/// only once the seat's own turns begun reach the bound, and only in the step
+/// in which the seat was attacked if a record asks for it.
 pub(super) fn allows<J, L, G, C>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -36,9 +58,13 @@ where
     G: GameStore,
     C: ChanceSource,
 {
-    let Some(n) = after_turn(cx.env.derive.prog, card, face) else {
+    let (n, when_attacked) = bounds(cx.env.derive.prog, card, face);
+    if when_attacked && !attacked_now(cx.g, seat) {
+        return Ok(false);
+    }
+    if n == 0 {
         return Ok(true);
-    };
+    }
     Ok(cx
         .g
         .regions()

@@ -117,3 +117,44 @@ fn another_player_refuses_by_shape() {
         "shape:cast require".to_owned()
     );
 }
+
+/// The two halves of "only during the declare attackers step and only if
+/// you've been attacked this step" (CR 601.3, 508.1).
+const STEP: &str = r#"{"kind":"Window","args":"DeclareAttackers"}"#;
+const ATTACKED: &str = r#"{"kind":"PlayerState","args":{"player":{"kind":"AbilityController"},"state":"BeingAttacked"}}"#;
+
+fn all_of(parts: &[&str]) -> String {
+    casting(&format!(
+        r#"{{"Require":{{"kind":"AllOf","args":[{}]}}}}"#,
+        parts.join(",")
+    ))
+}
+
+#[test]
+fn the_attacked_this_step_pair_lowers_in_either_order() {
+    for x in [all_of(&[STEP, ATTACKED]), all_of(&[ATTACKED, STEP])] {
+        assert_eq!(lowered(&x), Casting::OnlyWhenAttacked);
+        for k in ["Condition::PlayerState", "PlayerState::BeingAttacked"] {
+            assert!(gx_front::lower::lanes::exempt(&json(&x), k), "{k}");
+            assert!(!gx_front::lower::lanes::lowered(k), "{k} elsewhere refuses");
+        }
+    }
+}
+
+/// One half alone, a third condition, another player or another step keeps its
+/// refusal, and so does the parser kind.
+#[test]
+fn any_other_attacked_condition_refuses() {
+    let other = ATTACKED.replace("AbilityController", "Affected");
+    let blocks = STEP.replace("DeclareAttackers", "DeclareBlockers");
+    for x in [
+        all_of(&[ATTACKED]),
+        all_of(&[STEP, STEP]),
+        all_of(&[STEP, ATTACKED, STEP]),
+        all_of(&[STEP, &other]),
+        all_of(&[&blocks, ATTACKED]),
+    ] {
+        assert_eq!(refusal(&x), "shape:cast require");
+        assert!(!gx_front::lower::lanes::exempt(&json(&x), "PlayerState::BeingAttacked"));
+    }
+}

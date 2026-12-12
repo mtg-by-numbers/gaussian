@@ -521,7 +521,7 @@ impl Walk<'_, '_> {
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
             static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(e) == Some(true),
             static_cond::HOST_CONTROLLER_NOT_MONARCH => self.host_monarch(e) == Some(false),
-            static_cond::HOST_MATCHES => self.host_matches(e, ctl),
+            static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES => self.host_matches(e, ctl),
             // CR 102.1, 500.1: the controller is the active player.
             static_cond::DURING_YOUR_TURN => ctl == self.f.active,
             static_cond::LIFE_AT_LEAST => {
@@ -658,7 +658,7 @@ impl Walk<'_, '_> {
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
             static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(e) == Some(true),
             static_cond::HOST_CONTROLLER_NOT_MONARCH => self.host_monarch(e) == Some(false),
-            static_cond::HOST_MATCHES => self.host_matches(e, ctl),
+            static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES => self.host_matches(e, ctl),
             // CR 102.1, 500.1: the controller is the active player.
             static_cond::DURING_YOUR_TURN => ctl == self.f.active,
             static_cond::LIFE_AT_LEAST => {

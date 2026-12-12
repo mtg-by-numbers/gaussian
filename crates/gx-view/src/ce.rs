@@ -506,6 +506,7 @@ fn push_static_parts(
             | part::static_cond::LINKED_CREATURE_CARD
             | part::static_cond::HOST_MATCHES
             | part::static_cond::MAX_SPEED
+            | part::static_cond::SOURCE_MATCHES
             | part::static_cond::OPPONENT_SEAT_COUNTERS
     ) || (reserve as u8 == part::static_cond::TURN_HISTORY
         && !gx_state::mutant::on("static-turn-history-not-rewalked"))
