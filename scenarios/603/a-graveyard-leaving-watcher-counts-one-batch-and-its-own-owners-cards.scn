@@ -1,0 +1,64 @@
+# A watcher for "whenever one or more creature cards leave your graveyard"
+# triggers once for a whole batch of its owner's creature cards (CR 603.2c,
+# 603.10a); a land card leaving is not a creature card, and a card leaving an
+# opponent's graveyard is not leaving yours (CR 404.1). A second watcher for
+# "whenever a card leaves your graveyard" triggers once per card.
+scenario a-graveyard-leaving-watcher-counts-one-batch-and-its-own-owners-cards
+cites 603.2c
+source cr-rule 603.10a
+seats 2
+format duel
+tag trigger zone look-back batch
+def "Stand-in Lantern" enchantment triggered leaves-your-graveyard batch from "creature in-graveyard" "GAIN_LIFE ctx.controller, #1; RET"
+def "Stand-in Mirror" enchantment triggered leaves-your-graveyard "GAIN_LIFE ctx.controller, #10; RET"
+def "Field Hound" creature cost {0} 2/2
+def "Stand-in Meadow" land
+def "Land Wave" sorcery cost {0} filter "land in-graveyard" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; EXILE r0; NEXT #1; BATCH_CLOSE; RET"
+def "Hound Wave" sorcery cost {0} filter "creature in-graveyard" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; EXILE r0; NEXT #1; BATCH_CLOSE; RET"
+
+[setup]
+card p1 battlefield "Stand-in Lantern"
+card p1 battlefield "Stand-in Mirror"
+card p1 graveyard "Field Hound" as @h1
+card p1 graveyard "Field Hound" as @h2
+card p1 graveyard "Stand-in Meadow" as @meadow
+card p2 graveyard "Field Hound" as @theirs
+card p1 hand "Land Wave" as @lw
+card p1 hand "Hound Wave" as @hw
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A land card leaving: the singular watcher gains 10, the creature batch none.
+[actions]
+p1 cast @lw
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @meadow exile
+life p1 30
+
+# Two of its creature cards and one of the opponent's leave at once: the
+# batch watcher gains 1, the singular one 10 for each of the two.
+[actions]
+p1 cast @hw
+p1 pass
+p2 pass
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @h1 exile
+zone @h2 exile
+zone @theirs exile
+life p1 51
