@@ -4,7 +4,10 @@
 use gx_core::control::activate::{MAX_ABILITIES, coupled_ready};
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS, MAX_PLANS, Yield};
 use gx_core::control::{Ctx, Decision, Env};
-use gx_core::mana::{self, coupled::REPEAT};
+use gx_core::mana::{
+    self,
+    coupled::{COST_ADMIT, REPEAT},
+};
 use gx_prog::spell::{GENERIC, leg};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::journal::NoJournal;
@@ -60,8 +63,25 @@ fn sources(steps: &Steps) -> usize {
     all.iter().enumerate().filter(new).count()
 }
 
+/// What the sources of a payment may make: with `costed`, also mana that pays
+/// only the cost of a source that costs mana ([`COST_ADMIT`]; CR 106.6).
+pub(super) fn widest(admit: u128, costed: bool) -> u128 {
+    admit | if costed { COST_ADMIT } else { 0 }
+}
+
+/// Whether `p` makes mana that the payment itself admits, and not only mana for
+/// the cost of a source ([`COST_ADMIT`]; CR 106.6).
+fn pays_total(p: &PlanCand, admit: u128) -> bool {
+    match p.yield_ {
+        Yield::Fixed { words, len, .. } => words[..usize::from(len)]
+            .iter()
+            .any(|&w| mana::admits(admit, unit::key_of(w))),
+        Yield::Flex { rest, .. } => mana::admits(admit, rest),
+    }
+}
+
 fn spend(pool: &Pool, cost: &[u8; 8]) -> Option<Pool> {
-    let take = mana::plan(pool, cost, 0)?;
+    let take = mana::plan(pool, cost, COST_ADMIT)?;
     let mut out = *pool;
     for (c, &t) in out.iter_mut().zip(&take) {
         if t > 0 {
@@ -195,7 +215,7 @@ impl Search<'_> {
             }
         }
         let (mut masks, ds) = ([0u32; MAX_PLANS], &dd[..nd]);
-        let Some(nm) = plan::each_minimal(&base.0, &c.4, ds, 0, &mut masks) else {
+        let Some(nm) = plan::each_minimal(&base.0, &c.4, ds, COST_ADMIT, &mut masks) else {
             return;
         };
         for &mask in &masks[..nm] {
@@ -206,12 +226,12 @@ impl Search<'_> {
             for (j, slot) in ch.iter_mut().enumerate().take(nd) {
                 *slot = mask & (1u32 << j) != 0;
             }
-            if !plan::assign_admit(&base.0, &c.4, ds, &ch[..nd], 0, &mut asg[..nd]) {
+            if !plan::assign_admit(&base.0, &c.4, ds, &ch[..nd], COST_ADMIT, &mut asg[..nd]) {
                 continue;
             }
             s.least_life(
                 self.0.1,
-                (&base.0, &c.4, 0),
+                (&base.0, &c.4, COST_ADMIT),
                 (ds, &ch[..nd]),
                 &mut asg[..nd],
             );
@@ -226,12 +246,12 @@ impl Search<'_> {
 
     fn finish<P: Program>(&mut self, s: &mut CanonSession<'_, P>, st: &St0) -> bool {
         let (mut rem, mut rn) = ([PlanCand::EMPTY; MAX_CANDS], 0);
+        let ((d, codes, pips, admit, _), mut rm) = (self.0, Multi::new());
         for (i, &p) in self.1.iter().enumerate() {
-            if st.1 & (1u32 << i) == 0 {
+            if st.1 & (1u32 << i) == 0 && pays_total(&p, admit) {
                 (rem[rn], rn) = (p, rn + 1);
             }
         }
-        let ((d, codes, pips, admit, _), mut rm) = (self.0, Multi::new());
         rn = s.add_altpay((d, codes, pips), (&mut rem, &mut rm), rn, &st.3.0[..st.3.1]);
         let (mut ch, mut asg) = ([false; MAX_CANDS], [unit::NO_TYPE; MAX_CANDS]);
         let (rs, cs, ag) = (&mut rem[..rn], &mut ch[..rn], &mut asg[..rn]);

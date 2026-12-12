@@ -196,6 +196,13 @@ fn restriction_admits(game: &Game, q: &ActionOption, purpose: PayFor) -> bool {
     }
 }
 
+/// Whether the mana of option `q`, which does not pay for `purpose`, pays the cost of every mana ability in `options`
+/// that costs mana (CR 106.6: that cost is an ability's).
+fn pays_filters(game: &Game, q: &ActionOption, options: &[ActionOption]) -> bool {
+    let mut filters = options.iter().filter(|f| is_costed(game, f)).filter_map(|f| f.source).peekable();
+    filters.peek().is_some() && filters.all(|f| restriction_admits(game, q, Some((ActionKind::ActivateAbility, f))))
+}
+
 /// Which of the mana options `opts` a payment can count together: several whose cost sacrifices one of the same
 /// permanents (two that each sacrifice a Food, with one Food) count only as often as there are such permanents.
 fn together(game: &Game, me: PlayerId, opts: &[Option<&ActionOption>]) -> Vec<bool> {
@@ -1075,7 +1082,7 @@ impl Canon {
 
     /// The sources the canonical rule pays option `o` from: the pool and the mana abilities on offer that the
     /// payment's restrictions admit, the creatures or artifacts it could tap, and none of the permanent whose own
-    /// `{T}` the ability pays (CR 602.2b, 601.2h).
+    /// `{T}` the ability pays (CR 602.2b, 601.2h). Mana that pays only a filter's cost is marked [`FOR_COSTS`].
     fn pay_sources(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Vec<PaySource> {
         let (srcs, opts) = self.pool_and_sources(game, me, options);
         let purpose = purpose_of_option(o);
@@ -1083,16 +1090,15 @@ impl Canon {
         let kept: Vec<(PaySource, Option<&ActionOption>)> = srcs
             .into_iter()
             .zip(opts)
-            .filter(|(_, q)| {
-                q.is_none_or(|q| {
-                    (own.is_none() || q.source != own) && !is_costed(game, q) && restriction_admits(game, q, purpose) && !sacrifices_activated(game, me, q, o)
-                })
-            })
+            .filter(|(_, q)| q.is_none_or(|q| (own.is_none() || q.source != own) && !is_costed(game, q) && !sacrifices_activated(game, me, q, o)))
             .collect();
+        let (kept, others): (Vec<_>, Vec<_>) = kept.into_iter().partition(|(_, q)| q.is_none_or(|q| restriction_admits(game, q, purpose)));
         let opts: Vec<Option<&ActionOption>> = kept.iter().map(|k| k.1).collect();
         let fits = together(game, me, &opts);
         let mut srcs: Vec<PaySource> = kept.iter().zip(fits).filter(|(_, f)| *f).map(|(k, _)| k.0).collect();
         widen(&mut srcs, spend_any(game, me, purpose));
+        let others = others.iter().filter(|(_, q)| q.is_some_and(|q| pays_filters(game, q, options)));
+        srcs.extend(others.map(|(s, _)| PaySource { produces: s.produces | FOR_COSTS, ..*s }));
         let taps = self.tap_sources(game, me, o);
         srcs.extend(taps);
         if taps_itself(game, o) {
@@ -1207,7 +1213,7 @@ impl Canon {
                 *dst = n as u32;
             }
             // What the taps still to make, and the one being paid, add.
-            let mut later: Vec<PaySource> = run.sources.iter().filter(|s| run.taps.iter().any(|t| !t.costed && t.source == s.0)).map(|s| s.1).collect();
+            let mut later: Vec<PaySource> = run.sources.iter().filter(|s| s.1.produces & FOR_COSTS == 0 && run.taps.iter().any(|t| !t.costed && t.source == s.0)).map(|s| s.1).collect();
             for t in run.taps.iter().filter(|t| t.costed).chain([&c]) {
                 for &y in run.costed.iter().find(|k| k.source == t.source).map_or(&[][..], |k| &k.yields) {
                     let produces = t.sym.map(color_bit).filter(|b| y & b != 0).unwrap_or(y);
@@ -1345,7 +1351,8 @@ impl Canon {
         if n == 0 {
             return Vec::new();
         }
-        let srcs = self.pay_sources(game, me, options, o);
+        let mut srcs = self.pay_sources(game, me, options, o);
+        srcs.retain(|s| s.produces & FOR_COSTS == 0);
         match split_ways(game, me, &[&cost], Some(0), &srcs) {
             Some(Some((_, _, ways))) if ways.len() >= n => ways[ways.len() - n..].iter().map(|&w| w == 1).collect(),
             _ => Vec::new(),
@@ -1733,6 +1740,8 @@ impl Canon {
         // affordability test reads it; a static ability may let any type pay (CR 609.4b).
         let purpose = p.paying.map(|s| (if p.paying_act == act::CAST { ActionKind::CastSpell } else { ActionKind::ActivateAbility }, s)).filter(|_| p.paying_act != act::SPECIAL);
         let keep: Vec<bool> = opts.iter().map(|q| q.is_none_or(|q| restriction_admits(game, q, purpose))).collect();
+        let for_costs = |(_, q): &(&PaySource, &Option<&ActionOption>)| q.is_some_and(|q| !restriction_admits(game, q, purpose) && !sacrifices(game, q) && pays_filters(game, q, options));
+        let for_costs: Vec<PaySource> = srcs.iter().zip(&opts).filter(for_costs).map(|(s, _)| PaySource { produces: s.produces | FOR_COSTS, ..*s }).collect();
         let mut it = keep.iter();
         srcs.retain(|_| *it.next().unwrap_or(&true));
         let mut it = keep.iter();
@@ -1832,6 +1841,7 @@ impl Canon {
                 // First without sources that sacrifice themselves, then with them (grain rule 2).
                 for (from, sacrificing) in [(&lean_srcs, false), (&srcs, true)] {
                     let costed = self.costed_sources(game, me, options, purpose, sacrificing);
+                    let from = &[from.as_slice(), &for_costs].concat();
                     let Some(mut taps) = costed_plan(&costed, from, &plan) else { continue };
                     let sources: Vec<(u16, PaySource)> = permanents(from).into_iter().zip(from.iter().copied()).collect();
                     // What the tap phase lists later is planned here and tapped there.

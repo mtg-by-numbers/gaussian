@@ -36,6 +36,8 @@ const STOKER: u16 = 14;
 const WASTE: u16 = 15;
 /// Land: `{1}`, `{T}`: add `{G}{G}`.
 const SLUICE: u16 = 26;
+/// Creature: `{T}`: add `{U}` that only activates abilities.
+const SAGE: u16 = 28;
 /// Artifact: `{2}`, sacrifice a creature: nothing.
 const PIT: u16 = 16;
 /// Land: `{T}`: add `{C}`; `{T}`, tap an untapped creature you control: add `{G}`.
@@ -90,6 +92,7 @@ const U: [u32; 1] = made(1, 1);
 const R: [u32; 1] = made(3, 1);
 const G: [u32; 1] = made(4, 1);
 const GG: [u32; 1] = made(4, 2);
+const U_ABILITIES: [u32; 1] = [unit::word(unit::key(1, 1, unit::GENERIC), 1)];
 const C: [u32; 1] = made(5, 1);
 const CC: [u32; 1] = made(5, 2);
 
@@ -143,7 +146,7 @@ impl Program for Book {
                 types::ARTIFACT
             }
             DRONE | TEAM => types::ARTIFACT | types::CREATURE,
-            STOKER | GIANT | WALL | BRAID => types::CREATURE,
+            STOKER | GIANT | WALL | BRAID | SAGE => types::CREATURE,
             _ => types::LAND,
         };
         Face {
@@ -164,6 +167,9 @@ impl Program for Book {
             triggers: true,
             ..Features::NONE
         }
+    }
+    fn has_restricted_mana(&self) -> bool {
+        true
     }
     fn has_mana_trigger(&self) -> bool {
         true
@@ -214,6 +220,7 @@ impl Program for Book {
             (SLUICE, 0) => (true, &[], &GG),
             (BRAID, 0) => (true, &[], &WU),
             (STOKER, 0) => (true, &[], &R),
+            (SAGE, 0) => (true, &[], &U_ABILITIES),
             (WASTE | STABLE, 0) => (true, &[], &C),
             (DEPTH, 0) => (true, &[], &CC),
             (TEAM, 0) => (false, &self.tap_two, &C),
@@ -442,6 +449,22 @@ fn one_source_pays_a_sources_cost_and_the_rest() {
     assert_eq!(
         pay(SP_3, &[SLUICE, PYRE, DRONE, DRONE], false),
         paid(&[0], &[2, 3], 0)
+    );
+}
+
+/// Mana that only activates abilities pays the cost of a source that costs mana, and no part of the spell (CR 106.6,
+/// 605.1a): beside a land that makes any mana, that land is kept for the spell.
+#[test]
+fn mana_for_abilities_pays_a_sources_cost() {
+    assert_eq!(pay(SP_2, &[SLUICE, SAGE], false), paid(&[0, 1], &[], 0));
+    assert_eq!(
+        pay(SP_3, &[SLUICE, WASTE, SAGE], false),
+        paid(&[0, 1, 2], &[], 0)
+    );
+    // Either pays the cost: the set without a creature.
+    assert_eq!(
+        pay(SP_2, &[SAGE, SLUICE, WASTE], false),
+        paid(&[1, 2], &[], 0)
     );
 }
 
