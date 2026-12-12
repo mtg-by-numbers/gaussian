@@ -49,7 +49,7 @@ instead of skipping: `GX_ORACLE_REQUIRE=1 cargo test -p gx-front`. The other com
 
 | Command | Use it for |
 |---|---|
-| `cargo test -p <crate>` | one crate while iterating (the default) |
+| `cargo test -p <crate>` | one crate while iterating (the default); for `gx-bench`, name the files (`--test tests <file>::`) |
 | `tools/gate.sh --group test --pr` | what CI runs on a pull request: Bazel over the crates your diff touches |
 | `.bin/bazelisk test //crates/<crate>/...` | Bazel-only checks, such as a `BUILD.bazel` `srcs` or `data` entry Cargo cannot see |
 | `tools/repro/flake.sh <crate> <test> [N]` | does one test fail under load (N runs, `--load K`) |
