@@ -1,0 +1,111 @@
+//! A stack object's source and trigger kind, and an attacker's blockers, in
+//! the reference view (CR 113.7, 509.1, 509.1h, 602.2, 603.3). Hand-built
+//! board, no card data.
+
+gx_alloc::install!();
+
+use std::collections::BTreeMap;
+
+use gx_front::json::{self, Value};
+use gx_web::board::{Board, End, Names, Obj, SeatRow, view};
+
+fn ability(slot: u16, trig: bool, src: Option<u16>) -> Obj {
+    Obj {
+        slot,
+        ctl: 1,
+        own: 1,
+        trig,
+        src,
+        ..Obj::default()
+    }
+}
+
+fn permanent(slot: u16, blk: &[u16], blocked: bool) -> Obj {
+    Obj {
+        slot,
+        ctl: 0,
+        own: 0,
+        blk: blk.to_vec(),
+        blocked,
+        ..Obj::default()
+    }
+}
+
+fn read() -> Value {
+    let defs = BTreeMap::new();
+    let moves = [0u32; 32];
+    let n = Names {
+        defs: &defs,
+        moves: &moves,
+    };
+    let b = Board {
+        seat: 0,
+        seats: vec![SeatRow::default(); 4],
+        zones: vec![
+            (
+                "stack".into(),
+                None,
+                vec![
+                    ability(20, true, Some(10)),
+                    ability(21, false, Some(10)),
+                    ability(22, true, None),
+                ],
+            ),
+            (
+                "battlefield".into(),
+                None,
+                vec![
+                    permanent(10, &[11, 12], true),
+                    permanent(13, &[], true),
+                    permanent(14, &[], false),
+                ],
+            ),
+        ],
+        ..Board::default()
+    };
+    let names = vec![String::new(); 4];
+    let text = view(&n, &b, &names, End::default(), None);
+    json::parse(text.as_bytes()).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+fn id(slot: i64) -> i64 {
+    slot + 1
+}
+
+/// A triggered ability is `trigger`, an activated one `ability`; each names
+/// its source's id while it has one.
+#[test]
+fn stack_objects_name_their_kind_and_source() {
+    let v = read();
+    let st = v.get("stack").and_then(Value::arr).expect("stack");
+    let kind = |i: usize| st[i].get("kind").and_then(Value::str).unwrap_or("");
+    let src = |i: usize| st[i].get("source").and_then(Value::int);
+    assert_eq!((kind(0), src(0)), ("trigger", Some(id(10))));
+    assert_eq!((kind(1), src(1)), ("ability", Some(id(10))));
+    assert_eq!((kind(2), src(2)), ("trigger", None));
+}
+
+/// Two blockers are both listed; an attacker whose blockers left stays
+/// `blocked` (CR 509.1h) with no list; an unblocked one has neither.
+#[test]
+fn an_attacker_lists_blockers_and_stays_blocked() {
+    let v = read();
+    let ps = v.get("players").and_then(Value::arr).expect("players");
+    let bf = ps[0].get("battlefield").and_then(Value::arr).expect("bf");
+    let by = |slot: i64| {
+        bf.iter()
+            .find(|c| c.get("id").and_then(Value::int) == Some(id(slot)))
+            .unwrap_or_else(|| panic!("slot {slot}"))
+    };
+    let list: Vec<i64> = by(10)
+        .get("blocked_by")
+        .and_then(Value::arr)
+        .expect("list")
+        .iter()
+        .filter_map(Value::int)
+        .collect();
+    assert_eq!(list, [id(11), id(12)]);
+    assert!(by(10).get("blocked").is_some());
+    assert!(by(13).get("blocked_by").is_none() && by(13).get("blocked").is_some());
+    assert!(by(14).get("blocked_by").is_none() && by(14).get("blocked").is_none());
+}
