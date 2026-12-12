@@ -17,7 +17,7 @@
 //! left plus the yields; an activation first takes that cost-free word out
 //! of the supply, so a source never adds both nor pays its own cost. Exact within its limits, which only ever refuse:
 //! a yield pays the cost being paid and never another such ability's cost,
-//! a restricted unit or a multi-unit alternative pays no such cost (a source
+//! a unit restricted to anything but abilities or a multi-unit alternative pays no such cost (a source
 //! of several alternatives pays it with its one unrestricted unit), and a
 //! search past [`BUDGET`] steps answers false. Fixed arrays, no allocation
 //! (D2).
@@ -517,7 +517,7 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
     if node < mana::CELLS {
         let c = out.cells.get_mut(node)?;
         let (key, n) = (mana::key_of(*c), mana::count(*c));
-        if n == 0 || mana::class(key) != 0 || !accepts(g, key, type_mask(key)) {
+        if n == 0 || !pays_cost(key) || !accepts(g, key, type_mask(key)) {
             return None;
         }
         *c = u32::from(key) | u32::from(n - 1) << 16;
@@ -531,12 +531,36 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
     let key = *out.flex.keys.get(b)?;
     let mask = out.flex.masks.get(b)? & TYPE_BITS;
     let n = out.flex.counts.get_mut(b)?;
-    if *n == 0 || mask == 0 || mana::class(key) != 0 || !accepts(g, key, mask) {
+    if *n == 0 || mask == 0 || !pays_cost(key) || !accepts(g, key, mask) {
         return None;
     }
     *n -= 1;
     Some(out)
 }
+
+/// Whether a unit of `key` may pay a mana ability's cost (CR 106.6, 605.1a):
+/// an unrestricted unit does, and so does one that may be spent on any
+/// activated ability (ability use `Any`, [`admit`](crate::control::admit)
+/// class code `c & 7 == 1`), since the cost is an ability's. A unit for spells
+/// only, or for the abilities of one kind of source, pays none: the search
+/// only refuses.
+pub(crate) fn pays_cost(key: u16) -> bool {
+    let c = mana::class(key);
+    c == 0 || (c < 64 && c & 7 == 1 && !gx_state::mutant::on("coupled-cost-skips-ability-mana"))
+}
+
+/// The `admit` mask of a mana ability's cost: the classes [`pays_cost`] lets
+/// pay beside the unrestricted units.
+pub const COST_ADMIT: u128 = {
+    let (mut m, mut c) = (0u128, 1u32);
+    while c < 64 {
+        if c & 7 == 1 {
+            m |= 1 << c;
+        }
+        c += 1;
+    }
+    m
+};
 
 /// Multi-source buckets a cost's search may take a unit from.
 fn multi_nodes(sup: &Supply) -> usize {
@@ -573,7 +597,7 @@ fn take_multi(out: &mut Supply, b: usize, g: usize) -> bool {
                 type_mask(k)
             };
             a == 1
-                && mana::class(k) == 0
+                && pays_cost(k)
                 && m & !(TYPE_BITS | multi::GEN_ONLY) == 0
                 && if m & multi::GEN_ONLY != 0 {
                     g == super::G_GENERIC

@@ -76,11 +76,14 @@ impl Buffer for CountingDerived {
 
 struct CountingStore {
     inner: n4::Store,
+    /// Borrows of the store's regions: a scan makes one for each slot it looks at.
+    looks: u32,
 }
 
 impl CountingStore {
     const EMPTY: Self = Self {
         inner: n4::Store::EMPTY,
+        looks: 0,
     };
 }
 
@@ -90,6 +93,7 @@ impl EmitStore for CountingStore {
     const SLOTS: usize = n4::S;
 
     fn regions(&mut self) -> Regions<'_, Self::Marks> {
+        self.looks += 1;
         self.inner.regions()
     }
 }
@@ -521,4 +525,31 @@ fn board_many_legal_slots_matches_reference_and_pulls_once() {
         checks_first_excl <= 1,
         "first_candidate with source pulled Chars more than once: {checks_first_excl} fresh_mask checks"
     );
+}
+
+/// A scan looks at the objects in the zones its spec names (CR 115.1), so the
+/// cards in libraries cost it nothing, for one zone and for several.
+#[test]
+fn a_scan_looks_at_no_card_of_another_zone() {
+    let looks = |cards: u16, spec: &Target| {
+        let mut w = World::new();
+        w.put_bf(0, CARD_HEX);
+        w.put_bf(1, CARD_HEX);
+        w.put_gy(1, CARD_RELIC);
+        for k in 0..cards {
+            let seat = (k % 4) as u8;
+            w.place_in(zone::library(usize::from(seat)), seat, CARD_PLAIN);
+        }
+        let mine = w.put_bf(0, CARD_PLAIN);
+        let before = run_candidates(&mut w, spec, u16::MAX, 0).0;
+        let at = OBJECT_BASE + u32::from(mine.slot);
+        assert!(before.as_slice().contains(&at), "the last slot is found");
+        w.g.looks = 0;
+        let _ = run_candidates(&mut w, spec, u16::MAX, 0);
+        let _ = run_first(&mut w, spec, u16::MAX, 2);
+        w.g.looks
+    };
+    for spec in [CREATURE_ON_BF, CREATURE_BF_OR_GY] {
+        assert_eq!(looks(0, &spec), looks(60, &spec));
+    }
 }
