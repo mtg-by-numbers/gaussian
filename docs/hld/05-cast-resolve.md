@@ -929,7 +929,11 @@ answering the window with those abilities in slot order, less the
   surplus whose spent unit the matching picks wrongly for the rest gives no
   step: the window is posed as without the option, and the cast stays payable
   by hand. A board with no coupled entry runs one potential walk and nothing
-  more.
+  more. A filter that no set of floats can help is left out by one question on
+  the board as it stands (`refuted`): do the pool and every other source pay its
+  cost, and then, with its yield, the total? A float only turns mana of that
+  potential into the same mana in the pool, so a no is final; where sources share
+  a cost, or the potential is not exact, the question decides nothing.
 - **A source that gives up an object it chooses, after it.** When the filter
   step gives none and the potential pays the locked total (`activate::chosen`),
   the rule activates the lowest-slot, lowest-index ready mana ability with
