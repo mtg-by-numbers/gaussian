@@ -578,7 +578,7 @@ impl RealBook {
         let linked = tokens::link(&mut compiled, &mut backs)?;
         let copy = copyex::link(&mut compiled, &mut backs)?;
         let (token_names, riders) = (linked.names, linked.riders);
-        let mut dfc = faces::Faces::of(cards, &compiled, compiled.len());
+        let mut dfc = faces::Faces::of(cards, &compiled, compiled.len(), &linked.has_back);
         compiled.extend(backs);
         dfc.siege = faces::siege(&compiled, &st)?;
         // A row's id is its spell routine (the card id): every row must stay

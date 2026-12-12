@@ -220,6 +220,7 @@ pub const LOWERED: &[&str] = &[
     "PlayCost::Free",
     "Operation::Keyword",
     "KeywordAction::Investigate",
+    "KeywordAction::Incubate",
     "KeywordAction::BecomeMonarch",
     "KeywordAction::Explore",
     "KeywordAction::Amass",
