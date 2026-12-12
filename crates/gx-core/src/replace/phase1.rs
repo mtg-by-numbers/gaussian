@@ -8,7 +8,7 @@
 //! fresh-mask test when nothing moved.
 
 use super::{
-    Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, apply_entry, narrow,
+    Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, alike, apply_entry, narrow,
     owner_of, probe, protection, result, rider, shield_answer_ok,
 };
 use gx_state::event::{EmitStore, EventKind as K};
@@ -18,7 +18,9 @@ use gx_view::repl_index::{self, Bits, ReplIndex, flags};
 /// Phase 1 from row `cursor` (07 "Flow"): each member replaced to
 /// completion; `chosen` is an entry the decider picked for row `cursor`, or
 /// [`super::DECLINE`] with an optional entry it declined. A lone candidate
-/// applies with no choice only when it is mandatory (07 "Replace frame step").
+/// applies with no choice only when it is mandatory, and so does the first of
+/// several that are one ability over again ([`super::alike`]; 07 "Replace
+/// frame step").
 pub fn phase1<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -90,7 +92,7 @@ where
                 cursor,
                 first,
             );
-        if cant || lone {
+        if cant || lone || (repl_index::count(&sub) > 1 && alike::all(g, &idx, &ch, &sub)) {
             apply_entry(g, &idx, &ch, rows, cursor, first, 0)?;
             rider::after(g, pcx.prog, &ch, rows, cursor, &idx.entry(first))?;
             continue;

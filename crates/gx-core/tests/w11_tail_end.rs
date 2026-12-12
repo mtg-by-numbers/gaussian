@@ -468,7 +468,7 @@ fn last_pair(seed: u64) -> (W, u8, u8, ObjRef) {
     let (bear, _) = w.clasped(SINK, s, u);
     w.put(CARD, u, BF);
     w.put(stub::GAIN_PLUS_ONE, s, BF);
-    w.put(stub::GAIN_PLUS_ONE, s, BF);
+    w.put(stub::GAIN_PLUS_ONE_TOO, s, BF);
     let others = 0b1111 & !(1 << s) & !(1 << u);
     w.concede(others, 10);
     (w, s, u, bear)
