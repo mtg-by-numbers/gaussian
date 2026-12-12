@@ -795,26 +795,32 @@ started multi-part effect's fixed set, 613.6; a dependency among layer-2 control
 entries, see "Header bits") still puts the whole segment in R.
 
 **A slot no count reads.** A counted size and a static condition read the
-battlefield, the graveyards, the length of a hand and the cards exiled with a
-source (a commander, in every zone), never an ability or a spell on the stack. So
-a dirty slot whose committed entry is on the stack or free, and whose store slot
-is on the stack or free now, moves neither (`seed::unread`): when every dirty slot
-is such a slot, the seed leaves the counted reach out and R is the dirty slots
-alone, and `derive::dynamic::dirty` passes them over. Both ends are compared
-because a freed slot may have been a permanent at the last walk. A walked stack
-object may have a counted size itself, so `seed_walk` still loads the entries
-the count reads. An added entry, a seat input or `CONTROL_REACHED` takes the
-counted reach as before.
+battlefield and, for a few, more: the length of a hand, the graveyards, the cards
+exiled with a source (a commander, in every zone), never an ability or a spell on
+the stack. `unread::zones` takes the zones the board's own entries and recorded
+conditions read; the battlefield and exile always count as read. A condition code
+names its zones in `static_cond::zones`; one with no arm there reads every zone. Codes
+that share a `dyn_code` bit read the zones of all of them, but for the hand and the
+graveyard gates, which the entries tell apart. A dirty slot
+whose committed entry and whose store slot are each in none of them, or free,
+moves no count (`seed::unread`). So beside a count of the battlefield a card drawn,
+cast or discarded is walked alone, and `derive::dynamic::dirty` passes it over.
+Both ends are compared because a freed slot may have been a permanent at the last
+walk. A walked card may have a counted size itself, so `seed_walk` still loads the
+entries the count reads. An added entry, a seat that left or came back, or
+`CONTROL_REACHED` takes the counted reach as before. The departed seats are
+compared with the ones the last such walk saw (`ce::head::LEFT_SHIFT`): the facet
+a departure marks is written by every draw too.
 
 **The wide reach waits for a reason.** A live removal of abilities (613.1f) and a
 dependency pair (613.8a) put every slot an entry can reach in R, because one
 change may alter who else is affected. They do so only when such a change
 happened, by the same test as a counted size (`unread::counts_moved`): an entry
-came or went, a slot changed that is neither on the stack nor free at both ends,
-a seat input moved, or something a dynamic condition reads did. A status-only
+came or went, a slot changed in a zone a count reads, a seat left, or something a
+dynamic condition reads did. A status-only
 change is none of these unless a scope reads the status (`STATUS_SCOPE`), so a tap
-is patched. An object on the stack takes effects from itself and from records that
-name it, and its own slot is walked, so the order of the other effects cannot
+is patched. An object off the battlefield takes effects from itself and from records
+that name it (611.3a), and its own slot is walked, so the order of the other effects cannot
 change it.
 
 **An entry that reaches nothing.** A one-part effect whose one object is not in R,

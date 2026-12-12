@@ -199,3 +199,42 @@ fn an_answered_board_is_fresh_without_a_pull() {
     assert!(!fresh(&w), "the source is tapped");
     assert_eq!(w.pt(0), (1, 1), "and read");
 }
+
+/// CR 604.3, 611.3a: a card that is drawn, cast or put into a graveyard walks
+/// alone beside a size, or a condition, that counts the battlefield. Beside a
+/// count of the zone it enters or leaves every member is walked, and right.
+#[test]
+fn a_card_in_a_zone_no_count_reads_walks_no_member() {
+    let others = i16::try_from(OTHERS).expect("small");
+    let (hand, yard) = (zone::hand(0), zone::graveyard(0));
+    for (card, base, in_hand, in_yard) in [
+        (LEGION, 3 + others, 0, 0),
+        (BANNER, 4, 0, 0),
+        (HOARDER, 2, 1, 0),
+        (MOURNER, 2, 0, 1),
+    ] {
+        let mut w = board(card);
+        put(&mut w, HOST, zone::library(0));
+        let _ = cost(&mut w);
+        let mut was = base;
+        for (to, bonus) in [
+            (hand, in_hand),
+            (zone::stack(N), 0),
+            (yard, in_yard),
+            (zone::library(0), 0),
+        ] {
+            // A draw writes the facet a departed seat marks, too.
+            if to == hand {
+                let o = w.obj(TOP);
+                w.em(Event::draw(0, 0, o));
+            } else {
+                go(&mut w, to, Cause::Resolve);
+            }
+            let (n, p) = cost(&mut w);
+            assert_eq!(p, base + bonus, "{card}: to zone {to}");
+            let wide = n > u32::from(OTHERS);
+            assert_eq!(wide, p != was, "{card}: to zone {to}, {n} tested");
+            was = p;
+        }
+    }
+}

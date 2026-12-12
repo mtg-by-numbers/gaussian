@@ -104,7 +104,13 @@ fn extra(w: &World, rng: &mut Xoshiro256, seat: u8) -> Option<Event> {
     let o = w.g.obj(s)?.to_u32();
     let owner = usize::from(slot.owner());
     let (to, cause) = if !swarm {
-        (zone::NONE, Cause::Cease)
+        // A card with no static of its own, so only what reads its zone moves.
+        match rng.below(5) {
+            0 => (zone::NONE, Cause::Cease),
+            1 => (zone::library(owner), Cause::Effect),
+            2 => (zone::graveyard(owner), Cause::Effect),
+            _ => (zone::hand(owner), Cause::Effect),
+        }
     } else if slot.zone == stack {
         match rng.below(3) {
             0 => (zone::graveyard(owner), Cause::Counter),
@@ -339,6 +345,9 @@ fn incremental_views_equal_a_rebuild_through_random_events() {
             // The last boards hold no condition decided at the build.
             let card = match card {
                 SENTRY | RAIDER | TURNCOAT if seed > 6 => HOST,
+                // A reader of the turn's history walks the board for a card in any
+                // zone, which hides a gate that leaves out a zone it reads.
+                HISTORIAN | VETERAN | MEDIC if matches!(seed, 5 | 6 | 9 | 10) => HOST,
                 _ => card,
             };
             w.create(rng.below(seats) as u8, s as u32, card);

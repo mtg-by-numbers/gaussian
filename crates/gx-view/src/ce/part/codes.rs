@@ -215,6 +215,40 @@ pub mod static_cond {
     /// entries during a layer build.
     pub const DYNAMIC: u8 = SOURCE_UNTAPPED;
 
+    /// The zones ([`super::zone_bit`]) whose cards condition `code` reads, beside
+    /// the battlefield and exile, which every condition is taken to read (CR
+    /// 611.3a). A card that moves between two other zones decides no condition
+    /// and is walked alone (`chars::seed::unread`), so a zone missing here keeps
+    /// a wrong answer. A code with no arm reads every zone: right, and dearer.
+    /// The test `every_condition_follows_a_card_through_every_zone` takes a card
+    /// through the zones beside every code there can be.
+    pub const fn zones(code: u8) -> u8 {
+        use super::zone_bit;
+        match code {
+            // Their own source or its host, the permanents, a seat, or the
+            // cards a source exiled.
+            SOURCE_UNTAPPED
+            | SOURCE_ATTACKING
+            | SOURCE_MATCHES
+            | HOST_MATCHES
+            | HOST_CONTROLLER_MONARCH
+            | HOST_CONTROLLER_NOT_MONARCH
+            | CONTROLS_AT_LEAST
+            | CONTROLS_COMMANDER
+            | LIFE_AT_LEAST
+            | LIFE_OVER_START
+            | DURING_YOUR_TURN
+            | MAX_SPEED
+            | OPPONENT_SEAT_COUNTERS
+            | LINKED_CREATURE_CARD => 0,
+            YARD_AT_LEAST | YARD_TYPES_AT_LEAST => zone_bit::GRAVEYARD,
+            HAND_AT_LEAST => zone_bit::HAND,
+            // Its bit also says that a scope reads an object's own history.
+            TURN_HISTORY => zone_bit::ALL & !zone_bit::STACK,
+            _ => zone_bit::ALL,
+        }
+    }
+
     /// Whether a static with condition `code` applies given `monarch` and
     /// whether its controller holds the city's blessing.
     #[inline]
