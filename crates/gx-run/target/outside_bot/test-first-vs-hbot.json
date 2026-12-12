@@ -1,0 +1,25 @@
+{
+  "schema": 2,
+  "commit": "test",
+  "command": ["--candidate", "test-first", "--field", "hbot", "--seeds", "1..1", "--commit", "test", "--out", "target/outside_bot/test-first-vs-hbot.json"],
+  "seats": 4,
+  "decks": {"source": "fixed", "standins": {"picker": 1, "per_deck": [0, 0, 0, 0], "commander": [false, false, false, false], "digest": "0000000000000000"}},
+  "candidate": "test-first",
+  "field": "hbot",
+  "seeds": [1, 1],
+  "cap": 20000,
+  "games": 4,
+  "capped": 0,
+  "stalled": 0,
+  "decisions": 13751,
+  "win_share": {"mean": 0.0, "lo": 0.0, "hi": 0.0, "null": 0.25, "blocks": 1, "block_sd": 0.0, "t_lo": null, "t_hi": null, "detectable": null},
+  "place": {"mean": 4.0, "lo": 4.0, "hi": 4.0, "null": 2.5, "blocks": 1, "block_sd": 0.0, "t_lo": null, "t_hi": null, "detectable": null},
+  "by_seat": [
+    {"seat": 0, "games": 1, "win_share": 0.0},
+    {"seat": 1, "games": 1, "win_share": 0.0},
+    {"seat": 2, "games": 1, "win_share": 0.0},
+    {"seat": 3, "games": 1, "win_share": 0.0}
+  ],
+  "seq": null,
+  "blocks": {"win_share": [0.0], "place": [4.0]}
+}
