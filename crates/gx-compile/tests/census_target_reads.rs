@@ -596,6 +596,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
+            gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
         },
         Effect::BecomeMonarch(p) | Effect::LookAtRandomInHand { player: p, .. } => {
             player_ref(*p, seen)

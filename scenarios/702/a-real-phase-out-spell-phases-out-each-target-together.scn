@@ -1,0 +1,75 @@
+# Four seats. A real instant (Oracle id 42bb7ea9-f6e4-4551-8d93-3b1eae84b865)
+# makes any number of target nonland permanents its controller controls phase
+# out. p1 targets two of three real vanilla creatures (Oracle id
+# 0994d596-0b15-4156-8e94-5b566dcad6cd), one of them enchanted by an aura:
+# the two creatures and the aura phase out in one batch, the third creature
+# stays phased in (CR 702.26a, 702.26g). The aura comes back with its host at
+# p1's next untap step, still attached.
+scenario a-real-phase-out-spell-phases-out-each-target-together
+cites 702.26a 702.26g
+source cr-rule 702.26a
+seats 4
+format commander
+tag status target oracle multiplayer
+def "Veil Away" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Cloud Stride" oracle eda37caa-d676-460a-804b-3ba9d8a8d044
+
+[setup]
+card p1 hand "Veil Away" as @veil
+card p1 battlefield "Plain Bear" as @one
+card p1 battlefield "Plain Bear" as @two
+card p1 battlefield "Plain Bear" as @three
+card p1 battlefield "Cloud Stride" as @aura attached @one
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{W}{W}
+turn p1 end
+priority p1
+
+[actions]
+p1 cast @veil target @one target @two
+
+[expect]
+decision p1 choose
+offered choose done
+offered choose @three
+not-offered choose @one
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @one
+phased-out @two
+phased-out @aura
+phased-in @three
+attached @aura @one
+events PhaseOut 3
+
+[actions]
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+phased-in @one
+phased-in @two
+phased-in @aura
+attached @aura @one
+events PhaseIn 3

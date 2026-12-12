@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `KeywordAct::Connive(o, Fixed(n))`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `DRAW rW, #n`; `ADD rK, rW, #(n << 8)`; `CHOOSE_HAND rN, #any, rK`; `MOVE_SET sN, #GRAVEYARD, #DISCARD`; `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `TEST rY, #nonland, rO`; `ADD rA, rA, rY`; `NEXT`; `JUMP_IF_NOT rA, #done`; `ADD_COUNTERS o, #PLUS_ONE, rA` | 701.50a, 701.50e |
 //! | `KeywordAct::ExtraTurn(p)` | `ADD_TURN p` | 500.7 |
+//! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
@@ -29,7 +30,7 @@ use super::sacrifice::free_set;
 use super::{Compiled, Text, counter::PLUS_ONE, filter_ref, guards::resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::effect::KeywordAct;
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
 
@@ -46,6 +47,7 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Connive(o, n) => connive(*o, n, c, t),
         KeywordAct::ExtraTurn(p) => extra_turn(p, t),
         KeywordAct::Monstrosity(n) => monstrosity(n, c, t),
+        KeywordAct::PhaseOut(s) => phase_out(s, c, t),
     }
 }
 
@@ -65,6 +67,19 @@ fn extra_turn(p: &PlayerRef, t: &mut Text<'_>) -> Result<(), Refusal> {
     };
     t.lines.push(format!("ADD_TURN {seat}"));
     Ok(())
+}
+
+/// The permanents of `s` phase out in one batch, and what is attached to each
+/// goes with it (CR 702.26a, 702.26g: the op).
+fn phase_out(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Scoped wrong engine (CR 702.26a): one at a time, so only the first
+    // chosen target phases out and the others stay.
+    if crate::toggle::on("phase-out-one-by-one")
+        && matches!(s, ObjSet::One(ObjRef::Target(i)) if *i > 0)
+    {
+        return Ok(());
+    }
+    super::each_obj(s, t.batched, false, t, c, |o| format!("PHASE_OUT {o}"))
 }
 
 /// The source becomes monstrous with `n` +1/+1 counters, unless it is
