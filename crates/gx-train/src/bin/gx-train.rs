@@ -30,6 +30,7 @@ use std::process::ExitCode;
 
 const USAGE: &str = "\
 usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
+       gx-train score --out TSV --net NET... [--corpus DIR]... [FILE.gxtrain...]
        gx-train gxnet inspect|kit NET   (the gxnet command, mlp/1 and attn/1 registered)
   --arch A           mlp | attn (mlp)
   --out NET          the gxnet/2 file written, and (for mlp) its float checkpoint .gxtw
@@ -55,6 +56,7 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --stride N         subsample every Nth training sample per game (1, attn)
   --best-epoch / --no-best-epoch  export best OOS epoch instead of final (enabled, attn)
   --value T          outcome | root | mix:W, per-seat value target (outcome for mlp, mix:0.75 for attn)
+  --root-leaf-weight W  undo the net leaf's softmax at weight W in root values, 0 off (0, mlp)
   --policy T         visits | completed-q[:[V:]S] | none, policy target (visits)
   --policy-cands / --no-policy-cands  policy softmax over root candidates only (enabled, mlp)
   --val-drop F       attn M4 value trunk dropout (0.35)
@@ -249,6 +251,7 @@ fn set_train_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
             s.value = Value::parse(v).ok_or(format!("--value: {v}"))?;
             a.value_set = true;
         }
+        "--root-leaf-weight" => s.root_leaf_weight = num(f, v)?,
         "--policy" => s.policy = Policy::parse(v).ok_or(format!("--policy: {v}"))?,
         _ => return Ok(false),
     }
@@ -512,7 +515,7 @@ fn run(a: &Args) -> Result<(), String> {
     }
     let (p0, warm_msg) = load_init(a.init.as_ref(), seats, s)?;
     println!(
-        "  seed {}, epochs {} ({} float), batch {}, lr {} ({}), wd {}, weights v={} p={}, grad-clip {}, holdout {}, value {}, policy {}, policy-cands {}, agree {}; level {}, threads {}; init {:#018x}",
+        "  seed {}, epochs {} ({} float), batch {}, lr {} ({}), wd {}, weights v={} p={}, grad-clip {}, holdout {}, value {}, root-leaf-weight {}, policy {}, policy-cands {}, agree {}; level {}, threads {}; init {:#018x}",
         s.seed,
         s.epochs,
         s.float_epochs.min(s.epochs),
@@ -525,6 +528,7 @@ fn run(a: &Args) -> Result<(), String> {
         s.grad_clip,
         s.holdout,
         s.value,
+        s.root_leaf_weight,
         s.policy,
         s.cand_mask,
         s.agree,
@@ -589,6 +593,10 @@ fn main() -> ExitCode {
     let done = match args.split_first() {
         Some((cmd, rest)) if cmd == "fit" => parse(rest).and_then(|a| run(&a)),
         Some((cmd, rest)) if cmd == "gxnet" => gxnet(rest),
+        Some((cmd, rest)) if cmd == "score" => Level::from_env()
+            .map_err(|e| format!("GX_SIMD: {e:?}"))
+            .and_then(|lv| gx_train::score::run(rest, lv))
+            .map(|line| println!("{line}")),
         _ => Err(USAGE.to_owned()),
     };
     match done {
