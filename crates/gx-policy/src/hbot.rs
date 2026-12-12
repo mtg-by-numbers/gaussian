@@ -261,7 +261,6 @@ struct Memory {
     /// The blocker stage's plan for the combat this decision belongs to
     /// (HB6), served one pick at a time.
     plan: block::Plan,
-    /// Per-turn priority repeat history (CR 732.2a, 104.4b).
     repeat: TurnHistory,
 }
 
@@ -361,7 +360,6 @@ impl Hbot {
         self.m.repeat.finish(v, p, key, chosen)
     }
 
-    /// Priority's stage dispatch at turn `t` and state key `key`.
     fn priority_pick(
         &mut self,
         v: &SeatView<'_>,
@@ -429,7 +427,6 @@ impl Hbot {
         }
         Some(i)
     }
-    /// Runs the board-backed stages via the thread-local scratch [`Board`].
     fn choose_with_board(&mut self, v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
         SCRATCH_BOARD.with(|cell| {
             let mut b = cell.borrow_mut();

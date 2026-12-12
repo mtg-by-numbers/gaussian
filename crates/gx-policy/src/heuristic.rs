@@ -64,7 +64,6 @@ struct Memory {
     blocked: u64,
     /// The attacking slots (first 64) this seat has blocked this combat.
     blocked_atk: u64,
-    /// Per-turn priority repeat history (CR 732.2a, 104.4b).
     repeat: TurnHistory,
 }
 

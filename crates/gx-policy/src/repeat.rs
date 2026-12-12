@@ -13,7 +13,7 @@ use gx_encode::{Pending, SeatView};
 
 const NEVER: u32 = u32::MAX;
 /// Priority state keys retained per turn as a ring buffer (no count cap).
-const SEEN: usize = 32;
+const SEEN: usize = 16;
 /// `(state_key, action_code)` pairs banned per turn after looping.
 const BANNED: usize = 16;
 
@@ -252,7 +252,6 @@ mod tests {
         assert!(h.has_pending() && !h.is_banned(10, 1));
         h.observe_key(1, 0, 10);
         assert!(!h.has_pending() && h.is_banned(10, 1) && !h.is_banned(10, 2));
-        // Two-step cycle: 10 -> 20 -> 10 bans (20, 2), then 10 -> 20 bans (10, 3).
         h.record(1, 0, 10, 3);
         h.observe_key(1, 0, 20);
         h.record(1, 0, 20, 2);
@@ -261,7 +260,6 @@ mod tests {
         h.record(1, 0, 10, 3);
         h.observe_key(1, 0, 20);
         assert!(h.is_banned(10, 3));
-        // New turn clears everything; distinct keys repeat without cap.
         for step in 0..(SEEN * 4) as u64 {
             let k = 1000 + step;
             h.observe_key(2, 0, k);
@@ -271,7 +269,6 @@ mod tests {
         }
         h.observe_key(2, 0, 1000 + (SEEN * 4) as u64);
         assert!(!h.is_banned(1000 + (SEEN * 4) as u64, 7));
-        // Ban table overflow stops further repeats in that turn.
         h.observe_key(3, 0, 100);
         for c in 0..=(BANNED as u32) {
             h.record(3, 0, 100, c);
