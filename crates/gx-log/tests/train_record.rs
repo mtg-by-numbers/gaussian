@@ -381,9 +381,10 @@ fn minor_version_allows_trailing_bytes_in_header_and_game() {
     }
     let (s0_len, s0_start) = read_var(g_orig, sp);
     let mut g_sample_ext = g_orig[..sp].to_vec();
-    push_var(&mut g_sample_ext, s0_len + 2);
+    push_var(&mut g_sample_ext, s0_len + 3);
     g_sample_ext.extend_from_slice(&g_orig[s0_start..s0_start + s0_len]);
-    g_sample_ext.extend_from_slice(&[0xde, 0xad]);
+    // Minor 1's `random` (none), then a later minor's bytes.
+    g_sample_ext.extend_from_slice(&[0x00, 0xde, 0xad]);
     g_sample_ext.extend_from_slice(&g_orig[s0_start + s0_len..]);
     g_sample_ext.extend_from_slice(&[0xba, 0xbe]);
 
@@ -404,7 +405,7 @@ fn minor_version_allows_trailing_bytes_in_header_and_game() {
         read(&build(0, &b[h_start..at[0]], &g_sample_ext)),
         Err(Refused::Frame(0))
     );
-    let r = read(&build(1, &h_body, &g_sample_ext)).expect("minor > 0 skips trailing bytes");
+    let r = read(&build(2, &h_body, &g_sample_ext)).expect("a later minor skips trailing bytes");
     assert_eq!(r.header, head());
     assert_eq!(r.games.len(), 1);
     assert_eq!(r.games[0].result.place2, vec![2, 4]);
@@ -431,4 +432,75 @@ fn zero_option_sample_round_trips_and_rejects_bad_choice_or_cands() {
     assert_eq!(w2.sample(&h, &Decision { choice: 1, ..alt }), Err(Refused::Unfit("choice")));
     let bad = [Cand { option: 0, visits: 1, prior: 0, q: 0 }];
     assert_eq!(w2.sample(&h, &Decision { cands: &bad, ..alt }), Err(Refused::Unfit("cands")));
+}
+
+/// One game of `n` samples, the third marked when `marks`: its file's bytes.
+fn marked_file(marks: bool, random: Option<u16>) -> Vec<u8> {
+    let h = head();
+    let mut b = Vec::new();
+    let mut w = if marks {
+        gx_log::train::header_marked(&h, &mut b);
+        Writer::marking()
+    } else {
+        header(&h, &mut b);
+        Writer::default()
+    };
+    for k in 0..3 {
+        let o = owned(k);
+        let at = if k == 2 { random } else { None };
+        w.sample_marked(&h, &decision(&o), at).expect("fits");
+    }
+    w.finish(&h, &ending(1, End::Over), &mut b).expect("fits");
+    b
+}
+
+#[test]
+fn the_random_candidate_is_marked_and_read_back() {
+    let r = read(&marked_file(true, Some(1))).expect("reads");
+    let marks: Vec<Option<u16>> = r.games[0].samples.iter().map(|s| s.random).collect();
+    assert_eq!(marks, [None, None, Some(1)]);
+    assert_eq!(&marked_file(true, Some(1))[7..11], &[1, 0, 1, 0], "gxtrain/1.1");
+}
+
+#[test]
+fn a_record_with_the_key_off_is_byte_for_byte_as_before() {
+    let off = marked_file(false, None);
+    assert_eq!(&off[7..11], &[1, 0, 0, 0], "gxtrain/1.0");
+    let (plain, _) = record();
+    let first = read(&off).expect("reads");
+    assert!(first.games[0].samples.iter().all(|s| s.random.is_none()));
+    // The same samples through `sample` give the same bytes as `sample_marked(None)`.
+    let h = head();
+    let (mut a, mut b) = (Writer::default(), Writer::default());
+    let o = owned(0);
+    a.sample(&h, &decision(&o)).expect("fits");
+    b.sample_marked(&h, &decision(&o), None).expect("fits");
+    let (mut x, mut y) = (Vec::new(), Vec::new());
+    a.finish(&h, &ending(1, End::Over), &mut x).expect("fits");
+    b.finish(&h, &ending(1, End::Over), &mut y).expect("fits");
+    assert_eq!(x, y);
+    assert!(!plain.is_empty());
+}
+
+#[test]
+fn a_marked_sample_only_adds_its_trailing_field() {
+    let (on, off) = (marked_file(true, None), marked_file(false, None));
+    // Three samples, each one byte longer, and the frame's and samples' lengths.
+    assert_eq!(on.len(), off.len() + 3);
+}
+
+#[test]
+fn a_mark_that_does_not_fit_is_refused() {
+    let h = head();
+    let o = owned(0);
+    let d = decision(&o);
+    let far = o.cands.len() as u16;
+    assert_eq!(
+        Writer::marking().sample_marked(&h, &d, Some(far)),
+        Err(Refused::Unfit("random"))
+    );
+    assert_eq!(
+        Writer::default().sample_marked(&h, &d, Some(0)),
+        Err(Refused::Unfit("random"))
+    );
 }

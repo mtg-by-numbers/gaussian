@@ -22,6 +22,7 @@ pub(super) struct Saved {
     pub options: Vec<i32>,
     pub cands: Vec<Cand>,
     pub value: Vec<i64>,
+    pub random: Option<u16>,
     pub is_leaf: bool,
     pub is_alt_view: bool,
     pub pol_gated: bool,
