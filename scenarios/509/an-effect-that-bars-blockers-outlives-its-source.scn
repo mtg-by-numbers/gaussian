@@ -1,0 +1,71 @@
+# The effect of a real 1/1's ability (Oracle id
+# 9a0bb238-f832-4b37-97ae-520899798e7a: a target creature can't be blocked this
+# turn except by artifact creatures and/or red creatures) outlives its source
+# (CR 509.1b, 611.2a, 113.7a): the opponent destroys the 1/1 (Oracle id
+# 4c054431-3667-4e28-9d68-03b43447c35b) once the ability has resolved, and an
+# artifact creature (Oracle id 7d592d5b-95cf-4416-9ade-1c23a8ba01d1) may still
+# block the target while a green 2/2 (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) may not. Four seats.
+scenario an-effect-that-bars-blockers-outlives-its-source
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Wand Goblin" oracle 9a0bb238-f832-4b37-97ae-520899798e7a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Cull" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Tin Golem" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+
+[setup]
+card p1 battlefield "Wand Goblin" as @goblin
+card p1 battlefield "Moss Bear" as @bear
+card p1 hand "Filler Card" as @spare
+card p2 hand "Cull" as @cull
+card p2 battlefield "Tin Golem" as @golem
+card p2 battlefield "Moss Bear" as @green
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{R}
+mana p2 {1}{B}{B}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @goblin target @bear discard @spare
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @cull target @goblin
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @goblin graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @golem @bear
+not-offered block @green @bear
