@@ -7,6 +7,7 @@ mod alts;
 mod branch;
 mod cells;
 pub(super) mod coupled;
+mod each;
 mod legs;
 mod manatrig;
 pub mod proved;
@@ -323,7 +324,7 @@ impl SlotPot {
                         continue;
                     }
                     coupled::note(cx, slot, saw);
-                    if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
+                    if each::fixed(cx, slot, want, &ab) {
                         self.mark_contributed(slot);
                         let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
                         merge_all(cx, &mut self.full.cells, &ab, seat, src);
@@ -691,7 +692,7 @@ pub(crate) fn try_potential_into_without_life<
                             continue;
                         }
                         coupled::note(cx, slot, saw);
-                        if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
+                        if each::fixed(cx, slot, want, &ab) {
                             let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
                             merge_all(cx, &mut s.cells, &ab, seat, src);
                         } else {
