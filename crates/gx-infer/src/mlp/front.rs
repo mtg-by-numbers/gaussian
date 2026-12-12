@@ -379,10 +379,15 @@ pub struct Refs {
     pub seat: Option<i32>,
 }
 
+/// The cells of option row `j`.
+pub fn option_cells<'a>(x: &Obs<'a>, j: usize) -> &'a [i32] {
+    row(x.options, 0, OPTION2_W, j)
+}
+
 /// Option row `j` of `x`'s features into `out`, and what it refers to among
 /// `n` objects.
 pub fn option(x: &Obs<'_>, j: usize, n: usize, out: &mut [u8]) -> Refs {
-    let r = row(x.options, 0, OPTION2_W, j);
+    let r = option_cells(x, j);
     if r.len() >= usize::from(OPTION2_W) && out.len() >= OPTION.len() {
         let on = |b: bool| if b { 127u8 } else { 0u8 };
         let clamp7 = |v: i64| v.clamp(0, 127) as u8;
