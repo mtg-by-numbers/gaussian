@@ -13,6 +13,10 @@ group! {
     /// A payment that moves its own source is made although the source left
     /// the battlefield (wrong, CR 400.7).
     MovesGoneSource,
+    /// A state trigger over a count of permanents counts its own source:
+    /// "when you control no other creatures" never holds while the source is
+    /// in play (wrong, CR 603.8, 109.2).
+    StateCountKeepsSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -20,6 +24,15 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StateRepends, "state-trigger-repends"),
     (M::MovesGoneSource, "pay-moves-gone-source"),
 ];
+
+/// The `gx_compile::toggle` name of the wrong compile (`cr_compile`'s
+/// `compile_toggle`).
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::StateCountKeepsSource => Some("state-count-keeps-source"),
+        M::StateRepends | M::MovesGoneSource => None,
+    }
+}
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -31,7 +44,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::StateRepends,
         &["603.8"],
-        &["a-state-trigger-on-counters-pends-once-and-exiles-its-source"],
+        &[
+            "a-state-trigger-on-counters-pends-once-and-exiles-its-source",
+            "a-state-trigger-over-a-count-pends-once-and-still-resolves",
+        ],
+    ),
+    (
+        M::StateCountKeepsSource,
+        &["603.8"],
+        &["a-state-trigger-over-a-count-pends-once-and-still-resolves"],
     ),
     (
         M::MovesGoneSource,
@@ -44,6 +65,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::StateRepends, "gx-core::trigger::check_state"),
     (M::MovesGoneSource, "gx-core::exec::pay::pay_resolve"),
+    (M::StateCountKeepsSource, "gx-compile::layout::statetrig"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
