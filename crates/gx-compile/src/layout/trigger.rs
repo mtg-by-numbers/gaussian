@@ -5,7 +5,7 @@
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Body;
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::spell::{On, seat, this};
 
 use super::parts::{self, seat_of, step_id, step_seat_of, this_of, zone_change};
@@ -54,6 +54,43 @@ fn once_body(body: &Body) -> Result<bool, Refusal> {
     }
 }
 
+/// The trigger's routine: a held delayed trigger's, one whose whole body is
+/// limited to once each turn under mark `once_ix` (CR 603.2h), or a plain one.
+fn routine_of(
+    ev: &TriggerEvent,
+    body: &Body,
+    st: &Subtypes,
+    (held, once_ix): (bool, Option<u8>),
+) -> Result<routine::Compiled, Refusal> {
+    let became = routine::became_in(ev);
+    match once_ix {
+        _ if held => routine::compile_trigger_held(body, st, became),
+        Some(ix) => routine::compile_trigger_once(body, st, became, ix),
+        None => routine::compile_trigger(body, st, became),
+    }
+}
+
+/// The row's condition: `cond`, or for a body limited to once each turn under
+/// mark `once_ix` the test that it was not taken this turn. The action is
+/// limited, not the trigger (CR 603.2h). A row with a condition of its own is
+/// the pair form's (not built here).
+fn once_cond(
+    cond: gx_prog::spell::Cond,
+    once_ix: Option<u8>,
+) -> Result<gx_prog::spell::Cond, Refusal> {
+    match once_ix {
+        Some(_) if cond.kind != gx_prog::spell::cond::NONE => {
+            Err("engine:once each turn with a row condition".into())
+        }
+        Some(ix) => Ok(gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::ONCE_NOT_TAKEN,
+            value: i16::from(ix),
+            ..gx_prog::spell::Cond::NONE
+        }),
+        None => Ok(cond),
+    }
+}
+
 pub(super) fn trigger_row_with(
     ev: &TriggerEvent,
     body: &Body,
@@ -86,13 +123,8 @@ pub(super) fn trigger_row_with(
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     worn_subject(&filter, ev)?;
     let mode_history = routine::m1p::fight::mode_history(body)?;
-    let c = if held {
-        routine::compile_trigger_held(body, st, routine::became_in(ev))?
-    } else if let (true, Some(ix)) = (limited, once_ix) {
-        routine::compile_trigger_once(body, st, routine::became_in(ev), ix)?
-    } else {
-        routine::compile_trigger(body, st, routine::became_in(ev))?
-    };
+    let once_ix = once_ix.filter(|_| limited);
+    let c = routine_of(ev, body, st, (held, once_ix))?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
@@ -103,22 +135,21 @@ pub(super) fn trigger_row_with(
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
     // not a batch of the event's objects: its row carries no `GROUP` mark.
     this |= event_bits(ev, batch, nth, c.reads_group && !held);
-    let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
+    // CR 508.1: the source's own attack counts its declared attacks.
+    let own_attack = matches!(
+        ev,
+        TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))
+    );
+    let first_attack = own_attack && nth == Some(1) && !once;
+    let got = atkwith::cond(
+        ev,
+        nth::cond(on, nth, once, counters, own_attack, body, st)?,
+        this,
+        st,
+    )?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
-    let cond = match once_ix.filter(|_| limited) {
-        // CR 603.2h: the action is limited, not the trigger. A row with a
-        // condition of its own is the pair form's (not built here).
-        Some(_) if cond.kind != gx_prog::spell::cond::NONE => {
-            return Err("engine:once each turn with a row condition".into());
-        }
-        Some(ix) => gx_prog::spell::Cond {
-            kind: gx_prog::spell::cond::ONCE_NOT_TAKEN,
-            value: i16::from(ix),
-            ..gx_prog::spell::Cond::NONE
-        },
-        None => cond,
-    };
+    let cond = once_cond(cond, once_ix)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
     let mut tally = Box::new(c.tally);
     tally.row(&cond);
@@ -134,7 +165,7 @@ pub(super) fn trigger_row_with(
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
         cond,
-        members: routine::trigger_members(body, on, cond, st)?,
+        members: nth::members(on, first_attack, body, cond, st)?,
         batch,
         modes,
         mode_targets,

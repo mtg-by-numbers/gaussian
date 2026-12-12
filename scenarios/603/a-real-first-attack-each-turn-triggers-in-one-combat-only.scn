@@ -1,0 +1,58 @@
+# A legendary flying angel (Oracle id 0f5a3a09-2f07-4774-9e0f-e99d9a444166)
+# untaps your creatures and adds a combat phase the first time it attacks each
+# turn. It attacks in the first combat: one trigger. The extra combat comes and
+# it attacks again: that is its second declared attack of the turn, and nothing
+# triggers (CR 603.2, 508.1, 500.8).
+scenario a-real-first-attack-each-turn-triggers-in-one-combat-only
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag combat attack trigger multiplayer oracle
+def "Warleader Stand-In" oracle 0f5a3a09-2f07-4774-9e0f-e99d9a444166
+
+[setup]
+card p1 battlefield "Warleader Stand-In" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+
+[expect]
+events TriggerPend 1
+
+# The trigger resolves: an extra combat phase follows this one.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+# The added combat: a second declared attack, no new trigger.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p3
+
+[expect]
+attacking @w
+events TriggerPend 1

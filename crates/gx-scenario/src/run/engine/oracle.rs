@@ -20,10 +20,10 @@ use super::{Mutation, ScenarioProgram, not_impl, refused};
 use crate::dsl::{Lined, Setup};
 use crate::run::Refusal;
 use gx_bench::real::RealBook;
-use gx_front::ir::filter::{CardType, Supertype};
+use gx_front::ir::filter::CardType;
 use gx_front::lower::{Lowered, Verdicts, index::Index};
 use gx_front::ogram::{self, Release};
-use gx_prog::card::{DeckFacts, Kinds};
+use gx_prog::card::DeckFacts;
 use gx_prog::table::NameId;
 use gx_view::ce::part::Program;
 use std::collections::{BTreeMap, BTreeSet};
@@ -636,30 +636,6 @@ fn facts_of(i: usize, l: &Lowered) -> DeckFacts {
     let faces: Vec<&gx_front::ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
     let mut f = gx_compile::layout::deck_facts(NameId(i as u32), &faces);
     f.legality = gx_prog::format::Legality::ALL_LEGAL;
-    let has = |s: Supertype| l.card.supertypes.contains(&s);
-    let mut k = 0;
-    if has(Supertype::Legendary) {
-        k |= Kinds::LEGENDARY.0;
-    }
-    if has(Supertype::Basic) {
-        k |= Kinds::BASIC.0;
-    }
-    if l.card.types.contains(&CardType::Creature) {
-        k |= Kinds::CREATURE.0;
-    }
-    if l.card.types.contains(&CardType::Planeswalker) {
-        k |= Kinds::PLANESWALKER.0;
-    }
-    if l.card.pt.is_some() {
-        if l.card.subtypes.iter().any(|s| s == "Vehicle") {
-            k |= Kinds::VEHICLE.0;
-        }
-        if l.card.subtypes.iter().any(|s| s == "Spacecraft") {
-            k |= Kinds::SPACECRAFT_PT.0;
-        }
-    }
-    // The compiler's pairing kinds (CR 702.124k, 702.124m) join the type kinds.
-    f.kinds = f.kinds.or(Kinds(k));
     f
 }
 

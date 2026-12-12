@@ -51,6 +51,7 @@ files! {
     real_case = "real_case.rs",
     real_casting = "real_casting.rs",
     real_class = "real_class.rs",
+    real_cmdr_kinds = "real_cmdr_kinds.rs",
     real_cmdr_mana = "real_cmdr_mana.rs",
     real_combat_tax = "real_combat_tax.rs",
     real_commander = "real_commander.rs",
