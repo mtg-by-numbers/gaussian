@@ -25,6 +25,9 @@ pub struct PendingChoice {
     /// How many more picks a counted choose frame still requires (its `min`
     /// less what is picked); `0` when the frame has no such bound.
     pub required: u8,
+    /// The opponent a per-opponent yes/no question is about (myriad asks once
+    /// for each, CR 702.116a), when the open decision is one.
+    pub seat: Option<u8>,
 }
 
 /// A priority-decision action probed before settling the stack.
@@ -307,6 +310,7 @@ impl<G: Layout> Game<G> {
             .pending()?
             .and_then(|d| self.choose_frame_bounds(&d))
             .map_or(0, |(min, _, picked)| min.saturating_sub(picked));
+        let seat = self.asked_seat(&dec);
         Ok(Some(PendingChoice {
             topic,
             required,
@@ -314,6 +318,7 @@ impl<G: Layout> Game<G> {
             choices,
             done,
             mode,
+            seat,
         }))
     }
 
