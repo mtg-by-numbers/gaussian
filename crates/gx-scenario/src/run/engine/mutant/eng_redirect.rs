@@ -13,7 +13,9 @@ group! {
     /// planeswalker or battle still receives the damage (CR 614.9).
     DepartedSourceStillHit,
     /// The redirect leaves the applied set, so it applies again to the same
-    /// row (CR 614.5).
+    /// row (CR 614.5). Its scenario cites 614.9 only: it asks no choice, so the
+    /// rule-wide `AppliedSetsDropped`, which clears the sets at a choice, cannot
+    /// break it.
     RedirectAppliesTwice,
 }
 
@@ -42,7 +44,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::RedirectAppliesTwice,
-        &["614.5"],
+        &["614.9"],
         &["two-redirects-that-point-at-each-other-apply-once-each"],
     ),
 ];

@@ -1,8 +1,8 @@
 # After a redirect the row is probed again for its new recipient (CR 616.1f):
 # a prevention of damage to the creature then applies to the redirected damage.
 scenario a-redirect-is-followed-by-a-prevention-of-the-new-recipient
-cites 614.9 616.1f 615.1
-source cr-rule 616.1f
+cites 614.9 615.1
+source cr-rule 614.9
 seats 2
 format duel
 tag replace damage

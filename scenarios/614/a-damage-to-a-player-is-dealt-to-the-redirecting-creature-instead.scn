@@ -2,7 +2,7 @@
 # to the controller is dealt to the permanent itself (CR 614.9). The amount and
 # the source stay; the player loses no life and the creature is marked.
 scenario a-damage-to-a-player-is-dealt-to-the-redirecting-creature-instead
-cites 614.9 614.5 120.3
+cites 614.9 120.3
 source cr-rule 614.9
 seats 2
 format duel

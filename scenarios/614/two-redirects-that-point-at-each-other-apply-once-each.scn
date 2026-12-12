@@ -2,8 +2,8 @@
 # that permanent back to the player. Each entry applies once to the event
 # (CR 614.5): the damage ends on the permanent's controller, not in a loop.
 scenario two-redirects-that-point-at-each-other-apply-once-each
-cites 614.9 614.5
-source cr-rule 614.5
+cites 614.9
+source cr-rule 614.9
 seats 2
 format duel
 tag replace damage
