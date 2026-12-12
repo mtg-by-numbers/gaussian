@@ -11,6 +11,7 @@
 //! | its event names target `i` ("when that creature dies") | `LINK rSrc, #LINK`, then `DELAY #part, #PROGRAM, #key` with `NAMED` |
 //! | its body holds `Created(_)` or `Moved(k)` | `DELAY #part, #PROGRAM, #(key \| held(reg))` over the existing set register |
 //! | its body holds `One(Target(i))` | `SET_OP sR, sR, #0`; `SET_ADD sR, rSrc, #0`; `DELAY #part, #PROGRAM, #(key \| held(R))` |
+//! | its body holds `One(TargetBecame(i))` or `One(EventDestination)` | the same, over the register the move left (`FOLLOW` for the event's new object) |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
 //!
 //! The key (`gx_prog::delayed`) sets `THIS_TURN` when `!d.next`, `NAMED` when
@@ -67,6 +68,22 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
             let src = t.copy(*i);
             t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
             t.lines.push(format!("SET_ADD s{reg}, r{src}, #0"));
+            Some(reg)
+        }
+        // CR 603.7c, 400.7: the object a move of target `i` made, or the new
+        // object the trigger's event subject became, read as this ability
+        // resolves (not a later object of the same card).
+        Some(ObjSet::One(o @ (ObjRef::TargetBecame(_) | ObjRef::EventDestination))) => {
+            if t.batched {
+                return Err("engine:held set".into());
+            }
+            if let ObjRef::TargetBecame(i) = o {
+                c.targets = c.targets.max(*i + 1);
+            }
+            let reg = super::sacrifice::free_set(t, "delay")?;
+            let src = super::guards::resolve_obj(*o, t)?;
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            t.lines.push(format!("SET_ADD s{reg}, {src}, #0"));
             Some(reg)
         }
         Some(_) => return Err("engine:held set".into()),

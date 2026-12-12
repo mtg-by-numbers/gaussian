@@ -1,0 +1,59 @@
+# A real creature (Oracle id e025a714-02da-4b0c-8021-cf3e8dc9b19e): "When this
+# creature dies, return it to its owner's hand at the beginning of the next end
+# step." Four seats. It is destroyed in the precombat main phase and stays in
+# the graveyard through combat; the delayed trigger holds the card it became
+# there (CR 603.7c, 400.7) and, as the end step begins, returns it to its
+# owner's hand.
+scenario a-real-dies-trigger-returns-its-card-at-the-next-end-step
+cites 603.7c 400.7
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed multiplayer oracle
+def "Returning Giant" oracle e025a714-02da-4b0c-8021-cf3e8dc9b19e
+
+[setup]
+card p1 battlefield "Returning Giant" as @giant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant graveyard
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @giant graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant hand
+count p1 hand 1
+count p1 stack 0

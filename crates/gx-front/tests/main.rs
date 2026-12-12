@@ -86,6 +86,7 @@ files! {
     damage_from = "damage_from.rs",
     damage_replacements = "damage_replacements.rs",
     defending_player = "defending_player.rs",
+    delayed_hold = "delayed_hold.rs",
     delayed_return = "delayed_return.rs",
     delve = "delve.rs",
     destroy_no_regeneration = "destroy_no_regeneration.rs",
