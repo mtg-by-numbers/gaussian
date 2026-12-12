@@ -21,6 +21,9 @@
 //! [`mark_filter`] keeps each filter's cards in a set register of the
 //! destination frame, and [`member`] offers a card only while the picks and it
 //! fit ([`fit`], Hall's condition; picks in any order, `DONE` always legal).
+//! A shared land type search ([`SHARED`]) is a pair whose registers are the
+//! five basic land types: the picks fit while one register holds them all
+//! ([`share`]).
 //!
 //! Cost: one `pf::test` per card of the library when a search is posed (a
 //! resolution-time cost, not a per-priority one), and one `FrameSet` per
@@ -43,6 +46,11 @@ use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 /// `ckind` bit on a `LIBRARY` choice: a pair search, `n` in the `filter` byte.
 /// It is [`super::UNLESS`]'s value, a bit only a `PAY` ask reads.
 pub const PAIR: u8 = 0x10;
+
+/// Set in the `filter` byte beside `n`: a shared land type search. Its set
+/// registers hold the cards of each basic land type, and the picks must have
+/// one in common (CR 205.3i, 305.6, 701.23b).
+pub const SHARED: u8 = 0x80;
 
 /// The most cards a pair choice holds: one per filter, at most five.
 const PAIR_MAX: usize = 5;
@@ -83,11 +91,13 @@ fn passes<G: EmitStore>(g: &mut G, dest: usize, n: usize, s: usize, slot: usize)
 #[cold]
 #[inline(never)]
 fn fits<G: EmitStore>(g: &mut G, at: usize, s: usize, i: usize) -> bool {
-    let n = usize::from(byte(g, at + FILTER));
+    let head = byte(g, at + FILTER);
+    let n = usize::from(head & 7);
     let dest = usize::from(byte(g, at + DEST)) | usize::from(byte(g, at + DEST + 1)) << 8;
     let mut slots = [i; PAIR_MAX + 1];
     let mut k = 0;
-    for j in (0..s).filter(|&j| byte(g, at + SET + j / 8) >> (j % 8) & 1 != 0) {
+    // A card already picked is one of the picks, not a second card beside them.
+    for j in (0..s).filter(|&j| j != i && byte(g, at + SET + j / 8) >> (j % 8) & 1 != 0) {
         let Some(c) = slots.get_mut(k) else {
             return false;
         };
@@ -101,9 +111,25 @@ fn fits<G: EmitStore>(g: &mut G, at: usize, s: usize, i: usize) -> bool {
     for (c, &j) in cards.iter_mut().zip(&slots).take(k) {
         *c = passes(g, dest, n, s, j);
     }
+    if head & SHARED != 0 {
+        return share(cards.get(..k).unwrap_or(&[]));
+    }
     // Engine point `search-pair-takes-two-of-one-kind`: any candidate fits, so
     // two cards may stand for one filter (the wrong engine for CR 701.23b).
     gx_state::mutant::on("search-pair-takes-two-of-one-kind") || cards.get(..k).is_some_and(fit)
+}
+
+/// Whether the cards (a bit each for the basic land types it has, CR 305.6)
+/// have a land type in common; one card alone always fits, one with no land
+/// type included, which is found alone and never with another (CR 701.23b).
+fn share(cards: &[u8]) -> bool {
+    // Engine point `search-shared-type-ignored`: any two cards fit.
+    if gx_state::mutant::on("search-shared-type-ignored") {
+        return true;
+    }
+    // Engine point `search-typeless-land-pairs`: cards with no type fit.
+    let none = gx_state::mutant::on("search-typeless-land-pairs") && cards.iter().all(|&c| c == 0);
+    cards.len() < 2 || none || cards.iter().fold(0xFF, |m, &c| m & c) != 0
 }
 
 /// Whether each card (the filters it passes, one bit each) can have a filter

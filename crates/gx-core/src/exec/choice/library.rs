@@ -73,7 +73,7 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             (Some((filter, x)), 0, source, ctl, within)
         }
     };
-    let pair = (2..=5).contains(&pair).then_some(pair);
+    let pair = (2..=5).contains(&(pair & 7)).then_some(pair);
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
         kind: if pair.is_some() {
@@ -91,18 +91,7 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
     if let Some(n) = pair {
-        // CR 701.23b: each filter marks the cards that pass it.
-        crate::control::choose::library::pair_head(cx, frame, n)?;
-        for j in 0..usize::from(n) {
-            let Some((filter, source, ctl, x)) =
-                posed_filter_nth(cx, f, last, Opcode::Search, (j, &mut 0))
-            else {
-                return Err(exec_error(e, last));
-            };
-            let fcx = filter_cx(cx, &filter, (source, ctl, x));
-            crate::control::choose::library::mark_filter(cx, frame, seat, j, (&filter, &fcx))?;
-        }
-        crate::control::choose::library::look_at_library(cx, seat)?;
+        pair_marks(cx, (f, last), (frame, seat), n).map_err(|_| exec_error(e, last))?;
     } else if let Some((filter, x)) = filter {
         let fcx = filter_cx(cx, &filter, (source, ctl, x));
         crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx, within)?;
@@ -110,6 +99,39 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         crate::control::choose::library::begin_top(cx, frame, seat, mask)?;
     }
     Ok(Flow::Continue)
+}
+
+/// Marks the cards of a pair search's filters (CR 701.23b) on the choice
+/// `frame`, `n` its filter count (and `SHARED` for a shared land type search,
+/// whose first row marks the candidates alone and must mark first,
+/// CR 205.3i, 305.6). `Err` when the routine names no such filter row.
+fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, last): (FrameRef, u16),
+    (frame, seat): (u16, u8),
+    n: u8,
+) -> Result<(), StepError> {
+    use crate::control::choose::library as lib;
+    lib::pair_head(cx, frame, n)?;
+    let shared = n & lib::SHARED != 0;
+    let row = |cx: &mut Ctx<'_, '_, J, L, G, C>, k: usize| {
+        let (filter, source, ctl, x) = posed_filter_nth(cx, f, last, Opcode::Search, (k, &mut 0))
+            .ok_or(StepError::Exec(last))?;
+        let fcx = filter_cx(cx, &filter, (source, ctl, x));
+        Ok::<_, StepError>((filter, fcx))
+    };
+    if shared {
+        let (filter, fcx) = row(cx, 0)?;
+        lib::begin(cx, frame, seat, &filter, &fcx, None)?;
+    }
+    for j in 0..usize::from(n & 7) {
+        let (filter, fcx) = row(cx, usize::from(shared) + j)?;
+        lib::mark_filter(cx, frame, seat, j, (&filter, &fcx))?;
+    }
+    if !shared {
+        lib::look_at_library(cx, seat)?;
+    }
+    Ok(())
 }
 
 /// The context `filter` is tested in for a search posed by the ability whose
@@ -224,7 +246,7 @@ pub(super) fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 
 /// [`posed_filter`] of the `nth` of the consecutive filter rows from the one
 /// the instruction names (a pair search's filters, CR 701.23b); `head` is set to
-/// the pair's filter count, 0 for any other search.
+/// the pair's filter count (and `SHARED` for a shared land type search), 0 for any other search.
 pub(super) fn posed_filter_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -275,7 +297,12 @@ pub(super) fn posed_filter_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if let Some(w) = spell.consts.get(at)
         && w & 0xff == crate::exec::library::PAIR_HEAD
     {
-        (at, *head) = (at + 1, (w >> 8 & 7) as u8);
+        let shared = if w & crate::exec::library::PAIR_SHARED != 0 {
+            crate::control::choose::library::SHARED
+        } else {
+            0
+        };
+        (at, *head) = (at + 1, (w >> 8 & 7) as u8 | shared);
     }
     for _ in 0..nth {
         at += pf::Filter::decode(spell.consts.get(at..)?)?.words();

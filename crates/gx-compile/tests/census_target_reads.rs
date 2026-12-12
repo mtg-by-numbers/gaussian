@@ -349,10 +349,10 @@ fn library(l: &Library, seen: &mut Seen) {
             player_ref(*owner, seen);
             filter(f, seen);
         }
-        Library::SearchPair {
-            pair: Pair::OfEach(fs),
-            ..
-        } => fs.iter().for_each(|f| filter(f, seen)),
+        Library::SearchPair { pair, .. } => match pair {
+            Pair::OfEach(fs) => fs.iter().for_each(|f| filter(f, seen)),
+            Pair::SharedLandType { filter: f, .. } => filter(f, seen),
+        },
         Library::SearchUpTo {
             searcher,
             owner,
