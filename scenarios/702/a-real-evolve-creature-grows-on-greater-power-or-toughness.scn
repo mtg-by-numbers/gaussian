@@ -1,7 +1,6 @@
-# CR 702.100a: "Evolve" means "Whenever a creature you control enters, if
-# that creature's power is greater than this creature's power and/or that
-# creature's toughness is greater than this creature's toughness, put a +1/+1
-# counter on this creature." The real creature (Oracle id
+# CR 702.100a: evolve is an enter trigger on the evolving creature, with an
+# intervening condition: the entering creature has greater power, greater
+# toughness or both. It then adds a +1/+1 counter. The real creature (Oracle id
 # 4061572b-b7ff-4d06-9f71-9e66e064593d, a 2/1 with evolve) sees three
 # vanilla creatures enter. A 1/1 is smaller on both counts: no trigger. A 2/3
 # has greater toughness only: it triggers and the evolver becomes 3/2. A 1/4

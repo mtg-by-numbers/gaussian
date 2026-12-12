@@ -1,7 +1,7 @@
-# A real creature (Oracle id 00e0b103-892c-49b3-836d-867fff197bbd): "When this
-# creature enters, put target creature card from an opponent's graveyard onto
-# the battlefield under your control. ... At the beginning of your next end
-# step, exile it." Four seats. It enters during the third seat's turn under the
+# A real creature (Oracle id 00e0b103-892c-49b3-836d-867fff197bbd) has an enter
+# trigger that returns a creature card from an opponent's graveyard to the
+# battlefield under its controller's control, plus a delayed exile at that
+# controller's next end step. Four seats. It enters during the third seat's turn under the
 # first seat's control; the third seat's and the fourth seat's end steps pass
 # and the creature stays; at the first seat's own end step it is exiled (CR
 # 603.7c, 603.7d, 400.7).

@@ -1,7 +1,7 @@
-# Four seats. "Suspend N—[cost]" means "If you could begin to cast this card
-# by putting it onto the stack from your hand, you may pay [cost] and exile it
-# with N time counters on it. This action doesn't use the stack" (CR 702.62a);
-# it is a special action (CR 116.2f). A real creature card with suspend 5—{G}
+# Four seats. Suspend N—[cost] (CR 702.62a) is a special action (CR 116.2f): a
+# player who could begin casting the card from hand may instead pay the suspend
+# cost and exile it with N time counters, without using the stack. A real
+# creature card with suspend 5—{G}
 # (Oracle id 1732cd31-1393-426f-a2fe-9b6b3f27136b): in p1's precombat main
 # phase with {G} in its pool, p1 suspends it. It is exiled with five time
 # counters, the {G} is paid, nothing goes on the stack and p1 keeps priority.

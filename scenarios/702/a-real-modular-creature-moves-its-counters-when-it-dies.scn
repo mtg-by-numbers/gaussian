@@ -1,9 +1,8 @@
-# CR 702.43a: "Modular N" means "This permanent enters with N +1/+1 counters
-# on it" and "When this permanent is put into a graveyard from the
-# battlefield, you may put a +1/+1 counter on target artifact creature for
-# each +1/+1 counter on this permanent." The real 0/0 (Oracle id
-# 62e7e7b1-9887-4d15-b0e5-a8ddc711bd88, modular 1 and "Sacrifice an
-# artifact: put a +1/+1 counter on this creature") enters with one counter,
+# CR 702.43a: modular N makes a permanent enter with N +1/+1 counters and, when
+# it dies, lets its controller move that many counters to a target artifact
+# creature. The real 0/0 (Oracle id
+# 62e7e7b1-9887-4d15-b0e5-a8ddc711bd88, modular 1, and an ability that
+# sacrifices an artifact to add a +1/+1 counter) enters with one counter,
 # grows to three by sacrificing two noncreature artifacts (Oracle id
 # 6ad8011d-3471-4369-9d68-b264cc027487), then sacrifices itself. Its
 # trigger counts the three counters it had as it last existed (CR 603.10a),

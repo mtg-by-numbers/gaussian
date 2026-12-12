@@ -1,6 +1,6 @@
-# CR 702.79a: "Persist" means "When this permanent is put into a graveyard
-# from the battlefield, if it had no -1/-1 counters on it, return it to the
-# battlefield under its owner's control with a -1/-1 counter on it." The real
+# CR 702.79a: persist is a dies trigger with an intervening condition: if the
+# permanent had no -1/-1 counters, it returns to the battlefield under its
+# owner's control with one. The real
 # creature (Oracle id 27faa94b-c7a7-45e7-8630-80126fab74ba, a 2/2 with
 # persist) is destroyed by an opponent's spell: it had no -1/-1 counter, so it
 # returns with one, a 1/1. Destroyed again, it had a -1/-1 counter as it last
