@@ -347,6 +347,7 @@ impl Program for OracleBook {
         fn has_unless_rules(&self) -> bool;
         fn has_combat_checks(&self) -> bool;
         fn has_player_rules(&self) -> bool;
+        fn has_turn_rules(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
         fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule];

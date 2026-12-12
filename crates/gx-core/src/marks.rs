@@ -95,15 +95,18 @@ pub mod link {
     /// Per-turn: it lasts the turn it was
     /// written (`control::cast::origin::top_permit`). M1P-4's.
     pub const PERMIT_TYPES: u16 = 0x7E05;
-    /// Id on the source of a resolving ability that gave its controller a rule
+    /// Id on the spell or ability that resolved and gave its controller a rule
     /// until end of turn (CR 611.2a, 305.2, 702.11c): the value packs the seat,
     /// the rule's kind and its number (`turn_rule::pack`). The owner is the
-    /// source object the `GRANT_RULE` op ran from, live as the row is written
-    /// (a `LinkSet` needs one) and not read again: the rule is the seat's, so it
-    /// stays when the source leaves (CR 400.7), and nothing frees the row of a
-    /// dead owner but the turn sweep. Per-turn: the sweep frees it when the next
-    /// turn begins, and CR 514.2 ends the effect in the cleanup step, after
-    /// which nothing reads it. Two rows of one kind add up (CR 305.2).
+    /// object on the stack as its `GRANT_RULE` op runs (live then, as a
+    /// `LinkSet` needs; the ability's source may be gone, CR 113.7a), one for
+    /// each resolution, so a permanent that gives the rule twice has two rows
+    /// (CR 305.2). The rule is the seat's and the row is read by seat alone:
+    /// it stays when the owner leaves the stack (CR 400.7), and nothing frees
+    /// it but the turn sweep, which does not ask the owner, and a full pool
+    /// reclaims only engine marks and card links, never this id. Per-turn: the
+    /// sweep frees it when the next turn begins, and CR 514.2 ends the effect
+    /// in the cleanup step, after which nothing reads it.
     pub const TURN_RULE: u16 = 0x7E08;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,

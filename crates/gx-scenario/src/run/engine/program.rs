@@ -573,6 +573,9 @@ impl Program for ScenarioProgram {
             && self.mutation
                 != Mutation::Cr402Players(mutant::cr_402_players::M::PlayerRulesIgnored)
     }
+    fn has_turn_rules(&self) -> bool {
+        self.has.turn_rules
+    }
     fn has_play_permits(&self) -> bool {
         self.has.play_permits && self.has_player_rules()
     }

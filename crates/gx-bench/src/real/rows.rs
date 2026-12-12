@@ -120,6 +120,15 @@ pub(crate) fn crimes(rows: &[Row]) -> bool {
         || rows.iter().any(|r| r.triggers.iter().any(|t| t.on == on))
 }
 
+/// Whether some row's ops give a seat a rule for the turn
+/// (`Program::has_turn_rules`, CR 611.2a).
+pub(crate) fn turn_rules(rows: &[Row]) -> bool {
+    let g = gx_prog::player_rule::grants;
+    rows.iter().any(|r| {
+        g(&r.ops) || r.abilities.iter().any(|a| g(&a.ops)) || r.triggers.iter().any(|t| g(&t.ops))
+    })
+}
+
 /// The loop fingerprint's tally caps over every row (`Program::tally_clamp`).
 pub(crate) fn tally(rows: &[Row]) -> gx_prog::spell::tally::Clamp {
     let mut all = gx_prog::spell::tally::Clamp::MASKED;

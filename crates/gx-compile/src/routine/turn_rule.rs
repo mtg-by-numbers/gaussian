@@ -8,7 +8,8 @@
 //! The one instruction records the rule for the ability's controller until the
 //! turn ends (`gx-core`'s `marks::link::TURN_RULE`); the readers of the rule
 //! (`control::land::limit`) add it to the rules of the permanents the seat
-//! controls. Any other rule refuses as `engine:turn rule`.
+//! controls. Any other rule refuses as `engine:turn rule`, as does the same rule
+//! given twice by one resolution (it has one row).
 
 use super::Text;
 use crate::filter::Refusal;
@@ -20,8 +21,14 @@ pub(super) fn line(r: &Rule, t: &mut Text<'_>) -> Result<(), Refusal> {
     match r {
         // Zero more lands is no rule (`player_rule::one` refuses it too).
         Rule::ExtraLands(n) if *n > 0 => {
-            t.lines
-                .push(format!("GRANT_RULE #{}, #{n}", kind::EXTRA_LANDS));
+            let line = format!("GRANT_RULE #{}, #{n}", kind::EXTRA_LANDS);
+            // One resolution owns one row of a kind: a second grant of it
+            // would be a row of the same owner and value, so it is refused.
+            let same = format!("GRANT_RULE #{},", kind::EXTRA_LANDS);
+            if t.lines.iter().any(|l| l.starts_with(&same)) {
+                return Err("engine:turn rule given twice".to_owned());
+            }
+            t.lines.push(line);
             Ok(())
         }
         _ => Err("engine:turn rule".to_owned()),

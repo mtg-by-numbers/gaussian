@@ -60,6 +60,9 @@ impl gx_view::ce::part::Program for Book {
     fn has_player_rules(&self) -> bool {
         self.rules
     }
+    fn has_turn_rules(&self) -> bool {
+        true
+    }
     fn player_rules(&self, card: u16, _face: u8) -> &[PlayerRule] {
         if self.rules && card == ACCORD {
             &self.accord

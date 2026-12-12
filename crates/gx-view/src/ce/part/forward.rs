@@ -316,6 +316,9 @@ macro_rules! forward_program {
         fn has_player_rules(&$s) -> bool {
             $inner.has_player_rules()
         }
+        fn has_turn_rules(&$s) -> bool {
+            $inner.has_turn_rules()
+        }
         fn has_play_permits(&$s) -> bool {
             $inner.has_play_permits()
         }

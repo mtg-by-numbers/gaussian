@@ -1334,8 +1334,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_FROM_HAND` | 0xAD | `dst` | `obj` seat | - | `ZONE` | `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
 | `FORETELL` | 0xAE | `obj` | - | - | `ZONE`, `TURN` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-b-zones.md) | new |
 | `PLOT` | 0xAF | `obj` | - | - | `ZONE`, `TURN` | `ZoneMove`, `LinkSet` | [702](../rules/702-b-zones.md) | new |
-| `GRANT_RULE` | 0xB1 | `index` kind | `index` n | - | `LINK` | `LinkSet` | [611](../rules/611-612-continuous-and-text.md) | new |
 | `VENTURE` | 0xB0 | `obj` seat | `index` quality | - | `ZONE`, `DESIGNATION` | `ZoneMove`, `Designate`, `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
+| `GRANT_RULE` | 0xB1 | `index` kind | `index` n | - | `LINK` | `LinkSet` | [611](../rules/611-612-continuous-and-text.md) | new |
 
 </details>
 

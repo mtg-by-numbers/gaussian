@@ -123,6 +123,8 @@ pub struct RealBook {
     tally: gx_prog::spell::tally::Clamp,
     /// A crime trigger or a read of the crime tally (`Program::has_crimes`).
     crimes: bool,
+    /// An op that gives a seat a rule for the turn (`Program::has_turn_rules`).
+    turn_rules: bool,
 }
 
 /// The decks and the program they are built from.
@@ -179,6 +181,8 @@ impl Program for RealBook {
     fn has_aftermath(&self) -> bool { self.dfc.has_aftermath() }
     #[rustfmt::skip]
     fn has_crimes(&self) -> bool { self.crimes }
+    #[rustfmt::skip]
+    fn has_turn_rules(&self) -> bool { self.turn_rules }
     #[rustfmt::skip]
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
     #[rustfmt::skip]
@@ -639,6 +643,7 @@ impl RealBook {
         let mana_trigger = rows_of::mana_trigger(&rows);
         Ok(Self {
             crimes: rows::crimes(&rows),
+            turn_rules: rows::turn_rules(&rows),
             tally: rows::tally(&rows),
             statics,
             class,

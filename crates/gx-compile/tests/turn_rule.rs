@@ -40,3 +40,19 @@ fn other_rules_refuse() {
     assert_eq!(refused(Rule::Hexproof), "engine:turn rule");
     assert_eq!(refused(Rule::ExtraLands(0)), "engine:turn rule");
 }
+
+/// One resolution owns one row of a kind, so the same rule given twice by one
+/// body refuses by name (CR 305.2).
+#[test]
+fn the_same_rule_twice_in_one_body_refuses() {
+    let two = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::TurnRule(Rule::ExtraLands(1)),
+            Effect::TurnRule(Rule::ExtraLands(1)),
+        ],
+        ..Default::default()
+    };
+    let e = compile(&two, &Subtypes::default()).expect_err("refuses");
+    assert_eq!(e, "engine:turn rule given twice");
+}
