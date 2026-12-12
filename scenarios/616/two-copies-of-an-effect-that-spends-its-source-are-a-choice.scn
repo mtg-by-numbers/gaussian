@@ -1,0 +1,34 @@
+# Two copies of one real umbra armor Aura on one creature that would be
+# destroyed: the one that applies is destroyed (CR 702.89a), so the copies
+# differ by which Aura stays and the creature's controller chooses (CR 616.1).
+scenario two-copies-of-an-effect-that-spends-its-source-are-a-choice
+cites 616.1 702.89a
+source cr-rule 616.1
+seats 2
+format duel
+tag replace attach oracle
+def "Pale Mantle" oracle 354affb3-1be7-4a9e-91da-2989eb54f62d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Ash Bear" as @bear
+card p2 battlefield "Pale Mantle" attached @bear as @first
+card p2 battlefield "Pale Mantle" attached @bear as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @second
+
+[expect]
+zone @bear battlefield
+zone @first battlefield
+stale @second

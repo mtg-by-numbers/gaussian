@@ -2,7 +2,7 @@
 # play. The first draw waits on a choice: one draw-two applies, and the
 # other then applies to each of its two draws, so that draw becomes four.
 # The spell's op restarts after the choice and the second draw does the
-# same: two choices, eight cards. The two draw-two cards are alike, so
+# same: two choices, eight cards. The two cards print the same ability, so
 # the scenario proves the restart (608.2c: every instruction in order),
 # not which replacement is chosen. First a spell whose one instruction is
 # "if you control a creature, draw two cards" resolves with no creature:
@@ -21,7 +21,7 @@ def "Idle Study" sorcery cost {U} if count "creature you-control" ge 1 does "DRA
 card p1 hand "Deep Study" as @study
 card p1 hand "Idle Study" as @idle
 card p1 battlefield "Stub Draw Two" as @a
-card p1 battlefield "Stub Draw Two" as @b
+card p1 battlefield "Stub Draw Two Too" as @b
 mana p1 {U}{U}
 card p1 library "Filler Card" x 12
 card p2 library "Filler Card" x 5

@@ -40,6 +40,7 @@ const PALE: u16 = 4; // W 1/1 creature
 const STILL: u16 = 5; // "if a creature you control would become tapped, it doesn't"
 const MAYBE_STILL: u16 = 6; // the same, optional ("you may")
 const TWO_SONG: u16 = 7; // {2}{W} convoke
+const STILL_TOO: u16 = 8; // `STILL` printed on another card, so the two are ordered
 
 /// A mandatory `class::OTHER` `routine::DROP` replacement on a tap of an
 /// object its controller controls (CR 614.1a, 614.6, 118.11).
@@ -116,7 +117,7 @@ impl Program for Book {
                 name,
                 ..Face::default()
             },
-            STILL | MAYBE_STILL => Face {
+            STILL | STILL_TOO | MAYBE_STILL => Face {
                 types: ARTIFACT,
                 name,
                 ..Face::default()
@@ -164,7 +165,7 @@ impl Program for Book {
 
     fn repl_defs(&self, card: u16, _: u8) -> &[ReplDef] {
         match card {
-            STILL => &STILL_TAP,
+            STILL | STILL_TOO => &STILL_TAP,
             MAYBE_STILL => &MAYBE_STILL_TAP,
             _ => &[],
         }
@@ -332,7 +333,7 @@ fn a_suspended_convoke_tap_dropped_by_a_replacement_still_pays_the_pip() {
     let spell = w.add_card(0, zone::hand(0), ONE_SONG); // {1} convoke
     let pale = w.add_card(0, bf, PALE);
     let _still_a = w.add_card(0, bf, STILL);
-    let _still_b = w.add_card(0, bf, STILL);
+    let _still_b = w.add_card(0, bf, STILL_TOO);
 
     let d = w.enter_main1();
     w.apply_code(d, code(class::CAST, cast::operand(spell, 0, 0)));
