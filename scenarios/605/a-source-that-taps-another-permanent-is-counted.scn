@@ -1,5 +1,5 @@
-# "{T}, Tap an untapped permanent you control: Add one mana of any color",
-# with two lands: one land is tapped for the cost, the other pays {1}.
+# A creature whose mana ability taps itself and one more permanent, with two
+# lands: one land is tapped for the cost, the other pays {1} (CR 605.3a, 601.2g).
 scenario a-source-that-taps-another-permanent-is-counted
 cites 605.3a 601.2g
 source cr-rule 605.3a

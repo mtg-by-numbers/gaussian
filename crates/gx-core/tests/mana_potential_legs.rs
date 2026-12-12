@@ -35,6 +35,7 @@ const ACT_TAP: u16 = 11; // Creature: "{1}, {T}: RET"
 const ACT_TAP_LEG: u16 = 12; // Artifact: "{1}, Tap an untapped creature: RET"
 const ACT_TAP_BOTH: u16 = 13; // Creature: "{1}, {T}, Tap an untapped creature: RET"
 const SPAWN: u16 = 14; // Creature: "Sacrifice this: Add {G}"
+const TAP_OTHER_R: u16 = 15; // "{T}, Tap an untapped permanent you control: Add {R}"
 const PLAIN: u8 = 0;
 const DELVE: u8 = 1;
 const CONVOKE: u8 = 2;
@@ -90,7 +91,7 @@ impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let mut f = Face::default();
         f.types = match c {
-            TAP_OTHER_ANY | EXILE_YARD_R | EXILE_YARD_FREE | RELIC | ACT_TAP_LEG => ty::ARTIFACT,
+            TAP_OTHER_ANY | TAP_OTHER_R | EXILE_YARD_R | EXILE_YARD_FREE | RELIC | ACT_TAP_LEG => ty::ARTIFACT,
             TAP_TWO_ANY | DORK | BODY | ACT_TAP | ACT_TAP_BOTH | SPAWN => ty::CREATURE,
             ART_CREATURE => ty::ARTIFACT | ty::CREATURE,
             FOREST => ty::LAND,
@@ -118,6 +119,7 @@ impl Program for Book {
         let (r, c) = (100 + 8 * card + u16::from(i), usize::from(i));
         match (card, i) {
             (TAP_OTHER_ANY, 0..=4) => self.mana(r, true, c, &LEGS[0..1]),
+            (TAP_OTHER_R, 0) => self.mana(r, true, 3, &LEGS[0..1]),
             (TAP_TWO_ANY, 0..=4) => self.mana(r, false, c, &LEGS[1..2]),
             (EXILE_YARD_R, 0) => self.mana(r, true, 3, &LEGS[2..3]),
             (EXILE_YARD_FREE, 0) => self.mana(r, false, 3, &LEGS[2..3]),
@@ -297,4 +299,28 @@ fn an_offered_tap_cost_can_be_paid_on_every_small_board() {
         }
     }
     assert_eq!((boards.len(), offered > 20), (35, true), "{offered}");
+}
+
+/// CR 605.3a, 601.2g, 118.10: a counted source makes its own mana or is tapped
+/// for another source's cost. Either may be what pays, and never both.
+#[test]
+fn a_source_tapped_for_a_cost_may_make_its_own_mana_instead() {
+    let (f, any, red) = (FOREST, TAP_OTHER_ANY, TAP_OTHER_R);
+    for &(bf, cost, want) in &[
+        (&[f, f, red][..], p(0, 0, 0, 2, 0), true), // no land is tapped for it
+        (&[f, f, red], p(0, 0, 1, 1, 0), true),
+        (&[f, f, red], p(0, 0, 2, 0, 0), false),
+        (&[f, f, red], p(0, 0, 1, 1, 1), false),
+        (&[f, red], p(0, 0, 0, 1, 0), true),
+        (&[f, red], p(0, 0, 1, 0, 0), true),
+        (&[f, red], p(0, 0, 1, 1, 0), false),
+        (&[f, f, any], p(1, 0, 0, 1, 0), true),
+        (&[f, f, any], p(1, 1, 0, 0, 0), false),
+        (&[f, f, red, red], p(0, 0, 1, 2, 0), true), // one taps the other
+        (&[f, f, red, red], p(0, 0, 2, 0, 1), false),
+    ] {
+        for flex in [false, true] {
+            assert_eq!(check(bf, 0, cost, (flex, PLAIN, false)), want, "{bf:?} {cost:?} {flex}");
+        }
+    }
 }

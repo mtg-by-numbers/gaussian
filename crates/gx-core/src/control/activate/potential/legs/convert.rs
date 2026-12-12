@@ -4,21 +4,25 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 //!
-//! Tapping a counted source for the cost spends that source's own mana, so the
-//! tapped source's unit leaves the supply and the ability's unit takes its
-//! place: the count is the same and the colour is the ability's. Only a leg of
-//! one permanent is read: a leg of more takes out more than it adds.
+//! The counted source makes its own unit or is tapped for the cost, and then the
+//! ability makes its unit: one or the other, never both. So the source's unit
+//! leaves the supply and the choice of the two takes its place: one flexible unit
+//! of both type sets when they carry the same restriction and attributes, else
+//! a bucket of two alternatives. Nothing that was payable stops being so. Only a
+//! leg of one permanent is read: a leg of more takes out more than it adds.
 
 use gx_prog::spell::leg;
+use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use super::super::alts::REST;
 use super::super::slot::{self, SlotMana};
 use super::super::{Ctx, GameStore, StepError, mana_mask};
 use super::{Budget, Pools, STARVED, has_tap_leg, set_bit};
 use crate::control::activate::bar::Lost;
 use crate::control::activate::{SLOT_WORDS, bits, costs, plain};
-use crate::mana::Supply;
+use crate::mana::{Supply, merge, type_mask};
 
 /// Counts each tap-leg ability `budget` found without a free helper, taking
 /// one counted source's unit out of `s` for its cost.
@@ -75,32 +79,84 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             true
         });
         for c in bits(&cands) {
-            let keeps = gx_state::mutant::on("tap-cost-source-keeps-mana");
-            if !keeps && !take_out(cx, seat, c, s)? {
+            let Some(own) = single(cx, seat, c)? else {
                 continue;
-            }
-            set_bit(&mut budget.pools.get_or_insert(Pools::EMPTY).tapped, c);
+            };
+            let mut made = Supply::of([0; unit::CELLS]);
             budget.converting = true;
-            let r = slot::source_with_want(cx, seat, slot, mask, lost, budget, s);
+            let r = slot::source_with_want(cx, seat, slot, mask, lost, budget, &mut made);
             budget.converting = false;
             r?;
+            let Some(other) = only_unit(&made) else {
+                break;
+            };
+            if gx_state::mutant::on("tap-cost-source-keeps-mana") {
+                either(s, other, other);
+            } else if !take_out(s, own) {
+                continue;
+            } else if !either(s, own, other) {
+                // No room for the choice: the source's own unit, as before.
+                put_back(s, own);
+                break;
+            }
+            set_bit(&mut budget.pools.get_or_insert(Pools::EMPTY).tapped, c);
             break;
         }
     }
     Ok(())
 }
 
-/// Takes the one unit `c` counted out of `s`; `false` when `c` counted none
-/// or a shape this does not take out.
-fn take_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// One unit: its key, and the types it can be (0: the key's own type).
+type Unit = (u16, u8);
+
+/// The one unit source `c` was counted with; `None` for none, or for a shape
+/// this does not take out.
+fn single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     c: u16,
-    s: &mut Supply,
-) -> Result<bool, StepError> {
+) -> Result<Option<Unit>, StepError> {
     Ok(match slot::slot_mana(cx, seat, c, u128::MAX)? {
-        SlotMana::SingleFixed { key } => slot::unmerge_unit(&mut s.cells, key),
-        SlotMana::SingleFlex { key, mask } => s.flex.remove_one(key, mask),
-        SlotMana::None | SlotMana::Multi(_) => false,
+        SlotMana::SingleFixed { key } => Some((key, 0)),
+        SlotMana::SingleFlex { key, mask } => Some((key, mask)),
+        SlotMana::None | SlotMana::Multi(_) => None,
     })
+}
+
+/// The unit of a supply that holds exactly one, fixed or flexible.
+fn only_unit(s: &Supply) -> Option<Unit> {
+    if s.units() != 1 || s.multi.len != 0 || s.coupled.len != 0 {
+        return None;
+    }
+    let cell = s.cells.iter().find(|&&c| unit::count(c) > 0);
+    match cell {
+        Some(&c) => Some((unit::key_of(c), 0)),
+        None => Some((*s.flex.keys.first()?, *s.flex.masks.first()?)),
+    }
+}
+
+fn take_out(s: &mut Supply, (key, mask): Unit) -> bool {
+    if mask == 0 {
+        slot::unmerge_unit(&mut s.cells, key)
+    } else {
+        s.flex.remove_one(key, mask)
+    }
+}
+
+fn put_back(s: &mut Supply, (key, mask): Unit) {
+    if mask == 0 {
+        merge(&mut s.cells, unit::word(key, 1));
+    } else {
+        s.flex.push_counted(key, mask);
+    }
+}
+
+/// Adds one source that makes unit `a` or unit `b`; `false`, nothing added,
+/// when there is no room.
+fn either(s: &mut Supply, a: Unit, b: Unit) -> bool {
+    let types = |(key, mask): Unit| if mask == 0 { type_mask(key) } else { mask };
+    if a.0 & REST == b.0 & REST {
+        return s.flex.push_counted(a.0 & REST, types(a) | types(b));
+    }
+    s.multi.push_with(&[a.0, b.0], &[1, 1], &[a.1, b.1])
 }
