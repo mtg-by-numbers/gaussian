@@ -1,0 +1,48 @@
+# CR 205.3m, 205.1a, 613.1d: "becomes a <creature type>" sets the creature types, so the
+# target loses the ones it had and has only the new one. At the end of the turn
+# the effect ends and the target has its own again. The real card's
+# data reads the change as an add; the front end sets it for this card (#4009).
+scenario becoming-a-creature-type-replaces-the-creature-types
+cites 205.3m
+source cr-rule 205.3m
+seats 2
+format duel
+tag layer subtype oracle
+def "Dread Taunter" oracle 6ad1d8d0-06c0-4804-af5f-60ffb358f371
+def "Ember Flat" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Reed Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dread Taunter" as @taunter
+card p1 battlefield "Ember Flat" as @flat
+card p1 battlefield "Reed Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @bear Bear
+not-subtype @bear Coward
+
+[actions]
+p1 activate @flat
+p1 activate @taunter ability 0 target @bear
+p1 pass
+p2 pass
+
+[expect]
+subtype @bear Coward
+not-subtype @bear Bear
+has-type @bear creature
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+subtype @bear Bear
+not-subtype @bear Coward

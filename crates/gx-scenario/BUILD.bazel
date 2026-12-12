@@ -103,6 +103,7 @@ gx_tests(
         "owed_moves_dirty",
         "real",
         "stand_in_names",
+        "becomes_mutant",
         "tap_own_mutant",
         "vizier",
         "vizier_aliases",
@@ -138,6 +139,7 @@ gx_tests(
         "owed_moves_dirty",
         "real",
         "stand_in_names",
+        "becomes_mutant",
         "tap_own_mutant",
         "vizier",
         "vizier_aliases",
@@ -197,6 +199,7 @@ gx_tests(
         "revfix_b1_mutants": LEDGER_DATA,
         "sagas_mutants": LEDGER_DATA,
         "stand_in_names": LEDGER_DATA,
+        "becomes_mutant": LEDGER_DATA,
         "tap_own_mutant": LEDGER_DATA,
     },
     deps = [
