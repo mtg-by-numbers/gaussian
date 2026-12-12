@@ -39,6 +39,10 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         // CR 122.1f, 611.3a: "As long as an opponent has N or more poison
         // counters, ..." (corrupted).
         Some("ExistsPlayer") => {
+            // CR 611.3a, 109.4: "as long as an opponent (any player) controls ...".
+            if let Some(g) = gate::exists_controls(c) {
+                return Ok(g);
+            }
             let Some(res) = crate::lower::lanes::m1_l17::opponent_counters_exists(c) else {
                 return Err(refuse());
             };

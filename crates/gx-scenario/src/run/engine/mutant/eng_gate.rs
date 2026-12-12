@@ -19,6 +19,14 @@ group! {
     /// counters", does not test the source: it always applies (CR 611.3a,
     /// 122.1).
     SourceNotTested,
+    /// A gate on what any player or an opponent controls counts only the
+    /// permanents of the static's own controller, as the "you" form does
+    /// (CR 611.3a, 109.4, 102.1).
+    GateCountsOnlyYours,
+    /// A gate on what any player controls counts only the permanents of the
+    /// static's opponents, so its own controller's black permanent is not
+    /// counted (CR 611.3a, 109.4).
+    GateCountsOnlyOpponents,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +34,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GateFilterIgnored, "static-gate-filter-ignored"),
     (M::HostFilterIgnored, "static-host-filter-ignored"),
     (M::SourceNotTested, "static-source-filter-ignored"),
+    (M::GateCountsOnlyYours, "static-gate-counts-only-yours"),
+    (M::GateCountsOnlyOpponents, "static-gate-counts-only-opponents"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -55,6 +65,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-station-band-applies-at-its-charge-count",
         ],
     ),
+    (
+        M::GateCountsOnlyYours,
+        &["611.3a"],
+        &[
+            "a-static-on-any-players-permanent-counts-another-players",
+            "a-static-on-an-opponents-permanent-counts-no-one-else",
+        ],
+    ),
+    (
+        M::GateCountsOnlyOpponents,
+        &["611.3a"],
+        &["a-static-on-any-players-permanent-counts-your-own"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -62,4 +85,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GateFilterIgnored, "gx-view::chars::scope"),
     (M::HostFilterIgnored, "gx-view::chars::scope"),
     (M::SourceNotTested, "gx-view::chars::scope"),
+    (M::GateCountsOnlyYours, "gx-view::chars::scope"),
+    (M::GateCountsOnlyOpponents, "gx-view::chars::scope"),
 ];

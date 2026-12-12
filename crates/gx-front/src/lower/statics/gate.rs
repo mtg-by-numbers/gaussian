@@ -28,6 +28,53 @@ pub(super) fn controls_where(f: &Value, n: u8) -> Result<StaticCond, Refusal> {
     })
 }
 
+/// "As long as an opponent (or any player) controls a [filter]" (CR 611.3a,
+/// 109.4, 102.1): an `ExistsPlayer` over all players or the controller's
+/// opponents whose bound player controls at least one permanent of a filter
+/// becomes one `StaticCond::ControlsWhere` over the battlefield, with an
+/// opponent controller part for opponents and either controller for all
+/// players. `None` when `c` is no such reading (the caller keeps its own
+/// refusal). At least two must share one controller, which one count cannot
+/// say, so only one is read; a filter that names a controller of its own is
+/// refused too.
+pub(super) fn exists_controls(c: &Value) -> Option<StaticCond> {
+    let a = args(c);
+    let players = a.get("players")?;
+    let opponents = match kind(players) {
+        Some("All") => false,
+        Some("OpponentsOf") if kind(args(players)) == Some("AbilityController") => true,
+        _ => return None,
+    };
+    let b = a.get("binding")?.int()?;
+    let v = crate::lower::flow::controls(a.get("condition")?)?;
+    if kind(v.player) != Some("Bound") || args(v.player).int() != Some(b) || v.minimum != 1 {
+        return None;
+    }
+    let f = filter(v.filter).ok().filter(|f| !names_controller(f))?;
+    let who = if opponents {
+        Filter::Controller(Relation::Opponent)
+    } else {
+        Filter::AnyOf(vec![
+            Filter::Controller(Relation::You),
+            Filter::Controller(Relation::Opponent),
+        ])
+    };
+    Some(StaticCond::ControlsWhere {
+        filter: Box::new(and(and(Filter::Permanent, f), who)),
+        n: 1,
+    })
+}
+
+/// Whether `f` names a controller or an owner anywhere.
+fn names_controller(f: &Filter) -> bool {
+    match f {
+        Filter::Controller(_) | Filter::Owner(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(names_controller),
+        Filter::Not(x) => names_controller(x),
+        _ => false,
+    }
+}
+
 /// "As long as `n` or more [things] happened this turn" (CR 611.3a, 500.4): an
 /// `EventHistory` count compared with a constant lowers, through the tally the
 /// activation condition reads (`lanes::m1p_history::activation`), to

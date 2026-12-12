@@ -625,3 +625,75 @@ fn another_measure_window_or_player_is_no_turn_history_condition() {
     let c = entered_compare("Occurrences", "ThisTurn", "TargetPlayer", 2);
     assert_eq!(refused(&c), "shape:history zone change");
 }
+
+/// "As long as `players` has a player controlling `n` or more of `filter`":
+/// an `ExistsPlayer` over `players` whose bound player's battlefield is counted.
+fn exists_controls(players: &str, filter: &str, n: i32) -> String {
+    let s = fill(
+        r#"{"kind":"ExistsPlayer","args":{"binding":0,"players":@PLAYERS@,"condition":{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"Bound","args":0}}}},"kind":"Permanent","filter":@FILTER@}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":@N@}}}}}}}"#,
+        "@PLAYERS@",
+        players,
+    );
+    fill(&fill(&s, "@FILTER@", filter), "@N@", &n.to_string())
+}
+
+const ALL_PLAYERS: &str = r#"{"kind":"All"}"#;
+const OPPONENTS: &str = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+
+/// CR 611.3a, 109.4: "an opponent controls a [filter]" counts the filter's
+/// permanents under an opponent's control and never the source's own.
+#[test]
+fn an_opponent_controlling_one_is_a_gate_over_their_permanents() {
+    let c = exists_controls(OPPONENTS, ARTIFACT, 1);
+    let want = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Type(CardType::Artifact),
+        Filter::Controller(Relation::Opponent),
+    ]);
+    assert_eq!(
+        lower_cond(&c),
+        Ok(StaticCond::ControlsWhere {
+            filter: Box::new(want),
+            n: 1
+        })
+    );
+}
+
+/// CR 611.3a, 109.4: "any player controls" is a count over every
+/// controller: a permanent under your control or an opponent's.
+#[test]
+fn any_player_controlling_one_counts_every_controller() {
+    let c = exists_controls(ALL_PLAYERS, ARTIFACT, 1);
+    let want = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Type(CardType::Artifact),
+        Filter::AnyOf(vec![
+            Filter::Controller(Relation::You),
+            Filter::Controller(Relation::Opponent),
+        ]),
+    ]);
+    assert_eq!(
+        lower_cond(&c),
+        Ok(StaticCond::ControlsWhere {
+            filter: Box::new(want),
+            n: 1
+        })
+    );
+}
+
+/// Two or more must share one controller, which one count cannot say: refused
+/// by its kind, as is a filter that names a controller of its own.
+#[test]
+fn two_or_more_and_a_named_controller_stay_refused() {
+    for c in [
+        exists_controls(OPPONENTS, ARTIFACT, 2),
+        exists_controls(ALL_PLAYERS, ARTIFACT, 0),
+        exists_controls(
+            ALL_PLAYERS,
+            r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#,
+            1,
+        ),
+    ] {
+        assert_eq!(refused(&c), "Condition::ExistsPlayer");
+    }
+}
