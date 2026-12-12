@@ -6,8 +6,8 @@
 # second step. The second batch names both, so the sprite gets two counters and
 # the raptor one, and p1 draws two cards.
 scenario a-double-striker-is-named-alone-and-then-beside-a-plain-attacker
-cites 510.4
-source cr-rule 510.4
+cites 122.1b
+source cr-rule 122.1b
 seats 4
 format commander
 tag combat damage trigger counters multiplayer oracle
