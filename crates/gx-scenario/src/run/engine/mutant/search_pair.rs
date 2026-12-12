@@ -9,26 +9,53 @@ group! {
     /// offered whatever filter they pass, so a second card of one kind is
     /// found beside the first (wrong, CR 701.23b).
     SearchPairTakesTwoOfOneKind,
+    /// A search for basic lands that share a land type offers any land beside
+    /// the first, whatever land types they have (wrong, CR 205.3i, 305.6,
+    /// 701.23b).
+    SharedTypeIgnored,
+    /// Two basic lands that print no land type count as sharing one, so a land
+    /// with none is found beside another (wrong, CR 205.3i, 701.23b).
+    TypelessLandPairs,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(
-    M::SearchPairTakesTwoOfOneKind,
-    "search-pair-takes-two-of-one-kind",
-)];
+pub const POINTS: &[(M, &str)] = &[
+    (
+        M::SearchPairTakesTwoOfOneKind,
+        "search-pair-takes-two-of-one-kind",
+    ),
+    (M::SharedTypeIgnored, "search-shared-type-ignored"),
+    (M::TypelessLandPairs, "search-typeless-land-pairs"),
+];
 
 /// No mutation here is rule-wide: it applies to its scoped scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::SearchPairTakesTwoOfOneKind,
-    &["701.23a"],
-    &["a-search-for-one-card-of-each-of-two-kinds-never-offers-two-of-one-kind"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::SearchPairTakesTwoOfOneKind,
+        &["701.23a"],
+        &["a-search-for-one-card-of-each-of-two-kinds-never-offers-two-of-one-kind"],
+    ),
+    (
+        M::SharedTypeIgnored,
+        &["701.23a"],
+        &["a-search-for-two-basic-lands-offers-only-lands-that-share-a-type"],
+    ),
+    (
+        M::TypelessLandPairs,
+        &["701.23a"],
+        &["a-basic-land-with-no-type-is-found-alone"],
+    ),
+];
 
 /// The module each mutation breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::SearchPairTakesTwoOfOneKind,
-    "gx-core::control::choose::library",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::SearchPairTakesTwoOfOneKind,
+        "gx-core::control::choose::library",
+    ),
+    (M::SharedTypeIgnored, "gx-core::control::choose::library"),
+    (M::TypelessLandPairs, "gx-core::control::choose::library"),
+];

@@ -104,6 +104,7 @@ gx_tests(
         "prepare_cards",
         "reselect_trigger",
         "reveal_until_rest",
+        "search_pair",
         "selfhit",
         "size_one_side",
         "start_engines",
