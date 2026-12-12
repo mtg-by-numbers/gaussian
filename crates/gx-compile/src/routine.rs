@@ -432,6 +432,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
             attach::later(e, c, t)?
         }
         Effect::CreateTokensAttached(..)
+        | Effect::CreateTokensAttacking(..)
         | Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.

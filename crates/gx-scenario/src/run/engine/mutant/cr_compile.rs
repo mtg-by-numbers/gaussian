@@ -115,6 +115,7 @@ impl super::Mutation {
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
             Self::CastFromCond(m) => super::cast_from_cond::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
+            Self::EngAttackingToken(m) => super::eng_attacking_token::toggle(m),
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),

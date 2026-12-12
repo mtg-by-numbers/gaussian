@@ -1,0 +1,89 @@
+//! `CreateTokens` whose `entry.states` is one `Attacking` lowers to
+//! `Effect::CreateTokensAttacking` (CR 508.4, 506.3, 111.1), tapped or not, for
+//! the controller's choice or the loop's player. Hand-written samples.
+
+gx_alloc::install!();
+
+use gx_front::ir::effect::Effect;
+use gx_front::ir::filter::PlayerRef;
+use gx_front::json::{Value, parse};
+use gx_front::lower::ability::effects_of;
+
+const RECIPE: &str = r#"{"amount":{"args":1,"kind":"Constant"},"recipe":{"Defined":{
+    "abilities":[],"abilities_of":null,"card_types":["Creature"],"chosen_color":false,
+    "chosen_creature_type":false,"colors":["White"],"name":"FromSubtypes",
+    "power_toughness":[{"args":1,"kind":"Constant"},{"args":1,"kind":"Constant"}],
+    "subtypes":["Soldier"],"supertypes":[]}},"words":"CreatingEffect"}"#;
+
+const ONE: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+const BOUND0: &str = r#"{"args":0,"kind":"Bound"}"#;
+
+fn op(state: &str, tapped: bool, players: &str, tokens: &str) -> Value {
+    let s = format!(
+        r#"{{"kind":"CreateTokens","args":{{"entry":{{"controller":null,"counters":[],
+        "states":[{state}],"tapped":{tapped}}},"players":{players},"tokens":[{tokens}]}}}}"#
+    );
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+fn attacking(player: &str, walker: bool) -> String {
+    format!(r#"{{"Attacking":{{"or_planeswalker":{walker},"player":{player}}}}}"#)
+}
+
+fn made(v: &Value) -> Result<(bool, Option<PlayerRef>), String> {
+    match effects_of(v)?.as_slice() {
+        [Effect::CreateTokensAttacking(_, tapped, at)] => Ok((*tapped, *at)),
+        x => Err(format!("{x:?}")),
+    }
+}
+
+fn refused(v: &Value, why: &str) {
+    assert_eq!(effects_of(v), Err(why.to_owned()));
+}
+
+#[test]
+fn a_token_tapped_and_attacking_lowers_with_the_controllers_choice() {
+    let v = op(&attacking("null", false), true, ONE, RECIPE);
+    assert_eq!(made(&v), Ok((true, None)));
+}
+
+#[test]
+fn a_token_attacking_untapped_keeps_it_untapped() {
+    let v = op(&attacking("null", false), false, ONE, RECIPE);
+    assert_eq!(made(&v), Ok((false, None)));
+}
+
+#[test]
+fn a_token_attacking_the_loops_player_names_it() {
+    let v = op(&attacking(BOUND0, false), true, ONE, RECIPE);
+    assert_eq!(made(&v), Ok((true, Some(PlayerRef::Bound(0)))));
+}
+
+#[test]
+fn a_planeswalker_of_the_named_player_stays_refused() {
+    refused(&op(&attacking(BOUND0, true), true, ONE, RECIPE), "engine:token entry");
+}
+
+#[test]
+fn a_player_the_event_names_stays_refused() {
+    let ev = r#"{"args":null,"kind":"EventSubject"}"#;
+    refused(&op(&attacking(ev, false), true, ONE, RECIPE), "engine:token entry");
+}
+
+#[test]
+fn a_second_state_or_a_bare_attacking_stays_refused() {
+    let two = format!(
+        r#"{},{{"AttachedTo":{{"kind":"Source"}}}}"#,
+        attacking("null", false)
+    );
+    refused(&op(&two, true, ONE, RECIPE), "engine:token entry");
+    refused(&op(r#"{"Attacking":null}"#, true, ONE, RECIPE), "engine:token entry");
+}
+
+#[test]
+fn several_recipes_or_players_stay_refused() {
+    let two = format!("{RECIPE},{RECIPE}");
+    refused(&op(&attacking("null", false), true, ONE, &two), "engine:token several");
+    let all = r#"{"kind":"All"}"#;
+    refused(&op(&attacking("null", false), true, all, RECIPE), "engine:token controller");
+}

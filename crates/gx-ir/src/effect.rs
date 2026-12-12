@@ -568,6 +568,14 @@ pub enum Effect {
     // #2379 (D-LABEL append)
     /// A keyword action the engine performs as one action (CR 701): see [`KeywordAct`].
     KeywordAct(Box<KeywordAct>),
+    /// Create tokens that enter attacking (CR 508.4, 111.1, 506.3): `bool` is
+    /// tapped, and `Option<PlayerRef>` the player each one attacks, or `None`
+    /// for the controller's choice of a player or planeswalker. Appended variant.
+    CreateTokensAttacking(
+        Box<crate::tokens::CreateTokens>,
+        bool,
+        Option<crate::filter::PlayerRef>,
+    ),
 }
 
 /// An ability's announced targets and its effects in order.
