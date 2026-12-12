@@ -34,7 +34,7 @@
 //! | a mana window | done if listed, else abandon if listed and cast nothing more this turn | the engine pays | 601.2g, 601.2h |
 //! | declare attackers | `combat` and `attack` (HB5; a stub in HB2) | | 508.1 |
 //! | declare blockers | `block` (HB6): BR1 to BR5 below | a trade that kills and survives is free, a chump only when the damage would be lethal or close the commander clock | 509.1 |
-//! | a target | `target`: R1 to R7 below | a target of one's own is never taken while an opponent's is listed, and the face ranks below every creature | 601.2c |
+//! | a target | `target`: R1 to R8 | a target of one's own is never taken while an opponent's is listed, and the face ranks below every creature | 601.2c |
 //! | a trigger order | `choose`: the most valuable source first, ties to the lowest index | the source the board says is worth most goes on the stack first and resolves last | 603.3b |
 //! | an optional trigger, a commander's return, a mode | `choose`: yes, the command zone, the first listed | the offer is a gain, and the command zone is where a commander is castable from | 608.2d, 903.9a, 700.2 |
 //! | a cost paid with permanents | `price`: stop when it is met, and tap the fewest and smallest for a total power | a pick past the cost buys nothing | 601.2h, 702.122a |
@@ -82,6 +82,7 @@
 //! module names the gorge file and the rule labels it ports in its own doc.
 
 mod ability;
+mod aims;
 mod attack;
 mod block;
 mod board;
@@ -268,6 +269,8 @@ struct Memory {
     attacking: bool,
     /// This turn's activations, per source (A5, A1).
     acts: Acts,
+    /// This turn's targets, per card (R8).
+    aims: aims::Aims,
     /// A board table overflowed since the last [`reset`](Policy::reset).
     overflow: bool,
     /// The combat the declared mask belongs to: turn and step cursor.
@@ -287,6 +290,7 @@ impl Memory {
         no_attack: NEVER,
         attacking: false,
         acts: Acts::NEW,
+        aims: aims::Aims::NEW,
         overflow: false,
         combat: (NEVER, 0),
         declared: 0,
@@ -301,6 +305,7 @@ impl Memory {
         self.no_attack = NEVER;
         self.attacking = false;
         self.acts = Acts::NEW;
+        self.aims = aims::Aims::NEW;
         self.overflow = false;
         self.combat = (NEVER, 0);
         self.declared = 0;
@@ -315,6 +320,7 @@ impl Memory {
         self.no_attack = src.no_attack;
         self.attacking = src.attacking;
         self.acts = src.acts;
+        self.aims = src.aims;
         self.overflow = src.overflow;
         self.combat = src.combat;
         self.declared = src.declared;
@@ -491,7 +497,7 @@ impl Hbot {
                 DecisionKind::Priority => self.priority(v, p, &b),
                 DecisionKind::DeclareAttackers => combat::choose(v, p, &b, &mut self.m),
                 DecisionKind::DeclareBlockers => block::choose(v, p, &b, &mut self.m),
-                DecisionKind::Choose => target::choose(v, p, &b),
+                DecisionKind::Choose => target::choose(v, p, &b, &mut self.m.aims),
                 DecisionKind::TriggerOrder => choose::choose(v, p, &b),
                 DecisionKind::Mulligan => unreachable!(),
             }

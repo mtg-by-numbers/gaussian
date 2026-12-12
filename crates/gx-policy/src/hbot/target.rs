@@ -14,6 +14,7 @@
 //! | R3 | creatures rank by threat: power, remaining toughness, untapped, evasion keywords | a dying 4/1 is worth less than a healthy 3/3, and a tapped creature cannot block | 208.1, 509.1 |
 //! | R4 | an unreadable option ranks lowest | an option the view lists no fact for (an ability object, a departed source) is a 0 score, never a panic | 400.2 |
 //! | R7 | a tie goes to the lowest listed index | nothing here draws | 601.2c |
+//! | R8 | a card chosen eight times this turn goes behind every other target that R1 lets through | a ring of permanents that exile one another comes round for ever, and each player must break it by another choice | 733.3 |
 //! | — | when every option is the seat's own, its own most threatening creature | the only sensible aim of a boon | 601.2c |
 //!
 //! The ranking is one pass over the listed options against the board fill
@@ -30,11 +31,12 @@
 //! face. Neither reaches a decision in the fixed decks: the only spell that
 //! names a damage amount there targets players alone.
 
-use gx_encode::view::Named;
+use gx_encode::view::{Named, Options};
 use gx_encode::{Pending, SeatView};
 use gx_state::zone::status;
 use gx_view::chars::kw;
 
+use super::aims::Aims;
 use super::board::{Board, Creature};
 
 /// The score offsets of R2''s three tiers, so a tier outranks everything in
@@ -160,13 +162,38 @@ fn hit(v: &SeatView<'_>, b: &Board, c: &Creature) -> i32 {
 }
 
 /// The listed target R1 to R7 pick, or `None` when the list holds no option
-/// the rules read.
-pub(super) fn choose(v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usize> {
+/// the rules read. R8: a card chosen again and again this turn (`aims`) goes
+/// behind every other listed target, but never for one of the seat's own (R1).
+pub(super) fn choose(
+    v: &SeatView<'_>,
+    p: &Pending<'_>,
+    b: &Board,
+    aims: &mut Aims,
+) -> Option<usize> {
+    aims.turn(v.turn());
     let o = v.options(p).ok()?;
+    let (top, mut i) = best(v, b, &o, |_| true)?;
+    if aims.tired(v, o.get(i)?.target)
+        && let Some((other, j)) = best(v, b, &o, |n| !aims.tired(v, n))
+        && (top.ours || !other.ours)
+    {
+        i = j;
+    }
+    aims.note(v, o.get(i)?.target);
+    Some(i)
+}
+
+/// The best listed target among those `open` lets through (R1 to R7).
+fn best(
+    v: &SeatView<'_>,
+    b: &Board,
+    o: &Options<'_, '_>,
+    open: impl Fn(Named) -> bool,
+) -> Option<(Rank, usize)> {
     let mut best: Option<(Rank, usize)> = None;
     let mut best_own: Option<(Rank, usize)> = None;
     for (i, a) in o.iter().enumerate() {
-        if a.class != gx_core::legal::class::CHOOSE {
+        if a.class != gx_core::legal::class::CHOOSE || !open(a.target) {
             continue;
         }
         let r = rank(v, b, a.target);
@@ -178,5 +205,5 @@ pub(super) fn choose(v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usi
         }
     }
     // R1: an opposing option is never passed over for one of the seat's own.
-    best.or(best_own).map(|(_, i)| i)
+    best.or(best_own)
 }
