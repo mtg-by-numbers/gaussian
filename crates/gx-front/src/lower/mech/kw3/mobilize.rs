@@ -5,7 +5,7 @@
 //! attacker, CR 508.4), then a delayed trigger at the next end step that holds
 //! those tokens (`ObjSet::Created(0)`, CR 603.7c) and sacrifices them
 //! (`ObjSet::Held`, CR 701.21a). Each instance is its own trigger with its own
-//! tokens and its own sacrifice (CR 702.181b). N is read as the ability
+//! tokens and its own sacrifice (CR 113.2c). N is read as the ability
 //! resolves (CR 608.2h); a cost or a filter refuses by name. The wrong
 //! compiles (`cr_compile_kw3`) leave the tokens in play and sacrifice every
 //! token of the controller instead of the held ones.
