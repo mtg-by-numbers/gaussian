@@ -9,7 +9,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::effect::Counter;
-use crate::filter::Filter;
+use crate::filter::{Colour, Filter};
 use crate::flow::Cond;
 use crate::value::Value;
 
@@ -58,6 +58,11 @@ pub enum Choose {
     /// carries (it can't block while it has a +1/+1 counter) reads the mark,
     /// not the choice's answer.
     Unleash,
+    /// A colour other than the one named (CR 105.1): "as it enters, choose a
+    /// colour other than black". Made as it enters like [`Choose::Colour`]
+    /// (CR 614.1c, 614.12) and read the same way (CR 607.2); the named colour
+    /// is not offered.
+    ColourExcept(Colour),
 }
 
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).

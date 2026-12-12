@@ -197,6 +197,9 @@ group! {
     /// prevention half (`PreventToObject`), leaving permanents unprotected
     /// (wrong, CR 615.1, 615.1a, 615.3).
     PreventObjectsAndPlayersDropsObjects,
+    /// An optional action on targets asks its yes or no even when no target
+    /// was chosen, so the question has nothing to do (wrong, CR 608.2d).
+    MayWithoutTargetAsks,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -517,6 +520,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["615.1", "615.3"],
         &["a-real-spell-prevents-damage-to-you-and-your-permanents"],
     ),
+    (
+        M::MayWithoutTargetAsks,
+        &["608.2d"],
+        &["a-may-return-with-no-target-is-not-asked"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -636,6 +644,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::PreventObjectsAndPlayersDropsObjects,
         "gx-front::lower::lanes::m1p_created",
     ),
+    (M::MayWithoutTargetAsks, "gx-compile::routine::flow"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -695,5 +704,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::DieExileMatchingDropsFilter => "die-exile-matching-drops-filter",
         M::PreventToPlayersDropsSource => "prevent-to-players-drops-source",
         M::PreventObjectsAndPlayersDropsObjects => "prevent-objects-and-players-drops-objects",
+        M::MayWithoutTargetAsks => "may-without-target-asks",
     }
 }

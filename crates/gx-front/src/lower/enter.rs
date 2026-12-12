@@ -28,7 +28,7 @@
 //!
 //! A body whose instruction is one `ChooseValue` of a `CreatureType` or a
 //! `Color` by its controller (count exactly one, no exceptions; a colour's
-//! options none or any colour) lowers to [`Entry::choose`]: the permanent's
+//! options none, any colour or one colour other than a named one) lowers to [`Entry::choose`]: the permanent's
 //! controller chooses as it enters (CR 614.1c, 614.12, 205.3m, 105.1), and
 //! the abilities that read "the chosen type" read it (CR 607.2). The family
 //! also owns the readers' kinds: the `Chosen` filter leaf (`filter::filter`
@@ -54,7 +54,7 @@ use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
 use gx_ir::enter::{Choose, Entry, Grant};
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{Colour, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
@@ -83,7 +83,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/8";
+pub const VERSION: &str = "enter/9";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -458,6 +458,12 @@ fn choice(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
         Some("Color") if options.is_empty() || matches!(options, [o] if any_colour(o)) => {
             Choose::Colour
         }
+        // CR 105.1, 614.1c: "choose a colour other than black".
+        Some("Color") if matches!(options, [o] if other_colour(o).is_some()) => options
+            .first()
+            .and_then(other_colour)
+            .map(Choose::ColourExcept)
+            .ok_or_else(refuse)?,
         _ => return Err(refuse()),
     };
     let plain = ["except", "ordered", "random", "secret", "unchosen"]
@@ -468,6 +474,37 @@ fn choice(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
     }
     e.choose = Some(chosen);
     Ok(())
+}
+
+/// The colour a "colour other than X" option names: one `Other` term of
+/// `ChoosableColor` whose one operand is the colour word X (CR 105.1).
+/// `None` for any other option. `lanes::enter_other_colour` exempts the
+/// kinds of exactly this shape from the census.
+pub(crate) fn other_colour(o: &Value) -> Option<Colour> {
+    if kind(o) != Some("Term") {
+        return None;
+    }
+    let x = args(o);
+    if x.get("family").and_then(Value::str) != Some("ChoosableColor")
+        || x.get("form").and_then(Value::str) != Some("Other")
+    {
+        return None;
+    }
+    let [w] = x.get("operands").and_then(Value::arr)? else {
+        return None;
+    };
+    let a = args(w);
+    if kind(w) != Some("Vocabulary") || a.get("family").and_then(Value::str) != Some("Color") {
+        return None;
+    }
+    Some(match a.get("form").and_then(Value::str)? {
+        "White" => Colour::W,
+        "Blue" => Colour::U,
+        "Black" => Colour::B,
+        "Red" => Colour::R,
+        "Green" => Colour::G,
+        _ => return None,
+    })
 }
 
 /// One `EventChange` into `e`: tapped (CR 614.1d) or counters (614.1c, 122.6).

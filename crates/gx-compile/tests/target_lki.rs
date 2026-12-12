@@ -13,7 +13,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
+use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetBase, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Dest, Library};
@@ -88,6 +88,28 @@ fn may_move_then_read_uses_the_copy() {
              GET r2, r1, #{}\nGAIN_LIFE ctx.controller, r2",
             prop::POWER
         ),
+    );
+}
+
+/// CR 608.2d: a "you may" whose step moves an "up to" target is asked only when
+/// that target was chosen: a dead register skips `JUMP_IF`, so the fall through
+/// jumps past the question.
+#[test]
+fn may_move_of_an_optional_target_is_not_asked_without_it() {
+    let b = Body {
+        targets: vec![Target {
+            kind: TargetKind::UpTo(TargetBase::Object(Zone::Battlefield), 0),
+            ..creature()
+        }],
+        effects: vec![Effect::May(vec![Effect::Move(
+            ObjSet::One(ObjRef::Target(0)),
+            Destination::Exile,
+        )])],
+        ..Default::default()
+    };
+    assert_ops(
+        &b,
+        "JUMP_IF r0, #2\nJUMP #5\nCHOOSE_MAY r1, ctx.controller\nJUMP_IF_NOT r1, #5\nEXILE r0",
     );
 }
 
