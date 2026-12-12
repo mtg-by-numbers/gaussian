@@ -12,7 +12,7 @@
 //! program lookup per entry per walk, then one filter test per slot in R (at
 //! most four clause compares; a subtype atom adds one program lookup).
 
-mod count;
+pub(super) mod count;
 pub(super) mod entries;
 mod host;
 

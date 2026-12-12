@@ -17,7 +17,7 @@ use super::trial;
 use crate::ce::part::{
     COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT,
     COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD,
-    COUNT_YARDS, Op, Part, zone_bit,
+    COUNT_YARDS, Op, Part, layer, zone_bit,
 };
 use crate::chars::{ChEntry, Walk, field, has_subtype, keyword, sig, sig_of};
 use crate::derive;
@@ -28,7 +28,83 @@ use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone;
 use gx_state::zone::status;
 
+#[cfg(debug_assertions)]
+static PASSES: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Passes over the battlefield for a plain counted P/T part since process
+/// start; compiled only under `cfg(debug_assertions)` for tests.
+#[cfg(debug_assertions)]
+pub fn count_passes() -> usize {
+    PASSES.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// How many permanents of the card types `types` each seat controls, and all.
+#[derive(Clone, Copy)]
+pub(in crate::chars) struct BySeat {
+    types: u16,
+    seats: [i32; 8],
+    all: i32,
+}
+
+/// One count with a subtype: the card types, the relation and the subtype it was
+/// asked with, for the seat whose place holds it, and the answer.
+pub(in crate::chars) type OfSubtype = Option<((u16, u8, u16), i32)>;
+
 impl Walk<'_, '_> {
+    /// [`Self::count`] for a counted P/T part. Such a part applies in layer 7
+    /// (CR 613.4), when control, types and subtypes are final for the walk
+    /// (613.1b, 613.1d), so an answer holds for every later source that counts
+    /// the same objects. Without a subtype one pass over the battlefield answers
+    /// for every seat. With one, a pass reads the subtypes of each candidate, so
+    /// it looks only at what is asked for and each seat keeps its last answer.
+    fn count_plain(&self, types: u16, rel: u8, ctl: u8, subtype: u16) -> i32 {
+        if subtype != 0 {
+            return self.count_subtype(types, rel, ctl, subtype);
+        }
+        let n = match self.count_memo.get().filter(|n| n.types == types) {
+            Some(n) => n,
+            None => {
+                #[cfg(debug_assertions)]
+                PASSES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                let seats = [const { core::cell::Cell::new(0) }; 8];
+                let all = self.count_if(types, 0, 0, |w, _| {
+                    if let Some(n) = seats.get(usize::from(w.controller())) {
+                        n.set(n.get() + 1);
+                    }
+                    true
+                });
+                let seats = seats.map(core::cell::Cell::into_inner);
+                let n = BySeat { types, seats, all };
+                self.count_memo.set(Some(n));
+                n
+            }
+        };
+        let own = n.seats.get(usize::from(ctl)).copied().unwrap_or(0);
+        match rel {
+            1 => own,
+            2 => n.all - own,
+            _ => n.all,
+        }
+    }
+
+    /// [`Self::count_plain`] with a subtype.
+    fn count_subtype(&self, types: u16, rel: u8, ctl: u8, subtype: u16) -> i32 {
+        let of = (types, rel, subtype);
+        let memo = self.subtype_memo.get(usize::from(ctl));
+        if let Some((k, n)) = memo.and_then(core::cell::Cell::get)
+            && k == of
+        {
+            return n;
+        }
+        #[cfg(debug_assertions)]
+        PASSES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        let n = self.count(types, rel, ctl, subtype);
+        if let Some(m) = memo {
+            m.set(Some((of, n)));
+        }
+        n
+    }
+
     /// Counts the phased-in battlefield permanents in the current layer walk
     /// matching `types_any` (0 any), controller relation `rel` (0 any, 1 `ctl`,
     /// 2 opponent of `ctl`), and `subtype` (0 none) (CR 604.3, 611.3a,
@@ -302,6 +378,7 @@ impl Walk<'_, '_> {
             0
         } else {
             match &extra {
+                None if e.layer >= layer::L7A => self.count_plain(types_any, rel, ctl, subtype),
                 None => self.count(types_any, rel, ctl, subtype),
                 Some(x) => self.count_if(types_any, rel, ctl, |w, o| {
                     x.passes(w, o) && (!check_sub || has_subtype(prog, w, subtype))
