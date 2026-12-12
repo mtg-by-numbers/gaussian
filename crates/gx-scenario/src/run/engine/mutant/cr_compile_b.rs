@@ -92,6 +92,9 @@ group! {
     /// Several chosen cards put into a library skip the owner's order choice
     /// and stay in slot order (wrong, CR 401.4).
     ChosenLibraryNoOrder,
+    /// The cards of a look put back on top or on the bottom skip the looker's
+    /// order choice and stay in slot order (wrong, CR 401.4).
+    LookOrderIgnored,
     /// "You may put a card from your hand onto the battlefield" asks a yes or
     /// no (naming no card) before the pick list, instead of posing the one
     /// "up to one" pick list alone (wrong, CR 608.2d).
@@ -357,6 +360,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["put-two-cards-from-hand-on-top-of-library-in-any-order"],
     ),
     (
+        M::LookOrderIgnored,
+        &["401.4"],
+        &["look-at-more-cards-than-the-library-holds-and-put-them-back-in-any-order"],
+    ),
+    (
         M::MaySetAsksYesNo,
         &["608.2d"],
         &[
@@ -560,6 +568,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         "gx-compile::routine::m1p_dmgrepl",
     ),
     (M::ChosenLibraryNoOrder, "gx-compile::routine::put_from_hand"),
+    (M::LookOrderIgnored, "gx-compile::routine::m1p_look"),
     (M::MaySetAsksYesNo, "gx-compile::routine::flow"),
     (
         M::CreatedShieldDropsCombatOnly,
@@ -680,6 +689,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::LeftHistoryEverySeat => "left-history-every-seat",
         M::DamageMultiplyRecipientsRestricted => "damage-multiply-recipients-restricted",
         M::ChosenLibraryNoOrder => "chosen-library-no-order",
+        M::LookOrderIgnored => "look-order-ignored",
         M::MaySetAsksYesNo => "may-set-yes-no",
         M::CreatedShieldDropsCombatOnly => "created-shield-drops-combat-only",
         M::AbilityCreatedShieldDropped => "ability-created-shield-dropped",

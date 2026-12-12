@@ -512,9 +512,9 @@ fn chain_kinds_stay_out_of_kinds_and_non_matching_chains_refuse() {
     let s = mini_schema();
     let schema = Schema::new(&s).expect("schema");
 
-    // ReorderLibrary with Chosen instead of Random refuses by its part.
+    // ReorderLibrary with an order the reader does not know refuses by its part.
     let chosen = look_take_chain(6, 1, r#"{"kind":"CardType","args":"Artifact"}"#, true, HAND)
-        .replace(r#""order":"Random""#, r#""order":"Chosen""#);
+        .replace(r#""order":"Random""#, r#""order":"Alphabetical""#);
     let err = lower::judge(&schema, &spell_face(&chosen)).unwrap_err();
     // The reader of `look_read` names the part it does not know.
     assert_eq!(err, vec!["shape:look rest"], "{err:?}");
