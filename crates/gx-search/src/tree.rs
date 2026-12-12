@@ -215,6 +215,11 @@ pub struct Outcome {
     pub restores: u32,
     /// Points a full pool had no slot to save.
     pub resume_full: u32,
+    /// Slots a full pool or a world at its quota gave to a new point.
+    pub slots_replaced: u32,
+    /// Simulations in a held world that went live from the root (no snapshot
+    /// below it was usable).
+    pub root_starts: u32,
     /// `Config::node_cache` was set without `worlds > 0` and `world_seeds`:
     /// the run did not resume.
     pub resume_unarmed: bool,
@@ -305,6 +310,8 @@ impl Default for Outcome {
             snapshots: 0,
             restores: 0,
             resume_full: 0,
+            slots_replaced: 0,
+            root_starts: 0,
             resume_unarmed: false,
             leaf_points: [0; POINT_BINS],
             leaf_decisions: [0; DECISION_BINS],

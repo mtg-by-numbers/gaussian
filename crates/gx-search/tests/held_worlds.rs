@@ -115,6 +115,8 @@ fn result(o: &Outcome) -> Outcome {
         snapshots: 0,
         restores: 0,
         resume_full: 0,
+        slots_replaced: 0,
+        root_starts: 0,
         ..*o
     }
 }
@@ -208,6 +210,7 @@ fn world_seeds_at_zero_worlds_is_main() {
         let one = a.run(&root, &cx, &cfg, &mut Never);
         let two = b.run(&root, &cx, &seeded, &mut Never);
         assert_eq!(one, two, "root {i} ({}): world seeds at 0 worlds", r.label);
+        assert_eq!((one.slots_replaced, one.root_starts), (0, 0), "root {i}");
         assert_eq!(tree_rows(&a), tree_rows(&b), "root {i}: the tree");
     }
 }
@@ -300,7 +303,7 @@ fn a_full_pool_replaces_and_stays_exact() {
             node_cache: 0,
             ..cfg
         };
-        let (mut resumed, mut saved) = (0, 0);
+        let (mut resumed, mut saved, mut replaced) = (0, 0, 0);
         for (i, r) in fx.all().enumerate() {
             let root = Root::new(&r.g, &r.d, fx.program(), r.dec, &r.codes);
             let cx = SearchCtx { seed: SEED };
@@ -318,7 +321,10 @@ fn a_full_pool_replaces_and_stays_exact() {
             );
             resumed += b.resumed;
             saved = saved.max(b.snapshots);
+            replaced += b.slots_replaced;
+            assert!(b.root_starts > 0, "worlds {worlds}: root {i}: no root start");
         }
+        assert!(replaced > 0, "worlds {worlds}: no slot was replaced");
         assert!(resumed > 0, "worlds {worlds}: no simulation resumed");
         assert!(
             saved > u32::from(cap),
@@ -510,4 +516,36 @@ fn the_pool_allocates_only_when_a_search_starts() {
     assert_eq!(unscoped, 0, "the second run allocated outside a scope");
     assert_eq!(check::counters(fork), fork1, "the second run grew the pool");
     assert_eq!(first, second, "the reused pool changed the outcome");
+}
+
+/// `worlds` written from the keys arms the cache: held worlds, no
+/// `world_seeds` written, the default `node_cache`.
+#[test]
+fn worlds_from_the_keys_arm_the_cache() {
+    use gx_search::seat::keys::{set, Section::Search, Settings, Value};
+    gx_alloc::alone!();
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = fixture() else {
+        return;
+    };
+    let mut s = Settings::DEFAULT;
+    set(&mut s, Search, "worlds", &Value::Int(4)).unwrap();
+    let on = Config {
+        sims: SIMS,
+        ..s.config
+    };
+    let off = Config {
+        node_cache: 0,
+        ..on
+    };
+    let (mut a, mut b) = (Searcher::new(fx.program()), Searcher::new(fx.program()));
+    let r = &fx.roots[0];
+    let root = Root::new(&r.g, &r.d, fx.program(), r.dec, &r.codes);
+    let cx = SearchCtx { seed: SEED };
+    let one = a.run(&root, &cx, &on, &mut Never);
+    let two = b.run(&root, &cx, &off, &mut Never);
+    assert!(!one.resume_unarmed && one.resumed > 0, "{one:?}");
+    assert_eq!(two.resumed, 0);
+    assert_eq!(result(&one), result(&two));
+    assert_eq!(tree_rows(&a), tree_rows(&b));
 }

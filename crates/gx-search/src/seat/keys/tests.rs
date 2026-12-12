@@ -331,6 +331,24 @@ fn node_cache_defaults_to_256_and_zero_disables_it() {
 }
 
 #[test]
+fn worlds_arms_the_node_cache_and_keeps_one_label() {
+    let mut a = Settings::DEFAULT;
+    set(&mut a, Search, "worlds", &Value::Int(4)).unwrap();
+    assert!(a.config.world_seeds);
+    let mut b = Settings::DEFAULT;
+    set(&mut b, Search, "worlds", &Value::Int(4)).unwrap();
+    set(&mut b, Search, "node_cache", &Value::Int(256)).unwrap();
+    assert_eq!(a, b);
+    assert_eq!(label("search", &a), label("search", &b));
+    let mut c = Settings::DEFAULT;
+    set(&mut c, Search, "worlds", &Value::Int(0)).unwrap();
+    assert!(!c.config.world_seeds);
+    set(&mut b, Search, "node_cache", &Value::Int(0)).unwrap();
+    assert_ne!(label("search", &a), label("search", &b));
+    assert_eq!(b.config.node_cache, 0);
+}
+
+#[test]
 fn base_prior_keys_validate_label_and_hash() {
     let mut s = Settings::DEFAULT;
     set(&mut s, Eval, "base_prior_own", &Value::Decimal(0.0)).unwrap();

@@ -332,6 +332,7 @@ fn search_settings_reach_the_search_config() {
         config: Config {
             sims: 16,
             worlds: 4,
+            world_seeds: true,
             walk_cap: 48,
             candidates: 4,
             cpuct: 163_840,
