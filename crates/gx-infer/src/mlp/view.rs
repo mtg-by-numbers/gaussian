@@ -254,6 +254,16 @@ fn encode_combat_and_targets(
     Ok((seat_att, seat_tgt))
 }
 
+/// The key of the card an option's subject is: an object's from `keys`, or a
+/// library card the seat sees.
+fn subject_key(subject: Named, keys: &[i32], facts: Option<&CardFacts>) -> i32 {
+    match subject {
+        Named::Object(i) => keys.get(usize::from(i)).copied().unwrap_or(0),
+        Named::Card { card, .. } => facts.map_or(0, |t| t.key(card)),
+        _ => 0,
+    }
+}
+
 impl Mlp {
     #[inline]
     fn eval_policy_view(
@@ -309,11 +319,7 @@ impl Mlp {
         let keys = core::mem::take(&mut w.keys);
         let row = |j: usize| {
             let a = opts.get(j)?;
-            let key = match a.subject {
-                Named::Object(i) if usize::from(i) < n_obj => keys[usize::from(i)],
-                Named::Card { card, .. } => facts.map_or(0, |t| t.key(card)),
-                _ => 0,
-            };
+            let key = subject_key(a.subject, &keys[..n_obj], facts);
             option_row(key, (a.class, a.ability, a.face, a.mode), rows)
         };
         k(self.option_layer(n_opts, row, w))?;
