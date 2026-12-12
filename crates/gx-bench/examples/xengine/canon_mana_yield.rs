@@ -87,6 +87,12 @@ impl LinearYield {
 }
 
 impl<P: Program> CanonSession<'_, P> {
+    pub(super) fn snow_bit(&self, slot: u16) -> u16 {
+        let snow = chars::get(&self.d.view(), usize::from(slot))
+            .is_some_and(|e| gx_view::sba_cand::supertypes(&e) & (1 << 3) != 0);
+        if snow { (unit::SNOW as u16) << 12 } else { 0 }
+    }
+
     /// Evaluates an unbranched, untargeted mana ability `ab` of `slot` for
     /// `seat`, returning the admitted mana words it produces on this board, or
     /// `None` if `ab` is branched, targeted, unreadable, or adds zero admitted
@@ -103,6 +109,7 @@ impl<P: Program> CanonSession<'_, P> {
         if !ab.effect.targets.is_empty() {
             return None;
         }
+        let snow = u32::from(self.snow_bit(slot));
         let ops = ab.effect.ops;
         let consts = ab.effect.consts;
         let mut out = LinearYield::EMPTY;
@@ -146,7 +153,7 @@ impl<P: Program> CanonSession<'_, P> {
                 return None;
             }
             if mana::admits(admit, k) {
-                out.push(raw)?;
+                out.push(raw | snow)?;
             }
         }
         (out.len > 0).then_some(out)

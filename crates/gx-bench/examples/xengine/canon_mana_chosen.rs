@@ -55,7 +55,7 @@ impl<P: Program> CanonSession<'_, P> {
             return None;
         }
         let colour = chosen_colour(&mut *self.g, usize::from(slot))?;
-        chosen_key(ab.effect.ops, ab.effect.consts, colour)
+        Some(chosen_key(ab.effect.ops, ab.effect.consts, colour)? | self.snow_bit(slot))
     }
 }
 

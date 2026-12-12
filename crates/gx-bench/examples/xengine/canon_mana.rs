@@ -38,7 +38,6 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::CanonSession;
-use costed::{Payers, take_payers};
 use life::{LifeBudget, life_cost};
 use multi::{Multi, SlotYield, best_over};
 use yield_::LinearYield;
@@ -517,8 +516,8 @@ impl<P: Program> CanonSession<'_, P> {
                 };
                 (ly.single_unit(), Some(ly))
             } else {
-                let Some(k) = branch_unit_only(&ab).filter(|&k| gx_core::mana::admits(admit, k))
-                else {
+                let k = branch_unit_only(&ab).map(|k| k | self.snow_bit(slot));
+                let Some(k) = k.filter(|&k| gx_core::mana::admits(admit, k)) else {
                     continue;
                 };
                 let y = self
@@ -563,9 +562,8 @@ impl<P: Program> CanonSession<'_, P> {
         let mut chosen = [false; MAX_CANDS];
         let mut found = None;
         let mut n = 0;
-        let mut payers = Payers::new();
         let mut budget = LifeBudget::default();
-        for (sacrifice, costed) in [(false, false), (true, false), (false, true)] {
+        for (sacrifice, costed) in [(false, false), (true, false), (false, true), (true, true)] {
             let mut multi = Multi::new();
             budget = LifeBudget::default();
             budget.budgeted = budgeted;
@@ -579,17 +577,16 @@ impl<P: Program> CanonSession<'_, P> {
                 )
                 .ok_or("cands")?;
             if costed {
-                let mut costs = [[0u8; 8]; MAX_CANDS];
-                let m = self
-                    .add_costed(d.seat, &mut cands, &mut costs, n, admit)
-                    .ok_or("cands")?;
-                if !multi.is_empty() || m == n {
-                    break;
+                let cx = (d, codes, &pips, &pool, admit, sacrifice);
+                let pair = (&cands[..n], &multi);
+                if !multi.over
+                    && let Some(r) = self.try_plan_costed(cx, pair, (&budget, budgeted))
+                {
+                    return r;
                 }
-                n = take_payers(&mut cands, &costs, m, admit, &mut payers);
+                continue;
             }
-            let p = &payers.steps[..payers.len];
-            n = self.add_altpay((d, codes, &pips), (&mut cands, &mut multi), n, p);
+            n = self.add_altpay((d, codes, &pips), (&mut cands, &mut multi), n, &[]);
             if multi.over {
                 return Err("multi");
             }
@@ -623,7 +620,7 @@ impl<P: Program> CanonSession<'_, P> {
             return Err("assign");
         }
         let (c, ch, a) = (&cands[..n], &chosen[..n], &assigned[..n]);
-        if !self.store_mana_plan(d.frame, (c, ch, a), &payers.steps[..payers.len]) {
+        if !self.store_mana_plan(d.frame, (c, ch, a), &[]) {
             return Err("store");
         }
         if budget.saw_life && self.plan_life_cost(codes) > budget.limit {

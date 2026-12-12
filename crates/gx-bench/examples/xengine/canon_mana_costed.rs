@@ -1,201 +1,385 @@
-//! The canonical plan's sources whose mana ability costs mana (D-XPAR1;
-//! CR 605.1a, 601.2g, 605.3a; `canon.rs` grain rule 2).
-//!
-//! Such a source (`{U}, {T}: Add {C}{C}{C}`) counts as one source together with
-//! the sources that pay its cost: its candidate is keyed by its own ref and adds
-//! its own yield, and the payers, chosen by the plan's rule over the other
-//! sources, leave the window's candidates and join the stored plan beside it.
-//! The window lists such an ability only once the pool pays its cost (CR 605.3b
-//! has no window inside a window), so it is not among the offered codes at the
-//! first pose: the pass reads the seat's permanents, and a planned source not
-//! offered when its turn comes is skipped until the payer's mana is in the pool.
-//!
-//! The pass runs only when no set without such a source pays, so a window that
-//! plans today is unchanged, and for one such source every set of the pass holds
-//! it and its payers, which add the same to each set's sums. With more than one,
-//! each source's payers are chosen in ascending ref order from what is left.
+//! Canonical planning for mana-costed (coupled) mana abilities (D-XPAR1;
+//! CR 605.1a, 601.2g, 605.3a; `canon.rs` grain rule 2). Zero heap allocations.
 
-use gx_compile::layout::types;
-use gx_core::control::activate::MAX_ABILITIES;
-use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS};
-use gx_core::control::cast::autopay::pure_ops_admit;
-use gx_prog::spell::{Ability, leg};
+use gx_core::control::activate::{MAX_ABILITIES, coupled_ready};
+use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS, MAX_PLANS, Yield};
+use gx_core::control::{Ctx, Decision, Env};
+use gx_core::mana::{self, coupled::REPEAT};
+use gx_prog::spell::{GENERIC, leg};
 use gx_state::event::{EmitStore, mana as unit};
+use gx_state::journal::NoJournal;
 use gx_state::zone::{self, status};
-use gx_view::act_sets;
-use gx_view::ce::part::Program;
-use gx_view::chars;
-use gx_view::derive::Buffer;
+use gx_view::{ce::part::Program, chars, derive::Buffer};
 
 use super::CanonSession;
-use super::multi::fixed_cand_of;
+use super::life::LifeBudget;
+use super::multi::{Multi, best_over};
+use super::yield_::LinearYield;
+use crate::{canon_adapter::St, canon_state::CountingRng};
 
-/// Whether `ab` is a `{T}` mana ability with a mana cost and no other cost part
-/// (CR 605.1a): the shape this pass reads.
-fn costed_shape(ab: &Ability<'_>) -> bool {
-    ab.mana
-        && ab.tap
-        && ab.cost != [0; 8]
-        && ab.costs.iter().all(|l| l.kind == leg::REQUIRES_CONTROL)
+const MAX_C: usize = 24;
+const C_TY: u8 = 5;
+const F_CR: u8 = 1;
+const F_TAP: u8 = 2;
+const F_SAC: u8 = 4;
+
+type Steps = ([(u16, u8); MAX_CANDS], usize);
+type Pool = [u32; unit::CELLS];
+type Rank = (usize, usize, [u16; MAX_CANDS]);
+type CtxInfo<'a> = (&'a Decision, &'a [u32], &'a [u8; 8], u128, bool);
+
+/// `(obj_ref, flags, cap, abil, cost, yield)`.
+#[derive(Clone, Copy)]
+struct Costed(u16, u8, u8, u8, [u8; 8], LinearYield);
+
+/// `(pool, used_plain_mask, caps_left, steps, creatures, depth)`.
+#[derive(Clone, Copy)]
+struct St0(Pool, u32, [u8; MAX_C], Steps, usize, usize);
+
+/// `(ctx, plain, costeds, budget, best)`.
+struct Search<'a>(
+    CtxInfo<'a>,
+    &'a [PlanCand],
+    &'a [Costed],
+    u32,
+    Option<(Rank, Steps)>,
+);
+
+fn push_step(s: &mut Steps, r: u16, ab: u8) -> bool {
+    let ok = s.1 < MAX_CANDS;
+    if ok {
+        (s.0[s.1], s.1) = ((r, ab), s.1 + 1);
+    }
+    ok
 }
 
-/// The sources that pay the costed candidates' costs: `(ref, ability)`, up to
-/// [`MAX_CANDS`].
-pub(super) struct Payers {
-    pub(super) len: usize,
-    pub(super) steps: [(u16, u8); MAX_CANDS],
-}
-
-impl Payers {
-    pub(super) const fn new() -> Self {
-        Self {
-            len: 0,
-            steps: [(0, u8::MAX); MAX_CANDS],
+fn spend(pool: &Pool, cost: &[u8; 8]) -> Option<Pool> {
+    let take = mana::plan(pool, cost, 0)?;
+    let mut out = *pool;
+    for (c, &t) in out.iter_mut().zip(&take) {
+        if t > 0 {
+            let n = unit::count(*c).saturating_sub(t);
+            *c = u32::from(n > 0) * (u32::from(unit::key_of(*c)) | (u32::from(n) << 16));
         }
+    }
+    Some(out)
+}
+
+impl Search<'_> {
+    fn payer(&self, st: &mut St0, pi: usize, p: PlanCand, ty: u8) -> bool {
+        let (Some(ab), Ok(r)) = (p.ability_for(ty), u16::try_from(p.key)) else {
+            return false;
+        };
+        match p.yield_ {
+            Yield::Fixed { words, len, .. } => {
+                words[..usize::from(len)]
+                    .iter()
+                    .for_each(|&w| mana::merge(&mut st.0, w));
+            }
+            Yield::Flex { rest, .. } if usize::from(ty) < unit::TYPES => {
+                mana::merge(
+                    &mut st.0,
+                    unit::word((rest & 0xf0ff) | (u16::from(ty) << 8), 1),
+                );
+            }
+            Yield::Flex { .. } => return false,
+        }
+        if !push_step(&mut st.3, r, ab) {
+            return false;
+        }
+        (st.1, st.4) = (st.1 | (1u32 << pi), st.4 + usize::from(p.creature));
+        for (cj, o) in self.2.iter().enumerate() {
+            if o.0 == r && (o.1 & F_TAP != 0 || self.0.4) {
+                st.2[cj] = 0;
+            }
+        }
+        true
+    }
+
+    fn step<P: Program>(&mut self, s: &mut CanonSession<'_, P>, mut st: St0, c: &Costed, p: Pool) {
+        let seen = st.3.0[..st.3.1].iter().any(|&(r, _)| r == c.0);
+        (st.0, st.4, st.5) = (p, st.4 + usize::from(c.1 & F_CR != 0 && !seen), st.5 + 1);
+        c.5.words[..usize::from(c.5.len)]
+            .iter()
+            .for_each(|&w| mana::merge(&mut st.0, w));
+        if push_step(&mut st.3, c.0, c.3) {
+            self.run(s, st);
+        }
+    }
+
+    fn run<P: Program>(&mut self, s: &mut CanonSession<'_, P>, st: St0) {
+        if self.3 == 0 {
+            return;
+        }
+        self.3 -= 1;
+        let worse = self
+            .4
+            .is_some_and(|(b, _)| st.4 > b.0 || (st.4 == b.0 && st.3.1 >= b.1));
+        if worse || (st.5 > 0 && self.finish(s, &st)) || st.5 >= 4 || st.3.1 >= MAX_CANDS {
+            return;
+        }
+        for (ci, c) in self.2.iter().enumerate() {
+            if st.2[ci] == 0 || self.3 == 0 {
+                continue;
+            }
+            let (mut base, tap, sac) = (st, c.1 & F_TAP != 0, c.1 & F_SAC != 0);
+            base.2[ci] -= u8::from(base.2[ci] != REPEAT);
+            for (cj, o) in self.2.iter().enumerate() {
+                if o.0 == c.0
+                    && (sac || (tap && o.1 & F_TAP != 0) || (!tap && c.2 == 1 && o.4 == c.4))
+                {
+                    base.2[cj] = 0;
+                }
+            }
+            if tap || sac {
+                for (pi, p) in self.1.iter().enumerate() {
+                    base.1 |= u32::from(p.key == u32::from(c.0)) << pi;
+                }
+            }
+            if let Some(after) = spend(&st.0, &c.4) {
+                self.step(s, base, c, after);
+                self.try_c(s, base, c);
+            } else {
+                self.fund_plain(s, base, c);
+            }
+        }
+    }
+
+    /// `mana::plan` spends `{C}` first for generic pips: try one `{C}` source
+    /// when the pool lacks `{C}` so a needed coloured unit is preserved.
+    fn try_c<P: Program>(&mut self, s: &mut CanonSession<'_, P>, base: St0, c: &Costed) {
+        let has_c = base
+            .0
+            .iter()
+            .any(|&w| unit::count(w) > 0 && unit::ty(unit::key_of(w)) == C_TY);
+        if c.4[GENERIC] == 0 || has_c {
+            return;
+        }
+        for cr in [false, true] {
+            let hit = self.1.iter().enumerate().find(|&(pi, p)| {
+                base.1 & (1u32 << pi) == 0
+                    && p.creature == cr
+                    && match p.yield_ {
+                        Yield::Fixed { words, len, .. } => words[..usize::from(len)]
+                            .iter()
+                            .any(|&w| unit::ty(unit::key_of(w)) == C_TY),
+                        Yield::Flex { mask, .. } => mask & (1u8 << C_TY) != 0,
+                    }
+            });
+            let mut ns = base;
+            if let Some((pi, &p)) = hit
+                && self.payer(&mut ns, pi, p, C_TY)
+                && let Some(a2) = spend(&ns.0, &c.4)
+            {
+                self.step(s, ns, c, a2);
+            }
+        }
+    }
+
+    fn fund_plain<P: Program>(&mut self, s: &mut CanonSession<'_, P>, base: St0, c: &Costed) {
+        let (mut dd, mut map, mut nd) = ([PlanCand::EMPTY; MAX_CANDS], [0usize; MAX_CANDS], 0);
+        let lim = c.4.iter().map(|&p| usize::from(p)).sum::<usize>().max(1);
+        for (pi, &p) in self.1.iter().enumerate() {
+            let eq = |x: &&PlanCand| x.creature == p.creature && x.yield_ == p.yield_;
+            if base.1 & (1u32 << pi) == 0 && dd[..nd].iter().filter(eq).count() < lim {
+                (dd[nd], map[nd], nd) = (p, pi, nd + 1);
+            }
+        }
+        let (mut masks, ds) = ([0u32; MAX_PLANS], &dd[..nd]);
+        let Some(nm) = plan::each_minimal(&base.0, &c.4, ds, 0, &mut masks) else {
+            return;
+        };
+        for &mask in &masks[..nm] {
+            if self.3 == 0 {
+                break;
+            }
+            let (mut ch, mut asg, mut ns) = ([false; MAX_CANDS], [unit::NO_TYPE; MAX_CANDS], base);
+            for (j, slot) in ch.iter_mut().enumerate().take(nd) {
+                *slot = mask & (1u32 << j) != 0;
+            }
+            let ok = plan::assign_admit(&base.0, &c.4, ds, &ch[..nd], 0, &mut asg[..nd])
+                && (0..nd)
+                    .filter(|&j| ch[j])
+                    .all(|j| self.payer(&mut ns, map[j], ds[j], asg[j]));
+            if ok && let Some(after) = spend(&ns.0, &c.4) {
+                self.step(s, ns, c, after);
+            }
+        }
+    }
+
+    fn finish<P: Program>(&mut self, s: &mut CanonSession<'_, P>, st: &St0) -> bool {
+        let (mut rem, mut rn) = ([PlanCand::EMPTY; MAX_CANDS], 0);
+        for (i, &p) in self.1.iter().enumerate() {
+            if st.1 & (1u32 << i) == 0 {
+                (rem[rn], rn) = (p, rn + 1);
+            }
+        }
+        let ((d, codes, pips, admit, _), mut rm) = (self.0, Multi::new());
+        rn = s.add_altpay((d, codes, pips), (&mut rem, &mut rm), rn, &st.3.0[..st.3.1]);
+        let (mut ch, mut asg) = ([false; MAX_CANDS], [unit::NO_TYPE; MAX_CANDS]);
+        let (rs, cs, ag) = (&mut rem[..rn], &mut ch[..rn], &mut asg[..rn]);
+        if rm.over
+            || best_over(&st.0, pips, rs, cs, &rm, admit).is_none()
+            || !plan::assign_admit(&st.0, pips, rs, cs, admit, ag)
+        {
+            return false;
+        }
+        let (mut tail, mut nt, mut cr) = ([(0u16, u8::MAX); MAX_CANDS], 0, st.4);
+        for i in (0..rn).filter(|&i| cs[i]) {
+            let (Some(ab), Ok(r)) = (rs[i].ability_for(ag[i]), u16::try_from(rs[i].key)) else {
+                return false;
+            };
+            (tail[nt], nt, cr) = ((r, ab), nt + 1, cr + usize::from(rs[i].creature));
+        }
+        tail[..nt].sort_unstable_by_key(|&(r, _)| r);
+        let mut full = st.3;
+        if !tail[..nt]
+            .iter()
+            .all(|&(r, ab)| push_step(&mut full, r, ab))
+        {
+            return false;
+        }
+        let mut refs = [0u16; MAX_CANDS];
+        for (dst, &(r, _)) in refs.iter_mut().zip(&full.0[..full.1]) {
+            *dst = r;
+        }
+        refs[..full.1].sort_unstable();
+        let rk = (cr, full.1, refs);
+        if self
+            .4
+            .is_none_or(|(b, _)| (rk.0, rk.1, &rk.2[..rk.1]) < (b.0, b.1, &b.2[..b.1]))
+        {
+            self.4 = Some((rk, full));
+        }
+        true
     }
 }
 
 impl<P: Program> CanonSession<'_, P> {
-    /// Appends a candidate to `cands[n..]` for each untapped permanent `seat`
-    /// controls with a costed mana ability that adds constant mana, noting its
-    /// cost in `costs`. Returns the new count; `None` when they do not fit.
-    pub(super) fn add_costed(
+    fn collect_costed(
         &mut self,
-        seat: u8,
-        cands: &mut [PlanCand; MAX_CANDS],
-        costs: &mut [[u8; 8]; MAX_CANDS],
-        mut n: usize,
-        admit: u128,
-    ) -> Option<usize> {
-        let mut found = [(0u16, 0u8); MAX_CANDS];
-        let mut nf = 0usize;
+        (seat, sac, admit, pips): (u8, bool, u128, &[u8; 8]),
+        out: &mut [Costed; MAX_C],
+    ) -> usize {
+        let (mut slots, mut ns) = ([0u16; 128], 0);
         {
-            let v = self.d.view();
-            let copies = chars::copies(v.ce_orders);
-            let r = EmitStore::regions(self.g);
+            let (v, r) = (self.d.view(), EmitStore::regions(self.g));
             for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
-                let Some(s) = r.slots.get(usize::from(si)) else {
-                    continue;
-                };
-                if s.status & (status::PHASED_OUT | status::TAPPED) != 0 {
-                    continue;
-                }
-                let Some(e) = chars::get(&v, usize::from(si)) else {
-                    continue;
-                };
-                if e.controller() != seat {
-                    continue;
-                }
-                // CR 302.6, 702.10c: a creature taps for `{T}` unless it is
-                // summoning sick and has no haste.
-                if s.status & status::SICK != 0
-                    && chars::types(&e) & types::CREATURE != 0
-                    && !chars::has(&e, chars::kw::HASTE)
-                {
-                    continue;
-                }
-                if e.flags & chars::ch_flag::LOST_ALL != 0 && e.granted == 0 {
-                    continue;
-                }
-                let face = chars::ability_face(self.book, copies, s, v.chars, usize::from(si));
-                if face.is_none() && e.granted == 0 {
-                    continue;
-                }
-                for i in 0..MAX_ABILITIES {
-                    let Some(ab) = act_sets::ability_at(self.book, &v, face, usize::from(si), i)
-                    else {
-                        continue;
-                    };
-                    if costed_shape(&ab) && pure_ops_admit(&ab, admit) != 0 {
-                        *found.get_mut(nf)? = (si, i);
-                        nf += 1;
-                        break;
-                    }
+                let i = usize::from(si);
+                let live = r
+                    .slots
+                    .get(i)
+                    .is_some_and(|s| s.status & status::PHASED_OUT == 0);
+                let mine = chars::get(&v, i).is_some_and(|e| {
+                    e.controller() == seat
+                        && (e.flags & chars::ch_flag::LOST_ALL == 0 || e.granted != 0)
+                });
+                if live && mine && ns < slots.len() {
+                    (slots[ns], ns) = (si, ns + 1);
                 }
             }
         }
-        for &(slot, i) in &found[..nf] {
-            let obj_ref = self.refs.ref_of(self.g, slot)?;
-            let creature = self.slot_is_creature(slot);
-            let ab = self.slot_ability(slot, i)?;
-            *cands.get_mut(n)? = fixed_cand_of(u32::from(obj_ref), creature, &ab, i)?;
-            *costs.get_mut(n)? = ab.cost;
-            n += 1;
+        let (mut want, mut nc) = (
+            (0..unit::TYPES).fold(0u8, |m, t| m | (u8::from(pips[t] > 0) << t)),
+            0,
+        );
+        for &si in &slots[..ns] {
+            let Some(rf) = self.refs.ref_of(self.g, si) else {
+                continue;
+            };
+            let cr = self.slot_is_creature(si);
+            for i in 0..MAX_ABILITIES {
+                let Some(ab) = self.slot_ability(si, i) else {
+                    continue;
+                };
+                let sac_s = ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF);
+                if !ab.mana || ab.cost == [0; 8] || (sac_s && !sac) {
+                    continue;
+                }
+                let (mut env, mut log) = (Env::new(&mut self.rng, self.book, &mut *self.x), ());
+                let cap = coupled_ready(
+                    &mut Ctx::<NoJournal, (), St, CountingRng>::new(
+                        self.g, self.d, &mut log, &mut env,
+                    ),
+                    seat,
+                    si,
+                    &ab,
+                );
+                let Some(ly) = (cap > 0)
+                    .then(|| self.linear_yield(seat, si, &ab, admit))
+                    .flatten()
+                else {
+                    continue;
+                };
+                for t in 0..unit::TYPES {
+                    want |= u8::from(ab.cost[t] > 0) << t;
+                }
+                if nc < MAX_C {
+                    let fl = (u8::from(cr) * F_CR)
+                        | (u8::from(ab.tap) * F_TAP)
+                        | (u8::from(sac_s) * F_SAC);
+                    (out[nc], nc) = (Costed(rf, fl, cap, i, ab.cost, ly), nc + 1);
+                }
+            }
         }
-        Some(n)
+        out[..nc].sort_unstable_by_key(|c| (c.0, c.3));
+        let (mut k, mut prev, mut kept) = (0, u16::MAX, false);
+        for i in 0..nc {
+            let c = out[i];
+            if c.0 != prev {
+                (prev, kept) = (c.0, false);
+            }
+            let drop_g =
+                c.5.single_unit()
+                    .is_some_and(|u| want & (1u8 << unit::ty(u)) == 0);
+            if drop_g && kept {
+                continue;
+            }
+            (kept, out[k], k) = (kept | drop_g, c, k + 1);
+        }
+        k
     }
-}
 
-/// Takes from `cands[..n]` the sources that pay each costed candidate's cost
-/// (`costs[i]` is nonzero for a costed one), in ascending ref order, and drops a
-/// costed candidate no other source pays. Returns the count left, compacted in
-/// place; the payers go in `out`.
-pub(super) fn take_payers(
-    cands: &mut [PlanCand; MAX_CANDS],
-    costs: &[[u8; 8]; MAX_CANDS],
-    n: usize,
-    admit: u128,
-    out: &mut Payers,
-) -> usize {
-    let mut gone = [false; MAX_CANDS];
-    let mut order = [0usize; MAX_CANDS];
-    let mut k = 0;
-    for (i, c) in costs.iter().enumerate().take(n) {
-        if *c != [0; 8] {
-            order[k] = i;
-            k += 1;
+    pub(super) fn try_plan_costed(
+        &mut self,
+        (d, codes, pips, pool, admit, sac): (&Decision, &[u32], &[u8; 8], &Pool, u128, bool),
+        (base, multi): (&[PlanCand], &Multi),
+        (life, budgeted): (&LifeBudget, bool),
+    ) -> Option<Result<(), &'static str>> {
+        let mut cs = [Costed(0, 0, 0, 0, [0; 8], LinearYield::EMPTY); MAX_C];
+        let nc = self.collect_costed((d.seat, sac, admit, pips), &mut cs);
+        if nc == 0 {
+            return None;
         }
-    }
-    order[..k].sort_unstable_by_key(|&i| cands[i].key);
-    for &c in &order[..k] {
-        let mut idx = [0usize; MAX_CANDS];
-        let mut plain = [PlanCand::EMPTY; MAX_CANDS];
-        let mut m = 0;
-        for i in 0..n {
-            if !gone[i] && costs[i] == [0; 8] {
-                idx[m] = i;
-                plain[m] = cands[i];
-                m += 1;
+        let (mut best, mut budget) = (None, 256u32);
+        for combo in 0..multi.combo_count().clamp(1, 16) {
+            let mut plain = [PlanCand::EMPTY; MAX_CANDS];
+            plain[..base.len()].copy_from_slice(base);
+            multi.instantiate(combo, &mut plain[..base.len()]);
+            plain[..base.len()].sort_unstable_by_key(|c| c.key);
+            let mut caps = [0u8; MAX_C];
+            for i in 0..nc {
+                caps[i] = cs[i].2;
+            }
+            let ctx = (d, codes, pips, admit, sac);
+            let mut s = Search(ctx, &plain[..base.len()], &cs[..nc], budget, best);
+            let empty = ([(0, u8::MAX); MAX_CANDS], 0);
+            s.run(self, St0(*pool, 0, caps, empty, 0, 0));
+            (budget, best) = (s.3, s.4);
+            if budget == 0 {
+                break;
             }
         }
-        let pool = [0; unit::CELLS];
-        let mut chosen = [false; MAX_CANDS];
-        let mut assigned = [unit::NO_TYPE; MAX_CANDS];
-        let paid = plan::best_admit(&pool, &costs[c], &plain[..m], admit, &mut chosen[..m])
-            .is_some()
-            && plan::assign_admit(
-                &pool,
-                &costs[c],
-                &plain[..m],
-                &chosen[..m],
-                admit,
-                &mut assigned[..m],
-            );
-        if !paid {
-            gone[c] = true;
-            continue;
+        let (_, (pairs, len)) = best.filter(|(_, (_, l))| *l > 0 && *l <= MAX_CANDS)?;
+        (self.mana_plan.frame, self.mana_plan.fallback) = (d.frame, false);
+        (self.mana_plan.len, self.mana_plan.used) = (len as u8, 0);
+        for (i, &(r, ab)) in pairs[..len].iter().enumerate() {
+            (self.mana_plan.refs[i], self.mana_plan.abils[i]) = (r, ab);
         }
-        for j in (0..m).filter(|&j| chosen[j]) {
-            gone[idx[j]] = true;
-            let step = u16::try_from(plain[j].key)
-                .ok()
-                .zip(plain[j].ability_for(assigned[j]));
-            match (step, out.steps.get_mut(out.len)) {
-                (Some(s), Some(dst)) => {
-                    *dst = s;
-                    out.len += 1;
-                }
-                // Not storable: this costed source is not planned.
-                _ => gone[c] = true,
-            }
+        if life.saw_life && self.plan_life_cost(codes) > life.limit {
+            self.mana_plan.clear();
+            return Some(Err(if budgeted { "best" } else { "life" }));
         }
+        Some(Ok(()))
     }
-    let mut left = 0;
-    for i in 0..n {
-        if !gone[i] {
-            cands[left] = cands[i];
-            left += 1;
-        }
-    }
-    left
 }

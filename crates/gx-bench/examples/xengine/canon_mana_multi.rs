@@ -133,9 +133,18 @@ impl Multi {
 }
 
 impl Multi {
-    /// Whether no source of the window has alternatives to try.
-    pub(super) const fn is_empty(&self) -> bool {
-        self.n == 0
+    pub(super) const fn combo_count(&self) -> u32 {
+        self.combos
+    }
+
+    pub(super) fn instantiate(&self, combo: u32, cands: &mut [PlanCand]) {
+        let mut order = [0, 1, 2, 3, 4, 5, 6, 7];
+        order[..self.n].sort_unstable_by_key(|&i| cands[self.at[i]].key);
+        let mut rem = combo as usize;
+        for &i in order[..self.n].iter().rev() {
+            cands[self.at[i]] = self.cand[i][rem % self.na[i]];
+            rem /= self.na[i];
+        }
     }
 
     pub(super) fn contains(&self, idx: usize) -> bool {
@@ -237,24 +246,6 @@ pub(super) fn best_over(
     cands.copy_from_slice(&cs[..cands.len()]);
     chosen.copy_from_slice(&set[..cands.len()]);
     Some(k)
-}
-
-/// Builds a fixed-yield `PlanCand` from a mechanical ability's constant ops.
-pub(super) fn fixed_cand_of(
-    key: u32,
-    creature: bool,
-    ab: &Ability<'_>,
-    abil: u8,
-) -> Option<PlanCand> {
-    let mut words = [0u32; 16];
-    let mut n = 0usize;
-    for &op in ab.effect.ops {
-        if let Some(w) = super::yield_of(op, ab.effect.consts) {
-            *words.get_mut(n)? = w;
-            n += 1;
-        }
-    }
-    PlanCand::fixed(key, creature, &words[..n], abil)
 }
 
 impl<P: Program> CanonSession<'_, P> {
