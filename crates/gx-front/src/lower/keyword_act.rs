@@ -1,7 +1,7 @@
 //! `gx-front::lower::keyword_act`: `KeywordAction`s that lower to
 //! [`Effect::KeywordAct`] (CR 701). Design: `docs/hld/02-ir-program-filters.md`.
 
-use super::filter::{number, obj_ref, player_set};
+use super::filter::{number, obj_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::{Effect, KeywordAct};
@@ -45,8 +45,8 @@ fn is_you(actor: &Value) -> bool {
     kind(actor) == Some("One") && kind(args(actor)) == Some("AbilityController")
 }
 
-/// `KeywordAction::TakeExtraTurn` and `Monstrosity` (CR 500.7, 701.37a): `None`
-/// for any other action.
+/// `KeywordAction::TakeExtraTurn`, `Monstrosity` and a single object's
+/// `PhaseOut` (CR 500.7, 701.37a, 702.26a): `None` for any other action.
 pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     let actor = field(a, "actor");
     if let Some(x) = act.get("TakeExtraTurn") {
@@ -55,7 +55,8 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
     if let Some(x) = act.get("Monstrosity") {
         return Some(monstrosity(actor, x));
     }
-    None
+    let x = act.get("PhaseOut").filter(|x| x.get("object").is_some())?;
+    Some(phase_out(actor, x))
 }
 
 /// "Take an extra turn": the actor is one player ("you" or a target); a count
@@ -88,4 +89,39 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::Monstrosity(
         n,
     )))])
+}
+
+/// "[Object] phases out": one object by reference, for its controller.
+fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["object"]).map_err(|_| shape("phase out"))?;
+    if !is_you(actor) {
+        return Err(shape("phase out actor"));
+    }
+    let o = obj_ref(field(x, "object"))?;
+    let s = gx_ir::filter::ObjSet::One(o);
+    Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)))])
+}
+
+/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a): one `PhaseOut` per set
+/// of the objects (a union of targets is several sets), for the caller to
+/// join in one batch (CR 608.2f). A phase-out "until" an event refuses by its
+/// shape.
+pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    let phase = field(field(a, "action"), "PhaseOut");
+    if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {
+        return Err(shape("phase out each"));
+    }
+    if super::statics::check_keys(a, &["action", "actor", "objects"]).is_err() {
+        return Err(shape("keyword each"));
+    }
+    // A word of five or more targets stays one set (`lanes::m1_t4::big_word`).
+    let objects = field(a, "objects");
+    let mut sets = Vec::new();
+    if super::lanes::m1_t4::big_word(objects) {
+        sets.push(set(objects)?);
+    } else {
+        set_list(objects, &mut sets)?;
+    }
+    let phase = |s| Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)));
+    Ok(sets.into_iter().map(phase).collect())
 }

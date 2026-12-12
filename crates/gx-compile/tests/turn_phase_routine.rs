@@ -7,7 +7,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::{Body, Effect, KeywordAct};
-use gx_ir::filter::{Filter, PlayerRef, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
 use gx_prog::op::disassemble;
 
@@ -56,4 +56,25 @@ fn monstrosity_jumps_past_the_counters_and_the_designation() {
     let ops = text.lines().filter(|l| !l.trim().is_empty()).count();
     let des = text.lines().position(|l| l.starts_with("DESIGNATE")).expect("designates");
     assert!(to > des && to <= ops, "{text}");
+}
+
+/// Red on origin/main: the variant does not exist.
+#[test]
+fn a_phase_out_of_the_source_is_one_op() {
+    let text = compile(KeywordAct::PhaseOut(ObjSet::One(ObjRef::Source))).expect("compiles");
+    assert_eq!(count(&text, "PHASE_OUT ctx.self"), 1, "{text}");
+}
+
+#[test]
+fn a_set_phases_out_inside_one_batch() {
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Any,
+    };
+    let text = compile(KeywordAct::PhaseOut(set)).expect("compiles");
+    let at = |p: &str| text.lines().position(|l| l.starts_with(p)).unwrap_or(usize::MAX);
+    assert!(at("BATCH_OPEN") < at("FOR_EACH_OBJ"), "{text}");
+    assert!(at("FOR_EACH_OBJ") < at("PHASE_OUT r"), "{text}");
+    assert!(at("PHASE_OUT r") < at("BATCH_CLOSE"), "{text}");
 }

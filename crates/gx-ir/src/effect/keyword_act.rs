@@ -2,7 +2,7 @@
 //! (CR 701): keyword actions the engine performs as one action. Later actions
 //! append a variant here.
 
-use crate::filter::{ObjRef, PlayerRef};
+use crate::filter::{ObjRef, ObjSet, PlayerRef};
 use crate::value::Value;
 
 /// One keyword action (CR 701).
@@ -26,4 +26,8 @@ pub enum KeywordAct {
     /// (CR 701.37b); a monstrous or gone source does nothing at all
     /// (CR 701.37a, 608.2b).
     Monstrosity(Value),
+    /// The objects of the set phase out together as one batch, with what is
+    /// attached to them (CR 702.26g). A set that names none does nothing, and
+    /// a member that is gone is skipped.
+    PhaseOut(ObjSet),
 }
