@@ -85,6 +85,7 @@ pub mod pay;
 mod pay_any;
 mod pay_chosen;
 pub(in crate::routine) mod players;
+pub mod prepared;
 mod proliferate;
 pub mod put_counter;
 mod put_from_hand;
@@ -342,10 +343,10 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
         Effect::Transform(s) => transform::line(s, false, alone, t, c)?,
         Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
-        Effect::UnlockDoor(_)
-        | Effect::LockOrUnlockDoor(_)
-        | Effect::Prepare(_)
-        | Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
+        Effect::UnlockDoor(_) | Effect::LockOrUnlockDoor(_) | Effect::Unprepare(_) => {
+            return Err(seam::unbuilt(e));
+        }
+        Effect::Prepare(s) => prepared::line(s, t)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
         Effect::AddCounters { .. }
         | Effect::RemoveCounters(..)
