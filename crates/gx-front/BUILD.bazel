@@ -80,6 +80,7 @@ gx_tests(
     bundle_size = 20,
     heavy = ["source_cache"],
     card_data = [
+        "anytype",
         "anyof_words",
         "attacked_by_damage",
         "attacks_player",
