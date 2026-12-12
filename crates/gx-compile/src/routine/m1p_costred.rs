@@ -237,7 +237,7 @@ fn yard_mask(set: &ObjSet) -> Option<u16> {
 /// "you", so a controller, keyword, colour, counter, attacking, legendary or
 /// negated clause rides in the filter. A set that is not the battlefield, or
 /// whose filter holds no clause at all, refuses.
-fn filtered(set: &ObjSet, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
+pub(crate) fn filtered(set: &ObjSet, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
     let ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
