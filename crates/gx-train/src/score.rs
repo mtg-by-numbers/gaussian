@@ -17,7 +17,7 @@
 
 use std::path::PathBuf;
 
-use gx_encode::rows::ROWS_2;
+use gx_encode::rows::{ROWS_2, ROWS_4};
 use gx_infer::model::{Heads, Obs, POT};
 use gx_infer::{Loaded, Out, Scratch};
 use gx_log::game::End;
@@ -117,6 +117,9 @@ pub fn table(
             n: 0,
         };
         for s in &mut scorers {
+            if s.net.info().encoder == ROWS_4.name && !r.keyed {
+                return Err("a net that reads card keys needs a rows/4 corpus".to_owned());
+            }
             out.push_str(&format!("\t{:.5}", s.own(&x)?));
         }
         out.push('\n');

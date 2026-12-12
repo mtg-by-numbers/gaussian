@@ -7,8 +7,8 @@
 //! [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
 //! **Refused by name, never trimmed.** A file that is not `gxtrain/1`,
-//! fails a frame's check, was written by another encoder (name, schema
-//! hash or a block's width; `Header::check`), ends in a torn frame, or
+//! fails a frame's check, was written by another encoder than `rows/2` or
+//! `rows/4` (name, schema hash or a block's width; `Header::check`), ends in a torn frame, or
 //! disagrees with the first file on seats or the pot is refused with the
 //! file's path and the reason. A run still writing its file is read again
 //! when it has finished.
@@ -23,11 +23,11 @@
 //! again (to a temporary name, then renamed). Cold or cached, the records
 //! are equal, so a fit's weights are the same bits either way.
 
-use gx_encode::rows::ROWS_2;
+use gx_encode::rows::{ROWS_2, ROWS_4};
 use gx_infer::kit::Owned;
 use gx_infer::mlp::ENCODER;
 use gx_log::game::{End, fnv64};
-use gx_log::train::{self, Refused, Sample};
+use gx_log::train::{self, Header, Refused, Sample};
 use std::path::{Path, PathBuf};
 
 /// Every `*.gxtrain` file in `dir`, sorted by name: one run's records, so a
@@ -49,7 +49,7 @@ pub fn files_in(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 /// The cache format's version: a change of [`Record`] or its layout.
-pub const CACHE_VERSION: u16 = 5;
+pub const CACHE_VERSION: u16 = 6;
 
 /// The cache file's first bytes.
 const MAGIC: &[u8; 8] = b"gxtcache";
@@ -65,6 +65,9 @@ pub struct Record {
     pub seat: u8,
     /// How the game ended (`Over`, `Capped`, or `Stalled`).
     pub end: End,
+    /// Recorded with `rows/4`: its card cells are keys, not `rows/2`'s program
+    /// numbers. Every other cell means the same.
+    pub keyed: bool,
     /// Rows per state block.
     pub rows: Vec<u16>,
     /// Each block's counted rows, packed in block order.
@@ -97,7 +100,7 @@ pub struct Record {
 }
 
 impl Record {
-    fn new(s: &Sample, g: &train::Ending) -> Record {
+    fn new(s: &Sample, g: &train::Ending, keyed: bool) -> Record {
         let n_opts = usize::from(s.n);
         let mut visits = vec![0u32; n_opts];
         let mut opt_prior = vec![0u32; n_opts];
@@ -130,6 +133,7 @@ impl Record {
             rotation: g.rotation,
             seat: s.seat,
             end: g.end,
+            keyed,
             rows: s.rows.clone(),
             cells: s.cells.clone(),
             n: s.n,
@@ -228,8 +232,7 @@ pub fn stream_games<E>(
         let (_, torn, _) = train::stream_games(
             &bytes,
             |h| {
-                h.check(ENCODER, ROWS_2.hash(), &widths())
-                    .map_err(|e| StreamErr::Why(Why::Record(e)))?;
+                check_header(h).map_err(|e| StreamErr::Why(Why::Record(e)))?;
                 if i == 0 {
                     (seats, one) = (h.seats, h.one);
                 } else if h.seats != seats {
@@ -243,7 +246,7 @@ pub fn stream_games<E>(
                 game_buf.clear();
                 game_buf.reserve(g.samples.len());
                 for s in &g.samples {
-                    game_buf.push(Record::new(s, &g.result));
+                    game_buf.push(Record::new(s, &g.result, keyed(h)));
                 }
                 records += game_buf.len();
                 on_game(h.seats, h.one, &game_buf).map_err(StreamErr::User)?;
@@ -356,6 +359,22 @@ pub fn key(digests: &[u64]) -> u64 {
     fnv64(&b)
 }
 
+/// Whether a file was recorded with `rows/4`.
+fn keyed(h: &Header) -> bool {
+    h.encoder == ROWS_4.name
+}
+
+/// Refuses a file of another encoder than `rows/2` or `rows/4`, which has
+/// `rows/2`'s shape.
+fn check_header(h: &Header) -> Result<(), Refused> {
+    let (name, hash) = if keyed(h) {
+        (ROWS_4.name, ROWS_4.hash())
+    } else {
+        (ENCODER, ROWS_2.hash())
+    };
+    h.check(name, hash, &widths())
+}
+
 /// The widths `Header::check` holds a file to: each state block's, then
 /// the option block's.
 fn widths() -> Vec<u16> {
@@ -367,9 +386,7 @@ fn widths() -> Vec<u16> {
 /// pot), or refuses it.
 fn cold(bytes: &[u8], first: bool, c: &mut Corpus) -> Result<(), Why> {
     let r = train::read(bytes).map_err(Why::Record)?;
-    r.header
-        .check(ENCODER, ROWS_2.hash(), &widths())
-        .map_err(Why::Record)?;
+    check_header(&r.header).map_err(Why::Record)?;
     if r.torn > 0 {
         return Err(Why::Torn(r.torn));
     }
@@ -381,8 +398,11 @@ fn cold(bytes: &[u8], first: bool, c: &mut Corpus) -> Result<(), Why> {
         return Err(Why::Mixed("pot"));
     }
     for g in &r.games {
-        c.records
-            .extend(g.samples.iter().map(|s| Record::new(s, &g.result)));
+        c.records.extend(
+            g.samples
+                .iter()
+                .map(|s| Record::new(s, &g.result, keyed(&r.header))),
+        );
     }
     Ok(())
 }
@@ -478,7 +498,7 @@ pub fn encode(c: &Corpus) -> Vec<u8> {
     b.extend_from_slice(&(c.records.len() as u32).to_le_bytes());
     for r in &c.records {
         b.extend_from_slice(&r.seed.to_le_bytes());
-        b.extend_from_slice(&[r.rotation, r.seat, r.end as u8]);
+        b.extend_from_slice(&[r.rotation, r.seat, r.end as u8, u8::from(r.keyed)]);
         put_u16s(&mut b, &r.rows);
         put_i32s(&mut b, &r.cells);
         b.extend_from_slice(&r.n.to_le_bytes());
@@ -522,7 +542,7 @@ impl Cur<'_> {
 
 fn decode_record(c: &mut Cur<'_>) -> Option<Record> {
     let seed = u64::from_le_bytes(c.take()?);
-    let [rotation, seat, end] = c.take()?;
+    let [rotation, seat, end, keyed] = c.take()?;
     let end = [End::Over, End::Capped, End::Stalled]
         .get(usize::from(end))
         .copied()?;
@@ -531,6 +551,7 @@ fn decode_record(c: &mut Cur<'_>) -> Option<Record> {
         rotation,
         seat,
         end,
+        keyed: keyed != 0,
         rows: c.list(u16::from_le_bytes)?,
         cells: c.list(i32::from_le_bytes)?,
         n: u16::from_le_bytes(c.take()?),

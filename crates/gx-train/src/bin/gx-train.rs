@@ -1,4 +1,5 @@
-//! `gx-train fit [settings] --out NET FILE...`: fits `mlp/1` to the
+//! `gx-train fit [settings] --out NET FILE...`: fits `mlp/1` (`mlp/2` with
+//! `--width` or `--card-rows`) to the
 //! `gxtrain/1` files given (and those under each `--corpus DIR`, by name),
 //! from `Params::init(seed)` or a warm start (`--init`: a `gxtw/1` float
 //! checkpoint or a `gxnet/2` file, `gx_train::init`), exports it as a
@@ -18,12 +19,13 @@ use gx_bench::real_cmdr;
 use gx_encode::Registry;
 use gx_encode::facts::CardFacts;
 use gx_infer::file::Archs;
+use gx_infer::mlp::Dims;
 use gx_simd::Level;
 use gx_train::attn::{self, AttnData, AttnEpoch, AttnSettings, AttnTrainCfg};
 use gx_train::corpus;
 use gx_train::fit::{self, CLAMPED_NAMES, Data, LrDecay, Policy, Settings, Value};
 use gx_train::init;
-use gx_train::param::Params;
+use gx_train::param::{Params, set_dims};
 use gx_train::quant::Quant;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -39,6 +41,9 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --eval FILE        explicit OOS eval .gxtrain file (as --eval-corpus)
   --cards fixed      populate rows/3 CardFacts from fixed Commander decks (uses GX_ORACLE_DIR)
   --init FILE        start from a gxtw/1 checkpoint or a gxnet/2 file (mlp only)
+  --width EMB,HID    object and hidden widths (32,64, mlp only)
+  --card-rows N[,M]  card tables: N object rows, M option rows (N/4); needs a rows/4
+                     corpus (0, mlp only)
   --name NAME        the net's name (the file's stem)
   --cache DIR        the dense corpus cache (target/gx-train/cache)
   --no-cache         read cold, write no cache
@@ -238,6 +243,7 @@ fn set_train_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
             s.weight_decay = num(f, v)?;
             a.wd_set = true;
         }
+        "--width" | "--card-rows" => set_dims(&mut s.dims, f, v)?,
         "--holdout" => s.holdout = num(f, v)?,
         "--stride" => {
             let n: usize = num(f, v)?;
@@ -285,11 +291,15 @@ fn load_init(
     seats: u8,
     s: &Settings,
 ) -> Result<(Params, Option<String>), String> {
+    if s.dims != Dims::V1 {
+        println!("  mlp/2 {:?}: {} parameters", s.dims, s.dims.params());
+    }
     let Some(path) = path else {
-        return Ok((Params::init(s.seed), None));
+        return Ok((Params::init_of(s.dims, s.seed), None));
     };
     let b = std::fs::read(path).map_err(|e| format!("--init {}: {e}", path.display()))?;
-    let p = init::load(&b, seats, &s.net).map_err(|e| format!("--init {}: {e}", path.display()))?;
+    let p = init::load(&b, seats, s.dims, &s.net)
+        .map_err(|e| format!("--init {}: {e}", path.display()))?;
     let msg = format!(
         "  warm start {} {:#018x}: weights {:#018x}",
         path.display(),

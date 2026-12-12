@@ -50,6 +50,7 @@ fn synthetic_corpus(games: u64) -> Corpus {
             root[winner] = 5_500;
 
             records.push(Record {
+                keyed: false,
                 seed: 100 + g,
                 rotation: 0,
                 seat: (turn % 4) as u8,
