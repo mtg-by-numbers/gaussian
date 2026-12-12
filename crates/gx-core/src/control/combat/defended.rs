@@ -10,6 +10,7 @@ use gx_state::event::emit::{Regions, protector_of};
 use gx_state::store::ObjRef;
 use gx_state::store::d10_combat::BlockPair;
 use gx_view::chars;
+use gx_view::derive::Buffer;
 
 use super::ty;
 
@@ -83,17 +84,94 @@ pub(crate) fn defending_of_source<G: EmitStore + ?Sized>(
         .unwrap_or(gx_prog::filter::NO_DEFENDING)
 }
 
-/// The `GET` of `prop::DEFENDING` for the object `source` (CR 506.2): the
-/// defending player's seat, nothing for a non-attacker.
-pub(crate) fn get<G: EmitStore + ?Sized>(
+/// The defending player of `source` for the stack object `stack_obj` (CR
+/// 506.2, 508.5, 508.7, 113.7a, 800.4a): the live combat row first (so an
+/// attacker that was reselected reads its present defender), else when
+/// `stack_obj` is a compiled `On::Attacks` triggered ability, its saved
+/// defending seat (`counters_1` bits 0 to 15, stored as `seat + 1`) when that
+/// seat is still in the game.
+pub(crate) fn defending_of_stack<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
+    prog: &dyn gx_view::derive::Program,
     source: u32,
-) -> Option<u32> {
-    match defending_of_source(g, v, source) {
-        gx_prog::filter::NO_DEFENDING => None,
-        s => Some(u32::from(s)),
+    stack_obj: u32,
+) -> u8 {
+    let live = defending_of_source(g, v, source);
+    if live != gx_prog::filter::NO_DEFENDING {
+        return live;
     }
+    saved_attack_defender(g, prog, stack_obj)
+}
+
+/// The defending seat saved on an `On::Attacks` triggered ability's stack
+/// object (`counters_1` bits 0 to 15, stored as `seat + 1`; CR 508.5, 113.7a,
+/// 800.4a), or [`gx_prog::filter::NO_DEFENDING`] when `stack_obj` is not one
+/// or that seat has left the game. Engine point:
+/// `defending-fallback-ignores-on-attacks` omits the `On::Attacks` check.
+fn saved_attack_defender<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    stack_obj: u32,
+) -> u8 {
+    use gx_state::event::push_ability::{ACTIVATED, PROGRAM};
+
+    const NONE: u8 = gx_prog::filter::NO_DEFENDING;
+    let Some(si) =
+        gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(stack_obj)).map(usize::from)
+    else {
+        return NONE;
+    };
+    let Some(s) = g.regions().slots.get(si) else {
+        return NONE;
+    };
+    if s.stack_source == 0
+        || s.cast_flags & ACTIVATED != 0
+        || s.cast_flags & PROGRAM == 0
+        || s.stack_ability & gx_view::trig_index::ABILITY_RECORD != 0
+    {
+        return NONE;
+    }
+    if !gx_state::mutant::on("defending-fallback-ignores-on-attacks")
+        && !prog
+            .trigger_by_routine(s.stack_ability)
+            .is_some_and(|t| t.on == gx_prog::spell::On::Attacks)
+    {
+        return NONE;
+    }
+    let Some(seat) = (s.counters_1 & 0xFFFF)
+        .checked_sub(1)
+        .and_then(|x| u8::try_from(x).ok())
+    else {
+        return NONE;
+    };
+    if usize::from(seat) < crate::exec::seats(g) && !crate::exec::each::left(g, seat) {
+        seat
+    } else {
+        NONE
+    }
+}
+
+/// The `GET` of `prop::DEFENDING` for the object `source` (CR 506.2, 508.5):
+/// the defending player's seat (live combat row first, else the attack
+/// trigger's saved seat), nothing for a non-attacker.
+pub(crate) fn get<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    derive: &mut gx_view::derive::PullCx<'_>,
+    source: u32,
+    stack_obj: u32,
+) -> Result<Option<u32>, gx_view::derive::DeriveError>
+where
+    G::Derived: gx_view::derive::Buffer,
+{
+    derive.pull(&*g, d, gx_view::derive::ViewId::Chars)?;
+    Ok(
+        match defending_of_stack(g, &d.view(), derive.prog, source, stack_obj) {
+            gx_prog::filter::NO_DEFENDING => None,
+            s => Some(u32::from(s)),
+        },
+    )
 }
 
 /// The seat a live attacker in slot `si` attacks (CR 508.1b), or `None` when

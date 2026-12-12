@@ -1,0 +1,58 @@
+# A blocker-count trigger stores the number of blockers in its event-amount
+# word, not a defending seat (CR 508.5, 509.3e). In a four-seat game, p1
+# attacks p4 and p4 blocks with two creatures (amount 2); when the attacker is
+# removed from combat before the trigger resolves, reading its defending player
+# returns nobody rather than seat 1 (p2, amount minus 1), so every seat keeps
+# its starting life.
+scenario a-blocker-count-trigger-does-not-read-its-count-as-a-defending-player
+cites 508.5 509.3e
+source cr-rule 508.5
+seats 4
+format commander
+tag combat trigger multiplayer
+def "Watch Raider" creature 4/4 triggered blockers-declared this "GET r0, ctx.self, #19; LOSE_LIFE r0, #5; RET"
+def "Wall Guard" creature 2/2
+
+[setup]
+card p1 battlefield "Watch Raider" as @raider
+card p4 battlefield "Wall Guard" as @g1
+card p4 battlefield "Wall Guard" as @g2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p4 block @g1 @raider
+p4 block @g2 @raider
+
+[expect]
+blocking @g1
+blocking @g2
+blocked @raider
+events TriggerPend 1
+
+[actions]
+p1 op REMOVE_FROM_COMBAT @raider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+out-of-combat @raider
+life p1 40
+life p2 40
+life p3 40
+life p4 40
