@@ -1,0 +1,36 @@
+# A static gated on "an opponent controls" a permanent of a colour counts the
+# permanents of the opponents only (CR 611.3a, 109.4, 102.1): a real creature
+# (Oracle id 48e2f2c3-9d99-4535-915f-551fbb59ade5, a 2/3) gets +1/+2 while an
+# opponent controls a black permanent. Its own controller's black permanent
+# does not count; the third seat's does, and the bonus ends when that one is
+# destroyed.
+scenario a-static-on-an-opponents-permanent-counts-no-one-else
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers oracle
+def "Gated Spirit" oracle 48e2f2c3-9d99-4535-915f-551fbb59ade5
+def "Dark Pawn" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Gated Spirit" as @spirit
+card p1 battlefield "Dark Pawn" as @mine
+card p3 battlefield "Dark Pawn" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @spirit 3
+toughness @spirit 5
+
+[actions]
+p1 op DESTROY @theirs
+
+[expect]
+power @spirit 2
+toughness @spirit 3

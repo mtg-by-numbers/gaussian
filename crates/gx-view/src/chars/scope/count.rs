@@ -141,7 +141,15 @@ impl Walk<'_, '_> {
             stride: self.stride,
             chosen: &self.chosen_memo,
         };
-        self.count_if(types_any, 1, ctl, |w, si| {
+        // The gate filter names the controller (`gx-compile::statics::gate`).
+        let rel = if gx_state::mutant::on("static-gate-counts-only-yours") {
+            1
+        } else if gx_state::mutant::on("static-gate-counts-only-opponents") {
+            2
+        } else {
+            0
+        };
+        self.count_if(types_any, rel, ctl, |w, si| {
             cx.program_filter(g, e, w, ctl, si)
         })
     }
