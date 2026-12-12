@@ -30,6 +30,18 @@ const STUCK: [Static; 1] = [Static {
     zones: 0,
 }];
 
+const SIEGE: [Static; 1] = [Static {
+    routine: 4,
+    parts: 1,
+    zones: 0,
+}];
+
+const TOUGH: [Static; 1] = [Static {
+    routine: 5,
+    parts: 1,
+    zones: 0,
+}];
+
 const TAUNTS: [Static; 1] = [Static {
     routine: 3,
     parts: 1,
@@ -50,6 +62,8 @@ impl Program for Book {
         match card {
             2 => &STUCK,
             3 => &TAUNTS,
+            4 => &SIEGE,
+            5 => &TOUGH,
             _ => &[],
         }
     }
@@ -57,6 +71,8 @@ impl Program for Book {
         let bits = match (routine, i) {
             (2, 0) => ch_flag::spare::CANT_UNTAP,
             (3, 0) => ch_flag::spare::BLOCK_REQS,
+            (4, 0) => ch_flag::spare::IGNORE_DEFENDER,
+            (5, 0) => ch_flag::spare::TOUGHNESS_DAMAGE,
             _ => return None,
         };
         Some(Part {
@@ -132,4 +148,27 @@ fn the_walk_sets_the_spare_bit_and_diff_reports_it() {
         0,
         "the rules field moved"
     );
+}
+
+/// CR 702.3b, 510.1c: the spare byte's fourth and fifth bits (the part's
+/// argument is wider than a byte) read back through their own readers, and
+/// neither is the other's, nor "does not untap".
+#[test]
+fn the_defender_and_toughness_bits_read_back_alone() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let plain = create(&mut g, &mut d, 1, 0);
+    let siege = create(&mut g, &mut d, 4, 0);
+    let tough = create(&mut g, &mut d, 5, 0);
+    chars::pull(&*g, &mut *d, &Book, &mut *w).expect("chars builds");
+    let v = d.view();
+    let at = |slot: u16| usize::from(slot);
+    assert!(!chars::ignore_defender(&v, at(plain)));
+    assert!(!chars::toughness_damage(&v, at(plain)));
+    assert!(chars::ignore_defender(&v, at(siege)));
+    assert!(!chars::toughness_damage(&v, at(siege)));
+    assert!(!chars::ignore_defender(&v, at(tough)));
+    assert!(chars::toughness_damage(&v, at(tough)));
+    assert!(!chars::cant_untap(&v, at(siege)) && !chars::cant_untap(&v, at(tough)));
 }

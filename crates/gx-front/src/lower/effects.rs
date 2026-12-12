@@ -32,6 +32,7 @@ use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::keyword::Keyword;
+use gx_ir::rule::Rule;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
 pub const KINDS: [&str; 10] = [
@@ -337,6 +338,15 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if changes.is_empty() {
         return Err(shape("effect with no change"));
     }
+    // A wrong lowering for a scenario's wrong engine: "may attack although it
+    // has defender" lasts as long as the game does, not until end of turn.
+    let duration = if crate::toggle::on("ignore-defender-never-ends")
+        && changes.contains(&Change::Rule(Box::new(Rule::IgnoreDefender)))
+    {
+        Duration::Indefinite
+    } else {
+        duration
+    };
     Ok(Effect::Continuous(Continuous {
         duration,
         changes,

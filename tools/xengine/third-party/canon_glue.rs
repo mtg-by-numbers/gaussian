@@ -9,7 +9,7 @@
 //! other request is answered by the fixed policy's native answer and counted native (README, "Not yet
 //! canonical").
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use third_party_engine::*;
@@ -18,6 +18,12 @@ use crate::canon::{self, REF_NONE, act, kind, seat_ref};
 use crate::canon_map::*;
 use crate::trace::ExceptionClass;
 use crate::{GameStats, Policy, cost_of, find, first_filled, mana_ability, special_cost_of, special_ordinal};
+
+/// The most answers [`payment_found`] tries for one play.
+const MOST_TRIED: usize = 300;
+
+/// The most answers it tries in one game: past them a play left out is written as not shown, and the game goes on.
+const MOST_TRIED_IN_GAME: usize = 10_000;
 
 /// The most `X` the glue offers; far beyond what any hand pays.
 const MAX_X: u32 = 30;
@@ -676,6 +682,105 @@ fn taps_itself(game: &Game, o: &ActionOption) -> bool {
         })
 }
 
+/// The steps that pay something at a `PayCosts` request, each with its colour where it can make several, and what tells
+/// it from the others: two sources with the same text and the same step are one way to pay.
+fn steps_on_offer(game: &Game, options: &[ActionOption]) -> Vec<(PayStep, Answer)> {
+    let mut out = Vec::new();
+    for o in options {
+        let (way, makes) = match (o.kind, o.source) {
+            (ActionKind::AssignMana, _) => (0, 0),
+            (ActionKind::ActivateAbility, _) => match mana_ability(game, o) {
+                Some(a) => (1, produces(a)),
+                None => continue,
+            },
+            (ActionKind::TapToPay, Some(s)) => (2, tap_pays(game, s)),
+            (ActionKind::ExileToPay, _) => (3, 0),
+            _ => continue,
+        };
+        let text = o.source.map_or("", |s| game.cards.get(game.state.obj(s).card).text);
+        let mut colors: Vec<Option<usize>> = o.color_choices.iter().map(|c| Some(c as usize)).collect();
+        if colors.is_empty() {
+            colors.push(None);
+        }
+        for c in colors {
+            let step = (way, text.as_ptr() as usize, makes, o.index as usize, o.mana.map(|m| m as usize).or(c));
+            out.push((step, Answer::Act(mana_action(o, c))));
+        }
+    }
+    out
+}
+
+type PayStep = (u8, usize, u8, usize, Option<usize>);
+
+/// Whether partner B's own rules take play `o` to the end of its payment, on copies of the game: the play's other
+/// choices are the first legal ones, and the payment steps are tried depth first, at most [`MOST_TRIED`] answers.
+/// `true` is a payment found (CR 601.2g, 601.2h). `false` shows nothing: another choice or a longer search may pay.
+/// `spent` counts the answers tried in this game.
+fn payment_found(game: &Game, p: &Policy, me: PlayerId, o: &ActionOption, kicked: bool, spent: &mut usize) -> bool {
+    let Some(first) = game.pending().map(|r| r.id) else { return false };
+    let mut fixed = p.clone();
+    fixed.paying = o.source;
+    let mut start = game.clone();
+    if start.answer(first, me, Answer::Act(first_filled(o))).is_err() {
+        return false;
+    }
+    let mut open = vec![(start, kicked)];
+    let mut seen = HashSet::new();
+    let mut tried = 1;
+    // A special action uses no stack (CR 116.1): it was taken once the same play is no longer on offer.
+    let special = o.source.and_then(|s| game.chars(s).abilities().nth(o.index as usize)).is_some_and(|a| special_ordinal(game, a).is_some());
+    let special = special && o.kind == ActionKind::ActivateAbility;
+    let same = |q: &ActionOption| (q.kind, q.source, q.index) == (o.kind, o.source, o.index);
+    while let Some((copy, mut kick)) = open.pop() {
+        let Some(request) = copy.pending() else { continue };
+        let mut next: Vec<Answer> = Vec::new();
+        match &request.kind {
+            // Nothing was left to pay, or the play was taken back.
+            RequestKind::Priority { .. } if copy.state.stack.len() > game.state.stack.len() && !kick => return true,
+            RequestKind::Priority { options } if special && request.player == me && !options.iter().any(same) => return true,
+            RequestKind::Priority { .. } => continue,
+            RequestKind::PayCosts { announcing: true, options, .. } if kick => {
+                kick = false;
+                let Some(o) = find(options, ActionKind::IncreaseX) else { continue };
+                next.push(Answer::Act(Action::of(o)));
+            }
+            RequestKind::PayCosts { announcing: false, remaining, options, .. } if request.player == me => {
+                if kick {
+                    continue;
+                }
+                if remaining.is_zero() && find(options, ActionKind::ConfirmCasting).is_some() {
+                    return true;
+                }
+                let mut steps = steps_on_offer(&copy, options);
+                let mut all: Vec<PayStep> = steps.iter().map(|s| s.0).collect();
+                all.sort_unstable();
+                if !seen.insert((total_of(remaining), copy.state.player(me).pool.0.iter().map(|&n| n as usize).collect::<Vec<_>>(), all)) {
+                    continue;
+                }
+                let mut here = HashSet::new();
+                steps.retain(|s| here.insert(s.0));
+                // The last one is tried first: mana in the pool, then abilities, then what taps or exiles to pay.
+                steps.sort_by_key(|s| std::cmp::Reverse(s.0.0));
+                next.extend(steps.into_iter().map(|s| s.1));
+            }
+            _ => next.push(crate::decide(&copy, &mut fixed, request, &mut GameStats::default())),
+        }
+        let (id, player) = (request.id, request.player);
+        for a in next {
+            if tried == MOST_TRIED || *spent >= MOST_TRIED_IN_GAME {
+                return false;
+            }
+            tried += 1;
+            *spent += 1;
+            let mut after = copy.clone();
+            if after.answer(id, player, a).is_ok() {
+                open.push((after, kick));
+            }
+        }
+    }
+    false
+}
+
 /// The mana cost of the card's one kicker (CR 702.33a), for its kicked cast; `None` for no kicker, a
 /// multikicker, a second kicker or a waterbend kicker (no `FLAG_KICKED` form).
 fn kicker_cost(game: &Game, me: PlayerId, o: &ActionOption) -> Option<ManaCost> {
@@ -800,6 +905,8 @@ pub struct Canon {
     second_way: Option<(ObjectId, bool)>,
     /// The payment of the cast or activation being made has begun: its targets are chosen (CR 601.2c, 601.2g).
     payment_begun: bool,
+    /// The answers [`payment_found`] has tried in this game.
+    tried: usize,
     /// What [`Self::read_yield`] read since the last priority decision.
     yields: HashMap<(ObjectId, usize), Option<Vec<u8>>>,
 }
@@ -816,7 +923,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, used: Vec::new(), used_for: None, second_way: None, x_values: None, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, yields: HashMap::new() }
+        Canon { sess, refs, used: Vec::new(), used_for: None, second_way: None, x_values: None, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, tried: 0, yields: HashMap::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -1359,6 +1466,18 @@ impl Canon {
         self.plan_payable(game, me, options, o, cost, true)
     }
 
+    /// Writes an `N` line for play `rec`, on partner B's list and left out of the record because the payment rule finds
+    /// no plan for it: with 1 where a copy of the game finds a payment, else 0 ("not shown", never "cannot pay").
+    fn left_out(&mut self, game: &Game, p: &Policy, me: PlayerId, o: &ActionOption, rec: &OptRec) {
+        if self.sess.verbose {
+            let found = payment_found(game, p, me, o, rec.kicked, &mut self.tried);
+            // Read, not made: a ref given here would change the refs of later objects.
+            let source = o.source.and_then(|s| self.refs.get(s)).unwrap_or(REF_NONE);
+            let line = left_out_line(self.sess.game, self.sess.k, game.state.turn.number as u16, me.0, &OptRec { source, ..*rec }, found);
+            self.sess.side(&line);
+        }
+    }
+
     /// Mana abilities `me` can activate during a payment (CR 601.2g, 605.3a), with net-positive mana abilities
     /// whose own mana cost cannot actually be paid from the real pool and payable sources filtered out (since
     /// `payment_mana_options_with_mana_to_spare` evaluates them with an inflated pool).
@@ -1640,6 +1759,7 @@ impl Canon {
                 continue;
             }
             if k != act::PLAY_LAND && !self.affordable(game, me, options, o) {
+                self.left_out(game, p, me, o, &OptRec { kind: k, ability, ..OptRec::default() });
                 continue;
             }
             let source = self.r(o.source);
@@ -1662,6 +1782,8 @@ impl Canon {
                 if self.can_pay(game, me, options, o, &[&cost, &kc], 0, 0) == Some(true) {
                     recs.push(OptRec { kind: k, source, ability, owner, kicked: true, ..OptRec::default() });
                     from.push(Some(o));
+                } else {
+                    self.left_out(game, p, me, o, &OptRec { kind: k, ability, kicked: true, ..OptRec::default() });
                 }
             }
         }

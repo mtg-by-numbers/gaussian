@@ -37,3 +37,33 @@ fn cant_untap_compiles_to_the_spare_bit() {
     assert_eq!(row.statics[0].parts[0].op, Op::Rule(CANT_UNTAP));
     assert!(row.statics[0].parts[0].scope.self_only);
 }
+
+/// CR 702.3b, 510.1c: the two combat rules are spare bits too, above the
+/// byte of the flags, and a goad's marker is none of them.
+#[test]
+fn the_defender_and_toughness_rules_compile_to_spare_bits() {
+    use gx_compile::rule::{GOAD, IGNORE_DEFENDER, TOUGHNESS_DAMAGE};
+    assert_eq!(IGNORE_DEFENDER, 8 << 4);
+    assert_eq!(TOUGHNESS_DAMAGE, 16 << 4);
+    assert_eq!(rule::bits(&Rule::IgnoreDefender), Some(IGNORE_DEFENDER));
+    assert_eq!(rule::bits(&Rule::ToughnessDamage), Some(TOUGHNESS_DAMAGE));
+    assert_eq!(rule::effect_op(&Rule::IgnoreDefender), Some(Op::Rule(IGNORE_DEFENDER)));
+    for bit in [IGNORE_DEFENDER, TOUGHNESS_DAMAGE] {
+        assert_eq!(bit & GOAD, 0);
+    }
+    for r in [Rule::IgnoreDefender, Rule::ToughnessDamage] {
+        let card = Card {
+            types: vec![CardType::Creature],
+            pt: Some((0, 4)),
+            abilities: vec![Ability::Static(StaticAbility {
+                scope: Scope::This,
+                changes: vec![Change::Rule(Box::new(r.clone()))],
+                cond: None,
+            })],
+            ..Card::default()
+        };
+        let row = layout::compile(&card, &Subtypes::default()).expect("the static compiles");
+        assert_eq!(row.statics[0].parts.len(), 1);
+        assert_eq!(row.statics[0].parts[0].op, rule::op(&r).expect("a part"));
+    }
+}

@@ -276,14 +276,7 @@ impl ScenarioProgram {
         p.restricted = mana::restricted(&p, mutation);
         p.mana_subtypes = mana_subs
             .iter()
-            .map(|(n, a)| {
-                ids.id(n)
-                    | if *a {
-                        gx_prog::spell::MANA_SUB_ABILITY
-                    } else {
-                        0
-                    }
-            })
+            .map(|(n, a)| mana::entry_word(n, *a, &mut ids))
             .collect();
         p.ward_costs = ward::intern(&p.rows).map_err(|e| (0, e))?;
         p.ids = ids;

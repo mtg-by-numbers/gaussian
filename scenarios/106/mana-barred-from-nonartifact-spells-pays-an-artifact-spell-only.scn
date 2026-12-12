@@ -1,0 +1,28 @@
+# Mana that can't be spent to cast a nonartifact spell pays an artifact spell and not a creature
+# spell (CR 106.6). Stand-in cards. Its source is the only mana: the Spring's {C}
+# pays the artifact's {1} and not the creature's.
+scenario mana-barred-from-nonartifact-spells-pays-an-artifact-spell-only
+cites 106.6
+source cr-rule 106.6
+seats 2
+format duel
+tag cast mana
+def "Barred Spring" artifact ban-spells-except "Artifact"
+def "Stand-in Golem" artifact creature 1/1 cost {1}
+def "Stand-in Hound" creature 1/1 cost {1}
+def "Stand-in Trinket" artifact cost {1}
+
+[setup]
+card p1 hand "Stand-in Hound" as @hound
+card p1 hand "Stand-in Trinket" as @trinket
+card p1 hand "Stand-in Golem" as @golem
+card p1 battlefield "Barred Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @trinket
+castable @golem
+not-castable @hound

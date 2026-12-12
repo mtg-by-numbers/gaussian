@@ -179,3 +179,7 @@ pub const LOWEST_LIFE: u8 = 42;
 /// ([`ONCE_NOT_TAKEN`]): the value is the face's ability index below this, and
 /// `gx_core::marks::link::ONCE_TAKEN` has one id for each.
 pub const ONCE_TAKEN_N: u8 = 8;
+/// The spell the event names was cast from the zone whose code + 1 is
+/// `value` (CR 601.2a, 603.2): the `CastCommitted` event's cast zone. It fails
+/// on any other event.
+pub const EVENT_CAST_FROM: u8 = 42;

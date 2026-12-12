@@ -16,6 +16,8 @@
 //! <steps>
 //! ```
 //!
+//! Steps that begin with a payment record after it, on its result (`may::line_once`).
+//!
 //! A step that cannot happen (no target left, no card) is not asked about, so
 //! the mark is never written for it (CR 608.2d, 118.3).
 

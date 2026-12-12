@@ -1,4 +1,4 @@
-# How players and bots talk to an engine
+# Engine interfaces compared: how players and bots talk to one
 
 Every rules engine stops, lists what a player may do and waits for an answer. This
 page surveys how that exchange looks in gaussian, gorge and three other open interfaces, then covers the harness that lines gaussian up with gorge decision by

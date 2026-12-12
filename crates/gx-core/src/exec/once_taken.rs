@@ -47,8 +47,15 @@ impl Exec<'_> {
             return Err(ExecError::Operand { pc, op: ins.op });
         }
         let source = self.once_source();
-        let taken = crate::marks::once_taken(g, source, idx as u8);
+        // Wrong on purpose under a mutant: the test as the ability resolves
+        // never sees the mark, so two abilities both ask.
+        let taken = !gx_state::mutant::on("do-once-not-tested-on-resolution")
+            && crate::marks::once_taken(g, source, idx as u8);
         self.set(dst, u32::from(taken));
+        // Wrong on purpose under a mutant: asking uses the action up, taken or not.
+        if !taken && gx_state::mutant::on("do-once-counts-the-trigger") {
+            self.once_write(g, idx, pc)?;
+        }
         Ok(())
     }
 

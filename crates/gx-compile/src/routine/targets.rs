@@ -464,7 +464,11 @@ fn cond(c: &Cond, seen: &mut Seen) {
                 cond(x, seen);
             }
         }
-        Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
+        Cond::Paid(_)
+        | Cond::Kicked
+        | Cond::KickedWith(_)
+        | Cond::GiftPromised
+        | Cond::SpellCastFrom(_) => {}
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
