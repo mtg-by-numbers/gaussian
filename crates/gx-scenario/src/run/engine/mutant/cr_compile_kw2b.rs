@@ -91,6 +91,9 @@ group! {
     /// Squad makes one token copy however many times its cost was paid (wrong,
     /// CR 702.157a).
     SquadMakesOne,
+    /// Offspring's token copy keeps the card's own size instead of being 1/1
+    /// (wrong, CR 702.175a, 707.9b).
+    OffspringKeepsSize,
     /// Scavenge drops sorcery timing so it may be activated any time (wrong,
     /// CR 702.97a).
     ScavengeAnyTime,
@@ -313,6 +316,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::BlitzDrawDropped, &["702.152a"], &["a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card"]),
     (M::BuybackRiderDropped, &["702.27", "702.27a"], &["a-real-bought-back-spell-returns-to-its-owners-hand"]),
     (M::SquadMakesOne, &["702.157a"], &["a-real-squad-creature-paid-twice-makes-two-token-copies"]),
+    (M::OffspringKeepsSize, &["702.175a"], &["a-real-offspring-creature-paid-makes-a-one-one-token-copy"]),
     (
         M::ScavengeAnyTime,
         &["702.97a"],
@@ -487,6 +491,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlitzDrawDropped, "gx-front::lower::mech::kw2::dash"),
     (M::BuybackRiderDropped, "gx-front::lower::mech::kw2::buyback"),
     (M::SquadMakesOne, "gx-front::lower::mech::kw2::squad"),
+    (M::OffspringKeepsSize, "gx-front::lower::mech::kw2::offspring"),
     (M::ScavengeAnyTime, "gx-front::lower::mech::kw3::scavenge"),
     (M::ScavengeOneCounter, "gx-front::lower::mech::kw3::scavenge"),
     (M::ScavengeFromHand, "gx-front::lower::mech::kw3::scavenge"),
@@ -553,6 +558,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::BlitzDrawDropped => "blitz-draw-dropped",
         M::BuybackRiderDropped => "buyback-rider-dropped",
         M::SquadMakesOne => "squad-makes-one",
+        M::OffspringKeepsSize => "offspring-keeps-size",
         M::ScavengeAnyTime => "scavenge-any-time",
         M::ScavengeOneCounter => "scavenge-one-counter",
         M::ScavengeFromHand => "scavenge-from-hand",
