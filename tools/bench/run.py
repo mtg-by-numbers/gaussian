@@ -545,7 +545,7 @@ def main():
         if not shutil.which("cargo"):
             print("bench: skipped (no cargo)")
             return 0
-        b = subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench"], cwd=ROOT)
+        b = subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench", "--bin", "gx-bench"], cwd=ROOT)
         if b.returncode != 0:
             print("bench: skipped (build failed)")
             return 0
