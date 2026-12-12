@@ -1,0 +1,50 @@
+# Four seats. A real 1/2 creature with "When this creature enters, it
+# connives." (Oracle id 4e60c38c-cbf5-4ff7-8fff-634f7e3086cc). p1 draws a real
+# vanilla creature card (Oracle id 0994d596-0b15-4156-8e94-5b566dcad6cd) and
+# discards a real basic land (Oracle id 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d):
+# a land is not a nonland card, so the permanent gets no counter and stays
+# 1/2 (CR 701.50a, 701.50e).
+scenario a-real-connive-a-land-discard-puts-no-counter
+cites 701.50e
+source cr-rule 701.50e
+seats 4
+format commander
+tag keyword trigger counters discard choose oracle multiplayer
+def "Alley Schemer" oracle 4e60c38c-cbf5-4ff7-8fff-634f7e3086cc
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Alley Schemer" as @schemer
+card p1 hand "Plain Forest" as @land
+card p1 library "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @schemer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear hand
+decision p1 choose
+
+[actions]
+p1 choose @land
+
+[expect]
+zone @land graveyard
+stats @schemer 1 2
+count p1 library 5
