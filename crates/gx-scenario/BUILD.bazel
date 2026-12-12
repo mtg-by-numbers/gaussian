@@ -3,6 +3,12 @@ load("//tools/build:card_data.bzl", "CENSUS_FILES", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 load("//tools/gen:gen.bzl", "gx_mutant_groups")
 
+# The wrapper program, read by `gx-bench`'s `real_program_defaults` test.
+exports_files(
+    ["src/run/engine/oracle/program.rs"],
+    visibility = ["//crates/gx-bench:__pkg__"],
+)
+
 # mutant.rs's group list from run/engine/mutant/ and its ORDER (tools/gen/mutant_groups.py).
 GROUPS = gx_mutant_groups(
     name = "mutant_groups_list",
