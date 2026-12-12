@@ -13,6 +13,8 @@ mod lines;
 pub(super) mod printed;
 mod program;
 
+pub use lines::Special;
+
 use super::{Mutation, ScenarioProgram, not_impl, refused};
 use crate::dsl::{Lined, Setup};
 use crate::run::Refusal;
@@ -64,10 +66,10 @@ pub struct OracleBook {
     face_names: BTreeMap<u32, String>,
     /// Printed planeswalker loyalty per `(def row, face index)` (CR 306.5b).
     printed_loyalty: Vec<Vec<Option<u8>>>,
-    /// Per def row and face, the activated rows each printed ability
-    /// compiles to (`gx_compile::layout::ability_rows`); `None` when the
-    /// face does not compile alone.
-    printed: Vec<Vec<Option<Vec<core::ops::Range<usize>>>>>,
+    /// Per def row and face, the activated rows and any keyword special action
+    /// each printed ability compiles to (`gx_compile::layout::ability_rows`);
+    /// `None` when the face does not compile alone.
+    printed: Vec<Vec<Option<Vec<lines::Line>>>>,
     /// Whether any def reads mana spent to cast a spell (`Program::has_mana_spent`).
     mana_spent: bool,
 }
@@ -111,12 +113,24 @@ impl OracleBook {
             .and_then(|f| f.get(usize::from(face)))
             .and_then(Option::as_ref)?;
         Some(match all.get(n) {
-            Some(r) => PrintedLine::Line(r.clone()),
+            Some(l) => PrintedLine::Line(l.rows.clone()),
             None => PrintedLine::Past {
-                end: all.iter().map(|r| r.end).max().unwrap_or(0),
+                end: all.iter().map(|l| l.rows.end).max().unwrap_or(0),
                 offset: n - all.len(),
             },
         })
+    }
+
+    /// The keyword special action printed on line `n` (from 0) of `face` of
+    /// `card` (CR 113.1, 116.2), or `None` when line `n` is not one.
+    pub(super) fn printed_special(&self, card: u16, face: u8, n: usize) -> Option<Special> {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|r| self.printed.get(r))
+            .and_then(|f| f.get(usize::from(face)))
+            .and_then(Option::as_ref)?
+            .get(n)?
+            .special
     }
 
     /// The printed name of `Face::name` id `id` (a face's or token's name,
@@ -345,7 +359,7 @@ impl Opened {
 
     /// The printed lines of each face of `l` (`lines::printed_lines`); `None`
     /// for a face that does not compile alone.
-    fn printed_faces(&self, l: &Lowered) -> Vec<Option<Vec<core::ops::Range<usize>>>> {
+    fn printed_faces(&self, l: &Lowered) -> Vec<Option<Vec<lines::Line>>> {
         let bars: Vec<u16> = l.levels.iter().map(|b| b.first).collect();
         std::iter::once(&l.card)
             .chain(&l.faces)

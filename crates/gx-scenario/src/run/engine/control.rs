@@ -304,7 +304,7 @@ impl<G: Layout> Game<G> {
                 self.tape.asker = None;
             }
             n += r?;
-            if a.verb == Verb::Activate && self.auto_flex {
+            if matches!(a.verb, Verb::Activate | Verb::Play) && self.auto_flex {
                 n += self.answer_activate_flex(a)?;
             }
         }

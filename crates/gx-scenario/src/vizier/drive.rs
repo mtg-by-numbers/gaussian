@@ -390,6 +390,9 @@ impl Driver<'_> {
         if self.pay_ask_for(*by)? {
             return self.activate_during_pay_ask(at, a);
         }
+        if let Some(res) = self.try_special(at, a) {
+            return res;
+        }
         let before_stack = creating.is_some().then(|| self.stack_slots()).transpose()?;
         self.mana_floor = None;
         let before = self.stack_count()?;
