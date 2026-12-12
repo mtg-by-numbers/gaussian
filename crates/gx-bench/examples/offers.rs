@@ -1,5 +1,5 @@
-//! `offers [--seeds N] [--first S] [--every K] [--turns T] [--budget B]`, `offers --seed S
-//! --decision D` and `offers --hand`: every cast and activation a game lists is taken on a copy
+//! `offers [--seeds N] [--first S] [--every K] [--turns T] [--budget B] [--lists DIR [--table K]]`,
+//! `offers --seed S --decision D [--lists DIR --table K]` and `offers --hand`: every cast and activation a game lists is taken on a copy
 //! and answered to the end. See `offers/mod.rs`.
 
 gx_alloc::install!();

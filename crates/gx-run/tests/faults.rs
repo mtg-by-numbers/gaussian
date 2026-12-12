@@ -31,3 +31,13 @@ fn a_list_with_its_last_option_dropped_is_an_empty_list_fault() {
     let text = faults::report(&[run]);
     assert!(text.contains("1 empty-list, 0 exec-error"), "{text}");
 }
+
+#[test]
+fn another_stall_is_told_with_its_seed_decision_and_reason() {
+    let stall = faults::Stall { seed: 7, decision: 12, reason: "Halt".into() };
+    assert_eq!(stall.line(), "stall seed=7 decision=12 Halt");
+    let run = faults::Run { decisions: 12, fault: None, stalled: Some(stall) };
+    let text = faults::report(&[run]);
+    assert!(text.starts_with("stall seed=7 decision=12 Halt\n"), "{text}");
+    assert!(text.contains("1 other stalls"), "{text}");
+}

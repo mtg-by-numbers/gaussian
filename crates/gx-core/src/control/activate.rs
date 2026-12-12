@@ -58,6 +58,7 @@ use gx_view::derive::{Buffer, ViewId};
 
 mod afford;
 mod bar;
+mod chosen;
 mod class;
 mod consts;
 pub(crate) mod cost_only;
@@ -81,6 +82,7 @@ mod xcost;
 use afford::Afford;
 pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
+pub(crate) use chosen::try_first_chosen;
 pub use consts::{flag, stage};
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(crate) use filter::try_first_filter;
@@ -403,6 +405,20 @@ pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     open(cx, r)
 }
 
+/// [`begin`] for automatic payment's own activation (05 "Automatic payment"):
+/// a chosen cost leg of a mana ability is paid by the rule's pick, never posed
+/// ([`flag::AUTO`], `chosen`).
+pub fn begin_auto<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    i: u8,
+) -> Result<(), StepError> {
+    let mut r = prepare(cx, seat, slot, i)?;
+    r.auto = r.mana;
+    open(cx, r)
+}
+
 /// An activation [`prepare`] accepted: what [`open`] writes.
 #[derive(Clone, Copy, Debug)]
 pub struct Ready {
@@ -412,6 +428,8 @@ pub struct Ready {
     parts: bool,
     /// A mana ability whose source carries the Snow supertype (CR 205.4g).
     source_snow: bool,
+    /// Begun by automatic payment ([`begin_auto`]).
+    auto: bool,
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
@@ -451,6 +469,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         mana: ab.mana,
         parts: !ab.costs.is_empty(),
         source_snow,
+        auto: false,
     })
 }
 
@@ -470,7 +489,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(&mut body, MARK - H, &h.0.to_le_bytes());
     let (fl, pc) = if r.mana {
-        (flag::NO_STACK | flag::MARKED | snow, stage::TOTAL)
+        let auto = if r.auto { flag::AUTO } else { 0 };
+        (flag::NO_STACK | flag::MARKED | snow | auto, stage::TOTAL)
     } else {
         (0, stage::PROPOSE)
     };

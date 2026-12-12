@@ -130,6 +130,14 @@ fn filter_owner_is_you(f: &Filter) -> bool {
     }
 }
 
+/// Whether target `i` is a card of the controller's own cards (see
+/// [`filter_owner_is_you`]).
+pub(super) fn owner_is_you(i: u8, t: &super::Text<'_>) -> bool {
+    t.targets
+        .get(usize::from(i))
+        .is_some_and(|spec| filter_owner_is_you(&spec.filter))
+}
+
 /// Whether `p` refers to a seat register bound by an enclosing `FOR_EACH_SEAT`
 /// loop (dead once `NEXT` exits).
 fn is_loop_bound(p: &PlayerRef, t: &super::Text<'_>) -> bool {
@@ -175,6 +183,27 @@ fn defer_shuffle(seat: String, t: &mut super::Text<'_>) {
     if !t.after_batch.contains(&seat) {
         t.after_batch.push(seat);
     }
+}
+
+/// Records a deferred `SHUFFLE` of every seat (`all`) or of every opponent of
+/// the controller, after the enclosing `BATCH_CLOSE`.
+pub(super) fn defer_all_seats(all: bool, t: &mut super::Text<'_>) {
+    defer_shuffle(if all { SHUFFLE_ALL } else { SHUFFLE_OPP }.into(), t);
+}
+
+/// Defers a library instruction's `SHUFFLE` of `p` inside a simultaneous
+/// batch to after its `BATCH_CLOSE` (exec `NeedsFlush`); a loop-bound seat
+/// is dead by then and refuses by name.
+pub(super) fn defer_player_shuffle(p: &PlayerSet, t: &mut super::Text<'_>) -> Result<(), Refusal> {
+    let loop_bound = |r: &PlayerRef| is_loop_bound(r, t);
+    let seat = match p {
+        PlayerSet::One(r) if !loop_bound(r) => super::player(r, t)?,
+        PlayerSet::All => SHUFFLE_ALL.into(),
+        PlayerSet::Opponents(PlayerRef::You) => SHUFFLE_OPP.into(),
+        _ => return Err("engine:shuffle of a loop-bound library inside a batch".into()),
+    };
+    defer_shuffle(seat, t);
+    Ok(())
 }
 
 /// Emits every deferred `SHUFFLE` queued during a simultaneous batch right

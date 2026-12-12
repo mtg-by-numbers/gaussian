@@ -16,9 +16,21 @@ pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u32, u8)> {
     legend.then_some((e.name, e.controller()))
 }
 
+#[cfg(debug_assertions)]
+static PROBES: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Slots asked for a legend or world group since process start; compiled only
+/// under `cfg(debug_assertions)` for tests.
+#[cfg(debug_assertions)]
+pub fn group_probes() -> usize {
+    PROBES.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 /// Slot `si`'s legend key and whether it is a world permanent, from one
 /// `chars` read and one supertype byte (the group checks of 704.5j and 704.5k).
 pub(super) fn group_probe(f: &Facts<'_>, v: &View<'_>, si: usize) -> (Option<(u32, u8)>, bool) {
+    #[cfg(debug_assertions)]
+    PROBES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     let on = f.slots.get(si).is_some_and(|s| on_battlefield(f, s));
     let Some(e) = on.then(|| chars::get(v, si)).flatten() else {
         return (None, false);
@@ -40,10 +52,11 @@ pub(super) fn legend_groups(
     set: &mut [u8],
 ) -> Result<bool, DeriveError> {
     let mut world = false;
+    let field = Field::of(f);
     groups.fill(0);
     let cap = groups.len() / 4;
     let mut used = 0usize;
-    for si in 0..f.slot_high {
+    for si in field.slots() {
         let (key, is_world) = group_probe(f, v, si);
         world |= is_world;
         let Some((name, ctl)) = key else {
@@ -65,15 +78,19 @@ pub(super) fn legend_groups(
             [*n0, *n1, *c, *k] = [name as u8, (name >> 8) as u8, ctl, k.saturating_add(1)];
         }
     }
-    for si in 0..f.slot_high {
+    for si in field.slots() {
         let Some(key) = legend_key(f, v, si) else {
             continue;
         };
         let short = (key.0 as u16, key.1);
         let many = (0..used).any(|g| {
             group_key(groups, g) == Some(short) && groups.get(4 * g + 3).is_some_and(|&n| n >= 2)
-        }) && (0..f.slot_high).any(|y| y != si && legend_key(f, v, y) == Some(key));
-        put_bit(set, si, many);
+        }) && field
+            .slots()
+            .any(|y| y != si && legend_key(f, v, y) == Some(key));
+        if many {
+            put_bit(set, si, true);
+        }
     }
     Ok(world)
 }
