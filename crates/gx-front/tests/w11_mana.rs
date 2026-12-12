@@ -621,7 +621,7 @@ fn mana_that_makes_a_trigger_when_spent_lowers() {
     let Ok(Effect::AddManaWhenSpent(w)) = got else {
         panic!("expected a rider, got {got:?}")
     };
-    let ManaWhenSpent { mana, spells, body } = *w;
+    let ManaWhenSpent { mana, spells, body, .. } = *w;
     assert_eq!((mana, spells), (vec![(Mana::G, 1)], SpentOn::CreatureSubtype("Dragon".into())));
     assert!(matches!(body.effects.as_slice(), [Effect::GainLife(..)]));
 }
@@ -667,4 +667,21 @@ fn a_rider_for_a_type_shared_with_your_commander_lowers_or_refuses() {
     ] {
         assert_eq!(rider(&bad), Err(by.into()), "{bad}");
     }
+}
+
+/// CR 106.1, 106.6, 903.4f (Oracle id b473e293-59e3-4e04-acf2-622604aeb25f): one mana of
+/// the commander's identity with a rider lowers to one unit of any colour, flagged.
+#[test]
+fn identity_mana_with_a_rider_lowers_flagged() {
+    let id = r#""CommanderIdentity""#;
+    let got = lower(id, &spent(false, &gain(2, YOU), &dragon()));
+    let Ok(Effect::AddManaWhenSpent(w)) = got else {
+        panic!("expected a rider, got {got:?}")
+    };
+    assert_eq!((w.mana, w.identity), (vec![(Mana::Any, 1)], true));
+    // Any colour of its own is still refused, and fixed mana is no identity.
+    let by = Err("shape:mana rider colour".to_owned());
+    assert_eq!(lower(&any_colour(), &spent(false, &gain(2, YOU), &dragon())), by);
+    let fixed = lower(&amount("Green", 1), &spent(false, &gain(2, YOU), &dragon()));
+    assert!(matches!(fixed, Ok(Effect::AddManaWhenSpent(w)) if !w.identity));
 }

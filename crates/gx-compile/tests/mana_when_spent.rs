@@ -26,6 +26,7 @@ fn stone(life: i32) -> Card {
         mana: vec![(Mana::G, 1)],
         spells: SpentOn::CreatureSubtype("Dragon".into()),
         body: body(vec![gain]),
+        identity: false,
     }));
     let cost = Cost {
         parts: vec![CostPart::Tap],
@@ -66,10 +67,10 @@ fn a_rider_gets_a_row_and_a_granted_trigger() {
     );
 }
 
-/// The rider for a type shared with a commander is refused by name, in the engine,
-/// until the engine reads it (CR 903.3, 205.3m).
+/// The rider for a type shared with a commander is a row whose test reads the
+/// commanders, with no subtype (CR 903.3, 205.3m).
 #[test]
-fn a_rider_for_a_commander_type_refuses_by_name() {
+fn a_rider_for_a_commander_type_is_its_own_test() {
     let mut card = stone(2);
     let Ability::Activated { body, .. } = &mut card.abilities[0] else {
         unreachable!()
@@ -78,8 +79,26 @@ fn a_rider_for_a_commander_type_refuses_by_name() {
         unreachable!()
     };
     w.spells = SpentOn::SharesCommanderType;
-    assert_eq!(
-        compile(&card, &Subtypes::default()).err(),
-        Some("engine:mana rider commander type".to_owned())
-    );
+    let row = compile(&card, &Subtypes::default()).expect("compiles");
+    let r = &row.riders[0];
+    assert_eq!((r.test, r.arg, r.grant), (table::SHARES_COMMANDER_TYPE, 0, table::NO_GRANT));
+}
+
+/// One mana of the commander's identity with a rider (CR 106.1, 903.4f): one ability
+/// for each colour, each limited to that colour's bit and sharing the one rider row.
+#[test]
+fn identity_mana_with_a_rider_is_an_ability_for_each_colour() {
+    let mut card = stone(2);
+    let Ability::Activated { body, .. } = &mut card.abilities[0] else {
+        unreachable!()
+    };
+    let Effect::AddManaWhenSpent(w) = &mut body.effects[0] else {
+        unreachable!()
+    };
+    (w.mana, w.identity) = (vec![(Mana::Any, 1)], true);
+    let row = compile(&card, &Subtypes::default()).expect("compiles");
+    let bits: Vec<u8> = row.abilities.iter().map(|a| a.identity).collect();
+    assert_eq!(bits, [1, 2, 4, 8, 16]);
+    assert!(row.abilities.iter().all(|a| a.words[0] as u8 == table::class(0)));
+    assert_eq!(row.riders.len(), 1);
 }

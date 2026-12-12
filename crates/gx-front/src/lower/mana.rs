@@ -523,10 +523,17 @@ fn when_spent(a: &Value, w: &Value) -> Result<Effect, Refusal> {
         return Err(shape("mana when spent"));
     }
     let spells = spent_on(field(w, "spells"))?;
-    let mana = mana_of(field(a, "mana"))?;
-    if mana
-        .iter()
-        .any(|(m, _)| matches!(m, Mana::Any | Mana::Chosen))
+    // CR 903.4f: one mana of the commander's identity, which the compile splits by colour.
+    let identity = field(a, "mana").str() == Some("CommanderIdentity");
+    let mana = if identity {
+        vec![(Mana::Any, 1)]
+    } else {
+        mana_of(field(a, "mana"))?
+    };
+    if !identity
+        && mana
+            .iter()
+            .any(|(m, _)| matches!(m, Mana::Any | Mana::Chosen))
     {
         return Err(shape("mana rider colour"));
     }
@@ -534,6 +541,7 @@ fn when_spent(a: &Value, w: &Value) -> Result<Effect, Refusal> {
         mana,
         spells,
         body,
+        identity,
     })))
 }
 

@@ -26,6 +26,17 @@ pub(super) fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
     super::colours::cost_mask(m)
 }
 
+/// The types a rider production prints: its symbols, or for one mana of the
+/// commander's identity (which prints none, CR 903.4) every colour when `choices`.
+fn spent_types(x: &gx_ir::mana::ManaWhenSpent, choices: bool) -> Vec<gx_ir::effect::Mana> {
+    use gx_ir::effect::Mana;
+    match (x.identity, choices) {
+        (false, _) => x.mana.iter().map(|(m, _)| *m).collect(),
+        (true, true) => vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G],
+        (true, false) => Vec::new(),
+    }
+}
+
 /// The mana colours a face's abilities and spell effect could add, WUBRG bits, past its
 /// basic land types' intrinsic abilities (the deck check's `produces`, CR
 /// 903.5d). `choices` also counts a choice of every colour ("one mana of
@@ -60,7 +71,7 @@ fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
                     // spells" puts W in its commander's identity.
                     Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
-                    Effect::AddManaWhenSpent(x) => x.mana.iter().map(|(m, _)| *m).collect(),
+                    Effect::AddManaWhenSpent(x) => spent_types(x, choices),
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
                     Effect::CreateTokens(t) | Effect::CreateTokensTapped(t) => {
                         out |= abilities_produced(

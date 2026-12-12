@@ -277,8 +277,9 @@ snow pip accepts any unit with `snow`.
   A haste row (`grant`: until end of turn, or with no end) marks the spell once however many
   units paid it; the permanent it becomes has the haste once (CR 400.7, 611.2c, 702.10).
   A row may name the spells by a creature subtype or by a creature type shared with a commander
-  the caster owns, in any zone (`SpentOn::SharesCommanderType`; CR 903.3, 205.3m); the compile
-  refuses the second by name (`engine:mana rider commander type`) until the engine reads it.
+  the caster owns, in any zone (`SpentOn::SharesCommanderType`; CR 903.3, 205.3m), tested by
+  `mana_rider::SHARES_COMMANDER_TYPE`. A rider over one mana of the commander's identity
+  (`ManaWhenSpent::identity`) compiles to one ability per colour of it (CR 106.1, 903.4f).
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.
