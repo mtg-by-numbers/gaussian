@@ -457,6 +457,21 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
             (inner, Some(e))
         }
     };
+    // CR 601.2a, 603.2: a cast event of a spell cast from a named zone: the
+    // zone is a condition of the event, tested as the spell is cast.
+    let cast = super::flow::cast_zone_of_event(ev);
+    let cast_ev;
+    let (ev, lead2) = match cast {
+        None => (ev, None),
+        Some(r) => {
+            let (inner, e) = r?;
+            cast_ev = inner;
+            (&cast_ev, e)
+        }
+    };
+    if lead.is_some() && lead2.is_some() {
+        return Err(shape("cast zone with an intervening if"));
+    }
     let event = trigger_event(ev)?;
     // A trigger on the source's own move to a public zone holds that zone
     // while the announcement and the body lower, so "not the card this became"
@@ -490,7 +505,7 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
             })
         })
     })?;
-    if let Some(e) = lead {
+    if let Some(e) = lead.or(lead2) {
         b.effects.insert(0, e);
     }
     super::flow::check_event(&event, &b.effects)?;

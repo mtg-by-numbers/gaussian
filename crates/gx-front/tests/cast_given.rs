@@ -1,0 +1,103 @@
+//! A trigger on a spell cast from a named zone (CR 601.2a, 603.2): the zone of a
+//! cast event's spell is a condition of the event
+//! (`Intervening(OnEvent(SpellCastFrom))`), the member `ObjectFilter::Cast`
+//! taken out of the spell filter.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower::flow;
+use gx_front::lower::index::Index;
+use gx_front::ogram::{self, Release};
+use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::effect::Effect;
+use gx_ir::filter::Zone;
+use gx_ir::flow::Cond;
+
+/// Real commander: "from exile" or a land from exile, a token (an "A or B" trigger).
+const EXILE_OR_LAND: &str = "d8e6294d-51cc-44ff-8bc6-b0a168e4f423";
+/// Real creature: a spell its controller casts from exile, a counter on a creature.
+const EXILE: &str = "ecfabd06-c059-4f3d-9e5f-587364033cac";
+/// Real creature: a spell cast from a graveyard by anybody, or a card entering from one.
+const GRAVEYARD: &str = "ef5c93ae-91e0-4edb-b8a3-1171a3694bb8";
+
+fn v(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+
+fn event(spells: &str) -> Value {
+    v(&format!(
+        r#"{{"Spell":{{"event":"Cast","players":{YOU},"spells":{spells}}}}}"#
+    ))
+}
+
+fn cast(by: &str, from: &str) -> String {
+    format!(r#"{{"kind":"Cast","args":{{"by":{by},"from":{from}}}}}"#)
+}
+
+#[test]
+fn a_cast_member_of_the_spell_filter_becomes_the_event_condition() {
+    let exile = cast("null", r#"{"Shared":"Exile"}"#);
+    let (inner, lead) = flow::cast_zone_of_event(&event(&exile))
+        .expect("a cast event")
+        .expect("lowers");
+    assert_eq!(
+        lead,
+        Some(Effect::Intervening(Cond::OnEvent(Box::new(
+            Cond::SpellCastFrom(Zone::Exile)
+        ))))
+    );
+    assert_eq!(inner, event(r#"{"kind":"Any"}"#));
+    // "Was cast" at all is every cast event: no condition.
+    let (_, lead) = flow::cast_zone_of_event(&event(&cast("null", "null")))
+        .expect("a cast event")
+        .expect("lowers");
+    assert_eq!(lead, None);
+    // The rest of an `AllOf` stays the spell filter.
+    let all = format!(
+        r#"{{"kind":"AllOf","args":[{exile},{{"args":"Creature","kind":"CardType"}}]}}"#
+    );
+    let (inner, lead) = flow::cast_zone_of_event(&event(&all))
+        .expect("a cast event")
+        .expect("lowers");
+    assert!(lead.is_some());
+    assert_eq!(inner, event(r#"{"args":"Creature","kind":"CardType"}"#));
+    // No cast member, or no cast event: nothing to take out.
+    assert!(flow::cast_zone_of_event(&event(r#"{"kind":"Any"}"#)).is_none());
+    assert!(flow::cast_zone_of_event(&v(r#"{"Turn":{"point":"UpkeepBegins"}}"#)).is_none());
+    // The caster is the event's players: another `by` refuses by name.
+    let by = cast(YOU, "null");
+    let r = flow::cast_zone_of_event(&event(&by)).expect("a cast event");
+    assert_eq!(r.err(), Some("shape:cast by in a cast trigger".to_owned()));
+}
+
+fn lowered(ix: &Index, oid: &str) -> Option<Vec<Ability>> {
+    ix.lower_one(oid).expect("lower_one succeeds").map(|l| l.card.abilities)
+}
+
+#[test]
+fn the_real_faces_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("cast_given: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let ix = Index::open(&rel).expect("lowered index opens");
+    let casts = |abs: &[Ability], z: Zone| {
+        abs.iter()
+            .filter(|a| {
+                matches!(a, Ability::Triggered { event: TriggerEvent::Cast { .. }, body }
+                    if body.effects.first() == Some(&Effect::Intervening(Cond::OnEvent(
+                        Box::new(Cond::SpellCastFrom(z))))))
+            })
+            .count()
+    };
+    let abs = lowered(&ix, EXILE_OR_LAND).expect("lowers");
+    assert_eq!(casts(&abs, Zone::Exile), 1, "{abs:?}");
+    let abs = lowered(&ix, EXILE).expect("lowers");
+    assert_eq!(casts(&abs, Zone::Exile), 1, "{abs:?}");
+    let abs = lowered(&ix, GRAVEYARD).expect("lowers");
+    assert_eq!(casts(&abs, Zone::Graveyard), 1, "{abs:?}");
+}

@@ -53,3 +53,33 @@ pub(super) fn event_n_holds(c: &Cond, e: &Event) -> bool {
             || gx_state::mutant::on("blocker-change-refires-held-count")
             || !at(e.b))
 }
+
+/// Whether the spell the cast event `ev` names was cast from the zone `want`
+/// names (the zone code + 1; CR 601.2a, 603.2): the event's own cause byte, so
+/// no fact is kept and a game without such a card pays nothing. Engine point:
+/// the zone is ignored.
+pub(super) fn event_cast_from(ev: &Event, want: i16) -> bool {
+    ev.event_kind() == Some(K::CastCommitted)
+        && (gx_state::mutant::on("cast-zone-of-event-ignored") || i16::from(ev.cause) + 1 == want)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cast(from: u8) -> Event {
+        Event::new(K::CastCommitted, 0).with_a(1).with_cause(from)
+    }
+
+    /// CR 601.2a, 603.2: the zone is the cast event's cause byte; the row's value is the
+    /// zone code + 1, and any other event fails.
+    #[test]
+    fn the_cast_zone_is_read_from_the_cast_event() {
+        let (hand, exile) = (crate::exec::zone_code::HAND, crate::exec::zone_code::EXILE);
+        assert!(event_cast_from(&cast(exile), i16::from(exile) + 1));
+        assert!(!event_cast_from(&cast(hand), i16::from(exile) + 1));
+        assert!(event_cast_from(&cast(hand), i16::from(hand) + 1));
+        let other = Event::new(K::Designate, 0).with_a(1).with_cause(exile);
+        assert!(!event_cast_from(&other, i16::from(exile) + 1));
+    }
+}

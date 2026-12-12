@@ -163,3 +163,7 @@ pub const ATTACKERS_ON_PLAYER: u8 = 39;
 /// declaration (CR 506.5, 508.4; one that entered attacking was never
 /// declared): "whenever a creature you control attacks alone".
 pub const ATTACKS_ALONE: u8 = 40;
+/// The spell the event names was cast from the zone whose code + 1 is
+/// `value` (CR 601.2a, 603.2): the `CastCommitted` event's cast zone. It fails
+/// on any other event.
+pub const EVENT_CAST_FROM: u8 = 41;

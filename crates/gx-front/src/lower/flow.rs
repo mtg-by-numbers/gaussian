@@ -46,7 +46,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/11";
+pub const VERSION: &str = "flow/12";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -202,6 +202,72 @@ pub fn filtered(ev: &Value) -> Option<Result<(&Value, Effect), Refusal>> {
     }))
 }
 
+/// A cast trigger event `ev` (`{"Spell": {"event": "Cast", ..}}`) whose spell
+/// filter holds `ObjectFilter::Cast` (CR 601.2a, 603.2): the event with that
+/// member taken out, and the leading condition of the event it left (`None`
+/// for "was cast" at all, which every cast event is). The caster is the
+/// event's `players`, so `by` must be absent; a copy is not cast (CR 707.10),
+/// so no cast event names one. `None` for any other event.
+pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), Refusal>> {
+    let p = ev
+        .get("Spell")
+        .filter(|p| field(p, "event").str() == Some("Cast"))?;
+    let spells = field(p, "spells");
+    let is_cast = |x: &Value| kind(x) == Some("Cast");
+    let rest = if is_cast(spells) {
+        Vec::new()
+    } else if kind(spells) == Some("AllOf") {
+        let all = args(spells).arr()?;
+        if !all.iter().any(is_cast) {
+            return None;
+        }
+        all.iter().filter(|x| !is_cast(x)).cloned().collect()
+    } else {
+        return None;
+    };
+    let casts: Vec<&Value> = if is_cast(spells) {
+        vec![spells]
+    } else {
+        args(spells).arr()?.iter().filter(|x| is_cast(x)).collect()
+    };
+    let [one] = casts.as_slice() else {
+        return Some(Err(shape("two cast tests")));
+    };
+    let a = args(one);
+    if !matches!(field(a, "by"), Value::Null) {
+        return Some(Err(shape("cast by in a cast trigger")));
+    }
+    // The wrong engine ignores the zone (`cast-zone-of-event-ignored`) in the engine.
+    let zone = match cast_zone(field(a, "from")) {
+        Ok(z) => z,
+        Err(r) => return Some(Err(r)),
+    };
+    let left = match rest.len() {
+        0 => Value::Obj(vec![("kind".into(), Value::Str("Any".into()))]),
+        1 => rest[0].clone(),
+        _ => Value::Obj(vec![
+            ("args".into(), Value::Arr(rest)),
+            ("kind".into(), Value::Str("AllOf".into())),
+        ]),
+    };
+    let Value::Obj(members) = p else {
+        return None;
+    };
+    let members = members
+        .iter()
+        .map(|(k, v)| {
+            if k == "spells" {
+                (k.clone(), left.clone())
+            } else {
+                (k.clone(), v.clone())
+            }
+        })
+        .collect();
+    let inner = Value::Obj(vec![("Spell".into(), Value::Obj(members))]);
+    let lead = zone.map(|z| Effect::Intervening(Cond::OnEvent(Box::new(Cond::SpellCastFrom(z)))));
+    Some(Ok((inner, lead)))
+}
+
 /// Refuses a condition that tests the source on a trigger whose event
 /// moves its subject off the battlefield (CR 603.10a): the source may be
 /// gone when the ability resolves, and an object test on a gone object
@@ -232,7 +298,8 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::Compare(..)
             | Cond::GiftPromised
             | Cond::AltCostPaid
-            | Cond::SourceCast(_) => false,
+            | Cond::SourceCast(_)
+            | Cond::SpellCastFrom(_) => false,
             // Tested only when the event occurs, while the source exists.
             Cond::OnEvent(_) => false,
             Cond::Paid(_) => false,
@@ -543,7 +610,12 @@ fn cast_from(f: &Value) -> Result<Option<Zone>, Refusal> {
         by if kind(by) == Some("One") && kind(args(by)) == Some("AbilityController") => {}
         _ => return Err(shape("cast by another player")),
     }
-    let from = field(a, "from");
+    cast_zone(field(a, "from"))
+}
+
+/// The zone a `Cast` filter's `from` member names (CR 601.2a): none for null,
+/// else exile, or a hand or graveyard of the caster or of every player.
+fn cast_zone(from: &Value) -> Result<Option<Zone>, Refusal> {
     if matches!(from, Value::Null) {
         return Ok(None);
     }
