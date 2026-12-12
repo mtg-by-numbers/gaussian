@@ -27,6 +27,17 @@ pub struct PendingChoice {
     pub required: u8,
 }
 
+/// A priority-decision action probed before settling the stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionProbe {
+    /// Casting `(face, mode)` (`bool` = seat may use completion mana).
+    Cast(u8, u8, bool),
+    /// Activating ability `index`.
+    Activate(u8),
+    /// Taking a keyword special action.
+    Special(super::Special),
+}
+
 /// The `ckind` values the adapter tells apart.
 pub mod ckind {
     /// An entry colour choice (CR 105.1, 614.12).
@@ -135,6 +146,32 @@ impl CoreEngine {
             Some(Either::N2(g)) => Some(g.proliferate_unmarked(seat, items)),
             Some(Either::N4(g)) => Some(g.proliferate_unmarked(seat, items)),
             Some(Either::N8(g)) => Some(g.proliferate_unmarked(seat, items)),
+            None => None,
+        }
+    }
+
+    /// Whether ability `index` on `handle` is a mana ability (CR 605.1a).
+    pub fn is_mana_ability(&mut self, handle: &str, index: u8) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.is_mana_ability(handle, index),
+            Some(Either::N4(g)) => g.is_mana_ability(handle, index),
+            Some(Either::N8(g)) => g.is_mana_ability(handle, index),
+            None => false,
+        }
+    }
+
+    /// Whether `seat` can legally take `probe` on `handle` at the present
+    /// `Priority` decision.
+    pub fn action_legal_now(
+        &mut self,
+        seat: u8,
+        handle: &str,
+        probe: ActionProbe,
+    ) -> Option<Result<bool, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.action_legal_now(seat, handle, probe)),
+            Some(Either::N4(g)) => Some(g.action_legal_now(seat, handle, probe)),
+            Some(Either::N8(g)) => Some(g.action_legal_now(seat, handle, probe)),
             None => None,
         }
     }
@@ -411,6 +448,80 @@ impl<G: Layout> Game<G> {
             }
         }
         Ok(saw_unmarked)
+    }
+
+    fn is_mana_ability(&mut self, handle: &str, index: u8) -> bool {
+        let Some(slot) = self.live_slot(handle) else {
+            return false;
+        };
+        let Some(at) = self.ability_face(slot) else {
+            return false;
+        };
+        let v = gx_view::derive::Buffer::view(&*self.d);
+        gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot, index)
+            .is_some_and(|ab| ab.mana)
+    }
+
+    fn action_legal_now(
+        &mut self,
+        seat: u8,
+        handle: &str,
+        probe: ActionProbe,
+    ) -> Result<bool, Refusal> {
+        use {super::Special as S, gx_core::control::land, gx_core::legal::code};
+        use {gx_prog::spell::Timing, gx_state::zone, gx_view::ce::part::Program as _};
+        let Some(dec) = self
+            .pending()?
+            .filter(|d| d.kind == ctl::DecisionKind::Priority && d.answerer == seat)
+        else {
+            return Ok(false);
+        };
+        let Some(slot) = self.live_slot(handle) else {
+            return Ok(false);
+        };
+        let legal = self.legal_codes(&dec)?;
+        let (face, mode, complete) = match probe {
+            ActionProbe::Cast(f, m, c) => (f, m, c),
+            ActionProbe::Special(S::FaceDown) => (0, 6, false),
+            ActionProbe::Activate(i) => {
+                let o = gx_core::control::activate::operand(slot as u16, i);
+                return Ok(legal.contains(&code(class::ACTIVATE, o))
+                    || legal.contains(&code(class::MANA, o)));
+            }
+            ActionProbe::Special(kind) => {
+                let act = match kind {
+                    S::TurnUp => land::action::TURN_FACE_UP,
+                    S::Suspend => land::action::SUSPEND,
+                    S::Foretell => land::action::FORETELL,
+                    S::Plot => land::action::PLOT,
+                    S::FaceDown => return Ok(false),
+                };
+                return Ok(
+                    legal.contains(&code(class::SPECIAL, land::operand(slot as u16, act as u8)))
+                );
+            }
+        };
+        let want = code(
+            class::CAST,
+            gx_core::control::cast::operand(slot as u16, face, mode),
+        );
+        if legal.contains(&want) {
+            return Ok(true);
+        }
+        if complete && self.pool_units(usize::from(seat)) == 0 {
+            let r = self.g.regions();
+            let s = r.slots.get(slot);
+            return Ok(s.is_some_and(|s| {
+                (s.zone == zone::hand(usize::from(seat))
+                    || s.zone == zone::exile(r.n)
+                    || s.zone == zone::command(r.n))
+                    && self
+                        .prog
+                        .spell(s.card, face)
+                        .is_some_and(|sp| sp.timing == Timing::Instant)
+            }));
+        }
+        Ok(false)
     }
 
     /// `Some(false)` when `item` is already offered, `Some(true)` when it is a

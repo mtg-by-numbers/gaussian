@@ -121,6 +121,23 @@ impl Driver<'_> {
         })
     }
 
+    /// The `(handle, (face, mode))` a `Cast` action targets, or `None` when
+    /// `card` is not bound or readable yet.
+    pub(super) fn cast_face_mode(
+        &mut self,
+        by: usize,
+        card: &str,
+        modes: &[u32],
+    ) -> Option<(String, (u8, u8))> {
+        let h = self.handles.get(card)?.clone();
+        let info = self.eng.cast_info(by as u8, &h)?.ok()?;
+        let (mut face, mut mode, _, _) = plan(info, modes);
+        if info.0 == L::NORMAL {
+            (face, mode) = info.4;
+        }
+        Some((h, (face, mode)))
+    }
+
     pub(super) fn cast(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         let Act::Cast {
             by,
@@ -138,9 +155,7 @@ impl Driver<'_> {
         };
         let before = self.stack_count()?;
         let prep = self.begin_pay(at, *by)?;
-        // A non-`hold` cast settles the whole stack, held items included; one
-        // an explicit payment interrupts keeps what was under it.
-        let res_to = (!*hold).then_some(if prep.is_some() { before } else { 0 });
+        let res_to = (!*hold).then_some(before);
         let Arg::Handle(h) = self.handle(card)? else {
             return Err(Refusal::fault("a handle"));
         };
@@ -224,8 +239,9 @@ impl Driver<'_> {
             self.alias_spell(card, spell)?;
         }
         let prep = self.defer_mana_prep(prep, *by, defer_mana)?;
+        let no_prep = prep.is_none();
         self.finish_or_resolve(at, prep, res_to)?;
-        if res_to == Some(0) {
+        if res_to.is_some() && no_prep {
             self.settle_combat_after_cast(at)?;
         }
         Ok(())

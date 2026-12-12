@@ -441,3 +441,120 @@ fn resolving_madness_cast_with_convoke_autopays_mana_window() {
         ],
     );
 }
+
+const BOUNCE: &str = "837182db-1bf3-4a2c-bd01-1af9d9873561";
+const COUNTER: &str = "bb27bfdf-fe8d-45bd-ad62-8118dce06eda";
+const ENCH_ETB_CHOOSE: &str = "0ec153ee-2a91-4196-9105-212dd1864aea";
+const FILTER_MANA: &str = "47f20da0-cd31-4877-8eca-0c8389a66e89";
+const PINGER: &str = "29b3cb3e-aeb1-43eb-8095-9f7881aa34bd";
+const COUNTER_UNLESS: &str = "c61fe162-2202-4e56-9ba0-393547f9875f";
+
+#[test]
+fn response_after_trigger_target_choice_keeps_stack_unsettled() {
+    if !have_release() {
+        return;
+    }
+    let mk = |mana: &str, first: &str, resp: &str, extra: &str| {
+        format!(
+            "{mana}card oracle \"{VISITOR}\" as $v {{ owner = A; controller = A; zone = battlefield; }}\n\
+             card oracle \"{first}\" as $first {{ owner = A; zone = A.hand; }}\n\
+             card oracle \"{resp}\" as $resp {{ owner = A; zone = A.hand; }}\n{extra}"
+        )
+    };
+    let resp_hold = "A cast $first;\nA choose for $v choice 0 = $v;\nA cast $resp targeting B hold;";
+    for mana in ["mana A = { green: 1, red: 1 };\n", ""] {
+        let (code, out) = run(&mk(mana, RUNE, JAB, ""), resp_hold);
+        assert_eq!(code, Code::Legal, "{out}");
+        has(&out, &["$first.zone = stack", "$resp.zone = stack", "B.life = 20"]);
+    }
+    let bears: String = (1..=4).map(|i| format!("{}\n", bear(&format!("b{i}"), "A"))).collect();
+    let (code, out) = run(
+        &mk("mana A = { black: 2, red: 1, colorless: 1 };\n", ENCH_ETB_CHOOSE, JAB, &bears),
+        resp_hold,
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$first.zone = stack", "$resp.zone = stack"]);
+
+    let (code, out) = run(
+        &mk("mana A = { green: 1, blue: 2, colorless: 2 };\n", RUNE, COUNTER, ""),
+        "A cast $first;\nA choose for $v choice 0 = $v;\nA cast $resp targeting $first;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$first.zone = A.graveyard", "$resp.zone = A.graveyard", "$v.counter[\"+1/+1\"] = 1"]);
+}
+
+#[test]
+fn mana_filter_and_targeted_activation_preserve_held_cast_and_priority() {
+    if !have_release() {
+        return;
+    }
+    let own = format!(
+        "mana A = {{ red: 1, colorless: 1 }};\n\
+         card oracle \"{FILTER_MANA}\" as $flt {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{JAB}\" as $first {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{JAB}\" as $second {{ owner = A; zone = A.hand; }}"
+    );
+    let (code, out) = run(
+        &own,
+        "A cast $first targeting B hold;\nA activate $flt ability printed 1 producing red;\n\
+         A cast $second targeting B hold;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["stack.objects = [$first, $second]", "B.life = 20"]);
+
+    let opp = |mana_b: &str, src: &str, extra: &str| {
+        format!(
+            "mana A = {{ red: 1 }};\nmana B = {{ {mana_b} }};\n\
+             card oracle \"{src}\" as $src {{ owner = B; controller = B; zone = battlefield;{extra} }}\n\
+             card oracle \"{JAB}\" as $first {{ owner = A; zone = A.hand; }}\n\
+             card oracle \"{BOUNCE}\" as $reply {{ owner = B; zone = B.hand; }}\n{}",
+            bear("tgt", "B")
+        )
+    };
+    let (code, out) = run(
+        &opp("colorless: 1", FILTER_MANA, ""),
+        "A cast $first targeting B hold;\nA pass priority;\n\
+         B activate $src ability printed 1 producing blue;\nB cast $reply targeting $tgt hold;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["stack.objects = [$first, $reply]", "B.life = 20"]);
+
+    let (code, out) = run(
+        &opp("blue: 1", PINGER, " controlled_since = before_current_turn;"),
+        "A cast $first targeting B hold;\nA pass priority;\n\
+         B activate $src ability printed 1;\nB choose for $src choice 0 = A;\n\
+         B cast $reply targeting $tgt hold;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$first.zone = stack", "$reply.zone = stack", "A.life = 20", "B.life = 20"]);
+}
+
+#[test]
+fn held_spell_stays_on_stack_while_another_is_countered_unless_paid() {
+    if !have_release() {
+        return;
+    }
+    let mk = |mana_a: &str| {
+        format!(
+            "mana A = {{ {mana_a} }};\nmana B = {{ blue: 2 }};\n\
+             card oracle \"{JAB}\" as $s1 {{ owner = A; zone = A.hand; }}\n\
+             card oracle \"{JAB}\" as $s2 {{ owner = A; zone = A.hand; }}\n\
+             card oracle \"{COUNTER_UNLESS}\" as $ctr {{ owner = B; zone = B.hand; }}"
+        )
+    };
+    let head = "A cast $s1 targeting B hold;\nA cast $s2 targeting B hold;\nA pass priority;\n\
+                B cast $ctr targeting $s2;";
+    let (code, out) = run(&mk("red: 2"), &format!("{head}\nA payment cancel;"));
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$s1.zone = stack", "$s2.zone = A.graveyard", "B.life = 20"]);
+
+    let (code, out) = run(
+        &mk("red: 2, colorless: 3"),
+        &format!(
+            "{head}\nA payment spend colorless;\nA payment spend colorless;\n\
+             A payment spend colorless;\nA payment commit;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["stack.objects = [$s1, $s2]", "B.life = 20"]);
+}
