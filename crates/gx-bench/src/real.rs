@@ -121,8 +121,6 @@ pub struct RealBook {
     replace: replace::Replaces,
     /// The loop fingerprint's tally caps (`Program::tally_clamp`).
     tally: gx_prog::spell::tally::Clamp,
-    /// The tallies some row reads, by id (`Program::tally_reads`), at link.
-    tally_reads: u64,
     /// A crime trigger or a read of the crime tally (`Program::has_crimes`).
     crimes: bool,
 }
@@ -183,8 +181,6 @@ impl Program for RealBook {
     fn has_crimes(&self) -> bool { self.crimes }
     #[rustfmt::skip]
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
-    #[rustfmt::skip]
-    fn tally_reads(&self) -> u64 { self.tally_reads }
     #[rustfmt::skip]
     fn siege_subtype(&self) -> u16 { self.dfc.siege }
     #[rustfmt::skip]
@@ -638,11 +634,9 @@ impl RealBook {
         });
         let flex_pips = rows.iter().any(|r| !r.flex.is_empty());
         let mana_trigger = rows_of::mana_trigger(&rows);
-        let tally = rows::tally(&rows);
         Ok(Self {
             crimes: rows::crimes(&rows),
-            tally_reads: tally.reads(),
-            tally,
+            tally: rows::tally(&rows),
             statics,
             class,
             sagas,

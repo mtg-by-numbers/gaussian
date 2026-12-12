@@ -13,8 +13,6 @@ use gx_view::ce::part::static_cond::{DYNAMIC, UNLESS_OTHER_POWER};
 #[derive(Clone, Copy, Default)]
 pub(super) struct Has {
     pub(super) rules: bool,
-    /// The tallies some row reads, by id (`Program::tally_reads`), set at link.
-    pub(super) tally_reads: u64,
     pub(super) unless_rules: bool,
     pub(super) combat_checks: bool,
     pub(super) player_rules: bool,
@@ -119,7 +117,6 @@ impl ScenarioProgram {
             any_player: any(|r| r.abilities.iter().any(|a| a.any_player)),
             flex_pips: any(|r| !r.flex.is_empty()),
             mana_trigger: false,
-            tally_reads: 0,
             yard_triggers: any(|r| r.triggers.iter().any(super::serve::from_yard)),
             crimes: any(|r| {
                 r.triggers
