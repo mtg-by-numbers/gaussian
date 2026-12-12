@@ -334,6 +334,7 @@ impl Program for OracleBook {
         fn cda(&self, card: u16, face: u8) -> &[Cda];
         fn cost_ability(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_casting(&self) -> bool;
+        fn has_when_attacked(&self) -> bool;
         fn has_suspend(&self) -> bool;
         fn suspend(&self, card: u16) -> Option<(u8, Pips)>;
         fn has_foretell(&self) -> bool;

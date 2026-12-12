@@ -77,6 +77,8 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<(usize, usize), StepError> {
     let mut k = 0;
     let n = super::n_rows(cx.g);
+    // A program fact, read once for the declaration (not for a tap-only part).
+    let memory = part != Part::Taps && cx.env.derive.prog.has_when_attacked();
     for i in from..n {
         let Some(c) = super::row(cx.g, i) else {
             continue;
@@ -85,7 +87,8 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         if !declared || !super::is(cx.g, &c, combat_role::ATTACKER) {
             continue;
         }
-        if part == Part::Book && k + 2 > cx.env.staged.len() {
+        let rows = 2 + usize::from(memory);
+        if part == Part::Book && k + rows > cx.env.staged.len() {
             return Ok((k, i));
         }
         let slot = ObjRef::from_u32(c.obj).slot as usize;
@@ -106,6 +109,32 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         // CR 603.2, 508.1: per-object this-turn count of declared attacks.
         k = super::attack_count::stage_count(cx, k, c.obj)?;
+        // CR 508.1, 508.6: the seat it attacks, for a "been attacked this
+        // step" cast restriction; only a program with such a restriction asks.
+        if memory {
+            k = stage_memory(cx, k, c.obj, c.declared_target)?;
+        }
     }
     Ok((k, n))
+}
+
+/// Stages the declaration's memory row of attacker `obj` at slot `k`
+/// ([`super::declared::memory`]), returning the next slot index. Cold: only
+/// a program with such a restriction reaches it.
+#[cold]
+#[inline(never)]
+fn stage_memory<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    k: usize,
+    obj: u32,
+    target: u32,
+) -> Result<usize, StepError> {
+    let step = cx.g.regions().turn_plan.step_no;
+    match super::declared::memory(obj, target, step) {
+        Some(ev) => {
+            stage(cx, k, ev)?;
+            Ok(k + 1)
+        }
+        None => Ok(k),
+    }
 }

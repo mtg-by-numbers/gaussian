@@ -123,6 +123,16 @@ pub mod link {
     pub const ONCE_TAKEN: u16 = 0x7E10;
     /// How many ability indexes [`ONCE_TAKEN`] has an id for.
     pub const ONCE_TAKEN_N: u8 = gx_prog::spell::cond::ONCE_TAKEN_N;
+    /// Id on a declared attacker holding the seats it was declared against as a
+    /// player (bits 0 to 7, one bit a seat) and the turn plan's `step_no` of the
+    /// declare attackers step that declared it (bits 8 to 15), so a second combat
+    /// phase does not count the first (CR 508.1, 508.6, 601.3). Written with the
+    /// declaration, and only in a program with a face cast only if its caster was attacked; an attack on a
+    /// planeswalker or a battle (CR 508.1b) and a creature put onto the battlefield
+    /// attacking (CR 508.4) write none. The reader matches id and value and
+    /// never asks the owner, so the row stays when the attacker leaves
+    /// the battlefield (CR 400.7); the turn sweep frees it. Per-turn.
+    pub const ATTACKED_SEATS: u16 = 0x7E09;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -263,6 +273,7 @@ pub mod link {
         (ONCE_TAKEN + 5, "ONCE_TAKEN_5"),
         (ONCE_TAKEN + 6, "ONCE_TAKEN_6"),
         (ONCE_TAKEN + 7, "ONCE_TAKEN_7"),
+        (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
@@ -318,6 +329,7 @@ pub mod link {
         EXILE_HELD,
         PERMIT_TYPES,
         TURN_RULE,
+        ATTACKED_SEATS,
         MODES_GAME,
         MODES_TURN,
         ATTACKS_TURN,
@@ -514,6 +526,29 @@ pub fn damage_seats<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u
         }
     }
     0
+}
+
+/// Whether `seat` was declared as a player against by an attacker of the step
+/// whose turn plan `step_no` is `step` (any step for `None`; CR 508.1, 508.6), from the rows of
+/// [`link::ATTACKED_SEATS`]: matched by id and value, never by owner, so an
+/// attacker that has left the battlefield still counts. One bitmap test when
+/// the pool holds no row.
+pub fn attacked_in_step<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    seat: u8,
+    step: Option<u8>,
+) -> bool {
+    let r = g.regions();
+    if seat > 7 || crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
+    used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|rec| {
+            rec.link == link::ATTACKED_SEATS
+                && step.is_none_or(|t| rec.value >> 8 == u16::from(t))
+                && rec.value & (1 << seat) != 0
+        })
 }
 
 /// The rules a resolving effect gave a seat until end of turn (CR 611.2a), the

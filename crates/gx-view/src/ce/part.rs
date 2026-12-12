@@ -439,6 +439,10 @@ pub trait Program {
     fn has_casting(&self) -> bool {
         false
     }
+    /// Whether some face asks "attacked this step" (CR 601.3, 508.1); `has_casting` by default.
+    fn has_when_attacked(&self) -> bool {
+        self.has_casting()
+    }
     /// Whether some card has suspend (CR 702.62a), so the special action's
     /// listing, the upkeep and the counter watch look. False by default.
     fn has_suspend(&self) -> bool {
