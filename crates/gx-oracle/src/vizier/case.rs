@@ -116,6 +116,7 @@ pub enum Act {
     Play {
         by: usize,
         card: String,
+        back: bool,
     },
     Attack {
         by: usize,
@@ -290,10 +291,13 @@ pub fn read(src: &str) -> Result<Case, Refusal> {
         controlled_since: Vec::new(),
         standalone_lib: Vec::new(),
         first: None,
+        used_aliases: std::collections::BTreeSet::new(),
+        next_alias: 0,
     };
     for s in &state {
         r.state(s)?;
     }
+    r.seed_aliases(&actions);
     for s in &actions {
         r.action(s)?;
     }
@@ -343,6 +347,8 @@ struct Reader<'a> {
     standalone_lib: Vec<usize>,
     /// The first action's actor: active and holding priority by default.
     first: Option<usize>,
+    used_aliases: std::collections::BTreeSet<String>,
+    next_alias: u32,
 }
 
 impl Reader<'_> {

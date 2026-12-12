@@ -25,6 +25,52 @@ fn small(n: i64, what: &str) -> Result<u32, Refusal> {
 }
 
 impl Reader<'_> {
+    pub(super) fn seed_aliases(&mut self, actions: &[Stmt]) {
+        fn walk(toks: &[Tok], out: &mut std::collections::BTreeSet<String>) {
+            for t in toks {
+                match t {
+                    Tok::Alias(a) => {
+                        out.insert(a.clone());
+                    }
+                    Tok::Group(_, inner) => walk(inner, out),
+                    _ => {}
+                }
+            }
+        }
+        for c in &self.case.cards {
+            self.used_aliases.insert(c.alias.clone());
+        }
+        for s in actions {
+            walk(&s.atoms, &mut self.used_aliases);
+            if let Some(b) = &s.block {
+                walk(b, &mut self.used_aliases);
+            }
+        }
+    }
+
+    fn fresh_alias(&mut self) -> String {
+        loop {
+            self.next_alias += 1;
+            let cand = format!("direct_cast_{}", self.next_alias);
+            if self.used_aliases.insert(cand.clone()) {
+                return cand;
+            }
+        }
+    }
+
+    fn direct_card(&mut self, by: usize, id: &str, alias: String) -> Result<(), Refusal> {
+        check_uuid(id)?;
+        // A direct cast: the card starts in the caster's hand.
+        self.case.cards.push(Card {
+            oracle: id.to_string(),
+            alias,
+            owner: by,
+            zone: Zone::Hand,
+            ..Card::default()
+        });
+        Ok(())
+    }
+
     pub(super) fn action(&mut self, s: &Stmt) -> Result<(), Refusal> {
         let a = &s.atoms;
         if let (Some(d @ ("checkpoint" | "assert_replay")), 1) = (s.word(0), a.len()) {
@@ -75,7 +121,16 @@ impl Reader<'_> {
                 [Tok::Alias(c)] => Act::Play {
                     by,
                     card: c.clone(),
+                    back: false,
                 },
+                [Tok::Alias(c), Tok::Word(f), v] if f == "face" => Act::Play {
+                    by,
+                    card: c.clone(),
+                    back: parse_face(v)?,
+                },
+                [Tok::Alias(_), Tok::Word(f)] if f == "face" => {
+                    return Err(Refusal::invalid("`face` needs `front` or `back`"));
+                }
                 _ => return Err(uns("action:play-form", s)),
             },
             Some("attack") => self.attack(by, rest, s)?,
@@ -234,16 +289,13 @@ impl Reader<'_> {
                 Tok::Alias(x),
                 tail @ ..,
             ] if o == "oracle" && w == "as" => {
-                check_uuid(id)?;
-                // A direct cast: the card starts in the caster's hand.
-                self.case.cards.push(Card {
-                    oracle: id.clone(),
-                    alias: x.clone(),
-                    owner: by,
-                    zone: Zone::Hand,
-                    ..Card::default()
-                });
+                self.direct_card(by, id, x.clone())?;
                 (x.clone(), tail)
+            }
+            [Tok::Word(o), Tok::Str(id), tail @ ..] if o == "oracle" => {
+                let alias = self.fresh_alias();
+                self.direct_card(by, id, alias.clone())?;
+                (alias, tail)
             }
             [Tok::Alias(x), tail @ ..] => (x.clone(), tail),
             _ => return Err(uns("action:cast-form", s)),
@@ -499,6 +551,14 @@ fn cost_key(k: &str) -> &'static str {
         "sacrifice" => "sacrifice",
         "discard" => "discard",
         _ => "exile",
+    }
+}
+
+fn parse_face(t: &Tok) -> Result<bool, Refusal> {
+    match t {
+        Tok::Word(w) if w == "front" => Ok(false),
+        Tok::Word(w) if w == "back" => Ok(true),
+        other => Err(Refusal::invalid(format!("face {other:?}"))),
     }
 }
 
