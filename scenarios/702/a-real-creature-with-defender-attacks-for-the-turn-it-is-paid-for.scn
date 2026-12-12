@@ -1,0 +1,78 @@
+# A real 4/4 with defender (Oracle id 33117d34-ea70-4566-92a3-5dec9bfe529a) has
+# an ability that costs {2}{G} and lets it attack this turn as though it had no
+# defender (CR 702.3b). Before the ability is activated it is not offered as
+# an attacker; once it is, it is offered and attacks. It keeps defender (CR
+# 609.4). The effect ends with the turn (CR 611.2a, 514.2): on p1's next turn
+# the creature is again not offered.
+scenario a-real-creature-with-defender-attacks-for-the-turn-it-is-paid-for
+cites 702.3b
+source cr-rule 702.3b
+seats 2
+format duel
+tag combat keyword oracle
+def "Stand-in Nestguard" oracle 33117d34-ea70-4566-92a3-5dec9bfe529a
+def "Stand-in Scout" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Nestguard" as @nest
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 battlefield "Stand-in Grove" as @grove1
+card p1 battlefield "Stand-in Grove" as @grove2
+card p1 battlefield "Stand-in Grove" as @grove3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @scout p2
+not-offered attack @nest p2
+
+[actions]
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 pass-to p1 begin-combat
+p1 activate @nest
+p1 activate @grove1
+p1 activate @grove2
+p1 activate @grove3
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @nest p2
+offered attack @scout p2
+
+[actions]
+p1 attack @nest p2
+p1 attack done
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 16
+tapped @nest
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @scout p2
+not-offered attack @nest p2
