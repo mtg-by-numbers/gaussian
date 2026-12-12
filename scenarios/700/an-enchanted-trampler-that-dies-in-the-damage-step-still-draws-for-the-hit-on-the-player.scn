@@ -1,0 +1,67 @@
+# Real creature that draws when an enchanted creature its controller controls
+# deals combat damage to a player (Oracle id 97f9b82f-b3cf-44ff-9abc-2d92d7cbaa27;
+# CR 510.2, 603.2, 704.3). p1's enchanted 4/4 trampler already has 3 damage and is
+# blocked by a 2/2: it assigns 2 to the blocker and 2 to p2, and takes 2 back, so
+# it dies when state-based actions are next checked, not before the trigger is
+# matched. The damage was dealt while it was enchanted: p1 draws one card, and
+# not for the bare creature that hit p2 beside it.
+scenario an-enchanted-trampler-that-dies-in-the-damage-step-still-draws-for-the-hit-on-the-player
+cites 700.9
+source cr-rule 700.9
+seats 4
+format commander
+tag combat damage trigger oracle aura trample
+def "Court Warden" oracle 97f9b82f-b3cf-44ff-9abc-2d92d7cbaa27
+def "Stand-in AA" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Thorn Ward" oracle 15397a59-70a8-441f-abf7-230405a1602b
+
+[setup]
+card p1 battlefield "Court Warden" as @warden
+card p1 battlefield "Stand-in AA" as @runner damage 3
+card p1 battlefield "Stand-in AA" as @bare
+card p2 battlefield "Thorn Ward" as @ward attached @runner
+card p2 battlefield "Stand-in AA" as @blocker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+
+[actions]
+p1 attack @runner p2
+p1 attack @bare p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blocker @runner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 2
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @runner graveyard
+zone @blocker graveyard
+count p1 hand 1

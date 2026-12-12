@@ -127,3 +127,40 @@ fn reads_combat_defender_matches_combat_atoms_only() {
     }
     assert!(!Filter::ANY.reads_combat_defender());
 }
+
+/// CR 508.1b, 506.4c: `ATTACKING_SEAT_OR_WALKER` holds for an attacker of the
+/// controller and of a planeswalker the controller controls (`YOUR_WALKER`),
+/// not for another seat or a creature that attacks nothing; `NE` is the
+/// complement; `ATTACKING_SEAT` (`EQ` you or another seat) is false for a
+/// planeswalker's attacker (a creature attacks no player when it attacks a
+/// planeswalker).
+#[test]
+fn the_wider_seat_atom_holds_for_you_and_your_walker() {
+    let f = with(atom::ATTACKING_SEAT_OR_WALKER, cmp::EQ, 1);
+    for (code, want) in [
+        (defender::NONE, false),
+        (defender::YOU, true),
+        (defender::OTHER, false),
+        (defender::YOUR_WALKER, true),
+    ] {
+        assert_eq!(filter::test(&f, &cand(0, code), &cx(0)), want, "{code}");
+        let ne = with(atom::ATTACKING_SEAT_OR_WALKER, cmp::NE, 1);
+        assert_eq!(filter::test(&ne, &cand(0, code), &cx(0)), !want, "ne {code}");
+    }
+    for seat in [defender::YOU, defender::OTHER] {
+        let f = with(atom::ATTACKING_SEAT, cmp::EQ, i16::from(seat));
+        assert!(!filter::test(&f, &cand(0, defender::YOUR_WALKER), &cx(0)));
+    }
+}
+
+/// The wider atom reads the defender word, the combat table and the
+/// controller of the planeswalker (layer 2), and only it asks for the walker.
+#[test]
+fn the_wider_seat_atom_reports_its_reads() {
+    let f = with(atom::ATTACKING_SEAT_OR_WALKER, cmp::EQ, 1);
+    assert!(f.reads_defender() && f.reads_combat_defender() && f.reads_walker());
+    assert_eq!(f.self_reads, facet::COMBAT);
+    assert_ne!(f.chars_reads, 0);
+    let plain = with(atom::ATTACKING_SEAT, cmp::EQ, i16::from(defender::YOU));
+    assert!(!plain.reads_walker());
+}

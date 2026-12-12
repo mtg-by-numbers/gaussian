@@ -346,6 +346,11 @@ pub enum Filter {
     /// ("the next spell you cast this turn has convoke") is not lowered yet;
     /// when it is, it must set this fact too.
     HasFamily(KeywordFamily),
+    // #4667 attacking a player or their planeswalker (D-LABEL append)
+    /// Attacking that player or a planeswalker that player controls (CR
+    /// 508.1b, 506.4c): a battle is neither (CR 310.8), and a planeswalker
+    /// that has left or changed controller is no longer one of theirs.
+    AttackingPlayerOrWalker(Relation),
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

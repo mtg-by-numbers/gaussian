@@ -277,7 +277,8 @@ impl Exec<'_> {
                 let r = g.regions();
                 let mut c = gx_view::chars::candidate(prog, &e, o, f, r.slots.get(si));
                 if f.reads_defender() {
-                    c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
+                    c.defender =
+                        crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
                     c.turn_history = crate::facts::turn_history_of(&r, si);
                 }
                 // CR 122.1: the count of counters on the live object.

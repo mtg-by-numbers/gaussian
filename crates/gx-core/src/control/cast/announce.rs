@@ -466,7 +466,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut cells = super::super::activate::try_potential(cx, seat)?;
     let admit = super::super::admit::admit(cx, f)?;
     let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
-    let (inc, red) = super::costmods::at_total(cx, o)?;
+    let (inc, red, only) = super::costmods::at_total(cx, o)?;
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.
     let Some(mut own) = super::origin::base(cx, f, o, spell) else {
@@ -495,12 +495,15 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 &b,
                 (&cells, gen_only, admit),
                 (&spell.additional, &more_adds),
-                (&inc, &red),
+                (&inc, &red, &only),
             );
         }
-        let Some(mut t) =
-            crate::cost::total_wide(&b, &[spell.additional, kick_sum, more, chosen], &inc, &red)
-        else {
+        let Some(mut t) = crate::cost::total_wide(
+            &b,
+            &[spell.additional, kick_sum, more, chosen],
+            &inc,
+            (&only, &red),
+        ) else {
             return false;
         };
         t.generic = t.generic.saturating_sub(u16::from(gen_only));
@@ -512,6 +515,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let removed = red
         .iter()
         .take(5)
+        .chain(only.iter().take(5))
         .chain(red.get(GENERIC))
         .fold(0u32, |a, &r| a.saturating_add(u32::from(r)));
     // `0..=u16::MAX - 2` has `u16::MAX - 1` entries, fitting `Decision.count`.

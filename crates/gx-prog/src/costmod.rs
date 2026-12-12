@@ -20,6 +20,9 @@ pub mod flag {
     pub const OPPONENTS: u8 = 2;
     /// It adds to the cost instead of taking from it (CR 118.7).
     pub const INCREASE: u8 = 4;
+    /// A reduction that lowers coloured mana only: never generic, and what
+    /// is past the coloured mana of the cost is dropped (CR 601.2f, 118.7).
+    pub const COLOURED_ONLY: u8 = 8;
 }
 
 /// Most cost modifiers one face has.

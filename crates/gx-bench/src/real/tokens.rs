@@ -30,6 +30,16 @@ fn patch(ops: &mut [Op], ids: &[u16]) -> Result<(), String> {
         let at = match ins.op {
             Opcode::CreateToken => 1,
             Opcode::CreateEmblem => 0,
+            // The Ring's emblem (CR 701.54c) is the third operand of the
+            // `DESIGNATE seat, RING_TEMPT_STEP` of a tempt, and only there.
+            Opcode::Designate
+                if ins.args.get(1)
+                    == Some(&Arg::Imm(u16::from(
+                        gx_compile::routine::keyword_act::RING_TEMPT_STEP,
+                    ))) =>
+            {
+                2
+            }
             _ => continue,
         };
         let Some(Arg::Imm(j)) = ins.args.get(at).copied() else {

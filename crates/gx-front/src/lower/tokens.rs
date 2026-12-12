@@ -470,7 +470,7 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(r) = super::keyword_act::turn_phase(a, act) {
         return r;
     }
-    if let Some(r) = super::keyword_act::manifest_dread(a, act) {
+    if let Some(r) = super::keyword_act::dread_or_ring(a, act) {
         return r;
     }
     if let Some(x) = act.get("Amass") {
