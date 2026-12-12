@@ -36,7 +36,7 @@ fn walk(list: &[Effect], ctx: u8, out: &mut [u8; 2]) {
                 walk(then, t, out);
                 walk(otherwise, f, out);
             }
-            Effect::May(v) => walk(v, ctx, out),
+            Effect::May(v) | Effect::MayOnceEachTurn(v) => walk(v, ctx, out),
             Effect::MayBy(p, v) => {
                 note(ctx, out, routine::targets::player_mask(*p));
                 walk(v, ctx, out);

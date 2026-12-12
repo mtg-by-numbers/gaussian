@@ -55,8 +55,11 @@ const SEATS: [&str; N] = [
     "search-flat-6",
     "search-tree-6-opp2-pay3-hbot-held2-wseed",
 ];
-/// The clairvoyant control: seat 0's tree, reading the true store.
-const CLAIR: &str = "clair-tree-6-peek";
+/// The clairvoyant control: seat 0's tree, reading the true store. It searches
+/// deeper than the seat: with the default base prior (D31) six simulations
+/// mostly follow the base answer, which reads no hidden card, so a peek that
+/// shallow moves nothing and the control would show nothing.
+const CLAIR: &str = "clair-tree-24-peek";
 
 fn tables() -> Tables {
     game::fixed().unwrap_or_else(|e| panic!("{e}"))

@@ -71,12 +71,12 @@ pub const HOOKS: Hooks = Hooks {
 };
 
 /// The member `k` of object `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
+pub(super) fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
 /// Whether member `k` of `v` is the string `want`, else the refusal `why`.
-fn is(v: &Value, k: &str, want: &str, why: &str) -> Result<(), Refusal> {
+pub(super) fn is(v: &Value, k: &str, want: &str, why: &str) -> Result<(), Refusal> {
     if at(v, k).str() == Some(want) {
         Ok(())
     } else {
@@ -216,6 +216,9 @@ fn history(v: &Value) -> Answer<Num> {
         if at(p, "event").str() == Some("Sacrifices") {
             return Some(sacrifices(h, p, true).map(|e| Num::Expr(Box::new(e))));
         }
+        if at(p, "event").str() == Some("CreatesToken") {
+            return Some(super::m1p_tokens::tokens_created(h, p).map(|e| Num::Expr(Box::new(e))));
+        }
         return None;
     }
     if let Some(s) = at(h, "event").get("Spell") {
@@ -311,13 +314,11 @@ pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
                     if op == cmp { v } else { 1 },
                 )
             })
-        } else if at(p, "event").str() == Some("Sacrifices") {
-            sacrifices(h, p, false).and_then(|e| match e {
-                Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
-                _ => Err(shape("history sacrifice")),
-            })
         } else {
-            return None;
+            counted_event(h, p)?.and_then(|e| match e {
+                Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
+                _ => Err(shape("history count")),
+            })
         }
     } else if let Some(s) = at(h, "event").get("Spell") {
         if at(s, "event").str() != Some("Cast") {
@@ -348,6 +349,15 @@ pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
     }))
 }
 
+/// The count of a sacrifice or a token created, for an activation condition.
+fn counted_event(h: &Value, p: &Value) -> Option<Result<Expr, Refusal>> {
+    match at(p, "event").str() {
+        Some("Sacrifices") => Some(sacrifices(h, p, false)),
+        Some("CreatesToken") => Some(super::m1p_tokens::tokens_created(h, p)),
+        _ => None,
+    }
+}
+
 /// The tally an activation condition reads ([`activation`]).
 pub struct ActHistory {
     /// Whose tally.
@@ -361,12 +371,12 @@ pub struct ActHistory {
 }
 
 /// `v` is an unrestricted object filter (`null` or `Any`).
-fn any_object(v: &Value) -> bool {
+pub(super) fn any_object(v: &Value) -> bool {
     v.is_null() || kind(v) == Some("Any")
 }
 
 /// The players a spell-cast or sacrifice turn tally covers: `All` or `One(r)`.
-fn history_players(v: &Value) -> Result<PlayerSet, Refusal> {
+pub(super) fn history_players(v: &Value) -> Result<PlayerSet, Refusal> {
     match kind(v) {
         Some("All") => Ok(PlayerSet::All),
         Some("One") => player_ref(args(v)).map(PlayerSet::One),
@@ -689,6 +699,9 @@ fn tally_player_did(v: &Value, n: &mut [u32; 3]) {
 /// `PlayerDid` in `a` (and every `ThisCombat` for the window kind) is the
 /// exact shape [`player_did`] lowers.
 fn exempt(a: &Value, k: &str) -> bool {
+    if k == "PlayerEvent::CreatesToken" {
+        return super::m1p_tokens::exempt(a);
+    }
     if !matches!(
         k,
         "Condition::PlayerDid"

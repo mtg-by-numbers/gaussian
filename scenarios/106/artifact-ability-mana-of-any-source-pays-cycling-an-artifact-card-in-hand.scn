@@ -1,0 +1,35 @@
+# Mana restricted to an artifact spell or an ability of an artifact source,
+# read as a source in any zone, pays the cycling ability of an artifact card
+# in hand (CR 106.6, 109.2c, 113.7, 602.2b, 702.29a). It is the twin of
+# artifact-ability-mana-rejects-cycling-an-artifact-card-in-hand, whose
+# producer names permanents on the battlefield only.
+scenario artifact-ability-mana-of-any-source-pays-cycling-an-artifact-card-in-hand
+cites 106.6
+source cr-rule 106.6
+seats 2
+format duel
+tag mana activate cycling oracle
+def "Hauler Barge" oracle 93e336e3-2be7-4581-8ab3-9bea422d81c3
+def "Cycle Shard" oracle 3617c4ec-dc70-4fa8-94f3-fbc48abcaeea
+def "Ledger Book" oracle 32d9fd98-142b-41d2-b8f0-40ae1d4cb991
+
+[setup]
+card p1 battlefield "Hauler Barge" as @barge1
+card p1 battlefield "Hauler Barge" as @barge2
+card p1 battlefield "Ledger Book" as @book
+card p1 hand "Cycle Shard" as @shard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @barge1
+p1 activate @barge2
+
+[expect]
+tapped @barge1
+tapped @barge2
+pool p1 2
+offered activate @book 0
+offered activate @shard 3

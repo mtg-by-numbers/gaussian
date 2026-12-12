@@ -113,8 +113,8 @@ pub fn identity_of(faces: &[&Card]) -> u8 {
 }
 
 /// The deck check's facts of a card from its faces (CR 903.4, 903.5d):
-/// identity, the colours it could produce and its basic land types; the
-/// rest is left as [`gx_prog::card::DeckFacts::new`] sets it.
+/// identity, the colours it could produce, its basic land types and its
+/// [`kinds_of`] the front face; the rest is left as [`gx_prog::card::DeckFacts::new`] sets it.
 pub fn deck_facts(name: gx_prog::table::NameId, faces: &[&Card]) -> gx_prog::card::DeckFacts {
     use gx_prog::card::{DeckFacts, Identity, LandTypes};
     let mut f = DeckFacts::new(name);
@@ -123,7 +123,7 @@ pub fn deck_facts(name: gx_prog::table::NameId, faces: &[&Card]) -> gx_prog::car
     f.land_types = LandTypes::from_bits(faces.iter().fold(0, |m, c| m | land_types(c)));
     if let Some(front) = faces.first() {
         f.pairings = pairings(front);
-        f.kinds = pair_kinds(front);
+        f.kinds = kinds_of(front);
     }
     f
 }
@@ -154,6 +154,37 @@ fn pairings(c: &Card) -> [gx_prog::card::Pairing; 2] {
     out
 }
 
+/// All the kinds of a card from its front face: the supertype and type kinds
+/// (legendary, basic, creature, planeswalker), a Vehicle or a Spacecraft with
+/// its printed power/toughness box (CR 903.3), and [`pair_kinds`].
+pub fn kinds_of(c: &Card) -> gx_prog::card::Kinds {
+    use gx_ir::filter::{CardType, Supertype};
+    use gx_prog::card::Kinds;
+    let mut k = pair_kinds(c);
+    let has = |t: &str| c.subtypes.iter().any(|s| s == t);
+    if c.supertypes.contains(&Supertype::Legendary) {
+        k = k.or(Kinds::LEGENDARY);
+    }
+    if c.supertypes.contains(&Supertype::Basic) {
+        k = k.or(Kinds::BASIC);
+    }
+    if c.is(CardType::Creature) {
+        k = k.or(Kinds::CREATURE);
+    }
+    if c.is(CardType::Planeswalker) {
+        k = k.or(Kinds::PLANESWALKER);
+    }
+    if c.pt.is_some() {
+        if has("Vehicle") {
+            k = k.or(Kinds::VEHICLE);
+        }
+        if has("Spacecraft") {
+            k = k.or(Kinds::SPACECRAFT_PT);
+        }
+    }
+    k
+}
+
 /// The kinds a pairing reads from a front face's type line: a legendary
 /// Background enchantment (CR 702.124k), and a creature whose creature types
 /// are Time Lord and Doctor and no others (CR 702.124m); and the face's "can
@@ -182,4 +213,63 @@ fn pair_kinds(c: &Card) -> gx_prog::card::Kinds {
         k = k.or(Kinds::CAN_BE_COMMANDER);
     }
     k
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kinds_of;
+    use gx_ir::ability::Ability;
+    use gx_ir::card::Card;
+    use gx_ir::filter::{CardType, Supertype};
+    use gx_prog::card::Kinds;
+
+    fn card(types: &[CardType], subtypes: &[&str], pt: Option<(i16, i16)>) -> Card {
+        Card {
+            types: types.to_vec(),
+            supertypes: vec![Supertype::Legendary],
+            subtypes: subtypes.iter().map(|s| (*s).to_owned()).collect(),
+            pt,
+            ..Card::default()
+        }
+    }
+
+    /// CR 903.3: the printed box makes a Vehicle or a Spacecraft a commander kind.
+    #[test]
+    fn a_vehicle_or_spacecraft_kind_needs_the_printed_box() {
+        let k = |c: &Card| kinds_of(c);
+        let v = k(&card(&[CardType::Artifact], &["Vehicle"], Some((3, 3))));
+        assert!(v.has(Kinds::LEGENDARY.or(Kinds::VEHICLE)) && !v.has(Kinds::SPACECRAFT_PT));
+        let s = k(&card(&[CardType::Artifact], &["Spacecraft"], Some((4, 4))));
+        assert!(s.has(Kinds::LEGENDARY.or(Kinds::SPACECRAFT_PT)) && !s.has(Kinds::VEHICLE));
+        let none = k(&card(&[CardType::Artifact], &["Spacecraft"], None));
+        assert!(!none.has(Kinds::SPACECRAFT_PT));
+        assert!(!k(&card(&[CardType::Artifact], &["Vehicle"], None)).has(Kinds::VEHICLE));
+    }
+
+    /// CR 903.3, 903.12c, 702.124k, 702.124m: the type and pairing kinds join.
+    #[test]
+    fn the_type_and_pairing_kinds_join() {
+        let pw = kinds_of(&card(&[CardType::Planeswalker], &[], None));
+        assert!(pw.has(Kinds::PLANESWALKER) && !pw.has(Kinds::CREATURE));
+        let bg = kinds_of(&card(&[CardType::Enchantment], &["Background"], None));
+        assert!(bg.has(Kinds::LEGENDARY.or(Kinds::BACKGROUND)));
+        let d = kinds_of(&card(
+            &[CardType::Creature],
+            &["Time Lord", "Doctor"],
+            Some((2, 2)),
+        ));
+        assert!(
+            d.has(
+                Kinds::LEGENDARY
+                    .or(Kinds::CREATURE)
+                    .or(Kinds::TIME_LORD_DOCTOR)
+            )
+        );
+        let mut says = card(&[CardType::Artifact], &[], None);
+        says.abilities.push(Ability::CanBeCommander);
+        assert!(kinds_of(&says).has(Kinds::CAN_BE_COMMANDER));
+        let mut basic = card(&[CardType::Land], &[], None);
+        basic.supertypes = vec![Supertype::Basic];
+        assert!(kinds_of(&basic).has(Kinds::BASIC) && !kinds_of(&basic).has(Kinds::LEGENDARY));
+    }
 }

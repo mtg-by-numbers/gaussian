@@ -20,7 +20,7 @@ pub(super) fn obj_turn_nth<G: EmitStore + ?Sized>(
     let Some((e, _)) = seen else {
         return false;
     };
-    let Some(link) = c.tally_id() else {
+    let Some(link) = c.link_id() else {
         return false;
     };
     let obj = super::super::event_object(e);
