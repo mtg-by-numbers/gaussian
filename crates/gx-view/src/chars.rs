@@ -124,7 +124,7 @@ mod patch;
 mod protect;
 pub use protect::{face_entry, protected_from};
 mod rules;
-pub use rules::cant_untap;
+pub use rules::{block_reqs, cant_untap};
 mod scope;
 mod seed;
 mod subtype;

@@ -185,7 +185,8 @@
 //! 5. Cast choices follow CR 601.2 order: modes, X, targets in order, division.
 //! 6. Trigger order is one placement per decision. A placed trigger's modes
 //!    and then its targets are chosen before the next placement (CR 603.3b,
-//!    603.3c, 603.3d).
+//!    603.3c, 603.3d). Of one source's triggers, those another object grants
+//!    it have the lower indexes.
 //! 7. Within one attack or block declaration, every bot view is the state
 //!    before the declaration's first pick; `declared` lists the ATTACK
 //!    (creature, defender) or BLOCK (blocker, attacker) picks already made in
@@ -209,6 +210,10 @@
 //!     `DIVISION` and `UNLESS` decision carries the purpose above (the
 //!     section "Arrange, division and unless"), which is this rule applied to
 //!     the decision it replaces.
+//! 11. Mana "in any combination of colors" that a resolving spell or ability
+//!     adds is one `CHOOSE` of colour `MODE`s for each mana, in turn (CR
+//!     106.1b, 608.2d); nothing is asked when only one colour is possible.
+//!     Colours of mana made during a payment follow rule 2 and are no decision.
 //!
 //! ## Projection (at each sync point)
 //!

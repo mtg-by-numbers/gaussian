@@ -177,6 +177,7 @@ fn has_dynamic(d: &Def) -> bool {
         && w.start_life_statics.is_empty()
         && w.host_monarch_statics.is_empty()
         && w.host_colour_statics.is_empty()
+        && w.source_counter_statics.is_empty()
         && w.linked_statics.is_empty())
 }
 
@@ -265,6 +266,7 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
         (idx, (code, (0, 0)))
     });
     host_colours(d, off, row);
+    source_counters(d, off, row);
     // CR 607.2a: the link number is the condition's argument.
     let linked = w
         .linked_statics
@@ -305,6 +307,36 @@ fn host_colours(d: &Def, off: usize, row: &mut Row) {
             row.static_filters.get_mut(off + idx),
         ) {
             *cell = static_cond::HOST_MATCHES;
+            *slot = Some(f.with_reads());
+        }
+    }
+}
+
+/// `while-source-counters N`: the `SOURCE_MATCHES` code, with the filter "the
+/// signature has `n` or more counters of any kind" beside it (CR 611.3a, 122.1).
+fn source_counters(d: &Def, off: usize, row: &mut Row) {
+    let w = &d.cr2_status;
+    if w.source_counter_statics.is_empty() {
+        return;
+    }
+    row.static_filters.resize(row.static_conds.len(), None);
+    for &(idx, n) in &w.source_counter_statics {
+        let mut f = gx_prog::filter::Filter::ANY;
+        if let Some(a) = f.atoms.first_mut() {
+            *a = gx_prog::filter::Atom {
+                kind: gx_prog::filter::atom::COUNTERS,
+                cmp: gx_prog::filter::cmp::GE,
+                // The counter-pool id in the low byte: `0xff`, any kind.
+                value: (i16::from(n) << 8) | 0xff,
+                clauses: 0,
+            };
+            f.atoms_n = 1;
+        }
+        if let (Some(cell), Some(slot)) = (
+            row.static_conds.get_mut(off + idx),
+            row.static_filters.get_mut(off + idx),
+        ) {
+            *cell = static_cond::SOURCE_MATCHES;
             *slot = Some(f.with_reads());
         }
     }

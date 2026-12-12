@@ -20,15 +20,26 @@ impl Walk<'_, '_> {
     /// controlled by `ctl`, holds: the object its source is attached to still
     /// resolves (CR 400.7) and passes the static's filter against the walk as
     /// it stands. With no host, or a row that carries no filter, it never
-    /// holds.
+    /// holds. `SOURCE_MATCHES` tests the source itself the same way, with its
+    /// counters and status read as they stand (CR 122.1).
     #[cold]
     #[inline(never)]
     pub(super) fn host_matches(&self, e: &CeEntry, ctl: u8) -> bool {
-        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+        let src = e.src as u16 as usize;
+        let Some(slot) = self.f.slots.get(src) else {
             return false;
         };
-        let Some(host) = self.f.resolve(slot.attached) else {
-            return false;
+        // `SOURCE_MATCHES` (CR 611.3a, 122.1): the static's own source.
+        let host = if e.reserve as u8 == crate::ce::part::static_cond::SOURCE_MATCHES {
+            if gx_state::mutant::on("static-source-filter-ignored") {
+                return true;
+            }
+            src
+        } else {
+            let Some(host) = self.f.resolve(slot.attached) else {
+                return false;
+            };
+            host
         };
         let Some(w) = self.walk.get(host) else {
             return false;
