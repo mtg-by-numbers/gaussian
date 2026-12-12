@@ -561,6 +561,35 @@ fn watched(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
     })
 }
 
+/// The condition of a held play permission's terms (#4402, CR 611.2a, 508.1a):
+/// "during any turn you attacked with a [filter]", the count of this turn's
+/// `Attacks` of objects you control that pass the filter (as in [`watched`]),
+/// at least 1. Any other event, window, measure, comparison or number refuses
+/// by shape `impulse permission`.
+pub fn held_condition(c: &Value) -> Result<Cond, Refusal> {
+    let deny = || shape("impulse permission");
+    let (l, t) = (at(args(c), "left"), at(args(c), "test"));
+    if kind(c) != Some("Compare") || kind(l) != Some("EventHistory") || kind(t) != Some("Compare")
+    {
+        return Err(deny());
+    }
+    let h = args(l);
+    let attacks = at(h, "event")
+        .get("Object")
+        .filter(|o| at(o, "event").str() == Some("Attacks"))
+        .ok_or_else(deny)?;
+    if at(h, "measure").str() != Some("Occurrences") || at(h, "window").str() != Some("ThisTurn") {
+        return Err(deny());
+    }
+    let one = comparison(at(args(t), "comparison")).is_ok_and(|op| op == Cmp::Ge)
+        && matches!(number(at(args(t), "value")), Ok(Num::Fixed(1)));
+    if !one {
+        return Err(deny());
+    }
+    let e = watched(WatchEdge::Attacked, at(attacks, "objects")).map_err(|_| deny())?;
+    Ok(Cond::Compare(Num::Expr(Box::new(e)), Cmp::Ge, Num::Fixed(1)))
+}
+
 /// `PlayerIsActive` of player `p` (CR 102.1): "during your turn".
 pub fn active(p: &Value) -> Result<Cond, Refusal> {
     player_ref(p).map(Cond::ActivePlayerIs)

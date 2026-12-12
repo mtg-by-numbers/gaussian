@@ -32,6 +32,11 @@
 //! mode [`HELD_CAST_AS`], so the payment prices this cast alone (CR 609.4b;
 //! "spend this mana only on" stays, CR 106.6).
 //!
+//! A held row may also name one of the program's watches (#4402, "during any
+//! turn you attacked with a token"): it is offered only while the seat's tally
+//! of that watch (`act::tally`, cleared as a turn begins) is at least 1, asked
+//! for a row that names one; a row that names none costs nothing more.
+//!
 //! The listing offers a permitted nonland card as a cast at its own mana
 //! cost with its normal timing (cast-as mode [`super::EXILE_PERMIT`]; the
 //! same printed tests as a graveyard permission, CR 601.2f, 601.3) and a
@@ -42,6 +47,7 @@
 //! test per listing); else one pass over the pool's used rows.
 
 use gx_prog::spell::impulse_bits::held;
+use gx_prog::spell::tally::WATCH_FROM;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -88,14 +94,34 @@ pub const fn value(seat: u8, mode: u8, turn: u32) -> u16 {
     (seat & 7) as u16 | ((mode & 3) as u16) << 3 | ((turn & 0x7FF) as u16) << 5
 }
 
-/// A held row's value: the `seat` (3 bits), `cast_only` and how mana is spent.
-pub(crate) const fn held_value(seat: u8, cast_only: bool, spend: Spend) -> u16 {
+/// A held row's value: the `seat` (3 bits), `cast_only`, how mana is spent, and
+/// the `watch` (0 none, else the program's watch plus one: the permission holds
+/// only in a turn the seat's tally of that watch is at least 1, #4402). The
+/// positions are `gx_prog::spell::impulse_bits::held`.
+pub(crate) const fn held_value(seat: u8, cast_only: bool, spend: Spend, watch: u8) -> u16 {
     let how = match spend {
         Spend::No => 0,
         Spend::Type => HELD_ANY,
         Spend::Colour => HELD_COLOUR,
     };
-    held::SEAT.put(seat as u16) | held::CAST_ONLY.put(cast_only as u16) | how
+    held::SEAT.put(seat as u16)
+        | held::CAST_ONLY.put(cast_only as u16)
+        | how
+        | held::WATCH.put(watch as u16)
+}
+
+/// Whether a held row's value `v` holds in this turn for its seat: it names no
+/// watch, or the seat's tally of it (`history`, one row a seat) is at least 1.
+fn held_now(v: u16, history: &[[u16; 64]]) -> bool {
+    let w = usize::from(held::WATCH.get(v));
+    // The wrong engine (`held-permit-condition-ignored`) never asks.
+    if w == 0 || gx_state::mutant::on("held-permit-condition-ignored") {
+        return true;
+    }
+    history
+        .get(usize::from(held::SEAT.get(v)))
+        .and_then(|row| row.get(usize::from(WATCH_FROM) + w - 1))
+        .is_some_and(|&n| n >= 1)
 }
 
 /// The mode and turn bits of a row's value.
@@ -198,7 +224,9 @@ fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             EXILE_PERMIT => valid(rec.value, seat, turn, cursor),
             // CR 611.2a: no window; a land play only without `cast only`.
             EXILE_HELD => {
-                (rec.value & 7) as u8 == seat && !(lands && rec.value & HELD_CAST_ONLY != 0)
+                (rec.value & 7) as u8 == seat
+                    && !(lands && rec.value & HELD_CAST_ONLY != 0)
+                    && held_now(rec.value, &*r.history)
             }
             _ => false,
         };

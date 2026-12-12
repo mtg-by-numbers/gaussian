@@ -25,6 +25,7 @@
 
 use crate::effect::Destination;
 use crate::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
+use crate::flow::Cond;
 use crate::value::Value;
 
 /// The objects a [`Library::Put`] moves.
@@ -311,7 +312,10 @@ pub enum Library {
     /// them; `any_mana` lets mana of any type pay for the cast, `any_colour`
     /// mana of any colour, not {C} (CR 609.4b, 107.4c); not both. `face_down`
     /// exiles them face down, and `player` alone may look at them while they
-    /// stay (CR 406.3). All four only with [`HeldUntil::WhileExiled`].
+    /// stay (CR 406.3). `condition`, when set, is a test on the turn the
+    /// permission also needs each time the card is played (CR 601.2, 305.1): a
+    /// count of a watched tally of the controller at least 1 ("during any turn
+    /// you attacked with a token"). All five only with [`HeldUntil::WhileExiled`].
     ExileHeld {
         /// Whose library.
         owner: PlayerRef,
@@ -329,6 +333,8 @@ pub enum Library {
         any_colour: bool,
         /// They are exiled face down; only `player` may look at them.
         face_down: bool,
+        /// A test on the turn the permission needs, or none.
+        condition: Option<Cond>,
     },
     // SIGN: #4369 PR 3, appended
     /// `searcher` searches `owner`'s library for cards that fit together as

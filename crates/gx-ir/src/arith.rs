@@ -194,6 +194,12 @@ pub enum WatchEdge {
     Entered,
     /// A permanent put into a graveyard from the battlefield (CR 700.4).
     Died,
+    // #4402 (D-LABEL append)
+    /// A creature declared as an attacker (CR 508.1a, "you attacked with a
+    /// token this turn"): counted as the attackers are declared, as it was
+    /// then (CR 608.2h); one put onto the battlefield attacking was not
+    /// declared (CR 508.4) and never counts.
+    Attacked,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.
