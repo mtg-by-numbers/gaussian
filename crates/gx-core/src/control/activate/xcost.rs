@@ -111,6 +111,8 @@ pub(super) fn resolved<R>(ab: &Ability<'_>, x: u8, body: impl FnOnce(&Ability<'_
     body(&one)
 }
 
+/// `body` on `ab` as the cost stage of frame `f` reads it ([`resolved`]). `body`
+/// takes `f` by value (`move`): borrowed, each answer of any frame copies it first.
 #[inline]
 pub(super) fn at_costs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
