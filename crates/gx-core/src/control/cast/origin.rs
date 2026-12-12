@@ -206,9 +206,7 @@ fn others<
     rules: &mut Option<Sources>,
 ) {
     let memo = &mut Listing::<MODS, FLEX>::new();
-    if let Some(found) = rules {
-        memo.sources = Some(*found);
-    }
+    memo.sources = *rules;
     let prog = cx.env.derive.prog;
     // The record and mark walks are filled in place: a walk is a bit per slot
     // of the largest layout, too wide to build and copy out at every listing.
@@ -220,8 +218,8 @@ fn others<
     turn_permit::slots(cx, seat, &mut marks);
     let mut permits = exile_permit::slots(cx, seat, false);
     let mut offers = top_permit::offers(cx, seat, memo);
-    if let (None, Some(found)) = (&rules, &memo.sources) {
-        *rules = Some(*found);
+    if rules.is_none() {
+        *rules = memo.sources;
     }
     while let Some((slot, [recorded, marked, permitted, offered])) =
         next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk])
