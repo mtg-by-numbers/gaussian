@@ -23,6 +23,7 @@ use gx_state::zone::{self, status};
 
 pub mod attach;
 pub mod battle;
+mod dungeon;
 pub mod follow_seen;
 mod read;
 pub mod role;
@@ -112,6 +113,7 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::PROTECTOR_ILLEGAL
     | 1 << obj::ROLE
     | 1 << obj::SAGA_FINAL
+    | 1 << obj::DUNGEON_DONE
     | 1 << obj::START_ENGINES
     | 1 << obj::COMMANDER_RETURN;
 
@@ -200,7 +202,12 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
             && s.status & status::COPY != 0
             && s.zone != zone::stack(f.n)
             && s.zone != zone::battlefield(f.n);
-        return u32::from(gone) << obj::TOKEN_GONE | u32::from(copy) << obj::COPY_GONE;
+        let done = if s.zone == zone::command(f.n) {
+            dungeon::bit(f, prog, s)
+        } else {
+            0
+        };
+        return u32::from(gone) << obj::TOKEN_GONE | u32::from(copy) << obj::COPY_GONE | done;
     }
     let Some(e) = chars::get(v, si) else {
         return 0;
@@ -471,6 +478,7 @@ fn refresh_objects(
         let sd = (seat_left_dirty, seat_desig_dirty);
         tested +=
             seat::retest_seat_driven(r.facts, r.parts.sba_cand, &v, lay, r.prog, &mut live, sd);
+
         // A seat that left owes the 704.5k set a rebuild only if it holds a bit.
         let owed = seat_left_dirty && live & (1 << obj::WORLD) != 0;
         (tested, now || seat_left_dirty, world || owed)

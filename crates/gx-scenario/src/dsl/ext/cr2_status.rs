@@ -141,6 +141,11 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         help: "dungeon-cards SEAT N: the seat owns N dungeon cards in the command zone (CR 309.2b)",
     },
     ExtWord {
+        name: "dungeons-completed",
+        parse: seat_num,
+        help: "dungeons-completed SEAT N: the seat has completed N dungeons (CR 309.7)",
+    },
+    ExtWord {
         name: "ring-level",
         parse: seat_num,
         help: "ring-level SEAT N: the Ring has tempted SEAT N times (CR 701.54c)",

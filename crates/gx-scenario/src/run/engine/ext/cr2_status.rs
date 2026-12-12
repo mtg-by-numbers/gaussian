@@ -135,7 +135,7 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 )
             }
         },
-        ("venture-room" | "venture-dungeon" | "dungeon-cards", _) => dungeon::observe(g, f),
+        ("venture-room" | "venture-dungeon" | "dungeon-cards" | "dungeons-completed", _) => dungeon::observe(g, f),
         ("ring-level", [Arg::Seat(s), Arg::Int(n)]) => {
             let got = ring_level(&mut *g.g, s.0);
             check(i64::from(got) == *n, format!("ring-level {got}"))

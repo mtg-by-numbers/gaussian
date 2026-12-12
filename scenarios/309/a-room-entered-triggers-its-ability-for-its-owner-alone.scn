@@ -1,0 +1,73 @@
+# The room a venture marker enters triggers that room's ability, controlled by the
+# dungeon's owner with the dungeon as its source (CR 309.4c). The dungeon in the
+# command zone functions there (CR 309.4), and another seat's marker move
+# triggers nothing of mine. Four seats: the first and the second venture, each
+# gains 1 life from room 1, and the third and fourth gain nothing.
+scenario a-room-entered-triggers-its-ability-for-its-owner-alone
+cites 309.4c 309.4 309.4a
+source cr-rule 309.4c
+seats 4
+format commander
+tag keyword-action multiplayer
+def "Delve Order" sorcery cost {0} venture
+def "Quick Delve" instant cost {0} venture
+def "Stone Vault" dungeon dungeon-rooms "2;" triggered room "GAIN_LIFE ctx.controller, #1; RET" triggered room "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 hand "Delve Order" as @one
+card p2 hand "Quick Delve" as @quick
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 cast @quick
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+venture-room p2 1
+life p2 40
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 41
+life p1 40
+venture-room p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+venture-room p1 1
+life p1 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+life p2 41
+life p3 40
+life p4 40
