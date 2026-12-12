@@ -1225,6 +1225,17 @@ fn a_costed_plan_prefers_lands_to_creatures() {
     assert_eq!(costed_taps(owed, &[costed(0x15, 1, &[0b1_1111])], &plain), Some(vec![(0x10, false), (0x15, true)]));
 }
 
+/// What a mana ability's cost takes in a payment: the lowest refs that are no source still to be activated, then
+/// the lowest of those (`canon.rs`, grain rule 2).
+#[test]
+fn a_payment_gives_up_the_lowest_ref_it_does_not_need() {
+    assert_eq!(given_up(&[0x30, 0x10, 0x20], 1, &[]), Some(vec![1]));
+    assert_eq!(given_up(&[0x30, 0x10, 0x20], 1, &[0x10]), Some(vec![2]));
+    assert_eq!(given_up(&[0x30, 0x10, 0x20], 2, &[0x10, 0x20]), Some(vec![0, 1]));
+    assert_eq!(given_up(&[0x10], 1, &[0x10]), Some(vec![0]), "nothing else fits");
+    assert_eq!(given_up(&[0x10], 2, &[]), None);
+}
+
 /// Of the permanents a payment taps, each pays by the ability that costs the least life in all, then by the first
 /// printed (`canon.rs`, grain rule 2): which permanents tap does not change.
 #[test]

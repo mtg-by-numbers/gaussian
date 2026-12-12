@@ -779,14 +779,27 @@ pub enum PayDecision {
 /// `Confirm` when the plan needs none of them: the pool covers it, or only what the tap phase lists does.
 /// `pains` is the life each source takes (empty for none): it decides which abilities of the chosen sources pay.
 pub fn next_pay_decision(owed: &Owed, sources: &[PaySource], pains: &[u32], actionable: &[bool]) -> PayDecision {
-    let Some(mut steps) = plan_payment(owed, sources) else { return PayDecision::Short };
-    if pains.iter().any(|&p| p > 0) {
-        steps = least_life(owed, sources, pains, steps);
-    }
+    let Some(steps) = pay_steps(owed, sources, pains) else { return PayDecision::Short };
     match steps.into_iter().find(|&(i, _)| actionable.get(i).copied().unwrap_or(false)) {
         Some((i, sym)) => PayDecision::Act(i, sym),
         None => PayDecision::Confirm,
     }
+}
+
+/// Every step of the payment [`next_pay_decision`] takes the first of; `None` when nothing pays.
+pub fn pay_steps(owed: &Owed, sources: &[PaySource], pains: &[u32]) -> Option<Vec<(usize, Option<usize>)>> {
+    let steps = plan_payment(owed, sources)?;
+    Some(if pains.iter().any(|&p| p > 0) { least_life(owed, sources, pains, steps) } else { steps })
+}
+
+/// Which `n` of `fits` (the refs of the objects that can pay a mana ability's cost) a payment gives up
+/// (`canon.rs`, grain rule 2): one at a time the lowest ref that is not in `waits`, the sources still to be
+/// activated, else the lowest. `None` when there are too few.
+pub fn given_up(fits: &[u16], n: usize, waits: &[u16]) -> Option<Vec<usize>> {
+    let mut order: Vec<usize> = (0..fits.len()).collect();
+    order.sort_by_key(|&i| (waits.contains(&fits[i]), fits[i]));
+    order.truncate(n);
+    (order.len() == n).then_some(order)
 }
 
 /// `steps` with the same permanents, each tapped by the ability that makes the whole payment cost the least life,

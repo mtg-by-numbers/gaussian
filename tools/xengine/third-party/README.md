@@ -93,6 +93,9 @@ exile by a permission is priced at what the engine asks for it on a copy of the 
 cost, a plotted one at nothing.
 Where a chosen permanent has several mana abilities, the payment uses those that take the least life in all, then the
 first printed (`next_pay_decision`; what each takes is read off a copy of the game that activates it).
+A mana ability that sacrifices or taps other permanents ("Sacrifice an artifact: Add {C}{C}") counts as often as there
+are such permanents, and one that sacrifices is used only when nothing else pays. Partner B lets the action name those
+permanents and asks nothing: `canon_map::given_up` picks them by the contract's rule, and each is a `G` record.
 While mana abilities are on offer, the engine's remaining cost is net of the mana made, so the pool is never
 counted again. A convoke, improvise or delve cast is paid in two phases (`canon_map::PayPhase`): first mana
 abilities only, with the creatures, artifacts and graveyard cards planned though not listed yet and `ConfirmCasting`

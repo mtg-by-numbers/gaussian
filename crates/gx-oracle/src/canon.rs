@@ -148,6 +148,16 @@
 //!    such source once (CR 601.2g-h). "Untapped sources" includes a permanent
 //!    that the same cost will sacrifice: its mana ability may be activated
 //!    before costs are paid (CR 601.2g before 601.2h; 602.2b).
+//!    Where a mana ability's cost in a payment takes other objects (a
+//!    sacrifice, a tap, a card discarded or exiled), the adapter chooses them
+//!    and records no decision: one at a time, the lowest ref that fits and is
+//!    no source this payment has still to activate (the ability's own source
+//!    too, if it is to be activated again), else the lowest that fits. An
+//!    ability that sacrifices another permanent is a candidate only when no
+//!    set without one pays, and a source counts once in (a) and (b) however
+//!    often it is activated. Each such choice is written as a `G` side record:
+//!    the engines were given it, so their agreement does not test it. Cost
+//!    picks of what is being paid for stay decisions.
 //!    A source whose mana ability costs mana (CR 605.1a) counts as one source
 //!    together with the sources that pay its cost: they count as their sum in
 //!    (a) and (b), they are keyed by its own ref, and the sources that pay its

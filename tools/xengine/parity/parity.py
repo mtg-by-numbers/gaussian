@@ -44,6 +44,11 @@ changes no class and no rolling digest. The follower replays the shuffles and bo
 (the answer script), so a game whose only random results are those is no longer excluded as
 `chance`.
 
+A `G` record (`G game k seat source object`: an object the mana ability of `source` took as its cost in
+a payment, chosen by the contract's rule and posed to nobody, `canon.rs` grain rule 2) is side data too.
+A pair's result carries `silent`, the number of them on each side, when there are any: in such a game agreement says that
+the states after the pick agreed, not that the choice was put to the policy and compared.
+
 A game is excluded from a pair (never a pass) when an X record of class chance, stall,
 unencodable, error or panic sits at or before the divergence (or anywhere in an identical game)
 on either side, when an `error` X detail starts with `refused` (class `refused`: a refused deck),
@@ -261,12 +266,18 @@ def _shuffle(f):
     return head + (refs, "b")
 
 
+def _given(f):
+    return ("G", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), _int(f[2], 0, 255),
+            _int(f[3], 0, 65535), _int(f[4], 0, 65535))
+
+
 # tag -> (field counts after the tag, constructor). A tag whose count is a one
 # element tuple has exactly that many; a longer tuple allows the record's
 # optional trailing fields (`M`'s `offer`).
 RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _exception),
            "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes),
-           "M": ((8, 9), _pay), "R": ((5, 6, 7), _shuffle)}
+           "M": ((8, 9), _pay), "R": ((5, 6, 7), _shuffle),
+           "G": (5, _given)}
 
 
 def parse_line(line):
@@ -323,15 +334,15 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
-            "M": {}, "R": [],
+            "M": {}, "R": [], "G": [],
         })
         if rec[0] == "M":
             # Side data like O, P and U: the payment a leader made, never part of the pair stream.
             game["M"][(rec[2], rec[5])] = rec
             continue
-        if rec[0] == "R":
-            # Side data too: a shuffle the leader made after the deal, in order.
-            game["R"].append(rec)
+        if rec[0] in ("R", "G"):
+            # Side data too: a shuffle the leader made after the deal, or an object a payment gave up, in order.
+            game[rec[0]].append(rec)
             continue
         pend, tag = pending.setdefault(rec[1], {}), rec[0]
         if tag in ("O", "P", "U"):
@@ -576,7 +587,15 @@ def _total(*streams):
 
 
 def compare_game(ga, gb):
-    """Result for one game and one engine pair: excluded, identical or the first divergence."""
+    """Result for one game and one engine pair: excluded, identical or the first divergence; `silent` counts each
+    side's `G` records when there are any."""
+    res = _compare(ga, gb)
+    if ga.get("G") or gb.get("G"):
+        res["silent"] = [len(ga["G"]), len(gb["G"])]
+    return res
+
+
+def _compare(ga, gb):
     sa, sb = ga["stream"], gb["stream"]
     i = _walk(sa, sb)
     while i is not None and _game_over_zones_only(

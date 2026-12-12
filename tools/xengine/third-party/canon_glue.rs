@@ -293,9 +293,9 @@ fn first_step(owed: &Owed, srcs: &[PaySource]) -> Pick {
     }
 }
 
-/// Whether option `o` is a mana ability that sacrifices its own permanent.
-fn sacrifices_itself(game: &Game, o: &ActionOption) -> bool {
-    mana_ability(game, o).is_some_and(|a| a.cost.sacrifice_self)
+/// Whether option `o` is a mana ability that sacrifices a permanent, its own or another.
+fn sacrifices(game: &Game, o: &ActionOption) -> bool {
+    mana_ability(game, o).is_some_and(|a| a.cost.sacrifice_self || sacrifices_another(a))
 }
 
 /// Whether the `{T}` of ability `a` of `s` cannot be paid: a creature that has not been under its controller's
@@ -312,21 +312,29 @@ fn sacrifices_activated(game: &Game, me: PlayerId, q: &ActionOption, o: &ActionO
     let own = game.chars(active).abilities().nth(o.index as usize).is_some_and(|ab| {
         matches!(game.cards.ability(ab), AbilityDef::Activated(a) if a.cost.sacrifice_self)
     });
-    let Some(pc) = mana_ability(game, q)
-        .and_then(|a| a.cost.permanents.as_ref())
-        .filter(|pc| own && matches!(pc.action, PermanentAction::Sacrifice))
-    else {
-        return false;
-    };
-    let asker = Asker { source: qs, controller: me, instance: None, by: None, spell: false };
+    mana_ability(game, q).is_some_and(|a| own && sacrifices_another(a) && activations(game, me, a, qs, Some(active)) == 0)
+}
+
+/// Whether mana ability `a` costs the sacrifice of a permanent its controller chooses.
+fn sacrifices_another(a: &ActivatedDef) -> bool {
+    a.cost.permanents.as_ref().is_some_and(|pc| matches!(pc.action, PermanentAction::Sacrifice))
+}
+
+/// How often `me` can pay the permanents `a`, a mana ability of `source`, sacrifices or taps ("Sacrifice a creature:
+/// Add one mana of any color", CR 605.1a), `but` left aside; once when it taps its own permanent too.
+fn activations(game: &Game, me: PlayerId, a: &ActivatedDef, source: ObjectId, but: Option<ObjectId>) -> u32 {
+    let Some(pc) = a.cost.permanents.as_ref() else { return 1 };
+    let asker = Asker { source, controller: me, instance: None, by: None, spell: false };
     let query: &dyn Query = game;
-    let others = game
+    let sacrificed = matches!(pc.action, PermanentAction::Sacrifice);
+    let able = game
         .state
         .zone(Zone::BATTLEFIELD)
         .iter()
-        .filter(|&&p| p != active && game.state.obj(p).controller == me && Some(p) != pc.excluded && (pc.filter)(query, &asker, p))
+        .filter(|&&p| Some(p) != but && game.state.obj(p).controller == me && Some(p) != pc.excluded && (sacrificed || !game.state.obj(p).tapped) && (pc.filter)(query, &asker, p))
         .count();
-    others < pc.count.max(1) as usize
+    let n = able as u32 / u32::from(pc.count).max(1);
+    if a.cost.tap { n.min(1) } else { n }
 }
 
 /// Whether the activation condition of `a`, an ability of `source`, holds now (true for none).
@@ -334,14 +342,16 @@ fn condition_holds(game: &Game, me: PlayerId, source: Option<ObjectId>, a: &Acti
     a.condition.is_none_or(|c| source.is_some_and(|s| c(game, &Asker { source: s, controller: me, instance: None, by: None, spell: false })))
 }
 
-/// The mana one activation of `a` surely adds net of its mana cost: its stated yield when no condition, yield
-/// function or sacrifice of another permanent stands between the activation and that yield (a land that adds
-/// two only beside two others, or one that sacrifices a creature, counts one). A condition is read now.
+/// The mana `a` surely adds in one payment net of its mana cost: its stated yield, one where its condition does not
+/// hold now (a land that adds two only beside two others), as often as the permanents it sacrifices or taps allow.
 fn multi_units(game: &Game, me: PlayerId, source: Option<ObjectId>, a: &ActivatedDef) -> u32 {
     let net = mana_added(a).saturating_sub(mana_spent(a));
     // An activation condition that holds now ("activate only if you control five or more lands") stands between
     // nothing and the yield (CR 605.1a, 602.5b).
-    if !condition_holds(game, me, source, a) || a.cost.permanents.is_some() { net.min(1) } else { net }
+    if !condition_holds(game, me, source, a) {
+        return net.min(1);
+    }
+    source.map_or(net, |s| net * activations(game, me, a, s, None))
 }
 
 /// What a counted yield ("Add {G} for each creature you control", CR 106.1) makes for `me` now: the units and
@@ -556,6 +566,9 @@ pub struct Canon {
     /// The single object already chosen in a collapsed optional or unless pick list, waiting for partner B's
     /// follow-up `ChooseCards` request (CR 608.2d, 118.12).
     pub(crate) pending_pick: Option<PendingPick<ObjectId>>,
+    /// The source of the mana ability a payment has just activated, and the sources the payment has still to
+    /// activate: a cost of that ability partner B asks for next (a card exiled from a graveyard) is no decision.
+    taking: Option<(ObjectId, Vec<u16>)>,
     costed_run: Option<CostedRun>,
     /// The answers to the modes and targets of triggers whose order was just chosen (`Canon::order`).
     pub(crate) early: std::collections::VecDeque<Answer>,
@@ -575,7 +588,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None }
+        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -854,6 +867,58 @@ impl Canon {
         Some(has_payable_plan(&base, &flex, &srcs, &filters, have))
     }
 
+    /// The sources (by ref) the payment `steps` has still to activate once `now` is activated: its own source too when
+    /// more of its units are planned than one activation adds.
+    fn still_to_activate(&mut self, game: &Game, steps: &[(usize, Option<usize>)], opts: &[Option<&ActionOption>], now: &ActionOption) -> Vec<u16> {
+        let each = mana_ability(game, now).map_or(1, |a| mana_added(a).saturating_sub(mana_spent(a)).max(1)) as usize;
+        let sources: Vec<ObjectId> = steps.iter().filter_map(|&(i, _)| opts[i]).filter(|o| o.kind != ActionKind::AssignMana).filter_map(|o| o.source).collect();
+        let own = sources.iter().filter(|&&s| Some(s) == now.source).count();
+        sources.into_iter().filter(|&s| Some(s) != now.source || own > each).map(|s| self.r(Some(s))).collect()
+    }
+
+    /// `action`, the activation of mana ability `o` in a payment, with the objects its cost takes: no decision, but
+    /// chosen by the contract (`canon.rs`, grain rule 2; `canon_map::given_up`) and written as `G` records.
+    fn take_objects(&mut self, game: &Game, me: PlayerId, o: &ActionOption, waits: &[u16], mut action: Action) -> Action {
+        self.taking = o.source.map(|s| (s, waits.to_vec()));
+        let n = o.targets_required as usize;
+        if n == 0 || mana_ability(game, o).is_none_or(|a| a.cost.permanents.is_none()) {
+            return action;
+        }
+        let fits: Vec<(u16, Target)> = o.target_candidates.iter().map(|t| (self.r(t.object()), *t)).collect();
+        let refs: Vec<u16> = fits.iter().map(|f| f.0).collect();
+        if let Some(taken) = given_up(&refs, n, waits) {
+            self.note_given(me, o.source, taken.iter().map(|&i| refs[i]));
+            action.targets = taken.iter().map(|&i| fits[i].1).collect();
+        }
+        action
+    }
+
+    fn note_given(&mut self, me: PlayerId, source: Option<ObjectId>, taken: impl Iterator<Item = u16>) {
+        let source = self.r(source);
+        for t in taken {
+            let line = format!("G\t{}\t{}\t{}\t{source}\t{t}", self.sess.game, self.sess.k, me.0);
+            self.sess.side(&line);
+        }
+    }
+
+    /// The answer to a pick partner B asks as the cost of the mana ability just activated ([`Self::taking`]), one card
+    /// at a time by the same rule; `None` for any other pick.
+    fn taken_cards(&mut self, game: &Game, me: PlayerId, source: ObjectId, request: &Request) -> Option<Answer> {
+        let (_, waits) = self.taking.take().filter(|t| t.0 == source)?;
+        let mut chosen: Vec<ObjectId> = Vec::new();
+        loop {
+            let (cards, v) = selection_verdict(game, request, &chosen)?;
+            let open: Vec<ObjectId> = cards.iter().enumerate().filter(|&(i, c)| v.addable.get(i) && !chosen.contains(c)).map(|(_, &c)| c).collect();
+            if v.complete || open.is_empty() {
+                let refs: Vec<u16> = chosen.iter().map(|&c| self.r(Some(c))).collect();
+                self.note_given(me, Some(source), refs.into_iter());
+                return v.complete.then_some(Answer::Cards(chosen));
+            }
+            let refs: Vec<u16> = open.iter().map(|&c| self.r(Some(c))).collect();
+            chosen.push(open[given_up(&refs, 1, &waits)?[0]]);
+        }
+    }
+
     /// The next step of a payment that needs a costed source: its next tap, or the floating mana its own cost takes.
     fn costed_step(&mut self, game: &Game, me: PlayerId, options: &[ActionOption]) -> Option<Answer> {
         let mut run = self.costed_run.take()?;
@@ -889,8 +954,10 @@ impl Canon {
         let first = at.clone().next()?;
         let o = t.sym.and_then(|c| at.find(|o| mana_ability(game, o).is_some_and(|a| produces(a) & bit(c) != 0))).unwrap_or(first);
         run.paying = t.costed.then_some(t);
+        let waits: Vec<u16> = run.taps.iter().map(|t| t.source).collect();
+        let action = self.take_objects(game, me, o, &waits, mana_action(o, t.sym));
         self.costed_run = Some(run);
-        Some(Answer::Act(mana_action(o, t.sym)))
+        Some(Answer::Act(action))
     }
 
     /// What partner B asks for a cast it lists from a zone other than the hand, where the card's own cost is not what
@@ -1342,7 +1409,7 @@ impl Canon {
         // A source whose mana ability sacrifices it is a candidate only when no set without one pays (`canon.rs`, grain
         // rule 2): the plan without such taps when it pays, else with them in place of the same permanents' other
         // taps. A multi-mana source that does not sacrifice itself is an ordinary source.
-        let multi: Vec<bool> = opts.iter().map(|o| o.is_some_and(|o| sacrifices_itself(game, o))).collect();
+        let multi: Vec<bool> = opts.iter().map(|o| o.is_some_and(|o| sacrifices(game, o))).collect();
         let lean: Vec<bool> = multi.iter().map(|m| !m).collect();
         let lean_srcs: Vec<PaySource> = srcs.iter().zip(&lean).filter(|(_, k)| **k).map(|(s, _)| *s).collect();
         // Decided once for a payment: what the sources that stay leave unpaid, the ones that go pay to the end.
@@ -1384,7 +1451,9 @@ impl Canon {
                     }
                     PayDecision::Act(i, sym) => {
                         if let Some(o) = opts[i] {
-                            return Answer::Act(mana_action(o, sym));
+                            let steps = pay_steps(&ow, &srcs, &pains).unwrap_or_default();
+                            let waits = self.still_to_activate(game, &steps, &opts, o);
+                            return Answer::Act(self.take_objects(game, me, o, &waits, mana_action(o, sym)));
                         }
                     }
                     PayDecision::Short => {}
@@ -1593,6 +1662,7 @@ impl Canon {
                 self.early.clear();
                 self.unless_paying = None;
                 self.pending_pick = None;
+                self.taking = None;
                 self.costed_run = None;
                 self.sacrificing = None;
                 self.priority(game, p, me, options, st)
@@ -1643,6 +1713,11 @@ impl Canon {
                 if let Some(card) = PendingPick::take_for(&mut self.pending_pick, me.0, *source) =>
             {
                 Answer::Cards(vec![card])
+            }
+            RequestKind::ChooseCards { source, .. }
+                if let Some(a) = self.taken_cards(game, me, *source, request) =>
+            {
+                a
             }
             RequestKind::ChooseCards { source, .. } if self.revealing.take() == Some(*source) => crate::decide(game, p, request, st),
             RequestKind::ChooseCards { source, .. } | RequestKind::SearchLibrary { source, .. } => {
