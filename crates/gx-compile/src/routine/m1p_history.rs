@@ -51,6 +51,7 @@ pub(crate) fn id(h: History) -> Result<u16, Refusal> {
         History::Sacrifices => Ok(tally::SACRIFICES),
         History::Crimes => Ok(tally::CRIMES),
         History::Descended => Ok(tally::DESCENDED),
+        History::TokensCreated => Ok(tally::TOKENS_CREATED),
         History::Attacked => super::raid::not_built(),
     }
 }
@@ -158,9 +159,16 @@ pub(crate) fn activation_tally(p: &PlayerSet, h: History) -> Result<u16, Refusal
 pub(in crate::routine) fn turn(
     p: &PlayerSet,
     h: History,
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     let (tally, seat) = read(p, h)?;
+    // A gated tally `act` writes only for a program that reads it
+    // (`Program::tally_reads`): a read as an amount, compared with nothing,
+    // still sets its bit (a cap of at least 1; a comparison keeps its own).
+    if tally::GATED & (1 << (tally & 0xFF)) != 0 {
+        c.tally.compares(tally, 0);
+    }
     let seat = match seat {
         Some(r) => super::super::player(&r, t)?,
         None => "ctx.controller".to_owned(),

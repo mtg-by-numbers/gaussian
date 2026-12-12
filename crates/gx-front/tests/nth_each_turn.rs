@@ -6,8 +6,10 @@
 
 gx_alloc::install!();
 
-use gx_front::ir::ability::TriggerEvent;
-use gx_front::ir::filter::{PlayerRef, PlayerSet};
+use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::effect::Effect;
+use gx_front::ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_front::ir::flow::Cond;
 use gx_front::json::parse;
 use gx_front::lower::ability::trigger_event;
 
@@ -94,9 +96,10 @@ fn cast_nth_each_turn_lowers_unfiltered_and_refuses_filtered_or_other() {
         ev(&nth(cast_creature, "Equal", "2")),
         Err("shape:nth each turn".to_owned())
     );
-    let attacks = r#"{"Object":{"event":"Attacks","objects":{"args":{"kind":"Source"},"kind":"SameObject"}}}"#;
+    // Another creature's attack has no per-object count: it refuses by name.
+    let others = r#"{"Object":{"event":"Attacks","objects":{"kind":"Any"}}}"#;
     assert_eq!(
-        ev(&format!(r#"{{"FirstEachTurn":{attacks}}}"#)),
+        ev(&format!(r#"{{"FirstEachTurn":{others}}}"#)),
         Err("shape:nth each turn".to_owned())
     );
 }
@@ -124,4 +127,99 @@ fn a_non_equal_test_refuses() {
         ev(&nth(DRAWS_YOU, "Equal", "0")),
         Err("shape:nth each turn count".to_owned())
     );
+}
+
+/// The source's own attack, as the release writes "this creature attacks".
+const ATTACKS_SELF: &str = r#"{"Object":{"event":"Attacks","objects":{"args":{"kind":"Source"},"kind":"SameObject"}}}"#;
+
+/// CR 603.2, 508.1: "whenever this creature attacks for the first time each
+/// turn" is the source's attack with a count of one; a second time has no
+/// per-object count in the lowering and refuses.
+#[test]
+fn a_first_attack_each_turn_lowers_and_a_second_refuses() {
+    assert_eq!(
+        ev(&format!(r#"{{"FirstEachTurn":{ATTACKS_SELF}}}"#)),
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))),
+            1
+        ))
+    );
+    assert_eq!(
+        ev(&nth(ATTACKS_SELF, "Equal", "2")),
+        Err("shape:nth each turn".to_owned())
+    );
+}
+
+/// The release's "a player with life equal to the greatest among all players".
+const MOST_LIFE: &str = r#"{"args":{"binding":0,"condition":{"args":{"left":{"args":{"number":"Life",
+    "player":{"args":0,"kind":"Bound"}},"kind":"PlayerNumber"},"test":{"args":{"comparison":"Equal",
+    "value":{"args":{"aggregation":"Maximum","number":"Life","players":{"kind":"All"}},
+    "kind":"AmongPlayers"}},"kind":"Compare"}},"kind":"Compare"}},"kind":"Matching"}"#;
+
+/// A triggered ability with event `event`, intervening "if" `iff` and one
+/// untap-all body instruction.
+fn triggered(event: &str, iff: &str) -> gx_front::json::Value {
+    parse(
+        format!(
+            r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{{"args":{{"operation":{{"args":{{"objects":{{"args":{{"filter":
+            {{"kind":"Attacking"}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}},
+            "tapped":false}},"kind":"SetTapped"}},"result":4294967295}},"kind":"Effect"}}]}},
+            "event":{event},"intervening_if":{iff},"limits":{{"per_turn":null,"total":null}}}}}}"#
+        )
+        .as_bytes(),
+    )
+    .expect("sample JSON parses")
+}
+
+fn lowered(a: &gx_front::json::Value) -> Result<(TriggerEvent, Vec<Effect>), String> {
+    match gx_front::lower::ability::ability(a)? {
+        Ability::Triggered { event, body } => Ok((event, body.effects)),
+        other => panic!("not a trigger: {other:?}"),
+    }
+}
+
+/// CR 702.105a, 603.4: "if it is attacking a player with the most life" is
+/// dethrone's `DefenderHasMostLife`, the intervening "if" read again as the
+/// ability resolves; the first-time event keeps its count.
+#[test]
+fn an_attack_at_the_leader_is_the_defender_most_life_test() {
+    let iff = format!(
+        r#"{{"args":{{"filter":{{"args":{{"Players":{MOST_LIFE}}},"kind":"AttackingDefender"}},
+            "object":{{"kind":"Source"}}}},"kind":"ObjectMatches"}}"#
+    );
+    let ev = format!(r#"{{"FirstEachTurn":{ATTACKS_SELF}}}"#);
+    let (event, effects) = lowered(&triggered(&ev, &iff)).expect("lowers");
+    assert_eq!(
+        event,
+        TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))),
+            1
+        )
+    );
+    assert_eq!(effects.first(), Some(&Effect::Intervening(Cond::DefenderHasMostLife)));
+}
+
+/// CR 702.105a, 508.1: the same player set in the attack event is tested once,
+/// when the attack is declared (dethrone's own shape); on any attackers but
+/// the source, or any other player set, it refuses.
+#[test]
+fn an_attack_event_at_the_leader_is_tested_at_the_declaration() {
+    let event = |attackers: &str, defenders: &str| {
+        format!(r#"{{"Attack":{{"attackers":{attackers},"by":null,"defenders":{defenders}}}}}"#)
+    };
+    let me = r#"{"args":{"kind":"Source"},"kind":"SameObject"}"#;
+    let leader = format!(r#"{{"Players":{MOST_LIFE}}}"#);
+    let (event_ok, effects) = lowered(&triggered(&event(me, &leader), "null")).expect("lowers");
+    assert_eq!(event_ok, TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)));
+    assert_eq!(
+        effects.first(),
+        Some(&Effect::Intervening(Cond::OnEvent(Box::new(
+            Cond::DefenderHasMostLife
+        ))))
+    );
+    let any = r#"{"args":"Creature","kind":"CardType"}"#;
+    assert!(lowered(&triggered(&event(any, &leader), "null")).is_err());
+    let least = leader.replace("Maximum", "Minimum");
+    assert!(lowered(&triggered(&event(me, &least), "null")).is_err());
 }

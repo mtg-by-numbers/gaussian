@@ -1,0 +1,75 @@
+# A copy of a permanent spell becomes a token as it resolves, and nobody
+# created it (CR 608.3f, 707.10f, 111.2): a player whose only token this turn
+# is the resolved copy has created none, and the tokens-created tally (id 19)
+# reads 0. A later instant that makes a token reads it as 1.
+scenario a-resolved-spell-copy-is-no-token-created
+cites 608.3f 707.10f
+source cr-rule 111.2
+seats 4
+format duel
+tag token copy resolve history multiplayer
+def "Marsh Vole" creature 2/2 cost {1} keywords flash
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+def "Tally Read" instant cost {0} does "GET_TALLY r0, ctx.controller, #19; GAIN_LIFE ctx.controller, r0; RET"
+def "Watch Maker" instant cost {W} token 1 "Watch Soldier"
+def "Watch Soldier" creature 1/1 subtype Soldier
+
+[setup]
+card p3 hand "Marsh Vole" as @vole
+card p3 hand "Echo Rite" as @echo
+card p3 hand "Tally Read" as @read1
+card p3 hand "Tally Read" as @read2
+card p3 hand "Watch Maker" as @maker
+mana p3 {1}{U}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @vole
+p3 cast @echo target @vole
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 battlefield 2
+tokens p3 1 creature
+
+[actions]
+p3 cast @read1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p3 20
+
+[actions]
+p3 cast @maker
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 cast @read2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 battlefield 3
+life p3 21

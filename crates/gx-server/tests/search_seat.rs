@@ -374,12 +374,13 @@ fn a_job_answers_like_search_choose() {
 }
 
 /// The base-policy prior share reaches the search: a seat with it plays a
-/// short game to its end, searches, plays differently from the plain seat
-/// (its searches are not all the base answer), and a share of zero plays the
-/// plain seat's game.
+/// short game to its end, searches, and plays differently from a seat with a
+/// share of zero (its searches are not all the base answer); the plain seat
+/// has the default share, 0.7.
 #[test]
 fn the_base_prior_share_reaches_the_search() {
     const PRIOR: &str = "search[sims=8;max_steps=32;limit=4;base_prior_own=0.7;base_prior_opp=0.3]";
+    const OWN: &str = "search[sims=8;max_steps=32;limit=4;base_prior_own=0.7]";
     const ZERO: &str = "search[sims=8;max_steps=32;limit=4;base_prior_own=0;base_prior_opp=0]";
     let played = |text: &str| -> Option<(Vec<Entry>, u64)> {
         let (mut s, _book, _names) = game(5)?;
@@ -393,12 +394,14 @@ fn the_base_prior_share_reaches_the_search() {
         }
         Some((s.entries(), search.used))
     };
-    let (Some((plain, _)), Some((zero, _)), Some((prior, used))) =
-        (played(SETTINGS), played(ZERO), played(PRIOR))
+    let (Some((plain, _)), Some((zero, _)), Some((prior, used)), Some((own, _))) =
+        (played(SETTINGS), played(ZERO), played(PRIOR), played(OWN))
     else {
         return skip("the base prior share reaches the search");
     };
     assert!(used > 0, "the seat with a share searched");
-    assert_eq!(plain, zero, "a share of zero is the plain seat");
-    assert_ne!(plain, prior, "the share changed the searches' answers");
+    // The default share is 0.7 at own points (D31): written out it is the plain seat.
+    assert_eq!(plain, own, "the default share is 0.7");
+    assert_ne!(plain, zero, "a share of zero is the earlier search");
+    assert_ne!(zero, prior, "the share changed the searches' answers");
 }

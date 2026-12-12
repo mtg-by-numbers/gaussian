@@ -24,6 +24,9 @@ use gx_policy::Policies;
 const CAP: u64 = 400;
 /// The tree's sims of every game here; small, so a game stays short.
 const SIMS: u32 = 4;
+/// The sims of the peek probe: with the default base prior (D31) the answer
+/// follows the base more, so the probe needs a search deep enough to part.
+const PEEK_SIMS: u32 = 24;
 /// The facts test's game seed.
 const SEED: u64 = 1;
 /// The seeds the walk test tries in order.
@@ -164,8 +167,20 @@ fn a_masked_clair_arm_plays_the_search_arms_game() {
         "the masked clairvoyant arm left the search arm"
     );
     for seed in SEEDS {
-        let masked = play(&t, seed, &format!("clair-tree-{SIMS}-masked"), true, false);
-        let peek = play(&t, seed, &format!("clair-tree-{SIMS}-peek"), true, false);
+        let masked = play(
+            &t,
+            seed,
+            &format!("clair-tree-{PEEK_SIMS}-masked"),
+            true,
+            false,
+        );
+        let peek = play(
+            &t,
+            seed,
+            &format!("clair-tree-{PEEK_SIMS}-peek"),
+            true,
+            false,
+        );
         if masked != peek {
             return;
         }

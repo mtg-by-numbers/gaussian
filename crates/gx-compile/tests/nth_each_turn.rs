@@ -247,3 +247,80 @@ fn the_compiled_once_each_turn_gain_and_draw_cards_carry_the_mark() {
     .expect("faces decode");
     assert_eq!(seen, 2, "both cards are in the release");
 }
+
+/// `Attacks(this)` as the release writes "this creature attacks".
+fn attacks_self() -> TriggerEvent {
+    TriggerEvent::Attacks(gx_ir::filter::Filter::SameObject(gx_ir::filter::ObjRef::Source))
+}
+
+/// The row of a card whose one trigger is `event` with body `body`.
+fn row_with(event: TriggerEvent, body: Body) -> Result<gx_compile::layout::TriggerRow, String> {
+    let card = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Triggered { event, body }],
+        ..Card::default()
+    };
+    layout::compile(&card, &Subtypes::default()).map(|r| r.triggers[0].clone())
+}
+
+/// CR 603.2, 508.1, 508.4, 603.2h: "whenever this creature attacks for the
+/// first time each turn" is the attack row with the count of the object's own
+/// declared attacks equal to one (`cond::OBJ_TURN_NTH` on the link id), never
+/// the once-each-turn mark: an attack before the source arrived still counts.
+#[test]
+fn a_first_attack_each_turn_counts_the_objects_own_attacks() {
+    let row = row_of(TriggerEvent::NthEachTurn(Box::new(attacks_self()), 1)).expect("compiles");
+    assert_eq!(row.on, On::Attacks);
+    assert_eq!(row.cond.kind, cond::OBJ_TURN_NTH);
+    assert_eq!(row.cond.link_id(), Some(gx_prog::spell::ATTACKS_TURN));
+    assert_eq!(row.cond.tally_id(), None);
+    assert_eq!(row.cond.value, 1);
+    assert_eq!(row.this & this::ONCE_EACH_TURN, 0);
+    // The other form, "this triggers only once each turn", keeps its mark.
+    let once = row_of(TriggerEvent::OnceEachTurn(Box::new(attacks_self()))).expect("compiles");
+    assert_eq!(once.this & this::ONCE_EACH_TURN, this::ONCE_EACH_TURN);
+    assert_eq!(once.cond.kind, cond::NONE);
+}
+
+/// CR 603.2, 603.4, 702.105a: with the attacked player's most life as the
+/// body's intervening "if", the row is both tests, the attack count and the
+/// defender's life, tested when the attack is declared; the routine tests
+/// the second again as it resolves.
+#[test]
+fn a_first_attack_at_the_leader_is_two_members() {
+    use gx_ir::flow::Cond;
+    let body = Body {
+        effects: vec![
+            Effect::Intervening(Cond::DefenderHasMostLife),
+            Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
+        ],
+        ..Body::default()
+    };
+    let row = row_with(TriggerEvent::NthEachTurn(Box::new(attacks_self()), 1), body.clone())
+        .expect("compiles");
+    assert_eq!(row.cond.kind, cond::ALL_OF);
+    let [count, leader] = row.members;
+    assert_eq!(count.kind, cond::OBJ_TURN_NTH);
+    assert_eq!(count.link_id(), Some(gx_prog::spell::ATTACKS_TURN));
+    assert_eq!(leader.kind, cond::DEFENDER_MOST_LIFE);
+    assert!(!row.ops.is_empty(), "the routine re-tests the condition");
+    // Dethrone's own event-time test stays one condition.
+    let at_event = Body {
+        effects: vec![
+            Effect::Intervening(Cond::OnEvent(Box::new(Cond::DefenderHasMostLife))),
+            body.effects[1].clone(),
+        ],
+        ..Body::default()
+    };
+    let row = row_with(attacks_self(), at_event).expect("compiles");
+    assert_eq!(row.cond.kind, cond::DEFENDER_MOST_LIFE);
+}
+
+/// A second attack of the turn, or another creature's attack, has no count.
+#[test]
+fn a_second_attack_each_turn_refuses() {
+    assert_eq!(
+        row_of(TriggerEvent::NthEachTurn(Box::new(attacks_self()), 2)).err(),
+        Some("engine:nth each turn".to_owned())
+    );
+}
