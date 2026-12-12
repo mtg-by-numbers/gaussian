@@ -1,0 +1,60 @@
+# Four seats. A real land (Oracle id d9a10971-f32b-4978-952d-fed0a5bc9e36)
+# sacrifices itself to search for one card of each of two land types. With a
+scenario a-search-for-one-card-of-each-of-two-kinds-offers-a-single-after-a-card-of-both
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Verge" oracle d9a10971-f32b-4978-952d-fed0a5bc9e36
+def "Twin Heath" oracle 703243f0-8cb3-420f-958f-5fd4bde30293
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p1 3 2 1
+card p1 battlefield "Stand-in Verge" as @verge
+card p1 library "Twin Heath" as @twin
+card p1 library "Green Wood" as @wood
+card p1 library "Filler Card" as @filler
+card p1 library "Filler Card" x 2
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @verge ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose @filler
+known @filler p1
+not-known @filler p2
+offered choose @twin
+offered choose @wood
+offered choose done
+
+[actions]
+p1 choose @twin
+
+[expect]
+decision p1 choose
+offered choose @wood
+not-offered choose @twin
+
+[actions]
+p1 choose @wood
+
+[expect]
+decision p1 priority main1
+zone @twin battlefield
+zone @wood battlefield
+zone @verge graveyard
+tapped @twin
+tapped @wood
+count p1 battlefield 2
+count p1 library 3
+events Shuffle 1

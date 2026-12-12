@@ -1,0 +1,17 @@
+//! `gx-ir::again`: the typed IR: an ability that makes another ability
+//! trigger an additional time (CR 603.2d).
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::ability::TriggerEvent;
+use crate::filter::Filter;
+
+/// "A triggered ability of [sources] triggers an additional time", for the
+/// event `cause` names when it names one (CR 603.2d).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TriggersAgain {
+    /// The event the extra trigger needs; `None`: any trigger of the sources.
+    pub cause: Option<TriggerEvent>,
+    /// What the triggering ability's source must be, its controller included.
+    pub sources: Filter,
+}

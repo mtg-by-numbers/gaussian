@@ -1,0 +1,64 @@
+# Four seats. A real creature (Oracle id 644eeefd-e684-4ca8-8aef-a892ca130c07)
+# makes a triggered ability of a permanent its controller controls trigger an
+# additional time when a creature dying caused it. A real creature (Oracle id
+# 0e0d40a6-e0a4-4fb2-be72-314f7d66b7eb) gains its controller 2 life when it
+# dies: it is destroyed, two triggers pend and p1 gains 4 (CR 603.2d).
+# A creature entering later (Oracle id 1050f029-60d4-4769-b39f-9100c949a822,
+# which gains 3 life when it enters) is no death: one trigger, 3 more life.
+scenario a-real-creature-doubles-a-dies-trigger-of-a-creature-dying
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger multiplayer oracle look-back
+def "Echo Advisor" oracle 644eeefd-e684-4ca8-8aef-a892ca130c07
+def "Gain Beast" oracle 0e0d40a6-e0a4-4fb2-be72-314f7d66b7eb
+def "Gain Cleric" oracle 1050f029-60d4-4769-b39f-9100c949a822
+
+[setup]
+card p1 battlefield "Echo Advisor" as @advisor
+card p1 battlefield "Gain Beast" as @beast
+card p1 hand "Gain Cleric" as @cleric
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @beast
+
+[expect]
+zone @beast graveyard
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+
+[actions]
+p1 op MOVE @cleric battlefield
+
+[expect]
+events TriggerPend 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 47
