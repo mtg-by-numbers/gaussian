@@ -95,7 +95,7 @@ fn run(t: &Tables, name: &str) -> (Vec<u8>, gx_log::game::Header, u64) {
     let mut sinks = record::Sinks {
         game: Some(record::Writer::create(&gp, &h).expect("file")),
         train: Some(
-            train::Trainer::create(&tp, train::ENCODER, COMMIT, SEARCH, digest).expect("file"),
+            train::Trainer::create(&tp, train::ENCODER, COMMIT, SEARCH, digest, 4).expect("file"),
         ),
     };
     let searched: Rc<Cell<u64>> = Rc::default();

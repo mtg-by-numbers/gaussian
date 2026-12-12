@@ -25,28 +25,27 @@ use gx_policy::Policies;
 use super::game::{self, N, Played};
 use super::json::{self, ArmRow, Decks, SeatsReport};
 use super::stats::{self, Estimate};
-use super::{Args, ROTATIONS, arm, detail, par, side, span};
+use super::{Args, arm, detail, par, side, span};
 use crate::pair::{record, search_arm, seq};
 
 /// The seat of the arm listed `listed`-th in rotation `rotation`.
-pub(super) fn seat_of(listed: usize, rotation: usize) -> usize {
-    (listed + rotation) % N
+pub(super) fn seat_of(listed: usize, rotation: usize, seats: usize) -> usize {
+    (listed + rotation) % seats
 }
 
 /// The listed arm at seat `seat` in rotation `rotation`.
-pub(super) fn listed_at(seat: usize, rotation: usize) -> usize {
-    (seat + N - rotation) % N
+pub(super) fn listed_at(seat: usize, rotation: usize, seats: usize) -> usize {
+    (seat + seats - rotation) % seats
 }
 
 /// The cyclic deck shift for `seed` and `rotation` in an identical-arm pod:
-/// deck `d` sits at seat `(d + shift) % N`, so seat `s` receives deck
-/// `(s + N - shift) % N`.
+/// deck `d` sits at seat `(d + shift) % seats`, so seat `s` receives deck
+/// `(s + seats - shift) % seats`.
 ///
-/// Varying by `seed % N` rotates decks across seats per seed even under
-/// `--rotations 1`; adding `rotation` plays all four distinct seatings under
-/// `--rotations 4`.
-pub(super) fn deck_shift(seed: u64, rotation: usize) -> usize {
-    ((seed % N as u64) as usize + rotation) % N
+/// Varying by `seed % seats` rotates decks across seats per seed even under
+/// `--rotations 1`; adding `rotation` plays all `seats` distinct seatings.
+pub(super) fn deck_shift(seed: u64, rotation: usize, seats: usize) -> usize {
+    ((seed % seats as u64) as usize + rotation) % seats
 }
 
 /// One game of the schedule, scored for every listed arm.
@@ -64,18 +63,21 @@ struct Game {
 fn seed_games(
     policies: &Policies,
     a: &Args,
-    names: &[String; N],
+    names: &[String],
     t: &game::Tables,
     seed: u64,
     rotate_decks: bool,
     w: &mut record::Sinks,
 ) -> Result<Vec<Game>, String> {
+    let n = t.seats;
     let mut out = Vec::with_capacity(a.rotations);
     for rotation in 0..a.rotations {
-        let at: [&str; N] = core::array::from_fn(|s| names[listed_at(s, rotation)].as_str());
-        let mut arms = arm::seated(policies, at, &t.book, &t.facts)?;
+        let at: Vec<&str> = (0..n)
+            .map(|s| names[listed_at(s, rotation, n)].as_str())
+            .collect();
+        let mut arms = arm::seated_for(policies, &at, &t.book, &t.facts)?;
         let shift = if rotate_decks {
-            deck_shift(seed, rotation)
+            deck_shift(seed, rotation, n)
         } else {
             0
         };
@@ -83,9 +85,16 @@ fn seed_games(
             match record::play_rotated(t, seed, rotation, shift, &mut arms, a.cap, w) {
                 Ok(p) => {
                     let (sh, pl) = (stats::shares(&p), stats::places(&p));
-                    let share = core::array::from_fn(|i| sh[seat_of(i, rotation)]);
-                    let place = core::array::from_fn(|i| pl[seat_of(i, rotation)]);
-                    (Some(p), share, place)
+                    let map = |v: [f64; N]| {
+                        core::array::from_fn(|i| {
+                            if i < n {
+                                v[seat_of(i, rotation, n)]
+                            } else {
+                                0.0
+                            }
+                        })
+                    };
+                    (Some(p), map(sh), map(pl))
                 }
                 Err(why) => {
                     eprintln!("pair: seed {seed} rotation {rotation}: excluded, {why}");
@@ -107,7 +116,7 @@ fn seed_games(
 fn schedule(
     policies: &Policies,
     a: &Args,
-    names: &[String; N],
+    names: &[String],
     t: &game::Tables,
     rotate_decks: bool,
     w: &mut record::Sinks,
@@ -129,7 +138,7 @@ fn schedule(
     for seed in a.seeds.0..=a.seeds.1 {
         games.extend(seed_games(policies, a, names, t, seed, rotate_decks, w)?);
         if let Some(delta) = a.seq {
-            let decided = (0..N).all(|i| {
+            let decided = (0..t.seats).all(|i| {
                 let (win, place) = (
                     series(&games, a, |g| g.share[i]),
                     series(&games, a, |g| g.place[i]),
@@ -161,30 +170,33 @@ fn series(games: &[Game], a: &Args, score: impl Fn(&Game) -> f64) -> Vec<Option<
 }
 
 /// The listed arm `i`'s mean win share at each seat.
-fn by_seat(games: &[Game], i: usize) -> [Option<f64>; N] {
-    core::array::from_fn(|seat| {
-        let at: Vec<f64> = games
-            .iter()
-            .filter(|g| g.played.is_some() && seat_of(i, g.rotation) == seat)
-            .map(|g| g.share[i])
-            .collect();
-        (!at.is_empty()).then(|| at.iter().sum::<f64>() / at.len() as f64)
-    })
+fn by_seat(games: &[Game], i: usize, seats: usize) -> Vec<Option<f64>> {
+    (0..seats)
+        .map(|seat| {
+            let at: Vec<f64> = games
+                .iter()
+                .filter(|g| g.played.is_some() && seat_of(i, g.rotation, seats) == seat)
+                .map(|g| g.share[i])
+                .collect();
+            (!at.is_empty()).then(|| at.iter().sum::<f64>() / at.len() as f64)
+        })
+        .collect()
 }
 
 /// The listed arm `i`'s row of the document.
-fn arm_row(games: &[Game], a: &Args, i: usize, name: String) -> ArmRow {
+fn arm_row(games: &[Game], a: &Args, i: usize, name: String, seats: usize) -> ArmRow {
     let (win_seeds, place_seeds) = (
         series(games, a, |g| g.share[i]),
         series(games, a, |g| g.place[i]),
     );
     let (win_blocks, place_blocks) = (stats::flat(&win_seeds), stats::flat(&place_seeds));
+    let (win_null, place_null) = stats::nulls(seats);
     ArmRow {
         listed: i,
         arm: name,
-        win_share: stats::estimate(&win_blocks, 0.25),
-        place: stats::estimate(&place_blocks, 2.5),
-        by_seat: by_seat(games, i),
+        win_share: stats::estimate(&win_blocks, win_null),
+        place: stats::estimate(&place_blocks, place_null),
+        by_seat: by_seat(games, i, seats),
         seq: a
             .seq
             .map(|d| seq::read(&win_seeds, &place_seeds, d, &a.bounds)),
@@ -198,12 +210,12 @@ fn arm_row(games: &[Game], a: &Args, i: usize, name: String) -> ArmRow {
 pub(super) fn execute(
     policies: &Policies,
     a: &Args,
-    names: &[String; N],
+    names: &[String],
     argv: &[String],
 ) -> Result<(), String> {
     let t = super::table(a)?;
     // The arm's own name labels it, as in the two-arm mode.
-    let mut labels = Vec::with_capacity(N);
+    let mut labels = Vec::with_capacity(t.seats);
     for name in names {
         labels.push(
             arm::arm(policies, name, &t.book, &t.facts)?
@@ -216,13 +228,12 @@ pub(super) fn execute(
         return Err("--seats-self-check requires four identical arms".to_owned());
     }
     let rotate_decks = identical && !a.seats_self_check;
-    let listed: [String; N] = core::array::from_fn(|i| labels[i].clone());
-    let mut w = a.recorder(&t, listed)?;
+    let mut w = a.recorder(&t, labels.clone())?;
     let games = schedule(policies, a, names, &t, rotate_decks, &mut w)?;
     let arms: Vec<ArmRow> = labels
         .into_iter()
         .enumerate()
-        .map(|(i, name)| arm_row(&games, a, i, name))
+        .map(|(i, name)| arm_row(&games, a, i, name, t.seats))
         .collect();
     let played = || games.iter().filter_map(|g| g.played.as_ref());
     let dropped = stats::dropped(games.iter().filter(|g| g.played.is_none()).map(|g| g.seed));
@@ -230,7 +241,7 @@ pub(super) fn execute(
         commit: &a.commit,
         command: argv,
         rule: a.rule.as_ref(),
-        seats: N,
+        seats: t.seats,
         decks: match &t.source {
             game::Source::Fixed => Decks::Fixed(&t.standins),
             game::Source::Lists(stems) => Decks::Lists(stems, &t.standins),
@@ -309,7 +320,7 @@ fn self_check(games: &[Game], a: &Args, name: &str, arms: &[ArmRow]) -> Result<(
             break;
         }
         let first = four.first().and_then(|g| g.played.as_ref());
-        if four.len() != ROTATIONS
+        if four.len() != a.game_seats
             || first.is_none()
             || four.iter().any(|g| g.played.as_ref() != first)
         {
@@ -332,9 +343,10 @@ fn self_check(games: &[Game], a: &Args, name: &str, arms: &[ArmRow]) -> Result<(
             ));
         }
     }
+    let (win_null, place_null) = stats::nulls(a.game_seats);
     println!(
-        "pair: self-check {name} at every seat: OK, {} seeds, every arm win share 0.25 and place \
-         2.5 exactly",
+        "pair: self-check {name} at every seat: OK, {} seeds, every arm win share {win_null} and place \
+         {place_null} exactly",
         a.seeds.1 - a.seeds.0 + 1
     );
     Ok(())
@@ -352,11 +364,11 @@ mod tests {
     fn deck_shift_covers_every_seat_across_seeds_and_rotations() {
         // For any fixed seed, four rotations visit every deck shift once.
         for seed in [0u64, 1, 2, 3, 42, u64::MAX] {
-            let shifts: BTreeSet<usize> = (0..N).map(|r| deck_shift(seed, r)).collect();
+            let shifts: BTreeSet<usize> = (0..N).map(|r| deck_shift(seed, r, N)).collect();
             assert_eq!(shifts.len(), N, "seed {seed}: {shifts:?}");
         }
         // Under `--rotations 1` (rotation 0), four consecutive seeds visit every shift once.
-        let shifts: BTreeSet<usize> = (1..=4).map(|s| deck_shift(s, 0)).collect();
+        let shifts: BTreeSet<usize> = (1..=4).map(|s| deck_shift(s, 0, N)).collect();
         assert_eq!(shifts.len(), N, "seeds 1..=4 rot 0: {shifts:?}");
     }
 
@@ -449,7 +461,7 @@ mod tests {
         // Verify seat 0's commander rotates through all four commanders across seeds 1..=4.
         let mut seat0_cmds = BTreeSet::new();
         for seed in 1..=4u64 {
-            let live = game::Live::begin_rotated(&t, seed, deck_shift(seed, 0)).expect("begins");
+            let live = game::Live::begin_rotated(&t, seed, deck_shift(seed, 0, N)).expect("begins");
             let cmd = live
                 .g
                 .slots

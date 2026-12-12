@@ -539,7 +539,7 @@ pub fn count(t: &Tables, h: &Header, g: &Game) -> Result<[Counts; N], String> {
     tape.end(&live.g);
     c.close();
     let got = r.map(|()| live.played());
-    let again = tape.game(g.seed, usize::from(g.rotation), &got);
+    let again = tape.game(t.seats, g.seed, usize::from(g.rotation), &got);
     record::agree(g, &again, used, out)?;
     Ok(c.counts)
 }

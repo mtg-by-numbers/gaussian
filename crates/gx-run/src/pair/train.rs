@@ -87,7 +87,7 @@ fn shape(b: &Block) -> Shape {
 }
 
 /// The header of a record read with `s`.
-pub fn header(s: &Schema, commit: &str, label: &str, record: u64) -> Header {
+pub fn header(s: &Schema, commit: &str, label: &str, record: u64, seats: u8) -> Header {
     Header {
         commit: commit.to_owned(),
         cards: super::record::cards().to_owned(),
@@ -95,7 +95,7 @@ pub fn header(s: &Schema, commit: &str, label: &str, record: u64) -> Header {
         record,
         encoder: s.name.to_owned(),
         hash: s.hash(),
-        seats: N as u8,
+        seats,
         one: POT as u64,
         blocks: s.blocks.iter().map(shape).collect(),
         options: shape(&s.options),
@@ -174,17 +174,19 @@ pub struct Trainer {
 impl Trainer {
     /// Creates `path` (and its directory) and writes the header for the
     /// encoder `name`, the recorded arm `label` and the paired `gxgame/1`
-    /// header's digest `record`.
+    /// header's digest `record`, for games of `seats` seats (2 to [`N`]):
+    /// every value, share, place and left vector holds `seats` entries.
     pub fn create(
         path: &Path,
         name: &str,
         commit: &str,
         label: &str,
         record: u64,
+        seats: usize,
     ) -> Result<Trainer, String> {
         let reg = Registry::builtin();
         let s = *seat_encoder(&reg, name)?.schema();
-        let h = header(&s, commit, label, record);
+        let h = header(&s, commit, label, record, seats as u8);
         let at = |e: std::io::Error| format!("--train-record {}: {e}", path.display());
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(at)?;
@@ -412,7 +414,10 @@ impl Trainer {
     fn root_targets(&self, o: &Outcome) -> (Vec<Cand>, Vec<i64>, bool) {
         let n = usize::from(o.root_n);
         let visits: i64 = (0..n).map(|i| i64::from(o.root_visits[i])).sum();
-        let value: Vec<i64> = o.root_value.iter().map(|v| v / visits.max(1)).collect();
+        let value: Vec<i64> = o.root_value[..usize::from(self.h.seats)]
+            .iter()
+            .map(|v| v / visits.max(1))
+            .collect();
         let gated = o.sims < self.pol_min_sims;
         let cands = if gated {
             Vec::new()
@@ -479,6 +484,8 @@ impl Trainer {
             }
             None => (asked.choice, Vec::new(), vec![0; N], true, false),
         };
+        let mut value = value;
+        value.truncate(usize::from(self.h.seats)); // a leaf's zeros
         if usize::from(choice) >= k || cands.iter().any(|c| usize::from(c.option) >= k) {
             return Err(());
         }
@@ -542,6 +549,11 @@ impl Trainer {
             }
             Err(_) => (End::Stalled, vec![0; N], vec![0; N]),
         };
+        let seats = usize::from(self.h.seats);
+        let (mut place2, mut shares, mut left) = (place2, shares, self.left.to_vec());
+        place2.truncate(seats);
+        shares.truncate(seats);
+        left.truncate(seats);
         let e = Ending {
             seed,
             rotation: self.seat,
@@ -549,7 +561,7 @@ impl Trainer {
             turn: g.turn_plan.turn_no,
             place2,
             shares,
-            left: self.left.to_vec(),
+            left,
         };
         let mut b = Vec::new();
         let wrote = self

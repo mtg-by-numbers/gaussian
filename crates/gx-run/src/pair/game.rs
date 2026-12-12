@@ -66,6 +66,9 @@ pub struct Tables {
     pub decks: [Vec<u16>; N],
     /// Each deck's commander.
     pub commanders: [u16; N],
+    /// The game's seat count, 2 to [`N`] (`--game-seats`, issue #4180): seat
+    /// `k < seats` plays deck `k`; the layout stays n4 and the rest are empty.
+    pub seats: usize,
     /// Where the lists came from, for the output header.
     pub source: Source,
     /// What was stood in, for the output header (zeros when nothing was).
@@ -97,6 +100,8 @@ pub struct Played {
     /// The decision count after the apply that first showed each seat's
     /// `left` bit; `None` for a seat still in the game.
     pub left_at: [Option<u64>; N],
+    /// The game's seat count ([`Tables::seats`]).
+    pub seats: usize,
 }
 
 fn missing(m: &Missing) -> String {
@@ -117,9 +122,29 @@ pub fn fixed() -> Result<Tables, String> {
         book: c.book,
         decks: c.decks,
         commanders: c.commanders,
+        seats: N,
         source: Source::Fixed,
         standins: Stamp::none(N),
     })
+}
+
+impl Tables {
+    /// These tables played at `seats` seats (2 to [`N`]): the first `seats`
+    /// decks, in seat order.
+    pub fn with_seats(mut self, seats: usize) -> Result<Tables, String> {
+        if !(2..=self.seats).contains(&seats) {
+            return Err(format!(
+                "--game-seats {seats}: 2 to {} seats (the decks loaded)",
+                self.seats
+            ));
+        }
+        self.seats = seats;
+        if self.standins.digest == 0 {
+            self.standins.per_deck.truncate(seats);
+            self.standins.commander.truncate(seats);
+        }
+        Ok(self)
+    }
 }
 
 /// The four `.ids.tsv` deck lists under `dir`, linked into one program the
@@ -132,15 +157,26 @@ pub fn fixed() -> Result<Tables, String> {
 /// does (`gx_bench::real_cmdr::standins`); a card with no stand-in is still a
 /// refusal. Without it the lists link as written or not at all.
 pub fn lists(dir: &Path, decks: Option<&[String]>, standins: bool) -> Result<Tables, String> {
+    lists_for(dir, decks, decks.map_or(N, <[String]>::len), standins)
+}
+
+/// [`lists`] at `seats` seats (2 to [`N`]): without `decks`, `dir` must hold
+/// `seats` `.ids.tsv` files; with `decks`, `decks` names the `seats` stems.
+pub fn lists_for(
+    dir: &Path,
+    decks: Option<&[String]>,
+    seats: usize,
+    standins: bool,
+) -> Result<Tables, String> {
     let found = match decks {
         Some(stems) => named(dir, stems)?,
-        None => every(dir)?,
+        None => every(dir, seats)?,
     };
     link_found(found, standins)
 }
 
-/// Every `.ids.tsv` list under `dir`, sorted by file name; four of them.
-fn every(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+/// Every `.ids.tsv` list under `dir`, sorted by file name; `seats` of them.
+fn every(dir: &Path, seats: usize) -> Result<Vec<(String, PathBuf)>, String> {
     let mut found: Vec<(String, PathBuf)> = Vec::new();
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
@@ -154,9 +190,14 @@ fn every(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
         found.push((stem.to_owned(), path));
     }
     found.sort();
-    if found.len() != N {
+    if found.len() != seats {
+        let word = if seats == N {
+            "four".into()
+        } else {
+            seats.to_string()
+        };
         return Err(format!(
-            "{}: {N} `.ids.tsv` deck lists are needed, found {}; name four with --decks",
+            "{}: {seats} `.ids.tsv` deck lists are needed, found {}; name {word} with --decks",
             dir.display(),
             found.len()
         ));
@@ -166,13 +207,13 @@ fn every(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
 
 /// The lists `decks` names under `dir`, in the order named.
 fn named(dir: &Path, stems: &[String]) -> Result<Vec<(String, PathBuf)>, String> {
-    if stems.len() != N {
+    if !(2..=N).contains(&stems.len()) {
         return Err(format!(
-            "--decks: {N} deck stems are needed, found {}",
+            "--decks: 2 to {N} deck stems are needed, found {}",
             stems.len()
         ));
     }
-    let mut found: Vec<(String, PathBuf)> = Vec::with_capacity(N);
+    let mut found: Vec<(String, PathBuf)> = Vec::with_capacity(stems.len());
     for stem in stems {
         if found.iter().any(|(s, _)| s == stem) {
             return Err(format!("--decks: {stem} is named twice"));
@@ -186,12 +227,12 @@ fn named(dir: &Path, stems: &[String]) -> Result<Vec<(String, PathBuf)>, String>
     Ok(found)
 }
 
-/// `--decks A,B,C,D`: four deck stems, in seat order.
+/// `--decks A,B,...`: 2 to `N` deck stems, in seat order.
 pub fn parse_decks(text: &str) -> Result<Vec<String>, String> {
     let stems: Vec<String> = text.split(',').map(|s| s.trim().to_owned()).collect();
-    if stems.len() != N || stems.iter().any(String::is_empty) {
+    if !(2..=N).contains(&stems.len()) || stems.iter().any(String::is_empty) {
         return Err(format!(
-            "--decks {text}: {N} comma-separated stems expected"
+            "--decks {text}: 2 to {N} comma-separated stems expected"
         ));
     }
     Ok(stems)
@@ -229,8 +270,12 @@ fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, S
         });
     }
     let linked = link::link(&pool, &deck_lists).map_err(|r| refused(&r))?;
-    if linked.decks.len() != N {
-        return Err(format!("{} decks linked, {N} needed", linked.decks.len()));
+    let seats = found.len();
+    if linked.decks.len() != seats {
+        return Err(format!(
+            "{} decks linked, {seats} needed",
+            linked.decks.len()
+        ));
     }
     let format = &FORMATS[FormatId::Commander as usize];
     for (k, _) in found.iter().enumerate() {
@@ -245,13 +290,15 @@ fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, S
             return Err(format!("deck {k}: {e:?}"));
         }
     }
-    let decks: [Vec<u16>; N] = core::array::from_fn(|k| linked.decks[k].clone());
-    let commanders: [u16; N] = core::array::from_fn(|k| linked.commanders[k][0]);
+    // Past `seats` the arrays repeat the last deck; no seat plays them.
+    let decks: [Vec<u16>; N] = core::array::from_fn(|k| linked.decks[k.min(seats - 1)].clone());
+    let commanders: [u16; N] = core::array::from_fn(|k| linked.commanders[k.min(seats - 1)][0]);
     Ok(Tables {
         facts: facts_of(&linked.book),
         book: linked.book,
         decks,
         commanders,
+        seats,
         source: Source::Lists(found.into_iter().map(|(stem, _)| stem).collect()),
         standins: Stamp::of(&stood_all.iter().map(Option::as_ref).collect::<Vec<_>>()),
     })
@@ -337,7 +384,7 @@ fn list_codes(
 }
 
 /// Starts `seed`'s game over `t`'s decks shifted by `deck_shift` (seat `i`
-/// gets deck `(i + N - shift) % N`) and steps it to its first decision.
+/// gets deck `(i + n - shift) % n`) and steps it to its first decision.
 fn start(
     t: &Tables,
     deck_shift: usize,
@@ -346,20 +393,21 @@ fn start(
     x: &mut Scratch,
     program: &dyn gx_view::ce::part::Program,
 ) -> Result<Decision, String> {
-    let shift = deck_shift % N;
-    let decks: [&[u16]; N] = core::array::from_fn(|i| t.decks[(i + N - shift) % N].as_slice());
-    let cmds: [&[u16]; N] =
-        core::array::from_fn(|i| core::slice::from_ref(&t.commanders[(i + N - shift) % N]));
+    let n = t.seats;
+    let shift = deck_shift % n;
+    let at = |i: usize| if i < n { (i + n - shift) % n } else { i };
+    let decks: [&[u16]; N] = core::array::from_fn(|i| t.decks[at(i)].as_slice());
+    let cmds: [&[u16]; N] = core::array::from_fn(|i| core::slice::from_ref(&t.commanders[at(i)]));
     let setup = Setup {
-        decks: &decks,
-        life: commander::starting_life(FORMAT, N).unwrap_or(40),
+        decks: &decks[..n],
+        life: commander::starting_life(FORMAT, n).unwrap_or(40),
         format: FORMAT,
     };
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, program, &mut *x);
     let mut log = ();
     let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
-    commander::start_with(&mut cx, &setup, &cmds, Options { autopay: true })
+    commander::start_with(&mut cx, &setup, &cmds[..n], Options { autopay: true })
         .map_err(|e| format!("start refused: {e:?}"))?;
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, program, &mut *x);
@@ -400,6 +448,8 @@ pub struct Live {
     pub decisions: u64,
     /// The game reached its end (CR 104.1).
     pub over: bool,
+    /// The game's seat count ([`Tables::seats`]).
+    pub seats: usize,
 }
 
 impl Live {
@@ -425,6 +475,7 @@ impl Live {
             left_at: [None; N],
             decisions: 0,
             over: false,
+            seats: t.seats,
         })
     }
 
@@ -441,6 +492,7 @@ impl Live {
             left_at: self.left_at,
             decisions: self.decisions,
             over: self.over,
+            seats: self.seats,
         }
     }
 
@@ -515,6 +567,7 @@ impl Live {
             winners: self.g.header.seat_fields[WINNERS],
             left: self.g.header.seat_fields[LEFT],
             left_at: self.left_at,
+            seats: self.seats,
         }
     }
 }
@@ -526,7 +579,7 @@ impl Live {
 pub fn play(
     t: &Tables,
     seed: u64,
-    arms: &mut [Box<dyn Arm + '_>; N],
+    arms: &mut [Box<dyn Arm + '_>],
     cap: u64,
 ) -> Result<Played, String> {
     play_on(t, seed, arms, cap, None, None)
@@ -539,7 +592,7 @@ pub fn play(
 pub fn play_on(
     t: &Tables,
     seed: u64,
-    arms: &mut [Box<dyn Arm + '_>; N],
+    arms: &mut [Box<dyn Arm + '_>],
     cap: u64,
     tape: Option<&mut Tape>,
     train: Option<&mut Trainer>,
@@ -553,12 +606,15 @@ pub fn play_rotated(
     t: &Tables,
     seed: u64,
     deck_shift: usize,
-    arms: &mut [Box<dyn Arm + '_>; N],
+    arms: &mut [Box<dyn Arm + '_>],
     cap: u64,
     mut tape: Option<&mut Tape>,
     mut train: Option<&mut Trainer>,
 ) -> Result<Played, String> {
-    for (s, a) in arms.iter_mut().enumerate() {
+    if arms.len() < t.seats {
+        return Err(format!("game needs {} arms, got {}", t.seats, arms.len()));
+    }
+    for (s, a) in arms.iter_mut().take(t.seats).enumerate() {
         a.reset(seed, s as u8);
     }
     let mut live = Live::begin_rotated(t, seed, deck_shift)?;
@@ -588,7 +644,7 @@ pub fn play_rotated(
 fn steps(
     t: &Tables,
     seed: u64,
-    arms: &mut [Box<dyn Arm + '_>; N],
+    arms: &mut [Box<dyn Arm + '_>],
     cap: u64,
     live: &mut Live,
     mut tape: Option<&mut Tape>,

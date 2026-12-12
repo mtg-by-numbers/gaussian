@@ -201,6 +201,20 @@ pub fn table<'p>(
     seated(policies, names, program, facts)
 }
 
+/// Fresh arms, one per seat: `names[s]` at seat `s`, built in seat order, each
+/// its own instance as in [`table`].
+pub fn seated_for<'p>(
+    policies: &Policies,
+    names: &[&str],
+    program: &'p dyn Program,
+    facts: &'p CardFacts,
+) -> Result<Vec<Box<dyn Arm + 'p>>, String> {
+    names
+        .iter()
+        .map(|&name| arm(policies, name, program, facts))
+        .collect()
+}
+
 /// Four fresh arms, one per seat: `names[s]` at seat `s`, built in seat
 /// order, each its own instance as in [`table`].
 pub fn seated<'p>(
@@ -209,9 +223,7 @@ pub fn seated<'p>(
     program: &'p dyn Program,
     facts: &'p CardFacts,
 ) -> Result<[Box<dyn Arm + 'p>; 4], String> {
-    let mut out: Vec<Box<dyn Arm + 'p>> = Vec::with_capacity(4);
-    for name in names {
-        out.push(arm(policies, name, program, facts)?);
-    }
-    out.try_into().map_err(|_| "four arms".to_owned())
+    seated_for(policies, &names, program, facts)?
+        .try_into()
+        .map_err(|_| "four arms".to_owned())
 }

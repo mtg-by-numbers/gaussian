@@ -21,6 +21,18 @@ use crate::pair::game::{N, Played};
 /// Every seat of this layout, as a bit mask.
 pub const ALL: u8 = ((1u16 << N) - 1) as u8;
 
+/// The seats `p`'s game seated, as a bit mask (`ALL` at four seats).
+fn all(p: &Played) -> u8 {
+    ALL & (((1u16 << p.seats.min(N)) - 1) as u8)
+}
+
+/// The win share and place a pairing that says nothing gives at `seats`
+/// seats: `1/seats` and `(seats + 1) / 2` (0.25 and 2.5 at four, 0.5 and 1.5
+/// at two).
+pub fn nulls(seats: usize) -> (f64, f64) {
+    (1.0 / seats as f64, (seats as f64 + 1.0) / 2.0)
+}
+
 /// The seats of `mask`, in seat order.
 fn seats(mask: u8) -> Vec<usize> {
     (0..N).filter(|&s| mask & (1 << s) != 0).collect()
@@ -36,7 +48,7 @@ fn seats(mask: u8) -> Vec<usize> {
 /// A draw in which every seat left splits among all of them: the game is a
 /// draw, so no seat scores 0 for it.
 pub fn shares(p: &Played) -> [f64; N] {
-    let live = ALL & !p.left;
+    let live = all(p) & !p.left;
     let winners = p.winners & live;
     // A capped game is a draw among the live seats; so is a game over with no
     // winner.
@@ -48,7 +60,10 @@ pub fn shares(p: &Played) -> [f64; N] {
     let k = f64::from(side.count_ones());
     let mut out = [0.0f64; N];
     if k == 0.0 {
-        return [1.0 / (N as f64); N];
+        for v in &mut out[..p.seats] {
+            *v = 1.0 / (p.seats as f64);
+        }
+        return out;
     }
     for (s, v) in out.iter_mut().enumerate() {
         if side & (1 << s) != 0 {
@@ -69,7 +84,8 @@ pub fn shares(p: &Played) -> [f64; N] {
 /// Tied seats share the average of the places they occupy, so a game's four
 /// places sum to 10 whatever the tiering.
 pub fn places(p: &Played) -> [f64; N] {
-    let live = ALL & !p.left;
+    let mask = all(p);
+    let live = mask & !p.left;
     // `winners` is valid only while the game is over (13-seat-header), so a
     // capped game has its live seats as its top tier: a draw.
     let winners = if p.over { p.winners & live } else { 0 };
@@ -84,7 +100,7 @@ pub fn places(p: &Played) -> [f64; N] {
     }
     // Later leavers place better; a seat with no recorded ordinal (which a
     // finished game never has) places behind every seat that has one.
-    let mut gone = seats(p.left);
+    let mut gone = seats(p.left & mask);
     let at = |s: usize| p.left_at[s].unwrap_or(0);
     gone.sort_by(|&a, &b| at(b).cmp(&at(a)).then(a.cmp(&b)));
     let mut run: Vec<usize> = Vec::new();
@@ -272,6 +288,7 @@ mod tests {
             winners,
             left,
             left_at: at,
+            seats: N,
         }
     }
 

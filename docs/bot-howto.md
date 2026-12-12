@@ -276,10 +276,13 @@ is a setting, today's value its default, given as a flag (`--seq-alpha`, `--seq-
 or as a key of a `[rule]` table (`--rule FILE`), never both
 ([the rule table](eval/README.md#the-rule-table)). The report,
 `target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json`, has `"kind": "seats"` and one entry per arm
-under `arms`, with its win share at each seat in `by_seat`. Four identical arms rotate the
-decks across seats by `(seed + rotation) % 4` for self-play so no deck is pinned to one seat;
+under `arms`, with its win share at each seat in `by_seat`. Identical arms rotate the
+decks across seats by `(seed + rotation) % S` for self-play so no deck is pinned to one seat;
 pass `--seats-self-check` to skip deck rotation and check the pairing, as `--self-check` does.
-`--candidate` and `--field` work as before and cannot be combined with `--seats`.
+Pass `--game-seats S` (`2..=4`, default `4`) to play fewer seats on the same `n4` layout: the
+first `S` fixed decks (or `S` `--lists` decks), `S` rotations, and nulls `1/S` and `(S + 1) / 2`
+(`0.5` and `1.5` at two seats). `--candidate` and `--field` work as before and cannot be
+combined with `--seats`.
 
 ### A6. Where else the name works
 

@@ -187,12 +187,12 @@ fn run_to(args: &[&str], out: &str) -> String {
 fn every_listed_arm_sits_at_every_seat() {
     use crate::pair::seats::{listed_at, seat_of};
     for i in 0..4 {
-        let mut seats: Vec<usize> = (0..4).map(|r| seat_of(i, r)).collect();
+        let mut seats: Vec<usize> = (0..4).map(|r| seat_of(i, r, 4)).collect();
         seats.sort_unstable();
         assert_eq!(seats, [0, 1, 2, 3], "arm {i}");
-        assert_eq!(seat_of(i, 0), i);
+        assert_eq!(seat_of(i, 0, 4), i);
         for r in 0..4 {
-            assert_eq!(listed_at(seat_of(i, r), r), i, "arm {i} rotation {r}");
+            assert_eq!(listed_at(seat_of(i, r, 4), r, 4), i, "arm {i} rotation {r}");
         }
     }
 }

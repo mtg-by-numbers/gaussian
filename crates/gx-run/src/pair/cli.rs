@@ -24,7 +24,9 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --seeds A..B      the seed range, both ends included
   --commit SHA      the commit measured; the harness runs no git
   --cap N           decisions after which a game counts as capped (20000)
-  --rotations N     rotations per seed, 1..=4 (default 4)
+  --rotations N     rotations per seed, 1..=S (default S, the game's seats)
+  --game-seats S    seats in the game, 2..=4 (default 4): the first S fixed decks,
+                    or S stems of --decks; S rotations; nulls 1/S and (S+1)/2
   --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json,
                     with --seats target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json)
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
@@ -85,7 +87,7 @@ pub(super) fn parse_seeds(text: &str) -> Result<(u64, u64), String> {
 
 /// `W,X,Y,Z`: four arm names, one per seat, none empty. Commas inside `[...]`
 /// arm options (e.g. `signals=life,hand,...`) do not split arms.
-pub(super) fn parse_seats(text: &str) -> Result<[String; N], String> {
+pub(super) fn parse_seats(text: &str) -> Result<Vec<String>, String> {
     let mut names = Vec::new();
     let mut depth = 0usize;
     let mut start = 0usize;
@@ -111,23 +113,27 @@ pub(super) fn parse_seats(text: &str) -> Result<[String; N], String> {
     if names.iter().any(String::is_empty) {
         return Err(format!("--seats {text}: an empty arm name"));
     }
-    names
-        .try_into()
-        .map_err(|_| format!("--seats {text}: four arm names, one per seat"))
+    if !(2..=N).contains(&names.len()) {
+        return Err(format!("--seats {text}: 2 to {N} arm names, one per seat"));
+    }
+    Ok(names)
 }
 
-type ResolvedArms = (String, String, Option<String>, Option<[String; N]>);
+type ResolvedArms = (String, String, Option<String>, Option<Vec<String>>);
 
 fn resolve_arms(
     candidate: Option<String>,
     field: Option<String>,
     self_check: Option<String>,
-    seats: Option<[String; N]>,
+    seats: Option<Vec<String>>,
     defaults: Option<&str>,
 ) -> Result<ResolvedArms, String> {
     let keyed = |n: String| arm::keyed(&n, defaults);
     let (candidate, field) = (candidate.map(keyed), field.map(keyed));
-    let (self_check, seats) = (self_check.map(keyed), seats.map(|s| s.map(keyed)));
+    let (self_check, seats) = (
+        self_check.map(keyed),
+        seats.map(|s| s.into_iter().map(keyed).collect()),
+    );
     if seats.is_some() && (candidate.is_some() || field.is_some() || self_check.is_some()) {
         return Err("--seats names every seat; no --candidate, --field or --self-check".to_owned());
     }
@@ -158,7 +164,7 @@ struct RawFlags {
     decks: Option<Vec<String>>,
     self_check: Option<String>,
     standins: bool,
-    seats: Option<[String; N]>,
+    seats: Option<Vec<String>>,
     seats_self_check: bool,
     defaults: Option<String>,
     qgap: bool,
@@ -170,7 +176,8 @@ struct RawFlags {
     train_record_leaves: Option<u32>,
     train_samples_per_seat: Option<u32>,
     jobs: usize,
-    rotations: usize,
+    rotations: Option<usize>,
+    game_seats: usize,
     settings: seq::rule::Given,
 }
 
@@ -199,7 +206,8 @@ impl Default for RawFlags {
             train_record_leaves: None,
             train_samples_per_seat: None,
             jobs: 1,
-            rotations: super::ROTATIONS,
+            rotations: None,
+            game_seats: N,
             settings: seq::rule::Given::default(),
         }
     }
@@ -224,16 +232,20 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
                 .ok_or_else(|| format!("--jobs {value}: positive integer expected"))?
         }
         "--rotations" => {
-            raw.rotations = value
+            raw.rotations = Some(
+                value
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|&n| (1..=N).contains(&n))
+                    .ok_or_else(|| format!("--rotations {value}: integer in 1..={N} expected"))?,
+            )
+        }
+        "--game-seats" => {
+            raw.game_seats = value
                 .parse::<usize>()
                 .ok()
-                .filter(|&n| (1..=super::ROTATIONS).contains(&n))
-                .ok_or_else(|| {
-                    format!(
-                        "--rotations {value}: integer in 1..={} expected",
-                        super::ROTATIONS
-                    )
-                })?
+                .filter(|&n| (2..=N).contains(&n))
+                .ok_or_else(|| format!("--game-seats {value}: integer in 2..={N} expected"))?
         }
         "--out" => raw.out = Some(PathBuf::from(value)),
         "--defaults" => raw.defaults = Some(value.clone()),
@@ -280,11 +292,7 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
     Ok(())
 }
 
-fn validate_raw(
-    raw: &RawFlags,
-    self_check: bool,
-    seats: Option<&[String; N]>,
-) -> Result<(), String> {
+fn validate_raw(raw: &RawFlags, self_check: bool, seats: Option<&[String]>) -> Result<(), String> {
     if raw.decks.is_some() && raw.lists.is_none() {
         return Err("--decks names four lists of --lists DIR".to_owned());
     }
@@ -316,11 +324,32 @@ fn validate_raw(
             }
         }
     }
-    if self_check && raw.rotations != super::ROTATIONS {
+    let rotations = raw.rotations.unwrap_or(raw.game_seats);
+    let gs = raw.game_seats;
+    if rotations > gs {
         return Err(format!(
-            "--self-check requires all {} rotations (cannot combine with --rotations {})",
-            super::ROTATIONS,
-            raw.rotations
+            "--rotations {rotations}: at most --game-seats {gs}"
+        ));
+    }
+    if self_check && rotations != gs {
+        return Err(format!(
+            "--self-check requires all {gs} rotations (cannot combine with --rotations {rotations})"
+        ));
+    }
+    if let Some(s) = seats
+        && s.len() != gs
+    {
+        return Err(format!(
+            "--seats names {} arms; --game-seats is {gs}",
+            s.len()
+        ));
+    }
+    if let Some(d) = &raw.decks
+        && d.len() != gs
+    {
+        return Err(format!(
+            "--decks names {} lists; --game-seats is {gs}",
+            d.len()
         ));
     }
     if raw.seats_self_check {
@@ -331,11 +360,9 @@ fn validate_raw(
             }
             Some(_) => {}
         }
-        if raw.rotations != super::ROTATIONS {
+        if rotations != gs {
             return Err(format!(
-                "--seats-self-check requires all {} rotations (cannot combine with --rotations {})",
-                super::ROTATIONS,
-                raw.rotations
+                "--seats-self-check requires all {gs} rotations (cannot combine with --rotations {rotations})"
             ));
         }
     }
@@ -378,7 +405,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         raw.seats.take(),
         raw.defaults.as_deref(),
     )?;
-    validate_raw(&raw, self_check.is_some(), seats.as_ref())?;
+    validate_raw(&raw, self_check.is_some(), seats.as_deref())?;
     // `--self-check` reads no sequence: the null is its only verdict.
     let checking = self_check.is_some();
     Ok(Args {
@@ -410,6 +437,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         train_record_leaves: raw.train_record_leaves.unwrap_or(0),
         train_samples_per_seat: raw.train_samples_per_seat,
         jobs: raw.jobs,
-        rotations: raw.rotations,
+        rotations: raw.rotations.unwrap_or(raw.game_seats),
+        game_seats: raw.game_seats,
     })
 }
