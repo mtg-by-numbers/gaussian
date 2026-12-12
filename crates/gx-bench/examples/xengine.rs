@@ -728,7 +728,7 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(test)]
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 #[cfg(test)]
 #[path = "xengine/card_facts_tests.rs"]

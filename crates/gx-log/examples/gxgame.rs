@@ -2,8 +2,6 @@
 //! `cargo run -p gx-log --example gxgame -- inspect FILE`. Exits 1 at a
 //! refusal, naming it.
 
-gx_alloc::install!();
-
 use std::process::ExitCode;
 
 fn run(argv: &[String]) -> Result<String, String> {

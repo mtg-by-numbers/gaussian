@@ -59,8 +59,6 @@
 //! Output: one JSON line per row, in (seed, decision) order; the same seeds
 //! give the same bytes.
 
-gx_alloc::install!();
-
 mod metrics;
 mod rows;
 mod search;

@@ -17,8 +17,6 @@
 //! difference `A - B` over the seeds both arms read. Exit 1 when a document
 //! counts a settle point whose pool from events differs from the store's.
 
-gx_alloc::install!();
-
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 
