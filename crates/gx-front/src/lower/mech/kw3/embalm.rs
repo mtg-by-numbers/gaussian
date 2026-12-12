@@ -1,7 +1,7 @@
-//! Embalm (CR 702.128a) and eternalize (CR 702.129a): "[Cost], Exile this card
-//! from your graveyard: Create a token that's a copy of this card, except it's
-//! white (embalm) / black and 4/4 (eternalize), it's a Zombie in addition to
-//! its other types, and it has no mana cost. Activate only as a sorcery."
+//! Embalm (CR 702.128a) and eternalize (CR 702.129a): a card in its owner's
+//! graveyard is exiled, with a mana payment and at sorcery speed, for a token
+//! copy of itself that is also a Zombie and has no mana cost; the copy is white
+//! for embalm, black and 4/4 for eternalize.
 //!
 //! Lowers to [`Ability::Scoped`] with [`ScopeZone::Graveyard`] around an
 //! [`Ability::Activated`] with sorcery timing, cost `[Mana, Move(Source ->
