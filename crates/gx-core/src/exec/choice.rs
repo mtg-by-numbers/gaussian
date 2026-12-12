@@ -295,6 +295,14 @@ impl Exec<'_> {
             return Ok(false);
         };
         let prog = self.work.derive.prog;
+        // Wrong engine `was-attacking-read-now`: the combat status as it is
+        // after the move, which holds none (CR 603.10a, 608.2h).
+        let mut e = e;
+        if gx_state::mutant::on("was-attacking-read-now") {
+            let combat = (1u128 << pf::status::ATTACKING) | (1u128 << pf::status::BLOCKING);
+            let gone = combat << gx_view::chars::sig::STATUS;
+            e.signature = (u128::from_le_bytes(e.signature) & !gone).to_le_bytes();
+        }
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, o);
         let mut c = gx_view::chars::candidate(prog, &e, o, f, slot);
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, o);

@@ -22,16 +22,8 @@ pub(super) fn grant_part(
 ) -> Result<EffectPart, Refusal> {
     let mut ops = crate::layout::granted::grant_all(a, st, granted)?.into_iter();
     let op = ops.next().ok_or("engine:granted ability kind")?;
-    more.extend(ops.map(|op| EffectPart {
-        op,
-        from_regs: false,
-        live: None,
-    }));
-    Ok(EffectPart {
-        op,
-        from_regs: false,
-        live: None,
-    })
+    more.extend(ops.map(|op| EffectPart::new(op, false)));
+    Ok(EffectPart::new(op, false))
 }
 
 /// `out` and then `more`, within one effect's [`SLOT`] parts.

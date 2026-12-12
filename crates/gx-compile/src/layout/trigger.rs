@@ -143,7 +143,7 @@ pub(super) fn trigger_row_with(
     let first_attack = own_attack && nth == Some(1) && !once;
     let got = atkwith::cond(
         ev,
-        nth::cond(on, nth, once, counters, own_attack, body, st)?,
+        nth::cond((on, ev), nth, once, counters, own_attack, body, st)?,
         this,
         st,
     )?;
@@ -197,7 +197,8 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
         T::OnceEachTurn(inner) => (inner.as_ref(), Some(1), true),
         other => (other, None, false),
     };
-    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if *spells != Filter::Any) {
+    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if !nth::counted_cast(spells))
+    {
         return Err("engine:nth each turn".into());
     }
     Ok((ev, batch, nth, once))

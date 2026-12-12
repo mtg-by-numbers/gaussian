@@ -7,8 +7,8 @@
 //! check's `by`, read on the attacker's and the blocker's current
 //! characteristics. A set naming another object refuses
 //! `engine:blocked by scope`, and a game-state
-//! condition `engine:blocked by condition`; an effect that would make one has
-//! no home (`engine:blocked by effect`).
+//! condition `engine:blocked by condition`; an effect that makes one is
+//! `blocked_by_effect.rs`'s.
 
 gx_alloc::install!();
 

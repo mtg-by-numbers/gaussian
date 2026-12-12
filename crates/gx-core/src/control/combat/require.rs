@@ -42,6 +42,10 @@ pub const GOAD: i16 = 1;
 pub const SUSPECT: i16 = 2;
 /// A part's `p` that marks a Ring-bearer designation (CR 701.54).
 pub const RING_BEARER: i16 = 3;
+/// A rule part's `p` that marks a "can't be blocked by" effect (CR 509.1b,
+/// 611.2a): its record's object is the attacker, its blocker filter is
+/// `Program::effect_block`'s.
+pub const BLOCKED_BY: i16 = 4;
 /// `UNDESIGNATE` object id that ends suspect (CR 701.60a).
 pub const OBJ_SUSPECT: u8 = 11;
 /// `DESIGNATE` seat id that grants or advances The Ring emblem (CR 701.54a, 701.54c).

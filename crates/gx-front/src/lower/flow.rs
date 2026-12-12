@@ -22,7 +22,7 @@ use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -205,6 +205,27 @@ pub fn filtered(ev: &Value) -> Option<Result<(&Value, Effect), Refusal>> {
     }))
 }
 
+thread_local! {
+    /// Whether the m1_z13 lane is lowering a body whose source tests it turns
+    /// into the event subject's: [`check_event`] is asked again once it has.
+    static SUBJECT_TESTS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Restores [`SUBJECT_TESTS`] when dropped.
+pub struct SubjectTests(bool);
+
+impl Drop for SubjectTests {
+    fn drop(&mut self) {
+        SUBJECT_TESTS.with(|c| c.set(self.0));
+    }
+}
+
+/// Defers [`check_event`] for the rest of the caller's scope (CR 603.10a: the
+/// lane's `EventSubjectIs` is read from the object as the event names it).
+pub fn defer_event_check() -> SubjectTests {
+    SubjectTests(SUBJECT_TESTS.with(|c| c.replace(true)))
+}
+
 /// A cast trigger event `ev` (`{"Spell": {"event": "Cast", ..}}`) whose spell
 /// filter holds `ObjectFilter::Cast` (CR 601.2a, 603.2): the event with that
 /// member taken out, and the leading condition of the event it left (`None`
@@ -284,6 +305,9 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
 /// fails (608.2b), where the card means the object as it last existed
 /// (608.2h). `effects` is the lowered body, the leading effect included.
 pub fn check_event(event: &TriggerEvent, effects: &[Effect]) -> Result<(), Refusal> {
+    if SUBJECT_TESTS.with(Cell::get) {
+        return Ok(());
+    }
     let back = match event {
         // To the graveyard compiles to `On::ToGraveyard`, a look-back too.
         TriggerEvent::ZoneChange { from, to, .. } => {

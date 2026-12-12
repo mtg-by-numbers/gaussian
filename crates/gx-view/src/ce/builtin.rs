@@ -72,6 +72,21 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
             filter: part::Filter::SELF,
         });
     }
+    if routine == BUILTIN_ENTRY_COPY_ROUTINE {
+        // CR 707.2, 613.2a: the copiable values sit in the record's registers, as a compiled
+        // copy effect leaves them; no routine runs.
+        return (part == 0).then_some(part::Part {
+            ext: 0,
+            layer: layer::L1A,
+            op: part::Op::Copy,
+            arg: 0,
+            p: 0,
+            t: 1,
+            from_regs: true,
+            cda: false,
+            filter: part::Filter::SELF,
+        });
+    }
     prog.part(routine, part)
 }
 
@@ -92,3 +107,7 @@ pub const BUILTIN_HONE_ROUTINE: u16 = 0xFFFC;
 /// by its riot mark, not an ability ([`super::riot`]). No compiled or scenario
 /// routine reaches `0xFFFB` (`0xFFFC` to `0xFFFE` are taken above).
 pub const BUILTIN_RIOT_HASTE_ROUTINE: u16 = 0xFFFB;
+
+/// Built-in layer-1a routine of a permanent that entered as a copy (CR 614.1c, 707.2): one
+/// `Op::Copy` part, the copiable values in the record's registers. Nothing else reaches `0xFFFA`.
+pub const BUILTIN_ENTRY_COPY_ROUTINE: u16 = 0xFFFA;
