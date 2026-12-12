@@ -100,6 +100,11 @@ pub(super) fn records_x(ab: &Ability<'_>) -> bool {
     })
 }
 
+/// Whether leg kind `k` takes objects the activator chooses.
+pub(super) const fn takes_objects(k: u8) -> bool {
+    needs_candidates(k)
+}
+
 /// Whether `ab` carries an "activate only as an instant" restriction
 /// (`leg::INSTANT_ONLY`, CR 602.5e), so it cannot be activated while paying
 /// a cost (CR 605.3a).
