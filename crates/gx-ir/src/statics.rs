@@ -133,6 +133,17 @@ pub enum StaticCond {
     /// condition read in the layer walk. Where that condition cannot hold for
     /// want of a subject, its negation does not hold either.
     Not(Box<StaticCond>),
+    // #4582 PR 2 (D-LABEL append)
+    /// Applies only while the cards in the static's controller's own
+    /// graveyard have at least `n` different card types among them ("as long
+    /// as there are four or more card types among cards in your graveyard",
+    /// delirium; CR 611.3a, 205.2a, 404.1, 709.4): the types printed on each
+    /// card, a split card's two halves together, one count for each type.
+    YardTypesAtLeast(u8),
+    /// Applies only while the static's controller has at least `n` cards in
+    /// their hand ("at most `k` cards in hand" is [`Self::Not`] of this with
+    /// `k + 1`; CR 611.3a, 402.1).
+    HandAtLeast(u8),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

@@ -533,7 +533,7 @@ fn push_static_parts(
             | part::static_cond::OPPONENT_SEAT_COUNTERS
     ) || (reserve as u8 == part::static_cond::TURN_HISTORY
         && !gx_state::mutant::on("static-turn-history-not-rewalked"))
-        || (reserve as u8 == part::static_cond::YARD_AT_LEAST
+        || (cond::is_yard(reserve as u8)
             && !gx_state::mutant::on("static-yard-count-not-rewalked"));
     for i in 0..st.parts {
         let Some(p) = part_of(prog, st.routine, i) else {

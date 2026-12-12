@@ -9,6 +9,7 @@ gx_alloc::install!();
 use gx_front::json;
 use gx_front::lower::{ability, statics};
 use gx_ir::ability::Ability;
+use gx_ir::arith::History;
 use gx_ir::filter::CardType;
 use gx_ir::statics::StaticCond;
 
@@ -119,4 +120,90 @@ fn the_other_negations_stay_refused() {
             "{inner}"
         );
     }
+}
+
+/// A `Compare` of `left` with a constant.
+fn compare(left: &str, comparison: &str, n: i32) -> String {
+    format!(
+        r#"{{"kind":"Compare","args":{{"left":{left},"test":{{"kind":"Compare","args":{{"comparison":"{comparison}","value":{{"kind":"Constant","args":{n}}}}}}}}}}}"#
+    )
+}
+
+/// A count of the cards `filter` accepts in the controller's `zone`.
+fn cards_in(zone: &str, filter: &str) -> String {
+    format!(
+        r#"{{"kind":"CountObjects","args":{{"kind":"Zone","args":{{"scope":{{"Players":{{"zone":"{zone}","players":{YOU}}}}},"kind":"Card","filter":{filter}}}}}}}"#
+    )
+}
+
+/// The different values of `property` among the cards in the controller's graveyard.
+fn yard_distinct(property: &str, filter: &str) -> String {
+    format!(
+        r#"{{"kind":"CountDistinct","args":{{"objects":{{"kind":"Zone","args":{{"scope":{{"Players":{{"zone":"Graveyard","players":{YOU}}}}},"kind":"Card","filter":{filter}}}}},"property":"{property}"}}}}"#
+    )
+}
+
+const ANY: &str = r#"{"kind":"Any"}"#;
+/// A pump of `+1/+1`, so the tests read the gate of a static that is not a restriction.
+const PUMP: &str = r#"{"kind":"Pump","args":{"power":{"kind":"Constant","args":1},"toughness":{"kind":"Constant","args":1}}}"#;
+
+/// CR 205.2a, 709.4, 611.3a: "four or more card types among cards in your
+/// graveyard" (Oracle id 08adacab-96c3-4532-8ab3-0c8064fa4150).
+#[test]
+fn four_card_types_in_your_graveyard() {
+    let c = compare(&yard_distinct("CardTypes", ANY), "GreaterOrEqual", 4);
+    assert_eq!(cond(&c, PUMP), Ok(StaticCond::YardTypesAtLeast(4)));
+}
+
+/// Another property or a narrowed graveyard keeps its refusal.
+#[test]
+fn card_types_in_another_set_stay_refused() {
+    let c = compare(&yard_distinct("Colors", ANY), "GreaterOrEqual", 2);
+    assert_eq!(cond(&c, PUMP), Err("Condition::Compare".to_owned()));
+    let narrowed = compare(&yard_distinct("CardTypes", CREATURE), "GreaterOrEqual", 4);
+    assert_eq!(cond(&narrowed, PUMP), Err("shape:static card types".to_owned()));
+}
+
+/// CR 121.2, 500.4: "you have drawn two or more cards this turn" is the seat's draw tally.
+#[test]
+fn two_cards_drawn_this_turn() {
+    let draws = format!(
+        r#"{{"kind":"EventHistory","args":{{"event":{{"Player":{{"event":"Draws","objects":null,"players":{YOU}}}}},"measure":"Occurrences","window":"ThisTurn"}}}}"#
+    );
+    let c = compare(&draws, "GreaterOrEqual", 2);
+    assert_eq!(
+        cond(&c, PUMP),
+        Ok(StaticCond::TurnHistory(History::Draws, 2))
+    );
+}
+
+/// CR 402.1, 611.3a: "no cards in hand" and "at most one card in hand" are the
+/// negation of the hand at least one and at least two.
+#[test]
+fn at_most_so_many_cards_in_hand() {
+    let hand = cards_in("Hand", ANY);
+    let want = |k| Ok(StaticCond::Not(Box::new(StaticCond::HandAtLeast(k))));
+    assert_eq!(cond(&compare(&hand, "Equal", 0), PUMP), want(1));
+    assert_eq!(cond(&compare(&hand, "LessOrEqual", 1), PUMP), want(2));
+    assert_eq!(
+        cond(&compare(&hand, "GreaterOrEqual", 3), PUMP),
+        Ok(StaticCond::HandAtLeast(3))
+    );
+    // Exactly two, or another seat's hand, stays refused.
+    assert!(cond(&compare(&hand, "Equal", 2), PUMP).is_err());
+    let theirs = hand.replace(YOU, r#"{"kind":"Opponents"}"#);
+    assert!(cond(&compare(&theirs, "LessOrEqual", 1), PUMP).is_err());
+}
+
+/// CR 119.1, 611.3a: "at most five life" is the negation of at least six life.
+#[test]
+fn at_most_so_much_life() {
+    let life = r#"{"kind":"PlayerNumber","args":{"number":"Life","player":{"kind":"AbilityController"}}}"#;
+    assert_eq!(
+        cond(&compare(life, "LessOrEqual", 5), PUMP),
+        Ok(StaticCond::Not(Box::new(StaticCond::LifeAtLeast(6))))
+    );
+    // Equal to zero, and a bound the flag cannot hold, refuse.
+    assert!(cond(&compare(life, "Equal", 0), PUMP).is_err());
+    assert!(cond(&compare(life, "LessOrEqual", 127), PUMP).is_err());
 }
