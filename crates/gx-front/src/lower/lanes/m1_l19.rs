@@ -4,6 +4,7 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `Result { phase: After, result: r, index: 0 }` of an earlier `Move` of one target `i` to exile, a graveyard or the battlefield | `ObjRef::TargetBecame(i)` | 400.7, 608.2c |
+//! | `Result { phase: Before, result: r, index: 0 }` of an earlier `Move` of one target `i`, a card in a graveyard, to a hand | `ObjRef::Target(i)` | 608.2c |
 //! | `AuraAfterEnchantedLeft { aura: Source, host: EventSubject }` | `ObjRef::SourceBecame` | 400.7, 603.10a, 704.5m |
 //! | `EventDestination`, or `Query { index: 0, InZone(One(EventDestination), z) }`, in a trigger of the source's own move to a graveyard or exile `z` | `ObjRef::SourceBecame` | 400.7e, 603.6, 603.10a |
 //! | the same, in a trigger of another object's move from the battlefield to `z` | `ObjRef::EventDestination` | 400.7e, 603.6c, 603.10a |
@@ -37,6 +38,11 @@
 //!
 //! A move to a hand or a library leaves no object a later instruction can
 //! find (CR 400.2, 400.7): those refuse rather than read a stale reference.
+//! What the object was before a move to a hand is read from the target itself
+//! only when the target is announced as a card in a graveyard: it has the same
+//! characteristics in the hand. A permanent may have others there (its colours
+//! changed, or it was a copy; CR 400.7, 608.2h), so one from any other zone
+//! keeps the refusal `shape:result before`.
 //!
 //! "Put it into its owner's library `n`th from the top" (the `effect` hook):
 //! a `Move` whose destination is the library at `FromTop` of a constant `n`
@@ -76,6 +82,10 @@ pub const HOOKS: Hooks = Hooks {
 /// The member a resolved `Result` carries: the target its move named.
 const BECAME: &str = "became";
 
+/// The member a `Before` `Result` of a move from a graveyard to a hand carries:
+/// the target moved.
+const BEFORE: &str = "before";
+
 /// The member an event-destination node of a self-dying trigger carries.
 const OF_SOURCE: &str = "became_source";
 
@@ -94,7 +104,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !refers(a, to) {
         return None;
     }
-    match body_map_with(&single_marked(a), &|i, _| rewrite_for(to)(i)) {
+    match body_map_with(&targets_marked(a), &|i, _| rewrite_for(to)(i)) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
@@ -113,7 +123,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     if !refers(&a, Some(to)) {
         return None;
     }
-    match body_map_with(&single_marked(&a), &|i, _| rewrite_for(Some(to))(i)) {
+    match body_map_with(&targets_marked(&a), &|i, _| rewrite_for(Some(to))(i)) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
@@ -168,7 +178,14 @@ fn obj_ref(v: &Value) -> Answer<ObjRef> {
 /// The object a resolved `Result` node names.
 fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
     if args(v).get("phase").and_then(Value::str) != Some("After") {
-        return Err(shape("result before"));
+        // CR 608.2c: the card a move from a graveyard to a hand took, as it was
+        // before it moved: the target itself, whose characteristics a hand keeps.
+        return v
+            .get(BEFORE)
+            .and_then(Value::int)
+            .and_then(|i| u8::try_from(i).ok())
+            .map(ObjRef::Target)
+            .ok_or_else(|| shape("result before"));
     }
     v.get(BECAME)
         .and_then(Value::int)
@@ -194,8 +211,10 @@ fn refers(v: &Value, to: Leaves) -> bool {
     match v {
         Value::Obj(m) => {
             (kind(v) == Some("Result")
-                && args(v).get("phase").and_then(Value::str) == Some("After")
-                && v.get(BECAME).is_none())
+                && match args(v).get("phase").and_then(Value::str) {
+                    Some("After") => v.get(BECAME).is_none(),
+                    _ => v.get(BEFORE).is_none(),
+                })
                 || to.is_some_and(|z| of_source(v, z.zone).is_some_and(|x| !marked(x)))
                 || m.iter().any(|(_, x)| refers(x, to))
         }
@@ -279,9 +298,10 @@ fn moved_to(ev: &Value) -> Leaves {
     Some(Moved { zone, own })
 }
 
-/// A move seen so far: the `result` id of its instruction and the target it
-/// moved.
-type Seen = Vec<(i64, u8)>;
+/// A move seen so far: the `result` id of its instruction, the target it
+/// moved, and whether it moved it from a graveyard to a hand (no object a later
+/// instruction can find; only the `Before` of it can be read).
+type Seen = Vec<(i64, u8, bool)>;
 
 /// The rewrite for an ability whose event moved an object to `to`.
 fn rewrite_for(to: Leaves) -> fn(&[Value]) -> Swap<Vec<Value>> {
@@ -366,14 +386,18 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
     let a = args(v);
     if kind(v) != Some("Result")
         || v.get(BECAME).is_some()
-        || a.get("phase").and_then(Value::str) != Some("After")
+        || v.get(BEFORE).is_some()
         || a.get("index").and_then(Value::int) != Some(0)
     {
         return None;
     }
     let r = a.get("result").and_then(Value::int)?;
-    let &(_, target) = seen.iter().rev().find(|(id, _)| *id == r)?;
-    Some(with(v, BECAME, Value::Int(i64::from(target))))
+    let &(_, target, hand) = seen.iter().rev().find(|(id, ..)| *id == r)?;
+    match (a.get("phase").and_then(Value::str)?, hand) {
+        ("After", false) => Some(with(v, BECAME, Value::Int(i64::from(target)))),
+        ("Before", true) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
+        _ => None,
+    }
 }
 
 /// The marked copy of an event-destination reference `v` in a trigger of the
@@ -434,26 +458,88 @@ fn single_marked(a: &Value) -> Value {
     go(a, &slots)
 }
 
+/// The member a `Target` or `Targets` node carries when its word is announced
+/// as a card in a graveyard.
+const IN_GRAVEYARD: &str = "in_graveyard";
+
+/// `a` with its body's target nodes marked [`SINGLE`] and [`IN_GRAVEYARD`].
+fn targets_marked(a: &Value) -> Value {
+    graveyard_marked(&single_marked(a))
+}
+
+/// `a` with each node of its body that names a target announced as a card in a
+/// graveyard, and in no other zone, marked [`IN_GRAVEYARD`]. A nested ability
+/// has targets of its own, so nothing inside one is marked.
+fn graveyard_marked(a: &Value) -> Value {
+    fn go(v: &Value, slots: &[i64]) -> Value {
+        match v {
+            Value::Obj(_) if v.get("announcement").is_some() => v.clone(),
+            Value::Obj(m) => {
+                let out = Value::Obj(m.iter().map(|(k, x)| (k.clone(), go(x, slots))).collect());
+                let slot = match kind(v) {
+                    Some("Target") => args(v).get("slot").and_then(Value::int),
+                    Some("Targets") => args(v).int(),
+                    _ => None,
+                };
+                match slot {
+                    Some(s) if slots.contains(&s) => with(&out, IN_GRAVEYARD, Value::Bool(true)),
+                    _ => out,
+                }
+            }
+            Value::Arr(xs) => Value::Arr(xs.iter().map(|x| go(x, slots)).collect()),
+            _ => v.clone(),
+        }
+    }
+    let x = args(a);
+    if kind(a) == Some("WithPresentation") {
+        return match x.get("ability") {
+            Some(inner) => with(a, "args", with(x, "ability", graveyard_marked(inner))),
+            None => a.clone(),
+        };
+    }
+    let only_graveyard = |t: &&Value| {
+        let zones = t.get("kind").and_then(|k| k.get("Object")?.get("zones")?.arr());
+        matches!(zones, Some([z]) if z.str() == Some("Graveyard"))
+    };
+    let targets = x.get("announcement").and_then(|n| n.get("targets"));
+    let slots: Vec<i64> = targets
+        .and_then(Value::arr)
+        .unwrap_or(&[])
+        .iter()
+        .filter(only_graveyard)
+        .filter_map(|t| t.get("slot")?.int())
+        .collect();
+    match x.get("body") {
+        Some(body) if !slots.is_empty() => with(a, "args", with(x, "body", go(body, &slots))),
+        _ => a.clone(),
+    }
+}
+
 /// The `result` id and target of an instruction that moves one target to a
-/// public zone: exile (face up), a graveyard or the battlefield (CR 400.2).
-fn moved_target(inst: &Value) -> Option<(i64, u8)> {
+/// public zone, exile (face up), a graveyard or the battlefield (CR 400.2), or
+/// from a graveyard to a hand (the third member true).
+fn moved_target(inst: &Value) -> Option<(i64, u8, bool)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
     let a = args(inst);
     let op = a.get("operation")?;
     let m = args(op);
-    let public = match m.get("destination")?.obj()? {
+    let (public, hand) = match m.get("destination")?.obj()? {
         [(k, d)] => match k.as_str() {
-            "OwnersGraveyard" | "Battlefield" => true,
-            "Exile" => d.get("visibility").and_then(Value::str) == Some("FaceUp"),
-            _ => false,
+            "OwnersGraveyard" | "Battlefield" => (true, false),
+            "Exile" => (d.get("visibility").and_then(Value::str) == Some("FaceUp"), false),
+            "OwnersHand" => (true, true),
+            _ => (false, false),
         },
-        _ => false,
+        _ => (false, false),
     };
     let one = m.get("objects")?;
     let target = args(one);
     if kind(op) != Some("Move") || !public {
+        return None;
+    }
+    if hand && one.get(IN_GRAVEYARD).or_else(|| target.get(IN_GRAVEYARD)).is_none() {
         return None;
     }
     // "Up to one target" names its target as the word (`Targets(slot)`).
@@ -462,7 +548,7 @@ fn moved_target(inst: &Value) -> Option<(i64, u8)> {
         (Some("Targets"), _) if one.get(SINGLE).is_some() => u8::try_from(args(one).int()?).ok()?,
         _ => return None,
     };
-    Some((a.get("result")?.int()?, slot))
+    Some((a.get("result")?.int()?, slot, hand))
 }
 
 /// The target slot of a `Target { index: 0, slot }` reference.

@@ -209,7 +209,7 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
 }
 
 /// The `GET` property code of `p`.
-fn prop_code(p: Prop) -> u16 {
+pub(super) fn prop_code(p: Prop) -> u16 {
     u16::from(match p {
         Prop::Power => prop::POWER,
         Prop::Toughness => prop::TOUGHNESS,

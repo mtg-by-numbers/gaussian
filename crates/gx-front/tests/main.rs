@@ -87,6 +87,7 @@ files! {
     counter_filter = "counter_filter.rs",
     counter_spell = "counter_spell.rs",
     countered_trigger = "countered_trigger.rs",
+    counters_each = "counters_each.rs",
     counters_put_trigger = "counters_put_trigger.rs",
     created_replacements = "created_replacements.rs",
     created_shield = "created_shield.rs",
