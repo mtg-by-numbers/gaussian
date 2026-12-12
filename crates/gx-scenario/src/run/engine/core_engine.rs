@@ -71,7 +71,7 @@ impl Engine for CoreEngine {
     fn observe(&mut self, expect: &Expect) -> Observed {
         gx_state::mutant::with(self.mutation.engine_point(), || {
             each!(self, g => g.rebind_commanders(), ());
-            each!(self, g => g.observe(expect), Observed::Unknown)
+            each!(self, g => g.expect(expect), Observed::Unknown)
         })
     }
     fn open_decision(&mut self) -> Option<String> {
