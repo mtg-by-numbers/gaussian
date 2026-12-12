@@ -32,12 +32,20 @@ pub const UNROLL: u16 = 4;
 
 /// The token-making effects already compiled into this routine: one
 /// `CREATE_TOKEN` placeholder per effect.
-fn made(t: &Text<'_>) -> usize {
+pub(super) fn made(t: &Text<'_>) -> usize {
     let mut ks: Vec<&str> = t
         .lines
         .iter()
-        .filter_map(|l| l.strip_prefix("CREATE_TOKEN "))
-        .filter_map(|l| l.split(", ").nth(1))
+        .filter_map(|l| {
+            // An emblem (CR 114.1) shares the numbering: its face is the
+            // routine's next one, `CREATE_EMBLEM #J, who`.
+            l.strip_prefix("CREATE_TOKEN ")
+                .and_then(|l| l.split(", ").nth(1))
+                .or_else(|| {
+                    l.strip_prefix("CREATE_EMBLEM ")
+                        .and_then(|l| l.split(", ").next())
+                })
+        })
         .collect();
     ks.sort_unstable();
     ks.dedup();

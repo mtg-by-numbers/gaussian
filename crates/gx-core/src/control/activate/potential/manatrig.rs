@@ -40,12 +40,20 @@ fn unit_word(ty: u8) -> u32 {
     unit::word(unit::key(0, ty, unit::GENERIC), 1)
 }
 
-/// The rows of `seat` the potential counts, as one fixed array and its length
+/// Whether a "tapped for mana" trigger of any seat is in play (CR 106.12a): a game
+/// that only holds such a card somewhere has none.
+pub(crate) fn in_play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<bool, StepError> {
+    Ok(for_mana_rows(cx, None)?.1 != 0)
+}
+
+/// The rows of `seat` (of every seat for `None`) the potential counts, as one fixed array and its length
 /// (`trig_index`'s `Tap` bucket, the program rows carrying
 /// [`gx_prog::spell::this::FOR_MANA`]).
 fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
+    seat: Option<u8>,
 ) -> Result<([ForMana; MAX_FOR_MANA], usize), StepError> {
     let mut rows = [ForMana {
         ty: 0,
@@ -84,7 +92,7 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             continue;
         }
         let ctl = crate::control::activate::mana_trigger::controller_of(g, d, e.source);
-        if ctl != Some(seat) {
+        if ctl.is_none() || seat.is_some() && ctl != seat {
             continue;
         }
         let Some(slot) = rows.get_mut(n) else {
@@ -118,7 +126,8 @@ fn set_bits(b: &[u64]) -> impl Iterator<Item = usize> + '_ {
 /// Adds the mana `seat`'s "tapped for mana" rows give it (CR 106.12a): once
 /// per untapped source that taps for a type such a row hears (CR 605.1b,
 /// 605.4a). `skip` and `lost` are `try_potential_into_without`'s, so a source
-/// reserved for a cost is not counted.
+/// reserved for a cost is not counted. Returns whether `seat` has such a row
+/// in play.
 pub(super) fn bonus<
     J: Journal,
     L: FullLog + ?Sized,
@@ -132,8 +141,12 @@ pub(super) fn bonus<
     lost: Option<&crate::control::activate::bar::Lost>,
     extra_life: u32,
     cells: &mut [u32; unit::CELLS],
-) -> Result<(), StepError> {
-    let (rows, n) = for_mana_rows(cx, seat)?;
+) -> Result<bool, StepError> {
+    let (rows, n) = for_mana_rows(cx, Some(seat))?;
+    // No such trigger of the seat in play: no source adds anything.
+    if n == 0 {
+        return Ok(false);
+    }
     let mut gain = [0u32; unit::CELLS];
     let mut budget = super::legs::Budget::with_skip(extra_life, &skip);
     each(cx, seat, true, |cx, slot| {
@@ -191,5 +204,5 @@ pub(super) fn bonus<
             mana::merge(cells, w);
         }
     }
-    Ok(())
+    Ok(true)
 }

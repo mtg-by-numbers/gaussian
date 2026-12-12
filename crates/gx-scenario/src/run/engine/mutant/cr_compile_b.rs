@@ -207,6 +207,9 @@ group! {
     /// its yes or no even when no target was chosen or no card is left in
     /// exile, so the question has nothing to do (wrong, CR 608.2d).
     MayWithoutTargetAsks,
+    /// "Its owner puts it on the top or bottom" poses the choice to the
+    /// controller of the spell instead (wrong, CR 401.4).
+    TopOrBottomControllerDecides,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -234,6 +237,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::AnchorTestsOtherWord,
     &["614.12c"],
     &["a-chosen-anchor-word-ability-works-as-the-card-enters"],
+),
+(
+    M::TopOrBottomControllerDecides,
+    &["401.4"],
+    &["the-owner-of-a-stolen-creature-picks-top-or-bottom"],
 ),
 (
     M::LibraryFromTopIsTop,
@@ -554,6 +562,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::CdaSizeAsModifier, "gx-compile::cda"),
     (M::AnchorTestsOtherWord, "gx-compile::anchor"),
     (M::LibraryFromTopIsTop, "gx-compile::routine::dest"),
+    (M::TopOrBottomControllerDecides, "gx-compile::routine::dest"),
     (M::SourceBecameReadsGraveyardOnly, "gx-compile::routine::follow"),
     (M::ShuffledSetShufflesPerCard, "gx-compile::routine::dest"),
     (M::BatchedShuffleDropped, "gx-compile::routine::dest"),
@@ -679,6 +688,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CdaSizeAsModifier => "cda-size-as-modifier",
         M::AnchorTestsOtherWord => "anchor-tests-other-word",
         M::LibraryFromTopIsTop => "library-from-top-is-top",
+        M::TopOrBottomControllerDecides => "top-or-bottom-controller-decides",
         M::SourceBecameReadsGraveyardOnly => "source-became-reads-graveyard-only",
         M::ShuffledSetShufflesPerCard => "shuffled-set-shuffles-per-card",
         M::BatchedShuffleDropped => "batched-shuffle-dropped",

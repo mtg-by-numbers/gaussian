@@ -19,22 +19,26 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use std::collections::BTreeMap;
 
-/// Writes `ids[J]` over every `CREATE_TOKEN` placeholder `#J` of `ops`.
+/// Writes `ids[J]` over every `CREATE_TOKEN` placeholder `#J` (argument 1)
+/// and every `CREATE_EMBLEM` placeholder `#J` (argument 0) of `ops`.
 fn patch(ops: &mut [Op], ids: &[u16]) -> Result<(), String> {
     for op in ops.iter_mut() {
         let Ok(mut ins) = Instr::decode(*op) else {
             continue;
         };
-        if ins.op != Opcode::CreateToken {
-            continue;
-        }
-        let Some(Arg::Imm(j)) = ins.args.get(1).copied() else {
+        // A token's card is argument 1, an emblem's argument 0 (CR 114.1).
+        let at = match ins.op {
+            Opcode::CreateToken => 1,
+            Opcode::CreateEmblem => 0,
+            _ => continue,
+        };
+        let Some(Arg::Imm(j)) = ins.args.get(at).copied() else {
             return Err("token placeholder is not an immediate".into());
         };
         let id = *ids
             .get(usize::from(j))
             .ok_or_else(|| format!("token placeholder #{j} has no face"))?;
-        if let Some(b) = ins.args.get_mut(1) {
+        if let Some(b) = ins.args.get_mut(at) {
             *b = Arg::Imm(id);
         }
         *op = ins.encode().map_err(|e| format!("{e:?}"))?;
@@ -45,7 +49,7 @@ fn patch(ops: &mut [Op], ids: &[u16]) -> Result<(), String> {
 /// The program's token faces under construction.
 #[derive(Default)]
 struct Table {
-    ids: BTreeMap<(TokenFace, bool), u16>,
+    ids: BTreeMap<(TokenFace, bool, bool), u16>,
     names: BTreeMap<String, u32>,
     rows: Vec<Row>,
     row_names: Vec<u32>,
@@ -59,13 +63,18 @@ struct Table {
 impl Table {
     fn id(&mut self, f: &Face, first: usize) -> Result<u16, String> {
         // A tapped and an untapped token of one recipe are two faces (CR 614.1d).
-        let key = (f.key.clone(), f.tapped);
+        let key = (f.key.clone(), f.tapped, f.emblem);
         if let Some(&id) = self.ids.get(&key) {
             return Ok(id);
         }
         let id = u16::try_from(first + self.rows.len() + 1).map_err(|e| e.to_string())?;
         self.ids.insert(key, id);
-        let name = *self.names.entry(f.name.clone()).or_insert(u32::from(id));
+        // An emblem has no name (CR 114.3): name id 0, shared with no token.
+        let name = if f.emblem {
+            0
+        } else {
+            *self.names.entry(f.name.clone()).or_insert(u32::from(id))
+        };
         self.rows.push((*f.row).clone());
         self.row_names.push(name);
         self.has_back.push(f.back.is_some());

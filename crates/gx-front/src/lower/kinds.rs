@@ -240,6 +240,9 @@ pub const LOWERED: &[&str] = &[
     "Operation::KeywordEach",
     "KeywordAction::Amass",
     "KeywordAction::TapOrUntap",
+    "Operation::Manifest",
+    "ManifestSource::TopOfLibrary",
+    "KeywordAction::ManifestDread",
     "ActivatedKeyword::Exhaust",
     "ActivatedKeyword::Boast",
     "ManaProduction::Amount",
@@ -250,6 +253,7 @@ pub const LOWERED: &[&str] = &[
     "MovementDestination::OwnersGraveyard",
     "MovementDestination::Exile",
     "MovementDestination::Library",
+    "LibraryChooser::Owners",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

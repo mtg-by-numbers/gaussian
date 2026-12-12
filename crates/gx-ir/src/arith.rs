@@ -79,6 +79,9 @@ pub enum History {
     /// Permanent cards put into the player's graveyard this turn, one each,
     /// from any zone (CR 700.11, 500.4).
     Descended,
+    // #4658 (D-LABEL append)
+    /// Tokens the player created this turn, one each (CR 111.2, 500.4).
+    TokensCreated,
 }
 
 /// A number computed from other numbers (CR 107.1).

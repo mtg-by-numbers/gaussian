@@ -15,6 +15,7 @@ use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, TriggerEvent};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
+use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 
 mod costs;
@@ -173,6 +174,7 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         "OwnersHand" => Destination::Hand,
         "OwnersGraveyard" => Destination::Graveyard,
         "Exile" if field(a, "visibility").str() == Some("FaceUp") => Destination::Exile,
+        "Library" if top_or_bottom(a) => Destination::LibraryTopOrBottom,
         "Library" => match field(a, "position").str() {
             Some("Top") => Destination::LibraryTop,
             Some("Bottom") => Destination::LibraryBottom,
@@ -187,6 +189,15 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         return Err(shape("arrival"));
     }
     Ok(dest)
+}
+
+/// A library destination whose owner chooses top or bottom, arriving plain in
+/// the default order (CR 401.4: the owner decides; 400.3).
+fn top_or_bottom(a: &Value) -> bool {
+    field(a, "position")
+        .get("TopOrBottom")
+        .is_some_and(|p| field(p, "chooser").str() == Some("Owners"))
+        && field(a, "order").str() == Some("DestinationDefault")
 }
 
 fn counter(k: &Value) -> Result<Counter, Refusal> {
@@ -305,6 +316,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("AddMana") => super::mana::add_mana(a)?,
         Some("CreateTokens") => super::tokens::effect(a)?,
         Some("Keyword") => super::tokens::keyword_action(a)?,
+        Some("Manifest") => super::keyword_act::manifest(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
         Some("PlayCards") => super::play::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
@@ -376,6 +388,12 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // "You may [do something]; if you do, ..." where the thing done is an
         // action of the controller (`super::lanes::pay_by_doing`).
         if let Some((used, res)) = super::lanes::pay_by_doing::pair(ins, i) {
+            out.extend(res?);
+            i += used;
+            continue;
+        }
+        // A noted set and the uses that read it again (`super::lanes::note_objects`).
+        if let Some((used, res)) = super::lanes::note_objects::run(ins, i) {
             out.extend(res?);
             i += used;
             continue;
@@ -457,7 +475,18 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
             (inner, Some(e))
         }
     };
-    let event = trigger_event(ev)?;
+    // CR 702.105a, 508.1: "attacks a player with the most life" is the
+    // source's attack with dethrone's test of the defender at the declaration.
+    let (event, lead) = match super::atkdef::most_life(ev) {
+        Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
+        Some(e) => (
+            e,
+            Some(Effect::Intervening(Cond::OnEvent(Box::new(
+                Cond::DefenderHasMostLife,
+            )))),
+        ),
+        None => (trigger_event(ev)?, lead),
+    };
     // A trigger on the source's own move to a public zone holds that zone
     // while the announcement and the body lower, so "not the card this became"
     // there names the source's card (CR 400.2, 400.7e, 406.2, 603.6). Moves to

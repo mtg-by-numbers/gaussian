@@ -31,6 +31,10 @@ pub const BLOCKED_BY_ALL: u8 = 32;
 /// The object must be blocked if able, from an effect
 /// (`ch_flag::spare::BE_BLOCKED << ch_flag::RULE_SPARE_SHIFT`, CR 509.1c).
 pub const BE_BLOCKED: u8 = 64;
+/// An effect's goad: [`MUST_ATTACK`] and a `p` of the goad marker
+/// (`gx_core::control::combat::require::GOAD`), which the program's part table
+/// reads off this bit (CR 701.15a, 701.15b).
+pub const GOAD: u8 = 128;
 
 /// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
 /// not a rule bit: [`crate::combat`]) and for a seat rule (a player rule,
@@ -49,7 +53,10 @@ pub const fn bits(x: &Rule) -> Option<u8> {
         | Rule::MustBeBlockedByAllMatching(_)
         | Rule::MustAttackHostController
         | Rule::CantAttackYou { .. }
-        | Rule::CantAttackUnless(_) => return None,
+        | Rule::CantAttackUnless(_)
+        // A goad is an effect's alone, and its goader is its record's
+        // controller: `effect_op` (CR 701.15a).
+        | Rule::Goad => return None,
         // A rule of a seat is no layer bit: it is a player rule
         // (`crate::player_rule`, CR 402.2, 305.2, 702.11c).
         Rule::NoMaxHandSize | Rule::ExtraLands(_) | Rule::Hexproof => return None,
@@ -71,6 +78,7 @@ pub const fn effect_op(x: &Rule) -> Option<Op> {
     match x {
         Rule::MustBeBlockedByAll => Some(Op::Rule(BLOCKED_BY_ALL)),
         Rule::MustBeBlocked => Some(Op::Rule(BE_BLOCKED)),
+        Rule::Goad => Some(Op::Rule(GOAD)),
         _ => op(x),
     }
 }
@@ -81,6 +89,8 @@ pub fn part(x: &Rule, sc: &Scope) -> Result<PartRow, Refusal> {
     let op = op(x).ok_or_else(|| {
         if crate::player_rule::is_seat_rule(x) {
             "engine:player rule part".to_owned()
+        } else if matches!(x, Rule::Goad) {
+            "engine:goad part".to_owned()
         } else if crate::combat::is_lure(x) {
             "engine:lure part".to_owned()
         } else if crate::combat::is_other_req(x) {

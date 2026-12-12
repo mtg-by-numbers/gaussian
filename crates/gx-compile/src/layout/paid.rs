@@ -47,6 +47,7 @@ fn another(set: &ObjSet) -> bool {
 /// `k`, part `k` is a sacrifice of count 1, and no mana part has `X`
 /// (CR 107.3c).
 pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
+    reads_departed_source(cost, body)?;
     let mask = paid_mask(body);
     let attacked = paid_attacked_mask(body);
     if mask == 0 && attacked == 0 {
@@ -192,6 +193,43 @@ fn mark_attacked(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>) -> Result<bool
 pub(crate) fn none(body: &Body) -> Result<(), Refusal> {
     if paid_mask(body) != 0 || paid_attacked_mask(body) != 0 || paid_other(body) {
         return Err("compile:paid object outside activation".into());
+    }
+    Ok(())
+}
+
+/// CR 608.2h, 605.3b: a mana ability whose cost sacrifices its source and
+/// whose amount is read from that source (its counters or its power) would
+/// read the source after it left. A mana ability does not use the stack, so no
+/// last-known row is held for it and the read would answer 0: refused by name
+/// (`engine:counters as it last existed`), never a wrong number.
+fn reads_departed_source(cost: &gx_ir::cost::Cost, body: &Body) -> Result<(), Refusal> {
+    use gx_ir::arith::Expr;
+    use gx_ir::effect::Effect;
+    use gx_ir::filter::{ObjRef, ObjSet};
+    use gx_ir::value::Value;
+    let leaves = cost.parts.iter().any(|p| {
+        matches!(
+            p,
+            CostPart::Sacrifice {
+                set: ObjSet::One(ObjRef::Source),
+                ..
+            }
+        )
+    });
+    let reads = body.effects.iter().any(|e| {
+        matches!(
+            e,
+            Effect::AddManaCounted {
+                count: Value::Expr(x),
+                ..
+            } if matches!(
+                &**x,
+                Expr::CountersOn(_, ObjRef::Source) | Expr::Of(_, ObjRef::Source)
+            )
+        )
+    });
+    if leaves && reads {
+        return Err("engine:counters as it last existed".into());
     }
     Ok(())
 }

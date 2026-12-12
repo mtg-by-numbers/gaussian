@@ -1,0 +1,76 @@
+# Real modal landfall enchantment (Oracle id 16629f59-bae8-4c19-bf50-443eb0ed6856;
+# CR 608.2c, 611.2c, 122.6): its second mode notes the creatures its controller has
+# as it resolves, puts a counter on each and then grants each a keyword until end
+# of turn. Both uses act on that one group: the two creatures of the controller
+# have the counter and the keyword, an opponent's creature has neither, a creature
+# that enters afterwards has neither, and in the next turn the counters stay and
+# the keyword is gone.
+scenario a-noted-set-gets-its-counter-and-keyword-and-a-later-creature-gets-neither
+cites 608 611.2c
+source cr-rule 611.2c
+seats 4
+format commander
+tag trigger counters modes oracle multiplayer
+def "Field Charter" oracle 16629f59-bae8-4c19-bf50-443eb0ed6856
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bright Hound" oracle 5c05c350-1b11-4dda-9de6-01c7e0f07ffc
+def "Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Field Charter" as @charter
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p2 battlefield "Bright Hound" as @foe
+card p1 hand "Woods" as @land
+card p1 hand "Moss Bear" as @late
+mana p1 {1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+counter @b +1/+1 1
+has-keyword @a vigilance
+has-keyword @b vigilance
+stats @foe 3 4
+not-keyword @foe vigilance
+
+[actions]
+p1 cast @late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @late battlefield
+stats @late 2 2
+not-keyword @late vigilance
+has-keyword @a vigilance
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+counter @a +1/+1 1
+counter @b +1/+1 1
+not-keyword @a vigilance
+not-keyword @b vigilance

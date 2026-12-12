@@ -455,7 +455,11 @@ pub fn sets(lines: &[String]) -> u8 {
         .map(|i| i + 1)
         .max()
         .unwrap_or(0);
-    k << 4
+    // `MANIFEST ..., #2` (manifest dread, CR 701.62a) delivers its pick into `s0`.
+    let dread = lines
+        .iter()
+        .any(|l| l.starts_with("MANIFEST ") && l.ends_with(", #2"));
+    k.max(u8::from(dread)) << 4
 }
 
 /// The X pump's registers, loaded before its `ADD_EFFECT` reads them (CR

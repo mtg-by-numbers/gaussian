@@ -128,6 +128,7 @@ impl SacCache {
             if paid { &mut added } else { &mut s.cells },
             ab,
             seat,
+            Some(slot),
             (chosen, snow),
         );
         let ok = |s: &Supply, t: &crate::cost::WidePips| {
@@ -493,11 +494,11 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                         free_slot.insert((slot, sup)).1
                     }
                 };
-                merge_all(cx, &mut s.cells, &ab, seat, src);
+                merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
                 mana::pays(&s, total, admit)
             } else {
                 let kept = base.cells;
-                merge_all(cx, &mut base.cells, &ab, seat, src);
+                merge_all(cx, &mut base.cells, &ab, seat, Some(slot), src);
                 let ok = mana::pays(&base, total, admit);
                 base.cells = kept;
                 ok

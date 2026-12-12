@@ -53,6 +53,7 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     } else if x.spell == Use::None && x.ability == Use::None {
         return Err("compile:mana no use".into());
     }
+    zone_ok(x)?;
     let any_units = x.mana.iter().filter(|(m, _)| *m == Mana::Any).count();
     // One mana of any colour is split into one ability per colour first
     // (`routine::mana_choices`, CR 605.1a): left here, it is no mana ability.
@@ -63,14 +64,7 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     {
         return Err("compile:mana any colour outside a mana ability".into());
     }
-    let class = match &x.spell_subtype {
-        _ if crate::toggle::on("mana-restriction-ignored") => 0,
-        Some(name) => {
-            t.st.mana_class(name, x.spell == Use::Creature, x.ability_subtype.is_some())?
-        }
-        None if x.spell == Use::Any && x.ability == Use::Any => 0,
-        None => x.class(),
-    };
+    let class = class_of(x, t)?;
     if any_units > 1 {
         return each_unit(any_units, class, c, t);
     }
@@ -83,6 +77,37 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
     }
     Ok(())
+}
+
+/// The zone of the sources is a flag of a card-type or subtype ability use;
+/// `Any` and `None` have none to name (CR 109.2c).
+fn zone_ok(x: &ManaMore) -> Result<(), Refusal> {
+    use gx_ir::mana::Use;
+    if x.ability_any_zone
+        && x.ability_subtype.is_none()
+        && matches!(x.ability, Use::None | Use::Any)
+    {
+        return Err("compile:mana any zone with no ability use".into());
+    }
+    Ok(())
+}
+
+/// The restriction class of the production `x` (CR 106.6): the coded pair, or a
+/// place in the program's list (a subtype, or a pair of sources in any zone).
+fn class_of(x: &ManaMore, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    use gx_ir::mana::Use;
+    Ok(match &x.spell_subtype {
+        _ if crate::toggle::on("mana-restriction-ignored") => 0,
+        Some(name) => t.st.mana_class(
+            name,
+            x.spell == Use::Creature,
+            x.ability_subtype.is_some(),
+            x.ability_any_zone,
+        )?,
+        None if x.spell == Use::Any && x.ability == Use::Any => 0,
+        None if x.ability_any_zone => t.st.mana_pair_class(x.class())?,
+        None => x.class(),
+    })
 }
 
 /// Compiles mana that makes a trigger when spent (CR 106.6, 603.7a): one `ADD_MANA`
@@ -212,6 +237,8 @@ pub(super) fn counted(
     c.adds.push((ty, 0));
     let w = t.reg()?;
     t.lines.push(format!("MUL r{w}, {n}, #{per}"));
+    // CR 107.1b: a number below 0 (a negative power) is 0, so no mana.
+    t.lines.push(format!("MAX r{w}, r{w}, #0"));
     t.lines.push(format!("MIN r{w}, r{w}, #{MOST}"));
     t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
     t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
@@ -237,6 +264,8 @@ fn counted_pick(per: u8, count: &Value, c: &mut Compiled, t: &mut Text<'_>) -> R
     }
     let (w, d, e, u) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("MUL r{w}, {n}, #{per}"));
+    // CR 107.1b: a number below 0 (a negative power) is 0, so no mana.
+    t.lines.push(format!("MAX r{w}, r{w}, #0"));
     t.lines.push(format!("MIN r{w}, r{w}, #{MOST}"));
     t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
     t.lines.push(format!(

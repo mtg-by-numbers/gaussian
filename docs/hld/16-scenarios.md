@@ -873,6 +873,8 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
   `c = 1 + i % 4` and second seat `s = (c + i / 4 % 3) % 4 + 1`. No clock, no random source.
 - **Holes.** `{{hole}}`; an unknown hole and an unused binding are errors. Every def is an
   `oracle` def with an invented name.
+- **Mana.** One unit per printed symbol; a hybrid symbol is paid by its first half; `{N}` is N
+  colourless; a symbol the expander does not know refuses the card.
 - **Outcomes** as for relations; a refused action or an open decision is a template error.
 - **A wrong engine that real cards reach.** Each template names one, and a test shows it fails
   under it at an `[expect]` fact, on cases that play real cards.
@@ -880,6 +882,8 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
 | `block-matrix` | 509.1b, 702.9b, 702.13b, 702.28b, 702.31b, 702.36b, 702.118b | creatures whose abilities are all keywords, one an evasion keyword | `offered` / `not-offered block` against eight fixed blockers | `NoFlying` |
+| `short-pool` | 601.2h, 118.3, 107.4e | permanents with a plain cost and no cost-changing text | `castable` with the exact pool, `not-castable` one unit short | `RealFlexPipsUnread` |
+| `sacrifice-cost` | 118.8, 601.2b | instants and sorceries with a required sacrifice-one cost | `castable` / `not-castable`, from hand and with a free-cast permission | `OriginAdditionalCostUnchecked`, `AdditionalCostUnchecked` |
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
