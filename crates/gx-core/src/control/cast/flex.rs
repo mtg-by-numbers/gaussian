@@ -250,6 +250,7 @@ struct PayCx<'a> {
     more: &'a [Pips],
     inc: &'a Pips,
     red: &'a Pips,
+    only: &'a Pips,
     admit: u128,
     /// A rule lets mana of any type pay this spell (CR 609.4b): the symbols a
     /// choice adds are paid with any mana, so each is generic in the total.
@@ -262,13 +263,18 @@ impl PayCx<'_> {
     /// 107.4f, 118.7e, 118.7f). Zero allocations; callers cap at [`MAX_FLEX`].
     fn search(&self, base: &WidePips, rest: &[FlexPip], life: i32) -> bool {
         let Some((&pip, tail)) = rest.split_first() else {
-            let red = if reductions_off() { &[0; 8] } else { self.red };
+            let (only, red) = if reductions_off() {
+                (&[0; 8], &[0; 8])
+            } else {
+                (self.only, self.red)
+            };
             let mut adds = [*self.additional; 4];
             for (a, m) in adds.iter_mut().skip(1).zip(self.more) {
                 *a = *m;
             }
             let n = 1 + self.more.len().min(3);
-            let Some(mut t) = cost::total_wide(base, adds.get(..n).unwrap_or(&adds), self.inc, red)
+            let Some(mut t) =
+                cost::total_wide(base, adds.get(..n).unwrap_or(&adds), self.inc, (only, red))
             else {
                 return false;
             };
@@ -343,7 +349,7 @@ impl<'p> XPay<'p> {
         base: &WidePips,
         (cells, gen_only, admit): (&mana::Supply, u8, u128),
         (additional, more): (&Pips, &[Pips]),
-        (inc, red): (&Pips, &Pips),
+        (inc, red, only): (&Pips, &Pips, &Pips),
     ) -> bool {
         let pay = PayCx {
             cells,
@@ -352,6 +358,7 @@ impl<'p> XPay<'p> {
             more,
             inc,
             red,
+            only,
             admit,
             any: self.any,
         };
@@ -372,6 +379,7 @@ struct Judge<'p> {
     more: [Pips; 4],
     inc: Pips,
     red: Pips,
+    only: Pips,
     life: i32,
     rest: &'p [FlexPip],
     pip: FlexPip,
@@ -398,7 +406,7 @@ impl<'p> Judge<'p> {
         let mut cells = super::super::activate::try_potential(cx, seat)?;
         let admit = super::super::admit::admit(cx, f)?;
         let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
-        let (inc, red) = super::costmods::at_total(cx, o)?;
+        let (inc, red, only) = super::costmods::at_total(cx, o)?;
         let mut base = super::origin::base(cx, f, o, spell);
         // The reductions engine point breaks payment, not this filter.
         let on = base.is_some()
@@ -444,6 +452,7 @@ impl<'p> Judge<'p> {
             more: [spell.additional, kick_sum, more, chosen],
             inc,
             red,
+            only,
             life,
             rest,
             pip,
@@ -466,6 +475,7 @@ impl<'p> Judge<'p> {
             additional: &[0; 8],
             inc: &self.inc,
             red: &self.red,
+            only: &self.only,
             admit: self.admit,
             more: &self.more,
             any: self.any,
@@ -498,7 +508,7 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
     cells: &mana::Supply,
-    (inc, red): (&Pips, &Pips),
+    (inc, red, only): (&Pips, &Pips, &Pips),
     command: bool,
 ) -> Option<bool> {
     let prog = cx.env.derive.prog;
@@ -545,6 +555,7 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         more: &[],
         inc,
         red,
+        only,
         admit,
         any,
     };
@@ -579,7 +590,15 @@ pub(super) fn listing_plain<
     red: &Pips,
     command: bool,
 ) -> Option<bool> {
-    let ok = listing_pays(cx, seat, id, spell, memo.supply(), (&[0; 8], red), command)?;
+    let ok = listing_pays(
+        cx,
+        seat,
+        id,
+        spell,
+        memo.supply(),
+        (&[0; 8], red, &[0; 8]),
+        command,
+    )?;
     if !command {
         memo.paid = Some((id.1, id.2, ok));
     }

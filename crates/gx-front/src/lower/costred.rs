@@ -6,11 +6,13 @@
 //! player (`All`), over any spell filter the filter lowering has. A
 //! reduction names generic mana (no colour) or one colour that spills into
 //! generic when the cost has none of it (CR 118.7c); an increase names
-//! mana symbols, generic or one colour each. Refused by shape: an amount
-//! that is not a constant (`shape:cost amount`), a coloured reduction that
-//! does not spill (`shape:cost spill`), another cost part or symbol
+//! mana symbols, generic or one colour each. A reduction of colours that
+//! does not spill lowers coloured mana only (`coloured_only`, CR 118.7,
+//! 601.2f). Refused by shape: an amount that is not a constant
+//! (`shape:cost amount`), a `Reduce` that mixes coloured-only and other
+//! reductions (`shape:cost spill`), another cost part or symbol
 //! (`shape:cost increase`), other players (`PlayerSet::*`) and a static
-//! with several changes (`shape:cost changes`). Any other static, and any
+//! //! with several changes (`shape:cost changes`). Any other static, and any
 //! other player rule, returns `None`: today's path and today's refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -38,7 +40,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/2";
+pub const VERSION: &str = "costred/3";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -106,7 +108,7 @@ fn per_source_counter(amount: &Value) -> Option<Counter> {
 
 /// The reductions of a `Reduce`: constants (generic or one colour), or a single
 /// per-source-+1/+1-counter reduction.
-fn reductions(m: &Value) -> Result<(Pips, Scale), Refusal> {
+fn reductions(m: &Value) -> Result<(Pips, Scale, bool), Refusal> {
     let spill = m.get("spill_into_generic") == Some(&Value::Bool(true));
     let reds = m.get("reductions").and_then(Value::arr).unwrap_or(&[]);
     let colour_of = |r: &Value| -> Result<Option<Mana>, Refusal> {
@@ -114,17 +116,26 @@ fn reductions(m: &Value) -> Result<(Pips, Scale), Refusal> {
             None => None,
             Some(c) => Some(mana_of(colour(c).ok_or_else(|| shape("cost colour"))?)),
         };
-        // 118.7c: a coloured reduction past the coloured pips reduces
-        // generic; the engine has no reduction that does not.
-        if colour.is_some() && !spill {
-            return Err(shape("cost spill"));
-        }
         Ok(colour)
     };
+    // A coloured reduction that does not spill lowers coloured mana only
+    // (CR 118.7, 601.2f); the engine keeps those in a vector of their own, so
+    // one `Reduce` is all of one kind or all of the other (`shape:cost spill`).
+    let coloured = reds
+        .iter()
+        .any(|r| r.get("color").and_then(Value::str).is_some());
+    let only = coloured && !spill;
+    if only
+        && reds
+            .iter()
+            .any(|r| r.get("color").and_then(Value::str).is_none())
+    {
+        return Err(shape("cost spill"));
+    }
     if let [r] = reds
         && let Some(c) = per_source_counter(r.get("amount").unwrap_or(&Value::Null))
     {
-        return Ok((vec![(colour_of(r)?, 1)], Scale::PerSourceCounter(c)));
+        return Ok((vec![(colour_of(r)?, 1)], Scale::PerSourceCounter(c), only));
     }
     let mut out = Vec::new();
     for r in reds {
@@ -135,7 +146,7 @@ fn reductions(m: &Value) -> Result<(Pips, Scale), Refusal> {
         let n = count(amt)?;
         out.push((colour_of(r)?, n));
     }
-    Ok((out, Scale::Fixed))
+    Ok((out, Scale::Fixed, only))
 }
 
 /// The mana symbols of an `Increase`: each generic or one colour.
@@ -182,8 +193,8 @@ fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
     let m = rule.get("modifier").unwrap_or(&Value::Null);
     let (mk, body) = only(m).ok_or_else(|| shape("cost modifier"))?;
     let increase = mk == "Increase";
-    let (pips, scale) = if increase {
-        (increases(body)?, Scale::Fixed)
+    let (pips, scale, coloured_only) = if increase {
+        (increases(body)?, Scale::Fixed, false)
     } else {
         reductions(body)?
     };
@@ -193,6 +204,7 @@ fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
         pips,
         increase,
         scale,
+        coloured_only,
     })))
 }
 

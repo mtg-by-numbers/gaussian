@@ -268,6 +268,7 @@ pub(super) struct Pay {
     prior: Pips,
     inc: Pips,
     red: Pips,
+    only: Pips,
     cells: mana::Supply,
     gen_only: u8,
     admit: u128,
@@ -295,7 +296,7 @@ impl Pay {
         let base = total::with_generic(base, tax);
         let addl = cx.read(at_off + ADDL_AT, 2) as u16;
         let prior = sum(cx.g, cx.env.derive.prog, o.slot, addl);
-        let (inc, red) = costmods::at_total(cx, o)?;
+        let (inc, red, only) = costmods::at_total(cx, o)?;
         cx.pull(gx_view::derive::ViewId::SbaCand)?;
         let mut cells = super::super::activate::try_potential(cx, seat)?;
         let admit = super::super::admit::admit(cx, f)?;
@@ -306,17 +307,28 @@ impl Pay {
             prior,
             inc,
             red,
+            only,
             cells,
             gen_only,
             admit,
         }))
     }
 
+    /// The total with `kicks`, the coloured-only reductions taken first.
+    fn total(&self, kicks: Pips) -> Pips {
+        let add = [self.additional, kicks];
+        if self.only == [0; 8] {
+            cost::total(&self.base, &add, &self.inc, &self.red)
+        } else {
+            cost::total_with_only(&self.base, &add, &self.inc, (&self.only, &self.red))
+        }
+    }
+
     pub(super) fn pays_extra(&self, extra: Pips) -> bool {
         let Some(kicks) = checked_add_times(&self.prior, &extra, 1) else {
             return false;
         };
-        let mut t = cost::total(&self.base, &[self.additional, kicks], &self.inc, &self.red);
+        let mut t = self.total(kicks);
         if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
             *g = g.saturating_sub(self.gen_only);
         }
@@ -327,7 +339,7 @@ impl Pay {
         let Some(kicks) = checked_add_times(&self.prior, &step, n) else {
             return false;
         };
-        let mut t = cost::total(&self.base, &[self.additional, kicks], &self.inc, &self.red);
+        let mut t = self.total(kicks);
         if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
             *g = g.saturating_sub(self.gen_only);
         }
@@ -342,6 +354,7 @@ impl Pay {
         let removed = self
             .red
             .iter()
+            .chain(self.only.iter().take(5))
             .fold(0u32, |a, &r| a.saturating_add(u32::from(r)));
         let budget = self
             .cells

@@ -88,6 +88,8 @@ pub struct CostModWord {
     /// Counter kind id (`gx_view::sba_cand::counter`) scaling `pips` by the
     /// source permanent's counters, or 0 for a fixed modifier (CR 601.2f).
     pub per_counter: u8,
+    /// `cost-reduce-coloured-only`: lowers coloured mana only (CR 601.2f, 118.7).
+    pub coloured_only: bool,
 }
 
 /// What the `costs` lane's words fill in a `def`.
@@ -340,6 +342,7 @@ fn modifier(c: &mut Cur<'_>, d: &mut Def, increase: bool) -> Result<(), Problem>
         types,
         filter: None,
         per_counter: 0,
+        coloured_only: false,
     });
     Ok(())
 }
@@ -383,6 +386,7 @@ fn reduce_per_counter(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         types: 0,
         filter,
         per_counter: gx_view::sba_cand::counter::PLUS_ONE,
+        coloured_only: false,
     });
     Ok(())
 }
@@ -391,6 +395,17 @@ fn reduce_per_counter(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 /// less, a fixed amount (CR 601.2f, 118.7); the filter may read the source's
 /// choice (`chosen-type`, CR 607.2).
 fn cost_reduce_where(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    reduce_where(c, d, false)
+}
+
+/// `cost-reduce-coloured-only MANA SCOPE "FILTER"`: as `cost-reduce-where`, but
+/// the reduction lowers coloured mana only: never generic, the rest is
+/// dropped (CR 601.2f, 118.7).
+fn cost_reduce_coloured_only(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    reduce_where(c, d, true)
+}
+
+fn reduce_where(c: &mut Cur<'_>, d: &mut Def, coloured_only: bool) -> Result<(), Problem> {
     let line = c.line;
     let pips = mana(c, "a mana amount")?;
     let scope = match c.word("you, opponents or all")? {
@@ -415,6 +430,7 @@ fn cost_reduce_where(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         types: 0,
         filter,
         per_counter: 0,
+        coloured_only,
     });
     Ok(())
 }
