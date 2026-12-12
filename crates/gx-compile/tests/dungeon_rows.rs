@@ -34,14 +34,6 @@ fn dungeon(rooms: Vec<Ability>) -> Card {
     }
 }
 
-fn ops_of(c: &Card) -> Vec<Opcode> {
-    let row = compile(c, &Subtypes::default()).expect("compiles");
-    row.ops
-        .iter()
-        .map(|&o| Instr::decode(o).expect("decodes").op)
-        .collect()
-}
-
 #[test]
 fn a_dungeon_face_is_its_graph_and_one_room_trigger_each() {
     let c = dungeon(vec![
@@ -106,7 +98,7 @@ fn a_graph_that_is_not_one_refuses_by_name() {
 }
 
 #[test]
-fn venture_compiles_to_the_op_of_its_player() {
+fn a_venture_outside_a_dungeon_refuses_by_name() {
     let c = Card {
         types: vec![CardType::Sorcery],
         abilities: vec![Ability::Spell(Body {
@@ -115,5 +107,8 @@ fn venture_compiles_to_the_op_of_its_player() {
         })],
         ..Card::default()
     };
-    assert!(ops_of(&c).contains(&Opcode::Venture));
+    assert_eq!(
+        compile(&c, &Subtypes::default()).err(),
+        Some("engine:venture without a dungeon".into())
+    );
 }

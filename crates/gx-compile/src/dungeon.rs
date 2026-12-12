@@ -58,3 +58,26 @@ pub fn graph(c: &Card) -> Result<Vec<u16>, Refusal> {
     gx_prog::dungeon::Dungeon::new(0, &next).ok_or("engine:room graph")?;
     Ok(next)
 }
+
+/// The refusal of a venture the release cannot play: no real dungeon lowers yet, so
+/// the program holds none, and a venture with no marker must choose one and enter its
+/// first room (CR 701.49a). A card that ventures would count as working and start
+/// nothing, so it refuses by name; a dungeon face's own rooms (a graph) are exempt.
+/// The check that fails when a venture card compiles beside a program with no
+/// dungeon is `gx-bench`'s `real_dungeon` test; lift this refusal with it.
+pub(crate) fn refuse_free_venture(row: &crate::layout::Row) -> Result<(), Refusal> {
+    use gx_prog::op::Opcode;
+    if !row.dungeon.is_empty() {
+        return Ok(());
+    }
+    let venture = |ops: &[gx_prog::op::d02_ir_program_filters::Op]| {
+        ops.iter().any(|o| o.opcode == Opcode::Venture as u8)
+    };
+    if venture(&row.ops)
+        || row.abilities.iter().any(|a| venture(&a.ops))
+        || row.triggers.iter().any(|t| venture(&t.ops))
+    {
+        return Err("engine:venture without a dungeon".into());
+    }
+    Ok(())
+}
