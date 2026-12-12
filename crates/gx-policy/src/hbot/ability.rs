@@ -16,6 +16,7 @@
 //! | A5 | at most 4 activations of one source a turn; a source the table has no cell for is not activated again this turn | an activation that changes nothing on the board is offered again at the next priority, so the budget is what guarantees the turn ends | 605.1a |
 //! | A6 | an ability that would make its activator skip a turn is never taken: the printed facts carry no rider, so no activation is ever priced as one | a skipped turn costs an untap, a draw, a land drop and an attack, and nothing this stage can read proves the gain | 500.1 |
 //! | A7 | a loyalty ability outranks an ordinary one: ultimate, plus, zero, then the other minuses cheapest first; a minus that would kill the walker ranks below every ordinary ability | a walker may activate one loyalty ability a turn, so taking it forgoes nothing, but spending the walker itself forgoes the abilities it could still pay for | 606.2, 606.4 |
+//! | A8 | never an ability that only gives an effect, has no target and left its source as it was the last time this turn; never one with `{X}` and no target | the same effect again adds nothing, and the bot announces the least X, 0 | 611.2, 107.3a |
 //!
 //! The facts the rules read are the printed ones ([`AbilityFacts`]: mana
 //! cost, the mana-ability bit, the loyalty cost, an attach, a grant) and the
@@ -47,7 +48,7 @@
 //! the pump would still add, because the printed facts carry neither half.
 
 use gx_core::legal::class;
-use gx_encode::facts::AbilityFacts;
+use gx_encode::facts::{AbilityFacts, ability_effect};
 use gx_encode::view::Named;
 use gx_encode::{Pending, SeatView};
 
@@ -73,6 +74,14 @@ const MINUS: i32 = 1100;
 /// A minus that would kill the walker (CR 606.6, 704.5i): below every
 /// ordinary ability, which leaves the walker its remaining abilities.
 const KILLS_WALKER: i32 = 900;
+
+/// What else an ability may do that shows nowhere on its source (A8).
+const MORE: u16 = ability_effect::TARGET
+    | ability_effect::DRAW
+    | ability_effect::RAMP
+    | ability_effect::REMOVAL
+    | ability_effect::TOKEN
+    | ability_effect::RECURSION;
 
 /// A7: the rank of one loyalty ability of `s`.
 ///
@@ -133,6 +142,15 @@ fn rank(s: &Source, ability: u8, b: &Board, m: &Acts) -> Option<i32> {
     if ab.crew.is_some() && s.animated {
         return None;
     }
+    // A8: the same untargeted effect again, when the last time left the source
+    // as it was.
+    if ab.grant && ab.effects & MORE == 0 && m.idle(s, ability) {
+        return None;
+    }
+    // A8: an X nothing targets is announced as 0 (`choose`: the first listed).
+    if ab.effects & (ability_effect::X_COST | ability_effect::TARGET) == ability_effect::X_COST {
+        return None;
+    }
     // A5: the source's repeatability budget is spent, or the turn's table
     // holds no cell left for a source it has not counted.
     if m.full || m.count(s.at) >= MAX_ACTIVATIONS {
@@ -161,7 +179,7 @@ pub(super) fn choose(
     let o = v.options(p).ok()?;
     // The best candidate: its rank, its listed index, and what recording it
     // needs (A3 keeps the first of equal ranks).
-    let mut best: Option<(i32, usize, u16, u8, u64)> = None;
+    let mut best: Option<(i32, usize, &Source, u8)> = None;
     for i in 0..o.len() {
         if repeat.is_banned_at(p, key, i) {
             continue;
@@ -181,15 +199,15 @@ pub(super) fn choose(
         let Some(r) = rank(s, a.ability, b, m) else {
             continue;
         };
-        if best.is_none_or(|(x, _, _, _, _)| r > x) {
-            best = Some((r, i, at, a.ability, s.keywords));
+        if best.is_none_or(|(x, ..)| r > x) {
+            best = Some((r, i, s, a.ability));
         }
     }
-    let Some((_, i, at, ability, keywords)) = best else {
+    let Some((_, i, s, ability)) = best else {
         // A4: nothing ranks as worth taking, so the frame's pass ends the turn.
         return pass(p);
     };
-    if !m.note(at, ability, keywords) {
+    if !m.note(s, ability) {
         // A5: the table holds no cell for this source, so nothing more is
         // activated this turn.
         return pass(p);
@@ -199,7 +217,7 @@ pub(super) fn choose(
 
 #[cfg(test)]
 mod tests {
-    use super::{Acts, Board};
+    use super::{Acts, Board, ability_effect};
     use super::{KILLS_WALKER, MINUS, ORDINARY, PLUS, ULTIMATE, ZERO, loyalty_rank, rank};
     use crate::hbot::board::Source;
 
@@ -230,6 +248,36 @@ mod tests {
         let mut pump = Source::NONE;
         (pump.n_ab, pump.animated) = (1, true);
         assert_eq!(rank(&pump, 0, &Board::EMPTY, &Acts::NEW), Some(ORDINARY));
+    }
+
+    /// A8 (CR 611.2, 107.3a): an untargeted effect is not given twice when the
+    /// first time changed nothing on its source; one that grew it, aims at
+    /// something or does more is. An `{X}` nothing targets is never paid.
+    #[test]
+    fn an_effect_that_changed_nothing_is_not_given_again() {
+        let source = |effects| {
+            let mut s = Source::NONE;
+            (s.n_ab, s.size) = (1, (2, 2));
+            (s.ab[0].grant, s.ab[0].effects) = (true, effects);
+            s
+        };
+        let again = |effects, size| {
+            let (mut m, mut s) = (Acts::NEW, source(effects));
+            assert_eq!(rank(&s, 0, &Board::EMPTY, &m), Some(ORDINARY));
+            assert!(m.note(&s, 0));
+            s.size = size;
+            rank(&s, 0, &Board::EMPTY, &m)
+        };
+        let buff = ability_effect::BUFF;
+        assert_eq!(again(buff, (2, 2)), None);
+        assert_eq!(again(buff, (3, 2)), Some(ORDINARY), "it grew");
+        for more in [ability_effect::TARGET, ability_effect::DRAW] {
+            assert_eq!(again(buff | more, (2, 2)), Some(ORDINARY));
+        }
+        let x = ability_effect::X_COST;
+        assert_eq!(rank(&source(x), 0, &Board::EMPTY, &Acts::NEW), None);
+        let aimed = source(x | ability_effect::TARGET);
+        assert_eq!(rank(&aimed, 0, &Board::EMPTY, &Acts::NEW), Some(ORDINARY));
     }
 
     /// A7 (CR 606.2, 606.4, 606.6): the bands, high to low, on a walker with

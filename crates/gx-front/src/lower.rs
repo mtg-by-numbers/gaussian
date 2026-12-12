@@ -15,6 +15,7 @@
 pub mod ability;
 pub(crate) mod activators;
 mod backup;
+pub mod becomes;
 pub mod cache;
 pub mod case;
 mod census;
@@ -216,6 +217,10 @@ fn intrinsic(card: &mut Card) {
 type Face = (Card, Layout, Vec<ClassLevel>, Option<CaseMarks>);
 
 fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
+    // #4009: a creature type "becomes" set, read as added, is a set again.
+    if let Some(fixed) = becomes::fix(f)? {
+        return lower_face(&fixed);
+    }
     // #4417: a misread recipient is corrected on the decoded abilities first.
     if let Some(fixed) = selfhit::fix(f)? {
         return lower_face(&fixed);

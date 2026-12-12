@@ -51,6 +51,7 @@
 //! | A5 | at most four activations of one source a turn; a source the turn's table has no cell for is not activated again this turn | an activation the seat can repeat with no change to the board is offered again at the next priority | 605.1a |
 //! | A6 | an ability that would make its activator skip a turn is never taken: the printed facts carry no rider | a skipped turn costs an untap, a draw, a land drop and an attack, and nothing here proves the gain | 500.1 |
 //! | A7 | a loyalty ability outranks an ordinary one: ultimate, plus, zero, then the other minuses cheapest first; a minus that would kill the walker ranks below ordinary | a walker activates one loyalty ability a turn, but spending the walker itself forgoes what it can still pay for | 606.2, 606.4 |
+//! | A8 | never an ability that cannot do anything for this bot: one that only gives an effect, has no target and left its source as it was the last time this turn; one with `{X}` and no target, because the bot announces the least X | the first only adds the same effect again, the second is paid for X = 0 | 611.2, 107.3a |
 //!
 //! # The blocker rules (HB6)
 //!
@@ -158,6 +159,8 @@ struct Acts {
     ability: [u8; ACT_SOURCES],
     /// Each source's keyword set before that activation (A1).
     keywords: [u64; ACT_SOURCES],
+    /// Each source's power and toughness before that activation (A8).
+    size: [(i16, i16); ACT_SOURCES],
     /// How many cells are in use.
     used: u8,
     /// An activation found no cell: no more activations this turn (A5).
@@ -173,6 +176,7 @@ impl Acts {
         count: [0; ACT_SOURCES],
         ability: [0; ACT_SOURCES],
         keywords: [0; ACT_SOURCES],
+        size: [(0, 0); ACT_SOURCES],
         used: 0,
         full: false,
         spill: false,
@@ -207,9 +211,18 @@ impl Acts {
             .is_some_and(|i| self.ability[i] == ability && keywords & !self.keywords[i] != 0)
     }
 
-    /// Records one activation of ability `ability` of source `at`, whose
-    /// keyword set was `keywords` before it; `false` when the table is full.
-    fn note(&mut self, at: u16, ability: u8, keywords: u64) -> bool {
+    /// A8: ability `ability` was the last one of source `s` this turn, and `s`
+    /// looks as it did before it.
+    fn idle(&self, s: &board::Source, ability: u8) -> bool {
+        self.cell(s.at).is_some_and(|i| {
+            self.ability[i] == ability && self.keywords[i] == s.keywords && self.size[i] == s.size
+        })
+    }
+
+    /// Records one activation of ability `ability` of source `s` as it is
+    /// before it; `false` when the table is full.
+    fn note(&mut self, s: &board::Source, ability: u8) -> bool {
+        let at = s.at;
         let i = match self.cell(at) {
             Some(i) => i,
             None => {
@@ -226,7 +239,8 @@ impl Acts {
         };
         self.count[i] = self.count[i].saturating_add(1);
         self.ability[i] = ability;
-        self.keywords[i] = keywords;
+        self.keywords[i] = s.keywords;
+        self.size[i] = s.size;
         true
     }
 }

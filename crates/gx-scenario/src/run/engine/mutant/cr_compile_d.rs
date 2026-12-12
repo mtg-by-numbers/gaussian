@@ -97,6 +97,10 @@ group! {
     /// data lost "you control" is lowered with no controller, so the choice
     /// offers every seat's creatures (wrong, CR 608.2d, 109.5).
     TapChoiceDropsController,
+    /// "Becomes a <creature type>" of the three cards whose pinned data reads
+    /// it as an add is lowered as read, so the target keeps its creature
+    /// types (wrong, CR 205.1a, 613.1d).
+    BecomesTypeKeepsOthers,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -251,6 +255,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.26a", "118.12"],
         &["a-pick-of-creatures-to-tap-lists-your-own"],
     ),
+    (
+        M::BecomesTypeKeepsOthers,
+        &["205.3m"],
+        &["becoming-a-creature-type-replaces-the-creature-types"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -290,6 +299,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AlternativeCostNonManaDropped, "gx-front::lower::casting"),
     (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),
     (M::TapChoiceDropsController, "gx-front::lower::tapown"),
+    (M::BecomesTypeKeepsOthers, "gx-front::lower::becomes"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -322,5 +332,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AlternativeCostNonManaDropped => "alternative-cost-non-mana-dropped",
         M::ModalShiftSkipsExternalTarget => "modal-shift-skips-external-target",
         M::TapChoiceDropsController => "tap-choice-drops-controller",
+        M::BecomesTypeKeepsOthers => "becomes-type-keeps-others",
     }
 }

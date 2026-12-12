@@ -53,7 +53,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{comparison, number, player_ref};
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::arith::{Expr, History};
+use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
@@ -331,6 +331,9 @@ pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
         let z = at(h, "event").get("ZoneChange")?;
         zone_change(h, z).and_then(|e| match e {
             Expr::TurnHistory(p, hist) => Ok((p, hist, cmp, v)),
+            // #4400: an activation leg carries a fixed tally id, not a
+            // program watch (left for a later slice).
+            Expr::Watched { .. } => Err(shape("history watch activation")),
             _ => Err(shape("history zone change")),
         })
     };
@@ -495,8 +498,67 @@ fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
         (None, Some("Battlefield")) if at(z, "from").is_null() && creature_yours(o) => Ok(
             Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreatureEntered),
         ),
+        (Some("Battlefield"), Some("Graveyard")) => watched(WatchEdge::Died, o),
+        (None, Some("Battlefield")) if at(z, "from").is_null() => {
+            watched(WatchEdge::Entered, o)
+        }
         _ => Err(shape("history zone change")),
     }
+}
+
+/// `v` is one card type, subtype or token test, or the negation of one.
+fn watch_leaf(v: &Value) -> bool {
+    match kind(v) {
+        Some("CardType" | "Subtype") => args(v).str().is_some(),
+        Some("Token") => true,
+        Some("Not") => matches!(kind(args(v)), Some("CardType" | "Subtype" | "Token")),
+        _ => false,
+    }
+}
+
+/// `v` is a [`watch_leaf`] or one `AnyOf` of them.
+fn watch_part(v: &Value) -> bool {
+    match kind(v) {
+        Some("AnyOf") => args(v).arr().is_some_and(|a| !a.is_empty() && a.iter().all(watch_leaf)),
+        _ => watch_leaf(v),
+    }
+}
+
+/// "A [filter] died (entered the battlefield) under your control this turn"
+/// (CR 603.4, 608.2h, 700.4): the controller's own tally of the permanents
+/// that crossed `edge` and pass the filter, a watch the program declares
+/// ([`Expr::Watched`]). The objects are "controlled by you" and card types,
+/// subtypes, token or not, and at most the one `AnyOf` of them; any other
+/// clause (a name, a power, a state, another owner or controller) refuses by
+/// shape.
+fn watched(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
+    let refuse = || shape("history zone change");
+    if kind(o) != Some("AllOf") {
+        return Err(refuse());
+    }
+    let parts = args(o).arr().unwrap_or(&[]);
+    if parts.iter().filter(|p| yours(p)).count() != 1
+        || parts.iter().filter(|p| kind(p) == Some("AnyOf")).count() > 1
+    {
+        return Err(refuse());
+    }
+    let rest: Vec<&Value> = parts.iter().filter(|p| !yours(p)).collect();
+    if rest.is_empty() || !rest.iter().all(|p| watch_part(p)) {
+        return Err(refuse());
+    }
+    let mut fs = Vec::with_capacity(rest.len());
+    for p in rest {
+        fs.push(crate::lower::filter::filter(p)?);
+    }
+    let filter = if fs.len() == 1 {
+        fs.remove(0)
+    } else {
+        Filter::AllOf(fs)
+    };
+    Ok(Expr::Watched {
+        edge,
+        filter: Box::new(filter),
+    })
 }
 
 /// `PlayerIsActive` of player `p` (CR 102.1): "during your turn".

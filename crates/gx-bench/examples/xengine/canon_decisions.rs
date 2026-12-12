@@ -4,6 +4,8 @@
 
 #[path = "canon_attackers.rs"]
 mod canon_attackers;
+#[path = "canon_crew.rs"]
+mod crew;
 #[path = "canon_flex_announce.rs"]
 mod flex_announce;
 #[path = "canon_may.rs"]
@@ -344,12 +346,17 @@ impl<P: Program> CanonSession<'_, P> {
         if let Some(i) = self.kick_answer(&d, &buf[..n]) {
             return self.apply_native(&d, i);
         }
-        if let Some(i) = self.forced_pick(&d, &buf[..n]) {
+        let forced = match self.power_owed(&d) {
+            Some(owed) => self.crew_pick(owed, &buf[..n]),
+            None => self.forced_pick(&d, &buf[..n]),
+        };
+        if let Some(i) = forced {
             return self.apply_native(&d, i);
         }
         if self.encode_choose_options(&d, &buf[..n]).is_none() {
             return Ok(Outcome::Decision(d));
         }
+        self.crew_options(&d);
         // CR 616.1: a replacement order is its own kind, purpose 0 (canon.rs).
         let (k, purpose) = if self
             .cands

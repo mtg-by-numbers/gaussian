@@ -42,6 +42,7 @@ files! {
     backup = "backup.rs",
     batch_trigger = "batch_trigger.rs",
     battlefield_arrival_counters = "battlefield_arrival_counters.rs",
+    becomes = "becomes.rs",
     becomes_target = "becomes_target.rs",
     boast = "boast.rs",
     bound_value = "bound_value.rs",
