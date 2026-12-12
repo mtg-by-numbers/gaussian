@@ -33,6 +33,7 @@ gx_tests(
         "adventure_rows",
         "anchor_words",
         "census",
+        "event_placements",
         "combat_words",
         "census_mech",
         "census_target_reads",

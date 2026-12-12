@@ -130,6 +130,7 @@ files! {
     enter_pair1_if = "enter_pair1_if.rs",
     entry_grant = "entry_grant.rs",
     equip_not_self = "equip_not_self.rs",
+    event_placements = "event_placements.rs",
     event_subject = "event_subject.rs",
     event_subject_and_sacrifice = "event_subject_and_sacrifice.rs",
     event_subject_cond = "event_subject_cond.rs",

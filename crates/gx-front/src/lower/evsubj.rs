@@ -15,7 +15,7 @@
 
 use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::dmgtrig::{Recipients, Subject};
+use gx_ir::dmgtrig::{Per, Recipients, Subject};
 use gx_ir::filter::{Filter, ObjRef};
 
 std::thread_local! {
@@ -64,6 +64,35 @@ fn single_event(mut ev: &TriggerEvent) -> &TriggerEvent {
             TriggerEvent::OnceEachTurn(inner) | TriggerEvent::NthEachTurn(inner, _) => ev = inner,
             _ => return ev,
         }
+    }
+}
+
+/// Whether `event` names exactly one object, so a condition on "it" or "that
+/// creature" in its body reads one object of the event group (CR 603.2,
+/// 608.2h): a zone change, a leave, a tap, an attack or block declaration, a
+/// spell cast (the spell is the subject) and damage with one object
+/// named by it (the one source, or the one recipient). Not a turn event (no object), a [`TriggerEvent::Batch`] ("one or
+/// more", CR 603.2c) nor damage from or to several objects at once.
+pub fn names_one_object(event: &TriggerEvent) -> bool {
+    match single_event(event) {
+        TriggerEvent::ZoneChange { .. }
+        | TriggerEvent::Leaves(_)
+        | TriggerEvent::BecomesTapped(_)
+        | TriggerEvent::Attacks(_)
+        | TriggerEvent::AttacksDefender { .. }
+        | TriggerEvent::Blocks(_)
+        | TriggerEvent::Cast { .. } => true,
+        // The group names the dealing source for a source's trigger (one
+        // source unless several deal at once, `Per::Recipient`) and the
+        // recipient object for a recipient's (one unless it is dealt to
+        // several at once, `Per::Source`).
+        TriggerEvent::Damage(d) => match d.subject {
+            Subject::Source => d.per != Per::Recipient,
+            Subject::Recipient => {
+                matches!(d.recipients, Recipients::Objects(_)) && d.per != Per::Source
+            }
+        },
+        _ => false,
     }
 }
 
