@@ -127,6 +127,9 @@ pub use protect::{face_entry, protected_from};
 mod rules;
 pub use rules::{block_reqs, cant_untap};
 mod scope;
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub use scope::count::count_passes;
 pub(crate) mod seed;
 mod subtype;
 mod trace;
@@ -265,6 +268,10 @@ struct Walk<'w, 'f> {
     /// marks: the links pool does not change during a walk, so one lookup per
     /// source serves every slot its scope tests (CR 607.2).
     chosen_memo: core::cell::Cell<Option<(u32, chosen::Marks)>>,
+    /// The last plain count of layer 7, for every seat ([`scope::count::BySeat`]).
+    count_memo: core::cell::Cell<Option<scope::count::BySeat>>,
+    /// Each seat's last count of layer 7 with a subtype.
+    subtype_memo: [core::cell::Cell<scope::count::OfSubtype>; 8],
     /// The battlefield segment's slots as a set, built once per walk: the
     /// only slots a filtered scope can reach (CR 611.3a).
     bf: [u32; MAX_WORDS],
@@ -534,6 +541,8 @@ fn walk_layers<'a>(
         ndeclined: 0,
         grants: &mut *r.work.grants,
         chosen_memo: core::cell::Cell::new(None),
+        count_memo: core::cell::Cell::new(None),
+        subtype_memo: [const { core::cell::Cell::new(None) }; 8],
         bf: [0; MAX_WORDS],
         off_field: false,
         keyword_cells: true,
