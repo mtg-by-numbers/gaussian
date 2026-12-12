@@ -1,0 +1,51 @@
+# CR 702.98a, 613.1f: the bar is the creature's own ability, so it ends when the
+# creature loses all abilities, even with the +1/+1 counter still on it. The
+# defending seat casts the real unleash creature (Oracle id
+# 39d4373b-35b4-4ceb-b4d5-9ca474365eb0) and takes the counter; a real Aura
+# (Oracle id 32249228-e300-4865-b977-5e1f285d02f2) then makes it lose all
+# abilities, and it is given a block decision.
+scenario an-unleashed-creature-that-loses-all-abilities-can-block
+cites 702.98a
+source cr-rule 702.98a
+seats 2
+format duel
+tag combat keyword counter layers oracle
+def "Riot Goblin" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+def "Unleash Horror" oracle 39d4373b-35b4-4ceb-b4d5-9ca474365eb0
+def "Pond Curse" oracle 32249228-e300-4865-b977-5e1f285d02f2
+
+[setup]
+card p1 battlefield "Riot Goblin" as @a
+card p2 hand "Unleash Horror" as @h
+card p1 hand "Pond Curse" as @curse
+mana p2 {3}{B}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @h
+p2 pass
+p1 pass
+p2 choose 0
+
+[expect]
+stats @h 6 4
+
+[actions]
+p2 pass-to p1 main1
+# Two blue mana, generic-spendable (type blue, count 2: 0x00022100).
+p1 op ADD_MANA p1 139520
+p1 cast @curse target @h
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
