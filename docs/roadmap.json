@@ -748,7 +748,7 @@
           "start": "2026-12-02T10:16",
           "end": "2026-12-17",
           "state": "active",
-          "measure": "four hbot seats finish 800 of 800 games on the real lists with 0 loops; win share by seat 0.19 to 0.29 (docs/policies.md, Baselines)",
+          "measure": "plays substituted lists; real lists wait",
           "after": [
             "M1"
           ],
