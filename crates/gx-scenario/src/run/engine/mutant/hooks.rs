@@ -96,6 +96,12 @@ pub(in crate::run::engine) trait Hooks: Copy {
         life
     }
 
+    /// Whether the legal listing holds `want`, as the wrong engine reads it
+    /// (`found` is what the legal listing says).
+    fn listed<G: Layout>(self, _g: &mut Game<G>, _want: u32, found: bool) -> bool {
+        found
+    }
+
     /// The store after `control::game` dealt (CR 103.x, 800.6, 800.7).
     fn dealt<G: Layout>(self, _g: &mut Game<G>) -> Result<(), Refusal> {
         Ok(())
