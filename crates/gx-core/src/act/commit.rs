@@ -120,6 +120,7 @@ where
         && crate::trigger::inherent::has_combat_damage(g, rows);
     let speed_loss = crate::trigger::inherent::has_speed_loss(g, rows);
     let siege_rem = crate::trigger::siege::has_defense_removal(pcx.prog, rows);
+    let room = crate::trigger::room::any(pcx.prog, rows);
     // CR 715.2b: a Saga's lore rows are one per object per batch.
     if pcx.prog.has_sagas() {
         crate::trigger::program::chapter::one_lore_row_each(rows).map_err(ActError::Trigger)?;
@@ -129,6 +130,7 @@ where
         && !inherent_dmg
         && !speed_loss
         && !siege_rem
+        && !room
         && !crate::trigger::madness::any(pcx.prog, rows)
         && snaps.is_empty()
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
@@ -148,6 +150,7 @@ where
     let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches)
         .map_err(ActError::Trigger)?;
     let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
+    let flags = (flags.0, flags.1, flags.2, flags.3, room);
     if any_attached && !matches.as_slice().is_empty() {
         lki::with_hosts(g, rows, |g, hosts| {
             commit_phases::<J, L, G>(
@@ -179,11 +182,12 @@ fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     (rows, hosts, batch): (&[Event], &[u32], u16),
     (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, &tally::Pre<'_>),
-    (combat, inherent_dmg, speed_loss, siege_watch): (
+    (combat, inherent_dmg, speed_loss, siege_watch, room): (
         bool,
         bool,
         bool,
         Option<&crate::trigger::siege::SiegeWatch>,
+        bool,
     ),
     matches: &mut crate::trigger::Matches,
 ) -> Result<(), ActError>
@@ -236,6 +240,9 @@ where
                 crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)?;
             }
             crate::trigger::madness::pend_exiled::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
+            if room {
+                crate::trigger::room::pend_entered::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
+            }
             Ok(())
         })();
         tri.map_err(ActError::Trigger)?;

@@ -41,6 +41,11 @@
 //!   `Cause::Sacrifice` (CR 701.21a, even if redirected by a replacement, CR
 //!   614.6) counts once for the seat that controlled it on the battlefield
 //!   (CR 608.2h).
+//! - [`DESCENDED`] (18): a permanent card put into a graveyard from any zone
+//!   (CR 700.11) counts once for the graveyard's owner. The card's printed
+//!   front is tested, so a token, a copy, an instant and a sorcery do not
+//!   count; the destination is the move's own, so a replaced move counts
+//!   where it went.
 //!
 //! - Watches (#4400, `Program::history_watches`; ids `WATCH_FROM + k`): a
 //!   permanent that enters under a seat's control and passes watch `k`'s
@@ -59,7 +64,9 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge};
-use gx_prog::subtype_kinds::ty::{CREATURE, INSTANT, LAND, SORCERY};
+use gx_prog::subtype_kinds::ty::{
+    ARTIFACT, BATTLE, CREATURE, ENCHANTMENT, INSTANT, LAND, PLANESWALKER, SORCERY,
+};
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, tally};
 use gx_state::journal::{FullLog, Journal};
@@ -128,10 +135,18 @@ const _: () = assert!(SACRIFICES == gx_prog::spell::tally::SACRIFICES as usize);
 pub(crate) const CRIMES: usize = tally::FIRST + 9;
 const _: () = assert!(CRIMES == gx_prog::spell::tally::CRIMES as usize);
 
+/// Permanent cards a seat owned that were put into its graveyard this turn:
+/// the row's eleventh open id (`gx_prog::spell::tally::DESCENDED`).
+pub(crate) const DESCENDED: usize = tally::FIRST + 10;
+const _: () = assert!(DESCENDED == gx_prog::spell::tally::DESCENDED as usize);
+
+/// Card types a permanent card has on its printed front (CR 110.4, 700.11).
+const PERMANENT_TYPES: u16 = ARTIFACT | BATTLE | CREATURE | ENCHANTMENT | LAND | PLANESWALKER;
+
 // Watch `k` counts in id `WATCH_FROM + k`: the ids stay in the row's this-turn
 // range, which the `Tally` fold takes and a turn's start clears.
 const _: () = assert!(WATCH_FROM as usize + MAX_WATCHES <= tally::HISTORY_FROM);
-const _: () = assert!(WATCH_FROM as usize > gx_prog::spell::tally::CRIMES as usize);
+const _: () = assert!(WATCH_FROM as usize > gx_prog::spell::tally::DESCENDED as usize);
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT_FLAG: u8 = 1;
@@ -158,6 +173,7 @@ pub(super) struct Pre<'w> {
     noncreature_cast: [u16; SEATS],
     instant_sorcery_cast: [u16; SEATS],
     sacrifices: [u16; SEATS],
+    descended: [u16; SEATS],
     /// The watches' deaths: made by the first one, so a program that watches
     /// nothing never fills the table.
     watch_died: &'w mut Option<WatchDied>,
@@ -177,6 +193,7 @@ impl<'w> Pre<'w> {
             noncreature_cast: [0; SEATS],
             instant_sorcery_cast: [0; SEATS],
             sacrifices: [0; SEATS],
+            descended: [0; SEATS],
             watch_died,
             enter: [0; WORDS],
             any: false,
@@ -208,6 +225,8 @@ where
     let bf = zone::battlefield(n);
     let mut pulled = false;
     let watches = pcx.prog.history_watches();
+    // A tally no routine reads is not counted (`Program::tally_reads`).
+    let descended_read = pcx.prog.tally_reads() & gx_prog::spell::tally::GATED != 0;
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         if kind_of(ev.kind) != Some(K::ZoneMove) {
             continue;
@@ -222,6 +241,9 @@ where
             && let Some(si) = si
         {
             tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
+        }
+        if descended_read && let Some(si) = si {
+            tally_descended(g, pcx.prog, (usize::from(si), from, to), pre);
         }
         match zone::zone_class(ev.cause, from, to, n) {
             // A played land enters as a land (CR 305.1, 712.9: its played
@@ -267,6 +289,39 @@ where
         }
     }
     Ok(())
+}
+
+/// CR 700.11: a card whose printed front is a permanent card, put into a
+/// graveyard from another zone, counts for the graveyard's owner. A token or
+/// a copy is no card (CR 111.7, 707.10).
+fn tally_descended<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    (si, from, to): (usize, u8, u8),
+    pre: &mut Pre<'_>,
+) {
+    let n = g.regions().n;
+    if to == from || zone::kind(to, n) != zone::ZoneKind::Graveyard {
+        return;
+    }
+    // Engine point: only a death (battlefield to graveyard) is counted.
+    if gx_state::mutant::on("descended-only-from-battlefield") && from != zone::battlefield(n) {
+        return;
+    }
+    let Some(s) = g.regions().slots.get(si) else {
+        return;
+    };
+    // Engine point: a token is counted as a card.
+    let not_card = s.status & (zone::status::TOKEN | zone::status::COPY) != 0
+        && !gx_state::mutant::on("descended-counts-tokens");
+    if not_card || prog.face(s.card, 0).types & PERMANENT_TYPES == 0 {
+        return;
+    }
+    // A graveyard zone `3 * seat + 2` is its owner's (CR 404.1).
+    if let Some(c) = pre.descended.get_mut(usize::from(to) / 3) {
+        *c = c.saturating_add(1);
+        pre.any = true;
+    }
 }
 
 /// CR 400.7, 701.21a: tallies a permanent leaving the battlefield (`LEFT_BATTLEFIELD`,
@@ -373,6 +428,7 @@ where
         let noncreature_cast = pre.noncreature_cast.get(s).copied().unwrap_or(0);
         let instant_sorcery_cast = pre.instant_sorcery_cast.get(s).copied().unwrap_or(0);
         let sacrifices = pre.sacrifices.get(s).copied().unwrap_or(0);
+        let descended = pre.descended.get(s).copied().unwrap_or(0);
         for (id, n) in [
             (tally::CREATURES_DIED, died),
             (CREATURE_DIED_CONTROLLED, died_ctl),
@@ -384,6 +440,7 @@ where
             (NONCREATURE_SPELLS_CAST, noncreature_cast),
             (INSTANT_SORCERY_SPELLS_CAST, instant_sorcery_cast),
             (SACRIFICES, sacrifices),
+            (DESCENDED, descended),
         ] {
             if n == 0 {
                 continue;

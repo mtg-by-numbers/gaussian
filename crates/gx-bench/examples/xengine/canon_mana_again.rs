@@ -29,7 +29,7 @@ impl<P: Program> CanonSession<'_, P> {
         let code = codes.get(usize::from(idx)).copied().unwrap_or(0);
         let expect = match decode(code) {
             Action::Mana { slot, ability } => {
-                let admit = self.cast_admit(d);
+                let admit = super::costed::widest(self.cast_admit(d), true);
                 self.slot_ability(slot, ability).map(|ab| {
                     let cost: u32 = ab.cost.iter().map(|&n| u32::from(n)).sum();
                     // A branched ability: the one unit the plan counts on.

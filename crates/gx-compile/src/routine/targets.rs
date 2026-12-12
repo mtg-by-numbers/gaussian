@@ -628,6 +628,8 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
                 obj_ref(*o, seen);
                 value(n, seen);
             }
+            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
         },
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`

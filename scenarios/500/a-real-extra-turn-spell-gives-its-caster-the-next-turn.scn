@@ -1,0 +1,60 @@
+# Four seats. A real sorcery (Oracle id d0209d3f-3f7e-4fd5-bce5-10bce6f29c86)
+# gives its controller an extra turn right after the current one. p1 casts it
+# in the first main phase. Then a second extra turn, for p2, is added with the
+# raw op, after it: the newest is taken first, so p2's turn comes right after
+# p1's, then p1's extra turn, and only then does play go on with p2 as the seat
+# after p1 (CR 500.7).
+scenario a-real-extra-turn-spell-gives-its-caster-the-next-turn
+cites 500.7
+source cr-rule 500.7
+seats 4
+format commander
+tag turn extra oracle multiplayer
+def "Spare Hours" oracle d0209d3f-3f7e-4fd5-bce5-10bce6f29c86
+
+[setup]
+card p1 hand "Spare Hours" as @hours
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hours
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_TURN p2
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hours graveyard
+decision p2 priority upkeep
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 priority upkeep
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep

@@ -52,7 +52,10 @@ fn a_rider_gets_a_row_and_a_granted_trigger() {
     let class = |r: &gx_compile::layout::Row| r.abilities[0].words[0] as u8;
     assert_eq!(class(&row), table::class(0));
     let r = &row.riders[0];
-    assert_eq!((r.row, r.test, r.arg, r.trigger), (0, table::CREATURE_SUBTYPE, st.id("Dragon").unwrap(), 0));
+    assert_eq!(
+        (r.row, r.test, r.arg, r.grant, r.trigger),
+        (0, table::CREATURE_SUBTYPE, st.id("Dragon").unwrap(), table::NO_GRANT, Some(0))
+    );
     assert_eq!((row.triggers.len(), row.own_triggers), (1, 0));
     assert_eq!(class(&compile(&stone(2), &st).expect("again")), 0x80);
     assert_eq!(class(&compile(&stone(3), &st).expect("next")), 0x81);

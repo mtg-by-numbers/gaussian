@@ -33,6 +33,8 @@ pub(super) fn empty_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized
 /// guard as `commit` runs it, and so does a batch that writes a move tally
 /// ([`tally::write`], after its rows). Rows, ids and journal bytes are those
 /// of `commit` (no phase-2 or phase-4 match, so no `TriggerPend`).
+// The one path of most batches: out of line it costs a call and its arguments a batch.
+#[inline(always)]
 pub(super) fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     rows: &[Event],
