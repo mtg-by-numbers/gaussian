@@ -1,7 +1,6 @@
-# A real creature (Oracle id c687af9b-2159-4965-a068-ce4db1ce801c): "When this
-# creature enters, if you control another snow permanent, exile target
-# permanent other than this creature. Return that card to the battlefield
-# under its owner's control at the beginning of the next end step." Four
+# A real creature (Oracle id c687af9b-2159-4965-a068-ce4db1ce801c): as it
+# enters, and only beside another snow permanent of its controller, it exiles
+# another permanent, which comes back to its owner as the next end step begins. Four
 # seats. The trigger's own condition is its first effect, so the exile the
 # delayed return names is the second (CR 603.4, 603.7c): p1 casts it, p2's
 # creature is exiled, stays there through combat and the second main phase, and
