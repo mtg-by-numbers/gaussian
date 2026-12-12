@@ -18,6 +18,12 @@ group! {
     /// commander's trigger is the owner's and not the thief's (CR 113.8,
     /// 603.3a).
     StolenTriggerForOwner,
+    /// A permanent lists a command-zone-or-battlefield trigger twice, so one
+    /// attack triggers it twice (CR 903.6).
+    TriggerListedTwice,
+    /// "Whenever you attack" counts another seat's attack as its
+    /// controller's (CR 508.3d, 113.8).
+    AnotherSeatsAttackCounts,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +34,8 @@ pub const POINTS: &[(M, &str)] = &[
         M::StolenTriggerForOwner,
         "command-zone-trigger-for-the-owner-of-a-stolen-one",
     ),
+    (M::TriggerListedTwice, "command-zone-trigger-listed-twice"),
+    (M::AnotherSeatsAttackCounts, "trigger-you-is-any-seat"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -49,7 +57,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::StolenTriggerForOwner,
         &["113.8"],
-        &["a-stolen-commander-triggers-for-the-thief-and-not-its-owner"],
+        &[
+            "a-stolen-commander-triggers-for-the-thief-and-not-its-owner",
+            "a-commander-taken-and-returned-triggers-for-each-controller",
+        ],
+    ),
+    (
+        M::TriggerListedTwice,
+        &["113.6b"],
+        &["a-cast-commander-triggers-once-for-its-owner"],
+    ),
+    (
+        M::AnotherSeatsAttackCounts,
+        &["113.8"],
+        &["a-cast-commander-does-not-trigger-for-another-seat"],
     ),
 ];
 
@@ -58,4 +79,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CommandCardListsNothing, "gx-view::trig_index::rebuild"),
     (M::TriggerListedFromYards, "gx-view::trig_index::rebuild"),
     (M::StolenTriggerForOwner, "gx-core::trigger::observe"),
+    (M::TriggerListedTwice, "gx-view::trig_index::rebuild"),
+    (M::AnotherSeatsAttackCounts, "gx-core::trigger::program"),
 ];

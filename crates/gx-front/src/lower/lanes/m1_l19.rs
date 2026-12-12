@@ -47,7 +47,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::m1_thisway::{Swap, body_map, with};
+use super::m1_thisway::{Swap, body_map_with, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
@@ -94,7 +94,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !refers(a, to) {
         return None;
     }
-    match body_map(&single_marked(a), rewrite_for(to)) {
+    match body_map_with(&single_marked(a), &|i, _| rewrite_for(to)(i)) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
@@ -113,7 +113,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     if !refers(&a, Some(to)) {
         return None;
     }
-    match body_map(&single_marked(&a), rewrite_for(Some(to))) {
+    match body_map_with(&single_marked(&a), &|i, _| rewrite_for(Some(to))(i)) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),

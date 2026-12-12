@@ -110,6 +110,7 @@ files! {
     damage_replacements = "damage_replacements.rs",
     damage_seat_record = "damage_seat_record.rs",
     damage_target_and_commander_lki = "damage_target_and_commander_lki.rs",
+    decision_cost_flat = "decision_cost_flat.rs",
     declared_defender = "declared_defender.rs",
     delay_until = "delay_until.rs",
     departed_life_read = "departed_life_read.rs",

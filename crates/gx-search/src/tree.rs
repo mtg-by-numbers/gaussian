@@ -89,6 +89,7 @@ pub mod key;
 pub mod macros;
 pub mod node;
 pub mod pay;
+pub mod random;
 pub mod rank;
 pub mod select;
 pub mod tt;
@@ -238,6 +239,10 @@ pub struct Outcome {
     pub next_turn: u32,
     /// The root's candidates, in candidate order.
     pub root_n: u8,
+    /// The slot of the root candidate drawn from the moves the limit cut
+    /// (`Config::cand_random`): `None` when nothing was drawn. A training
+    /// record marks it, so a trainer can tell it from the search's own picks.
+    pub root_random: Option<u8>,
     /// Their keys.
     pub root_keys: [EdgeKey; MAX_CANDIDATES],
     /// The code index each one plays first (`key::Cand::code`): a plan or
@@ -318,6 +323,7 @@ impl Default for Outcome {
             leaf_decisions: [0; DECISION_BINS],
             next_turn: 0,
             root_n: 0,
+            root_random: None,
             root_keys: [EdgeKey(0); MAX_CANDIDATES],
             root_codes: [0; MAX_CANDIDATES],
             root_visits: [0; MAX_CANDIDATES],

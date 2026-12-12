@@ -686,6 +686,12 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     top: FrameRef,
     ask: Ask,
 ) -> Result<(), StepError> {
+    // The list is made at the stage `top` was read at, the answer is taken at
+    // the stage the frame holds: a handler that moves it has to run again.
+    debug_assert!(
+        cx.frame(top.at).is_none_or(|f| f.pc == top.pc),
+        "a decision posed at a stage its frame has left"
+    );
     let n = legal::try_fill(cx, top, ask.kind)?;
     let count = errmap::list_count(n)?;
     let (a, b) = set_decision(ask.seat, ask.answerer, ask.kind as u8, 0, top.at, count);

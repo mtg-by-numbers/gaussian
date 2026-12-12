@@ -6,6 +6,7 @@
 mod decks;
 mod evidence;
 pub mod game;
+pub mod live;
 pub mod metrics;
 mod policy_seat;
 mod report;
@@ -63,6 +64,8 @@ pub struct Opts {
     pub fault_panic_at: Option<u64>,
     /// Tests only: stop the soak after this many games, as a stop request would.
     pub stop_after_games: Option<u64>,
+    /// `--live SECS`: seconds between writes of `<out>.live.json` (0 = off, the default here).
+    pub live: u64,
 }
 
 /// A run that could not finish: its exit code (2 bad run file or out file, 3
@@ -350,7 +353,15 @@ pub fn execute(
     } else {
         BTreeMap::new()
     };
-    let rows = write_rows(&sh, &items, out, opts.workers, have)?;
+    let meta = live::Meta {
+        arms: vec![seats.clone()],
+        lists: order_names.join(","),
+        seeds: rf.run.seeds,
+        commit: commit.clone(),
+        command: std::env::args().collect(),
+        total: (items.len() - have.len()) as u64,
+    };
+    let rows = rows_live(&sh, &items, out, opts, have, meta)?;
 
     let same = rf
         .expect
@@ -408,7 +419,35 @@ fn ids_from_disk(run_file: &Path) -> impl Fn(&str) -> Result<String, String> {
     }
 }
 
-const USAGE: &str = "usage: play RUNFILE.toml [--workers N] [--resume] [--soak-dir DIR]\n       play --check RUNFILE.toml...";
+/// `write_rows` with the live writer around it, when `opts.live` asks for one.
+fn rows_live(
+    sh: &Shared<'_>,
+    items: &[Item],
+    out: &Path,
+    opts: &Opts,
+    have: BTreeMap<usize, Row>,
+    meta: live::Meta,
+) -> Result<Vec<Row>, Fail> {
+    let live = (opts.live > 0).then(|| {
+        let run = live::Run::new(meta);
+        run.enter();
+        let every = std::time::Duration::from_secs(opts.live);
+        live::Writer::start(run, live::path_for(out), every)
+    });
+    let rows = write_rows(sh, items, out, opts.workers, have);
+    if let Some(w) = live {
+        live::Run::leave();
+        w.finish();
+    }
+    rows
+}
+
+const USAGE: &str = "usage: play RUNFILE.toml [--workers N] [--resume] [--live SECS] [--soak-dir DIR]\n       play --check RUNFILE.toml...";
+
+fn bad(msg: &str) -> ExitCode {
+    eprintln!("{msg}");
+    ExitCode::from(2)
+}
 
 /// The command line; the exit code.
 pub fn cli(args: &[String]) -> ExitCode {
@@ -434,6 +473,7 @@ pub fn cli(args: &[String]) -> ExitCode {
         workers: std::thread::available_parallelism()
             .map_or(1, |n| n.get().saturating_sub(2).max(1)),
         resume: false,
+        live: 5,
         soak_dir: std::env::var_os("GX_SOAK_DIR")
             .filter(|s| !s.is_empty())
             .map(std::path::PathBuf::from),
@@ -443,12 +483,13 @@ pub fn cli(args: &[String]) -> ExitCode {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--resume" => opts.resume = true,
+            "--live" => match it.next().and_then(|v| v.parse().ok()) {
+                Some(n) => opts.live = n,
+                None => return bad("--live wants seconds (0 = off)"),
+            },
             "--soak-dir" => match it.next() {
                 Some(d) => opts.soak_dir = Some(std::path::PathBuf::from(d)),
-                None => {
-                    eprintln!("--soak-dir wants a directory");
-                    return ExitCode::from(2);
-                }
+                None => return bad("--soak-dir wants a directory"),
             },
             "--workers" => match it
                 .next()
@@ -456,10 +497,7 @@ pub fn cli(args: &[String]) -> ExitCode {
                 .filter(|&n| n >= 1)
             {
                 Some(n) => opts.workers = n,
-                None => {
-                    eprintln!("--workers wants a number, at least 1");
-                    return ExitCode::from(2);
-                }
+                None => return bad("--workers wants a number, at least 1"),
             },
             f if !f.starts_with("--") && file.is_none() => file = Some(f.to_owned()),
             _ => {

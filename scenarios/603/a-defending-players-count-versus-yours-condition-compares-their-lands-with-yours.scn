@@ -1,4 +1,7 @@
-# A real Vehicle (Oracle id 92c9b2fd-..., "Whenever this Vehicle attacks, if defending player controls more lands than you, search your library for up to one basic Plains card, put it onto the battlefield tapped, then shuffle"): p1 crews it and attacks p2. p2 controls two lands and p1 none, so the intervening "if" holds when the attack is declared: the ability triggers and p1 puts a Plains onto the battlefield (CR 603.4, 603.2, 506.2).
+# A real Vehicle (Oracle id 92c9b2fd-...) has an attack trigger with an
+# intervening condition, that the defending player controls more lands than its
+# controller; its effect fetches a basic Plains onto the battlefield tapped and
+# shuffles. p1 crews it and attacks p2. p2 controls two lands and p1 none, so the intervening "if" holds when the attack is declared: the ability triggers and p1 puts a Plains onto the battlefield (CR 603.4, 603.2, 506.2).
 scenario a-defending-players-count-versus-yours-condition-compares-their-lands-with-yours
 cites 603.4
 source cr-rule 603.4

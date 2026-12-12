@@ -1,8 +1,7 @@
-# Four seats. A real land (Oracle id 93953926-a644-49bb-9b5a-4c8f19114c7e):
-# "{2}, {T}, sacrifice it: destroy target nonbasic land an opponent controls.
-# Its controller may search for a basic land card, put it onto the battlefield,
-# then shuffle. You may search for a basic land card, put it onto the
-# battlefield, then shuffle." The two searches follow one another in one body,
+# Four seats. A real land (Oracle id 93953926-a644-49bb-9b5a-4c8f19114c7e)
+# sacrifices itself for {2} and a tap to destroy an opponent's nonbasic land;
+# that land's controller may then fetch a basic land onto the battlefield and
+# shuffle, and the activating player may do the same. The two searches follow one another in one body,
 # each put taking its own search's card (CR 701.23a, 608.2c): the opposing
 # seat declines its search (CR 701.23b) and the activating seat finds a land,
 # a seat that declines neither searches nor shuffles (CR 701.24a).
