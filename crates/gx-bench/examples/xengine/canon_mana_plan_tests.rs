@@ -31,6 +31,11 @@ const SP_CH: u16 = 5;
 const SP_FD: u16 = 6;
 const FILLER: u16 = 7;
 const VANILLA: u16 = 10;
+/// Enchantments: artifacts you control have "{1}: nothing", one ability each.
+const LEND_A: u16 = 8;
+const LEND_B: u16 = 9;
+const R_A: u16 = 0x6108;
+const R_B: u16 = 0x6109;
 const GRANT_G: u16 = 11;
 const GRANT_C3: u16 = 12;
 const PAIN_CW2: u16 = 14;
@@ -156,7 +161,7 @@ impl Program for PlanBook {
             SP_CH => (types::CREATURE, kw::CHANGELING, 2),
             SP_FD | ART_ACT | FILLER | SIG_UB | SIG_WU | PRISM | TREAS => (types::ARTIFACT, 0, 0),
             VANILLA | CR_GREEN | CR_WHITE_G | ONCE_F => (types::CREATURE, 0, 1),
-            GRANT_G | GRANT_C3 => (types::ENCHANTMENT, 0, 0),
+            GRANT_G | GRANT_C3 | LEND_A | LEND_B => (types::ENCHANTMENT, 0, 0),
             _ => (types::LAND, 0, 0),
         };
         Face {
@@ -221,7 +226,16 @@ impl Program for PlanBook {
         }
     }
     fn statics(&self, c: u16, _: u8) -> &[Static] {
+        const fn lent(routine: u16) -> Static {
+            Static {
+                routine,
+                parts: 1,
+                zones: 0,
+            }
+        }
         match c {
+            LEND_A => const { &[lent(R_A)] },
+            LEND_B => const { &[lent(R_B)] },
             GRANT_G => {
                 const {
                     &[Static {
@@ -244,7 +258,7 @@ impl Program for PlanBook {
         }
     }
     fn part(&self, r: u16, part: u8) -> Option<ce::Part> {
-        (part == 0 && matches!(r, R_G | R_C3)).then(|| ce::Part {
+        (part == 0 && matches!(r, R_G | R_C3 | R_A | R_B)).then(|| ce::Part {
             layer: layer::L6,
             op: ce::Op::GrantActivated,
             arg: u64::from(r),
@@ -254,7 +268,11 @@ impl Program for PlanBook {
             from_regs: false,
             cda: false,
             filter: ce::Filter {
-                types_any: types::CREATURE,
+                types_any: if matches!(r, R_A | R_B) {
+                    types::ARTIFACT
+                } else {
+                    types::CREATURE
+                },
                 ctl: ce::Rel::You,
                 ..Default::default()
             },
@@ -354,6 +372,7 @@ impl Program for PlanBook {
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
         match r {
+            R_A | R_B => Some(self.ab(&[], false, G1, r)),
             R_G => Some(self.ab(const { &[mw(0, 4, 1)] }, false, [0; 8], r)),
             R_C3 => Some(self.ab(const { &[mw(0, 5, 3)] }, false, [1, 0, 0, 0, 0, 0, 0, 0], r)),
             _ => r
@@ -691,4 +710,27 @@ fn the_plan_pays_with_the_abilities_that_cost_the_least_life() {
     assert_eq!(life(SP_WU, &[PAIN_D, PAIN_D]), 38);
     // Through a source whose own ability costs mana.
     assert_eq!(life(SP_B, &[PAIN_D, FILT]), 40);
+}
+
+/// The `x` of `ACTIVATE` counts the object's own abilities, then the ones other effects gave it, each once.
+#[test]
+fn granted_abilities_have_ordinals_of_their_own() {
+    let board = [(300, ART_ACT), (301, LEND_A), (302, LEND_B), (303, PLAIN_W)];
+    let ordinals = |s: &mut CanonSession<'_, PlanBook>, _: Decision, b: &EdgeBoard| {
+        chars::pull(&*s.g, &mut *s.d, s.book, &mut *s.x).expect("chars");
+        let slot = b.slots[0];
+        let has: Vec<u8> = (0..32)
+            .filter(|&i| s.slot_ability(slot, i).is_some())
+            .collect();
+        let got: Vec<u16> = has.iter().map(|&i| s.ability_ordinal(slot, i)).collect();
+        assert_eq!(got, [0, 1, 2]);
+    };
+    with_book_cast(
+        &PlanBook::new(),
+        FILLER,
+        &board,
+        (true, false),
+        ordinals,
+        |_, _, _| {},
+    );
 }

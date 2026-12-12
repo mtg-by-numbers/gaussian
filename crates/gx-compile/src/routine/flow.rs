@@ -71,6 +71,11 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // guarded branch on a condition that cannot be met.)
             let mark = t.next;
             let d = test(k, c, t)?;
+            // CR 118.12: "unless they pay {2}. If they do, ..." is one `If` with
+            // both arms: no to the payment has a consequence here too.
+            if !otherwise.is_empty() {
+                super::pay::unless(k, t);
+            }
             let jump = hole(t);
             // The condition's result is read by the jump alone: any scratch
             // registers `test` allocated are free for both arms and after.
