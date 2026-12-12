@@ -76,6 +76,19 @@ See [Encoders](hld/22-encoders.md#masked-versus-clairvoyant-views) for the exact
 | `heuristic` | Mulligan to 2 to 5 lands; curve out by mana value; combat and target scoring; `tag::TIEBREAK`. | yes | 24 | moderate (pulls `chars`, scans board) |
 | `hbot` | The default bot, an `Experimental` tier port of gorge's heuristic bot stage by stage (land play, casts, attacks, a block plan), falling back to `heuristic`; [the how-to](bot-howto.md#the-example-berserk) wraps it. | yes | 432 (measured at `1f5d0c29c`) | not measured on [Policy cost](policy-cost.md) (pulls `chars`, plans blocks) |
 
+### Four `hbot` seats on the M1 lists
+
+Four `hbot` seats on the four committed M1 lists, no stand-ins, automatic payment, cyclic orders (each list sits at every seat), seeds 1 to 200: 800 games, 800 ended, 0 loops, 0 stalls, 0 panics, 0 errors, 35.07 turns on average. Because every list plays every seat, the win share is the seat's, not a list's. Wilson 95% intervals; a fair seat is 0.25.
+
+| Seat | Wins of 800 | Win share | 95% interval |
+|---|---:|---:|---|
+| 0 | 155 | 0.194 | 0.159 to 0.228 |
+| 1 | 192 | 0.240 | 0.215 to 0.266 |
+| 2 | 228 | 0.285 | 0.258 to 0.312 |
+| 3 | 225 | 0.281 | 0.252 to 0.310 |
+
+Measured at `5add89315` (release build) with card release `faces-oracle-20261126100203-s240-g0.20.1-r4`: `cargo run --release -p gx-bench --bin play -- runs/hbot-m1.toml`.
+
 ## Write your own
 
 Implement `gx_policy::Policy` and hand your policy to any driver through `gx_policy::answer` (or `gx_policy::answer_with` when attaching an observability sink). Policies outside this repository implement the same trait against a pinned gaussian commit; [the how-to](bot-howto.md#track-b-a-bot-in-your-own-crate) shows how.

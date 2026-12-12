@@ -329,6 +329,7 @@ fn bot_step(
             a.allocs
         ));
     }
+    seat::count_cast(w, d, a.index);
     let armed = gx_alloc::check::arm();
     let r = if w.reach.is_some() {
         w.play_at::<Full>(d, a.index)
