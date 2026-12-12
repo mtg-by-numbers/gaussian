@@ -517,9 +517,7 @@ impl Driver<'_> {
                     seat, commit: true, ..
                 },
             ) if usize::from(seat) == by => {
-                let b = self.pool_of(by)?;
-                self.pay_done(by, false)?;
-                check_spent(&diff(&b, &self.pool_of(by)?), &explicit, &produced)?;
+                self.commit_window(by, &explicit, &produced)?;
             }
             (Payment::Commit, PaymentPending::Ask(s)) if usize::from(s) == by => {
                 self.commit_pay_ask(by, &explicit, &produced)?;
@@ -565,6 +563,24 @@ impl Driver<'_> {
         res_to.map_or(Ok(()), |b| self.resolve(Some(at), b))
     }
 
+    /// Commits a mana window: pays from the named units only (CR 601.2h).
+    fn commit_window(
+        &mut self,
+        by: usize,
+        explicit: &Pool,
+        produced: &Pool,
+    ) -> Result<(), Refusal> {
+        let b = self.pool_of(by)?;
+        let named = core::array::from_fn(|i| explicit[i] + produced[i]);
+        let held = self.hold_unnamed(by, &named)?;
+        let done = self.pay_done(by, false);
+        if let Some(held) = held {
+            self.put_back(by, held)?;
+        }
+        done?;
+        check_spent(&diff(&b, &self.pool_of(by)?), explicit, produced)
+    }
+
     /// Commits a `kind::PAY` ask, declining leg 0 of a `CostPart::OneOf` when
     /// the fixture's explicit spend selects leg 1 instead (CR 118.8, 118.12).
     fn commit_pay_ask(
@@ -574,6 +590,22 @@ impl Driver<'_> {
         produced: &Pool,
     ) -> Result<(), Refusal> {
         let b = self.pool_of(by)?;
+        let named = core::array::from_fn(|i| explicit[i] + produced[i]);
+        let held = self.hold_unnamed(by, &named)?;
+        let res = self.commit_pay_ask_held(by, explicit, produced);
+        if let Some(held) = held {
+            self.put_back(by, held)?;
+        }
+        res?;
+        check_spent(&diff(&b, &self.pool_of(by)?), explicit, produced)
+    }
+
+    fn commit_pay_ask_held(
+        &mut self,
+        by: usize,
+        explicit: &Pool,
+        produced: &Pool,
+    ) -> Result<(), Refusal> {
         let advance = match self.eng.pay_ask_one_of() {
             Some(Ok(Some(one))) => {
                 !pips_match(&one.leg0.0, one.leg0.1, explicit, produced)
@@ -602,7 +634,7 @@ impl Driver<'_> {
         } else {
             self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
         }
-        check_spent(&diff(&b, &self.pool_of(by)?), explicit, produced)
+        Ok(())
     }
 
     /// Declines an optional payment, then each further leg the engine poses on

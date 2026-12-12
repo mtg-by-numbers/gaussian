@@ -191,7 +191,12 @@ impl Driver<'_> {
                 self.eng.set_autopay(false);
             }
             let skip = defer_mana || !choices.is_empty();
-            let held = self.hold_back(skip, (at, *by), (card, face, *x))?;
+            // Named units (`payment spend` lines) are the only ones the engine may spend.
+            let named = prep.as_ref().filter(|p| !p.2).map(|p| p.3);
+            let held = match &named {
+                Some(n) => self.hold_unnamed(*by, n)?,
+                None => self.hold_back(skip, (at, *by), (card, face, *x))?,
+            };
             let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
                 self.step_cast(
                     (at, *by, *x, &h, info, alt, defer_mana),
@@ -201,13 +206,11 @@ impl Driver<'_> {
                     costs,
                 )
             });
-            if let Some(held) = held {
-                self.put_back(*by, held)?;
-            }
+            let out = self.settle_held(*by, (held, named.is_some()), res);
             if manual {
                 self.eng.set_autopay(true);
             }
-            res?;
+            out?;
         }
         self.finish_cast(at, a, prep, defer_mana, res_to)
     }
