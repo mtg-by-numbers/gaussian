@@ -12,6 +12,7 @@ mod explore;
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::MayCastThisTurn(o) => cast_permit::line(*o, c, t),
+        Effect::TurnRule(r) => super::turn_rule::line(r, t),
         Effect::CreateShield(x) => shield::line(x, c, t),
         Effect::PreventNext { to, amount } => shield::prevent_next(to, amount, c, t),
         Effect::PreventNextFromChosenSource { sources, to } => {

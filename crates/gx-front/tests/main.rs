@@ -280,6 +280,7 @@ files! {
     turn_history = "turn_history.rs",
     turn_history_filter = "turn_history_filter.rs",
     turn_phase = "turn_phase.rs",
+    turn_player_rules = "turn_player_rules.rs",
     turns_begun = "turns_begun.rs",
     two_faced = "two_faced.rs",
     umbra_armor = "umbra_armor.rs",
