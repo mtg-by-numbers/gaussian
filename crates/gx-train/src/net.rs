@@ -1,5 +1,6 @@
-//! `mlp/1`'s float shadow: the integer net's layers in `f32`, forward and
-//! backward, with the value and policy losses.
+//! An `mlp` net's float shadow: the integer net's layers in `f32`, forward
+//! and backward, with the value and policy losses, at the widths of its
+//! [`Params`], its card tables ([`cards`]) added to the sums they feed.
 //!
 //! Design: the nets plan's trainer section; module map row `gx-train` in
 //! [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -17,20 +18,17 @@
 
 mod loss;
 
+use crate::cards::{self, CARDS, OPTS};
 use crate::input::{Input, NO_OBJ, NO_SEAT, expand_u7};
 use crate::layer::{self, Shape};
 use crate::param::{Layer, Params};
 use crate::quant::{self, QScratch, Quant};
 use crate::{Error, finite};
 use gx_infer::mlp::front::{GAME, GROUPS, OPTION, PLACES, SEAT};
-use gx_infer::mlp::model::{HID, OPT_IN, TRUNK_IN};
-use gx_infer::mlp::{BOARD, EMB, GAME_AT, OBJ, OWN, SEAT_IN};
+use gx_infer::mlp::{OBJ, OWN};
 use gx_simd::Level;
 use gx_simd::f32 as k;
 use loss::{head, value_head};
-
-/// A seat's pools: three place groups of an embedding.
-const OWN_W: usize = PLACES * EMB;
 
 /// The net's fixed shifts and the losses' weights.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,22 +141,26 @@ fn put(dst: &mut [f32], w: usize, r: usize, at: usize, src: &[f32]) {
     dst[r * w + at..][..src.len()].copy_from_slice(src);
 }
 
-/// Dense layer `l` then its clamp to `0..=1`: in `f32`, or the integer
-/// net's own (`q`).
+/// Dense layer `l`, the rows of the card table that feeds it (`t`: which, and
+/// the sample), then its clamp to `0..=1`: in `f32`, or the integer net's own
+/// (`q`).
 fn act(
     lv: Level,
     (p, q): (&Params, Option<&Quant>),
-    l: Layer,
+    (l, t): (Layer, Option<(usize, &Input)>),
     x: &[f32],
     s: Shape,
     (pre, qsc): (&mut Vec<f32>, &mut QScratch),
     (y, mask): (&mut [f32], &mut [bool]),
 ) -> Result<(), Error> {
     if let Some(q) = q {
-        return q.act_with(lv, l, x, s.m, (y, mask), qsc);
+        return q.act_with(lv, (l, t), x, s.m, (y, mask), qsc);
     }
     let (w, b) = p.layer(l);
     layer::dense(lv, w, b, x, s, zero(pre, s.m * s.n))?;
+    if let Some((t, input)) = t {
+        cards::add(lv, p, t, input, pre)?;
+    }
     layer::clamp(lv, pre, 1.0, y, mask)?;
     Ok(())
 }
@@ -179,7 +181,8 @@ fn logits(
         return q.logits_with(lv, l, x, m, z, qsc);
     }
     let (w, b) = p.layer(l);
-    layer::dense(lv, w, b, x, Shape { m, k: HID, n: 1 }, z)?;
+    let k = p.dims.hid;
+    layer::dense(lv, w, b, x, Shape { m, k, n: 1 }, z)?;
     Ok(())
 }
 
@@ -217,46 +220,54 @@ fn board(
     x: &Input,
     w: &mut Work,
 ) -> Result<(), Error> {
+    let d = p.dims;
+    let (emb_w, own_w, seat_w) = (d.emb, PLACES * d.emb, d.seat_in());
     let s = Shape {
         m: x.objs,
         k: OBJ,
-        n: EMB,
+        n: emb_w,
     };
-    let n = x.objs * EMB;
+    let n = x.objs * emb_w;
     w.feats_f32.resize(x.feats.len(), 0.0);
     expand_u7(&x.feats, &mut w.feats_f32);
     let (emb, emb_m) = (zero(&mut w.emb, n), zero(&mut w.emb_m, n));
     act(
         lv,
         (p, q),
-        Layer::Obj,
+        (Layer::Obj, Some((CARDS, x))),
         &w.feats_f32,
         s,
         (&mut w.pre, &mut w.qsc),
         (emb, emb_m),
     )?;
     let src = summed(q, &w.emb, &mut w.pre);
-    layer::pool(lv, src, EMB, &x.groups, zero(&mut w.pools, GROUPS * EMB))?;
-    layer::context(lv, &w.pools, OWN_W, zero(&mut w.total, OWN_W))?;
-    let board = zero(&mut w.pre, OWN_W);
-    narrow(lv, q, &w.total, c.pool, board, zero(&mut w.board_m, OWN_W))?;
+    layer::pool(
+        lv,
+        src,
+        emb_w,
+        &x.groups,
+        zero(&mut w.pools, GROUPS * emb_w),
+    )?;
+    layer::context(lv, &w.pools, own_w, zero(&mut w.total, own_w))?;
+    let board = zero(&mut w.pre, own_w);
+    narrow(lv, q, &w.total, c.pool, board, zero(&mut w.board_m, own_w))?;
     let m = x.seats;
-    let seat_in = zero(&mut w.seat_in, m * SEAT_IN);
-    let own_m = zero(&mut w.own_m, m * OWN_W);
+    let seat_in = zero(&mut w.seat_in, m * seat_w);
+    let own_m = zero(&mut w.own_m, m * own_w);
     let mut game_f = [0.0f32; GAME.len()];
     expand_u7(&x.game, &mut game_f);
     for r in 0..m {
         expand_u7(
             &x.seat[r * SEAT.len()..][..SEAT.len()],
-            &mut seat_in[r * SEAT_IN..][..SEAT.len()],
+            &mut seat_in[r * seat_w..][..SEAT.len()],
         );
         if let Some(id) = x.ids[r] {
-            let row = &mut seat_in[r * SEAT_IN..][OWN..GAME_AT];
-            let pools = &w.pools[id * OWN_W..][..OWN_W];
-            narrow(lv, q, pools, c.pool, row, &mut own_m[r * OWN_W..][..OWN_W])?;
+            let row = &mut seat_in[r * seat_w..][OWN..d.game_at()];
+            let pools = &w.pools[id * own_w..][..own_w];
+            narrow(lv, q, pools, c.pool, row, &mut own_m[r * own_w..][..own_w])?;
         }
-        put(seat_in, SEAT_IN, r, GAME_AT, &game_f);
-        put(seat_in, SEAT_IN, r, BOARD, &w.pre[..OWN_W]);
+        put(seat_in, seat_w, r, d.game_at(), &game_f);
+        put(seat_in, seat_w, r, d.board(), &w.pre[..own_w]);
     }
     Ok(())
 }
@@ -269,40 +280,41 @@ fn trunk(
     m: usize,
     w: &mut Work,
 ) -> Result<(), Error> {
+    let (hid, seat_w, trunk_w) = (p.dims.hid, p.dims.seat_in(), p.dims.trunk_in());
     let s = Shape {
         m,
-        k: SEAT_IN,
-        n: HID,
+        k: seat_w,
+        n: hid,
     };
-    let (h, h_m) = (zero(&mut w.h, m * HID), zero(&mut w.h_m, m * HID));
+    let (h, h_m) = (zero(&mut w.h, m * hid), zero(&mut w.h_m, m * hid));
     act(
         lv,
         (p, q),
-        Layer::Seat,
+        (Layer::Seat, None),
         &w.seat_in,
         s,
         (&mut w.pre, &mut w.qsc),
         (h, h_m),
     )?;
     let src = summed(q, &w.h, &mut w.pre);
-    layer::context(lv, src, HID, zero(&mut w.ctx_raw, HID))?;
-    let ctx = zero(&mut w.pre, HID);
-    narrow(lv, q, &w.ctx_raw, c.ctx, ctx, zero(&mut w.ctx_m, HID))?;
-    let trunk_in = zero(&mut w.trunk_in, m * TRUNK_IN);
+    layer::context(lv, src, hid, zero(&mut w.ctx_raw, hid))?;
+    let ctx = zero(&mut w.pre, hid);
+    narrow(lv, q, &w.ctx_raw, c.ctx, ctx, zero(&mut w.ctx_m, hid))?;
+    let trunk_in = zero(&mut w.trunk_in, m * trunk_w);
     for r in 0..m {
-        put(trunk_in, TRUNK_IN, r, 0, &w.h[r * HID..][..HID]);
-        put(trunk_in, TRUNK_IN, r, HID, &w.pre[..HID]);
+        put(trunk_in, trunk_w, r, 0, &w.h[r * hid..][..hid]);
+        put(trunk_in, trunk_w, r, hid, &w.pre[..hid]);
     }
     let s = Shape {
         m,
-        k: TRUNK_IN,
-        n: HID,
+        k: trunk_w,
+        n: hid,
     };
-    let (t, t_m) = (zero(&mut w.t, m * HID), zero(&mut w.t_m, m * HID));
+    let (t, t_m) = (zero(&mut w.t, m * hid), zero(&mut w.t_m, m * hid));
     act(
         lv,
         (p, q),
-        Layer::Trunk,
+        (Layer::Trunk, None),
         &w.trunk_in,
         s,
         (&mut w.pre, &mut w.qsc),
@@ -318,22 +330,23 @@ fn options(
     x: &Input,
     w: &mut Work,
 ) -> Result<(), Error> {
+    let (emb_w, hid, opt_w) = (p.dims.emb, p.dims.hid, p.dims.opt_in());
     let n = x.opts;
-    let opt_in = zero(&mut w.opt_in, n * OPT_IN);
+    let opt_in = zero(&mut w.opt_in, n * opt_w);
     for j in 0..n {
         expand_u7(
             &x.opt[j * OPTION.len()..][..OPTION.len()],
-            &mut opt_in[j * OPT_IN..][..OPTION.len()],
+            &mut opt_in[j * opt_w..][..OPTION.len()],
         );
         for (i, &r) in x.refs[j].iter().enumerate() {
             if r != NO_OBJ {
                 let r = usize::from(r);
                 put(
                     opt_in,
-                    OPT_IN,
+                    opt_w,
                     j,
-                    OPTION.len() + i * EMB,
-                    &w.emb[r * EMB..][..EMB],
+                    OPTION.len() + i * emb_w,
+                    &w.emb[r * emb_w..][..emb_w],
                 );
             }
         }
@@ -342,24 +355,24 @@ fn options(
                 let r = usize::from(r);
                 put(
                     opt_in,
-                    OPT_IN,
+                    opt_w,
                     j,
-                    OPTION.len() + 3 * EMB + i * HID,
-                    &w.t[r * HID..][..HID],
+                    OPTION.len() + 3 * emb_w + i * hid,
+                    &w.t[r * hid..][..hid],
                 );
             }
         }
     }
     let s = Shape {
         m: n,
-        k: OPT_IN,
-        n: HID,
+        k: opt_w,
+        n: hid,
     };
-    let (oh, oh_m) = (zero(&mut w.oh, n * HID), zero(&mut w.oh_m, n * HID));
+    let (oh, oh_m) = (zero(&mut w.oh, n * hid), zero(&mut w.oh_m, n * hid));
     act(
         lv,
         (p, q),
-        Layer::Option,
+        (Layer::Option, Some((OPTS, x))),
         &w.opt_in,
         s,
         (&mut w.pre, &mut w.qsc),
@@ -465,10 +478,11 @@ fn options_back(
     de: &mut [f32],
     dt: &mut [f32],
 ) -> Result<(), Error> {
+    let (emb_w, hid, opt_w) = (p.dims.emb, p.dims.hid, p.dims.opt_in());
     let n = x.opts;
     let [doh, dpre, din, _] = &mut w.d;
     let (pw, _) = p.layer(Layer::Policy);
-    let s = Shape { m: n, k: HID, n: 1 };
+    let s = Shape { m: n, k: hid, n: 1 };
     layer::dense_back(
         lv,
         pw,
@@ -476,14 +490,14 @@ fn options_back(
         &w.d_policy,
         s,
         g.layer_mut(Layer::Policy),
-        Some(zero(doh, n * HID)),
+        Some(zero(doh, n * hid)),
     )?;
-    layer::clamp_back(lv, doh, &w.oh_m, zero(dpre, n * HID))?;
+    layer::clamp_back(lv, doh, &w.oh_m, zero(dpre, n * hid))?;
     let (ow, _) = p.layer(Layer::Option);
     let s = Shape {
         m: n,
-        k: OPT_IN,
-        n: HID,
+        k: opt_w,
+        n: hid,
     };
     layer::dense_back(
         lv,
@@ -492,26 +506,27 @@ fn options_back(
         dpre,
         s,
         g.layer_mut(Layer::Option),
-        Some(zero(din, n * OPT_IN)),
+        Some(zero(din, n * opt_w)),
     )?;
+    cards::back(lv, g, OPTS, x, dpre)?;
     for j in 0..n {
-        let row = &din[j * OPT_IN..][..OPT_IN];
+        let row = &din[j * opt_w..][..opt_w];
         for (i, &r) in x.refs[j].iter().enumerate() {
             if r != NO_OBJ {
                 let r = usize::from(r);
                 k::axpy(
                     lv,
                     1.0,
-                    &row[OPTION.len() + i * EMB..][..EMB],
-                    &mut de[r * EMB..][..EMB],
+                    &row[OPTION.len() + i * emb_w..][..emb_w],
+                    &mut de[r * emb_w..][..emb_w],
                 )?;
             }
         }
         for (i, &r) in x.opt_seats[j].iter().enumerate() {
             if r != NO_SEAT {
                 let r = usize::from(r);
-                let src = &row[OPTION.len() + 3 * EMB + i * HID..][..HID];
-                k::axpy(lv, 1.0, src, &mut dt[r * HID..][..HID])?;
+                let src = &row[OPTION.len() + 3 * emb_w + i * hid..][..hid];
+                k::axpy(lv, 1.0, src, &mut dt[r * hid..][..hid])?;
             }
         }
     }
@@ -530,8 +545,9 @@ fn trunk_back(
     g: &mut Params,
     dt: &mut [f32],
 ) -> Result<(), Error> {
+    let (hid, seat_w, trunk_w) = (p.dims.hid, p.dims.seat_in(), p.dims.trunk_in());
     let (vw, _) = p.layer(Layer::Value);
-    let s = Shape { m, k: HID, n: 1 };
+    let s = Shape { m, k: hid, n: 1 };
     layer::dense_back(
         lv,
         vw,
@@ -542,13 +558,13 @@ fn trunk_back(
         Some(&mut *dt),
     )?;
     let [dpre, dh, dseat, dctx] = &mut w.d;
-    layer::clamp_back(lv, dt, &w.t_m, zero(dpre, m * HID))?;
+    layer::clamp_back(lv, dt, &w.t_m, zero(dpre, m * hid))?;
     let (tw, _) = p.layer(Layer::Trunk);
-    let dtrunk = zero(dctx, m * TRUNK_IN);
+    let dtrunk = zero(dctx, m * trunk_w);
     let s = Shape {
         m,
-        k: TRUNK_IN,
-        n: HID,
+        k: trunk_w,
+        n: hid,
     };
     layer::dense_back(
         lv,
@@ -559,21 +575,21 @@ fn trunk_back(
         g.layer_mut(Layer::Trunk),
         Some(&mut *dtrunk),
     )?;
-    let dh = zero(dh, m * HID);
-    let mut sum = vec![0.0; HID];
+    let dh = zero(dh, m * hid);
+    let mut sum = vec![0.0; hid];
     for r in 0..m {
-        dh[r * HID..][..HID].copy_from_slice(&dtrunk[r * TRUNK_IN..][..HID]);
-        k::axpy(lv, 1.0, &dtrunk[r * TRUNK_IN + HID..][..HID], &mut sum)?;
+        dh[r * hid..][..hid].copy_from_slice(&dtrunk[r * trunk_w..][..hid]);
+        k::axpy(lv, 1.0, &dtrunk[r * trunk_w + hid..][..hid], &mut sum)?;
     }
-    let dctx_raw = zero(dctx, HID);
+    let dctx_raw = zero(dctx, hid);
     layer::narrow_back(lv, &sum, c.ctx, &w.ctx_m, dctx_raw)?;
     layer::spread(lv, dctx_raw, dh)?;
-    layer::clamp_back(lv, dh, &w.h_m, zero(dpre, m * HID))?;
+    layer::clamp_back(lv, dh, &w.h_m, zero(dpre, m * hid))?;
     let (sw, _) = p.layer(Layer::Seat);
     let s = Shape {
         m,
-        k: SEAT_IN,
-        n: HID,
+        k: seat_w,
+        n: hid,
     };
     layer::dense_back(
         lv,
@@ -582,7 +598,7 @@ fn trunk_back(
         dpre,
         s,
         g.layer_mut(Layer::Seat),
-        Some(zero(dseat, m * SEAT_IN)),
+        Some(zero(dseat, m * seat_w)),
     )?;
     Ok(())
 }
@@ -598,34 +614,36 @@ fn board_back(
     g: &mut Params,
     de: &mut [f32],
 ) -> Result<(), Error> {
+    let d = p.dims;
+    let (emb_w, own_w, seat_w) = (d.emb, PLACES * d.emb, d.seat_in());
     let [tmp, dboard, dseat, dpools] = &mut w.d;
-    let dpools = zero(dpools, GROUPS * EMB);
-    let dboard = zero(dboard, OWN_W);
-    let tmp = zero(tmp, OWN_W);
+    let dpools = zero(dpools, GROUPS * emb_w);
+    let dboard = zero(dboard, own_w);
+    let tmp = zero(tmp, own_w);
     for r in 0..x.seats {
-        let row = &dseat[r * SEAT_IN..][..SEAT_IN];
+        let row = &dseat[r * seat_w..][..seat_w];
         if let Some(id) = x.ids[r] {
             layer::narrow_back(
                 lv,
-                &row[OWN..GAME_AT],
+                &row[OWN..d.game_at()],
                 c.pool,
-                &w.own_m[r * OWN_W..][..OWN_W],
+                &w.own_m[r * own_w..][..own_w],
                 tmp,
             )?;
-            k::axpy(lv, 1.0, tmp, &mut dpools[id * OWN_W..][..OWN_W])?;
+            k::axpy(lv, 1.0, tmp, &mut dpools[id * own_w..][..own_w])?;
         }
-        k::axpy(lv, 1.0, &row[BOARD..], dboard)?;
+        k::axpy(lv, 1.0, &row[d.board()..], dboard)?;
     }
     layer::narrow_back(lv, dboard, c.pool, &w.board_m, tmp)?;
     layer::spread(lv, tmp, dpools)?;
-    layer::pool_back(lv, dpools, EMB, &x.groups, de)?;
-    let n = x.objs * EMB;
+    layer::pool_back(lv, dpools, emb_w, &x.groups, de)?;
+    let n = x.objs * emb_w;
     layer::clamp_back(lv, de, &w.emb_m, zero(&mut w.pre, n))?;
     let (ow, _) = p.layer(Layer::Obj);
     let s = Shape {
         m: x.objs,
         k: OBJ,
-        n: EMB,
+        n: emb_w,
     };
     layer::dense_back(
         lv,
@@ -636,7 +654,7 @@ fn board_back(
         g.layer_mut(Layer::Obj),
         None,
     )?;
-    Ok(())
+    cards::back(lv, g, CARDS, x, &w.pre)
 }
 
 /// The forward pass and its losses ([`forward`]), then the backward pass:
@@ -682,8 +700,8 @@ fn grad_of(
     let policy = !t.policy.is_empty();
     let loss = pass(lv, c, pq, x, t, w, policy)?;
     let p = pq.0;
-    let mut de = vec![0.0; x.objs * EMB];
-    let mut dt = vec![0.0; x.seats * HID];
+    let mut de = vec![0.0; x.objs * p.dims.emb];
+    let mut dt = vec![0.0; x.seats * p.dims.hid];
     if policy {
         options_back(lv, p, x, w, g, &mut de, &mut dt)?;
     }

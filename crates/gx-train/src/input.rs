@@ -13,6 +13,7 @@
 use crate::Error;
 use gx_encode::rows::ROWS_2;
 use gx_infer::mlp::OBJ;
+use gx_infer::mlp::dims::{Verb, object_key, option_key};
 use gx_infer::mlp::front::{self, At};
 use gx_infer::model::Obs;
 
@@ -70,6 +71,11 @@ pub struct Input {
     /// The seat rows each option reads the trunk of: the seat it names and
     /// the viewer's (seat id 0), [`NO_SEAT`] if none.
     pub opt_seats: Vec<[u8; 2]>,
+    /// Each object's card key ([`Input::keyed`]; else empty).
+    pub keys: Vec<i32>,
+    /// The key of the card each option names and what it does to it (as
+    /// `keys`).
+    pub opt_keys: Vec<(i32, Verb)>,
 }
 
 fn opt_obj(r: Option<usize>) -> u16 {
@@ -85,6 +91,16 @@ fn opt_seat(r: Option<usize>) -> u8 {
 }
 
 impl Input {
+    /// [`Input::new`] of an observation of `rows/4`, with its card keys: what
+    /// a net with a card table reads.
+    pub fn keyed(x: &Obs<'_>, seats: usize) -> Result<Input, Error> {
+        let (mut i, at) = (Input::new(x, seats)?, At::default());
+        i.keys = (0..i.objs).map(|o| object_key(&at, x, o)).collect();
+        let n = i.objs;
+        i.opt_keys = (0..i.opts).map(|j| option_key(&at, x, j, n)).collect();
+        Ok(i)
+    }
+
     /// Observation `x` of `rows/2`, its value head over its first `seats`
     /// seat rows (the head's length), as `mlp/1` reads it.
     pub fn new(x: &Obs<'_>, seats: usize) -> Result<Input, Error> {
@@ -133,6 +149,8 @@ impl Input {
             opt,
             refs,
             opt_seats,
+            keys: Vec::new(),
+            opt_keys: Vec::new(),
         })
     }
 }

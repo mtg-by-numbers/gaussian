@@ -1,4 +1,4 @@
-//! `gx-train`: the native trainer of `mlp/1`, its float shadow trained in
+//! `gx-train`: the native trainer of `mlp/1` and `mlp/2`, their float shadow trained in
 //! `f32` and reproducible to the bit.
 //!
 //! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract) and the
@@ -24,6 +24,7 @@
 
 pub mod attn;
 pub mod batch;
+pub mod cards;
 pub mod corpus;
 pub mod export;
 pub mod fit;

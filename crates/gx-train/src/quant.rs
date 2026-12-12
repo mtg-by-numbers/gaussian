@@ -29,9 +29,11 @@
 //! optimiser moves the float weights.
 
 use crate::Error;
-use crate::param::{LAYERS, Layer, Params};
+use crate::cards::{self, CARDS, OPTS};
+use crate::input::Input;
+use crate::param::{Layer, Params};
 use core::f64::consts::LN_2;
-use gx_infer::mlp::Dense;
+use gx_infer::mlp::{Dense, Table};
 use gx_simd::{Level, MAX_PRODUCT, requant};
 
 /// The policy head's steps a doubling, `2^16`: its logits are Q16, the unit
@@ -79,9 +81,51 @@ impl QLayer {
 pub struct Quant {
     /// Each layer in [`Layer`] order.
     pub layers: Vec<QLayer>,
+    /// The card tables (`crate::cards`' order): weights and the integer table.
+    pub tables: [(Vec<i8>, Table); 2],
     /// The rounded weights back in `f32` (`q s` and `bias s / 127`): what
     /// the backward pass multiplies by.
     pub deq: Params,
+}
+
+/// What one step of a card table's `i8` is worth in `f32`: its multiplier
+/// times the scale `s` of the layer it feeds, over 127.
+pub fn table_step(mult: i32, s: f64) -> f64 {
+    f64::from(mult) * s / WMAX
+}
+
+/// Table `t` of `p`, rounded into `deq`, for a layer of scale `s`: the sum
+/// gets `mult * q`, worth `mult q s / 127` in `f32`, with the smallest `mult`
+/// that clips no weight.
+fn table(p: &Params, t: usize, s: f64, deq: &mut Params) -> Result<(Vec<i8>, Table), Error> {
+    let (rows, width) = p.dims.tables()[t];
+    if rows == 0 {
+        return Ok(Default::default());
+    }
+    let e = p.table(t);
+    let amax = e.iter().fold(0.0f32, |a, &v| a.max(v.abs()));
+    let most = f64::from(Table::MAX_MULT);
+    let mult = (f64::from(amax) / s).ceil().clamp(1.0, most) as i32;
+    let step = table_step(mult, s);
+    let mut w = vec![0i8; e.len()];
+    for ((q, d), &v) in w.iter_mut().zip(deq.table_mut(t)).zip(e) {
+        // Most rows are zero: cards no sample named.
+        if v != 0.0 {
+            *q = (f64::from(v) / step).round().clamp(-WMAX, WMAX) as i8;
+            *d = (f64::from(*q) * step) as f32;
+        }
+    }
+    let table = Table::read(&Table::bytes(&w, mult), rows, width).map_err(Error::Input)?;
+    Ok((w, table))
+}
+
+/// The smallest policy shift for a layer of `k` inputs: [`POLICY_SHIFT_MIN`],
+/// more past 64 so that the widest sum brought to Q16 keeps inside `i32`.
+fn policy_shift_min(k: usize) -> u8 {
+    let fits = |sh: u8| (MAX_PRODUCT * k as i64) << (POLICY_SHIFT - sh) <= 1 << 30;
+    (POLICY_SHIFT_MIN..POLICY_SHIFT)
+        .find(|&sh| fits(sh))
+        .unwrap_or(POLICY_SHIFT)
 }
 
 /// Whether layer `i` (in [`Layer`] order) ends in a logit, not a clamp.
@@ -94,14 +138,16 @@ fn two(shift: u8) -> f64 {
     f64::from_bits((1023 + u64::from(shift)) << 52)
 }
 
-/// Layer `i`'s (`mult`, `shift`, `s`) for weights of largest size `amax`.
-fn scale(i: usize, amax: f64) -> (i32, u8, f64) {
+/// Layer `i`'s (`mult`, `shift`, `s`) for `k` inputs and weights of largest
+/// size `amax`.
+fn scale(i: usize, k: usize, amax: f64) -> (i32, u8, f64) {
     if i == Layer::Policy as usize {
         let s = |shift| WMAX * LN_2 / two(shift);
-        let shift = (POLICY_SHIFT_MIN..=POLICY_SHIFT)
+        let least = policy_shift_min(k);
+        let shift = (least..=POLICY_SHIFT)
             .rev()
             .find(|&sh| amax <= WMAX * s(sh))
-            .unwrap_or(POLICY_SHIFT_MIN);
+            .unwrap_or(least);
         return (1, shift, s(shift));
     }
     if i == Layer::Value as usize {
@@ -136,18 +182,24 @@ impl Quant {
     /// The float weights `p` rounded, layer by layer.
     pub fn new(p: &Params) -> Result<Quant, Error> {
         crate::finite("weights", &p.data)?;
-        let (mut layers, mut deq) = (Vec::new(), Params::zeros());
-        for (i, &(k, n)) in LAYERS.iter().enumerate() {
+        let (mut layers, mut deq) = (Vec::new(), Params::zeros_of(p.dims));
+        for (i, &(k, n)) in p.dims.dense().iter().enumerate() {
             let l = LAYER_ORDER[i];
             let (w, b) = p.layer(l);
             let amax = w.iter().fold(0.0f64, |a, &v| a.max(f64::from(v.abs())));
-            let (mult, shift, s) = scale(i, amax);
+            let (mult, shift, s) = scale(i, k, amax);
             let head_room = if l == Layer::Policy && shift < POLICY_SHIFT {
                 i64::from(i32::MAX) >> (POLICY_SHIFT - shift)
             } else {
                 i64::from(i32::MAX)
             };
-            let lim = (head_room - MAX_PRODUCT * k as i64).max(0) as f64;
+            let fed = |t: usize, by: Layer| l == by && p.dims.tables()[t].0 > 0;
+            let table_room = if fed(CARDS, Layer::Obj) || fed(OPTS, Layer::Option) {
+                Table::HEADROOM
+            } else {
+                0
+            };
+            let lim = (head_room - MAX_PRODUCT * k as i64 - table_room).max(0) as f64;
             let w: Vec<i8> = w
                 .iter()
                 .map(|&v| (f64::from(v) / s).round().clamp(-WMAX, WMAX) as i8)
@@ -174,7 +226,16 @@ impl Quant {
                 dense,
             });
         }
-        Ok(Quant { layers, deq })
+        let s = |l: Layer| layers[l as usize].scale;
+        let tables = [
+            table(p, CARDS, s(Layer::Obj), &mut deq)?,
+            table(p, OPTS, s(Layer::Option), &mut deq)?,
+        ];
+        Ok(Quant {
+            layers,
+            tables,
+            deq,
+        })
     }
 
     /// Each layer's largest float weight in `p`, the weights rounded here, and
@@ -211,7 +272,7 @@ impl Quant {
         sc.xu.reserve(x.len());
         sc.xu.extend(x.iter().map(|&v| to_u7(v)));
         sc.acc.clear();
-        sc.acc.resize(m * LAYERS[l as usize].1, 0);
+        sc.acc.resize(m * self.deq.dims.dense()[l as usize].1, 0);
         q.dense.acc(lv, &sc.xu, m, &mut sc.acc)?;
         Ok(())
     }
@@ -229,14 +290,15 @@ impl Quant {
         mask: &mut [bool],
     ) -> Result<(), Error> {
         let mut sc = QScratch::default();
-        self.act_with(lv, l, x, m, (y, mask), &mut sc)
+        self.act_with(lv, (l, None), x, m, (y, mask), &mut sc)
     }
 
-    /// Like [`Quant::act`], reusing `sc` across calls.
+    /// Like [`Quant::act`], reusing `sc` across calls, with the rows of the
+    /// card table that feeds the layer (`t`: which, and the sample) added.
     pub fn act_with(
         &self,
         lv: Level,
-        l: Layer,
+        (l, t): (Layer, Option<(usize, &Input)>),
         x: &[f32],
         m: usize,
         (y, mask): (&mut [f32], &mut [bool]),
@@ -246,6 +308,13 @@ impl Quant {
             return Err(Error::Input("a logit layer has no clamp"));
         }
         self.sums_into(lv, l, x, m, sc)?;
+        if let Some((t, input)) = t {
+            let (d, table) = (&self.deq.dims, &self.tables[t].1);
+            let acc = sc.acc.chunks_exact_mut(d.tables()[t].1);
+            for (row, acc) in cards::rows(d, t, input).zip(acc) {
+                table.add(row, acc);
+            }
+        }
         let q = self.layer(l);
         sc.out.clear();
         sc.out.resize(sc.acc.len(), 0);
