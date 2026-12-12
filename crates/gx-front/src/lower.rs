@@ -32,6 +32,7 @@ pub mod mech;
 pub mod play;
 pub mod proto;
 pub mod saga;
+pub mod selfhit;
 pub mod split;
 pub mod statics;
 pub mod tokens;
@@ -204,6 +205,10 @@ fn intrinsic(card: &mut Card) {
 type Face = (Card, Layout, Vec<ClassLevel>, Option<CaseMarks>);
 
 fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
+    // #4417: a misread recipient is corrected on the decoded abilities first.
+    if let Some(fixed) = selfhit::fix(f)? {
+        return lower_face(&fixed);
+    }
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     mech::kw2::kickcopy::check_face(abs)?;
     // CR 607.2f, 607.2m: an ability anchored to a word is lowered against the
