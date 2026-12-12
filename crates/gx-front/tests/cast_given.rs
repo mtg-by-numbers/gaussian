@@ -73,6 +73,30 @@ fn a_cast_member_of_the_spell_filter_becomes_the_event_condition() {
     assert_eq!(r.err(), Some("shape:cast by in a cast trigger".to_owned()));
 }
 
+/// CR 400.1, 601.2a: the cast event carries the zone and not whose it is, so a
+/// trigger on one player's own graveyard or hand refuses; on every player's it
+/// lowers.
+#[test]
+fn a_zone_of_one_player_refuses_and_of_every_player_lowers() {
+    for (zone, want) in [("Graveyard", Zone::Graveyard), ("Hand", Zone::Hand)] {
+        let of = |who: &str| {
+            let from = format!(r#"{{"Players":{{"players":{who},"zone":"{zone}"}}}}"#);
+            flow::cast_zone_of_event(&event(&cast("null", &from))).expect("a cast event")
+        };
+        assert_eq!(
+            of(YOU).err(),
+            Some("shape:cast from one player's zone in a cast trigger".to_owned())
+        );
+        let (_, lead) = of(r#"{"kind":"All"}"#).expect("lowers");
+        assert_eq!(
+            lead,
+            Some(Effect::Intervening(Cond::OnEvent(Box::new(
+                Cond::SpellCastFrom(want)
+            ))))
+        );
+    }
+}
+
 fn lowered(ix: &Index, oid: &str) -> Option<Vec<Ability>> {
     ix.lower_one(oid).expect("lower_one succeeds").map(|l| l.card.abilities)
 }

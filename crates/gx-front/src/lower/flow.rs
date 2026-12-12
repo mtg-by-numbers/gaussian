@@ -237,8 +237,16 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
     if !matches!(field(a, "by"), Value::Null) {
         return Some(Err(shape("cast by in a cast trigger")));
     }
+    // "From your graveyard": the cast event carries the zone, not whose it is
+    // (CR 400.1), and a card in another player's zone can be cast by you.
+    let from = field(a, "from");
+    if let Some(p) = from.get("Players")
+        && kind(field(p, "players")) != Some("All")
+    {
+        return Some(Err(shape("cast from one player's zone in a cast trigger")));
+    }
     // The wrong engine ignores the zone (`cast-zone-of-event-ignored`) in the engine.
-    let zone = match cast_zone(field(a, "from")) {
+    let zone = match cast_zone(from) {
         Ok(z) => z,
         Err(r) => return Some(Err(r)),
     };
