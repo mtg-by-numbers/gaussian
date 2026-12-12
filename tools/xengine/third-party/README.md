@@ -77,7 +77,7 @@ lets the seat spend mana as though it were of any type or colour (CR 609.4b) wid
 untapped creatures (their colours, or `GENERIC_ONLY` if colourless) or artifacts (`GENERIC_ONLY`), paid through the engine's `TapToPay` options; a
 delve cast counts each other card in the seat's graveyard as `GENERIC_ONLY` (`{1}` only, never `{C}`), paid through its `ExileToPay` options.
 When multi-mana taps (`EXTRA_REF`) remain after the single-mana plan cannot pay, `plan_set` groups each
-permanent's units under its object id first (up to 14 permanents) so a multi-mana permanent still counts as one
+permanent's units under its ref first (up to 14 permanents) so a multi-mana permanent still counts as one
 source; all single-mana payments go straight through `canon_map::plan_payment` with no 14-permanent limit. A
 cast's or activation's cost counts the cost changes
 (the card's own and the battlefield's) of each of its ways; one that reads the targets takes the cheapest
@@ -85,10 +85,10 @@ candidate target. A cast whose text ties `{X}` to a target's mana value is offer
 the most payable) before its targets, as gaussian does (CR 601.2b). A counted yield ("Add {G} for each
 creature you control", or "Elf on the battlefield") counts the permanents it names, and is no source when they are none. An unless payment
 spends through the same plan, and mana the engine has already taken off its remaining cost is no source there.
-Mana made during a payment that the engine keeps in the pool without an `AssignMana` option is tracked by
-`canon_map::PayPool` (distinguishing unapplied pool mana from mana already deducted from `remaining`), so
-`next_pay_decision` counts unapplied pool mana in the plan, avoids tapping creatures while lands pay, never
-confirms early before convoke/improvise/delve steps finish, and confirms once unapplied pool covers what remains.
+While mana abilities are on offer, the engine's remaining cost is net of the mana made, so the pool is never
+counted again. A convoke, improvise or delve cast is paid in two phases (`canon_map::PayPhase`): first mana
+abilities only, with the creatures, artifacts and graveyard cards planned though not listed yet and `ConfirmCasting`
+ending the phase; then the whole cost again, paid from the pool and from the `TapToPay` or `ExileToPay` options.
 
 Purpose (`canon.rs`, grain rule 10; `canon_map::purpose_of`): a target choice made while a cast or activation
 is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)` — the asking act, its

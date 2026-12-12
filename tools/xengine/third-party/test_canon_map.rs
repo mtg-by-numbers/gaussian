@@ -1034,139 +1034,97 @@ fn repro3_unless_discard_creature_one_pick_list() {
     assert_eq!(canon::options_hash(&unless_recs.codes), 0xcc76_df80_533a_a7ec);
 }
 
-/// Drives one payment loop where tapping a mana source adds to `pool` without reducing `remaining` (no
-/// `AssignMana` offered) and returns the refs activated in order before `Confirm`.
-fn run_unapplied_payment(
-    owed: Owed,
-    rem_sym: [u32; 6],
-    rem_total: u32,
-    sources: &[PaySource],
-    mut apply: impl FnMut(u16, &mut [u32; 6], &mut Owed, &mut [u32; 6], &mut u32),
-) -> Vec<u16> {
-    let mut pp = PayPool::default();
-    let mut pool = [0u32; 6];
-    let mut cur_owed = owed;
-    let mut cur_sym = rem_sym;
-    let mut cur_total = rem_total;
-    let mut used = Vec::new();
-    for step in 0..=sources.len() {
-        let unapplied = pp.observe(pool, cur_sym, cur_total, (step == 0).then_some(rem_total));
-        let mut srcs: Vec<PaySource> = sources.iter().copied().filter(|s| !used.contains(&s.source)).collect();
+/// Pays `generic` plus `colored` the way partner B asks for it (traced, #3906), with `lands` as its mana abilities
+/// and `later` as the creatures, artifacts or graveyard cards of a convoke, improvise or delve cast. Mana phase:
+/// `remaining` is net of the mana made, only mana abilities are listed, and confirming ends it. Tap phase: the
+/// whole cost is owed again, floating mana is assigned to it, and `later` is listed. The refs used, in order.
+fn two_phase_payment(owed: Owed, lands: &[PaySource], later: &[PaySource]) -> Vec<u16> {
+    let (mut net, mut whole, mut mana_done) = (owed, owed, false);
+    let (mut pool, mut used): (Vec<PaySource>, Vec<u16>) = (Vec::new(), Vec::new());
+    let pay = |o: &mut Owed, s: &PaySource, sym: Option<usize>| match (0..5).find(|&c| sym == Some(c) || s.produces & color_bit(c) != 0 && o.colored[c] > 0) {
+        Some(c) if o.colored[c] > 0 => o.colored[c] -= 1,
+        _ => o.generic -= 1,
+    };
+    for _ in 0..40 {
+        let left = |v: &[PaySource]| -> Vec<PaySource> { v.iter().copied().filter(|s| !used.contains(&s.source)).collect() };
+        let abilities = if mana_done { Vec::new() } else { left(lands) };
+        mana_done |= abilities.is_empty();
+        let phase = PayPhase::of(true, !abilities.is_empty(), true);
+        // As `Canon::pay` builds it: what is listed can be acted on, what the tap phase will list cannot yet.
+        let (ow, mut srcs, unlisted) = match phase {
+            PayPhase::Mana => (net, abilities, left(later)),
+            _ => (whole, pool.iter().copied().chain(left(later)).collect(), Vec::new()),
+        };
         let mut actionable = vec![true; srcs.len()];
-        for (i, &n) in unapplied.iter().enumerate() {
-            for _ in 0..n {
-                srcs.push(PaySource { source: POOL_REF, produces: 1 << i, opt: false, creature: false });
-                actionable.push(false);
-            }
+        srcs.extend(&unlisted);
+        actionable.resize(srcs.len(), false);
+        if ow == Owed::default() {
+            return used;
         }
-        match next_pay_decision(&cur_owed, &srcs, &actionable) {
-            PayDecision::Act(idx, _) => {
-                let r = srcs[idx].source;
-                used.push(r);
-                apply(r, &mut pool, &mut cur_owed, &mut cur_sym, &mut cur_total);
+        match next_pay_decision(&ow, &srcs, &actionable) {
+            PayDecision::Act(i, sym) if phase == PayPhase::Mana => {
+                used.push(srcs[i].source);
+                pay(&mut net, &srcs[i], sym);
+                pool.push(PaySource { source: POOL_REF, ..srcs[i] });
             }
-            PayDecision::Confirm => return used,
-            PayDecision::Short => panic!("step {step}: payment stalled with pool {pool:?}"),
+            PayDecision::Act(i, sym) => {
+                pay(&mut whole, &srcs[i], sym);
+                if i < pool.len() { drop(pool.remove(i)) } else { used.push(srcs[i].source) }
+            }
+            PayDecision::Confirm => mana_done = true,
+            PayDecision::Short => panic!("cast given up in {phase:?} after {used:?}"),
         }
     }
-    panic!("payment did not confirm");
+    panic!("payment did not finish: {used:?}");
 }
 
-/// Convoke (CR 702.51a, 601.2g-h): 3 untapped basics + 1 lower-ref creature for `{3}` taps all three lands
-/// (leaving the creature untapped) and confirms whether the engine keeps tapped mana unapplied in the pool
-/// or subtracts it from `remaining`; with 2 basics + 1 creature, net-remaining mode still taps the creature
-/// instead of confirming early; a colorless convoke creature pays `{1}` only, never `{C}`.
+/// Which prompts are which phase: an ordinary cast never counts its pool again, whatever it is offered.
 #[test]
-fn convoke_payment_prefers_lands_and_finishes_under_both_pool_modes() {
-    let basic = |r| PaySource { source: r, produces: color_bit(W), opt: true, creature: false };
-    let creature = PaySource { source: 5, produces: color_bit(W), opt: true, creature: true };
+fn pay_phase_of_each_prompt() {
+    assert_eq!(PayPhase::of(false, true, false), PayPhase::Net);
+    assert_eq!(PayPhase::of(false, false, true), PayPhase::Net);
+    assert_eq!(PayPhase::of(true, true, false), PayPhase::Net);
+    assert_eq!(PayPhase::of(true, true, true), PayPhase::Mana);
+    assert_eq!(PayPhase::of(true, false, true), PayPhase::Tap);
+}
+
+/// Convoke (CR 702.51a, 601.2g-h): `{3}` with one land and two creatures ends the mana phase and taps both; with
+/// three lands it leaves the creatures alone, a lower ref or not; a colourless creature pays `{1}`, never `{C}`.
+#[test]
+fn convoke_ends_the_mana_phase_and_taps_only_what_lands_leave() {
+    let land = |r| PaySource { source: r, produces: color_bit(W), opt: true, creature: false };
+    let creature = |r, produces| PaySource { source: r, produces, opt: true, creature: true };
     let owed3 = Owed { generic: 3, ..Owed::default() };
-
-    // Unapplied-pool mode: 3 basics + lower-ref creature -> taps the 3 basics only, then confirms.
-    let used = run_unapplied_payment(owed3, [0; 6], 3, &[basic(10), basic(11), basic(12), creature], |r, pool, _, _, _| {
-        assert_ne!(r, creature.source, "must not tap creature while lands pay");
-        pool[W] += 1;
-    });
-    assert_eq!(used, [10, 11, 12]);
-
-    // Net-remaining mode: 2 basics tapped (`pool = {W}{W}`, `remaining = {1}`) + 1 creature ->
-    // `unapplied` is zero so the glue taps the creature rather than prematurely confirming.
-    let mut pp = PayPool::default();
-    let _ = pp.observe([0; 6], [0; 6], 3, Some(3));
-    let _ = pp.observe([1, 0, 0, 0, 0, 0], [0; 6], 2, None);
-    assert_eq!(pp.observe([2, 0, 0, 0, 0, 0], [0; 6], 1, None), [0; 6]);
-    assert_eq!(next_pay_decision(&Owed { generic: 1, ..Owed::default() }, &[creature], &[true]), PayDecision::Act(0, None));
-
-    // Colorless convoke creature pays generic `{1}` but never `{C}`.
-    let colorless_cr = PaySource { source: 8, produces: GENERIC_ONLY, opt: true, creature: true };
-    assert!(plan_payment(&Owed { generic: 1, ..Owed::default() }, &[colorless_cr]).is_some());
-    assert_eq!(plan_payment(&Owed { colorless: 1, ..Owed::default() }, &[colorless_cr]), None);
+    let two = [creature(5, color_bit(W)), creature(6, GENERIC_ONLY)];
+    assert_eq!(two_phase_payment(owed3, &[land(10)], &two), [10, 5, 6]);
+    assert_eq!(two_phase_payment(owed3, &[land(10), land(11), land(12)], &two), [10, 11, 12]);
+    assert_eq!(two_phase_payment(owed3, &[land(10), land(11), land(12), land(13)], &two), [10, 11, 12]);
+    // A creature of the colour the lands do not make pays it.
+    let green = Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() };
+    assert_eq!(two_phase_payment(green, &[land(10)], &[creature(5, color_bit(4))]), [10, 5]);
+    assert_eq!(plan_payment(&Owed { colorless: 1, ..Owed::default() }, &[creature(8, GENERIC_ONLY)]), None);
 }
 
-/// Improvise (CR 702.126a, 601.2g-h): tapping an artifact pays generic `{1}` only (never a color or `{C}`,
-/// and unaffected by CR 609.4b `widen`); lands beat artifact creatures; payments finish under both modes.
+/// Improvise (CR 702.126a): an artifact pays generic `{1}` only, never a colour or `{C}`, also under CR 609.4b.
 #[test]
-fn improvise_payment_is_generic_only_and_finishes_without_tapping_creatures() {
+fn improvise_taps_artifacts_for_generic_after_the_mana_phase() {
     let island = |r| PaySource { source: r, produces: color_bit(U), opt: true, creature: false };
-    let art_cr = PaySource { source: 5, produces: GENERIC_ONLY, opt: true, creature: true };
-    let art = PaySource { source: 15, produces: GENERIC_ONLY, opt: true, creature: false };
-
-    let owed_1u = Owed { colored: [0, 1, 0, 0, 0], generic: 1, ..Owed::default() };
-    assert_eq!(plan_payment(&owed_1u, &[island(20), art]), Some(vec![(1, None), (0, Some(U))]));
-    let mut two_arts = [art, PaySource { source: 16, produces: GENERIC_ONLY, opt: true, creature: false }];
+    let art = |r| PaySource { source: r, produces: GENERIC_ONLY, opt: true, creature: false };
+    let owed = Owed { colored: [0, 1, 0, 0, 0], generic: 2, ..Owed::default() };
+    assert_eq!(two_phase_payment(owed, &[island(20)], &[art(15), art(16)]), [20, 15, 16]);
+    let mut two_arts = [art(15), art(16)];
     widen(&mut two_arts, Some(true));
-    assert_eq!(plan_payment(&owed_1u, &two_arts), None);
+    assert_eq!(plan_payment(&Owed { generic: 1, ..owed }, &two_arts), None);
     assert_eq!(plan_payment(&Owed { colorless: 1, ..Owed::default() }, &two_arts), None);
-
-    // Unapplied-pool mode: 3 Islands + lower-ref artifact creature for `{3}` -> taps Islands only.
-    let owed3 = Owed { generic: 3, ..Owed::default() };
-    let used = run_unapplied_payment(owed3, [0; 6], 3, &[island(10), island(11), island(12), art_cr], |r, pool, _, _, _| {
-        assert_ne!(r, art_cr.source);
-        pool[U] += 1;
-    });
-    assert_eq!(used, [10, 11, 12]);
-
-    // Net-remaining mode: 2 Islands tapped (`pool = {U}{U}`, `remaining = {1}`) + 1 artifact -> taps artifact.
-    let mut pp = PayPool::default();
-    let _ = pp.observe([0; 6], [0; 6], 3, Some(3));
-    let _ = pp.observe([0, 1, 0, 0, 0, 0], [0; 6], 2, None);
-    assert_eq!(pp.observe([0, 2, 0, 0, 0, 0], [0; 6], 1, None), [0; 6]);
-    assert_eq!(next_pay_decision(&Owed { generic: 1, ..Owed::default() }, &[art], &[true]), PayDecision::Act(0, None));
 }
 
-/// Delve (CR 702.66a, 601.2g-h): exiling a graveyard card pays generic `{1}` only (never colored mana
-/// or `{C}`); a `{3}{B}` delve cast with 2 Swamps and 2 graveyard cards finishes under both net-remaining
-/// and unapplied-pool modes without confirming early before exiling the graveyard cards.
+/// Delve (CR 702.66a): `{3}{B}` with two Swamps and three graveyard cards exiles exactly two.
 #[test]
-fn delve_payment_finishes_exiling_cards_and_never_pays_colorless() {
-    const B: usize = 2;
-    let swamp = |r| PaySource { source: r, produces: color_bit(B), opt: true, creature: false };
+fn delve_exiles_what_the_lands_leave() {
+    let swamp = |r| PaySource { source: r, produces: color_bit(2), opt: true, creature: false };
     let yard = |r| PaySource { source: r, produces: GENERIC_ONLY, opt: true, creature: false };
-
-    assert_eq!(plan_payment(&Owed { colored: [0, 0, 1, 0, 0], ..Owed::default() }, &[yard(20)]), None);
-    assert_eq!(plan_payment(&Owed { colorless: 1, ..Owed::default() }, &[yard(20)]), None);
-
-    // Net-remaining mode: Swamps (10, 11) tap first, leaving `remaining = {2}` and `pool = {B}{B}`;
-    // must exile both graveyard cards instead of confirming early.
-    let mut pp = PayPool::default();
-    let _ = pp.observe([0; 6], [0, 0, 1, 0, 0, 0], 4, Some(4));
-    let _ = pp.observe([0, 0, 1, 0, 0, 0], [0; 6], 3, None);
-    assert_eq!(pp.observe([0, 0, 2, 0, 0, 0], [0; 6], 2, None), [0; 6]);
-    assert_eq!(
-        next_pay_decision(&Owed { generic: 2, ..Owed::default() }, &[yard(20), yard(21)], &[true, true]),
-        PayDecision::Act(0, None),
-    );
-
-    // Unapplied-pool mode: Swamps keep `{B}{B}` in pool while yard exiles reduce `remaining` to `{1}{B}`,
-    // then unapplied `{B}{B}` confirms.
-    let owed_3b = Owed { colored: [0, 0, 1, 0, 0], generic: 3, colorless: 0 };
-    let used = run_unapplied_payment(owed_3b, [0, 0, 1, 0, 0, 0], 4, &[swamp(10), swamp(11), yard(20), yard(21)], |r, pool, ow, _, tot| {
-        if r < 20 {
-            pool[B] += 1;
-        } else {
-            ow.generic -= 1;
-            *tot -= 1;
-        }
-    });
+    let owed = Owed { colored: [0, 0, 1, 0, 0], generic: 3, ..Owed::default() };
+    let mut used = two_phase_payment(owed, &[swamp(10), swamp(11)], &[yard(20), yard(21), yard(22)]);
+    used.sort_unstable();
     assert_eq!(used, [10, 11, 20, 21]);
 }
