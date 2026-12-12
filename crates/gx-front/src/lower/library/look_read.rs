@@ -139,15 +139,17 @@ fn all_of<'a>(moved: i64, m: &'a Value, r0: i64) -> Result<Take<'a>, &'static st
         Some((Dest::Battlefield, t)) => ("Battlefield", t),
         _ => return Err("to"),
     };
+    // The wrong engine of `EveryCardTakeIsOptional`: the player may leave some.
+    let every = !crate::toggle::on("every-card-take-is-optional");
     Ok(Take {
-        count: Value::Str("Exactly".into()),
-        take_n: Some(EVERY),
+        count: Value::Str(if every { "Exactly" } else { "Any" }.into()),
+        take_n: every.then_some(EVERY),
         pick,
         show: false,
         to,
         moved,
         used: 1,
-        mandatory: true,
+        mandatory: every,
     })
 }
 

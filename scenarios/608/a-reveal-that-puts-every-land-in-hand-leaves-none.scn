@@ -1,10 +1,11 @@
 # A real sorcery (Oracle id 12c03a03-36bf-487e-b8be-e55399525da5) reveals the
 # top four cards and puts the lands among them into the hand, the rest into the
-# graveyard. All of the lands go: the player may not stop after the first
-# (CR 701.20a, 608.2c).
+# graveyard. All of the lands go: how many there are is read from the revealed
+# cards as the spell resolves (CR 608.2h), so the player may not stop after the
+# first.
 scenario a-reveal-that-puts-every-land-in-hand-leaves-none
-cites 701.20a
-source cr-rule 701.20a
+cites 608.2h
+source cr-rule 608.2h
 seats 2
 format duel
 tag decision oracle

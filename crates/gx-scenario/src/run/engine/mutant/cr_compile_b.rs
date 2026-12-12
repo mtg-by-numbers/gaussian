@@ -95,6 +95,9 @@ group! {
     /// The cards of a look put back on top or on the bottom skip the looker's
     /// order choice and stay in slot order (wrong, CR 401.4).
     LookOrderIgnored,
+    /// "Put every card that passes into your hand" lets the player leave some:
+    /// the take reads as "any number" (wrong, CR 608.2h).
+    EveryCardTakeIsOptional,
     /// "You may put a card from your hand onto the battlefield" asks a yes or
     /// no (naming no card) before the pick list, instead of posing the one
     /// "up to one" pick list alone (wrong, CR 608.2d).
@@ -365,6 +368,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["look-at-more-cards-than-the-library-holds-and-put-them-back-in-any-order"],
     ),
     (
+        M::EveryCardTakeIsOptional,
+        &["608.2h"],
+        &["a-reveal-that-puts-every-land-in-hand-leaves-none"],
+    ),
+    (
         M::MaySetAsksYesNo,
         &["608.2d"],
         &[
@@ -569,6 +577,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     ),
     (M::ChosenLibraryNoOrder, "gx-compile::routine::put_from_hand"),
     (M::LookOrderIgnored, "gx-compile::routine::m1p_look"),
+    (M::EveryCardTakeIsOptional, "gx-front::lower::library::look_read"),
     (M::MaySetAsksYesNo, "gx-compile::routine::flow"),
     (
         M::CreatedShieldDropsCombatOnly,
@@ -690,6 +699,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DamageMultiplyRecipientsRestricted => "damage-multiply-recipients-restricted",
         M::ChosenLibraryNoOrder => "chosen-library-no-order",
         M::LookOrderIgnored => "look-order-ignored",
+        M::EveryCardTakeIsOptional => "every-card-take-is-optional",
         M::MaySetAsksYesNo => "may-set-yes-no",
         M::CreatedShieldDropsCombatOnly => "created-shield-drops-combat-only",
         M::AbilityCreatedShieldDropped => "ability-created-shield-dropped",
