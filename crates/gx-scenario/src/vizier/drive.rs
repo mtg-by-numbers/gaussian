@@ -287,7 +287,8 @@ impl Driver<'_> {
         let res = match a {
             Act::Pass(p) => {
                 let before = self.pass_snapshot()?;
-                self.apply(*p, Verb::Pass, Vec::new())?;
+                self.apply(*p, Verb::Pass, Vec::new())
+                    .map_err(|e| self.classify_pass_skew(*p, e))?;
                 if self.pass_started_resolution(before)? {
                     self.auto_declined = true;
                 }
@@ -354,7 +355,8 @@ impl Driver<'_> {
             self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])
         } else {
             let picked = self.object_slots(one);
-            self.apply(by, Verb::Choose, vec![v])?;
+            self.apply(by, Verb::Choose, vec![v.clone()])
+                .map_err(|e| self.classify_choose_skew(by, std::slice::from_ref(&v), e))?;
             self.note_explicit_slots(&picked);
             Ok(())
         }
@@ -411,7 +413,8 @@ impl Driver<'_> {
             args,
             prep.is_none() && costs.is_empty(),
             costs.is_empty(),
-        )?;
+        )
+        .map_err(|e| self.classify_activate_skew(*by, &src, index, e))?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }

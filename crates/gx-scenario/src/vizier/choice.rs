@@ -523,40 +523,6 @@ impl Driver<'_> {
 }
 
 impl Driver<'_> {
-    /// An illegal action in a case whose setup put an Aura on the battlefield
-    /// attached to nothing: the Aura went to its owner's graveyard before any
-    /// action (CR 704.5m), so the fixture's own setup, not the action, is
-    /// what diverges from the rules, and the case is corpus skew.
-    pub(super) fn classify_skew(&mut self, e: Refusal) -> Refusal {
-        let Ok(read) = self.read() else {
-            return e;
-        };
-        let dead_aura = read
-            .zones
-            .iter()
-            .filter(|z| z.0 == crate::dsl::Zone::Graveyard)
-            .flat_map(|z| z.2.iter())
-            .filter(|o| o.subtypes.iter().any(|s| s == "Aura"))
-            .any(|o| {
-                self.case.cards.iter().any(|c| {
-                    c.zone == gx_oracle::vizier::case::Zone::Battlefield
-                        && self
-                            .handles
-                            .get(c.alias.as_str())
-                            .is_some_and(|h| o.handles.contains(h))
-                })
-            });
-        if dead_aura {
-            return Refusal::unsupported(
-                "corpus:unattached-aura",
-                "an Aura set up on the battlefield attached to nothing",
-            );
-        }
-        e
-    }
-}
-
-impl Driver<'_> {
     pub(super) fn at_priority(&mut self) -> Result<bool, Refusal> {
         Ok(matches!(self.read()?.decision, Some((_, "priority"))))
     }
@@ -704,8 +670,9 @@ impl Driver<'_> {
         let word = if ordered { "ordered-list" } else { "list" };
         let mut args = Vec::with_capacity(items.len() + 1);
         args.push(Arg::Word(word.into()));
-        args.extend(items);
-        self.apply(by, Verb::Choose, args)?;
+        args.extend(items.iter().cloned());
+        self.apply(by, Verb::Choose, args)
+            .map_err(|e| self.classify_choose_skew(by, &items, e))?;
         self.note_explicit_slots(picked);
         Ok(())
     }
