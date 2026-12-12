@@ -16,13 +16,20 @@ use super::{H, SETS, bits, put_bit};
 /// Summary bitmask for the Siege 0-defense check (CR 704.5v).
 pub(super) const MASK: u32 = 1 << obj::SIEGE_DEFENSE;
 
-/// Clears every Siege in `body`'s [`obj::SIEGE_DEFENSE`] set that is the
-/// source of a pending triggered ability or a triggered ability on the stack
-/// (CR 310.7, 704.5v). Returns whether at least one candidate Siege remains.
+/// Clears every candidate in `body`'s set of check `c` (a Siege at 0 defense,
+/// [`obj::SIEGE_DEFENSE`]; a dungeon on its bottom room, [`obj::DUNGEON_DONE`])
+/// that is the source of a pending triggered ability or a triggered ability on
+/// the stack (CR 310.7, 704.5v, 309.6, 704.5t). Returns whether at least one
+/// candidate remains.
 #[cold]
 #[inline(never)]
-pub(super) fn filter_triggered<G: EmitStore>(g: &mut G, body: &mut [u8], sb: usize) -> bool {
-    let at = SETS - H + obj::SIEGE_DEFENSE * sb;
+pub(super) fn filter_triggered<G: EmitStore>(
+    g: &mut G,
+    body: &mut [u8],
+    sb: usize,
+    c: usize,
+) -> bool {
+    let at = SETS - H + c * sb;
     let Some(set) = body.get_mut(at..at + sb) else {
         return false;
     };

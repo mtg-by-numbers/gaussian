@@ -172,6 +172,38 @@ fn forty_eligible_scenarios_pass_under_rotate_and_pad() {
     assert!(checked >= 40, "only {checked} scenarios checked");
 }
 
+/// CR 111.1: an `await` handle names no object before its token is made. It once
+/// read slot 0 as its own, so `zone @tok battlefield` passed on the original.
+#[test]
+fn an_awaited_handle_names_nothing_before_its_token_is_made() {
+    let root = ledger::root().expect("repo root");
+    let name = "707/a-token-copy-with-another-name-is-no-duplicate-legend.scn";
+    let text = std::fs::read_to_string(root.join("scenarios").join(name)).expect("read");
+    let run = |t: &str| judge(&case(t), &pin(), &mut CoreEngine::new());
+    assert_eq!(run(&text), Verdict::Pass);
+    assert_eq!(run(&pad(&text)), Verdict::Pass, "another card in slot 0");
+    let head = text.split("[actions]").next().expect("a setup");
+    let before = |fact: &str| run(&format!("{head}[actions]\np1 pass\n\n[expect]\n{fact}\n"));
+    assert_eq!(before("zone @orig battlefield"), Verdict::Pass);
+    for fact in [
+        "zone @tok battlefield",
+        "stale @tok",
+        "live @tok",
+        "untapped @tok",
+        "unattached @tok",
+        "controller @tok p1",
+        "power @tok 3",
+        "counter @tok +1/+1 0",
+        "damage @tok 0",
+        "not-castable @tok",
+        "stats @tok 3 3",
+        "face-up @tok",
+    ] {
+        let v = before(fact);
+        assert!(matches!(v, Verdict::Finding(_)), "{fact}: {v:?}");
+    }
+}
+
 #[test]
 fn the_relation_can_fail() {
     if !gx_state::mutant::LIVE {

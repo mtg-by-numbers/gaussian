@@ -393,73 +393,85 @@ fn step_refs<'a>(
         Step::Tape(dsl::TapeEntry::Shuffle { seat, .. })
         | Step::Tape(dsl::TapeEntry::Seating(seat)) => seats.push(*seat),
         Step::Tape(_) => {}
-        Step::Expect(e) => match e {
-            Expect::Life(s, _)
-            | Expect::Count(s, _, _)
-            | Expect::Decision(s, _, _)
-            | Expect::Pool(s, _)
-            | Expect::Lost(s)
-            | Expect::Alive(s)
-            | Expect::Poison(s, _)
-            | Expect::Rad(s, _)
-            | Expect::Deck(s, _)
-            | Expect::Winner(Some(s)) => seats.push(*s),
-            Expect::Offered(_, _, args) | Expect::Ext(dsl::ExtFact { args, .. }) => {
-                for a in args {
-                    match a {
-                        dsl::Arg::Handle(h) => used.push(h),
-                        dsl::Arg::Seat(s) => seats.push(*s),
-                        _ => {}
-                    }
-                }
-            }
-            Expect::Zone(h, _)
-            | Expect::Stale(h)
-            | Expect::Live(h)
-            | Expect::Tapped(h)
-            | Expect::Untapped(h)
-            | Expect::Combat(h, _)
-            | Expect::Castable(h, _)
-            | Expect::Counter(h, _, _)
-            | Expect::Damage(h, _)
-            | Expect::Power(h, _)
-            | Expect::Toughness(h, _)
-            | Expect::Loyalty(h, _)
-            | Expect::Defense(h, _)
-            | Expect::Mode(h, _)
-            | Expect::Share(h, _, _)
-            | Expect::Unattached(h)
-            | Expect::ChosenType(h, _)
-            | Expect::ChosenColour(h, _)
-            | Expect::ChosenWord(h, _)
-            | Expect::Subtype(h, _, _) => used.push(h),
-            Expect::AttachedTo(a, h) => {
-                used.push(a);
-                used.push(h);
-            }
-            Expect::Controller(h, s) => {
-                used.push(h);
-                seats.push(*s);
-            }
-            Expect::CmdDamage(s, h, _) => {
-                seats.push(*s);
-                used.push(h);
-            }
-            Expect::Library(s, hs) => {
-                seats.push(*s);
-                used.extend(hs.iter().map(String::as_str));
-            }
-            Expect::Events(..) | Expect::TapeEmpty | Expect::NoDecision | Expect::Winner(None) => {}
-            Expect::Picked(ps) => {
-                for p in ps {
-                    if let dsl::Pick::Card(h) = p {
-                        used.push(h);
-                    }
-                }
-            }
-        },
+        Step::Expect(e) => expect_uses(e, &mut used, &mut seats),
     }
     (used, seats)
+}
+
+/// The handles and the seats the expectation `e` names.
+fn expect_uses<'a>(e: &'a Expect, used: &mut Vec<&'a str>, seats: &mut Vec<dsl::Seat>) {
+    match e {
+        Expect::Life(s, _)
+        | Expect::Count(s, _, _)
+        | Expect::Decision(s, _, _)
+        | Expect::Pool(s, _)
+        | Expect::Lost(s)
+        | Expect::Alive(s)
+        | Expect::Poison(s, _)
+        | Expect::Rad(s, _)
+        | Expect::Deck(s, _)
+        | Expect::Winner(Some(s)) => seats.push(*s),
+        Expect::Offered(_, _, args) | Expect::Ext(dsl::ExtFact { args, .. }) => {
+            for a in args {
+                match a {
+                    dsl::Arg::Handle(h) => used.push(h),
+                    dsl::Arg::Seat(s) => seats.push(*s),
+                    _ => {}
+                }
+            }
+        }
+        Expect::Zone(h, _)
+        | Expect::Stale(h)
+        | Expect::Live(h)
+        | Expect::Tapped(h)
+        | Expect::Untapped(h)
+        | Expect::Combat(h, _)
+        | Expect::Castable(h, _)
+        | Expect::Counter(h, _, _)
+        | Expect::Damage(h, _)
+        | Expect::Power(h, _)
+        | Expect::Toughness(h, _)
+        | Expect::Loyalty(h, _)
+        | Expect::Defense(h, _)
+        | Expect::Mode(h, _)
+        | Expect::Share(h, _, _)
+        | Expect::Unattached(h)
+        | Expect::ChosenType(h, _)
+        | Expect::ChosenColour(h, _)
+        | Expect::ChosenWord(h, _)
+        | Expect::Subtype(h, _, _) => used.push(h),
+        Expect::AttachedTo(a, h) => {
+            used.push(a);
+            used.push(h);
+        }
+        Expect::Controller(h, s) => {
+            used.push(h);
+            seats.push(*s);
+        }
+        Expect::CmdDamage(s, h, _) => {
+            seats.push(*s);
+            used.push(h);
+        }
+        Expect::Library(s, hs) => {
+            seats.push(*s);
+            used.extend(hs.iter().map(String::as_str));
+        }
+        Expect::Events(..) | Expect::TapeEmpty | Expect::NoDecision | Expect::Winner(None) => {}
+        Expect::Picked(ps) => {
+            for p in ps {
+                if let dsl::Pick::Card(h) = p {
+                    used.push(h);
+                }
+            }
+        }
+    }
+}
+
+/// The handles the expectation `e` names.
+pub(crate) fn expect_handles(e: &Expect) -> Vec<&str> {
+    let mut used = Vec::new();
+    expect_uses(e, &mut used, &mut Vec::new());
+    used
 }
 
 /// Runs a parsed scenario: static checks, then setup, then the steps in order.
