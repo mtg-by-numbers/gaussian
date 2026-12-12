@@ -45,8 +45,10 @@ use gx_view::derive::Source;
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
-/// u32 words of the largest locked set (S/32 at eight seats, S = 1,024).
-const LOCKED_WORDS_MAX: usize = 32;
+mod full_sets;
+
+/// u32 words of the largest locked set (S/32 at eight seats).
+const LOCKED_WORDS_MAX: usize = gx_state::store::n8::SET_WORDS;
 
 /// `a`'s bits naming the set register (plus one).
 const SET_SHIFT: u16 = 8;
@@ -624,42 +626,6 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// Cold fallback when every locked set is held: ends the lowest record
-    /// whose locked set is empty now (its members only ever leave, CR 611.2c,
-    /// so it affects nothing for the rest of its duration), staging a `CeEnd`
-    /// that frees the record and its set before the `CeAdd` that reuses it.
-    /// Returns that set. Reached only when the pool is full, so a game that
-    /// never fills it plays the same.
-    #[cold]
-    #[inline(never)]
-    fn reclaim_empty_set<G: EmitStore + ?Sized>(
-        &mut self,
-        g: &mut G,
-        sets: u32,
-        pc: u16,
-    ) -> Result<usize, ExecError> {
-        let stall = ExecError::Staging(pc);
-        let r = g.regions();
-        let words = r.locked.len() / ce_scope::SETS as usize;
-        let ending = |k: usize| {
-            self.work
-                .staged
-                .iter()
-                .take(self.staged)
-                .any(|ev| ev.event_kind() == Some(K::CeEnd) && ev.c() as usize == k)
-        };
-        let (k, s) = (0..r.ce.len())
-            .filter(|&k| !free(r.ce_free, k) && !ending(k))
-            .find_map(|k| {
-                let s = ce_scope::set(r.ce.get(k)?.scope)?;
-                let held = r.locked.get(s * words..(s + 1) * words)?;
-                (sets & 1 << s == 0 && held.iter().all(|&w| w == 0)).then_some((k, s))
-            })
-            .ok_or(stall)?;
-        self.stage(Event::new(K::CeEnd, 0).with_c(k as u32), pc)?;
-        Ok(s)
-    }
-
     /// Stages `rec` as a `CeAdd` into a free record, with set register
     /// `set - 1` copied into a free locked set when `set` is not 0.
     fn stage_record<G: EmitStore + ?Sized>(
@@ -699,7 +665,7 @@ impl Exec<'_> {
                     None if gx_state::mutant::on("emptied-locked-set-not-reclaimed") => {
                         return Ok(());
                     }
-                    None => self.reclaim_empty_set(g, sets, pc)?,
+                    None => self.free_a_set(g, sets, pc)?,
                 })
             };
             (k, locked)

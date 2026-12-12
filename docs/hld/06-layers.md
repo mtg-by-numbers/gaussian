@@ -251,9 +251,16 @@ timestamp the store's next (613.7), its end cleanup (514.2), or, by the duration
 code, the controller's next turn (`UNTIL_YOUR_NEXT_TURN`) or the source leaving
 the battlefield (`WHILE_ON_BATTLEFIELD`, 611.2b: `until` is the source, and a
 source already gone makes no record). The priority loop runs the `Check` watch
-before each state-based check, so the second ends at once. A full record
-table or locked-set pool is a counted staging stall. Cost: only routines that
-hold the op pay; one record is one `CeAdd` and the set is copied once.
+before each state-based check, so the second ends at once. Cost: only routines
+that hold the op pay; one record is one `CeAdd` and the set is copied once.
+
+With every locked set held (`gx-core::exec::effect::full_sets`), the record of a
+set that has emptied ends and its set is used again. With none empty, the records
+that only add to P/T (one 7c part), have one controller and end together are
+written as their sum: a member of `n` of them gets `n` times the amount, one set
+for each binary digit of `n`, each with its own amounts in `regs`. Additions in 7c
+commute (613.4c), so no P/T moves, and 16 sets become at most 5. Other effects
+that fill the pool, and a full record table, are a counted staging stall.
 
 A rules-only effect over a live set (`Recipient::Live`, `ADD_EFFECT` with the
 `LIVE_SCOPE` bit; 611.2c) makes an unlocked record instead: `scope` none, the
