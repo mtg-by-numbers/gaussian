@@ -63,6 +63,13 @@ fn the_real_faces_compile() {
         ("d8e6294d-51cc-44ff-8bc6-b0a168e4f423", 1),
         ("ecfabd06-c059-4f3d-9e5f-587364033cac", 1),
         ("ef5c93ae-91e0-4edb-b8a3-1171a3694bb8", 1),
+        // Cascade given to the spells its controller casts from hand (#4664):
+        // one cast trigger per instance, each testing the zone.
+        ("ec726c54-987b-48ed-8ffa-ec73a5e35333", 2),
+        ("9ceac4c6-e62e-4445-852c-b2c621e4a83b", 1),
+        ("2cbccc46-bdef-4dfb-90a4-0278c5c8488a", 1),
+        // From anywhere: no zone to test.
+        ("eca32dcd-6845-433e-a631-ed1f0ee78f25", 0),
     ] {
         let l = ix.lower_one(oid).expect("lower_one").expect("lowers");
         let r = match compile(&l.card, &Subtypes::default()) {

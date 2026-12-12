@@ -18,6 +18,7 @@ use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
 pub mod cascade;
+pub mod cascade_given;
 pub mod cumulative;
 pub mod embalm;
 pub mod kw4;
