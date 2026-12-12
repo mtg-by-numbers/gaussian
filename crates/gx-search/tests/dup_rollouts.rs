@@ -304,7 +304,11 @@ fn measure(fx: &roots::Fixture, cfg: &Config) -> Run {
     let mut flat = sim::Flat::new();
     let mut tree = tree::Searcher::new(program);
     let mut lib_flat = libsim::flat::Searcher::new(program);
-    let mut lib_tree = libtree::Searcher::new(program);
+    // The recorder is frozen at the search without a base prior: the library
+    // side writes the share 0 explicitly (the default is 0.7, D31).
+    let mut off = gx_search::eval::Spec::DEFAULT;
+    off.set_prior_base(Some(0), Some(0));
+    let mut lib_tree = libtree::Searcher::new(program).with_eval(off.resolve());
     let mut run = Run {
         flat: Tally::default(),
         tree: Tally::default(),

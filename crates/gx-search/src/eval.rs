@@ -121,6 +121,9 @@ impl Prior {
     }
 }
 
+/// The default `base_prior_own` in Q16 (0.7; D31).
+pub const BASE_PRIOR_OWN: u32 = 45_875;
+
 /// A seat's `[seat.eval]` as written: the listed signals in order (a net
 /// slot with the head bound to it), the weights as written (none when left
 /// out), the net, the mixer and the normaliser. Two specs are equal when
@@ -154,7 +157,7 @@ impl Spec {
         prior: Prior::Uniform,
         prior_temp: ONE as u32,
         prior_mix: 0,
-        prior_base: [0; 2],
+        prior_base: [BASE_PRIOR_OWN, 0],
         mixer: Mixer::Fixed,
         normalise: Normalise::Shares,
     };
@@ -547,10 +550,11 @@ impl Evaluator {
                 c.prior_mix.to_le_bytes().into_iter().for_each(&mut eat);
             }
         }
-        if c.prior_base[0] != 0 {
-            b"base_prior_own".iter().for_each(|&b| eat(b));
-            c.prior_base[0].to_le_bytes().into_iter().for_each(&mut eat);
-        }
+        // Always folded: the default moved from 0 to `BASE_PRIOR_OWN`, so a
+        // hash that skipped the share would keep its old value for a different
+        // searcher.
+        b"base_prior_own".iter().for_each(|&b| eat(b));
+        c.prior_base[0].to_le_bytes().into_iter().for_each(&mut eat);
         if c.prior_base[1] != 0 {
             b"base_prior_opp".iter().for_each(|&b| eat(b));
             c.prior_base[1].to_le_bytes().into_iter().for_each(&mut eat);
