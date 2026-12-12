@@ -1,0 +1,35 @@
+# "Can't attack unless defending player controls a [permanent]" (CR 508.1c):
+# the filter is read with the defending player as "you", on live
+# characteristics at the declaration. Four seats: only p4 controls a
+# planeswalker, so p1's creature may attack p4 and p4's planeswalker, and
+# neither p2 nor p3.
+scenario a-creature-cant-attack-a-defender-with-no-matching-permanent
+cites 802.3a
+source cr-rule 802.3a
+seats 4
+format duel
+tag combat multiplayer
+def "Picky Wolf" creature 3/3 combat-check cant-attack-unless "planeswalker"
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Picky Wolf" as @wolf
+card p4 battlefield "Ash Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @wolf p2
+not-offered attack @wolf p3
+offered attack @wolf p4
+offered attack @wolf @seer
