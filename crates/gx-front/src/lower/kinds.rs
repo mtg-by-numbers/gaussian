@@ -189,6 +189,11 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::Color",
     "ObjectFilter::Colorless",
     "ObjectFilter::HasKeyword",
+    // CR 702.51a, 702.147, 702.164: the families a filter reads, `lower::filter`.
+    "ObjectFilter::HasKeywordFamily",
+    "KeywordFamily::Convoke",
+    "KeywordFamily::Decayed",
+    "KeywordFamily::Toxic",
     "ObjectFilter::ControlledBy",
     "ObjectFilter::OwnedBy",
     "ObjectFilter::SameObject",

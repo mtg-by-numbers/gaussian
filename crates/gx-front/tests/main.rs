@@ -142,6 +142,7 @@ files! {
     indefinite_effect = "indefinite_effect.rs",
     index_fallback = "index_fallback.rs",
     ir_version = "ir_version.rs",
+    keyword_family_filter = "keyword_family_filter.rs",
     kicked_target = "kicked_target.rs",
     kicked_with = "kicked_with.rs",
     land_subtype_replace = "land_subtype_replace.rs",

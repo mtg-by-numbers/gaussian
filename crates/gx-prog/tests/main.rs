@@ -20,6 +20,7 @@ files! {
     attached_to_atom = "attached_to_atom.rs",
     counter_atom = "counter_atom.rs",
     declared_atom = "declared_atom.rs",
+    family_atom = "family_atom.rs",
     filter_anyclause = "filter_anyclause.rs",
     filter_operand = "filter_operand.rs",
     filter_record = "filter_record.rs",
