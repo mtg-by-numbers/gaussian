@@ -65,7 +65,12 @@ pub(super) fn controller_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let r = g.regions();
     let bf = zone::battlefield(r.n);
     r.slots.get(si).map_or(0, |s| {
-        if s.zone == bf {
+        if s.zone == bf
+            && gx_state::mutant::on("command-zone-trigger-for-the-owner-of-a-stolen-one")
+        {
+            // Engine point (CR 113.8, 603.3a): a permanent's trigger is its owner's.
+            s.owner()
+        } else if s.zone == bf {
             chars::get(&d.view(), si).map_or(s.controller(), |c| c.controller())
         } else {
             s.controller()

@@ -34,6 +34,7 @@ files! {
     chars_high_water = "chars_high_water.rs",
     chars_layer6_dependency = "chars_layer6_dependency.rs",
     choosable_names = "choosable_names.rs",
+    command_zone_triggers = "command_zone_triggers.rs",
     commander_mv_pump = "commander_mv_pump.rs",
     control_departed_seat = "control_departed_seat.rs",
     control_reach_header = "control_reach_header.rs",

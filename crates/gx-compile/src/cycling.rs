@@ -43,6 +43,10 @@ pub const HAND: u8 = 1;
 /// 702.84a; [`unearth`]).
 pub const GRAVEYARD: u8 = 2;
 
+/// `TriggerRow.zone` of a trigger its card works from the command zone or
+/// the battlefield, a permanent's copy too (CR 113.6b, 903.6, 707.2).
+pub const COMMAND_OR_BATTLEFIELD: u8 = 4;
+
 /// The bit of `AbilityRow.zone` that marks a reinforce ability (CR 702.77a,
 /// 702.77b): the ability exists in every zone, so a filter asking for a card
 /// with reinforce finds it anywhere.
@@ -90,6 +94,8 @@ pub fn row(
         // (`Program::has_graveyard_abilities`), as unearth's row.
         ScopeZone::Graveyard if !crate::toggle::on("yard-ability-from-hand") => GRAVEYARD,
         ScopeZone::Graveyard => HAND,
+        // Only a triggered ability is scoped to both zones ([`yard_triggers`]).
+        ScopeZone::CommandOrBattlefield => return Err("engine:scoped ability".into()),
     };
     row.abilities.push(a);
     let tok = one.tokens.abilities.into_iter().next().unwrap_or_default();
@@ -127,27 +133,34 @@ pub fn yard_static(
     Ok(())
 }
 
-/// `c` with each graveyard-scoped triggered ability (CR 113.6b)
-/// unwrapped to its plain trigger, its put of itself under its owner's
-/// control ([`owner_returns`]), and a flag per ability saying which were;
-/// `None` when `c` has none. `crate::layout::compile_with` compiles the
-/// plain card and marks those rows' `zone` [`GRAVEYARD`].
-pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<bool>)> {
-    let yard = |a: &Ability| {
-        matches!(a, Ability::Scoped(x)
-            if x.zone == ScopeZone::Graveyard && matches!(x.ability, Ability::Triggered { .. }))
+/// `c` with each scoped triggered ability (CR 113.6b) unwrapped to its plain
+/// trigger (a graveyard one with its put of itself under its owner's control,
+/// [`owner_returns`]), and the row `zone` per ability: [`GRAVEYARD`],
+/// [`COMMAND_OR_BATTLEFIELD`] or 0 for the others; `None` when `c` has no
+/// such ability. `crate::layout::compile_with` compiles the plain card and
+/// marks those rows' `zone`.
+pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
+    let zone = |a: &Ability| match a {
+        Ability::Scoped(x) if matches!(x.ability, Ability::Triggered { .. }) => match x.zone {
+            ScopeZone::Graveyard => GRAVEYARD,
+            ScopeZone::CommandOrBattlefield => COMMAND_OR_BATTLEFIELD,
+            ScopeZone::Hand => 0,
+        },
+        _ => 0,
     };
-    if !c.abilities.iter().any(yard) {
+    if !c.abilities.iter().any(|a| zone(a) != 0) {
         return None;
     }
-    let flags = c.abilities.iter().map(yard).collect();
+    let flags: Vec<u8> = c.abilities.iter().map(zone).collect();
     let mut plain = c.clone();
-    for a in &mut plain.abilities {
-        if yard(a)
+    for (a, z) in plain.abilities.iter_mut().zip(&flags) {
+        if *z != 0
             && let Ability::Scoped(x) = a
         {
             let mut inner = x.ability.clone();
-            owner_returns(&mut inner);
+            if *z == GRAVEYARD {
+                owner_returns(&mut inner);
+            }
             *a = inner;
         }
     }
