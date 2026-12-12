@@ -558,3 +558,18 @@ pub(super) fn cond(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
     t.lines.push(format!("MAX r{d}, r{k}, r{k}"));
     Ok(format!("r{d}"))
 }
+
+/// Payment effects (CR 118.3, 118.12).
+pub(super) fn dispatch(
+    e: &gx_ir::effect::Effect,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match e {
+        gx_ir::effect::Effect::Pay(x) => line(x, c, t),
+        gx_ir::effect::Effect::PayMust(x) => line_must(x, c, t),
+        gx_ir::effect::Effect::PayBy(x) => line_by(x, c, t),
+        gx_ir::effect::Effect::PayPerCounter(x, k) => line_per(x, *k, c, t),
+        _ => Err("compile:not a pay line".into()),
+    }
+}

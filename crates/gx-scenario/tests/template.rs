@@ -233,6 +233,7 @@ fn the_relation_can_fail() {
 use gx_scenario::template::SPECS;
 use gx_scenario::template::expand::{self, Bindings};
 use gx_scenario::template::face::{Corpus, Face};
+use gx_scenario::template::pool;
 use std::sync::OnceLock;
 
 /// The release, read once per process; `None` (and the test returns) when it is not linked.
@@ -294,13 +295,23 @@ fn two_expansions_of_every_template_give_the_same_bytes() {
 fn each_template_passes_clean_and_fails_under_its_wrong_engine() {
     let Some(corpus) = corpus() else { return };
     let pin = pin();
+    let hybrid: Vec<&str> =
+        corpus.faces.iter().filter(|f| pool::hybrid(f)).map(|f| f.oracle_id.as_str()).collect();
     for spec in SPECS {
         let cases = (spec.expand)(corpus).cases;
         let clean = gx_scenario::template::run_cases(&cases[..3], &pin, Mutation::None);
         assert!(clean.iter().all(|v| *v == Verdict::Pass), "{}: {clean:?}", spec.name);
         for &wrong in spec.wrong {
-            let reach = &cases;
-            let verdicts = gx_scenario::template::run_cases(reach, &pin, wrong);
+            // The wrong engine may act only on cases that reach what it breaks.
+            let reach: Vec<Case> = match wrong {
+                Mutation::RealFlexPipsUnread => cases
+                    .iter()
+                    .filter(|c| hybrid.iter().any(|id| c.text.contains(id)))
+                    .cloned()
+                    .collect(),
+                _ => cases.clone(),
+            };
+            let verdicts = gx_scenario::template::run_cases(&reach, &pin, wrong);
             let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
             assert!(
                 found > 0,

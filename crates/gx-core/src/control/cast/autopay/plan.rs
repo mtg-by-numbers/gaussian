@@ -204,8 +204,9 @@ fn fixed_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // An amount counted from the board adds what it counts now (CR 106.4,
         // 605.3b), as the mana potential reads it; a count of none adds none
         // (CR 106.5).
-        let w = act_::yield_of(op, ab.effect.consts)
-            .or_else(|| act_::counted_yield(cx, ab.effect.ops, ab.effect.consts, seat, pc));
+        let w = act_::yield_of(op, ab.effect.consts).or_else(|| {
+            act_::counted_yield(cx, ab.effect.ops, ab.effect.consts, seat, Some(slot), pc)
+        });
         if let Some(w) = w {
             push_word(&mut words, &mut len, mana::with_snow(w, snow))?;
         }

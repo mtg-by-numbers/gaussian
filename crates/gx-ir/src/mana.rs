@@ -82,6 +82,14 @@ pub struct ManaMore {
     /// `Program::mana_subtypes` list (`gx_prog::spell::MANA_SUB_ABILITY`), so
     /// the class is still `64 + k`.
     pub ability_subtype: Option<String>,
+    /// The abilities it may pay for (`ability`, or `ability_subtype`'s sources)
+    /// are those of sources in any zone, not only permanents on the battlefield
+    /// (CR 109.2c, 113.7, 602.2b: a cycling ability is activated from a hand,
+    /// CR 702.29a). False, the default, is the battlefield only. Meaningful
+    /// only with a card-type or subtype ability use; the compile refuses it
+    /// beside `Use::None` or `Use::Any` (which already admit every zone).
+    /// Appended at IR 3538 (D-LABEL append).
+    pub ability_any_zone: bool,
 }
 
 impl ManaMore {
@@ -167,6 +175,7 @@ mod tests {
             ability,
             spell_subtype: None,
             ability_subtype: None,
+            ability_any_zone: false,
         };
         assert_eq!(m(Use::Creature, Use::None).class(), 0b010_000);
         assert_eq!(m(Use::Artifact, Use::Artifact).class(), 0b011_011);

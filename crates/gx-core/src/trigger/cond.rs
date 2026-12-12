@@ -734,6 +734,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         }),
         // CR 506.5: the only attacker the declaration made.
         cond::ATTACKS_ALONE => ev.is_some_and(|e| super::attack::declared_alone(g, e)),
+        // CR 603.2h: the action, not the trigger, is limited; declining uses nothing up.
+        cond::ONCE_NOT_TAKEN => !crate::marks::once_taken(g, source, c.value as u8),
         cond::ACTIVE => active_holds(g, &v, c, ctl, ev),
         // CR 702.179e, 603.4: max speed (`speed >= 4`) on the tested seat.
         cond::MAX_SPEED => max_speed_holds(g, &v, c, ctl, ev),

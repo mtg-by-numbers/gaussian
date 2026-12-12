@@ -136,6 +136,9 @@ pub struct Faces {
     /// The program's subtype id of `Siege` (`Program::siege_subtype`, CR
     /// 310.12), `0` when no row is a battle.
     pub siege: u16,
+    /// The program's subtype id of `Role` (`Program::role_subtype`, CR 111.10j,
+    /// 704.5z): a card or a token an effect makes names it, else `0`.
+    pub role: u16,
 }
 
 impl Faces {
@@ -184,6 +187,7 @@ impl Faces {
             aftermath,
             any: next > base,
             siege: 0,
+            role: 0,
         }
     }
 

@@ -429,3 +429,46 @@ fn a_real_unblockable_attacker_is_never_blocked() {
     assert!(none);
     println!("real_rule: cant-be-blocked static proved");
 }
+
+/// CR 701.15a, 701.15b: a goad an effect makes compiles to a rule part with
+/// `MUST_ATTACK` and `p == GOAD`, the marker the attack check reads to name
+/// the goader (an effect's record holds its controller).
+#[test]
+fn a_goad_effect_part_writes_the_goad_marker() {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::card::Card;
+    use gx_front::ir::change::Change;
+    use gx_front::ir::continuous::{Continuous, Duration};
+    use gx_front::ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
+    use gx_front::ir::filter::{Filter, Zone};
+    use gx_front::ir::rule::Rule;
+    let card = Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Spell(Body {
+            targets: vec![Target {
+                kind: TargetKind::Object(Zone::Battlefield),
+                filter: Filter::Type(CardType::Creature),
+                players: Players::All,
+            }],
+            effects: vec![Effect::Continuous(Continuous {
+                duration: Duration::UntilYourNextTurn,
+                changes: vec![Change::Rule(Box::new(Rule::Goad))],
+                on: Recipient::Target(0),
+            })],
+            ..Default::default()
+        })],
+        ..Card::default()
+    };
+    let l = Lowered {
+        oracle_id: String::new(),
+        name: String::new(),
+        kinds: Default::default(),
+        card,
+        ..Default::default()
+    };
+    let book = RealBook::of(&[&l]).expect("the card compiles");
+    let part = book.part(1, 0).expect("the effect's rule part");
+    assert_eq!(part.op, gx_view::ce::part::Op::Rule);
+    assert_eq!(part.arg, u64::from(MUST_ATTACK));
+    assert_eq!(part.p, gx_core::control::combat::require::GOAD);
+}

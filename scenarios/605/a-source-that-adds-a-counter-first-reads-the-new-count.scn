@@ -1,0 +1,34 @@
+# A real artifact (Oracle id 6832f9e2-294a-44a2-8af9-eb16ccfdfc36) puts a charge
+# counter on itself and then adds as much mana of one colour as it has charge
+# counters (CR 605.3b, 122.1, 106.4). The count is read as the ability
+# resolves, one higher than it is now, so the listing does not guess it: with
+# three counters the spell of cost three is not offered from it (the walk gives
+# no answer, never a count one too low), while activating it adds four.
+scenario a-source-that-adds-a-counter-first-reads-the-new-count
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format duel
+tag mana counters oracle
+def "Growing Vault" oracle 6832f9e2-294a-44a2-8af9-eb16ccfdfc36
+def "Cost Three" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+
+[setup]
+card p1 battlefield "Growing Vault" as @vault counter charge 3
+card p1 hand "Cost Three" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @three
+
+[actions]
+p1 activate @vault ability 0
+
+[expect]
+counter @vault charge 4
+pool p1 4

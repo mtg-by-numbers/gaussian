@@ -69,6 +69,7 @@ fn book() -> RealBook {
                         ability: Use::None,
                         spell_subtype: Some("Construct".into()),
                         ability_subtype: None,
+                        ability_any_zone: false,
                     }))],
                     ..Default::default()
                 },

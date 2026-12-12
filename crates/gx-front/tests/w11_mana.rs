@@ -57,6 +57,7 @@ fn more(mana: &[(Mana, u8)], spell: Use, ability: Use) -> Effect {
         ability,
         spell_subtype: None,
         ability_subtype: None,
+        ability_any_zone: false,
     }))
 }
 
@@ -69,6 +70,7 @@ fn more_sub(mana: &[(Mana, u8)], subtype: &str) -> Effect {
         ability: Use::None,
         spell_subtype: Some(subtype.to_owned()),
         ability_subtype: None,
+        ability_any_zone: false,
     }))
 }
 
@@ -143,6 +145,7 @@ fn a_choice_for_each_unit_lowers_or_refuses() {
             ability: Use::Any,
             spell_subtype: None,
             ability_subtype: None,
+            ability_any_zone: false,
         })))
     );
     let two = r#"{"ChooseOne":[{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"White"}},{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"Blue"}}]}"#;
@@ -313,6 +316,7 @@ fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
         ability: Use::None,
         spell_subtype: Some("Dragon".to_owned()),
         ability_subtype: None,
+        ability_any_zone: false,
     }));
     assert_eq!(lower(&any_colour(), &cast(&creature_dragon)), Ok(want));
     // The order of the two conditions is not read.
@@ -684,4 +688,48 @@ fn identity_mana_with_a_rider_lowers_flagged() {
     assert_eq!(lower(&any_colour(), &spent(false, &gain(2, YOU), &dragon())), by);
     let fixed = lower(&amount("Green", 1), &spent(false, &gain(2, YOU), &dragon()));
     assert!(matches!(fixed, Ok(Effect::AddManaWhenSpent(w)) if !w.identity));
+}
+
+fn counters_on_source() -> &'static str {
+    r#"{"kind":"CountCounters","args":{"information":"CurrentOrLastKnown","kind":{"Named":"ChargeCounter"},"recipients":{"kind":"Objects","args":{"kind":"One","args":{"kind":"Source"}}}}}"#
+}
+
+fn property_of_source(property: &str) -> String {
+    format!(
+        r#"{{"kind":"ObjectProperty","args":{{"information":"CurrentOrLastKnown","property":"{property}","object":{{"kind":"Source"}}}}}}"#
+    )
+}
+
+/// CR 106.4, 122.1, 208.1: an amount read from the source's counters, its
+/// power or the greatest power of a set is a counted amount, read when the
+/// ability resolves.
+#[test]
+fn an_amount_read_from_the_source_or_a_set_lowers() {
+    use gx_ir::arith::Expr;
+    use gx_ir::effect::Counter;
+    use gx_ir::filter::{ObjRef, Prop};
+    use gx_ir::value::Value as Num;
+    let counted = |n: Num| Effect::AddManaCounted { mana: Mana::C, per: 1, count: n };
+    let m = repeat("Once", counters_on_source(), &amount("Colorless", 1));
+    assert_eq!(
+        lower(&m, "null"),
+        Ok(counted(Num::Expr(Box::new(Expr::CountersOn(Some(Counter::Charge), ObjRef::Source)))))
+    );
+    let m = repeat("Once", &property_of_source("Power"), &amount("Colorless", 1));
+    assert_eq!(
+        lower(&m, "null"),
+        Ok(counted(Num::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source)))))
+    );
+}
+
+/// A property that is no counted read stays refused by name: toughness of the
+/// source, and a colour for each unit.
+#[test]
+fn an_amount_that_is_not_a_board_read_still_refuses() {
+    let m = repeat("Once", &property_of_source("Toughness"), &amount("Colorless", 1));
+    assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
+    let m = repeat("Once", &property_of_source("ManaValue"), &amount("Colorless", 1));
+    assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
+    let m = repeat("EachUnit", counters_on_source(), &any_colour());
+    assert_eq!(lower(&m, "null"), Err("shape:mana counted choice".into()));
 }

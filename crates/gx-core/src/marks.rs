@@ -108,6 +108,21 @@ pub mod link {
     /// sweep frees it when the next turn begins, and CR 514.2 ends the effect
     /// in the cleanup step, after which nothing reads it.
     pub const TURN_RULE: u16 = 0x7E08;
+    /// The first of eight ids, one for each ability index of a face (the id is
+    /// `ONCE_TAKEN + index`): the action "you may do it, but only once each
+    /// turn" of a triggered ability was taken this turn (CR 603.2h, 400.7).
+    /// The value is the tag of the ability's source (`trigger::link::tag`), so
+    /// a new object is a new source, a copy of the card has its own limit, and
+    /// the row is the object's, not its controller's. The owner is the ability
+    /// on the stack as the action is taken (live then, as a `LinkSet` needs;
+    /// the source may be gone as it resolves), one row for each (owner, id,
+    /// value) (`LINK_BY_VALUE`); readers match id and value and never ask the
+    /// owner, so the row outlives the ability that wrote it. Per-turn: the
+    /// sweep frees it when the next turn begins. Tag-valued, so the canonical
+    /// order rewrites the slot (`gx-blob::canon`).
+    pub const ONCE_TAKEN: u16 = 0x7E10;
+    /// How many ability indexes [`ONCE_TAKEN`] has an id for.
+    pub const ONCE_TAKEN_N: u8 = gx_prog::spell::cond::ONCE_TAKEN_N;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -240,6 +255,14 @@ pub mod link {
         (EXILE_HELD, "EXILE_HELD"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
+        (ONCE_TAKEN, "ONCE_TAKEN_0"),
+        (ONCE_TAKEN + 1, "ONCE_TAKEN_1"),
+        (ONCE_TAKEN + 2, "ONCE_TAKEN_2"),
+        (ONCE_TAKEN + 3, "ONCE_TAKEN_3"),
+        (ONCE_TAKEN + 4, "ONCE_TAKEN_4"),
+        (ONCE_TAKEN + 5, "ONCE_TAKEN_5"),
+        (ONCE_TAKEN + 6, "ONCE_TAKEN_6"),
+        (ONCE_TAKEN + 7, "ONCE_TAKEN_7"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
@@ -268,7 +291,11 @@ pub mod link {
     /// [`CARD`]. `gx-blob::canon` mirrors this predicate (pinned equal by
     /// `crates/gx-scenario/tests/blob_link_tag.rs`) and rewrites `value`'s
     /// slot during canonical order.
-    pub const TAG_VALUED: &[(u16, u16)] = &[CARD, (PREPARED_COPY, PREPARED_COPY)];
+    pub const TAG_VALUED: &[(u16, u16)] = &[
+        CARD,
+        (PREPARED_COPY, PREPARED_COPY),
+        (ONCE_TAKEN, ONCE_TAKEN + ONCE_TAKEN_N as u16 - 1),
+    ];
 
     /// Every named link id in [`ALL`] whose `value` is not an object tag
     /// (seat masks, choice indices, counters, modes, permits, delayed row
@@ -531,6 +558,29 @@ pub const fn modes_link(hist: u8) -> Option<u16> {
         h::THIS_GAME => Some(link::MODES_GAME),
         _ => None,
     }
+}
+
+/// Whether the action "you may do it, but only once each turn" of the ability
+/// at index `idx` of the face of `source` was taken this turn (CR 603.2h): a
+/// live row of `ONCE_TAKEN + idx` holding the tag of `source`. The owner is not
+/// asked (it was the ability on the stack, long gone), so a source that left and
+/// came back is another object with no row (CR 400.7). One bitmap test when the
+/// pool holds no row at all, else one pass over the used rows.
+pub fn once_taken<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u32, idx: u8) -> bool {
+    if idx >= link::ONCE_TAKEN_N {
+        return false;
+    }
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
+    let (id, want) = (
+        link::ONCE_TAKEN + u16::from(idx),
+        crate::trigger::link::tag(source),
+    );
+    used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|rec| rec.link == id && rec.value == want)
 }
 
 /// The value of `source`'s live link row `id`, zero when it has none (one

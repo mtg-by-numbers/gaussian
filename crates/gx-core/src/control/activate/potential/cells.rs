@@ -98,7 +98,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                     super::coupled::note(cx, slot, saw);
                     if super::each::fixed(cx, slot, want, &ab) {
                         let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-                        merge_all(cx, cells, &ab, seat, src);
+                        merge_all(cx, cells, &ab, seat, Some(slot), src);
                         return Ok(true);
                     }
                     ok = false;

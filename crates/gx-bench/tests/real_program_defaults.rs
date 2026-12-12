@@ -1,0 +1,169 @@
+//! `RealBook` and the scenario runner's stand-in program are two implementations of one
+//! trait (`gx_view::ce::part::Program`), and a method with a default body is silently the
+//! default in whichever one does not override it: the Role subtype was 0 in every real game
+//! for that reason (CR 111.10j, 704.5z). Every defaulted method is either overridden in
+//! `impl Program for RealBook` (a method written there, or in one of the macros it invokes)
+//! or listed in `KEPT` with the reason the default is right for a real program. A method in
+//! neither place fails; so does a `KEPT` line that is stale. Read from the sources.
+
+gx_alloc::install!();
+
+const PART: &str = include_str!("../../gx-view/src/ce/part.rs");
+const GROUPS: &[&str] = &[
+    include_str!("../../gx-view/src/ce/part/program/dungeon.rs"),
+    include_str!("../../gx-view/src/ce/part/program/levels.rs"),
+    include_str!("../../gx-view/src/ce/part/program/protection.rs"),
+    include_str!("../../gx-view/src/ce/part/program/repl.rs"),
+    include_str!("../../gx-view/src/ce/part/program/counters.rs"),
+];
+const REAL: &str = include_str!("../src/real.rs");
+/// The macros `impl Program for RealBook` invokes, with the file that defines each.
+const MACROS: &[(&str, &str)] = &[
+    ("rare_methods", include_str!("../src/real/rows.rs")),
+    ("again_methods", include_str!("../src/real/rule.rs")),
+];
+
+/// The defaulted methods `RealBook` leaves at the default, each with why that is right.
+const KEPT: &[(&str, &str)] = &[
+    ("features", "derived from the flag methods, which RealBook answers itself"),
+    ("is_creature_subtype", "reads `subtype_types`, which RealBook overrides from its subtype table"),
+    ("attachment_subtypes", "finds Equipment and Aura by name through `subtype_id_end` and `subtype_name`, both overridden"),
+];
+
+/// The defaulted methods `RealBook` leaves at the default and for which no reason is shown
+/// that the default is right: the compiler lowers a card of that kind, or the stand-in
+/// program overrides it, and `RealBook` has no source for it. Each is a possible second
+/// wrong default (reported on #4687, not fixed here); an audit moves a name to `KEPT`
+/// with its reason, or fixes it and drops the line.
+const UNAUDITED: &[&str] = &[
+    "face_down", "meld_pair", "tally_reads", "printed_loyalty", "printed_defense",
+    "entry_counter_seat", "mode_weights", "mode_costs", "mode_same", "has_mana_spent",
+    "trigger_batch", "has_ascend", "choosable_names", "has_mutate", "mutate_target",
+    "record_min_level", "has_rooms", "trigger_door", "has_bands", "trigger_band",
+    "ability_band", "has_prepare", "enters_prepared",
+];
+
+/// `src` without its `//` comments.
+fn code(src: &str) -> String {
+    src.lines()
+        .map(|l| l.find("//").map_or(l, |i| &l[..i]))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The text between the `{` that follows `head` and its match.
+fn block<'a>(src: &'a str, head: &str) -> &'a str {
+    let start = src.find(head).unwrap_or_else(|| panic!("`{head}` not found")) + head.len();
+    let open = start + src[start..].find('{').expect("a block") + 1;
+    let mut depth = 1u32;
+    for (i, c) in src[open..].char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return &src[open..open + i];
+        }
+    }
+    panic!("unterminated block after `{head}`");
+}
+
+/// `(name, has_body)` for each `fn` at the top level of `body`.
+fn methods(body: &str) -> Vec<(String, bool)> {
+    let b = body.as_bytes();
+    let (mut out, mut depth, mut i) = (Vec::new(), 0u32, 0);
+    while i < b.len() {
+        match b[i] {
+            b'{' => depth += 1,
+            b'}' => depth = depth.saturating_sub(1),
+            _ if depth == 0 && body[i..].starts_with("fn ") && (i == 0 || !b[i - 1].is_ascii_alphanumeric() && b[i - 1] != b'_') => {
+                let rest = &body[i + 3..];
+                let end = rest.find(|c: char| !(c == '_' || c.is_ascii_alphanumeric())).unwrap();
+                let name = rest[..end].to_string();
+                // The signature ends at the first `{` or `;` outside `()` and `[]`.
+                let (mut paren, mut j) = (0i32, i + 3 + end);
+                while j < b.len() {
+                    match b[j] {
+                        b'(' | b'[' => paren += 1,
+                        b')' | b']' => paren -= 1,
+                        b';' | b'{' if paren == 0 => break,
+                        _ => {}
+                    }
+                    j += 1;
+                }
+                out.push((name, b[j] == b'{'));
+                i = j;
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The methods of the trait with a default body.
+fn defaulted() -> Vec<String> {
+    let mut all = methods(block(&code(PART), "pub trait Program"));
+    for g in GROUPS {
+        let g = code(g);
+        all.extend(methods(block(&g, "() =>")));
+    }
+    all.into_iter().filter(|m| m.1).map(|m| m.0).collect()
+}
+
+/// The methods `impl Program for RealBook` writes, in its body or in a macro it invokes.
+fn overridden() -> Vec<String> {
+    let real = code(REAL);
+    let body = block(&real, "impl Program for RealBook");
+    let mut out: Vec<String> = methods(body).into_iter().map(|m| m.0).collect();
+    for (name, src) in MACROS {
+        assert!(body.contains(&format!("{name}!(self)")), "`{name}!` is not invoked");
+        let src = code(src);
+        out.extend(methods(block(block(&src, &format!("macro_rules! {name}")), "=>")).into_iter().map(|m| m.0));
+    }
+    // A macro invocation not in MACROS would hide methods from this test.
+    for line in body.lines() {
+        if let Some(i) = line.find("_methods!(") {
+            let name = line[..i].rsplit(|c: char| !(c == '_' || c.is_ascii_alphanumeric())).next();
+            let name = format!("{}_methods", name.unwrap_or(""));
+            let name = name.trim_start_matches('_');
+            assert!(MACROS.iter().any(|m| m.0 == name), "macro `{name}` is not in MACROS");
+        }
+    }
+    out
+}
+
+#[test]
+fn every_default_is_overridden_or_listed() {
+    let (over, kept) = (overridden(), KEPT);
+    let missing: Vec<String> = defaulted()
+        .into_iter()
+        .filter(|m| !over.contains(m) && !kept.iter().any(|k| k.0 == m) && !UNAUDITED.contains(&m.as_str()))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "Program methods with a default that RealBook neither overrides nor lists in KEPT: {missing:?}"
+    );
+}
+
+#[test]
+fn kept_lines_are_live() {
+    let (over, def) = (overridden(), defaulted());
+    for name in UNAUDITED {
+        assert!(def.iter().any(|d| d == name), "UNAUDITED `{name}` is not a defaulted method");
+        assert!(!over.iter().any(|o| o == name), "UNAUDITED `{name}` is overridden by RealBook: drop it");
+        assert!(!KEPT.iter().any(|k| k.0 == *name), "`{name}` is in KEPT and UNAUDITED");
+    }
+    for (name, why) in KEPT {
+        assert!(def.iter().any(|d| d == name), "KEPT `{name}` is not a defaulted method");
+        assert!(!over.iter().any(|o| o == name), "KEPT `{name}` is overridden by RealBook: drop the line");
+        assert!(!why.trim().is_empty(), "KEPT `{name}` has no reason");
+    }
+}
+
+#[test]
+fn the_role_subtype_is_overridden() {
+    assert!(overridden().iter().any(|m| m == "role_subtype"));
+}

@@ -83,7 +83,7 @@ fn a_net_prior_is_the_same_at_every_level() {
         return;
     };
     let c = cfg(Leaf::Played);
-    let uniform = outcomes(&fx, Evaluator::default(), &c);
+    let uniform = outcomes(&fx, super::no_base_prior(), &c);
     let want = outcomes(&fx, spec(net(Level::SCALAR), false), &c);
     assert_eq!(
         outcomes(&fx, spec(net(Level::SCALAR), false), &c),
@@ -297,7 +297,7 @@ fn net_prior_orders_progressive_widening() {
     for net_seed in [7u64, 11] {
         let n = Net::from_bytes(&test_net(net_seed, 4, None), Level::SCALAR).expect("test net");
         let mut net_tree = Searcher::new(program).with_eval(spec(n, false));
-        let mut uni_tree = Searcher::new(program);
+        let mut uni_tree = Searcher::new(program).with_eval(super::no_base_prior());
         for (i, r) in fx.all().enumerate() {
             let root = Root::new(&r.g, &r.d, program, r.dec, &r.codes);
             let o = net_tree.run(&root, &SearchCtx { seed: SEED }, &c, &mut Never);

@@ -1,0 +1,36 @@
+# Four seats. A real creature owned by p1 and controlled by p2 (Oracle id
+# 045b2b84-96bd-46fb-8aae-a33968e741c7) deals damage to a target when it dies, so the
+# source of that damage has left the battlefield. A real permanent under p2 (Oracle id
+# 2d4976d4-649c-4d42-ac5a-ada4b46a480c) doubles the damage a source its controller
+# controls deals. The departed creature last existed under p2, not under its owner p1
+# (CR 608.2h, 113.7a, 614.1a): p2's static applies: its 3 damage to p3 is 6.
+scenario a-source-that-died-under-another-player-counts-as-its-last-controllers
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace damage trigger lki oracle
+def "Hearth Ember" oracle 2d4976d4-649c-4d42-ac5a-ada4b46a480c
+def "Coal Wisp" oracle 045b2b84-96bd-46fb-8aae-a33968e741c7
+
+[setup]
+card p2 battlefield "Hearth Ember"
+card p1 battlefield "Coal Wisp" as @wisp controller p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 op DESTROY @wisp
+p2 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @wisp graveyard
+life p3 34

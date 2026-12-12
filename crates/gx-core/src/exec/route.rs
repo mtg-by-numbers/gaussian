@@ -54,6 +54,8 @@ mod m1p_look;
 mod may_cast;
 #[path = "meld.rs"]
 mod meld;
+#[path = "once_taken.rs"]
+mod once_taken;
 #[path = "prepare.rs"]
 pub(super) mod prepare;
 #[path = "query.rs"]
@@ -176,6 +178,9 @@ impl Exec<'_> {
             Opcode::Venture => self.venture_step(g, at)?,
             // CR 611.2a, 305.2: a player rule until end of turn.
             Opcode::GrantRule => self.grant_rule_step(g, at)?,
+            // CR 603.2h: the once-each-turn action's test and its record.
+            Opcode::OnceTaken => self.once_taken_step(g, at)?,
+            Opcode::OnceMark => self.once_mark_step(g, at)?,
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers

@@ -63,6 +63,11 @@ pub const SEARCH_LOOK: u32 = 0x8000;
 /// 5) filter rows (CR 701.23b).
 pub const PAIR_HEAD: u32 = 0xFF;
 
+/// The header bit of a shared land type search (CR 205.3i, 305.6, 701.23b):
+/// its rows are the candidates' filter, then that filter with each of the five
+/// basic land types; `n` is 5 and the picks must have a land type in common.
+pub const PAIR_SHARED: u32 = 0x800;
+
 /// The set register a [`SEARCH_LOOK`] choice offers the cards of.
 pub(crate) const LOOK_SET: u8 = 1;
 

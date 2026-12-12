@@ -24,6 +24,7 @@ fn well(subtype: Option<&str>) -> Card {
         ability: Use::None,
         spell_subtype: subtype.map(str::to_owned),
         ability_subtype: None,
+        ability_any_zone: false,
     }));
     Card {
         types: vec![CardType::Artifact],
@@ -83,6 +84,7 @@ fn a_subtype_with_an_ability_restriction_refuses() {
         ability: Use::Creature,
         spell_subtype: Some("Soldier".into()),
         ability_subtype: None,
+        ability_any_zone: false,
     }));
     let mut card = well(Some("Soldier"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -105,6 +107,7 @@ fn a_card_type_restriction_keeps_its_own_class() {
         ability: Use::None,
         spell_subtype: None,
         ability_subtype: None,
+        ability_any_zone: false,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -128,6 +131,7 @@ fn mana_more_refuses_subtype_with_non_any_spell_and_none_none() {
         ability: Use::None,
         spell_subtype: Some("Angel".into()),
         ability_subtype: None,
+        ability_any_zone: false,
     }));
     let mut card = well(Some("Angel"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -144,6 +148,7 @@ fn mana_more_refuses_subtype_with_non_any_spell_and_none_none() {
         ability: Use::None,
         spell_subtype: None,
         ability_subtype: None,
+        ability_any_zone: false,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -170,6 +175,7 @@ fn any_colour_for_a_creature_spell_of_a_subtype_splits_per_colour() {
         ability: Use::None,
         spell_subtype: Some("Dragon".into()),
         ability_subtype: None,
+        ability_any_zone: false,
     }));
     let mut card = well(Some("Dragon"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -206,6 +212,7 @@ fn any_colour_outside_a_mana_ability_refuses() {
         ability: Use::None,
         spell_subtype: None,
         ability_subtype: None,
+        ability_any_zone: false,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -229,6 +236,7 @@ fn a_subtype_that_pays_abilities_is_its_own_flagged_class() {
                 ability: Use::None,
                 spell_subtype: Some(spell.into()),
                 ability_subtype: Some(ability.into()),
+                ability_any_zone: false,
             }))];
         }
         card
@@ -298,5 +306,75 @@ fn add_mana_rider_compiles_a_haste_row_and_counts_for_identity() {
     assert_eq!(
         compile(&flying, &st).err(),
         Some("compile:mana rider keyword".to_owned())
+    );
+}
+
+/// An artifact with "`{T}`: add one {C}, spend it only to cast an artifact spell
+/// or activate an ability of an artifact", the abilities of sources in any zone
+/// when `any_zone` (CR 106.6, 109.2c, 602.2b).
+fn barge(any_zone: bool) -> Card {
+    let mut c = well(None);
+    let Ability::Activated { body, .. } = &mut c.abilities[0] else {
+        unreachable!()
+    };
+    body.effects = vec![Effect::AddManaMore(Box::new(ManaMore {
+        mana: vec![(Mana::C, 1)],
+        spell: Use::Artifact,
+        ability: Use::Artifact,
+        spell_subtype: None,
+        ability_subtype: None,
+        ability_any_zone: any_zone,
+    }))];
+    c
+}
+
+/// CR 106.6, 109.2c: an any-zone card-type pair takes a place of its own in the
+/// list, a pair entry holding its coded pair; the battlefield's pair keeps its
+/// coded class and takes none, and two that differ only in zone are two classes.
+#[test]
+fn a_card_type_pair_of_any_zone_sources_takes_a_flagged_place() {
+    use gx_prog::spell::{MANA_SUB_ANY_ZONE, MANA_SUB_PAIR};
+    let st = Subtypes::default();
+    let bf = compile(&barge(false), &st).expect("battlefield pair");
+    assert_eq!(class(&bf), 0b011_011, "the coded pair");
+    let any = compile(&barge(true), &st).expect("any-zone pair");
+    assert_eq!(class(&any), 64, "a place of its own");
+    assert_eq!(
+        compile(&barge(true), &st).map(|r| class(&r)),
+        Ok(64),
+        "the same pair keeps its place"
+    );
+    assert_eq!(
+        st.mana_subtypes().unwrap(),
+        vec![0b011_011 | MANA_SUB_PAIR | MANA_SUB_ANY_ZONE]
+    );
+}
+
+/// CR 106.6, 205.3, 109.2c: a subtype entry that also pays sources' abilities of
+/// any zone is its own place, flagged beside the battlefield's; a flag with no
+/// card-type or subtype ability use refuses.
+#[test]
+fn a_subtype_ability_entry_of_any_zone_is_its_own_place() {
+    use gx_prog::spell::{MANA_SUB_ABILITY, MANA_SUB_ANY_ZONE};
+    let st = Subtypes::default();
+    let a = st.mana_class("Angel", false, true, false).unwrap();
+    let b = st.mana_class("Angel", false, true, true).unwrap();
+    assert_eq!((a, b), (64, 65));
+    let id = st.id("Angel").unwrap();
+    assert_eq!(
+        st.mana_subtypes().unwrap(),
+        vec![id | MANA_SUB_ABILITY, id | MANA_SUB_ABILITY | MANA_SUB_ANY_ZONE]
+    );
+    let mut none = barge(true);
+    let Ability::Activated { body, .. } = &mut none.abilities[0] else {
+        unreachable!()
+    };
+    let Effect::AddManaMore(m) = &mut body.effects[0] else {
+        unreachable!()
+    };
+    m.ability = Use::Any;
+    assert_eq!(
+        compile(&none, &Subtypes::default()).err(),
+        Some("compile:mana any zone with no ability use".to_owned())
     );
 }

@@ -1,0 +1,52 @@
+# Four seats. A real land (Oracle id 2549bc57-9ffb-4053-9f10-f2a5f792b845)
+# pays {2}, taps and sacrifices itself to search for up to two basic land
+# cards that share a basic land type (CR 701.23b, 205.3i, 305.6).
+# A basic land is in the library and the player finds none: the search may end with no card, and the library is still shuffled once (CR 701.23b, 701.24a).
+scenario a-search-for-two-basic-lands-may-find-none
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Landscape" oracle 2549bc57-9ffb-4053-9f10-f2a5f792b845
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Snow Wood" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Bare Plot" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Snow Bare Plot" oracle 46a07b53-ff58-4bd6-80dd-ded2eb0e29a3
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 battlefield "Stand-in Landscape" as @land
+card p1 library "Green Wood" as @wood
+card p1 library "Filler Card" as @filler
+card p1 library "Filler Card" x 2
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+known @wood p1
+not-known @wood p2
+not-offered choose @filler
+known @filler p1
+not-known @filler p2
+offered choose @wood
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @wood library
+count p1 battlefield 0
+events Shuffle 1

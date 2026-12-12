@@ -13,21 +13,35 @@ group! {
     /// prevent damage from a sacrificed creature's ability (CR 113.7a, 608.2h,
     /// 615.1).
     SourceLkiIgnored,
+    /// `gx_core::replace::source::departed_chars` reads no held entry, so a
+    /// source that has left the battlefield is tested as the card it is now,
+    /// not as a creature its controller controlled (CR 608.2h, 609.7, 614.1a).
+    LeftSourceHasNoZone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::SourceLkiIgnored, "source-lki-ignored")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::SourceLkiIgnored, "source-lki-ignored"),
+    (M::LeftSourceHasNoZone, "left-source-has-no-zone"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::SourceLkiIgnored,
-    &["113.7a", "608.2h", "615.1"],
-    &["a-sacrificed-creature-source-is-still-prevented-as-a-creature"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::SourceLkiIgnored,
+        &["113.7a", "608.2h", "615.1"],
+        &["a-sacrificed-creature-source-is-still-prevented-as-a-creature"],
+    ),
+    (
+        M::LeftSourceHasNoZone,
+        &["608.2h", "609.7", "614.1a"],
+        &["a-sacrificed-creature-source-is-still-doubled-as-a-creature-you-control"],
+    ),
+];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[(M::SourceLkiIgnored, "gx-core::replace::source")];

@@ -30,4 +30,27 @@ pub enum KeywordAct {
     /// attached to them (CR 702.26g). A set that names none does nothing, and
     /// a member that is gone is skipped.
     PhaseOut(ObjSet),
+    /// The player manifests, cloaks or manifests dread (`kind`) the top of
+    /// their own library, `count` times, one card at a time (CR 701.40a,
+    /// 701.40e, 701.58a, 701.58e, 701.62a). The player is also the controller
+    /// of each new permanent; `count` is read once (CR 608.2h).
+    Manifest {
+        /// The acting player, whose library is used.
+        who: PlayerRef,
+        /// Which of the three actions.
+        kind: ManifestKind,
+        /// How many times; a number below one does nothing.
+        count: Value,
+    },
+}
+
+/// The three face-down actions of [`KeywordAct::Manifest`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ManifestKind {
+    /// Manifest (CR 701.40a).
+    Manifest,
+    /// Cloak (CR 701.58a).
+    Cloak,
+    /// Manifest dread (CR 701.62a).
+    Dread,
 }
