@@ -1,0 +1,52 @@
+# A party is the most creatures that fill distinct roles among Cleric, Rogue,
+# Warrior and Wizard; a creature with two of those types fills whichever role
+# lets the party be larger (CR 700.8a, 700.8b). One seat controls a Cleric
+# Warrior and then a Cleric; the other controls a Cleric and then a Cleric
+# Warrior. Each party is 2 whichever creature is listed first. The first spell
+# gains life equal to the caster's party; the second, to the opponent's.
+#
+# The routines are what `gx-compile` emits for GainLife(you, PartySize(you))
+# and, summed over the opponents, PartySize(opponent): GET's property 25 on a
+# seat.
+scenario a-creature-with-two-party-types-fills-the-role-the-other-lacks
+cites 700.8a 700.8b
+source cr-rule 700.8b
+seats 2
+format duel
+tag filter subtype
+def "Roll Call" sorcery cost {0} does "GET r0, ctx.controller, #25; GAIN_LIFE ctx.controller, r0; RET"
+def "Rival Count" sorcery cost {0} does "LOAD r0, #0; FOR_EACH_SEAT r1, #1, #5; GET r2, r1, #25; ADD r0, r0, r2; NEXT #1; GAIN_LIFE ctx.controller, r0; RET"
+def "Temple Healer" creature 1/1 subtype Cleric subtype Warrior
+def "Temple Novice" creature 1/1 subtype Cleric
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Temple Healer"
+card p1 battlefield "Temple Novice"
+card p2 battlefield "Temple Novice"
+card p2 battlefield "Temple Healer"
+card p1 hand "Roll Call" as @own
+card p1 hand "Rival Count" as @rival
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @own
+p1 pass
+p2 pass
+
+[expect]
+zone @own graveyard
+life p1 22
+
+[actions]
+p1 cast @rival
+p1 pass
+p2 pass
+
+[expect]
+zone @rival graveyard
+life p1 24

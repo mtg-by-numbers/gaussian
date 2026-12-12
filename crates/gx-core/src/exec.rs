@@ -47,6 +47,7 @@ mod follow;
 mod library;
 mod mana;
 mod obj_ops;
+mod party_size;
 pub(crate) mod pay;
 mod rand;
 mod route;
