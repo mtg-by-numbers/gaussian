@@ -85,6 +85,7 @@ impl super::Mutation {
             Self::CrCompileFramesA(m) => Some(super::cr_compile_frames_a::toggle(m)),
             Self::CrCompileR8(m) => Some(super::cr_compile_r8::toggle(m)),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),
+            Self::EngGrantedMechanic(m) => Some(super::eng_granted_mechanic::toggle(m)),
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
             Self::CastFromCond(m) => super::cast_from_cond::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
