@@ -186,6 +186,7 @@ files! {
     megamorph = "megamorph.rs",
     mobilize = "mobilize.rs",
     modes_count = "modes_count.rs",
+    modes_weighted = "modes_weighted.rs",
     morph = "morph.rs",
     move_cost = "move_cost.rs",
     move_target_cost = "move_target_cost.rs",

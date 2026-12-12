@@ -43,7 +43,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 107.15-107.15b | Saga chapter symbols | `gx-compile::keyword` chapter triggers | `compile` | follows; gx not-impl: no scenario cites them |
 | 107.16-107.16a | Class level bars | `gx-compile::keyword` level abilities | `compile` | follows; gx not-impl: no scenario cites them |
 | 107.17-107.17a | Ticket symbol and cost | `gx-core::cost` ticket counters in `SEAT_COUNTERS`; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
-| 107.18 | Pawprint modes | `gx-compile::routine` modal budget | `compile` | follows; gx unbuilt (#3500): no pawprint budget |
+| 107.18 | Pawprint modes | `gx-front::lower::modal` writes each mode as the copies its weight fits under the budget (`ModalWeighted`: `weights`, `same`); `gx-compile::layout::parts` fills `Row::mode_extra` and the budget; the mode stage sums the weights (`scenarios/700/a-budget-bounds-the-weights-of-the-chosen-modes.scn`, `scenarios/107/a-repeated-mode-is-offered-after-the-copy-before-it.scn`, `gx-front/tests/modes_weighted.rs`) | `compile` | follows; gx follows (no real card in the census pool yet) |
 | 108 | Group title | none | `definition` | none |
 | 108.1 | Oracle wording governs | `gx-front::ogram` | `front` | n/a |
 | 108.2-108.2b | "Card" means a card; tokens are not cards | `gx-front::lower::filter` lowers the release's "not a token" test of "card"; `gx-compile::filter` card predicate (token status bit clear); gx follows 108.2b: scenario `a-token-is-not-a-card-for-card-text` against wrong compile `TokenFilterReadsSpell` | `compile` | partial: 108.2 follows (scenario `a-token-is-not-a-card-for-card-text`); 108.2a and 108.2b open |

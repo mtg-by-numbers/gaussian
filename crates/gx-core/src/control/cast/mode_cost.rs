@@ -12,7 +12,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md) "Modes and their targets".
 
-use gx_prog::spell::Spell;
+use gx_prog::spell::{Pips, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::Program;
@@ -35,7 +35,7 @@ pub(super) fn face(prog: &dyn Program, card: u16, face: u8) -> bool {
 
 /// The listing of a spell that [`own`]s costs, else `None`: the printed cost plus each feasible mode's cost (CR
 /// 700.2h), until one can be paid; the answer is the listing's for this card
-/// and face. Flex pips and a commander's tax are not priced here (the mode stage still refuses).
+/// and face; a commander's tax (CR 903.8) and flex pips are priced as the plain listing does.
 #[cold]
 #[inline(never)]
 pub(super) fn list<
@@ -82,12 +82,59 @@ pub(super) fn list<
                 memo.fill_pot(cx, seat)?;
             }
             let red = origin::listed_reduction(cx, seat, slot, (card, face))?;
-            any = list_help::pays_plain(cx, memo, seat, (card, face), &with, &red)?;
+            any = plain(cx, memo, seat, (slot, card, face), (&with, &red), command)?;
         }
         if any {
             break;
         }
     }
-    memo.paid = Some((card, face, any));
+    if !command {
+        memo.paid = Some((card, face, any));
+    }
     Ok(Some(any))
+}
+
+/// The plain test of one mode's total (no cost modifiers): flex pips take the
+/// flex listing (the mode's cost is in `with.additional`), a cast from the command
+/// zone adds the tax (CR 903.8), else the lean test.
+fn plain<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    (with, red): (&Spell<'_>, &Pips),
+    command: bool,
+) -> Result<bool, StepError> {
+    if FLEX
+        && let Some(ok) = super::flex::listing_pays(
+            cx,
+            seat,
+            (slot, card, face),
+            with,
+            memo.supply(),
+            (&[0; 8], red, &[0; 8]),
+            command,
+        )
+    {
+        return Ok(ok);
+    }
+    if command {
+        let admit = super::super::admit::listing_spell(cx, (card, face), None);
+        // Wrong engine (scoped point `ModeListingNoTax`): the tax is left out.
+        let tax = if gx_state::mutant::on("mode-listing-no-tax") {
+            0
+        } else {
+            super::super::commander::tax(cx.g, slot)
+        };
+        let t = super::total::with_generic(super::locked_total(with, red), tax);
+        return super::convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
+    }
+    list_help::pays_plain(cx, memo, seat, (card, face), with, red)
 }
