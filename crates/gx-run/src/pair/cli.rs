@@ -28,6 +28,11 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --game-seats S    seats in the game, 2..=4 (default 4): the first S fixed decks,
                     or S stems of --decks; S rotations; nulls 1/S and (S+1)/2
   --live SECS       write <out>.live.json every SECS seconds while running (5; 0 = off)
+  --cpu-limit SECS  warn, with the command that replays it, for a legal listing or an
+                    apply that took more than SECS of the playing thread's CPU time
+                    (Linux; off by default; no game is ended). The summary always
+                    reports each game's dearest listing and apply: the greatest and
+                    the 99.9th percentile, CPU time of this machine
   --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json,
                     with --seats target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json)
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
@@ -184,6 +189,7 @@ struct RawFlags {
     train_samples_per_seat: Option<u32>,
     jobs: usize,
     live: Option<u64>,
+    cpu_limit: Option<f64>,
     rotations: Option<usize>,
     game_seats: usize,
     settings: seq::rule::Given,
@@ -217,6 +223,7 @@ impl Default for RawFlags {
             train_samples_per_seat: None,
             jobs: 1,
             live: None,
+            cpu_limit: None,
             rotations: None,
             game_seats: N,
             settings: seq::rule::Given::default(),
@@ -227,6 +234,13 @@ impl Default for RawFlags {
 /// `--live`'s seconds.
 fn parse_secs(value: &str) -> Result<u64, String> {
     (value.parse::<u64>()).map_err(|_| format!("--live {value}: seconds (0 = off) expected"))
+}
+
+/// `--cpu-limit`'s seconds.
+fn parse_cpu_limit(value: &str) -> Result<f64, String> {
+    let secs = value.parse::<f64>().ok();
+    secs.filter(|s| s.is_finite() && *s > 0.0)
+        .ok_or_else(|| format!("--cpu-limit {value}: CPU seconds > 0 expected"))
 }
 
 fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<(), String> {
@@ -241,6 +255,7 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
                 .map_err(|_| format!("--cap {value}: not a count"))?
         }
         "--live" => raw.live = Some(parse_secs(value)?),
+        "--cpu-limit" => raw.cpu_limit = Some(parse_cpu_limit(value)?),
         "--jobs" => {
             raw.jobs = value
                 .parse::<usize>()
@@ -454,6 +469,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         train_record_leaves: raw.train_record_leaves.unwrap_or(0),
         train_samples_per_seat: raw.train_samples_per_seat,
         jobs: raw.jobs,
+        cpu_limit: raw.cpu_limit,
         live: raw.live.unwrap_or(5),
         rotations: raw.rotations.unwrap_or(raw.game_seats),
         game_seats: raw.game_seats,

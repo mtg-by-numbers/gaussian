@@ -35,9 +35,9 @@ use gx_state::store::n4;
 use gx_view::derive::Buffer;
 
 use crate::pair::arm::{Arm, Pos};
-use crate::pair::live as lv;
 use crate::pair::record::Tape;
 use crate::pair::train::{Asked, Trainer};
+use crate::pair::{cost, live as lv};
 
 /// The store the four-seat layout is built for.
 pub type St = n4::Store;
@@ -710,8 +710,9 @@ fn steps(
     mut train: Option<&mut Trainer>,
 ) -> Result<(), String> {
     let probe = lv::slot();
+    let mut meter = cost::Meter::start();
     while live.decisions < cap {
-        let codes = live.codes(t);
+        let codes = meter.listing(live.decisions + 1, || live.codes(t));
         if codes.is_empty() {
             return Err(format!(
                 "no legal answer at decision {} ({} posed)",
@@ -735,7 +736,7 @@ fn steps(
             tp.choice(i);
         }
         let dec = live.dec;
-        let more = live.apply(t, i)?;
+        let more = meter.applying(|| live.apply(t, i))?;
         lv::applied(&probe, &dec, answered);
         if let Some(tp) = tape.as_deref_mut() {
             tp.after(&live.g, live.decisions);

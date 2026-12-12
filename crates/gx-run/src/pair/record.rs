@@ -32,6 +32,7 @@ use gx_policy::Ctx as PolCtx;
 use gx_policy::Replay;
 
 use super::arm::{Arm, Pos};
+use super::cost;
 use super::game::{self, Played, St, Tables};
 use super::stats;
 use super::train::Trainer;
@@ -271,7 +272,9 @@ pub fn play_rotated(
 ) -> Result<Played, String> {
     super::live::rotation(rotation);
     if s.game.is_none() && s.train.is_none() {
-        return game::play_rotated(t, seed, deck_shift, arms, cap, None, None);
+        let r = game::play_rotated(t, seed, deck_shift, arms, cap, None, None);
+        cost::done(seed, rotation);
+        return r;
     }
     let mut tape = s.game.is_some().then(Tape::default);
     if let Some(tr) = s.train.as_mut() {
@@ -286,6 +289,7 @@ pub fn play_rotated(
         tape.as_mut(),
         s.train.as_mut(),
     );
+    cost::done(seed, rotation);
     if let (Some(w), Some(tape)) = (s.game.as_mut(), tape) {
         w.write(&tape.game(t.seats, seed, rotation, &r));
     }
