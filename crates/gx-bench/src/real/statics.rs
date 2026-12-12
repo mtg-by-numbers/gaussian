@@ -159,6 +159,9 @@ fn part_of(r: &PartRow, card: u16) -> Part {
             0,
             false,
         ),
+        // CR 701.54a: a Ring-bearer's parts are an effect's alone
+        // (`real::effects`); no static makes one, so this part is inert.
+        COp::RingBearer(_) => (layer::RULES, Op::Rule, 0, 0, 0, false),
     };
     let s = r.scope;
     Part {

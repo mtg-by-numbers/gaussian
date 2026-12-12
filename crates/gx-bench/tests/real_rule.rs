@@ -472,3 +472,49 @@ fn a_goad_effect_part_writes_the_goad_marker() {
     assert_eq!(part.arg, u64::from(MUST_ATTACK));
     assert_eq!(part.p, gx_core::control::combat::require::GOAD);
 }
+
+/// CR 701.54a, 701.54c: an effect that tempts compiles to the Ring-bearer's
+/// two parts (legendary, then the rules mark), each carrying the Ring-bearer
+/// marker the replacement and the block check read, and gives the program the
+/// rule fact, so the block check does not return early (`Program::has_rules`).
+#[test]
+fn a_ring_tempt_writes_the_bearer_parts_and_the_rule_fact() {
+    use gx_front::ir::ability::{Ability, TriggerEvent};
+    use gx_front::ir::card::Card;
+    use gx_front::ir::effect::{Body, Effect, KeywordAct};
+    use gx_front::ir::filter::{PlayerRef, Zone};
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        abilities: vec![Ability::Triggered {
+            event: TriggerEvent::ZoneChange {
+                from: None,
+                to: Zone::Battlefield,
+                objects: gx_front::ir::filter::Filter::Any,
+            },
+            body: Body {
+                effects: vec![Effect::KeywordAct(Box::new(KeywordAct::RingTempts(
+                    PlayerRef::You,
+                )))],
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    };
+    let l = Lowered {
+        oracle_id: String::new(),
+        name: String::new(),
+        kinds: Default::default(),
+        card,
+        ..Default::default()
+    };
+    let book = RealBook::of(&[&l]).expect("the card compiles");
+    assert!(book.has_rules(), "the Ring's rules part counts as a rule");
+    let routine = gx_bench::real::TRIGGERS + 8;
+    let marker = gx_core::control::combat::require::RING_BEARER;
+    let types = book.part(routine, 0).expect("the legendary part");
+    assert_eq!(types.op, gx_view::ce::part::Op::AddTypes);
+    assert_eq!(types.p, marker);
+    assert_eq!(types.arg, u64::from(gx_view::sba_cand::ty::LEGENDARY) << 16);
+    let rule = book.part(routine, 1).expect("the rules part");
+    assert_eq!((rule.op, rule.p), (gx_view::ce::part::Op::Rule, marker));
+}

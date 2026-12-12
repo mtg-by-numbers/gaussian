@@ -229,6 +229,7 @@ files! {
     retain_mana = "retain_mana.rs",
     retrace = "retrace.rs",
     reveal_until_rest = "reveal_until_rest.rs",
+    ring_tempts = "ring_tempts.rs",
     rule_untap = "rule_untap.rs",
     s239_spellings = "s239_spellings.rs",
     s240_spellings = "s240_spellings.rs",

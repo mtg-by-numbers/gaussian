@@ -36,6 +36,21 @@ pub const BE_BLOCKED: u8 = 64;
 /// reads off this bit (CR 701.15a, 701.15b).
 pub const GOAD: u8 = 128;
 
+/// One part of an effect's Ring-bearer designation (CR 701.54a, 701.54c): the
+/// program's part table marks it with the Ring-bearer marker
+/// (`gx_core::control::combat::require::RING_BEARER`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ring {
+    /// Layer 4: the creature is legendary (CR 701.54c, level 1), marked.
+    Legendary,
+    /// The rules layer: the creature is marked for combat, so a creature of
+    /// greater power can't block it (CR 701.54c, 509.1b), marked.
+    Rule,
+    /// Legendary with no marker: the wrong compile `ring-tempt-real-keeps-old-bearer`
+    /// makes, which the replacement of the old bearer never finds.
+    Unmarked,
+}
+
 /// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
 /// not a rule bit: [`crate::combat`]) and for a seat rule (a player rule,
 /// [`crate::player_rule`]).

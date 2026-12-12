@@ -23,7 +23,6 @@
 //! target-read <kind> <bodies>`, and skips, saying so, when the release is absent.
 
 gx_alloc::install!();
-
 use gx_compile::filter::Subtypes;
 use gx_compile::routine;
 use gx_front::{lower, ogram};
@@ -607,7 +606,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 obj_ref(*o, seen);
                 value(n, seen);
             }
-            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::ExtraTurn(p)
+            | gx_ir::effect::KeywordAct::RingTempts(p) => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {

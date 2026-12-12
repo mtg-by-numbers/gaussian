@@ -13,10 +13,16 @@
 
 use gx_compile::effects::{EffectPart, Rows, Table};
 use gx_compile::layout::Row;
+use gx_compile::rule::Ring;
 use gx_compile::statics::{Op as COp, Rel as CRel, Scope};
 use gx_view::ce::part::{Filter, Op, Part, Rel, layer, linked};
 
 use super::{ABILITIES, TRIGGERS, statics::BASE};
+
+/// `AddTypes`' argument for the legendary supertype (`gx_view::sba_cand::ty`, bit 1 above the 16 type bits).
+const LEGENDARY: u64 = (gx_view::sba_cand::ty::LEGENDARY as u64) << 16;
+/// The part marker of a Ring-bearer.
+const RING_BEARER: i16 = gx_core::control::combat::require::RING_BEARER;
 
 fn part_of(e: EffectPart, routine: u16) -> Part {
     let (layer, op, arg, p, t) = match e.op {
@@ -32,6 +38,14 @@ fn part_of(e: EffectPart, routine: u16) -> Part {
             gx_core::control::combat::require::GOAD,
             0,
         ),
+        // A Ring-bearer's parts (CR 701.54a, 701.54c): legendary (the
+        // supertype bit above the 16 type bits) and the rules mark, both
+        // carrying the marker `replace_ring_bearer` and the combat checks read.
+        COp::RingBearer(r) => match r {
+            Ring::Legendary => (layer::L4, Op::AddTypes, LEGENDARY, RING_BEARER, 0),
+            Ring::Rule => (layer::RULES, Op::Rule, 0, RING_BEARER, 0),
+            Ring::Unmarked => (layer::L4, Op::AddTypes, LEGENDARY, 0, 0),
+        },
         COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0),
         COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t),
         COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0),

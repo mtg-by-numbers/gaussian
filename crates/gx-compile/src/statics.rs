@@ -178,6 +178,8 @@ pub enum Op {
     SetPtLinked(u8),
     /// Layer 4: adds that card's creature types (CR 607.2a, 613.1d).
     AddTypesLinked(u8),
+    /// A part of an effect's Ring-bearer designation (CR 701.54a, 701.54c).
+    RingBearer(crate::rule::Ring),
 }
 
 /// One layer part of a static.

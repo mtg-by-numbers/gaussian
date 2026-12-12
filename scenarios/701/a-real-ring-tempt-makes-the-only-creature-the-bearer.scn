@@ -1,0 +1,40 @@
+# A real creature (Oracle id 0e353a41-b523-4c22-9bda-d10460ba99c7) has the Ring
+# tempt its controller on entering. It is p1's only creature: the choice of a
+# creature is still posed, and not optional (CR 701.54a). Four seats.
+scenario a-real-ring-tempt-makes-the-only-creature-the-bearer
+cites 701.54a
+source cr-rule 701.54a
+seats 4
+format duel
+tag designation multiplayer oracle
+def "Stand-in Raider" oracle 0e353a41-b523-4c22-9bda-d10460ba99c7
+
+[setup]
+card p1 hand "Stand-in Raider" as @a
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+ring-level p1 1
+decision p1 choose
+offered choose @a
+not-offered choose done
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 priority
+count p1 battlefield 1
+ring-level p2 0
