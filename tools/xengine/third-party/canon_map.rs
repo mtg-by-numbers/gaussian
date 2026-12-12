@@ -469,6 +469,12 @@ pub fn pays_with_counters(text: &str) -> bool {
     })
 }
 
+/// Whether a text adds mana whenever its controller taps something for mana ("Whenever you tap a permanent for {C}, add
+/// an additional {C}", CR 605.1b).
+pub fn taps_add_more(text: &str) -> bool {
+    text.lines().any(|l| l.split_once("henever you tap ").and_then(|(_, rest)| rest.split_once(", add ")).is_some_and(|(tapped, _)| tapped.contains(" for ")))
+}
+
 /// Whether a text says "you may X. If you do, A. Otherwise, B" in one paragraph: declining has a consequence, so the
 /// question is `PAY` / `DECLINE` and not `YES` / `NO` (CR 118.12).
 pub fn declining_does_something(text: &str) -> bool {

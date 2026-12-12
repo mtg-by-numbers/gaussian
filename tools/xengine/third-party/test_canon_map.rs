@@ -1382,3 +1382,11 @@ fn a_may_with_an_otherwise_is_an_unless() {
     assert!(!declining_does_something("At your upkeep, you may tap two creatures. If you do, draw a card."));
     assert!(!declining_does_something("You may tap a creature. If you do, draw a card.\nOtherwise, nothing."));
 }
+
+/// A permanent that adds mana whenever another is tapped for some.
+#[test]
+fn more_mana_for_a_tap_is_read_from_the_text() {
+    assert!(taps_add_more("Creatures get +2/+2.\nWhenever you tap a permanent for {C}, add an additional {C}."));
+    assert!(taps_add_more("Whenever you tap a Swamp for mana, add an additional {B}."));
+    assert!(!taps_add_more("Whenever you tap an untapped creature, draw a card."));
+}

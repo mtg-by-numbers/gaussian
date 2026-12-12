@@ -22,6 +22,9 @@ use crate::{GameStats, Policy, cost_of, find, first_filled, mana_ability, specia
 /// The most `X` the glue offers; far beyond what any hand pays.
 const MAX_X: u32 = 30;
 
+/// Added to an ability's index in the cache of yields for what one tap adds together with the triggers it sets off.
+const TAPPED_FOR_MORE: usize = 1 << 16;
+
 /// The `produces` bit of a mana's index (`W, U, B, R, G`, then colorless); ASSUMPTION A4: `Mana`'s
 /// discriminants run that way.
 fn bit(i: usize) -> u8 {
@@ -891,6 +894,9 @@ impl Canon {
                 opts.push(o);
             }
         }
+        // "Whenever you tap a permanent for {C}, add {C}" (CR 605.4a): what a tap adds is read off a copy then. A
+        // payment does not count on it: it plans again after a tap that made more (`canon.rs`, grain rule 2).
+        let more = !paying && game.state.zone(Zone::BATTLEFIELD).iter().any(|&c| game.state.obj(c).controller == me && taps_add_more(game.cards.get(game.state.obj(c).card).text));
         for o in options {
             match o.kind {
                 ActionKind::AssignMana => {
@@ -915,6 +921,17 @@ impl Canon {
                         // the option lists the colours a tap can make.
                         let mut made = produces(a);
                         let card_text = o.source.map_or("", |s| game.cards.get(game.state.obj(s).card).text);
+                        let key = o.source.map(|s| (s, o.index as usize + TAPPED_FOR_MORE)).filter(|_| more && a.cost.tap && mana_spent(a) == 0);
+                        let tapped = key.and_then(|k| self.yields.entry(k).or_insert_with(|| probed_yield(game, me, o)).clone());
+                        if let Some(units) = tapped.filter(|u| u.len() as u32 > mana_added(a)) {
+                            let creature = o.source.is_some_and(|s| is_creature(game, s));
+                            for (i, produces) in units.into_iter().enumerate() {
+                                extra += u16::from(i > 0);
+                                srcs.push(PaySource { source: if i > 0 { EXTRA_REF + extra } else { source }, produces, opt: true, creature });
+                                opts.push(Some(o));
+                            }
+                            continue;
+                        }
                         let unstated = (made == 0 && a.mana.is_some()) || (a.adds_any > 0 && o.color_choices.is_empty());
                         if unstated && let Some(units) = self.read_yield(game, me, o, card_text) {
                             let creature = o.source.is_some_and(|s| is_creature(game, s));
