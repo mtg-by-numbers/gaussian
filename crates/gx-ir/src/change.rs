@@ -108,4 +108,8 @@ pub enum Change {
     /// the whole family; `Keyword::Hexproof` drops every `HexproofFrom` too
     /// (CR 702.11e). Appended under D-LABEL.
     LoseKeyword(Keyword),
+    /// The affected player may play land cards that pass the filter from
+    /// their graveyard (CR 305.1, 305.2, 601.3). Each play is the turn's land
+    /// play; no allowance of its own. Appended under D-LABEL.
+    PlayLandsFromGraveyard(Box<crate::filter::Filter>),
 }

@@ -29,6 +29,24 @@ const FREE: &str = r#"{"abilities":[{"args":{"affected":{"Players":{"args":{"kin
 /// e4625704: a land and one permanent spell of each type from the graveyard.
 const YARD: &str = r#"{"abilities":[{"args":{"ability":{"args":{"affected":{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}},"changes":[{"args":{"PlayPermission":{"action":"Either","cards":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"},"cast_effects":null,"counter_payment":null,"filter":{"kind":"Any"},"origins":["Graveyard"],"terms":{"cast_filter":null,"condition":null,"cost":"Normal","during":{"args":{"kind":"AbilityController"},"kind":"One"},"effects":[],"face_down":null,"flash":false,"into_exile":false,"limit":{"OnePerCardType":"Permanent"},"may_look":false,"spend_as":null,"then":null}}},"kind":"PlayerRule"}],"kind":"Ordinary"},"kind":"Static"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"Black"},{"Color":"Green"},{"Color":"Blue"}],"power_toughness":[6,6],"subtypes":["Elemental","Avatar"],"supertypes":["Legendary"]}}"#;
 
+/// Play lands from your graveyard, and from the top of your library.
+fn play_land(zone: &str) -> String {
+    let (cards, origin) = if zone == "Library" {
+        (
+            r#"{"args":{"count":{"args":1,"kind":"Constant"},"from":"Top","objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Library"}}},"kind":"Zone"}},"kind":"Take"}"#,
+            "Library",
+        )
+    } else {
+        (
+            r#"{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}"#,
+            "Graveyard",
+        )
+    };
+    format!(
+        r#"{{"abilities":[{{"args":{{"affected":{{"Players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}},"changes":[{{"args":{{"PlayPermission":{{"action":"PlayLand","cards":{cards},"cast_effects":null,"counter_payment":null,"filter":{{"kind":"Any"}},"origins":["{origin}"],"terms":null}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}},"kind":"Static"}}],"characteristics":{{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Generic":2}}],"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+    )
+}
+
 fn face_rec(card: &str) -> FaceRec {
     FaceRec {
         oracle_id: "00000000-0000-0000-0000-000000000000".into(),
@@ -151,6 +169,30 @@ fn a_land_and_a_spell_of_each_type_from_the_graveyard_lowers() {
     };
     assert_eq!(scope, you());
     assert_eq!(changes, vec![Change::PlayFromGraveyardPerType]);
+}
+
+/// CR 305.1, 305.2: playing lands from the graveyard is one permission with
+/// the filter; from the top of the library it is the top permission limited
+/// to land cards.
+#[test]
+fn playing_lands_from_the_graveyard_or_the_top_lowers() {
+    if let Some((scope, changes)) = the_static(&play_land("Graveyard")) {
+        assert_eq!(scope, you());
+        assert_eq!(
+            changes,
+            vec![Change::PlayLandsFromGraveyard(Box::new(Filter::Any))]
+        );
+    }
+    if let Some((_, changes)) = the_static(&play_land("Library")) {
+        assert_eq!(
+            changes,
+            vec![Change::PlayFromTop {
+                filter: Box::new(Filter::Type(CardType::Land)),
+                look: false,
+                any_mana_type: false,
+            }]
+        );
+    }
 }
 
 /// A spend-as over other spells than the permission's refuses by shape.

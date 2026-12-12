@@ -49,10 +49,15 @@ pub mod kind {
     /// as 0 to 4) does not empty as a step or phase ends (CR 500.5, 106.4).
     pub const RETAIN_MANA: u8 = 9;
 
-    /// Whether `k` is one of the three play permissions (CR 601.3) or the
+    /// The seat may play, from its graveyard, the land cards
+    /// [`PlayerRule::filter`] passes; each play is the turn's land play, with
+    /// no allowance of its own (CR 305.1, 305.2, 601.3).
+    pub const PLAY_LANDS_FROM_GRAVE: u8 = 10;
+
+    /// Whether `k` is one of the play permissions (CR 601.3) or the
     /// spend-as-any-type rule, which the cast listing reads with them.
     pub const fn is_permit(k: u8) -> bool {
-        k >= PLAY_FROM_TOP && k <= SPEND_ANY_TYPE
+        (k >= PLAY_FROM_TOP && k <= SPEND_ANY_TYPE) || k == PLAY_LANDS_FROM_GRAVE
     }
 }
 

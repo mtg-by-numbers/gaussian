@@ -176,11 +176,12 @@ impl Exec<'_> {
             | Opcode::TargetCount
             | Opcode::TargetsAny
             | Opcode::TargetsOnly
-            | Opcode::Follow
             | Opcode::Link
             | Opcode::Note
             | Opcode::Reveal
             | Opcode::LookAt => self.query_step::<J, L, G, C>(g, d, log, chance, at)?,
+            // CR 400.7, 400.7e: the object the trigger's subject became.
+            Opcode::Follow => self.follow_step(g, ins, pc)?,
             // CR 701.42a-c, 713.6: exile pair and enter as one melded pile.
             Opcode::Meld => self.meld_step::<J, L, G, C>(g, d, log, chance, at)?,
             Opcode::CreateEmblem | Opcode::Manifest => {

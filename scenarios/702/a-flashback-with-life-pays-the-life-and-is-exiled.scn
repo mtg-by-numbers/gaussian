@@ -1,0 +1,29 @@
+# A card whose flashback cost is mana and life: casting it from the graveyard
+# pays both, as one cost (CR 702.34a, 118.3, 601.2h), and the spell is exiled
+# when it resolves (CR 702.34a). Its caster pays the 3 life; the target loses 1.
+scenario a-flashback-with-life-pays-the-life-and-is-exiled
+cites 702.34a
+source cr-rule 702.34a
+seats 2
+format duel
+tag cast keyword flashback cost
+def "Ember Verse" sorcery cost {2}{R} alt-cost "{R}" alt-life 3 target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 graveyard "Ember Verse" as @verse
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse as flashback target p2
+p1 pass
+p2 pass
+
+[expect]
+life p1 17
+life p2 19
+zone @verse exile
+pool p1 0

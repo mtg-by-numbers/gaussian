@@ -1,0 +1,41 @@
+# "You may play lands from your graveyard" (CR 305.1, 305.2): the permission
+# names the lands (here creature lands) and gives no play of its own, so the
+# graveyard land is offered while the turn's land play is unspent and a
+# second one is not offered after it. A land its filter does not pass is not
+# offered, and an opponent's graveyard never is.
+scenario play-lands-from-your-graveyard
+cites 305.1 305.2
+source cr-rule 305.2
+seats 2
+format duel
+tag play limit zones
+def "Lens of Return" enchantment player-rule play-lands-from-grave "creature"
+def "Woken Moor" land creature 2/2
+def "Woken Fen" land creature 2/2
+def "Plain Plot" land
+
+[setup]
+card p1 battlefield "Lens of Return" as @lens
+card p1 graveyard "Woken Moor" as @moor
+card p1 graveyard "Woken Fen" as @fen
+card p1 graveyard "Plain Plot" as @plain
+card p2 graveyard "Woken Moor" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @moor
+playable @fen
+not-playable @plain
+not-playable @theirs
+
+[actions]
+p1 play @moor
+
+[expect]
+zone @moor battlefield
+lands-played p1 1
+not-playable @fen
+not-playable @plain

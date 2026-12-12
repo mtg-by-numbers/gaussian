@@ -337,14 +337,40 @@ pub(crate) fn source_card_for_resolving<G: EmitStore + ?Sized>(g: &mut G, source
     live_public_obj(g, source)
 }
 
+/// The object the resolving trigger's event subject became (CR 400.7, 400.7e,
+/// 603.10a): the `new_ref` of its held subject row while that exact incarnation
+/// is still live in the public zone it moved to; `0` outside a resolving
+/// trigger, with no subject row, past a hidden zone, or once it moved again.
+pub(crate) fn event_subject_became<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
+    // A batch with several subjects names no one of them.
+    if let Some(si) = resolving_stack_slot(g) {
+        let r = g.regions();
+        let many = gx_state::event::emit::ability_group(r.slots, r.choices, si)
+            .and_then(|(at, _)| stack_word::run(at))
+            .is_some_and(|(_, n)| n > 1);
+        if many {
+            return 0;
+        }
+    }
+    match resolving_subject_row(g) {
+        Some(l) => public_new_ref(g, &l),
+        None => 0,
+    }
+}
+
 /// Resolving triggered ability's held subject `Lki` row (`cast_x`, D17; CR
 /// 603.10a, 603.10c, 608.2g, 608.2h), used by delayed named triggers where
 /// `TriggerPut` copies `p.subject_lki` into `cast_x`.
 fn top_subject_lki_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki> {
-    use push_ability::ACTIVATED;
     if obj == 0 {
         return None;
     }
+    resolving_subject_row(g).filter(|l| l.old == obj)
+}
+
+/// The held subject row of the resolving triggered ability, whichever object it names.
+fn resolving_subject_row<G: EmitStore + ?Sized>(g: &mut G) -> Option<Lki> {
+    use push_ability::ACTIVATED;
     let top = resolving_stack_slot(g)?;
     let r = g.regions();
     let s = r.slots.get(top)?;
@@ -355,7 +381,7 @@ fn top_subject_lki_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki
     if lki_is_free(r.lki_free, row) {
         return None;
     }
-    r.lki.get(row).copied().filter(|l| l.old == obj)
+    r.lki.get(row).copied()
 }
 
 /// The host word `host` when it resolves and is phased in now (CR 400.7,

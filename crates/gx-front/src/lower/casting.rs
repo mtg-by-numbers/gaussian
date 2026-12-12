@@ -62,7 +62,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/7";
+pub const VERSION: &str = "casting/8";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -175,12 +175,44 @@ fn permission(p: &Value) -> Result<Casting, Refusal> {
         return Err(bad());
     }
     let cost = p.get("cost").ok_or_else(|| shape("flashback cost"))?;
+    let parts = cost.get("parts").and_then(Value::arr);
+    if parts.is_some_and(|p| p.len() == 2) {
+        return mana_and_life(parts.unwrap_or_default()).map(Casting::Flashback);
+    }
     Ok(Casting::Flashback(
         match mana_cost(cost, "flashback cost")? {
             Some(pips) => FlashCost::Mana(pips),
             None => FlashCost::Printed,
         },
     ))
+}
+
+/// A flashback cost of one mana part and one fixed positive life payment, in
+/// either order (CR 702.34a, 118.3); any other pair keeps `shape:flashback cost`.
+fn mana_and_life(parts: &[Value]) -> Result<FlashCost, Refusal> {
+    let bad = || shape("flashback cost");
+    let (mut mana, mut life) = (None, None);
+    for p in parts {
+        match only(p) {
+            Some(("Mana", syms)) if mana.is_none() => {
+                mana = Some(mana_part(syms).map_err(|_| bad())?)
+            }
+            Some(("Life", _)) if life.is_none() => {
+                life = Some(super::ability::cost_part(p).map_err(|_| bad())?)
+            }
+            _ => return Err(bad()),
+        }
+    }
+    match (mana, life) {
+        (Some(m), Some(l @ CostPart::PayLife(gx_ir::value::Value::Fixed(n))))
+            if n > 0 && u16::try_from(n).is_ok() =>
+        {
+            Ok(FlashCost::Cost(Box::new(Cost {
+                parts: vec![CostPart::Mana(m), l],
+            })))
+        }
+        _ => Err(bad()),
+    }
 }
 
 /// True when `v` is `ControlledBy(One(AbilityController))`.

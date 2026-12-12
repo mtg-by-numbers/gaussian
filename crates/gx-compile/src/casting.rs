@@ -234,6 +234,18 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             pips: pips_of(m)?,
             ..Default::default()
         },
+        // CR 702.34a, 118.3, 601.2h: the mana part in `pips`, the life payment
+        // as the record's one leg, paid only for the flashback cast.
+        Casting::Flashback(FlashCost::Cost(c)) => {
+            let r = alternative(c, st)?;
+            if r.alt.kind != gx_prog::spell::leg::LIFE || r.alt.n == 0 {
+                return Err("engine:flashback cost".into());
+            }
+            prog::Casting {
+                flags: flag::FLASHBACK,
+                ..r
+            }
+        }
         Casting::ReduceSelf(m) => prog::Casting {
             flags: flag::REDUCE,
             pips: pips_of(m)?,

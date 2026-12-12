@@ -234,6 +234,16 @@ fn zone_classes(on: On) -> u16 {
                 | b(ZoneClass::ToStack)
                 | b(ZoneClass::ToCommand)
         }
+        // CR 603.10a: a card leaves a graveyard for any other zone; `gx-core`'s
+        // subject test keeps only the moves whose source zone is a graveyard.
+        On::LeaveGraveyard => {
+            b(ZoneClass::Enter)
+                | b(ZoneClass::ToExile)
+                | b(ZoneClass::ToHand)
+                | b(ZoneClass::ToLibrary)
+                | b(ZoneClass::ToStack)
+                | b(ZoneClass::ToCommand)
+        }
         _ => 0,
     }
 }
@@ -317,6 +327,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::ToGraveyard
             | On::Countered
             | On::Sacrifice
+            | On::LeaveGraveyard
             | On::Unattached => (EventKind::ZoneMove, 0),
             On::Step(s) => (EventKind::StepBegin, s.saturating_add(1)),
             On::Attacks => (EventKind::DeclareAttacker, 0),

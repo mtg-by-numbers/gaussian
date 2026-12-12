@@ -683,6 +683,7 @@ pub fn row_with(
             | Change::PlayFromTopGrant { .. }
             | Change::CastFromHandFree(_)
             | Change::PlayFromGraveyardPerType
+            | Change::PlayLandsFromGraveyard(_)
             | Change::RetainMana(_)
             | Change::NoLifeGain => crate::routine::m1p::change(c)?,
             Change::Rule(ref x) => {

@@ -29,6 +29,7 @@ files! {
     cda_count_walk = "cda_count_walk.rs",
     ce_compare_reach = "ce_compare_reach.rs",
     ce_durations = "ce_durations.rs",
+    ce_source_incarnation = "ce_source_incarnation.rs",
     ce_widen_sets = "ce_widen_sets.rs",
     chars_high_water = "chars_high_water.rs",
     chars_layer6_dependency = "chars_layer6_dependency.rs",

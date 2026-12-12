@@ -3,7 +3,7 @@
 # attached to that creature. In the upkeep, with its cost in the pool, it
 # is not offered; in the main phase it is.
 scenario equip-attaches-the-equipment
-cites 701.3a 702.6a
+cites 701.3a 702.6 702.6a
 source cr-rule 701.3a
 seats 2
 format duel

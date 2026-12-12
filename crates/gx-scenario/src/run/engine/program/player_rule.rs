@@ -89,6 +89,11 @@ pub(super) fn row(
                 kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
                 ..PlayerRule::NONE
             },
+            RuleWord::PlayLandsFromGrave(f) => PlayerRule {
+                kind: kind::PLAY_LANDS_FROM_GRAVE,
+                n: 0,
+                filter: words::words_filter(f, zone_bit::STACK, ids, mutation)?,
+            },
         });
     }
     row.cant_be_countered = d.player_rule.cant_be_countered;

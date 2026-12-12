@@ -161,9 +161,10 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
             "ctx.self".to_owned()
         }
         ObjRef::TargetBecame(i) => format!("r{i}"),
-        ObjRef::SourceBecame | ObjRef::EventDestination => {
+        ObjRef::SourceBecame => {
             return Err("engine:object after a move not built: effect object".into());
         }
+        ObjRef::EventDestination => crate::routine::event_destination(t)?,
         // SK-E1 (seam 12-04): built by that lane.
         ObjRef::EventSubject => return Err("engine:event subject".into()),
     })
@@ -294,7 +295,8 @@ fn parts(
                 Change::PlayFromTop { .. }
                 | Change::PlayFromTopGrant { .. }
                 | Change::CastFromHandFree(_)
-                | Change::PlayFromGraveyardPerType => {
+                | Change::PlayFromGraveyardPerType
+                | Change::PlayLandsFromGraveyard(_) => {
                     return crate::routine::m1p::permit::not_built();
                 }
                 Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),

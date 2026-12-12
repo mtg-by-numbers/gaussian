@@ -4,7 +4,7 @@
 # graveyard, an opponent's hand, or when its mana cost cannot be paid
 # (CR 702.29a).
 scenario cycling-works-only-from-a-hand
-cites 702.29a
+cites 702.29 702.29a
 source cr-rule 702.29a
 seats 2
 format duel

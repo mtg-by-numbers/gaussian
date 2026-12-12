@@ -676,7 +676,10 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Error, &e);
                 return o;
             }
-            if d.topic != Topic::Mana && self.altpay_pick_kind(&d).is_none() {
+            if d.topic != Topic::Mana
+                && self.altpay_pick_kind(&d).is_none()
+                && !self.taking_objects(&d)
+            {
                 // XPAY2a: the payment window is over (its cost is paid and
                 // the frame has moved on), so its `M` record closes with the
                 // pool this payment left.

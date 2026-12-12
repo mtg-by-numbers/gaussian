@@ -494,6 +494,7 @@ impl<P: Program> CanonSession<'_, P> {
         idx: u16,
         codes: &[u32],
     ) -> Result<Outcome, StepError> {
+        self.note_taking(d, codes.get(usize::from(idx)).copied().unwrap_or(0));
         if !self.pay.on() {
             return self.apply_native(d, idx);
         }

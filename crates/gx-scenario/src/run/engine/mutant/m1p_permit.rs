@@ -22,6 +22,10 @@ group! {
     /// spell of the same type is offered (CR 601.3). Engine point
     /// `permit-grave-type-unspent`.
     GraveTypeUnspent,
+    /// A graveyard land is offered whatever the land permission's filter says
+    /// of it (CR 305.1, 601.3). Engine point `permit-yard-land-ignores-filter`
+    /// in `gx-core::control::cast::origin::top_permit::lands`.
+    YardLandIgnoresFilter,
     /// Mana of any type pays only the types of the cost (CR 609.4b). Engine
     /// point `permit-any-mana-ignored`.
     AnyManaIgnored,
@@ -46,6 +50,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TopIgnoresFilter, "permit-top-ignores-filter"),
     (M::FreeKeepsCost, "permit-free-keeps-cost"),
     (M::GraveTypeUnspent, "permit-grave-type-unspent"),
+    (M::YardLandIgnoresFilter, "permit-yard-land-ignores-filter"),
     (M::AnyManaIgnored, "permit-any-mana-ignored"),
     (M::TopGrantIgnoresMode, "top-grant-ignores-mode"),
     (M::TopHasteIgnored, "top-haste-ignored"),
@@ -78,6 +83,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::GraveTypeUnspent,
         &["601.3"],
         &["a-land-and-a-spell-of-each-type-from-your-graveyard"],
+    ),
+    (
+        M::YardLandIgnoresFilter,
+        &["305.1"],
+        &["play-lands-from-your-graveyard"],
     ),
     (
         M::AnyManaIgnored,

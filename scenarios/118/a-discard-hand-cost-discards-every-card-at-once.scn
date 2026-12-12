@@ -1,0 +1,56 @@
+# "Discard your hand" as an activated cost (CR 118.3, 701.9a): every card of
+# the hand is discarded, nobody chooses, and the discards are one batch. A
+# stand-in watcher that triggers on each discard sees all three cards, so the
+# controller gains 3 life from it and 2 from the ability: 25.
+scenario a-discard-hand-cost-discards-every-card-at-once
+cites 118.3 701.9
+source cr-rule 701.9
+seats 2
+format duel
+tag activate cost discard
+def "Stand-in Mirror" enchantment triggered discard "GAIN_LIFE ctx.controller, #1; RET"
+def "Spent Idol" artifact activated {1} "GAIN_LIFE ctx.controller, #2; RET" cost discard-hand
+def "Spare Note" sorcery cost {5}
+
+[setup]
+card p1 battlefield "Spent Idol" as @idol
+card p1 battlefield "Stand-in Mirror"
+card p1 hand "Spare Note" as @note
+card p1 hand "Spare Note" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {1}
+turn p1 main1
+priority p1
+
+# CR 118.3: a {5} spell is not castable with one mana, but the idol is.
+[expect]
+not-castable @note
+offered activate @idol
+
+[actions]
+p1 activate @idol
+
+# One trigger for each card of the batch.
+[expect]
+events TriggerPend 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 0
+count p1 graveyard 3
+life p1 25
+# CR 118.3: the {1} was paid too, so nothing is left to pay it again.
+not-offered activate @idol

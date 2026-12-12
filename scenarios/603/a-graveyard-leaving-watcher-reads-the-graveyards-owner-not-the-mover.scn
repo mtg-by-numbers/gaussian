@@ -1,0 +1,51 @@
+# A card leaving a graveyard leaves its owner's graveyard (CR 404.1, 108.3),
+# whoever moves it (CR 603.10a). A watcher for "whenever a card leaves your
+# graveyard" triggers when an opponent exiles one of your cards, and not when
+# you exile a card from an opponent's graveyard; the watcher for "an
+# opponent's graveyard" hears the second and not the first.
+scenario a-graveyard-leaving-watcher-reads-the-graveyards-owner-not-the-mover
+cites 603.2
+source cr-rule 603.10a
+seats 4
+format commander
+tag trigger zone look-back
+def "Stand-in Mirror" enchantment triggered leaves-your-graveyard "GAIN_LIFE ctx.controller, #10; RET"
+def "Stand-in Spy" enchantment triggered leaves-opponents-graveyard "GAIN_LIFE ctx.controller, #1; RET"
+def "Field Hound" creature cost {0} 2/2
+
+[setup]
+card p1 battlefield "Stand-in Mirror"
+card p1 battlefield "Stand-in Spy"
+card p1 graveyard "Field Hound" as @mine
+card p2 graveyard "Field Hound" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+# An opponent exiles a card from my graveyard: it is my graveyard's card, so
+# the "your graveyard" watcher gains 10 (from 40) and the opponents' one nothing.
+[actions]
+p2 op EXILE @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine exile
+life p1 50
+
+# I exile a card from an opponent's graveyard: the opponents' watcher gains 1.
+[actions]
+p1 op EXILE @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @theirs exile
+life p1 51

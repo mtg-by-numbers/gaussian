@@ -243,6 +243,9 @@ pub enum CostPart {
     /// Pay this mana cost any number of times, the number picked as the
     /// payment is made ("pay any amount of {R}", CR 107.1b, 118.1).
     ManaAnyNumberOfTimes(ManaCost),
+    /// Discard every card in the payer's hand at once; an empty hand pays it
+    /// (CR 118.3, 701.9a).
+    DiscardHand,
 }
 
 /// A cost: its parts in printed order.

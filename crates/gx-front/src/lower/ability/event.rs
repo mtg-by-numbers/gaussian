@@ -33,6 +33,53 @@ fn step(p: Option<&str>) -> Result<Step, Refusal> {
     })
 }
 
+/// Whether an `InZone` sits anywhere inside `v`.
+fn holds_zone(v: &Value) -> bool {
+    crate::lower::kind(v) == Some("InZone")
+        || v.arr().is_some_and(|xs| xs.iter().any(holds_zone))
+        || v.obj()
+            .is_some_and(|m| m.iter().any(|(_, x)| holds_zone(x)))
+}
+
+/// "A card leaves a graveyard" (CR 603.10a): `objects` is one `InZone` of a
+/// graveyard with its owner, alone or one member of an `AllOf`; the rest is what
+/// the card must be. Any other arrangement of the owner refuses.
+fn graveyard_leaver(objects: &Value) -> Result<TriggerEvent, Refusal> {
+    use crate::lower::{args, kind};
+    let members: Vec<&Value> = if kind(objects) == Some("AllOf") {
+        args(objects).arr().unwrap_or(&[]).iter().collect()
+    } else {
+        vec![objects]
+    };
+    let mut owner = None;
+    let mut rest = Vec::new();
+    for m in members {
+        if kind(m) == Some("InZone") {
+            if owner.replace(args(m)).is_some() {
+                return Err(shape("leaves graveyard owner"));
+            }
+        } else if holds_zone(m) {
+            return Err(shape("leaves graveyard owner"));
+        } else {
+            rest.push(filter(m)?);
+        }
+    }
+    let Some(scope) = owner else {
+        return Err(shape("leaves graveyard owner"));
+    };
+    match crate::lower::filter::scope(scope)? {
+        (gx_ir::filter::Zone::Graveyard, Some(players)) => Ok(TriggerEvent::LeavesGraveyard {
+            players,
+            objects: match rest.len() {
+                0 => Filter::Any,
+                1 => rest.remove(0),
+                _ => Filter::AllOf(rest),
+            },
+        }),
+        _ => Err(shape("leaves graveyard owner")),
+    }
+}
+
 /// The count of an `NthEachTurn` test (`{"Compare":{"comparison":"Equal",
 /// "value":N}}`): at least 1, and equal, never "the third or later".
 fn nth_count(test: &Value) -> Result<u8, Refusal> {
@@ -116,6 +163,9 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
         // CR 603.10b: "when this phases out"; looks back at the permanent.
         ("Object", Some("PhasesOut")) => TriggerEvent::PhasesOut(objects()?),
+        // CR 603.10a, 404.1: "whenever a card leaves your graveyard"; the
+        // graveyard's owner is the `InZone` member of the objects.
+        ("Object", Some("LeavesGraveyard")) => graveyard_leaver(field(a, "objects"))?,
         ("Spell", Some("Cast")) => TriggerEvent::Cast {
             players: players()?,
             spells: filter(field(a, "spells"))?,

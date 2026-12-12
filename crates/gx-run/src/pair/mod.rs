@@ -54,6 +54,8 @@ mod cli;
 pub mod game;
 #[cfg(test)]
 mod game_seats_tests;
+#[cfg(test)]
+mod game_standin_tests;
 mod json;
 mod par;
 pub mod record;
