@@ -96,6 +96,9 @@ fn mana_registers_its_kinds() {
             "ManaUse::Either",
             "ManaUse::WhenSpent",
             "ManaUse::SpentOn",
+            "ObjectFilter::SharesWithAny",
+            "ObjectSet::AnyZone",
+            "DistinctProperty::CreatureTypes",
             "Operand::Program",
             "ManaProduction::CouldProduce",
         ]
@@ -634,4 +637,34 @@ fn a_rider_outside_the_table_refuses_by_name() {
         lower(&m, &spent(false, &gain(2, YOU), r#"{"kind":"Any"}"#)),
         Err("shape:mana rider filter".into())
     );
+}
+
+/// The spell filter "a creature spell sharing a creature type with a commander
+/// you own" (CR 903.3, 205.3m), with the property and the owner as parameters.
+fn shares(property: &str, owner: &str, state: &str) -> String {
+    format!(
+        r#"{{"kind":"AllOf","args":[{CREATURE},{{"kind":"SharesWithAny","args":{{"property":"{property}",
+        "with":{{"kind":"AnyZone","args":{{"kind":"AllOf","args":[{{"kind":"State","args":"{state}"}},
+        {{"kind":"OwnedBy","args":{owner}}}]}}}}}}}}]}}"#
+    )
+}
+
+/// CR 106.6, 903.3, 205.3m (Oracle id b473e293-59e3-4e04-acf2-622604aeb25f): the rider's
+/// filter lowers to the one kind; a different property, owner or state does not.
+#[test]
+fn a_rider_for_a_type_shared_with_your_commander_lowers_or_refuses() {
+    let (m, by) = (amount("Green", 1), "shape:mana rider filter");
+    let rider = |spells: &str| lower(&m, &spent(false, &gain(2, YOU), spells));
+    let Ok(Effect::AddManaWhenSpent(w)) = rider(&shares("CreatureTypes", YOU, "Commander")) else {
+        panic!("expected a rider")
+    };
+    assert_eq!(w.spells, SpentOn::SharesCommanderType);
+    let opp = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+    for bad in [
+        shares("Name", YOU, "Commander"),
+        shares("CreatureTypes", opp, "Commander"),
+        shares("CreatureTypes", YOU, "Tapped"),
+    ] {
+        assert_eq!(rider(&bad), Err(by.into()), "{bad}");
+    }
 }

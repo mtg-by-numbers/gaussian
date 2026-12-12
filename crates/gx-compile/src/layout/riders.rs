@@ -32,6 +32,9 @@ pub(super) fn finish(st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
             RiderKey::Trigger(SpentOn::CreatureSubtype(name), _) => {
                 (table::CREATURE_SUBTYPE, Some(name), table::NO_GRANT)
             }
+            RiderKey::Trigger(SpentOn::SharesCommanderType, _) => {
+                return Err("engine:mana rider commander type".to_owned());
+            }
             RiderKey::Haste(sub, until) => {
                 let grant = match until {
                     RiderUntil::EndOfTurn => table::HASTE_EOT,
