@@ -26,13 +26,15 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
     let hidden = hidden_link(steps).filter(|_| !crate::toggle::on("may-without-target-asks"));
     // CR 608.2d: "you may play the exiled card" with no card left in
     // exile is not asked: `LINKED_SET` and `COUNT_SET` read it, and
-    // `JUMP_IF` takes the fall through past the question only on 0.
+    // `JUMP_IF` takes the fall through past the question only on 0. The set
+    // register is one no earlier line names (CR 608.2c).
     let none = match hidden {
         Some(link) => {
+            let s = crate::routine::sacrifice::free_set(t, "may play")?;
             let mark = t.next;
             let n = t.reg()?;
-            t.lines.push(format!("LINKED_SET s0, #{link}"));
-            t.lines.push(format!("COUNT_SET r{n}, s0, #0"));
+            t.lines.push(format!("LINKED_SET s{s}, #{link}"));
+            t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
             let at = t.pc() + 2 + usize::from(inverted);
             t.lines.push(format!("JUMP_IF r{n}, #{at}"));
             t.release(mark, c);
