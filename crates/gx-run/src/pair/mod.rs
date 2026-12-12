@@ -56,7 +56,7 @@ pub mod game;
 mod game_seats_tests;
 #[cfg(test)]
 mod game_standin_tests;
-mod json;
+pub(crate) mod json;
 pub mod live;
 mod par;
 pub mod record;

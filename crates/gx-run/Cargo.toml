@@ -42,6 +42,11 @@ path = "examples/mistakes.rs"
 name = "inspect"
 path = "examples/inspect.rs"
 
+# What the runs under a directory are doing now: their `<out>.live.json` files.
+[[bin]]
+name = "live"
+path = "examples/live.rs"
+
 [dependencies]
 # The `Policy` trait a bot implements and the one call every driver makes.
 gx-policy = { path = "../gx-policy" }

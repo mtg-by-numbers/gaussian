@@ -49,7 +49,7 @@ rust_binary(
     srcs = ["examples/%s.rs" % name],
     deps = [":gx_run"] + DEPS,
     visibility = ["//visibility:public"],
-) for name in ["replay", "census", "regret", "mistakes", "inspect"]]
+) for name in ["replay", "census", "regret", "mistakes", "inspect", "live"]]
 
 gx_tests(
     lib = ":gx_run",
