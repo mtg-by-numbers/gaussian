@@ -93,7 +93,12 @@ impl WidePips {
 
 /// [`total`] over a 16-bit generic lane (CR 107.3a, 601.2f, 118.7); `None` if
 /// the net generic total after reductions exceeds `u16::MAX`.
-pub fn total_wide(base: &WidePips, addl: &[Pips], inc: &Pips, red: &Pips) -> Option<WidePips> {
+pub fn total_wide(
+    base: &WidePips,
+    addl: &[Pips],
+    inc: &Pips,
+    (only, red): (&Pips, &Pips),
+) -> Option<WidePips> {
     let [w, u, b, r, g, c, s] = base.typed;
     let mut t = [w, u, b, r, g, c, s, 0];
     let mut generic = u32::from(base.generic);
@@ -103,6 +108,9 @@ pub fn total_wide(base: &WidePips, addl: &[Pips], inc: &Pips, red: &Pips) -> Opt
     }
     add(&mut t, inc);
     generic += u32::from(inc[GENERIC]);
+    if *only != [0; 8] {
+        return only_first_wide(t, generic, only, red);
+    }
     if *red != [0; 8] {
         let mut extra = u32::from(red[SNOW]);
         for (p, &r) in t.iter_mut().take(SNOW).zip(red) {
@@ -123,6 +131,70 @@ fn add(a: &mut Pips, b: &Pips) {
     }
 }
 
+/// Takes the coloured-only reductions `only` from the five coloured lanes of
+/// `t`: each at most the coloured mana that is there, and the rest is dropped
+/// (CR 601.2f, 118.7). Taken before the ordinary reductions, which is never
+/// worse for the caster than another order. Returns the surplus only for the
+/// wrong engine that lowers generic by it (`colour-only-reduces-generic`).
+fn only_coloured(t: &mut Pips, only: &Pips) -> u32 {
+    let mut surplus = 0u32;
+    for (p, &r) in t.iter_mut().zip(only).take(5) {
+        let n = (*p).min(r);
+        *p -= n;
+        surplus += u32::from(r - n);
+    }
+    if gx_state::mutant::on("colour-only-reduces-generic") {
+        surplus
+    } else {
+        0
+    }
+}
+
+/// The wrong engine that takes the coloured-only reductions after the others.
+fn taken_last() -> bool {
+    gx_state::mutant::on("colour-only-taken-last")
+}
+
+/// [`total_wide`] when a coloured-only reduction applies: off the hot path.
+#[cold]
+#[inline(never)]
+fn only_first_wide(mut t: Pips, mut generic: u32, only: &Pips, red: &Pips) -> Option<WidePips> {
+    let late = taken_last();
+    if !late {
+        generic = generic.saturating_sub(only_coloured(&mut t, only));
+    }
+    let mut extra = u32::from(red[SNOW]);
+    for (p, &r) in t.iter_mut().take(SNOW).zip(red) {
+        let n = (*p).min(r);
+        *p -= n;
+        extra += u32::from(r - n);
+    }
+    generic = generic.saturating_sub(u32::from(red[GENERIC]) + extra);
+    if late {
+        generic = generic.saturating_sub(only_coloured(&mut t, only));
+    }
+    u16::try_from(generic)
+        .ok()
+        .map(|g| WidePips::with_generic(t, g))
+}
+
+/// [`total`] when a coloured-only reduction applies: off the hot path.
+#[cold]
+#[inline(never)]
+fn only_first(mut t: Pips, only: &Pips, reduce: &Pips) -> Pips {
+    let late = taken_last();
+    let mut surplus = 0u32;
+    if !late {
+        surplus = only_coloured(&mut t, only);
+    }
+    ordinary(&mut t, reduce);
+    if late {
+        surplus = only_coloured(&mut t, only);
+    }
+    t[GENERIC] = t[GENERIC].saturating_sub(u8::try_from(surplus).unwrap_or(u8::MAX));
+    t
+}
+
 /// The locked total of `base` plus `additional` and `increase`, less
 /// `reduce` (CR 601.2f, 118.7). `reduce[SNOW]` lowers generic only (118.7g):
 /// no reduction lowers a snow pip (107.4h).
@@ -137,6 +209,42 @@ pub fn total(base: &Pips, additional: &[Pips], increase: &Pips, reduce: &Pips) -
     if *reduce == [0; 8] {
         return t;
     }
+    ordinary(&mut t, reduce);
+    t
+}
+
+/// [`total`], or [`total_with_only`] when `only` has a reduction.
+#[inline(always)]
+pub fn total_any(base: &Pips, additional: &[Pips], increase: &Pips, rs: (&Pips, &Pips)) -> Pips {
+    if *rs.0 == [0; 8] {
+        total(base, additional, increase, rs.1)
+    } else {
+        total_with_only(base, additional, increase, rs)
+    }
+}
+
+/// [`total`] with `only`, the reductions that lower coloured mana only
+/// (coloured lanes; never generic): they are taken first, at most the coloured
+/// mana of the total, and the rest is dropped (CR 601.2f, 118.7).
+#[cold]
+#[inline(never)]
+pub fn total_with_only(
+    base: &Pips,
+    additional: &[Pips],
+    increase: &Pips,
+    (only, reduce): (&Pips, &Pips),
+) -> Pips {
+    let mut t = *base;
+    for a in additional {
+        add(&mut t, a);
+    }
+    add(&mut t, increase);
+    only_first(t, only, reduce)
+}
+
+/// The ordinary reductions of `reduce` taken from `t` (CR 118.7a to 118.7g).
+#[inline(always)]
+fn ordinary(t: &mut Pips, reduce: &Pips) {
     let mut extra = 0u8;
     for (ty, r) in reduce.iter().enumerate().take(SNOW) {
         if let Some(p) = t.get_mut(ty) {
@@ -156,7 +264,6 @@ pub fn total(base: &Pips, additional: &[Pips], increase: &Pips, reduce: &Pips) -
     if let Some(p) = t.get_mut(GENERIC) {
         *p = p.saturating_sub(g);
     }
-    t
 }
 
 #[cfg(test)]
@@ -207,9 +314,54 @@ mod tests {
             WidePips::with_generic(lo, u16::from_le_bytes([lo[7], hi])),
             w
         );
-        let t = total_wide(&w, &[], &[0; 8], &pips(&[(1, 3), (SNOW, 1), (GENERIC, 4)])).unwrap();
+        let t = total_wide(
+            &w,
+            &[],
+            &[0; 8],
+            (&[0; 8], &pips(&[(1, 3), (SNOW, 1), (GENERIC, 4)])),
+        )
+        .unwrap();
         assert_eq!((t.typed[1], t.generic), (0, 1192));
         let max = WidePips::with_generic([0; 8], u16::MAX);
-        assert!(total_wide(&max, &[], &pips(&[(GENERIC, 1)]), &[0; 8]).is_none());
+        assert!(total_wide(&max, &[], &pips(&[(GENERIC, 1)]), (&[0; 8], &[0; 8])).is_none());
+    }
+
+    #[test]
+    fn coloured_only_never_lowers_generic_and_is_taken_first() {
+        // {2}{W}: a white-only reduction of one takes the {W}, never {2}.
+        let base = pips(&[(0, 1), (GENERIC, 2)]);
+        let t = total_with_only(&base, &[], &[0; 8], (&pips(&[(0, 1)]), &[0; 8]));
+        assert_eq!((t[0], t[GENERIC]), (0, 2));
+        // More than the white there is: the rest is dropped.
+        let t = total_with_only(&base, &[], &[0; 8], (&pips(&[(0, 3)]), &[0; 8]));
+        assert_eq!((t[0], t[GENERIC]), (0, 2));
+        // With an ordinary white reduction too, first gives {1}, last would give {2}.
+        let t = total_with_only(&base, &[], &[0; 8], (&pips(&[(0, 1)]), &pips(&[(0, 1)])));
+        assert_eq!((t[0], t[GENERIC]), (0, 1));
+    }
+
+    #[test]
+    fn coloured_only_ignores_other_colours_colourless_and_snow() {
+        // {3}{U} less {W}{U}{B}{R}{G}: {3}.
+        let base = pips(&[(1, 1), (GENERIC, 3)]);
+        let all = pips(&[(0, 1), (1, 1), (2, 1), (3, 1), (4, 1)]);
+        let t = total_with_only(&base, &[], &[0; 8], (&all, &[0; 8]));
+        assert_eq!((t[1], t[GENERIC]), (0, 3));
+        // {C} and {S} are no colour.
+        let base = pips(&[(C, 1), (SNOW, 1), (GENERIC, 1)]);
+        let t = total_with_only(&base, &[], &[0; 8], (&pips(&[(C, 2), (SNOW, 2)]), &[0; 8]));
+        assert_eq!(t, base);
+    }
+
+    #[test]
+    fn coloured_only_lowers_coloured_additional_and_not_increase_generic() {
+        // A kicker's {W} is lowered; an increase of {1} is not.
+        let t = total_with_only(
+            &pips(&[(0, 1), (GENERIC, 1)]),
+            &[pips(&[(0, 1)])],
+            &pips(&[(GENERIC, 1)]),
+            (&pips(&[(0, 2)]), &[0; 8]),
+        );
+        assert_eq!((t[0], t[GENERIC]), (0, 2));
     }
 }

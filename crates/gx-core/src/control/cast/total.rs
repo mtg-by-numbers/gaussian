@@ -89,7 +89,7 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let free = fl & flag::FREE != 0;
     // 601.2f, 118.7: increases and reductions from the battlefield, for
     // the spell's characteristics on the stack, locked with the total.
-    let (inc, mut red) = costmods::at_total(cx, o)?;
+    let (inc, mut red, mut only) = costmods::at_total(cx, o)?;
     let mut skipped = false;
     let mut base = if free {
         [0; 8]
@@ -100,6 +100,7 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         super::flex::apply_chosen(cx, f, o, &mut b)?;
         if super::flex::reductions_skipped(cx, o) {
             red = [0; 8];
+            only = [0; 8];
             skipped = true;
         }
         b
@@ -129,14 +130,19 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // additional costs (a spell that is not modal pays one test).
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o);
     let t = if addl == 0 && more.is_none() {
-        cost::total_wide(&wide, &[spell.additional], &inc, &red)
+        cost::total_wide(&wide, &[spell.additional], &inc, (&only, &red))
     } else {
         let prog = cx.env.derive.prog;
         let kicks = kick::sum(cx.g, prog, o.slot, addl);
         let more = more.unwrap_or([0; 8]);
         // CR 601.2b, 118.8: the mana a required cost's choice took.
         let chosen = super::required_cost::pips(cx.g, prog, o.slot, addl);
-        cost::total_wide(&wide, &[spell.additional, kicks, more, chosen], &inc, &red)
+        cost::total_wide(
+            &wide,
+            &[spell.additional, kicks, more, chosen],
+            &inc,
+            (&only, &red),
+        )
     }
     .ok_or_else(|| pool_stall(u64::from(u16::MAX) + 1))?;
     // CR 609.4b: a cast from the library's top may spend mana of any type.
