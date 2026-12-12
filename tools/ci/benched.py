@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""A pull request that touches a path the gated bench rows read needs the label `benched=true`.
+"""Reports whether a pull request touches a path the gated bench rows read. It never fails one.
 
     python3 tools/ci/benched.py --base REF [--head-ref BRANCH] [--labels a,b]
     python3 tools/ci/benched.py --list          # the benched paths, one per line
 
-The pull request set does not run the bench (`tools/gate.sh --group bench` is the queue's), so a
-change to what the bench reads can land and turn main's full gate red (#2707: +3.2% on legal@4 and
-legal@8). The author runs the bench on the head and says so with the label.
+The pull request set does not run the bench (`tools/gate.sh --group bench` is the full gate's). opsd, the
+merger, measures the head of every pull request that touches such a path, adds the label `benched=true`,
+and merges only a head it measured itself. So this step only says what it sees: a red here would hide the
+steps after it and cost a second run for nothing (#3457). It holds nobody, so a benched pull request is
+never merged by hand.
 
 The paths are derived, never listed by hand: the crates `gx-bench` builds (its path dependencies,
 read from the crates' Cargo.toml files, so no cargo is needed), the generator's inputs (`tools/gen/`,
@@ -15,11 +17,10 @@ the layout and spec TOMLs `docs/hld/layouts/` and `docs/hld/spec/*.toml`) and th
 crate closure covers them all (test_benched.py checks it). Tests, markdown and the bench tools are not
 read by a count and are left out.
 
-A pull request passes when it changes no such path, carries the label, or is the pins bot's branch
-`bot/pins`. The labels are read live (`gh api`, GH_TOKEN, GITHUB_REPOSITORY, the number from
-GITHUB_REF) and joined with the event's (GX_PR_LABELS), so adding the label and re-running the failed
-job passes. The gate runs this step on the pull request set only: in a merge group and on main's full
-gate the bench itself runs. Outside a pull request the labels are unknown: a warning, exit 0.
+The labels are read live (`gh api`, GH_TOKEN, GITHUB_REPOSITORY, the number from GITHUB_REF) and joined
+with the event's (GX_PR_LABELS). The pins bot's branch `bot/pins` is exempt. The gate runs this step on
+the pull request set only: on main's full gate the bench itself runs. Outside a pull request the labels
+are unknown: a warning. Exit 0, except when the diff cannot be read.
 """
 import argparse
 import fnmatch
@@ -84,17 +85,6 @@ def hits(paths, prefs):
     return sorted(p for p in paths if benched(p, prefs))
 
 
-def instructions(paths):
-    return [
-        "benched: %d benched path%s changed without the label %s. Do this:"
-        % (len(paths), "" if len(paths) == 1 else "s", LABEL),
-        "benched:   1. on this pull request's head run `tools/gate.sh --group bench` (or `python3 tools/bench/regress.py`)",
-        "benched:   2. paste the rows over +0.1% into the pull request body (or the line `all <= +0.1%`)",
-        "benched:   3. add the label %s" % LABEL,
-        "benched:   4. re-run the failed job (the labels are read live)",
-    ]
-
-
 def main(argv=None, env=None):
     env = os.environ if env is None else env
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -139,14 +129,12 @@ def main(argv=None, env=None):
         return 0
     for p in bad:
         print("benched: %s" % p)
-    for line in instructions(bad):
-        print(line)
     if not known:
         print("benched: WARN no pull request here, so its labels are unknown")
         return 0
-    print("benched: FAIL %s (labels: %s) changes %d benched path%s without %s"
-          % (head_ref, ", ".join(labels) or "none", len(bad), "" if len(bad) == 1 else "s", LABEL))
-    return 1
+    print("benched: %d benched path%s, no label %s: not measured yet: let opsd merge this"
+          % (len(bad), "" if len(bad) == 1 else "s", LABEL))
+    return 0
 
 
 if __name__ == "__main__":
