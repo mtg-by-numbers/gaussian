@@ -43,6 +43,9 @@ macro_rules! forward_program {
         fn has_statics(&$s) -> bool {
             $inner.has_statics()
         }
+        fn statics_off_field(&$s) -> Option<&[u64]> {
+            $inner.statics_off_field()
+        }
         fn layout(&$s, card: u16) -> u8 {
             $inner.layout(card)
         }

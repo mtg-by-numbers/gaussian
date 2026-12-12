@@ -1341,3 +1341,13 @@ fn unless_ways_come_in_printed_order() {
     assert!(at(other, "discard") < at(other, "sacrifice"));
     assert!(at(other, "sacrifice") < unless_way_at(other, None));
 }
+
+/// A crew cost asks nothing while every creature that helps is needed, and none that does not help is listed.
+#[test]
+fn a_crew_cost_is_a_choice_only_where_a_creature_can_stay_untapped() {
+    assert_eq!(needed_power(&[0, 0, 4], 2), Some(vec![2]));
+    assert_eq!(needed_power(&[1, 2, 0], 3), Some(vec![0, 1]));
+    assert_eq!(needed_power(&[1, 4], 4), None, "the second alone is enough");
+    assert_eq!(needed_power(&[1, 4], 0), None);
+    assert_eq!(needed_power(&[0, 0], 1), None);
+}

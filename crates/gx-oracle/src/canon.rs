@@ -170,16 +170,15 @@
 //! steps, in order, through its own offered options, and stops with `X follow` when it cannot. The
 //! leader still pays by this rule (gaussian) or by its engine's plan (gorge).
 //!
-//! 3. A decision with one option is elided (glossary: decision elision) and
-//!    counted.
-//! 4. Attackers are asked one creature at a time in ascending ref; a ATTACK
-//!    option is offered only if a legal declaration can follow from it given
-//!    the picks already made, a NO pick being final. The blocks are one pick
-//!    list: a `BLOCK` (blocker, attacker) option per pair legal now, sorted,
-//!    then `DONE` while the engine lets the declaration close (CR 509.1b,
-//!    509.1c); a pick re-poses the list, and `DONE` ends it. A list that
-//!    cannot close (a lone menace blocker, CR 702.111b) is what the engine
-//!    decides.
+//! 3. A decision with one option is elided (glossary: decision elision) and counted; so is a pick
+//!    that must take every candidate left. A cost that taps creatures for their power (CR 702.122a)
+//!    lists those of positive power only, and `DONE` beside the rest once the number is reached.
+//! 4. Attackers are asked one creature at a time in ascending ref; a ATTACK option is offered only
+//!    if a legal declaration can follow from it given the picks already made, a NO pick being
+//!    final. The blocks are one pick list: a `BLOCK` (blocker, attacker) option per pair legal now,
+//!    sorted, then `DONE` while the engine lets the declaration close (CR 509.1b, 509.1c); a pick
+//!    re-poses the list, and `DONE` ends it. A list that cannot close (a lone menace blocker, CR
+//!    702.111b) is what the engine decides.
 //! 5. Cast choices follow CR 601.2 order: modes, X, targets in order, division.
 //! 6. Trigger order is one placement per decision. A placed trigger's modes
 //!    and then its targets are chosen before the next placement (CR 603.3b,

@@ -1,8 +1,9 @@
 # "Activate only if an opponent was dealt 7 or more damage this turn": the
 # tally is the sum of every damage event dealt to that player this turn, so
 # 3 and 4 in two events reach exactly 7 (CR 120.3a), and one opponent among
-# three is enough. The ability then asks whether its controller
-# will play the exiled card.
+# three is enough. The land first hides a card (it enters and its controller
+# picks the card to exile); the ability then asks whether its controller
+# will play that exiled card.
 scenario an-opponent-dealt-seven-damage-in-two-events-enables-the-play
 cites 120.3a
 source cr-rule 120.3a
@@ -12,9 +13,12 @@ tag damage history multiplayer oracle
 def "Cinder Vault" oracle 690c7f8e-fea2-4920-afa7-02ff120701a1
 
 [setup]
-card p1 battlefield "Cinder Vault" as @vault
+card p1 hand "Cinder Vault" as @vault
 card p1 battlefield "Cinder Vault" as @mana
+card p1 library "Filler Card" as @w
 card p1 library "Filler Card" x 8
+tape pick 3 0
+tape pick 2 0
 card p2 library "Filler Card" x 8
 card p3 library "Filler Card" x 8
 card p4 library "Filler Card" x 8
@@ -22,6 +26,18 @@ turn p1 main1
 priority p1
 
 [actions]
+p1 play @vault
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @w
+p1 op UNTAP @vault
 p1 op DEAL_DAMAGE @mana p3 3
 p1 op DEAL_DAMAGE @mana p3 4
 

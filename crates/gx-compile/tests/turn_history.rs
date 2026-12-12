@@ -10,9 +10,9 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{compile, trigger_cond};
-use gx_ir::arith::{Expr, History};
+use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::cmp as gxcmp;
@@ -317,4 +317,121 @@ fn a_static_tally_condition_notes_its_cap() {
     let row = gx_compile::layout::compile(&card, &Subtypes::default()).expect("compiles");
     assert_eq!(row.tally_clamp().of(usize::from(tally::CASTS)), 3);
     assert_eq!(row.tally_clamp().of(usize::from(tally::DRAWS)), 0);
+}
+
+/// "A [subtype] died under your control this turn": the watched tally of `name`.
+fn watched(edge: WatchEdge, name: &str) -> Value {
+    Value::Expr(Box::new(Expr::Watched {
+        edge,
+        filter: Box::new(Filter::Subtype(name.to_owned())),
+    }))
+}
+
+/// #4400, CR 603.4, 608.2h, 700.4: a watched filter is listed once in its
+/// routine, whatever the number of reads, and every read names it by the
+/// routine-local id: the branch's `GET_TALLY` and the trigger row's tally.
+#[test]
+fn a_watched_filter_is_listed_once_and_read_by_its_local_id() {
+    let st = Subtypes::default();
+    let k = Cond::Compare(watched(WatchEdge::Died, "Zombie"), Cmp::Ge, Value::Fixed(1));
+    let local = tally::watch_local(0);
+    assert_eq!(local, tally::WATCH_LOCAL | tally::WATCH_FROM);
+    // The condition twice (as the trigger does: event, then resolution) and a
+    // second read of the same watch in the amount.
+    let mut b = intervening(k.clone());
+    b.effects.push(Effect::If {
+        cond: k.clone(),
+        then: Vec::new(),
+        otherwise: Vec::new(),
+    });
+    let c = compile(&b, &st).expect("compiles");
+    assert_eq!(c.watches.len(), 1, "{:?}", c.watches);
+    assert_eq!(c.watches[0].edge, tally::edge::DIED);
+    assert!(reads(&c, local), "{:?}", c.ops);
+    let row = trigger_cond(&intervening(k), &st).expect("row");
+    assert_eq!(row, spell::turn_history(local, gxcmp::GE, 1));
+    // Its cap (the loop fingerprint) sits at the local id until the link moves it.
+    assert_eq!(c.tally.of(usize::from(tally::WATCH_FROM)), 2, "1 or more");
+}
+
+/// Two filters are two watches; the other edge of one filter is a third.
+#[test]
+fn two_filters_and_two_edges_are_distinct_watches() {
+    let st = Subtypes::default();
+    let ge = |v| Cond::Compare(v, Cmp::Ge, Value::Fixed(1));
+    let mut b = branch(ge(watched(WatchEdge::Died, "Zombie")));
+    for v in [
+        watched(WatchEdge::Died, "Elf"),
+        watched(WatchEdge::Entered, "Zombie"),
+        watched(WatchEdge::Died, "Zombie"),
+    ] {
+        b.effects.push(Effect::If {
+            cond: ge(v),
+            then: Vec::new(),
+            otherwise: Vec::new(),
+        });
+    }
+    let c = compile(&b, &st).expect("compiles");
+    assert_eq!(c.watches.len(), 3);
+    for k in 0..3 {
+        assert!(reads(&c, tally::watch_local(k)), "{k}: {:?}", c.ops);
+    }
+}
+
+/// More than 24 watches in one routine is an error, never a wrapped id; a
+/// compound intervening "if" over a watch refuses by name.
+#[test]
+fn too_many_watches_and_a_compound_refuse_by_name() {
+    let st = Subtypes::default();
+    let ge = |v| Cond::Compare(v, Cmp::Ge, Value::Fixed(1));
+    let mut b = branch(ge(watched(WatchEdge::Died, "T0")));
+    for i in 1..=tally::MAX_WATCHES {
+        b.effects.push(Effect::If {
+            cond: ge(watched(WatchEdge::Died, &format!("T{i}"))),
+            then: Vec::new(),
+            otherwise: Vec::new(),
+        });
+    }
+    let got = compile(&b, &st).err();
+    assert_eq!(got.as_deref(), Some("engine:watched filters in one routine"));
+    let two = Cond::All(vec![
+        ge(watched(WatchEdge::Died, "A")),
+        ge(watched(WatchEdge::Died, "B")),
+    ]);
+    let got = trigger_cond(&intervening(two), &st).expect_err("refuses");
+    assert!(got.contains("watched filter"), "{got}");
+}
+
+/// The core tests a watch on characteristics alone, so a filter that reads
+/// counters, tapped or combat status refuses by name; one that reads types,
+/// subtypes and token or not compiles.
+#[test]
+fn a_watched_filter_that_reads_more_than_characteristics_refuses_by_name() {
+    let st = Subtypes::default();
+    let with = |f: Filter| {
+        let v = Value::Expr(Box::new(Expr::Watched {
+            edge: WatchEdge::Died,
+            filter: Box::new(f),
+        }));
+        compile(&branch(Cond::Compare(v, Cmp::Ge, Value::Fixed(1))), &st).err()
+    };
+    let sub = || Filter::Subtype("Zombie".to_owned());
+    for (f, name) in [
+        (Filter::Tapped, "Tapped"),
+        (Filter::Attacking, "Attacking"),
+        (Filter::Blocking, "Blocking"),
+        (
+            Filter::Counters {
+                kind: 0,
+                cmp: Cmp::Ge,
+                value: Value::Fixed(1),
+            },
+            "Counters",
+        ),
+    ] {
+        let got = with(Filter::AllOf(vec![sub(), f]));
+        let want = format!("engine:watched filter reads {name}");
+        assert_eq!(got.as_deref(), Some(want.as_str()));
+    }
+    assert_eq!(with(Filter::AllOf(vec![sub(), Filter::Token])), None);
 }

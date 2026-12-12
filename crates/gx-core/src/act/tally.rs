@@ -222,7 +222,10 @@ where
             // A played land enters as a land (CR 305.1, 712.9: its played
             // face), so a land play keeps the quiet one-row path.
             ZoneClass::Enter
-                if from != bf && (ev.cause != zone::Cause::Play as u8 || !watches.is_empty()) =>
+                if from != bf
+                    && (ev.cause != zone::Cause::Play as u8
+                        || (!watches.is_empty()
+                            && !gx_state::mutant::on("watch-skips-land-play"))) =>
             {
                 if let Some(w) = pre.enter.get_mut(i / 64) {
                     *w |= 1 << (i % 64);
@@ -238,7 +241,7 @@ where
                 let e = chars::get(&d.view(), usize::from(si));
                 if !watches.is_empty() {
                     let slot = g.regions().slots.get(usize::from(si));
-                    tally_watch_die(pcx.prog, (e.as_ref(), ev.a, slot), pre);
+                    tally_watch_die(pcx.prog, (e.as_ref(), ev.a, slot), (i, owner), pre);
                 }
                 if e.as_ref().is_some_and(|e| chars::types(e) & CREATURE != 0) {
                     if let Some(c) = pre.died.get_mut(usize::from(owner)) {
@@ -403,10 +406,25 @@ fn tally_watch_die(
         u32,
         Option<&gx_state::store::d01_store_identity_zones::Slot>,
     ),
+    (i, owner): (usize, u8),
     pre: &mut Pre<'_>,
 ) {
+    // Engine point: the death is read after the batch, as the card in the
+    // graveyard, not as it last was on the battlefield.
+    if gx_state::mutant::on("watch-reads-graveyard-card") {
+        if let Some(w) = pre.enter.get_mut(i / 64) {
+            *w |= 1 << (i % 64);
+            pre.any = true;
+        }
+        return;
+    }
     let Some(e) = e else { return };
-    let by = e.controller();
+    // Engine point: counted for the owner, not the controller.
+    let by = if gx_state::mutant::on("watch-reads-owner") {
+        owner
+    } else {
+        e.controller()
+    };
     watch_hits(
         prog,
         prog.history_watches(),
