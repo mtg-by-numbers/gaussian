@@ -1,0 +1,98 @@
+# A real spell castable only during the declare attackers step and only if its
+# caster was attacked in it (Oracle id 555927b3-bbc8-48b7-9a04-e8ebaabccf3e; CR
+# 601.3, 508.1) is judged by the declaration of the step it is asked in: in
+# an extra combat of the turn (CR 500.8) the seat attacked by the first combat
+# is not the seat attacked by the second. The extra combat comes from a real
+# creature (Oracle id d4f28a4b-d821-4132-bdec-4c528318f8e2) whose attack
+# trigger, paid for with seven lands, adds one. The first combat attacks p2,
+# who may cast the spell; the second attacks p3, and then p2 may not and p3 may.
+scenario a-second-combat-does-not-count-the-first-for-been-attacked
+cites 601.3
+source cr-rule 601.3
+seats 4
+format commander
+tag cast combat oracle multiplayer
+def "Rally Cry" oracle 555927b3-bbc8-48b7-9a04-e8ebaabccf3e
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Charger" oracle d4f28a4b-d821-4132-bdec-4c528318f8e2
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Charger" as @charger
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 battlefield "Red Peak" as @m4
+card p1 battlefield "Red Peak" as @m5
+card p1 battlefield "Red Peak" as @m6
+card p1 battlefield "Red Peak" as @m7
+card p2 hand "Rally Cry" as @r2
+card p2 battlefield "Pale Field" as @f2
+card p3 hand "Rally Cry" as @r3
+card p3 battlefield "Pale Field" as @f3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+
+[expect]
+not-offered cast @r2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 attack @charger p2
+p1 pass
+
+[expect]
+offered cast @r2
+not-offered cast @r3
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 activate @m6
+p1 activate @m7
+p1 pass-to p1 end-combat
+p1 pass
+
+[expect]
+not-offered cast @r2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @charger p3
+
+[expect]
+not-offered cast @r2
+not-offered cast @r3
+
+[actions]
+p1 pass
+
+[expect]
+not-offered cast @r2
+
+[actions]
+p2 pass
+
+[expect]
+offered cast @r3

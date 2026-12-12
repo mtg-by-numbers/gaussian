@@ -232,6 +232,9 @@ macro_rules! forward_program {
         fn has_casting(&$s) -> bool {
             $inner.has_casting()
         }
+        fn has_when_attacked(&$s) -> bool {
+            $inner.has_when_attacked()
+        }
         fn has_mode_costs(&$s) -> bool {
             $inner.has_mode_costs()
         }

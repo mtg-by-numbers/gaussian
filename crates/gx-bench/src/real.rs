@@ -479,6 +479,9 @@ impl Program for RealBook {
     fn has_casting(&self) -> bool {
         self.casting.any()
     }
+    fn has_when_attacked(&self) -> bool {
+        self.casting.any_when_attacked()
+    }
     fn casting(&self, card: u16, f: u8) -> &[gx_prog::casting::Casting] {
         self.casting.of_card(self.dfc.row_of(card, f))
     }

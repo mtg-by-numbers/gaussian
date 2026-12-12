@@ -7,6 +7,10 @@
 
 macro_rules! items {
     () => {
+        /// Whether some face asks "attacked this step" (CR 601.3, 508.1); `has_casting` by default.
+        fn has_when_attacked(&self) -> bool {
+            self.has_casting()
+        }
         /// The blocker filter of part `part` of the effects routine `routine`
         /// makes, when it is a "can't be blocked by" part (CR 509.1b). None by
         /// default.
