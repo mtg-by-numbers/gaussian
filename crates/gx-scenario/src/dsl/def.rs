@@ -242,6 +242,8 @@ pub struct Def {
     pub cr2_turns: Cr2TurnsWords,
     /// The `combat` lane's words (`words::cr2_combat`).
     pub cr2_combat: Cr2CombatWords,
+    /// `triggers-again` (`words::again`).
+    pub again: super::words::again::AgainWords,
     /// `player-rule` (`words::player_rule`).
     pub player_rule: super::words::player_rule::PlayerRuleWords,
     /// The `pwbattle` lane's words (`words::cr2_pwbattle`).

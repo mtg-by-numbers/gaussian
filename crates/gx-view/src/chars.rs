@@ -100,6 +100,7 @@ mod commit;
 mod copy;
 pub mod count;
 mod dep;
+pub mod party;
 pub use copy::{ability_face, copies, face_of, face_of_patched, printed_face};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
@@ -148,7 +149,7 @@ pub use keyword::{
     granted_filter_id, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};
-use seed::seed;
+use seed::{Reach, seed};
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
     candidate, fill_counters, fill_face, fill_family, fill_printed, fill_worn, fill_worn_walk,
@@ -163,6 +164,19 @@ pub use trace::{L6Step, has_layer6, layer6_trace};
 #[inline]
 pub fn get(v: &View<'_>, slot: usize) -> Option<ChEntry> {
     (slot < v.s).then(|| entry_at(v.chars, slot))
+}
+
+/// [`get`] for a loop over the slots that tests a filter: with `named`, the
+/// filter names the battlefield ([`Filter::only_zone`]), `None` for an entry
+/// without that bit in its signature, which the filter does not pass (CR 400.1).
+/// One byte read: most cards of a game are in a library.
+///
+/// [`Filter::only_zone`]: gx_prog::filter::Filter::only_zone
+#[inline]
+pub fn get_named(v: &View<'_>, named: bool, slot: usize) -> Option<ChEntry> {
+    let at = ChEntry::SIZE * slot + sig::ZONE as usize / 8;
+    let here = || v.chars.get(at).copied().unwrap_or(0) & ce::part::zone_bit::BATTLEFIELD != 0;
+    (!named || here()).then(|| get(v, slot)).flatten()
 }
 
 /// The entry a 56-byte copy holds (an LKI record's `chars_copy`, D17).
@@ -428,8 +442,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     // `CHANGED` is cleared only once the walk succeeds, so a failed walk
     // retries in full (F18).
     let changed = ce::changed(r.parts.ce_orders);
-    let full = r.full || ce::wide(r.parts.ce_orders);
-    let seeded = seed(r, full);
+    let wide = r.full || ce::wide(r.parts.ce_orders);
+    let reach = wide.then(|| seed::widen_wide(r));
+    let seeded = seed(r, reach);
     let all = seeded.all;
     if r.full {
         // Rebuilt from zero: every entry may differ from what `sba_cand` read.
@@ -594,7 +609,7 @@ pub(super) fn trace_walk(
     if let Some(n) = r.work.grants.first_mut() {
         *n = 0;
     }
-    let seeded = seed(r, true);
+    let seeded = seed(r, Some(Reach::All));
     if !seeded.nonempty {
         return Ok(());
     }

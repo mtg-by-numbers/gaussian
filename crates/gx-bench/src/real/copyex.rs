@@ -53,14 +53,54 @@ impl CopyExcepts {
     }
 }
 
+/// The name ids a copy exception hands out (CR 201.2, 707.9b): a card's
+/// name is its first card id, so a copy named like a card equals that card's
+/// name; any other name gets one fresh id past every row, equal names equal.
+pub struct Names {
+    ids: BTreeMap<String, u32>,
+    next: u32,
+}
+
+impl Names {
+    /// The card names (card id = index + 1) and the first id past every row.
+    pub fn new<'a>(cards: impl IntoIterator<Item = &'a str>, rows: usize) -> Self {
+        let mut ids = BTreeMap::new();
+        for (i, n) in cards.into_iter().enumerate() {
+            ids.entry(n.to_owned()).or_insert(i as u32 + 1);
+        }
+        Self {
+            ids,
+            next: rows as u32 + 1,
+        }
+    }
+
+    fn id(&mut self, name: &str) -> u32 {
+        if let Some(&id) = self.ids.get(name) {
+            return id;
+        }
+        let id = self.next;
+        self.next += 1;
+        self.ids.insert(name.to_owned(), id);
+        id
+    }
+}
+
 /// Rewrites the local template ids of one routine's ops to program ids.
 fn patch(
     ops: &mut [Op],
     local: &mut Vec<CopyExcept>,
+    local_names: &mut Vec<String>,
+    names: &mut Names,
     t: &mut CopyExcepts,
     seen: &mut BTreeMap<CopyExcept, u16>,
 ) -> Result<(), String> {
-    let list = core::mem::take(local);
+    let mut list = core::mem::take(local);
+    let named = core::mem::take(local_names);
+    for (t, n) in list.iter_mut().zip(&named) {
+        if !n.is_empty() {
+            t.name = names.id(n);
+        }
+    }
     for op in ops.iter_mut() {
         let Ok(mut ins) = Instr::decode(*op) else {
             continue;
@@ -92,16 +132,37 @@ fn patch(
 /// Links the copy exceptions of `rows` and `backs` (every row, token and back
 /// face, so after [`super::tokens::link`]): one table, each routine's ops
 /// rewritten to it, the local lists emptied.
-pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<CopyExcepts, String> {
+pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<CopyExcepts, String> {
     let mut t = CopyExcepts::default();
     let mut seen = BTreeMap::new();
     for r in rows.iter_mut().chain(backs.iter_mut()) {
-        patch(&mut r.ops, &mut r.copy_excepts, &mut t, &mut seen)?;
+        patch(
+            &mut r.ops,
+            &mut r.copy_excepts,
+            &mut r.copy_names,
+            names,
+            &mut t,
+            &mut seen,
+        )?;
         for a in &mut r.abilities {
-            patch(&mut a.ops, &mut a.copy_excepts, &mut t, &mut seen)?;
+            patch(
+                &mut a.ops,
+                &mut a.copy_excepts,
+                &mut a.copy_names,
+                names,
+                &mut t,
+                &mut seen,
+            )?;
         }
         for tr in &mut r.triggers {
-            patch(&mut tr.ops, &mut tr.copy_excepts, &mut t, &mut seen)?;
+            patch(
+                &mut tr.ops,
+                &mut tr.copy_excepts,
+                &mut tr.copy_names,
+                names,
+                &mut t,
+                &mut seen,
+            )?;
         }
     }
     Ok(t)

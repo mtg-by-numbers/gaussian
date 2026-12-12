@@ -251,6 +251,7 @@ fn spell_cast_and_sacrifice_histories_compile() {
             tally::INSTANT_SORCERY_SPELLS_CAST,
         ),
         (History::Sacrifices, tally::SACRIFICES),
+        (History::Crimes, tally::CRIMES),
     ];
     for (h, id) in cases {
         let own = Cond::Compare(

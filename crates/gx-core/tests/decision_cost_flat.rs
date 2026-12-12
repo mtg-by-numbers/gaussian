@@ -396,14 +396,7 @@ fn active_of(w: &mut World) -> u8 {
 /// grows with the libraries today by exactly this much, the loop and its share
 /// of the big run's stage, and the issue that owns it. The list may only
 /// shrink: a fix deletes its line, and a line whose number is wrong fails.
-const KNOWN: &[(&str, &str, u32, u32, &str)] = &[(
-    "wide",
-    "up to the attack",
-    960,
-    0,
-    "chars::refresh seed_walk reads the face of every slot an effect reaches, library \
-     cards too: 960 of 1816 lookups (53%) at 90 cards; #2925, the next cause on its list",
-)];
+const KNOWN: &[(&str, &str, u32, u32, &str)] = &[];
 
 #[test]
 fn a_decision_costs_the_same_with_bigger_libraries() {

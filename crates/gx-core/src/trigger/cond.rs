@@ -34,6 +34,7 @@ use gx_prog::spell::{Cond, cond, tally};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::zone_bit;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
@@ -316,12 +317,13 @@ fn tally<G: EmitStore + ?Sized>(
     power: bool,
 ) -> i32 {
     let r = g.regions();
+    let named = f.only_zone(zone_bit::BATTLEFIELD);
     let mut n = 0i32;
     for (si, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             continue;
         }
-        let Some(e) = chars::get(v, si) else {
+        let Some(e) = chars::get_named(v, named, si) else {
             continue;
         };
         let o = ObjRef {

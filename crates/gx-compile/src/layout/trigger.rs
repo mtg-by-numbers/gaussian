@@ -97,6 +97,7 @@ pub(super) fn trigger_row_with(
         zone: 0,
         created: crate::replace::finish_ability(c.created, for_mana)?,
         copy_excepts: c.copy_excepts,
+        copy_names: c.copy_names,
         watches: c.watches,
     })
 }
@@ -223,6 +224,8 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // CR 603.2, 115.1: the targeted permanent is the event's subject and
         // `by` is the targeting spell or ability's controller, the row's seat.
         T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),
+        // CR 700.13: the criminal is the `Act` row's seat; no object.
+        T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
@@ -240,7 +243,7 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // `class::compile_class`, which checks it).
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
         // CR 603.8: no event; `statetrig::cond` makes the row's condition.
-        T::State(_) => (On::State, seat::ANY, &ANY),
+        T::State(_) | T::StateCount(..) => (On::State, seat::ANY, &ANY),
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),

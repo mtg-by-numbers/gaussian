@@ -34,12 +34,16 @@ const DRONE: u16 = 13;
 const STOKER: u16 = 14;
 /// Land: `{T}`: add `{C}`.
 const WASTE: u16 = 15;
+/// Land: `{1}`, `{T}`: add `{G}{G}`.
+const SLUICE: u16 = 26;
 /// Artifact: `{2}`, sacrifice a creature: nothing.
 const PIT: u16 = 16;
 /// Land: `{T}`: add `{C}`; `{T}`, tap an untapped creature you control: add `{G}`.
 const STABLE: u16 = 17;
 /// Artifact creature: tap two untapped creatures you control: add `{C}`.
 const TEAM: u16 = 18;
+/// Creature: `{T}`: add two mana, each `{W}` or `{U}`.
+const BRAID: u16 = 27;
 /// Land: `{T}`: add `{C}{C}`.
 const DEPTH: u16 = 19;
 /// Artifact: whenever you tap a permanent for `{C}`, add `{C}`.
@@ -50,6 +54,8 @@ const VIAL: u16 = 24;
 const SHELL: u16 = 25;
 /// The kind of those counters.
 const CHARGE: u32 = 9;
+/// Two picks between `k0` and `k1`, as `gx-compile` lays out a free pick for each mana.
+const EACH: &str = "CHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_IF_NOT r1, #5\nADD_MANA ctx.controller, k0\nJUMP #6\nADD_MANA ctx.controller, k1\nCHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_IF_NOT r1, #11\nADD_MANA ctx.controller, k0\nJUMP #12\nADD_MANA ctx.controller, k1\nRET";
 const ECHO_ROUTINE: u16 = 0x6100;
 /// Artifact: `{2}`, tap creatures with total power 4 or more: nothing.
 const WAGON: u16 = 21;
@@ -78,16 +84,19 @@ fn of_type(types: u16) -> Filter {
 const fn made(t: u8, n: u8) -> [u32; 1] {
     [unit::word(unit::key(0, t, unit::GENERIC), n)]
 }
+const WU: [u32; 2] = [made(0, 1)[0], made(1, 1)[0]];
 const W: [u32; 1] = made(0, 1);
 const U: [u32; 1] = made(1, 1);
 const R: [u32; 1] = made(3, 1);
 const G: [u32; 1] = made(4, 1);
+const GG: [u32; 1] = made(4, 2);
 const C: [u32; 1] = made(5, 1);
 const CC: [u32; 1] = made(5, 2);
 
 struct Book {
     ret: [Op; 1],
     add: [Op; 2],
+    each: [Op; 13],
     sac_artifact: [Leg; 1],
     sac_creature: [Leg; 1],
     tap_creature: [Leg; 1],
@@ -101,9 +110,12 @@ impl Book {
         let (mut ret, mut add) = ([Op::ZERO; 1], [Op::ZERO; 2]);
         assemble("RET", &mut ret).unwrap();
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
+        let mut each = [Op::ZERO; 13];
+        assemble(EACH, &mut each).unwrap();
         Self {
             ret,
             add,
+            each,
             sac_artifact: [takes(leg::SACRIFICE, types::ARTIFACT)],
             sac_creature: [takes(leg::SACRIFICE, types::CREATURE)],
             tap_creature: [takes(leg::TAP_UNTAPPED, types::CREATURE)],
@@ -131,7 +143,7 @@ impl Program for Book {
                 types::ARTIFACT
             }
             DRONE | TEAM => types::ARTIFACT | types::CREATURE,
-            STOKER | GIANT | WALL => types::CREATURE,
+            STOKER | GIANT | WALL | BRAID => types::CREATURE,
             _ => types::LAND,
         };
         Face {
@@ -199,6 +211,8 @@ impl Program for Book {
             (PYRE, 0) => (false, &self.sac_creature, &W),
             (PYRE, 1) => (false, &self.sac_creature, &U),
             (HARNESS, 0) | (STABLE, 1) => (true, &self.tap_creature, &G),
+            (SLUICE, 0) => (true, &[], &GG),
+            (BRAID, 0) => (true, &[], &WU),
             (STOKER, 0) => (true, &[], &R),
             (WASTE | STABLE, 0) => (true, &[], &C),
             (DEPTH, 0) => (true, &[], &CC),
@@ -211,12 +225,16 @@ impl Program for Book {
             _ => return None,
         };
         let mana = !consts.is_empty();
-        let ops: &[Op] = if mana { &self.add } else { &self.ret };
+        let ops: &[Op] = match c {
+            BRAID => &self.each,
+            _ if mana => &self.add,
+            _ => &self.ret,
+        };
         Some(Ability {
-            cost: if mana {
-                [0; 8]
-            } else {
-                [0, 0, 0, 0, 0, 0, 0, 2]
+            cost: match c {
+                SLUICE => [0, 0, 0, 0, 0, 0, 0, 1],
+                _ if mana => [0; 8],
+                _ => [0, 0, 0, 0, 0, 0, 0, 2],
             },
             tap,
             mana,
@@ -362,6 +380,27 @@ fn a_source_pays_with_its_counters() {
     assert_eq!(pay_with(SP_3, &shell, false, 2), paid(&[], &[], 0));
 }
 
+/// `{3}` with two lands that add `{C}` each and a permanent that adds one more for each tap: the two lands pay, counted
+/// with what their taps add. Without that permanent nothing is offered (CR 605.4a).
+#[test]
+fn the_extra_mana_of_a_tap_pays_where_nothing_else_does() {
+    assert_eq!(
+        pay(SP_3, &[WASTE, WASTE, ECHO], false),
+        paid(&[0, 1], &[], 0)
+    );
+}
+
+/// The types of a source that adds two mana in any combination are the plan's picks and no decision: one of each for
+/// `{3}{W}{U}`, whatever else pays for a generic cost (grain rule 2; CR 106.1, 605.3b).
+#[test]
+fn the_plan_picks_each_unit_of_a_combination() {
+    assert_eq!(
+        pay(SP_3WU, &[BRAID, WASTE, WASTE, WASTE], false),
+        paid(&[0, 1, 2, 3], &[], 0)
+    );
+    assert_eq!(pay(SP_2, &[BRAID], false), paid(&[0], &[], 0));
+}
+
 /// An ability that sacrifices another permanent pays only where no set without
 /// one does; one that taps another is a source like any.
 #[test]
@@ -394,6 +433,16 @@ fn a_free_ability_of_the_same_source_comes_first() {
 fn the_cost_of_what_is_paid_for_is_still_a_decision() {
     let got = pay(FILLER, &[SMELTER, PIT, DRONE, DRONE], true);
     assert_eq!((got.given.len(), got.decisions), (1, 1), "{got:?}");
+}
+
+/// A source that is activated more than once may pay another source's cost with one activation and the cost itself with
+/// the next (grain rule 2; CR 601.2g, 605.1a).
+#[test]
+fn one_source_pays_a_sources_cost_and_the_rest() {
+    assert_eq!(
+        pay(SP_3, &[SLUICE, PYRE, DRONE, DRONE], false),
+        paid(&[0], &[2, 3], 0)
+    );
 }
 
 /// A creature tapped for its own mana is not there for a cost that taps two: the second activation is not planned,

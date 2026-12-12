@@ -52,7 +52,7 @@ use gx_encode::registry::{Entry, Registry};
 use gx_encode::schema::{Block, Schema};
 use gx_encode::view::{Board, Pending, SeatView};
 use gx_log::game::End;
-use gx_log::train::{self as rec, Cand, Ending, Header, Shape};
+use gx_log::train::{self as rec, Ending, Header, Shape};
 use gx_search::sim::leaf::POT;
 use gx_search::tree::Outcome;
 use gx_state::scratch::n4::Scratch;
@@ -60,6 +60,7 @@ use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
 mod pool;
+mod targets;
 
 use pool::{GamePool, Saved, Slot};
 
@@ -103,6 +104,14 @@ pub fn header(s: &Schema, commit: &str, label: &str, record: u64, seats: u8) -> 
     }
 }
 
+/// Whether the recorded arm's settings label sets `cand_random` (it names a
+/// key only at a value other than its default, `gx_search::seat::keys`).
+fn marks_random(label: &str) -> bool {
+    label
+        .split([';', '[', ']'])
+        .any(|p| p == "cand_random=true")
+}
+
 /// The seat encoder `name` of `reg`, or why not.
 fn seat_encoder<'r>(reg: &'r Registry, name: &str) -> Result<&'r dyn SeatEncoder, String> {
     match reg.lookup(name) {
@@ -139,6 +148,8 @@ pub struct Trainer {
     name: String,
     h: Header,
     w: rec::Writer,
+    /// Samples carry the random candidate's mark (`gxtrain/1.1`): the recorded arm sets `cand_random`.
+    marks: bool,
     sink: Sink,
     path: PathBuf,
     /// The seat recorded this game.
@@ -203,7 +214,12 @@ impl Trainer {
         }
         let mut file = File::create(path).map_err(at)?;
         let mut b = Vec::new();
-        rec::header(&h, &mut b);
+        let marks = marks_random(label);
+        if marks {
+            rec::header_marked(&h, &mut b);
+        } else {
+            rec::header(&h, &mut b);
+        }
         file.write_all(&b).map_err(at)?;
         let mut t = Self::empty(
             reg,
@@ -212,6 +228,7 @@ impl Trainer {
             Sink::File(file),
             path.to_owned(),
             &s,
+            marks,
         );
         t.bytes = b.len() as u64;
         Ok(t)
@@ -224,11 +241,17 @@ impl Trainer {
         sink: Sink,
         path: PathBuf,
         s: &Schema,
+        marks: bool,
     ) -> Trainer {
         Trainer {
             name,
             h,
-            w: rec::Writer::default(),
+            w: if marks {
+                rec::Writer::marking()
+            } else {
+                rec::Writer::default()
+            },
+            marks,
             sink,
             path,
             seat: 0,
@@ -312,6 +335,7 @@ impl Trainer {
             Sink::Buf(Vec::new()),
             self.path.clone(),
             &s,
+            self.marks,
         );
         tr.all_seats = self.all_seats;
         tr.all_views = self.all_views;
@@ -481,52 +505,6 @@ impl Trainer {
         Ok((k, s.option_cells(k)))
     }
 
-    fn view_targets(
-        &self,
-        acting: bool,
-        asked: &Asked<'_>,
-        root: Option<&Outcome>,
-    ) -> (u16, Vec<Cand>, Vec<i64>, bool) {
-        let seats = usize::from(self.h.seats);
-        match (acting, root) {
-            (true, Some(o)) => {
-                let (cands, value, gated) = self.root_targets(o);
-                (o.choice, cands, value, gated)
-            }
-            (true, None) => (asked.choice, Vec::new(), vec![0; seats], false),
-            (false, _) => (0, Vec::new(), vec![0; seats], false),
-        }
-    }
-
-    /// Root candidates, backed-up root values, and whether policy was gated.
-    fn root_targets(&self, o: &Outcome) -> (Vec<Cand>, Vec<i64>, bool) {
-        let n = usize::from(o.root_n);
-        let visits: i64 = (0..n).map(|i| i64::from(o.root_visits[i])).sum();
-        let value: Vec<i64> = o.root_value[..usize::from(self.h.seats)]
-            .iter()
-            .map(|v| v / visits.max(1))
-            .collect();
-        let gated = o.sims < self.pol_min_sims;
-        let cands = if gated {
-            Vec::new()
-        } else {
-            let uniform = (POT / n.max(1) as i64) as u32;
-            (0..n)
-                .map(|i| Cand {
-                    option: o.root_codes[i],
-                    visits: o.root_visits[i],
-                    prior: if o.root_prior[i] != 0 {
-                        o.root_prior[i]
-                    } else {
-                        uniform
-                    },
-                    q: o.root_q[i],
-                })
-                .collect()
-        };
-        (cands, value, gated)
-    }
-
     /// Encodes and writes one root view (unbuffered mode).
     fn stream_root(
         &mut self,
@@ -540,6 +518,7 @@ impl Trainer {
         let acting = viewer == asked.dec.answerer;
         let (_, opt_cells) = self.encode_view(t, g, chars_ok, viewer, acting.then_some(asked))?;
         let (choice, cands, value, gated) = self.view_targets(acting, asked, Some(o));
+        let random = self.random_of(acting, Some(o), &cands);
         let d = rec::Decision {
             at: asked.at,
             turn: g.turn_plan.turn_no,
@@ -551,7 +530,7 @@ impl Trainer {
             cands: &cands,
             value: &value,
         };
-        self.w.sample(&self.h, &d).map_err(|_| ())?;
+        self.w.sample_marked(&self.h, &d, random).map_err(|_| ())?;
         self.alt_views += u64::from(!acting);
         if gated {
             self.pol_gated += 1;
@@ -573,6 +552,7 @@ impl Trainer {
         let acting = viewer == asked.dec.answerer;
         let (k, opt_cells) = self.encode_view(t, g, chars_ok, viewer, acting.then_some(asked))?;
         let (choice, cands, value, pol_gated) = self.view_targets(acting, asked, root);
+        let random = self.random_of(acting, root, &cands);
         if acting && (usize::from(choice) >= k || cands.iter().any(|c| usize::from(c.option) >= k))
         {
             return Err(());
@@ -587,6 +567,7 @@ impl Trainer {
             options: self.options[..opt_cells].to_vec(),
             cands,
             value,
+            random,
             is_leaf: root.is_none(),
             is_alt_view: !acting,
             pol_gated,
@@ -630,7 +611,7 @@ impl Trainer {
                 cands: &s.cands,
                 value: &s.value,
             };
-            match self.w.sample(&self.h, &d) {
+            match self.w.sample_marked(&self.h, &d, s.random) {
                 Ok(()) => {
                     self.samples += 1;
                     self.leaf_samples += u64::from(s.is_leaf);
@@ -731,7 +712,7 @@ impl Trainer {
             ),
         };
         Ok(format!(
-            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}{}{}{}), \
+            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}{}{}{}), 
              {} bytes ({} a sample) with {} -> {}{}",
             self.games,
             self.samples,

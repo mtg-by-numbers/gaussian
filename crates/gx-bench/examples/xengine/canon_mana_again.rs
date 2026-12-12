@@ -8,7 +8,7 @@ use gx_core::legal::operand::{Action, decode};
 use gx_state::event::mana as unit;
 use gx_view::ce::part::Program;
 
-use super::CanonSession;
+use super::{CanonSession, altpay};
 
 impl<P: Program> CanonSession<'_, P> {
     /// How many units `seat`'s pool holds.
@@ -54,6 +54,31 @@ impl<P: Program> CanonSession<'_, P> {
         // planned: what is left to pay is planned again.
         self.compute_mana_plan(d, codes).ok()?;
         self.next_planned_mana(codes)
+    }
+
+    /// The entry of `codes` that takes the next step of the stored plan.
+    fn next_planned_mana(&mut self, codes: &[u32]) -> Option<u16> {
+        let len = usize::from(self.mana_plan.len);
+        for pi in 0..len {
+            if self.mana_plan.used & (1u32 << pi) != 0 {
+                continue;
+            }
+            let want_ref = self.mana_plan.refs[pi];
+            let want_ab = self.mana_plan.abils[pi];
+            if let Some(ci) = altpay::open_code(want_ab, codes) {
+                return Some(ci);
+            }
+            for (ci, &c) in codes.iter().enumerate() {
+                let Action::Mana { slot, ability } = decode(c) else {
+                    continue;
+                };
+                if ability == want_ab && self.refs.ref_of(self.g, slot) == Some(want_ref) {
+                    self.mana_plan.used |= 1u32 << pi;
+                    return Some(ci as u16);
+                }
+            }
+        }
+        None
     }
 
     /// Plans the rest of payment `d` from the pool as it stands when the last

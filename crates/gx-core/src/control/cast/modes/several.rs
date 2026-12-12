@@ -4,7 +4,12 @@
 //!
 //! The stage asks again for each mode: every mode not yet chosen whose
 //! targets can be chosen (601.2c; a mode is chosen at most once, 700.2d),
-//! and `DONE` once `min` modes are chosen. It ends at `max`, or at `DONE`.
+//! and `DONE` once `min` modes are chosen. A mode that may be chosen again
+//! is written as copies next to each other (`Program::mode_same`): copy `j`
+//! is offered once copy `j - 1` is chosen, so equal answers list once. With
+//! a budget (107.18, 700.2i) a mode that takes the weights past it is not
+//! offered, and a mode with its own cost (700.2h) is offered only if the
+//! total can still be paid. It ends at `max`, or at `DONE`.
 //! The chosen bits gather in the frame's `modes` word and, after each
 //! choice, in the stack object's mode word (the choice run's word 0), so
 //! the target stage then walks every chosen mode's targets ([`super::pick`]).
@@ -52,6 +57,12 @@ fn can_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !super::feasible_mode(cx, prog, spell, slot, seat, v, None)? {
         return Ok(false);
     }
+    if v > 0 && prog.mode_same(spell.routine) & 1 << v != 0 && chosen & 1 << (v - 1) == 0 {
+        return Ok(false);
+    }
+    if pick.budget > 0 && weight(prog, spell.routine, chosen | 1 << v) > u32::from(pick.budget) {
+        return Ok(false);
+    }
     if !affordable(cx, f, (spell, o, seat), pick, chosen | 1 << v)? {
         return Ok(false);
     }
@@ -66,7 +77,7 @@ fn can_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if used > div {
         return Ok(false);
     }
-    let need = usize::from(pick.min.max(1)).saturating_sub(word.count_ones() as usize);
+    let need = usize::from(pick.least()).saturating_sub(word.count_ones() as usize);
     if need == 0 {
         return Ok(true);
     }
@@ -82,11 +93,22 @@ fn can_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(super::fits_divide(&buckets, need, div - used))
 }
 
+/// The weights of the modes of `word` (CR 107.18, 700.2i): 1 each unless
+/// `Program::mode_weights` names the mode.
+fn weight(prog: &dyn Program, routine: u16, word: u32) -> u32 {
+    let w = prog.mode_weights(routine);
+    (0..32)
+        .filter(|m| word & 1 << m != 0)
+        .map(|m| w.get(m as usize).map_or(1, |&x| u32::from(x)))
+        .sum()
+}
+
 /// Whether the seat can pay for `word`'s modes (CR 601.2b, 601.2f, 702.120a):
-/// each mode past the first adds the pick's surcharge to the total, so a mode
-/// the seat could not then pay for is not offered. The modes the pick requires
-/// (`min`) are always offered, since the cast needs them anyway; the window's
-/// abandon covers a cast nothing can pay for (CR 601.2h).
+/// each mode past the first adds the pick's surcharge to the total and each
+/// mode its own cost (700.2h), so a mode the seat could not then pay for is
+/// not offered. Without own costs the modes the pick requires (`min`) are
+/// always offered, since the cast needs them anyway; the window's abandon
+/// covers a cast nothing can pay for (CR 601.2h).
 fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -95,11 +117,14 @@ fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     word: u32,
 ) -> Result<bool, StepError> {
     let n = word.count_ones();
-    if pick.surcharge == [0; 8] || n <= u32::from(pick.min.max(1)) {
+    let costs = !cx.env.derive.prog.mode_costs(spell.routine).is_empty();
+    if !costs && (pick.surcharge == [0; 8] || n <= u32::from(pick.least())) {
         return Ok(true);
     }
-    let times = u8::try_from(n - 1).unwrap_or(u8::MAX);
-    let extra = pick.surcharge.map(|p| p.saturating_mul(times));
+    let extra = super::extra_of(cx.env.derive.prog, spell.routine, pick, word);
+    if extra == [0; 8] {
+        return Ok(true);
+    }
     Ok(Pay::build(cx, f, seat, spell, o)?.is_none_or(|pay| pay.pays_extra(extra)))
 }
 
@@ -123,7 +148,7 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return Ok(());
         }
     }
-    if chosen.count_ones() >= u32::from(pick.min.max(1)) {
+    if chosen.count_ones() >= u32::from(pick.least()) {
         sink.push(code(class::DONE, 0));
     }
     Ok(())
@@ -175,7 +200,7 @@ pub(crate) fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let word = cx.read(at + MODES, 4) as u32;
     if class_of(action) != class::DONE
         || arg_of(action) != 0
-        || word.count_ones() < u32::from(pick.min.max(1))
+        || word.count_ones() < u32::from(pick.least())
     {
         return Err(StepError::OutOfRange);
     }

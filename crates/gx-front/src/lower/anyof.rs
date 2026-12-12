@@ -272,7 +272,7 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 603.2, 122.1a: counters put is its own occurrence.
         T::CountersPut { .. } => Class::Other(9),
         // Seam M1-IR2: each its own occurrence (CR 603.8, 717.2a).
-        T::State(_) => Class::Other(11),
+        T::State(_) | T::StateCount(..) => Class::Other(11),
         T::ClassLevel { .. } => Class::Other(12),
         // Seam 12-04 (SEAM-LAY-1): a chapter is never disjoint from another
         // chapter of the same Saga (CR 715.2a); a transform or convert
@@ -291,6 +291,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::PhasesOut(_) => Class::Other(21),
         // CR 603.2: a permanent becoming a target is its own occurrence.
         T::BecomesTarget { .. } => Class::Other(22),
+        // CR 700.13: a crime is its own occurrence.
+        T::CommitsCrime(_) => Class::Other(24),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),

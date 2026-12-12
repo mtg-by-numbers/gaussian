@@ -31,6 +31,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, condition, filter, flags};
+mod again;
 mod attack;
 pub(crate) mod becomes_target;
 pub use attack::observe_batch;
@@ -261,6 +262,8 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     let amount = match kind_of(ev.kind) {
         Some(K::GainLife | K::LoseLife) => ev.b,
         Some(K::DamageDealt) => ev.c(),
+        // CR 603.2c, 608.2h: the sum of the batch's placements on this object.
+        Some(K::AddCounters) if x.amount != 0 => u32::from(x.amount),
         Some(K::AddCounters) => ev.c() >> 8,
         // CR 509.3e, 509.3g: the declaration of blockers counts the
         // attacker's blockers in `c`, the amount the trigger tests at

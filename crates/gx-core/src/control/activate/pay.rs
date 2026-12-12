@@ -5,7 +5,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, GENERIC};
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -59,7 +59,21 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     }
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let admit = super::super::admit::admit(cx, f)?;
-    if !mana::pay(cx, seat, &t, admit)? {
+    // Inside a payment, a mana ability's generic cost spares what the total
+    // being paid needs (601.2g, 605.3a); anywhere else, and for an ability with
+    // no such cost (most of them), it is `mana::pay`.
+    let paid = match cx.frame(f.below).filter(|_| ab.mana && t[GENERIC] != 0) {
+        Some(parent) => match super::filter::spare(cx, (seat, src.slot, admit), parent, ab)? {
+            Some(take) => {
+                let cells = mana::pool(cx.g, seat);
+                mana::spend(cx, seat, (cells, take))?;
+                true
+            }
+            None => false,
+        },
+        None => mana::pay(cx, seat, &t, admit)?,
+    };
+    if !paid {
         return Ok(false);
     }
     if ab.tap {

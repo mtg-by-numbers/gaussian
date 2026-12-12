@@ -65,6 +65,7 @@ fn spell_cast_and_sacrifice_static_turn_histories_compile() {
             tally::INSTANT_SORCERY_SPELLS_CAST,
         ),
         (History::Sacrifices, tally::SACRIFICES),
+        (History::Crimes, tally::CRIMES),
     ] {
         let r = compile(h, 2).expect("compiles");
         assert_eq!(r.cond, cond::TURN_HISTORY);

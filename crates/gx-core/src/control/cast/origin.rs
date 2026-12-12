@@ -64,6 +64,7 @@ use gx_view::ce::part::layout;
 use gx_view::chars;
 
 use super::{FLAGS, Listing, SlotWalk, costmods, flag, locked_total, operand};
+use crate::control::player_rules::Sources;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
@@ -136,6 +137,7 @@ pub(crate) mod exile_permit;
 pub(crate) mod foretell;
 pub(super) mod madness;
 pub(in crate::control::cast) mod plot;
+pub(super) mod prepared;
 pub(in crate::control) mod rebound;
 pub(in crate::control::cast) mod retrace;
 pub(in crate::control) mod rider;
@@ -156,10 +158,12 @@ use alt_ask::{alt_record, face_of};
 /// its graveyard with a flashback permission (CR 702.34a), with a permission
 /// at the card's own cost (CR 601.3), or marked by a permission a resolving
 /// ability granted this turn ([`turn_permit`]), ascending by slot.
+/// `rules` gives the player rules this listing found to the printed one.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
+    rules: &mut Option<Sources>,
 ) {
     let prog = cx.env.derive.prog;
     let casting = prog.has_casting();
@@ -176,10 +180,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // One copy of the listing for a program with cost modifiers, one for a
     // program with none, as the printed listing does.
     match (prog.has_cost_mods(), cx.env.flex_pips) {
-        (false, false) => others(cx, seat, sink, casting, &mut Listing::<false, false>::new()),
-        (true, false) => others(cx, seat, sink, casting, &mut Listing::<true, false>::new()),
-        (false, true) => others(cx, seat, sink, casting, &mut Listing::<false, true>::new()),
-        (true, true) => others(cx, seat, sink, casting, &mut Listing::<true, true>::new()),
+        (false, false) => others::<_, _, _, _, false, false>(cx, seat, sink, casting, rules),
+        (true, false) => others::<_, _, _, _, true, false>(cx, seat, sink, casting, rules),
+        (false, true) => others::<_, _, _, _, false, true>(cx, seat, sink, casting, rules),
+        (true, true) => others::<_, _, _, _, true, true>(cx, seat, sink, casting, rules),
     }
 }
 
@@ -201,8 +205,10 @@ fn others<
     seat: u8,
     sink: &mut Sink,
     casting: bool,
-    memo: &mut Listing<MODS, FLEX>,
+    rules: &mut Option<Sources>,
 ) {
+    let memo = &mut Listing::<MODS, FLEX>::new();
+    memo.sources = *rules;
     let prog = cx.env.derive.prog;
     // The record and mark walks are filled in place: a walk is a bit per slot
     // of the largest layout, too wide to build and copy out at every listing.
@@ -213,23 +219,26 @@ fn others<
     let mut marks = SlotWalk::empty();
     turn_permit::slots(cx, seat, &mut marks);
     let mut permits = exile_permit::slots(cx, seat, false);
-    let mut offers = top_permit::offers(cx, seat);
+    let mut offers = top_permit::offers(cx, seat, memo);
+    if rules.is_none() {
+        *rules = memo.sources;
+    }
     while let Some((slot, [recorded, marked, permitted, offered])) =
         next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk])
     {
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
         };
-        // CR 702.127a: the aftermath half of a split card, from its graveyard.
-        if recorded && aftermath::has(prog, card) {
-            if !aftermath::push(cx, seat, (slot, card), sink, memo) {
-                return;
-            }
-            continue;
-        }
-        // Only a one-faced card: a split or modal card's faces are the printed cast's.
-        if prog.layout(card) != layout::NORMAL {
-            continue;
+        match faced(
+            cx,
+            seat,
+            (slot, card),
+            (recorded, permitted),
+            (&mut *sink, &mut *memo),
+        ) {
+            Some(true) => continue,
+            Some(false) => return,
+            None => {}
         }
         if recorded && !record_codes(cx, seat, (slot, card), sink, memo) {
             return;
@@ -244,6 +253,37 @@ fn others<
             return;
         }
     }
+}
+
+/// The cast codes of a card that is not one-faced, from where `others` finds it:
+/// `Some(false)` when the sink is full, `Some(true)` when the card is done (its
+/// codes pushed, or none because the printed cast lists its faces), `None` for a
+/// one-faced card, which `others` goes on to list. The aftermath half of a split
+/// card is cast from its graveyard (CR 702.127a); the copy of a prepared
+/// permanent's prepare spell from exile (CR 723.3c).
+fn faced<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    (recorded, permitted): (bool, bool),
+    (sink, memo): (&mut Sink, &mut Listing<MODS, FLEX>),
+) -> Option<bool> {
+    let prog = cx.env.derive.prog;
+    if recorded && aftermath::has(prog, card) {
+        return Some(aftermath::push(cx, seat, (slot, card), sink, memo));
+    }
+    if permitted && prog.layout(card) == layout::PREPARE {
+        return Some(prepared::push(cx, seat, (slot, card), sink, memo));
+    }
+    // Only a one-faced card: a split or modal card's faces are the printed cast's.
+    (prog.layout(card) != layout::NORMAL).then_some(true)
 }
 
 /// The next slot of four ascending walks (casting records, this turn's marks,

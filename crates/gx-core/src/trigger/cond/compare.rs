@@ -14,6 +14,7 @@ use gx_prog::spell::{Cond, cond};
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::zone_bit;
 use gx_view::chars;
 use gx_view::derive::{Program, View};
 
@@ -108,11 +109,14 @@ fn highest<G: EmitStore + ?Sized>(
 ) -> bool {
     let (mut best, mut mine) = (None::<i32>, None::<i32>);
     let r = g.regions();
+    let named = c.filter.only_zone(zone_bit::BATTLEFIELD);
     for (si, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             continue;
         }
-        let Some(e) = chars::get(v, si) else { continue };
+        let Some(e) = chars::get_named(v, named, si) else {
+            continue;
+        };
         let o = ObjRef {
             slot: si as u16,
             incarnation: s.incarnation,

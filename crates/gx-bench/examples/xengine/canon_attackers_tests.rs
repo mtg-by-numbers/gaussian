@@ -192,6 +192,7 @@ impl Program for ModeTaxBook {
                 min: 1,
                 max: 2,
                 surcharge: [0; 8],
+                budget: 0,
             }
         } else {
             ModePick::ONE

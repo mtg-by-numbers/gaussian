@@ -72,6 +72,9 @@ pub enum History {
     /// Permanents the player sacrificed this turn, one each (CR 701.21a,
     /// 500.4).
     Sacrifices,
+    // #3476 (D-LABEL, appended)
+    /// Crimes the player committed this turn, one each (CR 700.13, 500.4).
+    Crimes,
 }
 
 /// A number computed from other numbers (CR 107.1).
@@ -173,6 +176,11 @@ pub enum Expr {
         /// for a death and as it is just after it entered for an entry.
         filter: Box<crate::filter::Filter>,
     },
+    // #3496 (D-LABEL append)
+    /// The size of a player's party, 0 to 4 (CR 700.8a-c): the most creatures
+    /// the player controls that fill distinct roles among Cleric, Rogue,
+    /// Warrior and Wizard. A full party is `Compare(PartySize(p), Ge, 4)`.
+    PartySize(PlayerRef),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

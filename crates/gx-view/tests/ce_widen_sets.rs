@@ -262,14 +262,15 @@ fn add_record(g: &mut St, d: &mut Dv, src: u32, scope: u32, routine: u16, ctl: u
     em(g, d, Event::new(K::CeAdd, 0), &words);
 }
 
-/// The answers `chars::seed::widen` gives (06 "Incremental behaviour"): every slot, the
-/// slots entries reach (a live removal), the battlefield and counted sources, or nothing.
+/// The answers `chars::seed::widen` gives (06 "Incremental behaviour"): the
+/// slots entries reach, the same whatever slot is dirty (the entries or a "you" moved),
+/// the battlefield and counted sources, or nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Reach {
     None,
     Battlefield,
     Reached,
-    All,
+    Moved,
 }
 
 /// The entry loop of `chars::seed::widen`, written out again (seed.rs).
@@ -286,12 +287,13 @@ fn widen_oracle(g: &St, d: &mut Dv, prog: &dyn Program) -> Reach {
         orders[SPECIAL_AT + 2],
         orders[SPECIAL_AT + 3],
     ]);
-    if special & SP_TYPES_REACHED != 0 {
-        return Reach::All;
+    let flags = u16::from_le_bytes([orders[FLAGS_AT], orders[FLAGS_AT + 1]]);
+    if flags & FLAG_WIDE != 0 {
+        return Reach::Moved;
     }
     let control_any = special & SP_CONTROL_ENTRY != 0;
     if control_any && (0..facts.n).any(|seat| dr.dirty_seat(seat) & facet::SEAT_STATUS != 0) {
-        return Reach::All;
+        return Reach::Moved;
     }
     let count = u16::from_le_bytes([orders[COUNT_AT], orders[COUNT_AT + 1]]) as usize;
     let mut dirty_reach = false;
@@ -306,7 +308,7 @@ fn widen_oracle(g: &St, d: &mut Dv, prog: &dyn Program) -> Reach {
             && gx_view::ce::part_of(prog, e.routine, e.part).map(|p| p.op) == Some(Op::Control)
             && (src_dirty || oracle_scope_dirty(&facts, dr, e.scope))
         {
-            return Reach::All;
+            return Reach::Moved;
         }
         // A counted size widens R to the battlefield and its own source, not
         // to every slot (CR 604.3).
@@ -317,15 +319,15 @@ fn widen_oracle(g: &St, d: &mut Dv, prog: &dyn Program) -> Reach {
         if src_dirty && e.scope == ce_scope::NONE && e.flags & gx_view::ce::flag::CDA == 0 {
             let added = orders[ADDED_AT + src / 8] & (1 << (src % 8)) != 0;
             if !added && oracle_controller_moved(&facts, parts.chars, src) {
-                return Reach::All;
+                return Reach::Moved;
             }
             dirty_reach = true;
         }
     }
     if dirty_reach && control_any {
-        return Reach::All;
+        return Reach::Moved;
     }
-    if special & SP_REMOVE_ALL != 0 {
+    if special & (SP_REMOVE_ALL | SP_TYPES_REACHED) != 0 {
         return Reach::Reached;
     }
     if full_walk {
@@ -481,10 +483,10 @@ fn widen_matches_oracle_across_200_deterministic_states() {
     let mut x = Box::new(Scratch::ZERO);
 
     let mut tested = 0usize;
-    let mut saw_true = 0usize;
     let mut saw_false = 0usize;
     let mut saw_field = 0usize;
     let mut saw_reached = 0usize;
+    let mut saw_moved = 0usize;
     let mut saw_fw = 0usize;
     let mut saw_ctl = 0usize;
     let mut saw_reach_moved = 0usize;
@@ -558,7 +560,7 @@ fn widen_matches_oracle_across_200_deterministic_states() {
         }
         // Slot 12 (the highest slot): clean sentinel in library(0).
         // Never dirtied, never in delta, never a layer-2 source.
-        // So widen == true iff chars::refresh walks all `high` slots (13).
+        // So a refresh that walks all `high` slots (13) walked more than entries reach.
         let sentinel_slot = 12usize;
         create_in(
             &mut g,
@@ -572,7 +574,7 @@ fn widen_matches_oracle_across_200_deterministic_states() {
         // Establish committed baseline state.
         derive::pull(&*g, &mut *d, &Prog, &mut *x, ViewId::Chars).expect("init pull");
 
-        // Apply a mutation that keeps ce non-wide (narrow or quiet).
+        // Apply a mutation.
         let mode = next() % 7;
         match mode {
             0 => {
@@ -638,10 +640,6 @@ fn widen_matches_oracle_across_200_deterministic_states() {
 
         // Pull ce first so chars::pull refreshes only chars and reports exact |R|.
         derive::pull(&*g, &mut *d, &Prog, &mut *x, ViewId::Ce).expect("pull ce");
-        let flags = u16::from_le_bytes([d.ce_orders[FLAGS_AT], d.ce_orders[FLAGS_AT + 1]]);
-        if flags & FLAG_WIDE != 0 {
-            continue;
-        }
         // Ensure chars is actually stale (otherwise pull is Fresh and widen does not run).
         if derive::fresh_by_mask(&*d, ViewId::Chars) {
             continue;
@@ -665,7 +663,7 @@ fn widen_matches_oracle_across_200_deterministic_states() {
         if !ctl_any && !fw_any && sp & SP_REMOVE_ALL == 0 {
             if mode == 4 {
                 saw_added_skip += 1;
-            } else if oracle == Reach::All {
+            } else if oracle == Reach::Moved {
                 saw_reach_moved += 1;
             } else if n_banners > 0 {
                 saw_reach_still += 1;
@@ -676,33 +674,25 @@ fn widen_matches_oracle_across_200_deterministic_states() {
         }
 
         let pull = derive::pull(&*g, &mut *d, &Prog, &mut *x, ViewId::Chars).expect("pull chars");
-        // The sentinel slot in a library is never dirty and never in delta or
-        // layer 2's sources, so a walk of every slot under `high` is `All`; a live removal
-        // narrows it to what entries reach, a full-walk entry to the battlefield and sources.
-        let actual_widen = match pull {
+        // The sentinel slot in a library is never dirty and no entry reaches it, so
+        // no walk after the first holds every slot under `high`; one for a moved
+        // entry holds the whole battlefield.
+        let walked = match pull {
             Pull::Refreshed { views, entries } => {
                 assert_eq!(views, ViewId::Chars.bit());
-                if entries as usize == high {
-                    Reach::All
-                } else if sp & SP_REMOVE_ALL != 0 {
-                    Reach::Reached
-                } else if sp & SP_FULL_WALK_ANY != 0 {
-                    Reach::Battlefield
-                } else {
-                    Reach::None
-                }
+                entries as usize
             }
             Pull::Fresh => continue,
         };
-
-        assert_eq!(
-            actual_widen, oracle,
-            "trial {trial} (mode={mode}, sp={sp:#x}, cards={cards:?}): widen mismatch"
+        let field = g.zone_slots(zone::battlefield(N)).len();
+        assert!(
+            walked < high && (oracle != Reach::Moved || walked >= field),
+            "trial {trial} (mode={mode}, sp={sp:#x}, cards={cards:?}): {oracle:?}, {walked} walked"
         );
         match oracle {
-            Reach::All => saw_true += 1,
             Reach::Battlefield => saw_field += 1,
             Reach::Reached => saw_reached += 1,
+            Reach::Moved => saw_moved += 1,
             Reach::None => saw_false += 1,
         }
 
@@ -725,15 +715,15 @@ fn widen_matches_oracle_across_200_deterministic_states() {
 
     assert_eq!(armed.disarm(), 0);
     assert!(
-        saw_true > 20,
-        "expected >=20 widen=true cases, got {saw_true}"
-    );
-    assert!(
         saw_false > 20,
         "expected >=20 widen=false cases, got {saw_false}"
     );
     assert!(saw_fw > 0, "expected FULL_WALK cases");
     assert!(saw_reached > 0, "expected removal-of-abilities cases");
+    assert!(
+        saw_moved > 20,
+        "expected >=20 cases of a moved entry, got {saw_moved}"
+    );
     assert!(saw_ctl > 0, "expected CONTROL_ENTRY cases");
     assert!(saw_reach_moved > 0, "expected reach controller-moved cases");
     assert!(

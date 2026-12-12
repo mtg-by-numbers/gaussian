@@ -18,6 +18,10 @@ group! {
     /// A counters watcher triggers for each placement on its object in one
     /// batch, not once (CR 603.2c broken).
     CounterPlacementsTriggerEach,
+    /// A counters watcher that reads how many counters were put reads the
+    /// first placement's count on its object, not the batch's sum (CR 608.2h,
+    /// 603.2c broken).
+    CounterPlacementsSumFirstOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +31,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::CounterPlacementsTriggerEach,
         "counter-placements-trigger-each",
+    ),
+    (
+        M::CounterPlacementsSumFirstOnly,
+        "counter-placements-sum-first-only",
     ),
 ];
 
@@ -51,6 +59,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2f"],
         &["two-counter-placements-on-one-object-trigger-a-counters-watcher-once"],
     ),
+    (
+        M::CounterPlacementsSumFirstOnly,
+        &["608.2h"],
+        &["a-counters-watcher-reads-the-sum-of-two-placements-on-its-object"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -58,4 +71,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastSubjectReadsSource, "gx-core::trigger::observe"),
     (M::SecondPlacementDropped, "gx-core::exec::seat_ops"),
     (M::CounterPlacementsTriggerEach, "gx-core::trigger::observe"),
+    (M::CounterPlacementsSumFirstOnly, "gx-core::trigger::observe"),
 ];

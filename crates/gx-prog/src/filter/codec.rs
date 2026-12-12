@@ -1,6 +1,6 @@
 //! `gx-prog::filter::codec`: a [`Filter`] in a routine's constant pool
 //! (02 "Filters in routines"). The words carry the clauses, atoms, subtype
-//! runs and operands; read-sets are not carried (a routine's test reads no index).
+//! runs and operands; read-sets are not carried; `decode` derives them again.
 
 use super::{Filter, MAX_ATOMS, MAX_CLAUSES, MAX_OPERANDS, MAX_SUBS, Operand};
 
@@ -76,7 +76,9 @@ impl Filter {
 
     /// Reads a filter [`Filter::encode`] wrote at the start of `words`;
     /// `None` when the words are short or name too many clauses, atoms or
-    /// operands. Its read-sets are left empty: a routine's test reads no index.
+    /// operands. Its read-sets are filled from the clauses and atoms
+    /// ([`Filter::with_reads`]), so every question about what it reads
+    /// answers as it does for the compiled filter that was encoded.
     pub fn decode(words: &[u32]) -> Option<Filter> {
         let head = *words.first()?;
         let (n, an) = ((head & 0xff) as usize, (head >> 8 & 0xff) as usize);
@@ -127,7 +129,6 @@ impl Filter {
         f.ops_n = on as u8;
         f.n = n as u8;
         f.atoms_n = an as u8;
-        f.needs = f.atom_needs();
-        Some(f)
+        Some(f.with_reads())
     }
 }

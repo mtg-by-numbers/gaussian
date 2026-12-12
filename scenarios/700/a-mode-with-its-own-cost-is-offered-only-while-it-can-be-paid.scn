@@ -1,0 +1,53 @@
+# A mode with its own cost adds it to the total when chosen (CR 700.2h,
+# 702.172a, 601.2f), and a mode the caster could not then pay for is not
+# offered. The modes cost {1}, {2} and nothing; with two mana, {1} then {2}
+# is out of reach, so after the first mode the second is not offered, the
+# free third is, and the pool keeps what the chosen modes did not cost.
+scenario a-mode-with-its-own-cost-is-offered-only-while-it-can-be-paid
+cites 700.2h 702.172a 601.2f
+source cr-rule 702.172a
+seats 2
+format duel
+tag cast modes cost
+def "Choice Rite" instant cost {0} modes 3 modes-pick 1 3 mode-costs {1},{2},{0} does "MODE r1; DIV r2, r1, #2; MUL r2, r2, #2; NE r2, r1, r2; JUMP_IF_NOT r2, #6; GAIN_LIFE ctx.controller, #1; DIV r1, r1, #2; DIV r2, r1, #2; MUL r2, r2, #2; NE r2, r1, r2; JUMP_IF_NOT r2, #12; DRAW ctx.controller, #1; DIV r1, r1, #2; DIV r2, r1, #2; MUL r2, r2, #2; NE r2, r1, r2; JUMP_IF_NOT r2, #18; LOSE_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Choice Rite" as @rite
+mana p1 {1}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode done
+
+[actions]
+p1 choose 0
+
+[expect]
+not-offered mode 1
+offered mode 2
+offered mode done
+
+[actions]
+p1 choose done
+
+[expect]
+mode @rite 0
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @rite graveyard
+life p1 21

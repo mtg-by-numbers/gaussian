@@ -38,6 +38,12 @@ group! {
     /// Amass omits the battlefield zone filter and counts Army cards in hand
     /// or other off-battlefield zones (wrong, CR 109.2, 701.47a).
     AmassCountsOffBattlefield,
+    /// Connive puts a +1/+1 counter for each card discarded, lands too (wrong,
+    /// CR 701.50a, 701.50e).
+    ConniveCountsLands,
+    /// A permanent that has left the battlefield does not connive at all: its
+    /// last controller neither draws nor discards (wrong, CR 701.50c).
+    ConniveNeedsPermanent,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -102,6 +108,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.47a"],
         &["a-real-amass-ignores-an-army-off-the-battlefield"],
     ),
+    (
+        M::ConniveCountsLands,
+        &["701.50e"],
+        &["a-real-connive-a-land-discard-puts-no-counter"],
+    ),
+    (
+        M::ConniveNeedsPermanent,
+        &["701.50c"],
+        &["a-real-connive-by-a-gone-permanent-still-draws-and-discards"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -119,6 +135,8 @@ pub const HOMES: &[(M, &str)] = &[
         M::AmassCountsOffBattlefield,
         "gx-compile::routine::seam::amass",
     ),
+    (M::ConniveCountsLands, "gx-compile::routine::keyword_act"),
+    (M::ConniveNeedsPermanent, "gx-compile::routine::keyword_act"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -135,5 +153,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::AmassCountersDropped => "amass-counters-dropped",
         M::AmassTypeNotAdded => "amass-type-not-added",
         M::AmassCountsOffBattlefield => "amass-counts-off-battlefield",
+        M::ConniveCountsLands => "connive-counts-lands",
+        M::ConniveNeedsPermanent => "connive-needs-permanent",
     }
 }
