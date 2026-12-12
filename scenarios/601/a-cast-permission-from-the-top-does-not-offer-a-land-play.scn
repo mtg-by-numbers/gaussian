@@ -1,0 +1,24 @@
+# A permission to cast spells from the top of the library (CR
+# 601.3) is not a permission to play lands (CR 305.1): a land is never cast
+# (CR 305.9), so the land on top is not offered and cannot be played, though
+# any spell filter passes it by its types.
+scenario a-cast-permission-from-the-top-does-not-offer-a-land-play
+cites 601.3b
+source cr-rule 601.3b
+seats 2
+format duel
+tag play zones
+def "Lens of Spells" enchantment player-rule play-from-top ""
+def "Moss Plot" land
+
+[setup]
+card p1 battlefield "Lens of Spells" as @lens
+card p1 library "Moss Plot" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @top
+zone @top library
