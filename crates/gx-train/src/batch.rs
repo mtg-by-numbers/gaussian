@@ -13,12 +13,14 @@
 //! n`. Which thread ran a shard changes no bit of it, so the mean gradient,
 //! and every weight after it, is the same at any thread count.
 
+use crate::cards::Touched;
 use crate::input::Input;
 use crate::net::{self, Config, Loss, Target, Work};
 use crate::optim::Optim;
 use crate::param::Params;
 use crate::quant::Quant;
 use crate::{Error, finite};
+use gx_infer::mlp::Dims;
 use gx_simd::Level;
 use gx_simd::f32 as k;
 
@@ -39,6 +41,7 @@ pub struct Sample<'a> {
 #[derive(Clone, Debug)]
 pub struct BatchWork {
     shards: Vec<Params>,
+    touched: Vec<Touched>,
     works: Vec<Work>,
     losses: Vec<Loss>,
     errs: Vec<Option<Error>>,
@@ -60,6 +63,7 @@ impl BatchWork {
         let n_shards = if threads <= 1 { 1 } else { SHARDS };
         BatchWork {
             shards: (0..n_shards).map(|_| Params::zeros()).collect(),
+            touched: vec![Touched::default(); n_shards],
             works: (0..threads).map(|_| Work::default()).collect(),
             losses: vec![Loss::default(); SHARDS],
             errs: vec![None; SHARDS],
@@ -67,11 +71,19 @@ impl BatchWork {
         }
     }
 
-    fn ensure(&mut self, threads: usize) {
+    /// Sizes the buffers for `threads` and for a net of widths `dims`.
+    fn ensure(&mut self, threads: usize, dims: Dims) {
         let threads = threads.clamp(1, SHARDS);
+        if self.grad.dims != dims {
+            self.grad = Params::zeros_of(dims);
+            self.shards.clear();
+        }
         let n_shards = if threads <= 1 { 1 } else { SHARDS };
         if self.shards.len() < n_shards {
-            self.shards.resize_with(n_shards, Params::zeros);
+            self.touched.clear();
+            self.shards.clear();
+            self.shards.resize_with(n_shards, || Params::zeros_of(dims));
+            self.touched.resize(n_shards, Touched::default());
         }
         if self.works.len() < threads {
             self.works.resize_with(threads, Work::default);
@@ -99,9 +111,10 @@ fn run_into(
     (p, q): (&Params, Option<&Quant>),
     samples: &[Sample<'_>],
     w: &mut Work,
-    g: &mut Params,
+    (g, touched): (&mut Params, &mut Touched),
 ) -> Result<Loss, Error> {
-    g.data.fill(0.0);
+    touched.clear(g);
+    touched.note(p, samples.iter().map(|x| x.input));
     let mut loss = Loss::default();
     for x in samples {
         let (input, t) = (x.input, &x.target);
@@ -125,16 +138,16 @@ fn run_serial(
     bw: &mut BatchWork,
 ) -> Result<Loss, Error> {
     let mut loss = Loss::default();
-    let (g0, w0) = (&mut bw.shards[0], &mut bw.works[0]);
+    let (g0, t0, w0) = (&mut bw.shards[0], &mut bw.touched[0], &mut bw.works[0]);
     for s in 0..SHARDS {
         let samples = shard(batch, s);
         if samples.is_empty() {
             continue;
         }
-        let l = run_into(lv, c, pq, samples, w0, g0)?;
+        let l = run_into(lv, c, pq, samples, w0, (g0, t0))?;
         loss.value += l.value;
         loss.policy += l.policy;
-        k::axpy(lv, 1.0, &g0.data, &mut bw.grad.data)?;
+        t0.reduce(lv, g0, &mut bw.grad)?;
     }
     Ok(loss)
 }
@@ -153,10 +166,12 @@ fn run_parallel(
     bw.errs.fill(None);
     std::thread::scope(|sc| {
         let shard_chunks = bw.shards[..SHARDS].chunks_mut(per);
+        let touched_chunks = bw.touched[..SHARDS].chunks_mut(per);
         let loss_chunks = bw.losses[..SHARDS].chunks_mut(per);
         let err_chunks = bw.errs[..SHARDS].chunks_mut(per);
         let works = bw.works.iter_mut();
-        for (chunk_idx, (((gs, ls), es), w)) in shard_chunks
+        for (chunk_idx, ((((gs, ts), ls), es), w)) in shard_chunks
+            .zip(touched_chunks)
             .zip(loss_chunks)
             .zip(err_chunks)
             .zip(works)
@@ -164,8 +179,9 @@ fn run_parallel(
         {
             let base = chunk_idx * per;
             sc.spawn(move || {
-                for ((off, g), (l, e)) in gs
+                for ((off, (g, t)), (l, e)) in gs
                     .iter_mut()
+                    .zip(ts.iter_mut())
                     .enumerate()
                     .zip(ls.iter_mut().zip(es.iter_mut()))
                 {
@@ -174,7 +190,7 @@ fn run_parallel(
                         *l = Loss::default();
                         continue;
                     }
-                    match run_into(lv, c, pq, samples, w, g) {
+                    match run_into(lv, c, pq, samples, w, (g, t)) {
                         Ok(val) => *l = val,
                         Err(err) => *e = Some(err),
                     }
@@ -192,7 +208,7 @@ fn run_parallel(
         }
         loss.value += bw.losses[s].value;
         loss.policy += bw.losses[s].policy;
-        k::axpy(lv, 1.0, &bw.shards[s].data, &mut bw.grad.data)?;
+        bw.touched[s].reduce(lv, &bw.shards[s], &mut bw.grad)?;
     }
     Ok(loss)
 }
@@ -216,7 +232,7 @@ pub fn grad_with(
         return Err(Error::Input("an empty batch"));
     }
     let threads = threads.clamp(1, SHARDS);
-    bw.ensure(threads);
+    bw.ensure(threads, p.dims);
     let n_val = batch.iter().filter(|x| !x.target.value.is_empty()).count();
     let n_pol = batch.iter().filter(|x| !x.target.policy.is_empty()).count();
     let uniform_heads = n_val == batch.len() && n_pol == batch.len();

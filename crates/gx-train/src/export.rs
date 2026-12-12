@@ -1,4 +1,4 @@
-//! Export: rounded weights to a `gxnet/2` `mlp/1` file with its `GOLD`,
+//! Export: rounded weights to a `gxnet/2` `mlp` file with its `GOLD`,
 //! and the agreement report of a float pass against the loaded integer net.
 //!
 //! Design: the nets plan's trainer section ("export with
@@ -6,7 +6,8 @@
 //! module map row `gx-train` in
 //! [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
-//! [`export`] writes `mlp/1`'s seven layers (the pool and context shifts,
+//! [`export`] writes `mlp/1`'s seven layers (`mlp/2`'s nine, at other widths
+//! or with a card table: `gx_infer::mlp::net`) (the pool and context shifts,
 //! then each [`Quant`] layer's bytes) under a header that pins front end 1,
 //! `rows/2` by name and schema hash, a `value` head of `seats` cells and a
 //! `policy` head; loads that file through `gx_infer::load`; takes the
@@ -16,80 +17,39 @@
 //! machine and level.
 
 use crate::input::Input;
-use crate::net::{self, Config, Target, Work};
+use crate::net::{self as shadow, Config, Target, Work};
 use crate::param::Params;
 use crate::quant::Quant;
 use crate::{Error, finite};
 use gx_encode::Registry;
-use gx_encode::rows::ROWS_2;
-use gx_infer::file::{Archs, Spec, write};
-use gx_infer::mlp::net::{NAME, SHAPES};
-use gx_infer::mlp::{ENCODER, FRONT, MlpArch};
-use gx_infer::model::{HeadSpec, ModelInfo, Norm, Shape, Unit, most};
+use gx_infer::file::Archs;
+use gx_infer::mlp::{Table, net};
 use gx_infer::{Loaded, Model, Obs, Out, POT, Scratch};
 use gx_simd::Level;
 
-/// `q`'s net file, `gold` its `GOLD` when given.
+/// `q`'s net file, `gold` its `GOLD` when given: `mlp/1` at its widths, else
+/// `mlp/2`.
 fn file(q: &Quant, c: &Config, name: &str, seats: u8, gold: Option<[u64; 2]>) -> Vec<u8> {
-    let head = |name: &str, shape, len, unit, norm| HeadSpec {
-        name: name.to_owned(),
-        shape,
-        len,
-        unit,
-        norm,
-    };
-    let info = ModelInfo {
-        name: name.to_owned(),
-        arch: NAME.to_owned(),
-        major: 1,
-        front: FRONT,
-        digest: 0,
-        encoder: ENCODER.to_owned(),
-        encoder_hash: ROWS_2.hash(),
-        vocab: None,
-        heads: vec![
-            head("value", Shape::Seat, seats.into(), Unit::Pot, Norm::Shares),
-            head(
-                "policy",
-                Shape::Option,
-                most(ROWS_2.options.rows),
-                Unit::Logit,
-                Norm::None,
-            ),
-        ],
-        exact: true,
-        scratch: 0,
-        gold,
-    };
+    let d = &q.deq.dims;
     let shifts: Vec<u8> = [u32::from(c.pool), u32::from(c.ctx)]
         .iter()
         .flat_map(|v| v.to_le_bytes())
         .collect();
     let mut bytes = vec![shifts];
     bytes.extend(q.layers.iter().map(|l| l.bytes()));
-    let layers: Vec<(u8, u32, u32, &[u8])> = SHAPES
-        .iter()
-        .zip(&bytes)
-        .map(|(&(kind, k, n), b)| (kind, k, n, &b[..]))
-        .collect();
-    write(&Spec {
-        info: &info,
-        layers: &layers,
-        extra: &[],
-    })
+    let tables = q.tables.iter();
+    bytes.extend(tables.map(|(w, t)| Table::bytes(w, t.mult().max(1))));
+    net::file(&net::header(d, name, seats, gold), d, &bytes)
 }
 
-/// Loads net file `b` as `mlp/1` at `level`, through the one loader.
+/// Loads net file `b` at `level`, through the one loader.
 pub fn load(b: &[u8], level: Level) -> Result<Loaded, Error> {
-    let mut archs = Archs::builtin();
-    if archs.register(Box::new(MlpArch { level })).is_err() {
-        return Err(Error::Input("mlp registered twice"));
-    }
+    let archs = Archs::for_level(level);
     gx_infer::load(b, &Registry::builtin(), &archs)
         .map_err(|_| Error::Input("the exported net does not load"))
 }
 
-/// `q` as a `gxnet/2` `mlp/1` file named `name`, its `value` head over
+/// `q` as a `gxnet/2` `mlp` file named `name`, its `value` head over
 /// `seats` seat rows (1 to 8), with the integer model's golden digests as
 /// its `GOLD` (module doc).
 pub fn export(q: &Quant, c: &Config, name: &str, seats: u8) -> Result<Vec<u8>, Error> {
@@ -97,7 +57,7 @@ pub fn export(q: &Quant, c: &Config, name: &str, seats: u8) -> Result<Vec<u8>, E
         return Err(Error::Input("a value head of 1 to 8 seats"));
     }
     let m = load(&file(q, c, name, seats, None), Level::SCALAR)?;
-    let gold = gx_infer::kit::gold(m.as_ref(), &ROWS_2)
+    let gold = gx_infer::kit::gold(m.as_ref(), q.deq.dims.schema())
         .map_err(|_| Error::Input("the integer net failed a fixed observation"))?;
     Ok(file(q, c, name, seats, Some(gold)))
 }
@@ -153,16 +113,21 @@ pub fn agreement(
 ) -> Result<Agreement, Error> {
     let info = m.info();
     let (seats, pol) = (info.heads[0].len, info.offset(1));
+    let input = if p.dims.keyed() {
+        Input::keyed
+    } else {
+        Input::new
+    };
     let q = if quant { Some(Quant::new(p)?) } else { None };
     let (mut s, mut w) = (Scratch::new(info), Work::default());
     let mut cells = vec![0; info.out_cells()];
     let (mut a, mut sum) = (Agreement::default(), 0.0);
     for x in xs {
-        let input = Input::new(x, usize::from(seats))?;
+        let input = input(x, usize::from(seats))?;
         let t = Target::default();
         match &q {
-            Some(q) => net::forward_quant(lv, c, q, &input, &t, &mut w)?,
-            None => net::forward(lv, c, p, &input, &t, &mut w)?,
+            Some(q) => shadow::forward_quant(lv, c, q, &input, &t, &mut w)?,
+            None => shadow::forward(lv, c, p, &input, &t, &mut w)?,
         };
         finite("shares", &w.shares)?;
         m.eval(x, info.all(), &mut s, &mut Out { cells: &mut cells })

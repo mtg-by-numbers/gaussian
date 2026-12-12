@@ -42,7 +42,7 @@ use gx_encode::Registry;
 use gx_encode::rows::ROWS_2;
 use gx_infer::file;
 use gx_infer::mlp::net::{NAME, SHAPES};
-use gx_infer::mlp::{ENCODER, FRONT};
+use gx_infer::mlp::{Dims, ENCODER, FRONT};
 use gx_infer::model::Shape;
 
 /// A checkpoint's first bytes.
@@ -259,7 +259,10 @@ pub fn read(b: &[u8]) -> Result<Checkpoint, InitError> {
     if !r.0.is_empty() {
         return Err(InitError::Torn);
     }
-    let params = Params { data };
+    let params = Params {
+        dims: Dims::V1,
+        data,
+    };
     if params.digest() != digest {
         return Err(InitError::Digest {
             file: digest,
