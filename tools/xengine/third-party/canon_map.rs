@@ -769,11 +769,67 @@ pub enum PayDecision {
 
 /// Picks the first actionable step of `plan_payment(owed, sources)` (`actionable[i] == true`); returns
 /// `Confirm` when the plan needs none of them: the pool covers it, or only what the tap phase lists does.
-pub fn next_pay_decision(owed: &Owed, sources: &[PaySource], actionable: &[bool]) -> PayDecision {
-    let Some(steps) = plan_payment(owed, sources) else { return PayDecision::Short };
+/// `pains` is the life each source takes (empty for none): it decides which abilities of the chosen sources pay.
+pub fn next_pay_decision(owed: &Owed, sources: &[PaySource], pains: &[u32], actionable: &[bool]) -> PayDecision {
+    let Some(mut steps) = plan_payment(owed, sources) else { return PayDecision::Short };
+    if pains.iter().any(|&p| p > 0) {
+        steps = least_life(owed, sources, pains, steps);
+    }
     match steps.into_iter().find(|&(i, _)| actionable.get(i).copied().unwrap_or(false)) {
         Some((i, sym)) => PayDecision::Act(i, sym),
         None => PayDecision::Confirm,
+    }
+}
+
+/// `steps` with the same permanents, each tapped by the ability that makes the whole payment cost the least life,
+/// then by the first printed, permanent by permanent in ref order (`canon.rs`, grain rule 2).
+fn least_life(owed: &Owed, sources: &[PaySource], pains: &[u32], steps: Vec<(usize, Option<usize>)>) -> Vec<(usize, Option<usize>)> {
+    let (pool, taps): (Vec<_>, Vec<_>) = steps.iter().copied().partition(|&(i, _)| sources[i].source == POOL_REF);
+    let mut need = [0u32; 7];
+    for c in 0..5 { need[c] = u32::from(owed.colored[c]); }
+    (need[5], need[6]) = (u32::from(owed.colorless), owed.generic);
+    for &(i, sym) in &pool {
+        let slot = sym.unwrap_or(if need[5] > 0 && sources[i].produces & COLORLESS != 0 { 5 } else { 6 });
+        need[slot] = need[slot].saturating_sub(1);
+    }
+    let mut refs: Vec<u16> = taps.iter().map(|&(i, _)| sources[i].source).collect();
+    refs.sort_unstable();
+    let mut search = LifeSearch { sources, pains, refs: &refs, best: None, budget: 20_000 };
+    search.run(need, 0, &mut Vec::new());
+    match search.best {
+        Some((_, found)) => pool.into_iter().chain(found).collect(),
+        None => steps,
+    }
+}
+
+struct LifeSearch<'a> {
+    sources: &'a [PaySource],
+    pains: &'a [u32],
+    refs: &'a [u16],
+    best: Option<(u32, Vec<(usize, Option<usize>)>)>,
+    budget: u32,
+}
+
+impl LifeSearch<'_> {
+    /// Assigns permanent `taken.len()` and on; `need` is what is owed yet (`W, U, B, R, G, C`, generic).
+    fn run(&mut self, need: [u32; 7], life: u32, taken: &mut Vec<(usize, Option<usize>)>) {
+        if self.budget == 0 || self.best.as_ref().is_some_and(|b| life >= b.0) {
+            return;
+        }
+        self.budget -= 1;
+        let Some(&r) = self.refs.get(taken.len()) else {
+            if need.iter().all(|&n| n == 0) { self.best = Some((life, taken.clone())); }
+            return;
+        };
+        for (i, s) in self.sources.iter().enumerate().filter(|(_, s)| s.source == r) {
+            for slot in (0..7).filter(|&t| need[t] > 0 && (t == 6 || s.produces & (1 << t) != 0)) {
+                let mut left = need;
+                left[slot] -= 1;
+                taken.push((i, (slot < 5).then_some(slot)));
+                self.run(left, life + self.pains.get(i).copied().unwrap_or(0), taken);
+                taken.pop();
+            }
+        }
     }
 }
 

@@ -100,6 +100,17 @@ fn check_grad_sample(cfg: Cfg, x: &InputV3, t: &AttnTarget<'_>, train_cfg: &Attn
 
 #[test]
 fn gradcheck_full_n_gt_0_with_m4_aux_and_dropout() {
+    full_case(&[]);
+}
+
+/// A masked-out option row takes no part in the policy softmax: the gradient
+/// check holds with row 1 off.
+#[test]
+fn gradcheck_full_with_a_masked_policy_row() {
+    full_case(&[true, false, true]);
+}
+
+fn full_case(mask: &[bool]) {
     let cfg = small_cfg();
     let obs = fixed(&ROWS_2, 0);
     let mut x = InputV3::new(&obs.obs(), 4, None).expect("InputV3");
@@ -126,12 +137,10 @@ fn gradcheck_full_n_gt_0_with_m4_aux_and_dropout() {
         })
         .collect();
     let pol_t: Vec<f32> = (0..n_opts)
-        .map(|i| {
-            if i == 0 {
-                0.6
-            } else {
-                0.4 / (n_opts - 1).max(1) as f32
-            }
+        .map(|i| match (i, mask.get(i)) {
+            (_, Some(false)) => 0.0,
+            (0, _) => 0.6,
+            _ => 0.4 / (n_opts - 1).max(1) as f32,
         })
         .collect();
     let p2_t: Vec<f32> = (0..m)
@@ -145,6 +154,7 @@ fn gradcheck_full_n_gt_0_with_m4_aux_and_dropout() {
     let target = AttnTarget {
         value: &val_t,
         policy: &pol_t,
+        policy_mask: mask,
         place2: &p2_t,
         surv: &surv_t,
         lead4: &lead4_t,
@@ -183,6 +193,7 @@ fn gradcheck_empty_board_n_eq_0() {
     let target = AttnTarget {
         value: &val_t,
         policy: &[],
+        policy_mask: &[],
         place2: &[],
         surv: &surv_t,
         lead4: &[],

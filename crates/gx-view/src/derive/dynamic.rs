@@ -118,6 +118,37 @@ pub(super) const fn reads(codes: u16) -> Reads {
 const TALLIES: FacetSet =
     facet::TALLY | facet::LIFE_TALLY | facet::DRAW_TALLY | facet::CAST_TALLY | facet::HISTORY;
 
+/// The seats whose dirty bits say a condition's reads moved: the game's. No
+/// refresh takes a bit of a seat past the game's count, and the setup of a
+/// two-seat game in a four-seat store marks all four, so such a bit would
+/// rebuild `ce` and `chars` at every pull of the game.
+pub(crate) fn live_seats(f: &Facts<'_>) -> usize {
+    f.n_seats.min(f.n)
+}
+
+// `TURN` is this module's to take: no view's refresh reads it on a seat.
+const _: () = {
+    let mut rest: &[super::Spec] = &super::SPECS;
+    while let [s, tail @ ..] = rest {
+        assert!(s.seat_inputs & facet::TURN == 0);
+        rest = tail;
+    }
+};
+
+/// Takes the seats' `TURN` bits once `chars` has walked with the active seat
+/// as it is now (CR 611.3a, 102.1), while `DURING_YOUR_TURN` is recorded:
+/// left set, one turn's bit would rebuild at every later pull. Each other
+/// seat facet a condition reads stays: `sba_cand` takes the ones it reads,
+/// and the tallies also stand for the per-object history flags, whose
+/// rollback marks no seat.
+pub(super) fn take_turn(dr: &mut DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) {
+    if crate::ce::dyn_codes(ce_orders) & dyn_code::DURING_YOUR_TURN != 0 {
+        for s in 0..n_seats {
+            dr.take_seat(s, facet::TURN);
+        }
+    }
+}
+
 /// Whether any facet read by a dynamic static condition recorded in the last
 /// `ce` build is currently dirty in `dr` (CR 611.3a). `source` says whether a
 /// slot may be the source of a condition that reads its own status
@@ -186,7 +217,8 @@ pub(super) fn refresh(
     mask: u32,
     (views, moved): (&mut u8, &mut u8),
 ) -> Result<u32, DeriveError> {
-    if !dirty(&parts.dr, parts.ce_orders, parts.n, |si| {
+    let seats = live_seats(facts);
+    if !dirty(&parts.dr, parts.ce_orders, seats, |si| {
         crate::ce::status_source(facts, prog, si)
     }) {
         if mask & u32::from(need) == u32::from(need) {
@@ -233,7 +265,7 @@ pub(super) fn refresh(
     let fresh = (fresh | x.bit()) & !dependents(i);
     parts.dr.set_fresh(u32::from(fresh));
     let ce_moved = need & ViewId::Chars.bit() != 0
-        && (crate::ce::changed(parts.ce_orders) || life_dirty(&parts.dr, parts.ce_orders, facts.n));
+        && (crate::ce::changed(parts.ce_orders) || life_dirty(&parts.dr, parts.ce_orders, seats));
     let rest = refresh_closure(facts, parts, prog, work, need, ce_moved, (views, moved))?;
     Ok(n + rest)
 }

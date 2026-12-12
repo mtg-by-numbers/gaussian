@@ -286,9 +286,49 @@ impl FaceFacts {
 pub struct CardFacts {
     rows: Vec<FaceFacts>,
     index: Vec<u32>,
+    /// Each card's [`card_key`] by card id (index 0 unused); empty when the
+    /// program's owner gave none ([`CardFacts::with_keys`]).
+    keys: Vec<i32>,
+}
+
+/// A card's key: the same number in every program, for encoders that name
+/// cards to a net (`rows/4`). A program's card ids are dense over its own
+/// decks, so they mean nothing to another program.
+///
+/// FNV-1a 64 over the Oracle id's bytes, its high half folded onto its low,
+/// cut to 31 bits; never 0, which names no card.
+pub fn card_key(oracle_id: &str) -> i32 {
+    let h = oracle_id.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    });
+    (((h ^ (h >> 32)) & 0x7fff_ffff) as i32).max(1)
 }
 
 impl CardFacts {
+    /// Gives each card its key: `keys[i]` is card `i + 1`'s ([`card_key`]).
+    /// Refused unless there is one for each card and none is below 1.
+    pub fn with_keys(mut self, keys: &[i32]) -> Result<CardFacts, &'static str> {
+        if keys.len() != usize::from(self.cards()) {
+            return Err("card keys: not one for each card of the program");
+        }
+        if keys.iter().any(|&k| k < 1) {
+            return Err("card keys: a key below 1");
+        }
+        self.keys = core::iter::once(0).chain(keys.iter().copied()).collect();
+        Ok(self)
+    }
+
+    /// Whether the cards have keys.
+    pub fn has_keys(&self) -> bool {
+        !self.keys.is_empty()
+    }
+
+    /// Card `card`'s key; 0 for id 0, an id the table does not hold (a
+    /// token's face) and a table with no keys.
+    pub fn key(&self, card: u16) -> i32 {
+        self.keys.get(usize::from(card)).copied().unwrap_or(0)
+    }
+
     /// Reads every face of every card of `p` (ids 1 to `cards`). This is the
     /// only method that allocates: `rows` once, `index` once.
     pub fn build(p: &dyn Program, cards: u16) -> CardFacts {
@@ -303,7 +343,11 @@ impl CardFacts {
             }
             index.push(rows.len() as u32);
         }
-        CardFacts { rows, index }
+        CardFacts {
+            rows,
+            index,
+            keys: Vec::new(),
+        }
     }
 
     /// The facts of face `face` of card `card`, or `None` for an id the

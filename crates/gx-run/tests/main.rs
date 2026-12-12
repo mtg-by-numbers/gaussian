@@ -20,6 +20,7 @@ files! {
     botkit = "botkit.rs",
     census_replay = "census_replay.rs",
     game_record = "game_record.rs",
+    mistakes = "mistakes.rs",
     outside_bot = "outside_bot.rs",
     regret_walk = "regret_walk.rs",
     seat_fair = "seat_fair.rs",

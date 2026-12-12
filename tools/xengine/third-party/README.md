@@ -91,6 +91,8 @@ four such activations) for the one grain rule 2 ranks first, as gaussian's `try_
 order with the colour each is for. The offer (`has_payable_plan`) asks the same search. A cast listed from
 exile by a permission is priced at what the engine asks for it on a copy of the game: a foretold card at its foretell
 cost, a plotted one at nothing.
+Where a chosen permanent has several mana abilities, the payment uses those that take the least life in all, then the
+first printed (`next_pay_decision`; what each takes is read off a copy of the game that activates it).
 While mana abilities are on offer, the engine's remaining cost is net of the mana made, so the pool is never
 counted again. A convoke, improvise or delve cast is paid in two phases (`canon_map::PayPhase`): first mana
 abilities only, with the creatures, artifacts and graveyard cards planned though not listed yet and `ConfirmCasting`
@@ -121,7 +123,7 @@ has a payable plan (`canon_map::has_payable_plan`, `decide_madness_may`), otherw
 without surfacing a decision (matching gaussian's `check_may` gate, CR 608.2g). A
 creature that must attack is not offered `NO_ATTACK` when its attack has no cost. Blocks are the
 pick list, a choice of cards (a discard, a search, a sacrifice) is one `PICK` per card, and a scry or surveil
-is an `ARRANGE`, triggers' order is one `ORDER` per trigger and a "you may" is `YES` / `NO`; `canon-random` randomises those, priority, payment steps, attackers and targets.
+is an `ARRANGE`, triggers' order is one `ORDER` per trigger, each trigger's modes and targets before the next (asked early, on a copy of the game, since partner B asks them after the whole order), and a "you may" is `YES` / `NO`; `canon-random` randomises those, priority, payment steps, attackers and targets.
 
 ### Assumptions the quarantine run must confirm
 

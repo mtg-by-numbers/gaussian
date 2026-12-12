@@ -54,6 +54,7 @@ fn a_record_replays_to_every_turn_hash() {
     let r = read(&bytes).expect("a gxgame/1 file");
     assert_eq!((r.games.len(), r.torn), (4, 0));
     record::check(&r.header, &t, COMMIT).expect("same commit, cards and decks");
+    let mut mistake_arms = gx_run::mistakes::Arms::new();
     for (g, played) in r.games.iter().zip(&plain) {
         let played = played.as_ref().expect("no stall");
         assert_eq!(g.choices.len() as u64, played.decisions);
@@ -64,7 +65,11 @@ fn a_record_replays_to_every_turn_hash() {
             g.marks.len()
         );
         record::replay(&t, &r.header, g).expect("replays");
+        let mc = gx_run::mistakes::count(&t, &r.header, g).expect("mistakes count");
+        gx_run::mistakes::record_game(&mut mistake_arms, &r.header, g, &mc);
     }
+    let mt = gx_run::mistakes::table(&mistake_arms);
+    assert!(mt.contains("hbot") && mt.contains("heuristic"), "{mt}");
 
     // A changed choice: the first differing turn named is at or after it.
     let g = &r.games[0];

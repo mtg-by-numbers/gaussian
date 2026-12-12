@@ -35,9 +35,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 116 | Group title | none | `definition` | none |
-| 116.1 | Special actions use no stack; not turn-based or state-based actions | `gx-core::legal` special-action rows of the Priority decision | `decision` | follows |
-| 116.2 | The list of special actions | `gx-core::legal` | `decision` | follows |
-| 116.2a | Playing a land; land-play count and timing | `gx-core::legal` land row with `cast_cand` timing and a `TALLY` land count | `decision` | follows |
+| 116.1 | Special actions use no stack; not turn-based or state-based actions | `gx-core::legal` special-action rows of the Priority decision | `decision` | follows; gx follows |
+| 116.2 | The list of special actions | `gx-core::legal` | `decision` | follows; gx not-impl (116.2 not-impl) |
+| 116.2a | Playing a land; land-play count and timing | `gx-core::legal` land row with `cast_cand` timing and a `TALLY` land count | `decision` | follows; gx partial (116.2a partial) |
 | 116.2b | Turning a face-down creature face up | `gx-core::control::special` `turn_face_up` (manifest, cloak, morph and disguise alike) and the `TurnFaceUp` event | `compile` | partial: manifest and cloak paths never reached |
 | 116.2c | Action that ends a continuous effect or stops a delayed trigger | `gx-compile::routine` "any player may" action row on the effect | `compile` | unknown: not reached; gx not-impl: no special action ends an effect or stops a delayed trigger (`gx-core::control::special` lists land plays and turning face up only) |
 | 116.2d | Action to ignore a static ability for a duration | `gx-compile::routine` ignore-action row, `CeAdd` for the duration | `compile` | unknown: not reached; gx not-impl: no special action ignores a static ability (`gx-core::control::special`) |
@@ -49,28 +49,28 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 116.2j | Turning a conspiracy face up | `gx-core::control::priority` special action, `TurnFaceUp`; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 116.2k | Plotting a card from hand | `gx-core::control::special::plot` (the special action, listed with the land plays, turn-ups, suspends and foretells in code order, in the holder's own main phase with the stack empty); scenarios `a-real-plot-card-is-exiled-face-up-for-its-plot-cost` (mutant `PlotNotExiled`) and `a-real-plot-card-waits-for-its-owners-main-phase-and-an-empty-stack` (`PlotAnyTime`) | `compile` | follows; gx follows: a real plot card is exiled from hand face up for its plot cost, without the stack |
 | 116.2m | Unlocking a locked half | none built: `gx-compile::routine` refuses `UnlockDoor` and `LockOrUnlockDoor` as unbuilt (planned door unlock routine) | `compile` | follows; gx unbuilt: no unlock special action (`gx-core::control::special` lists land plays and turning face up only) |
-| 116.3 | After a special action, that player receives priority | `gx-core::control::priority` resume: holder unchanged, passes 0 | `frame` | follows |
+| 116.3 | After a special action, that player receives priority | `gx-core::control::priority` resume: holder unchanged, passes 0 | `frame` | follows; gx follows |
 | 117 | Group title | none | `definition` | none |
-| 117.1 | Priority decides who may act unless an effect instructs | `gx-core::control::priority` | `frame` | follows |
-| 117.1a | Instant any time with priority; others main phase, empty stack | `gx-view::cast_cand` timing column | `view` | follows |
-| 117.1b | Activated abilities any time with priority | `gx-view::cast_cand` activation rows | `view` | follows |
-| 117.1c | Special-action timing | `gx-core::legal` per-action timing flag; the turn-face-up special action is offered with a spell on the stack (`scenarios/708/a-face-down-creature-turns-up-at-any-priority.scn`) | `decision` | follows |
-| 117.1d | Mana abilities with priority, while paying, or when asked | `gx-core::mana` mana-ability rows in Priority and Cast payment decisions | `decision` | follows: no manual mana abilities at priority |
-| 117.2 | Other abilities and actions happen without priority | `gx-core::control` frame order | `frame` | follows |
+| 117.1 | Priority decides who may act unless an effect instructs | `gx-core::control::priority` | `frame` | follows; gx partial (117.1 partial) |
+| 117.1a | Instant any time with priority; others main phase, empty stack | `gx-view::cast_cand` timing column | `view` | follows; gx follows |
+| 117.1b | Activated abilities any time with priority | `gx-view::cast_cand` activation rows | `view` | follows; gx follows |
+| 117.1c | Special-action timing | `gx-core::legal` per-action timing flag; the turn-face-up special action is offered with a spell on the stack (`scenarios/708/a-face-down-creature-turns-up-at-any-priority.scn`) | `decision` | follows; gx partial (117.1c partial) |
+| 117.1d | Mana abilities with priority, while paying, or when asked | `gx-core::mana` mana-ability rows in Priority and Cast payment decisions | `decision` | follows: no manual mana abilities at priority; gx follows |
+| 117.2 | Other abilities and actions happen without priority | `gx-core::control` frame order | `frame` | follows; gx n/a |
 | 117.2a | Triggers can trigger at any time; put on the stack at the next priority | `gx-core::trigger` pending records, put on the stack by `gx-core::control::trigger` | `index` | follows; gx follows: every game's trigger path records a trigger as its event happens (a cast, an activation cost, a resolution) and puts it on the stack at the next priority; scenarios `triggered-abilities-trigger-while-casting-activating-and-resolving`, `every-triggered-ability-waits-and-goes-on-the-stack-at-the-next-priority` |
-| 117.2b | Static abilities apply continuously | `gx-view::ce` | `view` | follows |
-| 117.2c | Turn-based actions happen as steps begin, before priority | `gx-core::control::step` `pc::ACTIONS` (`step.rs:12,418`) | `frame` | follows |
-| 117.2d | State-based actions happen before priority | `gx-core::control::sba` | `frame` | follows |
-| 117.2e | Resolving objects may ask for choices or mana abilities | `gx-core::control::choose` above `Resolve` | `frame` | follows |
-| 117.3 | Who has priority | `gx-core::control::priority` holder register and pass step (`priority.rs:80,353`) | `frame` | follows |
-| 117.3a | Active player gets priority as most steps begin | `gx-core::control::step` pushes Priority with holder = active | `frame` | follows |
-| 117.3b | Active player gets priority after a resolution | `gx-core::control::resolve` pop sets holder = active | `frame` | follows |
-| 117.3c | Casting, activating or a special action keeps priority | `gx-core::control::priority` resume | `frame` | follows |
-| 117.3d | Passing moves priority to the next player; announce floating mana | `gx-core::control::priority` resume Pass | `frame` | follows |
-| 117.4 | All pass in succession: resolve the top object or end the step | `gx-core::control::priority` pass counter | `frame` | follows |
-| 117.5 | SBAs and triggers repeat before each priority | `gx-core::control::priority` pushes `Sba` then `TriggerOrder` until both are empty | `frame` | follows |
+| 117.2b | Static abilities apply continuously | `gx-view::ce` | `view` | follows; gx n/a |
+| 117.2c | Turn-based actions happen as steps begin, before priority | `gx-core::control::step` `pc::ACTIONS` (`step.rs:12,418`) | `frame` | follows; gx follows |
+| 117.2d | State-based actions happen before priority | `gx-core::control::sba` | `frame` | follows; gx follows |
+| 117.2e | Resolving objects may ask for choices or mana abilities | `gx-core::control::choose` above `Resolve` | `frame` | follows; gx n/a |
+| 117.3 | Who has priority | `gx-core::control::priority` holder register and pass step (`priority.rs:80,353`) | `frame` | follows; gx follows |
+| 117.3a | Active player gets priority as most steps begin | `gx-core::control::step` pushes Priority with holder = active | `frame` | follows; gx follows |
+| 117.3b | Active player gets priority after a resolution | `gx-core::control::resolve` pop sets holder = active | `frame` | follows; gx follows |
+| 117.3c | Casting, activating or a special action keeps priority | `gx-core::control::priority` resume | `frame` | follows; gx follows |
+| 117.3d | Passing moves priority to the next player; announce floating mana | `gx-core::control::priority` resume Pass | `frame` | follows; gx follows |
+| 117.4 | All pass in succession: resolve the top object or end the step | `gx-core::control::priority` pass counter | `frame` | follows; gx follows |
+| 117.5 | SBAs and triggers repeat before each priority | `gx-core::control::priority` pushes `Sba` then `TriggerOrder` until both are empty | `frame` | follows; gx follows |
 | 117.6 | Shared team turns: teams hold priority | `gx-core::control::priority` team pass counter; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
-| 117.7 | A newer spell or ability resolves first | `gx-core::control::priority` `stack_top` | `frame` | follows |
+| 117.7 | A newer spell or ability resolves first | `gx-core::control::priority` `stack_top` | `frame` | follows; gx follows |
 
 ## How the reference engines do it
 

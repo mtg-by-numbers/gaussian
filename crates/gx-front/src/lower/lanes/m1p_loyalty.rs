@@ -105,6 +105,31 @@ pub fn intrinsic(card: &mut Card, face: &Value) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// CR 310.4b: a battle face's intrinsic entry with its printed defense in
+/// defense counters, pushed after its printed abilities. The release writes a
+/// printed defense as a bare integer in `characteristics.defense`. A battle
+/// whose defense is missing or outside 0 to 255 refuses `shape:printed
+/// defense`. Not a battle: no change.
+pub fn intrinsic_defense(card: &mut Card, face: &Value) -> Result<(), Refusal> {
+    if !card.is(CardType::Battle) {
+        return Ok(());
+    }
+    let n = face
+        .get("characteristics")
+        .and_then(|c| c.get("defense"))
+        .and_then(Value::int)
+        .filter(|n| (0..=255).contains(n))
+        .ok_or_else(|| shape("printed defense"))?;
+    // Wrong lowering (scenario mutant): no defense entry.
+    if !crate::toggle::on("printed-defense-dropped") {
+        card.abilities.push(Ability::Enter(Box::new(Entry {
+            counters: vec![(Counter::Defense, Num::Fixed(n as i32))],
+            ..Entry::default()
+        })));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,6 +183,35 @@ mod tests {
         );
         let mut creature = Card::default();
         intrinsic(&mut creature, &face).expect("no change");
+        assert!(creature.abilities.is_empty());
+    }
+
+    #[test]
+    fn a_battle_enters_with_its_printed_defense() {
+        let battle = || Card {
+            types: vec![CardType::Battle],
+            ..Card::default()
+        };
+        let face = parse(r#"{"characteristics":{"defense":4}}"#);
+        let mut card = battle();
+        intrinsic_defense(&mut card, &face).expect("lowers");
+        let [Ability::Enter(e)] = card.abilities.as_slice() else {
+            panic!("one entry ability: {:?}", card.abilities);
+        };
+        assert_eq!(e.counters, vec![(Counter::Defense, Num::Fixed(4))]);
+        for bad in [
+            r#"{"characteristics":{"defense":null}}"#,
+            r#"{"characteristics":{}}"#,
+            r#"{"characteristics":{"defense":256}}"#,
+            r#"{"characteristics":{"defense":-1}}"#,
+        ] {
+            assert_eq!(
+                intrinsic_defense(&mut battle(), &parse(bad)),
+                Err("shape:printed defense".to_owned())
+            );
+        }
+        let mut creature = Card::default();
+        intrinsic_defense(&mut creature, &face).expect("no change");
         assert!(creature.abilities.is_empty());
     }
 }

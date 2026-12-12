@@ -284,6 +284,39 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("preflight: compile", r.stdout)
 
+    # The gate's cheap static checks run before fmt: absent SKIP, exit 0 PASS, else FAIL with the first lines.
+    def static_check(self, script, body):
+        write_file(os.path.join(self.wt, "tools", "static", script), body)
+        return self.run_preflight()
+
+    def test_mutant_points_absent_skips(self):
+        r = self.run_preflight()
+        self.assertRegex(r.stdout, r"preflight: mutant-points +SKIP")
+
+    def test_mutant_points_passes(self):
+        r = self.static_check("mutant_points.py", "print('fine')\n")
+        self.assertRegex(r.stdout, r"preflight: mutant-points +PASS")
+
+    def test_mutant_points_failure_prints_first_three_lines(self):
+        r = self.static_check("mutant_points.py", "import sys\nprint('one'); print('two'); print('three'); print('four')\nsys.exit(1)\n")
+        self.assertRegex(r.stdout, r"preflight: mutant-points +FAIL.*one;two;three")
+        self.assertNotIn("four", r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_test_binaries_absent_skips(self):
+        r = self.run_preflight()
+        self.assertRegex(r.stdout, r"preflight: test-binaries +SKIP")
+
+    def test_test_binaries_passes(self):
+        r = self.static_check("test_binaries.py", "print('fine')\n")
+        self.assertRegex(r.stdout, r"preflight: test-binaries +PASS")
+
+    def test_test_binaries_failure_prints_first_three_lines(self):
+        r = self.static_check("test_binaries.py", "import sys\nprint('one'); print('two'); print('three'); print('four')\nsys.exit(1)\n")
+        self.assertRegex(r.stdout, r"preflight: test-binaries +FAIL.*one;two;three")
+        self.assertNotIn("four", r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
     # R54: the generator tests run when a spec TOML, layout or tools/gen changes.
     def test_spec_toml_change_runs_gen_tests(self):
         write_file(os.path.join(self.wt, "tools", "gen", "test_gen.py"),

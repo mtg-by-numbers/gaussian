@@ -21,7 +21,7 @@
 //! search past [`BUDGET`] steps answers false. Fixed arrays, no allocation
 //! (D2).
 
-use gx_prog::spell::Pips;
+use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana;
 
 use super::{FLEX, GROUPS, Supply, TYPE_BITS, accepts, pays_base, pip_of, type_mask};
@@ -62,9 +62,10 @@ pub struct Coupled {
     pub count: [u8; COUPLED],
 }
 
-/// Encodes a 1-unit flexible colour-choice word for [`Coupled::push_entry`].
-pub(crate) fn flex_word(key: u16, mask: u8) -> u32 {
-    mana::word((key & 0xf0ff) | (u16::from(mana::NO_TYPE) << 8), 1)
+/// Encodes a colour-choice word of `n` units of one chosen type for
+/// [`Coupled::push_entry`] (CR 106.1: the units share the choice).
+pub(crate) fn flex_word(key: u16, mask: u8, n: u8) -> u32 {
+    mana::word((key & 0xf0ff) | (u16::from(mana::NO_TYPE) << 8), n)
         | (u32::from(mask & TYPE_BITS) << 24)
 }
 
@@ -257,6 +258,54 @@ impl<'a> Search<'a> {
         (base, search)
     }
 
+    /// The types worth choosing for `m`'s `n`-unit word: each one a pip of
+    /// the cost or of an entry's cost asks for, and one other when generic
+    /// is owed anywhere (units of an unasked type pay only generic alike).
+    fn choices(&self, m: u8) -> u8 {
+        let (mut want, mut generic) = (0u8, self.pips.generic > 0);
+        for (t, &p) in self.pips.typed.iter().take(mana::TYPES).enumerate() {
+            want |= u8::from(p > 0) << t;
+        }
+        for c in self
+            .c
+            .cost
+            .iter()
+            .take(usize::from(self.c.len).min(COUPLED))
+        {
+            generic |= c.get(GENERIC).is_some_and(|&p| p > 0);
+            for (t, &p) in c.iter().take(mana::TYPES).enumerate() {
+                want |= u8::from(p > 0) << t;
+            }
+        }
+        let other = m & !want;
+        let one = other.isolate_lowest_one();
+        (m & want) | if generic { one } else { 0 }
+    }
+
+    /// The words an entry's yield `ws` can add: itself, or for a colour
+    /// choice of `n > 1` units one plain word per type worth choosing (one
+    /// type for all `n`, CR 106.1).
+    fn alts(&self, ws: [u32; COUPLED_WORDS]) -> ([[u32; COUPLED_WORDS]; mana::TYPES], usize) {
+        let mut out = [[0; COUPLED_WORDS]; mana::TYPES];
+        let (m, n) = (
+            (ws[0] >> 24) as u8 & TYPE_BITS,
+            ((ws[0] >> 16) & 0xff) as u8,
+        );
+        if m == 0 || n < 2 {
+            return ([ws; mana::TYPES], 1);
+        }
+        let key = mana::key_of(ws[0]) & 0xf0ff;
+        let tries = self.choices(m);
+        let mut len = 0;
+        for t in (0..mana::TYPES as u8).filter(|&t| tries >> t & 1 == 1) {
+            if let Some(o) = out.get_mut(len) {
+                *o = [mana::word(key | (u16::from(t) << 8), n), 0];
+                len += 1;
+            }
+        }
+        (out, len)
+    }
+
     fn entry(
         &mut self,
         (i, passes): (usize, u8),
@@ -298,9 +347,12 @@ impl<'a> Search<'a> {
             if let Some(l) = nl.get_mut(i) {
                 *l -= u8::from(*l != REPEAT);
             }
-            let mut nc = *cur;
-            nc.add(ws);
-            return self.cost((i, passes), (&rest, avail, &nc, nl), cost, min_first, None);
+            let (alts, len) = self.alts(ws);
+            return alts.iter().take(len).any(|&w| {
+                let mut nc = *cur;
+                nc.add(w);
+                self.cost((i, passes), (&rest, avail, &nc, nl), cost, min_first, None)
+            });
         }
         false
     }
