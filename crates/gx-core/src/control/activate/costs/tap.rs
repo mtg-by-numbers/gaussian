@@ -54,7 +54,7 @@ use gx_view::repl_index;
 
 use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
-use super::{NIBBLE, PART, Paid, SLOT_BASE, Who, fit_set, fits, pool};
+use super::{NIBBLE, PART, Paid, SLOT_BASE, Who, each, fit_set};
 use crate::legal::{Sink, class, code};
 
 /// The cost plan's `x` word (05-cost-plan.toml: `PLAN + 14`), a
@@ -86,25 +86,19 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     l: &Leg,
     w: Who,
 ) -> bool {
-    if cx.pull(ViewId::Chars).is_err() {
-        debug_assert!(false, "costs::tap::payable: Chars not pulled by the caller");
-        return false;
-    }
     let need = i64::from(l.n);
-    let set = pool(cx, l, w.0);
+    if l.kind != leg::TAP_POWER {
+        let mut have = 0i64;
+        each(cx, l, w, |_| {
+            have += 1;
+            have < need
+        });
+        return have >= need;
+    }
+    let set = fit_set(cx, l, w);
     let mut have = 0i64;
     for si in members(&set, 0) {
-        if !fits(cx, l, w, si) {
-            continue;
-        }
-        if l.kind == leg::TAP_POWER {
-            have += power(cx, si).max(0);
-        } else {
-            have += 1;
-            if have >= need {
-                return true;
-            }
-        }
+        have += power(cx, si).max(0);
     }
     have >= need
 }
@@ -211,6 +205,16 @@ pub(super) fn cant_discard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     cant_event(cx, si, EventKind::ZoneMove, |src, obj| {
         Event::zone_move(src, obj, to, Cause::Discard)
     })
+}
+
+/// Whether some indexed replacement watches events of `kind`. With none,
+/// [`cant_event`] is false for every object.
+pub(super) fn watched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    kind: EventKind,
+) -> bool {
+    cx.pull(ViewId::ReplIndex).is_ok()
+        && repl_index::read(&*cx.d).is_ok_and(|idx| idx.kinds() & kind.mask() != 0)
 }
 
 /// Whether a `class::CANT` replacement drops the event `make` builds for the
