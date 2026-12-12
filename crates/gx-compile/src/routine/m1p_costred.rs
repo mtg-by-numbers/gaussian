@@ -39,11 +39,12 @@
 //! filter (`engine:conditional cast cost count`).
 //!
 //! A reduction whose count is a battlefield filter of several clauses (an
-//! opponent's, a keyword, a colour, a counter, attacking, legendary, not a
-//! land) keeps the compiled filter in `alt.filter` with no type mask and no
+//! opponent's, a keyword, a colour, attacking, legendary, not a land) keeps the compiled filter in `alt.filter` with no type mask and no
 //! subtype (`gx_prog::casting::Casting::filtered`): the engine's counted walk
-//! tests each permanent against it, the caster being "you". A filtered count
-//! under an alternative cost refuses.
+//! tests each permanent against it, the caster being "you". A filter that reads
+//! a fact the walk does not fill refuses by the fact's name
+//! (`engine:count reduction of counters`, [`unfilled`]). A filtered count under
+//! an alternative cost refuses.
 
 use crate::casting::{pips_of, type_mask};
 use crate::filter::{Refusal, Subtypes};
@@ -160,7 +161,7 @@ pub(crate) fn conditional(
 }
 
 /// The refusal of a count the record cannot hold.
-const COUNT: &str = "engine:conditional cast cost count";
+pub(crate) const COUNT: &str = "engine:conditional cast cost count";
 
 /// A casting reduction or alternative cost gated on a living opponent having
 /// at least `n` seat counters (CR 122.1f, 601.2f, 118.7, 118.9; corrupted).
@@ -234,9 +235,10 @@ fn yard_mask(set: &ObjSet) -> Option<u16> {
 
 /// The battlefield count of `set` as one compiled filter (CR 601.2f, 118.7a):
 /// the engine tests each battlefield object against it with the caster as
-/// "you", so a controller, keyword, colour, counter, attacking, legendary or
-/// negated clause rides in the filter. A set that is not the battlefield, or
-/// whose filter holds no clause at all, refuses.
+/// "you", so a controller, keyword, colour, attacking, legendary or negated
+/// clause rides in the filter. A set that is not the battlefield, or whose
+/// filter holds no clause at all, refuses; so does one that reads a fact the
+/// count does not fill ([`unfilled`]), by that fact's name.
 pub(crate) fn filtered(set: &ObjSet, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
     let ObjSet::Zone {
         zone: Zone::Battlefield,
@@ -246,11 +248,57 @@ pub(crate) fn filtered(set: &ObjSet, st: &Subtypes) -> Result<gx_prog::filter::F
     else {
         return Err(COUNT.into());
     };
-    let f = crate::filter::compile(filter, crate::filter::Site::Other, st)?;
+    // Every `needs` bit passes here, so `unfilled` names the one that fails.
+    let f = crate::filter::compile_with(filter, crate::filter::Site::Other, st, u16::MAX)?;
     if f.is_any() {
         return Err(COUNT.into());
     }
-    Ok(f)
+    match unfilled(&f) {
+        Some(fact) => Err(format!("engine:count reduction of {fact}")),
+        None => Ok(f),
+    }
+}
+
+/// The first fact `f` reads that `gx-core::control::cast::affinity` does not
+/// fill as it counts (CR 601.2f): it tests the object's signature (types,
+/// colours, keywords, controller, owner, tapped, attacking, blocking, token),
+/// power, toughness, mana value, subtypes, commander mark and this-turn
+/// history, with the caster as "you" and no source. "Another" holds for every
+/// permanent, as the spell is not one (CR 601.2a). The list names what is
+/// filled, so an atom added later refuses until the count fills it.
+fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
+    use gx_prog::filter::{atom, cmp};
+    f.atoms.iter().take(f.atoms_n.into()).find_map(|a| {
+        if a.cmp & cmp::OPND_MASK != 0 {
+            return Some("a computed number");
+        }
+        Some(match a.kind {
+            atom::POWER
+            | atom::TOUGHNESS
+            | atom::MANA_VALUE
+            | atom::SUBTYPE
+            | atom::SUBTYPE_IN
+            | atom::SOURCE
+            | atom::TYPE_ANY
+            | atom::COMMANDER
+            | atom::ENTERED_THIS_TURN
+            | atom::WAS_DEALT_DAMAGE_THIS_TURN
+            | atom::ATTACKED_THIS_TURN
+            | atom::DEALT_DAMAGE_THIS_TURN => return None,
+            atom::COUNTERS => "counters",
+            atom::WORN => "attachment state",
+            atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_TO_TARGET => "an attachment",
+            atom::ATTACKING_SEAT | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
+            atom::UNBLOCKED => "unblocked attackers",
+            atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
+            atom::DEALT_TO_CONTROLLER => "damage by the source",
+            atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
+                "a named player"
+            }
+            atom::TARGET_REF => "a target",
+            _ => "another fact",
+        })
+    })
 }
 
 /// The battlefield count of `set`: whether only the caster's permanents

@@ -129,3 +129,98 @@ fn attacking_creatures_compile_to_a_filtered_record() {
     .expect("compiles");
     assert!(r.filtered());
 }
+
+/// The battlefield set of creatures that also match `f`.
+fn creatures(f: Filter) -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Type(CardType::Creature), f]),
+    }
+}
+
+/// CR 601.2f: a filter that reads a fact the count does not fill refuses by the
+/// fact's name, plain or negated: it would read a default and charge wrongly.
+#[test]
+fn a_fact_the_count_does_not_fill_refuses_by_name() {
+    use gx_ir::filter::ObjRef;
+    use gx_ir::filter::Prop;
+    use gx_ir::value::{Cmp, Value};
+    let counters = Filter::Counters {
+        kind: 1,
+        cmp: Cmp::Ge,
+        value: Value::Fixed(1),
+    };
+    for (f, fact) in [
+        (counters, "counters"),
+        (Filter::Modified, "attachment state"),
+        (Filter::Equipped, "attachment state"),
+        (Filter::Enchanted, "attachment state"),
+        (Filter::AttachedTo(ObjRef::Source), "an attachment"),
+        (Filter::AttachedTo(ObjRef::Target(0)), "an attachment"),
+        (
+            Filter::SameObject(ObjRef::AttachedToSource),
+            "an attachment",
+        ),
+        (
+            Filter::AttackingPlayer(Relation::You),
+            "the attacked player",
+        ),
+        (
+            Filter::AttackingPlayer(Relation::Opponent),
+            "the attacked player",
+        ),
+        (Filter::AttackedControllerThisCombat, "the attacked player"),
+        (Filter::Unblocked, "unblocked attackers"),
+        (Filter::ChosenType, "a chosen value"),
+        (Filter::ChosenColour, "a chosen value"),
+        (
+            Filter::DealtDamageToControllerBySource,
+            "damage by the source",
+        ),
+        (
+            Filter::Controller(Relation::DefendingPlayerOfSource),
+            "a named player",
+        ),
+        (Filter::Controller(Relation::EventSubject), "a named player"),
+        (
+            Filter::Controller(Relation::OpponentSeat(0)),
+            "a named player",
+        ),
+        (Filter::SameObject(ObjRef::SourceCard), "another fact"),
+    ] {
+        let want = Err(format!("engine:count reduction of {fact}"));
+        assert_eq!(row_of(creatures(f.clone())), want, "{f:?}");
+        let not = Filter::Not(Box::new(f));
+        assert_eq!(row_of(creatures(not.clone())), want, "{not:?}");
+    }
+    // A number that is not a constant has no value as costs are determined.
+    let x = Filter::Compare(Prop::Power, Cmp::Ge, Value::X);
+    assert!(row_of(creatures(x)).is_err());
+}
+
+/// The facts the count fills: the object's signature, numbers, subtypes,
+/// commander mark and this-turn history.
+#[test]
+fn a_fact_the_count_fills_compiles() {
+    use gx_ir::filter::Prop;
+    use gx_ir::value::{Cmp, Value};
+    for f in [
+        Filter::Attacking,
+        Filter::Blocking,
+        Filter::Tapped,
+        Filter::Token,
+        Filter::Commander,
+        Filter::Transformed,
+        Filter::Subtype("Goblin".to_owned()),
+        Filter::Owner(Relation::Opponent),
+        Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4)),
+        Filter::EnteredThisTurn,
+        Filter::WasDealtDamageThisTurn,
+        Filter::AttackedThisTurn,
+        Filter::DealtDamageThisTurn,
+    ] {
+        let r = row_of(creatures(f.clone())).unwrap_or_else(|e| panic!("{f:?}: {e}"));
+        assert!(r.filtered(), "{f:?}");
+    }
+}

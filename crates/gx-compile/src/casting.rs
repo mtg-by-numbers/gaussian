@@ -152,8 +152,11 @@ fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Refusal> {
             return Err("engine:count reduction".into());
         }
         let mut r = counted(flag::PER_TYPE | flag::ANY_CONTROLLER, 0, 0);
-        r.alt.filter = crate::routine::m1p::costred::filtered(set, st)
-            .map_err(|_| "engine:count reduction".to_owned())?;
+        use crate::routine::m1p::costred;
+        r.alt.filter = costred::filtered(set, st).map_err(|e| match e.as_str() {
+            costred::COUNT => "engine:count reduction".to_owned(),
+            _ => e,
+        })?;
         return Ok(r);
     };
     let extra = match (zone, players) {
