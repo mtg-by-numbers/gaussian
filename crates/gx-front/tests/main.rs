@@ -37,6 +37,7 @@ files! {
     attack_where = "attack_where.rs",
     attacked_by_damage = "attacked_by_damage.rs",
     attacks_defender = "attacks_defender.rs",
+    attacks_player = "attacks_player.rs",
     attacks_with = "attacks_with.rs",
     backup = "backup.rs",
     batch_trigger = "batch_trigger.rs",
