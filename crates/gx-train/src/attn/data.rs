@@ -24,7 +24,9 @@ use crate::Error;
 use crate::attn::fit::AttnSettings;
 use crate::attn::input::{AttnTarget, InputScratch, InputV3};
 use crate::corpus::{self, Corpus, CorpusMeta, Record};
-use crate::fit::{Policy, Value, held_out, outcome_target, policy_target, value_target};
+use crate::fit::{
+    Policy, Value, held_out, outcome_target, policy_mask, policy_target, value_target,
+};
 
 /// Maximum seats stored inline in [`SampleTargets`].
 pub const MAX_SEATS: usize = 8;
@@ -97,6 +99,9 @@ pub struct AttnData {
     pub obs: ObsArena,
     pub targets: Vec<SampleTargets>,
     pub policy_arena: Vec<f32>,
+    /// Candidate mask per policy row, parallel to `policy_arena` (every row
+    /// `true` when the record is unmarked or masking is off).
+    pub policy_mask_arena: Vec<bool>,
     pub opt_q_arena: Vec<f32>,
     pub opt_q_mask_arena: Vec<bool>,
     pub train: Vec<usize>,
@@ -295,7 +300,7 @@ fn ingest_sample<R: Borrow<Record>>(
     };
 
     let (outcome_opt, value_opt) = value_targets(r, m, s.resolved_value(), &abs_at);
-    let (policy_off, policy_len) = push_policy(data, r, one, s.policy)?;
+    let (policy_off, policy_len) = push_policy(data, r, one, (s.policy, s.cand_mask))?;
     let (place2, place2_len) = place2_target(r, (m, seats), &abs_at);
     let (surv, surv_len) = surv_target(r, (m, seats), &abs_at);
     let (lead4, lead4_len) = lead4_target((records, pos), meta, m, &abs_at);
@@ -364,12 +369,18 @@ fn push_policy(
     data: &mut AttnData,
     r: &Record,
     one: u64,
-    policy: Policy,
+    (policy, cand_mask): (Policy, bool),
 ) -> Result<(u32, u16), Error> {
     let policy_off = u32::try_from(data.policy_arena.len())
         .map_err(|_| Error::Input("policy_arena offset overflow"))?;
     let policy_len = if let Some(p) = policy_target(r, one, policy) {
         data.policy_arena.extend_from_slice(&p);
+        let mask = policy_mask(r, p.len(), cand_mask);
+        if mask.is_empty() {
+            data.policy_mask_arena.resize(data.policy_arena.len(), true);
+        } else {
+            data.policy_mask_arena.extend_from_slice(&mask);
+        }
         u16::try_from(p.len()).map_err(|_| Error::Input("policy length exceeds u16"))?
     } else {
         0
@@ -512,6 +523,7 @@ impl AttnData {
             obs: ObsArena::default(),
             targets: Vec::new(),
             policy_arena: Vec::new(),
+            policy_mask_arena: Vec::new(),
             opt_q_arena: Vec::new(),
             opt_q_mask_arena: Vec::new(),
             train: Vec::new(),
@@ -651,6 +663,14 @@ impl AttnData {
         &self.policy_arena[off..off + len]
     }
 
+    /// Candidate mask for sample target `t`'s policy rows.
+    #[inline]
+    pub fn policy_mask_slice(&self, t: &SampleTargets) -> &[bool] {
+        let off = t.policy_off as usize;
+        let len = usize::from(t.policy_len);
+        &self.policy_mask_arena[off..off + len]
+    }
+
     /// `(opt_q, opt_q_mask)` slices for sample target `t`.
     #[inline]
     pub fn opt_q_slice(&self, t: &SampleTargets) -> (&[f32], &[bool]) {
@@ -670,6 +690,7 @@ impl AttnData {
         AttnTarget {
             value: t.value(),
             policy: self.policy_slice(t),
+            policy_mask: self.policy_mask_slice(t),
             place2: t.place2(),
             surv: t.surv(),
             lead4: t.lead4(),
@@ -694,6 +715,7 @@ impl AttnData {
         self.obs.mem_bytes()
             + self.targets.capacity() * core::mem::size_of::<SampleTargets>()
             + self.policy_arena.capacity() * core::mem::size_of::<f32>()
+            + self.policy_mask_arena.capacity() * core::mem::size_of::<bool>()
             + self.opt_q_arena.capacity() * core::mem::size_of::<f32>()
             + self.opt_q_mask_arena.capacity() * core::mem::size_of::<bool>()
             + (self.train.capacity() + self.held.capacity()) * core::mem::size_of::<usize>()

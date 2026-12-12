@@ -667,3 +667,45 @@ fn capped_no_winner_trains_both_archs_and_reports_share() {
     check(gx_infer::load(&r_attn.file, &Registry::builtin(), &Archs::for_level(lv)).expect("load").as_ref(), &ROWS_2, &[]).expect("attn kit");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `attn/1` takes the policy softmax over the root candidates: a record with
+/// every row marked (or none) fits as unmasked does, bit for bit; a partial
+/// mark changes the fit and the data carries it, for visits and completed-Q.
+#[test]
+fn candidate_mask_matches_unmasked_when_all_or_none_marked() {
+    let lv = Level::SCALAR;
+    let c_all = synthetic_corpus(4);
+    let mut c_none = c_all.clone();
+    c_none.records.iter_mut().for_each(|r| r.cand.clear());
+    let mut c_some = c_all.clone();
+    c_some.records.iter_mut().for_each(|r| {
+        let n = r.cand.len();
+        r.cand = (0..n).map(|i| i + 1 < n.max(2)).collect();
+    });
+    for policy in [Policy::Visits, Policy::completed_q()] {
+        let mk = |cand_mask| AttnSettings {
+            seed: 3,
+            epochs: 2,
+            batch: 8,
+            holdout: 0.25,
+            policy,
+            cand_mask,
+            cfg: AttnTrainCfg { model: Cfg::DEFAULT, ..AttnTrainCfg::default() },
+            ..AttnSettings::default()
+        };
+        let digest = |c: &Corpus, cand_mask| {
+            let s = mk(cand_mask);
+            let d = AttnData::from_corpus(c, &s, None).expect("data");
+            fit(lv, &s, &d, |_| {}).expect("fit").digest()
+        };
+        let want = digest(&c_all, false);
+        assert_eq!(digest(&c_all, true), want, "{policy}: every row marked");
+        assert_eq!(digest(&c_none, true), want, "{policy}: unmarked");
+        assert_eq!(digest(&c_some, false), want, "{policy}: masking off");
+        assert_ne!(digest(&c_some, true), want, "{policy}: partial mark");
+        let s = mk(true);
+        let d = AttnData::from_corpus(&c_some, &s, None).expect("data");
+        assert_eq!(d.policy_mask_arena.len(), d.policy_arena.len());
+        assert!(d.policy_mask_arena.iter().any(|&m| !m));
+    }
+}
