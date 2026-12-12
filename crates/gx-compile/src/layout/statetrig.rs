@@ -21,7 +21,7 @@
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Relation};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::{Cond, On, cond};
@@ -58,7 +58,10 @@ fn with_source(f: &Filter) -> Filter {
 /// A count of permanents as a row: the shared intervening-"if" fold of the
 /// same `Compare`, tested as a state (`On::State`).
 fn count(set: &ObjSet, op: Cmp, n: i32, st: &Subtypes) -> Result<Cond, Refusal> {
-    if let ObjSet::Zone { filter: f, .. } = set {
+    if let ObjSet::Zone {
+        filter: f, players, ..
+    } = set
+    {
         if reads(f, |x| matches!(x, Filter::ChosenColour)) {
             return Err("engine:state trigger chosen colour".into());
         }
@@ -71,7 +74,12 @@ fn count(set: &ObjSet, op: Cmp, n: i32, st: &Subtypes) -> Result<Cond, Refusal> 
                 Filter::Controller(r) | Filter::Owner(r) if *r != Relation::You
             )
         };
-        if !some && reads(f, opp) {
+        // A graveyard names its players beside the filter (CR 404.1).
+        let theirs = matches!(
+            players,
+            Some(PlayerSet::Opponents(_) | PlayerSet::OpponentsExcept(_))
+        );
+        if !some && (theirs || reads(f, opp)) {
             return Err("engine:state trigger opponent count".into());
         }
     }

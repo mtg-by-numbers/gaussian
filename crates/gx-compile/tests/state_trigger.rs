@@ -134,6 +134,19 @@ fn an_opponents_count_is_only_more_than_none() {
         row(set(), Cmp::Eq, 0).err().as_deref(),
         Some("engine:state trigger opponent count")
     );
+    // A graveyard names the opponents beside its filter.
+    let yards = |players| ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(players),
+        filter: Filter::Card,
+    };
+    let theirs = || yards(PlayerSet::Opponents(PlayerRef::You));
+    assert_eq!(
+        row(theirs(), Cmp::Ge, 7).err().as_deref(),
+        Some("engine:state trigger opponent count")
+    );
+    let yours = yards(PlayerSet::One(PlayerRef::You));
+    assert_eq!(row(yours, Cmp::Ge, 7).unwrap().kind, cond::COUNT);
 }
 
 /// A chosen colour is a choice the state row cannot read: refused by name.
