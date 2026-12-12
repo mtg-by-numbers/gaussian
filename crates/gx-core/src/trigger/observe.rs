@@ -201,6 +201,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     out: &mut Matches,
 ) -> Result<(), TrigError> {
     let idx = trig_index::read(d).map_err(TrigError::Derive)?;
+    let again = prog.has_trigger_again();
     for (ri, ev) in rows.iter().enumerate() {
         let from = out.before().get(ri).map_or(zone::NONE, |b| b.zone());
         let Some(c) = candidates(g, &idx, ev, from) else {
@@ -229,32 +230,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     {
                         continue;
                     }
-                    let subject = if ev.kind == K::DamageDealt as u8 {
-                        if e.flags & flags::GROUP != 0 {
-                            dmgtrig::subject(prog, &e, ev)
-                        } else {
-                            at.subject
-                        }
-                    } else if e.flags & flags::GROUP != 0
-                        && ev.cause == gx_state::event::emit::act_kind::BLOCKERS_DECLARED
-                        && gx_state::mutant::on("blocked-group-unnamed")
-                    {
-                        // Engine point (CR 509.3c, 603.2): the declaration of blockers
-                        // names no attacker for its group.
-                        0
-                    } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
-                        // CR 303.4, 603.2: a step row about the controller of the
-                        // enchanted object reads that object as "that creature".
-                        subject::step_host(g, &e)
-                    } else if ev.kind == K::CastCommitted as u8
-                        && gx_state::mutant::on("cast-subject-reads-source")
-                    {
-                        // Engine point (CR 603.2, 601.2i): the cast's group names the
-                        // trigger's own source, not the spell that was cast.
-                        e.source
-                    } else {
-                        at.subject
-                    };
+                    let subject = leader_subject(g, prog, &e, &at);
                     let mut amount = if back { carry::amount(g, &e, &at) } else { 0 };
                     // CR 120.10: an excess-damage row hears the batch's excess only.
                     if ev.kind == K::DamageDealt as u8 && dmgtrig::excess_row(prog, &e) {
@@ -273,6 +249,10 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         amount,
                     };
                     out.push(m)?;
+                    // CR 603.2d: each extra trigger is the same match again.
+                    if again && ev.kind != K::DamageDealt as u8 {
+                        super::again::repeat(g, d, prog, (&e, &at), m, out)?;
+                    }
                     // Engine point (CR 702.29d): a cycled card's discard matches twice.
                     if gx_state::mutant::on("cycled-discard-triggers-twice")
                         && ev.flags() & gx_state::event::emit::CYCLED != 0
@@ -290,6 +270,43 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
     }
     Ok(())
+}
+
+/// The object a leader match names (CR 603.2, 120.3, 303.4, 509.3c): what its
+/// entry's row reads as "that creature".
+#[inline]
+fn leader_subject<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+) -> u32 {
+    let ev = at.ev;
+    if ev.kind == K::DamageDealt as u8 {
+        if e.flags & flags::GROUP != 0 {
+            dmgtrig::subject(prog, e, ev)
+        } else {
+            at.subject
+        }
+    } else if e.flags & flags::GROUP != 0
+        && ev.cause == gx_state::event::emit::act_kind::BLOCKERS_DECLARED
+        && gx_state::mutant::on("blocked-group-unnamed")
+    {
+        // Engine point (CR 509.3c, 603.2): the declaration of blockers
+        // names no attacker for its group.
+        0
+    } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
+        // CR 303.4, 603.2: a step row about the controller of the
+        // enchanted object reads that object as "that creature".
+        subject::step_host(g, e)
+    } else if ev.kind == K::CastCommitted as u8 && gx_state::mutant::on("cast-subject-reads-source")
+    {
+        // Engine point (CR 603.2, 601.2i): the cast's group names the
+        // trigger's own source, not the spell that was cast.
+        e.source
+    } else {
+        at.subject
+    }
 }
 
 /// The tests after the bucket: qualifier, subject filter, "one or more",

@@ -661,6 +661,18 @@ pub trait Program {
     fn has_ascend(&self) -> bool {
         false
     }
+    /// Whether any face carries an ability that makes another trigger an
+    /// additional time ([`trigger_again`](Self::trigger_again), CR 603.2d):
+    /// the trigger path asks nothing more when false. False by default.
+    fn has_trigger_again(&self) -> bool {
+        false
+    }
+    /// Extra-trigger ability `k` of face `face` of card `card` (CR 603.2d),
+    /// in printed order; None past the last. None by default.
+    fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
+        let _ = (card, face, k);
+        None
+    }
     /// Sorted, distinct face/half name ids of cards present in the game (CR 201.4, 709.4a).
     fn choosable_names(&self) -> &[u32] {
         &[]

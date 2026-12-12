@@ -75,6 +75,8 @@ pub(super) struct Row {
     pub(super) combat_checks: Vec<CombatCheck>,
     /// Its rules whose subject is a seat (`Program::player_rules`).
     pub(super) player_rules: Vec<gx_prog::player_rule::PlayerRule>,
+    /// Its extra-trigger abilities (`Program::trigger_again`, CR 603.2d).
+    pub(super) again: Vec<gx_prog::again::Again>,
     /// The spell can't be countered (`Program::cant_be_countered`, CR 101.2).
     pub(super) cant_be_countered: bool,
     /// Printed ward mana cost (CR 702.21a).

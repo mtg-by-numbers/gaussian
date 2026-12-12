@@ -406,6 +406,12 @@ macro_rules! forward_program {
         fn has_ascend(&$s) -> bool {
             $inner.has_ascend()
         }
+        fn has_trigger_again(&$s) -> bool {
+            $inner.has_trigger_again()
+        }
+        fn trigger_again(&$s, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
+            $inner.trigger_again(card, face, k)
+        }
         fn choosable_names(&$s) -> &[u32] {
             $inner.choosable_names()
         }
