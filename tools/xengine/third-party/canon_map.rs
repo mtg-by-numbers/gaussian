@@ -294,10 +294,10 @@ impl TakeBacks {
         self.n > MAX_ATTACK_TAKE_BACKS
     }
 }
-/// The most decisions one turn may ask before the driver ends the game as excluded. A whole game asks a few hundred to a
-/// few thousand; a turn past this is a policy repeating a free action (a `{0}` ability activated at every priority) while
-/// each answer costs the engine more than the last.
-pub const MAX_TURN_DECISIONS: u32 = 2_000;
+/// The most decisions one turn may ask before the driver ends the game as excluded. No rule ends such a turn: this only
+/// stops a policy that repeats a free action (a `{0}` ability activated at every priority) without end, while each answer
+/// costs the engine more than the last. The longest turn seen to end recorded 13,829.
+pub const MAX_TURN_DECISIONS: u32 = 20_000;
 
 /// The decisions asked this turn (`MAX_TURN_DECISIONS`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
