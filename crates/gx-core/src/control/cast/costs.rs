@@ -93,6 +93,26 @@ pub(super) fn pre_mana_alt<G: gx_state::event::EmitStore>(
     alt_leg(g, prog, slot).is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
 }
 
+/// The life leg of the flashback permission the spell in `slot` was cast with
+/// (CR 702.34a, 118.3, 601.2h); `None` for any other cast or a flashback of
+/// mana only.
+fn flashback_leg<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+) -> Option<Leg> {
+    let (card, face, as_) = g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .map(|s| (s.card, s.face, s.cast_as))?;
+    if as_ != super::origin::FLASHBACK || gx_state::mutant::on("flashback-life-not-paid") {
+        return None;
+    }
+    let rec = prog.casting(card, face).iter().find(|c| c.flashback())?;
+    (rec.alt.kind == leg::LIFE).then_some(rec.alt)
+}
+
 /// The leg this cast pays at stage `COSTS`: the alternative cost's non-mana
 /// part when the frame took the alternative (CR 601.2b, 118.9), else the
 /// sacrifice of a kicker the caster paid (CR 702.33a, 118.3) or a required
@@ -108,6 +128,7 @@ fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 601.2b, 601.2h, 118.8, 702.81a: else the required additional
         // cost's part or retrace's mandatory discard-a-land leg.
         return super::kick_cost::leg(cx.g, prog, o.slot, addl)
+            .or_else(|| flashback_leg(cx.g, prog, o.slot))
             .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl))
             .or_else(|| super::origin::retrace::leg(cx.g, o.slot));
     }
@@ -693,7 +714,8 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             || (cx.env.has_casting
                 && (super::required_cost::of_slot(cx.g, prog, o.slot, addl)
                     .is_some_and(|l| l.kind != leg::TAP_UNTAPPED)
-                    || super::origin::retrace::leg(cx.g, o.slot).is_some()))
+                    || super::origin::retrace::leg(cx.g, o.slot).is_some()
+                    || flashback_leg(cx.g, prog, o.slot).is_some()))
     };
     // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits
     // without paying the leg.

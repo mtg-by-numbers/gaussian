@@ -1,0 +1,33 @@
+# A flashback cost of mana and 3 life cannot be paid by a player with 2 life:
+# life is paid only up to the life one has (CR 119.4), and a cost is paid in
+# full while casting (CR 601.2h), so the cast is not offered from the graveyard
+# though the mana is there. A second card whose flashback is mana only is cast
+# first, to show the mana is real: one {R} is left for the other card.
+scenario a-flashback-with-life-is-not-offered-below-the-life-cost
+cites 601.2h
+source cr-rule 601.2h
+seats 2
+format duel
+tag cast keyword flashback cost
+def "Ember Verse" sorcery cost {2}{R} alt-cost "{R}" alt-life 3 target player does "LOSE_LIFE r0, #1; RET"
+def "Plain Verse" sorcery cost {2}{R} alt-cost "{R}" target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 graveyard "Ember Verse" as @verse
+card p1 graveyard "Plain Verse" as @plain
+mana p1 {R}{R}
+life p1 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @plain as flashback target p2
+p1 pass
+p2 pass
+
+[expect]
+pool p1 1
+life p1 2
+not-offered cast @verse as flashback
