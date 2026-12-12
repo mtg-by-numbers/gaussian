@@ -317,6 +317,39 @@ class PreflightTests(unittest.TestCase):
         self.assertNotIn("four", r.stdout)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
+    # The docs-site build check runs when docs/ or tools/site/ changes; no markdown package is a SKIP.
+    def docs_site_change(self, build_body):
+        write_file(os.path.join(self.wt, "tools", "site", "build.py"), build_body)
+        write_file(os.path.join(self.wt, "docs", "page.md"), "# page\n")
+
+    def test_docs_site_passes(self):
+        self.docs_site_change("print('built')\n")
+        r = self.run_preflight()
+        self.assertRegex(r.stdout, r"preflight: docs-site +PASS")
+
+    def test_docs_site_failure_prints_first_three_lines(self):
+        self.docs_site_change("import sys\nprint('one'); print('two'); print('three'); print('four')\nsys.exit(1)\n")
+        r = self.run_preflight()
+        self.assertRegex(r.stdout, r"preflight: docs-site +FAIL.*one;two;three")
+        self.assertNotIn("four", r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_docs_site_skips_without_a_docs_change(self):
+        write_file(os.path.join(self.wt, "tools", "site", "build.py"), "raise SystemExit(1)\n")
+        self.git(self.wt, "add", "-A")
+        self.git(self.wt, "commit", "-q", "-m", "site builder on the base only")
+        self.git(self.wt, "push", "-q", "origin", "ci-lane:main")
+        r = self.run_preflight()
+        self.assertRegex(r.stdout, r"preflight: docs-site +SKIP.*no docs")
+
+    def test_docs_site_skips_when_markdown_is_missing(self):
+        self.docs_site_change("raise SystemExit(1)\n")
+        shadow = os.path.join(self.tmp, "shadow")
+        write_file(os.path.join(shadow, "markdown.py"), "raise ImportError('no markdown')\n")
+        r = self.run_preflight(PYTHONPATH=shadow)
+        self.assertRegex(r.stdout, r"preflight: docs-site +SKIP.*markdown")
+        self.assertNotRegex(r.stdout, r"docs-site +FAIL")
+
     # R54: the generator tests run when a spec TOML, layout or tools/gen changes.
     def test_spec_toml_change_runs_gen_tests(self):
         write_file(os.path.join(self.wt, "tools", "gen", "test_gen.py"),

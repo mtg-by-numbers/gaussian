@@ -19,6 +19,8 @@
 #   census-data tools/build/tests/census_data_test.py
 #   mutant-points tools/static/mutant_points.py (every on(..) site has its POINTS row; no build)
 #   test-binaries tools/static/test_binaries.py (one test binary per crate; no build)
+#   docs-site   tools/site/build.py --check, when the diff touches docs/, tools/site/ or a page builder
+#               (~6 s, as the gate's docs-site); SKIP otherwise or when the markdown package is missing
 #   fmt         cargo fmt --all --check
 #   ratchet     tools/static/ratchet.py (nice -n 19, job budget)
 #   docs        tools/spike/check.py
@@ -521,6 +523,22 @@ prot_status=${prot_out%%$'\t'*}
 prot_msg=${prot_out#*$'\t'}
 report protected "$prot_status" $((SECONDS - t0)) "$prot_msg"
 case "$prot_msg" in OVERRIDE*) OVERRIDES+=("${prot_msg%%: *}") ;; esac
+
+# 11a. docs-site: the gate's docs-site build check (a nav title over 26 characters, a broken link)
+# ran only in CI (#4300, #4311). Same trigger paths as the gate; the pinned markdown package must
+# already be importable (no install here), else SKIP with a line saying so.
+t0=$SECONDS
+if ! grep -qE '^(docs/|tools/site/|tools/spike/site\.py$|tools/bench/(page|charts|manifest|notes|scaling_page|speed_sections)\.py$)' "$changed_file"; then
+	report docs-site SKIP $((SECONDS - t0)) "no docs/ or tools/site/ change"
+elif [ ! -f tools/site/build.py ]; then
+	report docs-site SKIP $((SECONDS - t0)) "tools/site/build.py absent"
+elif ! python3 -c 'import markdown' 2>/dev/null; then
+	report docs-site SKIP $((SECONDS - t0)) "python markdown package missing offline (CI runs this check)"
+elif sc_out=$(python3 tools/site/build.py --check 2>&1); then
+	report docs-site PASS $((SECONDS - t0)) "ok"
+else
+	report docs-site FAIL $((SECONDS - t0)) "$(printf '%s\n' "$sc_out" | head -3 | paste -sd ';' -)"
+fi
 
 # 11b. gen-tests: a spec TOML, layout or generator change can break tools/gen/test_gen.py, which
 # only the gate's static group ran (R54: a PR called clean from cargo tests went red on gen-tests).
