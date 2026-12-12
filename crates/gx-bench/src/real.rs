@@ -564,7 +564,11 @@ impl RealBook {
         let mut backs = faces::compile(cards, &mut compiled, &st)?;
         // Token faces become rows past the cards (card id = index + 1), then every row gets its copy templates.
         let linked = tokens::link(&mut compiled, &mut backs)?;
-        let copy = copyex::link(&mut compiled, &mut backs)?;
+        let mut copy_names = copyex::Names::new(
+            cards.iter().map(|l| l.name.as_str()),
+            compiled.len() + backs.len(),
+        );
+        let copy = copyex::link(&mut compiled, &mut backs, &mut copy_names)?;
         let watches = watches::link(&mut compiled, &mut backs)?;
         let (token_names, riders) = (linked.names, linked.riders);
         let mut dfc = faces::Faces::of(cards, &compiled, compiled.len(), &linked.has_back);

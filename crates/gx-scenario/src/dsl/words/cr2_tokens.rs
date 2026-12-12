@@ -51,6 +51,7 @@ pub struct CopyExceptWord {
     pub not_legendary: bool,
     /// `keyword NAME`: keyword bits (`face::keyword`) the copy has in addition.
     pub keywords: u64,
+    pub name: Option<String>, // `name "DEF"`: the copy's name (CR 201.2)
 }
 
 /// What the `tokens` lane's words fill in a `def`.
@@ -639,10 +640,6 @@ fn token_copy_except(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 }
                 ex.add_subtypes.push(c.word("a subtype")?.to_string());
             }
-            "no-cost" => {
-                c.i += 1;
-                ex.no_cost = true;
-            }
             "add-type" => {
                 c.i += 1;
                 let w = c.word("a card type")?;
@@ -654,9 +651,10 @@ fn token_copy_except(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 };
                 ex.add_types |= 1 << i;
             }
-            "not-legendary" => {
+            "no-cost" | "not-legendary" => {
                 c.i += 1;
-                ex.not_legendary = true;
+                ex.no_cost |= w == "no-cost";
+                ex.not_legendary |= w == "not-legendary";
             }
             "keyword" => {
                 c.i += 1;
@@ -669,13 +667,17 @@ fn token_copy_except(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 };
                 ex.keywords |= m;
             }
+            "name" => {
+                c.i += 1;
+                ex.name = Some(c.string("the name of a def")?);
+            }
             _ => break,
         }
     }
     if ex == CopyExceptWord::default() {
         return err(
             line,
-            "token-copy-except: at least one of colour, pt, subtype, no-cost, add-type, not-legendary or keyword",
+            "token-copy-except: at least one of colour, pt, subtype, no-cost, add-type, not-legendary, keyword or name",
         );
     }
     d.cr2_tokens.copy_except = Some(ex);
@@ -712,7 +714,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "token-copy-except",
         parse: token_copy_except,
-        help: "token-copy-except [colour C...] [pt P/T] [subtype NAME]... [no-cost] [add-type TYPE]... [not-legendary] [keyword NAME]...: copy target with exceptions (CR 707.9b)",
+        help: "token-copy-except [colour C...] [pt P/T] [subtype NAME]... [no-cost] [add-type TYPE]... [not-legendary] [keyword NAME]... [name \"DEF\"]: copy target with exceptions (CR 707.9b)",
     },
 ];
 

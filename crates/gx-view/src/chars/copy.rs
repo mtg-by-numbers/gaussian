@@ -49,6 +49,9 @@ fn add_values(ex: &gx_prog::copy::CopyExcept, f: &mut Face) {
         f.supertypes &= !ex.remove_supertypes;
     }
     f.keywords |= ex.add_keywords;
+    if ex.name != 0 && !gx_state::mutant::on("copy-exception-name-dropped") {
+        f.name = ex.name;
+    }
 }
 
 /// Applies the copy-exception patch chain of `v` root-to-leaf onto `f` (and

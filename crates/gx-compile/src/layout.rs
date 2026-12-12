@@ -122,6 +122,9 @@ pub struct AbilityRow {
     /// Copy-exception templates this ability's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The name each template gives its copy (CR 707.9b), `""` for none, by
+    /// template index; the program's link turns it into a name id.
+    pub copy_names: Vec<String>,
     /// The watched filters its routine's tally reads name (`Expr::Watched`,
     /// #4400), by index: a local id is `tally::watch_local(index)`. The
     /// program's link rewrites the ids and empties the list.
@@ -181,6 +184,9 @@ pub struct TriggerRow {
     /// Copy-exception templates this trigger's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The name each template gives its copy (CR 707.9b), `""` for none, by
+    /// template index; the program's link turns it into a name id.
+    pub copy_names: Vec<String>,
     /// The watched filters its routine's tally reads name (`Expr::Watched`,
     /// #4400), by index: a local id is `tally::watch_local(index)`. The
     /// program's link rewrites the ids and empties the list.
@@ -212,6 +218,7 @@ impl Default for TriggerRow {
             tally: Box::default(),
             created: Vec::new(),
             copy_excepts: Vec::new(),
+            copy_names: Vec::new(),
             watches: Vec::new(),
         }
     }
@@ -362,6 +369,9 @@ pub struct Row {
     /// Copy-exception templates its spell routine's `CREATE_TOKEN_COPY_EXCEPT`
     /// ops reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The name each template gives its copy (CR 707.9b), `""` for none, by
+    /// template index; the program's link turns it into a name id.
+    pub copy_names: Vec<String>,
     /// The watched filters its routine's tally reads name (`Expr::Watched`,
     /// #4400), by index: a local id is `tally::watch_local(index)`. The
     /// program's link rewrites the ids and empties the list.
