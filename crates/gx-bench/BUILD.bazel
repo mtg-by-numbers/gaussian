@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
-load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
+load("//tools/build:card_data.bzl", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 
 DEPS = [
@@ -68,16 +68,6 @@ rust_binary(
         "//crates/gx-oracle:gx_oracle",
     ],
     visibility = ["//visibility:public"],
-)
-
-# The shared census (D-AP12): every data test here lowers the release, through
-# `real::load` or `lower::cached` and through `real_cmdr::link::Pool::load`'s
-# index and verdicts, so all of them read `//crates/gx-front:census_table`
-# instead of deriving their own.
-gx_census(
-    name = "census_table",
-    tool = "//crates/gx-front:gx_census",
-    oracle = ORACLE,
 )
 
 # The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).

@@ -251,6 +251,42 @@ fn two_seat_net_leaf_scores_only_in_game_seats() {
     assert_eq!(z, four, "four-seat net leaf must stay byte-identical");
 }
 
+/// A net that reads card keys is refused at set-up by a searcher given no
+/// keys, rather than playing with every card unknown; one that reads none is
+/// taken.
+#[test]
+fn a_net_that_reads_card_keys_needs_them() {
+    use gx_encode::facts::CardFacts;
+    use gx_infer::mlp::{Dims, test_net_dims};
+    use gx_search::sim::flat::Searcher;
+    let keyed = Dims {
+        cards: 64,
+        opts: 16,
+        ..Dims::V1
+    };
+    let set_up = |dims: Dims, facts: Option<CardFacts>| {
+        let net = Net::from_bytes(&test_net_dims(3, 4, dims, None), Level::SCALAR).expect("loads");
+        assert_eq!(net.reads_keys(), dims.keyed());
+        let mut s = Settings::DEFAULT;
+        s.eval.set_net(Some(net));
+        set(&mut s, "signals", word("net:value")).expect("a head");
+        std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| {
+            let mut e = s.eval.resolve();
+            if let Some(f) = facts {
+                e = e.with_facts(f.into());
+            }
+            let _ = Searcher::new(&NoProgram).with_eval(e);
+        }))
+        .is_ok()
+    };
+    let facts = || CardFacts::build(&NoProgram, 2);
+    assert!(set_up(Dims::V1, None));
+    assert!(!set_up(keyed, None));
+    assert!(!set_up(keyed, Some(facts())), "facts without keys");
+    let keys = facts().with_keys(&[7, 8]).expect("keys");
+    assert!(set_up(keyed, Some(keys)));
+}
+
 /// `normalise = "direct"` on a net leaf: the two live seats sum to the pot,
 /// absent seats read 0, it moves the value off the `shares` read, a material
 /// signal is refused, and a finished game is still the rule.

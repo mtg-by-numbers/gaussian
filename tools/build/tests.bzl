@@ -20,7 +20,7 @@ puts the release repository in the crate's analysis.
 
 A test that reads the lowered table through the cache (`lower::cached`,
 `lower::verdicts`, `index::Index`) is named in `census_data`: it then gets the
-shared census (`gx_census` in the same package, `//tools/build:card_data.bzl`)
+shared census (`//crates/gx-front:census_table`, declared once with `gx_census`)
 in `data` and `GX_CENSUS_RUNFILE` pointing at the census's `key.txt`, so its
 binary reads the one table the build made instead of deriving its own.
 
@@ -37,6 +37,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 # `gx_census` genrule in `//tools/build:card_data.bzl` writes): a `census_data`
 # test takes all four as data, and `key.txt` names the directory through
 # `GX_CENSUS_RUNFILE`.
+CENSUS_PACKAGE = "//crates/gx-front"
 CENSUS_FILES = ["lowered.jsonl", "lowered.idx", "verdicts.tsv", "key.txt"]
 
 # libtest runs a binary's #[test] functions on RUST_TEST_THREADS threads, which defaults to
@@ -77,9 +78,10 @@ def _settings(names, heavy_test, data, card_data_set, census_data_set, oracle):
             test_data.append(oracle.manifest)
             env["GX_ORACLE_RUNFILE"] = "$(rlocationpath " + oracle.manifest + ")"
     if names[0] in census_data_set and oracle.present:
-        # A genrule's outputs are labelled by their path in the package
-        # (`:census_table/<file>`), not by the rule's name.
-        census = "//" + native.package_name() + ":census_table/"
+        # One census for every crate (`gx-front`'s): a genrule's outputs are
+        # labelled by their path in the package (`:census_table/<file>`), not
+        # by the rule's name.
+        census = CENSUS_PACKAGE + ":census_table/"
         for out in CENSUS_FILES:
             test_data.append(census + out)
         env["GX_CENSUS_RUNFILE"] = "$(rlocationpath " + census + "key.txt)"
@@ -161,9 +163,9 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             the `card-data` tag, and `GX_ORACLE_RUNFILE` pointing at the
             release's `manifest.json`.
         census_data: [<test name>, ...] tests that read the lowered table through
-            the cache; each gets the package's shared census `genrule` in `data`
+            the cache; each gets the one shared census `genrule` in `data`
             and `GX_CENSUS_RUNFILE` pointing at its `key.txt`, when the release
-            is present. The crate declares that rule with `gx_census(...)`.
+            is present. Only `gx-front` declares that rule, with `gx_census(...)`.
         heavy: [<test name>, ...] tests that run their own worker threads (games, playouts) and
             take most of their time; each of their targets (every shard too) reserves HEAVY_CPUS
             cpus in bazel (`cpu:N` tag) instead of one. A heavy file is solo.

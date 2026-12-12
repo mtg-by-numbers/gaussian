@@ -43,6 +43,7 @@ files! {
     counter_quiet = "counter_quiet.rs",
     counter_repl_quiet = "counter_repl_quiet.rs",
     dep_loop_preemption = "dep_loop_preemption.rs",
+    dependency_reach = "dependency_reach.rs",
     derive_fixes = "derive_fixes.rs",
     dynamic_quiet = "dynamic_quiet.rs",
     dynamic_static_conds = "dynamic_static_conds.rs",

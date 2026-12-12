@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
-load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
+load("//tools/build:card_data.bzl", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 load("//tools/gen:gen.bzl", "gx_sources")
 
@@ -22,14 +22,6 @@ rust_library(
         "//crates/gx-prog:gx_prog",
     ],
     visibility = ["//visibility:public"],
-)
-
-# The shared census (D-AP12): these tests read the lowered table through
-# `lower::cached` and the verdicts through `lower::verdicts`.
-gx_census(
-    name = "census_table",
-    tool = "//crates/gx-front:gx_census",
-    oracle = ORACLE,
 )
 
 # The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).

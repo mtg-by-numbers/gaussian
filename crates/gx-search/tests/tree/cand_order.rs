@@ -1,0 +1,214 @@
+//! (w) `Config::cand_order`: at a target decision the other candidates are
+//! ordered by side and size (`rank`) instead of by edge key, `side` also
+//! leaves out the other side, an object the answerer does not see ranks last,
+//! the order is a function of the position and the key set, and `key` is
+//! today's order.
+//!
+//! The position is built by hand on an empty four-seat store: seat 0 answers
+//! and searches, owns slots 0 to 4 (low card numbers, so low keys) and the
+//! opposing objects follow with higher card numbers; the facts the ranking
+//! reads (controller and size) are the board's own table.
+
+use gx_core::control::{Decision, DecisionKind, Topic};
+use gx_core::legal::operand::OBJECT_BASE;
+use gx_core::legal::{self, class};
+use gx_search::determinise::St;
+use gx_search::sim::{CandOrder, MAX_CANDIDATES};
+use gx_search::tree::key::{Cands, EdgeKey, candidates_in, key};
+use gx_search::tree::pay::Ask;
+use gx_search::tree::rank::Ranker;
+use gx_state::store::n4;
+use gx_state::zone;
+
+const ME: u8 = 0;
+/// The strongest opposing object, last in key order.
+const BIG: u16 = 10;
+
+struct Board {
+    g: Box<St>,
+    size: [u32; 16],
+}
+
+/// Slots 0 to 4 are seat 0's; 5 to 7 seat 1's, 8 and 9 seat 2's, `BIG` seat
+/// 2's too. Seat 2 has the least life.
+fn board() -> Board {
+    let mut g = Box::new(St::EMPTY);
+    let bf = zone::battlefield(n4::N);
+    let mut size = [0u32; 16];
+    #[allow(clippy::needless_range_loop)]
+    for i in 0..=usize::from(BIG) {
+        let (owner, card, sz) = match i {
+            0..=4 => (0, i as u16 + 1, 1),
+            5..=7 => (1, i as u16 + 6, 2 + i as u32 - 5),
+            8 | 9 => (2, i as u16 + 6, 4),
+            _ => (2, 16, 9),
+        };
+        let s = &mut g.slots[i];
+        s.zone = bf;
+        s.card = card;
+        s.face = 0;
+        s.known = 0xFF;
+        s.set_owner(owner);
+        s.set_controller(owner);
+        size[i] = sz;
+    }
+    for (s, life) in [(0, 40), (1, 30), (2, 5), (3, 20)] {
+        g.seats[s].life = life;
+    }
+    Board { g, size }
+}
+
+fn dec() -> Decision {
+    Decision {
+        seat: ME,
+        answerer: ME,
+        kind: DecisionKind::Choose,
+        topic: Topic::Target,
+        frame: 0,
+        count: 2,
+        tag: 0,
+    }
+}
+
+fn obj(slot: u16) -> u32 {
+    legal::code(class::CHOOSE, OBJECT_BASE + u32::from(slot))
+}
+
+fn seat(s: u8) -> u32 {
+    legal::code(class::CHOOSE, u32::from(s))
+}
+
+/// The candidates of `codes` led by `codes[0]` under `order`.
+fn cands(b: &Board, order: CandOrder, codes: &[u32]) -> Cands {
+    let read = |s: u16| {
+        let o = b.g.slots.get(usize::from(s))?;
+        Some((o.controller(), b.size[usize::from(s)]))
+    };
+    let d = dec();
+    let ask = Ask {
+        dec: &d,
+        searching: ME,
+        codes,
+        base: 0,
+        cap: MAX_CANDIDATES,
+        edge_state: true,
+    };
+    let r = (order != CandOrder::Key).then(|| Ranker::given(order, &read));
+    candidates_in(&b.g, &ask, r.as_ref())
+}
+
+fn keys(c: &Cands) -> Vec<EdgeKey> {
+    c.keys().collect()
+}
+
+fn has(b: &Board, c: &Cands, code: u32) -> bool {
+    let k = key(&b.g, &dec(), ME, code, true).0;
+    c.find(k).is_some()
+}
+
+/// Own objects first in the list, then the opposing ones; the lead is the
+/// weakest opposing object.
+fn crowded() -> Vec<u32> {
+    let mut codes = vec![obj(5)];
+    codes.extend((0..=4).map(obj));
+    codes.extend((6..=BIG).map(obj));
+    assert!(codes.len() > MAX_CANDIDATES);
+    codes
+}
+
+#[test]
+fn rank_offers_the_strongest_opposing_object_and_key_does_not() {
+    let b = board();
+    let codes = crowded();
+    let by_key = cands(&b, CandOrder::Key, &codes);
+    assert!(!has(&b, &by_key, obj(BIG)), "key order offered the last key");
+    let ranked = cands(&b, CandOrder::Rank, &codes);
+    assert!(has(&b, &ranked, obj(BIG)), "rank left out the strongest");
+    assert_eq!(ranked.c[1].code, codes.iter().position(|&c| c == obj(BIG)).unwrap() as u16);
+    assert_eq!(ranked.n as usize, MAX_CANDIDATES);
+}
+
+#[test]
+fn an_own_lead_lists_own_objects_first() {
+    let b = board();
+    let mut codes = vec![obj(0)];
+    codes.extend((5..=BIG).map(obj));
+    codes.extend((1..=4).map(obj));
+    let c = cands(&b, CandOrder::Rank, &codes);
+    for i in 1..5 {
+        let k = c.c[i].key;
+        let own = (1..=4).any(|s| key(&b.g, &dec(), ME, obj(s), true).0 == k);
+        assert!(own, "candidate {i} is not the lead's side");
+    }
+}
+
+#[test]
+fn the_weakest_live_opposing_seat_comes_right_after_an_opposing_lead() {
+    let b = board();
+    let mut codes = vec![obj(BIG)];
+    codes.extend([seat(1), seat(2), seat(3), seat(0)]);
+    codes.extend((0..=4).map(obj));
+    let by_key = cands(&b, CandOrder::Key, &codes);
+    assert!(!has(&b, &by_key, seat(2)));
+    let c = cands(&b, CandOrder::Rank, &codes);
+    assert_eq!(c.c[1].code, 2, "seat 2 has the least life");
+    assert_eq!(c.c[1].key, key(&b.g, &dec(), ME, seat(2), true).0);
+}
+
+#[test]
+fn side_leaves_out_own_objects_with_two_opposing_and_keeps_them_with_one() {
+    let b = board();
+    let codes = [obj(5), obj(6), obj(0), obj(1)];
+    let c = cands(&b, CandOrder::Side, &codes);
+    assert_eq!(c.n, 2);
+    assert!(!has(&b, &c, obj(0)) && !has(&b, &c, obj(1)));
+    assert_eq!(c.cut, 2);
+    let rank = cands(&b, CandOrder::Rank, &codes);
+    assert_eq!(rank.n, 4);
+    let one = [obj(5), obj(0), obj(1)];
+    let c = cands(&b, CandOrder::Side, &one);
+    assert_eq!(c.n, 3, "one opposing candidate: the other side stays");
+}
+
+#[test]
+fn an_object_the_answerer_does_not_see_ranks_last() {
+    let mut b = board();
+    let hidden = 11u16;
+    let s = &mut b.g.slots[usize::from(hidden)];
+    s.zone = zone::hand(1);
+    s.card = 99;
+    s.known = 0;
+    s.set_owner(1);
+    s.set_controller(1);
+    b.size[usize::from(hidden)] = 50;
+    let codes = [obj(5), obj(hidden), obj(0), obj(BIG)];
+    let c = cands(&b, CandOrder::Rank, &codes);
+    assert_eq!(c.c[3].code, 1, "the hidden object is last whatever its size");
+    assert_eq!(c.c[1].code, 3);
+}
+
+#[test]
+fn the_order_does_not_depend_on_the_list() {
+    let b = board();
+    let base = crowded();
+    for order in [CandOrder::Key, CandOrder::Rank, CandOrder::Side] {
+        let want = keys(&cands(&b, order, &base));
+        let mut rest = base[1..].to_vec();
+        for turn in 0..rest.len() {
+            rest.rotate_left(1);
+            let mut codes = vec![base[0]];
+            codes.extend(rest.iter().copied());
+            assert_eq!(keys(&cands(&b, order, &codes)), want, "{order:?} turn {turn}");
+            codes[1..].reverse();
+            assert_eq!(keys(&cands(&b, order, &codes)), want, "{order:?} reversed");
+        }
+    }
+}
+
+#[test]
+fn key_order_is_ascending_by_key_after_the_lead() {
+    let b = board();
+    let c = cands(&b, CandOrder::Key, &crowded());
+    let k = keys(&c);
+    assert!(k[1..].windows(2).all(|w| w[0] < w[1]));
+}

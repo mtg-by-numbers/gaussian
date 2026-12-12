@@ -19,6 +19,7 @@ use crate::mlp::front::PLACES;
 use crate::model::Obs;
 use gx_encode::Schema;
 use gx_encode::rows::{LIBRARY_CARD, ROWS_2, ROWS_4};
+use gx_simd::MAX_PRODUCT;
 
 /// The front end of a net with a card table: front end 1's features and the
 /// card keys of `rows/4`.
@@ -238,5 +239,15 @@ impl Table {
         for (a, &v) in acc.iter_mut().zip(w) {
             *a += self.mult * i32::from(v);
         }
+    }
+
+    /// Refuses biases that, with a row added, could take a sum of `k` inputs
+    /// out of `i32`.
+    pub(super) fn fits(&self, k: usize, bias: &[i32]) -> Result<(), &'static str> {
+        let free = i64::from(i32::MAX) - MAX_PRODUCT * k as i64 - Table::HEADROOM;
+        if self.rows() > 0 && bias.iter().any(|&b| i64::from(b).abs() > free) {
+            return Err("a bias past the i32 bound under a table");
+        }
+        Ok(())
     }
 }

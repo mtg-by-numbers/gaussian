@@ -62,6 +62,7 @@ rust_binary(
 )
 
 # The shared census, defined only when the release is present (card_data.bzl).
+# The one census for every crate: `tests.bzl` points each `census_data` test here.
 # `census_table`, not `census`: that name is the tests/census.rs target.
 gx_census(
     name = "census_table",

@@ -48,11 +48,12 @@ use gx_view::ce::part::Program;
 use gx_view::seat_view::PUBLIC_STATUS;
 
 use crate::determinise::{Dv, St};
-use crate::sim::MAX_CANDIDATES;
+use crate::sim::{Config, MAX_CANDIDATES};
 
 use super::Outcome;
-use super::key::{Cand as EdgeCand, Cands, EdgeKey, candidates};
+use super::key::{Cand as EdgeCand, Cands, EdgeKey, candidates_in};
 use super::macros::Variant;
+use super::rank::{self, Ranker};
 
 /// The most payment plans one cast may have: the base plan and two more
 /// ([`Config::payment_plans`](crate::sim::Config::payment_plans) clamps to
@@ -526,17 +527,22 @@ pub fn count_pool(g: &mut St, seat: u8, p: &Plan, out: &mut Outcome) {
 /// the leading code first, then the lead cast's plan edges (behind
 /// `payment_plans > 1`), then the other distinct keys ascending, cut to `cap`.
 /// Plan edges displace the largest-key other candidates.
-pub fn planned(buf: &mut Buf<'_>, program: &dyn Program, ask: &Ask<'_>, max: u8) -> (Cands, Plans) {
+pub fn planned(
+    buf: &mut Buf<'_>,
+    program: &dyn Program,
+    ask: &Ask<'_>,
+    cfg: &Config,
+) -> (Cands, Plans) {
+    let (max, order) = (cfg.payment_plans, cfg.cand_order);
     let Ask {
-        dec,
-        searching,
-        codes,
-        base,
-        cap,
-        edge_state,
+        dec, codes, cap, ..
     } = *ask;
     let cap = cap.clamp(1, MAX_CANDIDATES);
-    let first = candidates(&*buf.g, dec, searching, codes, base, cap, edge_state);
+    // A plan is made at a cast, never at a target decision, but the order is
+    // passed through so the rest of the list reads the same facts.
+    let ranked = rank::pull(order, dec, &*buf.g, &mut *buf.d, program, &mut *buf.x);
+    let r = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
+    let first = candidates_in(&*buf.g, ask, r.as_ref());
     if first.n == 0 || cap < 2 {
         return (first, Plans::default());
     }
@@ -558,7 +564,12 @@ pub fn planned(buf: &mut Buf<'_>, program: &dyn Program, ask: &Ask<'_>, max: u8)
     let k = usize::from(plans.n).min(cap - 1);
     // Re-list with room for the plan edges so `cut` counts what the cap left
     // out.
-    let rest = candidates(&*buf.g, dec, searching, codes, base, cap - k, edge_state);
+    let r = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
+    let narrow = Ask {
+        cap: cap - k,
+        ..*ask
+    };
+    let rest = candidates_in(&*buf.g, &narrow, r.as_ref());
     let mut out = Cands {
         n: 1,
         c: rest.c,

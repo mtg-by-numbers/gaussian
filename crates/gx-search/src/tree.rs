@@ -89,6 +89,7 @@ pub mod key;
 pub mod macros;
 pub mod node;
 pub mod pay;
+pub mod rank;
 pub mod select;
 pub mod tt;
 
