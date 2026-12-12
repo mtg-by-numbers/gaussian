@@ -3,7 +3,8 @@
 //! of the library ([`TOP`]), cast spells from the hand without paying their
 //! mana costs ([`FREE_HAND`]) and, each turn, play a land and cast one
 //! permanent spell of each permanent type from the graveyard
-//! ([`GRAVE_TYPE`]).
+//! ([`GRAVE_TYPE`]). A once-each-turn rule (`kind::PLAY_LIMITED`, module
+//! `each_turn`) casts one spell each turn from any of the three zones.
 //!
 //! Each is a player rule (`gx_prog::player_rule::kind`) of a permanent the
 //! seat controls, found by one walk of the battlefield ([`Permits::of`]); a
@@ -40,7 +41,7 @@
 
 use core::mem::offset_of;
 
-use gx_prog::player_rule::{PlayerRule, kind, permit};
+use gx_prog::player_rule::{PlayerRule, kind, limited, permit};
 use gx_prog::spell::{GENERIC, Pips};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -322,6 +323,28 @@ pub(super) fn offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             }
         }
     }
+    // CR 601.3, 118.9: the zones a once-each-turn rule casts from.
+    for s in permits.of_kind(kind::PLAY_LIMITED) {
+        let (z, own) = match s.n & limited::ZONE {
+            limited::TOP => (zone::library(usize::from(seat)), false),
+            limited::HAND => (zone::hand(usize::from(seat)), true),
+            _ => (zone::graveyard(usize::from(seat)), true),
+        };
+        let all = slots(z);
+        for &si in if own {
+            all
+        } else {
+            all.get(..1).unwrap_or(all)
+        } {
+            let spell = r
+                .slots
+                .get(usize::from(si))
+                .is_some_and(|x| x.status & (status::TOKEN | status::COPY) == 0);
+            if spell {
+                walk.insert(si);
+            }
+        }
+    }
     Offers { walk, permits }
 }
 
@@ -367,7 +390,26 @@ fn spent<G: EmitStore + ?Sized>(g: &mut G, p: &Permits) -> [(ObjRef, u16); MAX] 
 /// Pushes the cast codes of the offered card `(slot, card)`, ascending by
 /// mode (CR 601.3, 118.9): `false` when the sink is full. A stall while
 /// testing one card under-lists it, as the casting records' listing does.
-pub(super) fn push<
+pub(super) fn offer<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u16),
+    sink: &mut Sink,
+    memo: &mut Listing<MODS, FLEX>,
+    offers: &Offers,
+) -> bool {
+    push(cx, seat, at, sink, memo, offers) && each_turn::push(cx, seat, at, sink, memo, offers)
+}
+
+/// The casts of the rules that are not once each turn ([`each_turn`]).
+fn push<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -492,6 +534,10 @@ fn castable<
 /// cast pays no mana cost). A mode that is no play permission's keeps the
 /// operand's face and flags nothing.
 pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8, u8, u8) {
+    // CR 118.9, 601.3: a once-each-turn rule's cast.
+    if let Some(l) = each_turn::begin(face, cast_as) {
+        return l;
+    }
     match cast_as {
         GRAVE_TYPE => (0, face.saturating_add(1), 0, cast_as),
         FREE_HAND => (face, 0, super::super::flag::FREE, cast_as),
@@ -514,8 +560,12 @@ pub(in crate::control::cast) fn burn<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    obj: ObjRef,
     burn: u8,
 ) -> Result<(), StepError> {
+    if burn & 0x80 != 0 {
+        return each_turn::burn(cx, seat, obj, burn);
+    }
     let Some(i) = burn.checked_sub(1) else {
         return Ok(());
     };
@@ -676,6 +726,7 @@ mod grant;
 pub(in crate::control) use grant::entering;
 mod lands;
 pub(in crate::control) use lands::{land_ok, lands};
+mod each_turn;
 
 #[cfg(test)]
 mod tests;

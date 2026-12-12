@@ -195,6 +195,22 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::LoseKeyword(k) => (22, 0, 0, Some(k.clone())),
         // The filter holds no bits in the key, as the other permissions'.
         Change::PlayLandsFromGraveyard(_) => (23, 0, 0, None),
+        // `from`, `free` and `your_turn` hold no more than a few bits.
+        Change::PlayLimited {
+            from,
+            free,
+            your_turn,
+            ..
+        } => (
+            24,
+            i32::from(*free) | i32::from(*your_turn) << 1,
+            match from {
+                crate::filter::Zone::Graveyard => 0,
+                crate::filter::Zone::Hand => 1,
+                _ => 2,
+            },
+            None,
+        ),
     }
 }
 

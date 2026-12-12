@@ -74,6 +74,14 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // (`gx_core::control::cast::origin::top_permit::GRANT_FACE`).
         "top-granted" => Some((TOP, 1)),
         "free" => Some((FREE_HAND, 0)),
+        // CR 118.9, 601.3: a once-each-turn rule's cast for the mana cost
+        // (face nibble 8) or for free (9; `top_permit::each_turn`).
+        "grave-limited" => Some((GRAVE_TYPE, 8)),
+        "grave-limited-free" => Some((GRAVE_TYPE, 9)),
+        "top-limited" => Some((TOP, 8)),
+        "top-limited-free" => Some((TOP, 9)),
+        "hand-limited" => Some((FREE_HAND, 8)),
+        "hand-limited-free" => Some((FREE_HAND, 9)),
         // CR 702.143a: a foretold card's cast from exile for its foretell cost.
         // (`gx_core::control::cast::origin::foretell::FACE`, face nibble 1).
         "foretold" => Some((IMPULSE, 1)),

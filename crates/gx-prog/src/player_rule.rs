@@ -54,10 +54,40 @@ pub mod kind {
     /// no allowance of its own (CR 305.1, 305.2, 601.3).
     pub const PLAY_LANDS_FROM_GRAVE: u8 = 10;
 
+    /// The seat may cast one spell [`PlayerRule::filter`] passes each turn
+    /// from a zone, for its mana cost or for free; [`limited`] bits in `n`
+    /// name the zone and the terms. The use is the source permanent's own
+    /// (CR 118.9, 601.3, 514.2, 400.7).
+    pub const PLAY_LIMITED: u8 = 11;
+
     /// Whether `k` is one of the play permissions (CR 601.3) or the
     /// spend-as-any-type rule, which the cast listing reads with them.
     pub const fn is_permit(k: u8) -> bool {
-        (k >= PLAY_FROM_TOP && k <= SPEND_ANY_TYPE) || k == PLAY_LANDS_FROM_GRAVE
+        (k >= PLAY_FROM_TOP && k <= SPEND_ANY_TYPE)
+            || k == PLAY_LANDS_FROM_GRAVE
+            || k == PLAY_LIMITED
+    }
+}
+
+/// The bits of a [`kind::PLAY_LIMITED`] rule's `n`: a zone (none set is the
+/// graveyard) and the terms.
+pub mod limited {
+    /// The spell is cast without paying its mana cost (CR 118.9).
+    pub const FREE: u8 = 1;
+    /// Only during the seat's own turns (CR 601.3).
+    pub const YOUR_TURN: u8 = 2;
+    /// From the seat's hand.
+    pub const HAND: u8 = 4;
+    /// From the top card of the seat's library (CR 401.5).
+    pub const TOP: u8 = 8;
+    /// The graveyard: no zone bit.
+    pub const GRAVE: u8 = 0;
+    /// The zone bits.
+    pub const ZONE: u8 = HAND | TOP;
+
+    /// `n` of a rule from `zone` ([`HAND`], [`TOP`] or [`GRAVE`]) with the terms.
+    pub const fn bits(zone: u8, free: bool, your_turn: bool) -> u8 {
+        zone | if free { FREE } else { 0 } | if your_turn { YOUR_TURN } else { 0 }
     }
 }
 
