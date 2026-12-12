@@ -226,6 +226,7 @@ files! {
     mana_spent = "mana_spent.rs",
     mana_window_exact = "mana_window_exact.rs",
     marks_registry = "marks_registry.rs",
+    may_fight_impossible = "may_fight_impossible.rs",
     may_move_counters = "may_move_counters.rs",
     meld = "meld.rs",
     modal_trigger_runtime = "modal_trigger_runtime.rs",

@@ -92,6 +92,10 @@ impl Exec<'_> {
                 if self.skip_impossible_move_counters(g, routine, a, pc) {
                     return Ok(());
                 }
+                // CR 608.2d, 701.14b: likewise for a guarded fight that cannot happen.
+                if self.skip_impossible_fight(g, d, routine, a, pc) {
+                    return Ok(());
+                }
                 return Err(ExecError::Choose {
                     pc: pc.wrapping_add(1),
                     kind: kind::FLOW,

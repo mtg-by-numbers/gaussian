@@ -1,0 +1,78 @@
+# "You may have it fight another target creature" (CR 115.6, 701.14b, 608.2d): a fight
+# happens only when both objects are creatures on the battlefield, and a
+# player cannot choose an option that is impossible. Three casts of the same
+# spell, whose second target is "up to one": with none chosen, and with the
+# second creature destroyed in response, resolution poses no question and
+# nothing is damaged; with both creatures present, the question is asked and
+# a yes makes them fight (a creature told to fight itself takes both blows and dies).
+scenario a-may-fight-asks-nothing-when-no-fight-can-happen
+cites 115.6
+source cr-rule 115.6
+seats 4
+format commander
+tag damage choice
+def "Duel Dare" sorcery cost {R} target creature target creature up-to does "CHOOSE_MAY r2, ctx.controller; JUMP_IF_NOT r2, #7; SET_OP s4, s4, #0; SET_ADD s4, r0, #0; SET_OP s5, s5, #0; SET_ADD s5, r1, #0; FIGHT_EACH s4, s5; RET"
+def "Quick Snap" instant cost {B} target creature does "DESTROY r0; RET"
+def "Big Cat" creature 3/3
+def "Stone Ox" creature 2/4
+
+[setup]
+card p1 hand "Duel Dare" as @dare1
+card p1 hand "Duel Dare" as @dare2
+card p1 hand "Duel Dare" as @dare3
+card p2 hand "Quick Snap" as @snap
+card p1 battlefield "Big Cat" as @cat
+card p2 battlefield "Stone Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}{R}
+mana p2 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dare1 target @cat
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @dare1 graveyard
+damage @cat 0
+damage @ox 0
+
+[actions]
+p1 cast @dare2 target @cat target @ox
+p1 pass
+p2 cast @snap target @ox
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @dare2 graveyard
+zone @ox graveyard
+damage @cat 0
+
+[actions]
+p1 cast @dare3 target @cat target @cat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @dare3 graveyard
+zone @cat graveyard
