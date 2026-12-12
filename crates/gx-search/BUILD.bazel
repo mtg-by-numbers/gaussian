@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
-load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
+load("//tools/build:card_data.bzl", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
@@ -30,15 +30,6 @@ rust_library(
         "//crates/gx-server:__pkg__",
         "//crates/gx-run:__pkg__",
     ],
-)
-
-# The shared census (D-AP12): the playout test plays a real-card Commander
-# game through `gx-bench`'s `real_cmdr::load_fixed`, which reads the lowered
-# table and verdicts caches.
-gx_census(
-    name = "census_table",
-    tool = "//crates/gx-front:gx_census",
-    oracle = ORACLE,
 )
 
 gx_tests(

@@ -8,9 +8,9 @@ Runs without card data under `python3 -I`:
   release to make it from, so it can only skip,
 - asserts every test target whose sources call a lowered-table reader is named
   in its crate's `census_data`, and
-- asserts a crate with a non-empty `census_data` declares the shared census
-  (`gx_census(...)`, `tools/build/card_data.bzl`) that `gx_tests` points its
-  tests at, and
+- asserts `gx-front` alone declares the shared census (`gx_census(...)`,
+  `tools/build/card_data.bzl`) that every crate's `gx_tests` points its tests
+  at, so no second table is built, and
 - asserts `crate_sources.bzl` lists one `//crates/<name>:test_sources` per crate
   on disk, and that every crate exports it (`gx_tests`, `tests.bzl`): those are
   the inputs Bazel reruns this check on when a test file is added.
@@ -71,6 +71,8 @@ READERS = {
 
 READER_PATTERN = re.compile("|".join(re.escape(m) for m in READERS))
 CENSUS_DECL = "gx_census("
+# The one crate that declares the shared census (`tests.bzl`'s CENSUS_PACKAGE).
+CENSUS_CRATE = "gx-front"
 
 # `--root DIR`: the tree to read instead of the checkout (a fixture tree).
 ROOT: pathlib.Path | None = None
@@ -255,18 +257,19 @@ class CensusDataTest(unittest.TestCase):
             + "\n  ".join(missing),
         )
 
-    def test_census_data_crates_declare_the_census(self) -> None:
-        undeclared: list[str] = []
-        for crate, build_path in crate_builds(self.crates_dir):
-            text = build_path.read_text(encoding="utf-8")
-            _, _, census = parse_gx_tests(text)
-            if census and CENSUS_DECL not in text:
-                undeclared.append(f"crates/{crate}/BUILD.bazel lists census_data but no gx_census(...)")
+    def test_the_census_is_declared_once(self) -> None:
+        declared = [
+            crate
+            for crate, build_path in crate_builds(self.crates_dir)
+            if CENSUS_DECL in build_path.read_text(encoding="utf-8")
+        ]
         self.assertEqual(
-            undeclared,
-            [],
-            "`gx_tests(census_data = [...])` points its tests at `//<crate>:census_table/`, "
-            "which the crate declares with `gx_census(...)`:\n  " + "\n  ".join(undeclared),
+            declared,
+            [CENSUS_CRATE],
+            "`gx_tests(census_data = [...])` points every crate's tests at "
+            f"`//crates/{CENSUS_CRATE}:census_table/`, which only `{CENSUS_CRATE}` declares with "
+            "`gx_census(...)`; a second table is the same census built again:\n  "
+            + "\n  ".join(declared),
         )
 
     def test_every_crate_is_listed_for_the_check(self) -> None:

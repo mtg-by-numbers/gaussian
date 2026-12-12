@@ -1852,7 +1852,8 @@ lowers the whole pool (every snapshot card with a `legal`, `restricted` or
 per D23) and writes `lowered.jsonl`, `lowered.idx`, `verdicts.tsv`
 and `key.txt` under fixed names (`gx_front::lower::census_out`), and the
 `census_table` `genrule` (`tools/build/card_data.bzl`, defined only when the
-release is present) runs it once per (release digest, `gx-front` sources):
+release is present, and only in `gx-front`: every crate's tests point at
+`//crates/gx-front:census_table`) runs it once per (release digest, `gx-front` sources):
 Bazel keys the action on its inputs, which are the release's five files and the
 census binary, so no key is made by hand and a changed lowering rebuilds the
 table. A test named in `gx_tests(census_data = [...])` takes those four files as
@@ -1869,7 +1870,7 @@ and `tools/build/tests/census_data_test.py` keeps those BUILD lists honest: a
 test whose sources call the cache's readers (`lower::cached`,
 `lower::verdicts`, `Index::open`, and the `gx-bench` and `gx-server` loaders
 that reach them) must be listed, a listed test must also be a card-data test,
-and its crate must declare the `census_table` it points at. `gx-client`'s
+and no crate but `gx-front` may declare a `census_table` of its own. `gx-client`'s
 card-data tests are the ones still to migrate.
 
 ### Failure modes

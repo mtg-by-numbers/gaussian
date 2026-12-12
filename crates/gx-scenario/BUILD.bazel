@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
-load("//tools/build:card_data.bzl", "CENSUS_FILES", "ORACLE", "gx_census")
+load("//tools/build:card_data.bzl", "CENSUS_FILES", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 load("//tools/gen:gen.bzl", "gx_mutant_groups")
 
@@ -41,21 +41,15 @@ LEDGER_DATA = [
 
 # Oracle faces (`def "N" oracle ID`, docs/hld/16-scenarios.md): a scenario with one
 # plays a real card, so what runs scenarios reads the pinned release and the shared
-# census (D-AP12) when the release is present, as `gx_tests(card_data, census_data)` does.
-gx_census(
-    name = "census_table",
-    tool = "//crates/gx-front:gx_census",
-    oracle = ORACLE,
-)
-
+# census (`//crates/gx-front:census_table`, D-AP12) when the release is present.
 ORACLE_DATA = ([ORACLE.release, ORACLE.manifest] + [
-    ":census_table/" + f
+    "//crates/gx-front:census_table/" + f
     for f in CENSUS_FILES
 ]) if ORACLE.present else []
 
 ORACLE_ENV = {
     "GX_ORACLE_RUNFILE": "$(rlocationpath " + ORACLE.manifest + ")",
-    "GX_CENSUS_RUNFILE": "$(rlocationpath :census_table/key.txt)",
+    "GX_CENSUS_RUNFILE": "$(rlocationpath //crates/gx-front:census_table/key.txt)",
 } if ORACLE.present else {}
 
 # The ledger report: `.bin/bazelisk run //crates/gx-scenario:gx_ledger`.

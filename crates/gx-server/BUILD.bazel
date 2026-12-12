@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
-load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
+load("//tools/build:card_data.bzl", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
@@ -35,15 +35,6 @@ rust_binary(
         "//crates/gx-alloc:gx_alloc",
     ],
     visibility = ["//visibility:public"],
-)
-
-# The shared census (D-AP12): the session tests load the release through
-# `real::{program,commander,bench_game,cmdr_game}`, which read `gx-bench`'s
-# lowered table and verdicts caches.
-gx_census(
-    name = "census_table",
-    tool = "//crates/gx-front:gx_census",
-    oracle = ORACLE,
 )
 
 # The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl); the session tests play the
