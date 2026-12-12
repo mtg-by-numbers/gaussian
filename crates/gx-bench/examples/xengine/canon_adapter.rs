@@ -652,8 +652,9 @@ impl<P: Program> CanonSession<'_, P> {
             if self.stopped {
                 return o;
             }
-            self.check_chance();
+            let reordered = self.check_chance();
             let d = match o {
+                Outcome::Decision(d) if reordered => self.pose_again(d),
                 Outcome::Decision(d) => d,
                 Outcome::Over => return o,
                 Outcome::Halt(k) => {
