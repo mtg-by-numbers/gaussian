@@ -733,58 +733,29 @@ pub fn plan_payment(owed: &Owed, sources: &[PaySource]) -> Option<Vec<(usize, Op
     plan_unused(owed, sources, &[])
 }
 
-/// Tracks floating mana across consecutive payment prompts of one cast or activation (CR 601.2g-h):
-/// separates pool units still unapplied to `remaining` from units already deducted from `remaining`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PayPool {
-    active: bool,
-    prev_pool: [u32; 6],
-    prev_rem_total: u32,
-    prev_rem_sym: [u32; 6],
-    unapplied: [u32; 6],
+/// Where the payment of a cast stands in partner B. A convoke, improvise or delve cast is paid in two phases
+/// (CR 601.2g before 601.2h, 702.51a, 702.66a, 702.126a): its tap and exile options are listed only once the mana
+/// abilities are done, which confirming says or which follows when none is left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PayPhase {
+    /// `remaining` is net of the mana made so far: the pool does not count again.
+    Net,
+    /// Net too, with the creatures, artifacts or graveyard cards that may still pay not listed yet: they count
+    /// in the plan, and confirming ends the phase.
+    Mana,
+    /// `remaining` is the cost less the taps and exiles made, the pool still whole: the pool counts.
+    Tap,
 }
 
-impl PayPool {
-    pub fn reset(&mut self) {
-        *self = Self::default();
-    }
-
-    pub fn observe(&mut self, pool: [u32; 6], rem_sym: [u32; 6], rem_total: u32, start_cost_total: Option<u32>) -> [u32; 6] {
-        if !self.active {
-            *self = Self { active: true, prev_pool: pool, prev_rem_total: rem_total, prev_rem_sym: rem_sym, unapplied: [0; 6] };
-            let total_pool: u32 = pool.iter().sum();
-            if total_pool > 0 && let Some(start) = start_cost_total {
-                let mut left = total_pool.saturating_sub(start.saturating_sub(rem_total));
-                for i in 0..6 {
-                    self.unapplied[i] = pool[i].min(left);
-                    left -= self.unapplied[i];
-                }
-            }
-            return self.unapplied;
+impl PayPhase {
+    /// `two_phase`: the spell has convoke, improvise or delve; `mana_left`: a mana ability is on offer;
+    /// `confirm`: confirming is.
+    pub fn of(two_phase: bool, mana_left: bool, confirm: bool) -> PayPhase {
+        match (two_phase && confirm, mana_left) {
+            (false, _) => PayPhase::Net,
+            (true, true) => PayPhase::Mana,
+            (true, false) => PayPhase::Tap,
         }
-        let mut added = [0u32; 6];
-        for i in 0..6 {
-            self.unapplied[i] = self.unapplied[i].saturating_sub(self.prev_pool[i].saturating_sub(pool[i]));
-            added[i] = pool[i].saturating_sub(self.prev_pool[i]);
-        }
-        let total_added: u32 = added.iter().sum();
-        if total_added > 0 {
-            let mut to_apply = self.prev_rem_total.saturating_sub(rem_total).min(total_added);
-            for i in 0..6 {
-                let take = added[i].min(self.prev_rem_sym[i].saturating_sub(rem_sym[i])).min(to_apply);
-                added[i] -= take;
-                to_apply -= take;
-            }
-            for a in &mut added {
-                let take = (*a).min(to_apply);
-                *a -= take;
-                to_apply -= take;
-            }
-            for i in 0..6 { self.unapplied[i] = self.unapplied[i].saturating_add(added[i]); }
-        }
-        for i in 0..6 { self.unapplied[i] = self.unapplied[i].min(pool[i]); }
-        (self.prev_pool, self.prev_rem_total, self.prev_rem_sym) = (pool, rem_total, rem_sym);
-        self.unapplied
     }
 }
 
@@ -797,7 +768,7 @@ pub enum PayDecision {
 }
 
 /// Picks the first actionable step of `plan_payment(owed, sources)` (`actionable[i] == true`); returns
-/// `Confirm` when unapplied pool entries (or zero owed) cover the plan.
+/// `Confirm` when the plan needs none of them: the pool covers it, or only what the tap phase lists does.
 pub fn next_pay_decision(owed: &Owed, sources: &[PaySource], actionable: &[bool]) -> PayDecision {
     let Some(steps) = plan_payment(owed, sources) else { return PayDecision::Short };
     match steps.into_iter().find(|&(i, _)| actionable.get(i).copied().unwrap_or(false)) {
