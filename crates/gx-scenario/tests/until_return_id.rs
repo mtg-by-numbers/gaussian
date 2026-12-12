@@ -16,3 +16,16 @@ fn until_return_ids_are_the_engine_ones() {
         1 << 7 | gx_state::event::EventKind::ZoneMove as u16
     );
 }
+
+/// Myriad's end-of-combat exile (CR 702.116a, 603.7b): the same routine id and
+/// a once-only record of the end of combat step.
+#[test]
+fn myriad_exile_ids_are_the_engine_ones() {
+    use gx_compile::mech::myriad;
+    assert_eq!(myriad::ROUTINE, gx_core::marks::routine::MYRIAD_EXILE);
+    let step = u16::from(gx_core::control::step::id::END_COMBAT) + 1;
+    assert_eq!(
+        myriad::KEY,
+        1 << 7 | gx_state::event::EventKind::StepBegin as u16 | step << 8
+    );
+}
