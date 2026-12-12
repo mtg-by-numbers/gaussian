@@ -22,6 +22,9 @@ use crate::{GameStats, Policy, cost_of, find, first_filled, mana_ability, specia
 /// The most `X` the glue offers; far beyond what any hand pays.
 const MAX_X: u32 = 30;
 
+/// Added to an ability's index in the cache of yields for what one tap adds together with the triggers it sets off.
+const TAPPED_FOR_MORE: usize = 1 << 16;
+
 /// The `produces` bit of a mana's index (`W, U, B, R, G`, then colorless); ASSUMPTION A4: `Mana`'s
 /// discriminants run that way.
 fn bit(i: usize) -> u8 {
@@ -395,6 +398,16 @@ fn multi_units(game: &Game, me: PlayerId, source: Option<ObjectId>, a: &Activate
     source.map_or(net, |s| net * activations(game, me, a, s, None))
 }
 
+/// The units of a mana ability of no mana cost that states mana of two or more kinds, a colour bit each, as often as it
+/// can be activated; `None` for any other, or where its condition does not hold now.
+fn mixed_units(game: &Game, me: PlayerId, source: Option<ObjectId>, a: &ActivatedDef) -> Option<Vec<u8>> {
+    let adds: Vec<u32> = a.adds.0.iter().map(|&n| u32::from(n)).collect();
+    if a.adds_any > 0 || mana_spent(a) > 0 || !condition_holds(game, me, source, a) {
+        return None;
+    }
+    stated_units(&adds, source.map_or(1, |s| activations(game, me, a, s, None)))
+}
+
 /// What a counted yield ("Add {G} for each creature you control", CR 106.1) makes for `me` now: the units and
 /// the colour bit of its symbol. `None` when the card states no count this reads.
 fn counted_yield(game: &Game, me: PlayerId, text: &str) -> Option<(u32, u8)> {
@@ -456,6 +469,34 @@ fn probed_yield(game: &Game, me: PlayerId, o: &ActionOption) -> Option<Vec<u8>> 
     }
     let (before, after) = (game.state.player(me).pool.0, copy.state.player(me).pool.0);
     Some((0..6).flat_map(|i| std::iter::repeat_n(bit(i), after[i].saturating_sub(before[i]) as usize)).collect())
+}
+
+/// How often the player can take option `o` of the pending request one time after another, at least once: counted on a
+/// copy of the game that takes it (`want` its colour) until it is not on offer.
+fn uses_on_a_copy(game: &Game, me: PlayerId, o: &ActionOption, want: Option<usize>) -> u32 {
+    const MOST: u32 = 20;
+    let same = |q: &ActionOption| (q.kind, q.source, q.index, q.mana.map(|m| m as usize)) == (o.kind, o.source, o.index, o.mana.map(|m| m as usize));
+    let mut copy = game.clone();
+    let mut n = 0;
+    while n < MOST {
+        let Some(now) = copy.pending().filter(|r| r.player == me) else { break };
+        let (RequestKind::Priority { options } | RequestKind::PayCosts { options, .. }) = &now.kind else { break };
+        if !options.iter().any(same) {
+            break;
+        }
+        let id = now.id;
+        let action = if o.kind == ActionKind::ActivateAbility { mana_action(o, want) } else { Action::of(o) };
+        if copy.answer(id, me, Answer::Act(action)).is_err() {
+            break;
+        }
+        n += 1;
+    }
+    n.max(1)
+}
+
+/// Whether a permanent of `me` adds mana whenever another is tapped for some.
+fn more_for_a_tap(game: &Game, me: PlayerId) -> bool {
+    game.state.zone(Zone::BATTLEFIELD).iter().any(|&c| game.state.obj(c).controller == me && taps_add_more(game.cards.get(game.state.obj(c).card).text))
 }
 
 /// Whether mana ability `a` adds more mana than its cost spends.
@@ -552,6 +593,13 @@ fn drops_trigger(game: &Game, request: &Request, t: Target) -> bool {
     copy.answer(request.id, request.player, Answer::Targets(std::iter::once(t).collect())).is_ok()
         && !matches!(copy.pending().map(|r| &r.kind), Some(RequestKind::ChooseTarget { .. } | RequestKind::ChooseDividedTargets { .. }))
         && copy.state.stack.len() <= game.state.stack.len()
+}
+
+/// Whether "yes" to `request` takes cards out of `me`'s graveyard, on a copy of the game.
+fn yes_empties_graveyard(game: &Game, me: PlayerId, request: &Request) -> bool {
+    let mut copy = game.clone();
+    let cards = |g: &Game| g.state.zone(Zone::graveyard(me)).len();
+    copy.answer(request.id, request.player, Answer::Yes).is_err() || cards(&copy) < cards(game)
 }
 
 /// Whether answering `request` with yes puts a card into `me`'s hand, on a copy of the game.
@@ -702,6 +750,8 @@ pub struct Canon {
     unless_paying: Option<ObjectId>,
     /// The kicked cast was chosen: the announce that follows kicks it once (`canon::FLAG_KICKED`).
     kick_pending: bool,
+    /// The payment counts what one tap adds with the triggers it sets off.
+    count_taps: bool,
     /// A land chose to reveal as it enters: which card it shows is no canonical decision (gaussian shows one).
     revealing: Option<ObjectId>,
     /// The `X` announced ahead of the cast's targets (gaussian announces it first, CR 601.2b), for the engine's
@@ -745,7 +795,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, second_way: None, x_values: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, yields: HashMap::new() }
+        Canon { sess, refs, second_way: None, x_values: None, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, yields: HashMap::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -858,15 +908,23 @@ impl Canon {
                 opts.push(o);
             }
         }
+        // A permanent may add mana of its own each time another is tapped for some (CR 605.4a): what a tap adds is read
+        // off a copy then. A payment counts on it only where nothing else pays (`canon.rs`, grain rule 2): else it plans
+        // again after a tap that made more.
+        let more = (!paying || self.count_taps) && more_for_a_tap(game, me);
         for o in options {
             match o.kind {
                 ActionKind::AssignMana => {
                     if let Some(m) = o.mana
                         && pool.get(m as usize).is_none_or(|&n| n == 0)
+                        && assign(m as usize).is_some_and(|first| std::ptr::eq(first, o))
                     {
-                        // An option for mana the pool row does not show (the row is per kind; this is the rest).
-                        srcs.push(PaySource { source: POOL_REF, produces: bit(m as usize), opt: true, creature: false });
-                        opts.push(Some(o));
+                        // An option for mana the pool row does not show (restricted mana): as many units as it can be
+                        // taken for, one after another.
+                        for _ in 0..uses_on_a_copy(game, me, o, None) {
+                            srcs.push(PaySource { source: POOL_REF, produces: bit(m as usize), opt: true, creature: false });
+                            opts.push(Some(o));
+                        }
                     }
                 }
                 ActionKind::ActivateAbility => {
@@ -878,8 +936,30 @@ impl Canon {
                         // the option lists the colours a tap can make.
                         let mut made = produces(a);
                         let card_text = o.source.map_or("", |s| game.cards.get(game.state.obj(s).card).text);
+                        let key = o.source.map(|s| (s, o.index as usize + TAPPED_FOR_MORE)).filter(|_| more && a.cost.tap && mana_spent(a) == 0);
+                        let tapped = key.and_then(|k| self.yields.entry(k).or_insert_with(|| probed_yield(game, me, o)).clone());
+                        if let Some(units) = tapped.filter(|u| u.len() as u32 > mana_added(a)) {
+                            let creature = o.source.is_some_and(|s| is_creature(game, s));
+                            for (i, produces) in units.into_iter().enumerate() {
+                                extra += u16::from(i > 0);
+                                srcs.push(PaySource { source: if i > 0 { EXTRA_REF + extra } else { source }, produces, opt: true, creature });
+                                opts.push(Some(o));
+                            }
+                            continue;
+                        }
                         let unstated = (made == 0 && a.mana.is_some()) || (a.adds_any > 0 && o.color_choices.is_empty());
                         if unstated && let Some(units) = self.read_yield(game, me, o, card_text) {
+                            let creature = o.source.is_some_and(|s| is_creature(game, s));
+                            for (i, produces) in units.into_iter().enumerate() {
+                                extra += u16::from(i > 0);
+                                srcs.push(PaySource { source: if i > 0 { EXTRA_REF + extra } else { source }, produces, opt: true, creature });
+                                opts.push(Some(o));
+                            }
+                            continue;
+                        }
+                        // A tap that adds mana of two or more kinds makes one unit of each, and not
+                        // two of either (CR 605.3a).
+                        if let Some(units) = mixed_units(game, me, o.source, a) {
                             let creature = o.source.is_some_and(|s| is_creature(game, s));
                             for (i, produces) in units.into_iter().enumerate() {
                                 extra += u16::from(i > 0);
@@ -913,7 +993,13 @@ impl Canon {
                         opts.push(Some(o));
                         // A tap that adds two or more (a land sacrificed for two, CR 605.3a) is one unit per
                         // mana: the units past the first take refs of their own, after every permanent's.
-                        let units = counted.map_or(multi_units(game, me, o.source, a), |(n, _)| n);
+                        // One without {T} that is paid with counters of its own source is activated as long as they last.
+                        let again = if !a.cost.tap && mana_spent(a) == 0 && a.cost.permanents.is_none() && pays_with_counters(card_text) {
+                            uses_on_a_copy(game, me, o, o.color_choices.iter().next().map(|c| c as usize))
+                        } else {
+                            1
+                        };
+                        let units = counted.map_or(multi_units(game, me, o.source, a), |(n, _)| n) * again;
                         for _ in 1..units.max(1) {
                             extra += 1;
                             srcs.push(PaySource { source: EXTRA_REF + extra, produces: made, opt: true, creature });
@@ -1759,6 +1845,13 @@ impl Canon {
             }
             None => self.sess.exception(ExceptionClass::Unencodable, "remaining cost outside the payment rule"),
         }
+        // Only the extra mana of a tap pays (grain rule 2): planned again with it.
+        if !self.count_taps && more_for_a_tap(game, me) {
+            self.count_taps = true;
+            let answer = self.pay(game, p, me, remaining, options);
+            self.count_taps = false;
+            return answer;
+        }
         if let Some(s) = p.paying.take() {
             p.given_up.push((turn, s));
         }
@@ -2321,6 +2414,9 @@ impl Canon {
                     _ => Answer::No,
                 }
             }
+            // An offer to put targets back into the library, made when none was chosen: there is nothing to do, and
+            // gaussian does not ask (CR 608.2d).
+            RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "ShuffleIntoLibrary" && !yes_empties_graveyard(game, me, request) => Answer::No,
             // "You may reveal it" of a card looked at, where it is not one that may be: partner B asks either way, gaussian
             // only when there is something to reveal (CR 608.2d).
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "RevealChosenTypeToHand" && !yes_fills_hand(game, me, request) => Answer::No,
@@ -2361,6 +2457,12 @@ impl Canon {
                     return ans;
                 }
                 let purpose = self.asked_purpose(game, p, *source);
+                // "You may pay; if you do, A; otherwise, B": declining has a consequence, so it is an `UNLESS`.
+                if purpose == 0 && declining_does_something(game.cards.get(game.state.obj(*source).card).text) {
+                    let recs = [OptRec::new(act::PAY), OptRec::new(act::DECLINE)];
+                    let paid = self.sess.decide(me.0, kind::UNLESS, 0, &recs, &at(game)) == Some(0);
+                    return if paid { Answer::Yes } else { Answer::No };
+                }
                 self.native_unless(game, p, request, st, |c| c.may(game, me, purpose))
             }
             RequestKind::ChooseTarget { candidates, least, count, optional, together, source, purpose: why, .. } if together.is_none() => {
