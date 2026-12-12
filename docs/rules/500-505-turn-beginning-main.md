@@ -41,47 +41,47 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 500 | Group title | none | `definition` | none |
-| 500.1 | Five phases in order; steps within them | `gx-prog::table` base turn plan | `table`; `gx-core::control::turn` writes the seat's `turns_taken` seat fact (`gx-state::facts::id::TURNS_TAKEN`) as each of its turn begins resolves | follows |
-| 500.2 | A step with priority ends when the stack is empty and all pass | `gx-core::control::priority` pass counter | `frame` | follows |
-| 500.3 | A step without priority ends when its actions are done | `gx-core::control::step` | `frame` | follows |
+| 500.1 | Five phases in order; steps within them | `gx-prog::table` base turn plan | `table`; `gx-core::control::turn` writes the seat's `turns_taken` seat fact (`gx-state::facts::id::TURNS_TAKEN`) as each of its turn begins resolves | follows; gx follows |
+| 500.2 | A step with priority ends when the stack is empty and all pass | `gx-core::control::priority` pass counter | `frame` | follows; gx follows |
+| 500.3 | A step without priority ends when its actions are done | `gx-core::control::step` | `frame` | follows; gx partial (500.3 partial) |
 | 500.4 | Effects lasting until a step or phase end as it begins | `gx-core::control::step` Begin: `CeEnd` by duration | `frame` | partial: until-your-next-turn expiry timing |
-| 500.5 | Effects lasting until end of a step expire; pools empty | `gx-core::control::step` End: `CeEnd`, `EmptyPool` | `frame` | follows |
-| 500.5a | "Until end of combat" ends with the combat phase | `gx-core::control::step` End of the combat phase; `ADD_EFFECT`'s `dur::END_OF_COMBAT` (`scenarios/500/until-end-of-combat-lasts-through-the-end-of-combat-step.scn`) | `frame` | follows |
-| 500.5b | "Until end of turn" follows 514.2 | `gx-core::control::step` cleanup (514.2) | `frame` | follows |
-| 500.6 | "At the beginning of" triggers trigger as the step begins | `gx-core::trigger` probe on `StepBegin` | `index` | follows |
-| 500.7 | Extra turns go directly after; the newest is taken first | `gx-core::control::turn` extra-turn queue | `frame` | follows |
+| 500.5 | Effects lasting until end of a step expire; pools empty | `gx-core::control::step` End: `CeEnd`, `EmptyPool` | `frame` | follows; gx follows |
+| 500.5a | "Until end of combat" ends with the combat phase | `gx-core::control::step` End of the combat phase; `ADD_EFFECT`'s `dur::END_OF_COMBAT` (`scenarios/500/until-end-of-combat-lasts-through-the-end-of-combat-step.scn`) | `frame` | follows; gx follows |
+| 500.5b | "Until end of turn" follows 514.2 | `gx-core::control::step` cleanup (514.2) | `frame` | follows; gx follows |
+| 500.6 | "At the beginning of" triggers trigger as the step begins | `gx-core::trigger` probe on `StepBegin` | `index` | follows; gx follows |
+| 500.7 | Extra turns go directly after; the newest is taken first | `gx-core::control::turn` extra-turn queue | `frame` | follows; gx follows |
 | 500.8 | Extra phases go directly after; the newest first | `gx-core::control::turn` plan insertion; real cards: `gx-front::lower::lanes::m1p_combat` lowers `KeywordAction::AdditionalPhase` (combat) to `Effect::AddCombatAfterThis`, compiled to `ADD_COMBAT` (`gx-core::exec::m1p_combat`: the combat phase after the current phase) | `frame` | partial: same-step grant order |
-| 500.9 | Extra steps go directly after or before a step | `gx-core::control::turn` plan insertion | `frame` | follows |
-| 500.10 | A step added after a phase creates that phase first | `gx-core::control::turn` plan insertion of phase and step | `frame` | follows |
-| 500.10a | "You get" an extra step on another player's turn adds nothing | `gx-core::exec` `ADD_STEP` op checks the active seat | `op` | follows |
-| 500.11 | Skipping proceeds as though the step, phase or turn did not exist | `gx-core::control::turn` skip mask | `frame` | follows |
-| 500.12 | No game events between steps, phases or turns | `gx-core::control::step` emits `StepEnd` and `StepBegin` back to back | `frame` | follows |
+| 500.9 | Extra steps go directly after or before a step | `gx-core::control::turn` plan insertion | `frame` | follows; gx follows |
+| 500.10 | A step added after a phase creates that phase first | `gx-core::control::turn` plan insertion of phase and step | `frame` | follows; gx follows |
+| 500.10a | "You get" an extra step on another player's turn adds nothing | `gx-core::exec` `ADD_STEP` op checks the active seat | `op` | follows; gx follows |
+| 500.11 | Skipping proceeds as though the step, phase or turn did not exist | `gx-core::control::turn` skip mask | `frame` | follows; gx follows |
+| 500.12 | No game events between steps, phases or turns | `gx-core::control::step` emits `StepEnd` and `StepBegin` back to back | `frame` | follows; gx n/a |
 | 501 | Group title | none | `definition` | none |
-| 501.1 | Beginning phase: untap, upkeep, draw | `gx-prog::table` base turn plan | `table` | follows |
+| 501.1 | Beginning phase: untap, upkeep, draw | `gx-prog::table` base turn plan | `table` | follows; gx follows |
 | 502 | Group title | none | `definition` | none |
-| 502.1 | Phasing happens first | `gx-core::control::step` untap TurnBased: `PhaseOut`, `PhaseIn` | `frame` | follows |
+| 502.1 | Phasing happens first | `gx-core::control::step` untap TurnBased: `PhaseOut`, `PhaseIn` | `frame` | follows; gx follows |
 | 502.2 | Day becomes night or night day | `gx-core::control::step` untap: reads the previous turn's cast `TALLY`, `Designate` | `frame` | not-impl: no day or night store write path; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
 | 502.2a | Shared team turns day and night | `gx-core::control::step` team day and night check; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
-| 502.3 | The active player untaps their permanents, simultaneously; one that says it does not untap stays tapped | `gx-core::control::step` untap: one `Untap` event batch, `gx-view::chars::cant_untap` (the spare bit `gx-compile::rule` sets) skips it, choice when restrictions apply; "does not untap during its controller's next untap step" is the controller-following skip mark (`gx-compile::routine::untap_next`, `OBJ_SKIP_UNTAP` / `SKIP_UNTAP_BIT` in `EXERT_LINK`) | `frame` | follows |
-| 502.4 | No priority in the untap step; triggers wait for upkeep | `gx-core::control::step` untap has no Priority stage | `frame` | follows |
+| 502.3 | The active player untaps their permanents, simultaneously; one that says it does not untap stays tapped | `gx-core::control::step` untap: one `Untap` event batch, `gx-view::chars::cant_untap` (the spare bit `gx-compile::rule` sets) skips it, choice when restrictions apply; "does not untap during its controller's next untap step" is the controller-following skip mark (`gx-compile::routine::untap_next`, `OBJ_SKIP_UNTAP` / `SKIP_UNTAP_BIT` in `EXERT_LINK`) | `frame` | follows; gx follows |
+| 502.4 | No priority in the untap step; triggers wait for upkeep | `gx-core::control::step` untap has no Priority stage | `frame` | follows; gx follows |
 | 503 | Group title | none | `definition` | none |
-| 503.1 | Upkeep: no turn-based actions; active player gets priority | `gx-core::control::step` | `frame` | follows |
-| 503.1a | Untap and upkeep triggers go on the stack before priority | `gx-core::control::trigger` before the first Priority | `frame` | follows |
+| 503.1 | Upkeep: no turn-based actions; active player gets priority | `gx-core::control::step` | `frame` | follows; gx follows |
+| 503.1a | Untap and upkeep triggers go on the stack before priority | `gx-core::control::trigger` before the first Priority | `frame` | follows; gx follows |
 | 503.2 | "After upkeep" with several upkeeps means after the first | `gx-view::cast_cand` timing reads the turn's upkeep count in `TURN` | `view` | unknown: not reached; gx not-impl: no per-turn upkeep count; "after upkeep" timing is not read from `TURN` |
 | 504 | Group title | none | `definition` | none |
-| 504.1 | The active player draws; no stack | `gx-core::control::step` draw TurnBased: `DRAW` op | `frame` | follows |
-| 504.2 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows |
+| 504.1 | The active player draws; no stack | `gx-core::control::step` draw TurnBased: `DRAW` op | `frame` | follows; gx follows |
+| 504.2 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows; gx follows |
 | 505 | Group title | none | `definition` | none |
-| 505.1 | Two main phases, precombat and postcombat | `gx-prog::table` base turn plan | `table` | follows |
-| 505.1a | Only the first main phase is precombat | `gx-core::control::turn` an added main phase runs as the postcombat step | `frame` | follows |
+| 505.1 | Two main phases, precombat and postcombat | `gx-prog::table` base turn plan | `table` | follows; gx partial (505.1 partial) |
+| 505.1a | Only the first main phase is precombat | `gx-core::control::turn` an added main phase runs as the postcombat step | `frame` | follows; gx follows |
 | 505.1b | "First main phase" and similar count this turn's main phases | `gx-core::control::turn` main-phase count in `TURN` | `frame` | unknown: not reached; gx follows (scenario `the-second-main-phase-is-postcombat`); extra mains not counted |
-| 505.2 | A main phase ends when all pass with an empty stack | `gx-core::control::priority` | `frame` | follows |
+| 505.2 | A main phase ends when all pass with an empty stack | `gx-core::control::priority` | `frame` | follows; gx follows |
 | 505.3 | Archenemy scheme set in motion | `gx-core::control::step` precombat main: scheme set in motion; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 505.4 | Saga lore counter in the precombat main phase | `gx-core::control::step::lore` precombat-main lore action (real Sagas: `gx-compile` `layout/chapter.rs`, LAY-S4 #2190); scenarios `its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers`, `an-opponents-precombat-main-phase-adds-no-lore-counter-to-it`; mutants `LoreStepAddsNothing`, `LoreStepAnyController` | `frame` | follows; gx unbuilt |
 | 505.5 | Attractions roll to visit | `gx-core::control::step` precombat main: attraction roll, `ROLL` op; plan: [15](../hld/15-everything-in.md) | `deferred` | not-impl |
-| 505.6 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows |
-| 505.6a | Main phase is when sorcery-speed spells are cast | `gx-view::cast_cand` timing column | `view` | follows |
-| 505.6b | Land play in either main phase | `gx-core::legal` land row (116.2a) | `decision` | follows |
+| 505.6 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows; gx partial (505.6 partial) |
+| 505.6a | Main phase is when sorcery-speed spells are cast | `gx-view::cast_cand` timing column | `view` | follows; gx follows |
+| 505.6b | Land play in either main phase | `gx-core::legal` land row (116.2a) | `decision` | follows; gx partial (505.6b partial) |
 
 ## How the reference engines do it
 
