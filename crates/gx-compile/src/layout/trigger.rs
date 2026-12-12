@@ -224,6 +224,8 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // CR 603.2, 115.1: the targeted permanent is the event's subject and
         // `by` is the targeting spell or ability's controller, the row's seat.
         T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),
+        // CR 700.13: the criminal is the `Act` row's seat; no object.
+        T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the

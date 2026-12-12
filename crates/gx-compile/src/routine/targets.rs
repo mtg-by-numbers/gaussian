@@ -588,7 +588,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::AddMana(_)
         | Effect::AddManaChoice { .. }
         | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_) => {}
+        | Effect::AddManaRider(_)
+        | Effect::AddManaWhenSpent(_) => {}
         Effect::AddManaCounted { count, .. } => value(count, seen),
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)

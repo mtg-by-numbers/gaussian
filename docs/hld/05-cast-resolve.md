@@ -269,6 +269,11 @@ snow pip accepts any unit with `snow`.
   cells, then each flexible bucket as a node whose capacity is its unit count,
   by augmenting paths; a `Supply` with multi-unit buckets by one table over the
   cost's pips (below). A restricted unit pays only when the cost admits its class (CR 106.6).
+- A rider unit (class byte `0x80 | row`, `gx_prog::mana_rider`) pays anything; its row of
+  `Program::mana_riders` (at most 128) says which spells it counts for and what a unit spent
+  on one does: haste, or a delayed trigger (CR 603.7a). Pay marks the spell with the units
+  spent on each row (`link::MANA_WHEN_SPENT`, inside the cast's undo mark); as it becomes cast
+  one trigger of the row's routine is pended for each unit (CR 603.3, 601.2i, 734.1).
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.

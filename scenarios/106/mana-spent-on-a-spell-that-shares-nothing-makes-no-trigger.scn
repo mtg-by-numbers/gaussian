@@ -1,0 +1,28 @@
+# Four seats. The mana creature of the Dragon scenario (Oracle id
+# 13b96709-0e88-476b-9485-956e682bb818): its unit pays any spell (106.6), but a
+# creature spell that is no Dragon makes no trigger (603.7a).
+scenario mana-spent-on-a-spell-that-shares-nothing-makes-no-trigger
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana trigger oracle multiplayer
+def "Wyrm Druid" oracle 13b96709-0e88-476b-9485-956e682bb818
+def "Stub Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Wyrm Druid" as @druid
+card p1 hand "Stub Bear" as @bear
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear pay @druid
+
+[expect]
+count p1 stack 1

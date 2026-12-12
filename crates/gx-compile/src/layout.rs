@@ -38,6 +38,7 @@ mod colours;
 mod faces;
 pub mod fused;
 pub mod granted;
+pub mod riders;
 use abilities::{abilities, ability_row};
 use colours::ability_colours;
 pub use faces::{compile_card, compile_lowered};
@@ -294,6 +295,8 @@ pub struct Row {
     pub effects: crate::effects::Rows,
     /// Face bytes of its parameterised keywords (`crate::mech`).
     pub mech: crate::mech::Mech,
+    /// The mana riders its routines add (CR 106.6, 603.7a; [`riders`]).
+    pub riders: Vec<riders::Rider>,
     /// The compiled filters of its "protection from a quality" keywords
     /// (CR 702.16a), served by `Program::protection_filters`; at most
     /// [`crate::mech::MAX_PROTECTION_FILTERS`].
@@ -565,6 +568,7 @@ fn compile_rows(
         colours |= 1 << 6;
     }
     let mut granted = Vec::new();
+    drop(st.rider_take());
     let mut row = Row {
         types: t,
         supertypes,
@@ -609,6 +613,7 @@ fn compile_rows(
     routine::m1p::costred::one_target(&row)?;
     crate::casting::finish(&row)?;
     granted::finish(&mut row, granted)?;
+    riders::finish(st, &mut row)?;
     row.mech.cast_from = row.reads_cast_from();
     Ok(row)
 }
