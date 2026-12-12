@@ -45,6 +45,7 @@ use std::path::{Path, PathBuf};
 
 use gx_compile::layout::{Row, compile, types};
 use gx_front::lower::cache;
+use gx_front::lower::index::Index;
 use gx_front::{lower, ogram, sha256};
 use gx_prog::card::{CardId, DeckFacts, Identity};
 use gx_prog::format::{Deck, DeckError, Entry, FORMATS, FormatId};
@@ -229,22 +230,23 @@ pub fn load() -> Result<RealCmdr, Missing> {
 }
 
 /// Loads the release and builds the four pinned Commander decks from
-/// [`fixed`], resolving only those Oracle ids.
+/// [`fixed`], lowering only those cards through the release's index: a bench
+/// run pays this setup twice, and reading the whole pool was nearly all of it.
 pub fn load_fixed() -> Result<RealCmdr, Missing> {
     let dir = ogram::default_dir().ok_or(Missing::Absent)?;
     let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
     let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
-    let all = lower::cached(&rel).map_err(|e| broken(&e))?;
+    let index = Index::open(&rel).map_err(|e| broken(&e))?;
+    // An id the release lacks is left out here and named by `load_fixed_from`.
+    let ids = fixed_ids();
+    let held = ids.iter().filter(|id| index.position(id).is_some());
+    let cards = index.lower(held).map_err(|e| broken(&e))?;
     let legal = rel.legalities().map_err(|e| broken(&e))?;
-    load_fixed_from(&all, &legal)
+    load_fixed_from(&cards, &legal)
 }
 
-/// [`load_fixed`] over an already-lowered slice (in Oracle-id order) and
-/// legality table. Never scans, counts or sorts the rest of the pool.
-pub fn load_fixed_from(
-    all: &[lower::Lowered],
-    legal: &BTreeMap<String, [u8; 7]>,
-) -> Result<RealCmdr, Missing> {
+/// The distinct pinned ids of the four fixed decks, in Oracle-id order.
+fn fixed_ids() -> Vec<&'static str> {
     let mut ids: Vec<&str> = fixed::COMMANDERS
         .iter()
         .chain(fixed::SPELLS.iter().flatten())
@@ -253,6 +255,16 @@ pub fn load_fixed_from(
         .collect();
     ids.sort_unstable();
     ids.dedup();
+    ids
+}
+
+/// [`load_fixed`] over an already-lowered slice (in Oracle-id order) and
+/// legality table. Never scans, counts or sorts the rest of the pool.
+pub fn load_fixed_from(
+    all: &[lower::Lowered],
+    legal: &BTreeMap<String, [u8; 7]>,
+) -> Result<RealCmdr, Missing> {
+    let ids = fixed_ids();
     let st = gx_compile::filter::Subtypes::default();
     let mut pool = Vec::with_capacity(ids.len());
     for &id in &ids {
