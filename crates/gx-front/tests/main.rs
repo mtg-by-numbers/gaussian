@@ -236,6 +236,7 @@ files! {
     search_any_number = "search_any_number.rs",
     search_in_body = "search_in_body.rs",
     search_pair = "search_pair.rs",
+    search_up_to = "search_up_to.rs",
     selfhit = "selfhit.rs",
     shared_name = "shared_name.rs",
     size_one_side = "size_one_side.rs",

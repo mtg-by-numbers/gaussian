@@ -3,6 +3,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Search { max, exact, filter }` | `LOAD rK, #max \| min << 8`; `SEARCH rK, #filter, ctx.controller` | 701.23 |
+//! | `SearchUpTo { max, .. }` | the amount of `max` (read now, before the search); `MIN rK, <amount>, #254`; `SEARCH rK, #filter, ctx.controller` (the minimum is 0; an X of 0 poses no choice, and a `Shuffle` after it still runs) | 107.3, 701.23a, 701.24a |
 //! | `SearchPair { pair, .. }` | [`pair`]: `LOAD rK, #n`; `SET_OP s<n>, s<n>, #0`; `SEARCH rK, #head, ctx.controller` (header word, `n` filter rows) | 701.23b |
 //! | `Shuffle(players)` | `SHUFFLE p` per player | 701.24a |
 //! | `Put { Selected, Battlefield, tapped }` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `PUT_ONTO_BATTLEFIELD r, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 400.6, 614.1d |
@@ -77,38 +78,55 @@ fn guards(
     Ok(())
 }
 
-/// Compiles a `Library::Search` instruction into `t` (CR 701.23).
+/// Compiles a `Library::Search` or `Library::SearchUpTo` instruction into `t`
+/// (CR 701.23, 107.3).
 fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let Library::Search {
-        searcher,
-        owner,
-        filter,
-        max,
-        exact,
-        into,
-    } = x
-    else {
-        return Err("compile:search".into());
+    let (searcher, owner, filter, into) = match x {
+        Library::Search {
+            searcher,
+            owner,
+            filter,
+            into,
+            ..
+        }
+        | Library::SearchUpTo {
+            searcher,
+            owner,
+            filter,
+            into,
+            ..
+        } => (searcher, owner, filter, *into),
+        _ => return Err("compile:search".into()),
     };
-    guards(searcher, owner, *into, c, t)?;
+    guards(searcher, owner, into, c, t)?;
     let filter = if crate::toggle::on("search-filter-ignored") {
         &Filter::Any
     } else {
         filter
     };
-    let min = if *exact && *filter == Filter::Any {
-        *max
-    } else {
-        0
-    };
     let f = filter_ref_regs(c, filter, t)?;
     let who = player(searcher, t)?;
+    // A counted maximum is read now, before the search (CR 107.3, 608.2c).
+    let counted = match x {
+        Library::SearchUpTo { max, .. } => Some(up_to_count(max, c, t)?),
+        _ => None,
+    };
     let k = t.reg()?;
     c.library = true;
-    t.lines.push(format!(
-        "LOAD r{k}, #{}",
-        u16::from(*max) | u16::from(min) << 8
-    ));
+    if let Some(n) = counted {
+        // 255 means any number: a count past 254 is 254. The minimum is 0.
+        t.lines.push(format!("MIN r{k}, {n}, #{UP_TO_MOST}"));
+    } else if let Library::Search { max, exact, .. } = x {
+        let min = if *exact && *filter == Filter::Any {
+            *max
+        } else {
+            0
+        };
+        t.lines.push(format!(
+            "LOAD r{k}, #{}",
+            u16::from(*max) | u16::from(min) << 8
+        ));
+    }
     if crate::toggle::on("search-ignored") {
         t.lines.push("SET_OP s0, s0, #0".into());
     } else {
@@ -118,10 +136,27 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     Ok(())
 }
 
+/// The most cards a counted search asks for: `SEARCH`'s count word 255 is
+/// "any number" (CR 701.23a).
+const UP_TO_MOST: u8 = 254;
+
+/// The operand holding a counted search's maximum (`routine::amount`).
+fn up_to_count(max: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    // Wrong compile (scenario mutant, CR 107.3): the count is read as 1.
+    if crate::toggle::on("search-up-to-reads-one") {
+        return Ok("#1".into());
+    }
+    // Wrong compile (scenario mutant, CR 107.3): the count is any number.
+    if crate::toggle::on("search-up-to-reads-any") {
+        return Ok(format!("#{UP_TO_MOST}"));
+    }
+    super::amount(max, c, t)
+}
+
 /// Compiles a library instruction `x` into `t`.
 pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x {
-        Library::Search { .. } => search(x, c, t)?,
+        Library::Search { .. } | Library::SearchUpTo { .. } => search(x, c, t)?,
         Library::SearchPair { .. } => pair::search(x, c, t)?,
         Library::Shuffle(p) => {
             c.library = true;
