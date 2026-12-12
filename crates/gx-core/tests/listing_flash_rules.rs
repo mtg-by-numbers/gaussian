@@ -60,7 +60,7 @@ impl Program for Book {
         None
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        (card >= COVERED).then(|| Spell {
+        (card >= COVERED).then_some(Spell {
             timing: Timing::Sorcery,
             ops: &self.ops,
             routine: card,

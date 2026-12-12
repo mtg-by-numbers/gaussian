@@ -17,7 +17,6 @@ use gx_prog::player_rule::{self, PlayerRule};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program, View, ViewId};
@@ -92,7 +91,7 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
     if !prog.has_player_rules() {
         return out;
     }
-    walk(prog, g, v, seat, |_, (card, face), list| {
+    walk(prog, g, v, seat, |(card, face), list| {
         for (idx, rule) in list.iter().enumerate() {
             if rule.kind != kind {
                 continue;
@@ -120,7 +119,7 @@ fn walk<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     seat: u8,
-    mut each: impl FnMut(ObjRef, (u16, u8), &[PlayerRule]),
+    mut each: impl FnMut((u16, u8), &[PlayerRule]),
 ) {
     let copies = chars::copies(v.ce_orders);
     let r = g.regions();
@@ -152,20 +151,14 @@ fn walk<G: EmitStore + ?Sized>(
         {
             continue;
         }
-        let obj = ObjRef {
-            slot: si,
-            incarnation: s.incarnation,
-        };
-        each(obj, (card, face), list);
+        each((card, face), list);
     }
 }
 
-/// One permanent whose player rules are active, and the card and face they
-/// are read from.
-#[derive(Clone, Copy)]
+/// One permanent whose player rules are active, as the card and face they are
+/// read from.
+#[derive(Clone, Copy, Default)]
 pub(crate) struct Source {
-    /// The permanent.
-    pub(crate) obj: ObjRef,
     /// `Program::player_rules(card, face)` are its rules.
     pub(crate) card: u16,
     /// Their face.
@@ -206,16 +199,8 @@ pub(crate) fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<Sources, StepError> {
-    let none = Source {
-        obj: ObjRef {
-            slot: 0,
-            incarnation: 0,
-        },
-        card: 0,
-        face: 0,
-    };
     let mut out = Sources {
-        rows: [none; MAX_ACTIVE],
+        rows: [Source::default(); MAX_ACTIVE],
         n: 0,
         over: false,
     };
@@ -224,19 +209,16 @@ pub(crate) fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Ok(out);
     }
     cx.pull(ViewId::Chars)?;
-    walk(
-        prog,
-        cx.g,
-        &cx.d.view(),
-        seat,
-        |obj, (card, face), _| match out.rows.get_mut(usize::from(out.n)) {
-            Some(row) => {
-                *row = Source { obj, card, face };
-                out.n += 1;
-            }
-            None => out.over = true,
-        },
-    );
+    walk(prog, cx.g, &cx.d.view(), seat, |(card, face), _| match out
+        .rows
+        .get_mut(usize::from(out.n))
+    {
+        Some(row) => {
+            *row = Source { card, face };
+            out.n += 1;
+        }
+        None => out.over = true,
+    });
     Ok(out)
 }
 
