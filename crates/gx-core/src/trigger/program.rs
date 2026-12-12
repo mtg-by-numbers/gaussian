@@ -444,12 +444,13 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 return false;
             }
         }
-        // CR 701.62b ("whenever a player manifests dread") and CR 701.54d
-        // ("whenever the Ring tempts you").
+        // CR 701.62b ("whenever a player manifests dread"), CR 701.54d
+        // ("whenever the Ring tempts you") and CR 700.13 (a crime).
         Some(K::Act) => {
             let want = match t.on {
                 gx_prog::spell::On::ManifestDread => act_kind::MANIFEST_DREAD,
                 gx_prog::spell::On::RingTempts => act_kind::RING_TEMPTS,
+                gx_prog::spell::On::CommitsCrime => act_kind::CRIME,
                 _ => return false,
             };
             return ev.cause == want && seat_ok(t.seat, event_seat(g, ev), ctl);

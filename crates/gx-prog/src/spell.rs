@@ -311,6 +311,9 @@ pub enum On {
     /// A card leaves a graveyard (CR 603.10a): a `ZoneMove` whose source zone is
     /// a graveyard, to any other zone; it looks back. Appended.
     LeaveGraveyard,
+    /// A player commits a crime (CR 700.13): an `Act` of action `CRIME`, `seat`
+    /// the criminal. Appended.
+    CommitsCrime,
 }
 
 impl On {

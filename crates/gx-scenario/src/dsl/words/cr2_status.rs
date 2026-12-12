@@ -481,7 +481,7 @@ pub const WORDS: &[Word] = &[
 
 /// Trigger event words (`triggered WORD ...`) the `status` lane adds; the
 /// engine maps each in `run::engine::program::cr2_status::TRIGGERS`.
-pub const TRIGGERS: &[&str] = &["ring-tempts", "taps"];
+pub const TRIGGERS: &[&str] = &["ring-tempts", "commits-crime", "taps"];
 
 /// The `status` lane's check after the whole `def` line.
 pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
