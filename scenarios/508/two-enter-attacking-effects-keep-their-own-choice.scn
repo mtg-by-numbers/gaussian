@@ -12,13 +12,13 @@ def "Field Hound" creature 2/2
 def "Brush Bear" creature 3/3
 def "Gate Guard" creature 0/4
 def "Muster Horn" artifact activated {T} "LOAD r1, #1; ENTER_ATTACKING r0, r1; RET" target creature
-def "War Horn" artifact activated {T} "LOAD r1, #2; ENTER_ATTACKING r0, r1; RET" target creature
+def "Stand-in BC" artifact activated {T} "LOAD r1, #2; ENTER_ATTACKING r0, r1; RET" target creature
 
 [setup]
 card p1 battlefield "Field Hound" as @hound
 card p1 battlefield "Brush Bear" as @bear
 card p1 battlefield "Muster Horn" as @first
-card p1 battlefield "War Horn" as @second
+card p1 battlefield "Stand-in BC" as @second
 card p2 battlefield "Gate Guard" as @wall
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5

@@ -7,12 +7,12 @@ source cr-rule 310.9g
 seats 4
 format duel
 tag copy type
-def "Frontier Siege" battle subtype Siege defense 5
+def "Stand-in T" battle subtype Siege defense 5
 def "Hollow Hulk" creature 4/4
 def "Mirror Rite" instant cost {0} target permanent target creature copy-of 1 eot
 
 [setup]
-card p1 battlefield "Frontier Siege" as @siege counter defense 5
+card p1 battlefield "Stand-in T" as @siege counter defense 5
 protector @siege p3
 card p2 battlefield "Hollow Hulk" as @hulk
 card p1 hand "Mirror Rite" as @rite

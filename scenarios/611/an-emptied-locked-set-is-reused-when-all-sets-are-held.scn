@@ -11,13 +11,13 @@ format duel
 tag effect layers
 def "Big Horn" sorcery cost {0} filter "creature you-control power>=4" effect pump +1/+1 each-yours eot
 def "Rally Horn" sorcery cost {0} filter "creature you-control" effect pump +1/+1 each-yours eot
-def "Smite" sorcery cost {0} filter "creature subtype Ogre" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET"
+def "Stand-in AT" sorcery cost {0} filter "creature subtype Ogre" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET"
 def "Big Pup" creature 4/4 subtype Ogre
 def "Small Pup" creature 1/1
 
 [setup]
 card p1 hand "Big Horn" as @big
-card p1 hand "Smite" as @smite
+card p1 hand "Stand-in AT" as @smite
 card p1 hand "Rally Horn" as @h0
 card p1 hand "Rally Horn" as @h1
 card p1 hand "Rally Horn" as @h2
