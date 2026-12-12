@@ -31,6 +31,8 @@ const DRONE: u16 = 13;
 const STOKER: u16 = 14;
 /// Land: `{T}`: add `{C}`.
 const WASTE: u16 = 15;
+/// Land: `{1}`, `{T}`: add `{G}{G}`.
+const SLUICE: u16 = 26;
 /// Artifact: `{2}`, sacrifice a creature: nothing.
 const PIT: u16 = 16;
 /// Land: `{T}`: add `{C}`; `{T}`, tap an untapped creature you control: add `{G}`.
@@ -73,6 +75,7 @@ const W: [u32; 1] = made(0, 1);
 const U: [u32; 1] = made(1, 1);
 const R: [u32; 1] = made(3, 1);
 const G: [u32; 1] = made(4, 1);
+const GG: [u32; 1] = made(4, 2);
 const C: [u32; 1] = made(5, 1);
 const CC: [u32; 1] = made(5, 2);
 
@@ -183,6 +186,7 @@ impl Program for Book {
             (PYRE, 0) => (false, &self.sac_creature, &W),
             (PYRE, 1) => (false, &self.sac_creature, &U),
             (HARNESS, 0) | (STABLE, 1) => (true, &self.tap_creature, &G),
+            (SLUICE, 0) => (true, &[], &GG),
             (STOKER, 0) => (true, &[], &R),
             (WASTE | STABLE, 0) => (true, &[], &C),
             (DEPTH, 0) => (true, &[], &CC),
@@ -194,10 +198,10 @@ impl Program for Book {
         let mana = !consts.is_empty();
         let ops: &[Op] = if mana { &self.add } else { &self.ret };
         Some(Ability {
-            cost: if mana {
-                [0; 8]
-            } else {
-                [0, 0, 0, 0, 0, 0, 0, 2]
+            cost: match c {
+                SLUICE => [0, 0, 0, 0, 0, 0, 0, 1],
+                _ if mana => [0; 8],
+                _ => [0, 0, 0, 0, 0, 0, 0, 2],
             },
             tap,
             mana,
@@ -345,6 +349,16 @@ fn a_free_ability_of_the_same_source_comes_first() {
 fn the_cost_of_what_is_paid_for_is_still_a_decision() {
     let got = pay(FILLER, &[SMELTER, PIT, DRONE, DRONE], true);
     assert_eq!((got.given.len(), got.decisions), (1, 1), "{got:?}");
+}
+
+/// A source that is activated more than once may pay another source's cost with one activation and the cost itself with
+/// the next (grain rule 2; CR 601.2g, 605.1a).
+#[test]
+fn one_source_pays_a_sources_cost_and_the_rest() {
+    assert_eq!(
+        pay(SP_3, &[SLUICE, PYRE, DRONE, DRONE], false),
+        paid(&[0], &[2, 3], 0)
+    );
 }
 
 /// A creature tapped for its own mana is not there for a cost that taps two: the second activation is not planned,

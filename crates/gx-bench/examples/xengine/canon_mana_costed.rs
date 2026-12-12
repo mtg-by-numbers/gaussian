@@ -53,6 +53,13 @@ fn push_step(s: &mut Steps, r: u16, ab: u8) -> bool {
     ok
 }
 
+/// How many sources `steps` activates: one activated again counts once.
+fn sources(steps: &Steps) -> usize {
+    let all = &steps.0[..steps.1];
+    let new = |&(i, &(r, _)): &(usize, &(u16, u8))| all[..i].iter().all(|s| s.0 != r);
+    all.iter().enumerate().filter(new).count()
+}
+
 fn spend(pool: &Pool, cost: &[u8; 8]) -> Option<Pool> {
     let take = mana::plan(pool, cost, 0)?;
     let mut out = *pool;
@@ -87,7 +94,9 @@ impl Search<'_> {
         if !push_step(&mut st.3, r, ab) {
             return false;
         }
-        (st.1, st.4) = (st.1 | (1u32 << pi), st.4 + usize::from(p.creature));
+        let seen = st.3.0[..st.3.1 - 1].iter().any(|s| s.0 == r);
+        st.1 |= 1u32 << pi;
+        st.4 += usize::from(p.creature && !seen);
         for (cj, o) in self.2.iter().enumerate() {
             if o.0 == r && (o.1 & F_TAP != 0 || self.0.4) {
                 st.2[cj] = 0;
@@ -114,7 +123,7 @@ impl Search<'_> {
         self.3 -= 1;
         let worse = self
             .4
-            .is_some_and(|(b, _)| st.4 > b.0 || (st.4 == b.0 && st.3.1 >= b.1));
+            .is_some_and(|(b, _)| st.4 > b.0 || (st.4 == b.0 && sources(&st.3) >= b.1));
         if worse || (st.5 > 0 && self.finish(s, &st)) || st.5 >= 4 || st.3.1 >= MAX_CANDS {
             return;
         }
@@ -238,7 +247,9 @@ impl Search<'_> {
             let (Some(ab), Ok(r)) = (rs[i].ability_for(ag[i]), u16::try_from(rs[i].key)) else {
                 return false;
             };
-            (tail[nt], nt, cr) = ((r, ab), nt + 1, cr + usize::from(rs[i].creature));
+            let seen = st.3.0[..st.3.1].iter().chain(&tail[..nt]).any(|s| s.0 == r);
+            cr += usize::from(rs[i].creature && !seen);
+            (tail[nt], nt) = ((r, ab), nt + 1);
         }
         tail[..nt].sort_unstable_by_key(|&(r, _)| r);
         let mut full = st.3;
@@ -253,7 +264,14 @@ impl Search<'_> {
             *dst = r;
         }
         refs[..full.1].sort_unstable();
-        let rk = (cr, full.1, refs);
+        let mut n = 0;
+        for i in 0..full.1 {
+            if n == 0 || refs[n - 1] != refs[i] {
+                (refs[n], n) = (refs[i], n + 1);
+            }
+        }
+        refs[n..].fill(0);
+        let rk = (cr, n, refs);
         if self
             .4
             .is_none_or(|(b, _)| (rk.0, rk.1, &rk.2[..rk.1]) < (b.0, b.1, &b.2[..b.1]))
