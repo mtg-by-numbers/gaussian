@@ -28,6 +28,8 @@ const MACROS: &[(&str, &str)] = &[
 
 /// The defaulted methods `RealBook` leaves at the default, each with why that is right.
 const KEPT: &[(&str, &str)] = &[
+    ("creature_rank", "no card compiles mana of the type its source chose (CR 106.6) yet: the lowering, PR 7 of #2366, must override it"),
+    ("chosen_type_mana", "as `creature_rank`: the two are overridden together"),
     ("features", "derived from the flag methods, which RealBook answers itself"),
     ("is_creature_subtype", "reads `subtype_types`, which RealBook overrides from its subtype table"),
     ("attachment_subtypes", "finds Equipment and Aura by name through `subtype_id_end` and `subtype_name`, both overridden"),
