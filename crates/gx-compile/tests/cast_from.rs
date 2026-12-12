@@ -95,3 +95,28 @@ fn a_face_that_never_asks_does_not_read_the_fact() {
     let r = compile(&c).expect("compiles");
     assert!(!r.mech.cast_from && !r.reads_cast_from());
 }
+
+/// "If you cast it during your main phase" in a spell body with an else arm
+/// reads the cast fact, the turn's step and the active seat; the face writes
+/// the fact (CR 500.2, 505.1, 608.2c).
+#[test]
+fn a_main_phase_test_reads_the_fact_the_step_and_the_active_seat() {
+    use gx_ir::ability::Step;
+    let cond = Cond::All(vec![
+        Cond::SourceCast(None),
+        Cond::ActivePlayerIs(PlayerRef::You),
+        Cond::Any(vec![
+            Cond::DuringStep(Step::PrecombatMain),
+            Cond::DuringStep(Step::PostcombatMain),
+        ]),
+    ]);
+    let body = Body {
+        effects: vec![Effect::If { cond, then: vec![gain(5)], otherwise: vec![gain(1)] }],
+        ..Default::default()
+    };
+    let r = compile(&card(vec![CardType::Instant], vec![Ability::Spell(body)])).expect("compiles");
+    let get = |p: u8| r.ops.iter().filter(|o| o.opcode == Opcode::Get as u8 && o.c as u8 == p).count();
+    assert_eq!(get(prop::CAST_FROM), 1);
+    assert_eq!(get(prop::STEP), 2, "one read of the step for each main phase");
+    assert!(r.mech.cast_from);
+}

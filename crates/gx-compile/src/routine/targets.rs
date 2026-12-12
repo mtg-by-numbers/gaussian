@@ -275,6 +275,7 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 note_info(i, seen);
             }
         }
+        PlayerRef::DefendingPlayerOf(o) => obj_ref(o, seen),
         PlayerRef::Bound(_) | PlayerRef::EventSubject => seen.outer = true,
         PlayerRef::You | PlayerRef::GiftedPlayer | PlayerRef::ActivePlayer => {}
     }
@@ -628,6 +629,8 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
                 obj_ref(*o, seen);
                 value(n, seen);
             }
+            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
         },
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`

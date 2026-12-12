@@ -1,0 +1,41 @@
+# A negated count is the other side of "as long as you control" (CR 611.3a):
+# a creature that can't attack unless its controller controls another
+# artifact (real creature, Oracle id 6410e2bb-5ae6-4190-8b4a-6b2d5c9dff8d, a
+# 4/5 artifact creature) is offered no attack while the only artifacts besides
+# it are other seats', and it is itself an artifact: "another" leaves the
+# source out of the count, and another seat's artifacts are not the
+# controller's.
+scenario a-negated-count-reads-only-its-controllers-board
+cites 611.3a 508.1c
+source cr-rule 611.3a
+seats 4
+format duel
+tag static combat oracle multiplayer
+def "Gated Serpent" oracle 6410e2bb-5ae6-4190-8b4a-6b2d5c9dff8d
+def "Idle Sentinel" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+def "Plain Relic" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Gated Serpent" as @serpent
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Idle Sentinel" as @wall
+card p2 battlefield "Plain Relic"
+card p3 battlefield "Plain Relic"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @serpent p2
+not-offered attack @wall p2
+offered attack @bear p2

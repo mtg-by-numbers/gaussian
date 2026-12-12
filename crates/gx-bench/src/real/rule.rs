@@ -19,10 +19,14 @@
 use gx_compile::effects::Table;
 use gx_compile::layout::Row;
 use gx_compile::statics::Op;
+use gx_prog::again::Again;
 
-/// Whether the program has any rule fact.
+/// Whether the program has any rule fact, and the extra-trigger abilities
+/// (CR 603.2d) of each row.
 pub struct Rules {
     any: bool,
+    any_again: bool,
+    again: Vec<Vec<Again>>,
 }
 
 /// Whether `t` has a rule part.
@@ -46,7 +50,21 @@ impl Rules {
     pub fn of(rows: &[Row]) -> Self {
         Self {
             any: rows.iter().any(has),
+            any_again: rows.iter().any(|r| !r.again.is_empty()),
+            again: rows.iter().map(|r| r.again.clone()).collect(),
         }
+    }
+
+    /// Whether some card makes an ability trigger an additional time
+    /// (`Program::has_trigger_again`).
+    pub fn any_again(&self) -> bool {
+        self.any_again
+    }
+
+    /// Extra-trigger ability `k` of row `row` (`Program::trigger_again`).
+    pub fn again_of(&self, row: u16, k: u8) -> Option<Again> {
+        let at = usize::from(row).checked_sub(1)?;
+        self.again.get(at)?.get(usize::from(k)).copied()
     }
 
     /// Whether some card has one (`Program::has_rules`).
@@ -116,3 +134,17 @@ impl Players {
         self.any
     }
 }
+
+/// The two `Program` methods of the extra-trigger abilities (CR 603.2d), read
+/// from `$s.rules` by the face's row (`$s.dfc`).
+macro_rules! again_methods {
+    ($s:ident) => {
+        fn has_trigger_again(&$s) -> bool {
+            $s.rules.any_again()
+        }
+        fn trigger_again(&$s, card: u16, f: u8, k: u8) -> Option<gx_prog::again::Again> {
+            $s.rules.again_of($s.dfc.row_of(card, f), k)
+        }
+    };
+}
+pub(crate) use again_methods;

@@ -4,6 +4,8 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `KeywordAct::Connive(o, Fixed(n))`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `DRAW rW, #n`; `ADD rK, rW, #(n << 8)`; `CHOOSE_HAND rN, #any, rK`; `MOVE_SET sN, #GRAVEYARD, #DISCARD`; `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `TEST rY, #nonland, rO`; `ADD rA, rA, rY`; `NEXT`; `JUMP_IF_NOT rA, #done`; `ADD_COUNTERS o, #PLUS_ONE, rA` | 701.50a, 701.50e |
+//! | `KeywordAct::ExtraTurn(p)` | `ADD_TURN p` | 500.7 |
+//! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
 //! +1/+1 counter for each nonland card of the set the discard collected (the
@@ -14,12 +16,20 @@
 //! hand still connives (CR 701.50b). A count that is not a constant of 1 to
 //! 31, the event subject (several permanents connive at once, CR 701.50f) and
 //! a body in a batch refuse by name.
+//!
+//! An extra turn goes right after the current turn, ahead of those added
+//! earlier (CR 500.7): the engine's `ADD_TURN` does it, so two extra turns are
+//! two ops. Monstrosity reads the monstrous
+//! flag first: a permanent that is monstrous already gets nothing, no counter
+//! and no second designation; a source that is gone has no flag and nothing
+//! to put the counters on (CR 701.37a, 608.2b). A monstrosity in a batch
+//! refuses by name.
 
 use super::sacrifice::free_set;
 use super::{Compiled, Text, counter::PLUS_ONE, filter_ref, guards::resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::effect::KeywordAct;
-use gx_ir::filter::{CardType, Filter, ObjRef, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
 
@@ -34,7 +44,55 @@ const DISCARD: u8 = 4;
 pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match a {
         KeywordAct::Connive(o, n) => connive(*o, n, c, t),
+        KeywordAct::ExtraTurn(p) => extra_turn(p, t),
+        KeywordAct::Monstrosity(n) => monstrosity(n, c, t),
     }
+}
+
+/// `DESIGNATE`'s object id of the monstrous designation:
+/// `gx-core::control::combat::require::OBJ_MONSTROUS`, held equal by the
+/// scenario crate's `monstrous_id_is_the_engine_one` test.
+pub const OBJ_MONSTROUS: u8 = 15;
+
+/// The extra turn of the player `p` (CR 500.7).
+fn extra_turn(p: &PlayerRef, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Scoped wrong compile (CR 500.7): the turn goes to the ability's
+    // controller, whoever the player is.
+    let seat = if crate::toggle::on("extra-turn-for-controller") {
+        "ctx.controller".to_owned()
+    } else {
+        super::player(p, t)?
+    };
+    t.lines.push(format!("ADD_TURN {seat}"));
+    Ok(())
+}
+
+/// The source becomes monstrous with `n` +1/+1 counters, unless it is
+/// monstrous already (CR 701.37a).
+fn monstrosity(n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("engine:monstrosity in a batch".into());
+    }
+    let o = resolve_obj(ObjRef::Source, t)?;
+    // Scoped wrong compile (CR 701.37a): a monstrous permanent gets its
+    // counters again.
+    let mut guard = None;
+    if !crate::toggle::on("monstrosity-repeats") {
+        let m = t.reg()?;
+        t.lines.push(format!("GET r{m}, {o}, #{}", prop::MONSTROUS));
+        guard = Some((m, t.pc()));
+        t.lines.push(String::new());
+    }
+    let n = super::amount(n, c, t)?;
+    t.lines.push(format!("ADD_COUNTERS {o}, #{PLUS_ONE}, {n}"));
+    t.lines.push(format!("DESIGNATE {o}, #{OBJ_MONSTROUS}, #0"));
+    let end = t.pc();
+    if let Some((m, at)) = guard
+        && let Some(l) = t.lines.get_mut(at)
+    {
+        *l = format!("JUMP_IF r{m}, #{end}");
+    }
+    Ok(())
 }
 
 /// The connive of the permanent `o` names, `n` times at once (CR 701.50a).

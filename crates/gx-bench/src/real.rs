@@ -121,10 +121,8 @@ pub struct RealBook {
     replace: replace::Replaces,
     /// The loop fingerprint's tally caps (`Program::tally_clamp`).
     tally: gx_prog::spell::tally::Clamp,
-    /// A crime trigger or a read of the crime tally (`Program::has_crimes`).
-    crimes: bool,
-    /// An op that gives a seat a rule for the turn (`Program::has_turn_rules`).
-    turn_rules: bool,
+    /// What only some programs count or read (`Program::has_crimes`, `has_turn_rules`).
+    rare: rows::Rare,
 }
 
 /// The decks and the program they are built from.
@@ -179,10 +177,7 @@ impl Program for RealBook {
     }
     #[rustfmt::skip]
     fn has_aftermath(&self) -> bool { self.dfc.has_aftermath() }
-    #[rustfmt::skip]
-    fn has_crimes(&self) -> bool { self.crimes }
-    #[rustfmt::skip]
-    fn has_turn_rules(&self) -> bool { self.turn_rules }
+    rows::rare_methods!(self);
     #[rustfmt::skip]
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
     #[rustfmt::skip]
@@ -504,6 +499,7 @@ impl Program for RealBook {
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         self.mana.riders()
     }
+    rule::again_methods!(self);
     fn has_rules(&self) -> bool {
         self.rules.any()
     }
@@ -600,8 +596,6 @@ impl RealBook {
         }
         let rows = compiled;
         let (words, trigger_words, spell_words) = rows::words(&rows);
-        let triggers = rows.iter().any(|r| !r.triggers.is_empty());
-        let any_player = rows_of::any_player(&rows);
         let statics = statics::Statics::of(&rows)?.with_off_field(|c, f| dfc.row_of(c, f));
         let class = class::Levels::of(&rows);
         let sagas = saga::Sagas::of(&rows, &st)?;
@@ -640,10 +634,11 @@ impl RealBook {
                     .is_some_and(|g| g.iter().any(|a| free(&a)))
         });
         let flex_pips = rows.iter().any(|r| !r.flex.is_empty());
-        let mana_trigger = rows_of::mana_trigger(&rows);
         Ok(Self {
-            crimes: rows::crimes(&rows),
-            turn_rules: rows::turn_rules(&rows),
+            rare: rows::Rare::of(&rows),
+            mana_trigger: rows_of::mana_trigger(&rows),
+            any_player: rows_of::any_player(&rows),
+            triggers: rows.iter().any(|r| !r.triggers.is_empty()),
             tally: rows::tally(&rows),
             statics,
             class,
@@ -658,16 +653,13 @@ impl RealBook {
             words,
             trigger_words,
             spell_words,
-            triggers,
             flex,
             flex_pips,
-            mana_trigger,
             mech,
             enter,
             cmdr,
             cost_mods,
             modes,
-            any_player,
             hand,
             cda,
             pay,

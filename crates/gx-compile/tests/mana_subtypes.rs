@@ -248,26 +248,55 @@ fn a_subtype_that_pays_abilities_is_its_own_flagged_class() {
     );
 }
 
-/// CR 106.6, 702.10, 903.4: `Effect::AddManaRider` refuses by name until the
-/// M1P-14 compile path lands, and its printed mana symbol counts for colour
-/// identity.
-#[test]
-fn add_mana_rider_refuses_by_name_and_counts_for_identity() {
-    let st = Subtypes::default();
-    let rider = Effect::AddManaRider(Box::new(ManaRider {
+/// A rider of `keyword`, red, for creature spells of `sub`, until `until`.
+fn rider(keyword: Keyword, sub: Option<&str>, until: RiderUntil) -> Effect {
+    Effect::AddManaRider(Box::new(ManaRider {
         mana: vec![(Mana::R, 1)],
         spell: Use::Creature,
-        spell_subtype: None,
-        keyword: Keyword::Haste,
-        until: RiderUntil::EndOfTurn,
-    }));
+        spell_subtype: sub.map(str::to_owned),
+        keyword,
+        until,
+    }))
+}
+
+fn with_rider(e: Effect) -> gx_ir::card::Card {
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
-        body.effects = vec![rider];
+        body.effects = vec![e];
     }
+    card
+}
+
+/// CR 106.6, 702.10, 611.2a, 903.4: `Effect::AddManaRider` compiles to a unit whose class
+/// is a haste row of the program's table (one row for each distinct subtype and end, the
+/// face keeps it with its grant, no trigger); its printed mana symbol counts for colour
+/// identity; any keyword but haste refuses by name.
+#[test]
+fn add_mana_rider_compiles_a_haste_row_and_counts_for_identity() {
+    use gx_prog::mana_rider as table;
+    let st = Subtypes::default();
+    let eot = with_rider(rider(Keyword::Haste, None, RiderUntil::EndOfTurn));
+    let row = compile(&eot, &st).expect("compiles");
+    assert_eq!(row.abilities[0].words[0] as u8, table::class(0));
+    let r = &row.riders[0];
     assert_eq!(
-        compile(&card, &st).err(),
-        Some("engine:m1p mana not built".to_owned())
+        (r.row, r.test, r.arg, r.grant, r.trigger),
+        (0, table::ANY_CREATURE, 0, table::HASTE_EOT, None)
     );
-    assert_eq!(identity(&card), 1 << 3, "R is bit 3");
+    let sub = with_rider(rider(Keyword::Haste, Some("Dragon"), RiderUntil::Indefinite));
+    let row = compile(&sub, &st).expect("compiles");
+    let r = &row.riders[0];
+    let dragon = st.id("Dragon").unwrap();
+    assert_eq!(
+        (r.row, r.test, r.arg, r.grant, r.trigger),
+        (1, table::CREATURE_SUBTYPE, dragon, table::HASTE_INDEF, None)
+    );
+    let again = compile(&eot, &st).expect("again");
+    assert_eq!(again.abilities[0].words[0] as u8, table::class(0), "one row each");
+    assert_eq!(identity(&eot), 1 << 3, "R is bit 3");
+    let flying = with_rider(rider(Keyword::Flying, None, RiderUntil::EndOfTurn));
+    assert_eq!(
+        compile(&flying, &st).err(),
+        Some("compile:mana rider keyword".to_owned())
+    );
 }

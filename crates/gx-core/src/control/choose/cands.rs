@@ -68,6 +68,8 @@ pub fn pick_shape(k: u8) -> (bool, bool) {
 /// A marked candidate of kind `k` (`framed`) not yet picked: the frame's own
 /// candidate set. The per-slot loops choose between this and [`open`] once,
 /// before the loop, so the hand and permanent choices pay nothing for it.
+// Asked of every slot of a listing: out of line it costs a call a slot.
+#[inline(always)]
 pub(super) fn open_marked<G: EmitStore>(
     g: &mut G,
     v: &View<'_>,

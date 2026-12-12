@@ -34,6 +34,7 @@
 //! another player's).
 
 use gx_prog::op::{Ctx, Opcode};
+use gx_prog::spell::impulse_bits::{WINDOW_END, window as w};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -65,14 +66,16 @@ impl Exec<'_> {
         let n = n as usize;
         let seat = Self::seat(g, who, pc, op)?;
         let window = Self::imm(c);
-        let until = (window >> 1 & 3) as u8;
+        let until = w::UNTIL.get(window) as u8;
         let held = until == 3;
-        let down = window & 1 << 7 != 0;
+        let down = w::FACE_DOWN.get(window) != 0;
         if unknown(window) {
             return Err(bad);
         }
         // The wrong engine (`held-permit-for-the-owner`) gives it to the owner.
-        let player = if window & 1 << 5 != 0 && !gx_state::mutant::on("held-permit-for-the-owner") {
+        let player = if w::CONTROLLER.get(window) != 0
+            && !gx_state::mutant::on("held-permit-for-the-owner")
+        {
             Self::seat(g, self.ctx_of(Ctx::Controller), pc, op)?
         } else {
             seat
@@ -89,14 +92,7 @@ impl Exec<'_> {
             zone::exile(r.n),
         );
         let (id, value) = if held {
-            (
-                EXILE_HELD,
-                exile_permit::held_value(
-                    player,
-                    window & 1 << 3 != 0,
-                    Spend::of(window & 1 << 4 != 0, window & 1 << 6 != 0),
-                ),
-            )
+            (EXILE_HELD, held_of(window, player))
         } else {
             (
                 EXILE_PERMIT,
@@ -138,11 +134,22 @@ impl Exec<'_> {
     }
 }
 
-/// Whether the op has no meaning for window operand `w`: choose one, a bit above
+/// The held mark's value for `player` under window operand `win`.
+fn held_of(win: u16, player: u8) -> u16 {
+    let spend = Spend::of(w::ANY_TYPE.get(win) != 0, w::ANY_COLOUR.get(win) != 0);
+    exile_permit::held_value(player, w::CAST_ONLY.get(win) != 0, spend)
+}
+
+/// Whether the op has no meaning for window operand `win`: choose one, a bit above
 /// 7, any type with any colour, or a held window's flag on another window.
-fn unknown(w: u16) -> bool {
-    let held = w >> 1 & 3 == 3;
-    w & 1 != 0 || w >> 8 != 0 || w & 0b101_0000 == 0b101_0000 || (!held && w & 0b1101_1000 != 0)
+fn unknown(win: u16) -> bool {
+    let held = w::UNTIL.get(win) == 3;
+    let only_held =
+        w::CAST_ONLY.mask() | w::ANY_TYPE.mask() | w::ANY_COLOUR.mask() | w::FACE_DOWN.mask();
+    w::CHOOSE.get(win) != 0
+        || win >> WINDOW_END != 0
+        || (w::ANY_TYPE.get(win) != 0 && w::ANY_COLOUR.get(win) != 0)
+        || (!held && win & only_held != 0)
 }
 
 /// The rows that leave a card `owner` exiled face down known to `player` alone

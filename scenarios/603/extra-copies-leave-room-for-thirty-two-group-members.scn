@@ -1,0 +1,53 @@
+# Four seats, p1 controls a watcher of one or more creatures entering and a
+# permanent that makes it trigger an additional time. One spell returns
+# thirty-three creatures at once. A group holds 32 members, and the extra copy
+# of the leader is not a member: each of the two triggers counts 32, so p1
+# gains 64 (CR 603.2c, 603.2d).
+scenario extra-copies-leave-room-for-thirty-two-group-members
+cites 603.2c 603.2d
+source cr-rule 603.2d
+seats 4
+format duel
+tag trigger batch multiplayer
+def "Hearth Tally" enchantment triggered enters batch "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "event-group"
+def "Echo Banner" artifact triggers-again "enchantment you-control"
+def "Mass Return" sorcery cost {0} filter "creature in-graveyard" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; MOVE r0, #2, #0; NEXT #1; BATCH_CLOSE; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Hearth Tally"
+card p1 battlefield "Echo Banner"
+card p1 graveyard "Marsh Vole" x 33
+card p1 hand "Mass Return" as @ret
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ret
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 35
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 84

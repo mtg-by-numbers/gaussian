@@ -212,6 +212,7 @@ pub(super) fn poc_shape(c: &Card) -> bool {
             | IrAbility::CounterBand(_)
             | IrAbility::EntersPrepared
             | IrAbility::CanBeCommander
+            | IrAbility::TriggersAgain(_)
             | IrAbility::Replacement(_) => return false,
         }
     }

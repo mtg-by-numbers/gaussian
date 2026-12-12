@@ -177,7 +177,7 @@ static ME: Filter = Filter::SameObject(gx_ir::filter::ObjRef::Source);
 
 /// The row's event, seat relation and object filter for one trigger event
 /// (CR 603.2), batch and per-turn wrappers already taken off.
-fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
     use TriggerEvent as T;
     Ok(match ev {
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),

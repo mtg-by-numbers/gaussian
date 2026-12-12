@@ -13,7 +13,6 @@
 use gx_prog::op::{Arg, Opcode, REGS};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::facts::id;
-use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::Source;
 
@@ -82,6 +81,15 @@ impl Exec<'_> {
         {
             let gone = Event::zone_move(0, obj, pack_dest(zone::NONE, Pos::Top), Cause::Cease);
             self.stage(gone, pc)?;
+            // CR 701.49c: leaving the bottom room completes the dungeon (CR 309.7).
+            if !gx_state::mutant::on("venture-completed-not-counted") {
+                let n = g
+                    .regions()
+                    .seat_facts
+                    .get(usize::from(seat))
+                    .map_or(0, |f| u16::from(f.dungeons_done));
+                self.stage_fact(seat, id::DUNGEONS_DONE, (n + 1).min(0xFF), pc)?;
+            }
         }
         // CR 309.2b, 701.49a: the card is in the command zone, the marker on room 1.
         self.stage_create(g, card, seat, pc)?;
@@ -119,20 +127,7 @@ impl Exec<'_> {
     /// `dungeon-shared` takes the first of that card whoever owns it.
     fn dungeon_obj<G: EmitStore + ?Sized>(g: &mut G, seat: u8, card: u16) -> Option<u32> {
         let shared = gx_state::mutant::on("dungeon-shared");
-        let r = g.regions();
-        let cmd = zone::command(r.n);
-        let (i, s) = r
-            .slots
-            .iter()
-            .enumerate()
-            .find(|(_, s)| s.zone == cmd && s.card == card && (shared || s.owner() == seat))?;
-        Some(
-            ObjRef {
-                slot: i as u16,
-                incarnation: s.incarnation,
-            }
-            .to_u32(),
-        )
+        crate::trigger::room::object_of(g, seat, card, shared)
     }
 
     /// Takes the pick out of the answer register when the op is back from its

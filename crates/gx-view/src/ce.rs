@@ -21,7 +21,7 @@
 mod apart;
 mod build;
 mod builtin;
-mod cond;
+pub(crate) mod cond;
 pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
 mod delta;
 pub(crate) mod head;

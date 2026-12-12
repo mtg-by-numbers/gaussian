@@ -555,7 +555,7 @@ impl<P: Program> CanonSession<'_, P> {
             budget.budgeted = budgeted;
             n = self
                 .collect_window_cands(
-                    (d.seat, sacrifice, admit),
+                    (d.seat, sacrifice, costed::widest(admit, costed)),
                     ((!costed).then_some(&pips), &pips),
                     codes,
                     &mut cands,

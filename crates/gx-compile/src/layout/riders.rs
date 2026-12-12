@@ -5,8 +5,8 @@
 //! row, its test and the trigger's index, for `gx-bench` to make the routine id.
 
 use super::Row;
-use crate::filter::{Refusal, Subtypes};
-use gx_ir::mana::SpentOn;
+use crate::filter::{Refusal, RiderKey, Subtypes};
+use gx_ir::mana::{RiderUntil, SpentOn};
 use gx_prog::mana_rider as table;
 
 /// One rider of a face.
@@ -18,20 +18,50 @@ pub struct Rider {
     pub test: u8,
     /// `gx_prog::mana_rider::Row::arg`.
     pub arg: u16,
-    /// The trigger's index among the face's triggers, the printed ones first.
-    pub trigger: u8,
+    /// `gx_prog::mana_rider::Row::grant`: haste for a haste row, else none.
+    pub grant: u8,
+    /// The trigger's index among the face's triggers, the printed ones first; a
+    /// haste row has none.
+    pub trigger: Option<u8>,
 }
 
 /// The face's riders, once its granted triggers are rebased (`granted::finish`).
 pub(super) fn finish(st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
-    for (w, k) in st.rider_take() {
-        let SpentOn::CreatureSubtype(name) = &w.spells;
-        let trigger = row.own_triggers.checked_add(k);
+    for (key, k) in st.rider_take() {
+        let (test, name, grant) = match &key {
+            RiderKey::Trigger(SpentOn::CreatureSubtype(name), _) => {
+                (table::CREATURE_SUBTYPE, Some(name), table::NO_GRANT)
+            }
+            RiderKey::Trigger(SpentOn::SharesCommanderType, _) => {
+                return Err("engine:mana rider commander type".to_owned());
+            }
+            RiderKey::Haste(sub, until) => {
+                let grant = match until {
+                    RiderUntil::EndOfTurn => table::HASTE_EOT,
+                    RiderUntil::Indefinite => table::HASTE_INDEF,
+                };
+                let test = if sub.is_some() {
+                    table::CREATURE_SUBTYPE
+                } else {
+                    table::ANY_CREATURE
+                };
+                (test, sub.as_ref(), grant)
+            }
+        };
+        let trigger = match k {
+            Some(k) => Some(
+                row.own_triggers
+                    .checked_add(k)
+                    .ok_or_else(|| "engine:granted triggers".to_owned())?,
+            ),
+            None => None,
+        };
         row.riders.push(Rider {
-            row: st.rider_class(&w)? & table::ROW_MASK,
-            test: table::CREATURE_SUBTYPE,
-            arg: st.id(name)?,
-            trigger: trigger.ok_or_else(|| "engine:granted triggers".to_owned())?,
+            row: st.rider_class(&key)? & table::ROW_MASK,
+            test,
+            arg: name.map_or(Ok(0), |n| st.id(n))?,
+            grant,
+            trigger,
         });
     }
     Ok(())

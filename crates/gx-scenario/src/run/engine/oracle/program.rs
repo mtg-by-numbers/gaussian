@@ -102,6 +102,20 @@ impl Program for OracleBook {
         f
     }
 
+    /// Engine point (CR 700.13): a crime is counted only where some card has a
+    /// crime trigger (`counts_crimes`), so the real cards' own fact goes through it.
+    fn has_crimes(&self) -> bool {
+        let counted = self.book.has_crimes();
+        if !gx_state::mutant::on("crime-counted-only-with-a-trigger") {
+            return counted;
+        }
+        let hears = |t: Trigger<'_>| t.on == gx_prog::spell::On::CommitsCrime;
+        let trigger = (1..=self.rows)
+            .flat_map(|c| (0..2).flat_map(move |f| (0..8).map(move |i| (c, f, i))))
+            .any(|(c, f, i)| self.book.trigger(c, f, i).is_some_and(hears));
+        gx_view::ce::part::counts_crimes(trigger, counted)
+    }
+
     fn face_down(&self, profile: u8) -> Face {
         if self.mutation == Mutation::CloakNoWard {
             Face::FACE_DOWN
@@ -270,6 +284,7 @@ impl Program for OracleBook {
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
         fn tally_clamp(&self) -> &Clamp;
+        fn tally_reads(&self) -> u64;
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_faces(&self) -> bool;
@@ -398,7 +413,6 @@ impl Program for OracleBook {
         fn ability_band(&self, routine: u16) -> u32;
         fn has_prepare(&self) -> bool;
         fn enters_prepared(&self, card: u16, face: u8) -> bool;
-        fn has_crimes(&self) -> bool;
         fn has_mutate(&self) -> bool;
         fn mutate_target(&self, card: u16) -> Option<&Filter>;
         fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept;

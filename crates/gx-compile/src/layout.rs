@@ -33,6 +33,7 @@ use crate::routine;
 use gx_prog::spell::{On, seat, this};
 
 mod abilities;
+mod again;
 mod chapter;
 mod colours;
 mod faces;
@@ -308,6 +309,9 @@ pub struct Row {
     pub enter: crate::enter::Rows,
     /// Its changes to what spells cost (CR 601.2f; [`crate::costred`]).
     pub cost_mods: crate::costred::Rows,
+    /// Its abilities that make another ability trigger an additional time
+    /// (CR 603.2d; `Program::trigger_again`), in printed order.
+    pub again: Vec<gx_prog::again::Again>,
     /// Its replacement and prevention definitions (CR 614.1, 615.1; [`crate::replace`]).
     pub repl: Vec<crate::replace::ReplDef>,
     /// The compiled filter rows its replacement definitions name by a

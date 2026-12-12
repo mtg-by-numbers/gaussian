@@ -38,6 +38,10 @@ pub mod attacked_by;
 #[path = "colour_count.rs"]
 mod colour_count;
 
+/// The `GET` of `prop::MONARCH` (CR 726.2, 726.3).
+#[path = "each_monarch.rs"]
+mod monarch;
+
 /// The wrong-engine switches of the loop and query ops (CR 608.2j, 608.2k).
 #[path = "each_mutants.rs"]
 mod mutants;
@@ -485,30 +489,16 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// `GET` of `MONARCH` (CR 726.2, 726.3): 1 when seat `v` holds the monarch
-    /// designation, 0 when it does not or nobody does; no value for a non-seat.
-    fn monarch_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u32> {
-        let s = usize::try_from(v).ok().filter(|&s| s < seats(g))?;
-        let bit = 1u8 << gx_state::event::designation::MONARCH;
-        let rows = g.regions().seats;
-        // Engine points: any-seat, never and none-as-crown reads (CR 726.3).
-        let held = if gx_state::mutant::on("monarch-read-any-seat") {
-            rows.iter().any(|x| x.designations & bit != 0)
-        } else {
-            rows.get(s).is_some_and(|x| x.designations & bit != 0)
-        };
-        let none = gx_state::mutant::on("monarch-read-true-with-none")
-            && !rows.iter().any(|x| x.designations & bit != 0);
-        Some(u32::from(
-            (held || none) && !gx_state::mutant::on("monarch-read-zero"),
-        ))
-    }
-
     /// Seat-valued `GET` properties (`LIFE` to `MAX_SPEED`): `Some(val)`, else `None`.
     fn seat_prop<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: u8) -> Option<Option<u32>> {
         if !matches!(
             p,
-            prop::LIFE | prop::MONARCH | prop::ATTACKED_THIS_TURN | prop::SPEED | prop::MAX_SPEED
+            prop::LIFE
+                | prop::MONARCH
+                | prop::ATTACKED_THIS_TURN
+                | prop::SPEED
+                | prop::MAX_SPEED
+                | prop::STEP
         ) {
             return None;
         }
@@ -520,6 +510,8 @@ impl Exec<'_> {
                 s.map(|i| u32::from(crate::trigger::cond::attacked_this_turn(g, i as u8)))
             }
             prop::SPEED => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed))),
+            // CR 500.1: the turn's step now; the seat only has to exist.
+            prop::STEP => s.map(|_| u32::from(g.regions().turn_plan.cursor)),
             _ => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed >= 4))),
         })
     }
@@ -615,14 +607,21 @@ impl Exec<'_> {
         }
         if matches!(
             p,
-            prop::GIFT_PROMISED | prop::GIFTED | prop::ALT_PAID | prop::RENOWNED | prop::CAST_FROM
+            prop::GIFT_PROMISED
+                | prop::GIFTED
+                | prop::ALT_PAID
+                | prop::RENOWNED
+                | prop::MONSTROUS
+                | prop::CAST_FROM
         ) {
             let group = self.group;
             let w = crate::facts::of(g, group, v);
             return Ok(Some(match p {
-                prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED | prop::CAST_FROM => {
-                    crate::facts::flag_prop(w, p)
-                }
+                prop::GIFT_PROMISED
+                | prop::ALT_PAID
+                | prop::RENOWNED
+                | prop::MONSTROUS
+                | prop::CAST_FROM => crate::facts::flag_prop(w, p),
                 _ => match gx_state::facts::get(w, gx_state::facts::REF_SEAT) {
                     0 => u32::from(gx_state::event::SEAT_NONE),
                     s => (s - 1) as u32,

@@ -351,3 +351,26 @@ fn a_count_of_players_with_fewer_lowers_to_an_expression() {
         assert!(r.is_err());
     }
 }
+
+/// CR 700.11: "if you descended this turn" lowers to the controller's
+/// descended tally compared with 1.
+#[test]
+fn the_descended_test_of_the_controller_lowers() {
+    let descended = r#"{"args":{"player":{"kind":"AbilityController"},"state":"Descended"},"kind":"PlayerState"}"#;
+    let card = creature(&trigger(UPKEEP, "null", &monarch_if(descended)));
+    let Some(Effect::If { cond, .. }) = leading(&card) else {
+        panic!("not a branch");
+    };
+    let read = gx_ir::arith::Expr::TurnHistory(
+        gx_ir::filter::PlayerSet::One(PlayerRef::You),
+        gx_ir::arith::History::Descended,
+    );
+    assert_eq!(
+        cond,
+        Cond::Compare(
+            gx_ir::value::Value::Expr(Box::new(read)),
+            gx_ir::value::Cmp::Ge,
+            gx_ir::value::Value::Fixed(1)
+        )
+    );
+}

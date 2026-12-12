@@ -668,7 +668,8 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
-        C::DuringStep(_) | C::DefenderHasMostLife => return cmps::not_built(),
+        C::DuringStep(st) => step_now(*st, t)?,
+        C::DefenderHasMostLife => return cmps::not_built(),
         // CR 102.1 (seam M1P): built by the history lane.
         C::ActivePlayerIs(p) => super::m1p::history::active(p, t)?,
         // CR 102.2, 120.3a, 500.4: some opponent's tally of this turn.
@@ -677,6 +678,17 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::OpponentCounters(k, op, n) => super::counter::opponent_counters(*k, *op, n, c, t)?,
         C::EchoDue | C::AltCostPaid | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
     })
+}
+
+/// The register holding 1 when the turn is in the step `st` now, else 0 (CR
+/// 500.1): `GET #STEP` against the step's id.
+fn step_now(st: gx_ir::ability::Step, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let seat = super::player(&PlayerRef::You, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!("GET r{d}, {seat}, #{}", prop::STEP));
+    let id = crate::layout::parts::step_id(st);
+    t.lines.push(format!("EQ r{d}, r{d}, #{id}"));
+    Ok(format!("r{d}"))
 }
 
 /// Seat-valued `GET` property test (`prop::MONARCH`, `prop::MAX_SPEED`).

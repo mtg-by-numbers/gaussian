@@ -268,10 +268,11 @@ fn the_shapes_it_leaves_refuse_by_name() {
         r#""choices":["#,
         &format!(
             r#""choices":[{{"constraints":[],"count":{},"filter":{{"kind":"Any"}}}},"#,
-            up_to(1)
+            up_to(2)
         ),
         1,
     );
+    // Two choices that are not each "up to one" are not a pair (`search_pair`).
     assert_eq!(r(json(&two)), "shape:search choices");
     let excl = json(&format!(
         r#"{{"kind":"Shuffle","args":{{"excluding":{{"kind":"Any"}},"players":{{"args":{YOU},"kind":"One"}}}}}}"#

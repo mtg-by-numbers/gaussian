@@ -17,14 +17,10 @@
 //! `design-target-lki-1202.md` (a stack-lifetime capture held by the stack
 //! object).
 //!
-//! The count is above zero, so the census prints and does not assert the rule:
-//! a body counted means a rule this engine does not implement is reachable
-//! from the pool, and the fix is an owner decision (D-LKI2), not a test's. It
-//! asserts only that it still counts something, so a walker that stops seeing
-//! the pool cannot read as a rule that holds. It prints
-//! `census: target-read <kind> <bodies>`, the total and the bodies scanned,
-//! counts and kind names only, and skips, saying so, when the release is
-//! absent.
+//! The count is above zero, so the census prints and does not assert the rule: a
+//! body counted is a rule this engine lacks, and the fix is an owner decision
+//! (D-LKI2). It asserts only that it still counts something. It prints `census:
+//! target-read <kind> <bodies>`, and skips, saying so, when the release is absent.
 
 gx_alloc::install!();
 
@@ -38,7 +34,7 @@ use gx_ir::discard::Discard;
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::{Cond, Measure};
-use gx_ir::library::{Chosen, Library};
+use gx_ir::library::{Chosen, Library, Pair};
 use gx_ir::value::Value;
 
 /// Which information about a target a body reads (the three kinds printed).
@@ -132,11 +128,8 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 seen.note(i, note_owner);
             }
         }
-        PlayerRef::You
-        | PlayerRef::Bound(_)
-        | PlayerRef::EventSubject
-        | PlayerRef::GiftedPlayer
-        | PlayerRef::ActivePlayer => {}
+        // You, Bound, EventSubject, GiftedPlayer, ActivePlayer, DefendingPlayerOf.
+        _ => {}
     }
 }
 
@@ -355,6 +348,10 @@ fn library(l: &Library, seen: &mut Seen) {
             player_ref(*owner, seen);
             filter(f, seen);
         }
+        Library::SearchPair {
+            pair: Pair::OfEach(fs),
+            ..
+        } => fs.iter().for_each(|f| filter(f, seen)),
         Library::Shuffle(p) => player_set(p, seen),
         Library::Put {
             from, controller, ..
@@ -597,6 +594,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 obj_ref(*o, seen);
                 value(n, seen);
             }
+            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
         },
         Effect::BecomeMonarch(p) | Effect::LookAtRandomInHand { player: p, .. } => {
             player_ref(*p, seen)
