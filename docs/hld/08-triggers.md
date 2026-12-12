@@ -394,7 +394,12 @@ several sources at once) sets `this::PER_RECIPIENT` on the row's `this` byte (th
 `seat` byte has no free bit): a later matching row of the batch to a recipient
 that already has a leader match is a continuation match (`Match.ctl` bit 7, no
 `TriggerPend`), and the leader's pending `amount` is the sum of its group (CR
-603.2, 510.2, 120.3).
+603.2, 510.2, 120.3). A row about the source that reads its group ("those
+creatures", `ObjSet::EventGroup`) also records each later source as a continuation
+member of its recipient's leader (`trigger::dmgtrig::member`; one member for a
+source seen twice, up to 32), and `group::collect_members` gives a leader only the
+continuations of its own recipient: one batch of combat damage to two players is
+two triggers with their own creatures (CR 510.2, 603.2c, 608.2c).
 
 The amount reaches the effect as the pending row's `amount`
 (`trigger::record`), copied by `TriggerPut` to the ability object (the event words

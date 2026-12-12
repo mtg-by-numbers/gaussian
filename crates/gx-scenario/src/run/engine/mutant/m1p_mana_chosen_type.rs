@@ -10,6 +10,9 @@ group! {
     /// The unit pays a creature spell of any type (wrong, CR 106.6). Engine point
     /// `chosen-mana-pays-any-creature`.
     PaysAnyCreature,
+    /// The unit reads the types in play now, not its own: a unit of one type pays a spell of
+    /// another type that is chosen (wrong, CR 106.6). Engine point `chosen-mana-follows-source`.
+    FollowsSource,
     /// The unit pays a Kindred spell of the type, which is no creature spell (wrong, CR 106.6,
     /// 308.1). Engine point `chosen-mana-pays-kindred`.
     PaysKindred,
@@ -18,6 +21,7 @@ group! {
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::PaysAnyCreature, "chosen-mana-pays-any-creature"),
+    (M::FollowsSource, "chosen-mana-follows-source"),
     (M::PaysKindred, "chosen-mana-pays-kindred"),
 ];
 
@@ -32,6 +36,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["mana-of-a-chosen-type-pays-only-creature-spells-of-it"],
     ),
     (
+        M::FollowsSource,
+        &["106.6"],
+        &["mana-of-two-chosen-types-keeps-each-units-type"],
+    ),
+    (
         M::PaysKindred,
         &["106.6"],
         &["mana-of-a-chosen-type-pays-only-creature-spells-of-it"],
@@ -41,5 +50,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::PaysAnyCreature, "gx-core::mana::typed"),
+    (M::FollowsSource, "gx-core::mana::typed"),
     (M::PaysKindred, "gx-core::control::admit"),
 ];

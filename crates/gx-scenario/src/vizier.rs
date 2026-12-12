@@ -10,6 +10,7 @@
 //! never a guessed value.
 
 mod alias;
+mod answers;
 mod assign;
 mod cast;
 mod choice;

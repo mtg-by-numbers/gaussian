@@ -1,0 +1,68 @@
+# Two permanents chose two creature types, so one pool holds a unit of each
+# (CR 106.6, 607.2d): each unit keeps the type its own source chose. The Goblin
+# unit pays the first Goblin spell; the unit that is left is a Merfolk one and
+# pays no second Goblin spell, but pays a Merfolk spell.
+scenario mana-of-two-chosen-types-keeps-each-units-type
+cites 106.6 607.2d
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana chosen
+def "Stand-in Haven" artifact cost {0} enters-choose-type mana chosen-type
+def "Cinder Recruit" creature 2/2 cost {1} subtype Goblin
+def "Cinder Scout" creature 2/2 cost {1} subtype Goblin
+def "Tide Recruit" creature 2/2 cost {1} subtype Merfolk
+
+[setup]
+card p1 hand "Stand-in Haven" as @one
+card p1 hand "Stand-in Haven" as @two
+card p1 hand "Cinder Recruit" as @gob
+card p1 hand "Cinder Scout" as @scout
+card p1 hand "Tide Recruit" as @mer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Merfolk
+p1 activate @one
+p1 activate @two
+
+[expect]
+pool p1 2
+castable @gob
+castable @mer
+
+[actions]
+p1 cast @gob
+
+[expect]
+pool p1 1
+zone @gob stack
+
+# The spell resolves with the unit that is left in the pool.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gob battlefield
+pool p1 1
+not-castable @scout
+castable @mer

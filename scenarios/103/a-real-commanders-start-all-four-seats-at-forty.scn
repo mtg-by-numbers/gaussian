@@ -1,0 +1,48 @@
+# Four seats, Commander, each with a real commander: every seat begins at 40
+# life, the last seat in turn order as much as the first (CR 103.4c), and
+# each commander is in the command zone at the deal (CR 103.2c).
+# Real Oracle cards (each a legendary creature with no abilities):
+# - Frog Chief (014d0bcd-b80f-4c43-8f00-f4c31e8f3370), the
+#   commander of seats one and four
+# - Reed Chief (333cc91b-01ab-4491-a993-d8304fc382c6)
+# - Silt Chief (3ef03975-0f46-43aa-b461-bd3b6f5d4613)
+scenario a-real-commanders-start-all-four-seats-at-forty
+cites 103.4c
+source cr-rule 103.4c
+seats 4
+format commander
+start game
+tag game start multiplayer oracle
+
+def "Frog Chief" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Reed Chief" oracle 333cc91b-01ab-4491-a993-d8304fc382c6
+def "Silt Chief" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+
+[setup]
+commander p1 "Frog Chief" as @a
+commander p2 "Reed Chief" as @b
+commander p3 "Silt Chief" as @c
+commander p4 "Frog Chief" as @d
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+zone @a command
+zone @d command
+life p1 40
+life p2 40
+life p3 40
+life p4 40

@@ -285,6 +285,14 @@ impl Driver<'_> {
         if !directive && !matches!(a, Act::Choose { .. } | Act::ChooseMany { .. }) {
             self.snapshot_auto_choice()?;
         }
+        if !directive
+            && !matches!(
+                a,
+                Act::Choose { .. } | Act::ChooseMany { .. } | Act::ChooseNumber { .. }
+            )
+        {
+            self.snapshot_shields();
+        }
         self.answer_unscripted_before(a)?;
         Ok(resume)
     }
@@ -354,6 +362,9 @@ impl Driver<'_> {
     fn choose_one(&mut self, by: usize, value: &Target) -> Result<(), Refusal> {
         let one = std::slice::from_ref(value);
         if self.already_auto_chosen(by, one)? {
+            return Ok(());
+        }
+        if self.answer_opponent(by, value)? {
             return Ok(());
         }
         let v = self.target(value)?;

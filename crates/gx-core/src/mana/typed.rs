@@ -60,6 +60,10 @@ pub fn admits(admit: u128, key: u16) -> bool {
     if admit >> ALL & 1 != 0 {
         return true;
     }
+    // The wrong engine reads the types chosen now, not the unit's own.
+    if gx_state::mutant::on("chosen-mana-follows-source") {
+        return (0..PLACES as u32).any(|i| admit >> (FIRST + WIDTH * i) & 0x7f != 0);
+    }
     (0..PLACES as u32).any(|i| admit >> (FIRST + WIDTH * i) & 0x7f == rank)
 }
 
@@ -109,4 +113,80 @@ pub fn resolved(w: u32, rank: u8) -> Option<u32> {
     }
     let k = mana::key(rank, mana::ty(key), mana::attr(key));
     Some(mana::word(k, ((w >> 16) & 0xff) as u8))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(rank: u8, attr: u8) -> u16 {
+        mana::key(rank, 5, mana::OF_TYPE | attr)
+    }
+
+    /// Every bit range apart: a rank in each of the five places is found, one
+    /// outside them is not, and the fixed list's bits (64 to 89) and the
+    /// kind bits are no rank.
+    #[test]
+    fn each_place_holds_a_rank() {
+        for place in 0..PLACES as u32 {
+            let m = 1u128 << SPELL | 99u128 << (FIRST + WIDTH * place);
+            assert!(admits(m, key(99, 0)), "place {place}");
+            assert!(!admits(m, key(98, 0)));
+        }
+        // Bits 64 to 89 are the fixed list, whatever they hold.
+        let fixed = (1u128 << SPELL) | ((1u128 << 26) - 1) << 64;
+        for r in 1..=127 {
+            assert!(!admits(fixed, key(r, 0)), "rank {r}");
+        }
+    }
+
+    /// CR 106.6, 602.2b: a spell mask pays a spell, and an ability only when
+    /// the unit is the ability kind; a mask with neither bit pays nothing.
+    #[test]
+    fn spell_and_ability_are_apart() {
+        let spell = bits([7], false, false).unwrap();
+        let ability = bits([7], false, true).unwrap();
+        assert!(admits(spell, key(7, 0)) && admits(spell, key(7, mana::OF_TYPE_ABILITY)));
+        assert!(!admits(ability, key(7, 0)));
+        assert!(admits(ability, key(7, mana::OF_TYPE_ABILITY)));
+        assert!(!admits(0, key(7, mana::OF_TYPE_ABILITY)));
+        assert!(!admits(7u128 << FIRST, key(7, 0)), "no creature bit");
+    }
+
+    /// CR 702.73a: every creature type admits a unit of any rank; an empty mask
+    /// place never matches rank 0.
+    #[test]
+    fn all_types_admits_any_rank() {
+        let m = bits([], true, false).unwrap();
+        for r in [1, 64, 127] {
+            assert!(admits(m, key(r, 0)));
+        }
+        assert!(!admits(bits([], false, false).unwrap(), key(1, 0)));
+        assert!(!admits(m, key(0, 0)));
+    }
+
+    /// Five distinct ranks fit, a repeat counts once, a sixth is a stall.
+    #[test]
+    fn five_ranks_fit_and_a_sixth_does_not() {
+        assert!(bits([1, 2, 3, 4, 5], false, false).is_some());
+        assert!(bits([1, 1, 2, 0, 3, 4, 5, 5], false, false).is_some());
+        assert!(bits([1, 2, 3, 4, 5, 6], false, false).is_none());
+        assert!(bits([1, 2, 3, 4, 5, 6], true, false).is_some());
+        let m = bits([127, 1, 2, 3, 4], false, false).unwrap();
+        assert!(admits(m, key(127, 0)) && admits(m, key(4, 0)));
+    }
+
+    /// The placeholder takes the rank; no choice adds nothing; a plain word
+    /// is untouched.
+    #[test]
+    fn the_placeholder_takes_the_rank() {
+        let w = mana::word(key(1, 0), 2);
+        let r = resolved(w, 42).unwrap();
+        assert_eq!(mana::class(mana::key_of(r)), 42);
+        assert_eq!(mana::attr(mana::key_of(r)) & mana::OF_TYPE, mana::OF_TYPE);
+        assert_eq!(r >> 16, 2);
+        assert_eq!(resolved(w, 0), None);
+        let plain = mana::word(mana::key(3, 0, 0), 1);
+        assert_eq!(resolved(plain, 0), Some(plain));
+    }
 }

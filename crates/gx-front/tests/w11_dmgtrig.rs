@@ -259,3 +259,44 @@ fn the_ability_lowers_end_to_end() {
         a => panic!("{a:?}"),
     }
 }
+
+/// CR 510.2, 603.2c, 608.2c: "those creatures" of a combat damage trigger grouped by
+/// recipient about the source is the event group; every other use refuses by its kind.
+#[test]
+fn those_creatures_of_a_recipient_group() {
+    let put = |set: &str| {
+        format!(
+            r#"{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"PutCounters",
+            "args":{{"placements":[{{"amount":{{"kind":"Constant","args":1}},
+            "kind":{{"PowerToughness":[1,1]}},"recipients":{{"kind":"Objects","args":{set}}},
+            "selection":null}}]}}}}}}}}]}}"#
+        )
+    };
+    let damage = r#"{"kind":"Damage","args":"Source"}"#;
+    let ab = |body: &str, ev: &str| {
+        json(&format!(
+            r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},"body":{body},"event":{ev}}}}}"#
+        ))
+    };
+    let by_recipient = spec(ANY, PLAYERS, "Combat", "Recipient", "Source");
+    let lowered = ability::ability(&ab(&put(damage), &by_recipient)).expect("lowers");
+    assert!(format!("{lowered:?}").contains("EventGroup"), "{lowered:?}");
+    // The recipients of the damage, and any other grouping, stay refused by kind.
+    let recipients = r#"{"kind":"Damage","args":"Recipients"}"#;
+    assert_eq!(
+        ability::ability(&ab(&put(recipients), &by_recipient)).err(),
+        Some("ObjectSet::Damage".to_owned())
+    );
+    let one = spec(ANY, PLAYERS, "Combat", "SourceRecipient", "Source");
+    assert_eq!(
+        ability::ability(&ab(&put(damage), &one)).err(),
+        Some("ObjectSet::Damage".to_owned())
+    );
+    let upkeep = r#"{"Turn":{"players":{"kind":"One","args":{"kind":"AbilityController"}},
+        "point":"UpkeepBegins"}}"#;
+    assert_eq!(
+        ability::ability(&ab(&put(damage), upkeep)).err(),
+        Some("ObjectSet::Damage".to_owned())
+    );
+}
