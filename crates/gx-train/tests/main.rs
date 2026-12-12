@@ -24,5 +24,6 @@ files! {
     net = "net.rs",
     param = "param.rs",
     quant = "quant.rs",
+    score = "score.rs",
     train = "train.rs",
 }

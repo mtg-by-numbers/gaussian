@@ -368,6 +368,13 @@ fn fixed_decks_ignore_a_newly_lowered_card() {
     let mut all = gx_front::lower::cached(&rel).expect("lowered cache");
     let legal = rel.legalities().expect("legalities");
     let before = real_cmdr::load_fixed().expect("load_fixed before");
+    let whole = real_cmdr::load_fixed_from(&all, &legal).expect("load_fixed_from the whole pool");
+    assert_eq!(whole.commanders, before.commanders, "index: commanders");
+    assert_eq!(whole.decks, before.decks, "index: decks");
+    assert_eq!(whole.oracle_ids, before.oracle_ids, "index: oracle ids");
+    assert_eq!(whole.names, before.names, "index: names");
+    assert_eq!(whole.families, before.families, "index: families");
+    assert_eq!(whole.facts, before.facts, "index: deck facts");
     let tail = gx_front::lower::Lowered {
         oracle_id: "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz".into(),
         name: "standin-0001".into(),
