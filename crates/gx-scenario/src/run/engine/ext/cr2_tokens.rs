@@ -2,24 +2,25 @@
 //! setup words and verbs on the engine (CR 111, 114, 708).
 //!
 //! `await @h "NAME"` binds a handle to the token that def NAME will be, by
-//! its face's card id, with no object yet. The next `tokens`-lane
-//! expectation (and any verb `decide` offers `answers`) rebinds such a handle
-//! to the object now holding that card, so `activate @h` after one
-//! `tokens` or `stats` line reaches a token a spell made.
+//! its face's card id, with no object yet. The next expectation (and any verb
+//! `decide` offers `answers`) rebinds such a handle to the token now holding
+//! that card, so `activate @h` after one expectation reaches a token a spell
+//! made. Until then the handle names nothing: an expectation on it fails.
 
 use super::super::verbs::Answer;
 use super::super::{Bound, Game, Layout, Observed, refused};
 use crate::dsl::{Action, Arg, ExtFact};
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
-use gx_state::store::ObjRef;
+use gx_state::store::{ObjRef, d01_store_identity_zones::Slot};
 use gx_state::zone::{self, status};
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
 /// The incarnation of an `await` handle until its token exists: 0 is never
-/// live (CR 400.7), so `follow` finds the token by its card id alone.
-const AWAITED: u16 = 0;
+/// live (CR 400.7), and `follow` answers nothing for it: its slot field is an
+/// order among the waiting handles, never a place to look for the card.
+pub(in crate::run::engine) const AWAITED: u16 = 0;
 
 fn check(ok: bool, got: String) -> Observed {
     if ok {
@@ -50,12 +51,12 @@ fn seat(a: &[Arg], i: usize) -> Option<u8> {
     }
 }
 
-/// Points every `await` handle at the object now holding its card. Each
+/// Points every `await` handle at the token or emblem now holding its card. Each
 /// handle takes the live token of its card that no other handle holds, the
 /// handles in the order they were declared (an awaiting handle keeps that
 /// order in its slot field), so two tokens of one face, or a token copy and
 /// its original, each get their own handle (CR 111.1, 707.2).
-fn rebind<G: Layout>(g: &mut Game<G>) {
+pub(in crate::run::engine) fn rebind<G: Layout>(g: &mut Game<G>) {
     let mut waiting: Vec<(u16, String, u16)> = g
         .handles
         .iter()
@@ -74,11 +75,14 @@ fn rebind<G: Layout>(g: &mut Game<G>) {
         .collect();
     for (_, h, card) in waiting {
         let found = {
+            // An emblem is no token (CR 114.1) but is made as one is, in the command zone.
+            let command = zone::command(g.n());
             let r = g.g.regions();
+            let made = |s: &Slot| s.status & status::TOKEN != 0 || s.zone == command;
             (0..r.slots.len()).find(|&i| {
                 !zone::bit(r.free, i)
                     && !claimed.contains(&i)
-                    && r.slots.get(i).is_some_and(|s| s.card == card && s.status & status::TOKEN != 0)
+                    && r.slots.get(i).is_some_and(|s| s.card == card && made(s))
             })
         };
         let Some(si) = found else { continue };
@@ -101,9 +105,6 @@ fn find<G: Layout>(g: &mut Game<G>, h: &str) -> Option<usize> {
 
 /// `tokens`'s expectation `f`, read from the game.
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
-    // Any expectation of the lane binds the `await` handles, so a verb
-    // (`activate @h`) after it reaches the token.
-    rebind(g);
     let a = f.args.as_slice();
     match f.word {
         "face-down" | "face-up" => {
