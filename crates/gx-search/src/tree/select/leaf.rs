@@ -77,7 +77,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// The evaluator `Leaf::Mix` scores with ([`Evaluator::default`], the
     /// played leaf, until set).
     pub fn with_eval(mut self, eval: Evaluator) -> Self {
-        self.eval = eval;
+        self.eval = eval.ready();
         self
     }
 }
