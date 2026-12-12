@@ -132,7 +132,11 @@ fn judge_returns_a_misfit_for_a_refused_action_not_a_finding() {
 
 #[test]
 fn a_failing_case_is_written_as_an_ordinary_scenario() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.spike/template-test");
+    // Bazel's scratch directory (its source tree is read-only), else Cargo's.
+    let base = std::env::var_os("TEST_TMPDIR")
+        .or_else(|| option_env!("CARGO_TARGET_TMPDIR").map(Into::into))
+        .expect("TEST_TMPDIR (Bazel) or CARGO_TARGET_TMPDIR (Cargo)");
+    let dir = std::path::PathBuf::from(base).join("template-test");
     let path = write_failure(&dir, &case(SMALL)).expect("written");
     assert!(path.ends_with("119/a-small-one.scn"), "{path:?}");
     assert_eq!(std::fs::read_to_string(&path).expect("read"), SMALL);
