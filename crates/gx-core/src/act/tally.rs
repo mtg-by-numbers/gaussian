@@ -673,19 +673,6 @@ where
     for ev in rows.iter().take(MAX_ROWS) {
         let k = kind_of(ev.kind);
         moves |= k == Some(K::ZoneMove);
-        // #4402: the mark of a declared attacker (CR 508.1a); a creature put
-        // onto the battlefield attacking never gets one (CR 508.4).
-        if k == Some(K::LinkSet)
-            && ev.b & 0xFFFF == u32::from(crate::marks::link::ATTACKS_TURN)
-            && !pcx.prog.history_watches().is_empty()
-        {
-            if !pulled {
-                pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-                pulled = true;
-            }
-            tally_watch_attack(g, d, pcx.prog, ev.a, pre);
-            continue;
-        }
         if k == Some(K::CastCommitted) {
             let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(ev.a))
             else {
@@ -705,6 +692,10 @@ where
             tally_cast(d, usize::from(si), pre);
             continue;
         }
+        if k == Some(K::LinkSet) {
+            attack_mark(g, d, pcx, ev, &mut pulled, pre)?;
+            continue;
+        }
         if k != Some(K::DamageDealt)
             || ev.flags() & COMBAT_FLAG == 0
             || ev.c() == 0
@@ -720,6 +711,35 @@ where
         tally_freerunning(g, d, pcx.prog, ev.a, pre);
     }
     Ok(moves)
+}
+
+/// #4402: the mark of a declared attacker (CR 508.1a) counts for the program's
+/// attack watches; a creature put onto the battlefield attacking never gets
+/// one (CR 508.4). `pulled` is whether `chars` is already fresh.
+#[cold]
+#[inline(never)]
+fn attack_mark<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+    pulled: &mut bool,
+    pre: &mut Pre<'_>,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    if ev.b & 0xFFFF != u32::from(crate::marks::link::ATTACKS_TURN)
+        || pcx.prog.history_watches().is_empty()
+    {
+        return Ok(());
+    }
+    if !*pulled {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        *pulled = true;
+    }
+    tally_watch_attack(g, d, pcx.prog, ev.a, pre);
+    Ok(())
 }
 
 /// CR 601.2i, 205.2a: counts a committed spell cast in its controller's
