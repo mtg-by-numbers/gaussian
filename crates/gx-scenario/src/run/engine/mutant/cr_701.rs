@@ -66,6 +66,7 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
+    (M::CounterIgnored, &["701.6"]),
     (M::UntapIgnored, &["701.26b"]),
     (M::ExileOnlyFromPlay, &["701.13a"]),
     (M::DestroyKept, &["701.8", "701.8a"]),
@@ -97,6 +98,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     // Only the scenario whose countered spell is controlled by another seat
     // can see the wrong graveyard; the sibling counter scenario has the owner
     // and the controller as one seat and must stay unaffected.
+    (
+        M::CounterToControllersYard,
+        &["701.6b"],
+        &["a-countered-spell-goes-to-its-owners-graveyard"],
+    ),
     (
         M::CounterToControllersYard,
         &["701.6", "701.6b"],
