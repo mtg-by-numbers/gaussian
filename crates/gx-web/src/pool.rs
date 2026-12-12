@@ -18,9 +18,9 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use gx_compile::layout::{compile, types};
+use gx_compile::layout::compile;
 use gx_front::{lower, ogram};
-use gx_prog::card::{DeckFacts, Kinds};
+use gx_prog::card::DeckFacts;
 use gx_prog::format::Legality;
 use gx_prog::table::NameId;
 use gx_server::real::RealBook;
@@ -38,8 +38,6 @@ pub struct Verdict {
 pub struct Pool {
     /// Every lowered card, in Oracle-id order.
     pub cards: Vec<lower::Lowered>,
-    /// Per lowered card: legendary, basic, creature bits (`Kinds`).
-    kinds: Vec<u16>,
     /// Oracle id to verdict, over every pool card.
     verdicts: BTreeMap<String, Verdict>,
     /// Lower-cased name to Oracle id (lowered cards).
@@ -129,14 +127,12 @@ impl Pool {
             .collect();
         let legal = gx_bench::real::legalities(&rel).map_err(|e| format!("release: {e:?}"))?;
         let st = gx_compile::filter::Subtypes::default();
-        let mut kinds = Vec::with_capacity(cards.len());
         let mut names = BTreeMap::new();
         for (i, l) in cards.iter().enumerate() {
-            let (refused, k) = match compile(&l.card, &st) {
-                Ok(r) => (Vec::new(), kind_bits(r.supertypes, r.types)),
-                Err(e) => (vec![e], 0),
+            let refused = match compile(&l.card, &st) {
+                Ok(_) => Vec::new(),
+                Err(e) => vec![e],
             };
-            kinds.push(k);
             names
                 .entry(l.name.to_lowercase())
                 .or_insert_with(|| l.oracle_id.clone());
@@ -150,7 +146,6 @@ impl Pool {
         }
         Ok(Some(Self {
             cards,
-            kinds,
             verdicts,
             names,
             legal,
@@ -247,7 +242,7 @@ impl Pool {
         let mut first: BTreeMap<&str, u32> = BTreeMap::new();
         let mut v = vec![DeckFacts::new(NameId(0))];
         for (k, &i) in used.iter().enumerate() {
-            let (Some(l), Some(&bits)) = (self.cards.get(i), self.kinds.get(i)) else {
+            let Some(l) = self.cards.get(i) else {
                 continue;
             };
             let name = *first.entry(l.name.as_str()).or_insert(k as u32 + 1);
@@ -255,7 +250,6 @@ impl Pool {
             let faces: Vec<_> = std::iter::once(&l.card).chain(&l.faces).collect();
             let mut f = gx_compile::layout::deck_facts(NameId(name), &faces);
             f.legality = self.legality(&l.oracle_id);
-            f.kinds = Kinds(bits);
             v.push(f);
         }
         v
@@ -271,20 +265,6 @@ impl Pool {
         let v = self.verdicts.get(id)?;
         v.at.filter(|_| v.refused.is_empty())
     }
-}
-
-fn kind_bits(supertypes: u8, t: u16) -> u16 {
-    let mut k = 0;
-    if supertypes & 2 != 0 {
-        k |= Kinds::LEGENDARY.0;
-    }
-    if supertypes & 1 != 0 {
-        k |= Kinds::BASIC.0;
-    }
-    if t & types::CREATURE != 0 {
-        k |= Kinds::CREATURE.0;
-    }
-    k
 }
 
 /// Rules text by Oracle id, from the release's pool cards (multi-face cards
