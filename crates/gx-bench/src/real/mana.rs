@@ -95,10 +95,10 @@ impl RestrictedMana {
     }
 
     /// Ranks the creature types the program names when some card adds mana of the type its source
-    /// chose (CR 106.6, 205.3m): from 1, in id order, at most 127 (`mana::MAX_RANK`); a type no card
-    /// or filter names has no object and no rank, as one past the 127th has none (a program of more
-    /// named types, the whole pool, ranks its first 127: mana of an unranked chosen type adds
-    /// nothing, CR 106.5). At most 26 restricted-mana subtypes beside them, else
+    /// chose (CR 106.6, 205.3m): from 1 to 126, in id order. The types no card or filter
+    /// names share the last rank ([`mana::MAX_RANK`]): a player may choose one, and then only an
+    /// object of every creature type is of it (CR 702.73a). A program of more than 126 named types
+    /// (the whole pool, no game's program) leaves the rest unranked: such mana adds nothing. At most 26 restricted-mana subtypes beside them, else
     /// `compile:chosen mana types`. `mech` names each subtype id's card types and the basic lands.
     pub fn typed(mut self, rows: &[Row], mech: &super::mech::Facts) -> Result<Self, String> {
         let typed = |ops: &[Op], adds: usize, words: &[u32]| {
@@ -127,7 +127,7 @@ impl RestrictedMana {
         self.ranks = vec![0; usize::from(mech.subtype_id_end())];
         let basics = mech.basics();
         let mut n = 0u8;
-        for id in 1..mech.named_end().min(mech.subtype_id_end()) {
+        for id in 1..mech.subtype_id_end() {
             // The default test of `Program::is_creature_subtype`.
             let kind = mech.subtype_types(id);
             let creature = if kind != 0 {
@@ -136,11 +136,16 @@ impl RestrictedMana {
             } else {
                 !basics.contains(&id)
             };
-            if creature && n < mana::MAX_RANK {
-                n += 1;
-                if let Some(r) = self.ranks.get_mut(usize::from(id)) {
-                    *r = n;
+            let rank = match creature {
+                true if id >= mech.named_end() => mana::MAX_RANK,
+                true if n < mana::MAX_RANK - 1 => {
+                    n += 1;
+                    n
                 }
+                _ => 0,
+            };
+            if let Some(r) = self.ranks.get_mut(usize::from(id)) {
+                *r = rank;
             }
         }
         Ok(self)

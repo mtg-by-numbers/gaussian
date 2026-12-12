@@ -148,7 +148,12 @@ fn a_real_cards_chosen_type_mana_reaches_a_plain_real_book() {
     assert!(book.has_restricted_mana(), "the class byte 1 marks the program restricted");
     assert!(book.chosen_type_mana(), "the program has mana of the chosen type");
     let ranks: Vec<u8> = (1..book.subtype_id_end()).map(|id| book.creature_rank(id)).collect();
-    let mut seen: Vec<u8> = ranks.iter().copied().filter(|&r| r != 0).collect();
+    // A type no card names can be chosen too: it has the last rank, and its mana pays for a
+    // creature of every type (CR 702.73a).
+    let unnamed = (1..).zip(&ranks).filter(|&(_, &r)| r == 127).count();
+    assert!(unnamed > 200, "the unnamed creature types share the last rank: {unnamed}");
+    assert!((1..).zip(&ranks).all(|(id, &r)| r != 0 || !book.is_creature_subtype(id)), "every creature type has a rank");
+    let mut seen: Vec<u8> = ranks.iter().copied().filter(|&r| r != 0 && r != 127).collect();
     assert!(!seen.is_empty(), "a creature type has a rank");
     seen.sort_unstable();
     assert_eq!(seen, (1..=seen.len() as u8).collect::<Vec<_>>(), "ranks run from 1, each once");
