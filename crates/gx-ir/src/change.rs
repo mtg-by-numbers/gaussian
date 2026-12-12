@@ -101,10 +101,10 @@ pub enum Change {
         look: bool,
         /// Mana of any type may be spent to cast it.
         any_mana_type: bool,
-        /// As [`Change::PlayFromTop`]'s `any_colour`.
-        any_colour: bool,
         /// The keyword the permanent the spell becomes has until end of turn.
         grant: Keyword,
+        /// As [`Change::PlayFromTop`]'s `any_colour`.
+        any_colour: bool,
     },
     /// Layer 6: loses the keyword (CR 613.1f). For parameterised keyword
     /// families whose removal drops every instance (`Protection(0)`,
