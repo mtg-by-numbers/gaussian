@@ -570,11 +570,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 effects(v, seen);
             }
         }
-        Effect::ModalPick(p) => {
-            for (_, v) in &p.modal.modes {
-                effects(v, seen);
-            }
-        }
+        #[rustfmt::skip]
+        Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
+        #[rustfmt::skip]
+        Effect::ModalWeighted(p) => p.pick.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => {
             player_ref(p.payer, seen);

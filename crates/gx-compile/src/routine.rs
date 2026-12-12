@@ -368,7 +368,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
         | Effect::AddManaWhenSpent(_)
-        | Effect::AddManaCounted { .. } => mana_line(e, c, t)?,
+        | Effect::AddManaCounted { .. } => mana::line_of(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
         Effect::Continuous(x) => crate::effects::line(x, c, t)?,
@@ -428,6 +428,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 /// M1P and later effects dispatched out of [`line`].
 fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
+        Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
         Effect::AddCombatAfterThis
         | Effect::PutAttacking { .. }
         | Effect::PutSelfAttacking { .. } => m1p::combat::line(e, c, t)?,
@@ -448,24 +449,6 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
         _ => m1p::created::line(e, c, t)?,
-    }
-    Ok(())
-}
-
-/// Mana-producing effects (CR 106.1, 106.3, 106.6).
-fn mana_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    match e {
-        Effect::AddManaChoice { .. } => flow::mana_pick(e, c, t)?,
-        Effect::AddMana(list) => add_mana(list, c, t),
-        Effect::AddManaMore(x) => mana::line(x, c, t)?,
-        Effect::AddManaRider(x) => mana::haste(x, c, t)?,
-        Effect::AddManaWhenSpent(x) => mana::when_spent(x, c, t)?,
-        Effect::AddManaCounted {
-            mana: m,
-            per,
-            count,
-        } => mana::counted(*m, *per, count, c, t)?,
-        _ => return Err("compile:not a mana line".into()),
     }
     Ok(())
 }

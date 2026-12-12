@@ -60,6 +60,10 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
                 gx_ir::effect::Effect::PayPerCounter(p, _) => parts_colours(&p.cost.parts),
                 gx_ir::effect::Effect::PayBy(p) => parts_colours(&p.pay.cost.parts),
                 gx_ir::effect::Effect::ModalPick(p) => cost_colours(&p.surcharge),
+                gx_ir::effect::Effect::ModalWeighted(w) => w
+                    .costs
+                    .iter()
+                    .fold(cost_colours(&w.pick.surcharge), |m, c| m | cost_colours(c)),
                 gx_ir::effect::Effect::Continuous(x) => granted_colours(&x.changes),
                 _ => 0,
             };
