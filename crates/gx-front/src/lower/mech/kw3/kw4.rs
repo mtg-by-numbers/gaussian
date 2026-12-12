@@ -95,7 +95,8 @@ fn evolve() -> Ability {
         counter: Counter::PlusOne,
         count: Num::Fixed(1),
     };
-    let effect = if toggle::on("evolve-no-resolution-test") {
+    let no_if = toggle::on("evolve-if-dropped");
+    let effect = if no_if || toggle::on("evolve-no-resolution-test") {
         counter
     } else {
         Effect::If {
@@ -111,11 +112,18 @@ fn evolve() -> Ability {
         event: TriggerEvent::ZoneChange {
             from: None,
             to: Zone::Battlefield,
-            objects: Filter::AllOf(vec![
-                Filter::Type(CardType::Creature),
-                Filter::Controller(Relation::You),
-                Filter::AnyOf(bigger),
-            ]),
+            objects: Filter::AllOf(if no_if {
+                vec![
+                    Filter::Type(CardType::Creature),
+                    Filter::Controller(Relation::You),
+                ]
+            } else {
+                vec![
+                    Filter::Type(CardType::Creature),
+                    Filter::Controller(Relation::You),
+                    Filter::AnyOf(bigger),
+                ]
+            }),
         },
         body: Body {
             targets: Vec::new(),

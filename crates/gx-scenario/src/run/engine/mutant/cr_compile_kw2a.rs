@@ -141,7 +141,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.100a"],
         &["a-real-evolve-creature-grows-on-greater-power-or-toughness"],
     ),
-    (M::UndyingIgnoresCounters, &["702.93a"], &["a-real-undying-creature-returns-once-with-a-counter"]),
+    (
+        M::UndyingIgnoresCounters,
+        &["702.93a"],
+        &[
+            "a-real-undying-creature-returns-once-with-a-counter",
+            "a-real-static-undying-grant-returns-a-creature-once",
+        ],
+    ),
     (M::PersistIgnoresCounters, &["702.79a"], &["a-real-persist-creature-returns-once-with-a-counter"]),
     (
         M::PersistReadsPlusCounters,

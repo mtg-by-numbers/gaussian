@@ -114,6 +114,7 @@ files! {
     graft = "graft.rs",
     granted_ability = "granted_ability.rs",
     granted_devoid = "granted_devoid.rs",
+    granted_mechanic = "granted_mechanic.rs",
     granted_reminder = "granted_reminder.rs",
     granted_trigger = "granted_trigger.rs",
     granted_trigger_effect = "granted_trigger_effect.rs",
