@@ -1,0 +1,23 @@
+//! The sub-codes of routine form [`routine::UMBRA_ARMOR`]: its 12-bit argument
+//! picks what the entry does to its row (07 "Data"; CR 702.89a, 614.9).
+
+use super::routine;
+
+/// Umbra armor (CR 702.89a), the argument the form has always carried.
+pub const UMBRA: u16 = 0;
+/// Damage that would be dealt to the affected recipient is dealt to the
+/// entry's source permanent instead (CR 614.9).
+pub const DAMAGE_TO_SOURCE: u16 = 1;
+/// The same, dealt to the entry's controller (CR 614.9).
+pub const DAMAGE_TO_CONTROLLER: u16 = 2;
+
+/// The routine id of a damage redirect with sub-code `sub`.
+pub const fn damage_to(sub: u16) -> u16 {
+    routine::code(routine::UMBRA_ARMOR, sub)
+}
+
+/// Whether routine id `id` is a damage redirect (form 15, sub-code 1 or 2).
+pub const fn is_damage_to(id: u16) -> bool {
+    routine::form(id) == routine::UMBRA_ARMOR
+        && matches!(routine::arg(id), DAMAGE_TO_SOURCE | DAMAGE_TO_CONTROLLER)
+}

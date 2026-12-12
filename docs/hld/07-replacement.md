@@ -530,6 +530,17 @@ be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row
 source's colours only when that byte is set. A departed source's last known
 colours are not read.
 
+**Damage to another recipient** (CR 614.9). Routine form 15 (`UMBRA_ARMOR`) uses its 12-bit
+argument as a sub-code (`repl_index::permanent`): 0 umbra armor, 1 damage to the entry's source
+permanent, 2 damage to the entry's controller. `apply_entry` dispatches 1 and 2 to
+`replace::damage_to`, which sets the `DamageDealt` row's recipient `b` and nothing else: the amount,
+the damage source and the combat and can't-be-prevented flags stay. The destination must still be
+a phased-in creature, planeswalker or battle on the battlefield, and neither seat may have left; if
+not, the entry does nothing to the row. The entry is class other with no prevention flag, so 615.12
+damage is redirected too. The entry is already in the row's applied set (614.5), and the phase 1
+loop probes the changed row again (616.1f), so a prevention or doubling of the new recipient applies.
+Life loss, marking, lifelink and commander damage are staged from the final row.
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |

@@ -1,0 +1,25 @@
+# After a redirect the row is probed again for its new recipient (CR 616.1f):
+# a prevention of damage to the creature then applies to the redirected damage.
+scenario a-redirect-is-followed-by-a-prevention-of-the-new-recipient
+cites 614.9 615.1
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage
+def "Filler Ward" creature 2/5 replacement damage to-other 1 affected=controller replacement damage prevent all affected=source
+def "Filler Rod" creature 1/1
+
+[setup]
+card p2 battlefield "Filler Ward" as @ward
+card p1 battlefield "Filler Rod" as @rod
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 op DEAL_DAMAGE @rod p2 3
+
+[expect]
+life p2 20
+damage @ward 0
+events DamageDealt 0
