@@ -56,11 +56,12 @@ fn a_copy_change_compiles_to_copy_value_and_a_part() {
     let add = ops.iter().position(|&o| o == Opcode::AddEffect as u16);
     assert!(copy < add, "COPY_VALUE comes before ADD_EFFECT: {ops:?}");
     assert_eq!(
-        row.effects.spell.first().and_then(|t| t.first()).copied(),
+        row.effects.spell.first().and_then(|t| t.first()).cloned(),
         Some(EffectPart {
             op: Op::Copy { p: 6, t: 7 },
             from_regs: true,
             live: None,
+            block: None,
         })
     );
     // The part's two registers are live at the effect: eight scalar registers.

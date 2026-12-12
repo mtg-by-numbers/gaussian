@@ -82,7 +82,9 @@ impl Combat {
     /// The combat-check fact of `rows`.
     pub fn of(rows: &[Row]) -> Self {
         Self {
-            any: rows.iter().any(|r| !r.combat.is_empty()),
+            any: rows
+                .iter()
+                .any(|r| !r.combat.is_empty() || r.effects.any_block()),
         }
     }
 

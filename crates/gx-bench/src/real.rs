@@ -531,6 +531,9 @@ impl Program for RealBook {
     fn repl_routine_at(&self, routine: u16, index: u16) -> Option<gx_view::repl_index::ReplDef> {
         self.replace.created_at(routine, index)
     }
+    fn effect_block(&self, routine: u16, part: u8) -> Option<&gx_prog::combat::Check> {
+        effects::block(&self.rows, routine, part)
+    }
     fn combat_checks(&self, card: u16, f: u8) -> &[gx_prog::combat::Check] {
         self.row(self.dfc.row_of(card, f))
             .map_or(&[], |r| &r.combat)

@@ -23,10 +23,12 @@ use gx_view::derive::{Buffer, Program};
 use super::{Unit, kw};
 
 mod attack_where;
+mod effect_block;
 mod effect_reqs;
 use crate::control::{Ctx, GameStore, StepError, activate};
 use crate::mana;
 pub(super) use attack_where::{Defending, defending};
+use effect_block::check_of;
 use effect_reqs::effect_req;
 
 /// Most active combat check records collected from one battlefield.
@@ -92,6 +94,9 @@ pub(super) struct Active {
     max_blockers: bool,
     /// Some collected row is a [`Kind::CantAttackYou`] or [`Kind::CantAttackUnless`] (CR 508.1c).
     attack_where: bool,
+    /// More rows than [`MAX_ACTIVE`] were offered: counted as a capacity stall
+    /// by [`Self::collect`] (04 "Failure modes").
+    overflow: bool,
 }
 
 impl Active {
@@ -116,6 +121,7 @@ impl Active {
         block_filters: false,
         max_blockers: false,
         attack_where: false,
+        overflow: false,
     };
 
     /// Collects active combat checks from the battlefield (`chars` already pulled).
@@ -140,6 +146,10 @@ impl Active {
             for &si in zone::segment(r.order, r.zones, r.index, bf) {
                 out.push_slot(prog, &v, copies, r.slots, si);
             }
+        }
+        out.collect_effects(cx);
+        if out.overflow {
+            cx.env.stalls = cx.env.stalls.saturating_add(1);
         }
         out.finish(cx.g);
         out
@@ -198,6 +208,7 @@ impl Active {
 
     fn push_row(&mut self, row: Row) {
         let Some(dst) = self.rows.get_mut(self.n) else {
+            self.overflow = true;
             return;
         };
         *dst = row;
@@ -425,17 +436,18 @@ impl Active {
             // The row keeps no copy of the two filters (they would make every
             // row 50 times its size): read them where the check lives.
             let prog = cx.env.derive.prog;
-            let Some(c) = prog
-                .combat_checks(row.card, row.face)
-                .get(usize::from(row.chk))
-                .copied()
-            else {
+            let Some(c) = check_of(prog, row) else {
                 continue;
             };
             if !passes(cx, &c.who, a, (row.ctl, 0)) {
                 continue;
             }
-            if passes(cx, &c.by, b, (row.ctl, row.slot)) {
+            let hit = if row.face == effect_block::EFFECT_FACE {
+                effect_block::barred(cx, &c.by, b, row.ctl)
+            } else {
+                passes(cx, &c.by, b, (row.ctl, row.slot))
+            };
+            if hit {
                 return true;
             }
         }
