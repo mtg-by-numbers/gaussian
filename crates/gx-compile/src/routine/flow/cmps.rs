@@ -57,6 +57,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::EchoDue => "EchoDue",
         C::AltCostPaid => "AltCostPaid",
         C::SourceCast(_) => "SourceCast",
+        C::SpellCastFrom(_) => "SpellCastFrom",
         C::Renowned => "Renowned",
         C::DefenderHasMostLife => "DefenderHasMostLife",
         C::MaxSpeed(_) => "MaxSpeed",
@@ -108,6 +109,12 @@ pub(super) fn early(
     k: &C,
     on: Option<gx_prog::spell::On>,
 ) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
+    // CR 601.2a, 603.2: the zone the event's spell was cast from.
+    if let C::OnEvent(x) = k
+        && let C::SpellCastFrom(z) = &**x
+    {
+        return Ok(Some(super::row::cast::event_row(*z)));
+    }
     let C::SubjectCounters(kind, op, n) = k else {
         return monarch(k);
     };

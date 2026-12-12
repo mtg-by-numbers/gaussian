@@ -17,6 +17,8 @@ const GROUPS: &[&str] = &[
     include_str!("../../gx-view/src/ce/part/program/counters.rs"),
 ];
 const REAL: &str = include_str!("../src/real.rs");
+/// The scenario runner's wrapper program, the third implementation of the trait.
+const WRAPPER: &str = include_str!("../../gx-scenario/src/run/engine/oracle/program.rs");
 /// The macros `impl Program for RealBook` invokes, with the file that defines each.
 const MACROS: &[(&str, &str)] = &[
     ("rare_methods", include_str!("../src/real/rows.rs")),
@@ -38,7 +40,7 @@ const KEPT: &[(&str, &str)] = &[
 /// with its reason, or fixes it and drops the line.
 const UNAUDITED: &[&str] = &[
     "face_down", "meld_pair", "tally_reads", "printed_loyalty", "printed_defense",
-    "entry_counter_seat", "has_mana_spent",
+    "entry_counter_seat",
     "trigger_batch", "has_ascend", "choosable_names", "has_mutate", "mutate_target",
     "record_min_level", "has_rooms", "trigger_door", "has_bands", "trigger_band",
     "ability_band", "has_prepare", "enters_prepared",
@@ -167,4 +169,29 @@ fn kept_lines_are_live() {
 #[test]
 fn the_role_subtype_is_overridden() {
     assert!(overridden().iter().any(|m| m == "role_subtype"));
+}
+
+/// The methods of the wrapper that carry their own data and do not go through `RealBook`.
+/// A fact about the cards comes from `RealBook` only (`has_mana_spent` was the wrapper's own
+/// compile, which hid the gap in `RealBook`); the wrapper may change it only for a wrong engine.
+const OWN: &[(&str, &str)] = &[(
+    "printed_loyalty",
+    "the loyalty the card prints, read from the lowered card; `a_real_book_prints_the_loyalty_the_card_enters_with` shows RealBook gives the same",
+)];
+
+#[test]
+fn the_wrapper_writes_no_method_that_skips_realbook() {
+    let wrapper = code(WRAPPER);
+    let body = block(&wrapper, "impl Program for OracleBook");
+    let named: Vec<String> = methods(body).into_iter().filter(|m| m.1).map(|m| m.0).collect();
+    let mut seen = 0;
+    for part in body.split("\n    fn ").skip(1) {
+        let name: String = part.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+        seen += 1;
+        assert!(named.contains(&name), "`{name}` is a wrapper method with a body");
+        let own = OWN.iter().any(|o| o.0 == name);
+        assert!(own || part.contains("self.book") || part.contains(&format!("self.{name}_at(")), "wrapper `{name}` answers without RealBook: forward it (directly or through its `_at` twin), or list it in OWN");
+        assert!(!own || !part.contains("self.book"), "OWN `{name}` forwards: drop the line");
+    }
+    assert!(seen > 5 && OWN.iter().all(|o| named.iter().any(|n| n == o.0)));
 }
