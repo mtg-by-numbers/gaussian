@@ -8,10 +8,12 @@
 //! or `{G}{G}`, `{G}` or `{R}{R}`, or differently restricted alternatives)
 //! cannot be modeled as a flexible unit: all units of the chosen alternative
 //! share one type and restriction class. Identical sources share one counted
-//! bucket in [`Multi`]; [`pays_multi`] enumerates every split of each bucket's
-//! count across its alternatives and checks the fixed-plus-flex matching.
+//! bucket in [`Multi`]; [`pays_multi`] decides a cost over them with one table
+//! over its pips ([`table`]).
 
 use gx_state::event::mana;
+
+mod table;
 
 use super::Supply;
 use crate::cost::{PipCost, WidePips};
@@ -370,13 +372,10 @@ fn choice_pays(
     if one_n == 0 {
         return leaf(&cells);
     }
-    // More mana never stops a payment, so no more sources than pips choose.
-    let budget: u32 =
-        left.typed.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(left.generic);
     let Some(one) = one.get_mut(..one_n) else {
         return false;
     };
-    pick_types(&cells, one, 0, 0, budget, admit, &mut leaf)
+    pick_types(&cells, one, 0, 0, admit, &mut leaf)
 }
 
 /// One [`ONE_TYPE`] alternative in a choice: its key, its type bits, the units
@@ -392,22 +391,20 @@ struct OneType {
 /// Whether some type for each source of the [`ONE_TYPE`] alternatives in
 /// `one[i..]`, every source adding all its units of that one type (CR 106.1),
 /// lets `leaf` pay. Sources of one alternative pick types in non-decreasing
-/// order from `lo`, so each multiset of picks is tried once; at most `budget`
-/// sources pick.
+/// order from `lo`, so each multiset of picks is tried once.
 fn pick_types(
     cells: &[u32; mana::CELLS],
     one: &mut [OneType],
     i: usize,
     lo: u8,
-    budget: u32,
     admit: u128,
     leaf: &mut dyn FnMut(&[u32; mana::CELLS]) -> bool,
 ) -> bool {
     let Some(&o) = one.get(i) else {
         return leaf(cells);
     };
-    if o.left == 0 || budget == 0 {
-        return pick_types(cells, one, i + 1, 0, budget, admit, leaf);
+    if o.left == 0 {
+        return pick_types(cells, one, i + 1, 0, admit, leaf);
     }
     for t in lo..mana::TYPES as u8 {
         if (o.mask >> t) & 1 == 0 {
@@ -421,7 +418,7 @@ fn pick_types(
         if let Some(e) = one.get_mut(i) {
             e.left -= 1;
         }
-        let pays = pick_types(&next, one, i, t, budget - 1, admit, leaf);
+        let pays = pick_types(&next, one, i, t, admit, leaf);
         if let Some(e) = one.get_mut(i) {
             e.left += 1;
         }
@@ -490,7 +487,7 @@ fn within_bounds(s: &Supply, pips: &WidePips, admit: u128) -> bool {
                     let pays_set = match mk {
                         0 => admits(admit, k) && serves(k, type_mask(k)),
                         GEN_ONLY => (set >> G_GENERIC) & 1 != 0,
-                        _ => serves(k, mk & TYPE_BITS),
+                        _ => admits(admit, k) && serves(k, mk & TYPE_BITS),
                     };
                     pays_set.then_some(u32::from(a))
                 })
@@ -506,9 +503,8 @@ fn within_bounds(s: &Supply, pips: &WidePips, admit: u128) -> bool {
 }
 
 /// Exact payment test for a supply that holds multi-unit alternative buckets
-/// (CR 601.2g, 106.1): enumerates every split of each bucket's count over its
-/// alternatives in lexicographic order and returns `true` at the first full
-/// choice whose merged cells plus `s.flex` pay `pips` under `admit`.
+/// (CR 601.2g, 106.1): [`within_bounds`] refuses most costs, and the
+/// [`table`] decides the rest in work bounded by the cost and the sources.
 #[cold]
 #[inline(never)]
 pub(crate) fn pays_multi(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
@@ -521,6 +517,17 @@ pub(crate) fn pays_multi(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
     if s.units() < pips_total || !within_bounds(s, &pips, admit) {
         return false;
     }
+    match table::Table::new(&pips) {
+        Some(mut t) => t.pays(s, admit),
+        None => every_choice(s, &pips, admit),
+    }
+}
+
+/// [`pays_multi`] for a cost past the table's [`table::STATES`] (over twenty
+/// typed pips of five types): every split of each bucket's count over its
+/// alternatives in lexicographic order, `true` at the first full choice whose
+/// merged cells plus `s.flex` pay `pips` under `admit`.
+fn every_choice(s: &Supply, pips: &WidePips, admit: u128) -> bool {
     let nb = usize::from(s.multi.len).min(MULTI);
     let mut splits = [[0usize; ALTS]; MULTI];
     for b in 0..nb {
@@ -531,7 +538,7 @@ pub(crate) fn pays_multi(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
         }
     }
     loop {
-        if choice_pays(s, &splits, nb, &pips, admit) {
+        if choice_pays(s, &splits, nb, pips, admit) {
             return true;
         }
         let mut advanced = false;
