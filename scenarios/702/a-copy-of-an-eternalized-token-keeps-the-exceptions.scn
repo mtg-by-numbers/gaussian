@@ -1,0 +1,55 @@
+# Four seats. The exceptions of eternalize (black, 4/4, a Zombie, no mana cost)
+# are copiable values of the token it makes (CR 702.129a, 707.9b), so a
+# permanent that becomes a copy of that token (CR 707.2) is black, 4/4, a
+# Zombie and has no mana cost too, though the card the token came from is blue,
+# 1/1 and has a mana value. A real card with eternalize {4}{U}{U} (Oracle id
+# 24ce3dbe-2b61-43a6-ab16-32b37e385127) is eternalized from p1's graveyard;
+# p1 then makes a real artifact become a copy of the token (Oracle id
+# 6a84eda1-7e72-4b5a-849f-b6e177565aeb).
+scenario a-copy-of-an-eternalized-token-keeps-the-exceptions
+cites 702.129a 707.9b
+source cr-rule 707.9b
+seats 4
+format commander
+tag keyword eternalize oracle token copy
+def "Stand-in Eternal" oracle 24ce3dbe-2b61-43a6-ab16-32b37e385127
+def "Shape Relic" oracle 6a84eda1-7e72-4b5a-849f-b6e177565aeb
+
+[setup]
+card p1 graveyard "Stand-in Eternal" as @eter
+card p1 battlefield "Shape Relic" as @relic
+await-copy @tok @eter
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {6}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @eter
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+colour @tok B
+stats @tok 4 4
+
+[actions]
+p1 activate @relic target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+live @relic
+colour @relic B
+stats @relic 4 4
+subtype @relic Zombie
+subtype @relic Human
+mana-value @relic 0

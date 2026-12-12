@@ -1,0 +1,48 @@
+# Four seats. "Eternalize [cost]" means "[Cost], Exile this card from your
+# graveyard: Create a token that's a copy of this card, except it's black, it's
+# 4/4, it's a Zombie in addition to its other types, and it has no mana cost.
+# Activate only as a sorcery." (CR 702.129a). The exceptions are copiable
+# values (CR 707.9b) and the copy is made from the card as it last existed in
+# the graveyard (CR 608.2h). A real blue 1/1 Human Warrior card with
+# eternalize {4}{U}{U} (Oracle id 24ce3dbe-2b61-43a6-ab16-32b37e385127) is
+# offered from p1's graveyard only in the main phase with an empty stack
+# (CR 602.5d); the token it makes is black, 4/4, a Zombie, a Human and a
+# Warrior, with no mana cost, and the card stays in exile.
+scenario a-real-eternalized-card-makes-a-black-four-four-zombie-copy
+cites 702.129 702.129a 707.9b 608.2h
+source cr-rule 702.129a
+seats 4
+format commander
+tag keyword eternalize oracle zone token copy
+def "Stand-in Eternal" oracle 24ce3dbe-2b61-43a6-ab16-32b37e385127
+
+[setup]
+card p1 graveyard "Stand-in Eternal" as @eter
+await-copy @tok @eter
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @eter 0
+
+[actions]
+p1 activate @eter
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eter exile
+tokens p1 1 creature
+colour @tok B
+stats @tok 4 4
+subtype @tok Zombie
+subtype @tok Human
+subtype @tok Warrior
+mana-value @tok 0
