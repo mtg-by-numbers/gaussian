@@ -46,8 +46,10 @@
 //!    rule 4.
 //! 4. A mana ability that costs mana (`activate::filter`), when the supply
 //!    holds one: the plain sources that pay its cost are activated first, then
-//!    the ability, so the total stays payable at each step; else the rule does
-//!    not pay and the window is posed as without the option.
+//!    the ability, so the total stays payable at each step.
+//! 5. A mana ability whose cost gives up another object it chooses
+//!    (`activate::chosen`): the rule's pick pays that cost, never a decision;
+//!    else the rule does not pay and the window is posed as without the option.
 //!
 //! The rule reads only the store, so the same state gives the same plan.
 
@@ -549,8 +551,12 @@ pub(crate) fn try_next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             if let Some((s, i)) = act_::try_first_sacrificing(cx, seat, bar, &pips, admit)? {
                 return Ok(Auto::Activate(s, i));
             }
-            // Last, a source that costs mana: its payers first, then it.
-            Ok(act_::try_first_filter(cx, seat, bar, &pips, admit)?
+            // Then a source that costs mana: its payers first, then it; last
+            // a mana ability that gives up an object it chooses.
+            if let Some((s, i)) = act_::try_first_filter(cx, seat, bar, &pips, admit)? {
+                return Ok(Auto::Activate(s, i));
+            }
+            Ok(act_::try_first_chosen(cx, seat, bar, &pips, admit)?
                 .map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i)))
         }
         a => Ok(a),

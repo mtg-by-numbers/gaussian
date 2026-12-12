@@ -21,6 +21,9 @@ pub mod flag {
     /// A mana ability whose source carried the Snow supertype in layered
     /// `chars` before costs were paid (CR 107.4h, 205.4g, 113.7a).
     pub const SOURCE_SNOW: u8 = 8;
+    /// A mana ability begun by automatic payment: a chosen cost leg is paid
+    /// by the rule's pick, not posed (`activate::chosen`).
+    pub const AUTO: u8 = 16;
 
     /// Whether an `Activate` frame with flags `fl` pays under an undo
     /// mark: every stack ability's, and a [`MARKED`] mana ability's.

@@ -99,7 +99,7 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         match autopay::try_next_except(cx, seat, &t, activate::Bar::NONE, 0)? {
             autopay::Auto::Pay => return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue),
             autopay::Auto::Activate(slot, i) => {
-                return activate::begin(cx, seat, slot, i).map(|()| Flow::Continue);
+                return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
             }
             autopay::Auto::Ask => {}
         }
