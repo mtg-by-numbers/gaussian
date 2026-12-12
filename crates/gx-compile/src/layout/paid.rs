@@ -96,6 +96,10 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Resu
         return Err("compile:paid object leg".into());
     };
     let Some(set) = sacrifice else {
+        // CR 602.2b: a second number has a record only beside a sacrifice.
+        if paid_second(body).is_some() {
+            return Err("compile:paid object two reads".into());
+        }
         return record(paid_prop(body), before, legs);
     };
     // The release nests "another" in the set's card-kind conjunction

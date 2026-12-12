@@ -56,11 +56,19 @@ fn tap() -> CostPart {
     }
 }
 
-/// "`parts`: you gain life equal to the paid object's `p`" (the paid part is
-/// the first that is not `{T}`).
+/// [`reads`] of one number.
 fn legs_of(parts: Vec<CostPart>, p: Prop) -> Result<Vec<Leg>, String> {
+    reads(parts, &[p])
+}
+
+/// "`parts`: you gain life equal to the paid object's `p`", once for each of
+/// `props` (the paid part is the first that is not `{T}`).
+fn reads(parts: Vec<CostPart>, props: &[Prop]) -> Result<Vec<Leg>, String> {
     let k = parts.iter().position(|p| *p != CostPart::Tap).unwrap_or(0);
-    let n = Value::Expr(Box::new(Expr::Of(p, ObjRef::Paid(k as u8))));
+    let gain = |&p: &Prop| {
+        let n = Value::Expr(Box::new(Expr::Of(p, ObjRef::Paid(k as u8))));
+        Effect::GainLife(PlayerSet::One(PlayerRef::You), n)
+    };
     let c = Card {
         types: vec![CardType::Artifact],
         abilities: vec![Ability::Activated {
@@ -68,7 +76,7 @@ fn legs_of(parts: Vec<CostPart>, p: Prop) -> Result<Vec<Leg>, String> {
             limits: Limits::default(),
             body: Body {
                 targets: Vec::new(),
-                effects: vec![Effect::GainLife(PlayerSet::One(PlayerRef::You), n)],
+                effects: props.iter().map(gain).collect(),
                 ..Default::default()
             },
         }],
@@ -124,6 +132,27 @@ fn an_exiled_cards_power_and_mana_value_are_recorded() {
         assert_eq!(
             recorded(vec![exile_yard()], p),
             (EXILE_FROM_GRAVEYARD, record(EXILE_FROM_GRAVEYARD, code))
+        );
+    }
+}
+
+/// CR 400.7j, 602.2b: a second, different number of a discarded, tapped or
+/// exiled object has no record, so the body would read 0 for it: refused,
+/// though the first number alone compiles.
+#[test]
+fn a_second_number_of_a_discarded_tapped_or_exiled_object_refuses() {
+    for (part, first, second) in [
+        (discard(1, false), Prop::ManaValue, Prop::Power),
+        (discard(1, true), Prop::ManaValue, Prop::Power),
+        (tap(), Prop::Power, Prop::Toughness),
+        (exile_yard(), Prop::Power, Prop::ManaValue),
+        (exile_yard(), Prop::ManaValue, Prop::Power),
+    ] {
+        assert!(reads(vec![part.clone()], &[first]).is_ok(), "{part:?}");
+        assert_eq!(
+            reads(vec![part.clone()], &[first, second]).expect_err("refused"),
+            "compile:paid object two reads",
+            "{part:?}"
         );
     }
 }
