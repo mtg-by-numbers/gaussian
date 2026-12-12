@@ -50,6 +50,7 @@ mod obj_ops;
 pub(crate) mod pay;
 mod rand;
 mod route;
+pub(crate) use route::prepare::remake as remake_prepared_copy;
 mod seat_ops;
 mod sets;
 mod shield;

@@ -53,7 +53,7 @@ mod may_cast;
 #[path = "meld.rs"]
 mod meld;
 #[path = "prepare.rs"]
-mod prepare;
+pub(super) mod prepare;
 #[path = "query.rs"]
 mod query;
 #[path = "reselect.rs"]

@@ -52,7 +52,7 @@ use super::spend::Spend;
 use super::top_permit::generic;
 use crate::control::{Ctx, GameStore, StepError, step};
 use crate::legal::{Sink, class, code};
-use crate::marks::link::{EXILE_HELD, EXILE_PERMIT, FORETOLD, PLOTTED, WARPED};
+use crate::marks::link::{EXILE_HELD, EXILE_PERMIT, FORETOLD, PLOTTED, PREPARED_COPY, WARPED};
 use crate::marks::used_rows;
 
 /// Until the end of the turn the row opened in.
@@ -169,6 +169,7 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if !lands {
         super::foretell::slots(cx, seat, &mut walk);
         super::plot::slots(cx, seat, &mut walk);
+        super::prepared::slots(cx, seat, &mut walk);
         // Only a program with a rider on an alternative cost can warp.
         if cx.env.derive.prog.has_alt_riders() {
             super::foretell::marked(cx, seat, (WARPED, warped_later), &mut walk);
@@ -458,7 +459,7 @@ pub(in crate::control) fn any<G: GameStore>(g: &mut G) -> bool {
         r.links.get(i).is_some_and(|rec| {
             matches!(
                 rec.link,
-                EXILE_PERMIT | EXILE_HELD | FORETOLD | PLOTTED | WARPED
+                EXILE_PERMIT | EXILE_HELD | FORETOLD | PLOTTED | WARPED | PREPARED_COPY
             )
         })
     })
