@@ -74,7 +74,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue);
             }
             autopay::Auto::Activate(slot, i) => {
-                return activate::begin(cx, seat, slot, i).map(|()| Flow::Continue);
+                return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
             }
             autopay::Auto::Ask => {}
         }

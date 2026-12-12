@@ -41,11 +41,8 @@ const CHARM: u16 = 6;
 /// parts past `{T}`; at 20 life they are not payable together, CR 118.3,
 /// 602.2b, so the window never offers it).
 const BLOOD: u16 = 8;
-const LIFE_15: Leg = Leg {
-    kind: leg::LIFE,
-    n: 15,
-    filter: Filter::ANY,
-};
+#[rustfmt::skip]
+const LIFE_15: Leg = Leg { kind: leg::LIFE, n: 15, filter: Filter::ANY };
 const BLOOD_LEGS: [Leg; 2] = [LIFE_15, LIFE_15];
 /// "Slate Basin": `{T}`: add `{C}`.
 const BASIN: u16 = 10;
@@ -56,7 +53,14 @@ const ONCE_PRISM: u16 = 11;
 const TAP_PRISM: u16 = 12;
 const BLOOD_PRISM: u16 = 13;
 const TWIN_LENS: u16 = 14;
-const WHITE: u32 = mana::word(mana::key(0, 0, mana::GENERIC), 1);
+/// "Red Altar" and "Elder Altar": "Sacrifice a (another) permanent: add `{R}`".
+const ALTAR: u16 = 15;
+const ELDER: u16 = 16;
+const fn sac(kind: u8) -> [Leg; 1] {
+    [Leg { kind, n: 1, filter: Filter::ANY }]
+}
+const SAC_ANY: [Leg; 1] = sac(leg::SACRIFICE);
+const SAC_OTHER: [Leg; 1] = sac(leg::SACRIFICE_OTHER);const WHITE: u32 = mana::word(mana::key(0, 0, mana::GENERIC), 1);
 const COLOURLESS: u32 = mana::word(mana::key(0, 5, mana::GENERIC), 1);
 const COLOUR_WORDS: [[u32; 1]; 5] = [
     [WHITE],
@@ -67,16 +71,10 @@ const COLOUR_WORDS: [[u32; 1]; 5] = [
 ];
 const UR: [u32; 2] = [COLOUR_WORDS[1][0], RED];
 const KC: [u32; 1] = [COLOURLESS];
-const ONCE_LEG: [Leg; 1] = [Leg {
-    kind: leg::ONCE_PER_TURN,
-    n: 0x8001,
-    filter: Filter::ANY,
-}];
-const LIFE_LEG: [Leg; 1] = [Leg {
-    kind: leg::LIFE,
-    n: 1,
-    filter: Filter::ANY,
-}];
+#[rustfmt::skip]
+const ONCE_LEG: [Leg; 1] = [Leg { kind: leg::ONCE_PER_TURN, n: 0x8001, filter: Filter::ANY }];
+#[rustfmt::skip]
+const LIFE_LEG: [Leg; 1] = [Leg { kind: leg::LIFE, n: 1, filter: Filter::ANY }];
 const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
 const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
 const KR: [u32; 1] = [RED];
@@ -128,22 +126,26 @@ impl Book {
         }
     }
     /// The prisms: `{1}` (and `{T}`, a limit or life) for one mana of any
-    /// colour or `{U}{R}`.
+    /// colour or `{U}{R}`; the altars, for `{R}`.
     fn prism(&self, card: u16, i: u8) -> Option<Ability<'_>> {
         let (tap, costs): (bool, &[Leg]) = match card {
             ONCE_PRISM => (false, &ONCE_LEG),
             BLOOD_PRISM => (true, &LIFE_LEG),
+            ALTAR => (false, &SAC_ANY),
+            ELDER => (false, &SAC_OTHER),
             _ => (true, &[]),
         };
         let (ops, consts): (&[Op], &[u32]) = match (card, i) {
             (TWIN_LENS, 0) => (&self.two, &UR),
             (TWIN_LENS, _) => return None,
+            (ALTAR | ELDER, 0) => (&self.add, &KR),
+            (ALTAR | ELDER, _) => return None,
             (_, 0..=4) => (&self.add, &COLOUR_WORDS[usize::from(i)]),
             _ => return None,
         };
         Some(Ability {
             any_player: false,
-            cost: ONE,
+            cost: if card >= ALTAR { [0; 8] } else { ONE },
             tap,
             mana: mana_bit(false, true, false, false),
             effect: Spell {
@@ -158,7 +160,7 @@ impl Book {
         })
     }
     fn ability_of(&self, card: u16, i: u8) -> Option<Ability<'_>> {
-        if (ONCE_PRISM..=TWIN_LENS).contains(&card) {
+        if (ONCE_PRISM..=ELDER).contains(&card) {
             return self.prism(card, i);
         }
         let (ops, consts, routine): (&[Op], &[u32], u16) = match (card, i) {
@@ -216,7 +218,7 @@ impl Program for Book {
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
         [DUAL, STONE, MOSS, CHARM, BLOOD, BASIN]
             .into_iter()
-            .chain(ONCE_PRISM..=TWIN_LENS)
+            .chain(ONCE_PRISM..=ELDER)
             .flat_map(|c| (0..5).map(move |i| (c, i)))
             .filter_map(|(c, i)| self.ability_of(c, i))
             .find(|a| a.effect.routine == r)
@@ -675,33 +677,52 @@ fn payable(fixed: [u32; 6], any: u32, filters: &[u16], cost: &[u8; 8]) -> bool {
     })
 }
 
-/// The listing and the payment agree (CR 601.2g, 601.2h): over every small
-/// board of basins, stones and filters and every small cost, a cast is
-/// offered exactly when the brute force says it is payable, and an offered
-/// one is paid by the rule at once. The exception is a filter paid by
-/// another filter's surplus yield, where the unit the pool spends is its own
-/// pick: the rule poses the window and the cast stays payable by hand.
-#[test]
-fn what_is_offered_is_paid() {
-    const IDS: [u16; 6] = [BASIN, STONE, MOSS, ONCE_PRISM, TAP_PRISM, TWIN_LENS];
-    let mut boards: Vec<Vec<u16>> = Vec::new();
-    for (a, &x) in IDS.iter().enumerate() {
+fn boards_of(ids: &[u16]) -> Vec<Vec<u16>> {
+    let mut boards = Vec::new();
+    for (a, &x) in ids.iter().enumerate() {
         boards.push(vec![x]);
-        for (b, &y) in IDS.iter().enumerate().skip(a) {
+        for (b, &y) in ids.iter().enumerate().skip(a) {
             boards.push(vec![x, y]);
-            boards.extend(IDS.iter().skip(b).map(|&z| vec![x, y, z]));
+            boards.extend(ids.iter().skip(b).map(|&z| vec![x, y, z]));
         }
     }
+    boards
+}
+
+/// The listing and the payment agree (CR 601.2g, 601.2h): over every small
+/// board and cost, a cast is offered exactly when the brute force says it is
+/// payable, and an offered one is paid by the rule at once, but for a filter
+/// paid by another's surplus yield (the unit the pool spends is its own pick:
+/// the window is posed). An altar makes `{R}` for each permanent given up,
+/// itself last; one that gives up another leaves the last of its kind (CR
+/// 118.10); the rule picks the object (`activate::chosen`), never asks.
+#[test]
+fn what_is_offered_is_paid() {
+    offered_is_paid(&boards_of(&[BASIN, STONE, MOSS, ONCE_PRISM, TAP_PRISM, TWIN_LENS]));
+}
+
+#[test]
+fn what_is_offered_through_a_sacrifice_is_paid() {
+    let mut boards = boards_of(&[BASIN, STONE, MOSS, ALTAR, ELDER]);
+    boards.retain(|b| b.contains(&ALTAR) || b.contains(&ELDER));
+    offered_is_paid(&boards);
+}
+
+fn offered_is_paid(boards: &[Vec<u16>]) {
     let mut costs: Vec<[u8; 8]> = (1..32u8)
         .filter(|m| m.count_ones() <= 2)
         .map(|m| cost_of(m & 1, m >> 1 & 1, m >> 2 & 1, m >> 3 & 1, m >> 4 & 1))
         .collect();
     costs.extend([cost_of(2, 0, 0, 0, 0), cost_of(0, 0, 0, 2, 0)]);
     let (mut paid, mut none, mut asked) = (0, 0, 0);
-    for board in &boards {
+    for board in boards {
         let (mut fixed, mut filters) = ([0u32; 6], Vec::new());
+        let n = board.len() as u32;
+        let (a, e) = (board.contains(&ALTAR), board.contains(&ELDER));
+        fixed[3] += if a { n } else if e { n - 1 } else { 0 };
         for &c in board {
             match c {
+                ALTAR | ELDER => {}
                 STONE => fixed[3] += 1,
                 MOSS => fixed[4] += 1,
                 BASIN => fixed[5] += 1,
@@ -725,5 +746,5 @@ fn what_is_offered_is_paid() {
             }
         }
     }
-    assert!(paid > 100 && none > 100 && asked * 20 < paid, "{paid} {none} {asked}");
+    assert!(paid > 50 && none > 50 && asked * 20 < paid, "{paid} {none} {asked}");
 }

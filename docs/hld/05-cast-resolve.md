@@ -912,6 +912,18 @@ answering the window with those abilities in slot order, less the
   step: the window is posed as without the option, and the cast stays payable
   by hand. A board with no coupled entry runs one potential walk and nothing
   more.
+- **A source that gives up an object it chooses, after it.** When the filter
+  step gives none and the potential pays the locked total (`activate::chosen`),
+  the rule activates the lowest-slot, lowest-index ready mana ability with
+  constant `ADD_MANA` ops, no mana cost and one chosen leg of a battlefield
+  sacrifice (`leg::SACRIFICE`, `SACRIFICE_OTHER`) or a graveyard exile. The
+  activation carries `flag::AUTO` and the rule picks its object, never a
+  decision: the lowest-slot object that is no mana source; else a source with a
+  ready mechanical ability, which is activated first for its own mana (one
+  object pays once, CR 118.10); else the source, own or other, that leaves the
+  potential the most units. An object whose loss leaves the total unpayable
+  gives no step, and the window is posed. A leg that taps another permanent is
+  not handled here (#3783).
 - **Every plan.** Beside the rule, `autopay::plan::each_minimal` walks the
   same source targets in the same order and records every paying subset that
   no recorded subset contains: the distinct plans by what they leave untapped,
