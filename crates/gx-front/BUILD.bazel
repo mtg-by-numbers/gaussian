@@ -90,6 +90,7 @@ gx_tests(
         "class_layout",
         "devoid_cda",
         "draw_history",
+        "dungeon_cards",
         "hideaway_census",
         "host_monarch_static",
         "incubate",

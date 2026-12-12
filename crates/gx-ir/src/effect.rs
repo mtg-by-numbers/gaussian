@@ -585,6 +585,11 @@ pub enum Effect {
     /// rule of a player applies to whatever it concerns when it is checked, so
     /// it is not a snapshot of anything (CR 611.2c).
     TurnRule(crate::rule::Rule),
+    // #3495 (D-LABEL append)
+    /// The player ventures into the dungeon (CR 701.49a): they move their venture
+    /// marker along an arrow, or choose a dungeon to start. Only the unnamed form
+    /// is data of the release; naming a dungeon (CR 701.49d) is not lowered.
+    Venture(crate::filter::PlayerRef),
 }
 
 /// An ability's announced targets and its effects in order.

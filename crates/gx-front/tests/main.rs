@@ -105,6 +105,7 @@ files! {
     double_size = "double_size.rs",
     draw_history = "draw_history.rs",
     drawn_follow_up = "drawn_follow_up.rs",
+    dungeon_cards = "dungeon_cards.rs",
     embalm = "embalm.rs",
     enter_attached = "enter_attached.rs",
     entry_grant = "entry_grant.rs",

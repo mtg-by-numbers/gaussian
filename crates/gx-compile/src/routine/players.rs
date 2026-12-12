@@ -261,6 +261,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         })),
         Effect::BindValue(id, v) => Effect::BindValue(*id, number(v, k, r)),
         Effect::BecomeMonarch(p) => Effect::BecomeMonarch(player(p, k, r)),
+        Effect::Venture(p) => Effect::Venture(player(p, k, r)),
         Effect::LookAtRandomInHand { player: p, n } => Effect::LookAtRandomInHand {
             player: player(p, k, r),
             n: *n,

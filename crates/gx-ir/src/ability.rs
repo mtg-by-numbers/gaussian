@@ -282,6 +282,17 @@ pub enum TriggerEvent {
     /// A player of the set commits a crime (CR 700.13, 603.2): "whenever you
     /// commit a crime". One occurrence however many targets qualify.
     CommitsCrime(PlayerSet),
+    // #3495 (D-LABEL, appended)
+    /// A dungeon room's ability (CR 309.4): it triggers as its venturer's marker
+    /// moves into the room, and is no event of the game's own. `leads_to` names
+    /// the rooms its arrows reach (CR 309.2a); a dungeon face lists its rooms
+    /// top down, each as a `Triggered` ability with this event.
+    Room {
+        /// The room's name, which `leads_to` of the rooms above it uses.
+        name: String,
+        /// The rooms its arrows lead to, by name.
+        leads_to: Vec<String>,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

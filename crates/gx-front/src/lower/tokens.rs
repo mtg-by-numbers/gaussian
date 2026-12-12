@@ -438,11 +438,8 @@ fn tap_or_untap(a: &Value, x: &Value) -> Result<Effect, Refusal> {
 /// sequential "Create a Clue token" actions rather than one simultaneous batch.
 pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     let act = field(a, "action");
-    if act.str() == Some("BecomeMonarch") {
-        return match player_set(field(a, "actor"))? {
-            PlayerSet::One(p) => Ok(vec![Effect::BecomeMonarch(p)]),
-            _ => Err(super::shape("monarch actor")),
-        };
+    if let Some(r) = super::keyword_act::player_action(a, act) {
+        return r;
     }
     // CR 701.34a: "the player proliferates". `times` is null (1) or a constant
     // 0..=MAX_PROLIFERATE_TIMES unrolled into sequential proliferate actions;

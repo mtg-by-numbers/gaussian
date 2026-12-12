@@ -34,6 +34,13 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             t.lines.push(format!("DESIGNATE {s}, #0, #0"));
             Ok(())
         }
+        // CR 701.49a: the engine moves the marker or starts a dungeon (`exec::venture`);
+        // the quality is 0 until a venture names its dungeon (CR 701.49d).
+        Effect::Venture(p) => {
+            let s = super::player(p, t)?;
+            t.lines.push(format!("VENTURE {s}, #0"));
+            Ok(())
+        }
         // CR 508.7, 118.12 (seam M1Z-3): built by M1Z-8 and M1Z-9.
         Effect::ReselectAttack(o) => m1z_8::line(*o, c, t),
         Effect::TapAnyNumber { set, bind } => m1z_9::line(set, *bind, c, t),

@@ -23,6 +23,7 @@ mod census;
 pub mod census_out;
 pub mod class;
 pub mod dedup;
+pub mod dungeon;
 pub mod effects;
 pub mod evict;
 pub mod faces;

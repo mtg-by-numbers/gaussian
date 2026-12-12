@@ -405,6 +405,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
         | Effect::BecomeMonarch(_)
+        | Effect::Venture(_)
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. }

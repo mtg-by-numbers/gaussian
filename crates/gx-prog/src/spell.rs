@@ -329,6 +329,10 @@ pub enum On {
     /// A player commits a crime (CR 700.13): an `Act` of action `CRIME`, `seat`
     /// the criminal. Appended.
     CommitsCrime,
+    /// A dungeon room's ability (CR 309.4): never heard from the event stream; the
+    /// engine pends it as the venture marker moves into the room
+    /// (`gx-core::trigger::room`). Appended.
+    Room,
 }
 
 impl On {
