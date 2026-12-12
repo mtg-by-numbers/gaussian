@@ -12,6 +12,7 @@ use super::quiet::{cond_reserve, cond_state};
 use super::{ID, head, hone, push_static_parts, zone_bit_of};
 use crate::derive::{DeriveError, Facts, Program};
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::status;
 
 /// The Class level in `ctl_base` (CR 717.2d), `0` in a program with no Class.
@@ -22,6 +23,28 @@ fn class_level(prog: &dyn Program, ctl_base: u8) -> u8 {
     } else {
         0
     }
+}
+
+/// The zones static `idx` of `slot`'s face functions in (CR 604.5, 604.6), if
+/// `here`, the slot's own, is one and the static is on: a Class ability below
+/// its level is not there yet, nor an unsolved Case's "solved"
+/// ability. `gates` is the slot's Class level, 0 for none, and
+/// whether it is an unsolved Case.
+#[inline]
+fn zones_now(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (slot, here): (&Slot, u8),
+    (face, idx, zones): (u8, u8, u8),
+    (level, unsolved): (u8, bool),
+) -> Option<u8> {
+    if (level != 0 && level < prog.static_min_level(slot.card, face, idx))
+        || (unsolved && prog.static_requires_solved(slot.card, face, idx))
+    {
+        return None;
+    }
+    let zones = crate::emblem::static_zones(zones, slot, prog, f.n);
+    (zones & here != 0).then_some(zones)
 }
 
 #[inline(never)]
@@ -84,16 +107,11 @@ pub(super) fn add(
         let cases = prog.has_cases();
         let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
         for (idx, st) in statics.iter().enumerate() {
-            if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
+            let gates = (level, cases && !solved);
+            let Some(zones) = zones_now(f, prog, (slot, here), (face, idx as u8, st.zones), gates)
+            else {
                 continue;
-            }
-            if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
-                continue;
-            }
-            let zones = crate::emblem::static_zones(st.zones, slot, prog, f.n);
-            if zones & here == 0 {
-                continue;
-            }
+            };
             let codes = b.dyn_codes;
             let Some(reserve) = (!conds).then_some(0).or_else(|| {
                 cond_reserve(
