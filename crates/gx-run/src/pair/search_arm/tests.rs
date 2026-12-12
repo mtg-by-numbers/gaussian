@@ -307,7 +307,7 @@ fn key_blocks_and_defaults() {
         "search-tree[simz=1]",
         "search-tree[sims=0]",
         "search-tree[lists=inferred]",
-        "search-tree[fpu=0.1]",
+        "search-tree[fpu=1.5]",
         "search-tree[sims=8",
         "search-fast-25",
     ] {

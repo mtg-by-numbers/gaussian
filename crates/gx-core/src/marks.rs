@@ -493,39 +493,21 @@ pub fn any_mark<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, id: u16) -> b
 /// The rows of a pool free mask that are in use, lowest first (05, 01: a pool
 /// finder walks the used rows, never every row). `rows` is the pool's row
 /// count; a mask that stops short of it leaves the rest unused.
+#[inline]
 pub fn used_rows(free: &[u32], rows: usize) -> impl Iterator<Item = usize> + '_ {
     let words = rows.div_ceil(32).min(free.len());
-    free.get(..words)
-        .into_iter()
-        .flatten()
-        .enumerate()
-        .flat_map(move |(w, &word)| LiveRows {
-            live: !word,
-            at: w * 32,
-            rows,
-        })
-}
-
-/// The set bits of one free mask word, as row indices below `rows`.
-struct LiveRows {
-    live: u32,
-    at: usize,
-    rows: usize,
-}
-
-impl Iterator for LiveRows {
-    type Item = usize;
-
-    #[inline]
-    fn next(&mut self) -> Option<usize> {
-        while self.live != 0 {
-            let b = self.live.trailing_zeros() as usize;
-            self.live &= self.live - 1;
-            let i = self.at + b;
-            if i < self.rows {
-                return Some(i);
-            }
+    let mut rest = free.get(..words).unwrap_or(&[]);
+    // `live` is the used rows left of the word that starts at row `at - 32`.
+    let (mut live, mut at) = (0u32, 0usize);
+    core::iter::from_fn(move || {
+        while live == 0 {
+            let (&w, tail) = rest.split_first()?;
+            (live, rest) = (!w, tail);
+            at += 32;
         }
-        None
-    }
+        let i = at - 32 + live.trailing_zeros() as usize;
+        live &= live - 1;
+        // The last word may name rows past the pool's count.
+        (i < rows).then_some(i)
+    })
 }

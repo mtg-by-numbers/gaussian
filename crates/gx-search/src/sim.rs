@@ -308,6 +308,15 @@ pub struct Config {
     /// off, default). When positive, mixes deterministic normalized Exp(1) noise
     /// into the root edge priors before the first simulation.
     pub noise: u32,
+    /// The Dirichlet concentration of [`Config::noise`] in Q16 (`ONE`, so 1.0,
+    /// by default): below 1.0 the noise falls on few candidates, above it is
+    /// spread evenly. No effect while `noise` is 0.
+    pub noise_alpha: u32,
+    /// First-play reduction in Q16 of the pot (`0` = off, default): the tree
+    /// reads an edge with no scored child at its node's mean less this, at
+    /// least 0. `Outcome::root_q` never includes it. The flat strategy
+    /// ignores it.
+    pub fpu: u32,
     /// Pool of per-decision simulation budgets (`sims_pool_len` active entries).
     /// When `sims_pool_len > 0`, each decision deterministically selects one
     /// entry from `sims_pool[..sims_pool_len]` using `cx.seed` instead of
@@ -369,6 +378,8 @@ impl Config {
         node_cache: 256,
         temp: 0,
         noise: 0,
+        noise_alpha: 1 << 16,
+        fpu: 0,
         sims_pool: [0; 8],
         sims_pool_len: 0,
         urgency: 0,

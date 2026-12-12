@@ -24,7 +24,9 @@
 //! closes it after `NEXT`. A body of anything else keeps each seat's
 //! instructions separate (CR 608.2c); a draw keeps its own rule (CR 121.2).
 //! An inner loop in an already open batch opens no second one (batches do not
-//! nest).
+//! nest). A trailing "shuffles their library" of the loop's own player in a
+//! batch is not an op of the loop: every seat the loop visits is shuffled
+//! once, after `BATCH_CLOSE` (CR 701.24a; exec `NeedsFlush`).
 
 use super::{Compiled, Text, filter_ref, line as effect};
 use crate::filter::{self, Refusal, Site, Subtypes};
@@ -61,7 +63,12 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     if batch {
         t.batched = true;
     }
-    let done = x.body.iter().try_for_each(|e| {
+    // A trailing "shuffles their library" of the loop's own player in a batch
+    // waits for the batch to close (exec `NeedsFlush`): every seat the loop
+    // visited is shuffled once, after `BATCH_CLOSE` (CR 701.24a).
+    let hoist = if t.batched { trailing_shuffles(x) } else { 0 };
+    let keep = x.body.len() - hoist;
+    let done = x.body.iter().take(keep).try_for_each(|e| {
         effect(&bind(e, x.binding, s), c, t)?;
         t.release(body_mark, c);
         Ok(())
@@ -79,6 +86,9 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         t.after_batch.clear();
         return Err("engine:library read after a batched shuffle".into());
     }
+    if hoist > 0 {
+        super::dest::defer_all_seats(x.seats == Seats::All, t);
+    }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if batch {
@@ -90,6 +100,19 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
     t.release(mark, c);
     Ok(())
+}
+
+/// How many effects at the end of the body of `x` shuffle the loop's own
+/// player's library: those shuffle every seat the loop visits.
+fn trailing_shuffles(x: &ForEach) -> usize {
+    x.body
+        .iter()
+        .rev()
+        .take_while(|e| {
+            matches!(e, Effect::Library(l)
+                if matches!(&**l, Library::Shuffle(PlayerSet::One(PlayerRef::Bound(b))) if *b == x.binding))
+        })
+        .count()
 }
 
 /// The body creates or moves objects, so the seats' actions are one

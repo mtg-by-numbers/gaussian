@@ -18,10 +18,11 @@
 //! ([`sum`]; the entries are compared one by one). The `ReadIndex`, member sets,
 //! dependency candidates and clusters (613.8) are not built.
 
+mod apart;
 mod build;
 mod builtin;
 mod cond;
-pub(crate) use cond::{link_owner, own_status_reads, status_source};
+pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
 mod delta;
 pub(crate) mod head;
 pub use builtin::{
@@ -603,7 +604,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16), De
     {
         special |= head::special::CONTROL_REACHED;
     }
-    if b.l4_types >= 2 && delta::types_reached(r.facts, r.prog, b.out, b.n) {
+    if b.l4_types >= 2 && apart::types_reached(r.facts, r.prog, (b.out, b.n), special) {
         special |= head::special::TYPES_REACHED;
     }
     if (special & head::special::REMOVE_ALL != 0

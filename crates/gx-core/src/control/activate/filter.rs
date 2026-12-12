@@ -22,7 +22,7 @@
 //! Run only when the mechanical rule cannot pay and no life or sacrifice
 //! source can, and only on a supply that holds a coupled entry, so a board
 //! without such a source runs one potential and nothing more. A restricted
-//! unit in the pool, a limit past [`DEPTH`] units of cost or [`CANDS`] sources
+//! unit in the pool that may not pay an ability's cost, a limit past [`DEPTH`] units of cost or [`CANDS`] sources
 //! gives no step: the window is posed as without the option.
 
 use gx_prog::spell::Ability;
@@ -69,10 +69,11 @@ pub(crate) fn try_first_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     admit: u128,
 ) -> Result<Option<At>, StepError> {
     let pool = mana::pool(cx.g, seat);
-    // A restricted unit is spent by rules this step does not model.
+    // A restricted unit is spent by rules this step does not model, unless
+    // it may pay an ability's cost (`mana::coupled::pays_cost`).
     if pool
         .iter()
-        .any(|&c| unit::count(c) > 0 && unit::class(unit::key_of(c)) != 0)
+        .any(|&c| unit::count(c) > 0 && !mana::coupled::pays_cost(unit::key_of(c)))
     {
         return Ok(None);
     }
@@ -180,7 +181,7 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
         return Ok(None);
     };
-    if let Some(take) = mana::plan(&pool, &ab.cost, 0)
+    if let Some(take) = mana::plan(&pool, &ab.cost, mana::coupled::COST_ADMIT)
         && pays_after(cx, p, (slot, &ab, cap), &pool, &take, (&*floated, n))?
     {
         return Ok(Some((slot, i)));

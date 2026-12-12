@@ -13,13 +13,16 @@
 //! | top | `SET_OP sK, sK, #0`, then `SET_ADD sK, r<i>, #0` for each target `i` of the word (a dead register adds nothing, CR 608.2b) |
 //! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
 //!
+//! A shuffled-in `Move` of a word of the controller's own cards loops the move
+//! to the library top and shuffles once after `BATCH_CLOSE` (exec `NeedsFlush`).
+//!
 //! The word's registers but the first (its loop register) go back to the
 //! allocator. Only the bodies that were refused for registers take this form,
 //! so every routine that compiles without it is unchanged. The body keeps its
 //! refusal when the word is read in any other way, or when a target of the word
 //! has its information read (CR 608.2h).
 
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 use super::{Compiled, Text, targets};
@@ -141,10 +144,24 @@ fn each(
     if matches!(arm, Effect::Move(..)) && t.this_way.read() {
         return Err("compile:registers".into());
     }
+    // A shuffled-in move shuffles after the batch (exec `NeedsFlush`), once,
+    // and only for a word of the controller's own cards, whose owner every
+    // member shares (CR 701.24a, 400.3); any other owner refuses.
+    let mut arm = arm.clone();
+    let shuffle = match &mut arm {
+        Effect::Move(_, d @ Destination::LibraryShuffled) => {
+            if !super::dest::owner_is_you(first, t) {
+                return Err("engine:shuffle a set of several owners into libraries".into());
+            }
+            *d = Destination::LibraryTop;
+            true
+        }
+        _ => false,
+    };
     t.lines.push("BATCH_OPEN".into());
     let head = t.pc();
     t.lines.push(String::new());
-    super::line(arm, c, t)?;
+    super::line(&arm, c, t)?;
     if !t.after_batch.is_empty() {
         t.after_batch.clear();
         return Err("compile:registers".into());
@@ -152,6 +169,9 @@ fn each(
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     t.lines.push("BATCH_CLOSE".into());
+    if shuffle {
+        t.lines.push("SHUFFLE ctx.controller".into());
+    }
     t.lines[head] = format!("FOR_EACH_IN r{first}, s@W{k}@, #{end}");
     Ok(())
 }

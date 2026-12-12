@@ -664,6 +664,9 @@ recorded class reads moved:
   last walked with (`ce::head::ACTIVE_SHIFT`), and the pull walks again when another
   player is active. The dirty bit of seat facet `TURN` would not do: every pass of
   priority writes it.
+  While neither that player nor the static's source moved, the static counts
+  nothing and reaches each permanent as an unconditional one does, so a walk for
+  another change leaves its members alone (`chars::seed::history::turn_only`).
 - **A scope that reads the per-object history flags** is recorded as `TURN_HISTORY`. A
   fold that writes a flag marks a seat's tallies or the slot, and a rollback marks the
   slot. While a tally bit is set the battlefield is in R: the flag decides whom the
@@ -973,6 +976,16 @@ set first. `remove_all_reach` checks it against a rebuild from zero.
 A dependency pair in layer 4, 5, 6 or 7 (613.8a) takes the same R: its trial must
 see every object a provider reaches, and those are the slots above, never a
 library. `dependency_reach` checks it the same way.
+
+Layer 4's bit stays clear for a pair the compiled scopes prove independent
+(`ce::apart`): both are statics whose filter says "you control", they have two
+controllers, neither has a condition on the board or reads attachments, and
+nothing in play changes control. Each then reaches and reads its own player's
+permanents only, controllers are fixed before layer 4 (613.1b), so applying one
+changes neither what the other applies to nor what it does there. Two
+controllers alone prove nothing: an effect that says "all" or "each" reaches the
+other player's permanents, and its pair is kept, as is one with a basic land
+type set that reaches the other's source (305.7).
 
 <a id="header-bits"></a>**Header bits.** The `SPECIAL` word (u32 at byte offset
 8 of `ce_orders`) is written at every build, so a refresh tests one word and

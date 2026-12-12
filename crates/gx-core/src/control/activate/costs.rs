@@ -74,7 +74,7 @@ const PART: usize = offset_of!(CastFrame, part);
 const SEAT: usize = offset_of!(CastFrame, seat);
 const OBJ: usize = offset_of!(CastFrame, obj);
 /// A candidate's code operand: slot `i` is `i + 16`, as targets are.
-const SLOT_BASE: u32 = 16;
+pub(super) const SLOT_BASE: u32 = 16;
 /// The most legs an ability may have and the most objects one leg may take:
 /// the frame's `part` byte holds the leg in bits 0 to 3 and the count in
 /// bits 4 to 7 (328-F4).
@@ -416,27 +416,40 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return counters::pay(cx, f, src, l, nx);
         }
         _ if u16::from(k) >= l.n => cx.set(at + PART, 1, next(i))?,
-        _ => {
-            // A leg with fewer candidates than it still needs cannot be
-            // paid: the activation rolls back, never a decision with no
-            // option (CR 602.2b, 601.2h, 734.1).
-            let need = l.n - u16::from(k);
-            let (mut have, w) = (0u16, who(cx, f, ab));
-            each_unordered(cx, l, w, |_| {
-                have += 1;
-                have < need
-            });
-            if have < need {
-                return Ok(Paid::Fail);
-            }
-            return Ok(Paid::On(Flow::Decide(Ask {
-                seat,
-                answerer: seat,
-                kind: DecisionKind::Choose,
-            })));
-        }
+        _ => return ask(cx, f, ab, (l, u16::from(k)), seat),
     }
     Ok(Paid::On(Flow::Continue))
+}
+
+/// The decision for the chosen leg `l` with `k` objects chosen: a leg with
+/// fewer candidates than it still needs cannot be paid, so the activation rolls
+/// back, never a decision with no option (CR 602.2b, 601.2h, 734.1); a mana
+/// ability that automatic payment began gives its object up by the rule's
+/// pick, with no decision.
+fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    (l, k): (&Leg, u16),
+    seat: u8,
+) -> Result<Paid, StepError> {
+    let need = l.n - k;
+    let (mut have, w) = (0u16, who(cx, f, ab));
+    each_unordered(cx, l, w, |_| {
+        have += 1;
+        have < need
+    });
+    if have < need {
+        return Ok(Paid::Fail);
+    }
+    if ab.mana && super::chosen::auto_pay(cx, f, ab, l, w)? {
+        return Ok(Paid::On(Flow::Continue));
+    }
+    Ok(Paid::On(Flow::Decide(Ask {
+        seat,
+        answerer: seat,
+        kind: DecisionKind::Choose,
+    })))
 }
 
 /// Proposes one event through `act` (D4). `Ok(false)` when no row was emitted

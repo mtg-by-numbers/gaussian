@@ -8,11 +8,12 @@
 //! always a fault (the game cannot go on). An `apply` that fails with an
 //! `Exec` error is a fault too, with its seed; today the harness counts it as
 //! a stall. Any other stall (a `Halt`, another refusal) is told apart and
-//! only counted.
+//! printed with its seed, decision and reason, and counted.
 
 use std::fmt::Write as _;
 
 use gx_core::control::Decision;
+use gx_core::legal::operand::{self, Action};
 use gx_policy::Policies;
 
 use crate::pair::arm;
@@ -40,6 +41,48 @@ pub struct Fault {
     pub at: Decision,
     /// The engine's own words for an `Exec` fault; empty otherwise.
     pub detail: String,
+    /// The answered option for an `Exec` fault: its code, its action and the card
+    /// of a cast, activation or land play; empty otherwise.
+    pub answered: String,
+}
+
+/// Another stall: the game ended at a `Halt` or a refusal that is no `Exec` error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stall {
+    /// The game seed.
+    pub seed: u64,
+    /// Decisions answered before it.
+    pub decision: u64,
+    /// The harness's reason.
+    pub reason: String,
+}
+
+impl Stall {
+    /// One line: seed, decision number, reason.
+    pub fn line(&self) -> String {
+        format!(
+            "stall seed={} decision={} {}",
+            self.seed, self.decision, self.reason
+        )
+    }
+}
+
+/// The answered option as text: its code, its action and, for one that names a card in a
+/// slot, the card id.
+fn describe(live: &Live, code: u32) -> String {
+    let slot = match operand::decode(code) {
+        Action::Cast { slot, .. }
+        | Action::Activate { slot, .. }
+        | Action::PlayLand { slot, .. } => Some(slot),
+        _ => None,
+    };
+    let card = slot
+        .and_then(|s| live.g.slots.get(usize::from(s)))
+        .map_or(String::new(), |s| format!(" card={}", s.card));
+    format!(
+        "answered={code:#010x} action={:?}{card}",
+        operand::decode(code)
+    )
 }
 
 impl Fault {
@@ -54,6 +97,9 @@ impl Fault {
             "fault {k} seed={} decision={} kind={:?} topic={:?} frame={}",
             self.seed, self.decision, self.at.kind, self.at.topic, self.at.frame
         );
+        if !self.answered.is_empty() {
+            let _ = write!(s, " {}", self.answered);
+        }
         if !self.detail.is_empty() {
             let _ = write!(s, " {}", self.detail);
         }
@@ -69,7 +115,7 @@ pub struct Run {
     /// The fault that ended it, if it was one.
     pub fault: Option<Fault>,
     /// Another stall's reason (a `Halt`, a refusal that is no `Exec`).
-    pub stalled: Option<String>,
+    pub stalled: Option<Stall>,
 }
 
 /// Plays `seed`'s game with random seats to its end or `cap` decisions.
@@ -103,28 +149,36 @@ pub fn play(
     while live.decisions < cap {
         let mut codes = live.codes(t);
         tamper(&live.dec, &mut codes);
-        let fault = |kind, live: &Live, detail: String| Fault {
+        let fault = |kind, live: &Live, detail: String, answered: String| Fault {
             kind,
             seed,
             decision: live.decisions,
             at: live.dec,
             detail,
+            answered,
         };
         if codes.is_empty() {
-            run.fault = Some(fault(Kind::Empty, &live, String::new()));
+            run.fault = Some(fault(Kind::Empty, &live, String::new(), String::new()));
             break;
         }
         let seat = usize::from(live.dec.answerer);
         let i = live.ask(t, seed, &mut *arms[seat], &codes);
+        let answered = codes
+            .get(usize::from(i))
+            .map_or(String::new(), |&c| describe(&live, c));
         match live.apply(t, i) {
             Ok(true) => {}
             Ok(false) => break,
             Err(e) if e.contains("Exec(") => {
-                run.fault = Some(fault(Kind::Exec, &live, e));
+                run.fault = Some(fault(Kind::Exec, &live, e, answered));
                 break;
             }
             Err(e) => {
-                run.stalled = Some(e);
+                run.stalled = Some(Stall {
+                    seed,
+                    decision: live.decisions,
+                    reason: e,
+                });
                 break;
             }
         }
@@ -140,6 +194,9 @@ pub fn report(runs: &[Run]) -> String {
     let mut out = String::new();
     for f in &faults {
         let _ = writeln!(out, "{}", f.line());
+    }
+    for st in runs.iter().filter_map(|r| r.stalled.as_ref()) {
+        let _ = writeln!(out, "{}", st.line());
     }
     let _ = writeln!(
         out,

@@ -155,6 +155,21 @@ group! {
     /// gate, offering the ability before the creature attacked (wrong, CR
     /// 702.142a).
     BoastAttackGateDropped,
+    /// Embalm and eternalize drop sorcery timing so they may be activated any
+    /// time (wrong, CR 702.128a, 702.129a).
+    EmbalmAnyTime,
+    /// Embalm and eternalize drop their self-exile cost so the card stays in
+    /// the graveyard (wrong, CR 702.128a, 702.129a).
+    EmbalmNoExile,
+    /// The embalm token keeps the card's colours instead of being white (wrong,
+    /// CR 702.128a, 707.9b).
+    EmbalmColourKept,
+    /// The eternalize token keeps the card's size instead of being 4/4 (wrong,
+    /// CR 702.129a, 707.9b).
+    EternalizeSizeKept,
+    /// The embalm and eternalize token keeps the card's mana cost (wrong,
+    /// CR 702.128a, 702.129a, 707.9b).
+    EmbalmCostKept,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -319,6 +334,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-scavenge-card-exiles-itself-to-add-counters"],
     ),
     (
+        M::EmbalmAnyTime,
+        &["702.129a"],
+        &["an-eternalize-ability-is-not-offered-at-instant-speed"],
+    ),
+    (
+        M::EmbalmNoExile,
+        &["702.128a"],
+        &["a-real-embalm-card-exiles-itself-and-makes-a-white-zombie-copy"],
+    ),
+    (
+        M::EmbalmColourKept,
+        &["702.128a", "707.9b"],
+        &["a-real-embalm-card-exiles-itself-and-makes-a-white-zombie-copy"],
+    ),
+    (
+        M::EternalizeSizeKept,
+        &["702.129a", "707.9b"],
+        &["a-real-eternalized-card-makes-a-black-four-four-zombie-copy"],
+    ),
+    (
+        M::EmbalmCostKept,
+        &["702.128a", "707.9b"],
+        &["a-real-embalm-card-exiles-itself-and-makes-a-white-zombie-copy"],
+    ),
+    (
         M::GraftMovesAll,
         &["702.58", "702.58a"],
         &["a-real-graft-creature-moves-a-counter-to-an-entering-creature"],
@@ -474,6 +514,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MaxSpeedTriggerGateDropped, "gx-front::lower::statics"),
     (M::MaxSpeedActivationGateDropped, "gx-front::lower::statics"),
     (M::BoastAttackGateDropped, "gx-front::lower::ability"),
+    (M::EmbalmAnyTime, "gx-front::lower::mech::kw3::embalm"),
+    (M::EmbalmNoExile, "gx-front::lower::mech::kw3::embalm"),
+    (M::EmbalmColourKept, "gx-front::lower::mech::kw3::embalm"),
+    (M::EternalizeSizeKept, "gx-front::lower::mech::kw3::embalm"),
+    (M::EmbalmCostKept, "gx-front::lower::mech::kw3::embalm"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -529,5 +574,10 @@ pub const fn toggle(m: M) -> &'static str {
         M::MaxSpeedTriggerGateDropped => "max-speed-trigger-gate-dropped",
         M::MaxSpeedActivationGateDropped => "max-speed-activation-gate-dropped",
         M::BoastAttackGateDropped => "boast-attack-gate-dropped",
+        M::EmbalmAnyTime => "embalm-any-time",
+        M::EmbalmNoExile => "embalm-no-exile",
+        M::EmbalmColourKept => "embalm-colour-kept",
+        M::EternalizeSizeKept => "eternalize-size-kept",
+        M::EmbalmCostKept => "embalm-cost-kept",
     }
 }

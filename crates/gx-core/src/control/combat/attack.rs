@@ -34,7 +34,7 @@ use gx_state::zone::status;
 use super::checks::{self, Active};
 use super::pay::Layout as PayLayout;
 use super::{SlotSet, TARGET_OBJ, Unit, kw, operand, split, ty};
-use crate::control::step::{propose, propose_one, stage};
+use crate::control::step::{propose_one, stage};
 use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError,
 };
@@ -146,7 +146,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 pc::OBSERVE
             };
             cx.set_pc(f.at, next)?;
-            tap(cx, f.at)?;
+            super::attack_tap::tap(cx, f.at)?;
         }
         pc::TOTAL => total_cost(cx, f)?,
         pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
@@ -611,43 +611,6 @@ fn live_ref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         slot,
         incarnation: s.incarnation,
     })
-}
-
-/// CR 508.1f: every declared attacker taps, in one batch through `act`,
-/// except one with vigilance (702.20b).
-fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: u16,
-) -> Result<(), StepError> {
-    let mut k = 0;
-    // One pull for the whole batch: nothing is emitted until `propose` (F39).
-    super::pull(cx)?;
-    for i in 0..super::n_rows(cx.g) {
-        let Some(c) = super::row(cx.g, i) else {
-            continue;
-        };
-        let declared = c.flags & combat_flag::ENTERED == 0;
-        if !declared || !super::is(cx.g, &c, combat_role::ATTACKER) {
-            continue;
-        }
-        let slot = ObjRef::from_u32(c.obj).slot as usize;
-        let Some(u) = super::unit(cx, slot) else {
-            continue;
-        };
-        if u.status & status::TAPPED == 0 && !u.any(kw::VIGILANCE) {
-            stage(cx, k, Event::tap(0, c.obj))?;
-            k += 1;
-        }
-        // CR 508.7a: the player it was declared against, kept for the combat.
-        if let Some(ev) = super::declared::designation(c.obj, c.declared_target) {
-            stage(cx, k, ev)?;
-            k += 1;
-        }
-        // CR 603.2, 508.1: per-object this-turn count of declared attacks.
-        k = super::attack_count::stage_count(cx, k, c.obj)?;
-    }
-    propose(cx, at, k)?;
-    Ok(())
 }
 
 /// CR 508.1k, 508.1m, 508.2a: observes all declared attackers together in one
