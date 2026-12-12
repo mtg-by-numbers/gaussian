@@ -29,6 +29,8 @@ pub(crate) mod delayed;
 #[allow(dead_code)]
 #[path = "m1p_dmgrepl.rs"]
 pub(crate) mod dmgrepl;
+#[path = "m1p_dmgrepl_any.rs"]
+pub(crate) mod dmgrepl_any;
 #[allow(dead_code)]
 #[path = "m1p_fight.rs"]
 pub(crate) mod fight;

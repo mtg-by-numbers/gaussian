@@ -8,9 +8,9 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::compile;
 use gx_compile::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual, routine};
-use gx_ir::ability::{Ability, Repl};
+use gx_ir::ability::{Ability, DamageClass, Repl};
 use gx_ir::card::Card;
-use gx_ir::filter::{CardType, Filter, ObjRef, Relation};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
     let card = Card {
@@ -112,4 +112,56 @@ fn a_program_filter_that_reads_an_unfilled_value_refuses() {
     let defending = Filter::Controller(Relation::DefendingPlayerOfSource);
     assert!(pf.code(&defending).is_err());
     assert!(rows.is_empty());
+}
+
+fn compile_repl(r: Repl) -> Result<Vec<ReplDef>, String> {
+    let card = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Replacement(r)],
+        ..Card::default()
+    };
+    compile(&card, &Subtypes::default()).map(|row| row.repl)
+}
+
+/// CR 614.1a, 609.7: a source filter no fixed code names is a program row, the
+/// objects and the players are two rows (one recipient meets one of them, CR
+/// 614.5) and "another" stays in the source row.
+#[test]
+fn a_damage_plus_over_any_source_is_two_rows_over_one_source_row() {
+    let rows = compile_repl(Repl::DamagePlus {
+        sources: Filter::AllOf(vec![
+            Filter::Controller(Relation::You),
+            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+        ]),
+        objects: Filter::Controller(Relation::Opponent),
+        players: PlayerSet::Opponents(PlayerRef::You),
+        kind: DamageClass::Any,
+        amount: 1,
+    })
+    .expect("compiles");
+    let codes: Vec<_> = rows.iter().map(|d| (d.affected, d.source)).collect();
+    let (objects, players) = (filter::PROGRAM | 1, filter::PLAYER_OPPONENT);
+    assert_eq!(codes, [(objects, filter::PROGRAM), (players, filter::PROGRAM)]);
+    assert!(rows.iter().all(|d| d.routine == routine::code(routine::ADD, 1)));
+}
+
+/// CR 113.7a, 608.2h, 609.7: a damage source that has left is read from its
+/// last-known characteristics, so a source filter that reads the state it does
+/// not keep refuses by name; as the recipients, which are live, it compiles.
+#[test]
+fn a_source_filter_that_reads_state_a_departed_source_lacks_refuses() {
+    let prevent = |sources, objects| {
+        compile_repl(Repl::PreventDamage {
+            sources,
+            objects,
+            players: None,
+            kind: DamageClass::Any,
+        })
+    };
+    let me = Filter::SameObject(ObjRef::Source);
+    for f in [Filter::Tapped, Filter::EnteredThisTurn, Filter::Enchanted] {
+        let want = Err("engine:damage source reads state of a source that has left".to_string());
+        assert_eq!(prevent(Filter::Not(Box::new(f.clone())), me.clone()), want, "{f:?}");
+    }
+    assert!(prevent(Filter::Any, Filter::Tapped).is_ok());
 }

@@ -94,7 +94,7 @@ impl<P: Program> CanonSession<'_, P> {
     /// Puts the cards of `rec`, at the bottom of its seat's library in a random
     /// order, in the order the partner's record gives them (CR 401.4), if it has
     /// one; else gaussian's draw stands. A card keeps its ref.
-    pub(super) fn follow_bottom(&mut self, rec: &mut BottomRec) -> Option<()> {
+    pub(super) fn follow_bottom(&mut self, rec: &BottomRec) -> Option<()> {
         self.out.chance.follow.as_ref()?;
         let slots = self.library_slots().get(usize::from(rec.seat))?.clone();
         let library: Vec<u16> = slots
@@ -149,6 +149,13 @@ impl<P: Program> CanonSession<'_, P> {
                         .map(|&s| self.refs.ref_of(self.g, s))
                         .collect::<Option<Vec<u16>>>()
                 });
+                let settled = &mut self.out.chance.settled;
+                if let Some(i) = settled.iter().position(|t| t.0 == rec.seat) {
+                    // The step itself took the partner's order.
+                    let (_, line) = settled.swap_remove(i);
+                    self.out.pay_line(&line);
+                    continue;
+                }
                 let follow = self.out.chance.follow.as_mut();
                 let line = follow.and_then(|f| f.take(rec.seat, self.k));
                 lines.extend(line.map(|l| (rec.seat, l)));
@@ -169,8 +176,8 @@ impl<P: Program> CanonSession<'_, P> {
                 self.out.chance.recycle_order(rec.order);
             }
             let mut unnamed = false;
-            for mut rec in self.out.chance.take_bottoms() {
-                reordered |= self.follow_bottom(&mut rec).is_some();
+            for rec in self.out.chance.take_bottoms() {
+                reordered |= self.follow_bottom(&rec).is_some();
                 let refs = rec
                     .before
                     .iter()
@@ -191,22 +198,7 @@ impl<P: Program> CanonSession<'_, P> {
         if self.chance_noted {
             return reordered;
         }
-        let cur_rng = EmitStore::regions(self.g).header.rng;
-        let why = if !self.out.chance.share {
-            // Shuffles are not shared: any random result excludes the game.
-            (self.rng.draws > 0 || cur_rng != self.rng_after_deal).then_some("shuffles not shared")
-        } else if self.out.chance.chances() > 0 {
-            Some("non-shuffle random result")
-        } else if self.rng.draws > self.out.chance.explained() {
-            Some("random draw not explained by a shuffle")
-        } else if self.out.chance.explained() == 0
-            && !self.out.chance.picked_one()
-            && cur_rng != self.rng_after_deal
-        {
-            Some("random state moved with no shuffle")
-        } else {
-            None
-        };
+        let why = self.unshared_result();
         if let Some(why) = why {
             self.chance_noted = true;
             let msg = format!(
@@ -217,6 +209,31 @@ impl<P: Program> CanonSession<'_, P> {
             self.out.exception(self.k, ExceptionClass::Chance, &msg);
         }
         reordered
+    }
+
+    /// Why the game's random results so far are not all shared, if they are not.
+    fn unshared_result(&mut self) -> Option<&'static str> {
+        let cur_rng = EmitStore::regions(self.g).header.rng;
+        // A pick among one card moves the generator and is no random result: the
+        // state after it is the one a later move with no row is seen against. One
+        // under an open mark may still roll back, so it waits.
+        let picked_one = self.out.chance.picked_one();
+        if picked_one && self.out.chance.share && EmitStore::regions(self.g).mb.open_marks() == 0 {
+            self.rng_seen = cur_rng;
+            self.out.chance.forget_ones();
+        }
+        if !self.out.chance.share {
+            // Shuffles are not shared: any random result excludes the game.
+            (self.rng.draws > 0 || cur_rng != self.rng_seen).then_some("shuffles not shared")
+        } else if self.out.chance.chances() > 0 {
+            Some("non-shuffle random result")
+        } else if self.rng.draws > self.out.chance.explained() {
+            Some("random draw not explained by a shuffle")
+        } else if self.out.chance.explained() == 0 && !picked_one && cur_rng != self.rng_seen {
+            Some("random state moved with no shuffle")
+        } else {
+            None
+        }
     }
 
     /// The pending decision `d` as it is after a library took the partner's

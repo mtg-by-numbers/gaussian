@@ -1,0 +1,51 @@
+# "At most five life" is the other side of "at least six life" (CR 611.3a,
+# 119.1): a real creature (Oracle id 99a4f104-c358-442a-8273-6fe94286edb5)
+# gives each other creature its controller has a bonus while its controller
+# has five or less life, its own and no other seat's.
+scenario a-low-life-gate-reads-only-its-controllers-life
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format duel
+tag static layers oracle multiplayer
+def "Fateful Captain" oracle 99a4f104-c358-442a-8273-6fe94286edb5
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Fateful Captain"
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @bear 2
+
+# Another seat at one life: not its controller's.
+[actions]
+p1 op SET_LIFE p2 1
+
+[expect]
+power @bear 2
+
+# Its controller at six: still off; at five: on.
+[actions]
+p1 op SET_LIFE p1 6
+
+[expect]
+power @bear 2
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+power @bear 3
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+power @bear 2

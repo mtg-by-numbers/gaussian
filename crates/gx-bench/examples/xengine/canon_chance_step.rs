@@ -1,0 +1,302 @@
+//! Random results a step uses itself (`--shuffles`): a library shuffled and
+//! then drawn from, a card discarded at random as a cost (CR 701.24a, 701.9b).
+//!
+//! The check after a step (`canon_adapter_chance.rs`) can re-order a library;
+//! it cannot change which cards have been drawn or discarded by then. So where
+//! the partner has a record, the step is run once to see what it draws, the
+//! state is put back, and it is run again from [`Told`], a chance source that
+//! holds the partner's results. A result the partner has no record of keeps
+//! the first run's value. When anything does not fit, the first run stands and
+//! the check after the step excludes the game as before.
+
+use std::collections::VecDeque;
+
+use gx_bench::transition::n4::St;
+use gx_core::control::{Decision, Env, Outcome, StepError, apply};
+use gx_state::event::{EmitStore, Purpose, SourceFlag};
+use gx_state::journal::{Full, FullLog, FullMark};
+use gx_state::rng::{ChanceError, ChanceSource};
+use gx_state::zone;
+use gx_view::ce::part::Program;
+
+use super::CanonSession;
+use crate::canon_chance::{ChanceLog, ShuffleRec, StepDraw, r_line};
+use crate::canon_shuffle_follow::Supplied;
+use crate::canon_state::CountingRng;
+use crate::xe_ops::xe_engine_step;
+
+/// One result to give.
+#[derive(Debug, PartialEq, Eq)]
+enum Give {
+    Order(Vec<u16>),
+    Value(u32),
+}
+
+/// A source that gives a list of results in order, and nothing past its end.
+#[derive(Debug, Default)]
+struct Told {
+    give: VecDeque<Give>,
+    draw: u32,
+}
+
+impl ChanceSource for Told {
+    const FLAG: SourceFlag = SourceFlag::Tape;
+
+    fn chance(&mut self, _: Purpose, bound: u32) -> Result<u32, ChanceError> {
+        self.draw += 1;
+        if bound == 1 {
+            return Ok(0); // One card to pick from: the log keeps no result of it.
+        }
+        match self.give.pop_front() {
+            Some(Give::Value(v)) if v < bound => Ok(v),
+            _ => Err(ChanceError::BadResult { draw: self.draw }),
+        }
+    }
+
+    fn shuffle(&mut self, order: &mut [u16]) -> Result<(), ChanceError> {
+        self.draw += 1;
+        match self.give.pop_front() {
+            Some(Give::Order(o)) if o.len() == order.len() => {
+                order.copy_from_slice(&o);
+                Ok(())
+            }
+            _ => Err(ChanceError::BadResult { draw: self.draw }),
+        }
+    }
+}
+
+/// A shuffle given the partner's result: the library's slots as it found them,
+/// the refs the slots then take, how many cards leave from the top.
+struct Told1 {
+    seat: u8,
+    slots: Vec<u16>,
+    named: Vec<u16>,
+    left: usize,
+    line: String,
+}
+
+/// The order that makes the library `have` (by ref, top first) the partner's:
+/// the cards its record no longer holds on top, as they left, then its library
+/// (`theirs`). With the order, the refs the positions take: a card that left
+/// keeps its own, the rest take the partner's. `None` when the cards differ or
+/// not exactly `left` of them are missing.
+fn told_order(have: &[u16], theirs: &Supplied, left: usize) -> Option<(Vec<u16>, Vec<u16>)> {
+    let end: Vec<u16> = theirs
+        .perm
+        .iter()
+        .map(|&p| theirs.refs.get(usize::from(p)).copied())
+        .collect::<Option<_>>()?;
+    let mut cards: Vec<u16> = have.iter().copied().filter(|r| !end.contains(r)).collect();
+    if cards.len() != left || cards.len() + end.len() != have.len() {
+        return None;
+    }
+    cards.sort_unstable();
+    let mut named = cards.clone();
+    cards.extend_from_slice(&end);
+    named.extend_from_slice(&theirs.refs);
+    let order = cards
+        .iter()
+        .map(|c| have.iter().position(|h| h == c))
+        .map(|i| i.and_then(|i| u16::try_from(i).ok()))
+        .collect::<Option<_>>()?;
+    Some((order, named))
+}
+
+impl<P: Program> CanonSession<'_, P> {
+    /// Applies one answer, with the partner's random results where it has them.
+    pub(super) fn apply_followed(&mut self, d: &Decision, idx: u16) -> Result<Outcome, StepError> {
+        let any = |f: &crate::canon_shuffle_follow::ShuffleFollow| f.any(self.k);
+        if !self.out.chance.follow.as_ref().is_some_and(any) {
+            return self.apply_own(d, idx);
+        }
+        let saved = Box::new((*self.g, *self.d, *self.x));
+        let (rng, mark) = (self.rng.clone(), self.out.chance.mark());
+        let first = self.apply_own(d, idx)?;
+        let Some(draws) = self.out.chance.step_draws(mark) else {
+            return Ok(first);
+        };
+        let picks = draws.iter().any(|w| matches!(w, StepDraw::Pick { .. }));
+        // Cards left the library after its shuffle, here or in the partner's
+        // record: a revealed top card may stay in one and not in the other.
+        let drawn = |w: &StepDraw| match w {
+            StepDraw::Shuffle {
+                seat, before, left, ..
+            } => {
+                let theirs = self.out.chance.follow.as_ref();
+                let theirs = theirs.map_or(Vec::new(), |f| f.shuffles(*seat, self.k));
+                !left.is_empty() || theirs.iter().any(|t| t.perm.len() != before.len())
+            }
+            StepDraw::Pick { .. } => false,
+        };
+        if !picks && !draws.iter().any(drawn) {
+            return Ok(first);
+        }
+        let back = |s: &mut Self| {
+            (*s.g, *s.d, *s.x) = *saved;
+            s.rng = rng.clone();
+            s.out.chance.restore(mark).is_ok()
+        };
+        if !back(self) {
+            return Ok(first);
+        }
+        if let Some((mut told, shuffled, gone)) = self.told(&draws) {
+            let again = {
+                let mut env = Env::new(&mut told, self.book, &mut *self.x);
+                let (g, dv, log) = (&mut *self.g, &mut *self.d, &mut self.out.chance);
+                xe_engine_step(|| {
+                    apply::<Full, ChanceLog, St, Told>(g, dv, log, &mut env, d.tag, idx)
+                })
+            };
+            if let Ok(o) = again
+                && told.give.is_empty()
+                && self.told_fits(mark, shuffled, &gone)
+            {
+                return Ok(o);
+            }
+            if !back(self) {
+                return Err(StepError::OutOfRange);
+            }
+        }
+        self.apply_own(d, idx)
+    }
+
+    /// The partner's results for `draws`, on the state before the step: the
+    /// source, the shuffles it answers, and the slots it discards.
+    fn told(&mut self, draws: &[StepDraw]) -> Option<(Told, Vec<Told1>, Vec<u16>)> {
+        let (mut told, mut shuffled, mut gone) = (Told::default(), Vec::new(), Vec::new());
+        for w in draws {
+            match w {
+                StepDraw::Pick { seat, bound, .. } => {
+                    let theirs = self.out.chance.follow.as_ref()?.discards(*seat, self.k);
+                    let r = EmitStore::regions(self.g);
+                    let seat = usize::from(*seat);
+                    let hand = zone::segment(r.order, r.zones, r.index, zone::hand(seat)).to_vec();
+                    let hand: Vec<u16> = hand.into_iter().filter(|s| !gone.contains(s)).collect();
+                    // Only a pick from the whole hand: the cost's filter is not known here.
+                    if hand.len() != *bound as usize {
+                        return None;
+                    }
+                    let refs: Vec<Option<u16>> =
+                        hand.iter().map(|&s| self.refs.ref_of(self.g, s)).collect();
+                    let at = theirs
+                        .iter()
+                        .find_map(|r| refs.iter().position(|h| *h == Some(*r)))?;
+                    gone.push(hand[at]);
+                    told.give.push_back(Give::Value(u32::try_from(at).ok()?));
+                }
+                StepDraw::Shuffle {
+                    seat,
+                    order,
+                    before,
+                    left,
+                } => {
+                    let theirs = self.out.chance.follow.as_ref()?.shuffles(*seat, self.k);
+                    let own =
+                        |w: &&StepDraw| matches!(w, StepDraw::Shuffle { seat: s, .. } if s == seat);
+                    let gone = theirs
+                        .first()
+                        .and_then(|t| before.len().checked_sub(t.perm.len()));
+                    let Some(gone) = gone.filter(|&n| n > 0 || !left.is_empty()) else {
+                        told.give.push_back(Give::Order(order.clone()));
+                        continue;
+                    };
+                    if theirs.len() != 1 || draws.iter().filter(own).count() != 1 {
+                        return None;
+                    }
+                    let have: Vec<u16> = before
+                        .iter()
+                        .map(|&s| self.refs.ref_of(self.g, s))
+                        .collect::<Option<_>>()?;
+                    let (order, named) = told_order(&have, &theirs[0], gone)?;
+                    let rec = ShuffleRec {
+                        seat: *seat,
+                        order: order.clone(),
+                        before: None,
+                    };
+                    shuffled.push(Told1 {
+                        seat: *seat,
+                        slots: before.clone(),
+                        named,
+                        left: gone,
+                        line: r_line(self.out.game_idx, self.k, &rec, Some(&have)),
+                    });
+                    told.give.push_back(Give::Order(order));
+                }
+            }
+        }
+        Some((told, shuffled, gone))
+    }
+
+    /// Whether the second run ended where the partner's records say: each
+    /// library is what its shuffle left but for cards still to leave, and the discarded cards are in no
+    /// hand. Then the positions take the partner's refs.
+    fn told_fits(&mut self, mark: FullMark, shuffled: Vec<Told1>, gone: &[u16]) -> bool {
+        let libs = self.library_slots();
+        // Cards may still be about to leave: a later step of the same window
+        // puts a revealed card onto the battlefield.
+        let fits = |t: &Told1| {
+            let end = libs.get(usize::from(t.seat));
+            end.is_some_and(|l| (0..=t.left).any(|n| *l == t.slots[n..]))
+        };
+        let r = EmitStore::regions(self.g);
+        let held = |s: &u16| {
+            (0..r.n).any(|p| zone::segment(r.order, r.zones, r.index, zone::hand(p)).contains(s))
+        };
+        if !shuffled.iter().all(fits) || gone.iter().any(held) {
+            return false;
+        }
+        for t in shuffled {
+            if !self.refs.relabel(&t.slots, &t.named) {
+                return false;
+            }
+            self.out.chance.settled.push((t.seat, t.line));
+        }
+        self.out.chance.share_picks(mark);
+        true
+    }
+
+    /// Applies one answer with the game's own random results.
+    fn apply_own(&mut self, d: &Decision, idx: u16) -> Result<Outcome, StepError> {
+        let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
+        let (g, dv, log) = (&mut *self.g, &mut *self.d, &mut self.out.chance);
+        xe_engine_step(|| {
+            apply::<Full, ChanceLog, St, CountingRng>(g, dv, log, &mut env, d.tag, idx)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two of five cards were drawn after the shuffle: they go on top and keep
+    /// their refs, and the rest is the partner's library with its names.
+    #[test]
+    fn the_cards_missing_in_the_record_go_on_top() {
+        let theirs = Supplied {
+            perm: vec![2, 0, 1],
+            refs: vec![16, 18, 20],
+        };
+        let have = [16, 17, 18, 19, 20];
+        let (order, named) = told_order(&have, &theirs, 2).unwrap();
+        assert_eq!(order, [1, 3, 4, 0, 2]);
+        assert_eq!(named, [17, 19, 16, 18, 20]);
+        assert_eq!(told_order(&have, &theirs, 1), None, "one card too many");
+        assert_eq!(told_order(&[16, 17, 18, 19, 21], &theirs, 2), None);
+    }
+
+    #[test]
+    fn the_source_gives_its_list_and_nothing_else() {
+        let mut t = Told::default();
+        t.give.push_back(Give::Value(2));
+        t.give.push_back(Give::Order(vec![1, 0]));
+        assert_eq!(t.chance(Purpose::Pick, 3), Ok(2));
+        let mut two = [0, 0];
+        assert_eq!(t.shuffle(&mut two), Ok(()));
+        assert_eq!(two, [1, 0]);
+        assert!(t.chance(Purpose::Pick, 3).is_err());
+        assert_eq!(t.chance(Purpose::Pick, 1), Ok(0), "one card");
+        t.give.push_back(Give::Value(3));
+        assert!(t.chance(Purpose::Pick, 3).is_err(), "past the bound");
+    }
+}

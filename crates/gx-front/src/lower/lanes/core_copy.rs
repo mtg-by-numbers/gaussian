@@ -54,8 +54,15 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
     let affected = a.get("affected")?;
     Some((|| {
         // A copy with no end keeps its refusal until its scenario lands.
-        if effects::check_effect(a)? != gx_ir::continuous::Duration::EndOfTurn {
-            return Err("Duration::Indefinite".into());
+        match effects::check_effect(a)? {
+            gx_ir::continuous::Duration::EndOfTurn => {}
+            gx_ir::continuous::Duration::Indefinite => {
+                return Err("Duration::Indefinite".into());
+            }
+            // A copy until your next turn keeps its own refusal (CR 611.2a, 707.2).
+            gx_ir::continuous::Duration::UntilYourNextTurn => {
+                return Err("Duration::UntilNextTurn".into());
+            }
         }
         Ok(Effect::Continuous(Continuous {
             duration: gx_ir::continuous::Duration::EndOfTurn,

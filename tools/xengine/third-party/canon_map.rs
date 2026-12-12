@@ -198,6 +198,16 @@ pub fn observed_whole(game: u32, k: u32, seat: u8, after: &[u16]) -> Option<Stri
     (after.len() <= SMALL_LIBRARY).then(|| bottom_line(game, k, seat, after))?
 }
 
+/// The `R … c` line of the cards an answer moved from a hand to its owner's graveyard, in the order they lie there,
+/// the first one put there first: `hand` by ref before the answer, `yard` the graveyard after it. `None` for no card.
+pub fn observed_discard(game: u32, k: u32, seat: u8, hand: &[u16], yard: &[u16]) -> Option<String> {
+    let gone: Vec<u16> = yard.iter().copied().filter(|r| *r != REF_NONE && hand.contains(r)).collect();
+    let list = |v: Vec<String>| v.join(",");
+    let places = list((0..gone.len()).map(|i| i.to_string()).collect());
+    let refs = list(gone.iter().map(u16::to_string).collect());
+    (!gone.is_empty()).then(|| format!("R\t{game}\t{k}\t{seat}\t{}\t{places}\t{refs}\tc", gone.len()))
+}
+
 fn bottom_line(game: u32, k: u32, seat: u8, cards: &[u16]) -> Option<String> {
     let m = cards.len();
     if m < 2 || cards.contains(&REF_NONE) {

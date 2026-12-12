@@ -1,0 +1,57 @@
+# A static counts the different card types among the cards in its controller's
+# graveyard (CR 611.3a, 205.2a, 404.1): a real creature (Oracle id
+# 08adacab-96c3-4532-8ab3-0c8064fa4150) gets +1/+1 and menace while four or
+# more card types are there: the fourth type arriving in its controller's
+# graveyard turns it on at once, and the one card of a type leaving ends it.
+scenario delirium-turns-on-at-the-fourth-card-type
+cites 611.3a 205.2a
+source cr-rule 611.3a
+seats 4
+format duel
+tag static layers oracle multiplayer
+def "Yard Lurker" oracle 08adacab-96c3-4532-8ab3-0c8064fa4150
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Relic Bear" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Quiet Shrine" oracle 043f869d-b11c-4c0d-9591-2bf0df7bde55
+def "Errand Abroad" oracle 0012bc78-e69d-4a67-a302-e5fe0dfd4407
+
+[setup]
+card p1 battlefield "Yard Lurker" as @lurker
+card p1 graveyard "Plain Relic Bear"
+card p1 graveyard "Quiet Shrine" as @shrine
+card p2 graveyard "Errand Abroad" x 3
+card p1 library "Errand Abroad" as @errand
+card p1 library "Plain Bear" as @bear
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+# An artifact creature card (two types) and an enchantment card in its
+# controller's graveyard, a sorcery card only in another seat's: three types
+# from two cards, off.
+[expect]
+power @lurker 3
+
+# A sorcery card in its controller's graveyard: the fourth type, on.
+[actions]
+p1 op MOVE @errand graveyard
+
+[expect]
+power @lurker 4
+
+# A creature card, the fourth card there: one more card, not one more type.
+[actions]
+p1 op MOVE @bear graveyard
+
+[expect]
+power @lurker 4
+
+# The one enchantment card leaves: creature, artifact and sorcery, off.
+[actions]
+p1 op EXILE @shrine
+
+[expect]
+power @lurker 3

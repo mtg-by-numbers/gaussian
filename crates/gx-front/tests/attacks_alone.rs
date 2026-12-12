@@ -1,0 +1,87 @@
+//! "Whenever a creature you control attacks alone" (#4584; CR 506.5, 603.2):
+//! `Object { event: AttacksAlone }` lowers to `TriggerEvent::AttacksAlone` with
+//! the object filter as written, for a creature of the controller's, the source
+//! itself or the creature it is attached to. Inside an "A or B" trigger the
+//! event is a class of its own (`anyof`), so it never joins a plain attack.
+
+gx_alloc::install!();
+
+use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::filter::{CardType, Filter, ObjRef};
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+
+/// An enchantment whose one trigger waits for `event` and draws a card.
+fn card(event: &str) -> FaceRec {
+    let body = format!(
+        r#"{{"characteristics":{{"card_types":["Enchantment"],"supertypes":[],"subtypes":[],"mana_cost":[{{"Generic":2}}]}},"abilities":[{{"kind":"Triggered","args":{{"event":{event},"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"Draw","args":{{"amount":{{"kind":"Constant","args":1}},"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}}}}}}]}}}}}}]}}"#
+    );
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json::parse(body.as_bytes()).expect("card json"),
+    }
+}
+
+
+fn event(ev: &str) -> Result<TriggerEvent, String> {
+    let c = lower::lower(&card(ev))?;
+    match &c.abilities[..] {
+        [Ability::Triggered { event, .. }] => Ok(event.clone()),
+        other => panic!("one trigger expected, got {other:?}"),
+    }
+}
+
+fn alone(objects: &str) -> String {
+    format!(r#"{{"Object":{{"event":"AttacksAlone","objects":{objects}}}}}"#)
+}
+
+/// The source itself attacks alone.
+#[test]
+fn the_source_attacking_alone_lowers() {
+    let got = event(&alone(r#"{"kind":"SameObject","args":{"kind":"Source"}}"#));
+    assert_eq!(
+        got,
+        Ok(TriggerEvent::AttacksAlone(Filter::SameObject(ObjRef::Source)))
+    );
+}
+
+/// Any creature passes its filter as it is written.
+#[test]
+fn a_creature_attacking_alone_lowers() {
+    let got = event(&alone(r#"{"kind":"CardType","args":"Creature"}"#));
+    assert_eq!(
+        got,
+        Ok(TriggerEvent::AttacksAlone(Filter::Type(CardType::Creature)))
+    );
+}
+
+const SELF: &str = r#"{"kind":"SameObject","args":{"kind":"Source"}}"#;
+
+/// "Attacks alone or blocks" is two abilities of one body, since no occurrence
+/// is both (CR 603.2c).
+#[test]
+fn attacks_alone_or_blocks_splits_into_two_abilities() {
+    let any = format!(
+        r#"{{"AnyOf":[{},{{"Object":{{"event":"Blocks","objects":{SELF}}}}}]}}"#,
+        alone(SELF)
+    );
+    let c = lower::lower(&card(&any)).expect("lowers");
+    assert_eq!(c.abilities.len(), 2, "{:?}", c.abilities);
+}
+
+/// A plain attack is an attack alone's superset, so the pair is not provably
+/// disjoint and stays refused (CR 603.2c).
+#[test]
+fn attacks_alone_or_attacks_stays_refused() {
+    let plain = format!(r#"{{"Object":{{"event":"Attacks","objects":{SELF}}}}}"#);
+    let any = format!(r#"{{"AnyOf":[{},{plain}]}}"#, alone(SELF));
+    assert!(lower::lower(&card(&any)).is_err());
+}

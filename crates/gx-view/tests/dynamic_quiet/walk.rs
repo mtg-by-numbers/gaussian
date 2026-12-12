@@ -26,7 +26,7 @@ fn same(a: &Dv, b: &Dv) -> bool {
 }
 
 /// Slots of permanents in the walk, some of which leave and return.
-const SLOTS: u16 = 22;
+const SLOTS: u16 = 24;
 /// The slots after them: abilities and tokens that come and cease to exist, and
 /// cards with a counted size that move between a hand, the stack, the
 /// battlefield and a graveyard.
@@ -35,13 +35,14 @@ const EXTRA: u16 = 5;
 /// The cards the walk deals, by slot.
 const DEAL: [u16; SLOTS as usize] = [
     HOST, HOST, TAPPER, BYSTANDER, UNLESS, WHILE, UNLESS, SENTRY, SENTRY, RAIDER, TURNCOAT, WHILE,
-    CROWD, LIFER, TURNER, HISTORIAN, VETERAN, MEDIC, LEGION, BANNER, KEEPER, LINKER,
+    CROWD, LIFER, TURNER, HISTORIAN, VETERAN, MEDIC, LEGION, BANNER, DELIRIOUS, EMPTY_HANDED,
+    KEEPER, LINKER,
 ];
 
 /// The dynamic condition codes the walk's cards carry. A code of
 /// `static_cond` that `head::dyn_code` classifies must be here or in
 /// [`NOT_WALKED`], so a new one fails `the_walk_covers_every_dynamic_condition`.
-const WALKED: [u8; 9] = [
+const WALKED: [u8; 11] = [
     static_cond::SOURCE_UNTAPPED,
     static_cond::CONTROLS_AT_LEAST,
     static_cond::LIFE_AT_LEAST,
@@ -51,6 +52,8 @@ const WALKED: [u8; 9] = [
     static_cond::HOST_CONTROLLER_NOT_MONARCH,
     static_cond::LINKED_CREATURE_CARD,
     static_cond::TURN_HISTORY,
+    static_cond::YARD_TYPES_AT_LEAST,
+    static_cond::HAND_AT_LEAST,
 ];
 /// Classified codes with no card in the walk yet: each needs one.
 const NOT_WALKED: [u8; 7] = [
@@ -250,7 +253,7 @@ fn step(w: &mut World, rng: &mut Xoshiro256, seats: u32) -> Option<()> {
 fn the_walk_covers_every_dynamic_condition() {
     let p = Prog::default();
     let quiet = [static_cond::UNLESS_OTHER_POWER, static_cond::START_YOUR_ENGINES];
-    for code in static_cond::DYNAMIC..=static_cond::SOURCE_MATCHES {
+    for code in static_cond::DYNAMIC..=static_cond::HAND_AT_LEAST {
         let dealt = DEAL.iter().any(|&k| p.static_cond(k, 0, 0) == code);
         let (walked, listed) = (WALKED.contains(&code), NOT_WALKED.contains(&code));
         assert_eq!(walked, dealt, "code {code}: a card of the walk carries it");

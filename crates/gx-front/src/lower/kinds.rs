@@ -51,6 +51,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::BecomesBlocked",
     // "Attacks and isn't blocked" (CR 508.3f), `TriggerEvent::AttacksUnblocked`.
     "ObjectEvent::AttacksAndIsNotBlocked",
+    // "Attacks alone" (CR 506.5), `TriggerEvent::AttacksAlone`.
+    "ObjectEvent::AttacksAlone",
     "ObjectEvent::BecomesTapped",
     "ObjectEvent::LeavesBattlefield",
     // "Whenever a card leaves your graveyard" (CR 603.10a), `TriggerEvent::LeavesGraveyard`.

@@ -105,10 +105,28 @@ pub(super) fn flex(rows: &[gx_compile::layout::Row]) -> bool {
             .abilities
             .len()
             .saturating_sub(usize::from(r.granted_abilities));
+        // A grant may name a printed row the card shares with it (`granted`
+        // in gx-compile): the row is granted all the same.
+        let names_free = |op: gx_compile::statics::Op| {
+            matches!(op, gx_compile::statics::Op::GrantActivated(k)
+                if r.abilities.get(usize::from(k)).is_some_and(|a| free(&a)))
+        };
+        let x = &r.effects;
         r.abilities.iter().filter(free).count() >= 2
             || r.abilities
                 .get(own..)
                 .is_some_and(|g| g.iter().any(|a| free(&a)))
+            || r.statics
+                .iter()
+                .flat_map(|s| &s.parts)
+                .any(|p| names_free(p.op))
+            || x.triggers
+                .iter()
+                .chain(&x.abilities)
+                .chain(core::iter::once(&x.spell))
+                .flatten()
+                .flatten()
+                .any(|p| names_free(p.op))
     })
 }
 

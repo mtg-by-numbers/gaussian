@@ -590,6 +590,13 @@ pub enum Effect {
     /// marker along an arrow, or choose a dungeon to start. Only the unnamed form
     /// is data of the release; naming a dungeon (CR 701.49d) is not lowered.
     Venture(crate::filter::PlayerRef),
+    // #2369 populate (D-LABEL append)
+    /// The player populates (CR 701.36a): they choose a creature token they
+    /// control and create a token that is a copy of it (CR 707.2). The choice
+    /// is made as the instruction runs, so a token made earlier in the same
+    /// resolution is a candidate; with no creature token to choose, nothing
+    /// is created (CR 701.36b).
+    Populate(crate::filter::PlayerRef),
     // #3500 modes with a cost of their own (D-LABEL append)
     /// A modal spell whose modes weigh, repeat or cost (CR 107.18, 700.2d-i, 702.172a).
     ModalWeighted(Box<crate::modal::ModalWeighted>),

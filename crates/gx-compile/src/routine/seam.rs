@@ -1,8 +1,9 @@
 //! The planned M1T and M1-IR2 effects, routed to the stub of the lane that
 //! builds each (seam M1T-IR, #1893; seam M1-IR2).
 
-use super::{Compiled, Refusal, Text, cast_permit, hidden, proliferate, put_from_hand, reflexive};
+use super::{Compiled, Refusal, Text, cast_permit, hidden, populate, proliferate};
 use super::{m1z_8, m1z_9, sacrifice_any, shield, tokens};
+use super::{put_from_hand, reflexive};
 use gx_ir::effect::Effect;
 
 mod amass;
@@ -22,6 +23,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::Reflexive { after, body } => reflexive::line(*after, body, c, t),
         Effect::SacrificeAny { players, set } => sacrifice_any::line(*players, set, c, t),
         Effect::Proliferate(p) => proliferate::line(p, c, t),
+        // CR 701.36a (#2369): the player copies a creature token they control.
+        Effect::Populate(p) => populate::line(p, c, t),
         Effect::PutFromHand {
             filter,
             upto,

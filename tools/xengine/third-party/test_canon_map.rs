@@ -1446,6 +1446,14 @@ fn a_large_board_pays_by_the_same_rule() {
     assert_eq!(best_units(&board, &pays(1)).unwrap(), [5]);
 }
 
+/// The cards discarded are written in the order they went to the graveyard (CR 701.9a).
+#[test]
+fn discarded_cards_are_written_for_the_other_side_to_follow() {
+    let line = |hand: &[u16], yard: &[u16]| observed_discard(7, 3, 1, hand, yard);
+    assert_eq!(line(&[16, 17, 18], &[30, 18, 16]).unwrap(), "R\t7\t3\t1\t2\t0,1\t18,16\tc");
+    assert_eq!(line(&[16, 17, 18], &[30, u16::MAX]), None);
+}
+
 /// A crew cost asks nothing while every creature that helps is needed, and none that does not help is listed.
 #[test]
 fn a_crew_cost_is_a_choice_only_where_a_creature_can_stay_untapped() {

@@ -1,0 +1,49 @@
+# Four seats. A real enchantment under p1: "prevent all combat damage that would be
+# dealt to attacking artifact creatures you control" (Oracle id
+# f8c2a972-e38f-47e5-a355-6f30ad09b1ae). Two creatures of p1 attack and are
+# blocked by 5/5s: the artifact creature takes nothing, the plain creature is
+# killed (CR 615.1, 510.2). The filter reads the recipient's combat state when
+# the damage is dealt, so only the attacking artifact creature is spared.
+scenario a-real-prevention-from-an-attacking-creature-filter-reads-combat-state
+cites 615.1
+source cr-rule 615.1
+seats 4
+format duel
+tag replace damage combat oracle
+def "Stand-in Ward" oracle f8c2a972-e38f-47e5-a355-6f30ad09b1ae
+def "Bronze Sentinel" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Filler Brute" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+
+[setup]
+card p1 battlefield "Stand-in Ward"
+card p1 battlefield "Bronze Sentinel" as @sentinel
+card p1 battlefield "Moss Bear" as @bear
+card p2 battlefield "Filler Brute" as @brute1
+card p2 battlefield "Filler Brute" as @brute2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sentinel p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @brute1 @sentinel
+p2 block @brute2 @bear
+p1 pass-to p1 main2
+
+[expect]
+zone @sentinel battlefield
+damage @sentinel 0
+zone @bear graveyard
+damage @brute1 3

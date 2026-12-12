@@ -475,6 +475,10 @@ fn cond_arg(
         Some(StaticCond::YardAtLeast { filter, n }) => {
             (cond::YARD_AT_LEAST, (gate::yard_mask(filter)?, *n))
         }
+        // CR 611.3a, 205.2a, 404.1, 709.4: the types are counted in the walk.
+        Some(&StaticCond::YardTypesAtLeast(n)) => (cond::YARD_TYPES_AT_LEAST, (0, n)),
+        // CR 611.3a, 402.1: the controller's hand is counted in the walk.
+        Some(&StaticCond::HandAtLeast(n)) => (cond::HAND_AT_LEAST, (0, n)),
         // CR 611.3a, 500.4: the controller's tally id rides in the mask.
         Some(&StaticCond::TurnHistory(h, n)) => {
             let own = PlayerSet::One(PlayerRef::You);
@@ -497,15 +501,7 @@ fn cond_arg(
                 return Err("engine:static not condition".to_owned());
             }
             let (code, (mask, n)) = cond_arg(Some(inner), no_parts, tax_flags)?;
-            if !matches!(
-                code,
-                cond::CONTROLS_AT_LEAST
-                    | cond::LIFE_AT_LEAST
-                    | cond::LIFE_OVER_START
-                    | cond::YARD_AT_LEAST
-                    | cond::TURN_HISTORY
-                    | cond::SOURCE_MATCHES
-            ) {
+            if !cond::negatable(code) {
                 return Err("engine:static not condition".to_owned());
             }
             if n & cond::NOT != 0 {

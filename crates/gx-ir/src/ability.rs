@@ -293,6 +293,13 @@ pub enum TriggerEvent {
         /// The rooms its arrows lead to, by name.
         leads_to: Vec<String>,
     },
+    // #4584 (D-LABEL, appended)
+    /// A creature passing the filter attacks alone (CR 506.5, 603.2): it is the
+    /// only creature declared as an attacker in that declaration. A creature
+    /// put onto the battlefield attacking was never declared (CR 508.4): it
+    /// neither ends "alone" nor is alone. Tested once, as attackers are
+    /// declared; one that leaves afterwards undoes nothing.
+    AttacksAlone(Filter),
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

@@ -1,0 +1,65 @@
+# Two real cards that populate: a sorcery that makes a 3/3 green Centaur token
+# and then populates (Oracle id 23674648-d1a0-437d-8a0b-4173c75b4507), and an
+# instant that makes a 1/1 white flying Bird token and then populates (Oracle
+# id 9697cd05-474e-46f3-8bcc-d4b6fb2059a1). The first spell has the one
+# Centaur to copy, which p1 still chooses. The second finds two Centaurs and the Bird it just made, the
+# Bird being the last token in zone order: p1 chooses it, and it is the Bird
+# that is copied, not the first token of the zone (CR 701.36a).
+scenario a-real-populate-copies-the-token-you-choose
+cites 701.36a
+source cr-rule 701.36a
+seats 2
+format duel
+tag keyword token oracle
+def "Wild Muster" oracle 23674648-d1a0-437d-8a0b-4173c75b4507
+def "Sky Muster" oracle 9697cd05-474e-46f3-8bcc-d4b6fb2059a1
+
+[setup]
+card p1 hand "Wild Muster" as @wild
+card p1 hand "Sky Muster" as @sky
+await @centaur1 "3/3 Centaur"
+await @centaur2 "3/3 Centaur"
+await @bird1 "1/1 Bird"
+await @bird2 "1/1 Bird"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {4}{G}{W}{3}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wild
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @centaur1
+
+[actions]
+p1 choose @centaur1
+
+[expect]
+tokens p1 2 creature
+zone @centaur2 battlefield
+stats @centaur2 3 3
+
+[actions]
+p1 cast @sky
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @bird1
+offered choose @centaur1
+
+[actions]
+p1 choose @bird1
+
+[expect]
+tokens p1 4 creature
+zone @bird2 battlefield
+stats @bird2 1 1
+has-keyword @bird2 flying
+zone @sky graveyard

@@ -33,12 +33,13 @@ in a pair where either trace is a follower is reported with the field suffix ` a
 For `policy` when both sides have O and U at k, `detail.repro` carries the inputs of the missing
 heuristic.tsv row (the seed comes from game g's start line, which parity.py does not read).
 
-An `R` record (`R game k seat len perm [refs [b]]`: one library shuffle the leader made after the deal,
+An `R` record (`R game k seat len perm [refs [b|c]]`: one library shuffle the leader made after the deal,
 `perm` the comma-separated old positions of the cards now at 0..len-1, empty for an empty library;
 `refs`, when the leader knows its library as the shuffle found it, the canonical ref of the card at
 each old position, so the follower applies `perm` to that order; a trailing `b` marks a bottom
 order, cards put on the bottom of a library in a random order (CR 401.4), where `refs` are the
-cards in the order the effect began with and `perm[j]` is the place there of the card now `j`th)
+cards in the order the effect began with and `perm[j]` is the place there of the card now `j`th;
+a trailing `c` marks cards that went from the seat's hand to its graveyard, `refs` in that order)
 is side data like `M`: read into the ordered list `game["R"]`, never part of the pair stream, so it
 changes no class and no rolling digest. The follower replays the shuffles and bottom orders it lists
 (the answer script), so a game whose only random results are those is no longer excluded as
@@ -261,9 +262,10 @@ def _shuffle(f):
         raise ValueError("invalid shuffle record")
     if len(f) == 6:
         return head + (refs,)
-    if f[6] != "b":
+    # "b": cards put on the bottom; "c": cards that went from the hand to the graveyard.
+    if f[6] not in ("b", "c"):
         raise ValueError("invalid shuffle record")
-    return head + (refs, "b")
+    return head + (refs, f[6])
 
 
 def _given(f):
