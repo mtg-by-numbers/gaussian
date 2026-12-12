@@ -29,6 +29,7 @@ use crate::routine::{Compiled, Text, player};
 use gx_ir::filter::PlayerRef;
 use gx_ir::library::{HeldUntil, Library, PlayUntil};
 use gx_ir::value::Value;
+use gx_prog::spell::impulse_bits::window as w;
 
 /// Compiles `who` exiling the top `n` cards, playable until `until`.
 pub(crate) fn line(
@@ -78,8 +79,12 @@ pub(crate) fn held(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     if until != 3 && timed || any_mana && any_colour {
         return Err("engine:impulse held window".into());
     }
-    let flags = u16::from(cast_only) << 3 | u16::from(any_mana) << 4 | u16::from(any_colour) << 6;
-    let window = until << 1 | flags | 1 << 5 | u16::from(face_down) << 7;
+    let window = w::UNTIL.put(until)
+        | w::CAST_ONLY.put(u16::from(cast_only))
+        | w::ANY_TYPE.put(u16::from(any_mana))
+        | w::ANY_COLOUR.put(u16::from(any_colour))
+        | w::CONTROLLER.put(1)
+        | w::FACE_DOWN.put(u16::from(face_down));
     emit(owner, n, false, window, c, t)
 }
 

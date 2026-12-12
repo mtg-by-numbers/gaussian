@@ -58,6 +58,11 @@ pub(crate) use scry::State as ScryState;
 /// (the module doc).
 pub const SEARCH_LOOK: u32 = 0x8000;
 
+/// The low byte of a pair search's header word (a filter count no filter has):
+/// the constant a pair's `SEARCH` names is `PAIR_HEAD | n << 8`, then `n` (2 to
+/// 5) filter rows (CR 701.23b).
+pub const PAIR_HEAD: u32 = 0xFF;
+
 /// The set register a [`SEARCH_LOOK`] choice offers the cards of.
 pub(crate) const LOOK_SET: u8 = 1;
 

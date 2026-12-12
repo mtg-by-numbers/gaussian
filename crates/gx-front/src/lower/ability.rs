@@ -613,6 +613,8 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some(k @ ("Casting" | "CostBranch")) => {
             super::casting::ability(x).unwrap_or_else(|| Err(format!("Ability::{k}")))
         }
+        // CR 603.2d: an ability that makes another trigger an additional time.
+        Some("TriggerRule") => super::again::ability(x),
         Some("Prototype") => super::proto::ability(x),
         Some("Backup") => super::backup::ability(x),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),

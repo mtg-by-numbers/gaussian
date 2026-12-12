@@ -183,7 +183,7 @@ pub(super) fn ruled_out_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     if reduces_each(ab)
         || mana::plan(&mana::pool(cx.g, seat), &ab.cost, 0).is_some()
-        || !gx_view::derive::fresh_by_mask(&*cx.d, gx_view::derive::ViewId::SbaCand)
+        || !gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::SbaCand)
     {
         return false;
     }

@@ -6,7 +6,8 @@
 //! (`Once`), is the existing `AddMana` or `AddManaChoice` with the product
 //! as its amount (CR 106.1, 106.4). A choice made for each unit
 //! (`EachUnit`) needs one choice per unit and is refused `shape:mana each unit`;
-//! a count of objects is `AddManaCounted` (read on resolution, CR 106.4); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
+//! a count of objects is `AddManaCounted` (read on resolution, CR 106.4; one choice of the five colours
+//! for the whole count is its `Mana::Any`); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
 //!
 //! [`restriction`] lowers a fixed production of mana that may be spent only
 //! to cast spells of a card type, to cast spells of one creature subtype, or
@@ -56,12 +57,15 @@ pub const KINDS: &[&str] = &[
     "ManaUse::Either",
     "ManaUse::WhenSpent",
     "ManaUse::SpentOn",
+    "ObjectFilter::SharesWithAny",
+    "ObjectSet::AnyZone",
+    "DistinctProperty::CreatureTypes",
     "Operand::Program",
     "ManaProduction::CouldProduce",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/13";
+pub const VERSION: &str = "mana/15";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -185,12 +189,20 @@ fn prod(m: &Value, times: u8) -> Result<Prod, Refusal> {
 }
 
 /// A `Repeat` whose count is `c`, a number of objects (CR 106.4): its one
-/// fixed production, each unit repeated for each of the count. A choice of a
-/// type, or of the colour its source chose, is one choice per ability
-/// (`shape:mana counted choice`).
+/// fixed production, each unit repeated for each of the count. A choice of one
+/// of the five colours made once for the whole count is `Mana::Any` in the
+/// counted production, split into one ability per colour by the compile
+/// (CR 106.1, 605.1a); a choice for each unit, of other types, or of the
+/// colour its source chose, is `shape:mana counted choice`.
 fn counted(r: &Value, c: Num, times: u8) -> Result<Prod, Refusal> {
-    let Prod::Fixed(v) = prod(field(r, "production"), 1)? else {
-        return Err(shape("mana counted choice"));
+    let once = r.get("choice").and_then(Value::str) == Some("Once");
+    let v = match prod(field(r, "production"), 1)? {
+        Prod::Fixed(v) => v,
+        Prod::Choice(colours, n) if once && colours == FIVE => {
+            let per = n.checked_mul(times).ok_or_else(|| shape("mana amount"))?;
+            return Ok(Prod::Counted(Mana::Any, per, c));
+        }
+        _ => return Err(shape("mana counted choice")),
     };
     match v.as_slice() {
         [(m, n)] if *m != Mana::Chosen && *n > 0 => {
@@ -433,9 +445,44 @@ fn clause(
     Ok(())
 }
 
+/// Whether `f` is the spell filter "shares a creature type with a commander
+/// you own": `SharesWithAny` on the creature types alone (CR 205.3m) against
+/// `AnyZone` of the objects that are commanders (CR 903.3) owned by the
+/// ability's controller. Any other set, property or owner is not it.
+fn shares_commander_type(f: &Value) -> bool {
+    let a = args(f);
+    if kind(f) != Some("SharesWithAny")
+        || a.get("property").and_then(Value::str) != Some("CreatureTypes")
+    {
+        return false;
+    }
+    let set = field(a, "with");
+    let Some([x, y]) = (kind(set) == Some("AnyZone"))
+        .then(|| args(args(set)).arr())
+        .flatten()
+        .filter(|_| kind(args(set)) == Some("AllOf"))
+    else {
+        return false;
+    };
+    let commander = |v: &Value| kind(v) == Some("State") && args(v).str() == Some("Commander");
+    let mine = |v: &Value| {
+        kind(v) == Some("OwnedBy")
+            && matches!(player_set(args(v)), Ok(PlayerSet::One(PlayerRef::You)))
+    };
+    (commander(x) && mine(y)) || (commander(y) && mine(x))
+}
+
 /// The spells a rider's trigger is made for (CR 106.6, 205.3): a creature spell
-/// of one subtype. Any other filter is `shape:mana rider filter`.
+/// of one subtype, or a creature spell that shares a creature type with a
+/// commander of its controller (CR 903.3, 205.3m). Any other filter is
+/// `shape:mana rider filter`.
 fn spent_on(f: &Value) -> Result<SpentOn, Refusal> {
+    if let Some([a, b]) = (kind(f) == Some("AllOf")).then(|| args(f).arr()).flatten() {
+        let creature = |x: &Value| kind(x) == Some("CardType") && args(x).str() == Some("Creature");
+        if (creature(a) && shares_commander_type(b)) || (creature(b) && shares_commander_type(a)) {
+            return Ok(SpentOn::SharesCommanderType);
+        }
+    }
     match creature_of(f)? {
         Some(name) => Ok(SpentOn::CreatureSubtype(
             super::filter::subtype(name).to_owned(),

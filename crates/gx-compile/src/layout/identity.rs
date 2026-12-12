@@ -9,10 +9,15 @@ use super::ability_colours;
 
 /// Basic land types among a face's subtypes, WUBRG bits (CR 205.3i, 305.6).
 fn land_types(c: &Card) -> u8 {
+    subtype_lands(&c.subtypes)
+}
+
+/// [`land_types`] of a list of subtype names.
+fn subtype_lands(subtypes: &[String]) -> u8 {
     ["Plains", "Island", "Swamp", "Mountain", "Forest"]
         .iter()
         .enumerate()
-        .filter(|(_, t)| c.subtypes.iter().any(|s| s == *t))
+        .filter(|(_, t)| subtypes.iter().any(|s| s == *t))
         .fold(0, |m, (i, _)| m | 1 << i)
 }
 
@@ -28,11 +33,15 @@ pub(super) fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
 /// out; a choice among fewer colours ("{W} or {U}") prints its symbols and
 /// always counts.
 fn produced(c: &Card, choices: bool) -> u8 {
+    abilities_produced(&c.abilities, land_types(c), choices)
+}
+
+/// [`produced`] over `abilities`, a created token's included: its printed
+/// mana symbols are part of the card's rules text (CR 903.4).
+fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
     use gx_ir::effect::{Effect, Mana};
-    let lands = land_types(c);
     let mut out = 0u8;
-    for a in c
-        .abilities
+    for a in abilities
         .iter()
         .filter(|a| !super::colours::intrinsic(a, lands))
     {
@@ -53,6 +62,14 @@ fn produced(c: &Card, choices: bool) -> u8 {
                     Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     Effect::AddManaWhenSpent(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
+                    Effect::CreateTokens(t) | Effect::CreateTokensTapped(t) => {
+                        out |= abilities_produced(
+                            &t.face.abilities,
+                            subtype_lands(&t.face.subtypes),
+                            choices,
+                        );
+                        continue;
+                    }
                     _ => continue,
                 };
                 out |= types

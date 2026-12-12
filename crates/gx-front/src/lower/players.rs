@@ -34,7 +34,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
@@ -52,7 +52,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/4";
+pub const VERSION: &str = "players/5";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -67,6 +67,15 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         Some("Bound") => Some(binding(args(p)).map(PlayerRef::Bound)),
         Some("Affected") => Some(Err(shape("affected player"))),
         Some("EventSubject") => Some(Ok(PlayerRef::EventSubject)),
+        // CR 506.2, 508.5: the defending player of the source, read in the
+        // body of the trigger of its own attack (whose stack object keeps
+        // the seat once the source leaves combat); any other object or body
+        // keeps its refusal.
+        Some("DefendingPlayerOf")
+            if kind(args(p)) == Some("Source") && super::evsubj::source_attacks() =>
+        {
+            Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::Source)))
+        }
         _ => None,
     }
 }

@@ -1,0 +1,102 @@
+# A resolving ability that gives its controller an additional land play for the
+# turn (CR 305.2, 611.2a) is not a permanent's static: the seat has the rule
+# as the ability resolves, whatever the source does afterwards. The limit is
+# one land plus one for each such grant, so two grants add up (CR 305.2) and
+# a land already played counts against the new limit. The rule ends with the
+# turn (CR 514.2): the next turn's limit is one again, and another seat's turn
+# never has it.
+scenario a-rule-for-the-turn-gives-additional-land-plays-until-it-ends
+cites 305.2
+source cr-rule 305.2
+seats 2
+format duel
+tag play limit
+def "Thistle Quillmaker" creature 2/2 activated {T} "GRANT_RULE #2, #1; RET"
+def "Moss Plot" land
+def "Rock Shelf" land
+def "Ridge Terrace" land
+def "Fern Hollow" land
+def "Sand Bar" land
+def "Clay Pit" land
+
+[setup]
+card p1 battlefield "Thistle Quillmaker" as @warden1
+card p1 battlefield "Thistle Quillmaker" as @warden2
+card p1 hand "Moss Plot" as @a
+card p1 hand "Rock Shelf" as @b
+card p1 hand "Ridge Terrace" as @c
+card p1 hand "Fern Hollow" as @d
+card p1 hand "Sand Bar" as @e
+card p1 hand "Clay Pit" as @f
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# One land is the limit with no rule: the grant has not resolved.
+[actions]
+p1 play @a
+
+[expect]
+lands-played p1 1
+not-playable @b
+
+# One grant makes it two, and the land already played counts: one is left.
+[actions]
+p1 activate @warden1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+playable @b
+
+[actions]
+p1 play @b
+
+[expect]
+lands-played p1 2
+not-playable @c
+
+# A second grant adds up: three in all.
+[actions]
+p1 activate @warden2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+playable @c
+
+[actions]
+p1 play @c
+
+[expect]
+lands-played p1 3
+not-playable @d
+
+# The rule is the seat's: it stays when the source leaves the battlefield.
+[actions]
+p1 op DESTROY @warden1
+
+[expect]
+zone @warden1 graveyard
+not-playable @d
+
+# It ends with the turn (CR 514.2): the next turn of the seat has one land
+# play again, and the other seat's turn has one of its own.
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+lands-played p1 0
+playable @d
+
+[actions]
+p1 play @d
+
+[expect]
+lands-played p1 1
+not-playable @e

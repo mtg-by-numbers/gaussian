@@ -12,7 +12,8 @@ use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
-use gx_ir::filter::Zone;
+use gx_ir::ability::Step;
+use gx_ir::filter::{PlayerRef, Zone};
 use gx_ir::flow::Cond;
 
 /// Real creature with an enters trigger "if you cast it from your hand".
@@ -89,6 +90,55 @@ fn another_object_caster_or_zone_refuses_by_name() {
     assert_eq!(
         flow::condition(&test("Source", &cast(YOU, r#"{"Shared":"Battlefield"}"#))),
         Err("shape:cast from zone".to_owned())
+    );
+}
+
+/// Real creature whose body asks "if you cast it during your main phase".
+const MAIN_PHASE: &str = "97435e03-2fff-4fe0-8fa9-69ab0a046a33";
+
+fn main_phase_cond() -> Cond {
+    Cond::All(vec![
+        Cond::SourceCast(None),
+        Cond::ActivePlayerIs(PlayerRef::You),
+        Cond::Any(vec![
+            Cond::DuringStep(Step::PrecombatMain),
+            Cond::DuringStep(Step::PostcombatMain),
+        ]),
+    ])
+}
+
+#[test]
+fn a_main_phase_cast_test_of_the_source_lowers_to_cast_your_turn_main() {
+    let st = r#"{"kind":"State","args":"CastDuringOwnMainPhase"}"#;
+    assert_eq!(flow::condition(&test("Source", st)), Ok(main_phase_cond()));
+    let not = format!(r#"{{"kind":"Not","args":{st}}}"#);
+    assert_eq!(
+        flow::condition(&test("Source", &not)),
+        Ok(Cond::Not(Box::new(main_phase_cond())))
+    );
+    // Another object than the source refuses by name.
+    let other = format!(
+        r#"{{"kind":"ObjectMatches","args":{{"object":{{"kind":"Target","args":{{"slot":0,"index":0}}}},"filter":{st}}}}}"#
+    );
+    assert_eq!(
+        flow::condition(&parse(other.as_bytes()).expect("parses")),
+        Err("shape:cast test of another object".to_owned())
+    );
+}
+
+#[test]
+fn a_real_main_phase_face_lowers() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("cast_from: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let ix = Index::open(&rel).expect("lowered index opens");
+    let abs = lowered(&ix, MAIN_PHASE).expect("lowers");
+    let want = main_phase_cond();
+    assert!(
+        abs.iter().any(|a| format!("{a:?}").contains(&format!("{want:?}"))),
+        "{abs:?}"
     );
 }
 

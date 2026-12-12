@@ -5,7 +5,9 @@ set and compare two builds game by game. It builds nothing and writes only under
   python3 -I tools/bench/cmdr_pass.py profile [--bin BIN] [--rows cmdr_mix,...] [--top 10] [--of PATTERN]
       [--json OUT]
       Ranks functions by their mean share of a decision over the tables, with the share in each
-      table, calls and instructions per decision. --of PATTERN lists only functions that match.
+      table, calls and instructions per decision. Each table's line also gives the view pulls a decision
+      and the idle ones (those that found nothing to do), from the calls of gx_view::derive::pull less
+      those of derive::refresh_closure; a profile without either function is an error, never a 0. --of PATTERN lists only functions that match.
   python3 -I tools/bench/cmdr_pass.py compare --old BIN --new BIN [--rows cmdr_mix,...]
       One line per table: instructions per decision in both builds, the change, and how many games
       are the same game. Exits 1 when a game differs: then the change altered play, and the counts of
@@ -37,6 +39,7 @@ import run as R  # noqa: E402
 
 BIN = os.path.join(R.ROOT, "target", "profiling", "gx-bench")
 PREFIX = "cmdr_"
+PULL, REFRESH = "gx_view::derive::pull", "gx_view::derive::refresh_closure"
 GENERIC = re.compile(r"::<gx_(?:state|core)::.*$")
 
 
@@ -86,6 +89,13 @@ def less(a, b):
     return {k: v - b.get(k, 0) for k, v in a.items() if v > b.get(k, 0)}
 
 
+def pulls(calls, decisions):
+    """Pulls a decision and the idle ones: each pull that refreshes goes through `refresh_closure` once, and
+    one answered by the inlined mask test is no call, so it is in neither count."""
+    pull, refresh = calls.get(PULL, 0), calls.get(REFRESH, 0)
+    return {"pulls": pull / decisions, "idle": max(0, pull - refresh) / decisions}
+
+
 def table(count, row):
     """One table on one binary: its decisions, games, instructions and functions, per unit."""
     R.CACHE_SIM = False
@@ -103,12 +113,16 @@ def table(count, row):
         return {"row": row, "error": "no decisions: is the card release linked (tools/cards/fetch.sh)?"}
     if got[1][0] <= got[0][0]:
         return {"row": row, "error": "the measured run cost no more than the bare setup: their setups differ"}
+    for name in (PULL, REFRESH):
+        if not got[1][1][1].get(name):
+            return {"row": row, "error": f"{name} is not in the profile: the pull count cannot be taken "
+                                         "(was the function renamed?)"}
     own, calls, incl = (less(b, a) for a, b in zip(got[0][1], got[1][1]))
     setup = sum(v for k, v in own.items() if "gx_front::" in k)
     if setup > 0.01 * (got[1][0] - got[0][0]):
         return {"row": row, "error": "the front end's work did not cancel: the two setups differ"}
     return {"row": row, "decisions": work, "ir": got[1][0] - got[0][0], "plays": R.parse_plays(got[1][2]),
-            "own": own, "calls": calls, "incl": incl}
+            "own": own, "calls": calls, "incl": incl, **pulls(calls, work)}
 
 
 def tables(binary, rows):
@@ -143,9 +157,10 @@ def rank(got, top, pattern=None):
 
 
 def report(got, top, pattern=None):
-    lines = ["table\tinstructions per decision\tdecisions per game"]
+    lines = ["table\tinstructions per decision\tdecisions per game\tview pulls a decision (idle: found nothing to do)"]
     for t in got:
-        lines.append(f"{t['row']}\t{t['ir'] / t['decisions']:,.0f}\t{t['decisions'] / max(1, len(t['plays'])):,.0f}")
+        lines.append(f"{t['row']}\t{t['ir'] / t['decisions']:,.0f}\t{t['decisions'] / max(1, len(t['plays'])):,.0f}"
+                     f"\tpulls {t['pulls']:.1f} (idle {t['idle']:.1f})")
     lines += ["", "rank\tmean share\tfunction, then per table: own share (with callees), calls and instructions a decision"]
     for i, (mean, name, cells) in enumerate(rank(got, top, pattern), 1):
         lines.append(f"{i}\t{100 * mean:.1f}%\t{name}")

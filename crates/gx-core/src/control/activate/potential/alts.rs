@@ -360,6 +360,14 @@ impl Alts {
                 }
             }
             SingleAdd::Other => {
+                // CR 605.3b, 106.4: one `ADD_MANA` of a count read from the
+                // board is that count's word as it would resolve now, one
+                // alternative of its own (a number of mana of one chosen
+                // colour is one such ability per colour, CR 106.1).
+                if let Some((k, amt)) = counted_const(cx, ab, seat) {
+                    self.record_const(k, amt);
+                    return;
+                }
                 self.units = false;
                 self.mode = MultiMode::Approx;
             }
@@ -387,6 +395,34 @@ impl Alts {
         }
         Some((self.m_keys.get(..n)?, self.m_amts.get(..n)?))
     }
+}
+
+/// The `(key, amount)` of the one `ADD_MANA` of `ab` whose amount is counted
+/// from the board ([`super::counted_yield`]), as it would add if it
+/// resolved now; `None` for any other shape, for a second `ADD_MANA`, for a
+/// count of none (it adds nothing, CR 106.5) and for a type no unit has.
+#[cold]
+#[inline(never)]
+fn counted_const<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    seat: u8,
+) -> Option<(u16, u8)> {
+    use gx_prog::op::Opcode;
+    let ops = ab.effect.ops;
+    let mut adds = ops
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| o.is(Opcode::AddMana));
+    let ((pc, _), None) = (adds.next()?, adds.next()) else {
+        return None;
+    };
+    if super::has_branch(ops) {
+        return None;
+    }
+    let w = super::counted_yield(cx, ops, ab.effect.consts, seat, pc)?;
+    let (k, amt) = (unit::key_of(w), ((w >> 16) & 0xff) as u8);
+    (amt > 0 && usize::from(unit::ty(k)) < unit::TYPES).then_some((k, amt))
 }
 
 /// One bucket per distinct restriction key (`class` and attributes) among the

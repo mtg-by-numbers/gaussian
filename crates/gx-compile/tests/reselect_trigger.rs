@@ -65,5 +65,5 @@ fn the_window_folds_into_the_rows_step_condition() {
 fn a_bare_step_test_is_refused() {
     let lead = Effect::Intervening(Cond::DuringStep(Step::DeclareAttackers));
     let got = layout::compile(&card(lead), &Subtypes::default()).unwrap_err();
-    assert_eq!(got, "engine:condition not built");
+    assert_eq!(got, "engine:intervening if DuringStep");
 }

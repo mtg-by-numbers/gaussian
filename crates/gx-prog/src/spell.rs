@@ -374,6 +374,9 @@ pub use cond_row::{Cond, mana_spent, obj_turn_nth, tally_nth, turn_history};
 
 pub mod tally;
 
+/// Where the fields of an exile-and-play permission sit in its packed words.
+pub mod impulse_bits;
+
 /// [`Cond`] kinds.
 pub mod cond;
 
