@@ -59,12 +59,9 @@ const ABILITIES: u16 = 0x2800;
 /// [`keyword::ENGINE_BASE`] for up to 1,023 cards.
 pub const TRIGGERS: u16 = 0x4800;
 
-// The program's four windows, in order and all below the engine's (D-1459-29):
-// spells are card ids (`1..`), statics `0x0800`, abilities `0x2800`, triggers
-// `0x4800`, each 8 per card over at most 1,023 cards. The engine's reserved
-// `keyword::ENGINE_BASE..=0x7FFF` holds the built-in keyword codes, so the two
-// id spaces never meet and a card's own `PAY_COST` trigger is never read as a
-// keyword's (CR 118.12, 608.2c); `tests/keyword_routine_window.rs` holds it.
+// The program's four windows (D-1459-29): spells are card ids (`1..`), statics `0x0800`,
+// abilities `0x2800`, triggers `0x4800`, each 8 per card over at most 1,023 cards, all below the
+// engine's `keyword::ENGINE_BASE..=0x7FFF` (CR 118.12, 608.2c; `tests/keyword_routine_window.rs`).
 const _: () = assert!(keyword::ENGINE_BASE == 0x7C00);
 const _: () = assert!(statics::BASE < statics::END);
 const _: () = assert!(statics::END == ABILITIES);
@@ -520,6 +517,9 @@ impl Program for RealBook {
     }
     fn repl_defs(&self, card: u16, f: u8) -> &[gx_view::repl_index::ReplDef] {
         self.replace.of_card(self.dfc.row_of(card, f))
+    }
+    fn repl_filter(&self, card: u16, f: u8, k: u16) -> Option<&gx_prog::filter::Filter> {
+        replace::filter(&self.rows, self.dfc.row_of(card, f), k)
     }
     fn has_repl_routines(&self) -> bool {
         self.replace.routines()

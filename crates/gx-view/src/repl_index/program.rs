@@ -1,0 +1,43 @@
+//! `gx-view::repl_index::program`: the affected and source filter codes that
+//! name a compiled filter row instead of a fixed relation (CR 614.1, 615.1).
+//!
+//! A code with [`PROGRAM`] set names row `code & 0x3FFF` of the entry's card's
+//! replacement filters (`Program::repl_filter`), tested on a cold arm by
+//! `gx-core::replace::program_filter` once every fixed relation failed. With
+//! [`PLAYER_BIT`] also set it is a player-only relation: no object passes it.
+//! The fixed table (`super::filter`) ends at 27, so the ranges never meet.
+//!
+//! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md) ("Algorithms").
+
+/// Bit 15: the code names a compiled filter row, or a player relation.
+pub const PROGRAM: u16 = 0x8000;
+/// Bit 14, with [`PROGRAM`]: a player-only relation.
+pub const PLAYER_BIT: u16 = 0x4000;
+/// The source's controller, as a player only (CR 109.5).
+pub const PLAYER_YOU: u16 = 0xC000;
+/// A player other than the source's controller, as a player only.
+pub const PLAYER_OPPONENT: u16 = 0xC001;
+/// Any player.
+pub const PLAYER_ANY: u16 = 0xC002;
+
+/// Whether `f` is a program or player code.
+#[inline(always)]
+pub const fn is_program(f: u16) -> bool {
+    f & PROGRAM != 0
+}
+
+/// The compiled filter row `f` names; `None` for a fixed code or a player relation.
+#[inline(always)]
+pub const fn row(f: u16) -> Option<u16> {
+    if f & (PROGRAM | PLAYER_BIT) == PROGRAM {
+        Some(f & !PROGRAM)
+    } else {
+        None
+    }
+}
+
+/// Whether `f` is a player relation ([`PLAYER_YOU`], [`PLAYER_OPPONENT`], [`PLAYER_ANY`]).
+#[inline(always)]
+pub const fn is_player(f: u16) -> bool {
+    f & (PROGRAM | PLAYER_BIT) == PROGRAM | PLAYER_BIT
+}
