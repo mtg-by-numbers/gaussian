@@ -354,7 +354,15 @@ impl Driver<'_> {
                 if self.stack_count()? > b {
                     self.snapshot_auto_choice()?;
                 }
-                return self.resolve(Some(at), b);
+                self.resolve(Some(at), b)?;
+                if b > 0
+                    && self.resume_to.is_none()
+                    && self.at_priority()?
+                    && self.stack_count()? > 0
+                    && self.should_settle_before_next(at, true)
+                {
+                    self.resolve(Some(at), 0)?;
+                }
             }
             return Ok(());
         };

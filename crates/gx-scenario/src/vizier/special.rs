@@ -61,7 +61,7 @@ impl Driver<'_> {
         self.mana_floor = None;
         let before = self.stack_count()?;
         let prep = self.begin_pay(at, by)?;
-        let res_to = (!hold).then_some(if prep.is_some() { before } else { 0 });
+        let res_to = (!hold).then_some(before);
         let hm = prep.is_some();
         let defer_mana = hm || self.next_pays_or_cancels(at, by);
         let (verb, mut args) = special_verb(kind, h);
@@ -88,8 +88,9 @@ impl Driver<'_> {
             self.alias_spell(source, alias)?;
         }
         let prep = self.defer_mana_prep(prep, by, defer_mana)?;
+        let no_prep = prep.is_none();
         self.finish_or_resolve(at, prep, res_to)?;
-        if res_to == Some(0) {
+        if res_to.is_some() && no_prep {
             self.settle_combat_after_cast(at)?;
         }
         Ok(())

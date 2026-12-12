@@ -212,13 +212,16 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   colourless for `{C}`, generic pips and announced `{X}`, excluding hybrid, Phyrexian, snow and
   no-cost faces); a player who declared `mana` in `state` pays from that pool and its battlefield
   mana sources alone;
-- a cast or a non-mana activation without `hold` settles the whole stack, `hold`-pinned items
-  included (or until a non-priority decision stops it); a mana ability (CR 605.3b) and an action an
-  explicit payment interrupts resolve back to their pre-action stack depth only, so they preserve
-  previously `hold`-pinned stack items, and a forced singleton self-cost on an activation (such as
-  cycling's discard of itself) is answered automatically; `cast $card as $spell` binds `$spell` as a
-  secondary alias for the cast card without replacing its canonical alias, and `activate ... creating
-  $alias` binds `$alias` to the stacked activation with `hold` or to the created token on resolution;
+- a cast or a non-mana activation without `hold` resolves back to its pre-action stack depth (or
+  until a non-priority decision stops it), and settles remaining `hold`-pinned stack items only when
+  the next action cannot be made at the present decision (never when a legal response, choice or
+  payment follows); a mana ability (CR 605.3b) and an action an explicit payment interrupts preserve
+  previously `hold`-pinned stack items, answering a pausing choice resumes settling only when the
+  next action cannot be made at the present decision, and a forced singleton self-cost on an
+  activation (such as cycling's discard of itself) is answered automatically; `cast $card as $spell`
+  binds `$spell` as a secondary alias for the cast card without replacing its canonical alias, and
+  `activate ... creating $alias` binds `$alias` to the stacked activation with `hold` or to the
+  created token on resolution;
 - an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
   declare-blockers and leaves combat open for follow-up actions, finishing combat into the

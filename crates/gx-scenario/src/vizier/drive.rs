@@ -119,7 +119,12 @@ impl Driver<'_> {
     /// line; past them it counts on into the abilities the face has without
     /// printing. When `producing` is set, selects the split mana ability of
     /// that line producing that mana type (CR 106.1, 605.1a).
-    fn printed(&mut self, source: &str, n: u32, producing: Option<&str>) -> Result<u8, Refusal> {
+    pub(super) fn printed(
+        &mut self,
+        source: &str,
+        n: u32,
+        producing: Option<&str>,
+    ) -> Result<u8, Refusal> {
         let at = format!("${source} ability printed {n}");
         let Arg::Handle(h) = self.handle(source)? else {
             return Err(Refusal::fault("a handle"));
@@ -226,9 +231,9 @@ impl Driver<'_> {
         }
     }
 
-    /// The choice that answers a trigger's target lets the settling it paused
-    /// (`resume`, from [`Driver::resolve`]) finish, unless the case passes
-    /// priority for it next.
+    /// Resumes settling paused by a non-priority decision (`resume`, from
+    /// [`Driver::resolve`]) only when the case's next action cannot be made at
+    /// the present decision — never when that action is a legal response.
     fn resume_settling(
         &mut self,
         at: usize,
@@ -243,39 +248,41 @@ impl Driver<'_> {
                 | Act::ChooseNumber { .. }
                 | Act::ChooseWord { .. }
         );
-        match resume {
-            Some(b) if chose && self.next_action_acts(at) => self.resolve(Some(at), b),
-            _ => Ok(()),
+        let Some(b) = resume.filter(|_| chose) else {
+            return Ok(());
+        };
+        if !self.at_priority()? {
+            if self.stack_count()? > b {
+                self.resume_to = Some(b);
+            }
+            return Ok(());
         }
-    }
-
-    /// Whether the next non-directive action after `at` takes a game action
-    /// (a cast, activation, play or combat declaration) and so needs the
-    /// stack settled first.
-    fn next_action_acts(&self, at: usize) -> bool {
-        let mut next = self.case.actions.get(at + 1..).unwrap_or(&[]).iter();
-        matches!(
-            next.find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay)),
-            Some(
-                Act::Cast { .. }
-                    | Act::Activate { .. }
-                    | Act::Play { .. }
-                    | Act::Attack { .. }
-                    | Act::Block { .. }
-            )
-        )
+        if self.should_settle_before_next(at, false) {
+            self.resolve(Some(at), b)?;
+            if b > 0
+                && self.resume_to.is_none()
+                && self.at_priority()?
+                && self.stack_count()? > 0
+                && self.should_settle_before_next(at, false)
+            {
+                self.resolve(Some(at), 0)?;
+            }
+        }
+        Ok(())
     }
 
     fn prepare_act(&mut self, a: &Act) -> Result<Option<usize>, Refusal> {
         self.eng.rebind_handles();
-        if !matches!(a, Act::Checkpoint | Act::AssertReplay | Act::Payment { .. }) {
+        let directive = matches!(a, Act::Checkpoint | Act::AssertReplay);
+        if !directive && !matches!(a, Act::Payment { .. }) {
             self.auto_declined = false;
         }
-        let resume = self.resume_to.take();
-        if !matches!(
-            a,
-            Act::Checkpoint | Act::AssertReplay | Act::Choose { .. } | Act::ChooseMany { .. }
-        ) {
+        let resume = if directive {
+            None
+        } else {
+            self.resume_to.take()
+        };
+        if !directive && !matches!(a, Act::Choose { .. } | Act::ChooseMany { .. }) {
             self.snapshot_auto_choice()?;
         }
         self.answer_unscripted_before(a)?;
@@ -397,13 +404,12 @@ impl Driver<'_> {
         self.mana_floor = None;
         let before = self.stack_count()?;
         let prep = self.begin_pay(at, *by)?;
-        // A non-`hold` activation settles the whole stack, held items included
-        // (the scenario's high-level action settles); one an explicit payment
-        // interrupts keeps what was under it.
-        let mut res_to = (!*hold).then_some(if prep.is_some() { before } else { 0 });
-        let pool_before: u32 = self.pool_of(*by)?.iter().sum();
         let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
+        let mana = matches!(&src, Arg::Handle(h) if self.eng.is_mana_ability(h, index));
+        // CR 605.3b: a mana ability never uses the stack, so it preserves held
+        // stack items and leaves any trigger it caused for the case's passes.
+        let res_to = (!*hold && !mana).then_some(before);
         let mut args = vec![
             src.clone(),
             Arg::Word("ability".into()),
@@ -425,16 +431,12 @@ impl Driver<'_> {
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }
-        // CR 605.3b: a mana ability never uses the stack, so what it triggered
-        // (put on the stack under CR 117.5, before its controller next gets
-        // priority) stays there for the case's own passes.
-        let mana = prep.is_none() && self.pool_of(*by)?.iter().sum::<u32>() > pool_before;
-        if mana {
+        if mana && prep.is_none() {
             self.mana_floor = (!*hold).then_some(before);
-            res_to = res_to.map(|_| self.stack_count()).transpose()?;
         }
+        let no_prep = prep.is_none();
         self.finish_or_resolve(at, prep, res_to)?;
-        if res_to == Some(0) && !mana {
+        if res_to.is_some() && no_prep {
             self.settle_combat_after_cast(at)?;
         }
         if let (Some(alias), Some(before)) = (creating, before_stack) {

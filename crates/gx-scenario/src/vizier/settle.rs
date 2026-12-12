@@ -140,4 +140,70 @@ impl Driver<'_> {
             .matching_forced_discard_batch(by, &read, &want, log_before)
             .is_some())
     }
+
+    /// Whether `a` can already be made at the present `Priority` decision
+    /// without settling the stack (a legal response).
+    fn action_legal_now(&mut self, a: &Act) -> bool {
+        use crate::run::engine::ActionProbe;
+        self.eng.rebind_handles();
+        let (by, h, probe) = match a {
+            Act::Cast {
+                by, card, modes, ..
+            } => {
+                let Some((h, (face, mode))) = self.cast_face_mode(*by, card, modes) else {
+                    return false;
+                };
+                let complete = !self.case.mana.iter().any(|(p, _)| p == by);
+                (*by, h, ActionProbe::Cast(face, mode, complete))
+            }
+            Act::Activate {
+                by,
+                source,
+                ability,
+                producing,
+                ..
+            } => {
+                let Some(h) = self.handles.get(source.as_str()).cloned() else {
+                    return false;
+                };
+                let probe = if let Some(i) = (*ability as usize).checked_sub(1)
+                    && let Some(sp) = self.eng.printed_special(&h, i)
+                {
+                    ActionProbe::Special(sp)
+                } else if let Ok(index) = self.printed(source, *ability, producing.as_deref()) {
+                    ActionProbe::Activate(index)
+                } else {
+                    return false;
+                };
+                (*by, h, probe)
+            }
+            _ => return false,
+        };
+        matches!(
+            self.eng.action_legal_now(by as u8, &h, probe),
+            Some(Ok(true))
+        )
+    }
+
+    /// Whether the stack should settle before the next non-directive action
+    /// after `at`. `on_end_or_pass` is true when draining held items after a
+    /// non-`hold` cast or activation, and false when resuming after a choice.
+    pub(super) fn should_settle_before_next(&mut self, at: usize, on_end_or_pass: bool) -> bool {
+        let next = self
+            .case
+            .actions
+            .get(at + 1..)
+            .unwrap_or(&[])
+            .iter()
+            .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay))
+            .cloned();
+        match next {
+            None | Some(Act::Pass(_)) => on_end_or_pass,
+            Some(
+                Act::Play { .. } | Act::Attack { .. } | Act::Block { .. } | Act::Assign { .. },
+            ) => true,
+            Some(ref a @ (Act::Cast { .. } | Act::Activate { .. })) => !self.action_legal_now(a),
+            Some(_) => false,
+        }
+    }
 }
