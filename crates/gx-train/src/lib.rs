@@ -34,6 +34,7 @@ pub mod net;
 pub mod optim;
 pub mod param;
 pub mod quant;
+pub mod score;
 
 use gx_simd::ShapeError;
 

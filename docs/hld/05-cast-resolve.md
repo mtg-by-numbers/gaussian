@@ -468,6 +468,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   with bounded multi-step chaining across entries; zero-mana
   `REMOVE_COUNTERS_SELF` and once-per-turn/ever mana abilities also count in
   `free` (with non-`{T}` counter-removal counted per counter in `potential::legs`).
+  A paid source of several units of one chosen colour ("{1}, {T}: add two
+  mana of any one colour", one ability per colour, the same count in each)
+  is one entry whose word keeps its count and a type mask; `mana::pays` tries
+  one type at a time for all its units (CR 106.1: they share the choice),
+  only a type some pip of the cost or of an entry asks for, plus one other
+  when generic is owed.
 - **One matching.** Supply is the pool's cells plus the flexible buckets
   (each bucket node has capacity equal to its unit count); a unit pays
   one pip of any group its mask admits, or one generic pip, matched by

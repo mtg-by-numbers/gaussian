@@ -7,13 +7,13 @@ use gx_encode::facts::CardFacts;
 use gx_encode::rows::ROWS_2;
 use gx_encode::rows::v3::{
     EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OPT3_DIM, OutV3, SEAT3_DIM, SEATS3, encode_obs_v3,
-    encode_view_v3,
+    encode_view_v3_with,
 };
 use gx_encode::view::Pending;
 use gx_simd::{Level, ShapeError, pool_max, pool_sum};
 
 use crate::attn::stage1::{MAX_OBJS, Stage1Bufs, weighted_sum_8, weighted_sum_8_packed};
-use crate::attn::{Cfg, LayerNorm, requant_i8};
+use crate::attn::{Cfg, FRONT_NO_FACTS, LayerNorm, requant_i8};
 use crate::fixed::{softmax_q16, softmax_q16_with_scratch};
 use crate::mlp::Dense;
 use crate::model::{
@@ -264,6 +264,11 @@ impl Attn {
     pub fn with_facts(mut self, facts: Arc<CardFacts>) -> Self {
         self.facts = Some(facts);
         self
+    }
+
+    /// Whether the net was trained on card facts; without them it reads none.
+    fn reads_facts(&self) -> bool {
+        self.info.front != FRONT_NO_FACTS
     }
 
     /// The model's configuration.
@@ -649,7 +654,8 @@ impl Attn {
         let facts = v
             .facts()
             .or_else(|| p.and_then(|p| p.facts))
-            .or(self.facts.as_deref());
+            .or(self.facts.as_deref())
+            .filter(|_| self.reads_facts());
         let enc = {
             let mut out_v3 = OutV3 {
                 game: &mut game,
@@ -660,7 +666,7 @@ impl Attn {
                 opt_refs: w.opt_refs,
                 opt_seats: w.opt_seats,
             };
-            encode_view_v3(v, p, facts, &mut out_v3).map_err(|_| EvalError::Obs)?
+            encode_view_v3_with(v, p, facts, &mut out_v3).map_err(|_| EvalError::Obs)?
         };
         self.forward(&game, enc, want, &mut w, out)?;
         Ok(enc.options)
@@ -698,7 +704,7 @@ impl Model for Attn {
                 x.rows,
                 x.options,
                 x.n,
-                self.facts.as_deref(),
+                self.facts.as_deref().filter(|_| self.reads_facts()),
                 &mut out_v3,
             )
             .map_err(|_| EvalError::Obs)?

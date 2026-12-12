@@ -242,6 +242,13 @@ pub enum TriggerEvent {
         /// trigger's controller.
         by: PlayerSet,
     },
+    // #2152 (D-LABEL, appended)
+    /// An attacking creature passing the filter isn't blocked (CR 508.3f,
+    /// 509.1h, 509.3g): "whenever this creature attacks and isn't blocked".
+    /// Once per combat at the declaration of blockers, for an attacker no
+    /// creature blocks (one that entered attacking included); a blocker that
+    /// left combat afterwards does not undo the block.
+    AttacksUnblocked(Filter),
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

@@ -215,7 +215,10 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if peers == 0 || gx_state::mutant::on("coupled-filter-first-colour-only") {
         return Some(first);
     }
-    let (w0, mut ok) = (first[0], first[1] == 0 && ((first[0] >> 16) & 0xff) == 1);
+    let (w0, n) = (first[0], ((first[0] >> 16) & 0xff) as u8);
+    let mut ok = first[1] == 0
+        && n >= 1
+        && !(n > 1 && gx_state::mutant::on("coupled-filter-first-colour-only-n"));
     let (rest, mut ty_mask) = (unit::key_of(w0) & 0xf0ff, 1u8 << unit::ty(unit::key_of(w0)));
     while ok && peers != 0 {
         let j = peers.trailing_zeros() as u8;
@@ -223,7 +226,7 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, j) {
             if let Some([w, 0]) = const_words(&ab, src)
                 && (unit::key_of(w) & 0xf0ff) == rest
-                && ((w >> 16) & 0xff) == 1
+                && ((w >> 16) & 0xff) as u8 == n
             {
                 ty_mask |= 1u8 << unit::ty(unit::key_of(w));
             } else {
@@ -237,7 +240,7 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Some(if !ok || ty_mask.count_ones() <= 1 {
         first
     } else {
-        [flex_word(rest, ty_mask), 0]
+        [flex_word(rest, ty_mask, n), 0]
     })
 }
 

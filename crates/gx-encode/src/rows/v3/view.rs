@@ -100,6 +100,17 @@ pub fn encode_view_v3(
     let facts = facts
         .or_else(|| v.facts())
         .or_else(|| p.and_then(|p| p.facts));
+    encode_view_v3_with(v, p, facts, out)
+}
+
+/// [`encode_view_v3`] with `facts` alone: `None` encodes no card fact,
+/// whatever `v` and `p` carry, as a record encoded without them.
+pub fn encode_view_v3_with(
+    v: &SeatView<'_>,
+    p: Option<&Pending<'_>>,
+    facts: Option<&CardFacts>,
+    out: &mut OutV3<'_>,
+) -> Result<EncodedV3, EncodeError> {
     let objs = v.object_count();
     if objs > usize::from(MAX_OBJECTS) {
         return Err(EncodeError::Capacity { block: 2 });

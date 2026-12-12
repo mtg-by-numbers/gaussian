@@ -1,0 +1,47 @@
+# Squad (CR 702.157a): "As an additional cost to cast this spell, you may pay
+# [cost] any number of times" and "When this creature enters, if its squad
+# cost was paid, create a token that is a copy of it for each time its squad
+# cost was paid." A real creature (Oracle id
+# 74cd099c-8476-4f75-bc1a-8b166f696163), mana cost {3}{W}, squad {2}: p1 pays
+# the squad cost twice, eight mana in all. It enters and makes two token
+# copies. Each token copy was never cast, so its own enters trigger reads no
+# squad payment and makes nothing more.
+scenario a-real-squad-creature-paid-twice-makes-two-token-copies
+cites 702.157 702.157a
+source cr-rule 702.157a
+seats 2
+format duel
+tag keyword cost kicker multikicker oracle copy token
+def "Rank Warden" oracle 74cd099c-8476-4f75-bc1a-8b166f696163
+
+[setup]
+card p1 hand "Rank Warden" as @warden
+mana p1 {W}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @warden kick 2
+
+[expect]
+zone @warden stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @warden battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+count p1 battlefield 3
+count p1 stack 0

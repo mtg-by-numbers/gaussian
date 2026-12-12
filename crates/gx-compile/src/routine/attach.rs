@@ -37,22 +37,15 @@ pub(super) fn line(
     if !t.trigger {
         return Err("engine:event subject outside a trigger".into());
     }
-    let group = event_group_filter_ref(c);
-    let member = t.reg()?;
-    let operand = |o: ObjRef, t: &mut Text<'_>| match o {
-        ObjRef::EventSubject => Ok(format!("r{member}")),
-        o => resolve_obj(o, t),
-    };
-    let (a, b) = (operand(what, t)?, operand(to, t)?);
-    let head = t.lines.len();
-    t.lines.push(String::new());
-    t.lines.push(format!("ATTACH_TO {a}, {b}"));
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.lines.len();
-    if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_OBJ r{member}, {group}, #{end}");
-    }
-    Ok(())
+    super::evmember::each(c, t, |_, t, member| {
+        let operand = |o: ObjRef, t: &mut Text<'_>| match o {
+            ObjRef::EventSubject => Ok(member.to_owned()),
+            o => resolve_obj(o, t),
+        };
+        let (a, b) = (operand(what, t)?, operand(to, t)?);
+        t.lines.push(format!("ATTACH_TO {a}, {b}"));
+        Ok(())
+    })
 }
 
 /// Compiles `Effect::PutAttached { set, controller, host }` (CR 303.4h, 303.4i,

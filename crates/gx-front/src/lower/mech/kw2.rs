@@ -5,7 +5,8 @@
 //! in [`evoke`] the evoke lowering (CR 702.74a), in [`dash`] the dash,
 //! blitz and warp lowerings (CR 702.109a, 702.152a, 702.185a), in [`buyback`]
 //! the buyback lowering (CR 702.27a), in [`spectacle`] the spectacle lowering
-//! (CR 702.137a), and in [`freerunning`] the freerunning lowering (CR 702.173a).
+//! (CR 702.137a), in [`freerunning`] the freerunning lowering (CR 702.173a),
+//! and in [`squad`] (through [`kickcopy`]) the squad lowering (CR 702.157a).
 
 use super::{Refusal, args, kind, null};
 use crate::json::Value;
@@ -20,7 +21,9 @@ pub mod dash;
 pub(super) mod echo;
 pub mod evoke;
 pub mod freerunning;
+pub mod kickcopy;
 pub mod spectacle;
+pub mod squad;
 
 /// The abilities of an Afterlife Spirit token: flying (CR 702.135a); the
 /// wrong compile makes the token without it.

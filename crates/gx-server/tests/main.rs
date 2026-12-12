@@ -46,6 +46,7 @@ files! {
     session_life = "session_life.rs",
     soak = "soak.rs",
     tcp_game = "tcp_game.rs",
+    view_facts = "view_facts.rs",
     w11_deal = "w11_deal.rs",
     watch = "watch.rs",
     wire_golden = "wire_golden.rs",

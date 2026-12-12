@@ -116,3 +116,21 @@ run printed:
 python3 tools/eval/core_seconds.py --json target/eval/cost.json -- \
   target/release/pair --candidate search-tree-25 --field hbot --seeds 1..50 --commit SHA
 ```
+
+## The ladder
+
+`tools/eval/ladder.py` plays every bot arm against the fixed ladder in `tools/eval/ladder.toml` (a
+fixed weak field can be exploited, so the rungs hold the heuristic bot and search arms; they never
+change because an arm did well) and prints one report: win share, capped share, CPU seconds a game
+and peak memory for each arm by rung, each arm's worst rung, and, against today's default, the
+head-to-head read, the paired difference over seed blocks in the `hbot` field, the CPU ratio and the
+`D25:` line (`pass`, `fail` or `not separated`; under 50 blocks it prints `too few blocks for a
+verdict`). A finished result is reused, so a stopped run resumes.
+
+```
+python3 tools/eval/ladder.py --bin target/release/pair --arm 'search-tree-100[x=1]' \
+    --seeds 1..50 --jobs 8 --commit "$(git rev-parse HEAD)" --out target/ladder
+```
+
+Name `search-tree-100` (today's default) among the arms to get the paired read; `--out` is under
+`target/`. The report is also written to `DIR/ladder.json`; results are not kept in the repository.
