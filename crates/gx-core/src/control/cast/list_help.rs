@@ -62,9 +62,9 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let more = if cx.env.flex_pips || cx.env.has_casting {
         list_other(cx, seat, sink, held, rules.as_ref())
     } else if prog.has_cost_mods() {
-        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held, rules.as_ref())
+        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held, None)
     } else {
-        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held, rules.as_ref())
+        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held, None)
     };
     match other {
         Some(mut h) if merged => {
@@ -127,7 +127,9 @@ fn list_with<
     rules: Option<&Sources>,
 ) -> bool {
     let mut memo = Listing::<MODS, FLEX>::new();
-    if let Some(found) = rules {
+    // Only the copies for a program with casting records take the rules over: the
+    // others are the code they were, and walk for themselves.
+    if CASTING && let Some(found) = rules {
         memo.sources = Some(*found);
     }
     // A program with no multi-faced card lists exactly as before faces
