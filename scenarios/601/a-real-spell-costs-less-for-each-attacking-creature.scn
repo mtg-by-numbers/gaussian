@@ -1,7 +1,7 @@
 # CR 601.2f, 118.7a: a real artifact creature spell (Oracle id
 # 5f981cca-5cd9-49e4-ab1a-bbbf6fc7e737, {10}, flash) costs {1} less to cast for
 # each attacking creature, whoever controls it and whomever it attacks. With no
-# attacker it costs {10}. The active seat then attacks two seats (CR 802.2a)
+# attacker it costs {10}. The active seat then attacks two seats (CR 802.3)
 # with three creatures and keeps one home: the count is three, {7}, which seven
 # lands pay exactly, for the seat nobody attacks as for an attacked one. A
 # creature that stayed home is destroyed and changes nothing; an attacker is
