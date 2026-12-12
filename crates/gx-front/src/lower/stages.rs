@@ -15,19 +15,22 @@
 //!
 //! Refused by name: a stage with a greatest count, a level-up band, more than
 //! one stage, a size without the animation (or the reverse), and a stage
-//! ability that is neither a keyword nor a static (its triggered and activated
-//! abilities carry the gate on their own rows, a later slice).
+//! ability that is none of a keyword, a static, a triggered or an activated
+//! ability. A triggered one leads with an event-time condition that the
+//! source has the counters (CR 603.2, 603.6), an activated one limits itself
+//! to the same (CR 602.5b); one that has a condition of its own refuses.
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::lanes::m1_l25::counter_id;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, ActCond};
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
-use gx_ir::effect::Counter;
-use gx_ir::filter::{CardType, Filter};
+use gx_ir::effect::{Counter, Effect};
+use gx_ir::filter::{CardType, Filter, ObjRef};
+use gx_ir::flow::Cond;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -70,11 +73,12 @@ fn stages(x: &Value) -> Result<Vec<Ability>, Refusal> {
         .and_then(|n| i16::try_from(n).ok())
         .filter(|n| *n >= 1)
         .ok_or_else(|| shape("counter stages minimum"))?;
-    let gate = StaticCond::SourceMatches(Box::new(Filter::Counters {
+    let held = Filter::Counters {
         kind: counter_id(counter),
         cmp: Cmp::Ge,
         value: Num::Fixed(i32::from(least)),
-    }));
+    };
+    let gate = StaticCond::SourceMatches(Box::new(held.clone()));
     let own = |changes| {
         Ability::Static(StaticAbility {
             scope: Scope::This,
@@ -106,13 +110,18 @@ fn stages(x: &Value) -> Result<Vec<Ability>, Refusal> {
         _ => return Err(shape("counter stages animation")),
     }
     for one in field(stage, "abilities").arr().unwrap_or(&[]) {
-        out.push(member(one, &gate)?);
+        out.push(member(one, &gate, &held)?);
     }
     Ok(out)
 }
 
 /// One ability of a stage as a static of the source under `gate`.
-fn member(one: &Value, gate: &StaticCond) -> Result<Ability, Refusal> {
+///
+/// A triggered ability exists only while the band holds at the event (CR
+/// 603.2, 603.6): a leading event-time condition on the source. An activated
+/// one is offered only while it holds as it is begun (CR 602.5b); one already
+/// on the stack is not undone by counters lost later (CR 113.7a).
+fn member(one: &Value, gate: &StaticCond, held: &Filter) -> Result<Ability, Refusal> {
     let mut inner = one;
     while kind(inner) == Some("WithPresentation") {
         inner = field(args(inner), "ability");
@@ -126,6 +135,22 @@ fn member(one: &Value, gate: &StaticCond) -> Result<Ability, Refusal> {
         Ability::Static(mut s) if s.cond.is_none() => {
             s.cond = Some(gate.clone());
             Ok(Ability::Static(s))
+        }
+        Ability::Activated {
+            cost,
+            mut limits,
+            body,
+        } if limits.cond.is_none() => {
+            limits.cond = Some(ActCond::SourceMatches(held.clone()));
+            Ok(Ability::Activated { cost, limits, body })
+        }
+        Ability::Triggered { event, mut body }
+            if !matches!(body.effects.first(), Some(Effect::Intervening(_))) =>
+        {
+            let at_event = Cond::OnEvent(Box::new(Cond::Is(ObjRef::Source, held.clone())));
+            body.effects.insert(0, Effect::Intervening(at_event));
+            super::flow::check_event(&event, &body.effects)?;
+            Ok(Ability::Triggered { event, body })
         }
         _ => Err(shape(&format!(
             "counter stage {}",

@@ -32,6 +32,11 @@ pub(super) const AT_STATE: u16 = needs::COUNTERS;
 /// 122.1): `gx-core::trigger` counts the subject's counters as the event is seen.
 pub(super) const AT_TRIGGER: u16 = needs::COUNTERS;
 
+/// The [`needs`] bit an activation condition on the ability's own source fills
+/// for this atom (CR 602.5b, 122.1): `gx-core::control::activate::costs` counts
+/// the source's counters as the ability is begun.
+pub(super) const AT_ACTIVATION: u16 = needs::COUNTERS;
+
 /// The refusal of a counters atom at a site that does not count them.
 pub(super) const SITE: &str = "engine:counter filter site";
 /// The refusal of a filter that counts two kinds of counter: one count serves
