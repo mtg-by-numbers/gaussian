@@ -269,6 +269,7 @@ files! {
     player_set_union = "player_set_union.rs",
     poison_counters = "poison_counters.rs",
     pool_digital_default = "pool_digital_default.rs",
+    populate = "populate.rs",
     prepare_rows = "prepare_rows.rs",
     proliferate = "proliferate.rs",
     protection_quality = "protection_quality.rs",

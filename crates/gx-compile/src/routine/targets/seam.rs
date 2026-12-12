@@ -154,6 +154,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
         Effect::BecomeMonarch(p)
         | Effect::Venture(p)
+        | Effect::Populate(p)
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
         Effect::FightEach { fighters, others } => {
             obj_set(fighters, seen);
