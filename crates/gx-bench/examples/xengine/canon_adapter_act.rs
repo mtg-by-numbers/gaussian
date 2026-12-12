@@ -9,6 +9,14 @@ use gx_view::ce::part::Program;
 
 use super::{Cand, CanonSession};
 
+/// `gx_core::control::cast::origin::EXILE_PERMIT` (that module is crate-private).
+const EXILE_PERMIT: u8 = 12;
+/// `gx_core::control::cast::origin::foretell::FACE`: face-nibble marker on
+/// `EXILE_PERMIT` for casting a foretold card from exile (CR 702.143a).
+const FORETELL_FACE: u8 = 1;
+/// `gx_core::control::cast::origin::plot::FACE`: face-nibble marker on
+/// `EXILE_PERMIT` for casting a plotted card from exile (CR 702.170d).
+const PLOT_FACE: u8 = 2;
 /// `gx_core::control::cast::origin::FREE_HAND` (that module is crate-private).
 const FREE_HAND: u8 = 14;
 /// `gx_state` `cast_as::FACE_DOWN`: a face-down cast (morph, disguise; CR
@@ -67,18 +75,27 @@ impl<P: Program> CanonSession<'_, P> {
                 // (CR 601.3, 702.34a): their `x` is the face (`0` for a front
                 // face). `cast::origin`: FLASHBACK 8, YARD 9, TURN 10 (a
                 // graveyard permission until the turn ends), AFTERMATH 11,
-                // EXILE_PERMIT 12 (an impulse draw), TOP 13 (the library's
-                // top). FREE_HAND 14 and MADNESS 16 are alternative costs;
+                // EXILE_PERMIT 12 (impulse draw, foretold face 1, plotted face
+                // 2), TOP 13 (the library's top). `foretell::begin` and
+                // `plot::begin` rewrite `(1 | 2, EXILE_PERMIT)` to front face
+                // `0` (CR 702.143a, 702.170d), so those markers encode `x = 0`.
+                // FREE_HAND 14 and MADNESS 16 are alternative costs;
                 // GRAVE_TYPE 15 keeps its mode, its face nibble is a type.
                 // FREE_HAND is a static permission's alternative cost (CR
                 // 118.9): the contract's ordinal for the card's first (here
                 // only) alternative cost is 1, as gorge's AltCostIndex.
+                let eff_face = if mode == EXILE_PERMIT && matches!(face, FORETELL_FACE | PLOT_FACE)
+                {
+                    0
+                } else {
+                    face
+                };
                 let eff_mode = match mode {
                     8..=13 => 0,
                     FREE_HAND | FACE_DOWN => 1,
                     m => m,
                 };
-                let x = match (face, eff_mode) {
+                let x = match (eff_face, eff_mode) {
                     (f, 0) => u16::from(f),
                     (0, m) => u16::from(m),
                     (f, m) => (u16::from(m) << 4) | u16::from(f),
