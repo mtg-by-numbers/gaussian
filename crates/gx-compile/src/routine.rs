@@ -459,7 +459,7 @@ fn mana_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Effect::AddManaChoice { .. } => flow::mana_pick(e, c, t)?,
         Effect::AddMana(list) => add_mana(list, c, t),
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
-        Effect::AddManaRider(_) => m1p::mana::not_built()?,
+        Effect::AddManaRider(x) => mana::haste(x, c, t)?,
         Effect::AddManaWhenSpent(x) => mana::when_spent(x, c, t)?,
         Effect::AddManaCounted {
             mana: m,

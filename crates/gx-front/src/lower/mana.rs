@@ -42,7 +42,8 @@ use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{Effect, Mana};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
-use gx_ir::mana::{ManaMore, ManaWhenSpent, SpentOn, Use};
+use gx_ir::keyword::Keyword;
+use gx_ir::mana::{ManaMore, ManaRider, ManaWhenSpent, RiderUntil, SpentOn, Use};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -54,12 +55,13 @@ pub const KINDS: &[&str] = &[
     "ManaUse::ActivateAbility",
     "ManaUse::Either",
     "ManaUse::WhenSpent",
+    "ManaUse::SpentOn",
     "Operand::Program",
     "ManaProduction::CouldProduce",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/12";
+pub const VERSION: &str = "mana/13";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -488,6 +490,39 @@ fn when_spent(a: &Value, w: &Value) -> Result<Effect, Refusal> {
     })))
 }
 
+/// Lowers `AddMana` with a `SpentOn` rider `r` (CR 106.6, 702.10, 611.2a): a fixed
+/// production whose units give haste to the creature spell they are spent on, for
+/// the turn or with no end; the spell is any creature spell or one of a subtype.
+/// Any other change, spell filter or end is refused by name.
+fn haste_rider(a: &Value, r: &Value) -> Result<Effect, Refusal> {
+    let haste = matches!(
+        field(r, "changes").arr(),
+        Some([c]) if kind(c) == Some("GrantKeyword") && kind(args(c)) == Some("Haste")
+    );
+    let until = match field(r, "until").str() {
+        Some("EndOfTurn") => RiderUntil::EndOfTurn,
+        Some("Indefinite") => RiderUntil::Indefinite,
+        _ => return Err(shape("mana when spent")),
+    };
+    if !haste {
+        return Err(shape("mana when spent"));
+    }
+    let spells = field(r, "spells");
+    let spell_subtype = match creature_of(spells)? {
+        Some(name) => Some(super::filter::subtype(name).to_owned()),
+        None if kind(spells) == Some("CardType") && args(spells).str() == Some("Creature") => None,
+        None => return Err(shape("mana rider filter")),
+    };
+    let mana = mana_of(field(a, "mana"))?;
+    Ok(Effect::AddManaRider(Box::new(ManaRider {
+        mana,
+        spell: Use::Creature,
+        spell_subtype,
+        keyword: Keyword::Haste,
+        until,
+    })))
+}
+
 /// The effect an `AddMana` operation's arguments `a` with a non-null `restriction` (`ManaUse`, `SpendAs`) lower to, or `None` for today's `shape:add mana` refusal (`add_mana`).
 pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
     // Only the controller's own mana (CR 106.3); else today's refusal.
@@ -500,6 +535,9 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
     let r = field(a, "restriction");
     if let Some(w) = r.get("WhenSpent") {
         return Some(when_spent(a, w));
+    }
+    if let Some(x) = r.get("SpentOn") {
+        return Some(haste_rider(a, x));
     }
     // A restriction of no kind this family knows keeps today's refusal.
     let known = [

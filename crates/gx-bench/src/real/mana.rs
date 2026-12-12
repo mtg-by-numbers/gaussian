@@ -66,17 +66,20 @@ impl RestrictedMana {
         {
             let at = usize::from(x.row);
             riders.resize(riders.len().max(at + 1), Default::default());
-            let routine = u16::try_from(k + 1)
-                .ok()
-                .and_then(|k| (k * 8).checked_add(u16::from(x.trigger) + super::TRIGGERS));
-            if let Some(r) = riders.get_mut(at).filter(|r| r.routine == 0) {
-                let (test, arg) = (x.test, x.arg);
-                let grant = gx_prog::mana_rider::NO_GRANT;
+            // A rider whose trigger's routine id does not fit is a build error: a trigger
+            // never made would be a card that silently does nothing.
+            let routine = x.trigger.map_or(0, |t| {
+                u16::try_from(k + 1)
+                    .ok()
+                    .and_then(|k| (k * 8).checked_add(u16::from(t) + super::TRIGGERS))
+                    .expect("a mana rider's trigger routine id fits u16")
+            });
+            if let Some(r) = riders.get_mut(at).filter(|r| *r == &Default::default()) {
                 *r = gx_prog::mana_rider::Row {
-                    test,
-                    arg,
-                    grant,
-                    routine: routine.unwrap_or(0),
+                    test: x.test,
+                    arg: x.arg,
+                    grant: x.grant,
+                    routine,
                 };
             }
         }

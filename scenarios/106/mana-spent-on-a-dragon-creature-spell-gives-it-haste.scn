@@ -1,0 +1,91 @@
+# Four seats. A real artifact (Oracle id 651c967c-8f71-4eb5-b22f-545e55ea050e)
+# adds one red mana; spent on a Dragon creature spell, the creature it becomes has
+# haste until end of turn (106.6, 702.10, 611.2a): it attacks in the turn it came,
+# and two units on the one spell give it once. The same kind of spell paid with
+# other mana, a creature spell of another type and a spell that is no creature get
+# nothing.
+scenario mana-spent-on-a-dragon-creature-spell-gives-it-haste
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana keyword oracle multiplayer
+def "Ember Orb" oracle 651c967c-8f71-4eb5-b22f-545e55ea050e
+def "Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Ember Whelp" oracle 3f48f6a7-906d-4287-8440-06bfabc93b89
+def "Spark Scout" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Cinder Relic" oracle 36e1485d-3b8c-4c23-9d12-6937fd216b25
+
+[setup]
+card p1 battlefield "Ember Orb" as @orb1
+card p1 battlefield "Ember Orb" as @orb2
+card p1 battlefield "Ember Orb" as @orb3
+card p1 battlefield "Ember Orb" as @orb4
+card p1 battlefield "Peak" as @peak
+card p1 battlefield "Field" as @field
+card p1 hand "Ember Whelp" as @w1
+card p1 hand "Ember Whelp" as @w2
+card p1 hand "Spark Scout" as @sc
+card p1 hand "Cinder Relic" as @rel
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w1 pay @orb1 pay @orb2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w1 battlefield
+has-keyword @w1 haste
+
+[actions]
+p1 cast @w2 pay @peak pay @field
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @sc pay @orb3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @rel pay @orb4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w2 battlefield
+zone @sc battlefield
+zone @rel battlefield
+not-keyword @w2 haste
+not-keyword @sc haste
+not-keyword @rel haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 attack @w1 p2
+
+[expect]
+attacking @w1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @w1 haste

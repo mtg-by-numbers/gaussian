@@ -214,12 +214,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RiderIgnored,
         &["106.6"],
-        &["mana-spent-on-a-creature-spell-gives-it-haste"],
+        &[
+            "mana-spent-on-a-creature-spell-gives-it-haste",
+            "mana-spent-on-a-dragon-creature-spell-gives-it-haste",
+        ],
     ),
     (
         M::RiderAnySpell,
         &["106.6"],
-        &["mana-spent-on-a-creature-spell-gives-it-haste"],
+        &[
+            "mana-spent-on-a-creature-spell-gives-it-haste",
+            "mana-spent-on-a-dragon-creature-spell-gives-it-haste",
+        ],
     ),
     (
         M::SplitManaOncePerTurnNotShared,
