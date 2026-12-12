@@ -28,12 +28,13 @@ use gx_policy::seed::decision_seed;
 use gx_policy::{Hbot, WithFacts};
 use gx_search::determinise::St;
 use gx_search::sim::walk::searched;
-use gx_search::sim::{Never, Root, SearchCtx, flat};
+use gx_search::sim::{Root, SearchCtx, flat};
 use gx_search::tree;
 use gx_search::tree::follow::{Follow, Live};
 use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step, needs_base};
 use gx_state::journal::{Full, NoJournal};
 
+use super::live;
 use super::search::{Search, Strategy, Walk};
 
 /// What a search seat keeps over one game.
@@ -138,11 +139,12 @@ fn choose(
         seed: decision_seed(seed, d.answerer, m.ord),
     };
     let root = Root::new(g, dv, program, *d, codes);
+    let mut stop = live::sims(s.config.sims);
     match s.strategy {
         Strategy::Flat => {
             let o = flat::Searcher::new(program)
                 .with_eval(s.eval.resolve())
-                .run(&root, &cx, &s.config, &mut Never);
+                .run(&root, &cx, &s.config, &mut stop);
             Some(o.choice)
         }
         Strategy::Tree => {
@@ -154,11 +156,11 @@ fn choose(
                     let mut t = Box::new(
                         tree::Searcher::with_policy(program, pol).with_eval(s.eval.resolve()),
                     );
-                    t.run(&root, &cx, &s.config, &mut Never)
+                    t.run(&root, &cx, &s.config, &mut stop)
                 }
                 _ => tree::Searcher::new(program)
                     .with_eval(s.eval.resolve())
-                    .run(&root, &cx, &s.config, &mut Never),
+                    .run(&root, &cx, &s.config, &mut stop),
             };
             if declaration(d) && o.searched {
                 m.decl = o.variant;
@@ -220,6 +222,7 @@ pub fn play(
         return Err("a search seat that walks with hbot has no card facts".into());
     }
     let i = choose(w, d, s, m, seed, facts);
+    live::answered(d);
     m.prev = Some(*d);
     m.ord += 1;
     let recorded = w.reach.is_some();
