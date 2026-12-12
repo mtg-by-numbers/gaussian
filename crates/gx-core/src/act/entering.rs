@@ -98,6 +98,7 @@ mod gate;
 pub(crate) mod grant;
 pub(crate) mod meld;
 mod own;
+mod prepared;
 mod remove_all;
 mod spell_fact;
 pub(crate) mod stamps;
@@ -669,6 +670,10 @@ where
         {
             insert(rows, at, echo::seat_row(me, seat, ev.batch))?;
             at += 1;
+        }
+        // CR 723.3a, 614.1c: designated in the batch that makes it, with its copy.
+        if own_entry.is_some_and(|e| e.prepared) {
+            at = prepared::rows(g, pcx.prog, rows, (at, si, me, &ev))?;
         }
         i = at;
     }

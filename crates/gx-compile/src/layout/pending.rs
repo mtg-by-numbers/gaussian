@@ -17,11 +17,10 @@ pub(crate) fn trigger(ev: &TriggerEvent) -> Refusal {
     .into()
 }
 
-/// The refusal of an ability kind no row builds yet: a counter band (LAY-X5), "enters prepared" (LAY-X9).
+/// The refusal of an ability kind no row builds yet: a counter band (LAY-X5).
 pub(crate) fn ability(a: &Ability) -> Refusal {
     match a {
         Ability::CounterBand(_) => "engine:counter band",
-        Ability::EntersPrepared => "engine:enters prepared",
         _ => "engine:ability not built",
     }
     .into()
