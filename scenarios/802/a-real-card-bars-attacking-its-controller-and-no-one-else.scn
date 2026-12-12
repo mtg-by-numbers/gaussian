@@ -1,0 +1,39 @@
+# A real card's "creatures can't attack you" (CR 508.1c, 802.3a): four seats,
+# p3 controls the card, p1's creature may attack p2 and p4 and not p3.
+# - Blazing Archon (82a70e4c-01ed-4280-80e4-86cb2bf6e63d): flying; creatures
+#   can't attack you.
+scenario a-real-card-bars-attacking-its-controller-and-no-one-else
+cites 802.3a
+source cr-rule 802.3a
+seats 4
+format duel
+tag combat multiplayer oracle
+def "Blazing Archon" oracle 82a70e4c-01ed-4280-80e4-86cb2bf6e63d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @bear
+card p3 battlefield "Blazing Archon" as @archon
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @bear p2
+not-offered attack @bear p3
+offered attack @bear p4
+
+[actions]
+p1 attack @bear p4
+
+[expect]
+attacking @bear

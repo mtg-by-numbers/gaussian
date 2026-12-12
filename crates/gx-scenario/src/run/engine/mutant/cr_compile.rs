@@ -17,6 +17,12 @@ group! {
     /// A real Vehicle lowers with no printed power and toughness, so the
     /// crewed permanent is a 0/0 creature and dies (wrong, CR 301.7b, 704.5f).
     VehicleSizeDropped,
+    /// "Can't attack you or planeswalkers you control" lowers as "can't
+    /// attack you": the walkers dropped (wrong, CR 508.1c).
+    AttackWalkersAsPlayers,
+    /// "Can't attack unless defending player controls [a permanent]" lowers
+    /// with no permanent filter: any permanent will do (wrong, CR 508.1c).
+    AttackUnlessFilterDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -48,6 +54,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.122"],
         &["a-real-vehicle-crewed-is-a-noncreature-next-turn"],
     ),
+    (
+        M::AttackWalkersAsPlayers,
+        &["802.3a"],
+        &["a-real-aura-bars-attacking-you-and-your-planeswalkers"],
+    ),
+    (
+        M::AttackUnlessFilterDropped,
+        &["802.3a"],
+        &["a-real-creature-attacks-only-a-player-who-controls-an-island"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -55,6 +71,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CantBlockEveryBlocker, "gx-compile::combat"),
     (M::CantBlockOnlyInverted, "gx-front::lower::rule"),
     (M::VehicleSizeDropped, "gx-front::lower"),
+    (M::AttackWalkersAsPlayers, "gx-front::lower::rule"),
+    (M::AttackUnlessFilterDropped, "gx-front::lower::rule"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -64,6 +82,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::CantBlockEveryBlocker => "cant-block-every-blocker",
         M::CantBlockOnlyInverted => "cant-block-only-inverted",
         M::VehicleSizeDropped => "vehicle-size-dropped",
+        M::AttackWalkersAsPlayers => "attack-walkers-as-players",
+        M::AttackUnlessFilterDropped => "attack-unless-filter-dropped",
     }
 }
 

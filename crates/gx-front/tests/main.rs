@@ -33,6 +33,7 @@ files! {
     attached_to_filter = "attached_to_filter.rs",
     attachment_state_filter = "attachment_state_filter.rs",
     attack_history = "attack_history.rs",
+    attack_where = "attack_where.rs",
     attacked_by_damage = "attacked_by_damage.rs",
     attacks_defender = "attacks_defender.rs",
     attacks_with = "attacks_with.rs",

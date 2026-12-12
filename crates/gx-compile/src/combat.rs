@@ -76,10 +76,18 @@ pub const fn is_other_req(x: &Rule) -> bool {
     matches!(x, Rule::MustBeBlocked | Rule::MustAttackHostController)
 }
 
-/// Whether `x` is any static combat-requirement rule that compiles to a
-/// [`Check`] rather than a layer part (CR 508.1d, 509.1c).
+/// Whether `x` is a rule on where a creature may attack ("can't attack you",
+/// "can't attack unless defending player controls ..."), a combat check read
+/// for each defender at the declaration (CR 508.1c, 802.3a).
+pub const fn is_attack_where(x: &Rule) -> bool {
+    matches!(x, Rule::CantAttackYou { .. } | Rule::CantAttackUnless(_))
+}
+
+/// Whether `x` is any static combat-requirement or attack-where rule that
+/// compiles to a [`Check`] rather than a layer part (CR 508.1c, 508.1d,
+/// 509.1c).
 pub const fn is_combat_req(x: &Rule) -> bool {
-    is_lure(x) || is_other_req(x)
+    is_lure(x) || is_other_req(x) || is_attack_where(x)
 }
 
 /// Whether `sc` is every creature (or creatures, the battlefield, any
@@ -346,10 +354,13 @@ fn req_scope(sc: &IrScope, err: &str) -> Result<CheckScope, Refusal> {
 }
 
 /// The check a static combat-requirement rule (`MustBeBlockedByAll`,
-/// `MustBeBlockedByAllMatching`, `MustBeBlocked`, `MustAttackHostController`)
-/// over static scope `sc` compiles to (CR 508.1d, 509.1c), gated by `flags`
+/// `MustBeBlockedByAllMatching`, `MustBeBlocked`, `MustAttackHostController`,
+/// or an attack-where rule, [`attack_where`]) over static scope `sc` compiles to (CR 508.1d, 509.1c), gated by `flags`
 /// (CR 611.3a).
 pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Check, Refusal> {
+    if is_attack_where(x) {
+        return attack_where(x, sc, flags, st);
+    }
     let (kind, scope, by) = match x {
         Rule::MustBeBlockedByAll => (
             Kind::LureRequire,
@@ -387,4 +398,39 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
 /// to (CR 509.1c), gated by `flags` (CR 611.3a).
 pub fn lure_require(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {
     combat_req(&Rule::MustBeBlockedByAll, sc, flags, &Subtypes::default())
+}
+
+/// The check a [`Rule::CantAttackYou`] or [`Rule::CantAttackUnless`] over the
+/// static scope `sc` compiles to (CR 508.1c, 802.3a), gated by `flags`
+/// (CR 611.3a). The scope is the static's own subject, as a blocker rule's is
+/// ([`group`]); the "you" is the source's controller for the first and the
+/// defending player for the second's `by` (the engine reads it so).
+pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Check, Refusal> {
+    let (scope, who) = group(sc, st).map_err(|_| "engine:attack where scope".to_owned())?;
+    let (kind, flags, by) = match x {
+        Rule::CantAttackYou { walkers } => (
+            Kind::CantAttackYou,
+            flags
+                | if *walkers {
+                    gx_prog::combat::flags::OR_PLANESWALKERS
+                } else {
+                    0
+                },
+            Filter::ANY,
+        ),
+        Rule::CantAttackUnless(f) => (
+            Kind::CantAttackUnless,
+            flags,
+            crate::filter::compile_with(f, Site::Combat, st, crate::filter::fills::COMBAT)?,
+        ),
+        _ => return Err("engine:attack where scope".to_owned()),
+    };
+    Ok(Check {
+        kind,
+        scope,
+        flags,
+        pips: [0; 8],
+        who,
+        by,
+    })
 }

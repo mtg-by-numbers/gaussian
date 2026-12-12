@@ -426,7 +426,12 @@ fn combat_req_flags(s: &StaticAbility) -> Result<u8, Refusal> {
         crate::combat::is_other_req,
         "engine:combat req condition",
     )?;
-    Ok(lure | other)
+    let at = check_flags(
+        s,
+        crate::combat::is_attack_where,
+        "engine:attack where condition",
+    )?;
+    Ok(lure | other | at)
 }
 
 /// The condition code and argument of a static ([`StaticRow::cond`]).

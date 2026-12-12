@@ -260,6 +260,8 @@ fn parts(
                             "engine:lure effect"
                         } else if crate::combat::is_other_req(x) {
                             "engine:combat req effect"
+                        } else if crate::combat::is_attack_where(x) {
+                            "engine:attack where effect"
                         } else {
                             "engine:combat tax effect"
                         }
