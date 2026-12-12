@@ -30,6 +30,10 @@ group! {
     /// `optional-later-target-strands-first` in
     /// `gx-core::control::cast::candidates::feasible::joint::listed_inner`.
     OptionalLaterTargetStrandsFirst,
+    /// An "up to" target of a trigger with no candidate is asked, though its
+    /// only answer leaves it unchosen (CR 115.6). Engine point
+    /// `up-to-empty-target-asked` in `gx-core::control::trigger::targets`.
+    UpToEmptyTargetAsked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -44,6 +48,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::OptionalLaterTargetStrandsFirst,
         "optional-later-target-strands-first",
     ),
+    (M::UpToEmptyTargetAsked, "up-to-empty-target-asked"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -53,6 +58,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::UpToEmptyTargetAsked,
+        &["115.6"],
+        &["an-up-to-target-with-no-candidate-goes-on-to-the-next-target"],
+    ),
     (
         M::UpToTargetMayRepeat,
         &["601.2c", "115.3"],
@@ -111,6 +121,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::OptionalLaterTargetStrandsFirst,
         "gx-core::control::cast::candidates::feasible::joint",
     ),
+    (M::UpToEmptyTargetAsked, "gx-core::control::trigger::targets"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

@@ -38,6 +38,7 @@ mod operand_read;
 mod operand_reg;
 mod operand_x;
 mod relation;
+pub mod sites;
 pub(crate) use relation::{forward_ref, move_forward_exclusions};
 mod subtypes;
 use clause::{clause, simplify};

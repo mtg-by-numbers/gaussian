@@ -17,12 +17,24 @@ use crate::tree::node::{ONE, Priors};
 
 /// Domain tag for deterministic root Dirichlet(1) prior exploration noise.
 const ROOT_NOISE_TAG: u64 = u64::from_be_bytes(*b"rootnois");
+/// Domain tag of the same noise at any other concentration.
+const ROOT_GAMMA_TAG: u64 = u64::from_be_bytes(*b"rootgamm");
 
 use super::Outcome;
 use super::Sim;
 use super::{Policy, Searcher};
 
 impl<'a, P: Policy + Clone> Searcher<'a, P> {
+    /// What the tree's selection reads of `cfg` in a search for `seat`: the
+    /// exploration constant, the first-play reduction, whether edges hold
+    /// priors, and the paranoid seat.
+    pub(super) fn set_selection(&mut self, cfg: &Config, seat: u8) {
+        self.tree.set_cpuct(cfg.cpuct);
+        self.tree.set_fpu(cfg.fpu);
+        self.tree.set_priors(self.uses_priors(cfg));
+        self.tree.set_paranoid((!cfg.max_n).then_some(seat));
+    }
+
     /// Whether this run seeds edge priors (net, root noise, or base prior).
     pub(super) fn uses_priors(&self, cfg: &Config) -> bool {
         self.eval.prior_on()
@@ -173,13 +185,50 @@ fn priors_of(cands: &Cands) -> (Priors, [u16; MAX_CANDIDATES]) {
     (p, code)
 }
 
-/// Mixes deterministic normalized Exp(1) (= Dirichlet(alpha=1.0)) exploration
-/// noise into the root prior when `noise > 0` and `cands.n > 1`, returning
-/// `prior` untouched when `noise == 0`.
+/// A uniform draw in (0, 1) from 64 random bits.
+fn unit(r: u64) -> f64 {
+    ((r >> 11) as f64 + 0.5) * (1.0 / (1u64 << 53) as f64)
+}
+
+/// A Gamma(`alpha`, 1) draw for candidate `i` from its own seeded stream:
+/// the squeeze-free Marsaglia-Tsang rejection at `alpha >= 1`, and below 1
+/// the draw at `alpha + 1` times `u^(1 / alpha)`. A try fails under 5% of the
+/// time; after 64 failures it is the mean.
+fn gamma(alpha: f64, cx_seed: u64, i: usize) -> f64 {
+    let mut k = 0u64;
+    let mut next = || {
+        k += 1;
+        unit(gx_policy::seed::mix(
+            cx_seed ^ (i as u64) ^ (k << 32),
+            ROOT_GAMMA_TAG,
+        ))
+    };
+    let (a, boost) = if alpha < 1.0 {
+        (alpha + 1.0, (next().ln() / alpha).exp())
+    } else {
+        (alpha, 1.0)
+    };
+    let d = a - 1.0 / 3.0;
+    let c = 1.0 / (9.0 * d).sqrt();
+    for _ in 0..64 {
+        let (u, w) = (next(), next());
+        let x = (-2.0 * u.ln()).sqrt() * (core::f64::consts::TAU * w).cos();
+        let t = 1.0 + c * x;
+        let v = t * t * t;
+        if v > 0.0 && next().ln() < 0.5 * x * x + d - d * v + d * v.ln() {
+            return d * v * boost;
+        }
+    }
+    a * boost
+}
+
+/// Mixes deterministic Dirichlet(`alpha`) exploration noise into the root
+/// prior when `noise > 0` and `cands.n > 1`, returning `prior` untouched when
+/// `noise == 0`. Both are Q16; `alpha` 1.0 draws normalized Exp(1) values.
 pub(super) fn apply_root_noise(
     cands: &Cands,
     prior: Option<Priors>,
-    noise: u32,
+    (noise, alpha): (u32, u32),
     cx_seed: u64,
 ) -> Option<Priors> {
     if noise == 0 || cands.n <= 1 {
@@ -199,9 +248,11 @@ pub(super) fn apply_root_noise(
     let mut exp = [0.0f64; MAX_CANDIDATES];
     let mut sum_e = 0.0f64;
     for (i, slot) in exp[..n].iter_mut().enumerate() {
-        let r = gx_policy::seed::mix(cx_seed ^ (i as u64), ROOT_NOISE_TAG);
-        let u = ((r >> 11) as f64 + 0.5) * (1.0 / (1u64 << 53) as f64);
-        let e = -u.ln();
+        let e = if i128::from(alpha) == ONE {
+            -unit(gx_policy::seed::mix(cx_seed ^ (i as u64), ROOT_NOISE_TAG)).ln()
+        } else {
+            gamma(f64::from(alpha) / (ONE as f64), cx_seed, i)
+        };
         *slot = e;
         sum_e += e;
     }
@@ -253,6 +304,38 @@ mod tests {
             };
         }
         cands
+    }
+
+    /// Over many roots of `n` candidates a share of Dirichlet(a) has mean
+    /// `1 / n` and variance `(n - 1) / (n^2 (n a + 1))`; noise 1.0 leaves the
+    /// share itself.
+    #[test]
+    fn root_noise_has_its_concentrations_spread() {
+        let one = ONE as u32;
+        for (alpha, n) in [(0.3, 2u8), (0.3, 6), (1.0, 6), (1.75, 3), (10.0, 6)] {
+            let (cands, q) = (make_cands(n), (alpha * ONE as f64) as u32);
+            let (roots, k) = (20_000u64, f64::from(n));
+            let (mut sum, mut sq) = (0.0f64, 0.0f64);
+            for s in 0..roots {
+                let seed = gx_policy::seed::splitmix64(s);
+                let p = apply_root_noise(&cands, None, (one, q), seed).expect("noise");
+                assert_eq!(p.p[..usize::from(n)].iter().sum::<u32>(), one);
+                let x = f64::from(p.p[0]) / ONE as f64;
+                (sum, sq) = (sum + x, sq + x * x);
+            }
+            let mean = sum / roots as f64;
+            let var = sq / roots as f64 - mean * mean;
+            let want = (k - 1.0) / (k * k * (k * alpha + 1.0));
+            assert!(
+                (mean - 1.0 / k).abs() < 0.01,
+                "alpha {alpha} n {n}: mean {mean}"
+            );
+            assert!(
+                (var / want - 1.0).abs() < 0.06,
+                "alpha {alpha} n {n}: {var} {want}"
+            );
+        }
+        assert!(apply_root_noise(&make_cands(4), None, (0, one / 2), 7).is_none());
     }
 
     #[test]

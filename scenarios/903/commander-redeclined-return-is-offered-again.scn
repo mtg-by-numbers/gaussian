@@ -1,9 +1,8 @@
 # Four seats: p3's commander dies and p3 declines the return (CR 903.9a). p3
 # casts it from the graveyard, it resolves and is destroyed. It is a new
 # object (CR 400.7) put into a graveyard since the last check, so p3 is
-# offered the return again (CR 903.9a: "If a commander is in a graveyard or in
-# exile and that card was put into that zone since the last time state-based
-# actions were checked, its owner may put it into the command zone."). The
+# offered the return again (CR 903.9a: a commander that reached a graveyard or
+# exile since the last state-based check may go to the command zone). The
 # earlier decline does not stick to the card.
 scenario commander-redeclined-return-is-offered-again
 cites 903.9a

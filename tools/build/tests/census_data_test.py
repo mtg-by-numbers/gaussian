@@ -6,6 +6,8 @@ Runs without card data under `python3 -I`:
 - asserts every `census_data` name is also in that call's `card_data`: a test
   named in `census_data` but not in `card_data` gets the shared census with no
   release to make it from, so it can only skip,
+- asserts every test target whose sources open the release is named in its
+  crate's `card_data`,
 - asserts every test target whose sources call a lowered-table reader is named
   in its crate's `census_data`, and
 - asserts `gx-front` alone declares the shared census (`gx_census(...)`,
@@ -84,6 +86,10 @@ READERS = {
 }
 
 READER_PATTERN = re.compile("|".join(re.escape(m) for m in READERS))
+# The calls that open the pinned release itself. `oracle_pins_test.py` has the same rule, as a
+# Bazel test that no pull request ran: 37 tests were unlisted, so they skipped in CI and passed.
+RELEASE_PATTERN = re.compile(r"default_dir\(|Release::open")
+CARD_DATA_NONE = re.compile(r"^//\s*card-data:\s*none\b[\s:(]*\w")
 CENSUS_DECL = "gx_census("
 # A `tests/<dir>/` that is a helper, not a test: it holds the reader (`Index::open(`) its callers
 # are named for through `READERS`, and no `gx_tests` target is named after it.
@@ -308,6 +314,24 @@ class CensusDataTest(unittest.TestCase):
             [],
             "a `census_data` test needs its crate's release too (card_data):\n  "
             + "\n  ".join(extra),
+        )
+
+    def test_release_readers_are_card_data(self) -> None:
+        missing: list[str] = []
+        for crate, build_path in crate_builds(self.crates_dir):
+            _, card, _ = parse_gx_tests(build_path.read_text(encoding="utf-8"))
+            tests_dir = build_path.parent / "tests"
+            if crate in PENDING_CENSUS_CRATES or not tests_dir.is_dir():
+                continue
+            for name, text in read_test_sources(tests_dir).items():
+                hits = RELEASE_PATTERN.findall(strip_line_comments(text))
+                if hits and name not in card and not CARD_DATA_NONE.match(text):
+                    missing.append(f"crates/{crate}: test `{name}` ({hits[0]})")
+        self.assertEqual(
+            missing,
+            [],
+            "a test that opens the release is named in its crate's `gx_tests(card_data = [...])`, "
+            "or it skips in CI and passes:\n  " + "\n  ".join(missing),
         )
 
     def test_lowered_table_readers_are_census_data(self) -> None:

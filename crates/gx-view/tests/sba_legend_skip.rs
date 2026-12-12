@@ -309,3 +309,38 @@ fn a_member_that_stops_being_legendary_clears_its_partner() {
     );
     w.agrees_with_a_rebuild("a member stops being legendary");
 }
+
+/// CR 704.5j: a group check looks at the battlefield. A changed legend costs the
+/// same with no library and with sixty cards in libraries.
+#[test]
+#[cfg(debug_assertions)]
+fn a_changed_legend_asks_no_library_card() {
+    gx_alloc::alone!();
+    let probes = |cards: u32| {
+        let mut w = World::new();
+        for k in 0..cards {
+            let seat = (k % N as u32) as u8;
+            let to = pack_dest(zone::library(usize::from(seat)), Pos::Bottom);
+            w.em(Event::zone_move(0, k, to, Cause::Create)
+                .with_b(u32::from(QUEEN) | u32::from(seat) << 24));
+        }
+        w.next = cards;
+        let king = w.create(KING_A, 0);
+        w.create(KING_B, 0);
+        w.create(PLAIN, 1);
+        let _ = w.pull();
+        let o = w.obj(king);
+        let before = sba_cand::group_probes();
+        w.em(Event::new(EventKind::Tap, 0).with_a(o));
+        w.em(Event::new(EventKind::AddCounters, 0)
+            .with_seat(gx_state::event::SEAT_NONE)
+            .with_a(o)
+            .with_c(1 | (1 << 8)));
+        let _ = w.pull();
+        let n = sba_cand::group_probes() - before;
+        assert!(bit(&w.legend(), king), "two of one name");
+        w.agrees_with_a_rebuild("a counter");
+        n
+    };
+    assert_eq!(probes(0), probes(60));
+}

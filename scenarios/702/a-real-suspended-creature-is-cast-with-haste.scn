@@ -1,10 +1,7 @@
-# Four seats. Suspend's second and third abilities function in exile: "At
-# the beginning of your upkeep, if this card is suspended, remove a time
-# counter from it" and "When the last time counter is removed from this card,
-# if it's exiled, you may play it without paying its mana cost if able. ... If
-# you cast a creature spell this way, it gains haste until you lose control of
-# the spell or the permanent it becomes" (CR 702.62a). A real creature card
-# with first strike and suspend 4—{R} (Oracle id
+# Four seats. Suspend gives a card in exile two triggers: an upkeep one that
+# removes a time counter, and a last-counter one that lets the owner play the card
+# for free, giving a creature spell cast that way haste (CR 702.62a). A real
+# creature card with first strike and suspend 4—{R} (Oracle id
 # a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764) is in exile with one time counter. At
 # p1's upkeep the counter comes off, the last-counter trigger offers the cast,
 # p1 casts it for nothing during the resolution, and it enters with haste.

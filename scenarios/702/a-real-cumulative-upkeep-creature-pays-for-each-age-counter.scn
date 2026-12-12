@@ -1,7 +1,6 @@
-# CR 702.24a: "Cumulative upkeep [cost]" means "At the beginning of your
-# upkeep, if this permanent is on the battlefield, put an age counter on
-# this permanent. Then you may pay [cost] for each age counter on it. If you
-# don't, sacrifice it." The real 5/4 with cumulative upkeep {G} (Oracle id
+# CR 702.24a: cumulative upkeep is an upkeep trigger that adds an age counter,
+# then asks for the cost once per age counter, and sacrifices the permanent if the
+# player does not pay. The real 5/4 with cumulative upkeep {G} (Oracle id
 # 2fd9a37f-151a-4501-9d8e-bc67cc902592) starts with one age counter. At its
 # controller's upkeep the trigger puts a second, then asks for {G} twice:
 # one basic land is not enough (the payment still waits for mana), the

@@ -13,6 +13,7 @@ use gx_view::derive::ViewId;
 
 use super::super::{Ctx, GameStore, StepError, player_rules};
 use super::SLOT_BASE;
+use crate::control::activate::SLOT_WORDS;
 use crate::exec::zone_code;
 
 pub(crate) mod feasible;
@@ -29,6 +30,44 @@ fn single_shared_zone(zones: u8, layout: usize) -> Option<u8> {
         z if z == 1 << zone_code::COMMAND => Some(zone::command(layout)),
         _ => None,
     }
+}
+
+/// The slots in the zones `zones` names (a spec's zone mask), as a set: read
+/// from the zones' own lists, so a search for targets costs the objects there
+/// and not every card of the game (CR 115.1).
+fn named_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    zones: u8,
+    layout: usize,
+) -> [u32; SLOT_WORDS] {
+    let mut set = [0u32; SLOT_WORDS];
+    let r = cx.g.regions();
+    // The seats' zones come first, then the shared ones (`target::code_of`).
+    for z in 0..=zone::command(layout) {
+        if target::code_of(z, layout).is_none_or(|c| zones & (1 << c) == 0) {
+            continue;
+        }
+        for &si in zone::segment(r.order, r.zones, r.index, z) {
+            if let Some(w) = set.get_mut(usize::from(si) / 32) {
+                *w |= 1 << (si % 32);
+            }
+        }
+    }
+    set
+}
+
+/// The members of a slot set, ascending.
+fn ascending(set: [u32; SLOT_WORDS]) -> impl Iterator<Item = u16> {
+    let mut next = (0usize, set[0]);
+    core::iter::from_fn(move || {
+        while next.1 == 0 {
+            next.0 += 1;
+            next.1 = *set.get(next.0)?;
+        }
+        let b = next.1.trailing_zeros() as usize;
+        next.1 &= next.1 - 1;
+        Some((32 * next.0 + b) as u16)
+    })
 }
 
 /// Resolves `(source, colours, q)` once for target legality checks after
@@ -134,24 +173,16 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Ok(());
     }
     let layout = cx.layout_seats();
-    // Slots at or past `slot_high` are never-used free slots (zone::NONE).
-    let slots = cx.g.facts().slot_high;
-    let only_zone = single_shared_zone(spec.zones, layout);
     let mut resolved: Option<(u8, u32, gx_prog::filter::FilterCx, target::Quick)> = None;
-    for i in 0..slots {
-        let Some((z, inc)) = cx.g.regions().slots.get(i).map(|s| (s.zone, s.incarnation)) else {
-            break;
-        };
-        // `target::legal`'s zone test, first and without its lookups: a
-        // free slot or one in a zone the spec does not name is skipped.
-        let named = match only_zone {
-            Some(want) => z == want,
-            None => target::code_of(z, layout).is_some_and(|c| spec.zones & (1 << c) != 0),
-        };
+    for si in ascending(named_slots(cx, spec.zones, layout)) {
         // CR 115.5: never the spell or ability itself (`mutant`: `SelfTargetOffered`).
-        if !named || (i as u16 == me && !gx_state::mutant::on("self-target-offered")) {
+        if si == me && !gx_state::mutant::on("self-target-offered") {
             continue;
         }
+        let i = usize::from(si);
+        let Some(inc) = cx.g.regions().slots.get(i).map(|s| s.incarnation) else {
+            break;
+        };
         let (colours, q, fx, quick) = match &resolved {
             Some((colours, q, fx, quick)) => (*colours, *q, fx, quick),
             None => {
@@ -167,13 +198,13 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             }
         };
         let v = ObjRef {
-            slot: i as u16,
+            slot: si,
             incarnation: inc,
         }
         .to_u32();
         if !quick.rejects(cx, v, i)
             && target::legal_pulled_prepared(cx, spec, v, by, (colours, q), fx)?
-            && !each(SLOT_BASE + i as u32)
+            && !each(SLOT_BASE + u32::from(si))
         {
             return Ok(());
         }

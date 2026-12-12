@@ -97,15 +97,15 @@ fn zero_makes_only_the_token_and_other_shapes_refuse() {
 
 /// Real Oracle ids that incubate: a constant, a count of cards, a spell's mana
 /// value, a target's controller (the token is theirs), the cards exiled this
-/// way; and a commander that needs the turn's history too.
-const IDS: [&str; 5] = [
+/// way; and a commander that reads the turn's history too.
+const IDS: [&str; 6] = [
     "65b8bb9b-91f9-44e2-aa6e-e82e3760a4d9",
     "f2c75577-c9be-48f3-8398-3020c79bd34e",
     "837c5d0e-0a33-4f9d-ae25-68a687bdf640",
     "d3264482-2a5a-45e8-987f-593b8aceac12",
     "fb3f5097-0da0-458c-8508-60823567e2da",
+    "a6e7cbfc-6d5a-4a67-9dad-d512d3c97bda",
 ];
-const COMMANDER: &str = "a6e7cbfc-6d5a-4a67-9dad-d512d3c97bda";
 
 /// The census verdicts: none refuses `KeywordAction::Incubate`.
 #[test]
@@ -119,15 +119,11 @@ fn the_real_cards_no_longer_refuse_incubate() {
     let mut seen = 0;
     rel.faces(|f, _| {
         let id = f.oracle_id.as_str();
-        if !IDS.contains(&id) && id != COMMANDER {
+        if !IDS.contains(&id) {
             return;
         }
         seen += 1;
         let verdict = lower::judge(&schema, f);
-        if id == COMMANDER {
-            assert_eq!(verdict.err(), Some(vec!["shape:history zone change".to_owned()]));
-            return;
-        }
         let l = verdict.unwrap_or_else(|r| panic!("{id}: {r:?}"));
         if id == IDS[3] {
             // CR 111.2: the token is its controller's, not the caster's.
@@ -136,5 +132,5 @@ fn the_real_cards_no_longer_refuse_incubate() {
         }
     })
     .expect("faces decode");
-    assert_eq!(seen, IDS.len() + 1, "every id is one face");
+    assert_eq!(seen, IDS.len(), "every id is one face");
 }

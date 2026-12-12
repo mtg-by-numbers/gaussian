@@ -287,7 +287,7 @@ pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Di
 /// attached link moves with `Attach` (which re-stamps the attachment and
 /// rebuilds `ce`, CR 613.7e) or `Unattach` (which sets `ATTACH` and makes
 /// `ce` rebuild when `CONTROL_REACHED` is set or a layer-2 source moved).
-fn reaches(f: &Facts<'_>, prog: &dyn Program, y: &CeEntry, x: usize) -> bool {
+pub(super) fn reaches(f: &Facts<'_>, prog: &dyn Program, y: &CeEntry, x: usize) -> bool {
     if let Some(set) = ce_scope::set(y.scope) {
         let w = f.locked.len() / ce_scope::SETS as usize;
         return derive::has(f.locked.get(set * w..(set + 1) * w).unwrap_or(&[]), x);
@@ -474,57 +474,6 @@ fn control_reached_pairwise(
                 && (filters_ctl
                     || (gated && (ey.flags & flag::CDA) == (ex.flags & flag::CDA))
                     || reaches(f, prog, &ey, src))
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// Whether some layer-4 entry's filter reads card types or subtypes that
-/// another layer-4 entry of the same CDA class writes, or a layer-4 basic-land
-/// `SetSubtypes` entry (CR 305.7) can reach the source of another layer-4
-/// static entry of the same CDA class (CR 613.8a): gates
-/// `head::special::TYPES_REACHED` so games with no such pair stay on the plain
-/// timestamp loop.
-pub(super) fn types_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n: usize) -> bool {
-    let start = (0..n)
-        .take_while(|&i| super::layer_at(ents, i) < layer::L4)
-        .count();
-    let end = start
-        + (start..n)
-            .take_while(|&i| super::layer_at(ents, i) == layer::L4)
-            .count();
-    let decode = |i: usize| {
-        let e = entry_from_bytes(entry_at_bytes(ents, i));
-        let p = super::part_of(prog, e.routine, e.part)?;
-        Some((e, p))
-    };
-    for i in start..end {
-        let Some((ex, px)) = decode(i) else {
-            continue;
-        };
-        let r = crate::chars::dep_reads_types(prog, &ex, &px);
-        let is_static = ex.record == NO_RECORD;
-        if r == 0 && !is_static {
-            continue;
-        }
-        let src = ex.src as u16 as usize;
-        for j in start..end {
-            if j == i {
-                continue;
-            }
-            let Some((ey, py)) = decode(j) else {
-                continue;
-            };
-            if ex.effect == ey.effect || (ex.flags & flag::CDA) != (ey.flags & flag::CDA) {
-                continue;
-            }
-            if (r != 0 && crate::chars::dep_writes_types(py.op) & r != 0)
-                || (is_static
-                    && crate::chars::is_basic_land_set(prog, &py)
-                    && reaches(f, prog, &ey, src))
             {
                 return true;
             }

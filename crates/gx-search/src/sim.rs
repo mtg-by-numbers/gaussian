@@ -247,6 +247,10 @@ pub struct Config {
     /// The order of a target decision's candidates after the base answer
     /// ([`CandOrder`]); `prior_top_k` widens in this order.
     pub cand_order: CandOrder,
+    /// Whether a root with more moves than `candidates` keeps one drawn at
+    /// random from those the cut leaves out in its last slot
+    /// (`tree::random`; self-play).
+    pub cand_random: bool,
     /// Whether opponent nodes maximise their own share (`true`, default max-n)
     /// or minimise the searching seat's share (`false`, paranoid TP-MCTS).
     pub max_n: bool,
@@ -308,6 +312,15 @@ pub struct Config {
     /// off, default). When positive, mixes deterministic normalized Exp(1) noise
     /// into the root edge priors before the first simulation.
     pub noise: u32,
+    /// The Dirichlet concentration of [`Config::noise`] in Q16 (`ONE`, so 1.0,
+    /// by default): below 1.0 the noise falls on few candidates, above it is
+    /// spread evenly. No effect while `noise` is 0.
+    pub noise_alpha: u32,
+    /// First-play reduction in Q16 of the pot (`0` = off, default): the tree
+    /// reads an edge with no scored child at its node's mean less this, at
+    /// least 0. `Outcome::root_q` never includes it. The flat strategy
+    /// ignores it.
+    pub fpu: u32,
     /// Pool of per-decision simulation budgets (`sims_pool_len` active entries).
     /// When `sims_pool_len > 0`, each decision deterministically selects one
     /// entry from `sims_pool[..sims_pool_len]` using `cx.seed` instead of
@@ -359,6 +372,7 @@ impl Config {
         opponent_nodes: true,
         opponent_focus: OpponentFocus::All,
         cand_order: CandOrder::Key,
+        cand_random: false,
         max_n: true,
         opponent_limit: MAX_CANDIDATES as u8,
         skip_pass: false,
@@ -369,6 +383,8 @@ impl Config {
         node_cache: 256,
         temp: 0,
         noise: 0,
+        noise_alpha: 1 << 16,
+        fpu: 0,
         sims_pool: [0; 8],
         sims_pool_len: 0,
         urgency: 0,

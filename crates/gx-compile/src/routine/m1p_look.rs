@@ -10,14 +10,14 @@
 //! | rest `Bottom` | `MOVE_SET s1, #1024, #0` (the library at position 4, random) | 401.4 |
 //! | rest `Graveyard` | `MOVE_SET s1, #3, #0` | 701.20a |
 //! | rest `Top`, `n` is 1 | none: the one card not taken is still on top | 401.4 |
+//! | rest `Top` of more cards, or `BottomChosen` | the order loop over `s1`: `COUNT_SET`, `SEARCH` with the look-choice bit (one card, unseen by the others), `SET_OP s1, s0, #3`, `MOVE_SET s0` to the top or bottom, until one is left, then `MOVE_SET s1` | 401.4 |
 //! | `PutFoundOnTop(0)` after a search of one card | `MOVE_SET s0, #0, #0` (the library, position 0: top) | 701.23a, 401.4 |
 //!
 //! Refused by name: a look at another library or not by you, a mana ability, a second
 //! library set in the body (`guard`, as a look-take); a count that is not a
 //! constant or X (`engine:look amount`), a constant past `TAKE_MAX` the same;
 //! a constant of none or fewer looks at nothing (no ops); the rest left on top
-//! in a number other than one card (`engine:look arrange top order`: CR 401.4
-//! lets the looker order several, and no op reaches that choice); a
+//! in a number other than one card is ordered by the looker (no refusal); a
 //! `PutFoundOnTop` with no search before it (`compile:put found without
 //! search`) or after a search of several cards (`engine:look arrange top
 //! order`, the same reason); the rest to exile (`engine:look arrange rest
@@ -35,6 +35,10 @@ use gx_ir::value::Value;
 const GRAVEYARD: u16 = 3;
 /// `MOVE_SET`'s zone operand: the owner's library, position 0 (top).
 const LIBRARY_TOP: u16 = 0;
+/// `MOVE_SET`'s zone operand: the owner's library, position 1 (bottom).
+const LIBRARY_BOTTOM: u16 = 256;
+/// `SEARCH`'s counts word for exactly one card from `s1`, the look's choice.
+const PICK_ONE: u32 = 1 | (1 << 8) | LOOK as u32;
 /// `SEARCH`'s count for any number of cards.
 const ANY: u16 = 255;
 
@@ -77,11 +81,6 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         }
         _ => return Err("engine:look amount".into()),
     };
-    // CR 401.4: the cards left on top are put back in any order the looker
-    // chooses; one card has only one order.
-    if *rest == Rest::Top && *n != Value::Fixed(1) {
-        return Err("engine:look arrange top order".into());
-    }
     if *rest == Rest::Exile {
         return Err("engine:look arrange rest exile".into());
     }
@@ -119,7 +118,48 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         Rest::Bottom => random_bottom(t),
         Rest::Graveyard => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
         // The one card not taken has not moved.
-        Rest::Top | Rest::Exile => {}
+        Rest::Top if *n == Value::Fixed(1) => {}
+        // CR 401.4: the looker orders the cards put back.
+        Rest::Top => order_rest(LIBRARY_TOP, &seat, c, t)?,
+        Rest::BottomChosen => order_rest(LIBRARY_BOTTOM, &seat, c, t)?,
+        Rest::Exile => {}
+    }
+    Ok(())
+}
+
+/// Puts the cards of `s1` (the looked-at cards not taken) back at `zone` (top
+/// or bottom of the library) one at a time, in the order `seat` picks them
+/// (CR 401.4): `SEARCH` with the look-choice bit asks without showing the
+/// order to anyone else, and the last card is moved without a choice.
+fn order_rest(zone: u16, seat: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Test-only wrong compile (CR 401.4): the looker's order is not asked and
+    // the cards stay where they are.
+    if crate::toggle::on("look-order-ignored") {
+        return Ok(());
+    }
+    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let (count, k) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("COUNT_SET r{count}, s1, #0"));
+    t.lines.push(format!("LE r{count}, r{count}, #1"));
+    let to_last = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("LOAD r{k}, #{PICK_ONE}"));
+    let head = t.pc();
+    t.lines.push(format!("SEARCH r{k}, {any}, {seat}"));
+    t.lines.push("SET_OP s1, s0, #3".into());
+    t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
+    t.lines.push(format!("COUNT_SET r{count}, s1, #0"));
+    t.lines.push(format!("LE r{count}, r{count}, #1"));
+    let again = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("JUMP #{head}"));
+    let last = t.pc();
+    t.lines.push(format!("MOVE_SET s1, #{zone}, #0"));
+    if let Some(l) = t.lines.get_mut(to_last) {
+        *l = format!("JUMP_IF r{count}, #{last}");
+    }
+    if let Some(l) = t.lines.get_mut(again) {
+        *l = format!("JUMP_IF r{count}, #{last}");
     }
     Ok(())
 }

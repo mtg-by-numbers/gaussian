@@ -220,3 +220,49 @@ fn urgency_is_bit_exact_when_zero_deterministic_and_zero_alloc() {
     };
     assert_eq!(first, again, "urgency must be deterministic and zero-alloc");
 }
+
+#[test]
+fn noise_alpha_and_fpu_are_off_by_default_deterministic_and_zero_alloc() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let mut tree = Searcher::new(fx.program());
+    let r = multi_visit_root(&fx, &mut tree, 24);
+    let base = Config {
+        sims: 24,
+        stop_early: false,
+        ..Config::DEFAULT
+    };
+    let off = outcome(&mut tree, r, fx.program(), SEED, &base);
+
+    // The concentration alone does nothing: there is no noise to shape.
+    let idle = Config {
+        noise_alpha: ONE as u32 / 4,
+        ..base
+    };
+    assert_eq!(off, outcome(&mut tree, r, fx.program(), SEED, &idle));
+
+    let noisy = |alpha| Config {
+        noise: ONE as u32 / 4,
+        noise_alpha: alpha,
+        ..base
+    };
+    let one = outcome(&mut tree, r, fx.program(), SEED, &noisy(ONE as u32));
+    let low = outcome(&mut tree, r, fx.program(), SEED, &noisy(ONE as u32 / 4));
+    let n = usize::from(low.root_n);
+    assert_eq!(low.root_prior[..n].iter().sum::<u32>(), ONE as u32);
+    assert_ne!(low.root_prior, one.root_prior);
+
+    // The reduction changes how the visits fall.
+    let fpu = Config {
+        fpu: ONE as u32,
+        ..base
+    };
+    let cut = outcome(&mut tree, r, fx.program(), SEED, &fpu);
+    assert_ne!(cut.root_visits, off.root_visits);
+
+    let _guard = gx_alloc::check::arm();
+    assert_eq!(low, outcome(&mut tree, r, fx.program(), SEED, &noisy(ONE as u32 / 4)));
+    assert_eq!(cut, outcome(&mut tree, r, fx.program(), SEED, &fpu));
+}

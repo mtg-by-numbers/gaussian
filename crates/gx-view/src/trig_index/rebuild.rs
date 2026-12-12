@@ -253,6 +253,25 @@ fn add_command_rows(
     add_program_triggers(b, prog, (slot.ctl_base, Where::Command), at, src, si)
 }
 
+/// Engine point (CR 903.6): a permanent lists a trigger of the command zone or
+/// the battlefield once for each zone it works in, the second row not batch-keyed.
+fn list_again(
+    b: &mut Build<'_>,
+    (t, code, at_zone): (&gx_prog::spell::Trigger<'_>, u8, Where),
+    src: u32,
+    si: usize,
+) -> Result<(), DeriveError> {
+    if code == COMMAND
+        && at_zone == Where::Battlefield
+        && gx_state::mutant::on("command-zone-trigger-listed-twice")
+    {
+        let (mut e, zq) = program_entry(t, src);
+        e.flags &= !flags::BATCH;
+        b.add(&e, zq, Some(si))?;
+    }
+    Ok(())
+}
+
 fn add_program_triggers(
     b: &mut Build<'_>,
     prog: &dyn Program,
@@ -303,6 +322,7 @@ fn add_program_triggers(
             continue;
         }
         add_trigger(b, prog, &t, src, si)?;
+        list_again(b, (&t, code, at_zone), src, si)?;
         // CR 603.10c: "whenever this becomes unattached" also fires on
         // battlefield unattaching (`Unattach`) and host-change `Attach`.
         if t.on == gx_prog::spell::On::Unattached {

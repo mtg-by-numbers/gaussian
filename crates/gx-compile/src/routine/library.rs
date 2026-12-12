@@ -109,7 +109,11 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Library::Search { .. } => search(x, c, t)?,
         Library::Shuffle(p) => {
             c.library = true;
-            each_seat(p, true, t, |s| format!("SHUFFLE {s}"))?;
+            if t.batched {
+                super::dest::defer_player_shuffle(p, t)?;
+            } else {
+                each_seat(p, true, t, |s| format!("SHUFFLE {s}"))?;
+            }
         }
         Library::Put {
             from: Chosen::Selected(0),

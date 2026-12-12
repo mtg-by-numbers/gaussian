@@ -193,7 +193,7 @@ fn take_codes(parts: &mut Parts<'_>, codes: u16, f: &Facts<'_>, prog: &dyn Progr
 }
 
 /// Whether `chars` last walked with another active player than `active`.
-fn turn_moved(ce_orders: &[u8], active: u8) -> bool {
+pub(crate) fn turn_moved(ce_orders: &[u8], active: u8) -> bool {
     crate::ce::walked_active(ce_orders) != active.wrapping_add(1)
 }
 

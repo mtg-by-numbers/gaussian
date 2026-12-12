@@ -26,6 +26,7 @@ use gx_state::zone;
 
 use super::super::cast::candidates::feasible::{joint, x};
 use super::super::cast::candidates::{listed, upto};
+use super::super::cast::count;
 use super::super::{Ctx, DecisionKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
@@ -171,7 +172,13 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let me = stack_obj(cx, f).slot;
     let by_source = (seat, src.to_u32());
     let ts = (ab.effect.targets, i);
-    if !upto::offer_done(cx, me, i, sink) {
+    // CR 601.2c, 602.2b, 107.3a: a word X bounds takes no `DONE` below X and
+    // no target at X.
+    let bound = count::bound(cx, ab.effect.routine, at, i);
+    if bound != count::Bound::Below && !upto::offer_done(cx, me, i, sink) {
+        return Ok(());
+    }
+    if bound == count::Bound::Capped {
         return Ok(());
     }
     listed(cx, ts, (me, true), by_source, |c| {
@@ -224,9 +231,16 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         .to_u32()
     };
-    let spec = super::frame_ability(cx, f)
-        .and_then(|ab| ab.effect.targets.get(usize::from(i)).copied())
+    let ab = super::frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
+    let spec = ab
+        .effect
+        .targets
+        .get(usize::from(i))
+        .copied()
         .ok_or(StepError::OutOfRange)?;
+    if count::bound(cx, ab.effect.routine, at, usize::from(i)) == count::Bound::Capped {
+        return Err(StepError::OutOfRange);
+    }
     let colours = target::source_colours(cx, src.to_u32())?;
     let o = stack_obj(cx, f);
     // CR 115.3: a spec that reads the earlier targets reads them off the stack object.
