@@ -13,7 +13,9 @@ use gx_state::zone;
 
 mod history;
 mod reached;
+mod unread;
 use reached::reached;
+pub(crate) use unread::unread;
 
 /// Whether an affected object of a `ce` scope that is not a filter has a
 /// dirty input: a locked set's members (611.2c; a set id is
@@ -577,25 +579,16 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         // reach or leave a slot whose status alone moved: walk it.
         let walks = added || ce::special(r.parts.ce_orders) & ce::head::special::STATUS_SCOPE != 0;
         let mut over = dirty_reach(&r.parts.dr, facts, set, &mut out, walks, lists);
-        // A counted size (CR 604.3) reads the battlefield's zones, walked
-        // types, controllers, subtypes, keywords and phasing, hand and
-        // graveyard sizes and the departed seats; a full-walk static condition
-        // (CR 611.3a) reads life, commanders and control. Neither reads a
-        // status-only facet (tapped, combat, control-since, stack;
-        // [`COUNT_READS`]) unless the count counts untapped objects, which sets
-        // `STATUS_SCOPE` and walks above. So with no other dirty slot, no added
-        // entry, no departure (CR 800.4a) and no dirty dynamic-condition facet
-        // nothing a full walk reads moved: R stays empty and the status-only
-        // slots are patched. Otherwise a battlefield slot is walked with the
-        // counted size's segment, so its patch is dropped.
+        // Whether something a counted size or a condition reads moved; then
+        // its members are walked again, and their patches dropped.
         let counted = reach == Reach::Battlefield
-            && (out.nonempty
-                || added
-                || (0..facts.n)
-                    .any(|seat| r.parts.dr.dirty_seat(seat) & super::HEADER_INPUTS != 0)
-                || crate::derive::dynamic::dirty(&r.parts.dr, r.parts.ce_orders, facts, r.prog));
+            && unread::counts_moved(r.prog, facts, &*r.parts, set, (out.nonempty, added));
         let has_full_walk = ce::special(r.parts.ce_orders) & ce::head::special::FULL_WALK_ANY != 0;
-        out.counted = (counted || reach == Reach::Reached) && has_full_walk;
+        // A walked stack object may itself have a counted size, so a walk of
+        // any slot loads the entries a count reads, whatever it adds to R.
+        out.counted = has_full_walk
+            && (reach == Reach::Reached
+                || reach == Reach::Battlefield && (counted || out.nonempty));
         // The slots static entries added since the last walk may reach.
         if added {
             for si in ce::delta_slots(r.parts.ce_orders, s) {

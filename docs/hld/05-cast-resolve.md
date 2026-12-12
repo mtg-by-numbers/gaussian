@@ -267,8 +267,8 @@ snow pip accepts any unit with `snow`.
 - `mana::plan` (`crates/gx-core/src/mana.rs:450`) matches the pips to the
   pool's twelve cells; `mana::pays` (`mana.rs:560`) to a whole `Supply`: the
   cells, then each flexible bucket as a node whose capacity is its unit count,
-  by augmenting paths, and the multi-unit buckets by enumerating each bucket's
-  split. A restricted unit pays only when the cost admits its class (CR 106.6).
+  by augmenting paths; a `Supply` with multi-unit buckets by one table over the
+  cost's pips (below). A restricted unit pays only when the cost admits its class (CR 106.6).
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.
@@ -418,10 +418,14 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   which holds up to `mana::MULTI` distinct counted buckets (each up to
   `mana::ALTS` alternatives and `u8::MAX` identical sources). When
   `s.multi.len != 0`, `mana::pays` calls `mana::multi::pays_multi`, which
-  checks the upper bound `s.units()` against the pips' total and then
-  enumerates every split of each bucket's count across its alternatives
-  in lexicographic order (fixed stack cursors, no allocation), merging the
-  chosen yields into a copy of `s.cells` and testing fixed plus flexible
+  checks the upper bound `s.units()` against the pips' total and the group-set
+  bound, then fills one table (`mana::multi::table`, fixed array, no
+  allocation). It holds, for each number of pips paid of each typed and `{S}`
+  group, the most generic pips the sources so far pay beside them; every
+  source, fixed and flexible units included, updates it once. The work is
+  sources x states x one source's choices, never the product of the sources'
+  choices (#4205). A cost past the table's 4,096 states (over twenty typed pips
+  of five types) is decided by trying every split. That is exact
   payability; when `s.multi.len == 0` it costs one byte test. `SlotPot` marks
   itself overflowed whenever a source enters `s.multi`, so removing a
   sacrificing source falls back to `try_potential_into_without` for an exact
@@ -435,8 +439,8 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   with multiple types at amount `> 1` ("two mana of any one colour") becomes
   one `ONE_TYPE` alternative whose units are all of one type the source picks
   among the mask's bits, single-type groups stay fixed keys and single-unit
-  multi-type groups become flexible masks, and `pays_multi` tries each multiset
-  of picks per bucket, at most one source per pip (CR 106.1), and (3) non-constant,
+  multi-type groups become flexible masks, and the table offers such a source
+  each type its mask has (CR 106.1), and (3) non-constant,
   branched, or multi-`ADD_MANA`-op alternatives that are not a single
   unbranched constant `ADD_MANA` word.
 - **A mana ability with a mana cost converts mana.** A mana ability is one
@@ -463,9 +467,11 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   upper bound. The window activates such an ability like any other: its
   `Activate` frame pays its cost from the pool. Paid filters without `{T}`
   (repeatable, `REPEAT`), split colour-choice rows (folded into a type `mask`),
-  and `SACRIFICE_SELF` / `REMOVE_COUNTERS_SELF` / `ONCE_PER_TURN` / `ONCE_EVER`
-  / `REQUIRES_CONTROL` / `REQUIRES_SAME_NAME` legs are modeled in `s.coupled`
-  with bounded multi-step chaining across entries; zero-mana
+  and `SACRIFICE_SELF` / `REMOVE_COUNTERS_SELF` / `LIFE` / `ONCE_PER_TURN` /
+  `ONCE_EVER` / `REQUIRES_CONTROL` / `REQUIRES_SAME_NAME` legs are modeled in `s.coupled`
+  with bounded multi-step chaining across entries (a `LIFE` leg draws on the
+  same life budget as the walk's other life-cost sources, so an entry's uses
+  are the life left divided by its cost); zero-mana
   `REMOVE_COUNTERS_SELF` and once-per-turn/ever mana abilities also count in
   `free` (with non-`{T}` counter-removal counted per counter in `potential::legs`).
   A paid source of several units of one chosen colour ("{1}, {T}: add two
@@ -887,6 +893,20 @@ answering the window with those abilities in slot order, less the
   greedy loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R,
   G, C order before generic and `{S}`). The search covers flexible sources, so
   it runs first whether or not the program has any (D-XPAR1).
+- **A source that costs mana, last.** When no mechanical, life or sacrificing
+  step pays and the supply holds a coupled entry (`activate::filter`), the rule
+  finds a filter (a mana ability of the coupled shape that is ready and adds a
+  constant) whose activation leaves a state the potential still pays: the
+  filter itself when the pool pays its cost and the pool the payment leaves, its
+  yield and every other source pay the locked total, else the lowest-slot plain
+  mechanical source whose mana, floated, leads to that within two units of the
+  filter's cost. The filter's payers are floated before it, so its own
+  payment (the pool, which pays by the same matching) spends exactly them. A
+  restricted unit in the pool, a cost past two units or sixteen candidates, or a
+  surplus whose spent unit the matching picks wrongly for the rest gives no
+  step: the window is posed as without the option, and the cast stays payable
+  by hand. A board with no coupled entry runs one potential walk and nothing
+  more.
 - **Every plan.** Beside the rule, `autopay::plan::each_minimal` walks the
   same source targets in the same order and records every paying subset that
   no recorded subset contains: the distinct plans by what they leave untapped,

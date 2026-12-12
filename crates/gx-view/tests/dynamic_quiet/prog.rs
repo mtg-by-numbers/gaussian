@@ -35,6 +35,15 @@ pub const HISTORIAN: u16 = 36;
 pub const VETERAN: u16 = 37;
 /// The same for creatures that were dealt damage this turn (CR 120.3).
 pub const MEDIC: u16 = 38;
+/// A 1/1 with "creatures get +1/+1 for each creature you control": a counted
+/// size whose members are the whole board (CR 604.3, 613.4c).
+pub const LEGION: u16 = 39;
+/// A 1/1 with "creatures get +2/+2 while you control three or more creatures":
+/// a condition that reads the board (CR 611.3a).
+pub const BANNER: u16 = 41;
+/// A creature card whose size is the number of creatures its controller
+/// controls, in every zone (CR 604.3).
+pub const SWARM: u16 = 42;
 /// A 1/1 with "+2/+2 to this" while a creature card is exiled with it.
 pub const KEEPER: u16 = 43;
 /// A 1/1 with "+2/+2 to this" under a condition code nothing classifies.
@@ -62,6 +71,13 @@ pub const S_HISTORIAN: [Static; 1] = one(36);
 pub const S_VETERAN: [Static; 1] = one(37);
 pub const S_MEDIC: [Static; 1] = one(38);
 pub const S_ODD: [Static; 1] = one(40);
+pub const S_LEGION: [Static; 1] = one(39);
+pub const S_BANNER: [Static; 1] = one(41);
+pub const S_SWARM: [Static; 1] = [Static {
+    routine: 42,
+    parts: 1,
+    zones: ce::part::zone_bit::ALL,
+}];
 pub const S_KEEPER: [Static; 1] = one(43);
 
 /// Passes an object with history flag `kind` set this turn.
@@ -133,14 +149,17 @@ impl Program for Prog {
             (MEDIC, _) => &S_MEDIC,
             (ODD, _) => &S_ODD,
             (KEEPER, _) => &S_KEEPER,
+            (LEGION, _) => &S_LEGION,
+            (BANNER, _) => &S_BANNER,
+            (SWARM, _) => &S_SWARM,
             _ => &[],
         }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let filter = match routine {
             20 | 21 => Filter::ATTACHED,
-            30..=36 | 40 | 43 => Filter::SELF,
-            37 | 38 => Filter {
+            30..=36 | 40 | 42 | 43 => Filter::SELF,
+            37..=39 | 41 => Filter {
                 types_any: CREATURE,
                 ..Filter::default()
             },
@@ -157,16 +176,22 @@ impl Program for Prog {
             cda: false,
             filter,
         };
-        (i == 0).then_some(if routine == 33 {
-            Part {
-                op: Op::ModPtCount,
-                arg: u64::from(CREATURE) | (1 << 16),
-                p: 1,
-                t: 1,
-                ..pump
-            }
-        } else {
-            pump
+        let counted = Part {
+            op: Op::ModPtCount,
+            arg: u64::from(CREATURE) | (1 << 16),
+            p: 1,
+            t: 1,
+            ..pump
+        };
+        (i == 0).then_some(match routine {
+            33 | 39 => counted,
+            42 => Part {
+                layer: layer::L7A,
+                op: Op::SetPtCount,
+                cda: true,
+                ..counted
+            },
+            _ => pump,
         })
     }
     fn has_part_filters(&self) -> bool {
@@ -194,6 +219,7 @@ impl Program for Prog {
             (LIFER, _) => static_cond::LIFE_AT_LEAST,
             (TURNER, _) => static_cond::DURING_YOUR_TURN,
             (HISTORIAN, _) => static_cond::TURN_HISTORY,
+            (BANNER, _) => static_cond::CONTROLS_AT_LEAST,
             (KEEPER, _) => static_cond::LINKED_CREATURE_CARD,
             (ODD, _) => UNKNOWN_COND,
             _ => static_cond::NONE,
@@ -202,6 +228,7 @@ impl Program for Prog {
     fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
         match card {
             LIFER => (0, 5),
+            BANNER => (CREATURE, 3),
             KEEPER => (0, 1),
             HISTORIAN => (tally::LIFE_GAINED as u16, 3),
             _ => (0, 0),

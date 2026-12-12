@@ -1,0 +1,34 @@
+# "{1}: add one mana of any colour; activate only once each turn" converts one
+# colourless land's mana into the colour a cast lacks: beside a white land and
+# two colourless lands, `{W}{W}` and `{1}{W}{W}` are castable (the filter once,
+# its `{1}` from a colourless land), `{U}{U}` is not (once each turn, the
+# source adds one mana; CR 602.5b, 601.2g, 605.1a, 605.3a).
+scenario a-once-each-turn-paid-filter-pays-the-colour-a-cast-lacks
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Plain Hill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W}
+def "Slate Basin" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Once Prism" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {W} once-each-turn activated {1} "ADD_MANA ctx.controller, k0; RET" adds {U} once-each-turn activated {1} "ADD_MANA ctx.controller, k0; RET" adds {B} once-each-turn activated {1} "ADD_MANA ctx.controller, k0; RET" adds {R} once-each-turn activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G} once-each-turn
+def "Twin Drake" creature 2/2 cost {W}{W}
+def "Tri Drake" creature 2/2 cost {1}{W}{W}
+def "Blue Drake" creature 2/2 cost {U}{U}
+
+[setup]
+card p1 battlefield "Plain Hill"
+card p1 battlefield "Slate Basin" x 2
+card p1 battlefield "Once Prism"
+card p1 hand "Twin Drake" as @h0
+card p1 hand "Tri Drake" as @h1
+card p1 hand "Blue Drake" as @h2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+castable @h1
+not-castable @h2

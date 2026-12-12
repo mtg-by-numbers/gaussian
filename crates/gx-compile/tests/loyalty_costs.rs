@@ -127,3 +127,86 @@ fn minus_x_is_the_announced_x_leg_and_x_loyalty_refuses() {
     .err();
     assert_eq!(got.as_deref(), Some("shape:printed loyalty"));
 }
+
+/// A loyalty ability whose effect adds two mana in any combination of colours,
+/// spendable on one kind of spell (stand-in subtype).
+fn mana_loyalty(cost: &str) -> String {
+    format!(
+        r#"{{"kind": "Activated", "args": {{
+            "announcement": {{"modes": null, "targets": []}},
+            "body": {{"instructions": [{{"kind": "Effect", "args": {{"result": 4294967295,
+                "operation": {{"kind": "AddMana", "args": {{
+                    "mana": {{"Repeat": {{
+                        "amount": {{"args": 2, "kind": "Constant"}},
+                        "choice": "EachUnit",
+                        "production": {{"ChooseOne": [
+                            {{"Amount": {{"amount": {{"args": 1, "kind": "Constant"}}, "color": "White"}}}},
+                            {{"Amount": {{"amount": {{"args": 1, "kind": "Constant"}}, "color": "Blue"}}}},
+                            {{"Amount": {{"amount": {{"args": 1, "kind": "Constant"}}, "color": "Black"}}}},
+                            {{"Amount": {{"amount": {{"args": 1, "kind": "Constant"}}, "color": "Red"}}}},
+                            {{"Amount": {{"amount": {{"args": 1, "kind": "Constant"}}, "color": "Green"}}}}
+                        ]}}}}}},
+                    "players": {{"args": {{"kind": "AbilityController"}}, "kind": "One"}},
+                    "restriction": {{"CastSpell": {{"args": "Dragon", "kind": "Subtype"}}}}}}}}}}}}]}},
+            "cost": {{"parts": [{{"Loyalty": {cost}}}]}},
+            "limits": {{"activators": null, "condition": null, "keyword": null,
+                "modifiers": [], "once": false, "once_each_turn": false, "sorcery": true}},
+            "origin": "Ordinary"}}}}"#
+    )
+}
+
+/// CR 605.1a, 606.1: a loyalty ability is never a mana ability, whatever its
+/// effect adds; it compiles to a stack ability with its loyalty leg and sorcery
+/// timing, next to a sibling of equal cost (CR 606.3).
+#[test]
+fn a_loyalty_ability_that_adds_mana_is_not_a_mana_ability() {
+    let face = walker(
+        &constant(4),
+        &[ability(&constant(1)), mana_loyalty(&constant(1))],
+    );
+    let row = compile(&face).expect("the walker compiles");
+    assert_eq!(row.abilities.len(), 2);
+    let adds = &row.abilities[1];
+    assert!(!adds.adds.is_empty(), "the second ability adds mana");
+    assert!(!adds.mana, "a loyalty ability is not a mana ability");
+    assert!(adds.sorcery && !adds.tap);
+    assert_eq!(adds.legs.len(), 1);
+    assert_eq!(adds.legs[0].kind, leg::LOYALTY_ADD);
+}
+
+/// CR 605.1a: in the card pool, no compiled loyalty ability is a mana ability,
+/// and at least one of them adds mana (so the check has something to read).
+#[test]
+fn every_pool_loyalty_ability_is_a_stack_ability() {
+    use gx_front::ogram;
+    let Some(dir) = ogram::default_dir() else {
+        println!("loyalty_costs: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let all = lower::cached(&rel).expect("the release lowers");
+    let st = Subtypes::default();
+    let (mut seen, mut adding, mut ids) = (0, 0, Vec::new());
+    for l in all.iter() {
+        let Ok(row) = layout::compile(&l.card, &st) else {
+            continue;
+        };
+        for a in &row.abilities {
+            let loyal = a.legs.iter().any(|g| {
+                matches!(g.kind, leg::LOYALTY_ADD | leg::LOYALTY_REMOVE)
+                    || g.kind == gx_prog::spell_legs::LOYALTY_REMOVE_X
+            });
+            if !loyal {
+                continue;
+            }
+            seen += 1;
+            assert!(!a.mana, "{}: a loyalty ability is a mana ability", l.oracle_id);
+            if !a.adds.is_empty() {
+                adding += 1;
+                ids.push(l.oracle_id.clone());
+            }
+        }
+    }
+    println!("loyalty abilities {seen}, adding mana {adding}: {ids:?}");
+    assert!(seen > 0 && adding > 0);
+}

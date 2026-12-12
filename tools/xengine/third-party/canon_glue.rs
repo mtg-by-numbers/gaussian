@@ -430,6 +430,19 @@ fn counted_yield(game: &Game, me: PlayerId, text: &str) -> Option<(u32, u8)> {
     Some((n, made))
 }
 
+/// Whether declining the unless payment `request` of `source` asks the same player for a second way to make it, which
+/// can be paid ("unless that player pays {1} or 1 life"), on a copy of the game. A new payment after the loss is none.
+fn asks_second_way(game: &Game, request: &Request, source: ObjectId, options: &[ActionOption]) -> bool {
+    let Some(no) = find(options, ActionKind::DeclineCost) else { return false };
+    let mut copy = game.clone();
+    if copy.answer(request.id, request.player, Answer::Act(Action::of(no))).is_err() || copy.state.player(request.player).life != game.state.player(request.player).life {
+        return false;
+    }
+    copy.pending().is_some_and(|r| {
+        r.player == request.player && matches!(&r.kind, RequestKind::UnlessPays { source: s, options, .. } if *s == source && find(options, ActionKind::PayCost).is_some())
+    })
+}
+
 /// What mana option `o` adds to the pool, a colour bit per unit, read off a copy of the game that activates it. `None`
 /// where the copy asks for something else next (a cost to choose), the mana is restricted (no part of the pool row), or
 /// the activation ends the payment, so that its mana is spent already.
@@ -680,6 +693,8 @@ pub struct Canon {
     pub(crate) early: std::collections::VecDeque<Answer>,
     /// The spell or ability whose payment needs a source that sacrifices itself (grain rule 2).
     sacrificing: Option<ObjectId>,
+    /// The answer to the second ask of an unless payment with two ways, chosen at the first.
+    second_way: Option<(ObjectId, bool)>,
     /// The payment of the cast or activation being made has begun: its targets are chosen (CR 601.2c, 601.2g).
     payment_begun: bool,
     /// What [`Self::read_yield`] read since the last priority decision.
@@ -698,7 +713,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, x_values: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, yields: HashMap::new() }
+        Canon { sess, refs, second_way: None, x_values: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, yields: HashMap::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -2071,6 +2086,26 @@ impl Canon {
                         }
                     };
                 }
+                // "Unless they sacrifice a permanent or discard a card" (CR 118.12): whether to pay, then which way (in
+                // printed order; partner B may list them the other way round), then the object.
+                if !paying && !is_modal && *count == 1 && eligible.len() == 3 && text_lo.contains("unless") {
+                    let mut ways = [eligible[0], eligible[1]];
+                    ways.sort_by_key(|&m| unless_way_at(&text_lo, asked_verb(game, me, request, m).as_deref()));
+                    let pays = [OptRec::new(act::PAY), OptRec::new(act::DECLINE)];
+                    let modes = [0, 1].map(|mode| OptRec { mode, ..OptRec::new(act::MODE) });
+                    let chosen = match self.sess.decide(me.0, kind::UNLESS, 0, &pays, &at(game)) {
+                        Some(0) => self.sess.decide(me.0, kind::CHOOSE, 0, &modes, &at(game)).map(|i| ways[i]),
+                        Some(_) => Some(eligible[2]),
+                        None => None,
+                    };
+                    return match chosen {
+                        Some(m) => Answer::Modes(vec![m]),
+                        None => {
+                            self.sess.native += 1;
+                            crate::decide(game, p, request, st)
+                        }
+                    };
+                }
                 if !paying
                     && !is_modal
                     && *count == 1
@@ -2148,6 +2183,7 @@ impl Canon {
                 if self.unless_paying == Some(*source) {
                     return self.unless_pay(game, me, remaining, options);
                 }
+                let second = self.second_way.take().filter(|w| w.0 == *source).map(|w| w.1);
                 if !self.is_paying(game, p, *source)
                     && remaining.is_zero()
                     && let Some(pay_opt) = find(options, ActionKind::PayCost)
@@ -2182,7 +2218,18 @@ impl Canon {
                         None => crate::decide(game, p, request, st),
                     };
                 }
-                match self.unless(game, me, options, may) {
+                let paid = match second {
+                    Some(pays) => Some(pays),
+                    None if !may && asks_second_way(game, request, *source, options) => self.unless(game, me, options, may).and_then(|pays| {
+                        // One payment, two ways ("pays {1} or 1 life"): whether to pay, then which way (`canon.rs`).
+                        let modes = [0, 1].map(|mode| OptRec { mode, ..OptRec::new(act::MODE) });
+                        let first = pays && self.sess.decide(me.0, kind::CHOOSE, 0, &modes, &at(game))? == 0;
+                        self.second_way = (!first).then_some((*source, pays));
+                        Some(first)
+                    }),
+                    None => self.unless(game, me, options, may),
+                };
+                match paid {
                     Some(true) => {
                         self.unless_paying = Some(*source);
                         self.unless_pay(game, me, remaining, options)

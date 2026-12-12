@@ -40,7 +40,7 @@
 
 use core::mem::offset_of;
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, leg};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::open_mark_logged;
 use gx_state::journal::{FullLog, Journal, MarkHandle};
@@ -62,6 +62,7 @@ mod class;
 mod consts;
 pub(crate) mod cost_only;
 pub(super) mod costs;
+mod filter;
 mod flex;
 mod hand;
 mod identity;
@@ -82,6 +83,7 @@ pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
 pub use consts::{flag, stage};
 pub use costs::{OBJECT_MARKS, clear_turn_marks};
+pub(crate) use filter::try_first_filter;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list, try_list_paying_bar};
 pub use potential::proved::{coupled_ready, object_reps, proved_yield};
@@ -290,7 +292,13 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     // CR 602.2b, 118.3: every other cost part can be paid.
-    if !ab.costs.is_empty() && !costs::payable(cx, seat, slot, ab) {
+    let paid = match ab.costs {
+        [] => true,
+        // A crew cost alone (CR 702.122a): one walk serves the whole listing.
+        [l] if l.kind == leg::TAP_POWER => costs::crew_payable(cx, (seat, slot), l, &mut af.crew),
+        _ => costs::payable(cx, seat, slot, ab),
+    };
+    if !paid {
         return Ok(false);
     }
     // CR 602.2b, 118.13: some payment of its hybrid and Phyrexian symbols.

@@ -7,10 +7,10 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::compile;
-use gx_compile::replace::{ReplDef, class, filter, flags, kind, qual, routine};
+use gx_compile::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual, routine};
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::card::Card;
-use gx_ir::filter::CardType;
+use gx_ir::filter::{CardType, Filter, ObjRef, Relation};
 
 fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
     let card = Card {
@@ -80,4 +80,36 @@ fn definitions_keep_print_order() {
     assert_eq!(defs[1].kind, kind::DAMAGE_DEALT);
     assert!(row(Vec::new()).is_empty());
     assert_eq!(routine::code(routine::ADD, 0xFFF), 0x4FFF);
+}
+
+/// CR 614.1, 615.1: the filters the fixed table names keep their codes and add
+/// no row; any other compiles onto the next row, named by a program code.
+#[test]
+fn a_program_filter_takes_the_next_row() {
+    let st = Subtypes::default();
+    let mut rows = Vec::new();
+    let mut pf = ProgFilters::new(&st, &mut rows);
+    assert_eq!(pf.code(&Filter::Any), Ok(filter::ANY));
+    assert_eq!(pf.code(&Filter::SameObject(ObjRef::Source)), Ok(filter::SELF));
+    assert_eq!(pf.code(&Filter::SameObject(ObjRef::AttachedToSource)), Ok(filter::HOST));
+    let artifact = Filter::Type(CardType::Artifact);
+    let yours = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]);
+    assert_eq!(pf.code(&artifact), Ok(filter::PROGRAM));
+    assert_eq!(pf.code(&yours), Ok(filter::PROGRAM | 1));
+    assert_eq!(rows.len(), 2);
+}
+
+/// A filter that reads what the replacement probe does not fill refuses by
+/// name, and adds no row: it never silently matches nothing.
+#[test]
+fn a_program_filter_that_reads_an_unfilled_value_refuses() {
+    let st = Subtypes::default();
+    let mut rows = Vec::new();
+    let mut pf = ProgFilters::new(&st, &mut rows);
+    let defending = Filter::Controller(Relation::DefendingPlayerOfSource);
+    assert!(pf.code(&defending).is_err());
+    assert!(rows.is_empty());
 }

@@ -1,0 +1,23 @@
+scenario a-forest-creature-token-taps-for-green
+cites 305.6
+source cr-rule 305.6
+seats 2
+format duel
+tag x oracle
+def "Deep One" oracle 83c61083-b357-4775-a855-5a9013cc2bdf
+def "Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+card p1 battlefield "Deep One" as @k
+card p1 battlefield "Woods"
+card p1 hand "Bear" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 end
+priority p1
+[actions]
+p1 pass-to p2 main1
+p1 pass-to p1 main1
+[expect]
+count p1 battlefield 4
+castable @bear

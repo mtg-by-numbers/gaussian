@@ -80,7 +80,12 @@ pub(super) fn ability_row(
         return Err("engine:event group outside batch trigger".into());
     }
     let library = c.library || crate::toggle::on("mana-ability-on-stack");
-    let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), false, library);
+    // CR 605.1a: a loyalty ability is never a mana ability, whatever it adds.
+    let loyalty = cost
+        .parts
+        .iter()
+        .any(|p| matches!(p, CostPart::Loyalty(_) | CostPart::LoyaltyX));
+    let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), loyalty, library);
     // CR 602.2, 605.3b: the listing offers other seats only a stack ability
     // (class `ACTIVATE`), so a mana ability that any player may activate is
     // refused by name, never offered to the controller alone.
@@ -274,7 +279,10 @@ pub(super) fn abilities<'a>(
             Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
             // CR 903.3a: read by the deck check (`identity::deck_facts`) only.
             Ability::CanBeCommander => {}
-            Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
+            Ability::Replacement(r) => {
+                let mut pf = crate::replace::ProgFilters::new(st, &mut row.repl_filters);
+                crate::replace::row(r, &mut row.repl, &mut pf)?;
+            }
             Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
             a @ (Ability::CounterBand(_) | Ability::EntersPrepared) => {
                 return Err(pending::ability(a));

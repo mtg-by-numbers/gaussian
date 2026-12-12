@@ -1,0 +1,46 @@
+# CR 702.6a, 115.4, 301.5c: equip targets a creature its controller controls,
+# and an Equipment that is also a creature is one, so both it and another
+# creature are offered. Choosing the Equipment itself resolves and attaches
+# nothing (301.5c stops the attaching, not the targeting).
+scenario an-equipment-creature-is-a-target-of-its-own-equip
+cites 702.6a
+source cr-rule 702.6a
+seats 2
+format duel
+tag attach target
+def "Walking Spur" artifact equipment 1/1 add-type creature self equip {1}
+def "Field Hound" creature 2/2
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Walking Spur" as @spur
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Old Mill" as @mill
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+not-offered activate @spur
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @mill
+p1 activate @spur
+
+[expect]
+decision p1 choose
+offered target @spur
+offered target @hound
+
+[actions]
+p1 choose target @spur
+p1 pass
+p2 pass
+
+[expect]
+zone @spur battlefield
+unattached @spur
+unattached @hound
+pool p1 0

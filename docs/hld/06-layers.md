@@ -766,6 +766,18 @@ scope does not reach is kept. A reach the seed cannot decide before the walk (a
 started multi-part effect's fixed set, 613.6; a dependency among layer-2 control
 entries, see "Header bits") still puts the whole segment in R.
 
+**A slot no count reads.** A counted size and a static condition read the
+battlefield, the graveyards, the length of a hand and the cards exiled with a
+source (a commander, in every zone), never an ability or a spell on the stack. So
+a dirty slot whose committed entry is on the stack or free, and whose store slot
+is on the stack or free now, moves neither (`seed::unread`): when every dirty slot
+is such a slot, the seed leaves the counted reach out and R is the dirty slots
+alone, and `derive::dynamic::dirty` passes them over. Both ends are compared
+because a freed slot may have been a permanent at the last walk. A walked stack
+object may have a counted size itself, so `seed_walk` still loads the entries
+the count reads. An added entry, a seat input or `CONTROL_REACHED` takes the
+counted reach as before.
+
 **A linked card.** The row that links an exiled card to its source (607.2a) may
 be written after the walk that saw the card enter exile, and it marks its owner
 in facet `LINK`, which is in no stamp of `chars`. While a condition reads those
