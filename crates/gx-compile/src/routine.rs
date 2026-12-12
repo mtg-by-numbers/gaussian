@@ -209,6 +209,9 @@ pub(crate) struct Text<'s> {
     became: Zone,
     /// It read `PlayerRef::EventSubject` ([`Compiled::reads_event_subject`]).
     reads_event_subject: bool,
+    /// The second property the body reads of the paid object: the engine
+    /// wrote it into choice word 0, read as `ctx.event_a` (CR 400.7j, 602.2b).
+    paid_second: Option<gx_ir::filter::Prop>,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
     /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
     /// deduplicated without clobbering target registers.
@@ -632,6 +635,7 @@ fn compile_at(
         trigger,
         became,
         reads_event_subject: false,
+        paid_second: targets::paid_second(b),
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),

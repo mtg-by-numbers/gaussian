@@ -9,6 +9,7 @@ use gx_state::event::emit::{
     NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, cast_as, pend, pending_to_bytes,
     trig_put,
 };
+use gx_state::event::stack_word;
 use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::store::d08_triggers::Pending;
@@ -165,4 +166,26 @@ fn casting_the_creature_from_exile_ends_the_adventure() {
     assert_eq!(armed.disarm(), 0);
     assert_eq!(g.slots[card.slot as usize].zone, zone::stack(4));
     assert_eq!(g.seats[0].adventures, 0, "the adventure ended (400.7)");
+}
+
+/// CR 707.10, 400.7j: a copy of an ability on the stack takes its own run of
+/// the choice words, with the second paid number in word 0
+/// (`costs::power_x`), and the original keeps its own after the copy leaves.
+#[test]
+fn a_copy_takes_its_own_choice_word() {
+    let (mut g, mut d) = game();
+    let (obj, _) = trigger_on_stack(&mut g, &mut d);
+    let word = Event::new(K::StackWord, 1)
+        .with_a(obj.to_u32())
+        .with_b(5)
+        .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
+    em(&mut g, &mut d, word, &[]).unwrap();
+    let first = |g: &St, o: ObjRef| {
+        stack_word::run(g.slots[o.slot as usize].choice_at).map(|(at, _)| g.choices[at])
+    };
+    assert_eq!(first(&g, obj), Some(5));
+    let copy = em(&mut g, &mut d, copy_of(obj), &[]).unwrap();
+    assert_eq!(first(&g, copy), Some(5), "the copy has the number");
+    em(&mut g, &mut d, pop(copy), &[]).unwrap();
+    assert_eq!(first(&g, obj), Some(5), "the original keeps its own");
 }

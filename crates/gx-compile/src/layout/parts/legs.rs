@@ -432,6 +432,7 @@ pub(crate) fn check_announced(legs: &[spell::Leg], mana: bool, paid: bool) -> Re
     if (mana && flex > 0) || flex > MAX_FLEX {
         return Err("engine:flex pip in ability cost".into());
     }
+    super::super::paid::second_off_stack(legs, mana)?;
     // CR 107.3a: a tap of X announces too, so neither has one.
     let announces = |l: &spell::Leg| {
         matches!(

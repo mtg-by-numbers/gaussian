@@ -21,7 +21,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
 use gx_prog::spell::{self, leg};
 
 use crate::filter::Refusal;
-use crate::routine::targets::{paid_attacked_mask, paid_mask, paid_other, paid_prop};
+use crate::routine::targets::{paid_attacked_mask, paid_mask, paid_other, paid_prop, paid_second};
 
 /// Whether `f` excludes the ability's source at any depth (CR 109.2).
 fn excludes_source(f: &Filter) -> bool {
@@ -117,7 +117,46 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Resu
         (None, _) => return Err("compile:paid object two reads".into()),
         _ => return Err("compile:paid object prop".into()),
     };
+    if let Some(p) = paid_second(body) {
+        // CR 400.7j, 602.2b: "another" only, so the one leg that pays the
+        // object is the one the record names.
+        if !other {
+            return Err("compile:paid object two reads".into());
+        }
+        let kind = l.kind;
+        if legs.iter().filter(|l| l.kind == kind).count() != 1 {
+            return Err("compile:paid object leg kind".into());
+        }
+        legs.push(spell::Leg {
+            kind: gx_prog::spell_legs::RECORD_PAID,
+            n: u16::from(kind) << 8 | u16::from(gx_prog::spell_legs::SECOND | code_of(p)?),
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
     Ok(true)
+}
+
+/// CR 605.3b: a mana ability has no stack object to hold a second number.
+pub(in crate::layout) fn second_off_stack(legs: &[spell::Leg], mana: bool) -> Result<(), Refusal> {
+    let second = |l: &spell::Leg| {
+        l.kind == gx_prog::spell_legs::RECORD_PAID
+            && l.n & u16::from(gx_prog::spell_legs::SECOND) != 0
+    };
+    if mana && legs.iter().any(second) {
+        return Err("compile:paid object two reads".into());
+    }
+    Ok(())
+}
+
+/// The `prop` code of a number a paid object may hand the effect.
+fn code_of(p: Prop) -> Result<u8, Refusal> {
+    use gx_prog::filter::prop;
+    match p {
+        Prop::Power => Ok(prop::POWER),
+        Prop::Toughness => Ok(prop::TOUGHNESS),
+        Prop::ManaValue => Ok(prop::MANA_VALUE),
+        _ => Err("compile:paid object prop".into()),
+    }
 }
 
 /// A discarded or exiled card's number, or a tapped creature's power (CR 400.7j,

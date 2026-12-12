@@ -1,0 +1,64 @@
+# An activated ability exists independently of its source (CR 113.7a): with the
+# commander exiled in response, the ability still resolves, and the numbers it
+# reads were fixed as the creature was sacrificed (CR 400.7j, 608.2h): a 1/4
+# draws four and discards one.
+scenario the-ability-resolves-though-its-source-left-in-response
+cites 400.7j 608.2h
+source cr-rule 400.7j
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Steadfast Stand-in" oracle 2b3f791a-d672-46fb-a03a-96e19f2c3121
+def "Moat Wall" oracle 06424141-2c26-4ee8-83c2-dac62e3d3540
+def "Exile Bolt" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+
+[setup]
+card p1 battlefield "Steadfast Stand-in" as @lead
+card p1 battlefield "Moat Wall" as @wall
+card p3 hand "Exile Bolt" as @bolt
+card p1 library "Filler Card" as @a1
+card p1 library "Filler Card" as @a2
+card p1 library "Filler Card" as @a3
+card p1 library "Filler Card" as @a4
+card p1 library "Filler Card" x 17
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}
+mana p3 {W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lead
+p1 choose @wall
+p1 pass
+p2 pass
+p3 cast @bolt target @lead
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @lead exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+count p1 hand 4
+
+[actions]
+p1 choose @a1
+
+[expect]
+zone @wall graveyard
+zone @a1 graveyard
+zone @a4 hand
+count p1 hand 3
+count p1 library 17

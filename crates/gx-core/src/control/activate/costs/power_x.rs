@@ -104,7 +104,83 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if p == gx_prog::filter::prop::ATTACKED {
         return write_attacked(cx, f, si);
     }
+    if p & gx_prog::spell_legs::SECOND != 0 {
+        return write_second(cx, f, si, (l.kind, p & !gx_prog::spell_legs::SECOND));
+    }
     write(cx, f, si, p)
+}
+
+/// Writes the second number of the paid object in `si` (a `prop` code `p`) into
+/// word 0 of the ability's stack-object choice run, as it is sacrificed; the
+/// routine reads it as `ctx.event_a` (CR 400.7j, 602.2b, 107.1b). The same
+/// word holds ninjutsu's defender, but an ability with a second number is
+/// never one: the compiler refuses the pair, and an activation's other
+/// writers of the run (modes, divided amounts) are not built for it.
+fn write_second<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    si: usize,
+    (kind, p): (u8, u8),
+) -> Result<(), StepError> {
+    let p = if gx_state::mutant::on("paid-second-number-is-the-first") {
+        // Wrong: repeats the number X took.
+        records(kind).map_or(p, |(q, _)| q)
+    } else {
+        p
+    };
+    let x = number(cx, si, swapped(p))?;
+    let o = targets::stack_obj(cx, f);
+    if o == gx_state::store::ObjRef::NONE {
+        return Ok(());
+    }
+    let b = cx.batch()?;
+    let ev = Event::new(K::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(u32::from(x))
+        .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
+}
+
+/// The characteristic `p` (a `prop` code) of the object in `si`, as it is
+/// now: layer 7's number, 0 when negative (CR 107.1b, 608.2h).
+fn number<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+    p: u8,
+) -> Result<u16, StepError> {
+    use gx_prog::filter::prop;
+    // The cost stage pulled `chars` before the leg ran; a miss is no object,
+    // which reads 0 (CR 208.5).
+    cx.pull(ViewId::Chars)?;
+    let v = cx.d.view();
+    let n = match p {
+        prop::TOUGHNESS => gx_view::chars::toughness(&v, si).unwrap_or(0),
+        prop::MANA_VALUE => gx_view::chars::get(&v, si).map_or(0, |e| {
+            i16::try_from(u32::from(e.mana_value)).unwrap_or(i16::MAX)
+        }),
+        _ => gx_view::chars::power(&v, si).unwrap_or(0),
+    };
+    Ok(u16::try_from(n.max(0)).unwrap_or(0))
+}
+
+/// `p`, or the other of power and toughness under the wrong engine.
+fn swapped(p: u8) -> u8 {
+    if gx_state::mutant::on("paid-numbers-swapped") {
+        other_of(p)
+    } else {
+        p
+    }
+}
+
+/// The other of power and toughness (the mutant's swap).
+fn other_of(p: u8) -> u8 {
+    use gx_prog::filter::prop;
+    match p {
+        prop::TOUGHNESS => prop::POWER,
+        prop::POWER => prop::TOUGHNESS,
+        p => p,
+    }
 }
 
 /// Writes the attack target (player seat, planeswalker or battle `ObjRef`) of
@@ -142,21 +218,7 @@ fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     si: usize,
     p: u8,
 ) -> Result<(), StepError> {
-    use gx_prog::filter::prop;
-    // The cost stage pulled `chars` before the leg ran; a miss is no object,
-    // which reads 0 (CR 208.5).
-    cx.pull(ViewId::Chars)?;
-    let v = cx.d.view();
-    let power = match p {
-        prop::TOUGHNESS => gx_view::chars::toughness(&v, si).unwrap_or(0),
-        prop::MANA_VALUE => gx_view::chars::get(&v, si).map_or(0, |e| {
-            i16::try_from(u32::from(e.mana_value)).unwrap_or(i16::MAX)
-        }),
-        _ => gx_view::chars::power(&v, si).unwrap_or(0),
-    };
-    // CR 107.1b: a negative power is 0. The power is an `i16`, so a
-    // non-negative one always fits the announcement's `u16`.
-    let x = u16::try_from(power.max(0)).unwrap_or(0);
+    let x = number(cx, si, swapped(p))?;
     let o = targets::stack_obj(cx, f);
     // A mana ability runs its effect in its own frame and never pushes a
     // stack object (CR 605.3b), so the frame's cost plan `x` carries the
