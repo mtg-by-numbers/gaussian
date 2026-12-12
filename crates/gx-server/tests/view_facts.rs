@@ -4,6 +4,8 @@
 //! blockers `"blk"` and stays blocked `"blkd"` after they leave. Hand-built
 //! store and program, no card data.
 
+gx_alloc::install!();
+
 use gx_server::json::Out;
 use gx_server::session::{Dv, N, Scratch, St};
 use gx_server::view::{Defs, For, write_view_with};
