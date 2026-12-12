@@ -19,7 +19,7 @@ use gx_core::control::{
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{act, kind, owner_flag, pack, seat_ref};
 use gx_oracle::trace::ExceptionClass;
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, stack_word};
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::ce::part::Program;
@@ -72,12 +72,10 @@ impl<P: Program> CanonSession<'_, P> {
             let sl = r.slots.get(usize::from(o.slot))?;
             (o, cursor, sl.card, sl.face)
         };
-        // The spell's own target count: a target word of 0 is seat 0, not an
-        // empty slot, so the words cannot say which slots are used.
-        let Some((total, count, modes)) = self
+        let Some((count, modes)) = self
             .book
             .spell(card, face)
-            .map(|s| (s.divide, s.targets.len().min(MAX_TARGETS), s.modes))
+            .map(|s| (s.targets.len().min(MAX_TARGETS), s.modes))
         else {
             self.stop_with(ExceptionClass::Unencodable, "divided cast without a spell");
             return None;
@@ -87,13 +85,24 @@ impl<P: Program> CanonSession<'_, P> {
             return None;
         }
         let targets = cast::targets_of(self.g, o, MAX_TARGETS);
-        let live: Vec<usize> = (0..count).collect();
+        // CR 601.2c: an "up to" target that was not chosen takes no share.
+        let live: Vec<usize> = (0..count)
+            .filter(|&i| targets[i] != stack_word::UNCHOSEN)
+            .collect();
         let first = *live.first()?;
         let key = o.to_u32();
         let fresh = cast::share_of(self.g, o, first) == 0
             || self.divide_plan.len() != HEAD + MAX_TARGETS
             || (u32::from(self.divide_plan[0]) | u32::from(self.divide_plan[1]) << 16) != key;
         if fresh {
+            // The first share leaves 1 for each later target, so the largest
+            // one offered says what the engine divides, also when the spell
+            // reads its amount (`DIVIDE_READ`).
+            let most = codes.iter().filter_map(|&c| match decode(c) {
+                Action::Choose { n } => u16::try_from(n).ok(),
+                _ => None,
+            });
+            let total = most.max()? + (live.len() - 1) as u16;
             self.plan_division(d, (key, total), &live, &targets, purpose)?;
         }
         let share = *self.divide_plan.get(HEAD + cursor)?;

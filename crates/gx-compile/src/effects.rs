@@ -298,7 +298,8 @@ fn parts(
                 | Change::PlayFromTopGrant { .. }
                 | Change::CastFromHandFree(_)
                 | Change::PlayFromGraveyardPerType
-                | Change::PlayLandsFromGraveyard(_) => {
+                | Change::PlayLandsFromGraveyard(_)
+                | Change::PlayLimited { .. } => {
                     return crate::routine::m1p::permit::not_built();
                 }
                 Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),

@@ -348,6 +348,7 @@ fn excess_rider(
 /// `flow::effects`), matching whole look-take, reveal-until and post-search
 /// reveal chains (`super::library::look`) before single-instruction arms.
 pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
+    let _scope = super::library::SearchScope::enter();
     let mut out = Vec::with_capacity(ins.len());
     let mut searched = Vec::new();
     let mut i = 0;
@@ -374,6 +375,7 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         }
         let inst = &ins[i];
         super::library::look::note_search(inst, &mut searched);
+        super::library::note_live(inst);
         if kind(inst) == Some("Effect") {
             let a = args(inst);
             let op = field(a, "operation");
@@ -580,11 +582,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             if !matches!(origin, Some("Ordinary" | "Crew")) {
                 return Err(format!("ActivationOrigin::{}", origin.unwrap_or("?")));
             }
-            Ok(Ability::Activated {
-                cost: cost(field(x, "cost"))?,
-                limits: limits(x.get("limits"))?,
-                body: body(x.get("body"), announcement(x.get("announcement"))?)?,
-            })
+            activated(x)
         }
         Some("Triggered") => triggered(x, field(x, "event")),
         // A cost modifier (CR 601.2f) is the costred family's; any other
@@ -612,6 +610,24 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Backup") => super::backup::ability(x),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
     }
+}
+
+/// An activated ability's cost, limits and body; a "could produce" mana body
+/// gates it (CR 106.7, 602.5b).
+fn activated(x: &Value) -> Result<Ability, Refusal> {
+    let mut limits = limits(x.get("limits"))?;
+    let cost = cost(field(x, "cost"))?;
+    let scope = super::mana::could_scope();
+    let body = body(x.get("body"), announcement(x.get("announcement"))?)?;
+    if let Some(f) = scope.take() {
+        if limits.cond.is_some() {
+            return Err(shape("mana could produce"));
+        }
+        if !crate::toggle::on("could-produce-gate-dropped") {
+            limits.cond = Some(gx_ir::ability::ActCond::CouldProduce(f));
+        }
+    }
+    Ok(Ability::Activated { cost, limits, body })
 }
 
 /// The destroy effect `Destroy`'s `regeneration` asks for (CR 701.8): `true`

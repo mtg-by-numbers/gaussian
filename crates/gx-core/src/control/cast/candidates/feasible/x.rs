@@ -39,6 +39,10 @@ impl XSet {
 /// 115.6, 601.2c): optional ("up to N") specs may take zero targets and never
 /// constrain X.
 pub(in crate::control) fn reads(prog: &dyn Program, spell: &Spell<'_>) -> bool {
+    // CR 601.2c, 107.3a: "X target": X is bounded by the legal candidates.
+    if prog.target_counts(spell.routine) >> 8 != 0 {
+        return true;
+    }
     let up_to = prog.up_to_targets(spell.routine);
     spell.targets.iter().enumerate().any(|(i, t)| {
         !(t.gift_only || t.kicked_only) && !upto::optional(up_to, i) && t.filter.reads_x()
@@ -113,6 +117,9 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         0
     };
+    if m != 0 {
+        m &= super::super::super::count::window(cx, spell, at, w)?;
+    }
     let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
     for (i, t) in spell.targets.iter().enumerate() {
         // 702.174m: a gift-only target is only chosen after a promise.

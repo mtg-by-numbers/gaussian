@@ -47,6 +47,23 @@ fn play_land(zone: &str) -> String {
     )
 }
 
+/// One use each turn of a cast permission: `zone` and `cost` as the terms
+/// name them, `during` and `limit` as given ("null" for none).
+fn each_turn(zone: &str, cost: &str, during: &str, limit: &str) -> String {
+    let cards = if zone == "Library" {
+        r#"{"args":{"count":{"args":1,"kind":"Constant"},"from":"Top","objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Library"}}},"kind":"Zone"}},"kind":"Take"}"#.to_string()
+    } else {
+        format!(
+            r#"{{"args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{{"args":{{"kind":"Affected"}},"kind":"One"}},"zone":"{zone}"}}}}}},"kind":"Zone"}}"#
+        )
+    };
+    format!(
+        r#"{{"abilities":[{{"args":{{"affected":{{"Players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}},"changes":[{{"args":{{"PlayPermission":{{"action":"CastSpell","cards":{cards},"cast_effects":null,"counter_payment":null,"filter":{{"args":"Creature","kind":"CardType"}},"origins":["{zone}"],"terms":{{"cast_filter":null,"condition":null,"cost":"{cost}","during":{during},"effects":[],"face_down":null,"flash":false,"into_exile":false,"limit":{limit},"may_look":false,"spend_as":null,"then":null}}}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}},"kind":"Static"}}],"characteristics":{{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Generic":2}}],"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+    )
+}
+
+const MINE: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+
 fn face_rec(card: &str) -> FaceRec {
     FaceRec {
         oracle_id: "00000000-0000-0000-0000-000000000000".into(),
@@ -241,4 +258,55 @@ fn an_unread_term_refuses() {
         r.err().unwrap_or_default(),
         vec!["shape:play permission terms".to_owned()]
     );
+}
+
+/// CR 118.9, 601.3, 514.2: "once each turn" from each zone lowers to one
+/// limited permission, with the turn and cost terms it names.
+#[test]
+fn a_once_each_turn_cast_lowers_by_zone() {
+    use gx_ir::filter::Zone;
+    for (zone, cost, during, from, free, your_turn) in [
+        ("Graveyard", "Normal", MINE, Zone::Graveyard, false, true),
+        ("Graveyard", "Normal", "null", Zone::Graveyard, false, false),
+        ("Library", "Normal", MINE, Zone::Library, false, true),
+        ("Library", "Free", "null", Zone::Library, true, false),
+        ("Hand", "Free", MINE, Zone::Hand, true, true),
+    ] {
+        let card = each_turn(zone, cost, during, r#"{"EachTurn":1}"#);
+        let Some((scope, changes)) = the_static(&card) else {
+            return;
+        };
+        assert_eq!(scope, you(), "{zone} {cost}");
+        assert_eq!(
+            changes,
+            vec![Change::PlayLimited {
+                from,
+                filter: Box::new(Filter::Type(CardType::Creature)),
+                free,
+                your_turn,
+            }],
+            "{zone} {cost}"
+        );
+    }
+}
+
+/// A once-each-turn shape outside the table refuses by name, never lowers:
+/// two uses, a normal-cost cast from the hand, another `during`.
+#[test]
+fn another_once_each_turn_shape_refuses() {
+    for (zone, cost, during, limit) in [
+        ("Graveyard", "Normal", MINE, r#"{"EachTurn":2}"#),
+        ("Hand", "Normal", MINE, r#"{"EachTurn":1}"#),
+        (
+            "Graveyard",
+            "Normal",
+            r#"{"args":{"kind":"All"},"kind":"One"}"#,
+            r#"{"EachTurn":1}"#,
+        ),
+    ] {
+        let card = each_turn(zone, cost, during, limit);
+        let Some(r) = judge(&card) else { return };
+        let got = r.err().unwrap_or_default();
+        assert!(!got.is_empty(), "{zone} {cost} {during} {limit} lowered");
+    }
 }

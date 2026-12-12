@@ -645,12 +645,16 @@ recorded class reads moved:
   dirty in a slot input or the seats holding the monarch designation differ from the ones
   the header recorded at the last build (the designation moving from one seat to another
   leaves "some player is the monarch" as it was).
-- **The codes that read a seat** (`LIFE_AT_LEAST`, `LIFE_OVER_START`, `DURING_YOUR_TURN`
-  and the like). The pull tests the seats' dirty bits, of the game's seats only: the setup
-  of a two-seat game in a four-seat store marks all four, and no refresh takes a bit of a
-  seat past the count. `chars` takes `TURN` and the this-turn tallies' facets once it
-  has walked, since no view's refresh reads them; `sba_cand` takes the facets it reads. A
-  seat bit left set rebuilds at every pull.
+- **The codes that read a seat** (`LIFE_AT_LEAST`, `LIFE_OVER_START` and the like). The
+  pull tests the seats' dirty bits, of the game's seats only: the setup of a two-seat game
+  in a four-seat store marks all four, and no refresh takes a bit of a seat past the count.
+  `chars` takes the this-turn tallies' facets once it has walked, since no view's refresh
+  reads them; `sba_cand` takes the facets it reads. A seat bit left set rebuilds at every
+  pull.
+- **`DURING_YOUR_TURN`** is compared as state: the header holds the active player `chars`
+  last walked with (`ce::head::ACTIVE_SHIFT`), and the pull walks again when another
+  player is active. The dirty bit of seat facet `TURN` would not do: every pass of
+  priority writes it.
 - **A scope that reads the per-object history flags** is recorded as `TURN_HISTORY`. A
   fold that writes a flag marks a seat's tallies or the slot, and a rollback marks the
   slot. While a tally bit is set the battlefield is in R: the flag decides whom the

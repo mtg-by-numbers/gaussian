@@ -38,6 +38,16 @@ group! {
     /// summoning sick (CR 611.2c). Engine point `top-haste-ignored` in
     /// `gx-core::control::cast::origin::top_permit::grant`.
     TopHasteIgnored,
+    /// The use a once-each-turn cast spends is never recorded, so a second
+    /// spell the same turn is offered (CR 118.9, 601.3). Engine point
+    /// `limited-permit-never-burned` in
+    /// `gx-core::control::cast::origin::top_permit::each_turn`.
+    LimitedNeverBurned,
+    /// A once-each-turn permission limited to its controller's turns is
+    /// offered on every turn (CR 601.3). Engine point
+    /// `limited-permit-any-turn` in
+    /// `gx-core::control::cast::origin::top_permit::each_turn`.
+    LimitedAnyTurn,
     /// A cast from the top under an any-type permission is listed without its
     /// hybrid and Phyrexian symbols (CR 609.4b, 107.4e). Engine point
     /// `permit-top-skips-flex`.
@@ -55,6 +65,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TopGrantIgnoresMode, "top-grant-ignores-mode"),
     (M::TopHasteIgnored, "top-haste-ignored"),
     (M::TopSkipsFlex, "permit-top-skips-flex"),
+    (M::LimitedNeverBurned, "limited-permit-never-burned"),
+    (M::LimitedAnyTurn, "limited-permit-any-turn"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -109,6 +121,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["609.4b"],
         &["a-hybrid-symbol-is-still-paid-with-mana-of-any-type-from-the-top"],
     ),
+    (
+        M::LimitedNeverBurned,
+        &["601.3"],
+        &["one-spell-each-turn-from-your-graveyard"],
+    ),
+    (
+        M::LimitedAnyTurn,
+        &["601.3"],
+        &["a-your-turn-permission-is-not-offered-on-an-opponents-turn"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -121,6 +143,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TopGrantIgnoresMode, "gx-core::control::cast::origin"),
     (M::TopHasteIgnored, "gx-core::control::cast::origin"),
     (M::TopSkipsFlex, "gx-core::control::cast::origin"),
+    (M::LimitedNeverBurned, "gx-core::control::cast::origin"),
+    (M::LimitedAnyTurn, "gx-core::control::cast::origin"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

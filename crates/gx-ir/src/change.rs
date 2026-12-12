@@ -112,4 +112,20 @@ pub enum Change {
     /// their graveyard (CR 305.1, 305.2, 601.3). Each play is the turn's land
     /// play; no allowance of its own. Appended under D-LABEL.
     PlayLandsFromGraveyard(Box<crate::filter::Filter>),
+    /// The affected player may cast, once each turn, one spell that passes the
+    /// filter from `from` (their graveyard, their hand or the top card of
+    /// their library): for its normal mana cost, or for free when `free`
+    /// (CR 118.9, 601.3). With `your_turn` only during their own turns; the
+    /// use is the source's own, spent as the cast begins and freed at the
+    /// turn's end (CR 514.2, 400.7). Appended under D-LABEL.
+    PlayLimited {
+        /// The zone the spell is cast from.
+        from: crate::filter::Zone,
+        /// The spells it covers.
+        filter: Box<crate::filter::Filter>,
+        /// The spell is cast without paying its mana cost (CR 118.9).
+        free: bool,
+        /// Only during the controller's turns.
+        your_turn: bool,
+    },
 }

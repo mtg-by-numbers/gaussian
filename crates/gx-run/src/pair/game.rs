@@ -719,7 +719,7 @@ fn steps(
             ));
         }
         let seat = usize::from(live.dec.answerer);
-        lv::posed(&probe, &live.dec, live.g.turn_plan.turn_no);
+        lv::posed(&probe, &live.dec, &live.g);
         let i = live.ask(t, seed, &mut *arms[seat], &codes);
         let answered = lv::answered(&probe, &live.dec);
         if let Some(tr) = train.as_deref_mut() {

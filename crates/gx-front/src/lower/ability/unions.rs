@@ -188,7 +188,9 @@ fn deal_damage(op: &Value, a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// other operation goes to [`super::effect`].
 pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
     let a = args(op);
-    let is_union = |v: &Value| kind(v) == Some("Union");
+    // A word of five or more targets stays one set (`lanes::m1_t4::is_big_word`):
+    // the compiler gathers it into a set register (CR 601.2c, 608.2b).
+    let is_union = |v: &Value| kind(v) == Some("Union") && !super::super::lanes::m1_t4::big_word(v);
     match kind(op) {
         Some("CreateContinuousEffect")
             if a.get("affected")

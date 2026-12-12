@@ -1,0 +1,234 @@
+//! `gx-front::lower::library::look_read`: one reader of "look at (or reveal) the
+//! top N cards of your library, take some, put the rest somewhere" (CR 701.20a,
+//! 701.20e, 608.2d, 401.4), part by part, each refused by its name
+//! (`shape:look <part>`): `who` (you, from your library), `count` (a constant
+//! or X), `take` (`UpTo k`, `AnyNumber`, or `AsManyAsCan k` / `Exactly k`, a
+//! mandatory take), `constraint` (none, or `CanMoveTo` the take's own place),
+//! `to` (your hand, or the battlefield under your control, tapped or not) and
+//! `rest` (the graveyard, or the bottom at random).
+//!
+//! The take is one `ChooseObjects` over the looked-at cards (alone, or inside
+//! one `Optional`: then at most `k`, one pick list that may end at once), an
+//! optional `Reveal` of the selected (the card says so) and the `Move`. A chain
+//! starts only when the instruction after the look reads the looked-at cards;
+//! a chain of `look::match_look_take` is left to it, op for op. The result is
+//! the lane's `GxLookArrange` arguments (`lanes::m1p_look`) or the part refused.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::look::{
+    const_i64, effect_op, is_look_take, is_random_bottom_diff, is_you, move_dest, selected_id,
+};
+use super::{field, plain};
+use crate::json::Value;
+use crate::lower::lanes::m1p_look::{count_node, top_take_of};
+use crate::lower::{args, empty, kind};
+use gx_ir::effect::Destination;
+use gx_ir::library::Dest;
+
+/// A chain's instruction count and the lane's arguments, or the part refused.
+pub(crate) type Read = (usize, Result<Vec<(&'static str, Value)>, &'static str>);
+
+/// Whether `v` holds `Observed(id)` anywhere.
+fn mentions(v: &Value, id: i64) -> bool {
+    match v {
+        Value::Obj(m) => {
+            (kind(v) == Some("Observed") && args(v).int() == Some(id))
+                || m.iter().any(|(_, x)| mentions(x, id))
+        }
+        Value::Arr(xs) => xs.iter().any(|x| mentions(x, id)),
+        _ => false,
+    }
+}
+
+/// The looked-at cards of `r0` less the card moved by result `moved`.
+fn rest_of(v: &Value, r0: i64, moved: i64) -> bool {
+    let lib = field(args(v), "objects");
+    let gone = field(args(lib), "excluding");
+    let is_moved = |x: &Value| {
+        kind(x) == Some("Transition")
+            && field(args(x), "phase").str() == Some("Before")
+            && field(args(x), "result").int() == Some(moved)
+    };
+    kind(v) == Some("InZone")
+        && field(args(v), "zone").str() == Some("Library")
+        && kind(lib) == Some("Difference")
+        && kind(field(args(lib), "objects")) == Some("Observed")
+        && args(field(args(lib), "objects")).int() == Some(r0)
+        && (is_moved(gone) || matches!(args(gone).arr(), Some([x]) if is_moved(x)))
+}
+
+/// Where the rest goes: the graveyard, or the bottom at random.
+fn rest_to(i: &Value, r0: i64, moved: i64) -> Option<&'static str> {
+    match effect_op(i)? {
+        (_, "Move", m)
+            if empty(m.get("qualifiers"))
+                && rest_of(field(m, "objects"), r0, moved)
+                && field(m, "destination")
+                    .get("OwnersGraveyard")
+                    .is_some_and(plain) =>
+        {
+            Some("Graveyard")
+        }
+        (_, "ReorderLibrary", a)
+            if is_random_bottom_diff(a, r0, moved, None)
+                && rest_of(field(a, "objects"), r0, moved) =>
+        {
+            Some("Bottom")
+        }
+        _ => None,
+    }
+}
+
+/// The take's arguments: how many (`UpTo k` is an `Int`, else "Any" or
+/// "Exactly" and `take_n`), the filter, whether it is shown, the place, the
+/// `Move`'s result and the instructions the take used.
+struct Take<'a> {
+    count: Value,
+    take_n: Option<i64>,
+    pick: Option<&'a Value>,
+    show: bool,
+    to: (&'static str, bool),
+    moved: i64,
+    used: usize,
+    mandatory: bool,
+}
+
+/// A take read from `body`; `None` when it does not read the looked-at cards.
+fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static str>> {
+    let (r1, "ChooseObjects", a) = effect_op(body.first()?)? else {
+        return None;
+    };
+    let objs = field(a, "objects");
+    if !mentions(objs, r0) {
+        return None;
+    }
+    let c = field(a, "count");
+    let k = |n: &Value| const_i64(n).filter(|k| (1..255).contains(k));
+    let count = if c.str() == Some("AnyNumber") {
+        Some((Value::Str("Any".into()), None, false))
+    } else if let Some(n) = c.get("UpTo") {
+        k(n).map(|k| (Value::Int(k), None, false))
+    } else {
+        let n = ["AsManyAsCan", "Exactly"].iter().find_map(|w| c.get(w));
+        n.and_then(k)
+            .map(|k| (Value::Str("Exactly".into()), Some(k), true))
+    };
+    let Some((count, take_n, mandatory)) = count else {
+        return Some(Err("take"));
+    };
+    let (pick, whole) = if kind(objs) == Some("Matching") {
+        (
+            Some(field(args(objs), "filter")),
+            field(args(objs), "objects"),
+        )
+    } else {
+        (None, objs)
+    };
+    let whole = if kind(whole) == Some("InZone") {
+        field(args(whole), "objects")
+    } else {
+        whole
+    };
+    let (Some(r1), true) = (r1, is_you(field(a, "player"))) else {
+        return Some(Err("who"));
+    };
+    let show = matches!(body.get(1).and_then(effect_op),
+        Some((_, "Reveal", ra)) if selected_id(field(ra, "objects")) == Some(r1));
+    let i = 1 + usize::from(show);
+    let Some((Some(moved), "Move", m)) = body.get(i).and_then(effect_op) else {
+        return Some(Err("take"));
+    };
+    if !(kind(whole) == Some("Observed") && args(whole).int() == Some(r0))
+        || !empty(m.get("qualifiers"))
+        || selected_id(field(m, "objects")) != Some(r1)
+    {
+        return Some(Err("take"));
+    }
+    let dest = field(m, "destination");
+    let to = match move_dest(dest) {
+        Some((Dest::Zone(Destination::Hand), t)) => ("Hand", t),
+        Some((Dest::Battlefield, t)) => ("Battlefield", t),
+        _ => return Some(Err("to")),
+    };
+    let allowed = match field(a, "constraints").arr().unwrap_or(&[]) {
+        [] => true,
+        [c] => c.get("CanMoveTo").and_then(|c| c.get("destination")) == Some(dest),
+        _ => false,
+    };
+    if !allowed {
+        return Some(Err("constraint"));
+    }
+    Some(Ok(Take {
+        count,
+        take_n,
+        pick,
+        show,
+        to,
+        moved,
+        used: i + 1,
+        mandatory,
+    }))
+}
+
+/// The chain starting at `at`, when there is one: the look or reveal of the top
+/// cards of a library and the take that reads them.
+pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
+    if is_look_take(ins, at) {
+        return None;
+    }
+    let (Some(r0), head @ ("LookAt" | "Reveal"), h) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let (n, owner) = top_take_of(field(h, "objects"))?;
+    let next = ins.get(at + 1)?;
+    let may = kind(next) == Some("Optional");
+    let body = if may {
+        field(field(args(next), "body"), "instructions").arr()?
+    } else {
+        &ins[at + 1..]
+    };
+    let found = take_of(body, r0)?;
+    let after = at
+        + if may {
+            2
+        } else {
+            1 + found.as_ref().map_or(1, |t| t.used)
+        };
+    let rest_at = ins.get(after);
+    // A refusal takes the rest too, when it reads the looked-at cards.
+    let used = after + usize::from(rest_at.is_some_and(|i| mentions(i, r0))) - at;
+    let take = match found {
+        Ok(t) if !(may && t.mandatory) => t,
+        Ok(_) => return Some((used, Err("take"))),
+        Err(why) => return Some((used, Err(why))),
+    };
+    if !is_you(owner) || (head == "LookAt" && !is_you(field(h, "player"))) {
+        return Some((used, Err("who")));
+    }
+    if !count_node(n) {
+        return Some((used, Err("count")));
+    }
+    let Some(rest) = rest_at.and_then(|i| rest_to(i, r0, take.moved)) else {
+        return Some((used, Err("rest")));
+    };
+    let s = |v: &str| Value::Str(v.into());
+    let (to, tapped) = take.to;
+    let mut out = vec![
+        ("n", n.clone()),
+        ("pick", take.pick.cloned().unwrap_or(Value::Null)),
+        ("take", take.count),
+        ("reveal", Value::Bool(take.show || head == "Reveal")),
+        ("to", s(to)),
+        ("tapped", Value::Bool(tapped)),
+        ("rest", s(rest)),
+        ("permanent", Value::Bool(to == "Battlefield")),
+    ];
+    if let Some(k) = take.take_n {
+        out.push(("take_n", Value::Int(k)));
+    }
+    if head == "Reveal" {
+        out.push(("reveal_all", Value::Bool(true)));
+    }
+    Some((used, Ok(out)))
+}

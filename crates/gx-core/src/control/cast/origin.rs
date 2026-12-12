@@ -239,7 +239,7 @@ fn others<
         if permitted && !exile_permit::push(cx, seat, (slot, card), sink, memo) {
             return;
         }
-        if offered && !top_permit::push(cx, seat, (slot, card), sink, memo, &offers) {
+        if offered && !top_permit::offer(cx, seat, (slot, card), sink, memo, &offers) {
             return;
         }
     }

@@ -45,6 +45,19 @@ pub enum RuleWord {
     /// graveyard, the land cards the filter passes, as the turn's land plays
     /// (CR 305.1, 305.2).
     PlayLandsFromGrave(super::ability::FilterWords),
+    /// `play-limited grave|hand|top "FILTER" [free] [your-turn]`: once each
+    /// turn its controller may cast one spell the filter passes from the zone
+    /// (CR 118.9, 601.3, 514.2).
+    PlayLimited {
+        /// `gx_prog::player_rule::limited` zone bit.
+        zone: u8,
+        /// The spells it covers.
+        filter: super::ability::FilterWords,
+        /// Without paying the mana cost.
+        free: bool,
+        /// Only on the controller's turns.
+        your_turn: bool,
+    },
     /// `spend-any-type "FILTER"`: its controller may spend mana as though it
     /// were mana of any type to cast the spells the filter passes (CR 609.4b).
     SpendAnyType(super::ability::FilterWords),
@@ -105,6 +118,7 @@ fn player_rule(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         "play-lands-from-grave" => {
             RuleWord::PlayLandsFromGrave(filter_words(line, &c.string("a land filter")?)?)
         }
+        "play-limited" => play_limited(c, line)?,
         "spend-any-type" => {
             RuleWord::SpendAnyType(filter_words(line, &c.string("a spell filter")?)?)
         }
@@ -152,3 +166,34 @@ pub const WORDS: &[Word] = &[
         help: "cant-be-countered: the spell can't be countered (CR 101.2)",
     },
 ];
+
+/// `play-limited grave|hand|top "FILTER" [free] [your-turn]` (the word is read).
+fn play_limited(c: &mut Cur<'_>, line: u32) -> Result<RuleWord, Problem> {
+    let zone = match c.word("grave, hand or top")? {
+        "grave" => gx_prog::player_rule::limited::GRAVE,
+        "hand" => gx_prog::player_rule::limited::HAND,
+        "top" => gx_prog::player_rule::limited::TOP,
+        w => {
+            return err(
+                line,
+                format!("player-rule play-limited {w:?}: grave, hand or top"),
+            );
+        }
+    };
+    let filter = filter_words(line, &c.string("a spell filter")?)?;
+    let (mut free, mut your_turn) = (false, false);
+    while let Some(w) = c.peek_word() {
+        match w {
+            "free" => free = true,
+            "your-turn" => your_turn = true,
+            _ => break,
+        }
+        c.word("free or your-turn")?;
+    }
+    Ok(RuleWord::PlayLimited {
+        zone,
+        filter,
+        free,
+        your_turn,
+    })
+}

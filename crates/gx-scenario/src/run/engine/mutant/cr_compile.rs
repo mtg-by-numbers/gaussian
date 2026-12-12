@@ -102,17 +102,20 @@ impl super::Mutation {
             Self::CrCompileUnblocked(m) => Some(super::cr_compile_unblocked::toggle(m)),
             Self::CrCompileMayBy(m) => Some(super::cr_compile_mayby::toggle(m)),
             Self::CrCompileChooseAct(m) => Some(super::cr_compile_choose_act::toggle(m)),
+            Self::CrCompileSearchInBody(m) => Some(super::cr_compile_search_in_body::toggle(m)),
             Self::CrCompileD(m) => Some(super::cr_compile_d::toggle(m)),
             Self::CrCompileFramesA(m) => Some(super::cr_compile_frames_a::toggle(m)),
             Self::CrCompileR8(m) => Some(super::cr_compile_r8::toggle(m)),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),
             Self::EngGrantedMechanic(m) => Some(super::eng_granted_mechanic::toggle(m)),
+            Self::EngCostFilter(m) => Some(super::eng_cost_filter::toggle(m)),
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
             Self::CastFromCond(m) => super::cast_from_cond::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
+            Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
             // The rule-wide "restricted mana carries no restriction" (CR 106.6)
             // breaks a real card's restricted unit the same way.
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {

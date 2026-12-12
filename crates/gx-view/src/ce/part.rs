@@ -304,6 +304,15 @@ pub trait Program {
         let _ = routine;
         0
     }
+    /// The target-count mask of spell `routine` (CR 601.2c, 107.3a): for each
+    /// target of a word whose number the announced X bounds, bit `i` when no
+    /// more than X are chosen and bit `8 + i` when no fewer than X may be (the
+    /// word is found by [`Program::up_to_targets`]'s continuation bits). 0 by
+    /// default: every word's number is its places.
+    fn target_counts(&self, routine: u16) -> u16 {
+        let _ = routine;
+        0
+    }
     /// Modes chosen and per-extra-mode surcharge for modal spell `routine`
     /// (CR 700.2, 700.2d, 702.120a). [`gx_prog::spell::ModePick::ONE`] by default.
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {

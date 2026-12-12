@@ -111,7 +111,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(e);
     }
     // CR 601.3: the allowance a graveyard permission spends, under the cast's mark.
-    super::origin::top_permit::burn(cx, r.seat, r.burn)?;
+    super::origin::top_permit::burn(cx, r.seat, r.obj, r.burn)?;
     Ok(())
 }
 

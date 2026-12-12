@@ -1,0 +1,42 @@
+# "Once during each of your turns" limits the permission to its controller's
+# turns (CR 601.3): with an opponent's spell on the stack in that opponent's
+# turn the instant card is not offered to its controller, though the use is
+# unspent. The opponent's own permission, with no such limit, is offered to
+# them at sorcery timing: an empty stack, not with a spell on it.
+scenario a-your-turn-permission-is-not-offered-on-an-opponents-turn
+cites 601.3
+source cr-rule 601.3
+seats 2
+format duel
+tag cast zones limit
+def "Lens of Return" enchantment player-rule play-limited grave "instant" your-turn
+def "Open Lens" enchantment player-rule play-limited grave "creature"
+def "Quick Charm" instant cost {0}
+def "Wanderer Bear" creature 2/2 colour G cost {0}
+
+[setup]
+card p1 battlefield "Lens of Return" as @lens
+card p1 graveyard "Quick Charm" as @charm
+card p2 battlefield "Open Lens" as @open
+card p2 graveyard "Wanderer Bear" as @bear
+card p2 hand "Quick Charm" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+castable-as @bear grave-limited
+
+[actions]
+p2 cast @spell
+
+[expect]
+not-castable-as @bear grave-limited
+
+[actions]
+p2 pass
+
+[expect]
+decision p1 priority
+not-castable-as @charm grave-limited

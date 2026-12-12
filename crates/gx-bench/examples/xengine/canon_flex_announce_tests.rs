@@ -35,6 +35,8 @@ const CARD_HYBRID_ACT: u16 = 5;
 const CARD_X_PHYREXIAN_ACT: u16 = 6;
 /// Artifact with ability 0 `{1}: no-op` and ability 1 `{1}{R/G}: no-op`.
 const CARD_TWO_ACT: u16 = 7;
+/// Creature with disguise `{1}{R/G}`, put onto the battlefield face down (CR 702.168a).
+const CARD_HIDDEN: u16 = 8;
 
 const RED_1: u32 = unit::word(unit::key(0, 3, unit::GENERIC), 1);
 const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
@@ -100,7 +102,7 @@ impl Program for FlexActBook {
                 name,
                 ..Face::default()
             },
-            CARD_PHYREXIAN_ACT => Face {
+            CARD_PHYREXIAN_ACT | CARD_HIDDEN => Face {
                 types: types::ARTIFACT | types::CREATURE,
                 power: 2,
                 toughness: 2,
@@ -200,6 +202,18 @@ impl Program for FlexActBook {
         self.ability(rel / 2, 0, (rel % 2) as u8)
     }
 
+    fn morph_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
+        (card == CARD_HIDDEN).then_some([0, 0, 0, 0, 0, 0, 0, 1])
+    }
+
+    fn morph_flex(&self, card: u16) -> &[Leg] {
+        if card == CARD_HIDDEN {
+            &HYBRID_RG_LEGS
+        } else {
+            &[]
+        }
+    }
+
     fn has_flex_mana(&self) -> bool {
         true
     }
@@ -233,6 +247,9 @@ fn create_board(
         let sl = &mut EmitStore::regions(sess.g).slots[usize::from(created.slot)];
         sl.set_controller(0);
         sl.status &= !status::SICK;
+        if card == CARD_HIDDEN {
+            sl.status |= status::FACE_DOWN;
+        }
         slots.push(created.slot);
     }
     sess.refs.sync_created(sess.g);
@@ -269,7 +286,10 @@ fn trigger_activation(
         let n = sess.list_codes(&dec, &mut buf);
         if dec.kind == DecisionKind::Priority
             && dec.seat == 0
-            && let Some(ci) = buf[..n].iter().position(|&c| c == target_code)
+            && let Some(ci) = buf[..n].iter().position(|&c| {
+                c == target_code
+                    || matches!(decode(c), Action::TurnFaceUp { slot } if slot == spec.slot)
+            })
         {
             let purpose = pack(
                 act::ACTIVATE,
@@ -542,4 +562,33 @@ fn follower_settles_hybrid_activation_on_second_ability_ordinal() {
         run.trace
     );
     assert!(run.tapped[1] && run.tapped[2], "both duals tapped");
+}
+
+/// Turning a permanent face up pays a hybrid symbol as an activation does: no
+/// `CHOOSE` for which colour (CR 116.2b, 107.4e, 702.168d).
+#[test]
+fn turning_face_up_settles_a_hybrid_symbol_without_choose_num() {
+    let run = run_activate(
+        &[
+            (300, CARD_HIDDEN),
+            (301, CARD_DUAL_LAND),
+            (302, CARD_DUAL_LAND),
+        ],
+        0,
+        0,
+        false,
+        None,
+    );
+    assert!(!run.stopped, "unexpected stop:\n{}", run.trace);
+    assert!(run.returned_priority, "must return to priority");
+    assert!(
+        choose_records(&run.trace).is_empty(),
+        "the payment settles the symbol:\n{}",
+        run.trace
+    );
+    assert_eq!(
+        run.tapped,
+        [false, true, true],
+        "{{1}}{{R/G}} from two lands"
+    );
 }

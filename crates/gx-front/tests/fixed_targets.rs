@@ -323,7 +323,7 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
         assert_eq!(b.targets[n - 1].filter, Filter::AllOf(want));
     }
     let var = spell(
-        &[perm_spec(0, r#"{"Exactly":{"kind":"AnnouncedX"}}"#, CREATURE)],
+        &[perm_spec(0, r#"{"Exactly":{"kind":"CountPlayers"}}"#, CREATURE)],
         &[destroy(&targets(0))],
     );
     assert_eq!(refusal(&var), "shape:cost count");

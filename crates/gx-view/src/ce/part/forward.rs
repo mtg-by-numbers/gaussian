@@ -160,6 +160,9 @@ macro_rules! forward_program {
         fn up_to_targets(&$s, routine: u16) -> u16 {
             $inner.up_to_targets(routine)
         }
+        fn target_counts(&$s, routine: u16) -> u16 {
+            $inner.target_counts(routine)
+        }
         fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
             $inner.mode_pick(routine)
         }
