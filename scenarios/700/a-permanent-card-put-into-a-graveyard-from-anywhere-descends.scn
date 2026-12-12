@@ -13,7 +13,7 @@ tag history turn zone
 
 def "Cull Ritual" sorcery cost {0} does "DISCARD ctx.controller, #1, #1; MILL ctx.controller, #1; RET"
 def "Snuff" sorcery cost {0} target creature does "DESTROY r0; RET"
-def "Tally Read" instant cost {0} does "GET_TALLY r0, ctx.controller, #17; GAIN_LIFE ctx.controller, r0; RET"
+def "Tally Read" instant cost {0} does "GET_TALLY r0, ctx.controller, #18; GAIN_LIFE ctx.controller, r0; RET"
 def "Stray Beast" creature 2/2
 def "Stray Land" land
 def "Ash Sprite" creature 1/1
