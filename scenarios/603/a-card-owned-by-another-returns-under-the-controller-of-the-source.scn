@@ -1,6 +1,6 @@
-# A real creature (Oracle id 4af61d45-7114-4eb4-a905-9e03caf87454): "Whenever
-# this creature or another nontoken creature you control dies, return that card
-# to the battlefield under your control at the beginning of the next end step."
+# A real creature (Oracle id 4af61d45-7114-4eb4-a905-9e03caf87454): when it or
+# another nontoken creature of its controller dies, the card comes back under that
+# player's control as the next end step begins.
 # Four seats. p2 owns a creature p1 controls; it is destroyed in the second main phase, and the delayed
 # trigger p1 controls returns the card under p1's control, not its owner's
 # (CR 603.7c, 400.7).
