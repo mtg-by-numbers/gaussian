@@ -25,8 +25,8 @@
 //! is 0 after that one flag: all units admitted, as before this file existed.
 //!
 //! Cost: absent, one program flag per payment frame or listing test.
-//! Present, one test of each of the 63 type classes per payment, at its
-//! total (a loop over six-bit codes, no table, no allocation), and one pass
+//! Present, one test of each of the eight uses per payment, at its total (no
+//! table, no allocation), and one pass
 //! over the program's subtype list (`Program::mana_subtypes`), which is empty
 //! for a program whose restricted mana names only card types. Structural
 //! recovery: the loop could be cut to the classes the pool and the supply
@@ -122,6 +122,27 @@ fn mask_for(
     )
 }
 
+/// The type classes (1 to 63) a spell of card types `spell` is admitted by, or
+/// else an ability whose source has card types `ability`: a class is a pair of
+/// codes, the spell use in bits 3 to 5 and the ability use in bits 0 to 2, so
+/// the answer is whole rows of eight for a spell and whole columns for an
+/// ability. Eight tests, not one for each class.
+const fn type_classes(spell: Option<u16>, ability: Option<u16>, on_bf: bool) -> u64 {
+    let (mut out, mut code) = (0u64, 0u8);
+    while code < 8 {
+        match (spell, ability) {
+            (Some(t), _) if group(code, t) => out |= 0xFF << (8 * code),
+            (None, Some(t)) if ability_group(code, t, on_bf) => {
+                out |= 0x0101_0101_0101_0101 << code;
+            }
+            _ => {}
+        }
+        code += 1;
+    }
+    // Class 0 is unrestricted mana: no class of its own.
+    out & !1
+}
+
 fn mask_with(
     spell: Option<u16>,
     ability: Option<u16>,
@@ -131,19 +152,7 @@ fn mask_with(
     all_creature: bool,
     prog: Option<&dyn Program>,
 ) -> u128 {
-    let mut out = 0u128;
-    let mut c = 1u8;
-    while c < 64 {
-        let ok = match (spell, ability) {
-            (Some(t), _) => group(c >> 3, t),
-            (_, Some(t)) => ability_group(c & 7, t, on_bf),
-            _ => false,
-        };
-        if ok {
-            out |= 1 << c;
-        }
-        c += 1;
-    }
+    let mut out = u128::from(type_classes(spell, ability, on_bf));
     // A subtype restriction admits a spell whose face has the subtype (or
     // every creature type via changeling), and an ability only when its entry
     // is flagged `MANA_SUB_ABILITY` and the source is a permanent on the
@@ -472,5 +481,27 @@ mod tests {
         assert_ne!(on & (1u128 << 1), 0);
         assert_ne!(on & (1u128 << 3), 0, "artifact permanent on battlefield");
         assert_ne!(on & (1u128 << 64), 0, "subtype permanent on battlefield");
+    }
+
+    /// Rows and columns give what one test for each class gives (CR 106.6).
+    #[test]
+    fn type_classes_are_each_class_tested() {
+        for t in 0..=u16::MAX {
+            for (spell, ability, on_bf) in [
+                (Some(t), None, true),
+                (Some(t), Some(!t), false),
+                (None, Some(t), true),
+                (None, Some(t), false),
+                (None, None, true),
+            ] {
+                let each = (1..64u8).filter(|&c| match (spell, ability) {
+                    (Some(t), _) => group(c >> 3, t),
+                    (_, Some(t)) => ability_group(c & 7, t, on_bf),
+                    _ => false,
+                });
+                let want = each.fold(0u64, |m, c| m | 1 << c);
+                assert_eq!(type_classes(spell, ability, on_bf), want, "{t:#x}");
+            }
+        }
     }
 }
