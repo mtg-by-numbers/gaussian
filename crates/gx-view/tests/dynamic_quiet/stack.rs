@@ -144,3 +144,37 @@ fn an_answered_condition_is_not_asked_again() {
     w.em(Event::new(EventKind::TurnBegin, 0).with_seat(1));
     assert_eq!(w.pt(1), (1, 1), "a new turn is read");
 }
+
+/// CR 604.3, 613.4: sources of every seat that count the same types are
+/// answered by one pass over the battlefield a walk, each from its own seat.
+#[test]
+#[cfg(debug_assertions)]
+fn one_pass_counts_for_every_source_and_seat() {
+    gx_alloc::alone!();
+    let mut w = World::new();
+    w.setup(4);
+    // Seat 0 controls four creatures with its sources, seat 1 three, seat 2 one.
+    for (s, (seat, card)) in [
+        (0, CROWD),
+        (0, SWARM),
+        (0, HOST),
+        (0, HOST),
+        (1, SWARM),
+        (1, SWARM),
+        (1, HOST),
+        (2, CROWD),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        w.create(seat, s as u32, card);
+    }
+    let before = chars::count_passes();
+    let _ = w.pt(0);
+    assert_eq!(chars::count_passes() - before, 1, "one pass a walk");
+    let got = [0, 1, 4, 5, 7].map(|s| chars::get(&w.d.view(), s).expect("slot").power);
+    // A crowd is a 1/1 with +1/+1 for each; a swarm is as large as its side.
+    assert_eq!(got, [5, 4, 3, 3, 2]);
+    w.leave(6);
+    assert_eq!((w.pt(4), w.pt(1)), ((2, 2), (4, 4)), "counted again");
+}

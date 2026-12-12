@@ -27,6 +27,7 @@ pub fn lowers(m: &str) -> bool {
         || m == super::evoke::NAME
         || m == super::buyback::NAME
         || m == super::squad::NAME
+        || m == super::offspring::NAME
         || m == super::spectacle::NAME
         || m == super::freerunning::NAME
         || super::dash::lowers(m)

@@ -99,6 +99,10 @@ pub enum Rest {
     /// Exile: each card is exiled as it is taken from the top, and stays
     /// there.
     Exile,
+    // SIGN: #4370 PR 2, appended
+    /// The bottom of the library, in an order the player chooses and shows to
+    /// nobody (CR 401.4).
+    BottomChosen,
 }
 
 /// One library instruction (CR 701.23, 701.24, 701.22, 701.25).
@@ -295,8 +299,9 @@ pub enum Library {
     /// when it holds fewer, CR 406.1, 401.2) and `player` may play them until
     /// `until` (CR 601.2, 305.1); the cards stay their owner's (CR 108.3,
     /// 400.3). `cast_only` lets `player` cast them but not play a land of
-    /// them; `any_mana` lets mana of any type pay for the cast (CR 609.4b).
-    /// Both only with [`HeldUntil::WhileExiled`].
+    /// them; `any_mana` lets mana of any type pay for the cast, `any_colour`
+    /// mana of any colour, not {C} (CR 609.4b, 107.4c); not both,
+    /// and only with [`HeldUntil::WhileExiled`].
     ExileHeld {
         /// Whose library.
         owner: PlayerRef,
@@ -310,5 +315,7 @@ pub enum Library {
         cast_only: bool,
         /// Mana of any type may be spent to cast them.
         any_mana: bool,
+        /// Mana of any colour, not {C}, may be spent to cast them.
+        any_colour: bool,
     },
 }

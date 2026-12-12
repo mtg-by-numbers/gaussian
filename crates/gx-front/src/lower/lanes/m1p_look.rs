@@ -605,6 +605,7 @@ fn arrange(a: &Value) -> Result<Effect, Refusal> {
     let rest = match field(a, "rest").str() {
         Some("Graveyard") => Rest::Graveyard,
         Some("Bottom") => Rest::Bottom,
+        Some("BottomChosen") => Rest::BottomChosen,
         _ => Rest::Top,
     };
     let n = number(field(a, "n"))?;

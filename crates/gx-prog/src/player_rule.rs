@@ -105,6 +105,8 @@ pub mod permit {
     /// 305.1); without it the rule is a permission to cast spells (CR 601.3)
     /// and a land card is never offered as a land play (CR 305.9).
     pub const LANDS: u8 = 8;
+    /// As [`ANY_MANA`] but for any colour: {C} is not paid (CR 609.4b, 107.4c).
+    pub const ANY_COLOUR: u8 = 16;
 }
 
 /// One player rule of a face (CR 402.2, 305.2, 601.3e, 702.11c).

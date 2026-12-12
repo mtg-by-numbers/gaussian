@@ -826,6 +826,38 @@ nothing in core crates.
 - **Every citation exists.** A scenario citing an id not at the pin is `invalid`,
   and the corpus test fails.
 
+### Templates and relations
+
+A relation re-runs a scenario that already passes, with its text changed in a way the rules say
+cannot matter, and the verdict must not change (`template::relate`, run by `gx-template`
+over the tracked scenarios). It needs no second engine and no new expected value: the scenario's
+own `[expect]` facts are the oracle.
+
+- **`rotate`**: every seat `pK` becomes `p((K-1+by) mod seats + 1)` in the setup, the actions and
+  the expectations (by 1, and by 2 for four seats). A fact that held for the first seat must hold for
+  the seat that takes its place; a bug that reads "seat 0" where it means "the controller" shows here.
+- **`pad`**: one card, `card pN exile "Filler Card"` (N the last seat), directly after `[setup]`.
+  A bug that reads a slot, an index or a count that an irrelevant card moves shows here.
+
+Both work on text, token by token: a comment, a quoted string and a `@handle` are never touched, and
+the result gets a new scenario name. A scenario is eligible only when it passes unchanged and none of
+these holds: `start game` (the seating and the shuffles depend on the seats); an action `choose` with
+an integer; a `def` with effect code (a quoted string with `ctx.` or `RET`) or a seat word; `op REVEAL`;
+`tape seating`; and, for `pad`, a `count SEAT exile` or a `deck` fact (the card is counted).
+
+A generated case ends in one of three outcomes, never mixed: **pass**; **finding**, an `[expect]` fact
+differs (the engine is wrong, or the relation or template says too much); **misfit**, the case was
+refused, left a decision open, is invalid or does not parse (the relation or template is wrong, not the
+engine). A statement the engine cannot run yet is `unsupported`, as `not-impl` is for a scenario. Only
+a differing `[expect]` fact is a finding, and nothing else is a pass.
+
+Nothing generated is tracked and nothing generated feeds the ledger. A failing case is written
+as an ordinary `.scn` (`gx-template --out`, default `.spike/template-fail`), in the folder of its first
+cited id; it becomes a tracked scenario only when it finds a bug or kills a mutant nothing else kills,
+and then it is a scenario like any other. Expansion is deterministic: sorted path order, no clock, no
+random source, the same bytes on a second run. Measured at the commit this section was written
+against, in a debug build: rotate 1,857 runs and pad 1,189 runs, all passing, about two minutes in all.
+
 ### Failure modes
 
 <details>

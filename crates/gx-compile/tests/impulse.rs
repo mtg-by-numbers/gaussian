@@ -128,7 +128,7 @@ fn choosing_one_refuses() {
 fn held(
     (owner, player): (PlayerRef, PlayerRef),
     until: HeldUntil,
-    (cast_only, any_mana): (bool, bool),
+    (cast_only, any_mana, any_colour): (bool, bool, bool),
 ) -> Body {
     Body {
         targets: Vec::new(),
@@ -139,27 +139,29 @@ fn held(
             until,
             cast_only,
             any_mana,
+            any_colour,
         }))],
         ..Default::default()
     }
 }
 
 /// CR 611.2a, 609.4b: the held window is `until` 3, bit 3 cast only, bit 4 any
-/// type, bit 5 "the controller plays"; the first operand is the library's player.
+/// type, bit 5 "the controller plays", bit 6 any colour; the first operand is the library's player.
 #[test]
 fn the_held_window_is_the_index_operand() {
     for (flags, imm) in [
-        ((false, false), 0b10_0110),
-        ((true, false), 0b10_1110),
-        ((false, true), 0b11_0110),
-        ((true, true), 0b11_1110),
+        ((false, false, false), 0b10_0110),
+        ((true, false, false), 0b10_1110),
+        ((false, true, false), 0b11_0110),
+        ((true, true, false), 0b11_1110),
+        ((false, false, true), 0b110_0110),
     ] {
         let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::WhileExiled, flags);
         let (args, library) = impulse(&b).expect("compiles");
         assert_eq!(args[2], Arg::Imm(imm), "{flags:?}");
         assert!(library);
     }
-    let b = held((PlayerRef::Target(0), PlayerRef::You), HeldUntil::ThisTurn, (false, false));
+    let b = held((PlayerRef::Target(0), PlayerRef::You), HeldUntil::ThisTurn, (false, false, false));
     let (args, _) = impulse(&b).expect("compiles");
     assert_eq!(args[2], Arg::Imm(0b10_0000), "another library for a turn");
     assert_ne!(args[0], Arg::Imm(0), "the library's player is read");
@@ -168,8 +170,8 @@ fn the_held_window_is_the_index_operand() {
 /// Cast only needs the held window, and the owner may not play: refused by name.
 #[test]
 fn a_held_part_without_its_window_refuses() {
-    let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::ThisTurn, (true, false));
+    let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::ThisTurn, (true, false, false));
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held window"));
-    let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), HeldUntil::WhileExiled, (false, false));
+    let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), HeldUntil::WhileExiled, (false, false, false));
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held player"));
 }

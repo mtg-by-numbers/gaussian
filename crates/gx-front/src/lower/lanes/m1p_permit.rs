@@ -283,10 +283,11 @@ fn top(parts: &[(&str, &Value)]) -> Result<Change, Refusal> {
     };
     // CR 609.4b: "spend mana as though it were mana of any type" over exactly
     // the spells the permission covers.
-    let any_mana_type = match spend {
-        None => false,
+    let (any_mana_type, any_colour) = match spend {
+        None => (false, false),
         Some(s) => {
-            let same = s.get("spend_as").and_then(Value::str) == Some("AnyColor")
+            let how = s.get("spend_as").and_then(Value::str);
+            let same = matches!(how, Some("AnyColor" | "AnyType"))
                 && s.get("on")
                     .and_then(|o| o.get("Spells"))
                     .zip(node.get("filter"))
@@ -294,7 +295,7 @@ fn top(parts: &[(&str, &Value)]) -> Result<Change, Refusal> {
             if !same {
                 return Err(shape("spend mana as"));
             }
-            true
+            (how == Some("AnyType"), how == Some("AnyColor"))
         }
     };
     let filter = Box::new(spell_filter);
@@ -303,11 +304,13 @@ fn top(parts: &[(&str, &Value)]) -> Result<Change, Refusal> {
             filter,
             look,
             any_mana_type,
+            any_colour,
         },
         Some(grant) => Change::PlayFromTopGrant {
             filter,
             look,
             any_mana_type,
+            any_colour,
             grant,
         },
     })
