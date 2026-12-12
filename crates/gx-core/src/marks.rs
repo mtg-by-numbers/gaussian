@@ -196,8 +196,16 @@ pub mod link {
     /// object-lifetime mark, so CR 400.7 ends it when the card leaves exile.
     pub const WARPED: u16 = 0x7F6E;
 
+    /// Id on the copy of a prepared permanent's prepare spell, in exile (CR 723.3c,
+    /// 707.10), holding the link tag of the permanent: the copy stays only while
+    /// that permanent is on the battlefield, phased in and prepared
+    /// (`exec::prepare::holds`, spared by the 704.5e check). An object-lifetime
+    /// mark: the owner is the copy, so CR 400.7 ends it with the copy.
+    pub const PREPARED_COPY: u16 = 0x7F70;
+
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
+        (PREPARED_COPY, "PREPARED_COPY"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -240,7 +248,7 @@ pub mod link {
     /// [`CARD`]. `gx-blob::canon` mirrors this predicate (pinned equal by
     /// `crates/gx-scenario/tests/blob_link_tag.rs`) and rewrites `value`'s
     /// slot during canonical order.
-    pub const TAG_VALUED: &[(u16, u16)] = &[CARD];
+    pub const TAG_VALUED: &[(u16, u16)] = &[CARD, (PREPARED_COPY, PREPARED_COPY)];
 
     /// Every named link id in [`ALL`] whose `value` is not an object tag
     /// (seat masks, choice indices, counters, modes, permits, delayed row

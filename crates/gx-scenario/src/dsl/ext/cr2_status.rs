@@ -97,6 +97,16 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         help: "not-renowned @h: the permanent is not renowned (CR 702.112a, 702.112b)",
     },
     ExtWord {
+        name: "prepared",
+        parse: handle,
+        help: "prepared @h: the permanent has the prepared designation (CR 723.3a)",
+    },
+    ExtWord {
+        name: "not-prepared",
+        parse: handle,
+        help: "not-prepared @h: the permanent is not prepared (CR 723.3a)",
+    },
+    ExtWord {
         name: "ring-bearer",
         parse: handle,
         help: "ring-bearer @h: the permanent has the Ring-bearer designation (CR 701.54a)",

@@ -14,6 +14,11 @@ use gx_core::marks::{link, routine, used_rows};
 /// that says why it is not an id. A line the tree no longer has is stale.
 const ALLOWED: &[(&str, &str, &str)] = &[
     (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7F70",
+        "mirror of link::PREPARED_COPY (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
         "gx-core/src/control/activate/costs/loyalty.rs",
         "0x7FFF",
         "mask of the routine field in a once-each-turn key, not an id",

@@ -1,0 +1,47 @@
+# The copy of a prepare spell stays only while its permanent is on the
+# battlefield and prepared (CR 723.3c): the permanent stops being
+# prepared, or leaves, and the copy ceases; prepared again, a new copy is made.
+scenario the-copy-of-a-prepare-spell-goes-when-its-permanent-is-not-prepared
+cites 723.3c
+source cr-rule 723.3c
+seats 2
+format duel
+tag designation
+def "Dusk Lanternkeep" creature 2/2 cost {1}{W} back "Lanternkeep Rite" layout prepare
+def "Lanternkeep Rite" sorcery cost {W} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 battlefield "Dusk Lanternkeep" as @warden
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @warden prepared 0
+p1 pass
+
+[expect]
+prepared @warden
+count p1 exile 1
+
+[actions]
+p1 op UNDESIGNATE @warden prepared
+p2 pass
+
+[expect]
+not-prepared @warden
+count p1 exile 0
+
+[actions]
+p1 op DESIGNATE @warden prepared 0
+
+[expect]
+count p1 exile 1
+
+[actions]
+p1 op MOVE @warden graveyard
+p1 pass
+
+[expect]
+count p1 exile 0
