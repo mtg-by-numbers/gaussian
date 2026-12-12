@@ -5,6 +5,7 @@ Where each directory of the repository lives, what calls it and whether it is st
 <!-- main-table -->
 | Directory | Purpose | Entry point | State | Area |
 |---|---|---|---|---|
+| `.cargo` | Cargo settings for this repository: the test thread cap | `.cargo/config.toml` | live | area/pipeline |
 | `.github` | Workflows of the pull request check, merge group, report, pages and pins; code owners | `.github/workflows/gate.yml` | live | area/pipeline |
 | `alloc` | Allocation sign-off ids that tests may allocate under | `alloc/signoffs.toml` | live | area/alloc |
 | `crates` | The Rust workspace, one crate per row of the module map | `Cargo.toml` (root); module map in `docs/hld/00-overview.md` | live | area/core |

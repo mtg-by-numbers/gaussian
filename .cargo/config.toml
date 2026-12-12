@@ -1,0 +1,5 @@
+# Settings for `cargo` in this repository. Bazel reads none of this (tools/build/tests.bzl caps its own tests).
+[env]
+# libtest starts a thread per core. On a large machine that is over a hundred tests at once, each lowering
+# real cards: one `cargo test -p gx-bench` took 10 GB and 30 cores. A value already in the environment wins.
+RUST_TEST_THREADS = "8"
