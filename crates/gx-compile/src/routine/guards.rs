@@ -77,11 +77,9 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // it made (`exec::moved`), so the read takes it as it is.
         ObjRef::TargetBecame(i) => Ok(format!("r{i}")),
         // The source's card after it left is found by a loop (`routine::follow`),
-        // never held as an operand; the event subject's new object needs `FOLLOW`.
+        // never held as an operand; the event subject's new object is read by `FOLLOW`.
         ObjRef::SourceBecame => Err("engine:object after a move not built: operand source".into()),
-        ObjRef::EventDestination => {
-            Err("engine:object after a move not built: operand event".into())
-        }
+        ObjRef::EventDestination => super::event_destination(t),
         // SK-E1 (seam 12-04): built by that lane.
         ObjRef::EventSubject => Err("engine:event subject".into()),
     }

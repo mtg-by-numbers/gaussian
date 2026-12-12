@@ -13,6 +13,13 @@ pub const REGS: u16 = 8;
 /// Context slots a routine may name.
 pub const CTX_SLOTS: u16 = 8;
 
+/// `FOLLOW`'s operand that names the subject of the trigger that is resolving:
+/// the object its event's subject became (CR 400.7, 400.7e). A trigger's
+/// subject is held in no register or context slot, so this immediate stands for
+/// it; no program holds an object as a number this large (slot references stay
+/// far below it), and `FOLLOW` refuses any other operand.
+pub const FOLLOW_SUBJECT: Arg = Arg::Imm(0xFFFF);
+
 /// A context slot: a value a routine reads from its context, not its registers.
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

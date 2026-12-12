@@ -62,6 +62,7 @@ mod evmember;
 mod fight;
 mod flow;
 mod follow;
+pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
 mod library;
