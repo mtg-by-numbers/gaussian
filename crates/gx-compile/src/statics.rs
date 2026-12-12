@@ -102,7 +102,7 @@ pub enum Op {
     Control,
     /// Rules effects, after the layers (CR 613.11): the rule bits
     /// ([`crate::rule`]) the object gets.
-    Rule(u8),
+    Rule(u16),
     /// Layer 7b: base power and toughness become these (CR 613.4b).
     SetPt {
         /// Power.

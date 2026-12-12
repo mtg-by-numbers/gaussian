@@ -241,7 +241,7 @@ fn rule_card<'a>(
     pool: &'a [Lowered],
     id: &str,
     creature: bool,
-    bits: u8,
+    bits: u16,
     ok: impl Fn(&gx_compile::statics::Scope) -> bool,
 ) -> &'a Lowered {
     let l = by_id(pool, id);
@@ -263,15 +263,17 @@ fn rule_card<'a>(
 #[test]
 fn the_compiles_rule_bits_are_the_views() {
     let s = ch_flag::RULE_SHIFT;
-    assert_eq!(CANT_ATTACK, ch_flag::CANT_ATTACK >> s);
-    assert_eq!(CANT_BLOCK, ch_flag::CANT_BLOCK >> s);
-    assert_eq!(CANT_BE_BLOCKED, ch_flag::CANT_BE_BLOCKED >> s);
-    assert_eq!(MUST_ATTACK, ch_flag::MUST_ATTACK >> s);
+    assert_eq!(CANT_ATTACK, u16::from(ch_flag::CANT_ATTACK) >> s);
+    assert_eq!(CANT_BLOCK, u16::from(ch_flag::CANT_BLOCK) >> s);
+    assert_eq!(CANT_BE_BLOCKED, u16::from(ch_flag::CANT_BE_BLOCKED) >> s);
+    assert_eq!(MUST_ATTACK, u16::from(ch_flag::MUST_ATTACK) >> s);
     let spare = ch_flag::RULE_SPARE_SHIFT;
-    assert_eq!(CANT_UNTAP >> spare, ch_flag::spare::CANT_UNTAP);
-    use gx_compile::rule::{BE_BLOCKED, BLOCKED_BY_ALL};
-    assert_eq!(BLOCKED_BY_ALL >> spare, ch_flag::spare::BLOCKED_BY_ALL);
-    assert_eq!(BE_BLOCKED >> spare, ch_flag::spare::BE_BLOCKED);
+    assert_eq!(CANT_UNTAP >> spare, u16::from(ch_flag::spare::CANT_UNTAP));
+    use gx_compile::rule::{BE_BLOCKED, BLOCKED_BY_ALL, IGNORE_DEFENDER, TOUGHNESS_DAMAGE};
+    assert_eq!(BLOCKED_BY_ALL >> spare, u16::from(ch_flag::spare::BLOCKED_BY_ALL));
+    assert_eq!(BE_BLOCKED >> spare, u16::from(ch_flag::spare::BE_BLOCKED));
+    assert_eq!(IGNORE_DEFENDER >> spare, u16::from(ch_flag::spare::IGNORE_DEFENDER));
+    assert_eq!(TOUGHNESS_DAMAGE >> spare, u16::from(ch_flag::spare::TOUGHNESS_DAMAGE));
 }
 
 /// CR 508.1d, 613.11: a printed "attacks each combat if able" static compiles

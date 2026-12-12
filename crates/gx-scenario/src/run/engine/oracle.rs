@@ -71,8 +71,6 @@ pub struct OracleBook {
     /// each printed ability compiles to (`gx_compile::layout::ability_rows`);
     /// `None` when the face does not compile alone.
     printed: Vec<Vec<Option<Vec<lines::Line>>>>,
-    /// Whether any def reads mana spent to cast a spell (`Program::has_mana_spent`).
-    mana_spent: bool,
 }
 
 /// What the printed ability at a position of a face is.
@@ -525,7 +523,6 @@ pub(super) fn build(
                     .collect()
             })
             .collect();
-        let mana_spent = reads_mana_spent(&refs);
         let subtypes = program_subtypes(&book);
         let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();
         let vehicle_subtype = subtypes.get("Vehicle").copied();
@@ -547,7 +544,6 @@ pub(super) fn build(
             mutation,
             rows: rows as u16,
             subtypes,
-            mana_spent,
             face_names,
             printed_loyalty,
         })
@@ -631,13 +627,6 @@ fn program_subtypes(book: &RealBook) -> BTreeMap<String, u16> {
     (1..Program::subtype_id_end(book))
         .filter_map(|id| Some((Program::subtype_name(book, id)?.to_string(), id)))
         .collect()
-}
-
-/// Whether any compiled row of `cards` reads mana spent (`Program::has_mana_spent`).
-fn reads_mana_spent(cards: &[&Lowered]) -> bool {
-    let st = gx_compile::filter::Subtypes::default();
-    gx_bench::real::case::compile_all(cards, &st)
-        .is_ok_and(|(rows, _)| rows.iter().any(gx_compile::layout::Row::reads_mana_spent))
 }
 
 /// The deck check's facts of def `i`: identity, produced colours and land

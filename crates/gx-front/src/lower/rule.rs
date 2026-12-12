@@ -63,6 +63,14 @@
 //! `RuleChange::UntapStep`. `RuleChange::UntapStep` and
 //! `UntapBehavior::Skip` are in [`KINDS`] for this position alone.
 //!
+//! A `RuleChange::AttackException` of `{"defenders": "Any", "ignore":
+//! "Defender"}` lowers to [`Rule::IgnoreDefender`] (CR 702.3b: "may attack as
+//! though it did not have defender"); a `RuleChange::CombatDamage` of
+//! `"UseToughness"` lowers to [`Rule::ToughnessDamage`] (CR 510.1c). Any
+//! other shape of either keeps its `RuleChange` refusal; the other
+//! `CombatDamage` rules (`AsUnblocked`, `NoAssignment`) and the other
+//! `AttackCheck`s stay refused.
+//!
 //! Not in [`KINDS`], so refused by kind name: `ObjectAction::Counter` (no
 //! counterspell is built) and the other `RuleChange`s.
 //!
@@ -85,6 +93,10 @@ pub const KINDS: &[&str] = &[
     "RuleChange::CombatCost",
     "RuleChange::RequireCombat",
     "RuleChange::UntapStep",
+    "RuleChange::AttackException",
+    "RuleChange::CombatDamage",
+    "AttackCheck::Defender",
+    "CombatDamageRule::UseToughness",
     "UntapBehavior::Skip",
     "RequirementAmount::AtLeast",
     "RequirementAmount::Each",
@@ -99,7 +111,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/11";
+pub const VERSION: &str = "rule/12";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -449,6 +461,21 @@ fn combat_group(v: &Value) -> Result<Change, Refusal> {
     }
 }
 
+/// The rule an `AttackException` body `v` lowers to (CR 702.3b, 508.1a): the
+/// one shape "may attack although it has defender, at any defender" is
+/// [`Rule::IgnoreDefender`]. Another defender set, another ignored thing or
+/// an unread key refuses by name.
+fn attack_exception(v: &Value) -> Result<Rule, Refusal> {
+    let exact = v.obj().is_some_and(|p| p.len() == 2)
+        && v.get("defenders").is_some_and(any)
+        && v.get("ignore").and_then(Value::str) == Some("Defender");
+    if exact {
+        Ok(Rule::IgnoreDefender)
+    } else {
+        Err("RuleChange::AttackException".into())
+    }
+}
+
 /// The change a static's `Change` `c` of kind `Rule` lowers to, or `None` for any other kind (`super::statics`, `super::effects`).
 pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("Rule") {
@@ -460,6 +487,11 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some(("RequireCombat", v)) => require_combat(v).map(|r| Change::Rule(Box::new(r))),
         Some(("CombatGroup", v)) => combat_group(v),
         Some(("UntapStep", v)) => untap_step(v).map(|r| Change::Rule(Box::new(r))),
+        Some(("AttackException", v)) => attack_exception(v).map(|r| Change::Rule(Box::new(r))),
+        // CR 510.1c: the creature assigns combat damage by its toughness.
+        Some(("CombatDamage", v)) if v.str() == Some("UseToughness") => {
+            Ok(Change::Rule(Box::new(Rule::ToughnessDamage)))
+        }
         Some((k, _)) => Err(format!("RuleChange::{k}")),
         _ => Err(shape("rule change")),
     })

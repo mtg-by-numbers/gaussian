@@ -374,7 +374,7 @@ fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// CR 508.1a: an untapped creature `seat` controls that is not attacking,
-/// has no defender (702.3b) and is not summoning sick unless it has haste
+/// has no defender, or a rule lets it attack although it has (702.3b, 609.4: it keeps the keyword) and is not summoning sick unless it has haste
 /// (302.6, 702.10b).
 fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -386,7 +386,7 @@ fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if u.controller != seat
         || u.types & ty::CREATURE == 0
         || sick
-        || u.any(kw::DEFENDER)
+        || (u.any(kw::DEFENDER) && !super::rule::ignore_defender(cx, u))
         || u.status & (status::TAPPED | status::ATTACKING | status::BLOCKING) != 0
     {
         return false;
