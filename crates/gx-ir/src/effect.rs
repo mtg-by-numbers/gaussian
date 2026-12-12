@@ -579,6 +579,12 @@ pub enum Effect {
         bool,
         Option<crate::filter::PlayerRef>,
     ),
+    // #2732 turn player rules (D-LABEL append)
+    /// The controller has a rule until the turn ends (CR 611.2a, 514.2): one
+    /// of `Rule::ExtraLands` (CR 305.2), `Rule::Hexproof` (CR 702.11c). A
+    /// rule of a player applies to whatever it concerns when it is checked, so
+    /// it is not a snapshot of anything (CR 611.2c).
+    TurnRule(crate::rule::Rule),
     // #3495 (D-LABEL append)
     /// The player ventures into the dungeon (CR 701.49a): they move their venture
     /// marker along an arrow, or choose a dungeon to start. Only the unnamed form

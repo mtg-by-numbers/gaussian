@@ -837,10 +837,12 @@ impl Canon {
                 _ => None,
             })
             .collect();
+        // First: a card put back from exile (CR 400.7) is a new object, and its ref is the card's.
+        self.follow(game);
+        self.observe_bottoms(game, before, &seats);
         if seats.is_empty() {
             return;
         }
-        self.follow(game);
         let mut done: Vec<u8> = Vec::new();
         for seat in seats {
             let ids: Vec<ObjectId> = game.state.library_cards(PlayerId(seat)).collect();
@@ -854,6 +856,21 @@ impl Canon {
                 _ => self.sess.exception(ExceptionClass::Chance, "shuffle of a library holding a card with no ref"),
             }
             done.push(seat);
+        }
+    }
+
+    /// Writes an `R … b` line for each library, but the shuffled ones, whose bottom the answer put two or more cards on
+    /// (CR 401.4). Partner B does not say whether their order was random; gaussian reads the line only where its own is.
+    fn observe_bottoms(&mut self, game: &Game, before: &[Vec<u16>], shuffled: &[u8]) {
+        for (seat, old) in (0u8..).zip(before).filter(|(s, _)| !shuffled.contains(s)) {
+            let after = self.library_refs(game, seat);
+            if after == *old {
+                continue;
+            }
+            let (part, whole) = (observed_bottom(self.sess.game, self.sess.k, seat, old, &after), observed_whole(self.sess.game, self.sess.k, seat, &after));
+            for line in whole.iter().chain(part.iter().filter(|p| whole.as_ref() != Some(*p))) {
+                self.sess.side(line);
+            }
         }
     }
 

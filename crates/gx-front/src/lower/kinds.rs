@@ -234,6 +234,8 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Connive",
     "KeywordAction::TakeExtraTurn",
     "KeywordAction::Monstrosity",
+    "ObjectKeywordAction::PhaseOut",
+    "Operation::KeywordEach",
     "KeywordAction::Amass",
     "KeywordAction::TapOrUntap",
     "ActivatedKeyword::Exhaust",

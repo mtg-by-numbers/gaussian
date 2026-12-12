@@ -146,6 +146,8 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // CR 601.3: the card the permission allows to be cast; the cast
         // itself reads its own characteristics.
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        // CR 611.2a: a rule of the controller names no object.
+        Effect::TurnRule(_) => {}
         // CR 615.1: the sources whose damage the shield prevents.
         Effect::CreateShield(x) => filter(&x.sources, seen),
         // CR 610.3a (M1S-11, seam M1-IR2).

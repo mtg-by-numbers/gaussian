@@ -1,0 +1,82 @@
+//! `gx-front::lower::lanes::turn_player_rules`: a player rule that lasts for
+//! the turn (CR 611.2a, 305.2, 514.2).
+//!
+//! A resolving ability that gives its controller a rule until end of turn —
+//! "you may play an additional land this turn" — is one
+//! `CreateContinuousEffect` over the controller (`Players`) with one
+//! `PlayerRule` change, `duration` `EndOfTurn` and source the ability's
+//! itself. A rule of a player applies to whatever concerns it when it is
+//! checked (CR 611.2c locks only the set of an effect that changes
+//! characteristics), so both evaluations name one answer. It lowers to
+//! [`Effect::TurnRule`], which the readers of the rule see after the
+//! battlefield walk (`gx-core` `marks::link::TURN_RULE`).
+//!
+//! The shared lowering refuses this shape twice (`EffectEvaluation::LiveObjects`
+//! and `EffectSubjects::Players`), so this lane answers before either. It
+//! answers only for a rule it lowers: additional land plays. Every other rule
+//! keeps today's refusals, and so does any player but the controller.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::super::{args, kind};
+use super::{Answer, Hooks};
+use crate::json::Value;
+use gx_ir::effect::Effect;
+use gx_ir::rule::Rule;
+
+/// The parser kinds this lane lowers: none, it adds a shape of `Operation`.
+pub const KINDS: &[&str] = &[];
+
+/// This lane's hooks: `CreateContinuousEffect` over one turn rule.
+pub const HOOKS: Hooks = Hooks {
+    effect: Some(turn_rule),
+    ..Hooks::NONE
+};
+
+/// Whether `affected` is the ability's controller alone (CR 109.5).
+fn controller(affected: &Value) -> bool {
+    let Some([(k, players)]) = affected.obj() else {
+        return false;
+    };
+    k == "Players"
+        && kind(players) == Some("One")
+        && kind(args(players)) == Some("AbilityController")
+}
+
+/// The one rule the change names, when it is `AdditionalLandPlays`.
+fn land_plays(c: &Value) -> Option<&Value> {
+    if kind(c) != Some("PlayerRule") {
+        return None;
+    }
+    match args(c).obj()? {
+        [(k, v)] if k == "AdditionalLandPlays" => Some(v),
+        _ => None,
+    }
+}
+
+/// One `Operation` by kind: `CreateContinuousEffect` over the controller with
+/// one land-play rule for the turn is this lane's, else today's lowering.
+fn turn_rule(k: &str, a: &Value) -> Answer<Effect> {
+    if k != "CreateContinuousEffect"
+        || a.get("duration").and_then(Value::str) != Some("EndOfTurn")
+        || kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source")
+        || !matches!(
+            a.get("evaluation").and_then(Value::str),
+            Some("Snapshot" | "LiveObjects")
+        )
+        || !controller(a.get("affected").unwrap_or(&Value::Null))
+    {
+        return None;
+    }
+    let [change] = a.get("changes").and_then(Value::arr)? else {
+        return None;
+    };
+    let n = land_plays(change)?;
+    // A key this lane does not read would lower a broader rule: refuse by shape.
+    if let Err(e) = super::super::statics::check_keys(a, &[
+        "kind", "affected", "changes", "duration", "evaluation", "source",
+    ]) {
+        return Some(Err(e));
+    }
+    Some(super::super::player_rule::land_plays(n).map(|n| Effect::TurnRule(Rule::ExtraLands(n))))
+}

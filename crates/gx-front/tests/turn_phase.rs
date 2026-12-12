@@ -5,7 +5,7 @@
 gx_alloc::install!();
 
 use gx_front::ir::effect::{Effect, KeywordAct};
-use gx_front::ir::filter::PlayerRef;
+use gx_front::ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::effects_of;
@@ -74,4 +74,45 @@ fn monstrosity_x_reads_the_announced_x() {
 fn monstrosity_of_another_subject_refuses() {
     let m = r#"{"Monstrosity":{"amount":{"kind":"Constant","args":3},"subject":{"kind":"Source"}}}"#;
     assert!(effects_of(&keyword(m, YOU)).is_err());
+}
+
+/// Red on origin/main: `ObjectKeywordAction::PhaseOut` refuses.
+#[test]
+fn one_object_phases_out() {
+    let p = r#"{"PhaseOut":{"object":{"kind":"Source"}}}"#;
+    let want = act(KeywordAct::PhaseOut(ObjSet::One(ObjRef::Source)));
+    assert_eq!(effects_of(&keyword(p, YOU)), Ok(vec![want]));
+}
+
+fn each(until: &str, objects: &str) -> Value {
+    let s = format!(
+        r#"{{"kind":"KeywordEach","args":{{"action":{{"PhaseOut":{{"until":{until}}}}},
+        "actor":{YOU},"objects":{objects}}}}}"#
+    );
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+/// Red on origin/main: `Operation::KeywordEach` refuses.
+#[test]
+fn a_set_of_permanents_phases_out_together() {
+    let objects = r#"{"kind":"Zone","args":{"scope":{"Shared":"Battlefield"},"kind":"Permanent",
+        "filter":{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}}}"#;
+    let got = effects_of(&each("null", objects)).expect("lowers");
+    assert!(matches!(
+        got.as_slice(),
+        [Effect::KeywordAct(a)] if matches!(&**a, KeywordAct::PhaseOut(ObjSet::Zone { .. }))
+    ));
+}
+
+#[test]
+fn the_chosen_targets_phase_out() {
+    let got = effects_of(&each("null", r#"{"kind":"Targets","args":0}"#));
+    let want = act(KeywordAct::PhaseOut(ObjSet::One(ObjRef::Target(0))));
+    assert_eq!(got, Ok(vec![want]));
+}
+
+#[test]
+fn phasing_out_until_an_event_refuses() {
+    let until = r#"{"WhileOnBattlefield":{"kind":"Source"}}"#;
+    assert!(effects_of(&each(until, r#"{"kind":"Targets","args":0}"#)).is_err());
 }
