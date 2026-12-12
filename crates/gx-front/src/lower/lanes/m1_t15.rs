@@ -621,6 +621,32 @@ fn attacking_only_in_arrival(v: &Value) -> bool {
     })
 }
 
+/// Whether every `AttachedTo` state in `v` is in the `entry` of a `CreateTokens`
+/// operation, which `tokens::effects` lowers (`Effect::CreateTokensAttached`);
+/// one in a `Move`'s arrival stays named.
+fn attached_only_in_token_entry(v: &Value) -> bool {
+    if let Some(xs) = v.arr() {
+        return xs.iter().all(attached_only_in_token_entry);
+    }
+    let token_op = kind(v) == Some("CreateTokens");
+    v.obj().is_none_or(|kv| {
+        kv.iter().all(|(k, x)| match k.as_str() {
+            "AttachedTo" => false,
+            _ if token_op && k == "args" => args_only_in_token_entry(x),
+            _ => attached_only_in_token_entry(x),
+        })
+    })
+}
+
+/// A `CreateTokens` operation's arguments: its `entry` may name the state, its
+/// `tokens` may not.
+fn args_only_in_token_entry(a: &Value) -> bool {
+    a.obj().is_none_or(|kv| {
+        kv.iter()
+            .all(|(k, x)| k == "entry" || attached_only_in_token_entry(x))
+    })
+}
+
 /// Whether the kind `k` is lowered here inside ability `a`: every
 /// `ChooseObjects` instruction is a pair [`pair`] takes, every `AnyNumber`
 /// count a controller's sacrifice, every last-known host the tap [`effect`] takes.
@@ -637,6 +663,8 @@ fn exempt(a: &Value, k: &str) -> bool {
         "ObjectRef::AttachedToCurrentOrLastKnown" => host_only_in_tap(a),
         // CR 508.4: the state lowers only as the arrival of a put from hand.
         "BattlefieldState::Attacking" => attacking_only_in_arrival(a),
+        // CR 303.4f, 303.7: the state lowers only as the entry of created tokens.
+        "BattlefieldState::AttachedTo" => attached_only_in_token_entry(a),
         _ => false,
     }
 }

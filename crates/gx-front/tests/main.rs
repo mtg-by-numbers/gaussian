@@ -91,6 +91,7 @@ files! {
     double_size = "double_size.rs",
     draw_history = "draw_history.rs",
     drawn_follow_up = "drawn_follow_up.rs",
+    enter_attached = "enter_attached.rs",
     entry_grant = "entry_grant.rs",
     event_subject = "event_subject.rs",
     event_subject_cond = "event_subject_cond.rs",
