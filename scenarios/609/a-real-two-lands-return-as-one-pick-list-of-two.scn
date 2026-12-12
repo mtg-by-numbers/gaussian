@@ -1,0 +1,45 @@
+# Two seats. A real artifact (Oracle id b0a96e47-91da-43ee-93dd-f866721029c6):
+# when it enters, its controller returns two lands they control to their
+# owner's hand. One pick list of two (CR 609.1), the other lands stay.
+scenario a-real-two-lands-return-as-one-pick-list-of-two
+cites 609.1
+source cr-rule 609.1
+seats 2
+format duel
+tag choose oracle
+def "Twin Gem" oracle b0a96e47-91da-43ee-93dd-f866721029c6
+def "Chalk Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Twin Gem" as @gem
+card p2 battlefield "Chalk Flat" as @a controller p1
+card p2 battlefield "Chalk Flat" as @b controller p1
+card p1 battlefield "Chalk Flat" as @c
+card p1 battlefield "Chalk Flat" as @d
+card p1 battlefield "Chalk Flat" as @e
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gem
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @a hand
+zone @b hand
+count p2 hand 2
+count p1 hand 0
+zone @c battlefield
+zone @d battlefield
+zone @e battlefield

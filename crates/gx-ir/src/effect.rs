@@ -17,6 +17,8 @@ mod destination;
 pub use destination::Destination;
 mod mana;
 pub use mana::Mana;
+mod choose_act;
+pub use choose_act::{ChooseAct, ChooseActKind};
 mod choose_cards;
 pub use choose_cards::ChooseCards;
 mod recipient;
@@ -542,6 +544,10 @@ pub enum Effect {
     /// The named player chooses whether the steps happen: "target opponent may ..."
     /// (CR 608.2d; D-LABEL append). The steps name their own players.
     MayBy(crate::filter::PlayerRef, Vec<Effect>),
+    /// A player chooses `n` permanents they control, as the effect resolves, and
+    /// the whole choice then moves, is destroyed, taps or untaps (CR 608.2d,
+    /// 609.3). Appended variant.
+    ChooseAct(Box<ChooseAct>),
 }
 
 /// An ability's announced targets and its effects in order.

@@ -363,6 +363,7 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // (`super::lanes::prevent_source`), or of a revealed hand and its
         // chosen discard (`super::lanes::hand_discard`).
         if let Some((used, res)) = super::lanes::m1_t15::pair(ins, i)
+            .or_else(|| super::lanes::choose_act::pair(ins, i))
             .or_else(|| super::lanes::sb_colour::split(ins, i))
             .or_else(|| super::lanes::prevent_source::pair(ins, i))
             .or_else(|| super::lanes::hand_discard::triple(ins, i))
