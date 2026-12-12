@@ -4,7 +4,7 @@
 //! nothing read past a count, the seat rows turned, batches in order and
 //! reversed equal to their rows alone), every level gives the same outputs,
 //! and the outputs are not flat. The live-view path gives the same outputs
-//! as the rows, from every seat. Counts only; skips, saying so, when the
+//! as the rows for `mlp/1` and `mlp/2`, from every seat. Counts only; skips, saying so, when the
 //! release is absent.
 
 gx_alloc::install!();
@@ -12,12 +12,13 @@ gx_alloc::install!();
 use gx_bench::transition::n4::{Dv, RealWorld, St};
 use gx_core::control::Outcome;
 use gx_core::control::game::Options;
-use gx_encode::rows::{ROWS_2, Rows2};
+use gx_encode::facts::CardFacts;
+use gx_encode::rows::{ROWS_2, Rows2, Rows4};
 use gx_encode::view::{Board, Pending, SeatView};
 use gx_encode::{Out as Enc, Registry, SeatEncoder};
 use gx_infer::file::{Archs, load};
 use gx_infer::kit::{Owned, check};
-use gx_infer::mlp::{MlpArch, test_net};
+use gx_infer::mlp::{Dims, MlpArch, test_net, test_net_dims};
 use gx_infer::model::{Heads, Model, Out, POT, Scratch};
 use gx_simd::Level;
 use gx_state::scratch::n4::Scratch as Work;
@@ -130,6 +131,31 @@ fn the_test_net_passes_the_kit_on_real_games_at_every_level() {
     );
 }
 
+/// The shapes the live-view path is held to: `mlp/1`, then `mlp/2` with
+/// identity, with width, and with both.
+const SHAPES: [Dims; 4] = {
+    let wide = Dims {
+        emb: 48,
+        hid: 96,
+        cards: 0,
+        opts: 0,
+    };
+    [
+        Dims::V1,
+        Dims {
+            cards: 1024,
+            opts: 256,
+            ..Dims::V1
+        },
+        wide,
+        Dims {
+            cards: 1024,
+            opts: 256,
+            ..wide
+        },
+    ]
+};
+
 /// `m`'s outputs for `v` (and the decision `p`) from the live view, and from
 /// the rows `e` writes: equal, and the live path allocates nothing.
 fn both_paths(m: &dyn Model, e: &dyn SeatEncoder, v: &SeatView<'_>, p: Option<&Pending<'_>>) {
@@ -169,13 +195,22 @@ fn the_live_view_path_equals_the_rows_on_real_games() {
         println!("mlp_game: SKIP: {}", gx_front::ogram::ABSENT);
         return;
     };
-    let archs = Archs::for_level(Level::detect());
-    let m = load(&test_net(11, 4, None), &Registry::builtin(), &archs).expect("loads");
+    let nets: Vec<_> = SHAPES
+        .iter()
+        .map(|&s| {
+            let b = test_net_dims(11, 4, s, None);
+            let m = load(&b, &Registry::builtin(), &Archs::for_level(Level::detect()));
+            (s, m.expect("loads"))
+        })
+        .collect();
     let mut seen = 0;
     for k in 0..400u32 {
         if k >= 30 && k % 9 == 0 {
             let mut codes = [0u32; 512];
             let (st, _, prog, n) = w.posed(&d, &mut codes);
+            let cards = 200u16;
+            let keys: Vec<i32> = (1..=i32::from(cards)).map(|c| c * 7_919).collect();
+            let facts = CardFacts::build(&prog, cards).with_keys(&keys).expect("keys");
             let mut g: Box<St> = Box::new(*st);
             let (mut dv, mut x) = (Box::new(Dv::ZERO), Box::new(Work::ZERO));
             assert!(gx_view::chars::pull(&*g, &mut *dv, &prog, &mut *x).is_ok());
@@ -184,9 +219,12 @@ fn the_live_view_path_equals_the_rows_on_real_games() {
                 .with_name_count(prog.name_count());
             for seat in 0..4u8 {
                 let ch = Some(gx_view::derive::Buffer::view(&*dv));
-                let v = SeatView::new(Board::new(&mut *g, ch), seat);
+                let v = SeatView::new(Board::new(&mut *g, ch), seat).with_facts(&facts);
                 let p = (seat == d.answerer).then_some(&p);
-                both_paths(m.as_ref(), &Rows2, &v, p);
+                for (s, m) in &nets {
+                    let e: &dyn SeatEncoder = if s.keyed() { &Rows4 } else { &Rows2 };
+                    both_paths(m.as_ref(), e, &v, p);
+                }
                 seen += 1;
             }
         }

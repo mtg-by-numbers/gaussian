@@ -1,5 +1,5 @@
 //! `gx-infer::mlp`: `mlp/1`, the exact integer pooled MLP over `rows/2`, and
-//! what `mlp/2` adds to its graph: other widths and card tables ([`dims`]).
+//! `mlp/2`, the same graph at widths the file gives, with card tables ([`dims`]).
 //!
 //! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract)
 //! ("The contract", "The rules a model keeps inside a search"); module map
@@ -34,7 +34,7 @@ mod view;
 
 pub use dims::{Dims, Table};
 pub use model::Mlp;
-pub use net::{MlpArch, test_net};
+pub use net::{Mlp2Arch, MlpArch, test_net, test_net_dims};
 
 use crate::mlp::front::{At, GROUPS, OBJECT, PLACES};
 use crate::model::Obs;

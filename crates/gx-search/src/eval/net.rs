@@ -38,6 +38,7 @@
 
 use std::sync::Mutex;
 
+use gx_encode::facts::CardFacts;
 use gx_encode::view::Pending;
 use gx_encode::{Entry, Out as Enc, Registry, SeatView};
 use gx_infer::fixed::softmax_q16;
@@ -212,6 +213,12 @@ impl Net {
         &*self.0.model
     }
 
+    /// Whether it reads card keys (`rows/4`), so the view must carry card
+    /// facts with keys.
+    pub fn reads_keys(&self) -> bool {
+        self.model().info().encoder == gx_encode::rows::ROWS_4.name
+    }
+
     /// The file's digest: what a label prints, never the path.
     pub fn digest(&self) -> u64 {
         self.model().info().digest
@@ -275,6 +282,21 @@ impl core::fmt::Debug for Net {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let i = self.model().info();
         write!(f, "Net({:?}, {:016x})", i.name, i.digest)
+    }
+}
+
+impl super::Evaluator {
+    /// Itself, for a searcher to hold.
+    ///
+    /// # Panics
+    ///
+    /// At set-up, when its net reads card keys and it has none: every card
+    /// would read as unknown and nothing would say so.
+    pub(crate) fn ready(self) -> Self {
+        let net = self.net.as_deref().is_some_and(|r| r.net().reads_keys());
+        let keys = self.facts.as_deref().is_some_and(CardFacts::has_keys);
+        assert!(keys || !net, "the net reads card keys: attach card facts");
+        self
     }
 }
 
