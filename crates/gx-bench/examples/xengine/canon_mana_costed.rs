@@ -21,6 +21,8 @@ use super::yield_::LinearYield;
 use crate::{canon_adapter::St, canon_state::CountingRng};
 
 const MAX_C: usize = 24;
+/// Kinds of mana one generic unit may take.
+const MAX_WAYS: usize = 6;
 const C_TY: u8 = 5;
 const F_CR: u8 = 1;
 const F_TAP: u8 = 2;
@@ -80,16 +82,46 @@ fn pays_total(p: &PlanCand, admit: u128) -> bool {
     }
 }
 
-fn spend(pool: &Pool, cost: &[u8; 8]) -> Option<Pool> {
-    let take = mana::plan(pool, cost, COST_ADMIT)?;
+/// The pool `cost` leaves when it takes `take` units from each cell.
+fn less(pool: &Pool, take: &[u16; unit::CELLS]) -> Pool {
     let mut out = *pool;
-    for (c, &t) in out.iter_mut().zip(&take) {
+    for (c, &t) in out.iter_mut().zip(take) {
         if t > 0 {
             let n = unit::count(*c).saturating_sub(t);
             *c = u32::from(n > 0) * (u32::from(unit::key_of(*c)) | (u32::from(n) << 16));
         }
     }
-    Some(out)
+    out
+}
+
+/// The pools `cost` can leave, at most [`MAX_WAYS`]: what the engine's plan
+/// takes first, then, for one generic unit over unrestricted mana, each other
+/// kind it could take (the engine spends the one the total needs least; CR
+/// 601.2g, 605.3a).
+fn spend(pool: &Pool, cost: &[u8; 8]) -> ([Pool; MAX_WAYS], usize) {
+    let (mut out, mut n) = ([[0; unit::CELLS]; MAX_WAYS], 0);
+    let Some(take) = mana::plan(pool, cost, COST_ADMIT) else {
+        return (out, 0);
+    };
+    (out[0], n) = (less(pool, &take), n + 1);
+    let mut colours = *cost;
+    colours[GENERIC] = 0;
+    let plain = |&c: &u32| unit::count(c) == 0 || unit::class(unit::key_of(c)) == 0;
+    if cost[GENERIC] != 1 || !pool.iter().all(plain) {
+        return (out, n);
+    }
+    let Some(fixed) = mana::plan(pool, &colours, COST_ADMIT) else {
+        return (out, n);
+    };
+    for i in 0..unit::CELLS {
+        let mut one = fixed;
+        one[i] += 1;
+        let left = less(pool, &one);
+        if n < MAX_WAYS && unit::count(pool[i]) >= one[i] && !out[..n].contains(&left) {
+            (out[n], n) = (left, n + 1);
+        }
+    }
+    (out, n)
 }
 
 impl Search<'_> {
@@ -123,6 +155,16 @@ impl Search<'_> {
             }
         }
         true
+    }
+
+    /// Activates `c` from each pool its cost can leave of `st`'s; `false` when
+    /// that pool does not pay it.
+    fn pay<P: Program>(&mut self, s: &mut CanonSession<'_, P>, st: St0, c: &Costed) -> bool {
+        let (ways, n) = spend(&st.0, &c.4);
+        for &after in &ways[..n] {
+            self.step(s, st, c, after);
+        }
+        n > 0
     }
 
     fn step<P: Program>(&mut self, s: &mut CanonSession<'_, P>, mut st: St0, c: &Costed, p: Pool) {
@@ -165,8 +207,7 @@ impl Search<'_> {
                     base.1 |= u32::from(p.key == u32::from(c.0)) << pi;
                 }
             }
-            if let Some(after) = spend(&st.0, &c.4) {
-                self.step(s, base, c, after);
+            if self.pay(s, base, c) {
                 self.try_c(s, base, c);
             } else {
                 self.fund_plain(s, base, c);
@@ -198,9 +239,8 @@ impl Search<'_> {
             let mut ns = base;
             if let Some((pi, &p)) = hit
                 && self.payer(&mut ns, pi, p, C_TY)
-                && let Some(a2) = spend(&ns.0, &c.4)
             {
-                self.step(s, ns, c, a2);
+                self.pay(s, ns, c);
             }
         }
     }
@@ -238,8 +278,8 @@ impl Search<'_> {
             let ok = (0..nd)
                 .filter(|&j| ch[j])
                 .all(|j| self.payer(&mut ns, map[j], ds[j], asg[j]));
-            if ok && let Some(after) = spend(&ns.0, &c.4) {
-                self.step(s, ns, c, after);
+            if ok {
+                self.pay(s, ns, c);
             }
         }
     }
