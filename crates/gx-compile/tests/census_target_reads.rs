@@ -385,6 +385,13 @@ fn library(l: &Library, seen: &mut Seen) {
             player_ref(*player, seen);
             value(n, seen);
         }
+        Library::ExileHeld {
+            owner, n, player, ..
+        } => {
+            player_ref(*owner, seen);
+            player_ref(*player, seen);
+            value(n, seen);
+        }
         Library::LookArrange {
             player, n, pick, ..
         }

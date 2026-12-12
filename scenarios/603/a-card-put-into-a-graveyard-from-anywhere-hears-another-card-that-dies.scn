@@ -1,0 +1,28 @@
+# A trigger on a card put into a graveyard from anywhere (CR 603.6c) still
+# hears another card that goes from the battlefield to the graveyard while its
+# source stays on the battlefield: the event is checked against the state
+# after it, and the source is there. One object on the stack besides the
+# activated ability: the watcher's trigger.
+scenario a-card-put-into-a-graveyard-from-anywhere-hears-another-card-that-dies
+cites 603.6c
+source cr-rule 603.6c
+seats 2
+format duel
+tag trigger zone look-back
+def "Stand-in Reliquary" enchantment triggered to-graveyard another "GAIN_LIFE ctx.controller, #1; RET"
+def "Field Hound" creature 2/2 activated {0} "RET" cost sacrifice this
+
+[setup]
+card p1 battlefield "Stand-in Reliquary"
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hound
+
+[expect]
+zone @hound graveyard
+count p1 stack 2

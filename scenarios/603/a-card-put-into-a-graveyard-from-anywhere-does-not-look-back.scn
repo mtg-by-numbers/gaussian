@@ -1,0 +1,46 @@
+# A trigger on a card put into a graveyard from anywhere is not a
+# leaves-the-battlefield ability (CR 603.6c, 603.10a): it does not look back.
+# It hears another card that is sacrificed while it stays (the first stack
+# holds the ability and the trigger). Then its own source is sacrificed as a
+# cost: it is in the graveyard when the event is checked, so only the
+# activated ability is on the stack.
+scenario a-card-put-into-a-graveyard-from-anywhere-does-not-look-back
+cites 603.6c
+source cr-rule 603.6c
+seats 2
+format duel
+tag trigger zone look-back
+def "Stand-in Reliquary" enchantment triggered to-graveyard "GAIN_LIFE ctx.controller, #1; RET" activated {0} "RET" cost sacrifice this
+def "Field Hound" creature 2/2 activated {0} "RET" cost sacrifice this
+
+[setup]
+card p1 battlefield "Stand-in Reliquary" as @m
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hound
+
+[expect]
+zone @hound graveyard
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+life p1 21
+
+[actions]
+p1 activate @m
+
+[expect]
+zone @m graveyard
+count p1 stack 1
