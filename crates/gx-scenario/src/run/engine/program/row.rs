@@ -111,6 +111,9 @@ pub(super) struct Row {
     pub(super) suspend: Option<(u8, Pips)>,
     /// How many modes it chooses (`Program::mode_pick`); `cr2_costs` fills it.
     pub(super) mode_pick: gx_prog::spell::ModePick,
+    /// Its modes' weights, own costs and repeat marks (`Program::mode_weights`,
+    /// `mode_costs`, `mode_same`); `cr2_costs` fills them.
+    pub(super) mode_extra: (Vec<u8>, Vec<Pips>, u32),
     /// Its replacement definitions (`Program::repl_defs`, 07 "Data").
     pub(super) repl_defs: Vec<ReplDef>,
     /// The token card id of each exile rider (`Program::repl_token`).
