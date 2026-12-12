@@ -25,7 +25,7 @@
 //! unit in the pool that may not pay an ability's cost, a limit past [`DEPTH`] units of cost or [`CANDS`] sources
 //! gives no step: the window is posed as without the option.
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, GENERIC, Pips, SNOW};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -36,6 +36,7 @@ use super::{
     try_potential_into_without, try_potential_into_without_life, try_ready, walk,
 };
 use crate::control::cast::autopay::pure_ops_admit;
+use crate::control::{FrameKind, FrameRef};
 use crate::cost::WidePips;
 use crate::mana::{self, Supply};
 
@@ -181,8 +182,14 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
         return Ok(None);
     };
-    if let Some(take) = mana::plan(&pool, &ab.cost, mana::coupled::COST_ADMIT)
-        && pays_after(cx, p, (slot, &ab, cap), &pool, &take, (&*floated, n))?
+    if way(
+        cx,
+        p,
+        (slot, &ab, cap),
+        (&pool, mana::coupled::COST_ADMIT),
+        (&*floated, n),
+    )?
+    .is_some()
     {
         return Ok(Some((slot, i)));
     }
@@ -264,4 +271,105 @@ fn pays_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
     merge_all(cx, &mut s.cells, ab, p.seat, src);
     Ok(mana::pays(&s, p.total, p.admit))
+}
+
+/// The units the cost of filter `ab` takes from `pool` (own units admitted by
+/// `admit`) so that the state after it pays the locked total, or `None` when
+/// no way does (CR 601.2g, 605.3a): what [`mana::plan`] takes when that
+/// works, else, for a cost of one or two generic units over unrestricted
+/// mana, the first way (cells in order, the coloured part as planned) that
+/// does, so the units spent are the ones the total needs least.
+fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    p: &Probe<'_>,
+    (slot, ab, cap): (u16, &Ability<'_>, u8),
+    (pool, admit): (&[u32; unit::CELLS], u128),
+    fl: (&[At; DEPTH], usize),
+) -> Result<Option<[u16; unit::CELLS]>, StepError> {
+    let Some(base) = mana::plan(pool, &ab.cost, admit) else {
+        return Ok(None);
+    };
+    if pays_after(cx, p, (slot, ab, cap), pool, &base, fl)? {
+        return Ok(Some(base));
+    }
+    let g = usize::from(ab.cost.get(GENERIC).copied().unwrap_or(0));
+    if !(1..=DEPTH).contains(&g)
+        || ab.cost.get(SNOW).copied().unwrap_or(0) != 0
+        || pool
+            .iter()
+            .any(|&c| unit::count(c) > 0 && unit::class(unit::key_of(c)) != 0)
+    {
+        return Ok(None);
+    }
+    let mut colour: Pips = ab.cost;
+    colour[GENERIC] = 0;
+    let Some(fixed) = mana::plan(pool, &colour, admit) else {
+        return Ok(None);
+    };
+    let left = |i: usize, t: &[u16; unit::CELLS]| {
+        let have = pool.get(i).map_or(0, |&c| unit::count(c));
+        have.saturating_sub(t.get(i).copied().unwrap_or(0))
+    };
+    for i in 0..unit::CELLS {
+        let mut one = fixed;
+        let Some(x) = one.get_mut(i).filter(|_| left(i, &fixed) > 0) else {
+            continue;
+        };
+        *x += 1;
+        if g == 1 {
+            if pays_after(cx, p, (slot, ab, cap), pool, &one, fl)? {
+                return Ok(Some(one));
+            }
+            continue;
+        }
+        for j in i..unit::CELLS {
+            let mut two = one;
+            let Some(y) = two.get_mut(j).filter(|_| left(j, &one) > 0) else {
+                continue;
+            };
+            *y += 1;
+            if pays_after(cx, p, (slot, ab, cap), pool, &two, fl)? {
+                return Ok(Some(two));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// The units mana ability `ab`'s cost takes from the pool when it is paid
+/// inside the payment of frame `parent` (CR 601.2g, 605.3a): [`way`] over the
+/// parent's locked total, else what [`mana::plan`] takes; `None` when the pool
+/// cannot pay the cost. Nothing but the plan outside a payment or for an
+/// ability that is no mana ability.
+pub(super) fn spare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, admit): (u8, u16, u128),
+    parent: FrameRef,
+    ab: &Ability<'_>,
+) -> Result<Option<[u16; unit::CELLS]>, StepError> {
+    let cells = mana::pool(cx.g, seat);
+    let Some(base) = mana::plan(&cells, &ab.cost, admit) else {
+        return Ok(None);
+    };
+    if !ab.mana || !matches!(parent.kind, FrameKind::Cast | FrameKind::Activate) {
+        return Ok(Some(base));
+    }
+    let total = cx.read_plan(parent.at as usize);
+    let bar = crate::control::pay::bar(cx, parent)?;
+    let p = Probe {
+        seat,
+        total: &total,
+        admit: crate::control::admit::admit(cx, parent)?,
+        bar: &bar,
+        plains: [(0, 0); CANDS],
+        n_plains: 0,
+    };
+    let cap = if coupled::shaped(ab) {
+        coupled_ready(cx, seat, slot, ab)
+    } else {
+        0
+    };
+    let none = [(0u16, 0u8); DEPTH];
+    let w = way(cx, &p, (slot, ab, cap), (&cells, admit), (&none, 0))?;
+    Ok(Some(w.unwrap_or(base)))
 }

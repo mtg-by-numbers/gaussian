@@ -59,7 +59,20 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     }
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let admit = super::super::admit::admit(cx, f)?;
-    if !mana::pay(cx, seat, &t, admit)? {
+    // Inside a payment, a mana ability's generic cost spares what the total
+    // being paid needs (601.2g, 605.3a); anywhere else it is `mana::pay`.
+    let paid = match cx.frame(f.below).filter(|_| ab.mana) {
+        Some(parent) => match super::filter::spare(cx, (seat, src.slot, admit), parent, ab)? {
+            Some(take) => {
+                let cells = mana::pool(cx.g, seat);
+                mana::spend(cx, seat, (cells, take))?;
+                true
+            }
+            None => false,
+        },
+        None => mana::pay(cx, seat, &t, admit)?,
+    };
+    if !paid {
         return Ok(false);
     }
     if ab.tap {
