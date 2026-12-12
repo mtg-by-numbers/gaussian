@@ -4,7 +4,7 @@ use super::Driver;
 use super::drive::{PASSES, step_index};
 use crate::dsl::{Arg, Verb};
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::Act;
+use gx_oracle::vizier::case::{Act, PickList};
 
 impl Driver<'_> {
     /// Finishes an open combat (from declare-attackers through end-of-combat)
@@ -32,11 +32,11 @@ impl Driver<'_> {
             return Ok(());
         }
         if matches!(last, Some(Act::Cast { hold: false, .. })) {
-            self.resolve(0)?;
+            self.resolve(None, 0)?;
         } else if matches!(last, Some(Act::Activate { hold: false, .. }))
             && let Some(floor) = self.mana_floor.take()
         {
-            self.resolve(floor)?;
+            self.resolve(None, floor)?;
         }
         let at = step_index(self.read()?.step);
         if (step_index("attackers")..=step_index("end-combat")).contains(&at) {
@@ -97,5 +97,47 @@ impl Driver<'_> {
             "drive:no-rest",
             "the combat did not end",
         ))
+    }
+
+    /// Whether the next non-directive fixture action after `at` explicitly names
+    /// the card(s) just auto-discarded since `log_before` (CR 101.3, 702.35a),
+    /// so [`Driver::resolve`] stops before auto-resolving any trigger it stacked.
+    pub(super) fn forced_discard_choose_follows(
+        &mut self,
+        at: Option<usize>,
+        before: usize,
+        log_before: u64,
+    ) -> Result<bool, Refusal> {
+        let Some(at) = at else {
+            return Ok(false);
+        };
+        if self.pending_choice()?.is_some() || !self.at_priority()? || self.stack_count()? <= before
+        {
+            return Ok(false);
+        }
+        let next = self
+            .case
+            .actions
+            .get(at + 1..)
+            .unwrap_or(&[])
+            .iter()
+            .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
+        let (by, named) = match next {
+            Some(Act::Choose { by, value }) => (*by, std::slice::from_ref(value)),
+            Some(Act::ChooseMany {
+                by,
+                picks: PickList::Targets(ts),
+            }) if !ts.is_empty() => (*by, ts.as_slice()),
+            _ => return Ok(false),
+        };
+        self.eng.rebind_handles();
+        let Some(mut want) = self.target_slots(named) else {
+            return Ok(false);
+        };
+        want.sort_unstable();
+        let read = self.read()?;
+        Ok(self
+            .matching_forced_discard_batch(by, &read, &want, log_before)
+            .is_some())
     }
 }

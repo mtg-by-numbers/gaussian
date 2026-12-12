@@ -322,7 +322,7 @@ impl Driver<'_> {
         }
     }
 
-    fn target_slots(&mut self, named: &[Target]) -> Option<Vec<usize>> {
+    pub(super) fn target_slots(&mut self, named: &[Target]) -> Option<Vec<usize>> {
         let mut out = Vec::with_capacity(named.len());
         for t in named {
             let Target::Object(alias) = t else {
@@ -338,9 +338,15 @@ impl Driver<'_> {
         Some(out)
     }
 
-    fn consume_forced_discard(&mut self, by: usize, read: &GameRead, want: &[usize]) -> bool {
+    pub(super) fn matching_forced_discard_batch(
+        &self,
+        by: usize,
+        read: &GameRead,
+        want: &[usize],
+        since: u64,
+    ) -> Option<u16> {
         let mut by_batch: Vec<(u16, Vec<usize>)> = Vec::new();
-        for (batch, slot) in self.eng.discarded_since(self.auto_choice.log_tail) {
+        for (batch, slot) in self.eng.discarded_since(since) {
             let si = usize::from(slot);
             if self.auto_choice.explicit_slots.contains(&si)
                 || self.auto_choice.consumed_batches.contains(&(batch, by))
@@ -366,11 +372,20 @@ impl Driver<'_> {
             slots.sort_unstable();
             slots.dedup();
             if slots == want {
-                self.auto_choice.consumed_batches.push((batch, by));
-                return true;
+                return Some(batch);
             }
         }
-        false
+        None
+    }
+
+    fn consume_forced_discard(&mut self, by: usize, read: &GameRead, want: &[usize]) -> bool {
+        let Some(batch) =
+            self.matching_forced_discard_batch(by, read, want, self.auto_choice.log_tail)
+        else {
+            return false;
+        };
+        self.auto_choice.consumed_batches.push((batch, by));
+        true
     }
 
     fn consume_singleton_army(&mut self, by: usize, read: &GameRead, alias: &str) -> bool {

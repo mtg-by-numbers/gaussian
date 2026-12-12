@@ -212,6 +212,24 @@ impl Driver<'_> {
         self.sync_sticky_mana(step)
     }
 
+    /// Completes an open mana/convoke window after a `Choose` action starts or
+    /// advances a resolving `MAY` cast (CR 601.2h, 702.35a, 702.51a), unless
+    /// the fixture scripts payment or cancel actions next.
+    pub(super) fn settle_choose_mana(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+        let by = match a {
+            Act::Choose { by, .. }
+            | Act::ChooseMany { by, .. }
+            | Act::ChooseOrdered { by, .. }
+            | Act::ChooseNumber { by, .. }
+            | Act::ChooseWord { by, .. } => *by,
+            _ => return Ok(()),
+        };
+        if !self.next_pays_or_cancels(at, by) && self.mana_window_for(by)? {
+            self.pay_auto(at, by)?;
+        }
+        Ok(())
+    }
+
     /// Applies an `Activate` verb, driving any unscripted mana window through
     /// [`Self::pay_auto`] so later-needed permanents stay untapped.
     pub(super) fn apply_activate(
@@ -327,6 +345,7 @@ impl Driver<'_> {
 
     pub(super) fn finish_or_resolve(
         &mut self,
+        at: usize,
         prep: Option<Prep>,
         res_to: Option<usize>,
     ) -> Result<(), Refusal> {
@@ -335,7 +354,7 @@ impl Driver<'_> {
                 if self.stack_count()? > b {
                     self.snapshot_auto_choice()?;
                 }
-                return self.resolve(b);
+                return self.resolve(Some(at), b);
             }
             return Ok(());
         };
@@ -535,7 +554,7 @@ impl Driver<'_> {
             }
             _ => return Err(Refusal::illegal("no payment decision pending")),
         }
-        res_to.map_or(Ok(()), |b| self.resolve(b))
+        res_to.map_or(Ok(()), |b| self.resolve(Some(at), b))
     }
 
     /// Commits a `kind::PAY` ask, declining leg 0 of a `CostPart::OneOf` when
