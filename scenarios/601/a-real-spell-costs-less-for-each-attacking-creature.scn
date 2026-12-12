@@ -1,0 +1,112 @@
+# CR 601.2f, 118.7a: a real artifact creature spell (Oracle id
+# 5f981cca-5cd9-49e4-ab1a-bbbf6fc7e737, {10}, flash) costs {1} less to cast for
+# each attacking creature, whoever controls it and whomever it attacks. With no
+# attacker it costs {10}. The active seat then attacks two seats (CR 802.2a)
+# with three creatures and keeps one home: the count is three, {7}, which seven
+# lands pay exactly, for the seat nobody attacks as for an attacked one. A
+# creature that stayed home is destroyed and changes nothing; an attacker is
+# destroyed and the cost is {8}.
+scenario a-real-spell-costs-less-for-each-attacking-creature
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce combat oracle multiplayer
+def "Late Golem" oracle 5f981cca-5cd9-49e4-ab1a-bbbf6fc7e737
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Late Golem" as @mine
+card p4 hand "Late Golem" as @theirs
+card p1 battlefield "Green Field" x 7
+card p4 battlefield "Green Field" as @f1
+card p4 battlefield "Green Field" as @f2
+card p4 battlefield "Green Field" as @f3
+card p4 battlefield "Green Field" as @f4
+card p4 battlefield "Green Field" as @f5
+card p4 battlefield "Green Field" as @f6
+card p4 battlefield "Green Field" as @f7
+card p1 battlefield "Plain Cub"
+card p2 battlefield "Plain Cub" as @a
+card p2 battlefield "Plain Cub" as @b
+card p2 battlefield "Plain Cub" as @c
+card p2 battlefield "Plain Cub" as @home
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+# No attacker yet: {10}.
+[actions]
+p2 pass
+p3 pass
+
+[expect]
+not-castable @theirs
+
+[actions]
+p4 pass
+
+[expect]
+not-castable @mine
+
+[actions]
+p1 pass
+p2 attack @a p1
+p2 attack @b p1
+p2 attack @c p3
+p2 attack done
+p2 pass
+p3 pass
+
+# Two attack one seat and one another: all three count for a third seat.
+[expect]
+castable @theirs
+
+[actions]
+p4 activate @f1
+p4 activate @f2
+p4 activate @f3
+p4 activate @f4
+p4 activate @f5
+p4 activate @f6
+p4 activate @f7
+p4 cast @theirs
+
+# All seven mana are spent.
+[expect]
+pool p4 0
+zone @theirs stack
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @theirs battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @mine
+
+[actions]
+p2 op DESTROY @home
+
+[expect]
+zone @home graveyard
+castable @mine
+
+[actions]
+p2 op DESTROY @c
+
+[expect]
+zone @c graveyard
+not-castable @mine
