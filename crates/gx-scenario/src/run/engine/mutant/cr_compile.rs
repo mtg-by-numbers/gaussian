@@ -122,6 +122,7 @@ impl super::Mutation {
             Self::CastFromCond(m) => super::cast_from_cond::toggle(m),
             Self::ReplProgramFilter(m) => super::repl_program_filter::toggle(m),
             Self::CastMainPhase(m) => Some(super::cast_main_phase::toggle(m)),
+            Self::NoteObjects(m) => Some(super::note_objects::toggle(m)),
             Self::SearchUpTo(m) => Some(super::search_up_to::toggle(m)),
             Self::FaceDownHeld(m) => super::face_down_held::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),

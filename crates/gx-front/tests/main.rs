@@ -183,6 +183,7 @@ files! {
     must_attack = "must_attack.rs",
     named_counters = "named_counters.rs",
     ninjutsu = "ninjutsu.rs",
+    note_objects = "note_objects.rs",
     nth_each_turn = "nth_each_turn.rs",
     object_property = "object_property.rs",
     once_ever = "once_ever.rs",

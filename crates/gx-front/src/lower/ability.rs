@@ -380,6 +380,12 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
             i += used;
             continue;
         }
+        // A noted set and the uses that read it again (`super::lanes::note_objects`).
+        if let Some((used, res)) = super::lanes::note_objects::run(ins, i) {
+            out.extend(res?);
+            i += used;
+            continue;
+        }
         let inst = &ins[i];
         super::library::look::note_search(inst, &mut searched);
         super::library::note_live(inst);
