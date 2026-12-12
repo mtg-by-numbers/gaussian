@@ -99,3 +99,80 @@ fn outside_a_single_object_body_the_refusal_stays() {
         assert_eq!(batched, bare);
     }
 }
+
+/// "Whenever a creature you control enters, if it has greater power or
+/// toughness than this creature, put a +1/+1 counter on this creature": the
+/// intervening "if" names the subject. Invented sample, in the parser's shape.
+const ENTERS_EVENT: &str = r#"{"Player":{"event":"EntersUnderControl","objects":{"args":"Creature","kind":"CardType"},"players":{"kind":"All"}}}"#;
+
+fn greater(prop: &str) -> String {
+    format!(
+        r#"{{"args":{{"property":"{prop}","test":{{"args":{{"comparison":"Greater","value":{{"args":{{"information":"CurrentOrLastKnown","object":{{"kind":"Source"}},"property":"{prop}"}},"kind":"ObjectProperty"}}}},"kind":"Compare"}}}},"kind":"Property"}}"#
+    )
+}
+
+fn bigger_trigger(subject: &str) -> Value {
+    json(&format!(
+        r#"{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{{"args":{{"operation":{{"args":{{"placements":[{{"amount":{{"args":1,"kind":"Constant"}},"kind":{{"PowerToughness":[1,1]}},"recipients":{{"args":{{"args":{{"kind":"Source"}},"kind":"One"}},"kind":"Objects"}},"selection":null}}]}},"kind":"PutCounters"}},"result":4294967295}},"kind":"Effect"}}]}},"intervening_if":{{"args":{{"filter":{{"args":[{},{}],"kind":"AnyOf"}},"object":{subject}}},"kind":"ObjectMatches"}},"limits":{{"per_turn":null,"total":null}}}}"#,
+        greater("Power"),
+        greater("Toughness"),
+    ))
+}
+
+/// Red on origin/main: the condition's `EventSubject` refuses outside a body.
+/// CR 603.4: tested on the event's objects, then again on resolution.
+#[test]
+fn an_intervening_if_on_the_subject_tests_the_event_and_the_resolution() {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::filter::{ObjSet, Prop};
+    use gx_front::ir::flow::Cond;
+    use gx_front::ir::value::Cmp;
+    let got = gx_front::lower::ability::triggered(&bigger_trigger(SUBJECT), &json(ENTERS_EVENT))
+        .expect("the trigger lowers");
+    let Ability::Triggered { event, body } = got else {
+        panic!("a triggered ability");
+    };
+    let TriggerEvent::ZoneChange { objects, .. } = event else {
+        panic!("an enters event");
+    };
+    let Filter::AllOf(parts) = objects else {
+        panic!("the event's objects hold the subject's test: {objects:?}");
+    };
+    let Some(Filter::AnyOf(cmps)) = parts.last() else {
+        panic!("the subject's test is last: {parts:?}");
+    };
+    assert!(matches!(cmps[0], Filter::Compare(Prop::Power, Cmp::Gt, _)), "{cmps:?}");
+    assert!(matches!(cmps[1], Filter::Compare(Prop::Toughness, Cmp::Gt, _)), "{cmps:?}");
+    let [Effect::If { cond: Cond::Any(again), then, otherwise }] = &body.effects[..] else {
+        panic!("the body is guarded by the resolution test: {:?}", body.effects);
+    };
+    assert_eq!(again.len(), 2);
+    for (c, p) in again.iter().zip([Prop::Power, Prop::Toughness]) {
+        let Cond::Compare(Num::Expr(e), Cmp::Gt, _) = c else {
+            panic!("a comparison: {c:?}");
+        };
+        assert_eq!(**e, gx_front::ir::arith::Expr::Sum(p, ObjSet::EventGroup));
+    }
+    assert_eq!(then.len(), 1);
+    assert!(otherwise.is_empty());
+}
+
+/// The same condition on the source is the shared lowering's: a leading
+/// intervening effect, no change to the event's objects.
+#[test]
+fn an_intervening_if_on_the_source_is_unchanged() {
+    use gx_front::ir::ability::Ability;
+    let got = gx_front::lower::ability::triggered(
+        &bigger_trigger(r#"{"kind":"Source"}"#),
+        &json(ENTERS_EVENT),
+    )
+    .expect("the shared lowering");
+    let Ability::Triggered { event, body } = got else {
+        panic!("a triggered ability");
+    };
+    assert!(matches!(body.effects[0], Effect::Intervening(_)), "{:?}", body.effects);
+    assert!(
+        matches!(event, TriggerEvent::ZoneChange { objects: Filter::Type(_), .. }),
+        "{event:?}"
+    );
+}
