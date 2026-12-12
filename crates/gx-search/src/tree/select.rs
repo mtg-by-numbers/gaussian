@@ -288,6 +288,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let (sim_budget, reserve_sims) = sim_budgets(cfg, cx.seed);
         self.world.hold(cfg.worlds);
         self.tree.set_cpuct(cfg.cpuct);
+        self.tree.set_fpu(cfg.fpu);
         self.tree.set_priors(self.uses_priors(cfg));
         self.tree.set_paranoid((!cfg.max_n).then_some(seat));
         self.tree.reserve(reserve_sims);
@@ -499,7 +500,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             return None;
         }
         let prior = self.prior_here(&root.dec, root.codes, &rc, out);
-        let prior = prior::apply_root_noise(&rc, prior, cfg.noise, cx.seed);
+        let prior = prior::apply_root_noise(&rc, prior, (cfg.noise, cfg.noise_alpha), cx.seed);
         Some(RootPoint {
             cands: rc,
             plans,

@@ -279,6 +279,30 @@ fn selfplay_knobs_temp_noise_and_sims_pool_keys() {
         "search[sims_pool=25/50/100/250;noise_q16=16384;temp_q16=49152]"
     );
 
+    // The noise's concentration and the first-play reduction.
+    let mut a = Settings::DEFAULT;
+    set(&mut a, Search, "noise_alpha", &Value::of_text("1.0")).unwrap();
+    set(&mut a, Search, "fpu", &Value::of_text("0.0")).unwrap();
+    assert_eq!(a, Settings::DEFAULT);
+    for (k, bad) in [
+        ("noise_alpha", 0.0),
+        ("noise_alpha", 101.0),
+        ("fpu", -0.1),
+        ("fpu", 1.1),
+    ] {
+        assert!(
+            set(&mut a, Search, k, &Value::Decimal(bad)).is_err(),
+            "{k} {bad}"
+        );
+    }
+    set(&mut a, Search, "noise_alpha", &Value::of_text("0.5")).unwrap();
+    set(&mut a, Search, "fpu", &Value::of_text("0.1")).unwrap();
+    assert_eq!((a.config.noise_alpha, a.config.fpu), (32_768, 6_554));
+    assert_eq!(
+        label("search", &a),
+        "search[fpu_q16=6554;noise_alpha_q16=32768]"
+    );
+
     // Single-entry sims_pool parses through Value::Int.
     let mut one = Settings::DEFAULT;
     set(&mut one, Search, "sims_pool", &Value::of_text("40")).unwrap();

@@ -79,8 +79,8 @@ Every key below is built unless marked reserved. Defaults and ranges are in
 | Leaf | `leaf`, `leaf_weights`, `leaf_mana`, `leaf_settle` (`none`, `stack`, `turns<N>` in arm names), `settle_cap`, `urgency` |
 | Evaluator | `[seat.eval]` `signals`, `weights`, `mixer`, `normalise`, `net`, `prior`, `prior_temp`, `prior_mix`, `base_prior_own`, `base_prior_opp` |
 | Walk shortcuts | `skip_pass`, `land_first`, `payment_plans` (1 to 3) |
-| Self-play | `temp` (visit-proportional draw), `noise` (root Dirichlet noise), `sims_pool` |
-| Reserved | `fpu`, `rollout_random`, `dedupe_rollouts`, `tt_entries`, `name_keys`, `discount`, `belief`, `base`, `fallback`, `settle_policy` |
+| Self-play | `temp` (visit-proportional draw), `noise` (root Dirichlet noise), `noise_alpha` (its concentration), `sims_pool` |
+| Reserved | `rollout_random`, `dedupe_rollouts`, `tt_entries`, `name_keys`, `discount`, `belief`, `base`, `fallback`, `settle_policy` |
 
 </details>
 
