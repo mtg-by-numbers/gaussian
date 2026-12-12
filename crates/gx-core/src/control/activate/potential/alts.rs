@@ -339,6 +339,7 @@ impl Alts {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
+        me: Option<u16>,
         ab: &Ability<'_>,
         src: (u8, bool),
     ) {
@@ -364,7 +365,7 @@ impl Alts {
                 // board is that count's word as it would resolve now, one
                 // alternative of its own (a number of mana of one chosen
                 // colour is one such ability per colour, CR 106.1).
-                if let Some((k, amt)) = counted_const(cx, ab, seat) {
+                if let Some((k, amt)) = counted_const(cx, ab, seat, me) {
                     self.record_const(k, amt);
                     return;
                 }
@@ -407,6 +408,7 @@ fn counted_const<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
+    me: Option<u16>,
 ) -> Option<(u16, u8)> {
     use gx_prog::op::Opcode;
     let ops = ab.effect.ops;
@@ -420,7 +422,7 @@ fn counted_const<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if super::has_branch(ops) {
         return None;
     }
-    let w = super::counted_yield(cx, ops, ab.effect.consts, seat, pc)?;
+    let w = super::counted_yield(cx, ops, ab.effect.consts, seat, me, pc)?;
     let (k, amt) = (unit::key_of(w), ((w >> 16) & 0xff) as u8);
     (amt > 0 && usize::from(unit::ty(k)) < unit::TYPES).then_some((k, amt))
 }

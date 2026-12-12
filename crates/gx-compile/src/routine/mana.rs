@@ -212,6 +212,8 @@ pub(super) fn counted(
     c.adds.push((ty, 0));
     let w = t.reg()?;
     t.lines.push(format!("MUL r{w}, {n}, #{per}"));
+    // CR 107.1b: a number below 0 (a negative power) is 0, so no mana.
+    t.lines.push(format!("MAX r{w}, r{w}, #0"));
     t.lines.push(format!("MIN r{w}, r{w}, #{MOST}"));
     t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
     t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
@@ -237,6 +239,8 @@ fn counted_pick(per: u8, count: &Value, c: &mut Compiled, t: &mut Text<'_>) -> R
     }
     let (w, d, e, u) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("MUL r{w}, {n}, #{per}"));
+    // CR 107.1b: a number below 0 (a negative power) is 0, so no mana.
+    t.lines.push(format!("MAX r{w}, r{w}, #0"));
     t.lines.push(format!("MIN r{w}, r{w}, #{MOST}"));
     t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
     t.lines.push(format!(

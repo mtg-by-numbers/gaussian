@@ -1,0 +1,32 @@
+# A real creature (Oracle id e6490e98-37a9-4a8b-a04c-cceeb22b0c35) taps for as
+# much mana of one colour as its own power (CR 106.4, 208.1, 605.3b). With a
+# +1/+1 counter its power is 2: a spell of cost two is castable with it alone,
+# one of cost three is not. The amount is read as the ability resolves, so
+# the listing follows the power now. Four seats.
+scenario a-sources-power-sets-the-mana-it-adds
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format duel
+tag mana counters oracle
+def "Power Stand-in" oracle e6490e98-37a9-4a8b-a04c-cceeb22b0c35
+def "Cost One" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Cost Two" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Cost Three" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+
+[setup]
+card p1 battlefield "Power Stand-in" as @maker counter +1/+1 1
+card p1 hand "Cost One" as @one
+card p1 hand "Cost Two" as @two
+card p1 hand "Cost Three" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @two
+not-castable @three
+castable @one

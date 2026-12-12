@@ -1,0 +1,54 @@
+# A real artifact enters with one charge counter for each time it was kicked
+# (Oracle id 0a79237e-0811-4a8a-bd4d-db3ca91bff22) and taps for as much
+# colourless mana as it has charge counters (CR 106.4, 122.1, 605.3b). The
+# amount is read when the ability resolves, so a source with three counters
+# makes a spell of cost three castable and one of cost four not; with none it
+# adds nothing (see the next scenario, CR 106.5). Four seats.
+scenario a-source-counters-set-the-mana-and-the-castable-spells
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format duel
+tag mana counters oracle
+def "Charge Vault" oracle 0a79237e-0811-4a8a-bd4d-db3ca91bff22
+def "Cost Three" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+def "Cost Four" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+card p1 hand "Charge Vault" as @kicked
+card p1 hand "Cost Three" as @three
+card p1 hand "Cost Four" as @four
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @kicked kick 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @kicked battlefield
+new-object @kicked
+counter @kicked charge 3
+castable @three
+not-castable @four
+
+# Paying with it: the artifact taps for its three mana and pays the spell of
+# cost three (CR 601.2g).
+[actions]
+p1 cast @three pay @kicked 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @three battlefield
+tapped @kicked

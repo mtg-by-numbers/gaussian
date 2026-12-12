@@ -267,7 +267,7 @@ fn refuted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut added = [0; unit::CELLS];
     let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-    merge_all(cx, &mut added, &ab, p.seat, src);
+    merge_all(cx, &mut added, &ab, p.seat, Some(slot), src);
     let cells = |c: &[u32; unit::CELLS]| c.iter().filter(|&&w| unit::count(w) > 0).count();
     let others = usize::from(s.coupled.len);
     if cells(&s.cells) + cells(&added) + mana::COUPLED_WORDS * others >= unit::CELLS
@@ -335,7 +335,7 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let mut next = pool;
         let src = (chosen_ty(cx, x.0), mana::slot_is_snow(&*cx.d, x.0));
-        merge_all(cx, &mut next, &xab, p.seat, src);
+        merge_all(cx, &mut next, &xab, p.seat, Some(x.0), src);
         if let Some(w) = floated.get_mut(n) {
             *w = x;
         }
@@ -378,11 +378,11 @@ impl After {
         for &(fs, fi) in floated {
             if let Some(xab) = ability_of(cx.g, &*cx.d, prog, fs, fi) {
                 let src = (chosen_ty(cx, fs), mana::slot_is_snow(&*cx.d, fs));
-                merge_all(cx, &mut to.s.cells, &xab, p.seat, src);
+                merge_all(cx, &mut to.s.cells, &xab, p.seat, Some(fs), src);
             }
         }
         let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-        merge_all(cx, &mut to.added, ab, p.seat, src);
+        merge_all(cx, &mut to.added, ab, p.seat, Some(slot), src);
         Ok(to)
     }
 

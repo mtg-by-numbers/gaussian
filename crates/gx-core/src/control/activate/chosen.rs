@@ -269,7 +269,7 @@ pub(crate) fn try_first_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             &mut s,
         )?;
         let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-        merge_all(cx, &mut s.cells, &ab, seat, src);
+        merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
         if !mana::pays(&s, &total, admit) {
             return Ok(None);
         }
