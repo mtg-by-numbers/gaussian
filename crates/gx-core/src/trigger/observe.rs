@@ -285,11 +285,47 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         &idx, out, i as u16, ri as u16, from, ctl, at.subject,
                     )?;
                 }
+                EntryMatch::Fold => fold_counters(&idx, out, rows, (&e, ri)),
                 EntryMatch::None => {}
             }
         }
     }
     Ok(())
+}
+
+/// CR 603.2c, 608.2h: a placement of the same kind of counter on an object a
+/// counters row already matched in this batch adds its count to that match,
+/// so the ability reads the sum (`ctx.event_n`), as a damage group does
+/// (`dmgtrig::join`). The count saturates to the pending row's two bytes.
+#[cold]
+#[inline(never)]
+fn fold_counters(
+    idx: &TrigIndex<'_>,
+    m: &mut Matches,
+    rows: &[Event],
+    (e, ri): (&TrigEntry, usize),
+) {
+    let Some(ev) = rows.get(ri) else { return };
+    // Engine point (CR 608.2h): the amount stays the first placement's.
+    if gx_state::mutant::on("counter-placements-sum-first-only") {
+        return;
+    }
+    let subject = ev.a;
+    let Some(x) = m.as_mut_slice().iter_mut().find(|x| {
+        x.subject == subject
+            && same_ability(&idx.entry(x.entry as usize), e)
+            && rows
+                .get(usize::from(x.row))
+                .is_some_and(|r| r.c() & 0xff == ev.c() & 0xff)
+    }) else {
+        return;
+    };
+    let base = if x.amount != 0 {
+        u32::from(x.amount)
+    } else {
+        rows.get(usize::from(x.row)).map_or(0, |r| r.c() >> 8)
+    };
+    x.amount = u16::try_from(base.saturating_add(ev.c() >> 8)).unwrap_or(u16::MAX);
 }
 
 /// The tests after the bucket: qualifier, subject filter, "one or more",
@@ -334,7 +370,7 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // Engine point (CR 603.2c): each placement of one object triggers.
         && !gx_state::mutant::on("counter-placements-trigger-each")
     {
-        return EntryMatch::None;
+        return EntryMatch::Fold;
     }
     // CR 603.2h: a once-each-turn row that fired this turn is spent (once a batch below).
     if e.flags & flags::ONCE_EACH_TURN != 0 {
