@@ -908,6 +908,10 @@ dirty, and no entry reaches it, so its committed entry is the one a walk of
 every slot gives it. A static scope that reaches another zone must widen this
 set first. `remove_all_reach` checks it against a rebuild from zero.
 
+A dependency pair in layer 4, 5, 6 or 7 (613.8a) takes the same R: its trial must
+see every object a provider reaches, and those are the slots above, never a
+library. `dependency_reach` checks it the same way.
+
 <a id="header-bits"></a>**Header bits.** The `SPECIAL` word (u32 at byte offset
 8 of `ce_orders`) is written at every build, so a refresh tests one word and
 never decodes the list.
