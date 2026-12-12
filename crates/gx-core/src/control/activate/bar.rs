@@ -107,7 +107,7 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     Ok(Bar {
         reserved: ab.tap.then_some(src),
-        lost: super::xcost::at_costs(cx, f, &ab, |cx, ab| costs::lost(cx, seat, src, ab))?,
+        lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
     })
 }
 
