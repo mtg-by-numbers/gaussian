@@ -56,6 +56,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::OpponentCounters(..) => "OpponentCounters",
         C::EchoDue => "EchoDue",
         C::AltCostPaid => "AltCostPaid",
+        C::SourceCast(_) => "SourceCast",
         C::Renowned => "Renowned",
         C::DefenderHasMostLife => "DefenderHasMostLife",
         C::MaxSpeed(_) => "MaxSpeed",

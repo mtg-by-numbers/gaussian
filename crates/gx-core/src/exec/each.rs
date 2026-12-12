@@ -614,12 +614,12 @@ impl Exec<'_> {
         }
         if matches!(
             p,
-            prop::GIFT_PROMISED | prop::GIFTED | prop::ALT_PAID | prop::RENOWNED
+            prop::GIFT_PROMISED | prop::GIFTED | prop::ALT_PAID | prop::RENOWNED | prop::CAST_FROM
         ) {
             let group = self.group;
             let w = crate::facts::of(g, group, v);
             return Ok(Some(match p {
-                prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED => {
+                prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED | prop::CAST_FROM => {
                     crate::facts::flag_prop(w, p)
                 }
                 _ => match gx_state::facts::get(w, gx_state::facts::REF_SEAT) {

@@ -256,6 +256,9 @@ macro_rules! forward_program {
         fn rebound(&$s, card: u16, face: u8) -> bool {
             $inner.rebound(card, face)
         }
+        fn reads_cast_from(&$s, card: u16, face: u8) -> bool {
+            $inner.reads_cast_from(card, face)
+        }
         fn has_alt_riders(&$s) -> bool {
             $inner.has_alt_riders()
         }

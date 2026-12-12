@@ -470,6 +470,13 @@ pub trait Program {
         let _ = (card, face);
         false
     }
+    /// Whether face `face` of card `card` reads the zone its spell was cast
+    /// from (`Cond::SourceCast`, CR 601.2a, 603.4): its cast designates the
+    /// cast-from fact. False by default.
+    fn reads_cast_from(&self, card: u16, face: u8) -> bool {
+        let _ = (card, face);
+        false
+    }
     /// Whether some face has a dash or blitz rider on its alternative cost
     /// (CR 702.109a, 702.152a): a resolution looks for one only when it is
     /// true. False by default.

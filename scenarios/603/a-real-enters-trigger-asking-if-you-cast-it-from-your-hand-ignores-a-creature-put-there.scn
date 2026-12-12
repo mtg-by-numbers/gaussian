@@ -1,0 +1,37 @@
+# Two seats. A permanent put onto the battlefield was not cast (CR 400.7,
+# 601.2a), so an enters trigger asking "if you cast it from your hand" does
+# not fire for it (CR 603.4). The real 7/7 creature card of the neighbouring
+# scenario (Oracle id 3c2aec69-ffd9-4a34-888c-58adbbb99bb5) sits in p1's
+# graveyard; a real sorcery {3}{B} "Return target creature card from your
+# graveyard to the battlefield" (Oracle id bb95db4d-5017-4121-bf79-d68476602d8c)
+# puts it onto the battlefield: nothing goes on the stack and p2's real {B}
+# creature survives.
+scenario a-real-enters-trigger-asking-if-you-cast-it-from-your-hand-ignores-a-creature-put-there
+cites 603
+source cr-rule 603
+seats 2
+format duel
+tag trigger cast oracle
+def "Dawn Colossus" oracle 3c2aec69-ffd9-4a34-888c-58adbbb99bb5
+def "Grave Rite" oracle bb95db4d-5017-4121-bf79-d68476602d8c
+def "Bog Rat" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+
+[setup]
+card p1 graveyard "Dawn Colossus" as @colossus
+card p1 hand "Grave Rite" as @rite
+card p2 battlefield "Bog Rat" as @rat
+mana p1 {B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @colossus
+p1 pass
+p2 pass
+
+[expect]
+zone @colossus battlefield
+count p1 stack 0
+zone @rat battlefield

@@ -50,6 +50,7 @@ files! {
     cant_attack = "cant_attack.rs",
     cant_block = "cant_block.rs",
     case_rows = "case_rows.rs",
+    cast_from = "cast_from.rs",
     cda_count = "cda_count.rs",
     cda_power_count = "cda_power_count.rs",
     census = "census.rs",

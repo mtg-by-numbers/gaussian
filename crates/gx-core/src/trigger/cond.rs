@@ -189,6 +189,19 @@ fn alt_paid<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
         || gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::ALT) != 0
 }
 
+/// Whether the source's spell was cast, from the zone `want` names (the zone
+/// code + 1, 0 for any; CR 601.2a, 603.4): the facts word's `ZONE`, designated
+/// as the spell was cast and carried to the permanent; 0 for a copy or an
+/// object put onto the battlefield (CR 707.10, 400.7). Engine point: the test
+/// holds for an object that was put there too.
+fn cast_from<G: EmitStore + ?Sized>(g: &mut G, source: u32, want: i16) -> bool {
+    let z = gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::ZONE);
+    if gx_state::mutant::on("cast-test-true-when-put") {
+        return true;
+    }
+    if want == 0 { z != 0 } else { z == want as u64 }
+}
+
 /// Whether the object `ev` moves had a counter as it last existed (CR 603.10a,
 /// 122.1): a look-back event is matched before its batch is written, so the
 /// slot still holds the cells (an inline one or the spill chain).
@@ -667,6 +680,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::MANA_SPENT => arms::mana_spent_holds(g, c, source, ev),
         // CR 702.74a, 603.4: "if its evoke cost was paid".
         cond::ALT_PAID => alt_paid(g, source),
+        // CR 601.2a, 603.4: "if you cast it (from your hand)".
+        cond::CAST_FROM => cast_from(g, source, c.value),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),
