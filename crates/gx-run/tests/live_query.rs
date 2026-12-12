@@ -1,6 +1,8 @@
 //! `live`: the query over `<out>.live.json` files (issue #4359). The flag, the
 //! order, the dead run, and a file `pair::live` itself rendered.
 
+gx_alloc::install!();
+
 use gx_run::live_query::{load, parse, rows_of, run, table};
 use gx_run::pair::live::{Meta, Run, slot};
 
