@@ -52,6 +52,7 @@ pub mod candidates;
 pub mod convoke;
 mod costmods;
 pub(crate) mod costs;
+pub(crate) mod count;
 pub mod delve;
 mod divide;
 mod facedown;
@@ -585,10 +586,15 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let Some(spell) = spell_of(cx.g, prog, o.slot) else {
         return Ok(());
     };
-    if i < spell.targets.len() && candidates::upto::offer_done(cx, o.slot, i, sink) {
+    // CR 601.2c, 107.3a: a word X bounds takes no `DONE` below X and no
+    // target at X.
+    let bound = count::bound(cx, spell.routine, f.at as usize, i);
+    if i < spell.targets.len()
+        && (bound == count::Bound::Below || candidates::upto::offer_done(cx, o.slot, i, sink))
+    {
         // CR 601.2d: no more targets than the amount divided among them.
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-        if divide::capped(cx, &spell, o, seat, i)? {
+        if bound == count::Bound::Capped || divide::capped(cx, &spell, o, seat, i)? {
             return Ok(());
         }
         let (by, ts) = (controller(cx.g, o), (spell.targets, i));
@@ -662,7 +668,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let seat = cx.read(at + SEAT, 1) as u8;
     if let Some(s) = spell
-        && divide::capped(cx, &s, o, seat, usize::from(i))?
+        && (divide::capped(cx, &s, o, seat, usize::from(i))?
+            || count::bound(cx, s.routine, at, usize::from(i)) == count::Bound::Capped)
     {
         return Err(StepError::OutOfRange);
     }

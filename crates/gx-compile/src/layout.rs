@@ -305,6 +305,9 @@ pub struct Row {
     pub mode_targets: Vec<u8>,
     /// Its spell's up-to target mask (CR 601.2c; [`upto`]).
     pub up_to: u16,
+    /// Its spell's target-count mask: the words whose number the announced X
+    /// bounds (CR 601.2c, 107.3a; [`upto::counts`]).
+    pub counts: u16,
     /// How many modes its spell chooses and its per-extra-mode surcharge
     /// (CR 700.2, 700.2d, 702.120a; `Program::mode_pick`).
     pub mode_pick: spell::ModePick,

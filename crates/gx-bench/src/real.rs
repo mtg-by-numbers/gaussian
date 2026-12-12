@@ -401,6 +401,9 @@ impl Program for RealBook {
     fn up_to_targets(&self, routine: u16) -> u16 {
         upto::of(&self.rows, routine)
     }
+    fn target_counts(&self, routine: u16) -> u16 {
+        upto::counts_of(&self.rows, routine)
+    }
     fn mode_history(&self, routine: u16) -> u8 {
         self.modes.history_of_routine(routine)
     }

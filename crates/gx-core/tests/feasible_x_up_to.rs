@@ -65,11 +65,37 @@ fn up_to_three_targets() -> &'static [Target] {
     Box::leak(Box::new([t, t, t]))
 }
 
+/// A creature on the battlefield, no atom reading X.
+fn any_creature() -> Filter {
+    let mut f = Filter::ANY;
+    f.clauses[0] = Clause {
+        mask: u128::from(CREATURE) << sig::TYPES,
+        want: u128::from(CREATURE) << sig::TYPES,
+        patch: patch::NONE,
+    };
+    f.n = 1;
+    f
+}
+
+/// "Destroy X target creatures": a word of three places.
+fn three_targets() -> &'static [Target] {
+    let t = Target {
+        zones: IN_PLAY,
+        types: CREATURE,
+        players: false,
+        filter: any_creature(),
+        gift_only: false,
+        kicked_only: false,
+    };
+    Box::leak(Box::new([t, t, t]))
+}
+
 struct Book {
     ops: [Op; 4],
     n: usize,
     targets: &'static [Target],
     up_to: u16,
+    counts: u16,
 }
 
 impl Book {
@@ -81,6 +107,15 @@ impl Book {
             n,
             targets: up_to_three_targets(),
             up_to,
+            counts: 0,
+        }
+    }
+    /// A word of three creatures whose number the announced X bounds.
+    fn counted(up_to: u16, counts: u16) -> Self {
+        Self {
+            targets: three_targets(),
+            counts,
+            ..Self::new(up_to)
         }
     }
     fn spell(&self) -> Spell<'_> {
@@ -125,6 +160,9 @@ impl Program for Book {
     }
     fn up_to_targets(&self, routine: u16) -> u16 {
         if routine == ROUTINE { self.up_to } else { 0 }
+    }
+    fn target_counts(&self, routine: u16) -> u16 {
+        if routine == ROUTINE { self.counts } else { 0 }
     }
 }
 
@@ -325,4 +363,60 @@ fn required_x_target_still_blocks_zero_matches() {
         vec![2],
         "required target with toughness 2 allows only X = 2"
     );
+}
+
+/// Three places continuing one word, each optional.
+const WORD: u16 = 0b111 | 0b110 << 8;
+/// "X target creatures": at most and at least X.
+const EXACT_X: u16 = 0b111 | 0b111 << 8;
+
+fn announce_x(w: &mut World, mana: u8, bears: u32) -> Decision {
+    for i in 0..bears {
+        w.put_bear(FIRST + i, 1);
+    }
+    let d = w.first_priority_with_mana(mana);
+    let i = w.find_cast(&d).expect("cast must be listed");
+    match w.apply(&d, i) {
+        Outcome::Decision(d) => d,
+        other => panic!("expected X announcement: {other:?}"),
+    }
+}
+
+fn has_done(w: &mut World, d: &Decision) -> bool {
+    (0..d.count).any(|i| class_of(w.code(d, i)) == class::DONE)
+}
+
+fn only_done(w: &mut World, d: &Decision) -> bool {
+    d.count == 1 && class_of(w.code(d, 0)) == class::DONE
+}
+
+fn next(w: &mut World, d: &Decision, i: u16) -> Decision {
+    match w.apply(d, i) {
+        Outcome::Decision(d) => d,
+        other => panic!("expected a decision: {other:?}"),
+    }
+}
+
+/// CR 601.2c, 734: "X target creatures" offers X only up to the legal
+/// targets: two creatures offer 0, 1 and 2, never 3, though 3 is payable.
+#[test]
+fn x_is_offered_only_up_to_the_legal_targets() {
+    let mut w = World::new(Book::counted(WORD, EXACT_X));
+    let d_x = announce_x(&mut w, 5, 2);
+    assert_eq!(w.options_args(&d_x), vec![0, 1, 2]);
+}
+
+/// CR 601.2c, 107.3a: with X = 2 no `DONE` is offered at the first two
+/// targets, and after the second only `DONE` is (the word holds X).
+#[test]
+fn x_two_takes_two_targets_then_only_done() {
+    let mut w = World::new(Book::counted(WORD, EXACT_X));
+    let d_x = announce_x(&mut w, 5, 3);
+    let x2 = (0..d_x.count).find(|&i| arg_of(w.code(&d_x, i)) == 2).unwrap();
+    let t0 = next(&mut w, &d_x, x2);
+    assert!(!has_done(&mut w, &t0), "no DONE below X");
+    let t1 = next(&mut w, &t0, 0);
+    assert!(!has_done(&mut w, &t1), "no DONE below X");
+    let t2 = next(&mut w, &t1, 0);
+    assert!(only_done(&mut w, &t2), "at X only DONE");
 }

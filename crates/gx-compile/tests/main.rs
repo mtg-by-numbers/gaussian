@@ -324,6 +324,7 @@ files! {
     tap_any_number = "tap_any_number.rs",
     tap_costs = "tap_costs.rs",
     tapped_for_mana_trigger = "tapped_for_mana_trigger.rs",
+    target_count = "target_count.rs",
     target_lki = "target_lki.rs",
     target_word_set = "target_word_set.rs",
     this_way = "this_way.rs",
