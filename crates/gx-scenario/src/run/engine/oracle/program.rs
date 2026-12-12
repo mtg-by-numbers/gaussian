@@ -342,6 +342,7 @@ impl Program for OracleBook {
         fn casting(&self, card: u16, face: u8) -> &[Casting];
         fn has_restricted_mana(&self) -> bool;
         fn mana_subtypes(&self) -> &[u16];
+        fn mana_riders(&self) -> &[gx_prog::mana_rider::Row];
         fn has_rules(&self) -> bool;
         fn has_unless_rules(&self) -> bool;
         fn has_combat_checks(&self) -> bool;

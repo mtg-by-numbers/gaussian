@@ -497,6 +497,9 @@ impl Program for RealBook {
     fn mana_subtypes(&self) -> &[u16] {
         self.mana.subtypes()
     }
+    fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
+        self.mana.riders()
+    }
     fn has_rules(&self) -> bool {
         self.rules.any()
     }

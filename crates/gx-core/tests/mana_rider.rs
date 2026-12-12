@@ -9,6 +9,7 @@ use gx_core::control::step::id as step_id;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, cast, step};
 use gx_core::legal::{self, class, code};
 use gx_core::mana::rider::{GRANT_EOT, class as rclass};
+use gx_prog::mana_rider::{self as table, Row};
 use gx_core::mana::{admits, plan};
 use gx_core::marks::link;
 use gx_prog::filter::Subtypes;
@@ -31,10 +32,20 @@ type C<'a, 'e> = Ctx<'a, 'e, Undo, (), S, StoreRng>;
 const R: u8 = 3;
 const RED: Pips = [0, 0, 0, 1, 0, 0, 0, 0];
 const DECK: [u16; 20] = [1; 20];
+/// The test program's table: haste for any creature spell until end of turn
+/// (row 0), for as long as it stays (1), for a creature spell of subtype 1 (2).
+const fn row(test: u8, arg: u16, grant: u8) -> Row {
+    Row { test, arg, grant, routine: 0 }
+}
+const ROWS: [Row; 3] = [
+    row(table::ANY_CREATURE, 0, table::HASTE_EOT),
+    row(table::ANY_CREATURE, 0, table::HASTE_INDEF),
+    row(table::CREATURE_SUBTYPE, 1, table::HASTE_EOT),
+];
 const RW: [[u32; 1]; 3] = [
-    [mana::word(mana::key(rclass(false, 0), R, 2), 1)],
-    [mana::word(mana::key(rclass(true, 0), R, 2), 1)],
-    [mana::word(mana::key(rclass(false, 1), R, 2), 1)],
+    [mana::word(mana::key(rclass(0), R, 2), 1)],
+    [mana::word(mana::key(rclass(1), R, 2), 1)],
+    [mana::word(mana::key(rclass(2), R, 2), 1)],
 ];
 
 fn pool_of(u: &[(u8, u8)]) -> [u32; mana::CELLS] {
@@ -47,13 +58,11 @@ fn pool_of(u: &[(u8, u8)]) -> [u32; mana::CELLS] {
 
 #[test]
 fn admits_plan_and_restricted_preference() {
-    for ind in [false, true] {
-        for sub in [0u8, 1, 2, 63] {
-            let k = mana::key(rclass(ind, sub), R, mana::GENERIC);
-            assert!(admits(0, k) && admits(2, k) && admits(u128::MAX, k));
-        }
+    for row in [0u8, 1, 2, 63, 127] {
+        let k = mana::key(rclass(row), R, mana::GENERIC);
+        assert!(admits(0, k) && admits(2, k) && admits(u128::MAX, k));
     }
-    let pool = pool_of(&[(rclass(false, 0), 1)]);
+    let pool = pool_of(&[(rclass(0), 1)]);
     let armed = gx_alloc::check::arm();
     assert_eq!(
         plan(&pool, &[0, 0, 0, 0, 0, 0, 0, 1], 0).map(|t| t[0]),
@@ -61,9 +70,9 @@ fn admits_plan_and_restricted_preference() {
     );
     assert_eq!(armed.disarm(), 0);
     // Rider is not restricted: plain cell 0 beats rider cell 1; class 1 beats both.
-    let t = plan(&pool_of(&[(0, 1), (rclass(false, 0), 1)]), &RED, 2).unwrap();
+    let t = plan(&pool_of(&[(0, 1), (rclass(0), 1)]), &RED, 2).unwrap();
     assert_eq!((t[0], t[1]), (1, 0));
-    let t = plan(&pool_of(&[(0, 1), (rclass(true, 0), 1), (1, 1)]), &RED, 2).unwrap();
+    let t = plan(&pool_of(&[(0, 1), (rclass(1), 1), (1, 1)]), &RED, 2).unwrap();
     assert_eq!((t[0], t[1], t[2]), (0, 0, 1));
 }
 
@@ -82,8 +91,8 @@ impl Program for Book {
     fn subtypes(&self, c: u16, _: u8) -> Subtypes {
         [[0; 4], [0; 4], [1, 0, 0, 0], [2, 0, 0, 0], [1, 0, 0, 0]][usize::from(c).min(4)]
     }
-    fn mana_subtypes(&self) -> &[u16] {
-        &[1]
+    fn mana_riders(&self) -> &[Row] {
+        &ROWS
     }
     fn spell(&self, c: u16, f: u8) -> Option<Spell<'_>> {
         (f == 0 && (2..=4).contains(&c)).then_some(Spell {

@@ -545,6 +545,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
     crate::trigger::becomes_target::targeted(cx, o, seat)?;
+    mana::rider::triggers(cx, o, seat)?;
     // 608.2g: cast during a resolution, it returns to the `Resolve` frame
     // with no priority; the routine goes on.
     if cx

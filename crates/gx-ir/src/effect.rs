@@ -568,6 +568,9 @@ pub enum Effect {
     // #2379 (D-LABEL append)
     /// A keyword action the engine performs as one action (CR 701): see [`KeywordAct`].
     KeywordAct(Box<KeywordAct>),
+    // #4577 mana when spent (D-LABEL append)
+    /// Mana that makes a trigger when spent on a spell of a kind (CR 106.6, 603.7a).
+    AddManaWhenSpent(Box<crate::mana::ManaWhenSpent>),
 }
 
 /// An ability's announced targets and its effects in order.
