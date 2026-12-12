@@ -1,7 +1,6 @@
-# "Once each turn, you may cast a creature spell from your graveyard without
-# paying its mana cost" (CR 601.3, 118.9): the free cast is offered with no
-# mana, its use is spent as it begins, and the card still waits for an empty
-# stack.
+# A permission to cast a creature spell from the graveyard for free, with one
+# use a turn (CR 601.3, 118.9): the free cast is offered with no mana, its use
+# is spent as it begins, and the card still waits for an empty stack.
 scenario a-free-once-each-turn-cast-pays-no-mana
 cites 601.3
 source cr-rule 601.3
