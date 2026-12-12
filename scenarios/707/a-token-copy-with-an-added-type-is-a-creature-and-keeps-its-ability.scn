@@ -1,0 +1,47 @@
+# A copy exception that adds a card type is in addition to the printed ones
+# (CR 707.9b, 707.2): a token copy of a mana artifact made a 4/4 creature
+# Construct is still an artifact with its mana ability, attacks as a 4/4
+# (it has haste and vigilance as copiable values) and still taps for mana.
+scenario a-token-copy-with-an-added-type-is-a-creature-and-keeps-its-ability
+cites 707.9b
+source cr-rule 707.9b
+seats 4
+format duel
+tag copy token layers
+def "Moss Pebble" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Animate Echo Rite" sorcery cost {B} target permanent token-copy-except pt 4/4 subtype Construct add-type creature keyword haste keyword vigilance
+
+[setup]
+card p1 battlefield "Moss Pebble" as @orig
+card p1 hand "Animate Echo Rite" as @rite
+mana p1 {B}
+await-copy @tok @orig
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @orig
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# The original is untouched; the copy is an artifact creature of size 4/4.
+[expect]
+stats @tok 4 4
+subtype @tok Construct
+has-type @tok artifact
+has-type @tok creature
+not-type @orig creature
+has-keyword @tok haste
+
+[actions]
+p1 activate @tok
+
+[expect]
+tapped @tok
+pool p1 1
