@@ -9,10 +9,13 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_compile::routine;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Body, Counter, Effect};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Prop, Zone};
+use gx_ir::flow::Cond;
 use gx_ir::tokens::{CopyExcept, CopyTokens};
-use gx_ir::value::Value;
+use gx_ir::value::{Cmp, Value};
+use gx_prog::filter::prop;
 use gx_prog::op::disassemble;
 use gx_prog::spell::this;
 
@@ -150,4 +153,95 @@ fn outside_a_trigger_the_refusal_stays() {
         let got = routine::compile(&body(vec![e]), &Subtypes::default());
         assert!(got.is_err(), "refused outside a trigger");
     }
+}
+
+fn counters_equal_to(p: Prop, o: ObjRef) -> Effect {
+    Effect::AddCounters {
+        on: ObjSet::One(ObjRef::Source),
+        counter: Counter::PlusOne,
+        count: Value::Expr(Box::new(Expr::Of(p, o))),
+    }
+}
+
+/// Red on origin/main: `arith::of` refuses `engine:event subject`. CR 603.2,
+/// 608.2h, 208.1: the subject's number is read in the member loop into a
+/// register the effect uses after the loop.
+#[test]
+fn the_subjects_power_is_read_in_the_member_loop() {
+    let (text, group) = trigger(vec![counters_equal_to(Prop::Power, ObjRef::EventSubject)]);
+    assert!(group, "the routine reads the event group");
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].starts_with("LOAD r"), "{text}");
+    let acc = lines[0].split([' ', ',']).nth(1).expect("number register");
+    assert!(lines[1].starts_with("FOR_EACH_OBJ r"), "{text}");
+    let member = lines[1].split([' ', ',']).nth(1).expect("member register");
+    assert_ne!(acc, member, "{text}");
+    assert_eq!(lines[2], format!("GET {acc}, {member}, #{}", prop::POWER), "{text}");
+    assert!(lines[3].starts_with("NEXT #1"), "{text}");
+    let add = lines.iter().find(|l| l.starts_with("ADD_COUNTERS")).expect("the counters");
+    assert!(add.contains(acc), "the number outlives the loop: {text}");
+    assert!(lines.iter().position(|l| l == add) > Some(3), "{text}");
+}
+
+/// Toughness and mana value read their own property.
+#[test]
+fn the_subjects_toughness_and_mana_value_read_their_property() {
+    for (p, code) in [(Prop::Toughness, prop::TOUGHNESS), (Prop::ManaValue, prop::MANA_VALUE)] {
+        let (text, _) = trigger(vec![counters_equal_to(p, ObjRef::EventSubject)]);
+        assert!(text.contains(&format!(", #{code}")), "{text}");
+    }
+}
+
+/// The source's own number is unchanged: no loop, no group.
+#[test]
+fn the_sources_power_reads_no_group() {
+    let (text, group) = trigger(vec![counters_equal_to(Prop::Power, ObjRef::Source)]);
+    assert!(!group);
+    assert!(!text.contains("FOR_EACH_OBJ"), "{text}");
+}
+
+/// Mutant: the source is used in place of the subject.
+#[test]
+fn the_sources_power_is_not_the_subjects() {
+    let (text, _) = trigger(vec![counters_equal_to(Prop::Power, ObjRef::EventSubject)]);
+    assert!(!text.contains("GET r1, ctx.self"), "{text}");
+    assert!(!text.contains(", ctx.self, #"), "{text}");
+}
+
+/// Outside a trigger body the number stays refused.
+#[test]
+fn a_number_outside_a_trigger_stays_refused() {
+    let e = counters_equal_to(Prop::Power, ObjRef::EventSubject);
+    let got = routine::compile(&body(vec![e]), &Subtypes::default());
+    assert!(got.is_err(), "refused outside a trigger");
+}
+
+/// "If it has greater power than this creature" (CR 603.4): the event's
+/// objects carry the first test and the body the second, with the subject read
+/// as it last existed.
+#[test]
+fn an_intervening_if_on_the_subject_compiles_in_both_places() {
+    let bigger = Filter::Compare(
+        Prop::Power,
+        Cmp::Gt,
+        Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source))),
+    );
+    let event = TriggerEvent::ZoneChange {
+        from: None,
+        to: Zone::Battlefield,
+        objects: Filter::AllOf(vec![Filter::Type(CardType::Creature), bigger]),
+    };
+    let again = Cond::Compare(
+        Value::Expr(Box::new(Expr::Sum(Prop::Power, ObjSet::EventGroup))),
+        Cmp::Gt,
+        Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source))),
+    );
+    let guarded = Effect::If {
+        cond: again,
+        then: vec![counters_equal_to(Prop::Power, ObjRef::Source)],
+        otherwise: Vec::new(),
+    };
+    let row = layout::trigger_row(&event, &body(vec![guarded]), &Subtypes::default())
+        .expect("the trigger compiles");
+    assert!(row.this & this::GROUP != 0);
 }
