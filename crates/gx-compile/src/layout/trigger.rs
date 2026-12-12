@@ -111,25 +111,13 @@ pub(super) fn trigger_row_with(
     let first_attack = own_attack && nth == Some(1) && !once;
     let got = atkwith::cond(
         ev,
-        nth::cond(on, nth, once, counters, own_attack, body, st)?,
+        nth::cond((on, ev), nth, once, counters, own_attack, body, st)?,
         this,
         st,
     )?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
-    let cond = match once_ix.filter(|_| limited) {
-        // CR 603.2h: the action is limited, not the trigger. A row with a
-        // condition of its own is the pair form's (not built here).
-        Some(_) if cond.kind != gx_prog::spell::cond::NONE => {
-            return Err("engine:once each turn with a row condition".into());
-        }
-        Some(ix) => gx_prog::spell::Cond {
-            kind: gx_prog::spell::cond::ONCE_NOT_TAKEN,
-            value: i16::from(ix),
-            ..gx_prog::spell::Cond::NONE
-        },
-        None => cond,
-    };
+    let cond = limit_cond(cond, once_ix.filter(|_| limited))?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
     let mut tally = Box::new(c.tally);
     tally.row(&cond);
@@ -159,6 +147,26 @@ pub(super) fn trigger_row_with(
     })
 }
 
+/// The row condition of a trigger whose action is limited to once each turn
+/// (CR 603.2h): the action is limited, not the trigger. A row with a condition
+/// of its own is the pair form's (not built here).
+fn limit_cond(
+    cond: gx_prog::spell::Cond,
+    once_ix: Option<u8>,
+) -> Result<gx_prog::spell::Cond, Refusal> {
+    Ok(match once_ix {
+        Some(_) if cond.kind != gx_prog::spell::cond::NONE => {
+            return Err("engine:once each turn with a row condition".into());
+        }
+        Some(ix) => gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::ONCE_NOT_TAKEN,
+            value: i16::from(ix),
+            ..gx_prog::spell::Cond::NONE
+        },
+        None => cond,
+    })
+}
+
 /// A trigger event without its wrappers: the batch, "the Nth time this turn" and
 /// "only once each turn" layers, as `(inner event, batch, nth, once)`.
 fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, bool), Refusal> {
@@ -177,7 +185,8 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
         T::OnceEachTurn(inner) => (inner.as_ref(), Some(1), true),
         other => (other, None, false),
     };
-    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if *spells != Filter::Any) {
+    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if !nth::counted_cast(spells))
+    {
         return Err("engine:nth each turn".into());
     }
     Ok((ev, batch, nth, once))

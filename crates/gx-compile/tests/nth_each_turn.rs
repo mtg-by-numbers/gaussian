@@ -324,3 +324,99 @@ fn a_second_attack_each_turn_refuses() {
         Some("engine:nth each turn".to_owned())
     );
 }
+
+/// CR 601.2i, 205.2a: "the first noncreature spell" and "the first instant or
+/// sorcery" each read their own seat tally; any other kind refuses.
+#[test]
+fn a_first_noncreature_spell_reads_its_own_tally() {
+    use gx_ir::filter::Filter;
+    let cast = |spells: Filter, players: PlayerSet| {
+        row_of(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Cast { players, spells }),
+            1,
+        ))
+    };
+    let not_creature = Filter::Not(Box::new(Filter::Type(CardType::Creature)));
+    let row = cast(not_creature, PlayerSet::Opponents(PlayerRef::You)).expect("compiles");
+    assert_eq!(row.on, On::Cast);
+    assert_eq!(row.cond.tally_id(), Some(tally::NONCREATURE_SPELLS_CAST));
+    assert_eq!(row.cond.value, 1);
+    let spells = Filter::AnyOf(vec![
+        Filter::Type(CardType::Instant),
+        Filter::Type(CardType::Sorcery),
+    ]);
+    let row = cast(spells, PlayerSet::All).expect("compiles");
+    assert_eq!(row.cond.tally_id(), Some(tally::INSTANT_SORCERY_SPELLS_CAST));
+    assert_eq!(
+        cast(Filter::Type(CardType::Enchantment), PlayerSet::All).err(),
+        Some("engine:nth each turn".to_owned())
+    );
+}
+
+/// CR 121.2: an opponent's second draw counts the drawing seat's tally (the
+/// row's seat is "an opponent").
+#[test]
+fn an_opponents_second_draw_compiles() {
+    let opp = PlayerSet::Opponents(PlayerRef::You);
+    let row = row_of(TriggerEvent::NthEachTurn(
+        Box::new(TriggerEvent::Draws(opp)),
+        2,
+    ))
+    .expect("compiles");
+    assert_eq!(row.seat, seat::OPPONENT);
+    assert_eq!(row.cond.tally_id(), Some(tally::DRAWS));
+}
+
+/// The real cards with "the Nth time each turn" on another player's draw, a
+/// noncreature spell (Oracle ids below) lower and
+/// compile (a card of a prepare layout stays refused by that layout, not
+/// by the count); the card of enchantment spells has no tally and stays refused
+/// (CR 603.2, 121.2, 601.2i).
+#[test]
+fn the_real_nth_event_cards_compile_and_the_enchantment_one_stays_refused() {
+    use gx_front::census::Schema;
+    use gx_front::{lower, ogram};
+    let Some(dir) = ogram::default_dir() else {
+        println!("nth_each_turn: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const OK: [&str; 10] = [
+        "a984db23-40ea-428d-829f-e944267280f8",
+        "df7abfb0-21df-4359-be81-0f3c09e1425e",
+        "27c366cf-00d7-47d4-9577-736bfc4a3b81",
+        "c5a1516a-5e01-48c5-88c7-2178f4b2ad24",
+        "c01aeaa5-1d3b-4493-9575-30175dcd780d",
+        "fe00278d-4385-4e3f-919c-12a794fd86f5",
+        "6d3469dd-d39e-463b-9b41-2f6215a41feb",
+        "89931cf0-f20b-49b5-88c6-2a92aee8c50c",
+        "9b0abb58-4e2c-45dc-99b1-61a4cb79354b",
+        "7b175a33-a05c-49fa-802a-36f7013c892a",
+    ];
+    const NO: &str = "12712419-a2a9-483d-a65a-2b727ae404ae";
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let st = Subtypes::default();
+    let (mut ok, mut no, mut compiled) = (0, 0, 0);
+    rel.faces(|f, _| {
+        let id = f.oracle_id.as_str();
+        if id == NO {
+            no += 1;
+            let r = lower::judge(&schema, f);
+            assert!(r.is_err(), "{id}: enchantment spells have no tally");
+        } else if OK.contains(&id) {
+            ok += 1;
+            // A prepare or a modal layout refuses by its own layout, never by
+            // the count.
+            match lower::judge(&schema, f) {
+                Ok(l) => {
+                    layout::compile(&l.card, &st).unwrap_or_else(|e| panic!("{id}: {e}"));
+                    compiled += 1;
+                }
+                Err(r) => assert!(r.iter().all(|k| k.starts_with("Layout::")), "{id}: {r:?}"),
+            }
+        }
+    })
+    .expect("faces decode");
+    assert!(ok >= OK.len() && no == 1, "every card is in the release");
+    assert!(compiled >= 8, "{compiled} of {} compile", OK.len());
+}
