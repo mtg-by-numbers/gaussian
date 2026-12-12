@@ -16,10 +16,10 @@ use super::filter::{and, comparison, filter, number, obj_ref};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use crate::toggle;
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::casting::Pips;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 use std::cell::RefCell;
@@ -39,13 +39,14 @@ pub const KINDS: &[&str] = &[
     "ObjectFilter::State",
     "ObjectState::Kicked",
     "ObjectState::CostPaid",
+    "ObjectState::CastDuringOwnMainPhase",
     "CastCost::Spectacle",
     "ObjectFilter::KickedWith",
     "ObjectFilter::Cast",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/10";
+pub const VERSION: &str = "flow/11";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -432,6 +433,9 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
             if args(f).str() == Some("Kicked") {
                 return Ok(Cond::Kicked);
             }
+            if args(f).str() == Some("CastDuringOwnMainPhase") {
+                return Ok(cast_in_own_main());
+            }
             // CR 702.137a: "if its spectacle cost was paid".
             if args(f).get("CostPaid").and_then(Value::str) == Some("Spectacle") {
                 return Ok(Cond::AltCostPaid);
@@ -445,12 +449,40 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
         if kind(f) == Some("Cast") {
             return Ok(Cond::SourceCast(cast_from(f)?));
         }
+        // "If you cast it during your main phase" with the cast spelled out:
+        // an `AllOf` of the two source tests.
+        if kind(f) == Some("AllOf") {
+            let part = |x: &Value| match kind(x) {
+                Some("Cast") => Some(cast_from(x).map(Cond::SourceCast)),
+                Some("State") if args(x).str() == Some("CastDuringOwnMainPhase") => {
+                    Some(Ok(cast_in_own_main()))
+                }
+                _ => None,
+            };
+            let parts: Option<Vec<_>> = args(f).arr().unwrap_or(&[]).iter().map(part).collect();
+            if let Some(v) = parts.filter(|v| !v.is_empty()) {
+                let mut v = v.into_iter().collect::<Result<Vec<_>, _>>()?;
+                // The main-phase test holds the cast test already.
+                let main = cast_in_own_main();
+                if v.contains(&main) {
+                    v.retain(|c| *c != Cond::SourceCast(None));
+                }
+                return Ok(if let [one] = v.as_slice() {
+                    one.clone()
+                } else {
+                    Cond::All(v)
+                });
+            }
+        }
         if kind(f) == Some("Not") {
             let inner = args(f);
             if kind(inner) == Some("Cast") {
                 return Ok(Cond::Not(Box::new(Cond::SourceCast(cast_from(inner)?))));
             }
             if kind(inner) == Some("State") {
+                if args(inner).str() == Some("CastDuringOwnMainPhase") {
+                    return Ok(Cond::Not(Box::new(cast_in_own_main())));
+                }
                 if args(inner).str() == Some("Kicked") {
                     return Ok(Cond::Not(Box::new(Cond::Kicked)));
                 }
@@ -463,10 +495,41 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
             }
         }
     }
-    if kind(f) == Some("Cast") || (kind(f) == Some("Not") && kind(args(f)) == Some("Cast")) {
+    let main =
+        |f: &Value| kind(f) == Some("State") && args(f).str() == Some("CastDuringOwnMainPhase");
+    if kind(f) == Some("Cast")
+        || (kind(f) == Some("Not") && kind(args(f)) == Some("Cast"))
+        || main(f)
+        || (kind(f) == Some("Not") && main(args(f)))
+    {
         return Err(shape("cast test of another object"));
     }
     Ok(Cond::Is(obj_ref(o)?, filter(f)?))
+}
+
+/// "If you cast this spell during your main phase": it was cast, the active
+/// player is its controller, and the phase is a main phase. No cast-time
+/// fact is kept, because a phase cannot end while the stack holds an object
+/// (CR 500.2): a spell resolves in the step or phase it was cast in, and an
+/// enter trigger of the permanent it becomes resolves there too. So the phase
+/// now is the phase of the cast, and the controller is the caster while the
+/// spell is on the stack (owner decision on #2733: no caster record). A copy
+/// was not cast (CR 707.10), which `SourceCast` already refuses.
+fn cast_in_own_main() -> Cond {
+    // Test-only wrong lowerings (docs/hld/16-scenarios.md, "Oracle faces").
+    let own = toggle::on("main-phase-test-any-turn");
+    let step = toggle::on("main-phase-test-any-step");
+    let mut all = vec![Cond::SourceCast(None)];
+    if !own {
+        all.push(Cond::ActivePlayerIs(PlayerRef::You));
+    }
+    if !step {
+        all.push(Cond::Any(vec![
+            Cond::DuringStep(Step::PrecombatMain),
+            Cond::DuringStep(Step::PostcombatMain),
+        ]));
+    }
+    Cond::All(all)
 }
 
 /// The zone a `Cast` object filter `f` names (CR 601.2a): none for "was

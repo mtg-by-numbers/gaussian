@@ -493,7 +493,12 @@ impl Exec<'_> {
     fn seat_prop<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: u8) -> Option<Option<u32>> {
         if !matches!(
             p,
-            prop::LIFE | prop::MONARCH | prop::ATTACKED_THIS_TURN | prop::SPEED | prop::MAX_SPEED
+            prop::LIFE
+                | prop::MONARCH
+                | prop::ATTACKED_THIS_TURN
+                | prop::SPEED
+                | prop::MAX_SPEED
+                | prop::STEP
         ) {
             return None;
         }
@@ -505,6 +510,8 @@ impl Exec<'_> {
                 s.map(|i| u32::from(crate::trigger::cond::attacked_this_turn(g, i as u8)))
             }
             prop::SPEED => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed))),
+            // CR 500.1: the turn's step now; the seat only has to exist.
+            prop::STEP => s.map(|_| u32::from(g.regions().turn_plan.cursor)),
             _ => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed >= 4))),
         })
     }
