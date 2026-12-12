@@ -124,7 +124,7 @@ pub(crate) fn try_first_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         bar: &bar,
         plains: [(0, 0); CANDS],
         n_plains: 0,
-        apart: !cx.env.derive.prog.has_mana_trigger(),
+        apart: !super::potential::manatrig::in_play(cx)?,
     };
     let mut filters = [(0u16, 0u8, 0u8); CANDS];
     let Some(n_filters) = candidates(cx, &mut p, &mut filters)? else {
