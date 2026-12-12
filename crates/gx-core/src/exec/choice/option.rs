@@ -90,6 +90,39 @@ pub(super) fn option_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    pose(cx, f, (kind, seat, max, reg))
+}
+
+/// The option choice in a mana ability (CR 605.3b, 106.1b: each mana "in any
+/// combination of colors" is a choice of its own): the `Activate` frame stops
+/// at `pc` and goes on with the answer ([`crate::control::activate::answered`]).
+pub(super) fn option_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    e: ExecError,
+    last: u16,
+) -> Result<Flow, StepError> {
+    let ExecError::Choose {
+        pc,
+        kind,
+        seat,
+        max,
+        reg,
+        ..
+    } = e
+    else {
+        return Err(exec_error(e, last));
+    };
+    crate::control::activate::asks(cx, f, (pc, reg))?;
+    pose(cx, f, (kind, seat, max, reg))
+}
+
+/// Pushes the `OPTION` frame of `max` options above frame `f`.
+fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (kind, seat, max, reg): (u8, u8, u8, u8),
+) -> Result<Flow, StepError> {
     let spec = crate::control::choose::Spec {
         kind,
         seat,

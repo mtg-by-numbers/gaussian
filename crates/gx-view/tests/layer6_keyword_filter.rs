@@ -6,6 +6,7 @@
 
 gx_alloc::install!();
 
+use core::cell::Cell;
 use std::sync::RwLock;
 
 use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
@@ -91,6 +92,8 @@ fn has_keyword(k: u64) -> pf::Filter {
 struct Prog {
     flying: pf::Filter,
     trample: pf::Filter,
+    /// Times a part was asked for its filter.
+    asked: Cell<u32>,
 }
 
 impl Program for Prog {
@@ -151,6 +154,7 @@ impl Program for Prog {
     }
 
     fn part_filter(&self, routine: u16, part: u8) -> Option<&pf::Filter> {
+        self.asked.update(|n| n + 1);
         match (routine, part) {
             (10 | 13, 0) => Some(&self.flying),
             (14, 0) => Some(&self.trample),
@@ -163,6 +167,7 @@ fn prog() -> Prog {
     Prog {
         flying: has_keyword(kw::FLYING),
         trample: has_keyword(kw::TRAMPLE),
+        asked: Cell::new(0),
     }
 }
 
@@ -428,4 +433,28 @@ fn the_earliest_ready_effect_is_taken_without_trying_the_rest() {
     assert_eq!(tried, 0, "a grant reads no keyword, so it waits for nothing");
     assert!(chars::has(&entry(&d, 7), kw::INDESTRUCTIBLE));
     assert!(rebuilt_same(&g, &d, &p, &mut w));
+}
+
+/// CR 613.8a: whether an effect can wait for another at all is read once an
+/// effect, so the questions of a refresh grow with the effects, not with their
+/// pairs. Each grant here gives flying and reads no keyword; the one scope that
+/// reads flying keeps the layer in dependency order.
+#[test]
+fn the_questions_grow_with_the_effects_not_with_their_pairs() {
+    gx_alloc::alone!();
+    let mut w = Box::new(Scratch::ZERO);
+    let mut asked = |grants: usize| {
+        let p = prog();
+        let mut cards = vec![CARD_GIVER; grants];
+        cards.extend([CARD_LORD, CARD_BEAR]);
+        let (g, d) = board(&cards, &p, &mut w);
+        assert_ne!(special(&d) & SP_ABILITY_REACHED, 0);
+        assert!(chars::has(&entry(&d, grants + 1), kw::INDESTRUCTIBLE));
+        p.asked.set(0);
+        let mut fresh = Box::new(Dv::ZERO);
+        pull_all(&g, &mut fresh, &p, &mut w);
+        p.asked.get()
+    };
+    let (few, some, many) = (asked(7), asked(14), asked(28));
+    assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many}");
 }

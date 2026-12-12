@@ -501,6 +501,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
         fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch));
+        came_from(&mut c, (t, e), at, r.n);
         let attached = if t.filter.reads_attached() {
             super::attached_of(r.slots, e.source)
         } else {
@@ -521,6 +522,24 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
         super::operand::fill(g, d, &t.filter, &mut cx);
         pf::test(&t.filter, &c, &cx)
+    }
+}
+
+/// CR 603.6c, 603.10a: a "put into a graveyard from" row is matched against the
+/// state after the move (it does not look back), but the zone its filter names
+/// is the one the card came from, which the batch's row recorded.
+fn came_from(
+    c: &mut pf::Candidate,
+    (t, e): (&gx_prog::spell::Trigger<'_>, &TrigEntry),
+    at: &Seen<'_>,
+    n: usize,
+) {
+    if t.on == gx_prog::spell::On::ToGraveyard
+        && e.flags & gx_view::trig_index::flags::LOOK_BACK == 0
+        && at.ev.event_kind() == Some(K::ZoneMove)
+    {
+        let zb = gx_view::ce::zone_bit_of(at.from, n);
+        c.sig = c.sig & !(0xFF << pf::sig::ZONE) | u128::from(zb) << pf::sig::ZONE;
     }
 }
 

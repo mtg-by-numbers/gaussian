@@ -1,0 +1,46 @@
+# One creature regenerated twice by its own ability has two shields that do the
+# same thing and end together: whichever applies, one is left. The destruction
+# is replaced without asking, and the second shield replaces the next one; the
+# third destruction finds none (CR 701.19a, asked under 616.1).
+scenario two-regeneration-shields-on-one-creature-are-not-a-choice
+cites 701.19a
+source cr-rule 616.1
+seats 2
+format duel
+tag replace zone activate
+def "Stand-in Golem" creature 2/2 activated {0} "REGENERATE ctx.self, #0; RET"
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @golem
+p1 pass
+p2 pass
+p1 activate @golem
+p1 pass
+p2 pass
+p2 op DESTROY @golem
+
+[expect]
+decision p1 priority
+zone @golem battlefield
+tapped @golem
+events ShieldUse 1
+
+[actions]
+p2 op DESTROY @golem
+
+[expect]
+zone @golem battlefield
+events ShieldUse 2
+
+[actions]
+p2 op DESTROY @golem
+
+[expect]
+zone @golem graveyard

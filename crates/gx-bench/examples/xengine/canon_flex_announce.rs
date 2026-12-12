@@ -148,14 +148,17 @@ impl<P: Program> CanonSession<'_, P> {
                     .get(at + offset_of!(CastFrame, plan) + PLAN_FLEX_IDX)?,
             )
         };
-        if part != 0 || !self.book.has_flex_pips() {
+        if !self.book.has_flex_pips() {
             return None;
         }
         let (card, face, base) = self.cast_face(f)?;
         let spell = self.book.spell(card, face)?;
         let kicked =
             self.book.has_casting() && self.book.casting(card, face).iter().any(|c| c.is_kick());
-        if spell.modes > 0 || spell.x != 0 || spell.gift || kicked {
+        // The kicker, the mode and X are announced first; `part` counts them
+        // (`cast::announce`: 1 kickers done, 2 mode chosen, 3 X chosen).
+        let first = (kicked && part < 1) || (spell.modes > 0 && part < 2);
+        if first || (spell.x != 0 && part < 3) || spell.gift {
             return None;
         }
         let slice = self.book.flex_pips(card, face);

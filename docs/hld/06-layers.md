@@ -778,6 +778,12 @@ object may have a counted size itself, so `seed_walk` still loads the entries
 the count reads. An added entry, a seat input or `CONTROL_REACHED` takes the
 counted reach as before.
 
+**An entry that reaches nothing.** A one-part effect whose one object is not in R,
+or whose scope is filtered while R holds no battlefield slot, writes nothing, so
+the walk passes it before it decides its condition or its count
+(`Walk::reaches_none`). An effect of several parts goes on: its first part fixes
+the members and the condition the later ones use (613.6).
+
 **A linked card.** The row that links an exiled card to its source (607.2a) may
 be written after the walk that saw the card enter exile, and it marks its owner
 in facet `LINK`, which is in no stamp of `chars`. While a condition reads those

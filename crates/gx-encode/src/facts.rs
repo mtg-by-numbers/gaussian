@@ -189,6 +189,11 @@ pub struct AbilityFacts {
     pub grant: bool,
     /// [`ability_effect`] bits describing the ability's compiled IR effects and costs.
     pub effects: u16,
+    /// Its routine id: what an `Activate` frame names it by.
+    pub routine: u16,
+    /// The cost part that taps creatures for total power, and that power
+    /// (CR 702.122a crew, 702.171a saddle); `None` for an ability without one.
+    pub crew: Option<(u8, u16)>,
 }
 
 impl AbilityFacts {
@@ -200,6 +205,8 @@ impl AbilityFacts {
         attach: false,
         grant: false,
         effects: 0,
+        routine: 0,
+        crew: None,
     };
 
     /// Whether every bit of `mask` is set in [`Self::effects`].
@@ -645,6 +652,11 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
     let mut out = AbilityFacts {
         cost: ab.cost.iter().fold(0u8, |n, &p| n.saturating_add(p)),
         mana: ab.mana,
+        routine: ab.effect.routine,
+        crew: (0u8..)
+            .zip(ab.costs)
+            .find(|(_, l)| l.kind == leg::TAP_POWER)
+            .map(|(i, l)| (i, l.n)),
         ..AbilityFacts::NONE
     };
     if ab.tap {

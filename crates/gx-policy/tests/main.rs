@@ -27,6 +27,7 @@ files! {
     hbot_block = "hbot_block.rs",
     hbot_cast = "hbot_cast.rs",
     hbot_choose = "hbot_choose.rs",
+    hbot_price = "hbot_price.rs",
     hbot_strength = "hbot_strength.rs",
     heuristic = "heuristic.rs",
     name_choice = "name_choice.rs",

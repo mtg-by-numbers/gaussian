@@ -1,0 +1,59 @@
+# "You may cast it" is not "you may play it" (CR 601.2, 305.1), at four seats: p1
+# exiles a land card of p3's library with each held permission. Cast only offers
+# no land play; the other does, and the land enters under p1's control (CR 305.1)
+# though it stays p3's card.
+scenario a-cast-only-permission-over-another-library-offers-no-land-play
+cites 601.1
+source cr-rule 601.1
+seats 4
+format commander
+tag exile cast land
+def "Cast Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #46; RET"
+def "Play Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #38; RET"
+def "Far Dell" land
+def "Far Moor" land
+
+[setup]
+card p1 battlefield "Cast Brazier" as @cast
+card p1 battlefield "Play Brazier" as @play
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Far Dell" as @dell
+card p3 library "Far Moor" as @moor
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @cast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Cast only: a land stays where it is.
+[expect]
+zone @dell exile
+not-playable @dell
+
+[actions]
+p1 activate @play
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Play: the land is offered, and the turn's land play is its.
+[expect]
+zone @moor exile
+playable @moor
+not-playable @dell
+
+[actions]
+p1 play @moor
+
+[expect]
+zone @moor battlefield
+controller @moor p1
+zone @dell exile

@@ -37,7 +37,7 @@ pub(super) fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     rows: &[Event],
     batch: u16,
-    (pay, pre): (Pay<'_>, &Pre),
+    (pay, pre): (Pay<'_>, &Pre<'_>),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,

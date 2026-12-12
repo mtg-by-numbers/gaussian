@@ -1,0 +1,23 @@
+# The same land pays the {1} of "{1}: Add one mana of any color", a filter
+# with no {T} in its cost; the mana pays {W}.
+scenario a-land-with-a-restricted-second-ability-pays-a-creatures-filter
+cites 106.6 601.2g
+source cr-rule 106.6
+seats 2
+format duel
+tag mana oracle
+def "Stand-in Castle" oracle 9bd013df-ad75-4099-940b-1765c58faf26
+def "Stand-in Guide" oracle cf7bb5d4-c33f-4879-a793-6d6f2a4d94be
+def "Stand-in Soldier" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+
+[setup]
+card p1 battlefield "Stand-in Castle" as @castle
+card p1 battlefield "Stand-in Guide" as @guide
+card p1 hand "Stand-in Soldier" as @soldier
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @soldier

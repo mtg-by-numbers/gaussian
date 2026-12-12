@@ -37,6 +37,7 @@
 //! | a target | `target`: R1 to R7 below | a target of one's own is never taken while an opponent's is listed, and the face ranks below every creature | 601.2c |
 //! | a trigger order | `choose`: the most valuable source first, ties to the lowest index | the source the board says is worth most goes on the stack first and resolves last | 603.3b |
 //! | an optional trigger, a commander's return, a mode | `choose`: yes, the command zone, the first listed | the offer is a gain, and the command zone is where a commander is castable from | 608.2d, 903.9a, 700.2 |
+//! | a cost paid with permanents | `price`: stop when it is met, and tap the fewest and smallest for a total power | a pick past the cost buys nothing | 601.2h, 702.122a |
 //! | every other choose | `choose` answers nothing, so `heuristic-v0` does | the stage is not ported | 117.3d |
 //!
 //! # The ability rules (HB4)
@@ -87,6 +88,7 @@ mod cast;
 mod choose;
 mod combat;
 mod land;
+mod price;
 mod target;
 
 use gx_compile::layout::types::INSTANT;

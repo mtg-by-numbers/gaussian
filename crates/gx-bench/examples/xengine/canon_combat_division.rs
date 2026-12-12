@@ -154,10 +154,15 @@ impl<P: Program> CanonSession<'_, P> {
             dv.current
         };
         let share = self.combat_plans.get(base + HEAD + at).copied();
-        let found = share.and_then(|s| {
+        // The engine lists every amount from `lo` to `hi`, so the place is known
+        // also where the list is longer than `buf`.
+        let found = share.map(u32::from).and_then(|s| {
+            let i = (s <= dv.hi).then(|| s.checked_sub(dv.lo))??;
+            let i = usize::try_from(i).ok()?;
             buf[..n]
-                .iter()
-                .position(|&c| matches!(decode(c), Action::Choose { n } if n == u32::from(s)))
+                .get(i)
+                .is_none_or(|&c| decode(c) == Action::Choose { n: s })
+                .then_some(i)
         });
         let Some(i) = found else {
             if !self.stopped {

@@ -13,6 +13,7 @@
 //! | the legend rule | the first listed | the rule keeps one of the seat's own; nothing here distinguishes them, and nothing draws | 704.5j |
 //! | a mode or a share | the first listed | gorge answers the first of `Min` options in offer order | 700.2, 601.2b |
 //! | a trigger order | the source's worth, most valuable first, ties to the lowest listed index | `30 + 4 * power` for a creature, else its mana value: the trigger the board says is worth most goes on the stack first and resolves last | 603.3b |
+//! | a cost paid with permanents | [`price`](super::price) | a pick past the cost buys nothing | 601.2h |
 //! | anything else | `None`, so the frame answers as `heuristic-v0` | the stage is not ported | 117.3d |
 //!
 //! Two cases the view cannot tell, each answered the way gorge does when its
@@ -99,6 +100,7 @@ pub(super) fn choose(v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usi
         Topic::YesNo => yes(p),
         Topic::StateBased => state_based(v, p),
         Topic::Announce => first_listed(p),
+        Topic::Permanent => super::price::choose(v, p),
         _ => None,
     }
 }
