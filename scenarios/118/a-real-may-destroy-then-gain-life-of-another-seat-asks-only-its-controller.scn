@@ -1,0 +1,53 @@
+# Four seats. A real creature (Oracle id a77b5be2-f361-4135-ba25-670a74d268ac):
+# when it enters, its controller may destroy another target creature; if they
+# do, they gain life equal to that creature's toughness. The second seat casts
+# it against the first seat's creature, so only the second seat is asked (CR
+# 608.2d). A yes destroys the target and gains its toughness as it last was
+# (CR 608.2h).
+scenario a-real-may-destroy-then-gain-life-of-another-seat-asks-only-its-controller
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger choice oracle multiplayer
+def "Stand-in Hulk" oracle a77b5be2-f361-4135-ba25-670a74d268ac
+def "Bramble Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Stand-in Hulk" as @hulk
+card p1 battlefield "Bramble Cub" as @cub
+mana p2 {B}{B}{B}{B}{B}{B}
+life p2 20
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @hulk
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose target @cub
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+zone @cub graveyard
+life p2 22
