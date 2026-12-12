@@ -324,6 +324,7 @@ files! {
     static_filter_edges = "static_filter_edges.rs",
     static_host_matches = "static_host_matches.rs",
     static_keyword = "static_keyword.rs",
+    static_not = "static_not.rs",
     static_parts = "static_parts.rs",
     static_replacements = "static_replacements.rs",
     static_scope_live = "static_scope_live.rs",

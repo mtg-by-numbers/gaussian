@@ -1,0 +1,182 @@
+//! CR 611.3a, 508.1c, 509.1b: a gate with the negation flag
+//! (`static_cond::NOT` in the count byte of `static_cond_arg`) keeps its code,
+//! its reader and its argument, and applies exactly while the gate does not
+//! hold: a count of the controller's artifacts and the rule bit
+//! of "can't attack unless ..." that follows the board between two reads.
+
+gx_alloc::install!();
+
+use gx_compile::layout::types;
+use gx_state::event::{Event, emit};
+use gx_state::journal::NoJournal;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::n4::{Derived as Dv, N, Store as St};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer, static_cond};
+use gx_view::chars::{self, ch_flag};
+use gx_view::derive::Buffer;
+
+/// A 1/1 with "+2/+2 to this unless you control two artifacts".
+const NO_ARTIFACTS: u16 = 1;
+/// A 1/1 that can't attack unless its controller controls two artifacts.
+const RESTRICTED: u16 = 3;
+/// An artifact.
+const URN: u16 = 4;
+
+const PUMP: [Static; 1] = [Static {
+    routine: 40,
+    parts: 1,
+    zones: 0,
+}];
+const RULE: [Static; 1] = [Static {
+    routine: 41,
+    parts: 1,
+    zones: 0,
+}];
+
+struct Prog;
+
+impl Program for Prog {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        Face {
+            types: if card == URN {
+                types::ARTIFACT
+            } else {
+                types::CREATURE
+            },
+            power: 1,
+            toughness: 1,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        match (face, card) {
+            (0, NO_ARTIFACTS) => &PUMP,
+            (0, RESTRICTED) => &RULE,
+            _ => &[],
+        }
+    }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        let (layer, op, arg, p, t) = match (routine, i) {
+            (40, 0) => (layer::L7C, Op::ModPt, 0, 2, 2),
+            (41, 0) => (
+                layer::RULES,
+                Op::Rule,
+                u64::from(ch_flag::CANT_ATTACK >> ch_flag::RULE_SHIFT),
+                0,
+                0,
+            ),
+            _ => return None,
+        };
+        Some(Part {
+            ext: 0,
+            layer,
+            op,
+            arg,
+            p,
+            t,
+            from_regs: false,
+            cda: false,
+            filter: Filter::SELF,
+        })
+    }
+    fn has_rules(&self) -> bool {
+        true
+    }
+    fn has_static_conds(&self) -> bool {
+        true
+    }
+    fn has_dynamic_static_conds(&self) -> bool {
+        true
+    }
+    fn static_cond(&self, card: u16, _face: u8, _i: u8) -> u8 {
+        match card {
+            NO_ARTIFACTS | RESTRICTED => static_cond::CONTROLS_AT_LEAST,
+            _ => static_cond::NONE,
+        }
+    }
+    fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
+        match card {
+            NO_ARTIFACTS | RESTRICTED => (types::ARTIFACT, 2 | static_cond::NOT),
+            _ => (0, 0),
+        }
+    }
+}
+
+struct World {
+    g: Box<St>,
+    d: Box<Dv>,
+    w: Box<Scratch>,
+}
+
+impl World {
+    fn new() -> Self {
+        Self {
+            g: Box::new(St::EMPTY),
+            d: Box::new(Dv::ZERO),
+            w: Box::new(Scratch::ZERO),
+        }
+    }
+
+    fn emit(&mut self, ev: &Event) {
+        emit::<NoJournal, (), St>(&mut self.g, &mut self.d, &mut (), ev, &[]).expect("emit");
+    }
+
+    fn create(&mut self, seat: u8, slot: u32, card: u16) {
+        let to = pack_dest(zone::battlefield(N), Pos::Bottom);
+        let ev = Event::zone_move(0, slot, to, Cause::Create)
+            .with_b(u32::from(card) | (u32::from(seat) << 24));
+        self.emit(&ev);
+    }
+
+    fn leave(&mut self, slot: u16) {
+        let o = self.g.obj(slot).expect("live").to_u32();
+        let to = pack_dest(zone::graveyard(0), Pos::Top);
+        self.emit(&Event::zone_move(0, o, to, Cause::Destroy));
+    }
+
+    /// Slot `slot`'s power and its `chars` flags after a pull.
+    fn read(&mut self, slot: usize) -> (i16, u8) {
+        chars::pull(&*self.g, &mut *self.d, &Prog, &mut *self.w).expect("chars");
+        let ch = chars::get(&self.d.view(), slot).expect("slot");
+        (ch.power, ch.flags)
+    }
+}
+
+/// The restriction bit of `flags`.
+fn cant_attack(flags: u8) -> bool {
+    flags & ch_flag::CANT_ATTACK != 0
+}
+
+/// A negated count applies while the controller holds fewer than two
+/// artifacts, and only their own count moves it.
+#[test]
+fn a_negated_count_applies_below_its_threshold() {
+    let mut w = World::new();
+    w.create(0, 0, NO_ARTIFACTS);
+    assert_eq!(w.read(0).0, 3, "no artifacts: the static applies");
+    w.create(1, 1, URN);
+    w.create(1, 2, URN);
+    assert_eq!(w.read(0).0, 3, "another seat's artifacts do not count");
+    w.create(0, 3, URN);
+    assert_eq!(w.read(0).0, 3, "one artifact: still below two");
+    w.create(0, 4, URN);
+    assert_eq!(w.read(0).0, 1, "two artifacts: the static is off");
+    w.leave(4);
+    assert_eq!(w.read(0).0, 3, "one left: it applies again");
+}
+
+/// "Can't attack unless you control two artifacts": the rule bit is set while
+/// the count is short and follows the board between two reads.
+#[test]
+fn a_negated_count_sets_the_restriction_while_short() {
+    let mut w = World::new();
+    w.create(0, 0, RESTRICTED);
+    assert!(cant_attack(w.read(0).1), "no artifacts: it can't attack");
+    w.create(0, 1, URN);
+    w.create(0, 2, URN);
+    assert!(!cant_attack(w.read(0).1), "two artifacts: it can");
+    w.leave(2);
+    assert!(cant_attack(w.read(0).1), "one artifact left: it can't again");
+}
