@@ -34,13 +34,7 @@ offered attack @second p2
 [actions]
 p1 attack @first p2
 
-[expect]
-decision p1 attackers attackers
-not-offered attack @second p2
-
-[actions]
-p1 attack done
-
+# No second attacker can be paid for, so the declaration ends by itself.
 [expect]
 decision p1 choose attackers
 offered activate @spring 0

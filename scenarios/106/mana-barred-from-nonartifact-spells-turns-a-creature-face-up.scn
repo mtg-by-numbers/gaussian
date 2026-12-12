@@ -1,9 +1,9 @@
 # Mana that can't be spent to cast a nonartifact spell pays to turn a creature
-# face up, a special action and no spell (CR 106.6, 116.2b, 702.37e). Mana to
+# face up, a special action and no spell (CR 106.6, 702.37e). Mana to
 # be spent only on a spell of a subtype does not, so the second seat is not
 # offered it. Stand-in cards.
 scenario mana-barred-from-nonartifact-spells-turns-a-creature-face-up
-cites 106.6 116.2b 702.37e
+cites 106.6 702.37e
 source cr-rule 106.6
 seats 2
 format duel
