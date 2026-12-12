@@ -307,6 +307,7 @@ impl Program for OracleBook {
         fn printed_abilities(&self, card: u16, face: u8) -> u8;
         fn has_graveyard_abilities(&self) -> bool;
         fn has_graveyard_triggers(&self) -> bool;
+        fn has_command_triggers(&self) -> bool;
         fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8;
         fn has_cda(&self) -> bool;
         fn cda(&self, card: u16, face: u8) -> &[Cda];

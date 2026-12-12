@@ -7,7 +7,7 @@
 #   rather than pay {1}{W}{W}; destroys target artifact or enchantment.
 # - Tide Flick (e88de17c-086d-4e2a-b5b2-2f9f57ca7c0f): exile a blue card from
 #   hand rather than pay {1}{U}; returns target creature to its owner's hand.
-# - Sky Sentinel (b6b4c459-9c8b-4b95-8706-05d972b8daea): pay {1}{W} and exile a
+# - Stand-in CB (b6b4c459-9c8b-4b95-8706-05d972b8daea): pay {1}{W} and exile a
 #   creature card from your graveyard rather than pay {3}{W}.
 # - Mire Lash (475099d9-4743-420a-ada8-3932f5ef9e82): if you control a Swamp,
 #   pay 2 life rather than pay {1}{B}; target creature gets +2/+0 until end of turn.
@@ -100,7 +100,7 @@ zone @pitch exile
 zone @bear2 hand
 pool p1 2
 
-# Pay {1}{W} and exile a creature card from graveyard rather than {3}{W} for Sky Sentinel.
+# Pay {1}{W} and exile a creature card from graveyard rather than {3}{W} for Stand-in CB.
 [actions]
 p1 cast @sentinel
 

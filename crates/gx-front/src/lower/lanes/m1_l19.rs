@@ -94,7 +94,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !refers(a, to) {
         return None;
     }
-    match body_map(a, rewrite_for(to)) {
+    match body_map(&single_marked(a), rewrite_for(to)) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
@@ -113,7 +113,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     if !refers(&a, Some(to)) {
         return None;
     }
-    match body_map(&a, rewrite_for(Some(to))) {
+    match body_map(&single_marked(&a), rewrite_for(Some(to))) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
@@ -385,6 +385,55 @@ fn source_of(v: &Value, to: Moved) -> Option<Value> {
         .map(|x| with(x, key, Value::Bool(true)))
 }
 
+/// The member a `Targets` node carries when its word has at most one target.
+const SINGLE: &str = "single";
+
+/// The slots of `a`'s targets that hold at most one target ("up to one", or
+/// exactly one), through a presentation wrapper.
+fn single_slots(a: &Value) -> Vec<i64> {
+    let x = args(a);
+    if kind(a) == Some("WithPresentation") {
+        return single_slots(x.get("ability").unwrap_or(&Value::Null));
+    }
+    let specs = x.get("announcement").and_then(|n| n.get("targets"));
+    let one = |t: &Value| {
+        let c = t.get("count")?;
+        let c = c.get("Exactly").or_else(|| c.get("UpTo"))?;
+        (kind(c) == Some("Constant") && args(c).int() == Some(1)).then_some(())
+    };
+    specs
+        .and_then(Value::arr)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|t| one(t).is_some())
+        .filter_map(|t| t.get("slot")?.int())
+        .collect()
+}
+
+/// `a` with each `Targets` node of a one-target word marked [`SINGLE`].
+fn single_marked(a: &Value) -> Value {
+    fn go(v: &Value, slots: &[i64]) -> Value {
+        match v {
+            Value::Obj(m) => {
+                let out = Value::Obj(m.iter().map(|(k, x)| (k.clone(), go(x, slots))).collect());
+                match args(v).int() {
+                    Some(s) if kind(v) == Some("Targets") && slots.contains(&s) => {
+                        with(&out, SINGLE, Value::Bool(true))
+                    }
+                    _ => out,
+                }
+            }
+            Value::Arr(xs) => Value::Arr(xs.iter().map(|x| go(x, slots)).collect()),
+            _ => v.clone(),
+        }
+    }
+    let slots = single_slots(a);
+    if slots.is_empty() {
+        return a.clone();
+    }
+    go(a, &slots)
+}
+
 /// The `result` id and target of an instruction that moves one target to a
 /// public zone: exile (face up), a graveyard or the battlefield (CR 400.2).
 fn moved_target(inst: &Value) -> Option<(i64, u8)> {
@@ -404,15 +453,16 @@ fn moved_target(inst: &Value) -> Option<(i64, u8)> {
     };
     let one = m.get("objects")?;
     let target = args(one);
-    if kind(op) != Some("Move")
-        || !public
-        || kind(one) != Some("One")
-        || kind(target) != Some("Target")
-        || target_index(args(target)).is_none()
-    {
+    if kind(op) != Some("Move") || !public {
         return None;
     }
-    Some((a.get("result")?.int()?, target_index(args(target))?))
+    // "Up to one target" names its target as the word (`Targets(slot)`).
+    let slot = match (kind(one), kind(target)) {
+        (Some("One"), Some("Target")) => target_index(args(target))?,
+        (Some("Targets"), _) if one.get(SINGLE).is_some() => u8::try_from(args(one).int()?).ok()?,
+        _ => return None,
+    };
+    Some((a.get("result")?.int()?, slot))
 }
 
 /// The target slot of a `Target { index: 0, slot }` reference.

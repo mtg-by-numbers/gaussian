@@ -641,3 +641,42 @@ fn filling_the_grant_table_is_a_counted_stall() {
     assert!(d3.chars_spill.iter().all(|&b| b == 0));
     let _ = d;
 }
+
+/// CR 113.10: a refresh that gives every walked object the list it has leaves
+/// the pool alone. A list that came, went or changed its order is written. The
+/// pool equals a rebuild's each time.
+#[test]
+#[cfg(debug_assertions)]
+fn the_pool_is_rewritten_only_when_a_list_changed() {
+    gx_alloc::alone!();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let bears = [0, 1, 2].map(|s| create(&mut g, &mut d, s, CARD_BEAR, 0));
+    let banner = create(&mut g, &mut d, 3, CARD_BANNER, 0);
+    create(&mut g, &mut d, 4, CARD_BANNER_SIX, 0);
+    let mut writes = |g: &St, d: &mut Dv, want: usize, why: &str| {
+        let before = chars::pool_writes();
+        pull_all(g, d, &mut w);
+        assert_eq!(chars::pool_writes() - before, want, "{why}");
+        assert!(same_as_rebuild(g, d, &mut w), "{why}");
+    };
+    writes(&g, &mut d, 1, "the first walk");
+    assert_eq!(entry(&d, 0).granted, 7);
+    let aura = create(&mut g, &mut d, 5, CARD_AURA_GRANT, 0);
+    writes(&g, &mut d, 0, "a permanent with no list enters");
+    let counter = Event::new(K::AddCounters, 0)
+        .with_seat(gx_state::event::SEAT_NONE)
+        .with_a(bears[1].to_u32())
+        .with_c(1 | (1 << 8));
+    em(&mut g, &mut d, counter);
+    writes(&g, &mut d, 0, "a creature with a list gets a counter");
+    attach_to(&mut g, &mut d, aura, bears[1]);
+    writes(&g, &mut d, 1, "one list grows");
+    bury(&mut g, &mut d, bears[0]);
+    writes(&g, &mut d, 1, "a creature with a list leaves");
+    bury(&mut g, &mut d, banner);
+    writes(&g, &mut d, 1, "a source leaves");
+    create(&mut g, &mut d, 6, CARD_BANNER, 0);
+    writes(&g, &mut d, 1, "it comes back, last in order");
+}

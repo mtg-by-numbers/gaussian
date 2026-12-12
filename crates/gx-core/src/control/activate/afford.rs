@@ -41,6 +41,8 @@ pub(super) struct Afford {
     tried: bool,
     /// Cached answer to [`super::potential::has_tap_pool`] for this listing.
     tap_pool: Option<bool>,
+    /// What the listing's crew costs share, from the first one on.
+    pub(super) crew: Option<costs::Crew>,
 }
 
 impl Afford {
@@ -52,6 +54,7 @@ impl Afford {
             barrable: None,
             tried: false,
             tap_pool: None,
+            crew: None,
         }
     }
 

@@ -44,6 +44,8 @@ use crate::legal::{Sink, class, class_of, code};
 pub(crate) mod targets;
 mod until;
 
+pub(super) use until::spell as until_return_spell;
+
 /// The used rows of the pending area, ascending: one step per used row,
 /// read from the free words (not one test per row).
 fn used(free: &[u32], len: usize) -> impl Iterator<Item = usize> + '_ {

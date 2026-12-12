@@ -17,6 +17,7 @@
 //! | `HOST_CONTROLLER_MONARCH`, `HOST_CONTROLLER_NOT_MONARCH` | decided in the layer walk (`chars::Walk::host_monarch`), not here: the source's `attached` link; the host slot's incarnation and zone (whether the link resolves); the host's controller after layer 2 in the walk; that seat's `designations` | slot facets `ATTACH`, `ZONE` and `CONTROLLER`, and facet `DESIGNATION`: all in `ce`'s stamp ([`super::SLOT_INPUTS`]), so the write makes `ce` stale and its quiet test decides, from the dirty slots and the recorded monarch seats |
 //!
 //! | `HOST_MATCHES` | decided in the layer walk (`chars::Walk::host_matches`), not here: the source's `attached` link, the host's walk entry (types, subtypes, colours, controller) after layers 4 to 6, and the filter `Program::static_cond_filter` serves | `ATTACH`, `ZONE`, `PHASING`, `CONTROLLER`, `CHARS_BASE` and `CE` of any slot (`derive::dynamic::reads`), which move `ce`'s stamp or `chars`' own |
+//! | `SOURCE_MATCHES` | decided in the layer walk (`chars::Walk::host_matches`): the source's own walk entry, counters and status, and the filter `Program::static_cond_filter` serves | `COUNTERS`, `TAPPED`, `COMBAT` of a slot [`status_source`] names ([`own_status_reads`]); the rest are slot inputs of `ce`'s stamp |
 //!
 //! Neither status bit is in `ce`'s stamp, which is why a pull tests them
 //! itself (`derive::dynamic::dirty`).
@@ -40,6 +41,9 @@ pub(crate) const fn own_status_reads(codes: u16) -> FacetSet {
     }
     if codes & head::dyn_code::SOURCE_ATTACKING != 0 {
         f |= facet::COMBAT;
+    }
+    if codes & head::dyn_code::SOURCE_STATE != 0 {
+        f |= facet::COUNTERS | facet::TAPPED | facet::COMBAT;
     }
     f
 }
@@ -67,9 +71,29 @@ pub(crate) fn status_source(f: &Facts<'_>, prog: &dyn Program, si: usize) -> boo
     (0..prog.statics(slot.card, face).len()).any(|idx| {
         matches!(
             prog.static_cond(slot.card, face, idx as u8),
-            static_cond::SOURCE_UNTAPPED | static_cond::SOURCE_ATTACKING
+            static_cond::SOURCE_UNTAPPED
+                | static_cond::SOURCE_ATTACKING
+                | static_cond::SOURCE_MATCHES
         )
     })
+}
+
+/// Whether a row owned by the object in slot `si` can link an exiled card to
+/// the source of a `LINKED_CREATURE_CARD` condition (CR 607.2a): its owner is
+/// the card, in exile, or the source itself (`ce::linked`). Any other row, such
+/// as a once-each-turn mark, is read by no condition. An owner that has left
+/// either place changed its zone, which the condition's facets hold.
+#[cold]
+#[inline(never)]
+pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
+    let Some(slot) = f.slots.get(si) else {
+        return true;
+    };
+    let face = crate::chars::printed_face(prog, slot.card, slot.face);
+    slot.zone == gx_state::zone::exile(f.n)
+        || (0..prog.statics(slot.card, face).len()).any(|idx| {
+            prog.static_cond(slot.card, face, idx as u8) == static_cond::LINKED_CREATURE_CARD
+        })
 }
 
 /// Packs `CeEntry.reserve` for a walk-time static condition
@@ -94,6 +118,7 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
         | static_cond::LINKED_CREATURE_CARD
         | static_cond::HOST_MATCHES
         | static_cond::TURN_HISTORY
+        | static_cond::SOURCE_MATCHES
         | static_cond::OPPONENT_SEAT_COUNTERS => u16::from(code) | (u16::from(idx) << 8),
         _ => 0,
     }
@@ -141,6 +166,7 @@ pub(super) fn dynamic_holds(
         | static_cond::HOST_MATCHES
         | static_cond::TURN_HISTORY
         | static_cond::MAX_SPEED
+        | static_cond::SOURCE_MATCHES
         | static_cond::OPPONENT_SEAT_COUNTERS => true,
         // `UNLESS_OTHER_POWER` (checked by combat) and `START_YOUR_ENGINES`
         // (checked by SBAs, CR 702.179a) never produce layer entries.

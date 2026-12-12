@@ -17,7 +17,7 @@ pub(super) fn printed_ability(routine: u16) -> Option<(u16, u8)> {
 
 impl RealBook {
     /// The zone printed trigger `i` of card row `card` works from
-    /// (`Program::trigger_zone`; CR 113.6b): 0, or 2 for a graveyard.
+    /// (`Program::trigger_zone`; CR 113.6b): 0, 2 for a graveyard, 4 for the command zone or the battlefield.
     pub(super) fn trigger_zone_of(&self, card: u16, i: u8) -> u8 {
         self.row(card)
             .and_then(|r| r.triggers.get(usize::from(i)))

@@ -34,6 +34,7 @@ fn each_property_lowers_to_a_distinct_count() {
         ("BasicLandTypes", DistinctProp::BasicLandTypes),
         ("CardTypes", DistinctProp::CardTypes),
         ("Colors", DistinctProp::Colours),
+        ("Names", DistinctProp::Names),
     ];
     let want_set = filter::set(&json(SET)).expect("the set lowers");
     for (name, p) in cases {
@@ -68,11 +69,11 @@ fn a_comparison_of_the_count_lowers_in_a_condition() {
     );
 }
 
-/// Names, controllers, owners and creature types are not this lane's: they
+/// Controllers, owners and creature types are not this lane's: they
 /// refuse by the `Expr::` kind as before.
 #[test]
 fn other_properties_refuse_by_kind() {
-    for p in ["Names", "Controllers", "Owners", "CreatureTypes"] {
+    for p in ["Controllers", "Owners", "CreatureTypes"] {
         assert_eq!(
             filter::number(&distinct(p)).unwrap_err(),
             "Expr::CountDistinct",

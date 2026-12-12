@@ -9,7 +9,9 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet};
+use gx_ir::effect::Destination;
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_prog::op::Opcode;
 use gx_ir::value::Value;
 
 fn refusal(effect: Effect) -> Option<String> {
@@ -87,4 +89,63 @@ fn a_held_set_read_refuses_by_name() {
         Value::Count(Box::new(ObjSet::Held)),
     ));
     assert_eq!(got.as_deref(), Some("engine:held set"));
+}
+
+/// A delayed trigger at your end step holding `set`.
+fn holding(set: ObjSet) -> Effect {
+    Effect::DelayedTrigger(Box::new(DelayedTrigger {
+        event: end_step(),
+        body: Body::default(),
+        subject: None,
+        once: true,
+        next: true,
+        hold: Some(set),
+    }))
+}
+
+fn ops(effects: Vec<Effect>, trigger: bool) -> Result<Vec<u16>, String> {
+    let body = Body {
+        effects,
+        ..Default::default()
+    };
+    let c = if trigger {
+        gx_compile::routine::compile_trigger(&body, &Subtypes::default(), Zone::Graveyard)
+    } else {
+        compile(&body, &Subtypes::default())
+    }?;
+    Ok(c.ops.iter().map(|o| o.code()).collect())
+}
+
+fn has(ops: &[u16], x: Opcode) -> bool {
+    ops.contains(&(x as u16))
+}
+
+/// CR 603.7c, 400.7: the object a move of target 0 made is put in the held set
+/// by the register the move left, after the move (never the target's original).
+#[test]
+fn a_held_object_a_move_made_is_read_from_its_register() {
+    let exile = Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile);
+    let got = ops(vec![exile, holding(ObjSet::One(ObjRef::TargetBecame(0)))], false)
+        .expect("compiles");
+    let at = |x: Opcode| got.iter().position(|&c| c == x as u16).expect("op");
+    assert!(at(Opcode::Exile) < at(Opcode::SetAdd));
+    assert!(has(&got, Opcode::Delay));
+}
+
+/// CR 603.7c, 400.7e: the new object the trigger's subject became is read by
+/// `FOLLOW` as the creating trigger resolves; with no subject it refuses by
+/// name, and so does the source's card after it left (no loop here).
+#[test]
+fn a_held_event_destination_is_followed() {
+    let held = holding(ObjSet::One(ObjRef::EventDestination));
+    let got = ops(vec![held.clone()], true).expect("a trigger has a subject");
+    let at = |x: Opcode| got.iter().position(|&c| c == x as u16).expect("op");
+    assert!(at(Opcode::Follow) < at(Opcode::SetAdd) && at(Opcode::SetAdd) < at(Opcode::Delay));
+    let got = ops(vec![held], false);
+    assert_eq!(
+        got.err().as_deref(),
+        Some("engine:object after a move not built: operand event")
+    );
+    let got = ops(vec![holding(ObjSet::One(ObjRef::SourceBecame))], true);
+    assert_eq!(got.err().as_deref(), Some("engine:held set"));
 }

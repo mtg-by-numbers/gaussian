@@ -46,6 +46,21 @@ fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyExcept, Refus
     if e.no_mana_cost {
         out.flags |= copy::flag::NO_COST;
     }
+    out.add_types = e
+        .add_types
+        .iter()
+        .fold(0u16, |m, &t| m | 1 << crate::filter::type_bit(t));
+    out.remove_supertypes = e
+        .remove_supertypes
+        .iter()
+        .fold(0u8, |m, &s| m | 1 << s as u8);
+    for k in &e.add_keywords {
+        // A keyword with no signature bit (ward, landwalk with a payload) is no plain keyword.
+        match crate::layout::keyword_bit(k.clone()) {
+            0 => return Err("engine:copy exception keyword".into()),
+            b => out.add_keywords |= b,
+        }
+    }
     if e.add_subtypes.len() > out.add_subtypes.len() {
         return Err("engine:copy exception subtypes".into());
     }
@@ -107,11 +122,12 @@ fn make(k: &CopyTokens, of: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         }
     };
     let op = if k.except.is_empty() {
-        format!("CREATE_TOKEN_COPY r{d}, {of}, {who}")
+        let tapped = if k.tapped { "_TAPPED" } else { "" };
+        format!("CREATE_TOKEN_COPY{tapped} r{d}, {of}, {who}")
     } else {
         let ex = compile_except(&k.except, t.st)?;
         let tmpl = push_except(c, ex)?;
-        let packed = copy::pack_op(d, false, tmpl);
+        let packed = copy::pack_op(d, k.tapped, tmpl);
         format!("CREATE_TOKEN_COPY_EXCEPT #{packed}, {of}, {who}")
     };
     let alone = t.batched;

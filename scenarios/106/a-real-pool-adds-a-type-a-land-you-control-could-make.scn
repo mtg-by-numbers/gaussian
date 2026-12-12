@@ -11,19 +11,19 @@ seats 2
 format duel
 tag cast mana oracle
 def "Mirror Pool" oracle 67f43ac6-2a58-4b53-b5d7-0330e2a252e2
-def "Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
-def "Armored Warhorse" oracle 29233aa4-3fa0-4074-ad0f-c8e7101052f3
+def "Stand-in AM" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in B" oracle 29233aa4-3fa0-4074-ad0f-c8e7101052f3
 def "Sword Centaur" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
-def "Kraken Hatchling" oracle 08e6c786-d553-4c23-9137-cfad84146739
-def "Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in AF" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Stand-in R" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
 
 [setup]
 card p1 battlefield "Mirror Pool"
-card p1 battlefield "Plains"
-card p1 hand "Armored Warhorse" as @white
+card p1 battlefield "Stand-in AM"
+card p1 hand "Stand-in B" as @white
 card p1 hand "Sword Centaur" as @green
-card p1 hand "Kraken Hatchling" as @blue
-card p2 battlefield "Forest"
+card p1 hand "Stand-in AF" as @blue
+card p2 battlefield "Stand-in R"
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1

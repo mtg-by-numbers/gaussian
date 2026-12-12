@@ -663,6 +663,35 @@ fn counted_yield_nouns() {
     assert_eq!(counted_noun("Elf you control and its friends"), Some(("Elf", true)));
     assert_eq!(counted_noun("creature with flying you control"), None);
     assert_eq!(counted_noun("card in your hand"), None);
+    assert_eq!(counted_noun("creature you control with defender."), None);
+}
+
+/// The card an activation cost takes (CR 602.2b), by the ability's place among those that are no mana abilities.
+#[test]
+fn a_cost_names_the_card_it_takes() {
+    let land = "This land enters tapped.\n{T}: Add {B}.\n{1}{B}, {T}, Exile a creature card from your graveyard: Create a token.";
+    assert_eq!(cost_card(land, 0), Some(CostCard::GraveyardCreature));
+    assert_eq!(cost_card(land, 1), None);
+    assert_eq!(cost_card("{2}, {T}, Discard a card at random: Regenerate target creature.", 0), Some(CostCard::Hand));
+    assert_eq!(cost_card("{1}: Draw a card.\n{T}, Exile a card from your graveyard: Scry 1.", 1), Some(CostCard::Graveyard));
+    assert_eq!(cost_card("{T}: Draw a card, then discard a card.", 0), None);
+}
+
+/// A yield is read off the text only where one amount is printed (CR 106.1).
+#[test]
+fn a_printed_yield_is_one_line_of_symbols() {
+    let red = color_bit(3);
+    assert_eq!(printed_yield("{T}, Exile a card from your graveyard: Add {R}. When you do, it deals 1 damage."), Some(vec![red]));
+    assert_eq!(printed_yield("{T}: Add {C}{C}."), Some(vec![COLORLESS; 2]));
+    for none in [
+        "{T}: Add {G}. If you control a big creature, add {G}{G} instead.",
+        "{T}: Add {G} for each creature you control.",
+        "{T}: Add {U} or {R}.",
+        "{T}: Add two mana in any combination of colors.",
+        "{T}: Add {C}.\n{1}, {T}: Add {U}{R}.",
+    ] {
+        assert_eq!(printed_yield(none), None, "{none}");
+    }
 }
 
 /// A spell whose text ties `X` to a target's mana value takes the mana values of its candidate targets (CR 601.2b-c).

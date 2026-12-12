@@ -161,7 +161,9 @@ numbering and name no code in common: `lki_spill_kind::FACTS` is 0 and
 records the part's routine in walk order; a `RemoveAll` part applied to that
 member drops every grant recorded for it so far (113.10b), and a grant applied
 after that adds again (113.10c). At the end of the walk the pool is rewritten
-canonically: entry 0 is the pool header, its u16 high-water mark (one past the
+canonically, unless every walked slot got the list the pool already holds for
+it, when the rewrite would write the same bytes (`granted::lists_kept`): entry 0
+is the pool header, its u16 high-water mark (one past the
 last used entry) at bytes 0-1; chains follow from entry 1 in ascending slot
 order, six routines an entry, routines in walk order; each `ChEntry.spill`
 names its chain's head and `ChEntry.granted` counts its routines. A game with
@@ -290,7 +292,10 @@ copy, `1b` face-down, `2` control, `3` text, `4` type, `5` colour, `6` ability,
 (613.3). The rules layer's four flags-byte bits are the attack and block
 restrictions and the attack requirement; bit 0 of the signature's `spare`
 byte is "does not untap during its controller's untap step"
-(`gx_view::chars::cant_untap`, CR 502.3).
+(`gx_view::chars::cant_untap`, CR 502.3), and bits 1 and 2 are the block
+requirements an effect sets, "all creatures able to block it do so" and "must
+be blocked if able" (`gx_view::chars::block_reqs`, CR 509.1c). A bit holds no
+number: two effects that say the same count as one requirement.
 
 ![The layer order from sublayer 1a to the signature rebuild, with the live set loop](img/06-layers-sublayers.svg)
 
@@ -410,7 +415,9 @@ input of A's scope and asks whether A's members, text, existence or output
 changed (613.8a); if so A waits for B. Edges inside a strongly connected
 component are dropped (613.8b); the pick is the earliest-timestamp entry with
 no unapplied provider, and after each application the remaining candidate pairs
-are re-tried (613.8c).
+are re-tried (613.8c). The earliest open entry is tried first, alone: when it
+waits for nothing it is the pick whatever the later ones wait for, so their
+pairs are not tried for that pick.
 
 The candidate test reads only the program (write-set of B's routine part, the
 read-sets of A's filter and value, A's ability id) plus the layer. `ce` keeps
@@ -427,7 +434,9 @@ copies of its members changes a copy's keyword set and so changes the
 dependent's membership (613.8a). It mirrors layer 7's P/T trial and runs after
 the ability-removal existence test. The gate `delta::keyword_reached` sets
 `ABILITY_REACHED` only when such a pair is on the board, so a game with no
-keyword-reading layer-6 scope keeps the plain loop and runs no trial. An effect
+keyword-reading layer-6 scope keeps the plain loop and runs no trial. A pair
+needs a keyword bit in common: an effect that gives trample changes no
+membership of a scope that tests flying. An effect
 that started in an earlier layer keeps its member set (613.6).
 
 A potential scope is wider than the current members: for a candidate pair (A, B)
@@ -645,12 +654,16 @@ recorded class reads moved:
   dirty in a slot input or the seats holding the monarch designation differ from the ones
   the header recorded at the last build (the designation moving from one seat to another
   leaves "some player is the monarch" as it was).
-- **The codes that read a seat** (`LIFE_AT_LEAST`, `LIFE_OVER_START`, `DURING_YOUR_TURN`
-  and the like). The pull tests the seats' dirty bits, of the game's seats only: the setup
-  of a two-seat game in a four-seat store marks all four, and no refresh takes a bit of a
-  seat past the count. `chars` takes `TURN` and the this-turn tallies' facets once it
-  has walked, since no view's refresh reads them; `sba_cand` takes the facets it reads. A
-  seat bit left set rebuilds at every pull.
+- **The codes that read a seat** (`LIFE_AT_LEAST`, `LIFE_OVER_START` and the like). The
+  pull tests the seats' dirty bits, of the game's seats only: the setup of a two-seat game
+  in a four-seat store marks all four, and no refresh takes a bit of a seat past the count.
+  `chars` takes the this-turn tallies' facets once it has walked, since no view's refresh
+  reads them; `sba_cand` takes the facets it reads. A seat bit left set rebuilds at every
+  pull.
+- **`DURING_YOUR_TURN`** is compared as state: the header holds the active player `chars`
+  last walked with (`ce::head::ACTIVE_SHIFT`), and the pull walks again when another
+  player is active. The dirty bit of seat facet `TURN` would not do: every pass of
+  priority writes it.
 - **A scope that reads the per-object history flags** is recorded as `TURN_HISTORY`. A
   fold that writes a flag marks a seat's tallies or the slot, and a rollback marks the
   slot. While a tally bit is set the battlefield is in R: the flag decides whom the
@@ -752,6 +765,13 @@ counters keep reading `walk`. A status-only patch on a battlefield slot the
 scope does not reach is kept. A reach the seed cannot decide before the walk (a
 started multi-part effect's fixed set, 613.6; a dependency among layer-2 control
 entries, see "Header bits") still puts the whole segment in R.
+
+**A linked card.** The row that links an exiled card to its source (607.2a) may
+be written after the walk that saw the card enter exile, and it marks its owner
+in facet `LINK`, which is in no stamp of `chars`. While a condition reads those
+cards, the pull tests the facet itself (`dynamic::link_moved`), for the rows such
+a condition can read; the walk takes the bits, which owes the slots to
+`repl_index`.
 
 **Layer 2's "you".** A control effect's controller (the "you" of "you
 control enchanted creature", CR 613.1b) is read from its source's walked entry

@@ -23,7 +23,7 @@ use gx_state::free_scan;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status, unpack_dest};
 use gx_view::ce::part::Program;
-use gx_view::derive::View;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::{EMPTY, routine};
 
 /// Whether `ev`'s object is a nontoken creature controlled by a player other
@@ -54,7 +54,7 @@ pub(super) fn nontoken_opponent_creature<G: EmitStore + ?Sized>(
 /// now ends in exile, stages the creation of its token right after it.
 #[cold]
 #[inline(never)]
-pub(super) fn after<G: EmitStore + ?Sized>(
+pub(super) fn after<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
@@ -66,7 +66,7 @@ pub(super) fn after<G: EmitStore + ?Sized>(
         return madness(g, rows, at);
     }
     if routine::form(e.routine) == routine::SHIELD_GAIN {
-        return shield_gain(g, ch, rows, at, e);
+        return shield_gain(g, rows, at, e);
     }
     if routine::form(e.routine) != routine::EXILE_RIDER {
         return Ok(());
@@ -146,9 +146,8 @@ fn madness<G: EmitStore + ?Sized>(
 /// the gain row, which reads that use, follows its total. Nothing prevented
 /// (unpreventable damage, CR 615.12) gains nothing; a controller who has left
 /// the game gains none (CR 800.4b).
-fn shield_gain<G: EmitStore + ?Sized>(
+fn shield_gain<G: EmitStore + Source + ?Sized>(
     g: &mut G,
-    ch: &View<'_>,
     rows: &mut Rows<'_>,
     at: usize,
     e: &ReplEntry,
@@ -161,8 +160,21 @@ fn shield_gain<G: EmitStore + ?Sized>(
         return Ok(());
     };
     let used = rows.ev.get(k).map_or(0, |r| r.b);
-    let Some(seat) = controller_of(g, ch, e.source) else {
+    // The shield row stores its controller; `e.source` can be empty (no single
+    // source), which `controller_of` would read as seat 0.
+    let Some(seat) = g
+        .facts()
+        .shields
+        .get(usize::from(e.shield))
+        .map(|s| s.bits_controller)
+    else {
         return Ok(());
+    };
+    // Engine point: the gain goes to the first seat.
+    let seat = if gx_state::mutant::on("prevention-rider-first-seat") {
+        0
+    } else {
+        seat
     };
     // Engine point: the rider reads the whole event, not what was prevented.
     let n = if gx_state::mutant::on("prevention-rider-skipped") {

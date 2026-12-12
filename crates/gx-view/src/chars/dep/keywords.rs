@@ -11,49 +11,62 @@
 use super::{Entry, pt, trial};
 use crate::ce::part::{Op, Part, Program, layer};
 use crate::ce::{self, NO_RECORD};
-use crate::chars::{self, Walk};
+use crate::chars::{self, Walk, kw, sig};
 use crate::derive::{self, DeriveError};
-use gx_state::event::chars_field::{self as cf, FieldMask};
+use gx_state::event::chars_field as cf;
 use gx_state::event::emit::ce_scope;
 use gx_state::store::d06_layers::CeEntry;
 
-/// Whether `op` gives or takes keywords (layer 6).
-pub(crate) const fn writes(op: Op) -> bool {
-    matches!(op, Op::AddKeywords | Op::RemoveKeywords | Op::RemoveAll)
+/// The signature's keyword bits.
+const BITS: u64 = (1 << 48) - 1;
+
+/// The keyword bits part `p` may give or take (layer 6): none for another op.
+/// A loss of hexproof takes every "hexproof from [quality]" too (CR 702.11e).
+pub(crate) const fn writes(p: &Part) -> u64 {
+    match p.op {
+        Op::AddKeywords => p.arg & BITS,
+        Op::RemoveKeywords if p.arg & kw::HEXPROOF != 0 => p.arg & BITS | kw::HEXPROOF_FROM,
+        Op::RemoveKeywords => p.arg & BITS,
+        Op::RemoveAll => BITS,
+        _ => 0,
+    }
 }
 
-/// Characteristics fields `e`'s scope filter reads that layer 6 writes: only a
-/// static's program filter (`Program::part_filter`) can read keywords.
-pub(crate) fn reads(prog: &dyn Program, e: &CeEntry, p: &Part) -> FieldMask {
+/// The keyword bits `e`'s scope filter tests: only a static's program filter
+/// (`Program::part_filter`) reads keywords, each by its bit in a clause's mask.
+pub(crate) fn reads(prog: &dyn Program, e: &CeEntry, p: &Part) -> u64 {
     if e.scope != ce_scope::NONE || (!p.filter.attached && (p.filter.self_only || p.cda)) {
         return 0;
     }
     if prog.has_part_filters()
         && e.record == NO_RECORD
         && let Some(pf) = prog.part_filter(e.routine, e.part)
+        && pf.chars_reads & cf::CHARS_ABILITIES != 0
     {
-        return pf.chars_reads & cf::CHARS_ABILITIES;
+        return pf
+            .clauses
+            .iter()
+            .take(usize::from(pf.n))
+            .fold(0, |m, c| m | (c.mask >> sig::KEYWORDS) as u64 & BITS);
     }
     0
 }
 
-/// Whether any live part in `y_mask` writes keywords and any live part in
-/// `x_mask` reads them.
+/// Whether some live part in `y_mask` writes a keyword that some live part in
+/// `x_mask` reads: an effect that gives another keyword changes no membership
+/// (CR 613.8a).
 fn group_rw(w: &Walk<'_, '_>, buf: &[Entry], y_mask: u32, x_mask: u32) -> bool {
     let live = |i: usize| buf.get(i).filter(|e| e.part.is_some() && w.live(&e.ce));
     let mut ym = y_mask;
-    let mut writes_kw = false;
+    let mut written = 0;
     while ym != 0 {
         let yi = ym.trailing_zeros() as usize;
         ym &= ym - 1;
-        if let Some(ey) = live(yi)
-            && ey.part.is_some_and(|p| writes(p.op))
-        {
-            writes_kw = true;
-            break;
+        if let Some(py) = live(yi).and_then(|e| e.part) {
+            written |= writes(&py);
         }
     }
-    if !writes_kw {
+    if written == 0 {
         return false;
     }
     let mut xm = x_mask;
@@ -62,7 +75,7 @@ fn group_rw(w: &Walk<'_, '_>, buf: &[Entry], y_mask: u32, x_mask: u32) -> bool {
         xm &= xm - 1;
         if let Some(ex) = live(xi)
             && let Some(px) = ex.part
-            && reads(w.prog, &ex.ce, &px) != 0
+            && reads(w.prog, &ex.ce, &px) & written != 0
         {
             return true;
         }

@@ -6,12 +6,12 @@ source cr-rule 702.62a
 seats 4
 format commander
 tag keyword suspend oracle multiplayer
-def "Keldon Halberdier" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
+def "Stand-in AE" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
 def "Tide Pool" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
 def "Mind Leash" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
 
 [setup]
-card p1 exile "Keldon Halberdier" as @knight counter time 1
+card p1 exile "Stand-in AE" as @knight counter time 1
 card p2 hand "Mind Leash" as @leash
 card p2 battlefield "Tide Pool" as @i1
 card p2 battlefield "Tide Pool" as @i2

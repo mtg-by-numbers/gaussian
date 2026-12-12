@@ -15,6 +15,7 @@ pub struct HandAbilities {
     any: bool,
     yard: bool,
     yard_triggers: bool,
+    command_triggers: bool,
 }
 
 impl HandAbilities {
@@ -37,12 +38,18 @@ impl HandAbilities {
                 .iter()
                 .any(|t| t.zone == gx_compile::cycling::GRAVEYARD)
         });
+        let command_triggers = rows.iter().any(|r| {
+            r.triggers
+                .iter()
+                .any(|t| t.zone == gx_compile::cycling::COMMAND_OR_BATTLEFIELD)
+        });
         Self {
             by_card,
             printed,
             any,
             yard,
             yard_triggers,
+            command_triggers,
         }
     }
 
@@ -50,6 +57,12 @@ impl HandAbilities {
     /// (`Program::has_graveyard_triggers`, CR 113.6b).
     pub fn yard_triggers(&self) -> bool {
         self.yard_triggers
+    }
+
+    /// Whether some card has a trigger the command zone or the battlefield
+    /// works (`Program::has_command_triggers`, CR 113.6b, 903.6).
+    pub fn command_triggers(&self) -> bool {
+        self.command_triggers
     }
 
     /// Whether some card has one (`Program::has_hand_abilities`).

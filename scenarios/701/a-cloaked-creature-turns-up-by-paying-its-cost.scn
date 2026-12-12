@@ -11,14 +11,14 @@ format duel
 tag token faces special
 def "Shadow Veil" sorcery cost {U} does "MANIFEST r0, ctx.controller, #1; RET"
 def "Hidden Colossus" creature cost {1}{G} 5/6
-def "Spark Jolt" instant cost {R} does "RET"
+def "Stand-in AV" instant cost {R} does "RET"
 
 [setup]
 card p1 hand "Shadow Veil" as @veil1
 card p1 hand "Shadow Veil" as @veil2
 mana p1 {U}{U}{G}{G}
 card p1 library "Hidden Colossus" as @colossus
-card p1 library "Spark Jolt" as @jolt
+card p1 library "Stand-in AV" as @jolt
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1

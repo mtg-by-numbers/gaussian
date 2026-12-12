@@ -68,6 +68,7 @@ pub(super) use moved::removes_self;
 use moved::sacrifice;
 pub(super) use pick::{Who, each_unordered};
 use pick::{chosen, each, fit_set, fits, needs_candidates, pool_ok};
+pub(super) use tap::{Crew, crew_payable};
 
 const PART: usize = offset_of!(CastFrame, part);
 const SEAT: usize = offset_of!(CastFrame, seat);
@@ -237,8 +238,9 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             leg::TAP_UNTAPPED if usize::from(l.n) > NIBBLE => return false,
             leg::TAP_UNTAPPED | leg::TAP_POWER => {
                 // CR 107.5, 601.2h: `{T}` taps the source before the cost
-                // stage, so it is no candidate for the leg it would pay.
-                let w = (who.0, who.1, who.2, who.3.or(ab.tap.then_some(slot)), who.4);
+                // stage, so it is no candidate for the leg it would pay, whichever
+                // permanent is gone.
+                let w = (who.0, who.1, who.2 || ab.tap, who.3, who.4);
                 if !tap::payable(cx, l, w) {
                     return false;
                 }

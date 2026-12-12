@@ -12,7 +12,7 @@ seats 2
 format duel
 tag cast resolve filter
 def "Measured Snare" instant cost {B} target creature where power<=lands does "DESTROY r0; RET"
-def "Crack Open" instant cost {R} target permanent does "DESTROY r0; RET"
+def "Stand-in I" instant cost {R} target permanent does "DESTROY r0; RET"
 def "Big Ox" creature 4/4
 def "Small Pup" creature 2/2
 def "Quiet Field" land
@@ -22,7 +22,7 @@ def "Doomed Snare" instant cost {B} target creature does "GAIN_LIFE ctx.controll
 card p1 hand "Doomed Snare" as @doomed
 card p1 hand "Measured Snare" as @first
 card p1 hand "Measured Snare" as @second
-card p2 hand "Crack Open" as @crack
+card p2 hand "Stand-in I" as @crack
 card p1 battlefield "Quiet Field" as @field1
 card p1 battlefield "Quiet Field" as @field2
 card p2 battlefield "Big Ox" as @ox

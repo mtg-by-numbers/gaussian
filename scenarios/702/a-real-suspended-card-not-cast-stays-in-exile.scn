@@ -12,10 +12,10 @@ source cr-rule 702.62a
 seats 4
 format commander
 tag keyword suspend oracle
-def "Rift Bolt" oracle 2b8afa9f-4236-4c02-a8d5-3c145caecfd6
+def "Stand-in AQ" oracle 2b8afa9f-4236-4c02-a8d5-3c145caecfd6
 
 [setup]
-card p1 exile "Rift Bolt" as @bolt counter time 1
+card p1 exile "Stand-in AQ" as @bolt counter time 1
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5

@@ -679,6 +679,11 @@ fn lists(
         {
             return hear::yard_source(prog, slot);
         }
+        // CR 113.6b, 903.6: a card newly put into the command zone is a source
+        // when one of its triggers works there; an emblem's rows are its own.
+        if slot.zone == zone::command(facts.n) && !crate::emblem::functions(slot, prog, facts.n) {
+            return hear::command_source(prog, slot);
+        }
         crate::emblem::functions(slot, prog, facts.n)
             && slot.status & status::PHASED_OUT == 0
             && ((pool && crate::chars::grants_at(chars, si).1 != 0)

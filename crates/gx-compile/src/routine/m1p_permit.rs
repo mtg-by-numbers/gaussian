@@ -48,6 +48,18 @@ pub(crate) const fn is_permit(c: &Change) -> bool {
     )
 }
 
+/// Whether a top permission's filter names land cards (CR 305.1): the front
+/// lowers "play lands" to a filter that requires the land type, and a cast
+/// permission's filter reads the spell, which a land card never is.
+fn lands(f: &gx_ir::filter::Filter) -> bool {
+    use gx_ir::filter::Filter;
+    match f {
+        Filter::Type(t) => *t == gx_ir::filter::CardType::Land,
+        Filter::AllOf(v) => v.iter().any(lands),
+        _ => false,
+    }
+}
+
 /// The player rule a play permission compiles to (CR 601.3); the filter's own
 /// `engine:filter ...` reason passes through.
 pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
@@ -59,7 +71,8 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         } => PlayerRule {
             kind: kind::PLAY_FROM_TOP,
             n: if *look { permit::LOOK } else { 0 }
-                | if *any_mana_type { permit::ANY_MANA } else { 0 },
+                | if *any_mana_type { permit::ANY_MANA } else { 0 }
+                | if lands(filter) { permit::LANDS } else { 0 },
             filter: crate::filter::compile(filter, Site::Other, st)?,
         },
         // CR 611.2c: the haste a spell cast this way gains until end of turn.
@@ -77,7 +90,8 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 kind: kind::PLAY_FROM_TOP,
                 n: permit::GRANT_HASTE
                     | if *look { permit::LOOK } else { 0 }
-                    | if *any_mana_type { permit::ANY_MANA } else { 0 },
+                    | if *any_mana_type { permit::ANY_MANA } else { 0 }
+                    | if lands(filter) { permit::LANDS } else { 0 },
                 filter: crate::filter::compile(filter, Site::Other, st)?,
             }
         }

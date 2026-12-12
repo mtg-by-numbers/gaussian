@@ -1,0 +1,48 @@
+# Four seats. A real instant "Exile target nonland permanent. Its controller
+# incubates X, where X is its mana value." (Oracle id
+# d3264482-2a5a-45e8-987f-593b8aceac12; CR 701.53a). p1 exiles a permanent p3
+# controls: p3, not p1, gets the Incubator token, with X counters, X the mana
+# value (two) it last had (CR 608.2h).
+scenario a-real-incubate-for-the-controller-of-the-exiled-permanent
+cites 701.53 701.53a 111.10i
+source cr-rule 701.53a
+seats 4
+format commander
+tag keyword token counters faces oracle multiplayer
+def "Purging Light" oracle d3264482-2a5a-45e8-987f-593b8aceac12
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Purging Light" as @light
+card p3 battlefield "Moss Bear" as @bear
+await @egg "0/0 Incubator"
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+card p3 library "Moss Bear" x 5
+card p4 library "Moss Bear" x 5
+mana p1 {1}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @light
+
+[expect]
+decision p1 choose
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear exile
+tokens p3 1 artifact
+tokens p1 0 artifact
+subtype @egg Incubator
+colourless @egg
+counter @egg +1/+1 2
+front-face-up @egg

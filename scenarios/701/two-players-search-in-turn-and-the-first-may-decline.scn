@@ -1,0 +1,70 @@
+# Four seats. A real land (Oracle id 93953926-a644-49bb-9b5a-4c8f19114c7e):
+# "{2}, {T}, sacrifice it: destroy target nonbasic land an opponent controls.
+# Its controller may search for a basic land card, put it onto the battlefield,
+# then shuffle. You may search for a basic land card, put it onto the
+# battlefield, then shuffle." The two searches follow one another in one body,
+# each put taking its own search's card (CR 701.23a, 608.2c): the opposing
+# seat declines its search (CR 701.23b) and the activating seat finds a land,
+# a seat that declines neither searches nor shuffles (CR 701.24a).
+scenario two-players-search-in-turn-and-the-first-may-decline
+cites 701.23
+source cr-rule 701.23
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Demolisher" oracle 93953926-a644-49bb-9b5a-4c8f19114c7e
+def "Bare Field" oracle 5548ff43-e5f6-4a63-8562-a2b1de06d6f5
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 battlefield "Stand-in Demolisher" as @demo
+card p2 battlefield "Bare Field" as @field
+card p1 library "Green Wood" as @wood1
+card p1 library "Plain Cub" as @cub1
+card p1 library "Filler Card" x 3
+card p2 library "Green Wood" as @wood2
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @demo ability 1 target @field
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @field graveyard
+zone @demo graveyard
+decision p2 choose
+
+[actions]
+p2 choose no
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @wood1
+not-offered choose @cub1
+
+[actions]
+p1 choose @wood1
+
+[expect]
+decision p1 priority main1
+zone @wood1 battlefield
+zone @wood2 library
+count p1 battlefield 1
+count p1 library 4
+count p2 library 5

@@ -502,7 +502,7 @@ fn resolve_restarts_draw_two_after_each_choice() {
     let d = w.until_cast();
     let caster = d.seat;
     put_card(&mut w, 300, stub::DRAW_TWO, caster);
-    put_card(&mut w, 301, stub::DRAW_TWO, caster);
+    put_card(&mut w, 301, stub::DRAW_TWO_TOO, caster);
     let p = decision(w.apply(&d, 1));
     assert_eq!((p.kind, w.stack_len()), (DecisionKind::Priority, 1));
     let hand = w.g.zone_slots(zone::hand(caster as usize)).len();

@@ -62,6 +62,10 @@ pub struct Cr2StatusWords {
     /// gated on the object their source is attached to being one of the
     /// colours (CR 611.3a, 303.4, 105.1).
     pub host_colour_statics: Vec<(usize, u8)>,
+    /// `while-source-counters N`: `(static index, n)` of statics gated on
+    /// their own source having `n` or more counters of any kind (CR 611.3a,
+    /// 122.1).
+    pub source_counter_statics: Vec<(usize, u8)>,
     /// `ascend`: permanent static ability granting the city's blessing at ten
     /// or more permanents (CR 702.131b).
     pub ascend: bool,
@@ -266,6 +270,18 @@ fn while_host_colour(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn while_source_counters(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-source-counters must follow a static word");
+    };
+    let n = c.uint("a counter count")?;
+    let Ok(n) = u8::try_from(n) else {
+        return crate::dsl::err(c.line, format!("while-source-counters {n}: at most 127"));
+    };
+    d.cr2_status.source_counter_statics.push((idx, n));
+    Ok(())
+}
+
 fn while_host_monarch(c: &mut Cur<'_>, d: &mut Def, is: bool) -> Result<(), Problem> {
     let Some(idx) = d.statics.list.len().checked_sub(1) else {
         return crate::dsl::err(c.line, "while-host-controller-* must follow a static word");
@@ -425,6 +441,11 @@ pub const WORDS: &[Word] = &[
         name: "while-host-controller-not-monarch",
         parse: while_host_controller_not_monarch,
         help: "while-host-controller-not-monarch: gates the preceding static ability on the controller of its host not being the monarch (CR 726.2, 611.3a)",
+    },
+    Word {
+        name: "while-source-counters",
+        parse: while_source_counters,
+        help: "while-source-counters N: gates the preceding static ability on its own source having N or more counters of any kind (CR 611.3a, 122.1)",
     },
     Word {
         name: "while-host-colour",

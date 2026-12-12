@@ -49,6 +49,11 @@ struct Table {
     names: BTreeMap<String, u32>,
     rows: Vec<Row>,
     row_names: Vec<u32>,
+    /// The back rows of the transforming token faces, in token order (CR
+    /// 111.10i): the caller appends them after the cards' back faces.
+    backs: Vec<Row>,
+    /// Per token row, whether it has a back row in `backs`.
+    has_back: Vec<bool>,
 }
 
 impl Table {
@@ -63,6 +68,10 @@ impl Table {
         let name = *self.names.entry(f.name.clone()).or_insert(u32::from(id));
         self.rows.push((*f.row).clone());
         self.row_names.push(name);
+        self.has_back.push(f.back.is_some());
+        if let Some(b) = &f.back {
+            self.backs.push((*b.row).clone());
+        }
         Ok(id)
     }
 
@@ -79,6 +88,10 @@ pub struct Linked {
     pub names: Vec<u32>,
     /// Per input row, its riders' token card ids, in rider order.
     pub riders: Vec<Vec<u16>>,
+    /// Per appended token row, whether it is a transforming token (CR 111.10i):
+    /// its back row is among the rows `link` appended to the back faces, in
+    /// token order after the cards' own.
+    pub has_back: Vec<bool>,
 }
 
 /// Links one row's token placeholders, `first` rows being before the tokens;
@@ -105,9 +118,10 @@ fn link_row(r: &mut Row, t: &mut Table, first: usize) -> Result<Vec<u16>, String
 
 /// Appends the token faces of `rows` and of `backs` (the back faces, which
 /// the caller appends after the tokens) and links their placeholders. The
-/// riders come back in final row order: the cards, the tokens (none), the
-/// back faces.
-pub fn link(rows: &mut Vec<Row>, backs: &mut [Row]) -> Result<Linked, String> {
+/// back rows of transforming tokens (CR 111.10i) are pushed to the end of
+/// `backs`, after the cards' own. The riders come back in final row order: the
+/// cards, the tokens (none), the back faces.
+pub fn link(rows: &mut Vec<Row>, backs: &mut Vec<Row>) -> Result<Linked, String> {
     let first = rows.len();
     let mut t = Table::default();
     let mut riders = Vec::with_capacity(first + backs.len());
@@ -123,8 +137,10 @@ pub fn link(rows: &mut Vec<Row>, backs: &mut [Row]) -> Result<Linked, String> {
         riders.extend(back_riders);
     }
     rows.extend(t.rows);
+    backs.extend(t.backs);
     Ok(Linked {
         names: t.row_names,
         riders,
+        has_back: t.has_back,
     })
 }

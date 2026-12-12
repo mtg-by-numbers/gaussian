@@ -101,6 +101,10 @@ pub mod permit {
     /// A creature spell cast from the top by this rule gains haste until end
     /// of turn as the permanent it becomes (CR 611.2c, 400.7).
     pub const GRANT_HASTE: u8 = 4;
+    /// The rule is a permission to play the lands its filter passes (CR
+    /// 305.1); without it the rule is a permission to cast spells (CR 601.3)
+    /// and a land card is never offered as a land play (CR 305.9).
+    pub const LANDS: u8 = 8;
 }
 
 /// One player rule of a face (CR 402.2, 305.2, 601.3e, 702.11c).

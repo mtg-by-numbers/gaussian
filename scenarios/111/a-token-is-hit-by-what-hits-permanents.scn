@@ -9,11 +9,11 @@ format duel
 tag token
 def "Grave Muster" sorcery cost {B} token 1 "Shambler Piece"
 def "Shambler Piece" token-kind Walker
-def "Snuff Out" instant cost {R} target creature does "DESTROY r0; RET"
+def "Stand-in AU" instant cost {R} target creature does "DESTROY r0; RET"
 
 [setup]
 card p1 hand "Grave Muster" as @muster
-card p2 hand "Snuff Out" as @snuff
+card p2 hand "Stand-in AU" as @snuff
 mana p1 {B}
 mana p2 {R}
 await @walker "Shambler Piece"

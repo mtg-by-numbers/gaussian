@@ -1,0 +1,54 @@
+# A source that leaves the battlefield and comes back is a new object (CR
+# 400.7), so its once-each-turn cast is unspent again in the same turn: the
+# first cast spends the use, the source bounces and returns, and a second
+# creature is offered.
+scenario a-source-that-leaves-and-returns-gives-a-new-use-of-a-once-each-turn-cast
+cites 601.3 400.7
+source cr-rule 601.3
+seats 2
+format duel
+tag cast zones limit
+def "Lens of Return" enchantment player-rule play-limited grave "creature"
+def "Wanderer Bear" creature 2/2 colour G cost {1}
+def "Second Bear" creature 2/2 colour G cost {1}
+def "Quick Charm" instant cost {0}
+
+[setup]
+card p1 battlefield "Lens of Return" as @lens
+card p1 graveyard "Wanderer Bear" as @bear
+card p1 graveyard "Second Bear" as @bear2
+mana p1 {C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p1 hand "Quick Charm" as @charm
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @charm
+
+[expect]
+not-castable-as @bear grave-limited
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+castable-as @bear grave-limited
+
+[actions]
+p1 cast @bear as grave-limited
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+not-castable-as @bear2 grave-limited
+
+[actions]
+p1 op MOVE @lens hand
+p1 op MOVE @lens battlefield
+
+[expect]
+castable-as @bear2 grave-limited

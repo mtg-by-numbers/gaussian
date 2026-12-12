@@ -7,15 +7,15 @@ source cr-rule 310.9e
 seats 4
 format duel
 tag filter
-def "Frontier Siege" battle subtype Siege defense 5 activated {0} "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "creature protector-controls"
-def "Pine Walker" creature 2/2
+def "Stand-in T" battle subtype Siege defense 5 activated {0} "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "creature protector-controls"
+def "Stand-in AL" creature 2/2
 
 [setup]
-card p1 battlefield "Frontier Siege" as @siege counter defense 5
+card p1 battlefield "Stand-in T" as @siege counter defense 5
 protector @siege p2
-card p1 battlefield "Pine Walker" as @own1
-card p1 battlefield "Pine Walker" as @own2
-card p2 battlefield "Pine Walker" as @theirs
+card p1 battlefield "Stand-in AL" as @own1
+card p1 battlefield "Stand-in AL" as @own2
+card p2 battlefield "Stand-in AL" as @theirs
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5

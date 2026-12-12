@@ -10,6 +10,7 @@
 
 use crate::ability::Ability;
 use crate::filter::{CardType, Colour, PlayerRef, Supertype};
+use crate::keyword::Keyword;
 use crate::value::Value;
 
 /// The characteristics a token-making effect defines (CR 111.3): types,
@@ -33,6 +34,10 @@ pub struct TokenFace {
     /// The name the effect gives it ("tokens named Cadet", "create X, a
     /// legendary ..."), or `None` for one named by its subtypes (CR 111.4).
     pub name: Option<String>,
+    /// The other face of a transforming double-faced token (CR 111.10i,
+    /// 712.1, 701.53b), or `None` for a token of one face. A copy of such a
+    /// token is a token with the same two faces (CR 707.8a).
+    pub back: Option<Box<TokenFace>>,
 }
 
 impl TokenFace {
@@ -70,6 +75,12 @@ pub struct CopyExcept {
     pub add_subtypes: Vec<String>,
     pub set_pt: Option<(i16, i16)>,
     pub no_mana_cost: bool,
+    /// "In addition to its other types": card types added (CR 707.9b, 205.1b).
+    pub add_types: Vec<CardType>,
+    /// "It isn't legendary": supertypes removed (CR 707.9b, 205.4).
+    pub remove_supertypes: Vec<Supertype>,
+    /// Plain keywords the copy has as a copiable value (CR 707.9a).
+    pub add_keywords: Vec<Keyword>,
 }
 
 impl CopyExcept {
@@ -78,6 +89,9 @@ impl CopyExcept {
             && self.add_subtypes.is_empty()
             && self.set_pt.is_none()
             && !self.no_mana_cost
+            && self.add_types.is_empty()
+            && self.remove_supertypes.is_empty()
+            && self.add_keywords.is_empty()
     }
 }
 
@@ -94,4 +108,6 @@ pub struct CopyTokens {
     pub of: crate::filter::ObjRef,
     /// Copy exceptions applied as part of the copiable values (CR 707.9b).
     pub except: CopyExcept,
+    /// Each token enters tapped (CR 701.7a, 110.5b).
+    pub tapped: bool,
 }

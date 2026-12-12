@@ -1,0 +1,67 @@
+# Once each turn, a creature spell from the top of the library for its mana
+# cost, and one from the hand for free (CR 601.3, 118.9): each zone has its
+# own rule and its own use, a cast spends only its rule's use, the card
+# beneath the top one is not offered, and a creature waits for an empty stack.
+scenario a-once-each-turn-cast-from-the-top-and-from-the-hand
+cites 601.3
+source cr-rule 601.3
+seats 2
+format duel
+tag cast zones limit
+def "Lens of Foresight" enchantment player-rule play-limited top "creature" your-turn
+def "Lens of Hand" enchantment player-rule play-limited hand "creature" free
+def "Topmost Bear" creature 2/2 colour G cost {1}
+def "Second Bear" creature 2/2 colour G cost {1}
+def "Held Bear" creature 2/2 colour G cost {3}{G}
+def "Quick Charm" instant cost {0}
+
+[setup]
+card p1 battlefield "Lens of Foresight" as @top
+card p1 battlefield "Lens of Hand" as @hand
+card p1 library "Topmost Bear" as @bear
+card p1 library "Second Bear" as @bear2
+card p1 library "Filler Card" x 5
+card p1 hand "Held Bear" as @held
+card p1 hand "Quick Charm" as @charm
+card p2 library "Filler Card" x 5
+mana p1 {C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @charm
+
+[expect]
+not-castable-as @bear top-limited
+not-castable-as @held hand-limited-free
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+castable-as @bear top-limited
+castable-as @held hand-limited-free
+not-castable-as @bear2 top-limited
+not-castable-as @held hand-limited
+not-castable-as @bear top-limited-free
+
+[actions]
+p1 cast @bear as top-limited
+p1 pass
+p2 pass
+
+# The top rule's use is spent, the hand rule's is not: the next card on top
+# is not offered, the held creature still is, for free.
+[expect]
+zone @bear battlefield
+not-castable-as @bear2 top-limited
+castable-as @held hand-limited-free
+
+[actions]
+p1 cast @held as hand-limited-free
+p1 pass
+p2 pass
+
+[expect]
+zone @held battlefield

@@ -225,7 +225,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::DealtDamageThisTurn
         | Filter::Modified
         | Filter::Equipped
-        | Filter::Enchanted => {}
+        | Filter::Enchanted
+        | Filter::HasFamily(_) => {}
     }
 }
 
@@ -588,10 +589,14 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
-        Effect::DelayedTrigger(d) => d
-            .subject
-            .into_iter()
-            .for_each(|i| obj_ref(ObjRef::Target(i), seen)),
+        Effect::DelayedTrigger(d) => {
+            if let Some(i) = d.subject {
+                obj_ref(ObjRef::Target(i), seen);
+            }
+            if let Some(s) = &d.hold {
+                obj_set(s, seen);
+            }
+        }
         Effect::CreateShield(x) => filter(&x.sources, seen),
         Effect::PlayHidden { .. } => {}
         Effect::Reflexive { body, .. } => effects(&body.effects, seen),

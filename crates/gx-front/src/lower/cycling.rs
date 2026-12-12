@@ -70,8 +70,20 @@ fn zone(x: &Value) -> Result<ScopeZone, Refusal> {
             Some(other) => Err(shape(&format!("scoped {}", other.to_ascii_lowercase()))),
             None => Err(shape("scoped zone")),
         },
+        // CR 113.6b, 903.6: the command zone and the battlefield, in either order.
+        [a, b] if both_zones(a, b) && kind(field(x, "ability")) == Some("Triggered") => {
+            Ok(ScopeZone::CommandOrBattlefield)
+        }
         _ => Err(shape("scoped zones")),
     }
+}
+
+/// Whether `a` and `b` name the command zone and the battlefield.
+fn both_zones(a: &Value, b: &Value) -> bool {
+    matches!(
+        (a.str(), b.str()),
+        (Some("Command"), Some("Battlefield")) | (Some("Battlefield"), Some("Command"))
+    )
 }
 
 /// Whether the scope's zone is the stack alone (CR 113.6e).
@@ -252,7 +264,14 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     }
     // CR 113.6b: a triggered ability that says it works from its
     // owner's graveyard keeps the scope; the compiler lists it there alone.
-    if zone == ScopeZone::Graveyard && kind(inner) == Some("Triggered") {
+    // The same for a trigger that works in the command zone or on the
+    // battlefield (CR 113.6b, 903.6; `zone` refuses any other ability there):
+    // its "if", the source in one of the two, stays the body's leading
+    // intervening test. The trigger index lists the source from those zones
+    // alone, so the row tests nothing and the routine tests it again on
+    // resolution (CR 603.4); a source that left is another object and fails
+    // it (CR 400.7).
+    if zone != ScopeZone::Hand && kind(inner) == Some("Triggered") {
         return Ok(Ability::Scoped(Box::new(Scoped {
             zone,
             cycling: false,

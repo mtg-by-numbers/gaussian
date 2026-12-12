@@ -1,0 +1,81 @@
+# A real creature (Oracle id 00e0b103-892c-49b3-836d-867fff197bbd): "When this
+# creature enters, put target creature card from an opponent's graveyard onto
+# the battlefield under your control. ... At the beginning of your next end
+# step, exile it." Four seats. It enters during the third seat's turn under the
+# first seat's control; the third seat's and the fourth seat's end steps pass
+# and the creature stays; at the first seat's own end step it is exiled (CR
+# 603.7c, 603.7d, 400.7).
+scenario a-reanimated-creature-is-exiled-at-its-controllers-own-next-end-step
+cites 603.7c 400.7
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed multiplayer oracle
+def "Reanimating Faerie" oracle 00e0b103-892c-49b3-836d-867fff197bbd
+def "Plain Kobold" oracle 61023b48-0433-4993-9534-308c08cef07e
+
+[setup]
+card p1 hand "Reanimating Faerie" as @faerie
+card p2 graveyard "Plain Kobold" as @kobold
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p1 op MOVE @faerie battlefield
+
+[expect]
+zone @faerie battlefield
+
+[actions]
+p1 choose target @kobold
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @kobold battlefield
+controller @kobold p1
+count p1 stack 0
+
+[actions]
+p3 pass-to p3 end
+
+[expect]
+zone @kobold battlefield
+count p1 stack 0
+
+[actions]
+p3 pass-to p4 end
+
+[expect]
+zone @kobold battlefield
+count p1 stack 0
+
+[actions]
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+zone @kobold battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @kobold exile
+count p1 stack 0
+zone @faerie battlefield

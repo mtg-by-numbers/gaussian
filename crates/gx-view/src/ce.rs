@@ -21,7 +21,7 @@
 mod build;
 mod builtin;
 mod cond;
-pub(crate) use cond::{own_status_reads, status_source};
+pub(crate) use cond::{link_owner, own_status_reads, status_source};
 mod delta;
 pub(crate) mod head;
 pub use builtin::{
@@ -282,6 +282,19 @@ fn monarch_seats(orders: &[u8]) -> u8 {
     (u32_at(orders, head::DYN_CODES) >> head::MONARCH_SEATS_SHIFT) as u8
 }
 
+/// The active player `chars` last walked with, plus one; 0 for none
+/// ([`head::ACTIVE_SHIFT`]).
+pub(crate) fn walked_active(orders: &[u8]) -> u8 {
+    (u32_at(orders, head::DYN_CODES) >> head::ACTIVE_SHIFT) as u8
+}
+
+/// Records that `chars` walked with active player `seat` ([`walked_active`]).
+pub(crate) fn set_walked_active(orders: &mut [u8], seat: u8) {
+    let word = u32_at(orders, head::DYN_CODES) & !(0xff << head::ACTIVE_SHIFT);
+    let seat = u32::from(seat) + 1;
+    set_u32(orders, head::DYN_CODES, word | (seat << head::ACTIVE_SHIFT));
+}
+
 /// Whether some entry changes control, or some slot's store controller is
 /// still away from its base (CR 613.1b), from a current `ce` (pull first):
 /// the one header read that gates the store's follow of layer 2
@@ -493,6 +506,7 @@ fn push_static_parts(
             | part::static_cond::LINKED_CREATURE_CARD
             | part::static_cond::HOST_MATCHES
             | part::static_cond::MAX_SPEED
+            | part::static_cond::SOURCE_MATCHES
             | part::static_cond::OPPONENT_SEAT_COUNTERS
     ) || (reserve as u8 == part::static_cond::TURN_HISTORY
         && !gx_state::mutant::on("static-turn-history-not-rewalked"))
@@ -624,7 +638,8 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let old_n = u16_at(r.parts.ce_orders, head::COUNT) as usize;
     let old_sum = u32_at(r.parts.ce_orders, head::SUM);
     let old_blessing = (special(r.parts.ce_orders) >> head::special::BLESSING_SHIFT) as u8;
-    let old_crown = u32_at(r.parts.ce_orders, head::DYN_CODES) >> head::MONARCH_SEATS_SHIFT;
+    let old_word = u32_at(r.parts.ce_orders, head::DYN_CODES);
+    let old_crown = old_word >> head::MONARCH_SEATS_SHIFT;
     let side = !r.full && old_n.saturating_mul(2) <= r.parts.ce_entries.len() / CeEntry::SIZE;
     // The new list beside the old; when it does not fit there, over it.
     let ((n, special, dyn_codes), side, spilled) = match side.then(|| build(r, old_n)) {
@@ -678,13 +693,19 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     if u32::from(seats) != old_crown & 0xff {
         flags |= head::CHANGED | head::WIDE;
     }
+    // The active player `chars` last walked with stays while a condition reads it.
+    let walked = if dyn_codes & head::dyn_code::DURING_YOUR_TURN != 0 && !r.full {
+        old_word & (0xff << head::ACTIVE_SHIFT)
+    } else {
+        0
+    };
     set_u16(o, head::COUNT, n as u16);
     set_u16(o, head::FLAGS, flags);
     set_u32(o, head::SPECIAL, special);
     set_u32(
         o,
         head::DYN_CODES,
-        u32::from(dyn_codes) | (u32::from(seats) << head::MONARCH_SEATS_SHIFT),
+        u32::from(dyn_codes) | (u32::from(seats) << head::MONARCH_SEATS_SHIFT) | walked,
     );
     // The fresh mask carries the bit the pull reads with it (gx-state
     // `set_dyn`): set only when the last build saw a live-zone dynamic static.

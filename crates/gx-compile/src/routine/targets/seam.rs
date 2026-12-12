@@ -56,6 +56,14 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
                 seen.paid_other = true;
             }
         }
+        _ => delayed_and_attached(e, seen),
+    }
+}
+
+/// The rest of `other`'s arms: delayed and skipped effects, prevention, token
+/// copies and attachments; what is not here is a planned effect.
+fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
+    match e {
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
