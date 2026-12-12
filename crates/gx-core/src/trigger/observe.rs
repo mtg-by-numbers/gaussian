@@ -311,21 +311,22 @@ fn fold_counters(
         return;
     }
     let subject = ev.a;
-    let Some(x) = m.as_mut_slice().iter_mut().find(|x| {
-        x.subject == subject
+    // Every copy of the match takes the sum: an ability made to trigger an
+    // additional time has one match for each (CR 603.2d).
+    for x in m.as_mut_slice() {
+        let first = rows.get(usize::from(x.row));
+        let same = x.subject == subject
             && same_ability(&idx.entry(x.entry as usize), e)
-            && rows
-                .get(usize::from(x.row))
-                .is_some_and(|r| r.c() & 0xff == ev.c() & 0xff)
-    }) else {
-        return;
-    };
-    let base = if x.amount != 0 {
-        u32::from(x.amount)
-    } else {
-        rows.get(usize::from(x.row)).map_or(0, |r| r.c() >> 8)
-    };
-    x.amount = u16::try_from(base.saturating_add(ev.c() >> 8)).unwrap_or(u16::MAX);
+            && first.is_some_and(|r| r.c() & 0xff == ev.c() & 0xff);
+        if !same {
+            continue;
+        }
+        let base = match x.amount {
+            0 => first.map_or(0, |r| r.c() >> 8),
+            n => u32::from(n),
+        };
+        x.amount = u16::try_from(base.saturating_add(ev.c() >> 8)).unwrap_or(u16::MAX);
+    }
 }
 
 /// The tests after the bucket: qualifier, subject filter, "one or more",
