@@ -47,6 +47,22 @@ fn zones_now(
     (zones & here != 0).then_some(zones)
 }
 
+/// Whether the card in `slot` may have a static that functions there: it is
+/// no free slot, phased out or face down, and a card in a seat's library, hand
+/// or graveyard (the zones below the battlefield's, `zone::battlefield`) is one
+/// `named` has a static for (`Program::statics_off_field`; `None` knows
+/// nothing). Most slots of a game stop at the last test.
+#[inline]
+fn may_function(named: Option<&[u64]>, slot: &Slot, n: usize, hidden: u16) -> bool {
+    let here = |w: &[u64]| {
+        let word = w.get(usize::from(slot.card / 64)).copied().unwrap_or(0);
+        word >> (slot.card % 64) & 1 != 0
+    };
+    slot.zone != gx_state::zone::NONE
+        && slot.status & hidden == 0
+        && (slot.zone >= gx_state::zone::battlefield(n) || named.is_none_or(here))
+}
+
 #[inline(never)]
 pub(super) fn add(
     f: &Facts<'_>,
@@ -68,6 +84,7 @@ pub(super) fn add(
     // A program with no static ability answers no slot's statics: one flag
     // test, not one lookup per slot (`Program::has_statics`).
     let statics_on = prog.has_statics();
+    let off_field = prog.statics_off_field();
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
         // statics, and the zone bit is only needed for one that has some.
@@ -87,7 +104,7 @@ pub(super) fn add(
             hone::add(b, prog, f, slot, si, effect as u16)?;
             effect += 1;
         }
-        if !statics_on || slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
+        if !statics_on || !may_function(off_field, slot, f.n, hidden) {
             continue;
         }
         let face = crate::chars::printed_face(prog, slot.card, slot.face);

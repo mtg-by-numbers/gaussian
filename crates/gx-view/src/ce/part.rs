@@ -133,6 +133,14 @@ pub trait Program {
     fn has_statics(&self) -> bool {
         true
     }
+    /// The cards with a static ability, on any face, that works in a library, a
+    /// hand or a graveyard (CR 113.6b, 604.3): bit `card % 64` of word `card /
+    /// 64`, a card past the end has none. `ce`'s build asks
+    /// [`statics`](Self::statics) for no other card in those zones, where most
+    /// cards of a game are. `None`, the default, knows nothing: ask them all.
+    fn statics_off_field(&self) -> Option<&[u64]> {
+        None
+    }
     /// Whether a card has two or more `{T}`-only mana abilities (05 "Mana potential").
     fn has_flex_mana(&self) -> bool {
         false

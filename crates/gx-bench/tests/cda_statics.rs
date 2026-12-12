@@ -71,3 +71,27 @@ fn a_counted_size_static_works_in_every_zone() {
     let statics = Statics::of(&other).expect("the rows fit the routine ids");
     assert_eq!(statics.of_card(1)[0].zones, 0);
 }
+
+/// CR 604.3, 113.6b: the program names the cards with a static that
+/// works off the battlefield, on any of their faces, and no others.
+#[test]
+fn the_cards_with_a_static_off_the_battlefield_are_named() {
+    let counted = || row(vec![own(COp::SetPtCount(1 << 18))]);
+    let mut yard = row(vec![own(COp::RemoveAll)]);
+    yard.statics[0].yard = true;
+    // Card 3's back face is row 5; 66 empty rows put a card in the second word.
+    let mut rows = vec![counted(), row(vec![own(COp::RemoveAll)]), Row::default()];
+    rows.extend([yard, counted()]);
+    rows.extend((0..66).map(|_| Row::default()));
+    rows.push(counted());
+    let last = rows.len();
+    let back = |card: u16, face: u8| if (card, face) == (3, 1) { 5 } else { card };
+    let statics = Statics::of(&rows).expect("the rows fit the routine ids");
+    assert!(statics.off_field().is_none(), "nobody looked");
+    let statics = statics.with_off_field(back);
+    let words = statics.off_field().expect("the table");
+    let named: Vec<usize> = (0..64 * words.len())
+        .filter(|&c| words[c / 64] >> (c % 64) & 1 == 1)
+        .collect();
+    assert_eq!(named, [1, 3, 4, 5, last]);
+}
