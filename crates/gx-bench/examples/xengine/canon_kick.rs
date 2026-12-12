@@ -170,13 +170,7 @@ impl<P: Program> CanonSession<'_, P> {
         fork::fork(self.g, self.d, &mut p.g, &mut p.d);
         *p.x = *self.x;
         let mut rng = CountingRng::new(0);
-        let mut log = ChanceLog::default();
-        let out = {
-            let mut env = Env::new(&mut rng, self.book, &mut *p.x);
-            apply::<Full, ChanceLog, St, CountingRng>(
-                &mut p.g, &mut p.d, &mut log, &mut env, d.tag, idx,
-            )
-        };
+        let out = probe_step(&mut p, self.book, &mut rng, d, idx);
         let res = inspect(&mut p, self.book, &mut rng, out);
         self.kick.probe = Some(p);
         res
@@ -194,6 +188,19 @@ impl<P: Program> CanonSession<'_, P> {
             _ => false,
         })
     }
+}
+
+/// Applies option `idx` of `d` on the probe store.
+pub(super) fn probe_step<P: Program>(
+    p: &mut Probe,
+    book: &P,
+    rng: &mut CountingRng,
+    d: &Decision,
+    idx: u16,
+) -> Result<Outcome, StepError> {
+    let mut log = ChanceLog::default();
+    let mut env = Env::new(rng, book, &mut *p.x);
+    apply::<Full, ChanceLog, St, CountingRng>(&mut p.g, &mut p.d, &mut log, &mut env, d.tag, idx)
 }
 
 /// The codes the probe store lists for `d` (the live `list_codes`, on the probe).
