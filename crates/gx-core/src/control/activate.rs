@@ -40,7 +40,7 @@
 
 use core::mem::offset_of;
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, leg};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::open_mark_logged;
 use gx_state::journal::{FullLog, Journal, MarkHandle};
@@ -290,7 +290,13 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     // CR 602.2b, 118.3: every other cost part can be paid.
-    if !ab.costs.is_empty() && !costs::payable(cx, seat, slot, ab) {
+    let paid = match ab.costs {
+        [] => true,
+        // A crew cost alone (CR 702.122a): one walk serves the whole listing.
+        [l] if l.kind == leg::TAP_POWER => costs::crew_payable(cx, (seat, slot), l, &mut af.crew),
+        _ => costs::payable(cx, seat, slot, ab),
+    };
+    if !paid {
         return Ok(false);
     }
     // CR 602.2b, 118.13: some payment of its hybrid and Phyrexian symbols.
