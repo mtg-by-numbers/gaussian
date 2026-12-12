@@ -122,6 +122,14 @@ pub const SEED: u64 = 0x5eed_12b2;
 /// Serialises the allocation test against every other tree run.
 pub static GATE: RwLock<()> = RwLock::new(());
 
+/// The evaluator with the base-policy prior off: the search before D31's
+/// default of `base_prior_own = 0.7`, for tests that pin the uniform prior.
+pub fn no_base_prior() -> gx_search::eval::Evaluator {
+    let mut s = gx_search::eval::Spec::DEFAULT;
+    s.set_prior_base(Some(0), Some(0));
+    s.resolve()
+}
+
 /// A root's tree outcome under `cfg`, with `Never` as the stop.
 pub fn outcome(
     s: &mut Searcher<'_>,

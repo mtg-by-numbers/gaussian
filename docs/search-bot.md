@@ -101,7 +101,7 @@ scores bit for bit as `leaf = "played"`.
 A net's heads join as signals: a spec names a net (`net = PATH`) and lists a head as `"net:<head>"`,
 which takes one of four net slots at weight 0 unless a weight is written. `prior = "net"` reads the
 policy head as the tree's prior, softened by `prior_temp` and mixed with the uniform prior by `prior_mix`.
-Without a net prior (`prior = "uniform"`), `base_prior_own` and `base_prior_opp` (default `0.0`, off)
+Without a net prior (`prior = "uniform"`), `base_prior_own` (default `0.7`, D31; `0.0` is off) and `base_prior_opp` (default `0.0`, off)
 give the base policy's answer (candidate 0) a fixed share of the prior at the searching seat's own points
 and at opponents' points respectively, splitting the remainder evenly over the other candidates; they
 have no effect while `prior = "net"` is on.

@@ -233,8 +233,8 @@ pub const KEYS: &[Key] = &[
     // under any leaf, so its label part is its own.
     Key { name: "prior", section: Eval, state: Built, default: "\"uniform\"", set: set_prior, label: |s| (s.eval.prior() == Prior::Net).then(|| "prior=net".into()) },
     Key { name: "prior_temp", section: Eval, state: Built, default: "1.0", set: set_prior_temp, label: |s| num("prior_temp_q16", s.eval.prior_temp(), ONE as u32) },
-    Key { name: "base_prior_own", section: Eval, state: Built, default: "0.0", set: |s, k, v| set_base_prior(s, k, v, true), label: |s| num("base_prior_own_q16", s.eval.prior_base(), 0) },
-    Key { name: "base_prior_opp", section: Eval, state: Built, default: "0.0", set: |s, k, v| set_base_prior(s, k, v, false), label: |s| num("base_prior_opp_q16", s.eval.prior_base_opp(), 0) },
+    Key { name: "base_prior_own", section: Eval, state: Built, default: "0.7", set: |s, k, v| set_base_prior(s, k, v, true), label: |s| num("base_prior_own_q16", s.eval.prior_base(), Spec::DEFAULT.prior_base()) },
+    Key { name: "base_prior_opp", section: Eval, state: Built, default: "0.0", set: |s, k, v| set_base_prior(s, k, v, false), label: |s| num("base_prior_opp_q16", s.eval.prior_base_opp(), Spec::DEFAULT.prior_base_opp()) },
     Key { name: "prior_mix", section: Eval, state: Built, default: "0.0", set: set_prior_mix, label: |s| num("prior_mix_q16", s.eval.prior_mix(), 0) },
     // N1: the net `"net:<head>"` signals read, loaded once a seat; its label
     // part is the file's digest, never the path.
@@ -571,7 +571,7 @@ fn set_prior_mix(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), Str
 }
 
 /// `base_prior_own` / `base_prior_opp`: base-policy prior share in `0.0..=1.0`,
-/// stored in Q16 (`0` = off; no effect while `prior = "net"`).
+/// stored in Q16 (own defaults to 0.7, `0` = off; no effect while `prior = "net"`).
 fn set_base_prior(s: &mut Settings, k: &'static str, v: &Value, own: bool) -> Result<(), String> {
     match decimal(k, v)? {
         m if m.is_finite() && (0.0..=1.0).contains(&m) => {
