@@ -10,6 +10,9 @@ use crate::canon_map::*;
 use crate::{GameStats, Policy};
 use crate::trace::ExceptionClass;
 
+/// The first index partner B gives an ability that another object grants.
+const GRANTED: u8 = 128;
+
 impl Canon {
     /// A choice of cards as gaussian's pick list: one `PICK` decision per card, its options every card that
     /// may be added now (the engine's own rule says which) and `DONE` once the cards chosen are an answer;
@@ -158,17 +161,20 @@ impl Canon {
     /// source's triggers still unplaced at that decision. Each trigger's modes and targets come before the next
     /// `ORDER` (CR 603.3c, 603.3d; grain rule 6). This engine asks for them after the whole order, so they are posed
     /// here on a copy of the game and the answers kept in `self.early` for the requests that follow.
-    pub(crate) fn order(&mut self, game: &Game, p: &mut Policy, request: &Request, sources: &[ObjectId], st: &mut GameStats) -> Answer {
+    pub(crate) fn order(&mut self, game: &Game, p: &mut Policy, request: &Request, sources: &[ObjectId], abilities: &[AbilityRef], st: &mut GameStats) -> Answer {
         let me = request.player;
         self.follow(game);
         let at = at(game);
         let mut rows: Vec<(u16, Option<u8>)> = Vec::with_capacity(sources.len());
         for &s in sources {
-            let (r, owner) = if s == ObjectId::NONE { (REF_NONE, None) } else { (self.r(Some(s)), owner_of(game, s)) };
+            // A trigger of a designation (the monarch's, CR 725.2) has no source: partner B names its rules object.
+            let (r, owner) = if s == ObjectId::NONE || game.cards.get(game.state.obj(s).card).name == "(rules)" { (REF_NONE, None) } else { (self.r(Some(s)), owner_of(game, s)) };
             rows.push((r, owner));
         }
         let refs: Vec<u16> = rows.iter().map(|row| row.0).collect();
         let mut left: Vec<u32> = (0..rows.len() as u32).collect();
+        // Of one source's triggers, those another object grants it are numbered before its own, as gaussian's are.
+        left.sort_by_key(|&i| abilities.get(i as usize).is_none_or(|a| a.index < GRANTED));
         let mut placed = Vec::with_capacity(rows.len());
         let mut early: Vec<Answer> = Vec::new();
         while left.len() > 1 {
