@@ -39,6 +39,18 @@ fn patch_chain(patches: &[Patch], mut patch: u8) -> ([u16; MAX_PATCH_DEPTH], usi
     (chain, len)
 }
 
+/// Types and keywords added, supertypes removed (CR 707.9b), before the
+/// subtypes are tested against `f.types`.
+fn add_values(ex: &gx_prog::copy::CopyExcept, f: &mut Face) {
+    if !gx_state::mutant::on("copy-exception-type-dropped") {
+        f.types |= ex.add_types;
+    }
+    if !gx_state::mutant::on("copy-exception-legend-kept") {
+        f.supertypes &= !ex.remove_supertypes;
+    }
+    f.keywords |= ex.add_keywords;
+}
+
 /// Applies the copy-exception patch chain of `v` root-to-leaf onto `f` (and
 /// `x`'s subtypes when given; CR 707.9b).
 #[cold]
@@ -72,6 +84,7 @@ pub(super) fn apply_patch_face(
         if ex.flags & copy_flag::NO_COST != 0 {
             (f.mana_value, f.no_cost) = (0, true);
         }
+        add_values(&ex, f);
         if x.is_some() {
             for id in ex.add_subtypes.into_iter().filter(|&i| i != 0) {
                 let kind = prog.subtype_types(id);

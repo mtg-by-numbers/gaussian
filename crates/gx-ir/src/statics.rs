@@ -119,6 +119,13 @@ pub enum StaticCond {
     /// has at least `u8` seat counters of kind `Counter` (CR 122.1f,
     /// 611.3a, 102.2, 800.4a; corrupted: `OpponentCountersAtLeast(Poison, 3)`).
     OpponentCountersAtLeast(crate::effect::Counter, u8),
+    // #2736 slice 2 (D-LABEL append)
+    /// Applies only while the static's own source passes the filter ("as long
+    /// as this has four or more charge counters", "as long as it is equipped";
+    /// CR 611.3a, 122.1): never holds with the source gone. Where the filter
+    /// reads a characteristic it must be final by the static's own layer
+    /// (CR 613.8).
+    SourceMatches(Box<Filter>),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

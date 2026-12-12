@@ -184,6 +184,11 @@ pub mod static_cond {
     /// `(id, n)`, CR 122.1f, 611.3a, 102.2, 800.4a): kept with `FULL_WALK` and
     /// decided by `chars::Walk::cond_holds`.
     pub const OPPONENT_SEAT_COUNTERS: u8 = 20;
+    /// Applies only while the static's own source passes the static's filter
+    /// (`Program::static_cond_filter`, CR 611.3a, 122.1): kept with
+    /// `FULL_WALK` and decided by `chars::Walk::cond_holds` against the
+    /// source's walk entry, counters and status as they stand.
+    pub const SOURCE_MATCHES: u8 = 21;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] and
     /// [`START_YOUR_ENGINES`] are above it but are not dynamic: neither changes
