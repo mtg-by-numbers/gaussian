@@ -287,6 +287,17 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
             exact: *exact,
             into: *into,
         },
+        Library::SearchPair {
+            searcher,
+            owner,
+            pair,
+            into,
+        } => Library::SearchPair {
+            searcher: player(searcher, k, r),
+            owner: player(owner, k, r),
+            pair: pair.clone(),
+            into: *into,
+        },
         Library::Shuffle(p) => Library::Shuffle(set(p, k, r)),
         Library::Put {
             from,

@@ -10,7 +10,7 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::flow::Measure;
-use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::library::{Chosen, Dest, Library, Pair};
 use gx_ir::value::Value;
 
 pub(super) fn measure(m: &Measure, seen: &mut Seen) {
@@ -65,6 +65,19 @@ fn held(owner: gx_ir::filter::PlayerRef, n: &Value, seen: &mut Seen) {
     value(n, seen);
 }
 
+/// The seats and objects a pair search reads: its players and filters.
+fn pair_reads(l: &Library, pair: &Pair, seen: &mut Seen) {
+    if let Library::SearchPair {
+        searcher, owner, ..
+    } = l
+    {
+        player_ref(*searcher, seen);
+        player_ref(*owner, seen);
+    }
+    let Pair::OfEach(fs) = pair;
+    fs.iter().for_each(|f| filter(f, seen));
+}
+
 pub(super) fn library(l: &Library, seen: &mut Seen) {
     match l {
         Library::Search {
@@ -77,6 +90,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             player_ref(*owner, seen);
             filter(f, seen);
         }
+        Library::SearchPair { pair, .. } => pair_reads(l, pair, seen),
         Library::Shuffle(p) => player_set(p, seen),
         Library::Put {
             from,

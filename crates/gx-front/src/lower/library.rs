@@ -3,6 +3,7 @@
 //! | Operation | Lowers to |
 //! |---|---|
 //! | `Search` of one choice of up to or exactly N constant cards from your library, searched by you | `Library::Search` (`UpTo(n)`: `max n`, not exact; `Exactly(n)`: exact; `AnyNumber`: `max 255`, not exact, CR 701.23a, 701.23b) |
+//! | `Search` of two to five choices, each up to one card | `Library::SearchPair` ([`pair`], CR 701.23b) |
 //! | `Shuffle` of players, excluding none | `Library::Shuffle` |
 //! | `Scry` or `Surveil` of a constant 0 to 6 for you | `Library::Scry`, `Library::Surveil` |
 //! | `Move` of `Selected(r)`, `r` the search most recently walked, onto the battlefield (tapped or not, under any supported player or owner), or to your hand or graveyard | `Library::Put` |
@@ -28,7 +29,7 @@
 //! with two searches live at once refuses at compile time (`engine:two
 //! searches`).
 //!
-//! Refused by name: a search with more than one choice, `either`, `outside`,
+//! Refused by name: a search with more choices than [`pair`] takes, `either`, `outside`,
 //! a `top` or `also` (`shape:search <field>`); a quality constraint
 //! (`shape:search constraint`); a count that is not a constant "up to" or
 //! "exactly" or "any number" (an "any number" elsewhere in the ability, a
@@ -44,6 +45,7 @@
 
 pub(crate) mod look;
 pub(crate) mod look_read;
+pub(crate) mod pair;
 
 use super::filter::{filter, number, player_ref, player_set, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
@@ -69,7 +71,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/8";
+pub const VERSION: &str = "library/9";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -256,23 +258,15 @@ fn search(a: &Value) -> Result<Library, Refusal> {
     if !empty(a.get("also")) {
         return Err(shape("search also"));
     }
-    let [choice] = field(a, "choices").arr().unwrap_or(&[]) else {
-        return Err(shape("search choices"));
+    let choices = field(a, "choices").arr().unwrap_or(&[]);
+    let [choice] = choices else {
+        return search_pair(a, choices);
     };
     if !empty(choice.get("constraints")) {
         return Err(shape("search constraint"));
     }
     let (max, exact) = count(field(choice, "count"))?;
-    let searcher = player_ref(field(a, "searcher"))?;
-    let owner = player_ref(field(a, "library_owner"))?;
-    // `SEARCH` takes one seat: the searcher searches their own library.
-    if searcher != owner {
-        return Err(if owner == PlayerRef::You {
-            shape("search searcher")
-        } else {
-            "engine:search another library".into()
-        });
-    }
+    let (searcher, owner) = seats(a)?;
     Ok(Library::Search {
         searcher,
         owner,
@@ -281,6 +275,33 @@ fn search(a: &Value) -> Result<Library, Refusal> {
         exact,
         into: 0,
     })
+}
+
+/// A search for cards that fit together (CR 701.23b): [`pair`].
+fn search_pair(a: &Value, choices: &[Value]) -> Result<Library, Refusal> {
+    let pair = pair::pair(choices)?;
+    let (searcher, owner) = seats(a)?;
+    Ok(Library::SearchPair {
+        searcher,
+        owner,
+        pair,
+        into: 0,
+    })
+}
+
+/// A search's searcher and the library's owner: `SEARCH` takes one seat, the
+/// searcher searching their own library.
+fn seats(a: &Value) -> Result<(PlayerRef, PlayerRef), Refusal> {
+    let searcher = player_ref(field(a, "searcher"))?;
+    let owner = player_ref(field(a, "library_owner"))?;
+    if searcher != owner {
+        return Err(if owner == PlayerRef::You {
+            shape("search searcher")
+        } else {
+            "engine:search another library".into()
+        });
+    }
+    Ok((searcher, owner))
 }
 
 /// A `Shuffle` (CR 701.24a): the players' libraries, no card excluded.

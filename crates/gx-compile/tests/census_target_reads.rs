@@ -38,7 +38,7 @@ use gx_ir::discard::Discard;
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::{Cond, Measure};
-use gx_ir::library::{Chosen, Library};
+use gx_ir::library::{Chosen, Library, Pair};
 use gx_ir::value::Value;
 
 /// Which information about a target a body reads (the three kinds printed).
@@ -355,6 +355,10 @@ fn library(l: &Library, seen: &mut Seen) {
             player_ref(*owner, seen);
             filter(f, seen);
         }
+        Library::SearchPair {
+            pair: Pair::OfEach(fs),
+            ..
+        } => fs.iter().for_each(|f| filter(f, seen)),
         Library::Shuffle(p) => player_set(p, seen),
         Library::Put {
             from, controller, ..
