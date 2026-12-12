@@ -12,6 +12,7 @@ use gx_state::event::emit::{close_mark_logged, open_mark_logged};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 
+use crate::control::admit::combat_tax;
 use crate::control::cast::autopay;
 use crate::control::pay::ABANDON;
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, activate};
@@ -96,7 +97,8 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     if autopay::autopay_on(cx.g) {
         let t = load_plan(cx, f, lay);
-        match autopay::try_next_except(cx, seat, &t, activate::Bar::NONE, 0)? {
+        let admit = combat_tax(cx);
+        match autopay::try_next_except(cx, seat, &t, activate::Bar::NONE, admit)? {
             autopay::Auto::Pay => return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue),
             autopay::Auto::Activate(slot, i) => {
                 return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
@@ -124,7 +126,8 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
-    activate::try_list_paying_for(cx, seat, activate::Bar::NONE, &t, 0, sink)?;
+    let admit = combat_tax(cx);
+    activate::try_list_paying_for(cx, seat, activate::Bar::NONE, &t, admit, sink)?;
     if pool_pays(cx, seat, &t) {
         sink.push(code(class::DONE, 0));
     } else if stuck(cx, seat, &t)? {
@@ -146,9 +149,10 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     match class_of(action) {
         class::MANA => {
             let (slot, i) = activate::split(arg_of(action));
+            let how = (combat_tax(cx), None);
             // Only as `window` lists it (`activate::sacrifice`).
             if !activate::try_activatable(cx, seat, slot, i, true)?
-                || !activate::try_lists(cx, seat, activate::Bar::NONE, &t, (0, None), (slot, i))?
+                || !activate::try_lists(cx, seat, activate::Bar::NONE, &t, how, (slot, i))?
             {
                 return Err(StepError::OutOfRange);
             }
@@ -179,7 +183,8 @@ pub(super) fn pay_or_rollback<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 ) -> Result<bool, StepError> {
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
-    if mana::pay(cx, seat, &t, 0)? {
+    let admit = combat_tax(cx);
+    if mana::pay(cx, seat, &t, admit)? {
         close_if_marked(cx, f, lay)?;
         return Ok(true);
     }
@@ -199,7 +204,7 @@ fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     t: &Pips,
 ) -> bool {
     let cells = mana::pool(cx.g, seat);
-    mana::plan(&cells, t, 0).is_some()
+    mana::plan(&cells, t, combat_tax(cx)).is_some()
 }
 
 fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -209,5 +214,5 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<bool, StepError> {
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::try_potential_into(cx, seat, &mut s)?;
-    Ok(!mana::pays(&s, t, 0))
+    Ok(!mana::pays(&s, t, combat_tax(cx)))
 }

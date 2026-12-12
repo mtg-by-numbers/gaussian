@@ -1,0 +1,41 @@
+# Mana that can't be spent to cast a nonartifact spell pays to turn a creature
+# face up, a special action and no spell (CR 106.6, 116.2b, 702.37e). Mana to
+# be spent only on a spell of a subtype does not, so the second seat is not
+# offered it. Stand-in cards.
+scenario mana-barred-from-nonartifact-spells-turns-a-creature-face-up
+cites 106.6 116.2b 702.37e
+source cr-rule 106.6
+seats 2
+format duel
+tag mana faces special
+def "Barred Spring" artifact ban-spells-except "Artifact"
+def "Halo Spring" artifact spend-only-subtype "Angel"
+def "Hidden Brute" creature 6/6 cost {4}{G}{G} morph {1}
+
+[setup]
+card p1 battlefield "Hidden Brute" as @a face-down
+card p1 battlefield "Barred Spring" as @spring
+card p2 battlefield "Hidden Brute" as @b face-down
+card p2 battlefield "Halo Spring" as @halo
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @a up
+not-playable @b up
+
+[actions]
+p1 activate @spring
+
+[expect]
+playable @a up
+
+[actions]
+p1 play @a up
+
+[expect]
+face-up @a
+stats @a 6 6
+pool p1 0

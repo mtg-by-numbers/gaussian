@@ -240,6 +240,34 @@ pub fn cost_only_mask(list: &[u16]) -> u128 {
     out
 }
 
+/// [`cost_only_mask`] of the running program, for a payment that is neither a
+/// spell nor an ability (CR 106.6): a cost-only frame's test, a turn-face-up
+/// (CR 116.2b) or a combat tax ([`combat_tax`]). 0 with no restricted mana.
+#[inline(always)]
+pub(super) fn cost_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> u128 {
+    if !cx.env.restricted_mana {
+        return 0;
+    }
+    cost_only_mask(cx.env.derive.prog.mana_subtypes())
+}
+
+/// The `admit` argument for a cost to attack or block (CR 508.1h, 509.1d),
+/// which is no spell and no ability: [`cost_only`].
+#[inline(always)]
+pub(super) fn combat_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> u128 {
+    if gx_state::mutant::on("mana-prohibition-tax-ignored") {
+        return 0;
+    }
+    if gx_state::mutant::on("mana-restriction-pays-a-tax") {
+        return u128::MAX;
+    }
+    cost_only(cx)
+}
+
 /// Whether a `Program::mana_subtypes` entry also pays an ability whose
 /// source has its subtype: flagged `MANA_SUB_ABILITY` (CR 106.6, 205.3).
 pub fn entry_pays_ability(e: u16) -> bool {

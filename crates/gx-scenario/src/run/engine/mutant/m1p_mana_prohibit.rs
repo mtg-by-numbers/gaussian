@@ -15,6 +15,12 @@ group! {
     /// A prohibition bars no spell: the unit pays a spell of any type (wrong, CR 106.6). Engine
     /// point `mana-prohibition-pays-any-spell`.
     ProhibitedSpellPaid,
+    /// A prohibition pays no cost to attack or block (wrong, CR 106.6, 508.1h, 509.1d). Engine
+    /// point `mana-prohibition-tax-ignored`.
+    BarredManaPaysNoTax,
+    /// Any restricted unit pays a cost to attack or block (wrong, CR 106.6, 508.1h). Engine point
+    /// `mana-restriction-pays-a-tax`.
+    RestrictedManaPaysTax,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,6 +28,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ProhibitionBarsAbility, "mana-prohibition-ability-ignored"),
     (M::BarredManaPaysNoCost, "mana-prohibition-cost-ignored"),
     (M::ProhibitedSpellPaid, "mana-prohibition-pays-any-spell"),
+    (M::BarredManaPaysNoTax, "mana-prohibition-tax-ignored"),
+    (M::RestrictedManaPaysTax, "mana-restriction-pays-a-tax"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -37,12 +45,25 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BarredManaPaysNoCost,
         &["118.12"],
-        &["mana-barred-from-nonartifact-spells-pays-a-ward-cost"],
+        &[
+            "mana-barred-from-nonartifact-spells-pays-a-ward-cost",
+            "mana-barred-from-nonartifact-spells-turns-a-creature-face-up",
+        ],
     ),
     (
         M::ProhibitedSpellPaid,
         &["106.6"],
         &["mana-barred-from-nonartifact-spells-pays-an-artifact-spell-only"],
+    ),
+    (
+        M::BarredManaPaysNoTax,
+        &["106.6", "508.1h"],
+        &["mana-barred-from-nonartifact-spells-pays-an-attack-tax"],
+    ),
+    (
+        M::RestrictedManaPaysTax,
+        &["106.6", "508.1h"],
+        &["mana-barred-from-nonartifact-spells-pays-an-attack-tax"],
     ),
 ];
 
@@ -51,4 +72,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ProhibitionBarsAbility, "gx-core::control::admit"),
     (M::BarredManaPaysNoCost, "gx-core::control::admit"),
     (M::ProhibitedSpellPaid, "gx-core::control::admit"),
+    (M::BarredManaPaysNoTax, "gx-core::control::admit"),
+    (M::RestrictedManaPaysTax, "gx-core::control::admit"),
 ];

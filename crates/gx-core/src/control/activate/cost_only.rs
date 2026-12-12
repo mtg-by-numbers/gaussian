@@ -32,11 +32,7 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if !ab.costs.is_empty() && !super::costs::payable(cx, seat, slot, ab) {
         return Ok(false);
     }
-    let admit = if cx.env.restricted_mana {
-        crate::control::admit::cost_only_mask(cx.env.derive.prog.mana_subtypes())
-    } else {
-        0
-    };
+    let admit = crate::control::admit::cost_only(cx);
     super::afford::pays_with_admit(cx, seat, slot, ab, &mut super::afford::Afford::new(), admit)
 }
 
