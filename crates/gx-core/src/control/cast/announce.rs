@@ -117,6 +117,66 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     dead_end(cx, t, o.slot, seat)
 }
 
+/// Whether promising a gift would lead to a target stage with nothing to
+/// choose (CR 702.174m, 601.2c, 734.1; F24): some required (`!up_to`)
+/// gift-only target of `spell` has no legal candidate. A spell with no
+/// gift-only target pays one test. A gift-only target whose filter reads X,
+/// earlier targets, or the promised opponent (`EVENT_PLAYER`, written by the
+/// promise itself) is left offered here; no card in the four decks needs it.
+pub(super) fn gift_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    if !spell.targets.last().is_some_and(|t| t.gift_only) {
+        return Ok(false);
+    }
+    if gx_state::mutant::on("gift-dead-end-unchecked") {
+        return Ok(false);
+    }
+    gift_dead_end_slow(cx, spell, o.slot, seat)
+}
+
+#[inline(never)]
+fn gift_dead_end_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    slot: u16,
+    seat: u8,
+) -> Result<bool, StepError> {
+    use gx_prog::filter::needs;
+    let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
+    let mut skip = 0u8;
+    for (i, t) in spell.targets.iter().take(8).enumerate() {
+        if !t.gift_only || candidates::upto::optional(up_to, i) {
+            continue;
+        }
+        if t.filter.needs & (needs::X | needs::TARGETS | needs::EVENT_PLAYER) != 0 {
+            skip |= 1 << i;
+            continue;
+        }
+        if dead_end(cx, t, slot, seat)? {
+            return Ok(true);
+        }
+    }
+    if spell.targets.len() > 1 && candidates::upto::has_required_distinct(up_to) {
+        let sk = candidates::feasible::joint::inactive_mask(spell.targets, false, true, skip);
+        if !candidates::feasible::joint::distinct_words(
+            cx,
+            spell.targets,
+            0..spell.targets.len().min(8),
+            up_to,
+            sk,
+            slot,
+            (seat, 0),
+        )? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 #[inline(never)]
 fn dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -157,7 +217,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         if kick::list(cx, f, seat, &spell, o, sink)? {
             return Ok(());
         }
-        if gift::list(cx, f, &spell, seat, sink)? {
+        if gift::list(cx, f, seat, &spell, o, sink)? {
             return Ok(());
         }
         match announcing(&spell, cx.read(at + PART, 1) as u8) {

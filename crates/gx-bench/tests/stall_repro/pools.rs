@@ -180,3 +180,32 @@ pub fn view_name(id: u32) -> String {
         None => format!("view {id}"),
     }
 }
+
+/// How a game stopped by engine error `msg` spells its `end` line:
+/// `"capacity stall"` only when `msg` names a capacity, else `"error (<msg>)"`
+/// so a non-capacity engine error fails the recorder rather than reading as `Ends`.
+pub fn error_end(msg: &str) -> String {
+    if capacity_of(msg).is_some() {
+        "capacity stall".to_owned()
+    } else {
+        format!("error ({msg})")
+    }
+}
+
+/// What a game did, as an `Expect` spells it (`Error(<msg>)` for a non-capacity
+/// engine error, never `Ends`).
+pub fn outcome_of(stall: Option<&str>, full: Option<&'static str>) -> String {
+    let Some(msg) = stall else {
+        return "Ends".to_owned();
+    };
+    let Some((what, need, _)) = capacity_of(msg) else {
+        return format!("Error({msg})");
+    };
+    if what == "View" {
+        return format!("View({})", view_name(need));
+    }
+    match full {
+        Some(name) => format!("Full({name})"),
+        None => format!("Unseen({what})"),
+    }
+}

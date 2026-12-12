@@ -95,7 +95,7 @@ fn ids(stem: &str) -> Result<String, String> {
 }
 
 /// The fingerprint of the card pool the stall tables below were recorded on.
-const POOL: &str = "2b2903a40942bc85";
+const POOL: &str = "c6d40652bb02a47d";
 
 /// FNV-1a over `b`, folded into `h`.
 fn fnv(mut h: u64, b: &[u8]) -> u64 {
@@ -222,7 +222,7 @@ const FOUND: [Case; 9] = [
         policy: Policy::Uniform,
         order: "3012",
         seed: 1052,
-        expect: Expect::Full("slots"),
+        expect: Expect::Ends,
     },
     Case {
         policy: Policy::Uniform,
@@ -234,13 +234,13 @@ const FOUND: [Case; 9] = [
         policy: Policy::Uniform,
         order: "2301",
         seed: 2404,
-        expect: Expect::Full("combatants"),
+        expect: Expect::Unseen("Record"),
     },
     Case {
         policy: Policy::Uniform,
         order: "3012",
         seed: 1025,
-        expect: Expect::Unseen("Staging"),
+        expect: Expect::Ends,
     },
     Case {
         policy: Policy::Uniform,
@@ -279,9 +279,10 @@ const FOUND: [Case; 9] = [
 /// first eight digits of the [`POOL`] it was recorded on; the recorder
 /// (module doc) writes one per stalling seed case. A file outlives its seed.
 /// Re-recorded under #1994's 72-byte LKI rows, which no older file decodes.
-const BLOBS: [(&str, &[u8], Expect); 3] = [
+const BLOBS: [(&str, &[u8], Expect); 4] = [
     blob!("uniform-3012-1052-2b2903a4", Expect::Full("slots")),
     blob!("uniform-2301-2404-2b2903a4", Expect::Full("combatants")),
+    blob!("uniform-2301-2404-c6d40652", Expect::Unseen("Record")),
     blob!("uniform-3012-1025-2b2903a4", Expect::Unseen("Staging")),
 ];
 
@@ -364,16 +365,7 @@ impl Report {
 
     /// What the game did, as an [`Expect`] spells it.
     fn outcome(&self) -> String {
-        let Some((what, need, _)) = self.stall.as_deref().and_then(capacity_of) else {
-            return "Ends".to_owned();
-        };
-        if what == "View" {
-            return format!("View({})", view_name(need));
-        }
-        match self.full() {
-            Some(name) => format!("Full({name})"),
-            None => format!("Unseen({what})"),
-        }
+        pools::outcome_of(self.stall.as_deref(), self.full())
     }
 }
 
@@ -429,8 +421,8 @@ fn replay(cards: &CardPool, lists: &[List], c: &Case, cut: Option<u64>) -> (Repo
                 break;
             }
             Err(e) => {
+                end = pools::error_end(&e.what);
                 stall = Some(e.what);
-                end = "capacity stall".to_owned();
                 break;
             }
         }
@@ -576,8 +568,13 @@ fn the_stalls_replay_from_state_blobs() {
 #[test]
 fn a_repro_this_build_cannot_read_is_an_error() {
     use gx_blob::StoreCodec;
-    // A view stall spells its view, as `Report::outcome` does.
+    // A view stall spells its view, and a non-capacity error never reads as Ends.
     assert_eq!(want(Expect::View("chars")), "View(chars)");
+    assert_eq!(pools::error_end("OutOfRange"), "error (OutOfRange)");
+    assert_eq!(
+        pools::outcome_of(Some("OutOfRange"), None),
+        "Error(OutOfRange)"
+    );
     let file = BLOBS[0].1;
     let r = blob::read(file).expect("the recorded file reads");
     let bumped = |at: usize, why: &str| {
@@ -654,7 +651,7 @@ fn the_sweeps_seeds_replay() {
         let name = case_name(c);
         // The game is deterministic: a second run of the seed must agree.
         // Recording, it keeps the store at the stalling decision.
-        let cut = (record && r.stall.is_some()).then_some(r.decisions);
+        let cut = (record && r.end == "capacity stall").then_some(r.decisions);
         let (again, kept) = replay(&prep.pool, &four, c, cut);
         if again.outcome() != got || again.decisions != r.decisions || again.end != r.end {
             bad.push(format!(

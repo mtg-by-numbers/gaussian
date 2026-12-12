@@ -14,6 +14,9 @@ group! {
     /// A kick whose kicked-only target has no legal candidate is still offered
     /// (CR 702.33g, 601.2c).
     KickDeadEndUnchecked,
+    /// A gift promise whose required gift-only target has no legal candidate is
+    /// still offered (CR 702.174m, 601.2c, 734.1).
+    GiftDeadEndUnchecked,
     /// A regeneration shield replaces a destruction that can't be regenerated
     /// (CR 701.19c).
     NoRegenShieldApplies,
@@ -87,6 +90,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::UnkickedAnnouncesKickedTarget, "unkicked-announces-kicked-target"),
     (M::KickDeadEndUnchecked, "kick-dead-end-unchecked"),
+    (M::GiftDeadEndUnchecked, "gift-dead-end-unchecked"),
     (M::NoRegenShieldApplies, "no-regen-shield-applies"),
     (M::ReselectOffersAttackingSeat, "reselect-offers-attacking-seat"),
     (M::TriggerOperandUnread, "trigger-operand-unread"),
@@ -127,6 +131,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::KickDeadEndUnchecked,
         &["702.33", "702.33g"],
         &["a-kick-with-no-legal-kicked-only-target-is-not-offered"],
+    ),
+    (
+        M::GiftDeadEndUnchecked,
+        &["702.174", "702.174m"],
+        &["a-gift-with-no-legal-gift-only-target-is-not-offered"],
     ),
     (
         M::NoRegenShieldApplies,
@@ -265,6 +274,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::UnkickedAnnouncesKickedTarget, "gx-core::control::cast::announce"),
     (M::KickDeadEndUnchecked, "gx-core::control::cast::announce"),
+    (M::GiftDeadEndUnchecked, "gx-core::control::cast::announce"),
     (M::NoRegenShieldApplies, "gx-core::replace::regen"),
     (M::ReselectOffersAttackingSeat, "gx-core::control::combat::reselect"),
     (M::TriggerOperandUnread, "gx-core::trigger::operand"),
