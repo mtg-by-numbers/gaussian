@@ -344,6 +344,9 @@ class PerfAndReport(unittest.TestCase):
         self.assertIn("**1/2** games identical (50.0%)", md)
         self.assertIn("| gaussian~gorge |", md)
         self.assertEqual(md, parity.report(json.loads(json.dumps(doc))))
+        self.assertNotIn("left-out-payable", md)
+        doc["per_engine"]["gorge"].update(left_out=12, left_out_payable=2)
+        self.assertIn("- gorge left 12 plays out", parity.report(doc))
 
     def test_output_is_deterministic(self):
         a = json.dumps(parity.compare(load("extra")), sort_keys=True)
@@ -765,6 +768,23 @@ class FollowAndPayFixtures(unittest.TestCase):
         self.assertEqual((res["status"], res["silent"]), ("identical", [2, 0]))
         with self.assertRaises(parity.ParseError):
             parity.parse_trace("a.tsv", self.HEAD + body + "G\t0\t1\t1\t16\n")
+
+    def test_plays_left_out_are_counted_once_a_turn(self):
+        body = "S\t0\t0\t0000000000000010\n" + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"
+        row = "N\t0\t{}\t{}\t1\t3\t16\t0\t{}\t{}\n"
+        left = "".join(row.format(*r) for r in ((1, 4, 0, 0), (2, 4, 0, 1), (3, 4, 1, 0), (4, 6, 0, 0)))
+        trace = parity.parse_trace("a.tsv", self.HEAD + left + body)
+        with_n, plain = trace["games"][0], parity.parse_trace("a.tsv", self.HEAD + body)["games"][0]
+        self.assertEqual(with_n["N"][1], ("N", 0, 2, 4, 1, 3, 16, 0, 0, 1))
+        self.assertEqual(with_n["stream"], plain["stream"])
+        self.assertNotIn("left_out", parity.compare_game(plain, plain))
+        res = parity.compare_game(plain, with_n)
+        self.assertEqual((res["status"], res["left_out"]), ("identical", [[0, 0], [3, 1]]))
+        stats = parity.engine_stats(trace)
+        self.assertEqual((stats["left_out"], stats["left_out_payable"]), (3, 1))
+        for bad in ("N\t0\t1\t4\t1\t3\t16\t0\t0\n", "N\t0\t1\t4\t1\t3\t16\t0\t0\t2\n"):
+            with self.assertRaises(parity.ParseError):
+                parity.parse_trace("a.tsv", self.HEAD + body + bad)
 
     def test_r_records_are_side_data(self):
         r = "R\t0\t1\t1\t3\t2,0,1\n"
