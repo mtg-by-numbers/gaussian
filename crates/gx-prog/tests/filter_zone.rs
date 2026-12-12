@@ -3,8 +3,8 @@
 
 use gx_prog::filter::{Candidate, Clause, Filter, FilterCx, sig, test};
 
-const BATTLEFIELD: u8 = 4;
-const GRAVEYARD: u8 = 8;
+const ON_FIELD: u8 = 4;
+const IN_YARD: u8 = 8;
 
 fn of(clauses: &[(u8, u8)]) -> Filter {
     let mut f = Filter::ANY;
@@ -24,7 +24,7 @@ fn of(clauses: &[(u8, u8)]) -> Filter {
 /// with no clause.
 #[test]
 fn only_the_named_zone_can_pass() {
-    let pairs: Vec<(u8, u8)> = [0, BATTLEFIELD, GRAVEYARD, BATTLEFIELD | GRAVEYARD]
+    let pairs: Vec<(u8, u8)> = [0, ON_FIELD, IN_YARD, ON_FIELD | IN_YARD]
         .iter()
         .flat_map(|&m| (0..16).filter(move |w| w & !m == 0).map(move |w| (m, w)))
         .collect();
@@ -39,9 +39,9 @@ fn only_the_named_zone_can_pass() {
     for &a in &pairs {
         for &b in &pairs {
             for f in [of(&[a]), of(&[a, b])] {
-                if f.only_zone(BATTLEFIELD) {
+                if f.only_zone(ON_FIELD) {
                     named += 1;
-                    for bit in (0..7).map(|k| 1u8 << k).filter(|&b| b != BATTLEFIELD) {
+                    for bit in (0..7).map(|k| 1u8 << k).filter(|&b| b != ON_FIELD) {
                         assert!(!passes(&f, bit), "{a:?} {b:?} passes zone bit {bit}");
                     }
                 }
@@ -49,12 +49,12 @@ fn only_the_named_zone_can_pass() {
         }
     }
     assert!(named > 0);
-    assert!(of(&[(BATTLEFIELD, BATTLEFIELD)]).only_zone(BATTLEFIELD));
-    assert!(!of(&[(GRAVEYARD, GRAVEYARD)]).only_zone(BATTLEFIELD));
-    assert!(!of(&[(BATTLEFIELD, 0)]).only_zone(BATTLEFIELD), "not on it");
+    assert!(of(&[(ON_FIELD, ON_FIELD)]).only_zone(ON_FIELD));
+    assert!(!of(&[(IN_YARD, IN_YARD)]).only_zone(ON_FIELD));
+    assert!(!of(&[(ON_FIELD, 0)]).only_zone(ON_FIELD), "not on it");
     assert!(
-        !of(&[(BATTLEFIELD, BATTLEFIELD), (GRAVEYARD, GRAVEYARD)]).only_zone(BATTLEFIELD),
+        !of(&[(ON_FIELD, ON_FIELD), (IN_YARD, IN_YARD)]).only_zone(ON_FIELD),
         "on it, or in a graveyard"
     );
-    assert!(!Filter::ANY.only_zone(BATTLEFIELD));
+    assert!(!Filter::ANY.only_zone(ON_FIELD));
 }
