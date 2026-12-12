@@ -175,10 +175,9 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<
 
 /// CR 305.6: each basic land type grants `{T}: Add` its colour, emitted in
 /// canonical WUBRG order (`Plains`, `Island`, `Swamp`, `Mountain`, `Forest`).
-fn intrinsic(card: &mut Card) {
-    if !card.is(CardType::Land) {
-        return;
-    }
+/// The one function a card ([`intrinsic`]) and a token face
+/// (`tokens::face`) both call: `is_land` and the subtypes are the face's.
+pub(super) fn basic_land_abilities(is_land: bool, subtypes: &[String]) -> Vec<Ability> {
     const BASICS: [(&str, Mana); 5] = [
         ("Plains", Mana::W),
         ("Island", Mana::U),
@@ -186,21 +185,29 @@ fn intrinsic(card: &mut Card) {
         ("Mountain", Mana::R),
         ("Forest", Mana::G),
     ];
-    for (subtype, mana) in BASICS {
-        if card.subtypes.iter().any(|s| s == subtype) {
-            card.abilities.push(Ability::Activated {
-                cost: Cost {
-                    parts: vec![CostPart::Tap],
-                },
-                limits: Limits::default(),
-                body: Body {
-                    targets: Vec::new(),
-                    effects: vec![Effect::AddMana(vec![(mana, 1)])],
-                    ..Default::default()
-                },
-            });
-        }
+    if !is_land {
+        return Vec::new();
     }
+    BASICS
+        .iter()
+        .filter(|(subtype, _)| subtypes.iter().any(|s| s == subtype))
+        .map(|&(_, mana)| Ability::Activated {
+            cost: Cost {
+                parts: vec![CostPart::Tap],
+            },
+            limits: Limits::default(),
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![Effect::AddMana(vec![(mana, 1)])],
+                ..Default::default()
+            },
+        })
+        .collect()
+}
+
+fn intrinsic(card: &mut Card) {
+    let granted = basic_land_abilities(card.is(CardType::Land), &card.subtypes);
+    card.abilities.extend(granted);
 }
 
 /// A lowered face: the card, its layout, its Class levels and its Case marks.
