@@ -107,8 +107,13 @@ struct Take<'a> {
     mandatory: bool,
 }
 
+/// More cards than any look takes: a mandatory take of this many is of every
+/// card that passes, since its minimum is cut to the cards there are.
+const EVERY: i64 = 100;
+
 /// "Put every card that passes": the `Move` of the looked-at cards (all, or
-/// the ones a filter passes) with no choice (CR 701.20a, 608.2c).
+/// the ones a filter passes) with no choice (CR 701.20a, 608.2c): a mandatory
+/// take, never "any number", which would let the player leave some.
 fn all_of<'a>(moved: i64, m: &'a Value, r0: i64) -> Result<Take<'a>, &'static str> {
     let objs = field(m, "objects");
     let (pick, whole) = if kind(objs) == Some("Matching") {
@@ -135,14 +140,14 @@ fn all_of<'a>(moved: i64, m: &'a Value, r0: i64) -> Result<Take<'a>, &'static st
         _ => return Err("to"),
     };
     Ok(Take {
-        count: Value::Str("Any".into()),
-        take_n: None,
+        count: Value::Str("Exactly".into()),
+        take_n: Some(EVERY),
         pick,
         show: false,
         to,
         moved,
         used: 1,
-        mandatory: false,
+        mandatory: true,
     })
 }
 

@@ -1,0 +1,51 @@
+# A real sorcery (Oracle id 12c03a03-36bf-487e-b8be-e55399525da5) reveals the
+# top four cards and puts the lands among them into the hand, the rest into the
+# graveyard. All of the lands go: the player may not stop after the first
+# (CR 701.20a, 608.2c).
+scenario a-reveal-that-puts-every-land-in-hand-leaves-none
+cites 701.20a
+source cr-rule 701.20a
+seats 2
+format duel
+tag decision oracle
+def "Stand-in Dig" oracle 12c03a03-36bf-487e-b8be-e55399525da5
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Beast" oracle be8d3788-709b-4d10-861c-a6f27d4b63a6
+
+[setup]
+card p1 hand "Stand-in Dig" as @dig
+mana p1 {3}{G}{G}
+card p1 library "Stand-in Wood" as @w1
+card p1 library "Stand-in Beast" as @b1
+card p1 library "Stand-in Wood" as @w2
+card p1 library "Stand-in Beast" as @b2
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dig
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @w1
+offered choose @w2
+not-offered choose done
+
+[actions]
+p1 choose @w1
+
+[expect]
+decision p1 choose
+not-offered choose done
+
+[actions]
+p1 choose @w2
+
+[expect]
+zone @w1 hand
+zone @w2 hand
+zone @b1 graveyard
+zone @b2 graveyard

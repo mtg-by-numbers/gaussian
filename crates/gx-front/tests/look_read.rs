@@ -126,7 +126,7 @@ fn every_card_that_passes_lowers() {
     let lines: Vec<&str> = c.lines().collect();
     let mv = lines[3].replace(r#"{"kind":"Selected","args":1}"#, SEEN);
     let all = format!("[\n{}\n{mv}\n{}", lines[1], lines[4]);
-    has(&lowered(&all).expect("lowers"), &["LookArrange", "take: Any", "rest: Bottom"]);
+    has(&lowered(&all).expect("lowers"), &["LookArrange", "take: Exactly(100)", "rest: Bottom"]);
 }
 
 /// CR 608.2d: "you may" is one pick list inside the `Optional`, not a yes or no.
