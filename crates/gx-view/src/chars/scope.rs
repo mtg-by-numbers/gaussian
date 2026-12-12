@@ -14,6 +14,7 @@
 
 mod count;
 pub(super) mod entries;
+mod extras;
 mod host;
 
 use super::dep::trial;
@@ -144,71 +145,15 @@ impl Cx<'_, '_> {
         }
         .to_u32();
         let mut c = super::candidate(self.prog, w, obj, f, Some(slot));
-        self.entries
-            .fill(&mut c, f, (facts, self.prog), (slot, o, w));
-        if f.reads_defender() {
-            if !gx_state::mutant::on("static-attacked-seat-unseen") {
-                // CR 508.1b: the seat the combat table says it attacks.
-                c.defender = super::attacked::code(facts, o, you);
-            }
-            c.turn_history = facts.slot_facts.get(o).map_or(0, |&w| {
-                gx_state::facts::get(w, gx_state::facts::TURN_HISTORY) as u8
-            });
-        }
         let mut cx = FilterCx {
             controller: you,
             source: e.src,
-            attached: if f.reads_attached() {
-                facts
-                    .resolve(e.src)
-                    .and_then(|si| facts.slots.get(si))
-                    .map(|x| x.attached)
-                    .filter(|&a| a != 0 && facts.resolve(a).is_some())
-                    .unwrap_or(0)
-            } else {
-                0
-            },
-            source_card: 0,
-            // CR 310.9e: the player who protects the static's source, read
-            // only by a filter that asks.
-            protector: if f.reads_protector() {
-                facts
-                    .resolve(e.src)
-                    .and_then(|si| facts.slots.get(si))
-                    .and_then(|x| gx_state::event::emit::protector_of(x.cmdr))
-                    .unwrap_or(pf::NO_PROTECTOR)
-            } else {
-                pf::NO_PROTECTOR
-            },
+            protector: pf::NO_PROTECTOR,
             ..FilterCx::default()
         };
-        // CR 607.2: the source's own choice, which only a chosen-type or
-        // chosen-colour atom reads.
-        if f.reads_chosen() {
-            let m = match self.chosen.get() {
-                Some((src, m)) if src == e.src => m,
-                _ => {
-                    let m = super::chosen::marks(facts, e.src);
-                    self.chosen.set(Some((e.src, m)));
-                    m
-                }
-            };
-            cx.chosen_type = m.ty;
-            cx.chosen_colour = m.col.unwrap_or(pf::NO_CHOSEN_COLOUR);
-            // CR 205.3m, 613.1d: `filter_subtypes` marks an object with every
-            // creature type via `ALL_CREATURE_SUBTYPE`. Clear that marker when
-            // the chosen id is not a creature subtype (or under the engine
-            // mutant that hides all-creature-types from static chosen-type
-            // scopes).
-            if (cx.chosen_type != 0 && !self.prog.is_creature_subtype(cx.chosen_type))
-                || gx_state::mutant::on("static-chosen-type-all-types-unseen")
-            {
-                for cell in &mut c.subtypes {
-                    if *cell == pf::ALL_CREATURE_SUBTYPE {
-                        *cell = 0;
-                    }
-                }
-            }
+        // Most filters test the entry alone: one test for all the rest.
+        if f.needs & extras::EXTRAS != 0 {
+            self.extras(f, e, (slot, w, o), (&mut c, &mut cx));
         }
         pf::test(f, &c, &cx)
     }
