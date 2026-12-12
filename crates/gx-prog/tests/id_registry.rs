@@ -1,13 +1,14 @@
 //! The hand-numbered id spaces of `gx-prog` each list their ids in an `ALL`, and
-//! nothing numbers two things alike: the turn-tally ids, the filter atom kinds
-//! and `needs` bits, and `enter::counted`. A new `pub const` of a space must
-//! take its line in the space's `ALL`, with an unused number.
+//! nothing numbers two things alike: the turn-tally ids, the condition kinds,
+//! the filter atom kinds and `needs` bits, and `enter::counted`. A new
+//! `pub const` of a space must take its line in the space's `ALL`, with an
+//! unused number.
 
 gx_alloc::install!();
 
 use gx_prog::enter::counted;
 use gx_prog::filter::{atom, needs};
-use gx_prog::spell::tally;
+use gx_prog::spell::{cond, tally};
 
 /// The `pub const NAME: <ty>` lines of `src` at `indent`, up to the first line
 /// that starts a module at the same indent, minus the names in `skip`.
@@ -52,6 +53,13 @@ fn tally_ids_are_unique_listed_and_below_the_watches() {
     for &(id, name) in tally::ALL {
         assert!(id < tally::WATCH_FROM, "tally {name} ({id}) is not under WATCH_FROM");
     }
+}
+
+#[test]
+fn condition_kinds_are_unique_and_listed() {
+    // `ONCE_TAKEN_N` is a count of abilities, no kind.
+    let src = include_str!("../src/spell/cond.rs");
+    check("cond", cond::ALL, consts(src, "", "u8", &["ONCE_TAKEN_N"]));
 }
 
 #[test]

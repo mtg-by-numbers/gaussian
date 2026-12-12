@@ -545,7 +545,7 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
 /// only, or for the abilities of one kind of source, pays none: the search
 /// only refuses.
 pub(crate) fn pays_cost(key: u16) -> bool {
-    let c = mana::class(key);
+    let c = super::typed::class_or_max(key);
     c == 0 || (c < 64 && c & 7 == 1 && !gx_state::mutant::on("coupled-cost-skips-ability-mana"))
 }
 

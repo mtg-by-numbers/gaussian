@@ -24,6 +24,11 @@ pub struct ManaWords {
     /// `mana chosen`: `{T}`: add one mana of the colour the permanent chose as
     /// it entered (CR 607.2, 106.1). One per def.
     pub chosen: bool,
+    /// `mana chosen-type` (1) or `mana chosen-type-ability` (2): `{T}`: add
+    /// `{C}`, spent only on a creature spell of the creature type the permanent
+    /// chose as it entered, and for 2 on an ability of a creature of it too
+    /// (CR 106.6, 607.2d, 205.3m). One per def.
+    pub chosen_type: u8,
 }
 
 fn choice(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -33,7 +38,15 @@ fn choice(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn chosen(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
-    if c.word("chosen")? != "chosen" {
+    let kind = c.word("chosen")?;
+    if kind.starts_with("chosen-type") {
+        if d.mana.chosen_type != 0 {
+            return err(line, "mana chosen-type: one per def");
+        }
+        d.mana.chosen_type = 1 + u8::from(kind == "chosen-type-ability");
+        return Ok(());
+    }
+    if kind != "chosen" {
         return err(line, "mana chosen");
     }
     if d.mana.chosen {
@@ -97,7 +110,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "mana",
         parse: chosen,
-        help: "mana chosen: tap for one mana of the chosen colour (CR 607.2)",
+        help: "mana chosen | chosen-type | chosen-type-ability: tap for one mana of the chosen colour (CR 607.2), or {C} for creature spells of the chosen type (CR 106.6)",
     },
     Word {
         name: "spend-only-subtype",

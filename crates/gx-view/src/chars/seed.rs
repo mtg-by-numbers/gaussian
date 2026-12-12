@@ -14,7 +14,7 @@ mod history;
 mod reached;
 mod unread;
 use reached::reached;
-pub(crate) use unread::unread;
+pub(crate) use unread::{ALWAYS, unread};
 
 /// Whether an affected object of a `ce` scope that is not a filter has a
 /// dirty input: a locked set's members (611.2c; a set id is
@@ -46,6 +46,11 @@ const WIDEN_REACHED: u32 = ce::head::special::REMOVE_ALL
     | ce::head::special::COLOUR_REACHED
     | ce::head::special::PT_REACHED
     | ce::head::special::ABILITY_REACHED;
+
+/// Every `SPECIAL` bit that may widen R when something moved ([`widen`]). A board with
+/// none of them never asks whether a count moved ([`unread::counts_moved`]).
+pub(crate) const WIDEN: u32 =
+    WIDEN_REACHED | ce::head::special::FULL_WALK_ANY | ce::head::special::CONTROL_REACHED;
 
 /// Slot facets a counted size or a full-walk static condition reads (CR
 /// 604.3, 611.3a): zone, characteristics, statics, control, phasing,
@@ -208,7 +213,7 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> Reach {
     // whether one entry moves any battlefield object into another's set, so a
     // walk that sees only the dirty objects can order the pair differently
     // from a full walk: R holds the battlefield (#1622).
-    if special & (ce::head::special::FULL_WALK_ANY | ce::head::special::CONTROL_REACHED) != 0 {
+    if special & WIDEN != 0 {
         return Reach::Battlefield;
     }
     Reach::None

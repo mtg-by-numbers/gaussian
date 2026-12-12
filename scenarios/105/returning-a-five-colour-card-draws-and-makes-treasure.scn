@@ -1,0 +1,51 @@
+# The same real planeswalker (Oracle id f9485c76-122d-4faf-9194-b84ed9c41378)
+# has an ability that returns a multicoloured card from the controller's
+# graveyard to their hand, and then, if that card had all five colours, draws a
+# card and makes two Treasure tokens (CR 608.2c, 105.2). The colours are read as
+# the card was before it moved. A two-colour card returned the same way draws
+# and makes nothing. Four seats.
+scenario returning-a-five-colour-card-draws-and-makes-treasure
+cites 105.2
+source cr-rule 105.2
+seats 4
+format commander
+tag oracle activated multiplayer
+def "Jared Stand-in" oracle f9485c76-122d-4faf-9194-b84ed9c41378
+def "Five Elemental" oracle a152674f-be29-40ab-8dd9-376fd4eb3bb8
+def "Two Bear" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p1 battlefield "Jared Stand-in" as @jared1 counter loyalty 8
+card p2 battlefield "Jared Stand-in" as @jared2 counter loyalty 8
+card p1 graveyard "Five Elemental" as @five
+card p2 graveyard "Two Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @jared1 ability 2 target @five
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+tokens p1 2 artifact
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @jared2 ability 2 target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+# One card drawn for the turn and the one returned, no more.
+[expect]
+count p2 hand 2
+tokens p2 0 artifact

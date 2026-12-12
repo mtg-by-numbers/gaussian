@@ -118,3 +118,14 @@ fn the_events_amount_still_refuses() {
         Some("engine:intervening if Compare".to_owned())
     );
 }
+
+/// CR 119.1, 800.4a, 603.4: "if a player has 13 or less life" is the lowest
+/// life total among the players in the game, a row of its own with its
+/// comparison and number; its negation, "unless", turns the comparison round.
+#[test]
+fn the_lowest_life_total_is_its_own_row() {
+    let c = row_of(PlayerSet::All, Expr::LowestLife, Cmp::Le, 13).expect("compiles");
+    assert_eq!((c.kind, c.cmp, c.value), (cond::LOWEST_LIFE, cmp::LE, 13));
+    let c = row_of(PlayerSet::All, Expr::LowestLife, Cmp::Gt, 13).expect("compiles");
+    assert_eq!((c.kind, c.cmp, c.value), (cond::LOWEST_LIFE, cmp::GT, 13));
+}

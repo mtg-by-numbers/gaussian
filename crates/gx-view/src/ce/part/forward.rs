@@ -232,6 +232,9 @@ macro_rules! forward_program {
         fn has_casting(&$s) -> bool {
             $inner.has_casting()
         }
+        fn has_when_attacked(&$s) -> bool {
+            $inner.has_when_attacked()
+        }
         fn has_mode_costs(&$s) -> bool {
             $inner.has_mode_costs()
         }
@@ -372,6 +375,12 @@ macro_rules! forward_program {
         }
         fn record_min_level(&$s, card: u16, face: u8, source: u8, i: u8) -> u8 {
             $inner.record_min_level(card, face, source, i)
+        }
+        fn creature_rank(&$s, id: u16) -> u8 {
+            $inner.creature_rank(id)
+        }
+        fn chosen_type_mana(&$s) -> bool {
+            $inner.chosen_type_mana()
         }
         fn is_creature_subtype(&$s, id: u16) -> bool {
             $inner.is_creature_subtype(id)

@@ -12,6 +12,7 @@ mod legs;
 pub(super) mod manatrig;
 pub mod proved;
 mod slot;
+mod word;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
 use legs::Budget;
@@ -20,6 +21,8 @@ pub(crate) use slot::{SlotMana, life_cost, slot_mana, unmerge_unit};
 use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
 };
+pub(crate) use word::yield_of;
+pub(super) use word::{chosen_ty, yield_chosen};
 
 pub(crate) use branch::{counted_yield, fold_end};
 use branch::{
@@ -35,40 +38,6 @@ use gx_state::rng::ChanceSource;
 use super::{Ctx, GameStore, StepError, ability_of, each, mana_mask, try_ready, walk};
 use crate::mana::{self, Supply};
 
-/// The mana word an `ADD_MANA` op adds when its amount is a constant or an
-/// immediate (a register amount is not known before the ability runs).
-pub(crate) fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
-    use gx_prog::op::{Arg, Instr, Opcode};
-    if !op.is(Opcode::AddMana) {
-        return None;
-    }
-    let ins = Instr::decode(op).ok()?;
-    match ins.args.get(1)? {
-        Arg::Const(k) => consts.get(*k as usize).copied(),
-        Arg::Imm(v) => Some(u32::from(*v)),
-        _ => None,
-    }
-}
-
-/// `yield_of` with `chosen` and Snow supertype applied (CR 607.2, 106.1,
-/// 107.4h, 205.4g): unresolved `CHOSEN` returns `None` (CR 106.5).
-#[inline]
-pub(super) fn yield_chosen(op: Op, consts: &[u32], (chosen, snow): (u8, bool)) -> Option<u32> {
-    let w = yield_of(op, consts)?;
-    let w = mana::resolved(w, (chosen < unit::TYPES as u8).then_some(chosen))?;
-    Some(mana::with_snow(w, snow))
-}
-
-/// The colour index the permanent in `slot` chose as it entered, as the mana
-/// type nibble a `mana::CHOSEN` word resolves to (CR 607.2), or
-/// [`unit::NO_TYPE`] when it chose none (CR 106.5).
-pub(super) fn chosen_ty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-) -> u8 {
-    crate::chosen::chosen_colour(cx.g, usize::from(slot)).unwrap_or(unit::NO_TYPE)
-}
-
 /// Classification of one op for mana-potential scans (single opcode check;
 /// decodes only `ADD_MANA`).
 enum ManaOp {
@@ -78,7 +47,7 @@ enum ManaOp {
 }
 
 #[inline]
-fn classify_op(op: Op, consts: &[u32], src: (u8, bool)) -> ManaOp {
+fn classify_op(op: Op, consts: &[u32], src: (u16, bool)) -> ManaOp {
     if let Some(w) = yield_chosen(op, consts, src) {
         ManaOp::Add(w)
     } else if is_flow_op(&op) {
@@ -103,7 +72,7 @@ pub(super) enum SingleAdd {
 /// Reads an ability as a single unbranched constant `ADD_MANA` word in one
 /// pass over its ops (used by [`alts::Alts::note`] for sources with `>= 2`
 /// ready cost-free mana abilities).
-pub(super) fn single_add(ab: &Ability<'_>, src: (u8, bool)) -> SingleAdd {
+pub(super) fn single_add(ab: &Ability<'_>, src: (u16, bool)) -> SingleAdd {
     use gx_prog::op::Opcode;
     let mut out = None;
     for &op in ab.effect.ops {
@@ -150,7 +119,7 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     ab: &Ability<'_>,
     seat: u8,
     me: Option<u16>,
-    src: (u8, bool),
+    src: (u16, bool),
 ) {
     let (mut first, mut counted) = (None, false);
     for &op in ab.effect.ops {
@@ -188,7 +157,7 @@ fn unmerge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
-    src: (u8, bool),
+    src: (u16, bool),
 ) -> bool {
     if cells.iter().any(|&c| unit::count(c) == 0xffff) || cells.iter().all(|&c| unit::count(c) > 0)
     {
@@ -440,7 +409,7 @@ pub(crate) fn one_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     snow: bool,
 ) -> Option<u16> {
     let mut out = None;
-    let src = (unit::NO_TYPE, snow);
+    let src = (u16::from(unit::NO_TYPE), snow);
     for &op in ab.effect.ops {
         match classify_op(op, ab.effect.consts, src) {
             ManaOp::Add(w) => {

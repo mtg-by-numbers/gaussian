@@ -55,6 +55,7 @@ mod choose_among;
 mod choose_type;
 mod chosen;
 mod copy_spell;
+mod counters_each;
 mod counters_on;
 pub(crate) mod created;
 mod damage;
@@ -435,6 +436,9 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::PutSelfAttacking { .. } => m1p::combat::line(e, c, t)?,
         Effect::Fight { .. } | Effect::LoseGame(_) | Effect::ModesUnchosen { .. } => {
             m1p::fight::line(e, c, t)?
+        }
+        Effect::AddCountersEach { on, counter, count } => {
+            counters_each::line(on, *counter, *count, false, c, t)?
         }
         Effect::CreateEmblem(_) => emblem::line(t)?,
         Effect::CopySpell(x) => copy_spell::line(x, c, t)?,

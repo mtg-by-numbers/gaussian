@@ -203,6 +203,29 @@ pub(super) const fn reads(codes: u16) -> Reads {
     r
 }
 
+/// The zones the recorded conditions read cards in (CR 611.3a;
+/// `chars::seed::unread`): those of their codes ([`dyn_code::zones`]) and
+/// `chars::seed::ALWAYS`. A hand gate and a graveyard gate share a bit, so where it
+/// is recorded the entries tell them apart: the walk decides both, and the entry of
+/// such a gate stays while it is false.
+pub(crate) fn zones(ce_orders: &[u8], ents: &[u8]) -> u8 {
+    use crate::ce::part::static_cond;
+    let codes = crate::ce::dyn_codes(ce_orders);
+    let z = crate::chars::seed::ALWAYS | dyn_code::zones(codes & !dyn_code::YARD_AT_LEAST);
+    if codes & dyn_code::YARD_AT_LEAST == 0 {
+        return z;
+    }
+    let of = (0..crate::ce::count_raw(ce_orders))
+        .map(|i| crate::ce::cond_at(ents, i))
+        .filter(|&c| dyn_code::bit(c) == dyn_code::YARD_AT_LEAST)
+        .fold(0, |z, c| z | static_cond::zones(c));
+    if of == 0 {
+        z | dyn_code::zones(dyn_code::YARD_AT_LEAST)
+    } else {
+        z | of
+    }
+}
+
 /// The seat facets the tally ids of a seat's `history` row belong to
 /// (`gx_state::event::tally::facet_of`).
 const TALLIES: FacetSet =
@@ -241,23 +264,33 @@ const _: () = {
 /// turn beginning) or the slot in `chars`' stamp (a zone move, `Designate`),
 /// and a rollback marks each slot whose facts word it restores.
 ///
-/// Every `chars` refresh comes here, so a board with neither condition pays one
-/// test of the recorded codes.
+/// It records the departed seats too (`ce::walked_left`, CR 800.4a), for
+/// `chars::seed`'s question whether a count moved.
+///
+/// Every `chars` refresh comes here, so a board with nothing to record pays one
+/// test of the header.
 #[inline]
 pub(super) fn take_read(parts: &mut Parts<'_>, f: &Facts<'_>, prog: &dyn Program) {
-    let codes = crate::ce::dyn_codes(parts.ce_orders);
-    if codes & TAKING != 0 {
-        take_codes(parts, codes, f, prog);
+    if crate::ce::special(parts.ce_orders) & TAKING != 0 {
+        take(parts, f, prog);
     }
 }
 
-/// The conditions [`take_read`] records something for.
-const TAKING: u16 =
-    dyn_code::DURING_YOUR_TURN | dyn_code::TURN_HISTORY | dyn_code::LINKED_CREATURE_CARD;
+/// The `ce` header bits [`take_read`] records something for: those that widen a walk past
+/// the dirty slots when something moved (`chars::seed`), and the one a recorded condition
+/// sets.
+const TAKING: u32 = crate::chars::seed::WIDEN | crate::ce::head::special::DYNAMIC;
 
-/// [`take_read`] while a condition reads the active player or a [`TAKEN`] facet.
+/// [`take_read`] beside an entry or a condition that may widen a walk.
 #[cold]
-fn take_codes(parts: &mut Parts<'_>, codes: u16, f: &Facts<'_>, prog: &dyn Program) {
+fn take(parts: &mut Parts<'_>, f: &Facts<'_>, prog: &dyn Program) {
+    crate::ce::set_walked_left(parts.ce_orders, f.left);
+    let codes = crate::ce::dyn_codes(parts.ce_orders);
+    let recorded =
+        dyn_code::DURING_YOUR_TURN | dyn_code::TURN_HISTORY | dyn_code::LINKED_CREATURE_CARD;
+    if codes & recorded == 0 {
+        return;
+    }
     let r = reads(codes);
     if r.active {
         crate::ce::set_walked_active(parts.ce_orders, f.active);
@@ -301,14 +334,14 @@ pub(crate) fn history_moved(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: 
 /// slot may be the source of a condition that reads its own status
 /// (`ce::status_source`): a slot dirty only in `TAPPED` or `COMBAT` counts
 /// when it is one, since no such condition reads another slot's status. Any
-/// other facet counts on a slot a condition can read: not on one that was on
-/// the stack or free when `chars` was committed and still is
+/// other facet counts on a slot a condition can read: not on one that was in
+/// a zone no condition reads when `chars` was committed and still is
 /// ([`crate::chars::seed::unread`]).
 #[cold]
 #[inline(never)]
 pub(crate) fn dirty(
     dr: &DerivedRegions<'_>,
-    (ce_orders, chars): (&[u8], &[u8]),
+    (ce_orders, ents, chars): (&[u8], &[u8], &[u8]),
     f: &Facts<'_>,
     prog: &dyn Program,
 ) -> bool {
@@ -320,7 +353,12 @@ pub(crate) fn dirty(
     if r.always {
         return true;
     }
-    if r.slot != 0 && super::any_dirty(dr, r.slot, |si| !crate::chars::seed::unread(f, chars, si)) {
+    let zones = zones(ce_orders, ents);
+    if r.slot != 0
+        && super::any_dirty(dr, r.slot, |si| {
+            !crate::chars::seed::unread(f, chars, zones, si)
+        })
+    {
         return true;
     }
     if r.own != 0 && super::any_dirty(dr, r.own, |si| crate::ce::status_source(f, prog, si)) {
@@ -381,7 +419,8 @@ pub(super) fn refresh(
     mask: u32,
     (views, moved): (&mut u8, &mut u8),
 ) -> Result<u32, DeriveError> {
-    if !dirty(&parts.dr, (parts.ce_orders, parts.chars), facts, prog) {
+    let read = (&*parts.ce_orders, &*parts.ce_entries, &*parts.chars);
+    if !dirty(&parts.dr, read, facts, prog) {
         if mask & u32::from(need) == u32::from(need) {
             let stamp = answer_stamp(parts.dr.generations, crate::ce::dyn_codes(parts.ce_orders));
             set_view_generation(&mut parts.dr, ANSWERED, stamp);

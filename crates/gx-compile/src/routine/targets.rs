@@ -401,6 +401,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::EventAmount
             | Expr::Devotion(_)
             | Expr::TimesMutated
+            | Expr::LowestLife
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. } => {}
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
@@ -569,6 +570,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             note_moved(s, seen);
             obj_set(s, seen);
         }
+        Effect::AddCountersEach { on, .. } => obj_set(on, seen),
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)

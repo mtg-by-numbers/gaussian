@@ -284,6 +284,50 @@ pub fn entry_admits(e: u16, types: u16) -> bool {
         || gx_state::mutant::on("mana-subtype-creature-ignored")
 }
 
+/// The mask bits of mana limited to creature spells of the type its source
+/// chose (`crate::mana::typed`; CR 106.6, 205.3m, 702.73a) for a creature spell
+/// (or, with `ability`, an ability of a creature) of printed or current
+/// subtypes `subs`, every creature type when `all`: 0 for a program without such
+/// mana or an object that is no creature (a Kindred spell is no creature
+/// spell). More than five creature types is a capacity stall.
+pub fn typed_bits(
+    prog: &dyn Program,
+    types: u16,
+    subs: &[u16],
+    all: bool,
+    ability: bool,
+) -> Result<u128, StepError> {
+    // The wrong engine takes a Kindred spell of a creature type for a creature spell.
+    let creature = types & ty::CREATURE != 0 || gx_state::mutant::on("chosen-mana-pays-kindred");
+    if !prog.chosen_type_mana() || !creature {
+        return Ok(0);
+    }
+    let ranks = subs.iter().map(|&id| prog.creature_rank(id));
+    crate::mana::typed::bits(ranks, all, ability).ok_or_else(|| {
+        StepError::Stall(gx_state::journal::CapacityExceeded {
+            what: gx_state::journal::Capacity::Record,
+            need: crate::mana::typed::PLACES as u32 + 1,
+            free: crate::mana::typed::PLACES as u32,
+        })
+    })
+}
+
+/// [`typed_bits`] of an ability of the creature whose `chars` entry is `e`, for a
+/// readout: 0 off the battlefield, with no entry or on a stall.
+pub fn typed_ability(
+    prog: &dyn Program,
+    e: Option<&gx_state::store::d06_layers::ChEntry>,
+    on_bf: bool,
+) -> u128 {
+    let Some(e) = e.filter(|_| on_bf) else {
+        return 0;
+    };
+    let all = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
+    let subs = gx_view::chars::subtypes(prog, e);
+    let types = gx_view::chars::types(e);
+    typed_bits(prog, types, &subs, all, true).unwrap_or(0)
+}
+
 /// The mask the ability of the object in `slot` pays: its zone (battlefield
 /// for permanent-type and subtype ability restrictions, CR 109.2), its card
 /// types and, for a subtype class, its subtypes now, a changeling's every
@@ -307,15 +351,22 @@ fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let all_creature = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
     let subs = gx_view::chars::subtypes(prog, &e);
-    Ok(mask_with(
-        None,
-        Some(gx_view::chars::types(&e)),
-        on_bf,
-        &subs,
-        prog.mana_subtypes(),
-        all_creature,
-        Some(prog),
-    ))
+    let types = gx_view::chars::types(&e);
+    let typed = if on_bf {
+        typed_bits(prog, types, &subs, all_creature, true)?
+    } else {
+        0
+    };
+    Ok(typed
+        | mask_with(
+            None,
+            Some(types),
+            on_bf,
+            &subs,
+            prog.mana_subtypes(),
+            all_creature,
+            Some(prog),
+        ))
 }
 
 /// The mask `slot`'s spell pays on the stack: respects face-down status
@@ -347,13 +398,8 @@ fn cast_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         printed.keywords & gx_view::chars::kw::CHANGELING != 0
     };
-    Ok(mask_for(
-        Some(printed.types),
-        None,
-        &subs,
-        all_creature,
-        prog,
-    ))
+    Ok(typed_bits(prog, printed.types, &subs, all_creature, false)?
+        | mask_for(Some(printed.types), None, &subs, all_creature, prog))
 }
 
 /// The `admit` argument for a cast listing candidate `(card, face)` (or
@@ -379,7 +425,9 @@ fn listing_spell_slow(prog: &dyn Program, (card, face): (u16, u8), face_down: Op
     let f = prog.face(card, face);
     let subs = prog.subtypes(card, face);
     let all_creature = f.keywords & gx_view::chars::kw::CHANGELING != 0;
-    mask_for(Some(f.types), None, &subs, all_creature, prog)
+    // A printed face has at most four types: never a stall.
+    let typed = typed_bits(prog, f.types, &subs, all_creature, false).unwrap_or(0);
+    typed | mask_for(Some(f.types), None, &subs, all_creature, prog)
 }
 
 /// The `admit` argument for the payment the `Cast` or `Activate` frame `f`

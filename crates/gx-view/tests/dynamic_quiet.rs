@@ -587,3 +587,7 @@ mod stack;
 /// The random walk against a rebuild from zero.
 #[path = "dynamic_quiet/walk.rs"]
 mod walk;
+
+/// What a condition or a count reads, one zone at a time.
+#[path = "dynamic_quiet/zones.rs"]
+mod zones;

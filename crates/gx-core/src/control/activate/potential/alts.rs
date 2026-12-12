@@ -341,7 +341,7 @@ impl Alts {
         seat: u8,
         me: Option<u16>,
         ab: &Ability<'_>,
-        src: (u8, bool),
+        src: (u16, bool),
     ) {
         match single_add(ab, src) {
             SingleAdd::Const(k, amt) => self.record_const(k, amt),

@@ -3,6 +3,7 @@
 
 use super::*;
 use gx_view::ce::part::linked as link_code;
+use gx_view::ce::part::{COUNT_HAND, COUNT_YARD};
 
 /// A 2/2 creature: a host.
 pub const HOST: u16 = 1;
@@ -55,6 +56,10 @@ pub const DELIRIOUS: u16 = 45;
 /// A 1/1 with "+2/+2 to this" unless its controller has a card in hand
 /// (CR 402.1): the negated hand gate.
 pub const EMPTY_HANDED: u16 = 46;
+/// A 1/1 with "creatures get +1/+1 for each card in your hand" (CR 604.3).
+pub const HOARDER: u16 = 47;
+/// The same for each creature card in your graveyard.
+pub const MOURNER: u16 = 48;
 /// A 1/1 with "+2/+2 to this" under a condition code nothing classifies.
 pub const ODD: u16 = 40;
 
@@ -78,6 +83,8 @@ pub const S_LIFER: [Static; 1] = one(34);
 pub const S_TURNER: [Static; 1] = one(35);
 pub const S_HISTORIAN: [Static; 1] = one(36);
 pub const S_VETERAN: [Static; 1] = one(37);
+pub const S_HOARDER: [Static; 1] = one(47);
+pub const S_MOURNER: [Static; 1] = one(48);
 pub const S_MEDIC: [Static; 1] = one(38);
 pub const S_ODD: [Static; 1] = one(40);
 pub const S_LEGION: [Static; 1] = one(39);
@@ -170,6 +177,8 @@ impl Program for Prog {
             (LEGION, _) => &S_LEGION,
             (BANNER, _) => &S_BANNER,
             (SWARM, _) => &S_SWARM,
+            (HOARDER, _) => &S_HOARDER,
+            (MOURNER, _) => &S_MOURNER,
             _ => &[],
         }
     }
@@ -177,7 +186,7 @@ impl Program for Prog {
         let filter = match routine {
             20 | 21 => Filter::ATTACHED,
             30..=36 | 40 | 42..=46 => Filter::SELF,
-            37..=39 | 41 => Filter {
+            37..=39 | 41 | 47 | 48 => Filter {
                 types_any: CREATURE,
                 ..Filter::default()
             },
@@ -203,6 +212,14 @@ impl Program for Prog {
         };
         (i == 0).then_some(match routine {
             33 | 39 => counted,
+            47 => Part {
+                arg: COUNT_HAND,
+                ..counted
+            },
+            48 => Part {
+                arg: counted.arg | COUNT_YARD,
+                ..counted
+            },
             44 => Part {
                 layer: layer::L7B,
                 op: Op::SetPt,

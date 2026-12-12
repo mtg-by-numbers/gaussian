@@ -15,8 +15,7 @@
 //!
 //! The count is above zero, so the census prints and does not assert the rule: a body counted is a
 //! rule this engine lacks, and the fix is an owner decision (D-LKI2). It asserts only that it still
-//! counts something. It prints `census: target-read <kind> <bodies>`, and skips, saying so, when
-//! the release is absent.
+//! counts something. It prints `census: target-read <kind> <bodies>`; without the release it skips.
 
 gx_alloc::install!();
 use gx_compile::filter::Subtypes;
@@ -243,6 +242,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Performed(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated
+            | Expr::LowestLife
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. } => {}
             Expr::StartingLife(p) => player_ref(*p, seen),
@@ -596,7 +596,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 filter(f, seen);
             }
         },
-        Effect::Reveal(s) => obj_set(s, seen),
+        Effect::Reveal(s) | Effect::AddCountersEach { on: s, .. } => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
         Effect::KeywordAct(a) => match &**a {
