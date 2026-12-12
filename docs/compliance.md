@@ -242,8 +242,13 @@ A refused scenario action is an illegal case (code 1); a statement the engine ha
 
 An `activate ... ability printed N` counts the printed ability lines of the face the engine reads
 from 1, statics and triggers included, a run of keywords with no activation as one line (CR 113.1),
-and names the activated ability on that line (`gx_compile::layout::ability_rows`). A line that is
-not an activated ability is `unsupported action:ability-kind` unless the face has no own activated
+and names the activated ability on that line (`gx_compile::layout::ability_rows`). When printed
+line `N` is a keyword special action — morph, megamorph or disguise (cast face down for `{3}` from
+hand, or `play ... up` on a face-down permanent, CR 116.2b, 702.37, 702.168), suspend (CR 116.2f,
+702.62a), foretell (CR 116.2h, 702.143a) or plot (CR 116.2k, 702.170a) — the driver dispatches
+that special action with the same payment and settling rules as a cast (and a plotted card is cast
+from exile on a later turn without paying its mana cost, CR 702.170d). Any other line that is not
+an activated ability is `unsupported action:ability-kind` unless the face has no own activated
 abilities and `N` names a granted activated ability; past the printed lines, N counts on into the
 abilities the face has without printing them (a basic land's, CR 305.6) or is granted.
 

@@ -50,7 +50,7 @@ pub use combat::{CombatDivision, ExcessTarget};
 pub use counts::Counts;
 pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
-pub use oracle::{Printed, Prog};
+pub use oracle::{Printed, Prog, Special};
 pub use payment::PaymentPending;
 pub use pending::{PendingChoice, ckind};
 pub use program::ScenarioProgram;

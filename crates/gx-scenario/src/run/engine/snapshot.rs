@@ -136,6 +136,17 @@ impl CoreEngine {
         }
     }
 
+    /// The keyword special action printed line `n` (from 0) of `handle` names
+    /// in its current state (CR 116.2b, 116.2f, 116.2h, 116.2k), or `None`.
+    pub fn printed_special(&mut self, handle: &str, n: usize) -> Option<super::Special> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.printed_special(handle, n),
+            Some(Either::N4(g)) => g.printed_special(handle, n),
+            Some(Either::N8(g)) => g.printed_special(handle, n),
+            None => None,
+        }
+    }
+
     /// Reads the whole current game; `None` before a setup.
     pub fn read(&mut self) -> Option<Result<GameRead, Refusal>> {
         match &mut self.game {

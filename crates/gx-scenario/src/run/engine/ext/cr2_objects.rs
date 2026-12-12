@@ -176,7 +176,11 @@ fn turn_up<G: Layout>(g: &mut Game<G>, h: &str, kind: u32) -> Result<Vec<Answer>
 }
 
 fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> {
-    let (h, face) = match a.args.as_slice() {
+    let args = match a.args.as_slice() {
+        [rest @ .., Arg::Word(w)] if w == "hold-mana" => rest,
+        all => all,
+    };
+    let (h, face) = match args {
         [Arg::Handle(h), Arg::Word(w)] if w == "up" => {
             return turn_up(g, h, land::action::TURN_FACE_UP);
         }

@@ -4,6 +4,31 @@
 //! line is another; the lowered card keeps only the ability order, so the
 //! grouping is read from the rules text's line breaks.
 
+/// The keyword special action a face's printed line names, when it is one
+/// (CR 116.2b, 116.2f, 116.2h, 116.2k, 702.37, 702.62a, 702.143a, 702.168,
+/// 702.170a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Special {
+    /// Cast face down for {3} (morph, megamorph or disguise, from hand).
+    FaceDown,
+    /// Turn a face-down permanent face up (morph, megamorph or disguise, on the battlefield).
+    TurnUp,
+    /// Exile from hand with time counters (suspend).
+    Suspend,
+    /// Exile from hand face down for {2} (foretell).
+    Foretell,
+    /// Exile from hand face up for its plot cost (plot).
+    Plot,
+}
+
+/// One printed line of a face: the activated-ability indices it compiled to
+/// and the keyword special action it names, if any.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Line {
+    pub(super) rows: core::ops::Range<usize>,
+    pub(super) special: Option<Special>,
+}
+
 /// The size of each group of keyword abilities that share a printed line, in
 /// order, for a face whose `text` prints the keyword abilities `names`
 /// (lowercase words, as the text spells them). Empty (each keyword its own
@@ -49,7 +74,10 @@ fn keyword_line(line: &str, names: &[String]) -> Option<usize> {
         }
     }
     let plain = plain.trim();
-    if plain.is_empty() || plain.contains(':') || plain.ends_with('.') || plain.contains('\u{2014}')
+    if plain.is_empty()
+        || plain.contains(':')
+        || plain.ends_with('.')
+        || (plain.contains('\u{2014}') && plain.contains(','))
     {
         return None;
     }
@@ -62,21 +90,41 @@ fn keyword_line(line: &str, names: &[String]) -> Option<usize> {
     parts.iter().all(|p| known(p)).then_some(parts.len())
 }
 
+/// The keyword special action `a` names, if it is one (CR 116.2b, 116.2f,
+/// 116.2h, 116.2k). Face-down-cast keywords record [`Special::FaceDown`] here;
+/// `printed_special` turns them into [`Special::TurnUp`] on a face-down
+/// permanent on the battlefield.
+fn special_of(a: &gx_front::ir::ability::Ability) -> Option<Special> {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::keyword::Keyword as K;
+    let Ability::Keyword(k) = a else {
+        return None;
+    };
+    Some(match k {
+        K::Morph(_) | K::Megamorph(_) | K::Disguise(_) => Special::FaceDown,
+        K::Suspend(_, _) => Special::Suspend,
+        K::Foretell(_) => Special::Foretell,
+        K::Plot(_) => Special::Plot,
+        _ => return None,
+    })
+}
+
 /// The printed lines of face `c`, each the activated rows it compiled to
-/// (`rows`, one per `c.abilities` entry). A colour indicator and the
-/// commander permission print no ability line; keywords that share a text
-/// line share one (`groups`, in order; none means one line each); an entry
-/// replacement counts one per clause it holds (`entry_lines`). A Class's level
-/// bar prints before the first ability of its level (`bars`: those abilities'
-/// indices); its row follows the activated rows of the abilities (CR 717.2a).
+/// (`rows`, one per `c.abilities` entry) and any keyword special action on
+/// that line. A colour indicator and the commander permission print no ability
+/// line; keywords that share a text line share one (`groups`, in order; none
+/// means one line each); an entry replacement counts one per clause it holds
+/// (`entry_lines`). A Class's level bar prints before the first ability of its
+/// level (`bars`: those abilities' indices); its row follows the activated rows
+/// of the abilities (CR 717.2a).
 pub(super) fn printed_lines(
     c: &gx_front::ir::card::Card,
     rows: &[core::ops::Range<usize>],
     groups: &[usize],
     bars: &[u16],
-) -> Vec<core::ops::Range<usize>> {
+) -> Vec<Line> {
     use gx_front::ir::ability::Ability;
-    let mut out: Vec<core::ops::Range<usize>> = Vec::new();
+    let mut out: Vec<Line> = Vec::new();
     let (mut groups, mut skip) = (groups.iter(), 0usize);
     let base = rows.last().map_or(0, |r| r.end);
     for (idx, (a, r)) in c.abilities.iter().zip(rows).enumerate() {
@@ -85,22 +133,36 @@ pub(super) fn printed_lines(
             .enumerate()
             .filter(|(_, b)| usize::from(**b) == idx)
         {
-            out.push(base + j..base + j + 1);
+            out.push(Line {
+                rows: base + j..base + j + 1,
+                special: None,
+            });
         }
-        let lines = match a {
+        let (lines, special) = match a {
             Ability::ColourIndicator(_) | Ability::CanBeCommander => continue,
             Ability::Keyword(_) if skip > 0 => {
                 skip -= 1;
+                if let Some(last) = out.last_mut()
+                    && last.special.is_none()
+                {
+                    last.special = special_of(a);
+                }
                 continue;
             }
             Ability::Keyword(_) => {
                 skip = groups.next().map_or(0, |g| g.saturating_sub(1));
-                1
+                (1, special_of(a))
             }
-            Ability::Enter(e) => entry_lines(e),
-            _ => 1,
+            Ability::Enter(e) => (entry_lines(e), None),
+            _ => (1, None),
         };
-        out.extend(std::iter::repeat_n(r.clone(), lines));
+        out.extend(std::iter::repeat_n(
+            Line {
+                rows: r.clone(),
+                special,
+            },
+            lines,
+        ));
     }
     out
 }
@@ -136,5 +198,13 @@ mod tests {
         );
         assert_eq!(keyword_name("FirstStrike"), "first strike");
         assert_eq!(keyword_name("Protection(3)"), "protection");
+        // Suspend carries an em-dash parameter and stays its own keyword line.
+        assert_eq!(
+            keyword_groups(
+                "Flying, vigilance\nSuspend 4\u{2014}{1}{W} (reminder.)",
+                &n(&["flying", "vigilance", "suspend"]),
+            ),
+            [2, 1]
+        );
     }
 }

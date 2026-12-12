@@ -146,7 +146,7 @@ impl Driver<'_> {
         };
         let mut info = ok(self.eng.cast_info(*by as u8, &h))?;
         let (mut face, mut mode, sp, alt) = plan(info, modes);
-        if prep.is_none() {
+        if prep.is_none() && info.4 != (2, 12) {
             self.complete_mana(*by, card, face, sp.len(), *x)?;
             if info.0 == L::NORMAL {
                 info = ok(self.eng.cast_info(*by as u8, &h))?;
@@ -256,7 +256,7 @@ impl Driver<'_> {
         Ok(())
     }
 
-    fn defer_mana_prep(
+    pub(super) fn defer_mana_prep(
         &mut self,
         prep: Option<super::payment::Prep>,
         by: usize,

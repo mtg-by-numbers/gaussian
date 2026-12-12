@@ -9,6 +9,35 @@ use gx_view::ce::part::{Program, layout};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl<G: Layout> Game<G> {
+    /// What keyword special action printed line `n` (from 0) of `handle` names
+    /// in its current zone and state (CR 116.2b, 116.2f, 116.2h, 116.2k): a
+    /// face-down-cast keyword is `TurnUp` on a face-down permanent on the
+    /// battlefield and `FaceDown` otherwise.
+    pub(super) fn printed_special(&mut self, handle: &str, n: usize) -> Option<super::Special> {
+        let slot = self.slot_of(handle).ok()? as usize;
+        let (card, down, bf) = {
+            let r = self.g.regions();
+            let s = *r.slots.get(slot)?;
+            (
+                s.card,
+                s.status & status::FACE_DOWN != 0,
+                s.zone == zone::battlefield(r.n),
+            )
+        };
+        let (card, face) = if down {
+            (card, 0)
+        } else {
+            self.ability_face(slot)?
+        };
+        let super::Prog::Real(book) = &self.prog else {
+            return None;
+        };
+        match book.printed_special(card, face, n)? {
+            super::Special::FaceDown if down && bf => Some(super::Special::TurnUp),
+            other => Some(other),
+        }
+    }
+
     pub(super) fn fill_object_extras(
         &mut self,
         sl: u16,
