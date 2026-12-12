@@ -30,19 +30,26 @@
 //! trailer   u64      FNV-1a 64 of every byte before it
 //! ```
 //!
+//! An `mlp/2` checkpoint is the same with major 2, the front end and encoder
+//! its net reads, and 8 layers: the two card tables (`k` rows, `n` columns)
+//! after the six, their rows after the dense weights.
+//!
 //! [`read`] refuses each mismatch by name ([`InitError`]): another format, a
 //! torn or corrupt file, another architecture, front end, encoder or layer
 //! shape, and a digest that is not its weights'. [`load`] reads either file
-//! (by its magic) and refuses one of other seats or shifts than the fit's.
+//! (by its magic) and refuses one of other seats, shifts or widths than the
+//! fit's. One step up is taken: a net without card tables starts a fit of the
+//! same widths with them, its tables at zero, so it starts as the same
+//! function.
 
 use crate::net::Config;
-use crate::param::{LAYERS, LEN, Layer, Params};
+use crate::param::{Layer, Params};
+use crate::quant::table_step;
 use core::f64::consts::LN_2;
 use gx_encode::Registry;
-use gx_encode::rows::ROWS_2;
 use gx_infer::file;
-use gx_infer::mlp::net::{NAME, SHAPES};
-use gx_infer::mlp::{Dims, ENCODER, FRONT};
+use gx_infer::mlp::Dims;
+use gx_infer::mlp::net::{NAME, dims_of, header};
 use gx_infer::model::Shape;
 
 /// A checkpoint's first bytes.
@@ -63,7 +70,8 @@ pub enum InitError {
     Torn,
     /// The trailer is not the bytes' FNV-1a 64.
     Trailer,
-    /// Another architecture, major or front end than `mlp/1`'s front end 1.
+    /// Another architecture than `mlp/1` or `mlp/2`, or a front end that is not
+    /// its widths'.
     Arch {
         /// Its name.
         name: String,
@@ -72,15 +80,22 @@ pub enum InitError {
         /// Its front end.
         front: u32,
     },
-    /// Another encoder or schema hash than `rows/2`'s.
+    /// Another encoder or schema hash than the net's widths read.
     Encoder {
         /// Its name.
         name: String,
         /// Its schema hash.
         hash: u64,
     },
-    /// Layers of other shapes than `mlp/1`'s.
+    /// Layers of no `mlp` net's shapes.
     Shape,
+    /// Other widths or tables than the fit's.
+    Dims {
+        /// The file's.
+        file: Dims,
+        /// The fit's.
+        fit: Dims,
+    },
     /// The digest is not its weights'.
     Digest {
         /// The header's.
@@ -116,14 +131,15 @@ impl core::fmt::Display for InitError {
             InitError::Trailer => write!(f, "a checkpoint whose trailer is not its bytes'"),
             InitError::Arch { name, major, front } => write!(
                 f,
-                "another architecture: {name}/{major} front end {front}, not {NAME}/1 front end {FRONT}"
+                "another architecture: {name}/{major} front end {front}, not an {NAME} net's"
             ),
-            InitError::Encoder { name, hash } => write!(
-                f,
-                "another encoder: {name} {hash:#018x}, not {ENCODER} {:#018x}",
-                ROWS_2.hash()
-            ),
-            InitError::Shape => write!(f, "layers of other shapes than {NAME}/1's"),
+            InitError::Encoder { name, hash } => {
+                write!(f, "another encoder: {name} {hash:#018x}, not the net's")
+            }
+            InitError::Shape => write!(f, "layers of no {NAME} net's shapes"),
+            InitError::Dims { file, fit } => {
+                write!(f, "widths and tables {file:?}, the fit's are {fit:?}")
+            }
             InitError::Digest { file, weights } => write!(
                 f,
                 "a digest {file:#018x} that is not its weights' {weights:#018x}"
@@ -158,17 +174,25 @@ fn put_str(b: &mut Vec<u8>, s: &str) {
     b.extend_from_slice(s.as_bytes());
 }
 
+/// The (`k`, `n`) of each layer a checkpoint of widths `d` lists.
+fn shapes(d: &Dims, major: u16) -> Vec<(usize, usize)> {
+    let tables = d.tables().into_iter().take(if major == 1 { 0 } else { 2 });
+    d.dense().into_iter().chain(tables).collect()
+}
+
 /// `p`'s checkpoint, for a net of `seats` seats under `c`'s shifts.
 pub fn write(p: &Params, c: &Config, seats: u8) -> Vec<u8> {
+    let h = header(&p.dims, NAME, seats, None);
     let mut b = MAGIC.to_vec();
     put_str(&mut b, NAME);
-    b.extend_from_slice(&1u16.to_le_bytes());
-    b.extend_from_slice(&FRONT.to_le_bytes());
-    put_str(&mut b, ENCODER);
-    b.extend_from_slice(&ROWS_2.hash().to_le_bytes());
+    b.extend_from_slice(&h.major.to_le_bytes());
+    b.extend_from_slice(&h.front.to_le_bytes());
+    put_str(&mut b, &h.encoder);
+    b.extend_from_slice(&h.encoder_hash.to_le_bytes());
     b.extend_from_slice(&[seats, c.pool, c.ctx]);
-    b.extend_from_slice(&(LAYERS.len() as u16).to_le_bytes());
-    for &(k, n) in &LAYERS {
+    let shapes = shapes(&p.dims, h.major);
+    b.extend_from_slice(&(shapes.len() as u16).to_le_bytes());
+    for &(k, n) in &shapes {
         b.extend_from_slice(&(k as u32).to_le_bytes());
         b.extend_from_slice(&(n as u32).to_le_bytes());
     }
@@ -232,37 +256,52 @@ pub fn read(b: &[u8]) -> Result<Checkpoint, InitError> {
     }
     let mut r = Rd(&b[8..body]);
     let (name, major, front) = (r.str()?, r.u16()?, r.u32()?);
-    if (name.as_str(), major, front) != (NAME, 1, FRONT) {
+    let (encoder, hash) = (r.str()?, r.u64()?);
+    let (seats, pool, ctx) = (r.u8()?, r.u8()?, r.u8()?);
+    let n = usize::from(r.u16()?);
+    if name != NAME || ![1, 2].contains(&major) {
         return Err(InitError::Arch { name, major, front });
     }
-    let (name, hash) = (r.str()?, r.u64()?);
-    if (name.as_str(), hash) != (ENCODER, ROWS_2.hash()) {
-        return Err(InitError::Encoder { name, hash });
+    let mut listed = Vec::new();
+    for _ in 0..n {
+        listed.push((r.u32()? as usize, r.u32()? as usize));
     }
-    let (seats, pool, ctx) = (r.u8()?, r.u8()?, r.u8()?);
-    if usize::from(r.u16()?) != LAYERS.len() {
+    let dims = match (major, &listed[..]) {
+        (1, _) => Dims::V1,
+        (_, &[(_, emb), (_, hid), _, _, _, _, (cards, _), (opts, _)]) => Dims {
+            emb,
+            hid,
+            cards,
+            opts,
+        },
+        _ => return Err(InitError::Shape),
+    };
+    if dims.check().is_err() || listed != shapes(&dims, major) {
         return Err(InitError::Shape);
     }
-    for &(k, n) in &LAYERS {
-        if (r.u32()? as usize, r.u32()? as usize) != (k, n) {
-            return Err(InitError::Shape);
-        }
+    if front != dims.front() {
+        return Err(InitError::Arch { name, major, front });
     }
-    if r.u32()? as usize != LEN {
+    let reads = dims.schema();
+    if (encoder.as_str(), hash) != (reads.name, reads.hash()) {
+        return Err(InitError::Encoder {
+            name: encoder,
+            hash,
+        });
+    }
+    let len = r.u32()? as usize;
+    if len != dims.params() {
         return Err(InitError::Shape);
     }
     let digest = r.u64()?;
-    let mut data = Vec::with_capacity(LEN);
-    for _ in 0..LEN {
+    let mut data = Vec::with_capacity(len);
+    for _ in 0..len {
         data.push(f32::from_bits(r.u32()?));
     }
     if !r.0.is_empty() {
         return Err(InitError::Torn);
     }
-    let params = Params {
-        dims: Dims::V1,
-        data,
-    };
+    let params = Params { dims, data };
     if params.digest() != digest {
         return Err(InitError::Digest {
             file: digest,
@@ -277,23 +316,28 @@ pub fn read(b: &[u8]) -> Result<Checkpoint, InitError> {
     })
 }
 
-/// The `gxnet/2` `mlp/1` file `b`'s weights, dequantised: each layer's
+/// The `gxnet/2` `mlp` file `b`'s weights, dequantised: each layer's
 /// `i8` weights times its scale `s` and its biases times `s / 127`, where
 /// `s` is `mult / 2^shift` for a clamped layer and `127 ln 2 / 2^shift` for
-/// a logit layer (`quant`'s rule). Loaded through the one loader first, so
+/// a logit layer (`quant`'s rule), and a card table's by
+/// [`table_step`]. Loaded through the one loader first, so
 /// every refusal of a net file is its.
 pub fn from_net(b: &[u8]) -> Result<Checkpoint, InitError> {
     crate::export::load(b, gx_simd::Level::SCALAR).map_err(|e| InitError::Net(e.to_string()))?;
     let reg = Registry::builtin();
     let (net, _) = file::read(b, &reg).map_err(|e| InitError::Net(format!("{e:?}")))?;
     let i = &net.info;
-    if (i.arch.as_str(), i.major, i.front) != (NAME, 1, FRONT) {
-        return Err(InitError::Arch {
-            name: i.arch.clone(),
-            major: i.major,
-            front: i.front,
-        });
-    }
+    let dims = match (i.arch.as_str(), i.major) {
+        (NAME, 1) => Dims::V1,
+        (NAME, 2) => dims_of(&net.layers).map_err(|e| InitError::Net(format!("{e:?}")))?,
+        _ => {
+            return Err(InitError::Arch {
+                name: i.arch.clone(),
+                major: i.major,
+                front: i.front,
+            });
+        }
+    };
     let seats = i
         .heads
         .iter()
@@ -301,9 +345,9 @@ pub fn from_net(b: &[u8]) -> Result<Checkpoint, InitError> {
         .map_or(0, |h| h.len as u8);
     let shifts = net.data(&net.layers[0]);
     let word = |j: usize| shifts.get(4 * j..4 * j + 4).map(|w| w[0]).unwrap_or(0);
-    let mut p = Params::zeros();
-    for (li, (l, &(_, k, n))) in net.layers[1..].iter().zip(&SHAPES[1..]).enumerate() {
-        let (k, n) = (k as usize, n as usize);
+    let mut p = Params::zeros_of(dims);
+    let mut scales = [0.0; 6];
+    for (li, (l, (k, n))) in net.layers[1..].iter().zip(dims.dense()).enumerate() {
         let d = net.data(l);
         if d.len() != n * k + 4 * n + 8 {
             return Err(InitError::Shape);
@@ -316,6 +360,7 @@ pub fn from_net(b: &[u8]) -> Result<Checkpoint, InitError> {
         } else {
             f64::from(mult) / two
         };
+        scales[li] = s;
         let (w, bias) = p.layer_mut(LAYER_ORDER[li]);
         w.iter_mut()
             .zip(&d[..n * k])
@@ -323,6 +368,14 @@ pub fn from_net(b: &[u8]) -> Result<Checkpoint, InitError> {
         bias.iter_mut()
             .enumerate()
             .for_each(|(j, v)| *v = (f64::from(int(n * k + 4 * j)) * s / WMAX) as f32);
+    }
+    for (t, l) in net.layers.iter().skip(7).enumerate() {
+        let fed = [Layer::Obj, Layer::Option][t];
+        if let Some((w, mult)) = net.data(l).split_last_chunk::<4>() {
+            let step = table_step(i32::from_le_bytes(*mult), scales[fed as usize]);
+            let rows = p.table_mut(t).iter_mut().zip(w);
+            rows.for_each(|(v, &q)| *v = (f64::from(q as i8) * step) as f32);
+        }
     }
     Ok(Checkpoint {
         params: p,
@@ -342,9 +395,10 @@ const LAYER_ORDER: [Layer; 6] = [
 ];
 
 /// The init in `b`, a `gxtw/1` checkpoint or a `gxnet/2` file by its magic,
-/// for a fit of `seats` seats under `c`: refused by name when it is neither,
-/// fails its own checks, or was fitted for other seats or shifts.
-pub fn load(b: &[u8], seats: u8, c: &Config) -> Result<Params, InitError> {
+/// for a fit of `seats` seats and widths `dims` under `c`: refused by name
+/// when it is neither, fails its own checks, or was fitted for other seats,
+/// shifts or widths (but for the card tables it lacks: module doc).
+pub fn load(b: &[u8], seats: u8, dims: Dims, c: &Config) -> Result<Params, InitError> {
     let ck = match b.get(..8) {
         Some(m) if m == MAGIC => read(b)?,
         Some(m) if m.starts_with(NET_MAGIC) => from_net(b)?,
@@ -362,5 +416,19 @@ pub fn load(b: &[u8], seats: u8, c: &Config) -> Result<Params, InitError> {
             fit: (c.pool, c.ctx),
         });
     }
-    Ok(ck.params)
+    let file = ck.params.dims;
+    if file == dims {
+        return Ok(ck.params);
+    }
+    let plain = Dims {
+        cards: 0,
+        opts: 0,
+        ..dims
+    };
+    if file != plain {
+        return Err(InitError::Dims { file, fit: dims });
+    }
+    let mut p = Params::zeros_of(dims);
+    p.data[..ck.params.data.len()].copy_from_slice(&ck.params.data);
+    Ok(p)
 }

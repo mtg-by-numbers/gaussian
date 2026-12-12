@@ -47,6 +47,7 @@ use crate::quant::Quant;
 use crate::{Error, finite};
 use gx_encode::rows::ROWS_2;
 use gx_infer::kit::Owned;
+use gx_infer::mlp::Dims;
 use gx_infer::model::Obs;
 use gx_infer::{Out, Scratch};
 use gx_simd::Level;
@@ -180,6 +181,8 @@ pub struct Settings {
     /// Take the policy softmax over each record's marked root candidates only
     /// (unmarked records use all option rows).
     pub cand_mask: bool,
+    /// The net's widths and card tables.
+    pub dims: Dims,
     /// The net's shifts and the losses' weights (`quant` is the schedule's).
     pub net: Config,
     /// Held-out samples the post-fit report reads, at most.
@@ -209,6 +212,7 @@ impl Default for Settings {
             root_leaf_weight: 0.0,
             policy: Policy::Visits,
             cand_mask: true,
+            dims: Dims::V1,
             net: Config::default(),
             agree: 1_000,
             checks: 0,
@@ -265,6 +269,18 @@ pub fn targets_with(
 /// `r`'s value and visit-share policy targets over `x`'s seat and option rows.
 pub fn targets(r: &Record, x: &Input, seats: usize, value: Value) -> (Vec<f32>, Vec<f32>) {
     targets_with(r, x, seats, 1, value, Policy::Visits)
+}
+
+/// `r`'s observation `x` through the front end, with its card keys when the
+/// net has a card table; a record without keys is then refused.
+fn input(s: &Settings, r: &Record, x: &Obs<'_>, seats: usize) -> Result<Input, Error> {
+    match (s.dims.keyed(), r.keyed) {
+        (false, _) => Input::new(x, seats),
+        (true, true) => Input::keyed(x, seats),
+        (true, false) => Err(Error::Input(
+            "a card table needs card keys: record with --train-encoder rows/4",
+        )),
+    }
 }
 
 /// A corpus made ready: each record's input and targets, and its side.
@@ -368,7 +384,7 @@ impl Data {
         let mut d = Data::empty(c.seats, c.records.len(), s.agree.min(c.records.len()));
         for r in &c.records {
             let owned = r.obs();
-            let x = Input::new(&owned.obs(), seats)?;
+            let x = input(s, r, &owned.obs(), seats)?;
             d.push_one(r, x, c.one, s, || owned);
         }
         Ok(d)
@@ -383,7 +399,7 @@ impl Data {
         let mut d = Data::empty(c.seats, total, s.agree.min(total));
         for r in c.records {
             let owned = r.obs();
-            let x = Input::new(&owned.obs(), seats)?;
+            let x = input(s, &r, &owned.obs(), seats)?;
             d.push_one(&r, x, one, s, || owned);
         }
         Ok(d)
@@ -404,7 +420,7 @@ impl Data {
                 options: &r.options,
                 n: r.n,
             };
-            let x = Input::new(&obs, usize::from(seats))?;
+            let x = input(s, &r, &obs, usize::from(seats))?;
             d.push_one(&r, x, one, s, || Owned {
                 cells: cells.clone(),
                 rows: r.rows.clone(),
@@ -583,7 +599,7 @@ pub fn fit(
     d: &Data,
     each: &mut dyn FnMut(&Epoch),
 ) -> Result<Params, Error> {
-    fit_from(lv, s, d, Params::init(s.seed), each)
+    fit_from(lv, s, d, Params::init_of(s.dims, s.seed), each)
 }
 
 /// [`fit`] from the weights `p` (a warm start, `crate::init::load`) in

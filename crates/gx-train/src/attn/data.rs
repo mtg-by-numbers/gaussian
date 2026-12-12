@@ -212,6 +212,10 @@ fn ingest_game<R: Borrow<Record>>(
     if stride == 0 {
         return Err(Error::Input("stride must be positive"));
     }
+    if data.facts.is_some() && records.iter().any(|r| r.borrow().keyed) {
+        // Facts are looked up by program card number, which rows/4 replaces.
+        return Err(Error::Input("card facts need a rows/2 corpus, not rows/4"));
+    }
     work.meta.clear();
     work.meta.reserve(records.len());
     game_meta(data, records, work)?;

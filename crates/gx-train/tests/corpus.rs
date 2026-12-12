@@ -16,7 +16,7 @@ gx_alloc::install!();
 use gx_encode::rows::{ROWS_2, SEAT2_W};
 use gx_infer::kit;
 use gx_infer::kit::{Owned, fixed};
-use gx_infer::mlp::ENCODER;
+use gx_infer::mlp::{Dims, ENCODER};
 use gx_log::game::End;
 use gx_log::train::{self as rec, Cand, Decision, Ending, Header, Refused, Shape, Writer};
 use gx_simd::Level;
@@ -402,12 +402,12 @@ fn a_checkpoint_round_trips_and_a_warm_fit_gives_one_digest() {
     let ck = init::read(&b).expect("reads");
     assert_eq!(ck.params, p);
     assert_eq!((ck.seats, ck.shifts), (4, (cfg.pool, cfg.ctx)));
-    assert_eq!(init::load(&b, 4, &cfg).expect("an init"), p);
+    assert_eq!(init::load(&b, 4, Dims::V1, &cfg).expect("an init"), p);
 
     // The net file reads back as the trainer's dequantised weights.
     let r = fit::report(Level::SCALAR, &s, &c, &d, &p, "warm").expect("a report");
     let q = Quant::new(&p).expect("rounds");
-    let from_net = init::load(&r.file, 4, &cfg).expect("a net init");
+    let from_net = init::load(&r.file, 4, Dims::V1, &cfg).expect("a net init");
     assert_eq!(from_net, q.deq, "dequantised as the trainer does");
 
     // A warm fit: one digest at threads 1, 3 and 8 and every level, and not
@@ -436,12 +436,12 @@ fn an_init_of_another_arch_seats_or_shifts_is_refused_by_name() {
     let cfg = Config::default();
     let b = init::write(&p, &cfg, 4);
     // Other seats, other shifts.
-    let e = init::load(&b, 2, &cfg).unwrap_err();
+    let e = init::load(&b, 2, Dims::V1, &cfg).unwrap_err();
     assert_eq!(e, InitError::Seats { file: 4, corpus: 2 });
     assert!(e.to_string().contains("4 seats for a corpus of 2"), "{e}");
     let other = Config { pool: 4, ..cfg };
     assert!(matches!(
-        init::load(&b, 4, &other),
+        init::load(&b, 4, Dims::V1, &other),
         Err(InitError::Shifts { .. })
     ));
     // Another architecture: a renamed arch (re-signed trailer), and a uniform net file.
@@ -453,14 +453,14 @@ fn an_init_of_another_arch_seats_or_shifts_is_refused_by_name() {
     let mut x = b.clone();
     x[12..15].copy_from_slice(b"rnn");
     resign(&mut x);
-    let e = init::load(&x, 4, &cfg).unwrap_err();
+    let e = init::load(&x, 4, Dims::V1, &cfg).unwrap_err();
     assert!(
         matches!(&e, InitError::Arch { name, .. } if name == "rnn"),
         "{e}"
     );
     assert!(e.to_string().contains("another architecture: rnn/1"), "{e}");
     let u = gx_infer::Uniform::file(4, &ROWS_2);
-    let e = init::load(&u, 4, &cfg).unwrap_err();
+    let e = init::load(&u, 4, Dims::V1, &cfg).unwrap_err();
     assert!(
         matches!(&e, InitError::Arch { name, .. } if name == "uniform"),
         "{e}"
@@ -485,7 +485,7 @@ fn an_init_of_another_arch_seats_or_shifts_is_refused_by_name() {
     resign(&mut x);
     assert!(matches!(init::read(&x), Err(InitError::Digest { .. })));
     assert_eq!(
-        init::load(b"not an init", 4, &cfg).unwrap_err(),
+        init::load(b"not an init", 4, Dims::V1, &cfg).unwrap_err(),
         InitError::Format
     );
 }

@@ -33,6 +33,7 @@ fn corpus(first: u64, games: u64) -> Corpus {
             rotation: 0,
             seat: 0,
             end: End::Over,
+            keyed: false,
             rows: vec![1, 2, 0, 0],
             cells,
             n: 0,

@@ -1,17 +1,18 @@
 //! The whole net's gradient against central finite differences of an `f64`
 //! model of `mlp/1`'s float shadow, written apart from the trainer: each
 //! layer's weights and biases sampled, and one random direction over every
-//! parameter. The trainer's gradient is the same bits at every level.
+//! parameter. The trainer's gradient is the same bits at every level. The
+//! same model with other widths and card tables checks `mlp/2`'s.
 
 gx_alloc::install!();
 
-use gx_encode::rows::{OPTION2_W, ROWS_2, SEAT2_W};
+use gx_encode::rows::{LIBRARY_CARD, OBJECT2_W, OPTION2_W, ROWS_2, SEAT2_W};
 use gx_infer::kit::{Owned, fixed};
 use gx_infer::mlp::front::{GROUPS, OPTION, PLACES, SEAT};
-use gx_infer::mlp::model::{HID, OPT_IN};
-use gx_infer::mlp::{BOARD, EMB, GAME_AT, OWN, SEAT_IN};
+use gx_infer::mlp::{Dims, OWN};
 use gx_simd::Level;
 use gx_train::Error;
+use gx_train::cards::{self, CARDS, OPTS};
 use gx_train::input::Input;
 use gx_train::net::{self, Config, Target, Work};
 use gx_train::param::{LAYERS, Params};
@@ -73,15 +74,16 @@ fn shares(r: &mut Rng, n: usize) -> Vec<f32> {
     v.iter().map(|x| (x / s) as f32).collect()
 }
 
-/// Layer `i`'s weights and biases in `p`.
-fn layer(p: &[f64], i: usize) -> (&[f64], &[f64]) {
-    let at: usize = LAYERS[..i].iter().map(|(k, n)| n * (k + 1)).sum();
-    let (k, n) = LAYERS[i];
+/// Layer `i`'s weights and biases in `p`, a net of widths `d`.
+fn layer<'p>(d: &Dims, p: &'p [f64], i: usize) -> (&'p [f64], &'p [f64]) {
+    let l = d.dense();
+    let at: usize = l[..i].iter().map(|(k, n)| n * (k + 1)).sum();
+    let (k, n) = l[i];
     p[at..at + n * (k + 1)].split_at(n * k)
 }
 
-fn dense(p: &[f64], i: usize, x: &[f64], m: usize) -> Vec<f64> {
-    let ((w, b), (k, n)) = (layer(p, i), LAYERS[i]);
+fn dense(d: &Dims, p: &[f64], i: usize, x: &[f64], m: usize) -> Vec<f64> {
+    let ((w, b), (k, n)) = (layer(d, p, i), d.dense()[i]);
     (0..m * n)
         .map(|o| {
             b[o % n]
@@ -90,6 +92,19 @@ fn dense(p: &[f64], i: usize, x: &[f64], m: usize) -> Vec<f64> {
                     .sum::<f64>()
         })
         .collect()
+}
+
+/// `y` with each object's or option's row of table `t` added, the tables at
+/// the end of `p`.
+fn tabled(d: &Dims, p: &[f64], t: usize, x: &Input, mut y: Vec<f64>) -> Vec<f64> {
+    let (cards, w) = (d.cards * d.emb, d.tables()[t].1);
+    let at = p.len() - cards - d.opts * d.hid + if t == OPTS { cards } else { 0 };
+    for (row, y) in cards::rows(d, t, x).zip(y.chunks_exact_mut(w)) {
+        if let Some(r) = row {
+            (0..w).for_each(|j| y[j] += p[at + r * w + j]);
+        }
+    }
+    y
 }
 
 fn cut(v: Vec<f64>) -> Vec<f64> {
@@ -122,62 +137,68 @@ fn xent_masked(z: &[f64], t: &[f32], mask: &[bool]) -> f64 {
 
 /// The loss of `x` against `t` under `p`, in `f64`.
 fn loss64(c: &Config, p: &[f64], x: &Input, t: &Target<'_>) -> f64 {
+    loss64_of(&Dims::V1, c, p, x, t)
+}
+
+/// [`loss64`] of a net of widths `d`.
+fn loss64_of(d: &Dims, c: &Config, p: &[f64], x: &Input, t: &Target<'_>) -> f64 {
+    let (emb_w, hid, seat_w, opt_w) = (d.emb, d.hid, d.seat_in(), d.opt_in());
     let f = |v: &[u8]| {
         v.iter()
             .map(|&b| f64::from(gx_train::input::UNIT_LUT[usize::from(b & 0x7f)]))
             .collect::<Vec<f64>>()
     };
-    let emb = cut(dense(p, 0, &f(&x.feats), x.objs));
-    let mut pools = vec![0.0; GROUPS * EMB];
+    let emb = cut(tabled(d, p, CARDS, x, dense(d, p, 0, &f(&x.feats), x.objs)));
+    let mut pools = vec![0.0; GROUPS * emb_w];
     for (i, &g) in x.groups.iter().enumerate() {
-        (0..EMB).for_each(|j| pools[usize::from(g) * EMB + j] += emb[i * EMB + j]);
+        (0..emb_w).for_each(|j| pools[usize::from(g) * emb_w + j] += emb[i * emb_w + j]);
     }
-    let w = PLACES * EMB;
+    let w = PLACES * emb_w;
     let total: Vec<f64> = (0..w)
         .map(|j| (0..GROUPS / PLACES).map(|g| pools[g * w + j]).sum())
         .collect();
     let m = x.seats;
-    let mut seat_in = vec![0.0; m * SEAT_IN];
+    let mut seat_in = vec![0.0; m * seat_w];
     for r in 0..m {
-        let row = &mut seat_in[r * SEAT_IN..][..SEAT_IN];
+        let row = &mut seat_in[r * seat_w..][..seat_w];
         row[..SEAT.len()].copy_from_slice(&f(&x.seat[r * SEAT.len()..][..SEAT.len()]));
         if let Some(id) = x.ids[r] {
-            row[OWN..GAME_AT].copy_from_slice(&narrow(&pools[id * w..][..w], c.pool));
+            row[OWN..d.game_at()].copy_from_slice(&narrow(&pools[id * w..][..w], c.pool));
         }
-        row[GAME_AT..BOARD].copy_from_slice(&f(&x.game));
-        row[BOARD..].copy_from_slice(&narrow(&total, c.pool));
+        row[d.game_at()..d.board()].copy_from_slice(&f(&x.game));
+        row[d.board()..].copy_from_slice(&narrow(&total, c.pool));
     }
-    let h = cut(dense(p, 1, &seat_in, m));
-    let ctx: Vec<f64> = (0..HID)
-        .map(|j| (0..m).map(|r| h[r * HID + j]).sum())
+    let h = cut(dense(d, p, 1, &seat_in, m));
+    let ctx: Vec<f64> = (0..hid)
+        .map(|j| (0..m).map(|r| h[r * hid + j]).sum())
         .collect();
     let ctx = narrow(&ctx, c.ctx);
     let trunk_in: Vec<f64> = (0..m)
-        .flat_map(|r| h[r * HID..][..HID].iter().chain(&ctx).copied())
+        .flat_map(|r| h[r * hid..][..hid].iter().chain(&ctx).copied())
         .collect();
-    let tr = cut(dense(p, 2, &trunk_in, m));
-    let mut loss = f64::from(c.value) * xent(&dense(p, 3, &tr, m), t.value);
+    let tr = cut(dense(d, p, 2, &trunk_in, m));
+    let mut loss = f64::from(c.value) * xent(&dense(d, p, 3, &tr, m), t.value);
     let n = x.opts;
-    let mut opt_in = vec![0.0; n * OPT_IN];
+    let mut opt_in = vec![0.0; n * opt_w];
     for j in 0..n {
-        let row = &mut opt_in[j * OPT_IN..][..OPT_IN];
+        let row = &mut opt_in[j * opt_w..][..opt_w];
         row[..OPTION.len()].copy_from_slice(&f(&x.opt[j * OPTION.len()..][..OPTION.len()]));
         for (i, &r) in x.refs[j].iter().enumerate() {
             if r != gx_train::input::NO_OBJ {
                 let r = usize::from(r);
-                row[OPTION.len() + i * EMB..][..EMB].copy_from_slice(&emb[r * EMB..][..EMB]);
+                row[OPTION.len() + i * emb_w..][..emb_w].copy_from_slice(&emb[r * emb_w..][..emb_w]);
             }
         }
         for (i, &r) in x.opt_seats[j].iter().enumerate() {
             if r != gx_train::input::NO_SEAT {
                 let r = usize::from(r);
-                row[OPTION.len() + 3 * EMB + i * HID..][..HID]
-                    .copy_from_slice(&tr[r * HID..][..HID]);
+                row[OPTION.len() + 3 * emb_w + i * hid..][..hid]
+                    .copy_from_slice(&tr[r * hid..][..hid]);
             }
         }
     }
-    let oh = cut(dense(p, 4, &opt_in, n));
-    loss += f64::from(c.policy) * xent_masked(&dense(p, 5, &oh, n), t.policy, t.policy_mask);
+    let oh = cut(tabled(d, p, OPTS, x, dense(d, p, 4, &opt_in, n)));
+    loss += f64::from(c.policy) * xent_masked(&dense(d, p, 5, &oh, n), t.policy, t.policy_mask);
     loss
 }
 
@@ -413,4 +434,78 @@ fn masked_policy_matches_finite_differences_and_excludes_non_candidates() {
     let (pw, pb) = gz.layer(gx_train::param::Layer::Policy);
     let (ow, ob) = gz.layer(gx_train::param::Layer::Option);
     assert!(pw.iter().chain(pb).chain(ow).chain(ob).all(|&v| v == 0.0));
+}
+
+/// `mlp/2`'s gradient, card tables and all, against finite differences; the
+/// table rows no card of the sample names have none.
+#[test]
+fn a_wide_net_with_card_tables_matches_finite_differences() {
+    let d = Dims {
+        emb: 12,
+        hid: 20,
+        cards: 64,
+        opts: 32,
+    };
+    let (c, mut r) = (Config::default(), Rng(17));
+    let mut o = obs(2, 1);
+    let (ow, pw) = (usize::from(OBJECT2_W), usize::from(OPTION2_W));
+    for i in 0..usize::from(o.rows[2]) {
+        // Half the objects unknown, two of one card.
+        o.cells[ROWS_2.offset(2) + i * ow + 2] = [0, 900 + i as i32 / 4][i % 2];
+    }
+    (o.options[3 * pw + 1], o.options[3 * pw + 2]) = (LIBRARY_CARD, 77);
+    let x = Input::keyed(&o.obs(), 4).expect("an input");
+    let (tv, tp) = (shares(&mut r, x.seats), shares(&mut r, x.opts));
+    let t = Target {
+        value: &tv,
+        policy: &tp,
+        policy_mask: &[],
+    };
+    let mut p = Params::init_of(d, 3);
+    for t in [CARDS, OPTS] {
+        assert!(p.table(t).iter().all(|&v| v == 0.0), "a table starts at 0");
+        let table = p.table_mut(t).iter_mut();
+        table.for_each(|v| *v = (r.f() * 0.4 - 0.2) as f32);
+    }
+    let mut g = Params::zeros_of(d);
+    let mut w = Work::default();
+    let loss = net::loss_grad(Level::SCALAR, &c, &p, &x, &t, &mut w, &mut g).expect("a gradient");
+    let p64: Vec<f64> = p.data.iter().map(|&v| f64::from(v)).collect();
+    let l64 = loss64_of(&d, &c, &p64, &x, &t);
+    assert!((f64::from(loss.total()) - l64).abs() <= 1e-5 * (1.0 + l64));
+    let fd = |dir: &[f64]| {
+        let at = |s: f64| {
+            let q: Vec<f64> = p64.iter().zip(dir).map(|(p, d)| p + s * d).collect();
+            loss64_of(&d, &c, &q, &x, &t)
+        };
+        (at(1e-6) - at(-1e-6)) / 2e-6
+    };
+    for t in [CARDS, OPTS] {
+        let (at, width) = (p.table_at(t), d.tables()[t].1);
+        let named: Vec<usize> = cards::rows(&d, t, &x).flatten().collect();
+        assert!(named.len() >= 2, "table {t}: {named:?}");
+        for row in 0..d.tables()[t].0 {
+            let grad = &g.data[at + row * width..][..width];
+            assert!(named.contains(&row) || grad.iter().all(|&v| v == 0.0));
+        }
+        for &row in named.iter().take(4) {
+            for j in 0..3 {
+                let mut dir = vec![0.0; p64.len()];
+                let i = at + row * width + j * 4;
+                dir[i] = 1.0;
+                let (got, want) = (f64::from(g.data[i]), fd(&dir));
+                let near = (got - want).abs() <= 2e-5 + 1e-3 * want.abs();
+                assert!(near, "table {t} row {row}: {got} against {want}");
+            }
+        }
+    }
+    let dir: Vec<f64> = (0..p64.len()).map(|_| r.f() * 2.0 - 1.0).collect();
+    let grad = g.data.iter().zip(&dir);
+    let (got, want) = (grad.map(|(g, d)| f64::from(*g) * d).sum::<f64>(), fd(&dir));
+    assert!((got - want).abs() <= 1e-3 * (1.0 + want.abs()), "{got} {want}");
+    for lv in Level::detect().available() {
+        let mut g2 = Params::zeros_of(d);
+        net::loss_grad(lv, &c, &p, &x, &t, &mut w, &mut g2).expect("a gradient");
+        assert_eq!(g2.digest(), g.digest(), "{}", lv.name());
+    }
 }
