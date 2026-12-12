@@ -1,3 +1,4 @@
+// group: EngParty + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_party`: engine points for the size
 //! of a party (CR 700.8a-c; `docs/rules/700-general.md`). A variant is a
 //! one-line wrong branch in `gx-view` behind `gx_state::mutant::on("name")`;

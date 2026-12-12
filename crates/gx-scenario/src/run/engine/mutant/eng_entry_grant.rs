@@ -1,3 +1,4 @@
+// group: EngEntryGrant + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_entry_grant`: engine point for entry
 //! grants (CR 614.12, 701.7b; `docs/rules/701-moving-cards.md`). A variant is a
 //! one-line wrong branch in `gx-core` behind `gx_state::mutant::on("name")`;
