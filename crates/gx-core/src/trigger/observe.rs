@@ -228,6 +228,16 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     if ev.kind == K::DamageDealt as u8
                         && dmgtrig::join(prog, (&e, i as u16), rows, ev, out)
                     {
+                        // CR 608.2c: the source is also a member of the leader's group.
+                        if e.flags & flags::GROUP != 0 {
+                            dmgtrig::member(
+                                prog,
+                                (&e, i as u16),
+                                (rows, ev),
+                                (ri as u16, from, ctl),
+                                out,
+                            )?;
+                        }
                         continue;
                     }
                     let subject = leader_subject(g, prog, &e, &at);

@@ -21,7 +21,7 @@
 //! phase's matches.
 
 use super::group::BATCH_CONT;
-use super::{Matches, Seen, slot_of};
+use super::{Match, Matches, Seen, slot_of};
 use crate::exec::SEAT_LIMIT;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{seat, this};
@@ -103,6 +103,52 @@ pub(super) fn join(
         leader.amount = u16::try_from(base.saturating_add(ev.c())).unwrap_or(u16::MAX);
     }
     true
+}
+
+/// CR 603.2, 510.2, 608.2c: a later occurrence of damage that [`join`] folded into its
+/// recipient's leader also names its source, as a continuation member of that leader
+/// (`group::BATCH_CONT`), when the entry reads its group ([`flags::GROUP`]) and its row
+/// is about the source and grouped by recipient: "those creatures" of the batch.
+/// A source already a member of the same recipient's group is one member (CR 603.2c);
+/// the cap is the group's 32 (`stack_word::MAX_RUN`). The caller has checked `GROUP`.
+#[cold]
+#[inline(never)]
+pub(super) fn member(
+    prog: &dyn Program,
+    (e, i): (&TrigEntry, u16),
+    (rows, ev): (&[Event], &Event),
+    (ri, from, ctl): (u16, u8, u8),
+    m: &mut Matches,
+) -> Result<(), super::TrigError> {
+    let Some(t) = prog.trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD) else {
+        return Ok(());
+    };
+    if t.this & PER_RECIPIENT == 0
+        || t.seat & bits::ON_RECIPIENT != 0
+        // Engine point (CR 603.2, 608.2c): the group holds only its leader.
+        || gx_state::mutant::on("damage-members-leader-only")
+    {
+        return Ok(());
+    }
+    let (mut n, mut seen) = (0usize, false);
+    for x in m.as_slice() {
+        let there = x.entry == i && rows.get(usize::from(x.row)).is_some_and(|r| r.b == ev.b);
+        if there && x.subject != 0 {
+            n += 1;
+            seen |= x.subject == ev.a;
+        }
+    }
+    if seen || n >= gx_state::event::stack_word::MAX_RUN {
+        return Ok(());
+    }
+    m.push(Match {
+        entry: i,
+        row: ri,
+        from,
+        ctl: ctl | BATCH_CONT,
+        subject: ev.a,
+        amount: 0,
+    })
 }
 
 /// Whether entry `e` is an excess-damage row ([`this::EXCESS`], CR 120.10).

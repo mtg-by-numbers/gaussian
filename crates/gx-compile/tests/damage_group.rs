@@ -78,20 +78,22 @@ fn a_creature_dealt_damage_reads_that_creature() {
     assert_ne!(row.triggers[0].this & this::GROUP, 0);
 }
 
-/// Limitation, not a rule: damage grouped into one trigger has no group of
-/// objects built, so it stays refused.
+/// Limitation, not a rule: a batch of damage has no group of objects built, so it
+/// stays refused; damage grouped by recipient names the sources that hit it
+/// (CR 510.2, 603.2c, 608.2c) and compiles with the group read.
 #[test]
-fn damage_grouped_into_one_trigger_is_still_refused() {
+fn damage_grouped_into_one_trigger_is_refused_only_as_a_batch() {
     let st = Subtypes::default();
     let batch = TriggerEvent::Batch(Box::new(TriggerEvent::Damage(Box::new(hits_a_player(
         Per::SourceRecipient,
     )))));
+    let e = layout::compile(&card(batch), &st).err();
+    assert_eq!(
+        e.as_deref(),
+        Some("engine:event group without a batch of objects")
+    );
     let per_recipient = TriggerEvent::Damage(Box::new(hits_a_player(Per::Recipient)));
-    for ev in [batch, per_recipient] {
-        let e = layout::compile(&card(ev), &st).err();
-        assert_eq!(
-            e.as_deref(),
-            Some("engine:event group without a batch of objects")
-        );
-    }
+    let row = layout::compile(&card(per_recipient), &st).expect("the sources of a recipient");
+    assert_ne!(row.triggers[0].this & this::GROUP, 0);
+    assert_ne!(row.triggers[0].this & this::PER_RECIPIENT, 0);
 }
