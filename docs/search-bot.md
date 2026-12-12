@@ -29,7 +29,7 @@ their sample size. The key table itself lives in
 | Worlds | `gx-search::determinise`, `seat::root` | the redeal of every card the searching seat cannot see; the seat root is the one read of the true store |
 | Leaf | `gx-search::eval`, `sim::leaf` | named signals, a mixer and a normaliser; a net's heads are signals too ([the leaf evaluator](#the-leaf-evaluator)) |
 | Nets | `gx-encode`, `gx-infer`, `gx-train`, `gx-simd` | encoders `rows/1` to `rows/3`, the `gxnet/2` file, architectures `uniform/1`, `mlp/1`, `attn/1`, exact integer inference, the trainer ([nets](#nets-the-model-contract)) |
-| Harness | `gx-run` (`pair`, `leaf_screen`, `regret`, `census`, `replay`) | paired four-seat games with seed-block intervals; leaf screens; training records |
+| Harness | `gx-run` (`pair`, `leaf_screen`, `regret`, `census`, `mistakes`, `replay`) | paired four-seat games with seed-block intervals; leaf screens; training records; mistake reports |
 | Research only | `gx-search::clair`, `gx-search::playout` | clairvoyant ceilings (`clair-` arms) and the retired horizon planner; no seat can reach them |
 
 </details>
@@ -139,7 +139,14 @@ pair --candidate 'search-tree-100[opponent_limit=1]' --field search-tree-100 --s
 pair --seats hbot,search-tree-25,search-tree-100,'search-tree-100[worlds=8]' --seeds 1..100 --commit SHA
 # a net as a leaf signal and as the prior
 pair --candidate 'search-tree-100[leaf=mix;net=NET.gxn;signals=life,hand,permanents,stats,commander,stack,mana,net:value;prior=net]' --field hbot --seeds 1..250 --commit SHA
+# per-arm mistake and game-length counters over `pair --record` files (report only)
+cargo build --release -p gx-run --bin mistakes
+mistakes target/rec/*.gxgame --commit "$(git rev-parse HEAD)"
 ```
+
+`mistakes` replays `gxgame/1` files, checks every turn hash and prints per-arm board-fact counters (`held_creature`,
+`unspent_mana`, `missed_land` per 100 own turns; `rounds_per_game`, `capped_share`). A counter is a fact, not a
+judgement; the report passes or fails nothing, and `pair` pays nothing for it.
 
 Arm names and suffixes are documented in `crates/gx-run/src/pair/search_arm.rs`; `--lists DIR
 --standins true` plays other decks; `--seq` adds a sequential read (report only,
