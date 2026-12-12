@@ -12,6 +12,7 @@ use super::quiet::{cond_reserve, cond_state};
 use super::{ID, head, hone, push_static_parts, zone_bit_of};
 use crate::derive::{DeriveError, Facts, Program};
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::status;
 
 /// The Class level in `ctl_base` (CR 717.2d), `0` in a program with no Class.
@@ -22,6 +23,44 @@ fn class_level(prog: &dyn Program, ctl_base: u8) -> u8 {
     } else {
         0
     }
+}
+
+/// The zones static `idx` of `slot`'s face functions in (CR 604.5, 604.6), if
+/// `here`, the slot's own, is one and the static is on: a Class ability below
+/// its level is not there yet, nor an unsolved Case's "solved"
+/// ability. `gates` is the slot's Class level, 0 for none, and
+/// whether it is an unsolved Case.
+#[inline]
+fn zones_now(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (slot, here): (&Slot, u8),
+    (face, idx, zones): (u8, u8, u8),
+    (level, unsolved): (u8, bool),
+) -> Option<u8> {
+    if (level != 0 && level < prog.static_min_level(slot.card, face, idx))
+        || (unsolved && prog.static_requires_solved(slot.card, face, idx))
+    {
+        return None;
+    }
+    let zones = crate::emblem::static_zones(zones, slot, prog, f.n);
+    (zones & here != 0).then_some(zones)
+}
+
+/// Whether the card in `slot` may have a static that functions there: it is
+/// no free slot, phased out or face down, and a card in a seat's library, hand
+/// or graveyard (the zones below the battlefield's, `zone::battlefield`) is one
+/// `named` has a static for (`Program::statics_off_field`; `None` knows
+/// nothing). Most slots of a game stop at the last test.
+#[inline]
+fn may_function(named: Option<&[u64]>, slot: &Slot, n: usize, hidden: u16) -> bool {
+    let here = |w: &[u64]| {
+        let word = w.get(usize::from(slot.card / 64)).copied().unwrap_or(0);
+        word >> (slot.card % 64) & 1 != 0
+    };
+    slot.zone != gx_state::zone::NONE
+        && slot.status & hidden == 0
+        && (slot.zone >= gx_state::zone::battlefield(n) || named.is_none_or(here))
 }
 
 #[inline(never)]
@@ -45,6 +84,7 @@ pub(super) fn add(
     // A program with no static ability answers no slot's statics: one flag
     // test, not one lookup per slot (`Program::has_statics`).
     let statics_on = prog.has_statics();
+    let off_field = prog.statics_off_field();
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
         // statics, and the zone bit is only needed for one that has some.
@@ -64,7 +104,7 @@ pub(super) fn add(
             hone::add(b, prog, f, slot, si, effect as u16)?;
             effect += 1;
         }
-        if !statics_on || slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
+        if !statics_on || !may_function(off_field, slot, f.n, hidden) {
             continue;
         }
         let face = crate::chars::printed_face(prog, slot.card, slot.face);
@@ -84,16 +124,11 @@ pub(super) fn add(
         let cases = prog.has_cases();
         let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
         for (idx, st) in statics.iter().enumerate() {
-            if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
+            let gates = (level, cases && !solved);
+            let Some(zones) = zones_now(f, prog, (slot, here), (face, idx as u8, st.zones), gates)
+            else {
                 continue;
-            }
-            if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
-                continue;
-            }
-            let zones = crate::emblem::static_zones(st.zones, slot, prog, f.n);
-            if zones & here == 0 {
-                continue;
-            }
+            };
             let codes = b.dyn_codes;
             let Some(reserve) = (!conds).then_some(0).or_else(|| {
                 cond_reserve(
