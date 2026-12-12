@@ -1,0 +1,78 @@
+# CR 613.1f, 611.3a, 702.122a: a real creature (Oracle id
+# 0659a5b0-9807-4e4c-8af3-b6e233051ad6) gives each Vehicle its controller
+# controls "Crew 2", beside the Vehicle's own printed crew 3 (Oracle id
+# 78d9faff-2ad9-4cf9-a239-27c50435d007). The giver is tapped and cannot pay;
+# a 2/2 and a 1/1 pay the granted crew 2 (one 1/1 alone does not: total power,
+# not a count of creatures). The Vehicle becomes an artifact creature until end
+# of turn. When the giver leaves the battlefield the grant is gone.
+scenario a-real-static-grants-crew-while-its-source-stays
+cites 613.1f 611.3a
+source cr-rule 613.1f
+seats 4
+format duel
+tag activate cost oracle continuous
+def "Pilot Giver" oracle 0659a5b0-9807-4e4c-8af3-b6e233051ad6
+def "Stand-in Wagon" oracle 78d9faff-2ad9-4cf9-a239-27c50435d007
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Pilot Giver" tapped as @giver
+card p1 battlefield "Stand-in Wagon" as @wagon
+card p1 battlefield "Plain Cub" as @cub
+card p1 battlefield "Small Elf" as @elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The grant is the Vehicle's second ability.
+[expect]
+not-type @wagon creature
+offered activate @wagon 1
+
+[actions]
+p1 activate @wagon ability 1
+
+[expect]
+decision p1 choose
+offered choose @cub
+offered choose @elf
+not-offered choose @giver
+
+# One 1/1 is not the total power 2 the grant asks for, though it is one creature.
+[actions]
+p1 choose @elf
+
+[expect]
+decision p1 choose
+not-offered choose done
+
+[actions]
+p1 choose @cub
+
+[expect]
+tapped @cub
+tapped @elf
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @wagon creature
+power @wagon 6
+
+# The giver leaves: the granted crew is gone, though both creatures untap.
+[actions]
+p1 op DESTROY @giver
+p1 op UNTAP @cub
+p1 op UNTAP @elf
+
+[expect]
+zone @giver graveyard
+not-offered activate @wagon 1

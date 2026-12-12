@@ -25,6 +25,12 @@ pub const MUST_ATTACK: u8 = 8;
 /// The object does not untap during its controller's untap step
 /// (`ch_flag::spare::CANT_UNTAP << ch_flag::RULE_SPARE_SHIFT`, CR 502.3).
 pub const CANT_UNTAP: u8 = 16;
+/// All creatures able to block the object do so, from an effect
+/// (`ch_flag::spare::BLOCKED_BY_ALL << ch_flag::RULE_SPARE_SHIFT`, CR 509.1c).
+pub const BLOCKED_BY_ALL: u8 = 32;
+/// The object must be blocked if able, from an effect
+/// (`ch_flag::spare::BE_BLOCKED << ch_flag::RULE_SPARE_SHIFT`, CR 509.1c).
+pub const BE_BLOCKED: u8 = 64;
 
 /// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
 /// not a rule bit: [`crate::combat`]) and for a seat rule (a player rule,
@@ -55,6 +61,17 @@ pub const fn op(x: &Rule) -> Option<Op> {
     match bits(x) {
         Some(b) => Some(Op::Rule(b)),
         None => None,
+    }
+}
+
+/// The part op of a rule change `x` that an effect makes (CR 611.2c): [`op`],
+/// and the two block requirements that name no blocker, which a static
+/// compiles to a combat check of its face instead (`crate::combat`).
+pub const fn effect_op(x: &Rule) -> Option<Op> {
+    match x {
+        Rule::MustBeBlockedByAll => Some(Op::Rule(BLOCKED_BY_ALL)),
+        Rule::MustBeBlocked => Some(Op::Rule(BE_BLOCKED)),
+        _ => op(x),
     }
 }
 

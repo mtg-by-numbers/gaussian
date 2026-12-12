@@ -426,7 +426,50 @@ pub fn counted_noun(rest: &str) -> Option<(&str, bool)> {
         (None, Some((n, _))) => (n, false),
         _ => return None,
     };
-    (!noun.is_empty() && !noun.contains(' ')).then_some((noun, mine))
+    // "Each creature you control with defender" counts some of them only.
+    let whole = !rest.contains(" you control with");
+    (whole && !noun.is_empty() && !noun.contains(' ')).then_some((noun, mine))
+}
+
+/// The mana the one "Add" of a card's text prints, a colour bit per unit: `{T}, Exile a card from your graveyard: Add
+/// {R}.` makes one red. `None` for no such line, two of them, a choice, or an amount that is not printed.
+pub fn printed_yield(text: &str) -> Option<Vec<u8>> {
+    let mut lines = text.lines().filter(|l| l.contains(": Add "));
+    let (line, None) = (lines.next()?, lines.next()) else { return None };
+    let mut rest = line.split_once(": Add ")?.1;
+    let mut units = Vec::new();
+    while let Some((sym, more)) = rest.strip_prefix('{').and_then(|r| r.split_once('}')) {
+        units.push(match sym {
+            "W" => color_bit(0),
+            "U" => color_bit(1),
+            "B" => color_bit(2),
+            "R" => color_bit(3),
+            "G" => color_bit(4),
+            "C" => COLORLESS,
+            _ => return None,
+        });
+        rest = more;
+    }
+    (!units.is_empty() && rest.starts_with('.') && !line.contains(" instead")).then_some(units)
+}
+
+/// A card an activation cost takes from its controller's hand or graveyard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CostCard {
+    Hand,
+    Graveyard,
+    GraveyardCreature,
+}
+
+/// The card the cost of the `ordinal`-th activated ability a text prints takes, mana abilities not counted; `None` for a
+/// cost that takes none, or a text with fewer abilities written out ("{cost}: effect").
+pub fn cost_card(text: &str, ordinal: u16) -> Option<CostCard> {
+    let abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(|(cost, effect)| !effect.starts_with("Add ") && !cost.contains(['"', '(']));
+    let (cost, _) = abilities.into_iter().nth(usize::from(ordinal))?;
+    let cost = cost.to_ascii_lowercase();
+    [("discard a card", CostCard::Hand), ("exile a creature card from your graveyard", CostCard::GraveyardCreature), ("exile a card from your graveyard", CostCard::Graveyard)]
+        .into_iter()
+        .find_map(|(words, card)| cost.contains(words).then_some(card))
 }
 
 /// Whether the text ties `X` to a target's mana value: "target spell with mana value X" does; "each permanent with mana

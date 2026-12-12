@@ -19,6 +19,10 @@ group! {
     /// A trigger on any of several events lowers only its first alternative, so
     /// the other conditions never trigger the shared effect (wrong, CR 603.1b).
     AnyOfFirstAlternativeOnly,
+    /// A trigger on any of several events lowers each alternative past the
+    /// ability hooks, so "up to one target" refuses there (wrong, CR 601.2c,
+    /// 603.1b).
+    OrTriggerDropsUpTo,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -56,6 +60,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.1b"],
         &["a-trigger-on-either-of-two-events-shares-one-body"],
     ),
+    (
+        M::OrTriggerDropsUpTo,
+        &["603.1b"],
+        &["a-trigger-on-either-of-two-events-keeps-its-up-to-target"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -67,6 +76,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::trigger::targets",
     ),
     (M::AnyOfFirstAlternativeOnly, "gx-front::lower::anyof"),
+    (M::OrTriggerDropsUpTo, "gx-front::lower::anyof"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -74,6 +84,7 @@ pub const HOMES: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::AnyOfFirstAlternativeOnly => Some("anyof-first-alternative-only"),
+        M::OrTriggerDropsUpTo => Some("or-trigger-drops-up-to"),
         _ => None,
     }
 }

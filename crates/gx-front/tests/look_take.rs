@@ -512,18 +512,14 @@ fn chain_kinds_stay_out_of_kinds_and_non_matching_chains_refuse() {
     let s = mini_schema();
     let schema = Schema::new(&s).expect("schema");
 
-    // ReorderLibrary with Chosen instead of Random keeps refusal kinds.
+    // ReorderLibrary with Chosen instead of Random refuses by its part.
     let chosen = look_take_chain(6, 1, r#"{"kind":"CardType","args":"Artifact"}"#, true, HAND)
         .replace(r#""order":"Random""#, r#""order":"Chosen""#);
     let err = lower::judge(&schema, &spell_face(&chosen)).unwrap_err();
-    assert!(err.contains(&"Operation::LookAt".to_owned()), "{err:?}");
-    assert!(
-        err.contains(&"Operation::ReorderLibrary".to_owned()),
-        "{err:?}"
-    );
-    assert!(err.contains(&"CardOrder::Chosen".to_owned()), "{err:?}");
+    // The reader of `look_read` names the part it does not know.
+    assert_eq!(err, vec!["shape:look rest"], "{err:?}");
 
-    // Move to Exile keeps refusal kinds.
+    // Move to Exile refuses by its part.
     let exile = look_take_chain(
         4,
         1,
@@ -532,11 +528,7 @@ fn chain_kinds_stay_out_of_kinds_and_non_matching_chains_refuse() {
         r#"{"Exile":{"visibility":"FaceUp"}}"#,
     );
     let err = lower::judge(&schema, &spell_face(&exile)).unwrap_err();
-    assert!(err.contains(&"Operation::LookAt".to_owned()), "{err:?}");
-    assert!(
-        err.contains(&"Operation::ChooseObjects".to_owned()),
-        "{err:?}"
-    );
+    assert_eq!(err, vec!["shape:look to"], "{err:?}");
 
     // Reveal without a preceding Search refuses Operation::Reveal.
     let lone_reveal = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Reveal","args":{"objects":{"kind":"Selected","args":0}}}}}"#;

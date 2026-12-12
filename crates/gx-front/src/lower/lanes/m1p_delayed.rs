@@ -18,6 +18,14 @@
 //! one that names no earlier exile of its own body, and one nested in a
 //! conditional, a choice or a modal body refuses `shape:delayed return`.
 //!
+//! A delayed body that acts on one object only, the one a move of a target
+//! made (`Result`), or the new object the creating trigger's subject became
+//! (`EventDestination`, `Query` of it; the source's own death reads it the same
+//! way), holds it as `DelayedTrigger.hold = One(TargetBecame(i))` or
+//! `One(EventDestination)` and reads `ObjSet::Held` in the body (CR 603.7c,
+//! 400.7). The references come from `m1_l19`'s marks through `filter::obj_ref`;
+//! two different ones in one body, or one with a named event subject, refuse.
+//!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
 use super::m1_thisway::{body_map, with};
@@ -174,6 +182,10 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
         if subject.is_some() || !null(d.get("intervening_if")) {
             return Err(denied());
         }
+        let mut made = None;
+        if let (Some(b), Some(r)) = (swap_outer(body, &mut made, &made_ref), made) {
+            return lower_immediate(&with(d, "body", b), Some(ObjSet::One(r)));
+        }
         let mut target = None;
         let body2 = swap_outer(body, &mut target, &|v| {
             (kind(v) == Some("One") && kind(args(v)) == Some("Target"))
@@ -321,6 +333,30 @@ fn swap_outer<T: PartialEq>(
             kv.iter().map(|(k, x)| Some((k.clone(), swap_outer(x, seen, take)?))).collect::<Option<Vec<_>>>().map(Value::Obj)
         }
         other => Some(other.clone()),
+    }
+}
+
+/// The object a move made or the event's subject became, as `One(..)` of a
+/// node the `m1_l19` lane marked (one reading, `filter::obj_ref`): the object
+/// the delayed trigger holds as the creating ability resolves (CR 603.7c,
+/// 400.7). The source's own move is read as the event's subject, which is the
+/// source (`FOLLOW`); an unmarked node, an Aura's host and every other form
+/// refuse.
+fn made_ref(v: &Value) -> Option<ObjRef> {
+    if kind(v) != Some("One") {
+        return None;
+    }
+    let x = args(v);
+    let r = match kind(x)? {
+        "Result" | "Query" | "EventDestination" => crate::lower::filter::obj_ref(x).ok()?,
+        _ => return None,
+    };
+    match (kind(x)?, r) {
+        ("Result", ObjRef::TargetBecame(i)) => Some(ObjRef::TargetBecame(i)),
+        ("Query" | "EventDestination", ObjRef::SourceBecame | ObjRef::EventDestination) => {
+            Some(ObjRef::EventDestination)
+        }
+        _ => None,
     }
 }
 

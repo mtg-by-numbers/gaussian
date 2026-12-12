@@ -53,7 +53,7 @@ fn a_blocked_game_thread_still_shows_a_growing_time() {
             let _guard = run.install();
             let s = slot().expect("installed");
             s.begin(7, 100);
-            s.posed(2, DecisionKind::DeclareBlockers, 5, 3);
+            s.posed(2, DecisionKind::DeclareBlockers, 5, (3, 3));
             posed.send(()).expect("main waits");
             // The engine hangs here: no counter moves until released.
             release_rx.recv().expect("released");
@@ -106,7 +106,7 @@ fn an_applied_answer_counts_for_its_seat() {
     let _g = run.install();
     let s = slot().expect("installed");
     s.begin(1, 10);
-    s.posed(1, DecisionKind::Priority, 2, 1);
+    s.posed(1, DecisionKind::Priority, 2, (1, 3));
     let since = s.answered(1);
     s.applied(1, since);
     let text = run.render(false);
@@ -114,6 +114,23 @@ fn an_applied_answer_counts_for_its_seat() {
     assert!(text.contains("{\"seat\":1,\"think_ms\":"), "{text}");
     assert!(
         text.contains("\"longest_turn\":1,\"longest_decision\":1"),
+        "{text}"
+    );
+}
+
+/// A search's simulations done show against its budget, and never stop it.
+#[test]
+fn a_search_probe_counts_simulations_and_never_stops() {
+    let run = Run::new(meta());
+    let _g = run.install();
+    let s = slot().expect("installed");
+    s.begin(1, 10);
+    s.posed(1, DecisionKind::Priority, 2, (1, 3));
+    let mut probe = sims(100);
+    assert!(!probe.stop(37));
+    let text = run.render(false);
+    assert!(
+        text.contains("\"step\":\"main1\",\"sims_done\":37,\"sims_budget\":100"),
         "{text}"
     );
 }

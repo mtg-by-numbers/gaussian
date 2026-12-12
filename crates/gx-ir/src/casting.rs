@@ -144,4 +144,7 @@ pub enum Casting {
     /// paid to choose all modes of a modal spell instead of its normal mode
     /// count (CR 118.8, 601.2b).
     Entwine(Box<crate::cost::Cost>),
+    /// CR 601.3, 508.1: cast only during the declare attackers step, and only
+    /// if a creature was declared as an attacker against the caster in it.
+    OnlyWhenAttacked,
 }

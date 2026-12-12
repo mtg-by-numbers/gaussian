@@ -42,11 +42,11 @@ fn up_to(n: u8) -> String {
     format!(r#"{{"UpTo":{{"args":{n},"kind":"Constant"}}}}"#)
 }
 
-fn put(destination: &str, selected: u8) -> Value {
-    json(&format!(
+fn put_text(destination: &str, selected: u8) -> String {
+    format!(
         r#"{{"kind":"Move","args":{{"objects":{{"kind":"Selected","args":{selected}}},
         "destination":{destination},"qualifiers":[]}}}}"#
-    ))
+    )
 }
 
 const BATTLEFIELD_TAPPED: &str = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],
@@ -57,6 +57,26 @@ fn look(k: &str, amount: &str, who: &str) -> Value {
     json(&format!(
         r#"{{"kind":"{k}","args":{{"amount":{amount},"players":{{"kind":"One","args":{who}}}}}}}"#
     ))
+}
+
+/// `op` as the instruction right after a search that kept its cards as
+/// result 0 (CR 701.23): a move of selected cards names that search.
+fn after_search(op: &str) -> Result<Effect, String> {
+    let body = json(&format!(
+        r#"{{"instructions":[{{"kind":"Effect","args":{{"result":0,"operation":{}}}}},
+        {{"kind":"Effect","args":{{"result":4294967295,"operation":{}}}}}]}}"#,
+        search_text(&up_to(1)),
+        op
+    ));
+    let b = ability::body(Some(&body), Vec::new())?;
+    b.effects.get(1).cloned().ok_or_else(|| "one effect".into())
+}
+
+fn lowered_put(op: &str) -> Library {
+    match after_search(op) {
+        Ok(Effect::Library(l)) => *l,
+        other => panic!("not a library effect: {other:?}"),
+    }
 }
 
 fn lowered(op: &Value) -> Library {
@@ -174,7 +194,7 @@ fn a_shuffle_lowers() {
 #[test]
 fn a_put_of_the_found_cards_lowers() {
     assert_eq!(
-        lowered(&put(BATTLEFIELD_TAPPED, 0)),
+        lowered_put(&put_text(BATTLEFIELD_TAPPED, 0)),
         Library::Put {
             from: Chosen::Selected(0),
             to: Dest::Battlefield,
@@ -183,23 +203,23 @@ fn a_put_of_the_found_cards_lowers() {
         }
     );
     let untapped = BATTLEFIELD_TAPPED.replace("\"tapped\":true", "\"tapped\":false");
-    let Library::Put { tapped, .. } = lowered(&put(&untapped, 0)) else {
+    let Library::Put { tapped, .. } = lowered_put(&put_text(&untapped, 0)) else {
         panic!()
     };
     assert!(!tapped);
     let owner =
         BATTLEFIELD_TAPPED.replace(r#"{"Player":{"kind":"AbilityController"}}"#, r#""Owner""#);
-    let Library::Put { controller, .. } = lowered(&put(&owner, 0)) else {
+    let Library::Put { controller, .. } = lowered_put(&put_text(&owner, 0)) else {
         panic!()
     };
     assert_eq!(controller, PlayerRef::You);
     let hand = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
-    let Library::Put { to, .. } = lowered(&put(hand, 0)) else {
+    let Library::Put { to, .. } = lowered_put(&put_text(hand, 0)) else {
         panic!()
     };
     assert_eq!(to, Dest::Zone(Destination::Hand));
     let gy = r#"{"OwnersGraveyard":{"counters":[],"states":[]}}"#;
-    let Library::Put { to, .. } = lowered(&put(gy, 0)) else {
+    let Library::Put { to, .. } = lowered_put(&put_text(gy, 0)) else {
         panic!()
     };
     assert_eq!(to, Dest::Zone(Destination::Graveyard));
@@ -259,13 +279,13 @@ fn the_shapes_it_leaves_refuse_by_name() {
     assert_eq!(r(excl), "shape:shuffle excluding");
     // An arrival with a counter, another result, a controller of its own.
     let counters = BATTLEFIELD_TAPPED.replace(r#""counters":[]"#, r#""counters":[1]"#);
-    assert_eq!(r(put(&counters, 0)), "shape:arrival");
-    assert_eq!(r(put(BATTLEFIELD_TAPPED, 1)), "shape:selected");
+    assert_eq!(refusal(after_search(&put_text(&counters, 0))), "shape:arrival");
+    assert_eq!(refusal(after_search(&put_text(BATTLEFIELD_TAPPED, 1))), "shape:selected");
     let theirs = BATTLEFIELD_TAPPED.replace(
         r#""controller":null"#,
         r#""controller":{"Player":{"kind":"AbilityController"}}"#,
     );
-    assert_eq!(r(put(&theirs, 0)), "shape:arrival");
+    assert_eq!(refusal(after_search(&put_text(&theirs, 0))), "shape:arrival");
 }
 
 /// The ops it does not take keep today's refusals: a scry or surveil that
@@ -293,7 +313,7 @@ fn what_it_does_not_take_keeps_todays_refusal() {
     }
     let exile = r#"{"Exile":{"visibility":"FaceUp"}}"#;
     assert_eq!(
-        refusal(ability::effect(&put(exile, 0))),
+        refusal(after_search(&put_text(exile, 0))),
         "ObjectSet::Selected"
     );
     let of_source = json(&format!(

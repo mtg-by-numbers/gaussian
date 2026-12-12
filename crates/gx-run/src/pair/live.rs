@@ -22,8 +22,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gx_core::control::{Decision, DecisionKind};
+use gx_search::sim::Stop;
 
-use super::game::N;
+use super::game::{N, St};
 use super::json::quote;
 
 /// The file's schema version.
@@ -59,6 +60,11 @@ pub struct Slot {
     waiting: AtomicU8,
     kind: AtomicU8,
     options: AtomicU16,
+    /// The turn plan's step the decision was posed in (a `step::id`).
+    step: AtomicU8,
+    /// Simulations done and the budget of the search at this decision.
+    sims: AtomicU32,
+    budget: AtomicU32,
     in_game: AtomicBool,
     seats: [SeatTime; N],
 }
@@ -77,6 +83,9 @@ impl Slot {
             waiting: AtomicU8::new(NONE),
             kind: AtomicU8::new(0),
             options: AtomicU16::new(0),
+            step: AtomicU8::new(0),
+            sims: AtomicU32::new(0),
+            budget: AtomicU32::new(0),
             in_game: AtomicBool::new(false),
             seats: Default::default(),
         }
@@ -96,8 +105,13 @@ impl Slot {
         self.in_game.store(true, Relaxed);
     }
 
-    /// A decision is posed to `seat`: `kind`, `options` answers, in `turn`.
-    pub fn posed(&self, seat: u8, kind: DecisionKind, options: u16, turn: u32) {
+    /// A decision is posed to `seat`: `kind`, `options` answers, in `turn`
+    /// at `step`.
+    pub fn posed(&self, seat: u8, kind: DecisionKind, options: u16, at: (u32, u8)) {
+        let (turn, step) = at;
+        self.step.store(step, Relaxed);
+        self.sims.store(0, Relaxed);
+        self.budget.store(0, Relaxed);
         self.kind.store(kind as u8, Relaxed);
         self.options.store(options, Relaxed);
         self.turn.store(turn, Relaxed);
@@ -220,10 +234,11 @@ pub fn begin(seed: u64, cap: u64) {
     }
 }
 
-/// `dec` is posed in `turn`, on a thread with a slot `p`.
-pub fn posed(p: &Option<Arc<Slot>>, dec: &Decision, turn: u32) {
+/// `dec` is posed in `g`, on a thread with a slot `p`.
+pub fn posed(p: &Option<Arc<Slot>>, dec: &Decision, g: &St) {
     if let Some(s) = p {
-        s.posed(dec.answerer, dec.kind, dec.count, turn);
+        let at = (g.turn_plan.turn_no, g.turn_plan.cursor);
+        s.posed(dec.answerer, dec.kind, dec.count, at);
     }
 }
 
@@ -237,6 +252,49 @@ pub fn applied(p: &Option<Arc<Slot>>, dec: &Decision, since: u64) {
     if let Some(s) = p {
         s.applied(dec.answerer, since);
     }
+}
+
+/// A search's budget: [`Stop`] that never stops and stores the simulations done
+/// where the writer reads them. The search's result is the same with it as
+/// with [`gx_search::sim::Never`].
+pub struct Sims(Option<Arc<Slot>>);
+
+/// The probe of a search of `budget` simulations at the decision just posed.
+pub fn sims(budget: u32) -> Sims {
+    let s = slot();
+    if let Some(s) = &s {
+        s.budget.store(budget, Relaxed);
+    }
+    Sims(s)
+}
+
+impl Stop for Sims {
+    #[inline]
+    fn stop(&mut self, sims_done: u32) -> bool {
+        if let Some(s) = &self.0 {
+            s.sims.store(sims_done, Relaxed);
+        }
+        false
+    }
+}
+
+/// The turn plan step `id`, by name.
+pub fn step_name(id: u8) -> &'static str {
+    const NAMES: [&str; 12] = [
+        "untap",
+        "upkeep",
+        "draw",
+        "main1",
+        "begin_combat",
+        "attackers",
+        "blockers",
+        "damage",
+        "end_combat",
+        "main2",
+        "end",
+        "cleanup",
+    ];
+    NAMES.get(usize::from(id)).copied().unwrap_or("?")
 }
 
 /// A game over: tallies. `stalled` and `capped` as the game's result said.
@@ -278,7 +336,7 @@ impl Run {
         let eta = (rate > 0.0 && games < m.total).then(|| (m.total - games) as f64 / rate * 3600.0);
         let list = |v: &[String]| v.iter().map(|s| quote(s)).collect::<Vec<_>>().join(",");
         let mut o = format!(
-            "{{\"schema\":{SCHEMA},\"pid\":{},\"done\":{done},\"started_unix\":{},\"elapsed_ms\":{},\
+            "{{\"schema\":{SCHEMA},\"tool\":\"pair\",\"pid\":{},\"done\":{done},\"started_unix\":{},\"elapsed_ms\":{},\
 \"commit\":{},\"arms\":[{}],\"lists\":{},\"seeds\":[{},{}],\"command\":[{}],\
 \"games_done\":{games},\"games_total\":{},\"games_per_hour\":{rate:.2},\"eta_secs\":{},\
 \"stalled\":{},\"capped\":{},\"workers\":[",
@@ -326,12 +384,15 @@ fn worker(o: &mut String, s: &Slot, now: u64) {
     };
     o.push_str(&format!(
         "{{\"in_game\":{in_game},\"seed\":{},\"rotation\":{},\"turn\":{},\"decisions\":{},\
-\"cap\":{},\"since_transition_ms\":{},\"waiting\":{wait},\"seat_time\":[",
+\"cap\":{},\"step\":\"{}\",\"sims_done\":{},\"sims_budget\":{},\"since_transition_ms\":{},\"waiting\":{wait},\"seat_time\":[",
         s.seed.load(Relaxed),
         s.rotation.load(Relaxed),
         s.turn.load(Relaxed),
         s.decisions.load(Relaxed),
         s.cap.load(Relaxed),
+        step_name(s.step.load(Relaxed)),
+        s.sims.load(Relaxed),
+        s.budget.load(Relaxed),
         if in_game {
             ms(since).to_string()
         } else {

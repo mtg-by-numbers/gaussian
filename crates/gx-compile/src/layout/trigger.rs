@@ -94,7 +94,9 @@ pub(super) fn trigger_row_with(
     if c.reads_event_subject && batch {
         return Err("engine:event subject on a batch trigger".into());
     }
-    this |= event_bits(ev, batch, nth, c.reads_group);
+    // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
+    // not a batch of the event's objects: its row carries no `GROUP` mark.
+    this |= event_bits(ev, batch, nth, c.reads_group && !held);
     let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;

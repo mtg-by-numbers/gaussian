@@ -15,12 +15,17 @@ group! {
     /// enchanted creature is red", does not test that object: any host turns
     /// the static on (CR 611.3a, 303.4).
     HostFilterIgnored,
+    /// A static gated on its own source, "as long as this has four or more
+    /// counters", does not test the source: it always applies (CR 611.3a,
+    /// 122.1).
+    SourceNotTested,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::GateFilterIgnored, "static-gate-filter-ignored"),
     (M::HostFilterIgnored, "static-host-filter-ignored"),
+    (M::SourceNotTested, "static-source-filter-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -42,10 +47,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.3a"],
         &["a-static-gated-on-its-hosts-colour"],
     ),
+    (
+        M::SourceNotTested,
+        &["611.3a"],
+        &["a-static-gated-on-its-own-counters"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::GateFilterIgnored, "gx-view::chars::scope"),
     (M::HostFilterIgnored, "gx-view::chars::scope"),
+    (M::SourceNotTested, "gx-view::chars::scope"),
 ];

@@ -176,7 +176,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::FilteredCountIgnoresFilter,
         &["601.2f"],
-        &["a-spell-costs-less-while-an-opponent-controls-creatures"],
+        &[
+            "a-spell-costs-less-while-an-opponent-controls-creatures",
+            "a-real-spell-costs-less-for-each-attacking-creature",
+        ],
     ),
 ];
 
