@@ -272,7 +272,7 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 603.2, 122.1a: counters put is its own occurrence.
         T::CountersPut { .. } => Class::Other(9),
         // Seam M1-IR2: each its own occurrence (CR 603.8, 717.2a).
-        T::State(_) => Class::Other(11),
+        T::State(_) | T::StateCount(..) => Class::Other(11),
         T::ClassLevel { .. } => Class::Other(12),
         // Seam 12-04 (SEAM-LAY-1): a chapter is never disjoint from another
         // chapter of the same Saga (CR 715.2a); a transform or convert
