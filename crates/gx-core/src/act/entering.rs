@@ -99,6 +99,7 @@ pub(crate) mod grant;
 pub(crate) mod meld;
 mod own;
 mod remove_all;
+mod spell_fact;
 pub(crate) mod stamps;
 
 pub(crate) use own::create_owner;
@@ -491,14 +492,8 @@ fn counted_amount<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    if c.cmp == gx_prog::enter::counted::MANA_SPENT {
-        let obj = if ev.cause == Cause::Create as u8 {
-            0
-        } else {
-            ev.a
-        };
-        let n = crate::mana::spent::read(g, None, obj, c.value as u8);
-        return Ok(u16::try_from(n).unwrap_or(u16::MAX));
+    if let Some(n) = spell_fact::read(g, c, si, ev) {
+        return Ok(n);
     }
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let controller = if ev.cause == Cause::Create as u8 {

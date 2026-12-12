@@ -241,3 +241,29 @@ fn real_mana_spent_faces_lower() {
         );
     }
 }
+
+#[test]
+fn enter_counters_for_each_time_kicked_lower() {
+    let repl = |amt: &str| {
+        json(&format!(
+            r#"{{"kind":"Replacement","args":{{"active":"SourceEntering","event":{{"Enter":{{"objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"ModifyEvent","args":{{"change":{{"AddCounters":{{"kind":{{"PowerToughness":[1,1]}},"amount":{amt}}}}}}}}},"result":4294967295}}}}]}}}}}}"#
+        ))
+    };
+    // CR 702.33d, 614.1c: "for each time it was kicked", the source's own.
+    let ab = ability::ability(&repl(&format!(
+        r#"{{"kind":"TimesKicked","args":{SOURCE}}}"#
+    )))
+    .expect("kicked entry lowers");
+    let Ability::Enter(e) = ab else {
+        panic!("expected Ability::Enter, got {ab:?}");
+    };
+    assert_eq!(e.counters, vec![(Counter::PlusOne, Num::Kicks)]);
+
+    // Another object's kicks are not an entry amount.
+    assert_eq!(
+        ability::ability(&repl(&format!(
+            r#"{{"kind":"TimesKicked","args":{EVENT_SUBJECT}}}"#
+        ))),
+        Err("shape:enter counter amount".to_owned())
+    );
+}
