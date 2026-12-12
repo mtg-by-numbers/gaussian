@@ -428,11 +428,13 @@ fn run_attn(a: &Args) -> Result<(), String> {
     };
     let mem_mb = d.mem_bytes() as f64 / (1024.0 * 1024.0);
     println!(
-        "gx-train fit --arch attn: {} train files, {} eval files, train {}, held out {}; seats {}; facts {}; mem {:.1} MiB",
+        "gx-train fit --arch attn: {} train files, {} eval files, train {}, held out {}, no-winner {} ({:.1}%); seats {}; facts {}; mem {:.1} MiB",
         a.files.len(),
         a.eval_files.len(),
         d.train.len(),
         d.held.len(),
+        d.no_winner,
+        100.0 * d.no_winner_share(),
         d.seats,
         if has_facts { "fixed" } else { "none" },
         mem_mb,
@@ -493,13 +495,15 @@ fn run(a: &Args) -> Result<(), String> {
         (meta.key, false, meta.records, meta.seats, meta.digests, d)
     };
     println!(
-        "gx-train fit: {} files, corpus key {:#018x} ({}), {} samples: train {}, held out {}; seats {}",
+        "gx-train fit: {} files, corpus key {:#018x} ({}), {} samples: train {}, held out {}, no-winner {} ({:.1}%); seats {}",
         a.files.len(),
         key,
         if cached { "cached" } else { "cold" },
         total,
         d.train.len(),
         d.held.len(),
+        d.no_winner,
+        100.0 * d.no_winner_share(),
         seats
     );
     for (p, dg) in a.files.iter().zip(&digests) {

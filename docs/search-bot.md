@@ -116,7 +116,7 @@ for every seat. `gx-infer`'s model kit and `gxnet kit` check them on a file.
 | Encoders | `rows/1` (reference), `rows/2` (adds keywords, colours, relations), `rows/3` (`gx-encode::rows::v3`, with `CardFacts` from the compiled program) |
 | Architectures | `uniform/1`, `mlp/1`, `attn/1` (a latent-attention set model, `gx-infer::attn`) |
 | Trainer | `gx-train fit --arch mlp\|attn`, float shadow, bit-reproducible at any thread count; exports `gxnet/2` |
-| Records | `pair --train-record DIR` writes `gxtrain/1` samples; `--train-all-seats`, `--train-all-views`, `--train-pol-min-sims N`, `--train-record-leaves N`, `--train-samples-per-seat K`; `--record DIR` writes `gxgame/1` |
+| Records | `pair --train-record DIR` writes `gxtrain/1` samples; `--train-all-seats`, `--train-all-views`, `--train-capped-no-winner`, `--train-pol-min-sims N`, `--train-record-leaves N`, `--train-samples-per-seat K`; `--record DIR` writes `gxgame/1` |
 
 ### rows/3 and attn/1
 

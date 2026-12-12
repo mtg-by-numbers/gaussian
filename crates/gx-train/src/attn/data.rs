@@ -101,6 +101,8 @@ pub struct AttnData {
     pub opt_q_mask_arena: Vec<bool>,
     pub train: Vec<usize>,
     pub held: Vec<usize>,
+    /// Samples from capped games recorded with an explicit no-winner outcome.
+    pub no_winner: usize,
     pub agree_obs: Vec<Owned>,
 }
 
@@ -300,6 +302,7 @@ fn ingest_sample<R: Borrow<Record>>(
     let (opt_q_off, opt_q_len) = push_opt_q(data, r, n_opts, one_f)?;
 
     data.obs.push(r)?;
+    data.no_winner += usize::from(r.is_no_winner());
     let idx = data.targets.len();
     data.targets.push(SampleTargets {
         value: value_opt.unwrap_or([0.0; MAX_SEATS]),
@@ -513,6 +516,7 @@ impl AttnData {
             opt_q_mask_arena: Vec::new(),
             train: Vec::new(),
             held: Vec::new(),
+            no_winner: 0,
             agree_obs: Vec::with_capacity(agree.min(4096)),
         }
     }
@@ -672,6 +676,16 @@ impl AttnData {
             opt_q,
             opt_q_mask,
             drop_seed,
+        }
+    }
+
+    /// Share of ingested samples from capped games with an explicit no-winner outcome.
+    pub fn no_winner_share(&self) -> f64 {
+        let total = self.train.len() + self.held.len();
+        if total == 0 {
+            0.0
+        } else {
+            self.no_winner as f64 / total as f64
         }
     }
 

@@ -409,3 +409,42 @@ fn train_all_views_records_every_live_seat_with_legal_views_and_jobs_identical()
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn train_capped_no_winner_records_zero_shares_and_is_jobs_identical() {
+    let base = ["--candidate", SEARCH, "--field", SEARCH, "--seeds", "1..1", "--commit", COMMIT];
+    assert!(run_pair(&[&base[..], &["--train-capped-no-winner"]].concat()).is_err());
+
+    let dir = pair_dir("capped-no-winner");
+    let dir_s = dir.to_string_lossy().into_owned();
+    let rec = [
+        "--candidate", SEARCH, "--field", SEARCH, "--seeds", "1..2", "--rotations", "1",
+        "--cap", "200", "--commit", COMMIT, "--train-record", &dir_s, "--train-all-seats",
+        "--train-samples-per-seat", "2", "--train-record-leaves", "2",
+    ];
+    for (jobs, stem) in [("1", "nw1"), ("2", "nw2")] {
+        let out = dir.join(format!("{stem}.json")).to_string_lossy().into_owned();
+        let a = [&rec[..], &["--train-capped-no-winner", "--jobs", jobs, "--out", &out]].concat();
+        run_pair(&a).expect("pair with --train-capped-no-winner");
+    }
+    let b1 = std::fs::read(dir.join("nw1.gxtrain")).expect("nw1.gxtrain");
+    assert_eq!(b1, std::fs::read(dir.join("nw2.gxtrain")).expect("nw2"), "byte-identical across --jobs");
+    let r = tr::read(&b1).expect("gxtrain/1");
+    assert_eq!((r.games.len(), r.torn), (2, 0));
+    for g in &r.games {
+        assert_eq!(g.result.end, gx_log::game::End::Capped);
+        assert_eq!(g.result.shares, vec![0; 4], "capped no-winner sets all shares to 0");
+        assert_valid_place2(g);
+    }
+
+    // Default (without --train-capped-no-winner) stays unchanged: capped games split pot among live seats.
+    let def_out = dir.join("def.json").to_string_lossy().into_owned();
+    run_pair(&[&rec[..], &["--out", &def_out]].concat()).expect("default pair");
+    let r_def = tr::read(&std::fs::read(dir.join("def.gxtrain")).expect("def")).expect("read");
+    for g in &r_def.games {
+        assert_eq!(g.result.end, gx_log::game::End::Capped);
+        let sum: u64 = g.result.shares.iter().sum();
+        assert!((65_533..=65_536).contains(&sum), "default keeps split shares: {:?}", g.result.shares);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

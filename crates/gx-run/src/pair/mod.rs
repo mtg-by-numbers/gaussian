@@ -111,6 +111,8 @@ struct Args {
     train_all_seats: bool,
     /// `--train-all-views`: record every live seat's view of each sampled position.
     train_all_views: bool,
+    /// `--train-capped-no-winner`: record capped games with all-zero shares.
+    train_capped_no_winner: bool,
     /// `--train-pol-min-sims N`: gate root policy targets (`cands`) on searches
     /// with at least `N` simulations (`0` = record policy on all searches).
     train_pol_min_sims: u32,
@@ -190,6 +192,7 @@ impl Args {
             sinks.train = Some(
                 tr.with_all_seats(self.train_all_seats)
                     .with_all_views(self.train_all_views)
+                    .with_capped_no_winner(self.train_capped_no_winner)
                     .with_pol_min_sims(self.train_pol_min_sims)
                     .with_record_leaves(self.train_record_leaves)
                     .with_samples_per_seat(self.train_samples_per_seat),

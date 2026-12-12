@@ -146,6 +146,8 @@ pub struct Trainer {
     all_seats: bool,
     /// Record every live seat's view of each sampled position (`--train-all-views`).
     all_views: bool,
+    /// Record capped games with all-zero outcome shares (`--train-capped-no-winner`).
+    capped_no_winner: bool,
     /// Minimum simulations (`Outcome::sims`) required to record root policy
     /// targets (`cands`). Faster searches still record state and value targets
     /// with an empty candidate list (KataGo playout-cap policy gating).
@@ -165,6 +167,9 @@ pub struct Trainer {
     leaf_samples: u64,
     /// Non-acting live seat views written (`--train-all-views`).
     alt_views: u64,
+    /// Capped games and their samples recorded with no-winner shares.
+    no_winner_games: u64,
+    no_winner_samples: u64,
     /// Searched decisions not written: refused by the encoder or the writer.
     unfit: u64,
     /// Recorded samples whose policy targets were gated (`o.sims < pol_min_sims`).
@@ -199,15 +204,36 @@ impl Trainer {
         let mut b = Vec::new();
         rec::header(&h, &mut b);
         file.write_all(&b).map_err(at)?;
-        Ok(Trainer {
-            name: name.to_owned(),
+        let mut t = Self::empty(
+            reg,
+            name.to_owned(),
+            h,
+            Sink::File(file),
+            path.to_owned(),
+            &s,
+        );
+        t.bytes = b.len() as u64;
+        Ok(t)
+    }
+
+    fn empty(
+        reg: Registry,
+        name: String,
+        h: Header,
+        sink: Sink,
+        path: PathBuf,
+        s: &Schema,
+    ) -> Trainer {
+        Trainer {
+            name,
             h,
             w: rec::Writer::default(),
-            sink: Sink::File(file),
-            path: path.to_owned(),
+            sink,
+            path,
             seat: 0,
             all_seats: false,
             all_views: false,
+            capped_no_winner: false,
             pol_min_sims: 0,
             pool: GamePool::new(None, 0),
             left: [0; N],
@@ -220,13 +246,15 @@ impl Trainer {
             samples: 0,
             leaf_samples: 0,
             alt_views: 0,
+            no_winner_games: 0,
+            no_winner_samples: 0,
             unfit: 0,
             pol_gated: 0,
             lands_first_skipped: 0,
-            bytes: b.len() as u64,
+            bytes: 0,
             err: None,
             reg,
-        })
+        }
     }
 
     /// Records searched decisions from every seat when `all` is true.
@@ -238,6 +266,12 @@ impl Trainer {
     /// Records every live seat's view of each sampled position when `all` is true.
     pub fn with_all_views(mut self, all: bool) -> Self {
         self.all_views = all;
+        self
+    }
+
+    /// Records capped games with an explicit no-winner outcome (all shares 0) when `on` is true.
+    pub fn with_capped_no_winner(mut self, on: bool) -> Self {
+        self.capped_no_winner = on;
         self
     }
 
@@ -270,34 +304,20 @@ impl Trainer {
         let s = *seat_encoder(&reg, &self.name)
             .expect("validated encoder")
             .schema();
-        Trainer {
-            name: self.name.clone(),
-            h: self.h.clone(),
-            w: rec::Writer::default(),
-            sink: Sink::Buf(Vec::new()),
-            path: self.path.clone(),
-            seat: 0,
-            all_seats: self.all_seats,
-            all_views: self.all_views,
-            pol_min_sims: self.pol_min_sims,
-            pool: GamePool::new(self.pool.root_cap(), self.pool.leaf_cap()),
-            left: [0; N],
-            cells: vec![0; s.cells()],
-            rows: vec![0; s.blocks.len()],
-            options: Vec::new(),
-            dv: Box::new(Dv::ZERO),
-            x: Box::new(Scratch::ZERO),
-            games: 0,
-            samples: 0,
-            leaf_samples: 0,
-            alt_views: 0,
-            unfit: 0,
-            pol_gated: 0,
-            lands_first_skipped: 0,
-            bytes: 0,
-            err: None,
+        let mut tr = Self::empty(
             reg,
-        }
+            self.name.clone(),
+            self.h.clone(),
+            Sink::Buf(Vec::new()),
+            self.path.clone(),
+            &s,
+        );
+        tr.all_seats = self.all_seats;
+        tr.all_views = self.all_views;
+        tr.capped_no_winner = self.capped_no_winner;
+        tr.pol_min_sims = self.pol_min_sims;
+        tr.pool = GamePool::new(self.pool.root_cap(), self.pool.leaf_cap());
+        tr
     }
 
     /// Appends a buffered worker [`Trainer`]'s frames and counters into `self`.
@@ -317,6 +337,8 @@ impl Trainer {
         self.samples += other.samples;
         self.leaf_samples += other.leaf_samples;
         self.alt_views += other.alt_views;
+        self.no_winner_games += other.no_winner_games;
+        self.no_winner_samples += other.no_winner_samples;
         self.unfit += other.unfit;
         self.pol_gated += other.pol_gated;
         self.lands_first_skipped += other.lands_first_skipped;
@@ -625,18 +647,23 @@ impl Trainer {
         if self.pool.buffered() {
             self.flush_pool();
         }
-        let (end, place2, shares) = match r {
+        let game_samples = self.w.samples();
+        let (end, place2, shares, no_winner) = match r {
             Ok(p) => {
-                let share = stats::shares(p);
-                let k = share.iter().filter(|&&s| s > 0.0).count() as u64;
-                let pot = (POT as u64).checked_div(k).unwrap_or(0);
-                (
-                    if p.over { End::Over } else { End::Capped },
-                    stats::places(p).map(|x| (x * 2.0).round() as u8).to_vec(),
-                    share.map(|s| if s > 0.0 { pot } else { 0 }).to_vec(),
-                )
+                let place2 = stats::places(p).map(|x| (x * 2.0).round() as u8).to_vec();
+                let nw = !p.over && self.capped_no_winner;
+                let shares = if nw {
+                    vec![0; N]
+                } else {
+                    let share = stats::shares(p);
+                    let k = share.iter().filter(|&&s| s > 0.0).count() as u64;
+                    let pot = (POT as u64).checked_div(k).unwrap_or(0);
+                    share.map(|s| if s > 0.0 { pot } else { 0 }).to_vec()
+                };
+                let end = if p.over { End::Over } else { End::Capped };
+                (end, place2, shares, nw)
             }
-            Err(_) => (End::Stalled, vec![0; N], vec![0; N]),
+            Err(_) => (End::Stalled, vec![0; N], vec![0; N], false),
         };
         let seats = usize::from(self.h.seats);
         let (mut place2, mut shares, mut left) = (place2, shares, self.left.to_vec());
@@ -661,6 +688,10 @@ impl Trainer {
         match wrote {
             Ok(()) => {
                 self.games += 1;
+                if no_winner {
+                    self.no_winner_games += 1;
+                    self.no_winner_samples += game_samples;
+                }
                 self.bytes += b.len() as u64;
             }
             Err(e) => {
@@ -683,30 +714,31 @@ impl Trainer {
         } else {
             String::new()
         };
-        let gated = if self.pol_gated > 0 {
-            format!(", {} policy-gated", self.pol_gated)
-        } else {
-            String::new()
+        let tag = |n: u64, what: &str| {
+            if n > 0 {
+                format!(", {n} {what}")
+            } else {
+                String::new()
+            }
         };
-        let leaves = if self.leaf_samples > 0 {
-            format!(", {} leaves", self.leaf_samples)
-        } else {
-            String::new()
-        };
-        let alts = if self.alt_views > 0 {
-            format!(", {} alt-views", self.alt_views)
-        } else {
-            String::new()
+        let pct = 100.0 * self.no_winner_samples as f64 / self.samples.max(1) as f64;
+        let no_win = match self.no_winner_games {
+            0 => String::new(),
+            g => format!(
+                ", {} no-winner ({g} capped, {pct:.1}%)",
+                self.no_winner_samples
+            ),
         };
         Ok(format!(
-            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}{}{}), \
+            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}{}{}{}), \
              {} bytes ({} a sample) with {} -> {}{}",
             self.games,
             self.samples,
             self.unfit,
-            gated,
-            leaves,
-            alts,
+            tag(self.pol_gated, "policy-gated"),
+            tag(self.leaf_samples, "leaves"),
+            tag(self.alt_views, "alt-views"),
+            no_win,
             self.bytes,
             self.bytes.checked_div(self.samples).unwrap_or(0),
             self.name,

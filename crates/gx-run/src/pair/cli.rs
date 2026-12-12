@@ -47,6 +47,8 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                         seat, not only the first-listed arm
   --train-all-views     with --train-record: record each sampled position once per
                         live seat's view (non-acting views carry 0 options)
+  --train-capped-no-winner with --train-record: record capped games with an
+                        explicit no-winner outcome (all seat shares 0)
   --train-pol-min-sims N with --train-record: gate root policy targets (cands)
                         on searches with at least N simulations (default 0: off);
                         faster searches still record state and value targets
@@ -175,6 +177,7 @@ struct RawFlags {
     encoder: Option<String>,
     train_all_seats: bool,
     train_all_views: bool,
+    train_capped_no_winner: bool,
     train_pol_min_sims: Option<u32>,
     train_record_leaves: Option<u32>,
     train_samples_per_seat: Option<u32>,
@@ -206,6 +209,7 @@ impl Default for RawFlags {
             encoder: None,
             train_all_seats: false,
             train_all_views: false,
+            train_capped_no_winner: false,
             train_pol_min_sims: None,
             train_record_leaves: None,
             train_samples_per_seat: None,
@@ -301,34 +305,22 @@ fn validate_raw(raw: &RawFlags, self_check: bool, seats: Option<&[String]>) -> R
         return Err("--decks names four lists of --lists DIR".to_owned());
     }
     if raw.train.is_none() {
-        for (set, msg) in [
-            (
-                raw.encoder.is_some(),
-                "--train-encoder names the encoder of --train-record DIR",
-            ),
-            (
-                raw.train_all_seats,
-                "--train-all-seats requires --train-record DIR",
-            ),
-            (
-                raw.train_all_views,
-                "--train-all-views requires --train-record DIR",
-            ),
-            (
-                raw.train_pol_min_sims.is_some(),
-                "--train-pol-min-sims requires --train-record DIR",
-            ),
-            (
-                raw.train_record_leaves.is_some(),
-                "--train-record-leaves requires --train-record DIR",
-            ),
+        if raw.encoder.is_some() {
+            return Err("--train-encoder names the encoder of --train-record DIR".to_owned());
+        }
+        for (set, flag) in [
+            (raw.train_all_seats, "--train-all-seats"),
+            (raw.train_all_views, "--train-all-views"),
+            (raw.train_capped_no_winner, "--train-capped-no-winner"),
+            (raw.train_pol_min_sims.is_some(), "--train-pol-min-sims"),
+            (raw.train_record_leaves.is_some(), "--train-record-leaves"),
             (
                 raw.train_samples_per_seat.is_some(),
-                "--train-samples-per-seat requires --train-record DIR",
+                "--train-samples-per-seat",
             ),
         ] {
             if set {
-                return Err(msg.to_owned());
+                return Err(format!("{flag} requires --train-record DIR"));
             }
         }
     }
@@ -382,13 +374,14 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
-        if flag == "--train-all-seats" {
-            raw.train_all_seats = true;
-            i += 1;
-            continue;
-        }
-        if flag == "--train-all-views" {
-            raw.train_all_views = true;
+        let toggle = match flag {
+            "--train-all-seats" => Some(&mut raw.train_all_seats),
+            "--train-all-views" => Some(&mut raw.train_all_views),
+            "--train-capped-no-winner" => Some(&mut raw.train_capped_no_winner),
+            _ => None,
+        };
+        if let Some(on) = toggle {
+            *on = true;
             i += 1;
             continue;
         }
@@ -447,6 +440,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         encoder: raw.encoder.unwrap_or_else(|| train::ENCODER.to_owned()),
         train_all_seats: raw.train_all_seats,
         train_all_views: raw.train_all_views,
+        train_capped_no_winner: raw.train_capped_no_winner,
         train_pol_min_sims: raw.train_pol_min_sims.unwrap_or(0),
         train_record_leaves: raw.train_record_leaves.unwrap_or(0),
         train_samples_per_seat: raw.train_samples_per_seat,

@@ -26,7 +26,7 @@
 use gx_encode::rows::ROWS_2;
 use gx_infer::kit::Owned;
 use gx_infer::mlp::ENCODER;
-use gx_log::game::fnv64;
+use gx_log::game::{End, fnv64};
 use gx_log::train::{self, Refused, Sample};
 use std::path::{Path, PathBuf};
 
@@ -49,7 +49,7 @@ pub fn files_in(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 /// The cache format's version: a change of [`Record`] or its layout.
-pub const CACHE_VERSION: u16 = 4;
+pub const CACHE_VERSION: u16 = 5;
 
 /// The cache file's first bytes.
 const MAGIC: &[u8; 8] = b"gxtcache";
@@ -63,6 +63,8 @@ pub struct Record {
     pub rotation: u8,
     /// The deciding seat: the view's seat, relative seat 0.
     pub seat: u8,
+    /// How the game ended (`Over`, `Capped`, or `Stalled`).
+    pub end: End,
     /// Rows per state block.
     pub rows: Vec<u16>,
     /// Each block's counted rows, packed in block order.
@@ -127,6 +129,7 @@ impl Record {
             seed: g.seed,
             rotation: g.rotation,
             seat: s.seat,
+            end: g.end,
             rows: s.rows.clone(),
             cells: s.cells.clone(),
             n: s.n,
@@ -142,6 +145,12 @@ impl Record {
             opt_prior,
             cand,
         }
+    }
+
+    /// Whether this record came from a capped game with an explicit no-winner
+    /// outcome (`End::Capped` and all-zero `shares`).
+    pub fn is_no_winner(&self) -> bool {
+        self.end == End::Capped && !self.shares.is_empty() && self.shares.iter().all(|&s| s == 0)
     }
 
     /// The observation: each block's rows at its place in `rows/2`'s
@@ -469,7 +478,7 @@ pub fn encode(c: &Corpus) -> Vec<u8> {
     b.extend_from_slice(&(c.records.len() as u32).to_le_bytes());
     for r in &c.records {
         b.extend_from_slice(&r.seed.to_le_bytes());
-        b.extend_from_slice(&[r.rotation, r.seat]);
+        b.extend_from_slice(&[r.rotation, r.seat, r.end as u8]);
         put_u16s(&mut b, &r.rows);
         put_i32s(&mut b, &r.cells);
         b.extend_from_slice(&r.n.to_le_bytes());
@@ -513,11 +522,15 @@ impl Cur<'_> {
 
 fn decode_record(c: &mut Cur<'_>) -> Option<Record> {
     let seed = u64::from_le_bytes(c.take()?);
-    let [rotation, seat] = c.take()?;
+    let [rotation, seat, end] = c.take()?;
+    let end = [End::Over, End::Capped, End::Stalled]
+        .get(usize::from(end))
+        .copied()?;
     Some(Record {
         seed,
         rotation,
         seat,
+        end,
         rows: c.list(u16::from_le_bytes)?,
         cells: c.list(i32::from_le_bytes)?,
         n: u16::from_le_bytes(c.take()?),

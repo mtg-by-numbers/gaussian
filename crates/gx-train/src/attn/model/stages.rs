@@ -4,6 +4,7 @@
 
 use gx_encode::rows::v3::{GAME3_DIM, NO_OBJ, OBJ3_DIM, OPT3_DIM, SEAT3_DIM};
 use gx_simd::Level;
+use gx_simd::f32 as k;
 
 use super::{
     AttnLoss, AttnWork, LnBufs, attn_scale, clamp_i8_inplace, clamp_u7_inplace, dense_fwd, ln_fwd,
@@ -14,7 +15,7 @@ use crate::attn::AttnTrainCfg;
 use crate::attn::input::{AttnTarget, InputV3};
 use crate::attn::param::AttnParams;
 use crate::input::expand_u7;
-use crate::layer::softmax_xent;
+use crate::layer::{softmax_value_loss, softmax_xent};
 
 /// Expands the u7 game, object, seat and option rows of `x` to `f32`.
 pub(super) fn expand_inputs(x: &InputV3, w: &mut AttnWork) {
@@ -305,16 +306,18 @@ pub(super) fn value_head(
     )?;
     if t.value.len() == m_seats {
         w.val_target_buf.resize(m_seats, 0.0);
-        if t.drop_seed.is_some() && c.val_smooth > 0.0 {
+        let t_sum = k::sum(lv, t.value);
+        if t.drop_seed.is_some() && c.val_smooth > 0.0 && t_sum > 0.0 {
             let eps = c.val_smooth;
-            let uni = eps / m_seats as f32;
+            let scale = if t_sum >= 1.0 - 1e-4 { 1.0 } else { t_sum };
+            let uni = (eps * scale) / m_seats as f32;
             for r in 0..m_seats {
                 w.val_target_buf[r] = (1.0 - eps) * t.value[r] + uni;
             }
         } else {
             w.val_target_buf.copy_from_slice(t.value);
         }
-        Ok(softmax_xent(
+        Ok(softmax_value_loss(
             lv,
             &w.val_logits,
             &w.val_target_buf,
