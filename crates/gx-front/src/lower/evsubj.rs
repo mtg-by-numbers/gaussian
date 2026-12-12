@@ -83,6 +83,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::Leaves(_)
         | TriggerEvent::BecomesTapped(_)
         | TriggerEvent::Attacks(_)
+        | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::AttacksDefender { .. }
         | TriggerEvent::Blocks(_)
         | TriggerEvent::Cast { .. } => true,
@@ -110,6 +111,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::Leaves(_)
             | TriggerEvent::BecomesTapped(_)
             | TriggerEvent::Attacks(_)
+            | TriggerEvent::AttacksAlone(_)
             | TriggerEvent::AttacksDefender { .. }
             | TriggerEvent::Blocks(_)
     ) || matches!(
@@ -122,7 +124,10 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         ev,
         TriggerEvent::BecomesTarget { objects, .. } if is_self_source(objects)
     );
-    let source_attacks = matches!(ev, TriggerEvent::Attacks(f) if is_self_source(f));
+    let source_attacks = matches!(
+        ev,
+        TriggerEvent::Attacks(f) | TriggerEvent::AttacksAlone(f) if is_self_source(f)
+    );
     let _guard = Guard(
         IN_BODY.with(|c| c.replace(zc)),
         IN_OBJ_BODY.with(|c| c.replace(obj)),

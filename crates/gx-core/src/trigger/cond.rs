@@ -732,6 +732,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             let n = super::attack::count_on_player(g, d, prog, &c.filter, &cx, e);
             compare(n, c.cmp, c.value)
         }),
+        // CR 506.5: the only attacker the declaration made.
+        cond::ATTACKS_ALONE => ev.is_some_and(|e| super::attack::declared_alone(g, e)),
         cond::ACTIVE => active_holds(g, &v, c, ctl, ev),
         // CR 702.179e, 603.4: max speed (`speed >= 4`) on the tested seat.
         cond::MAX_SPEED => max_speed_holds(g, &v, c, ctl, ev),

@@ -45,6 +45,9 @@ pub(super) fn cond(
     if let TriggerEvent::AttacksPlayer { attackers, min } = ev {
         return per_player(attackers, *min, got, bits, st);
     }
+    if matches!(ev, TriggerEvent::AttacksAlone(_)) {
+        return alone(got);
+    }
     let TriggerEvent::AttacksWith { attackers, min, .. } = ev else {
         return Ok(got);
     };
@@ -128,5 +131,28 @@ fn per_player(
             value: i16::from(min),
         },
         this::BATCH | this::PER_PLAYER,
+    ))
+}
+
+/// The row of "attacks alone" (CR 506.5, 603.2): the plain attack row with a
+/// trigger-time [`cond::ATTACKS_ALONE`]. The row has one condition, so an
+/// intervening "if" or a turn limit beside it is refused by name.
+fn alone(got: (Cond, u8)) -> Result<(Cond, u8), Refusal> {
+    if got.0.kind != cond::NONE || got.1 != 0 {
+        return Err("engine:attacks alone with an intervening if".into());
+    }
+    let kind = if crate::toggle::on("attacks-alone-fires-for-any-attack") {
+        cond::NONE
+    } else {
+        cond::ATTACKS_ALONE
+    };
+    Ok((
+        Cond {
+            kind,
+            filter: gx_prog::filter::Filter::ANY,
+            cmp: cmp::GE,
+            value: 1,
+        },
+        0,
     ))
 }

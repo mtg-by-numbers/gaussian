@@ -166,6 +166,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("BecomesBlocked")) => TriggerEvent::BecomesBlocked(objects()?),
         // CR 508.3f, 509.3g: once per combat at the declaration of blockers.
         ("Object", Some("AttacksAndIsNotBlocked")) => TriggerEvent::AttacksUnblocked(objects()?),
+        // CR 506.5: the only creature declared as an attacker.
+        ("Object", Some("AttacksAlone")) => TriggerEvent::AttacksAlone(objects()?),
         ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
         ("Object", Some("Transforms")) => TriggerEvent::Transforms(objects()?),
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),

@@ -1,0 +1,36 @@
+# A creature its controller controls that is the only declared attacker triggers
+# Oracle id 203b72d2-a273-49cc-bd10-2fbc07ed2fc8 (CR 506.5, 603.2): the Hound
+# attacks alone, so the Captain's trigger pumps it. Four seats.
+scenario a-creature-you-control-attacking-alone-triggers
+cites 506.5
+source cr-rule 506.5
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Banner Captain" oracle 203b72d2-a273-49cc-bd10-2fbc07ed2fc8
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Banner Captain" as @captain
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @hound
+events TriggerPend 1
+power @hound 3
