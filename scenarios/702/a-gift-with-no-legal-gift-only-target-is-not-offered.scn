@@ -1,0 +1,76 @@
+# A gift promise that would lead to a required gift-only target with no legal
+# candidate is not offered (CR 702.174m, 601.2c, 734.1): with an empty
+# graveyard, only "no promise" (0) is offered and the cast without the promise
+# resolves; with one creature card in the graveyard, promising to the opponent
+# is offered and returns it.
+scenario a-gift-with-no-legal-gift-only-target-is-not-offered
+cites 702.174 702.174m 601.2c
+source cr-rule 702.174m
+seats 2
+format duel
+tag cast gift target
+def "Grave Offer" sorcery cost {0} gift target player target graveyard-card where you-own gift-only does "LOSE_LIFE r0, #1; GET r2, ctx.self, #11; EQ r3, r2, #1; JUMP_IF_NOT r3, #6; MOVE r1, #1, #0; RET; RET"
+
+[setup]
+card p1 hand "Grave Offer" as @empty
+card p2 hand "Grave Offer" as @full
+card p2 graveyard "Gloom Hound" as @corpse
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: p1's graveyard is empty. The promise to p2 (2) is not offered; only 0
+# (no promise) is offered, and the cast completes and resolves without it.
+[actions]
+p1 cast @empty
+
+[expect]
+decision p1 choose
+offered gift none
+not-offered gift p2
+
+[actions]
+p1 choose 0
+p1 choose target p2
+
+[expect]
+not-gift-promised @empty
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+zone @empty graveyard
+
+# Case 2: p2 has one creature card in its graveyard. Promising to p1 (1) is
+# offered, and choosing it returns @corpse to hand.
+[actions]
+p1 pass-to p2 main1
+p2 cast @full
+
+[expect]
+decision p2 choose
+offered gift none
+offered gift p1
+
+[actions]
+p2 choose 1
+p2 choose target p1
+p2 choose target @corpse
+
+[expect]
+gift-promised @full
+gifted @full p1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p1 19
+zone @corpse hand
+zone @full graveyard

@@ -388,6 +388,17 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
         };
         return Ok(Expect::Offered(want, Verb::Choose, vec![arg]));
     }
+    // `gift none` or `gift pN`: the pending gift decision's entry (CR 601.2b, 702.174a).
+    if verb == "gift" {
+        let arg = match c.peek_word() {
+            Some("none") => {
+                c.word("none")?;
+                Arg::Int(0)
+            }
+            _ => Arg::Int(i64::from(c.seat()?.0) + 1),
+        };
+        return Ok(Expect::Offered(want, Verb::Choose, vec![arg]));
+    }
     // `convoke` / `delve`: the mana window's single open action (CR 702.51a, 702.126a, 702.66a).
     if verb == "convoke" {
         return Ok(Expect::Offered(want, Verb::Convoke, Vec::new()));

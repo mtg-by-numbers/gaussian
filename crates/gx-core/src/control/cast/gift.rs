@@ -120,21 +120,29 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(Some(ask(seat)))
 }
 
-/// Lists the gift options (CR 601.2b): `CHOOSE 0` (no promise), then each
-/// opponent of the caster still in the game as `CHOOSE seat + 1`, in turn
-/// order from the caster. Returns `true` when stage 1 is asking the gift.
+/// Lists the gift options (CR 601.2b, 702.174m, 601.2c, 734.1): `CHOOSE 0`
+/// (no promise), then — unless a required gift-only target has no legal
+/// candidate — each opponent of the caster still in the game as
+/// `CHOOSE seat + 1`, in turn order from the caster. Returns `true` when stage
+/// 1 is asking the gift.
 #[inline(never)]
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    spell: &Spell<'_>,
     seat: u8,
+    spell: &Spell<'_>,
+    o: ObjRef,
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
     if !spell.gift || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::GIFT_ASKED != 0 {
         return Ok(false);
     }
     if !sink.push(code(class::CHOOSE, 0)) {
+        return Ok(true);
+    }
+    // 702.174m, 601.2c, 734.1, F24: no promise leads to a gift-only target
+    // with no legal candidate.
+    if super::announce::gift_dead_end(cx, spell, o, seat)? {
         return Ok(true);
     }
     let n = cx.seats().min(8);
@@ -175,7 +183,11 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(StepError::OutOfRange);
     };
     let n = cx.seats().min(8);
-    if usize::from(s) >= n || s == seat || (cx.live_mask() >> s) & 1 == 0 {
+    if usize::from(s) >= n
+        || s == seat
+        || (cx.live_mask() >> s) & 1 == 0
+        || super::announce::gift_dead_end(cx, spell, o, seat)?
+    {
         return Err(StepError::OutOfRange);
     }
     cx.set(at + FLAGS, 1, u64::from(fl | flag::GIFT_ASKED))?;

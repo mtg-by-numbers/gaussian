@@ -7,9 +7,9 @@ gx_alloc::install!();
 use gx_core::control::cast::{self, Asked};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, step,
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, step,
 };
-use gx_core::legal::{arg_of, class, class_of};
+use gx_core::legal::{arg_of, class, class_of, code};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Spell, Target, Timing};
@@ -31,32 +31,58 @@ const CARD: u16 = 1;
 const SEATS: usize = 4;
 const LEFT: usize = 2;
 
-const PLAYER: [Target; 1] = [Target {
+const PLAYER_TGT: Target = Target {
     zones: 0,
     types: 0,
     players: true,
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
     kicked_only: false,
-}];
+};
+
+const PLAYER: [Target; 1] = [PLAYER_TGT];
+
+/// A required first target plus a gift-only creature card in a graveyard.
+const WITH_GIFT_GY: [Target; 2] = [
+    PLAYER_TGT,
+    Target {
+        zones: gx_view::ce::part::zone_bit::GRAVEYARD,
+        types: gx_compile::layout::types::CREATURE,
+        players: false,
+        filter: gx_prog::filter::Filter::ANY,
+        gift_only: true,
+        kicked_only: false,
+    },
+];
 
 struct Book {
     ops: [Op; 4],
     n: usize,
+    targets: &'static [Target],
+    up_to: u16,
 }
 
 impl Book {
     fn new() -> Self {
+        Self::with_targets(&PLAYER, 0)
+    }
+
+    fn with_targets(targets: &'static [Target], up_to: u16) -> Self {
         let mut ops = [Op::ZERO; 4];
         let n = assemble("GAIN_LIFE ctx.controller, #2\nRET", &mut ops).unwrap() + 1;
-        Self { ops, n }
+        Self {
+            ops,
+            n,
+            targets,
+            up_to,
+        }
     }
 
     fn spell(&self) -> Spell<'_> {
         Spell {
             cost: [0; 8],
             additional: [0; 8],
-            targets: &PLAYER,
+            targets: self.targets,
             timing: Timing::Instant,
             ops: &self.ops[..self.n],
             consts: &[],
@@ -89,6 +115,9 @@ impl Program for Book {
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         (r == ROUTINE).then(|| self.spell())
     }
+    fn up_to_targets(&self, r: u16) -> u16 {
+        if r == ROUTINE { self.up_to } else { 0 }
+    }
 }
 
 struct NoLog;
@@ -116,11 +145,15 @@ struct World {
 
 impl World {
     fn new() -> Self {
+        Self::with_book(Book::new())
+    }
+
+    fn with_book(book: Book) -> Self {
         let mut w = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
-            book: Book::new(),
+            book,
         };
         w.g.set_rng(&Xoshiro256::from_seed(3));
         let decks: [&[u16]; 4] = [&DECK; 4];
@@ -174,6 +207,14 @@ impl World {
 
     fn asked(&mut self, d: &Decision) -> Option<Asked> {
         cast::asked(&mut *self.g, &self.book, d.frame)
+    }
+
+    fn resume_raw(&mut self, d: &Decision, action: u32) -> Result<(), StepError> {
+        let dec = *d;
+        self.with(|cx| {
+            let f = cx.frame(dec.frame).unwrap();
+            cast::resume(cx, f, dec, action)
+        })
     }
 
     /// Passes until a priority decision lists the cast, then casts it and
@@ -260,4 +301,41 @@ fn a_rolled_back_cast_leaves_the_word_zero() {
     });
     assert_eq!(w.g.facts[slot], 0, "the mark took both Designates back");
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 702.174m, 601.2c, 734.1: when a required gift-only target has no legal
+/// candidate, the gift list offers only 0 (no promise), answering a promise
+/// returns `OutOfRange`, and declining completes the cast cleanly.
+#[test]
+fn a_gift_with_no_legal_gift_only_target_offers_only_none_and_refuses_promise() {
+    let mut w = World::with_book(Book::with_targets(&WITH_GIFT_GY, 0));
+    let d = w.gift_decision();
+    let caster = d.seat;
+    let armed = gx_alloc::check::arm();
+    assert_eq!(d.count, 1, "only CHOOSE 0 (no promise) is listed");
+    assert_eq!(arg_of(w.code(&d, 0)), 0);
+    for k in 1..SEATS {
+        let s = (usize::from(caster) + k) % SEATS;
+        if s != LEFT {
+            assert_eq!(
+                w.resume_raw(&d, code(class::CHOOSE, s as u32 + 1)),
+                Err(StepError::OutOfRange),
+                "promising to live opponent {s} is refused"
+            );
+        }
+    }
+    let t0 = decision(w.apply(&d, 0));
+    assert_eq!(w.asked(&t0), Some(Asked::Other), "asks plain target only");
+    let p = decision(w.apply(&t0, 0));
+    assert_eq!(p.kind, DecisionKind::Priority, "no gift-only target asked");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 702.174m, 115.6: an "up to" gift-only target may be left unchosen, so an
+/// empty graveyard still offers the promise to every live opponent.
+#[test]
+fn an_up_to_gift_only_target_with_no_candidate_still_offers_promise() {
+    let mut w = World::with_book(Book::with_targets(&WITH_GIFT_GY, 1 << 1));
+    let d = w.gift_decision();
+    assert!(d.count > 1, "promise remains offered for an up-to target");
 }
