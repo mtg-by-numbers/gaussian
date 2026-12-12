@@ -27,11 +27,12 @@
 mod arms;
 mod compare;
 mod nth;
+mod some_player;
 mod targets;
 mod turn_count;
 
 use gx_prog::filter::{self as pf, FilterCx, cmp};
-use gx_prog::spell::{Cond, cond, tally};
+use gx_prog::spell::{Cond, cond};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
@@ -490,28 +491,6 @@ fn life<G: EmitStore + ?Sized>(
         .is_some_and(|s| compare(s.life, c.cmp, c.value))
 }
 
-/// Whether tally `id` compares as `c` says (CR 603.4, 500.4): the
-/// controller's, every seat's sum, or with [`tally::ANY_OPPONENT`] some
-/// opponent's still in the game (CR 102.2, 800.4a); the same read
-/// `GET_TALLY` makes as the ability resolves.
-fn turn_history<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, id: u16) -> bool {
-    let test = |n: u32| compare(n.min(i32::MAX as u32) as i32, c.cmp, c.value);
-    if id & tally::ANY_OPPONENT == 0 {
-        return crate::exec::tally::read(g, usize::from(ctl), id).is_some_and(test);
-    }
-    let id = id & !tally::ANY_OPPONENT;
-    // Engine point: the controller's own tally read in place of each opponent's.
-    if gx_state::mutant::on("opponent-history-reads-controller") {
-        return crate::exec::tally::read(g, usize::from(ctl), id).is_some_and(test);
-    }
-    let n = crate::exec::seats(g).min(8) as u8;
-    (0..n).any(|s| {
-        s != ctl
-            && !crate::exec::each::left(g, s)
-            && crate::exec::tally::read(g, usize::from(s), id).is_some_and(test)
-    })
-}
-
 /// Whether the object `source` chose the word `value` as it entered
 /// (CR 607.2f, 607.2m): its own mark, one index per word of its face's choice.
 /// A source whose slot now holds another object reads no word (CR 400.7), and
@@ -593,6 +572,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             compare(tally(g, &v, prog, &c.filter, &cx, true), c.cmp, c.value)
         }
         cond::LIFE | cond::EVENT_LIFE => life(g, &v, c, ctl, ev),
+        cond::LOWEST_LIFE => some_player::lowest_life(g, c),
         // CR 603.4: "that player" is the filter's "you".
         cond::EVENT_COUNT => event_seat(g, &v, ev).is_some_and(|s| {
             let cx = FilterCx {
@@ -669,7 +649,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // read `GET_TALLY` makes as the ability resolves.
         cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
             gx_prog::spell::tally::assert_read(prog.tally_reads(), id);
-            turn_history(g, c, ctl, id)
+            some_player::turn_history(g, c, ctl, id)
         }),
         // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
         // "if you didn't" (value 0), when the event occurs.

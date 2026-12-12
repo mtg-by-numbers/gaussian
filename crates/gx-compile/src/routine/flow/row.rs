@@ -37,9 +37,11 @@ pub(super) enum Fold {
     /// The source's spell (or the permanent it became) had its gift promised
     /// (CR 702.174k).
     Gift,
-    /// A life total compared with a number: the controller's, or with `true`
-    /// the event's seat's (CR 119.1).
-    Life(bool, Cmp, i32),
+    /// A life total compared with a number, by row kind: the controller's
+    /// ([`cond::LIFE`]), the event's seat's ([`cond::EVENT_LIFE`]) or the
+    /// lowest among the players in the game ([`cond::LOWEST_LIFE`]; CR 119.1,
+    /// 800.4a).
+    Life(u8, Cmp, i32),
     /// The count of one set compared with the count of another (CR 603.4):
     /// the event player's against the controller's of the same kind.
     CountVs(ObjSet, Cmp, ObjSet),
@@ -99,8 +101,9 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         return None;
     };
     Some(match &**e {
-        Expr::Life(PlayerRef::You) => Fold::Life(false, op, n),
-        Expr::Life(PlayerRef::EventSubject) => Fold::Life(true, op, n),
+        Expr::Life(PlayerRef::You) => Fold::Life(cond::LIFE, op, n),
+        Expr::Life(PlayerRef::EventSubject) => Fold::Life(cond::EVENT_LIFE, op, n),
+        Expr::LowestLife => Fold::Life(cond::LOWEST_LIFE, op, n),
         Expr::Sum(Prop::Power, s) => Fold::Power(s.clone(), op, n),
         // CR 603.4, 608.2h: the source's own power (or toughness or mana
         // value), as it is or as it last existed: the source passes a test of
@@ -374,8 +377,8 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         },
         Fold::Kicked(mask) => kicked_row(mask, false, on)?,
         Fold::NotKicked(mask) => kicked_row(mask, true, on)?,
-        Fold::Life(event, op, n) => Cond {
-            kind: if event { cond::EVENT_LIFE } else { cond::LIFE },
+        Fold::Life(kind, op, n) => Cond {
+            kind,
             filter: gx_prog::filter::Filter::ANY,
             cmp: code(op),
             value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,

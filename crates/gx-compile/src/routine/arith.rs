@@ -14,6 +14,7 @@
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
 //! | `PartySize(p)` | `GET v, seat, #PARTY`: the most creatures filling distinct roles among Cleric, Rogue, Warrior and Wizard, 0 to 4 | 700.8a, 700.8b, 700.8c |
+//! | `LowestLife` | `GET acc, ctx.controller, #LIFE`, `FOR_EACH_SEAT s, #all, #end`, `GET v, s, #LIFE`, `MIN acc, acc, v`, `NEXT` (a seat that left is not visited) | 119.1, 800.4a |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
 //! | `OpponentsWithFewer(m)` | the same loop with the comparison turned round: adding 1 for each with fewer | 603.4 |
 //! | `Sum(p, Moved(k))` | the register effect `k`'s sacrifice read `p` into before its move (`routine::sacrifice`) | 608.2c, 608.2h |
@@ -118,6 +119,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::PartySize(p) => seat_read(p, prop::PARTY, t),
         // CR 508.6, 500.4: the opponents the player attacked this turn.
         Expr::OpponentsAttacked(p) => super::m1p::history::opponents_attacked(p, c, t),
+        Expr::LowestLife => lowest_life(t),
     }
 }
 
@@ -396,6 +398,28 @@ fn players(p: &PlayerSet, t: &mut Text<'_>) -> Result<String, Refusal> {
 /// A seat's life total (CR 119.1).
 fn life(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     seat_read(p, prop::LIFE, t)
+}
+
+/// The lowest life total among the seats still in the game (CR 119.1, 800.4a):
+/// the controller's own, then `MIN` over the loop of every seat that has not
+/// left (`seats::ALL` skips one that has).
+fn lowest_life(t: &mut Text<'_>) -> Result<String, Refusal> {
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (s, v) = (t.reg()?, t.reg()?);
+    t.lines
+        .push(format!("GET r{acc}, ctx.controller, #{}", prop::LIFE));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("GET r{v}, r{s}, #{}", prop::LIFE));
+    t.lines.push(format!("MIN r{acc}, r{acc}, r{v}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_SEAT r{s}, #{}, #{end}", seats::ALL);
+    }
+    t.next = mark;
+    Ok(format!("r{acc}"))
 }
 
 /// `GET` of seat property `code` for the seat `p` names: a life total (CR

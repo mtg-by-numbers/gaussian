@@ -195,6 +195,11 @@ pub enum Expr {
     /// (CR 508.1b), one put onto the battlefield attacking did not attack (CR
     /// 508.4). A player who left the game since still counts.
     OpponentsAttacked(PlayerRef),
+    // #4684 (D-LABEL append)
+    /// The lowest life total among the players still in the game (CR 119.1,
+    /// 800.4a): a player who has left has none and is skipped. "A player has
+    /// N or less life" is `Compare(LowestLife, Le, N)`.
+    LowestLife,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

@@ -1,0 +1,77 @@
+# A real card (Oracle id 3268251a-8292-44f9-9267-c961b182f739) draws for its
+# controller at an end step when someone's life loss of the turn came to 4, an
+# intervening "if" tested as the step begins (CR 603.4): a player is its
+# controller or an opponent (CR 102.1), each one's own loss. In the first
+# turn two opponents lose 2 each: no one lost 4 (the table's sum is no
+# player's loss, CR 119.3), no trigger. In the next turn, another seat's, the
+# controller alone loses 4: it triggers. In the one after, one opponent
+# loses 4: it triggers in a third seat's turn.
+scenario a-player-who-lost-life-this-turn-satisfies-the-end-step-if
+cites 603.4 119.3
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger history life multiplayer oracle
+def "Dusk Warlock" oracle 3268251a-8292-44f9-9267-c961b182f739
+
+[setup]
+card p1 battlefield "Dusk Warlock" as @warlock sick
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 2
+p1 op LOSE_LIFE p3 2
+p1 pass-to p1 end
+
+[expect]
+life p2 38
+life p3 38
+events TriggerPend 0
+
+# The second seat's turn: only the controller loses 4. The ability, its
+# controller's, triggers in another seat's end step.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass-to p2 main1
+p2 op LOSE_LIFE p1 4
+p2 pass-to p2 end
+
+[expect]
+life p1 36
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 1
+
+# The third seat's turn: one opponent, the fourth seat, loses 4.
+[actions]
+p3 pass-to p3 main1
+p3 op LOSE_LIFE p4 4
+p3 pass-to p3 end
+
+[expect]
+life p4 36
+events TriggerPend 2
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 2
