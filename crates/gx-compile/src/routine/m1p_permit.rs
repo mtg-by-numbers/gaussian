@@ -13,6 +13,7 @@
 //! | `CastFromHandFree(filter)` | [`kind::CAST_FROM_HAND_FREE`], the filter in `filter` | 118.9, 601.3 | built |
 //! | `PlayFromGraveyardPerType` | [`kind::PLAY_FROM_GRAVE_PER_TYPE`] | 305.2, 601.3, 205.2a | built |
 //! | `PlayLandsFromGraveyard(filter)` | [`kind::PLAY_LANDS_FROM_GRAVE`], the filter in `filter` | 305.1, 305.2, 601.3 | built |
+//! | `PlayLimited { from, filter, free, your_turn }` | [`kind::PLAY_LIMITED`], the zone, free and your-turn bits in `n` ([`limited`]), the filter in `filter` | 118.9, 601.3, 514.2 | built |
 //!
 //! As a resolving effect's change none of them is built
 //! ([`not_built`]: `engine:m1p permit not built`), and under an object
@@ -21,7 +22,7 @@
 use crate::filter::{Refusal, Site, Subtypes};
 use gx_ir::change::Change;
 use gx_ir::keyword::Keyword;
-use gx_prog::player_rule::{PlayerRule, kind, permit};
+use gx_prog::player_rule::{PlayerRule, kind, limited, permit};
 
 /// The M1P-4 lane's resolving-effect compile path: not built.
 pub(crate) fn not_built<T>() -> Result<T, Refusal> {
@@ -43,6 +44,7 @@ pub(crate) const fn is_permit(c: &Change) -> bool {
             | Change::CastFromHandFree(_)
             | Change::PlayFromGraveyardPerType
             | Change::PlayLandsFromGraveyard(_)
+            | Change::PlayLimited { .. }
     )
 }
 
@@ -92,6 +94,26 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         Change::PlayLandsFromGraveyard(filter) => PlayerRule {
             kind: kind::PLAY_LANDS_FROM_GRAVE,
             n: 0,
+            filter: crate::filter::compile(filter, Site::Other, st)?,
+        },
+        // CR 118.9, 601.3: one cast each turn, its zone and terms in `n`.
+        Change::PlayLimited {
+            from,
+            filter,
+            free,
+            your_turn,
+        } => PlayerRule {
+            kind: kind::PLAY_LIMITED,
+            n: limited::bits(
+                match from {
+                    gx_ir::filter::Zone::Hand => limited::HAND,
+                    gx_ir::filter::Zone::Library => limited::TOP,
+                    gx_ir::filter::Zone::Graveyard => limited::GRAVE,
+                    _ => return Err("engine:play permission zone".into()),
+                },
+                *free,
+                *your_turn,
+            ),
             filter: crate::filter::compile(filter, Site::Other, st)?,
         },
         _ => return not_built(),
