@@ -132,6 +132,7 @@ files! {
     echo = "echo.rs",
     effect_changes = "effect_changes.rs",
     either_zone_target = "either_zone_target.rs",
+    emblem = "emblem.rs",
     enchant_controller = "enchant_controller.rs",
     enter_from_graveyard = "enter_from_graveyard.rs",
     enter_pair1_if = "enter_pair1_if.rs",
