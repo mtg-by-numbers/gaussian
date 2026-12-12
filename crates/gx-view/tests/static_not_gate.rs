@@ -180,3 +180,107 @@ fn a_negated_count_sets_the_restriction_while_short() {
     w.leave(2);
     assert!(cant_attack(w.read(0).1), "one artifact left: it can't again");
 }
+
+// CR 611.3a, 205.2a, 404.1, 709.4: the card types among a graveyard.
+
+/// A 1/1 with "+2/+2 while three or more card types are in your graveyard".
+const DELIRIOUS: u16 = 10;
+/// An artifact card, a land creature and an enchantment.
+const IDOL: u16 = 13;
+const DRYAD: u16 = 14;
+const SHRINE: u16 = 15;
+
+const THRESHOLD: [Static; 1] = [Static {
+    routine: 40,
+    parts: 1,
+    zones: 0,
+}];
+
+/// The program of the gate above.
+struct Gates;
+
+impl Program for Gates {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        Face {
+            types: match card {
+                IDOL => types::ARTIFACT,
+                DRYAD => types::LAND | types::CREATURE,
+                SHRINE => types::ENCHANTMENT,
+                _ => types::CREATURE,
+            },
+            power: 1,
+            toughness: 1,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        match (face, card) {
+            (0, DELIRIOUS) => &THRESHOLD,
+            _ => &[],
+        }
+    }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        Prog.part(routine, i).filter(|_| routine == 40 && i == 0)
+    }
+    fn has_static_conds(&self) -> bool {
+        true
+    }
+    fn has_dynamic_static_conds(&self) -> bool {
+        true
+    }
+    fn static_cond(&self, card: u16, _face: u8, _i: u8) -> u8 {
+        match card {
+            DELIRIOUS => static_cond::YARD_TYPES_AT_LEAST,
+            _ => static_cond::NONE,
+        }
+    }
+    fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
+        match card {
+            DELIRIOUS => (0, 3),
+            _ => (0, 0),
+        }
+    }
+}
+
+impl World {
+    /// Puts card `card` of `seat` into zone `zone` as slot `slot`.
+    fn put(&mut self, zone: u8, seat: u8, slot: u32, card: u16) {
+        let to = pack_dest(zone, Pos::Bottom);
+        let ev = Event::zone_move(0, slot, to, Cause::Create)
+            .with_b(u32::from(card) | (u32::from(seat) << 24));
+        self.emit(&ev);
+    }
+
+    /// Moves the live slot `slot` to `zone`.
+    fn send(&mut self, slot: u16, zone: u8) {
+        let o = self.g.obj(slot).expect("live").to_u32();
+        self.emit(&Event::zone_move(0, o, pack_dest(zone, Pos::Top), Cause::Destroy));
+    }
+
+    /// Slot `slot`'s power after a pull, under the program `Gates`.
+    fn power(&mut self, slot: usize) -> i16 {
+        chars::pull(&*self.g, &mut *self.d, &Gates, &mut *self.w).expect("chars");
+        chars::get(&self.d.view(), slot).expect("slot").power
+    }
+}
+
+/// The third card type arrives and the bonus applies at once, the card leaving
+/// ends it; two cards of one type, a land creature's two types and another
+/// seat's graveyard count as they should (CR 205.2a).
+#[test]
+fn card_types_in_a_graveyard_move_a_static_both_ways() {
+    let mut w = World::new();
+    let yard = zone::graveyard(0);
+    w.create(0, 0, DELIRIOUS);
+    w.put(yard, 0, 1, IDOL);
+    w.put(yard, 0, 2, IDOL);
+    assert_eq!(w.power(0), 1, "two artifacts are one type");
+    w.put(zone::graveyard(1), 1, 3, SHRINE);
+    w.put(zone::graveyard(1), 1, 4, DRYAD);
+    assert_eq!(w.power(0), 1, "another seat's graveyard is not counted");
+    w.put(yard, 0, 5, DRYAD);
+    assert_eq!(w.power(0), 3, "artifact, land and creature: three types");
+    w.send(5, zone::hand(0));
+    assert_eq!(w.power(0), 1, "the land creature left: one type again");
+}

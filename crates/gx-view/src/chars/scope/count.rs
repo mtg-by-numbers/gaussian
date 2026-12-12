@@ -205,14 +205,20 @@ impl Walk<'_, '_> {
         })
     }
 
-    /// Whether the `YARD_AT_LEAST` condition of entry `e` holds for its
-    /// controller `ctl`: at least `n` cards of the condition's type mask (`0`:
+    /// Whether the `YARD_AT_LEAST` condition (or the types or hand gate that
+    /// shares it, below) of entry `e` holds for its controller `ctl`: at least `n` cards of the condition's type mask (`0`:
     /// any card) in `ctl`'s own graveyard ("your graveyard", CR 611.3a,
     /// 404.1), counted over the graveyard segments as the walk stands. A
     /// source slot that is gone holds nothing.
     #[cold]
     #[inline(never)]
     pub(super) fn yard_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+        use crate::ce::part::static_cond;
+        match e.reserve as u8 {
+            static_cond::YARD_TYPES_AT_LEAST => return self.yard_types_holds(e, ctl),
+            static_cond::HAND_AT_LEAST => return self.hand_holds(e, ctl),
+            _ => {}
+        }
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return false;
         };
@@ -231,6 +237,48 @@ impl Walk<'_, '_> {
             mask
         };
         self.count_yards(mask, rel, ctl, 0) >= i32::from(n)
+    }
+
+    /// Whether the `YARD_TYPES_AT_LEAST` condition of entry `e` holds for its
+    /// controller `ctl`: the cards in `ctl`'s own graveyard have at least `n`
+    /// different card types among them (CR 611.3a, 205.2a, 404.1, 709.4), the
+    /// types folded as a resolving `COUNT_DISTINCT` folds them
+    /// ([`sig::type_bits`]). A source slot that is gone holds nothing.
+    #[cold]
+    #[inline(never)]
+    fn yard_types_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+            return false;
+        };
+        let face = crate::chars::printed_face(self.prog, slot.card, slot.face);
+        let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
+        // Engine point: counts the cards, not the types among them.
+        if gx_state::mutant::on("card-types-counts-cards") {
+            return self.count_yards(0, 1, ctl, 0) >= i32::from(n);
+        }
+        let types = core::cell::Cell::new(0u32);
+        self.count_yards_if(0, 1, ctl, |w, _| {
+            types.set(types.get() | sig::type_bits(sig_of(w)));
+            false
+        });
+        types.get().count_ones() >= u32::from(n)
+    }
+
+    /// Whether the `HAND_AT_LEAST` condition of entry `e` holds for its
+    /// controller `ctl`: at least `n` cards in `ctl`'s hand (CR 611.3a, 402.1).
+    /// A source slot that is gone holds nothing.
+    #[cold]
+    #[inline(never)]
+    fn hand_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+            return false;
+        };
+        let face = crate::chars::printed_face(self.prog, slot.card, slot.face);
+        let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
+        let have = zone::header_of(self.f.index, zone::hand(usize::from(ctl)))
+            .and_then(|h| self.f.zones.get(h))
+            .map_or(0, |z| i32::from(z.len));
+        have >= i32::from(n)
     }
 
     /// [`Self::count_yards`] with `pass` deciding each typed candidate.

@@ -249,6 +249,7 @@ ext_groups! {
     r6_mid::R6Mid,
     follows_edges_a::FollowsEdgesA,
     look_take::LookTake,
+    until_next_turn::UntilNextTurn,
 }
 
 #[cfg(test)]

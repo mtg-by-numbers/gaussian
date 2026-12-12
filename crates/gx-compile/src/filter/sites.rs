@@ -205,6 +205,14 @@ pub const SITES: &[Row] = &[
         fills: fills::SCOPE,
         facts: &[Counters],
     },
+    // A damage source that has left is read from its last-known characteristics,
+    // which hold no counters (`ProgFilters::source`).
+    Row {
+        name: "replacement source",
+        site: Site::Other,
+        fills: 0,
+        facts: &[],
+    },
     Row {
         name: "activation",
         site: Site::Other,

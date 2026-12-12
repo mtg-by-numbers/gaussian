@@ -209,6 +209,110 @@ pub(crate) fn compile_held(
     Ok(k)
 }
 
+/// Whether an effect table holds no part.
+fn bare(t: &Table) -> bool {
+    t.iter().all(Vec::is_empty)
+}
+
+/// Whether a granted activated row is the printed row `own`, field for field,
+/// and keeps nothing between uses: a mana ability with no cost but its tap
+/// symbol, no leg, no target, no identity, no zone, no shield, copy template
+/// or watch. Such a row is the same ability whoever has it (CR 113.10a, 605.1a),
+/// so a grant names the printed row. A row with "once each turn" or any other
+/// leg is never shared: its mark is kept by routine id (CR 602.5b, 113.2c).
+/// Every field is destructured, so a new field cannot be forgotten.
+fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
+    let AbilityRow {
+        cost,
+        tap,
+        mana,
+        ops,
+        adds,
+        words,
+        targets,
+        regs,
+        sorcery,
+        legs,
+        identity,
+        zone,
+        up_to,
+        counts,
+        any_player,
+        tally,
+        created,
+        copy_excepts,
+        copy_names,
+        watches,
+    } = g;
+    let clean = *mana
+        && *tap
+        && targets.is_empty()
+        && legs.is_empty()
+        && *identity == 0
+        && *zone == 0
+        && *up_to == 0
+        && *counts == 0
+        && created.is_empty()
+        && copy_excepts.is_empty()
+        && copy_names.is_empty()
+        && watches.is_empty();
+    clean
+        && own.cost == *cost
+        && own.tap == *tap
+        && own.mana == *mana
+        && own.ops == *ops
+        && own.adds == *adds
+        && own.words == *words
+        && own.targets.is_empty()
+        && own.regs == *regs
+        && own.sorcery == *sorcery
+        && own.legs.is_empty()
+        && own.identity == *identity
+        && own.zone == *zone
+        && own.up_to == *up_to
+        && own.counts == *counts
+        && own.any_player == *any_player
+        && own.tally == *tally
+        && own.created.is_empty()
+        && own.copy_excepts.is_empty()
+        && own.copy_names.is_empty()
+        && own.watches.is_empty()
+}
+
+/// Splits the granted activated rows into those a printed row stands for and
+/// those to append: the index each takes in the face's ability list (a printed
+/// row's, or after the printed ones), by granted index, and the rows to append.
+fn share(row: &Row, acts: Vec<Granted>) -> (Vec<u8>, Vec<Granted>) {
+    let own_ab = row.abilities.len();
+    let mut map: Vec<u8> = Vec::with_capacity(acts.len());
+    let mut kept = Vec::with_capacity(acts.len());
+    for g in acts {
+        let shared = match &g.row {
+            Kind::Activated(a) if bare(&g.effects) && g.tokens.is_empty() => {
+                (0..own_ab).find(|&i| {
+                    row.effects.abilities.get(i).is_none_or(bare)
+                        && row.tokens.abilities.get(i).is_none_or(Vec::is_empty)
+                        && same_row(&row.abilities[i], a)
+                })
+            }
+            _ => None,
+        };
+        match shared {
+            // Wrong engine: every shared grant names the first row.
+            Some(i) => map.push(if crate::toggle::on("granted-row-shared-names-first") {
+                0
+            } else {
+                i as u8
+            }),
+            None => {
+                map.push((own_ab + kept.len()) as u8);
+                kept.push(g);
+            }
+        }
+    }
+    (map, kept)
+}
+
 /// Appends the granted triggers after the printed ones, and the granted
 /// activated abilities after the face's own, and rebases every
 /// [`Op::GrantTrigger`] and [`Op::GrantActivated`] onto its list. Rows at an
@@ -221,10 +325,11 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
     let (acts, trigs): (Vec<_>, Vec<_>) = granted
         .into_iter()
         .partition(|g| matches!(g.row, Kind::Activated(_)));
+    let (map, acts) = share(row, acts);
     if !row.chapters.is_empty() {
         row.chapters.resize(own + trigs.len(), 0);
     }
-    if trigs.is_empty() && acts.is_empty() {
+    if trigs.is_empty() && acts.is_empty() && map.is_empty() {
         return Ok(());
     }
     if own + trigs.len() > usize::from(MAX_TRIGGERS)
@@ -265,7 +370,7 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
     }
     let rebase = |op: &mut Op| match op {
         Op::GrantTrigger(k) => *k += own as u8,
-        Op::GrantActivated(k) => *k += own_ab as u8,
+        Op::GrantActivated(k) => *k = map[usize::from(*k)],
         _ => {}
     };
     row.statics

@@ -102,6 +102,7 @@ impl super::Mutation {
             Self::CrCompileKw2a(m) => Some(super::cr_compile_kw2a::toggle(m)),
             Self::CrCompileKw2b(m) => Some(super::cr_compile_kw2b::toggle(m)),
             Self::CrCompileUnblocked(m) => Some(super::cr_compile_unblocked::toggle(m)),
+            Self::CrCompileAttacksAlone(m) => Some(super::cr_compile_attacks_alone::toggle(m)),
             Self::CrCompileMayBy(m) => Some(super::cr_compile_mayby::toggle(m)),
             Self::CrCompileChooseAct(m) => Some(super::cr_compile_choose_act::toggle(m)),
             Self::CrCompileChooseObjs(m) => Some(super::cr_compile_choose_objs::toggle(m)),
@@ -110,13 +111,16 @@ impl super::Mutation {
             Self::CrCompileFramesA(m) => Some(super::cr_compile_frames_a::toggle(m)),
             Self::CrCompileR8(m) => Some(super::cr_compile_r8::toggle(m)),
             Self::CrCompileKeywordAct(m) => Some(super::cr_compile_keyword_act::toggle(m)),
+            Self::CrCompilePopulate(m) => Some(super::cr_compile_populate::toggle(m)),
             Self::CrCompileIncubate(m) => Some(super::cr_compile_incubate::toggle(m)),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),
             Self::EngAgainCompile(m) => Some(super::eng_again_compile::toggle(m)),
             Self::EngGrantedMechanic(m) => Some(super::eng_granted_mechanic::toggle(m)),
+            Self::EngGrantedRowShared(m) => Some(super::eng_granted_row_shared::toggle(m)),
             Self::EngCostFilter(m) => Some(super::eng_cost_filter::toggle(m)),
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
             Self::CastFromCond(m) => super::cast_from_cond::toggle(m),
+            Self::ReplProgramFilter(m) => super::repl_program_filter::toggle(m),
             Self::CastMainPhase(m) => Some(super::cast_main_phase::toggle(m)),
             Self::SearchUpTo(m) => Some(super::search_up_to::toggle(m)),
             Self::FaceDownHeld(m) => super::face_down_held::toggle(m),
@@ -143,6 +147,13 @@ impl super::Mutation {
             // breaks a real card's restricted unit the same way.
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
                 Some("mana-restriction-ignored")
+            }
+            // The rule-wide populate mutants (CR 701.36a, 701.36b) break a real
+            // populate the same way (`gx-compile::routine::populate`): nothing is
+            // copied, or a blank token is made without looking for one to copy.
+            Self::Cr2Tokens(super::cr2_tokens::M::PopulateNone) => Some("populate-none"),
+            Self::Cr2Tokens(super::cr2_tokens::M::PopulateWithoutToken) => {
+                Some("populate-without-token")
             }
             // The rule-wide attached-to filter mutant (`statics`, CR 301.5a,
             // 303.4b) breaks a real card's `Filter::AttachedTo` compile the

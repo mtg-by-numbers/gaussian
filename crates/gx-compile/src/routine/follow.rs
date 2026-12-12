@@ -120,6 +120,7 @@ pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Ref
         | TriggerEvent::AttacksWith { .. }
         | TriggerEvent::AttacksPlayer { .. }
         | TriggerEvent::Attacks(_)
+        | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::Blocks(_) => true,
         // Entering the battlefield is not a departure from it: if the source
         // later leaves before resolution, its LKI row holds its counters.

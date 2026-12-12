@@ -1,0 +1,54 @@
+# The sorcery that makes a Centaur token and populates (Oracle id
+# 23674648-d1a0-437d-8a0b-4173c75b4507) is cast twice. After the first cast p1
+# has two Centaurs; one gets a +1/+1 counter. The second cast makes a third and
+# a fourth: p1 chooses the Centaur with the counter, and its copy is a plain
+# 3/3, because a copy takes copiable values only, never counters (CR 701.36a,
+# 707.2).
+scenario a-real-populate-copy-has-no-counters
+cites 701.36a
+source cr-rule 701.36a
+seats 2
+format duel
+tag keyword token counters oracle
+def "Wild Muster" oracle 23674648-d1a0-437d-8a0b-4173c75b4507
+
+[setup]
+card p1 hand "Wild Muster" as @first
+card p1 hand "Wild Muster" as @second
+await @a "3/3 Centaur"
+await @b "3/3 Centaur"
+await @c "3/3 Centaur"
+await @d "3/3 Centaur"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {4}{G}{W}{4}{G}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p1 choose @a
+
+[expect]
+tokens p1 2 creature
+
+[actions]
+p1 op ADD_COUNTERS @a +1/+1 1
+
+[expect]
+stats @a 4 4
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p1 choose @a
+
+[expect]
+tokens p1 4 creature
+stats @a 4 4
+stats @b 3 3
+stats @c 3 3
+stats @d 3 3

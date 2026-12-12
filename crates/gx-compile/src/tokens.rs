@@ -14,6 +14,9 @@
 //! A transforming token's other face ([`TokenFace::back`], CR 111.10i) is
 //! compiled too ([`Face::back`]).
 //!
+//! An emblem (CR 114.1) is a face of its own kind ([`Face::emblem`]), listed
+//! in the same order by its `CREATE_EMBLEM #J` placeholder.
+//!
 //! Refusals: `engine:token back face` (a back with a back), `engine:token makes tokens` (a token whose ability makes
 //! tokens: one level of faces) and `engine:token ability` (a token ability
 //! the card path refuses).
@@ -47,6 +50,9 @@ pub struct Face {
     /// The other face of a transforming token (CR 111.10i, 712.1), compiled
     /// as a face of its own: the same object turned over keeps its identity.
     pub back: Option<Box<Face>>,
+    /// An emblem's face (CR 114.1), not a token's: it never shares a program
+    /// row with a token, and it has no name (CR 114.3), so its name id is 0.
+    pub emblem: bool,
 }
 
 /// The token faces of one card's routines, each in effect order.
@@ -89,6 +95,7 @@ fn makes_tokens(b: &Body) -> bool {
                 | Effect::CreateTokenAndAttach(_)
                 | Effect::CreateTokensAttached(..)
                 | Effect::CreateTokensAttacking(..)
+                | Effect::CreateEmblem(_)
         )
     })
 }
@@ -135,6 +142,49 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
         name: f.name(),
         row: Box::new(row),
         back,
+        emblem: false,
+    })
+}
+
+/// An emblem's face (CR 114.1, 114.3): a row of its one ability, with no
+/// types, no cost, no size and no name. Only a static, triggered or
+/// activated ability is one (CR 113.6, 114.4); an emblem whose ability makes
+/// tokens or emblems refuses as a token's does (no nested link).
+fn emblem(a: &Ability, st: &Subtypes) -> Result<Face, Refusal> {
+    let nested = match a {
+        Ability::Activated { body: b, .. } | Ability::Triggered { body: b, .. } => makes_tokens(b),
+        Ability::Static(_) => false,
+        _ => return Err("engine:emblem ability".into()),
+    };
+    if nested {
+        return Err("engine:token makes tokens".into());
+    }
+    let card = Card {
+        types: Vec::new(),
+        supertypes: Vec::new(),
+        subtypes: Vec::new(),
+        cost: None,
+        pt: None,
+        abilities: vec![a.clone()],
+    };
+    let row = layout::compile(&card, st).map_err(|_| "engine:emblem ability".to_owned())?;
+    let key = TokenFace {
+        types: Vec::new(),
+        supertypes: Vec::new(),
+        subtypes: Vec::new(),
+        colours: Vec::new(),
+        pt: None,
+        abilities: vec![a.clone()],
+        name: None,
+        back: None,
+    };
+    Ok(Face {
+        key,
+        tapped: false,
+        name: String::new(),
+        row: Box::new(row),
+        back: None,
+        emblem: true,
     })
 }
 
@@ -145,6 +195,10 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     let mut out = Vec::new();
     for e in crate::walk::all(&b.effects) {
         let (k, tapped) = match e {
+            Effect::CreateEmblem(a) => {
+                out.push(emblem(a, st)?);
+                continue;
+            }
             Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => (k, false),
             Effect::CreateTokensTapped(k) => (k, true),
             Effect::CreateTokensAttached(k, _, tapped)

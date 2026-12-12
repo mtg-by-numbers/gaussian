@@ -349,10 +349,10 @@ fn library(l: &Library, seen: &mut Seen) {
             player_ref(*owner, seen);
             filter(f, seen);
         }
-        Library::SearchPair {
-            pair: Pair::OfEach(fs),
-            ..
-        } => fs.iter().for_each(|f| filter(f, seen)),
+        Library::SearchPair { pair, .. } => match pair {
+            Pair::OfEach(fs) => fs.iter().for_each(|f| filter(f, seen)),
+            Pair::SharedLandType { filter: f, .. } => filter(f, seen),
+        },
         Library::SearchUpTo {
             searcher,
             owner,
@@ -638,9 +638,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(objects, seen);
             obj_ref(*until, seen);
         }
-        // CR 701.34a: proliferate reads no target; its player is the
-        // ability's controller.
-        Effect::Proliferate(_) => {}
+        // CR 701.34a, 701.36a: proliferate and populate read no target; their
+        // player is the ability's controller.
+        Effect::Proliferate(_) | Effect::Populate(_) => {}
         Effect::AddCombatAfterThis
         | Effect::CreateEmblem(_)
         | Effect::LoseGame(_)

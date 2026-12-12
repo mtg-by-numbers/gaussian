@@ -121,7 +121,7 @@ pub struct ChanceLog {
     /// Bottom records ever seen and not rolled back, and the draws they hold.
     bottoms: u64,
     bottom_draws: u64,
-    /// Picks among one card ever seen.
+    /// Picks among one card since the last [`Self::forget_ones`].
     ones: u64,
     /// Bottom records taken and not yet handed over ([`Self::take_bottoms`]).
     taken: Vec<BottomRec>,
@@ -133,6 +133,9 @@ pub struct ChanceLog {
     pub follow: Option<ShuffleFollow>,
     /// Where the cards shuffled since the last flush stood (while following).
     pub origins: Origins,
+    /// The shuffles of this window that already took the partner's result
+    /// inside the step (`canon_chance_step.rs`): the seat and its `R` line.
+    pub settled: Vec<(u8, String)>,
 }
 
 thread_local! {
@@ -178,6 +181,7 @@ impl Default for ChanceLog {
             libs: Vec::new(),
             follow: None,
             origins: Origins::default(),
+            settled: Vec::new(),
         }
     }
 }
@@ -229,6 +233,7 @@ impl ChanceLog {
         self.bottom_draws = 0;
         self.ones = 0;
         self.taken.clear();
+        self.settled.clear();
     }
 
     /// Keeps the order buffers of a dropped row.
@@ -276,10 +281,14 @@ impl ChanceLog {
     }
 
     /// Whether a pick among one card moved the generator since the last
-    /// [`Self::clear`] (a rolled back one counts: the test is only for a
-    /// generator that moves with no row at all).
+    /// [`Self::forget_ones`] (a rolled back one counts).
     pub fn picked_one(&self) -> bool {
         self.ones > 0
+    }
+
+    /// The generator's state after the picks among one card is the new baseline.
+    pub fn forget_ones(&mut self) {
+        self.ones = 0;
     }
 
     /// Bottom records seen since the last [`Self::clear`].
@@ -554,8 +563,11 @@ pub fn r_bottom_line(game: u32, k: u32, rec: &BottomRec, refs: &[u16]) -> Option
     ))
 }
 
+#[path = "canon_chance_draws.rs"]
+mod draws;
 #[path = "canon_chance_placed.rs"]
 mod placed;
+pub use draws::StepDraw;
 
 #[cfg(test)]
 mod tests {

@@ -88,6 +88,8 @@ fn negation(inner: &Value, s: &StaticAbility) -> Option<StaticCond> {
         | StaticCond::LifeAtLeast(_)
         | StaticCond::LifeOverStart(_)
         | StaticCond::YardAtLeast { .. }
+        | StaticCond::YardTypesAtLeast(_)
+        | StaticCond::HandAtLeast(_)
         | StaticCond::TurnHistory(..)
         | StaticCond::SourceMatches(_)) => Some(StaticCond::Not(Box::new(c))),
         _ => None,
@@ -178,14 +180,23 @@ fn compare(c: &Value) -> Result<StaticCond, Refusal> {
     let left = a.get("left").unwrap_or(&Value::Null);
     if let Some(n) = at_least(args(t)) {
         return match kind(left) {
-            Some("CountObjects") => {
-                gate::yard_at_least(left, n).unwrap_or_else(|| counted_control(left, n))
+            Some("CountObjects") => gate::yard_at_least(left, n)
+                .or_else(|| gate::hand_at_least(left, n))
+                .unwrap_or_else(|| counted_control(left, n)),
+            // CR 205.2a, 709.4: the card types among cards in your graveyard.
+            Some("CountDistinct") => {
+                gate::yard_types_at_least(left, n).unwrap_or_else(|| Err(refuse()))
             }
             Some("PlayerNumber") => life_at_least(args(left), n),
             // CR 611.3a, 500.4: a this-turn count of the controller's own.
             Some("EventHistory") => gate::turn_history(left, n).unwrap_or_else(|| Err(refuse())),
             _ => Err(refuse()),
         };
+    }
+    // "At most `n`" is the negation of "at least `n + 1`" (CR 611.3a): the
+    // controller's hand and life.
+    if let Some((n, exactly)) = at_most(args(t)) {
+        return at_most_of(left, n, exactly);
     }
     // A threshold over the seat's recorded start (CR 119.1, 103.4): the bonus
     // is a constant, and only the controller's own life total reads it.
@@ -196,6 +207,40 @@ fn compare(c: &Value) -> Result<StaticCond, Refusal> {
         return Err(refuse());
     }
     Ok(StaticCond::LifeOverStart(k))
+}
+
+/// "At most `n`" of the controller's hand (or "exactly 0" of it) or life
+/// (CR 611.3a, 402.1, 119.1): `Not` of the same gate at least `n + 1`. The
+/// count byte holds the flag of the negation, so `n + 1` is at most 127.
+fn at_most_of(left: &Value, n: u8, exactly: bool) -> Result<StaticCond, Refusal> {
+    let refuse = || "Condition::Compare".to_owned();
+    let k = n.checked_add(1).filter(|k| *k <= 127).ok_or_else(refuse)?;
+    let at_least = match kind(left) {
+        Some("CountObjects") => gate::hand_at_least(left, k).ok_or_else(refuse)??,
+        // Life is not "exactly" anything here.
+        Some("PlayerNumber") if !exactly => life_at_least(args(left), k)?,
+        _ => return Err(refuse()),
+    };
+    Ok(StaticCond::Not(Box::new(at_least)))
+}
+
+/// The constant `n` a `Compare` test asserts at most (`false`), or that the
+/// count is exactly zero (`true`, "no cards in hand": at most 0), or `None`
+/// for any other comparison or value.
+fn at_most(t: &Value) -> Option<(u8, bool)> {
+    if !keys_are(t, &["comparison", "value"]) {
+        return None;
+    }
+    let v = t.get("value")?;
+    let n = (kind(v) == Some("Constant"))
+        .then(|| v.get("args")?.int())
+        .flatten()
+        .and_then(|n| u8::try_from(n).ok())?;
+    match t.get("comparison").and_then(Value::str)? {
+        "LessOrEqual" => Some((n, false)),
+        "Equal" if n == 0 => Some((0, true)),
+        _ => None,
+    }
 }
 
 /// The constant `n` a `Compare` test asserts at least, or `None` for any other

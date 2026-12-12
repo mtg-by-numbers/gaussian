@@ -327,7 +327,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             return out;
         };
         let sim_budget = adapt_budget(cfg, sim_budget, rp.prior.as_ref(), self.seat_root.store());
-        let resume = self.arm_resume(cfg, &mut out);
+        let resume = self.arm_resume(cfg, reserve_sims, &mut out);
         let start = self.mark();
         out.searched = true;
         let Some(r0) = self.tree.add(seat, root.dec.kind as u8, NONE, NONE) else {
@@ -403,11 +403,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         out
     }
 
-    /// Whether this run resumes, and its pool sized: `node_cache` slots,
-    /// clamped to [`MAX_SNAPS`] (the `search.fork` sign-off) and shared over
-    /// the held worlds, `ceil(cap / worlds)` a world; armed only with world
-    /// seeds and 1 to [`MAX_HELD`] held worlds (more evict the ring).
-    fn arm_resume(&mut self, cfg: &Config, out: &mut Outcome) -> bool {
+    /// Whether this run resumes, its pool sized by the decision's budget
+    /// (`sims`, the pool's maximum): [`Config::snap_slots`] slots clamped to
+    /// [`MAX_SNAPS`] (the `search.fork` sign-off), `ceil(cap / worlds)` a
+    /// world; armed only with world seeds and 1 to [`MAX_HELD`] held worlds.
+    fn arm_resume(&mut self, cfg: &Config, sims: u32, out: &mut Outcome) -> bool {
         if cfg.node_cache == 0 {
             return false;
         }
@@ -415,13 +415,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             out.resume_unarmed = true;
             return false;
         }
-        let cap = u32::from(cfg.node_cache).min(MAX_SNAPS);
+        let cap = cfg.snap_slots(sims).min(MAX_SNAPS);
         let quota = cap.div_ceil(cfg.worlds);
-        self.snaps.reserve(
-            u16::try_from(cap).unwrap_or(0),
-            u16::try_from(quota).unwrap_or(u16::MAX),
-            &self.pol,
-        );
+        let (cap, quota) = (u16::try_from(cap), u16::try_from(quota));
+        self.snaps
+            .reserve(cap.unwrap_or(0), quota.unwrap_or(u16::MAX), &self.pol);
         true
     }
 

@@ -38,6 +38,9 @@ fn supported_event(ev: &TriggerEvent) -> bool {
         | TriggerEvent::TappedForMana { .. }
         | TriggerEvent::OnceEachTurn(_)
         | TriggerEvent::NthEachTurn(..)
+        // CR 506.5: the declaration's alone test is a printed row's; no
+        // delayed record carries it, so a delayed one stays refused.
+        | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::UnlocksThisDoor
         | TriggerEvent::FullyUnlocks(_)
         | TriggerEvent::Mutates(_) => false,

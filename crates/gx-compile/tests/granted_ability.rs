@@ -158,3 +158,80 @@ fn own_and_granted_abilities_past_eight_refuse_by_name() {
     let e = compile(&creature(abilities), &Subtypes::default()).expect_err("refused");
     assert_eq!(e, "engine:granted abilities");
 }
+
+/// "{T}: Add one mana of any color", the printed ability and the granted one
+/// both: five mana rows each (CR 605.1a).
+fn any_colour(limits: Limits) -> Ability {
+    Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Tap],
+        },
+        limits,
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::AddManaChoice {
+                colours: vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G],
+                amount: 1,
+                identity: false,
+            }],
+            ..Default::default()
+        },
+    }
+}
+
+/// A card that prints a choice of five mana types and grants the same five
+/// holds five rows, not ten: each grant names the printed row of its colour
+/// (CR 113.10a, 605.1a), and the face stays within its eight.
+#[test]
+fn a_grant_equal_to_a_printed_mana_row_names_that_row() {
+    let card = creature(vec![
+        any_colour(Limits::default()),
+        Ability::Static(creatures_have(any_colour(Limits::default()))),
+    ]);
+    let r = compile(&card, &Subtypes::default()).expect("compiles");
+    assert_eq!(r.abilities.len(), 5);
+    assert_eq!(r.granted_abilities, 0);
+    let ops: Vec<Op> = r.statics[0].parts.iter().map(|p| p.op).collect();
+    assert_eq!(ops, (0..5).map(Op::GrantActivated).collect::<Vec<_>>());
+    assert_eq!(r.effects.abilities.len(), r.abilities.len());
+    assert_eq!(r.tokens.abilities.len(), r.abilities.len());
+}
+
+/// Printed rows of another kind of mana (one fixed colour) are not the
+/// granted colours: the grant appends its five and names them after the printed.
+#[test]
+fn a_grant_unlike_the_printed_row_is_appended() {
+    let card = creature(vec![
+        tap_ability(true),
+        Ability::Static(creatures_have(any_colour(Limits::default()))),
+    ]);
+    let r = compile(&card, &Subtypes::default()).expect("compiles");
+    // The printed {G} row equals the granted green row: four are appended.
+    assert_eq!(r.abilities.len(), 5);
+    assert_eq!(r.granted_abilities, 4);
+    let ops: Vec<Op> = r.statics[0].parts.iter().map(|p| p.op).collect();
+    assert_eq!(ops.len(), 5);
+    assert_eq!(ops[4], Op::GrantActivated(0));
+}
+
+/// A row with a leg keeps a mark by routine id (CR 602.5b): a granted
+/// once-each-turn row equal to a printed one is not shared, so the card keeps
+/// both.
+#[test]
+fn a_granted_once_a_turn_row_is_never_shared() {
+    let once = |a: Ability| match a {
+        Ability::Activated { cost, mut limits, body } => {
+            limits.once_each_turn = true;
+            Ability::Activated { cost, limits, body }
+        }
+        other => other,
+    };
+    let card = creature(vec![
+        once(tap_ability(true)),
+        Ability::Static(creatures_have(once(tap_ability(true)))),
+    ]);
+    let r = compile(&card, &Subtypes::default()).expect("compiles");
+    assert_eq!(r.abilities.len(), 2);
+    assert_eq!(r.granted_abilities, 1);
+    assert_eq!(r.statics[0].parts[0].op, Op::GrantActivated(1));
+}

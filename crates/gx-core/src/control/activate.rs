@@ -90,9 +90,9 @@ pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list, try_list_paying_bar};
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
 pub(crate) use potential::{
-    SlotMana, buckets, claimed_pools, counted_yield, one_unit, potential_cells_only, slot_mana,
-    try_potential, try_potential_into, try_potential_into_bar, try_potential_into_without,
-    try_potential_into_without_life, unmerge_unit, yield_of,
+    SlotMana, buckets, claimed_pools, counted_yield, fold_end, one_unit, potential_cells_only,
+    slot_mana, try_potential, try_potential_into, try_potential_into_bar,
+    try_potential_into_without, try_potential_into_without_life, unmerge_unit, yield_of,
 };
 pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,

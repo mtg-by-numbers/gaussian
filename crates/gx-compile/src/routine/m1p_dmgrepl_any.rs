@@ -1,0 +1,213 @@
+//! `gx-compile::routine::m1p_dmgrepl_any`: the general arm of the static damage
+//! replacements (CR 614.1a, 615.1; issue 2726), tried after every fixed code of
+//! [`m1p_dmgrepl`](super::dmgrepl) refused: the sources and recipients name rows
+//! of the card's compiled replacement filters (`ProgFilters`). The objects and
+//! the players are two rows at most (one recipient meets one, CR 614.5); "any
+//! object" with the players restricted is the permanent filter, which no seat
+//! passes. A source that has left is tested from its last-known characteristics
+//! (CR 113.7a, 608.2h, 609.7), which hold no counters, tapped, combat or
+//! attachment state or history of this turn, so a source filter that reads one
+//! refuses by name ([`left_source`]); recipients are live and fill them all.
+
+use crate::filter::Refusal;
+use crate::replace::{ProgFilters, ReplDef, filter, flags, routine};
+use gx_ir::ability::{DamageClass, Repl};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+
+/// The refusal of a source filter that reads what a departed source no longer holds.
+const LEFT: &str = "engine:damage source reads state of a source that has left";
+
+/// A variant's sources, objects (`None`: no object row), players (`None`: no
+/// player row), and its row with no filter codes yet.
+type Parts<'a> = (
+    &'a Filter,
+    Option<&'a Filter>,
+    Option<&'a PlayerSet>,
+    ReplDef,
+);
+
+/// A damage row of qualifier `dk`, `flags` and `routine`, its codes still 0.
+fn template(dk: DamageClass, flags: u8, routine: u16) -> ReplDef {
+    ReplDef {
+        kind: crate::replace::kind::DAMAGE_DEALT,
+        zq: 0,
+        qualifier: super::dmgrepl::qual_of(dk),
+        class: crate::replace::class::OTHER,
+        flags,
+        routine,
+        affected: 0,
+        source: 0,
+    }
+}
+
+/// The parts of the four damage variants.
+fn parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
+    let prevent = |dk, n| template(dk, flags::PREVENTION, routine::code(routine::PREVENT, n));
+    Ok(match r {
+        Repl::PreventDamage {
+            sources,
+            objects,
+            players,
+            kind,
+        } => (
+            sources,
+            Some(objects),
+            players.as_ref(),
+            prevent(*kind, routine::ALL),
+        ),
+        Repl::PreventDamageAmount {
+            sources,
+            objects,
+            players,
+            kind,
+            amount,
+        } if *amount > 0 => (
+            sources,
+            objects.as_ref(),
+            players.as_ref(),
+            prevent(*kind, u16::from(*amount)),
+        ),
+        Repl::DamagePlus {
+            sources,
+            objects,
+            players,
+            kind,
+            amount,
+        } if *amount > 0 => {
+            let add = routine::code(routine::ADD, u16::from(*amount));
+            (
+                sources,
+                Some(objects),
+                Some(players),
+                template(*kind, 0, add),
+            )
+        }
+        Repl::DamageMultiply {
+            sources,
+            objects,
+            players,
+            factor,
+        } => {
+            let times = routine::code(routine::MULTIPLY, u16::from(*factor));
+            let t = template(DamageClass::Any, 0, times);
+            (sources, Some(objects), Some(players), t)
+        }
+        Repl::PreventDamageAmount { .. } => return Err("engine:damage prevention amount 0".into()),
+        Repl::DamagePlus { .. } => return Err("engine:damage plus amount 0".into()),
+        _ => return Err("engine:m1p dmgrepl not built".into()),
+    })
+}
+
+/// Compiles `r` (one of the four damage variants) over program filters.
+pub(crate) fn row(
+    r: &Repl,
+    out: &mut Vec<ReplDef>,
+    pf: &mut ProgFilters<'_>,
+) -> Result<(), Refusal> {
+    // "To and by" the source or its host is the pair of fixed rows, never this arm.
+    if let Repl::PreventDamage {
+        sources, objects, ..
+    } = r
+        && sources == objects
+        && matches!(
+            sources,
+            Filter::SameObject(ObjRef::Source | ObjRef::AttachedToSource)
+        )
+    {
+        return Err(super::dmgrepl::LEFT_SHAPE.into());
+    }
+    let (sources, objects, players, def) = parts(r)?;
+    let source = source_code(sources, pf)?;
+    for affected in recipients(objects, players, pf)? {
+        out.push(ReplDef {
+            affected,
+            source,
+            ..def
+        });
+    }
+    Ok(())
+}
+
+/// The code of a damage source filter, "another" kept (CR 609.7).
+fn source_code(sources: &Filter, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
+    left_source(sources)?;
+    // Wrong compile (scenario mutant `ReplAnotherForgotten`): "another" is dropped,
+    // so the source's own damage is changed too.
+    if crate::toggle::on("repl-another-forgotten") {
+        return pf.source(&without_another(sources));
+    }
+    pf.source(sources)
+}
+
+/// `f` without its `Not(SameObject(Source))` parts.
+fn without_another(f: &Filter) -> Filter {
+    let another =
+        |p: &Filter| matches!(p, Filter::Not(i) if **i == Filter::SameObject(ObjRef::Source));
+    match f {
+        Filter::AllOf(ps) => Filter::AllOf(ps.iter().filter(|p| !another(p)).cloned().collect()),
+        _ => f.clone(),
+    }
+}
+
+/// Refuses a source filter that reads a fact a departed source does not keep.
+fn left_source(f: &Filter) -> Result<(), Refusal> {
+    let bad = match f {
+        Filter::Tapped
+        | Filter::Attacking
+        | Filter::Blocking
+        | Filter::Unblocked
+        | Filter::AttackingPlayer(_)
+        | Filter::AttackedControllerThisCombat
+        | Filter::Counters { .. }
+        | Filter::DealtDamageToControllerBySource
+        | Filter::EnteredThisTurn
+        | Filter::WasDealtDamageThisTurn
+        | Filter::AttackedThisTurn
+        | Filter::DealtDamageThisTurn
+        | Filter::AttachedTo(_)
+        | Filter::Modified
+        | Filter::Equipped
+        | Filter::Enchanted
+        | Filter::ExiledWith { .. } => true,
+        Filter::AllOf(ps) | Filter::AnyOf(ps) => {
+            return ps.iter().try_for_each(left_source);
+        }
+        Filter::Not(p) => return left_source(p),
+        _ => false,
+    };
+    if bad { Err(LEFT.into()) } else { Ok(()) }
+}
+
+/// The affected codes of the recipients: the objects' row, then the players' row.
+fn recipients(
+    objects: Option<&Filter>,
+    players: Option<&PlayerSet>,
+    pf: &mut ProgFilters<'_>,
+) -> Result<Vec<u16>, Refusal> {
+    let none = Filter::Not(Box::new(Filter::Any));
+    let objects = objects.filter(|o| **o != none);
+    if objects == Some(&Filter::Any) && players == Some(&PlayerSet::All) {
+        return Ok(vec![filter::ANY]);
+    }
+    let mut rows = Vec::new();
+    if let Some(o) = objects {
+        // "Any permanent" must not pass a seat, which `ANY` does.
+        rows.push(if *o == Filter::Any {
+            pf.code(&Filter::Permanent)?
+        } else {
+            pf.code(o)?
+        });
+    }
+    if let Some(p) = players {
+        rows.push(match p {
+            PlayerSet::All => filter::PLAYER_ANY,
+            PlayerSet::One(PlayerRef::You) => filter::PLAYER_YOU,
+            PlayerSet::Opponents(PlayerRef::You) => filter::PLAYER_OPPONENT,
+            _ => return Err("engine:damage recipients players".into()),
+        });
+    }
+    if rows.is_empty() {
+        return Err("engine:damage recipients none".into());
+    }
+    Ok(rows)
+}
