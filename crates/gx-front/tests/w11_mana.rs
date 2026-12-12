@@ -57,6 +57,7 @@ fn more(mana: &[(Mana, u8)], spell: Use, ability: Use) -> Effect {
         ability,
         spell_subtype: None,
         ability_subtype: None,
+        ability_any_zone: false,
     }))
 }
 
@@ -69,6 +70,7 @@ fn more_sub(mana: &[(Mana, u8)], subtype: &str) -> Effect {
         ability: Use::None,
         spell_subtype: Some(subtype.to_owned()),
         ability_subtype: None,
+        ability_any_zone: false,
     }))
 }
 
@@ -143,6 +145,7 @@ fn a_choice_for_each_unit_lowers_or_refuses() {
             ability: Use::Any,
             spell_subtype: None,
             ability_subtype: None,
+            ability_any_zone: false,
         })))
     );
     let two = r#"{"ChooseOne":[{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"White"}},{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"Blue"}}]}"#;
@@ -313,6 +316,7 @@ fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
         ability: Use::None,
         spell_subtype: Some("Dragon".to_owned()),
         ability_subtype: None,
+        ability_any_zone: false,
     }));
     assert_eq!(lower(&any_colour(), &cast(&creature_dragon)), Ok(want));
     // The order of the two conditions is not read.
