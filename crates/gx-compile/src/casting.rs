@@ -301,6 +301,11 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         // one permission a face.
         Casting::FlashFor(m) => flash_for(m, rows)?,
         Casting::OnlyAfterTurn(n) => after_turn(*n, rows)?,
+        // CR 601.3, 508.1: a restriction that every way to cast the card reads.
+        Casting::OnlyWhenAttacked => prog::Casting {
+            flags: flag::WHEN_ATTACKED,
+            ..Default::default()
+        },
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());
