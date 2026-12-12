@@ -1,10 +1,10 @@
 //! `gx-front::lower::keyword_act`: `KeywordAction`s that lower to
 //! [`Effect::KeywordAct`] (CR 701). Design: `docs/hld/02-ir-program-filters.md`.
 
-use super::filter::{number, obj_ref, player_set, set, set_list};
+use super::filter::{number, obj_ref, player_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::effect::{Effect, KeywordAct};
+use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
 use gx_ir::filter::PlayerSet;
 
 /// The member `k` of an object, or null.
@@ -139,4 +139,63 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     }
     let phase = |s| Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)));
     Ok(sets.into_iter().map(phase).collect())
+}
+
+/// `Operation::Manifest` from the top of the actor's own library, and
+/// `KeywordAction::ManifestDread` (CR 701.40a, 701.58a, 701.62a): one
+/// `KeywordAct::Manifest`. The actor is one player, who is also the library's
+/// player; a new permanent that enters with anything but the default, a
+/// library of another player, a pile or hand of cards and a dread with a
+/// count refuse by their shapes.
+pub(super) fn manifest(a: &Value) -> Result<Effect, Refusal> {
+    super::statics::check_keys(a, &["actor", "cloak", "entry", "source"])
+        .map_err(|_| shape("manifest"))?;
+    let entry = field(a, "entry");
+    let inert = matches!(field(entry, "controller"), Value::Null)
+        && field(entry, "counters")
+            .arr()
+            .is_some_and(<[Value]>::is_empty)
+        && field(entry, "states")
+            .arr()
+            .is_some_and(<[Value]>::is_empty)
+        && matches!(field(entry, "tapped"), Value::Bool(false));
+    if !inert {
+        return Err(shape("manifest entry"));
+    }
+    let Some(top) = field(a, "source").get("TopOfLibrary") else {
+        return Err(shape("manifest source"));
+    };
+    let PlayerSet::One(who) = player_set(field(a, "actor"))? else {
+        return Err(shape("manifest actor"));
+    };
+    if player_ref(field(top, "player"))? != who {
+        return Err(shape("manifest library"));
+    }
+    let kind = match field(a, "cloak") {
+        Value::Bool(true) => ManifestKind::Cloak,
+        _ => ManifestKind::Manifest,
+    };
+    let count = number(field(top, "count"))?;
+    Ok(Effect::KeywordAct(Box::new(KeywordAct::Manifest {
+        who,
+        kind,
+        count,
+    })))
+}
+
+/// "Manifest dread": once, by the actor (CR 701.62a); `None` for any other action.
+pub(super) fn manifest_dread(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let x = act.get("ManifestDread")?;
+    if !matches!(x.get("times"), None | Some(Value::Null)) {
+        return Some(Err(shape("manifest dread times")));
+    }
+    Some(match player_set(field(a, "actor")) {
+        Ok(PlayerSet::One(who)) => Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::Manifest {
+            who,
+            kind: ManifestKind::Dread,
+            count: gx_ir::value::Value::Fixed(1),
+        }))]),
+        Ok(_) => Err(shape("manifest dread actor")),
+        Err(e) => Err(e),
+    })
 }

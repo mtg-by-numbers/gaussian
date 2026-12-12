@@ -64,7 +64,7 @@ mod statetrig;
 mod targeting;
 mod trigger;
 pub use split::mana_split;
-pub use trigger::trigger_row;
+pub use trigger::{trigger_row, trigger_row_at};
 pub(crate) mod parts;
 use parts::{leg, spell_routine};
 pub mod counters;

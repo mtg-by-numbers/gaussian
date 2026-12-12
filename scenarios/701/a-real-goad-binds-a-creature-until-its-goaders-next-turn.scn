@@ -1,0 +1,79 @@
+# A real creature (Oracle id 604c581e-c1ba-417c-b9de-182192cc85cb, a 0/1 with
+# haste) goads a creature an opponent controls each time it attacks. It goads
+# p3's Filler Bear as p1 attacks p2 (CR 701.15a). On p3's turn the bear must
+# attack and may not attack p1, its goader, while p2 and p4 are open (CR
+# 701.15b); the goad lasts until p1's next turn begins (CR 701.15a, 500.1), and
+# the goader is p1, who controls the ability, not p3, who controls the bear.
+# Four seats.
+scenario a-real-goad-binds-a-creature-until-its-goaders-next-turn
+cites 701.15a 701.15b
+source cr-rule 701.15a
+seats 4
+format duel
+tag combat designation multiplayer oracle
+def "Stand-in Provoker" oracle 604c581e-c1ba-417c-b9de-182192cc85cb
+def "Filler Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Provoker" as @kobold
+card p3 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @kobold p2
+
+[expect]
+decision p1 choose
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-not-offered
+offered attack @bear p2
+offered attack @bear p4
+not-offered attack @bear p1
+
+[actions]
+p3 attack @bear p4
+p3 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+
+# p1 attacks with nothing: its goad of the bear ends as its turn begins.
+[actions]
+p1 attack done
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-offered
+offered attack @bear p1

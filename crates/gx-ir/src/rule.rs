@@ -67,6 +67,11 @@ pub enum Rule {
     /// that passes the filter, read with that player as "you" (CR 508.1c,
     /// 802.3a).
     CantAttackUnless(Filter),
+    /// The objects are goaded by the controller of the effect that made this:
+    /// each attacks each combat if able and attacks a player other than that
+    /// controller if able (CR 701.15a, 701.15b). Only an effect makes it; a
+    /// static "is goaded" is refused by name.
+    Goad,
 }
 
 impl Rule {
@@ -76,7 +81,8 @@ impl Rule {
     /// player rules, 10 for [`Self::MustBeBlockedByAll`], 11 for
     /// [`Self::MustBeBlocked`], 12 for [`Self::MustBeBlockedByAllMatching`],
     /// 13 for [`Self::MustAttackHostController`], 14 and 15 for
-    /// [`Self::CantAttackYou`] and [`Self::CantAttackUnless`]), and for a payload the whole
+    /// [`Self::CantAttackYou`] and [`Self::CantAttackUnless`], 16 for [`Self::Goad`]: the one
+    /// number whose low nibble is 0, so no tax's word can equal it), and for a payload the whole
     /// value above it (or in the second word), so two rules with different
     /// payloads differ.
     ///
@@ -101,6 +107,7 @@ impl Rule {
             Self::MustAttackHostController => return (13, 0),
             Self::CantAttackYou { walkers } => return (14, i32::from(*walkers)),
             Self::CantAttackUnless(f) => return (15, filter_hash(f)),
+            Self::Goad => return (16, 0),
             Self::AttackTax { cost, walkers } => (3u64, *cost, *walkers),
             Self::BlockTax(cost) => (4u64, *cost, false),
             Self::MustAttack => return (5, 0),

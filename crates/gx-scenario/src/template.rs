@@ -7,7 +7,9 @@
 pub mod block;
 pub mod expand;
 pub mod face;
+pub mod pool;
 pub mod relate;
+pub mod sacrifice;
 
 use crate::dsl;
 use crate::ledger::Pin;
@@ -132,11 +134,26 @@ pub struct Spec {
 }
 
 /// The templates, in the order `gx-template --all` runs them.
-pub const SPECS: &[Spec] = &[Spec {
-    name: "block-matrix",
-    expand: block::expand,
-    wrong: &[Mutation::NoFlying],
-}];
+pub const SPECS: &[Spec] = &[
+    Spec {
+        name: "block-matrix",
+        expand: block::expand,
+        wrong: &[Mutation::NoFlying],
+    },
+    Spec {
+        name: "short-pool",
+        expand: pool::expand,
+        wrong: &[Mutation::RealFlexPipsUnread],
+    },
+    Spec {
+        name: "sacrifice-cost",
+        expand: sacrifice::expand,
+        wrong: &[
+            Mutation::OriginAdditionalCostUnchecked,
+            Mutation::AdditionalCostUnchecked,
+        ],
+    },
+];
 
 /// Judges each case on a fresh engine with `wrong` on (`Mutation::None` for the real one).
 pub fn run_cases(cases: &[Case], pin: &Pin, wrong: Mutation) -> Vec<Verdict> {

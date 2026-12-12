@@ -24,15 +24,46 @@ use crate::routine;
 /// trigger whose routine adds mana is an ordinary triggered ability (CR
 /// 605.5). Stray event-group reads are refused.
 pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<TriggerRow, Refusal> {
-    trigger_row_with(ev, body, st, false)
+    trigger_row_with(ev, body, st, (false, None))
+}
+
+/// [`trigger_row`] for the ability at index `once` of its face: its body may be
+/// "you may do it, but only once each turn" (`Effect::MayOnceEachTurn`, CR
+/// 603.2h), whose mark the index picks (`marks::link::ONCE_TAKEN`). The row
+/// then tests `cond::ONCE_NOT_TAKEN` when the event occurs.
+pub fn trigger_row_at(
+    ev: &TriggerEvent,
+    body: &Body,
+    st: &Subtypes,
+    once: u8,
+) -> Result<TriggerRow, Refusal> {
+    trigger_row_with(ev, body, st, (false, Some(once)))
+}
+
+/// Whether the body is "you may do it, but only once each turn": the whole
+/// body of the trigger, with no other step (CR 603.2h).
+fn once_body(body: &Body) -> Result<bool, Refusal> {
+    use gx_ir::effect::Effect;
+    let any = crate::walk::all(&body.effects)
+        .iter()
+        .any(|e| matches!(e, Effect::MayOnceEachTurn(_)));
+    match (any, body.effects.as_slice()) {
+        (false, _) => Ok(false),
+        (true, [Effect::MayOnceEachTurn(_)]) => Ok(true),
+        _ => Err("engine:once each turn beside other steps".into()),
+    }
 }
 
 pub(super) fn trigger_row_with(
     ev: &TriggerEvent,
     body: &Body,
     st: &Subtypes,
-    held: bool,
+    (held, once_ix): (bool, Option<u8>),
 ) -> Result<TriggerRow, Refusal> {
+    let limited = once_body(body)?;
+    if limited && (held || once_ix.is_none_or(|i| i >= gx_prog::spell::cond::ONCE_TAKEN_N)) {
+        return Err("engine:once each turn outside a face's trigger".into());
+    }
     let (ev, batch, nth, once) = peel_event(ev)?;
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
@@ -57,6 +88,8 @@ pub(super) fn trigger_row_with(
     let mode_history = routine::m1p::fight::mode_history(body)?;
     let c = if held {
         routine::compile_trigger_held(body, st, routine::became_in(ev))?
+    } else if let (true, Some(ix)) = (limited, once_ix) {
+        routine::compile_trigger_once(body, st, routine::became_in(ev), ix)?
     } else {
         routine::compile_trigger(body, st, routine::became_in(ev))?
     };
@@ -73,6 +106,19 @@ pub(super) fn trigger_row_with(
     let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
+    let cond = match once_ix.filter(|_| limited) {
+        // CR 603.2h: the action is limited, not the trigger. A row with a
+        // condition of its own is the pair form's (not built here).
+        Some(_) if cond.kind != gx_prog::spell::cond::NONE => {
+            return Err("engine:once each turn with a row condition".into());
+        }
+        Some(ix) => gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::ONCE_NOT_TAKEN,
+            value: i16::from(ix),
+            ..gx_prog::spell::Cond::NONE
+        },
+        None => cond,
+    };
     let this = manatrig::finish(this | once, cond, for_mana)?;
     let mut tally = Box::new(c.tally);
     tally.row(&cond);

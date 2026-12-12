@@ -416,7 +416,7 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
                 walk_gift_targets(then, gift, outside);
                 walk_gift_targets(otherwise, in_gift, outside);
             }
-            Effect::May(v) => walk_gift_targets(v, in_gift, outside),
+            Effect::May(v) | Effect::MayOnceEachTurn(v) => walk_gift_targets(v, in_gift, outside),
             Effect::MayBy(p, v) => {
                 if !in_gift {
                     *outside |= routine::targets::player_mask(*p);

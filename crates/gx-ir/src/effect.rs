@@ -28,7 +28,7 @@ pub use target::{Target, TargetBase, TargetForm, TargetKind};
 mod who;
 pub use who::Players;
 mod keyword_act;
-pub use keyword_act::KeywordAct;
+pub use keyword_act::{KeywordAct, ManifestKind};
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 
@@ -597,6 +597,14 @@ pub enum Effect {
     /// resolution is a candidate; with no creature token to choose, nothing
     /// is created (CR 701.36b).
     Populate(crate::filter::PlayerRef),
+    // #4663 (D-LABEL append)
+    /// The controller may do the steps, unless the action was taken this turn by
+    /// this ability's source (CR 603.2h, 603.3, 608.2d): "you may do it, but only
+    /// once each turn" as the whole body of a triggered ability. The limit is on
+    /// the action, not on the trigger: declining uses nothing up, and taking it
+    /// is recorded as the controller is asked and says yes. Not
+    /// `TriggerEvent::OnceEachTurn`, which limits the triggering.
+    MayOnceEachTurn(Vec<Effect>),
     // #3500 modes with a cost of their own (D-LABEL append)
     /// A modal spell whose modes weigh, repeat or cost (CR 107.18, 700.2d-i, 702.172a).
     ModalWeighted(Box<crate::modal::ModalWeighted>),

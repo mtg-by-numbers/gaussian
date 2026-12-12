@@ -250,6 +250,7 @@ ext_groups! {
     follows_edges_a::FollowsEdgesA,
     look_take::LookTake,
     until_next_turn::UntilNextTurn,
+    goad_real::GoadReal,
 }
 
 #[cfg(test)]

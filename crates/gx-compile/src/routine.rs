@@ -35,6 +35,7 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
 
 use crate::filter::{self, Refusal, Site, Subtypes};
+pub use flow::once::compile_trigger_once;
 
 mod counter_test;
 mod guards;
@@ -263,6 +264,8 @@ pub(crate) struct Text<'s> {
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
     pub(super) held: bool,
+    /// The face index of the ability's once-each-turn action ([`flow::once`]).
+    pub(super) once: Option<u8>,
     /// The target words gathered into set registers ([`word`]).
     words: Vec<Vec<u8>>,
 }
@@ -381,7 +384,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Modal(x) => modal::line(x, c, t)?,
         Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
         Effect::Pay(_) | Effect::PayMust(_) | Effect::PayBy(_) | Effect::PayPerCounter(..) => {
-            pay_line(e, c, t)?
+            pay::dispatch(e, c, t)?
         }
         Effect::ChooseAmong(lists) => choose_among::line(lists, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
@@ -448,17 +451,6 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         _ => m1p::created::line(e, c, t)?,
     }
     Ok(())
-}
-
-/// Payment effects (CR 118.3, 118.12).
-fn pay_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    match e {
-        Effect::Pay(x) => pay::line(x, c, t),
-        Effect::PayMust(x) => pay::line_must(x, c, t),
-        Effect::PayBy(x) => pay::line_by(x, c, t),
-        Effect::PayPerCounter(x, k) => pay::line_per(x, *k, c, t),
-        _ => Err("compile:not a pay line".into()),
-    }
 }
 
 /// `DRAW`, `MILL`, `GAIN_LIFE` or `LOSE_LIFE` of `n` for each seat of `p`
@@ -584,19 +576,19 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 /// Compiles a body's effects (its targets are the caller's); registers past
 /// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
-    compile_tried(b, st, false, Zone::Graveyard, false)
+    compile_tried(b, st, false, Zone::Graveyard, (false, None))
 }
 
 /// Compiles a triggered ability's body: "that player" names the player the
 /// trigger event does, `ctx.event_a` (D-M5; CR 603.2, 603.7c), and the card
 /// the source became is found in `became` ([`became_in`]).
 pub fn compile_trigger(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
-    compile_tried(b, st, true, became, false)
+    compile_tried(b, st, true, became, (false, None))
 }
 
 /// [`compile_trigger`] for a delayed trigger holding an object set (`ObjSet::Held`).
 pub fn compile_trigger_held(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
-    compile_tried(b, st, true, became, true)
+    compile_tried(b, st, true, became, (true, None))
 }
 
 /// Compiles `b` into a routine: `trigger` marks a triggered ability's body.
@@ -607,12 +599,12 @@ fn compile_tried(
     st: &Subtypes,
     trigger: bool,
     became: Zone,
-    held: bool,
+    (held, once): (bool, Option<u8>),
 ) -> Result<Compiled, Refusal> {
-    let first = compile_at(b, st, (trigger, became, held), None);
+    let first = compile_at(b, st, (trigger, became, held, once), None);
     match (&first, word::plan(b)) {
         (Err(e), Some(p)) if e == "compile:registers" => {
-            compile_at(b, st, (trigger, became, held), Some(&p)).or(first)
+            compile_at(b, st, (trigger, became, held, once), Some(&p)).or(first)
         }
         _ => first,
     }
@@ -621,7 +613,7 @@ fn compile_tried(
 fn compile_at(
     b: &Body,
     st: &Subtypes,
-    (trigger, became, held): (bool, Zone, bool),
+    (trigger, became, held, once): (bool, Zone, bool, Option<u8>),
     plan: Option<&word::Plan>,
 ) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
@@ -658,6 +650,7 @@ fn compile_at(
         found_live: false,
         chosen_pays: Vec::new(),
         held,
+        once,
         words: plan.map(|p| p.words.clone()).unwrap_or_default(),
     };
     // CR 608.2h: take each read target's original reference before the first

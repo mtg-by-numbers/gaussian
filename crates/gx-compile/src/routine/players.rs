@@ -246,6 +246,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             otherwise: all(otherwise),
         },
         Effect::May(v) => Effect::May(all(v)),
+        Effect::MayOnceEachTurn(v) => Effect::MayOnceEachTurn(all(v)),
         Effect::MayBy(p, v) => Effect::MayBy(player(p, k, r), all(v)),
         Effect::Library(l) => Effect::Library(Box::new(bind_library(l, k, r))),
         Effect::ChooseOne(a) => Effect::ChooseOne(Box::new([all(&a[0]), all(&a[1])])),

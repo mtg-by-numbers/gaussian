@@ -1,0 +1,48 @@
+# Four seats. A real instant (Oracle id c0604afb-eae2-41c8-b390-dbc0f7e025ed)
+# manifests the top two cards of its controller's library: two cards, taken
+# one at a time, so the second is the card that was under the first (CR
+# 701.40a, 701.40e). Two face-down 2/2 creatures arrive under p1, known only
+# to p1; the third card stays on top and no other seat manifests anything.
+scenario a-real-manifest-spell-takes-two-cards-one-at-a-time
+cites 701.40a 701.40e
+source cr-rule 701.40e
+seats 4
+format commander
+tag token faces oracle multiplayer
+def "Twin Veil" oracle c0604afb-eae2-41c8-b390-dbc0f7e025ed
+def "Hidden Drake" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Hidden Colossus" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 hand "Twin Veil" as @veil
+mana p1 {3}{G}{U}
+card p1 library "Hidden Drake" as @first
+card p1 library "Hidden Colossus" as @second
+card p1 library "Filler Card" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @veil graveyard
+zone @first battlefield
+zone @second battlefield
+face-down @first
+face-down @second
+stats @first 2 2
+zone @third library
+known-to @first p1
+hidden-from @first p2
+hidden-from @second p3
+count p1 battlefield 2
+count p2 battlefield 0

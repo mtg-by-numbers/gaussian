@@ -7,6 +7,7 @@
 //! | `KeywordAct::ExtraTurn(p)` | `ADD_TURN p` | 500.7 |
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
+//! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
 //! +1/+1 counter for each nonland card of the set the discard collected (the
@@ -29,7 +30,7 @@
 use super::sacrifice::free_set;
 use super::{Compiled, Text, counter::PLUS_ONE, filter_ref, guards::resolve_obj};
 use crate::filter::Refusal;
-use gx_ir::effect::KeywordAct;
+use gx_ir::effect::{KeywordAct, ManifestKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -48,7 +49,60 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::ExtraTurn(p) => extra_turn(p, t),
         KeywordAct::Monstrosity(n) => monstrosity(n, c, t),
         KeywordAct::PhaseOut(s) => phase_out(s, c, t),
+        KeywordAct::Manifest { who, kind, count } => manifest(who, *kind, count, c, t),
     }
+}
+
+/// The player `who` manifests, cloaks or manifests dread from the top of their
+/// own library, `count` times, one card at a time: each is its own batch
+/// (CR 701.40a, 701.40e, 701.58a, 701.58e, 701.62a). The count is read once
+/// (CR 608.2h) and a count under one does nothing.
+fn manifest(
+    who: &PlayerRef,
+    kind: ManifestKind,
+    count: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("engine:manifest in a batch".into());
+    }
+    // Scoped wrong compile (CR 701.40a): the ability's controller manifests,
+    // whoever the card names.
+    let seat = if crate::toggle::on("manifest-by-the-caster") {
+        "ctx.controller".to_owned()
+    } else {
+        super::player(who, t)?
+    };
+    let code = match kind {
+        ManifestKind::Manifest => 0,
+        ManifestKind::Cloak => 1,
+        ManifestKind::Dread => 2,
+    };
+    let dst = t.reg()?;
+    let one = format!("MANIFEST r{dst}, {seat}, #{code}");
+    // Scoped wrong compile (CR 608.2h): a count is ignored; one card each time.
+    if crate::toggle::on("manifest-count-ignored") || matches!(count, Value::Fixed(1)) {
+        t.lines.push(one);
+        return Ok(());
+    }
+    if matches!(count, Value::Fixed(n) if *n < 1) {
+        return Ok(());
+    }
+    let n = super::amount(count, c, t)?;
+    let left = t.reg()?;
+    t.lines.push(format!("ADD r{left}, {n}, #0"));
+    t.lines.push(format!("MAX r{left}, r{left}, #0"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(one);
+    t.lines.push(format!("SUB r{left}, r{left}, #1"));
+    t.lines.push(format!("JUMP #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("JUMP_IF_NOT r{left}, #{end}");
+    }
+    Ok(())
 }
 
 /// `DESIGNATE`'s object id of the monstrous designation:
