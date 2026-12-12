@@ -700,7 +700,7 @@ pub fn report_parallel(
     name: &str,
     threads: usize,
 ) -> Result<AttnReport, Error> {
-    let file = quant::export(p, name, d.seats)?;
+    let file = quant::export(p, name, d.seats, d.facts.is_some())?;
     let loaded = quant::load(&file, lv)?;
     let obs: Vec<_> = d.agree_obs.iter().map(Owned::obs).collect();
     let agree = quant::agreement(lv, p, loaded.as_ref(), &obs)?;

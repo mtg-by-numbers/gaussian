@@ -56,6 +56,7 @@ const fn w1(ty: u8) -> u32 {
     word(ty, 1)
 }
 const EXTRA: [u32; 7] = [w1(0), w1(1), w1(2), w1(3), w1(4), word(3, 2), word(3, 4)];
+const PAIRS: [u32; 5] = [word(0, 2), word(1, 2), word(2, 2), word(3, 2), word(4, 2)];
 const fn cl(kind: u8, n: u16) -> Leg {
     Leg {
         kind,
@@ -166,6 +167,7 @@ impl Book {
             (16, 0..=4) => self.mana_nt(r, [0; 8], &EXTRA[c..c + 1], &LEGS[2..3]),
             (17, 1..=5) => self.mana(r, [0; 8], &EXTRA[c - 1..c], &LEGS[2..3]),
             (18, 0..=4) => self.mana_nt(r, COUPLED_COST, &EXTRA[c..c + 1], &LEGS[2..3]),
+            (20, 0..=4) => self.mana(r, COUPLED_COST, &PAIRS[c..c + 1], &LEGS[0..1]),
             (19, 0) => self.mana(r, COUPLED_COST, &EXTRA[5..6], &[]),
             _ => None,
         }
@@ -439,6 +441,10 @@ fn paid_repeatable_legged_and_counter_filters() {
         (&[7, 7, 7, 18], 0, 2, "1WU", "WUB"),
         (&[7, 19, 10], 0, 0, "BB", "BBB"),
         (&[7, 10, 19], 0, 0, "BB", "BBB"),
+        (&[7, 7, 20], 0, 0, "1BB", "1BU"),
+        (&[7, 7, 20], 0, 0, "1RR", "WU"),
+        (&[7, 7, 20], 0, 0, "1GG", "BBB"),
+        (&[7, 7, 20], 0, 0, "BB", "RRR"),
     ];
     for &(cards, st, ctrs, ok, no) in cases {
         for flex in [false, true] {

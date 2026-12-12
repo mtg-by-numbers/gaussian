@@ -104,10 +104,22 @@ impl SearchJob {
             seed: decision_seed(s.seed, self.seat, u64::from(self.ordinal)),
         };
         let cfg = s.settings.config();
+        // The evaluator carries the base-policy prior shares. A seat that
+        // walks with `hbot` gives the evaluator's base policy the facts too,
+        // as the pair arm does; the table is copied only when a share is on.
+        let mut eval = s.settings.eval();
+        if s.settings.hbot()
+            && (s.settings.base_prior_own | s.settings.base_prior_opp) != 0
+            && let Some(f) = facts_of(&s.settings, &mut s.facts, prog, self.cards)
+        {
+            eval = eval.with_facts(std::sync::Arc::new(f.clone()));
+        }
         let root = Root::new(&self.g, &self.d, prog, self.decision, &self.codes);
         let (choice, sims) = match s.settings.strategy {
             Strategy::Flat => {
-                let o = flat::Searcher::new(prog).run(&root, &cx, &cfg, &mut Never);
+                let o = flat::Searcher::new(prog)
+                    .with_eval(eval)
+                    .run(&root, &cx, &cfg, &mut Never);
                 (o.choice, o.sims)
             }
             Strategy::Tree => {
@@ -116,10 +128,13 @@ impl SearchJob {
                     Some(f) => {
                         // Boxed: it carries five copies of the walk policy.
                         let pol = WithFacts::new(Hbot::new(), f);
-                        let mut t = Box::new(tree::Searcher::with_policy(prog, pol));
+                        let mut t =
+                            Box::new(tree::Searcher::with_policy(prog, pol).with_eval(eval));
                         t.run(&root, &cx, &cfg, &mut Never)
                     }
-                    None => tree::Searcher::new(prog).run(&root, &cx, &cfg, &mut Never),
+                    None => tree::Searcher::new(prog)
+                        .with_eval(eval)
+                        .run(&root, &cx, &cfg, &mut Never),
                 };
                 if macros::declaration(&self.decision) && o.searched {
                     s.decl = o.variant;

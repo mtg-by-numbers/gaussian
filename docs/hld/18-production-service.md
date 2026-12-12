@@ -158,7 +158,7 @@ without that answer, and the client sends it again.
 | Decision | Proposed | Alternatives | Why |
 |---|---|---|---|
 | Reconnection | a new `hello` with a fresh seat token takes over the seat and closes the older connection; then `resync` | refuse while the old one is open, as today ([`Host::hello`](../../crates/gx-server/src/host.rs)) | a half-open connection must not lock a player out |
-| Spectators | a seatless view (objects known to every live seat), streamed behind a delay of whole turns; the full export only after the game | live; an omniscient stream | a spectator talking to a player must learn nothing the table has not (CR 400.2) |
+| Spectators | a seatless view (objects known to every live seat), streamed live; the full export only after the game; an all-seeing view only for a table with no person seated (owner decision, 2026-12-04, #640) | a delay of whole turns | the seatless view holds nothing the whole table has not seen (CR 400.2) |
 | Clocks | a clock per seat in the worker, outside the engine; it never enters the store | timers in the engine | the engine reads no wall clock, so replays stay exact |
 | Timeout | after a grace period, the seat's clock runs; when it ends, the seat leaves the game, recorded in the log | auto-pass | a recorded leave replays exactly; an auto-pass would have to guess an answer |
 | Concession | a `concede` message, recorded, then the engine's leave procedure (CR 104.3a, 800.4a) | answer `pass` until dead | built: [`Session::concede`](../../crates/gx-server/src/session.rs) calls `control::leave` ([`leave.rs`](../../crates/gx-core/src/control/leave.rs)) |
@@ -265,8 +265,8 @@ is the same entry and needs no new export version.
 The web adapter's doors follow the same rule. A deck import answers an owner token, and a delete needs it. A stream session id is random and is the only credential a subscribe takes; an unknown session answers 404 `no_session`. `net::Limits::hello` is the total time for a connection's first line, so a byte at a time holds nothing. Only a create that made a table counts toward `Caps::table`; a refused create does not. The server holds no per-address limit: that is the gateway's job.
 
 Timing is a side channel no check closes: how long a player thinks, and whether
-an `update` arrives, are visible to the table. Spectator delay is the defence for
-viewers; players see what they would at a real table.
+an `update` arrives, are visible to the table. Viewers see the same timing the table
+sees, and players see what they would at a real table.
 
 ### Observability
 
@@ -325,7 +325,7 @@ record itself must stay whole to replay.
 | accounts, sign-in, sessions, seat tokens, roles |
 | tables, lobbies, matchmaking, deck storage (the deck check itself exists) |
 | the answer log, replay workers, the event log and blob archive, version pins |
-| clocks, grace periods, reconnection takeover, spectator delay |
+| clocks, grace periods, reconnection takeover |
 | front doors, routing, sharding, crash recovery, upgrades |
 | rate limits, size caps, fuzzing, metrics, logs, retention |
 
@@ -350,7 +350,7 @@ record itself must stay whole to replay.
 | kill a worker after every k-th answer of a whole game, resume on another | the same event hash and result as the uninterrupted game |
 | a recorded concession at a random point, exported and replayed (built: 24 points, `record.rs`) | the same hash; the leave lands at the same place |
 | a takeover `hello` while the old connection is open | the old connection is closed; the seat is sent its view once |
-| every line to a spectator of a whole game | no card in a zone some live seat cannot see, and nothing newer than the delay |
+| every line to a spectator of a whole game | no card in a zone some live seat cannot see |
 | a stored record replayed on a build with a different pin | refused: the replay does not start |
 | the parsers under a fuzzer | no panic, no allocation beyond the caps |
 

@@ -69,6 +69,9 @@ group! {
     CoupledFilterTapOnly,
     /// Coupled potential reads only the first split colour row (wrong, CR 106.1, 605.3a).
     CoupledFilterFirstColourOnly,
+    /// Coupled potential reads only the first colour row of a multi-unit
+    /// colour choice (wrong, CR 106.1, 605.1a).
+    CoupledFilterFirstColourOnlyN,
     /// Potential omits zero-mana counter-removing mana abilities (wrong, CR 122.6, 605.3a).
     CounterManaPotentialIgnored,
 }
@@ -95,6 +98,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::CoupledFilterFirstColourOnly,
         "coupled-filter-first-colour-only",
+    ),
+    (
+        M::CoupledFilterFirstColourOnlyN,
+        "coupled-filter-first-colour-only-n",
     ),
     (
         M::CounterManaPotentialIgnored,
@@ -185,6 +192,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["paid-and-repeatable-mana-filters-pay-a-cast"],
     ),
     (
+        M::CoupledFilterFirstColourOnlyN,
+        &["605.3a", "601.2g"],
+        &["a-two-mana-of-one-chosen-colour-behind-a-cost-pays-a-cast"],
+    ),
+    (
         M::CounterManaPotentialIgnored,
         &["605.3a", "601.2g"],
         &["a-counter-removing-mana-ability-pays-per-counter"],
@@ -224,6 +236,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::coupled",
     ),
     (
+        M::CoupledFilterFirstColourOnlyN,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
         M::CounterManaPotentialIgnored,
         "gx-core::control::activate::potential::legs",
     ),
@@ -247,6 +263,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::AbilityRestrictionIgnoresZone
         | M::CoupledFilterTapOnly
         | M::CoupledFilterFirstColourOnly
+        | M::CoupledFilterFirstColourOnlyN
         | M::CounterManaPotentialIgnored => None,
     }
 }

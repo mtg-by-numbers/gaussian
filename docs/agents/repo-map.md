@@ -28,7 +28,7 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `tools/orch` | Orchestrator and worker helpers: preflight, land, prep, conflict and collision checks, handoff issue filer | `tools/orch/preflight.sh` | live | area/pipeline |
 | `tools/repro` | Repro verbs for a red or flaky run: prebuilt binaries, flake loop, one seeded game, Callgrind cost; run by hand, no gate step | `tools/repro/README.md` | live | area/bench |
 | `tools/site` | Builds the docs site from `docs/` | `tools/site/build.py` | live | area/docs |
-| `tools/spike` | Doc checks (CR id homes, pins, sizes, prose, repo map); `BRIEF.md`, `FIX-BRIEF.md` and `issues.py` are the 2026-11 spike's own (#2688) | `tools/spike/check.py` | live | area/docs |
+| `tools/spike` | Doc checks (CR id homes, pins, sizes, prose, repo map) | `tools/spike/check.py` | live | area/docs |
 | `tools/static` | The gate's static and lint steps, the ratchet, the report job's script and their baselines | `tools/static/check.sh` | live | area/pipeline |
 | `tools/web` | Builds and tests the reference browser client at its pin with the overlay | `tools/web/client.sh` | live | area/pipeline |
 | `tools/xengine` | Cross-engine comparison of 2026-12-01 (runbook, per-engine drivers); only `parity/` is tested by the gate (the rest is experiment #2689) | `tools/xengine/README.md` | history | area/oracle |

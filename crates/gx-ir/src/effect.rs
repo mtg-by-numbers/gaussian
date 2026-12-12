@@ -168,6 +168,8 @@ pub enum Counter {
     // #3950 (D-LABEL append)
     /// Poison (CR 122.1f, 704.5c): a player counter.
     Poison,
+    /// Defense (CR 122.1, 310.4b).
+    Defense,
 }
 
 /// A destination of a move (CR 400.3: a card goes to its owner's zone).

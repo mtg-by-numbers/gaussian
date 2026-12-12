@@ -215,12 +215,16 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   no-cost faces); a player who declared `mana` in `state` pays from that pool and its battlefield
   mana sources alone;
 - a cast or a non-mana activation without `hold` resolves back to its pre-action stack depth (or
-  until a non-priority decision stops it), and settles remaining `hold`-pinned stack items only when
+  until a non-priority decision stops it; a `choose` that follows with the stack not empty and no
+  decision open keeps it passing until the stack object that poses the choice resolves), and settles remaining `hold`-pinned stack items only when
   the next action cannot be made at the present decision (never when a legal response, choice or
   payment follows); a mana ability (CR 605.3b) and an action an explicit payment interrupts preserve
   previously `hold`-pinned stack items, answering a pausing choice resumes settling only when the
   next action cannot be made at the present decision, and a forced singleton self-cost on an
-  activation (such as cycling's discard of itself) is answered automatically; `cast $card as $spell`
+  activation (such as cycling's discard of itself) is answered automatically; a forced discard
+  takes its `choose` actions one card at a time when together they name the cards discarded, and
+  the order a put-back of named cards leaves open is answered, first option, before the next action
+  that is not a `choose`; `cast $card as $spell`
   binds `$spell` as a secondary alias for the cast card without replacing its canonical alias, and
   `activate ... creating $alias` binds `$alias` to the stacked activation with `hold` or to the
   created token on resolution;

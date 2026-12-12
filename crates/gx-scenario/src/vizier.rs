@@ -324,6 +324,8 @@ struct Driver<'a> {
     /// The stack depth a settling stopped short of at a non-priority decision (a
     /// trigger's target); the choice that answers it resumes settling to it.
     resume_to: Option<usize>,
+    /// The index of the fixture action being driven.
+    at: usize,
     /// Aliases declared as blockers in the current combat.
     blockers: Vec<String>,
     /// Unspent initial-state `mana` per seat (non-expiring across step ends).
@@ -332,6 +334,9 @@ struct Driver<'a> {
     salt: u64,
     /// Pre-resolution snapshot for auto-resolved forced discards and singleton Army amass.
     auto_choice: choice::AutoChoiceSnap,
+    /// The objects the case's `choose` actions named since its last other
+    /// action; a library decision that offers only them orders them.
+    picked: Vec<usize>,
 }
 
 impl<'a> Driver<'a> {
@@ -410,10 +415,12 @@ impl<'a> Driver<'a> {
             option_false: false,
             mana_floor: None,
             resume_to: None,
+            at: 0,
             blockers: Vec::new(),
             sticky_mana,
             salt,
             auto_choice: choice::AutoChoiceSnap::default(),
+            picked: Vec::new(),
         })
     }
 
