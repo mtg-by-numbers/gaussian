@@ -104,6 +104,7 @@ files! {
     created_filtered_shields = "created_filtered_shields.rs",
     created_replacements = "created_replacements.rs",
     created_shield = "created_shield.rs",
+    crew_listing = "crew_listing.rs",
     damage_batch = "damage_batch.rs",
     damage_replacements = "damage_replacements.rs",
     damage_seat_record = "damage_seat_record.rs",
