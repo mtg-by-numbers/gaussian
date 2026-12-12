@@ -54,6 +54,7 @@ mod choose_act;
 mod choose_among;
 mod choose_type;
 mod chosen;
+mod copy_spell;
 mod counters_each;
 mod counters_on;
 pub(crate) mod created;
@@ -443,6 +444,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
             counters_each::line(on, *counter, *count, false, c, t)?
         }
         Effect::CreateEmblem(_) => emblem::line(t)?,
+        Effect::CopySpell(x) => copy_spell::line(x, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,

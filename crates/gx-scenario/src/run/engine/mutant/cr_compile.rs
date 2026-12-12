@@ -136,6 +136,7 @@ impl super::Mutation {
             Self::FaceDownHeld(m) => super::face_down_held::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::EngAttackingToken(m) => super::eng_attacking_token::toggle(m),
+            Self::CopySpell(m) => super::copy_spell::toggle(m),
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
@@ -198,6 +199,9 @@ impl super::Mutation {
             // m1p_loyalty`).
             // The rule-wide "activate only if" mutant (CR 602.1b, 602.5) drops a
             // real card's activation condition (`gx-front::lower::lanes::m1_t2`).
+            // A real card that copies a spell makes none (CR 707.10), as the card table's does.
+            Self::Copies(super::copies::M::SpellCopyLost)
+            | Self::Cr61(super::cr_61::M::PermanentCopyLost) => Some("spell-copy-lost"),
             Self::Cr60(super::cr_60::M::RestrictionDropped) => Some("activation-restriction-dropped"),
             Self::Cr60(super::cr_60::M::OncePerTurnDropped) => Some("once-per-turn-dropped"),
             // The rule-wide colour mutants (CR 105.2, 105.2c, 202.2) change the

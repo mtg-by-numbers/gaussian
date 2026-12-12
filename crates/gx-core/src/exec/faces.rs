@@ -302,7 +302,39 @@ impl Exec<'_> {
         self.aux = (u32::from(o.slot) + 1) | if tgts { COPY_HAS_TARGETS } else { 0 };
         self.flush::<J, L, G>(g, d, log, pc)?;
         self.aux = 0;
+        // Engine point (CR 707.10): the copy is counted as cast.
+        if gx_state::mutant::on("copy-spell-counts-as-cast") {
+            self.count_as_cast::<J, L, G>(g, d, log, o.slot, pc)?;
+        }
         self.finish_copy(g, a, o.slot, tgts, pc)
+    }
+
+    /// The wrong engine of `copy-spell-counts-as-cast`: the copy in `slot`
+    /// is committed as a cast spell (CR 601.2i, 707.10).
+    #[cold]
+    #[inline(never)]
+    fn count_as_cast<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        slot: u16,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let Some(incarnation) = g
+            .regions()
+            .slots
+            .get(usize::from(slot))
+            .map(|s| s.incarnation)
+        else {
+            return Ok(());
+        };
+        let now = ObjRef { slot, incarnation };
+        self.stage(Event::new(K::CastCommitted, 0).with_a(now.to_u32()), pc)?;
+        self.flush::<J, L, G>(g, d, log, pc)
     }
 
     /// `CHANGE_TARGETS spell` (CR 115.7a): the resolving ability's controller
@@ -393,13 +425,14 @@ impl Exec<'_> {
         if let Arg::Reg(_) = a {
             self.set(a, new.to_u32());
         }
-        if tgts {
+        // Engine point (CR 707.10c): the copy keeps its targets, asks nothing.
+        if tgts && !gx_state::mutant::on("copy-spell-keeps-targets") {
             return Err(ExecError::Cast {
                 pc,
                 card: new.to_u32(),
                 flags: super::cast_flag::NEW_TARGETS,
                 face: 0,
-                mode: 0,
+                mode: 1,
             });
         }
         Ok(())

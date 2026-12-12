@@ -79,6 +79,7 @@ files! {
     connive = "connive.rs",
     convoke = "convoke.rs",
     copy_of = "copy_of.rs",
+    copy_spell = "copy_spell.rs",
     copy_tokens = "copy_tokens.rs",
     cost_branch = "cost_branch.rs",
     cost_object_power = "cost_object_power.rs",
