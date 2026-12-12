@@ -40,6 +40,7 @@ use gx_view::derive::Buffer;
 use super::CanonSession;
 use life::{LifeBudget, life_cost};
 use multi::{Multi, SlotYield, best_over};
+use slot::SlotMech;
 use yield_::LinearYield;
 
 /// The identity of one priority decision: its seat, the hash of its canonical
@@ -277,55 +278,6 @@ pub(super) fn may_add(ab: &Ability<'_>) -> u8 {
         }
     }
     types
-}
-
-/// Per-slot accumulator for mechanical abilities offered in the mana window.
-struct SlotMech {
-    slot: u16,
-    first: Option<u8>,
-    multi: bool,
-    units: bool,
-    rest: Option<u16>,
-    mask: u8,
-    abil: [u8; unit::TYPES],
-    keys: [u16; unit::TYPES],
-}
-
-impl SlotMech {
-    const fn new(slot: u16) -> Self {
-        Self {
-            slot,
-            first: None,
-            multi: false,
-            units: true,
-            rest: None,
-            mask: 0,
-            abil: [u8::MAX; unit::TYPES],
-            keys: [0; unit::TYPES],
-        }
-    }
-
-    fn note(&mut self, ab_idx: u8, unit_key: Option<u16>) {
-        if self.first.is_some() {
-            self.multi = true;
-        } else {
-            self.first = Some(ab_idx);
-        }
-        match unit_key {
-            Some(k) if self.units && self.rest.is_none_or(|r| r == k & 0xf0ff) => {
-                self.rest = Some(k & 0xf0ff);
-                let t = unit::ty(k);
-                if let Some(a) = self.abil.get_mut(usize::from(t)).filter(|a| **a == u8::MAX) {
-                    *a = ab_idx;
-                }
-                if let Some(key) = self.keys.get_mut(usize::from(t)) {
-                    *key = k;
-                }
-                self.mask |= 1 << t;
-            }
-            _ => self.units = false,
-        }
-    }
 }
 
 impl<P: Program> CanonSession<'_, P> {
@@ -708,6 +660,9 @@ impl<P: Program> CanonSession<'_, P> {
 
 #[path = "canon_mana_multi.rs"]
 mod multi;
+
+#[path = "canon_mana_slot.rs"]
+mod slot;
 
 #[path = "canon_mana_chosen.rs"]
 mod chosen;
