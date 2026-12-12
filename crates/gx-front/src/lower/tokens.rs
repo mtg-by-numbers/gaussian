@@ -9,17 +9,18 @@
 //! second lowering), a count the engine reads (a constant, X or a count of
 //! objects, [`super::filter::number`]), created by one player and put onto
 //! the battlefield, tapped (`Effect::CreateTokensTapped`, CR 111.1, 614.1d)
-//! or untapped, with nothing else. Everything else refuses
+//! or untapped, optionally attached to one host (`entry.states` of one
+//! `AttachedTo`, `Effect::CreateTokensAttached`), with nothing else. Everything else refuses
 //! with a named kind, `engine:token <feature>`, so the census counts it:
 //! `controller` (a set of players), `entry` (attacking,
-//! attached, counters or another controller), `several` (two recipes in
+//! another state, counters or another controller), `several` (two recipes in
 //! one instruction), `pt` (power or toughness not a constant), `abilities
 //! of` and `chosen` (characteristics read from another object or a
 //! choice). Other recipes and names refuse by their kind names.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{card_type, colour, number, player_set, subtype, supertype};
+use super::filter::{card_type, colour, number, obj_ref, player_set, subtype, supertype};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits};
@@ -47,13 +48,24 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// The entry: no state, no counters, its creator's control; whether the
-/// tokens enter tapped (CR 614.1d: a replacement as they enter, no `Tap`).
-fn entry(e: &Value) -> Result<bool, Refusal> {
-    if !(null(e.get("controller")) && empty(e.get("counters")) && empty(e.get("states"))) {
-        return Err("engine:token entry".into());
+/// The entry: its creator's control, no counters, and at most one state, an
+/// attachment (`{"AttachedTo": host}`, CR 303.4f, 303.7); whether the tokens
+/// enter tapped (CR 614.1d: a replacement as they enter, no `Tap`) and the
+/// host they enter attached to.
+fn entry(e: &Value) -> Result<(bool, Option<ObjRef>), Refusal> {
+    let refuse = || "engine:token entry".to_owned();
+    if !(null(e.get("controller")) && empty(e.get("counters"))) {
+        return Err(refuse());
     }
-    Ok(matches!(e.get("tapped"), Some(Value::Bool(true))))
+    let host = match e.get("states").and_then(Value::arr) {
+        _ if empty(e.get("states")) => None,
+        Some([s]) => match s.obj() {
+            Some([(k, h)]) if k == "AttachedTo" => Some(obj_ref(h)?),
+            _ => return Err(refuse()),
+        },
+        _ => return Err(refuse()),
+    };
+    Ok((matches!(e.get("tapped"), Some(Value::Bool(true))), host))
 }
 
 fn pt(v: &Value) -> Result<Option<(i16, i16)>, Refusal> {
@@ -147,7 +159,7 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(r) = super::lanes::effect("CreateTokens", a) {
         return r.map(|e| vec![e]);
     }
-    let tapped = entry(field(a, "entry"))?;
+    let (tapped, host) = entry(field(a, "entry"))?;
     let (who, seats) = match player_set(field(a, "players"))? {
         PlayerSet::One(p) => (p, None),
         PlayerSet::All => (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::All)),
@@ -160,6 +172,10 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
     // for-each-player body opens (`routine::players`); refused until built.
     if tapped && seats.is_some() {
         return Err("engine:token tapped controller".into());
+    }
+    // One attached token set has one host, not one per player.
+    if host.is_some() && seats.is_some() {
+        return Err("engine:token controller".into());
     }
     let list = field(a, "tokens").arr().unwrap_or(&[]);
     if list.is_empty() {
@@ -179,7 +195,9 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
             who,
             face: face(d)?,
         });
-        out.push(if tapped {
+        out.push(if let Some(h) = host {
+            Effect::CreateTokensAttached(made, h, tapped)
+        } else if tapped {
             Effect::CreateTokensTapped(made)
         } else {
             Effect::CreateTokens(made)
@@ -513,8 +531,9 @@ fn ops<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
 fn profile(a: &Value) -> String {
     let e = field(a, "entry");
     let entry = match entry(e) {
-        Ok(false) => "plain",
-        Ok(true) => "tapped",
+        Ok((false, None)) => "plain",
+        Ok((true, None)) => "tapped",
+        Ok((_, Some(_))) => "attached",
         Err(_) => "entry other",
     };
     let p = field(a, "players");
