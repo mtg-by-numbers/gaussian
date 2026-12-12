@@ -30,11 +30,10 @@
 
 use std::mem::offset_of;
 
-use gx_core::control::{Decision, FrameKind, FrameRef, Topic, activate, cast, choose, frame_at};
+use gx_core::control::{Decision, FrameKind, Outcome, Topic, cast, choose, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{act, pack};
 use gx_oracle::trace::ExceptionClass;
-use gx_prog::spell::leg;
 use gx_state::event::EmitStore;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d05_cast_resolve::CastFrame;
@@ -187,41 +186,45 @@ impl<P: Program> CanonSession<'_, P> {
         }
         let r = EmitStore::regions(self.g);
         let f = frame_at(r.frames, r.control.used, d.frame)?;
-        let owed = match f.kind {
+        let all = match f.kind {
             FrameKind::Choose => {
                 let at = usize::from(f.at);
                 let min = *r.frames.get(at + offset_of!(FrameChoose, min))?;
                 let picked = *r.frames.get(at + offset_of!(FrameChoose, picked))?;
-                usize::from(min.saturating_sub(picked))
+                usize::from(min.saturating_sub(picked)) >= codes.len()
             }
-            FrameKind::Activate => self.tap_owed(f)?,
-            _ => return None,
+            FrameKind::Activate | FrameKind::Cast => self.cost_takes_all(d, codes.len()),
+            _ => false,
         };
-        if owed < codes.len() {
+        if !all {
             return None;
         }
         self.elided += 1;
         Some(0)
     }
 
-    /// The picks still owed by the `TAP_UNTAPPED` leg an `Activate` frame is
-    /// paying at its cost stage (CR 602.2b, 601.2h): the leg's `n` less the
-    /// picks counted in the high nibble of the frame's `part`, read as the
-    /// engine's `costs::run` does. `None` for any other frame state.
-    fn tap_owed(&mut self, f: FrameRef) -> Option<usize> {
-        if f.pc != activate::stage::COSTS || f.flags & activate::flag::COST_ONLY != 0 {
-            return None;
-        }
-        let r = EmitStore::regions(self.g);
-        let at = usize::from(f.at);
-        let routine = r
-            .frames
-            .get(at + offset_of!(CastFrame, ability)..)?
-            .get(..2)?;
-        let routine = u16::from_le_bytes([routine[0], routine[1]]);
-        let part = *r.frames.get(at + offset_of!(CastFrame, part))?;
-        let ab = self.book.ability_by_routine(routine)?;
-        let l = ab.costs.get(usize::from(part & 15))?;
-        (l.kind == leg::TAP_UNTAPPED).then(|| usize::from(l.n.saturating_sub(u16::from(part >> 4))))
+    /// Whether the cost pick `d` (CR 601.2h, 602.2b, 118.12), which lists
+    /// `left` candidates, takes every one of them: on a copy of the game each
+    /// pick leads to the next one of the same frame, with one fewer to take.
+    fn cost_takes_all(&mut self, d: &Decision, left: usize) -> bool {
+        self.probe_apply(d, 0, |p, book, rng, mut out| {
+            for left in (1..left).rev() {
+                let Ok(Outcome::Decision(d2)) = out else {
+                    return false;
+                };
+                let same = (d2.frame, d2.kind, d2.topic) == (d.frame, d.kind, d.topic);
+                let mut buf = [0u32; 1024];
+                if !same
+                    || kick::probe_codes(p, book, rng, &d2, &mut buf) != left
+                    || !buf[..left]
+                        .iter()
+                        .all(|&c| matches!(decode(c), Action::Choose { .. }))
+                {
+                    return false;
+                }
+                out = kick::probe_step(p, book, rng, &d2, 0);
+            }
+            true
+        })
     }
 }

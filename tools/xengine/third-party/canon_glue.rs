@@ -2014,14 +2014,12 @@ impl Canon {
             RequestKind::ChooseCards { source, .. } if self.revealing.take() == Some(*source) => crate::decide(game, p, request, st),
             RequestKind::ChooseCards { source, .. } | RequestKind::SearchLibrary { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
-                // The sacrifice of an unless payment (CR 118.12) is a cost too.
-                let paid = self.is_paying(game, p, *source) || matches!(&request.kind, RequestKind::ChooseCards { purpose: Purpose::SacrificeCost, .. });
-                self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request, paid))
+                self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
             }
-            RequestKind::DiscardToHandSize { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request, false)),
+            RequestKind::DiscardToHandSize { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request)),
             RequestKind::TapForPower { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
-                self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request, false))
+                self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
             }
             RequestKind::DistributeCards { cards, destinations, source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);

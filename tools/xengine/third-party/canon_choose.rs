@@ -18,8 +18,7 @@ impl Canon {
     /// may be added now (the engine's own rule says which) and `DONE` once the cards chosen are an answer;
     /// it ends at `DONE` or when nothing more may be added. `None` (an `X` written) when the list can
     /// neither grow nor close.
-    /// `paid`: the cards are a cost of the spell or ability being announced.
-    pub(crate) fn picks(&mut self, game: &Game, me: PlayerId, purpose: u64, request: &Request, paid: bool) -> Option<Answer> {
+    pub(crate) fn picks(&mut self, game: &Game, me: PlayerId, purpose: u64, request: &Request) -> Option<Answer> {
         let why = match &request.kind {
             RequestKind::ChooseCards { purpose, .. } => format!("{purpose:?}"),
             _ => String::new(),
@@ -28,11 +27,9 @@ impl Canon {
         let at = at(game);
         // "Untap up to two lands": only a tapped permanent can be untapped (CR 701.26b, 608.2d).
         let untaps = matches!(&request.kind, RequestKind::ChooseCards { purpose, .. } if format!("{purpose:?}") == "Untap");
-        // A pick that must take every candidate has one outcome: no decision (grain rule 3, as gaussian elides
-        // it: "each player sacrifices N" with N on the battlefield, a cost that taps the only two). gaussian asks a
-        // sacrifice that is a cost card by card.
-        if !(paid && why == "SacrificeCost")
-            && !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapForPower { .. })
+        // A pick that must take every candidate has one outcome: no decision (grain rule 3): "each player sacrifices N"
+        // with N on the battlefield, a cost that taps or sacrifices the only two.
+        if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapForPower { .. })
             && let Some(all) = forced_pick(game, request)
         {
             return Some(Answer::Cards(all));
@@ -49,8 +46,13 @@ impl Canon {
                         .iter()
                         .filter_map(|c| cards.iter().position(|x| x == c).map(|i| i32::from(powers[i])))
                         .sum();
-                    let complete = total >= i32::from(*minimum);
-                    (cards.clone(), cards.iter().map(|c| !chosen.contains(c)).collect(), complete)
+                    // Only a creature of positive power helps, and while every one left is needed there is no choice.
+                    let left: Vec<i32> = cards.iter().zip(powers).map(|(c, &p)| if chosen.contains(c) { 0 } else { i32::from(p).max(0) }).collect();
+                    if let Some(needed) = needed_power(&left, i32::from(*minimum) - total) {
+                        chosen.extend(needed.into_iter().map(|i| cards[i]));
+                        continue;
+                    }
+                    (cards.clone(), left.iter().map(|&p| p > 0).collect(), total >= i32::from(*minimum))
                 }
                 _ => {
                     let (cards, v) = selection_verdict(game, request, &chosen)?;

@@ -48,16 +48,6 @@ const CARD_TAP2: u16 = 20;
 
 const RT_TAP3: u16 = 0x5302;
 const RT_TAP2: u16 = 0x5303;
-const TAP_THREE: [Leg; 1] = [Leg {
-    kind: leg::TAP_UNTAPPED,
-    n: 3,
-    filter: Filter::ANY,
-}];
-const TAP_TWO: [Leg; 1] = [Leg {
-    kind: leg::TAP_UNTAPPED,
-    n: 2,
-    filter: Filter::ANY,
-}];
 
 const RT_WATCHER: u16 = 0x5100;
 const RT_SAC: u16 = 0x5200;
@@ -82,6 +72,8 @@ struct EncBook {
     bounce_ops: Vec<Op>,
     pay_ops: Vec<Op>,
     option_ops: Vec<Op>,
+    /// What the cost of the `PAY_COST` instruction takes.
+    paid: &'static [Leg],
 }
 
 /// A sorcery whose resolution offers three numbered options (CR 608.2d, 700.2).
@@ -102,6 +94,7 @@ impl EncBook {
             bounce_ops: asm("MOVE r0, #1, #0\nRET"),
             pay_ops: asm("PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nRET"),
             option_ops: asm("CHOOSE_VALUE r0, #259, ctx.controller\nRET"),
+            paid: &SAC_OTHER,
         }
     }
 }
@@ -215,8 +208,8 @@ impl Program for EncBook {
             ..Ability::default()
         };
         match card {
-            CARD_TAP3 => Some(tapper(RT_TAP3, &TAP_THREE)),
-            CARD_TAP2 => Some(tapper(RT_TAP2, &TAP_TWO)),
+            CARD_TAP3 => Some(tapper(RT_TAP3, &may_tests::TAP_THREE)),
+            CARD_TAP2 => Some(tapper(RT_TAP2, &may_tests::TAP_TWO)),
             CARD_SAC_CHIEF => Some(Ability {
                 cost: [0; 8],
                 tap: false,
@@ -252,7 +245,7 @@ impl Program for EncBook {
             cost: [0; 8],
             tap: false,
             mana: false,
-            costs: &SAC_OTHER,
+            costs: self.paid,
             effect: Spell {
                 ops: &self.ret_ops,
                 regs: 1,
