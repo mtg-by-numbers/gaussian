@@ -82,6 +82,8 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
+    (M::InsteadIgnored, &["121.6"]),
+    (M::InsteadIgnored, &["121.7"]),
     (M::NoReplacements, &["614.6", "615.6"]),
     (M::OneReplacementOnly, &["616.2"]),
     (M::ReplaceChoiceIgnored, &["616.1", "616.1e"]),

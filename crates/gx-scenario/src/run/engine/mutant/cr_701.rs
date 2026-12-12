@@ -66,6 +66,8 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
+    (M::UntapIgnored, &["701.26b"]),
+    (M::ExileOnlyFromPlay, &["701.13a"]),
     (M::DestroyKept, &["701.8", "701.8a"]),
     (M::ExileOnlyFromPlay, &["701.13", "701.13a"]),
     (M::ExileToYard, &["701.13", "701.13a"]),

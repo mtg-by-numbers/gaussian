@@ -211,6 +211,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["a-self-replacement-applies-before-another-replacement"],
 ),
 (
+    M::InsteadBranchDropped,
+    &["614.15"],
+    &["a-self-replacement-applies-before-another-replacement"],
+),
+(
     M::CdaSizeAsModifier,
     &["604.3a"],
     &["a-counted-size-cda-is-set-in-the-first-size-layer"],

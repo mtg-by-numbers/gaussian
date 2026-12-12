@@ -163,6 +163,8 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
+    (M::KindTypesLost, &["111.10d"]),
+    (M::KindTypesLost, &["111.10i"]),
     (
         M::KindEffectsLost,
         &[

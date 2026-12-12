@@ -30,6 +30,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::EntrySizeAfterEntry, &["614.12a"], &["an-entry-size-choice-sets-the-base-size"]),
     (
         M::EntryCountersByOwner,
         &["122.6a", "122.6"],

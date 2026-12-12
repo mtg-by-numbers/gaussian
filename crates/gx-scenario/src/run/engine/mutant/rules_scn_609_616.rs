@@ -41,7 +41,12 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::ShieldMadeTooLate, &["614.4"], &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"]),
+    (M::EmptyDrawNotProposed, &["121.6a"], &["a-draw-replacement-applies-with-no-cards-in-the-library"]),
+    (M::ReplacedDrawEndsSequence, &["121.6b"], &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"]),
+    (M::ReplacedDrawKeepsItsCard, &["614.11b"], &["a-replaced-draw-skips-the-action-on-the-cards-drawn-instead"]),
+(
     M::ShieldMadeTooLate,
     &["615.4", "614.4"],
     &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"],
