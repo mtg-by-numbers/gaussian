@@ -40,6 +40,7 @@ use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError}
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+mod could;
 mod counters;
 mod discard_hand;
 pub(super) use counters::remove_reps;
@@ -221,9 +222,10 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     return false;
                 }
             }
-            // CR 602.5b, 201.2: as REQUIRES_CONTROL, `n` of one name.
-            leg::REQUIRES_SAME_NAME => {
-                if !requires::same_name(cx, seat, slot, l) {
+            // CR 602.5b, 201.2: as REQUIRES_CONTROL, `n` of one name; or
+            // (CR 106.7) a permanent passing the filter could make type `n`.
+            leg::REQUIRES_SAME_NAME | spell_legs::COULD_PRODUCE => {
+                if !requires::other(cx, seat, slot, l) {
                     return false;
                 }
             }
@@ -358,12 +360,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // reduction is not a part either: it lowered the total when that was
         // locked (CR 601.2f, 118.7).
         leg::INSTANT_ONLY
-        | leg::REQUIRES_CONTROL
-        | leg::REQUIRES_SAME_NAME
         | leg::REDUCE_EACH
         | leg::REDUCE_IF
         | spell_legs::RECORD_PAID
         | leg::X_MANA => cx.set(at + PART, 1, next(i))?,
+        k if requires::never_paid(k) => cx.set(at + PART, 1, next(i))?,
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.
         leg::TAP_POWER => {

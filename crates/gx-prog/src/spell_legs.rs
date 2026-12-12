@@ -74,3 +74,9 @@ pub const RECORD_PAID: u8 = 40;
 /// Discards every card of the activator's hand at once as a cost, in one
 /// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).
 pub const DISCARD_HAND: u8 = 41;
+/// Never paid: activate only if some permanent passing the filter (the
+/// controller read from the filter against the activator) has a mana ability
+/// that could add mana of type `n` (a `mana` type nibble, W U B R G C = 0..5),
+/// costs, timing and tapped state ignored (CR 106.7, 602.5b). A permanent whose
+/// own ability carries this leg is followed once; a cycle adds nothing.
+pub const COULD_PRODUCE: u8 = 42;

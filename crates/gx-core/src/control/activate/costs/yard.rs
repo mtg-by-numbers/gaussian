@@ -46,7 +46,8 @@ pub(super) fn in_zone(k: u8, z: u8, seat: u8, n: usize) -> bool {
 /// Whether leg kind `k` needs an object in zone `z` controlled by its payer:
 /// a battlefield leg's permanent, a beheld permanent (CR 701.4a).
 pub(super) fn controlled(k: u8, z: u8, n: usize) -> bool {
-    class(k) == 0 || (k == spell_legs::BEHOLD && z == zone::battlefield(n))
+    (class(k) == 0 && k != spell_legs::COULD_PRODUCE)
+        || (k == spell_legs::BEHOLD && z == zone::battlefield(n))
 }
 
 /// The card the ability's source became, for a leg whose filter names it (CR

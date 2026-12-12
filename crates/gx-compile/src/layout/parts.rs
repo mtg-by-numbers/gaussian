@@ -10,6 +10,7 @@ use crate::filter::{self, Refusal, Site, Subtypes, zone_code};
 use crate::routine;
 
 mod act_mode;
+mod could;
 mod legs;
 mod xtarget;
 pub(super) use legs::{announced, check_announced, check_untap, untap_leg};
@@ -189,12 +190,24 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             filter: gx_prog::filter::Filter::ANY,
         }),
         // CR 602.5b, 102.1, 404.1, 402.1, 702.178a: turn, card-count, history and max-speed modes.
+        // CR 106.7: the leg needs the body's type; `could_produce` makes it.
+        ActCond::CouldProduce(_) => Err("engine:could-produce body".into()),
         c @ (ActCond::YourTurn
         | ActCond::YourUpkeep
         | ActCond::CardsIn { .. }
         | ActCond::TurnHistory { .. }
         | ActCond::MaxSpeed) => act_mode::leg(c),
     }
+}
+
+/// The activation leg of `ActCond::CouldProduce(f)` on an ability whose body
+/// adds one mana of one type (CR 106.7).
+pub(super) fn could_produce(
+    f: &gx_ir::filter::Filter,
+    body: &gx_ir::effect::Body,
+    st: &Subtypes,
+) -> Result<spell::Leg, Refusal> {
+    could::leg(f, body, st)
 }
 
 /// Whether `effects` (or any nested effect) holds an [`gx_ir::effect::Effect::ModalPick`].
