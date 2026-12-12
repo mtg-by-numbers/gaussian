@@ -235,11 +235,15 @@ pub mod link {
     /// high byte, one mark for each row (`LINK_BY_VALUE`), read as the spell becomes
     /// cast (`mana::rider::triggers`). An object-lifetime mark (CR 400.7).
     pub const MANA_WHEN_SPENT: u16 = 0x7F71;
+    /// Id of a staged "may enter as a copy" choice (CR 614.1c, 707.2): `value` is the chosen
+    /// permanent's slot plus 1, or 0 for none. The entry stage takes it out; it is never written.
+    pub const ENTRY_COPY: u16 = 0x7F72;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
         (PREPARED_COPY, "PREPARED_COPY"),
         (MANA_WHEN_SPENT, "MANA_WHEN_SPENT"),
+        (ENTRY_COPY, "ENTRY_COPY"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -304,6 +308,7 @@ pub mod link {
     pub const NON_TAG_VALUED: &[u16] = &[
         EXERT,
         MANA_WHEN_SPENT,
+        ENTRY_COPY,
         UNEARTHED,
         ECHO,
         CHOSEN_TYPE,
