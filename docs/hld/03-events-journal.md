@@ -40,7 +40,7 @@ D6, D11 and D24 of [00-decisions](00-decisions.md) set this page.
 | 701 (all keyword actions) | each keyword action is one event kind, a `ZoneMove` with a named `cause`, or an `Act` notification (catalogue below) | the 701 docs |
 | 121.1, 121.2, 121.5 | `Draw` is its own kind; a library-to-hand `ZoneMove` is not a draw | [121](../rules/121-drawing.md) |
 | 103.4, 119.3, 119.5 | life changes only through `GainLife` and `LoseLife`; there is no "set life" kind. Starting life is not a change: `GameSetup` writes it before the game begins (103.4) | [119](../rules/119-life.md) |
-| 400.7 | every kind whose write-set holds `ZONE` also holds `INCARNATION`: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`, `CopyStack`; `Shuffle` also bumps the library's slots because it moves card identity between them ([01](01-store-identity-zones.md)) | 400 docs, [01](01-store-identity-zones.md) |
+| 400.7 | every kind whose write-set holds `ZONE` also holds `INCARNATION`: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`, `CopyStack`; `Shuffle` also bumps the library's slots because it moves card identity between them, and `LibraryRandomBottom` the slots it moves ([01](01-store-identity-zones.md)) | 400 docs, [01](01-store-identity-zones.md) |
 | 500.12 | no event is emitted between steps; `StepEnd` and `StepBegin` are adjacent | [500 to 505](../rules/500-505-turn-beginning-main.md) |
 | 603.2, 603.2c, 603.10a | trigger events are emitted events; a batch is one look-back state, probed before any member is written, and one occurrence for "one or more" triggers | [08](08-triggers.md) |
 | 704.3, 510.2, 800.4a | state-based actions, combat damage and a departure are each one event batch | [09](09-sba.md), [10](10-combat.md), [13](13-multiplayer.md) |
@@ -782,7 +782,7 @@ such a change is detected with high probability, not with certainty.
 ### Invariants and verify
 
 - Every fold writes only `WRITES[kind]` (verify: shadow compare of untouched facets).
-- For every kind, `ZONE` in `WRITES[kind]` implies `INCARNATION` in it (CR 400.7; a const test over the table). `Shuffle` is the one kind with `INCARNATION` and no `ZONE`.
+- For every kind, `ZONE` in `WRITES[kind]` implies `INCARNATION` in it (CR 400.7; a const test over the table). Two kinds write `INCARNATION` and no `ZONE`: `Shuffle` (with `CHARS_BASE`) and `LibraryRandomBottom` (without), so a view that keeps an object reference must read `INCARNATION` itself.
 - At most 112 ordinary kinds (every kind outside 96 to 103 and 120 to 127 counts); the ordinal test fails a renumbering, a 113th kind, or a kind at 96 to 103 or 120 to 127 that no landing plan in [15](15-everything-in.md) names.
 - Rollback to a mark gives a store byte-identical to the one at the mark (verify compares with a fork taken at the mark); `derived` differs only by higher generations.
 - Every event of one batch carries the same batch id; the batch's look-back probes all run before its first fold, and its after-write probes after its last.

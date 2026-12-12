@@ -53,7 +53,9 @@ pub(crate) use quiet::{seat_blessed, seat_max_speed};
 pub const ID: ViewId = ViewId::Ce;
 
 /// Store facets `ce` reads per slot (06 "Read-sets and write-sets": `ZONE`,
-/// `CE`, and the source's card, controller and stamp), `ATTACH`: attachment
+/// `CE`, and the source's card, controller and stamp), `INCARNATION`: an entry
+/// names its source as an object, and a card put on the bottom of a library at
+/// random is a new one with no `ZONE` write (CR 400.7), `ATTACH`: attachment
 /// changes re-decide `CONTROL_REACHED` while control entries are live
 /// (CR 613.1b), `PHASING`: a phased-out source's statics do not function
 /// (CR 702.26b), `FACE_DOWN`: a face-down permanent has no printed abilities
@@ -61,6 +63,7 @@ pub const ID: ViewId = ViewId::Ce;
 /// designations move (CR 726.5), and `COUNTERS`: the CR 122.1j hone counter's
 /// built-in layer-7c effect ([`hone`]) is carried by a counter.
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
+    | facet::INCARNATION
     | facet::CE
     | facet::CHARS_BASE
     | facet::CONTROLLER

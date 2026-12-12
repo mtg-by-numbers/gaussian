@@ -12,6 +12,7 @@ use crate::event::facet::{self, FacetSet};
 pub const VIEW_READS: [FacetSet; VIEWS] = [
     // ce (06)
     facet::ZONE
+        | facet::INCARNATION
         | facet::CE
         | facet::CHARS_BASE
         | facet::CONTROLLER
