@@ -413,58 +413,77 @@ pub fn table(rows: &[Row]) -> String {
     o
 }
 
-/// The rows as one JSON array.
-pub fn json(rows: &[Row]) -> String {
-    let items: Vec<String> = rows
-        .iter()
-        .map(|r| {
-            format!(
-                "{{\"file\":{},\"tool\":{},\"pid\":{},\"state\":{},\"worker\":{},\"games_done\":{},\
+/// One row as a JSON object.
+pub fn row_json(r: &Row) -> String {
+    format!(
+        "{{\"file\":{},\"tool\":{},\"pid\":{},\"state\":{},\"worker\":{},\"games_done\":{},\
 \"games_total\":{},\"in_game\":{},\"seed\":{},\"rotation\":{},\"turn\":{},\"step\":{},\
 \"decisions\":{},\"cap\":{},\"since_transition_ms\":{},\"waiting\":{},\"sims_done\":{},\
 \"sims_budget\":{},\"think_ms\":{},\"engine_ms\":{},\"run_longest_ms\":{},\"flagged\":{},\"command\":[{}]}}",
-                quote(&r.file),
-                quote(&r.tool),
-                r.pid,
-                quote(r.state),
-                r.worker,
-                r.games_done,
-                r.games_total,
-                r.in_game,
-                r.seed,
-                r.rotation,
-                r.turn,
-                quote(&r.step),
-                r.decisions,
-                r.cap,
-                r.since_ms.map_or("null".to_owned(), |s| s.to_string()),
-                quote(&r.waiting),
-                r.sims_done,
-                r.sims_budget,
-                r.think_ms,
-                r.engine_ms,
-                r.run_longest_ms,
-                r.flagged,
-                r.command.iter().map(|c| quote(c)).collect::<Vec<_>>().join(",")
-            )
-        })
-        .collect();
+        quote(&r.file),
+        quote(&r.tool),
+        r.pid,
+        quote(r.state),
+        r.worker,
+        r.games_done,
+        r.games_total,
+        r.in_game,
+        r.seed,
+        r.rotation,
+        r.turn,
+        quote(&r.step),
+        r.decisions,
+        r.cap,
+        r.since_ms.map_or("null".to_owned(), |s| s.to_string()),
+        quote(&r.waiting),
+        r.sims_done,
+        r.sims_budget,
+        r.think_ms,
+        r.engine_ms,
+        r.run_longest_ms,
+        r.flagged,
+        r.command
+            .iter()
+            .map(|c| quote(c))
+            .collect::<Vec<_>>()
+            .join(",")
+    )
+}
+
+/// The rows as one JSON array.
+pub fn json(rows: &[Row]) -> String {
+    let items: Vec<String> = rows.iter().map(row_json).collect();
     format!("[{}]\n", items.join(",\n"))
 }
 
-/// `live DIR|FILE [--json] [--all]`: the output text.
+/// `live DIR|FILE [--json] [--all]` or `live DIR --serve [ADDR]`: the output
+/// text; `--serve` answers only when the server ends.
 pub fn run(args: &[String]) -> Result<String, String> {
-    let usage = "usage: live DIR|FILE.live.json [--json] [--all]";
+    let usage = "usage: live DIR|FILE.live.json [--json] [--all] | live DIR --serve [ADDR]";
     let mut dir = None;
     let (mut as_json, mut all) = (false, false);
-    for a in args {
+    let mut serve: Option<String> = None;
+    let mut it = args.iter().peekable();
+    while let Some(a) = it.next() {
         match a.as_str() {
             "--json" => as_json = true,
             "--all" => all = true,
+            "--serve" => {
+                let addr = it.next_if(|n| n.contains(':'));
+                serve = Some(addr.map_or(crate::live_http::DEFAULT_ADDR.to_owned(), Clone::clone));
+            }
             f if !f.starts_with("--") && dir.is_none() => dir = Some(f),
             _ => return Err(usage.into()),
         }
     }
-    let rows = load(Path::new(dir.ok_or(usage)?), all)?;
+    let dir = dir.ok_or(usage)?;
+    if let Some(addr) = serve {
+        let s = crate::live_http::Server::start(PathBuf::from(dir), &addr)
+            .map_err(|e| format!("{addr}: {e}"))?;
+        eprintln!("live: serving {dir} on http://{}", s.addr);
+        s.wait();
+        return Ok(String::new());
+    }
+    let rows = load(Path::new(dir), all)?;
     Ok(if as_json { json(&rows) } else { table(&rows) })
 }

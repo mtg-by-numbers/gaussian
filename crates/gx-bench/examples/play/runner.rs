@@ -15,6 +15,7 @@ use gx_policy::Policies;
 
 use super::decks::Prepared;
 use super::game::{Extras, Played, Setup, Table, link_table};
+use super::live;
 use super::policy_seat::PolicySeat;
 use super::rows::Row;
 use super::search::{Strategy, Walk};
@@ -150,7 +151,8 @@ pub fn one_game_x(sh: &Shared, cache: &mut Cache, it: &Item, x: &mut Extras) -> 
     for (k, name) in setup.bots.iter().enumerate() {
         x.bots[k] = name.and_then(|n| PolicySeat::new(sh.policies, n));
     }
-    match catch_unwind(AssertUnwindSafe(|| {
+    live::begin(it.order, it.seed, sh.cap);
+    let played = match catch_unwind(AssertUnwindSafe(|| {
         l.table.play_ex(book, it.seed, sh.cap, &setup, x)
     })) {
         Ok((played, back)) => {
@@ -158,7 +160,12 @@ pub fn one_game_x(sh: &Shared, cache: &mut Cache, it: &Item, x: &mut Extras) -> 
             played
         }
         Err(p) => Played::panic(panic_text(&*p)),
-    }
+    };
+    live::game_over(
+        played.stalls > 0,
+        matches!(played.outcome, "deccap" | "turncap"),
+    );
+    played
 }
 
 fn row_of(sh: &Shared, it: &Item, p: Played) -> Row {
@@ -208,6 +215,7 @@ pub fn play_items(
     sink: &mut dyn FnMut(&Row),
 ) -> Vec<Row> {
     let next = AtomicUsize::new(0);
+    let run = live::Run::current();
     let mut done = Vec::with_capacity(items.len());
     let mut held: BTreeMap<usize, Row> = BTreeMap::new();
     std::thread::scope(|s| {
@@ -215,7 +223,13 @@ pub fn play_items(
         for _ in 0..workers.clamp(1, items.len().max(1)) {
             let tx = tx.clone();
             let next = &next;
-            s.spawn(move || work(sh, items, next, &tx));
+            let run = run.clone();
+            s.spawn(move || {
+                if let Some(r) = &run {
+                    r.attach();
+                }
+                work(sh, items, next, &tx);
+            });
         }
         drop(tx);
         for (pos, row) in rx {

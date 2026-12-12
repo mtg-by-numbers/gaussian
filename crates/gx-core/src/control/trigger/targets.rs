@@ -233,6 +233,9 @@ pub(super) enum Stage {
     /// The choice at the cursor lost every action: the ability was removed
     /// from the stack (CR 603.3d, 700.2a), the frame is back at ordering.
     Removed,
+    /// The cursor moved to a later target: the stage runs again from the frame,
+    /// since a decision is listed at the cursor its frame was read at.
+    Moved,
 }
 
 /// The stage the frame at `pc` is at. A target at the cursor with no legal
@@ -272,7 +275,7 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return match rg.next_from(i) {
             Some(k) => {
                 cx.set_pc(f.at, BASE + k as u16)?;
-                Ok(Stage::Ask(by.0))
+                Ok(Stage::Moved)
             }
             None => {
                 crate::trigger::becomes_target::targeted(cx, o, by.0)?;
@@ -289,8 +292,8 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // CR 601.2c, 603.3d: an "up to" target with no candidate is not asked
         // (its only answer would be `DONE`): it and the rest of its word stay
         // unchosen, and the stage goes on at the target after the word.
-        if let Some(next) = skip_empty(cx, f, (o.slot, by), &t, (mask, i, n))? {
-            return stage(cx, next);
+        if skip_empty(cx, f, (o.slot, by), &t, (mask, i, n))? {
+            return Ok(Stage::Moved);
         }
         true
     } else if upto::continues(mask, i) {
@@ -315,15 +318,18 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     removed(cx, f, o)
 }
 
-/// The frame at the target after the word of "up to" target `i`, when `i` has
-/// no candidate: the cursor is moved past the word, left unchosen (CR 601.2c).
+/// Moves the cursor past the word of "up to" target `i`, left unchosen, when
+/// `i` has no candidate (CR 601.2c); whether it did.
 fn skip_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (slot, by): (u16, (u8, u32)),
     t: &Trigger<'_>,
     (mask, i, n): (u16, usize, usize),
-) -> Result<Option<FrameRef>, StepError> {
+) -> Result<bool, StepError> {
+    if gx_state::mutant::on("up-to-empty-target-asked") {
+        return Ok(false);
+    }
     let mut found = false;
     listed(
         cx,
@@ -335,12 +341,10 @@ fn skip_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             false
         },
     )?;
-    if found {
-        return Ok(None);
+    if !found {
+        cx.set_pc(f.at, BASE + upto::word_end(mask, i, n) as u16)?;
     }
-    let pc = BASE + upto::word_end(mask, i, n) as u16;
-    cx.set_pc(f.at, pc)?;
-    Ok(Some(FrameRef { pc, ..f }))
+    Ok(!found)
 }
 
 /// Pops the ability `o` off the stack and puts the frame back at ordering, the

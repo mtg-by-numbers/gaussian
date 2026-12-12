@@ -1,6 +1,6 @@
-# An Aura (by Oracle id; the name here is invented): "At the beginning of the
-# upkeep of enchanted creature's controller, that player may pay {3}. If they
-# don't, this Aura deals 2 damage to that player and you tap that creature"
+# An Aura (by Oracle id; the name here is invented) with an upkeep trigger on the
+# enchanted creature's controller's turn: that player may pay {3}; if not, the
+# Aura deals 2 damage to that player and its controller taps the creature
 # (CR 303.4, 503.1a, 603.2). p1's Aura enchants p2's 2/2. At p2's upkeep, p2
 # has {3} and declines to pay: the Aura deals 2 damage to p2 (not to the
 # enchanted creature) and taps the creature, while both permanents remain on

@@ -330,7 +330,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 answerer: seat,
                 kind: DecisionKind::Choose,
             })),
-            targets::Stage::Removed => Ok(Flow::Continue),
+            targets::Stage::Removed | targets::Stage::Moved => Ok(Flow::Continue),
             targets::Stage::Done => cx.set_pc(f.at, 0).map(|()| Flow::Continue),
         };
     }

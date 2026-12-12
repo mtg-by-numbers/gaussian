@@ -1,7 +1,7 @@
-# "If a face-down permanent becomes a copy of another permanent, its copiable
-# values become the copiable values of that permanent, as modified by its
-# face-down status. Its characteristics therefore remain the same" (CR 708.10):
-# a face-down permanent becomes a copy of a 0/4 creature with defender and is
+# A face-down permanent that becomes a copy of another permanent takes that
+# permanent's copiable values as changed by its face-down status, so its
+# characteristics do not change (CR 708.10): a face-down permanent becomes a copy
+# of a 0/4 creature with defender and is
 # still the nameless colourless 2/2 with no abilities.
 # The copied spell costs {2}{W/U}{W/U}, four mana (CR 107.4e, 202.1).
 scenario a-face-down-permanent-that-becomes-a-copy-stays-face-down
