@@ -126,27 +126,54 @@ pub(crate) fn live_seats(f: &Facts<'_>) -> usize {
     f.n_seats.min(f.n)
 }
 
-// `TURN` is this module's to take: no view's refresh reads it on a seat.
+/// The seat facets this module takes: no view's refresh reads them on a seat.
+const TAKEN: FacetSet = facet::TURN | TALLIES;
+
 const _: () = {
     let mut rest: &[super::Spec] = &super::SPECS;
     while let [s, tail @ ..] = rest {
-        assert!(s.seat_inputs & facet::TURN == 0);
+        assert!(s.seat_inputs & TAKEN == 0);
         rest = tail;
     }
 };
 
-/// Takes the seats' `TURN` bits once `chars` has walked with the active seat
-/// as it is now (CR 611.3a, 102.1), while `DURING_YOUR_TURN` is recorded:
-/// left set, one turn's bit would rebuild at every later pull. Each other
-/// seat facet a condition reads stays: `sba_cand` takes the ones it reads,
-/// and the tallies also stand for the per-object history flags, whose
-/// rollback marks no seat.
-pub(super) fn take_turn(dr: &mut DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) {
-    if crate::ce::dyn_codes(ce_orders) & dyn_code::DURING_YOUR_TURN != 0 {
-        for s in 0..n_seats {
-            dr.take_seat(s, facet::TURN);
-        }
+/// Takes the seats' [`TAKEN`] bits that a recorded condition reads once
+/// `chars` has walked with the active seat and the tallies as they are now
+/// (CR 611.3a, 102.1, 500.1): left set, one turn's bit would rebuild at every
+/// later pull. The other seat facets a condition reads stay: `sba_cand` takes
+/// those.
+///
+/// A scope over the per-object this-turn history flags (`gx_state::facts`) is
+/// recorded as a turn-history condition too, and needs no mark of its own:
+/// each fold that writes a flag marks a seat's tallies (damage, an attack, a
+/// turn beginning) or the slot in `chars`' stamp (a zone move, `Designate`),
+/// and a rollback marks each slot whose facts word it restores.
+///
+/// Every `chars` refresh comes here, so a board with neither condition pays one
+/// test of the recorded codes.
+#[inline]
+pub(super) fn take_read(dr: &mut DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) {
+    let codes = crate::ce::dyn_codes(ce_orders);
+    if codes & (dyn_code::DURING_YOUR_TURN | dyn_code::TURN_HISTORY) != 0 {
+        take_codes(dr, codes, n_seats);
     }
+}
+
+/// [`take_read`] while a condition reads one of the [`TAKEN`] facets.
+#[cold]
+fn take_codes(dr: &mut DerivedRegions<'_>, codes: u16, n_seats: usize) {
+    let t = reads(codes).seat & TAKEN;
+    for s in 0..n_seats {
+        dr.take_seat(s, t);
+    }
+}
+
+/// Whether a turn-history read is recorded and some seat's tally bits are
+/// set: a condition on a tally, or a scope over the history flags, may have
+/// moved (CR 611.3a).
+pub(crate) fn history_moved(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool {
+    crate::ce::dyn_codes(ce_orders) & dyn_code::TURN_HISTORY != 0
+        && (0..n_seats).any(|s| dr.dirty_seat(s) & TALLIES != 0)
 }
 
 /// Whether any facet read by a dynamic static condition recorded in the last

@@ -162,7 +162,8 @@ fn list_once(seats: usize, cond: u8, n: usize) -> (u32, usize) {
 }
 
 /// The walks of a listing do not grow with the board: a two-seat game in the
-/// four-seat store under a life condition, and a turn condition in both.
+/// four-seat store under a life condition, and a turn or a turn-history
+/// condition in both.
 #[test]
 fn a_listing_walks_chars_a_fixed_number_of_times() {
     for (seats, cond) in [
@@ -170,6 +171,8 @@ fn a_listing_walks_chars_a_fixed_number_of_times() {
         (4, static_cond::LIFE_OVER_START),
         (2, static_cond::DURING_YOUR_TURN),
         (4, static_cond::DURING_YOUR_TURN),
+        (2, static_cond::TURN_HISTORY),
+        (4, static_cond::TURN_HISTORY),
     ] {
         let (small, one) = list_once(seats, cond, 2);
         let (big, all) = list_once(seats, cond, 16);

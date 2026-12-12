@@ -19,8 +19,9 @@ gx_alloc::install!();
 
 use core::cell::Cell;
 use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
+use gx_prog::filter::{Atom, Filter as ProgFilter, atom, cmp};
 use gx_state::event::emit::face_change;
-use gx_state::event::{Event, EventKind, designation, emit};
+use gx_state::event::{Event, EventKind, designation, emit, open_mark, rollback, tally};
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
@@ -53,6 +54,14 @@ const CROWD: u16 = 33;
 const LIFER: u16 = 34;
 /// A 1/1 with "+2/+2 to this" during its controller's turn (CR 102.1).
 const TURNER: u16 = 35;
+/// A 1/1 with "+2/+2 to this" while its controller gained 3 or more life this
+/// turn (CR 500.1).
+const HISTORIAN: u16 = 36;
+/// A 1/1 with "creatures that attacked this turn get +2/+2": a scope that reads
+/// the per-object this-turn history flags (CR 508.6).
+const VETERAN: u16 = 37;
+/// The same for creatures that were dealt damage this turn (CR 120.3).
+const MEDIC: u16 = 38;
 /// A 1/1 with "+2/+2 to this" under a condition code nothing classifies.
 const ODD: u16 = 40;
 
@@ -74,12 +83,39 @@ const S_TURNCOAT: [Static; 1] = one(32);
 const S_CROWD: [Static; 1] = one(33);
 const S_LIFER: [Static; 1] = one(34);
 const S_TURNER: [Static; 1] = one(35);
+const S_HISTORIAN: [Static; 1] = one(36);
+const S_VETERAN: [Static; 1] = one(37);
+const S_MEDIC: [Static; 1] = one(38);
 const S_ODD: [Static; 1] = one(40);
 
+/// Passes an object with history flag `kind` set this turn.
+fn flagged(kind: u8) -> ProgFilter {
+    let mut f = ProgFilter::ANY;
+    f.atoms[0] = Atom {
+        kind,
+        cmp: cmp::EQ,
+        value: 1,
+        clauses: 0,
+    };
+    f.atoms_n = 1;
+    f.with_reads()
+}
+
 /// The cards, counting how often `ce` asked for the bystander's statics.
-#[derive(Default)]
 struct Prog {
     asked: Cell<u32>,
+    attacked: ProgFilter,
+    hurt: ProgFilter,
+}
+
+impl Default for Prog {
+    fn default() -> Self {
+        Self {
+            asked: Cell::new(0),
+            attacked: flagged(atom::ATTACKED_THIS_TURN),
+            hurt: flagged(atom::WAS_DEALT_DAMAGE_THIS_TURN),
+        }
+    }
 }
 
 impl Program for Prog {
@@ -116,6 +152,9 @@ impl Program for Prog {
             (CROWD, _) => &S_CROWD,
             (LIFER, _) => &S_LIFER,
             (TURNER, _) => &S_TURNER,
+            (HISTORIAN, _) => &S_HISTORIAN,
+            (VETERAN, _) => &S_VETERAN,
+            (MEDIC, _) => &S_MEDIC,
             (ODD, _) => &S_ODD,
             _ => &[],
         }
@@ -123,7 +162,11 @@ impl Program for Prog {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let filter = match routine {
             20 | 21 => Filter::ATTACHED,
-            30..=35 | 40 => Filter::SELF,
+            30..=36 | 40 => Filter::SELF,
+            37 | 38 => Filter {
+                types_any: CREATURE,
+                ..Filter::default()
+            },
             _ => return None,
         };
         let pump = Part {
@@ -149,6 +192,16 @@ impl Program for Prog {
             pump
         })
     }
+    fn has_part_filters(&self) -> bool {
+        true
+    }
+    fn part_filter(&self, routine: u16, part: u8) -> Option<&ProgFilter> {
+        match (routine, part) {
+            (37, 0) => Some(&self.attacked),
+            (38, 0) => Some(&self.hurt),
+            _ => None,
+        }
+    }
     fn has_static_conds(&self) -> bool {
         true
     }
@@ -163,12 +216,17 @@ impl Program for Prog {
             (RAIDER, _) => static_cond::SOURCE_ATTACKING,
             (LIFER, _) => static_cond::LIFE_AT_LEAST,
             (TURNER, _) => static_cond::DURING_YOUR_TURN,
+            (HISTORIAN, _) => static_cond::TURN_HISTORY,
             (ODD, _) => UNKNOWN_COND,
             _ => static_cond::NONE,
         }
     }
     fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
-        if card == LIFER { (0, 5) } else { (0, 0) }
+        match card {
+            LIFER => (0, 5),
+            HISTORIAN => (tally::LIFE_GAINED as u16, 3),
+            _ => (0, 0),
+        }
     }
 }
 
@@ -593,6 +651,65 @@ fn a_turn_change_is_read_once() {
         let _ = w.pull_sba();
         assert_eq!(w.pull_sba(), Pull::Fresh, "seat {seat}'s turn");
         assert_eq!(w.chars(0), (false, want), "seat {seat}'s turn");
+    }
+}
+
+/// #4235 (CR 611.3a, 500.1): a this-turn tally that moved is read once, and a
+/// turn beginning clears it.
+#[test]
+fn a_turn_tally_is_read_once() {
+    let mut w = World::new();
+    w.setup(2);
+    w.create(0, 0, HISTORIAN);
+    w.create(1, 1, BYSTANDER);
+    let events = [
+        (Event::gain_life(0, 0, 2, 0), (1, 1)),
+        (Event::gain_life(0, 0, 1, 0), (3, 3)),
+        (Event::gain_life(0, 1, 9, 0), (3, 3)),
+        (Event::new(EventKind::TurnBegin, 0).with_seat(1), (1, 1)),
+    ];
+    for (k, (ev, want)) in events.into_iter().enumerate() {
+        w.em(ev);
+        assert_eq!(w.chars(0), (true, want), "event {k}");
+        let _ = w.pull_sba();
+        assert_eq!(w.pull_sba(), Pull::Fresh, "event {k}");
+        assert_eq!(w.chars(0), (false, want), "event {k}");
+    }
+}
+
+/// #4235 (CR 611.3a, 120.3, 508.6): a scope that reads the per-object history
+/// flags is walked once after a flag is set, and again when a rollback takes
+/// the flag back, though the walk between took the seats' bits.
+#[test]
+fn a_rolled_back_history_flag_is_read_again() {
+    for (card, attack) in [(VETERAN, true), (MEDIC, false)] {
+        let mut w = World::new();
+        w.setup(2);
+        w.create(0, 0, HOST);
+        w.create(0, 1, card);
+        w.create(1, 2, TAPPER);
+        w.create(1, 3, BYSTANDER);
+        assert_eq!(w.pt(0), (2, 2), "{card}");
+        let h = open_mark::<Undo, (), St>(&mut *w.g, &()).expect("mark");
+        w.marked = true;
+        let o = w.obj(0);
+        w.em(if attack {
+            Event::new(EventKind::DeclareAttacker, 0)
+                .with_a(o)
+                .with_b(1)
+        } else {
+            let from = w.obj(2);
+            Event::new(EventKind::DamageDealt, 0)
+                .with_a(from)
+                .with_b(o)
+                .with_c(1)
+        });
+        assert_eq!(w.pt(0), (4, 4), "{card}: the flag is set");
+        let _ = w.pull_sba();
+        assert_eq!(w.chars(0), (false, (4, 4)), "{card}: read once");
+        w.marked = false;
+        rollback::<Undo, (), St>(&mut *w.g, &mut *w.d, &mut (), h, &mut [], &[]).expect("rollback");
+        assert_eq!(w.pt(0), (2, 2), "{card}: the flag is gone again");
     }
 }
 
