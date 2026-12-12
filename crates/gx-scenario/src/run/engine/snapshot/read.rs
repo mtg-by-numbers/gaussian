@@ -112,7 +112,10 @@ impl<G: Layout> Game<G> {
         by_slot
     }
 
-    pub(super) fn priority_passes(&mut self, dec: Option<gx_core::control::Decision>) -> u8 {
+    pub(in crate::run::engine) fn priority_passes(
+        &mut self,
+        dec: Option<gx_core::control::Decision>,
+    ) -> u8 {
         use gx_core::control::{DecisionKind, FrameKind, frame_at};
         use gx_state::store::d04_control_stack::FramePriority;
         let Some(d) = dec.filter(|d| d.kind == DecisionKind::Priority) else {

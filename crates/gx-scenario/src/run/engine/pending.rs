@@ -93,6 +93,51 @@ impl CoreEngine {
             None => None,
         }
     }
+
+    /// Whether `seat` is a non-active player trying to pass priority first
+    /// right after casting a madness spell during a madness trigger's
+    /// resolution (CR 117.3b, 608.2g, 702.35a).
+    pub fn madness_turn_priority(&mut self, seat: u8) -> Option<Result<bool, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.madness_turn_priority(seat)),
+            Some(Either::N4(g)) => Some(g.madness_turn_priority(seat)),
+            Some(Either::N8(g)) => Some(g.madness_turn_priority(seat)),
+            None => None,
+        }
+    }
+
+    /// Whether `seat` has priority and tried to activate a `{Q}` (`UNTAP_SELF`)
+    /// ability on a battlefield permanent it controls that is untapped or a
+    /// summoning-sick creature without haste (CR 107.6, 302.6).
+    pub fn untap_symbol_blocked(
+        &mut self,
+        seat: u8,
+        handle: &str,
+        index: u8,
+    ) -> Option<Result<bool, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.untap_symbol_blocked(seat, handle, index)),
+            Some(Either::N4(g)) => Some(g.untap_symbol_blocked(seat, handle, index)),
+            Some(Either::N8(g)) => Some(g.untap_symbol_blocked(seat, handle, index)),
+            None => None,
+        }
+    }
+
+    /// Whether the pending `Choose` decision for `seat` is a proliferate
+    /// choice (`CR 701.34a`) and every rejected item in `items` is a live
+    /// unmarked battlefield permanent or live unmarked seat.
+    pub fn proliferate_unmarked(
+        &mut self,
+        seat: u8,
+        items: &[crate::dsl::Arg],
+    ) -> Option<Result<bool, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.proliferate_unmarked(seat, items)),
+            Some(Either::N4(g)) => Some(g.proliferate_unmarked(seat, items)),
+            Some(Either::N8(g)) => Some(g.proliferate_unmarked(seat, items)),
+            None => None,
+        }
+    }
 }
 
 impl<G: Layout> Game<G> {
@@ -234,4 +279,204 @@ impl<G: Layout> Game<G> {
             mode,
         }))
     }
+
+    fn madness_turn_priority(&mut self, seat: u8) -> Result<bool, Refusal> {
+        use gx_state::event::emit::cast_as;
+        use gx_state::zone;
+        use gx_view::derive::Program as _;
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        let active = self.g.regions().turn_plan.active;
+        if dec.kind != ctl::DecisionKind::Priority
+            || dec.answerer != active
+            || active == seat
+            || self.priority_passes(Some(dec)) != 0
+        {
+            return Ok(false);
+        }
+        let r = self.g.regions();
+        let Some(&top) = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).last() else {
+            return Ok(false);
+        };
+        let Some(s) = r.slots.get(usize::from(top)) else {
+            return Ok(false);
+        };
+        Ok(s.stack_source == 0
+            && s.controller() == seat
+            && s.cast_as != cast_as::NORMAL
+            && self.prog.madness_cost(s.card, s.face).is_some())
+    }
+
+    fn untap_symbol_blocked(&mut self, seat: u8, handle: &str, index: u8) -> Result<bool, Refusal> {
+        use gx_prog::spell_legs::UNTAP_SELF;
+        use gx_state::zone::status;
+        use gx_view::derive::Buffer as _;
+        use gx_view::{act_sets, chars};
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        if dec.kind != ctl::DecisionKind::Priority || dec.answerer != seat {
+            return Ok(false);
+        }
+        let Some(slot) = self.live_slot(handle) else {
+            return Ok(false);
+        };
+        let r_st = {
+            let r = self.g.regions();
+            battlefield_status(r.slots, r.n, slot)
+        };
+        let Some(st) = r_st else {
+            return Ok(false);
+        };
+        let Some((card, face)) = self.ability_face(slot) else {
+            return Ok(false);
+        };
+        let v = self.d.view();
+        if chars::controller_at(&v, slot) != Some(seat) {
+            return Ok(false);
+        }
+        let Some(e) = chars::get(&v, slot) else {
+            return Ok(false);
+        };
+        let Some(ab) = act_sets::ability_at(&self.prog, &v, Some((card, face)), slot, index) else {
+            return Ok(false);
+        };
+        if !ab.costs.iter().any(|l| l.kind == UNTAP_SELF) {
+            return Ok(false);
+        }
+        let untapped = st & status::TAPPED == 0;
+        let sick = st & status::SICK != 0
+            && chars::types(&e) & (1 << 3) != 0
+            && !chars::has(&e, chars::kw::HASTE);
+        Ok(untapped || sick)
+    }
+
+    fn is_proliferate_choose(&mut self, dec: &ctl::Decision) -> bool {
+        use core::mem::offset_of;
+        use gx_core::control::choose::{MIXED, kind};
+        use gx_state::store::d04_control_stack::FrameChoose;
+        let r = self.g.regions();
+        let Some(f) = ctl::frame_at(r.frames, r.control.used, dec.frame)
+            .filter(|f| f.kind == FrameKind::Choose)
+        else {
+            return false;
+        };
+        let at = usize::from(f.at);
+        let byte = |off: usize| r.frames.get(at + off).copied().unwrap_or(0);
+        if byte(offset_of!(FrameChoose, ckind)) != kind::OBJECT | MIXED
+            || byte(offset_of!(FrameChoose, min)) != 0
+            || byte(offset_of!(FrameChoose, max)) != u8::MAX
+        {
+            return false;
+        }
+        let Some(res) = resolve_dest(r.frames, r.control.used, dec.frame) else {
+            return false;
+        };
+        let Some(slot) = resolve_obj(r.frames, res)
+            .and_then(|o| gx_state::store::resolve(r.slots, o))
+            .and_then(|si| r.slots.get(usize::from(si)))
+        else {
+            return false;
+        };
+        ctl::resolve::effect_of(&self.prog, slot)
+            .is_some_and(|sp| prev_op_is_proliferate(sp.ops, usize::from(res.pc)))
+    }
+
+    fn proliferate_unmarked(
+        &mut self,
+        seat: u8,
+        items: &[crate::dsl::Arg],
+    ) -> Result<bool, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        if dec.kind != ctl::DecisionKind::Choose
+            || dec.answerer != seat
+            || !self.is_proliferate_choose(&dec)
+        {
+            return Ok(false);
+        }
+        let offered: Vec<u32> = self
+            .legal_codes(&dec)?
+            .into_iter()
+            .filter(|&c| gx_core::legal::class_of(c) == class::CHOOSE)
+            .collect();
+        let mut saw_unmarked = false;
+        for item in items {
+            match self.check_proliferate_item(item, &offered) {
+                Some(true) => saw_unmarked = true,
+                Some(false) => {}
+                None => return Ok(false),
+            }
+        }
+        Ok(saw_unmarked)
+    }
+
+    /// `Some(false)` when `item` is already offered, `Some(true)` when it is a
+    /// live unmarked battlefield permanent or unmarked live seat, `None` when
+    /// it is illegal for another reason.
+    fn check_proliferate_item(&mut self, item: &crate::dsl::Arg, offered: &[u32]) -> Option<bool> {
+        use crate::dsl::Arg;
+        use gx_core::legal::{code, operand::OBJECT_BASE};
+        use gx_state::store::d13_multiplayer::SeatHeader;
+        use gx_state::zone::{self, status};
+        match item {
+            Arg::Handle(h) => {
+                let slot = self.live_slot(h)?;
+                let c = code(class::CHOOSE, OBJECT_BASE + slot as u32);
+                if offered.contains(&c) {
+                    return Some(false);
+                }
+                let r = self.g.regions();
+                let s = r.slots.get(slot)?;
+                let live_bf =
+                    s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT == 0;
+                let unmarked =
+                    (s.counters_0 | s.counters_1 | s.counters_2) == 0 && s.spill == zone::END;
+                (live_bf && unmarked).then_some(true)
+            }
+            Arg::Seat(p) => {
+                let c = code(class::CHOOSE, u32::from(p.0));
+                if offered.contains(&c) {
+                    return Some(false);
+                }
+                let r = self.g.regions();
+                let left = r
+                    .header
+                    .seat_fields
+                    .get(core::mem::offset_of!(SeatHeader, left))
+                    .copied()
+                    .unwrap_or(0);
+                let live = usize::from(p.0) < r.n && left & (1 << p.0) == 0;
+                let unmarked = r
+                    .seats
+                    .get(usize::from(p.0))
+                    .is_some_and(|s| (s.poison | s.rad | s.energy) == 0);
+                (live && unmarked).then_some(true)
+            }
+            _ => None,
+        }
+    }
+}
+
+fn battlefield_status(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    n: usize,
+    slot: usize,
+) -> Option<u16> {
+    use gx_state::zone::{self, status};
+    let s = slots.get(slot)?;
+    (s.zone == zone::battlefield(n) && s.status & status::PHASED_OUT == 0).then_some(s.status)
+}
+
+fn prev_op_is_proliferate(ops: &[gx_prog::op::d02_ir_program_filters::Op], pc: usize) -> bool {
+    use gx_prog::op::{Arg, Instr, Opcode};
+    let Some(w) = pc.checked_sub(1).and_then(|i| ops.get(i)) else {
+        return false;
+    };
+    matches!(
+        Instr::decode(*w),
+        Ok(ins) if ins.op == Opcode::ChooseObjs && matches!(ins.args[2], Arg::Ctx(_))
+    )
 }
