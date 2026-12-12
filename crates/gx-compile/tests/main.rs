@@ -205,6 +205,7 @@ files! {
     mana_sets = "mana_sets.rs",
     mana_spent = "mana_spent.rs",
     mana_subtypes = "mana_subtypes.rs",
+    may_by = "may_by.rs",
     may_move_target = "may_move_target.rs",
     mech_refusals = "mech_refusals.rs",
     mill_this_way = "mill_this_way.rs",

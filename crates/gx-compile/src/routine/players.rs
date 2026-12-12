@@ -32,6 +32,7 @@ use gx_ir::arith::Expr;
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::{Cond, Measure};
+use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
@@ -202,19 +203,6 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             counter: *counter,
             count: number(count, k, r),
         },
-        Effect::PutOntoBattlefieldWithCounters {
-            set,
-            controller,
-            tapped,
-            counter,
-            count,
-        } => Effect::PutOntoBattlefieldWithCounters {
-            set: set.clone(),
-            controller: player(controller, k, r),
-            tapped: *tapped,
-            counter: *counter,
-            count: number(count, k, r),
-        },
         Effect::PreventToPlayers {
             players,
             sources,
@@ -234,6 +222,8 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             otherwise: all(otherwise),
         },
         Effect::May(v) => Effect::May(all(v)),
+        Effect::MayBy(p, v) => Effect::MayBy(player(p, k, r), all(v)),
+        Effect::Library(l) => Effect::Library(Box::new(bind_library(l, k, r))),
         Effect::ChooseOne(a) => Effect::ChooseOne(Box::new([all(&a[0]), all(&a[1])])),
         Effect::ChooseAmong(a) => Effect::ChooseAmong(a.iter().map(|v| all(v)).collect()),
         Effect::DamageFrom { source, to, amount } => Effect::DamageFrom {
@@ -255,9 +245,58 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
     }
 }
 
+/// `l` with the bound player `k` read from register `r`: a search by, or a
+/// shuffle, put or scry for, that player.
+fn bind_library(l: &Library, k: u8, r: u8) -> Library {
+    match l {
+        Library::Search {
+            searcher,
+            owner,
+            filter,
+            max,
+            exact,
+            into,
+        } => Library::Search {
+            searcher: player(searcher, k, r),
+            owner: player(owner, k, r),
+            filter: filter.clone(),
+            max: *max,
+            exact: *exact,
+            into: *into,
+        },
+        Library::Shuffle(p) => Library::Shuffle(set(p, k, r)),
+        Library::Put {
+            from,
+            to,
+            tapped,
+            controller,
+        } => Library::Put {
+            from: from.clone(),
+            to: *to,
+            tapped: *tapped,
+            controller: player(controller, k, r),
+        },
+        Library::Scry(p, n) => Library::Scry(player(p, k, r), number(n, k, r)),
+        other => other.clone(),
+    }
+}
+
 /// `bind` for the attached-arrival effects; `None` for any other effect.
 fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
     Some(match e {
+        Effect::PutOntoBattlefieldWithCounters {
+            set,
+            controller,
+            tapped,
+            counter,
+            count,
+        } => Effect::PutOntoBattlefieldWithCounters {
+            set: set.clone(),
+            controller: player(controller, k, r),
+            tapped: *tapped,
+            counter: *counter,
+            count: number(count, k, r),
+        },
         Effect::CreateTokensAttached(tokens, host, tapped) => Effect::CreateTokensAttached(
             Box::new(gx_ir::tokens::CreateTokens {
                 count: number(&tokens.count, k, r),

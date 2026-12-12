@@ -172,7 +172,7 @@ fn owner_returns(a: &mut Ability) {
 fn owner_puts(effects: &mut [Effect]) {
     for e in effects {
         match e {
-            Effect::May(x) => owner_puts(x),
+            Effect::May(x) | Effect::MayBy(_, x) => owner_puts(x),
             Effect::If {
                 then, otherwise, ..
             } => {

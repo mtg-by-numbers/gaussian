@@ -62,6 +62,13 @@ pub(crate) fn mask(list: &[Effect]) -> u8 {
     seen.mask
 }
 
+/// Bit mask of target indexes `0..8` the player reference `p` reads.
+pub(crate) fn player_mask(p: PlayerRef) -> u8 {
+    let mut seen = Seen::default();
+    player_ref(p, &mut seen);
+    seen.mask
+}
+
 /// Bit mask of target indexes `0..8` whose divided share `list` reads.
 pub(crate) fn share_mask(list: &[Effect]) -> u8 {
     let mut seen = Seen::default();
@@ -577,6 +584,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 otherwise,
             } => branches(c, then, otherwise, seen),
             Effect::May(v) => effects(v, seen),
+            Effect::MayBy(p, v) => may_by(*p, v, seen),
             // CR 608.2d: one of the two lists happens, as a modal spell's mode does.
             Effect::ChooseOne(arms) => exclusive_lists(&arms[..], seen),
             Effect::ChooseAmong(lists) => exclusive_lists(lists, seen),
@@ -598,6 +606,12 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             other => seam::other(other, seen),
         }
     }
+}
+
+/// `MayBy`'s reads: the deciding player, then the steps.
+fn may_by(who: PlayerRef, steps: &[Effect], seen: &mut Seen) {
+    player_ref(who, seen);
+    effects(steps, seen);
 }
 
 /// `DamageFrom`'s reads: its source (whose information a target source

@@ -8,6 +8,7 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
         matches!(
             e,
             gx_ir::effect::Effect::May(_)
+                | gx_ir::effect::Effect::MayBy(..)
                 | gx_ir::effect::Effect::ChooseOne(_)
                 | gx_ir::effect::Effect::ChooseAmong(_)
                 | gx_ir::effect::Effect::ChooseCreatureType

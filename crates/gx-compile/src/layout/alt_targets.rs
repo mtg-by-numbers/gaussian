@@ -37,6 +37,10 @@ fn walk(list: &[Effect], ctx: u8, out: &mut [u8; 2]) {
                 walk(otherwise, f, out);
             }
             Effect::May(v) => walk(v, ctx, out),
+            Effect::MayBy(p, v) => {
+                note(ctx, out, routine::targets::player_mask(*p));
+                walk(v, ctx, out);
+            }
             Effect::ForEachPlayer(x) => walk(&x.body, ctx, out),
             Effect::ChooseOne(a) => a.iter().for_each(|v| walk(v, ctx, out)),
             Effect::ChooseAmong(a) => a.iter().for_each(|v| walk(v, ctx, out)),

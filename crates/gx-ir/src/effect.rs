@@ -539,6 +539,9 @@ pub enum Effect {
         controller: crate::filter::PlayerRef,
         host: ObjRef,
     },
+    /// The named player chooses whether the steps happen: "target opponent may ..."
+    /// (CR 608.2d; D-LABEL append). The steps name their own players.
+    MayBy(crate::filter::PlayerRef, Vec<Effect>),
 }
 
 /// An ability's announced targets and its effects in order.

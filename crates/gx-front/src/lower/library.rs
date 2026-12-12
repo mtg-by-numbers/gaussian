@@ -29,7 +29,7 @@
 //! a `top` or `also` (`shape:search <field>`); a quality constraint
 //! (`shape:search constraint`); a count that is not a constant "up to" or
 //! "exactly" or "any number" (an "any number" elsewhere in the ability, a
-//! target's count, keeps `Count::AnyNumber`); a searcher who is not you (`shape:search searcher`); another
+//! target's count, keeps `Count::AnyNumber`); a searcher who is not the library's owner; another
 //! player's library (`engine:search another library`); a shuffle that
 //! excludes cards (`shape:shuffle excluding`); an arrival with states,
 //! multiple counter entries, a negative fixed count, an arrival controller
@@ -65,7 +65,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/6";
+pub const VERSION: &str = "library/7";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -239,13 +239,6 @@ fn count(c: &Value) -> Result<(u8, bool), Refusal> {
     Ok((n, exact))
 }
 
-fn you(v: &Value, why: &str) -> Result<PlayerRef, Refusal> {
-    match player_ref(v)? {
-        PlayerRef::You => Ok(PlayerRef::You),
-        _ => Err(why.into()),
-    }
-}
-
 /// A `Search` (CR 701.23a): one choice from your own library.
 fn search(a: &Value) -> Result<Library, Refusal> {
     for f in ["either", "outside"] {
@@ -266,8 +259,16 @@ fn search(a: &Value) -> Result<Library, Refusal> {
         return Err(shape("search constraint"));
     }
     let (max, exact) = count(field(choice, "count"))?;
-    let searcher = you(field(a, "searcher"), &shape("search searcher"))?;
-    let owner = you(field(a, "library_owner"), "engine:search another library")?;
+    let searcher = player_ref(field(a, "searcher"))?;
+    let owner = player_ref(field(a, "library_owner"))?;
+    // `SEARCH` takes one seat: the searcher searches their own library.
+    if searcher != owner {
+        return Err(if owner == PlayerRef::You {
+            shape("search searcher")
+        } else {
+            "engine:search another library".into()
+        });
+    }
     Ok(Library::Search {
         searcher,
         owner,

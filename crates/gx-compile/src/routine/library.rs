@@ -59,7 +59,8 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     else {
         return Err("compile:search".into());
     };
-    if *owner != PlayerRef::You {
+    // The seat searches its own library: `SEARCH` takes the one seat.
+    if owner != searcher {
         return Err("engine:search another library".into());
     }
     if *into != 0 {

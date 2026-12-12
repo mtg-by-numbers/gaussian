@@ -132,6 +132,10 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             let end = t.pc();
             fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
         }
+        // CR 608.2d, 800.4a: the named player chooses (the seat is read first, so
+        // a target's controller is read as it last was, CR 608.2h); a player who
+        // left the game decides nothing and the steps are skipped.
+        Effect::MayBy(who, steps) => may_by(who, steps, c, t)?,
         // CR 603.2: a trigger event's condition is the row's alone.
         Effect::Intervening(C::OnEvent(_)) if t.pc() == t.prologue => {}
         // CR 603.10a, 603.4: the subject as it last existed never changes; the row's test holds.
@@ -142,6 +146,60 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::Intervening(_) => return Err("compile:intervening if not first".into()),
         _ => return Err("engine:flow".into()),
     }
+    Ok(())
+}
+
+/// Compiles `Effect::MayBy(who, steps)`: `CHOOSE_MAY` posed to `who`'s seat.
+fn may_by(
+    who: &PlayerRef,
+    steps: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // A suspension inside an open batch would split it (CR 101.4, D4).
+    if t.batched {
+        return Err("compile:optional decider in a batch".into());
+    }
+    // One choice of one object by the decider is one pick list, never a yes
+    // or no and then a pick: no such form is built for another player.
+    let picks = match steps.first() {
+        Some(Effect::Sacrifice {
+            players: gx_ir::filter::PlayerSet::One(p),
+            one: true,
+            ..
+        }) => p == who,
+        Some(Effect::ChooseMove { player: p, .. }) => p == who,
+        Some(Effect::Discard(x)) => matches!(
+            **x,
+            gx_ir::discard::Discard::Cards { players: gx_ir::filter::PlayerSet::One(p), .. } if p == *who
+        ),
+        _ => false,
+    };
+    if picks || up_to_one(steps).is_some() || may_pay(steps).is_some() {
+        return Err("compile:optional pick by another player".into());
+    }
+    // Wrong compile (rule-wide scenario mutant `MayForced`): never asked.
+    if crate::toggle::on("split-found-choice-skipped") {
+        return super::created::lines(steps, c, t);
+    }
+    // A mana ability refuses a `MayBy` in `layout` (CR 605.1a).
+    let mark = t.next;
+    let seat = super::player(who, t)?;
+    // Wrong compile (scenario mutant): the controller is asked.
+    let seat = if crate::toggle::on("may-by-controller-decides") {
+        "ctx.controller".to_string()
+    } else {
+        seat
+    };
+    let d = t.reg()?;
+    t.lines.push(format!("CHOOSE_MAY r{d}, {seat}"));
+    let jump = hole(t);
+    t.release(mark, c);
+    let found_before = t.found_live;
+    super::created::lines(steps, c, t)?;
+    t.found_live |= found_before;
+    let end = t.pc();
+    fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
     Ok(())
 }
 
