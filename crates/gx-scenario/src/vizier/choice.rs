@@ -197,10 +197,16 @@ pub(super) struct AutoChoiceSnap {
     log_tail: u64,
     resolutions: u32,
     plus_one: BTreeMap<String, u32>,
-    consumed_batches: Vec<(u16, usize)>,
+    consumed_slots: Vec<usize>,
     explicit_slots: Vec<usize>,
     empty_consumed: u8,
     apnap_consumed: u8,
+}
+
+impl AutoChoiceSnap {
+    pub(super) fn log_tail(&self) -> u64 {
+        self.log_tail
+    }
 }
 
 fn plus_one_count(o: &ObjectRead) -> u32 {
@@ -239,7 +245,7 @@ impl Driver<'_> {
             log_tail,
             resolutions,
             plus_one,
-            consumed_batches: Vec::new(),
+            consumed_slots: Vec::new(),
             explicit_slots: Vec::new(),
             empty_consumed: 0,
             apnap_consumed: 0,
@@ -349,7 +355,7 @@ impl Driver<'_> {
         for (batch, slot) in self.eng.discarded_since(since) {
             let si = usize::from(slot);
             if self.auto_choice.explicit_slots.contains(&si)
-                || self.auto_choice.consumed_batches.contains(&(batch, by))
+                || self.auto_choice.consumed_slots.contains(&si)
             {
                 continue;
             }
@@ -378,13 +384,44 @@ impl Driver<'_> {
         None
     }
 
+    /// `want` and the objects the case's next `choose` actions by `by` name
+    /// (consecutive, after the action being made), sorted and deduplicated.
+    pub(super) fn with_following_picks(&mut self, by: usize, want: &[usize]) -> Vec<usize> {
+        let mut all = want.to_vec();
+        let later = self.case.actions.get(self.at + 1..).unwrap_or(&[]);
+        for a in later {
+            let named = match a {
+                Act::Checkpoint | Act::AssertReplay => continue,
+                Act::Choose { by: b, value } if *b == by => std::slice::from_ref(value),
+                Act::ChooseMany {
+                    by: b,
+                    picks: PickList::Targets(ts),
+                } if *b == by => ts.as_slice(),
+                _ => break,
+            };
+            let Some(slots) = self.target_slots(named) else {
+                break;
+            };
+            all.extend(slots);
+        }
+        all.sort_unstable();
+        all.dedup();
+        all
+    }
+
     fn consume_forced_discard(&mut self, by: usize, read: &GameRead, want: &[usize]) -> bool {
-        let Some(batch) =
-            self.matching_forced_discard_batch(by, read, want, self.auto_choice.log_tail)
-        else {
+        let since = self.auto_choice.log_tail;
+        // A discard made one card per action: this `choose` and the ones that
+        // follow it name the batch together (CR 701.9a); the cards named so
+        // far are spent, and the rest stay for the later actions.
+        let all = self.with_following_picks(by, want);
+        if self
+            .matching_forced_discard_batch(by, read, &all, since)
+            .is_none()
+        {
             return false;
-        };
-        self.auto_choice.consumed_batches.push((batch, by));
+        }
+        self.auto_choice.consumed_slots.extend_from_slice(want);
         true
     }
 
@@ -434,6 +471,7 @@ impl Driver<'_> {
     /// re-accepted as a forced discard if a later action repeats them.
     pub(super) fn note_explicit_slots(&mut self, slots: &[usize]) {
         self.auto_choice.explicit_slots.extend_from_slice(slots);
+        self.picked.extend_from_slice(slots);
     }
 
     /// Applies `PickList::Ordinals` and records any hand slots picked.
@@ -500,7 +538,18 @@ impl Driver<'_> {
             let Some(p) = self.pending_choice()? else {
                 return Ok(());
             };
-            let rule = p.topic == "replacement" || (p.topic == "statebased" && p.choices == [0, 1]);
+            // Putting chosen cards back on top "in any order" is a library
+            // decision that offers only the cards just named: the case's own
+            // ordering, if it has one, comes before the next action.
+            let order = p.topic == "library"
+                && p.required > 0
+                && !p.choices.is_empty()
+                && p.choices
+                    .iter()
+                    .all(|&c| self.picked.contains(&(c as usize)));
+            let rule = order
+                || p.topic == "replacement"
+                || (p.topic == "statebased" && p.choices == [0, 1]);
             let forced = p.topic == "permanent"
                 && !p.done
                 && p.required > 0
@@ -561,7 +610,9 @@ impl Driver<'_> {
     pub(super) fn answer_unscripted_before(&mut self, a: &Act) -> Result<(), Refusal> {
         match a {
             Act::Cast { .. } | Act::Activate { .. } | Act::Pass(_) | Act::Attack { .. } => {
-                self.answer_unscripted()
+                let done = self.answer_unscripted();
+                self.picked.clear();
+                done
             }
             _ => Ok(()),
         }

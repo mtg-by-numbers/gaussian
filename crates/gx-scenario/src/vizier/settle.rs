@@ -141,6 +141,50 @@ impl Driver<'_> {
             .is_some())
     }
 
+    /// Whether the case's next action answers a choice the stack has yet to
+    /// pose: a `choose` at a priority decision with objects on the stack and
+    /// no decision open (a trigger that asks when it resolves, CR 608.2d), so
+    /// the stack settles one object at a time until the choice is open.
+    pub(super) fn choice_awaited(
+        &mut self,
+        at: Option<usize>,
+        stack: usize,
+    ) -> Result<bool, Refusal> {
+        let Some(at) = at.filter(|_| stack > 0) else {
+            return Ok(false);
+        };
+        let next = self
+            .case
+            .actions
+            .get(at + 1..)
+            .unwrap_or(&[])
+            .iter()
+            .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
+        let (by, named) = match next {
+            Some(Act::Choose { by, value }) => (*by, std::slice::from_ref(value)),
+            Some(Act::ChooseMany {
+                by,
+                picks: PickList::Targets(ts),
+            }) => (*by, ts.as_slice()),
+            _ => return Ok(false),
+        };
+        if self.pending_choice()?.is_some() || !self.at_priority()? {
+            return Ok(false);
+        }
+        // A choose that names what the engine already settled stays for
+        // [`Driver::already_auto_chosen`].
+        self.eng.rebind_handles();
+        let Some(mut want) = self.target_slots(named) else {
+            return Ok(true);
+        };
+        want.sort_unstable();
+        let read = self.read()?;
+        let log = self.auto_choice.log_tail();
+        Ok(self
+            .matching_forced_discard_batch(by, &read, &want, log)
+            .is_none())
+    }
+
     /// Whether `a` can already be made at the present `Priority` decision
     /// without settling the stack (a legal response).
     fn action_legal_now(&mut self, a: &Act) -> bool {
