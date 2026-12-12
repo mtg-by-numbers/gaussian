@@ -226,6 +226,26 @@ pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     true
 }
 
+/// The slots whose land plays `seat` is offered now, assuming the stack is
+/// already known empty: empty when no land play is open (CR 305.1 to 305.3,
+/// 116.2a); else the hand, the cards on an adventure in exile (CR 716.3d), the
+/// lands exiled for the seat to play (CR 305.1) and the lands the static play
+/// permissions offer (CR 305.1, 601.3). The one place the sources of a land
+/// play are joined, for every listing that holds land plays.
+pub(super) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<super::cast::SlotWalk, StepError> {
+    if !may_play_empty(cx, seat)? {
+        return Ok(super::cast::SlotWalk::empty());
+    }
+    let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
+    super::cast::faces::adventures(cx.g, seat, &mut walk);
+    exile_permit::lands(cx, seat, &mut walk);
+    super::cast::origin::top_permit::lands(cx, seat, &mut walk)?;
+    Ok(walk)
+}
+
 /// Appends `seat`'s play-land actions assuming the stack is already known
 /// empty (`priority::enumerate` checked it once for both lands and split
 /// second). The rule read can fail to pull the views, so the error reaches
@@ -235,17 +255,8 @@ pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     seat: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if !may_play_empty(cx, seat)? {
-        return Ok(());
-    }
+    let mut walk = candidates(cx, seat)?;
     let faced = cx.env.derive.prog.features().faces;
-    let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
-    // CR 716.3d: a land on an adventure in exile may be played too.
-    super::cast::faces::adventures(cx.g, seat, &mut walk);
-    // CR 305.1: and a land exiled for the seat to play.
-    exile_permit::lands(cx, seat, &mut walk);
-    // CR 305.1, 601.3: a land the static play permissions offer.
-    super::cast::origin::top_permit::lands(cx, seat, &mut walk)?;
     while let Some(slot) = walk.pop() {
         if !push_slot(cx, faced, slot, sink) {
             return Ok(());
