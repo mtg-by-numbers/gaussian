@@ -9,6 +9,8 @@
 //! `--search-sim-cmdr` prints the Commander search sim's sameness report, and
 //! `--search-tree-cmdr` the tree's: per root and budget its counters and an
 //! `Outcome` hash.
+//! `gx-bench --cmdr-table <n> <seeds> <list.ids.tsv>...` runs the Commander set's
+//! bench (`gx_bench::cmdr_set`) on any one to four lists, repeated to four seats.
 //! `gx-bench --decks <list>... [--play N] [--turns T] [--json <path>]
 //! [--counts] [--top K] [--strip | --standins]` reports whether each Commander deck list (names,
 //! pasted form) is playable and why not, and plays the first four at one
@@ -110,6 +112,9 @@ fn main() -> ExitCode {
             "search_tree_cmdr",
         );
     }
+    if args.first().map(String::as_str) == Some("--cmdr-table") {
+        return cmdr_table(&args[1..]);
+    }
     let (Some(name), Some(n)) = (
         args.first(),
         args.get(1).and_then(|n| n.parse::<u64>().ok()),
@@ -203,6 +208,32 @@ fn scale(a: &[String]) -> ExitCode {
                 e.at,
                 e.what
             );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `--cmdr-table <n> <seed,seed,...> <list.ids.tsv>...`.
+fn cmdr_table(a: &[String]) -> ExitCode {
+    let read = |p: &String| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
+    let go = || -> Result<Option<String>, String> {
+        let n = a.first().and_then(|x| x.parse().ok());
+        let seeds: Option<Vec<u64>> = a
+            .get(1)
+            .and_then(|s| s.split(',').map(|x| x.parse().ok()).collect());
+        let texts = a.iter().skip(2).map(read).collect::<Result<Vec<_>, _>>()?;
+        let (Some(n), Some(seeds), 1..=4) = (n, seeds, texts.len()) else {
+            return Err(
+                "usage: --cmdr-table <n> <seed,...> <list.ids.tsv>... (one to four)".into(),
+            );
+        };
+        let decks = core::array::from_fn(|k| texts[k % texts.len()].as_str());
+        gx_bench::cmdr_set::table(&decks, &seeds, n).map_err(|e| format!("{} {}", e.at, e.what))
+    };
+    match go() {
+        Ok(r) => report(Ok(r), "cmdr_table"),
+        Err(e) => {
+            eprintln!("gx-bench: cmdr_table: {e}");
             ExitCode::FAILURE
         }
     }

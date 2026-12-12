@@ -9,6 +9,7 @@ DEPS = [
     "//crates/gx-front:gx_front",
     "//crates/gx-log:gx_log",
     "//crates/gx-core:gx_core",
+    "//crates/gx-encode:gx_encode",
     "//crates/gx-policy:gx_policy",
     "//crates/gx-prog:gx_prog",
     "//crates/gx-state:gx_state",
@@ -20,10 +21,12 @@ DEPS = [
 # adapter of `xengine`. A Cargo binary sees no dev-dependencies, so Cargo.toml lists them as
 # regular ones (#2692).
 DEV_DEPS = [
-    "//crates/gx-encode:gx_encode",
     "@crates//:serde",
     "@crates//:toml",
 ]
+
+# The deck lists `cmdr_set` embeds (Oracle ids only).
+TABLES = glob(["tables/*.ids.tsv", "tests/m1/*.ids.tsv"])
 
 rust_library(
     name = "gx_bench",
@@ -31,6 +34,7 @@ rust_library(
         ["src/**/*.rs"],
         exclude = ["src/bin/**"],
     ),
+    compile_data = TABLES,
     deps = DEPS,
     visibility = ["//visibility:public"],
 )
@@ -77,6 +81,7 @@ gx_tests(
         "activation_listing",
         "autopay_real_game",
         "backup",
+        "cmdr_set",
         "fork_extent",
         "granted_trigger",
         "granted_trigger_effect",
@@ -147,6 +152,7 @@ gx_tests(
         "activation_listing",
         "autopay_real_game",
         "backup",
+        "cmdr_set",
         "fork_extent",
         "granted_trigger",
         "granted_trigger_effect",
@@ -235,6 +241,7 @@ gx_tests(
     },
     shards = {
         "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],
+        "cmdr_set": ["a", "b"],
         "real_attached": ["a", "b"],
         "play_evidence": ["a", "b", "c", "d", "e"],
         "play_suites": ["a", "b", "c", "d", "e"],

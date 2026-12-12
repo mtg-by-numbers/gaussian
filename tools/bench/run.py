@@ -109,6 +109,9 @@ COUNTS = {
     "search_tree_cmdr_s100_opp0": (0, 16),
     # The late concession (#3109): the board is a store copy per unit.
     "leave": (20, 100),
+    # The Commander table set: a unit is every recorded game of the table, so one unit against none is exact.
+    "cmdr_mix": (0, 1),
+    "cmdr_tokens": (0, 1),
 }
 # Every (bench, seats) `gx-bench --list` prints, in its order (crates/gx-bench/src/suite.rs `all()`): the
 # pins workflow reads this where it cannot build gx-bench. tools/bench/test_run.py checks it against the list.
@@ -124,7 +127,7 @@ _REPORT_ONLY_4 = ["search_sim_cmdr_d8_mark", "search_sim_cmdr_d8_fork", "search_
                   "search_tree_cmdr_s400",
                   "search_redeal_cmdr",
                   "search_tree_cmdr_s100_skip", "search_tree_cmdr_s100_opp0",
-                  "statics_dirty1", "statics_dirty2", "repl_counter_source", "leave"]
+                  "statics_dirty1", "statics_dirty2", "repl_counter_source", "leave", "cmdr_mix", "cmdr_tokens"]
 ROWS = ([(n, 4) for n in _SUITE] + [(n, 4) for n in _REPORT_ONLY_4] + [(n, 8) for n in _SUITE])
 # Benches whose top symbols the report lists (14 "Measured").
 TOP = [("transition", 4), ("search_mark", 4)]
@@ -301,6 +304,13 @@ def parse_work(stdout):
     return int(m.group(1)) if m else None
 
 
+def parse_plays(stdout):
+    """The `cmdr_*` rows' games: {seed: [decisions, hash of every legal list and answer]}. Two runs with the
+    same hash played the same game; with another hash their counts do not compare."""
+    found = re.findall(r"^game seed=(\d+) decisions=(\d+) .*play=([0-9a-f]{16})$", stdout or "", re.M)
+    return {seed: [int(n), h] for seed, n, h in found}
+
+
 def run_bin(args):
     return subprocess.run([binary()] + args, capture_output=True, text=True)
 
@@ -399,9 +409,12 @@ def measure(bench, backend):
     row["runs"] = [round(u, 3) for u in units]
     row["spread"] = spread(units)
     wa, wb = works[0]
-    if name.startswith("search_sim") and wa is not None and wb is not None and wb > wa:
-        # Work per unit (rollout decisions per simulation), differenced like the count.
+    if name.startswith(("search_sim", "cmdr_")) and wa is not None and wb is not None and wb > wa:
+        # Work per unit (rollout decisions per simulation, a table's decisions), differenced like the count.
         row["work_per_unit"] = round((wb - wa) / (hi - lo), 4)
+    plays = parse_plays(out)
+    if plays:
+        row["plays"] = plays
     if d1:
         row["d1_misses"] = round(d1[0], 2)
         row["ll_misses"] = round(ll[0], 2)
