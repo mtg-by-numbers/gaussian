@@ -35,6 +35,7 @@ use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{act, pack};
 use gx_oracle::trace::ExceptionClass;
 use gx_prog::spell::leg;
+use gx_prog::spell_legs;
 use gx_state::event::EmitStore;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d05_cast_resolve::CastFrame;
@@ -194,7 +195,7 @@ impl<P: Program> CanonSession<'_, P> {
                 let picked = *r.frames.get(at + offset_of!(FrameChoose, picked))?;
                 usize::from(min.saturating_sub(picked))
             }
-            FrameKind::Activate => self.tap_owed(f)?,
+            FrameKind::Activate => self.cost_owed(f)?,
             _ => return None,
         };
         if owed < codes.len() {
@@ -204,12 +205,13 @@ impl<P: Program> CanonSession<'_, P> {
         Some(0)
     }
 
-    /// The picks still owed by the `TAP_UNTAPPED` leg an `Activate` frame is
-    /// paying at its cost stage (CR 602.2b, 601.2h): the leg's `n` less the
-    /// picks counted in the high nibble of the frame's `part`, read as the
-    /// engine's `costs::run` does. `None` for any other frame state.
-    fn tap_owed(&mut self, f: FrameRef) -> Option<usize> {
-        if f.pc != activate::stage::COSTS || f.flags & activate::flag::COST_ONLY != 0 {
+    /// The picks still owed by the leg an `Activate` frame is paying at its cost
+    /// stage (CR 602.2b, 601.2h): the leg's `n` less the picks counted in the
+    /// high nibble of the frame's `part`, read as the engine's `costs::run`
+    /// does. A frame that pays a resolving effect's cost (CR 118.12) names a
+    /// cost ability. `None` for any other frame state or leg.
+    fn cost_owed(&mut self, f: FrameRef) -> Option<usize> {
+        if f.pc != activate::stage::COSTS {
             return None;
         }
         let r = EmitStore::regions(self.g);
@@ -220,8 +222,22 @@ impl<P: Program> CanonSession<'_, P> {
             .get(..2)?;
         let routine = u16::from_le_bytes([routine[0], routine[1]]);
         let part = *r.frames.get(at + offset_of!(CastFrame, part))?;
-        let ab = self.book.ability_by_routine(routine)?;
+        let flags = *r.frames.get(at + offset_of!(CastFrame, flags))?;
+        let ab = if flags & activate::flag::COST_ONLY == 0 {
+            self.book.ability_by_routine(routine)?
+        } else {
+            self.book.cost_ability(routine)?
+        };
         let l = ab.costs.get(usize::from(part & 15))?;
-        (l.kind == leg::TAP_UNTAPPED).then(|| usize::from(l.n.saturating_sub(u16::from(part >> 4))))
+        matches!(
+            l.kind,
+            leg::TAP_UNTAPPED
+                | leg::SACRIFICE
+                | leg::SACRIFICE_OTHER
+                | leg::DISCARD
+                | spell_legs::EXILE_FROM_GRAVEYARD
+                | spell_legs::EXILE_FROM_HAND
+        )
+        .then(|| usize::from(l.n.saturating_sub(u16::from(part >> 4))))
     }
 }
