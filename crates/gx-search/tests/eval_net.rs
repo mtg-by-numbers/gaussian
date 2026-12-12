@@ -5,12 +5,23 @@
 
 gx_alloc::install!();
 
+use core::mem::offset_of;
+
+use gx_core::control::game::{self, Setup};
+use gx_core::control::{Ctx, Env, StoreRng};
 use gx_encode::rows::ROWS_2;
 use gx_infer::mlp::test_net;
 use gx_infer::{Model, Uniform};
 use gx_search::eval::{Evaluator, Net, Signal, Spec};
 use gx_search::seat::keys::{self, Section, Settings, Value};
+use gx_search::sim::leaf::POT;
 use gx_simd::Level;
+use gx_state::journal::NoJournal;
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_state::store::n4 as lay;
+use gx_view::ce::part::NoProgram;
 
 /// `b` written to a file of the test's own, its path.
 fn file(name: &str, b: &[u8]) -> String {
@@ -188,4 +199,54 @@ fn the_prior_key_and_its_refusals() {
     keys::set(&mut f, Section::Search, "strategy", &word("flat")).unwrap();
     let (k, m) = keys::check(&f).unwrap_err();
     assert!(k == "prior" && m.contains("flat"), "{m}");
+}
+
+/// CR 104.2a: a two-seat game scored by a net leaf gives absent seats zero and
+/// sums to one pot over the two live seats; four-seat results stay identical.
+#[test]
+fn two_seat_net_leaf_scores_only_in_game_seats() {
+    let path = file("two-seat-net", &test_net(7, 4, None));
+    let mut s = Settings::DEFAULT;
+    set(&mut s, "leaf", word("mix")).unwrap();
+    set(&mut s, "net", word(&path)).unwrap();
+    set(&mut s, "signals", word("net:value")).unwrap();
+    set(&mut s, "weights", Value::Row(vec![64])).unwrap();
+    keys::check(&s).unwrap();
+    let mut eval = s.eval.resolve();
+
+    let mut g = Box::new(lay::Store::EMPTY);
+    g.set_rng(&Xoshiro256::from_seed(19));
+    let mut d = Box::new(lay::Derived::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let deck = [1u16; 10];
+    let decks: [&[u16]; 2] = [&deck, &deck];
+    let setup = Setup {
+        decks: &decks,
+        life: 20,
+        format: 0,
+    };
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+        let mut log = ();
+        let mut cx =
+            Ctx::<NoJournal, (), lay::Store, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+        game::start(&mut cx, &setup).expect("two-seat start");
+    }
+    for seat in 0..2u8 {
+        let v = eval.value(&mut g, &mut d, &NoProgram, &mut x, seat);
+        assert_eq!((v[2], v[3]), (0, 0), "seat {seat}: absent seats: {v:?}");
+        assert!(v[0] > 0 && v[1] > 0, "seat {seat}: {v:?}");
+        assert!((POT - 1..=POT).contains(&(v[0] + v[1])), "seat {seat}: {v:?}");
+    }
+
+    // Four-seat store: `n_seats = 4` matches `n_seats = 0` bit for bit.
+    let mut g4 = Box::new(lay::Store::EMPTY);
+    for (i, life) in [10, 20, 30, 40].into_iter().enumerate() {
+        g4.seats[i].life = life;
+    }
+    let z = eval.value(&mut g4, &mut d, &NoProgram, &mut x, 0);
+    g4.header.seat_fields[offset_of!(SeatHeader, n_seats)] = 4;
+    let four = eval.value(&mut g4, &mut d, &NoProgram, &mut x, 0);
+    assert_eq!(z, four, "four-seat net leaf must stay byte-identical");
 }

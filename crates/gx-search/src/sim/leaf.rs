@@ -234,8 +234,20 @@ pub fn mana_source(program: &dyn Program, card: u16, types: u16, status: u16) ->
 /// The `chars` signature's status bit of a card (02-signature `status`).
 const CARD_BIT: u16 = 1 << 13;
 
-/// Every seat of this layout as a bit mask.
-const ALL: u8 = ((1u16 << SEATS) - 1) as u8;
+/// Every seat in the game as a bit mask: the header's `n_seats`, clamped to
+/// `SEATS` (`SEATS` while `n_seats == 0`, matching `Ctx::seats` and
+/// `Board::seats`).
+pub(crate) fn all(g: &St) -> u8 {
+    let n = usize::from(
+        g.header
+            .seat_fields
+            .get(offset_of!(SeatHeader, n_seats))
+            .copied()
+            .unwrap_or(0),
+    );
+    let k = if (1..=SEATS).contains(&n) { n } else { SEATS };
+    ((1u16 << k) - 1) as u8
+}
 
 /// The weight of a score `d` below the best one: `TABLE[d % TEMP] >> (d /
 /// TEMP)`, and `0` once the shift reaches [`MAX_SHIFT`].
@@ -315,7 +327,7 @@ pub(crate) fn finished(g: &St, live: u8) -> Option<[i64; SEATS]> {
         .get(offset_of!(SeatHeader, winners))
         .copied()
         .unwrap_or(0);
-    over(g).then(|| won(winners, live))
+    over(g).then(|| won(winners, live, all(g)))
 }
 
 /// The signals of the position (`g`, `d`), in one pass over the battlefield
@@ -376,8 +388,8 @@ fn read(g: &St, d: &mut Dv, program: &dyn Program, x: &mut Scratch, mana: bool) 
     out
 }
 
-/// The seats still in the game, as a mask (CR 800.4a): the header's `left`
-/// mask's complement.
+/// The seats still in the game, as a mask (CR 104.2a, 800.4a): the game's
+/// seats minus the header's `left` mask.
 pub(crate) fn live(g: &St) -> u8 {
     let left = g
         .header
@@ -385,25 +397,29 @@ pub(crate) fn live(g: &St) -> u8 {
         .get(offset_of!(SeatHeader, left))
         .copied()
         .unwrap_or(0);
-    ALL & !left
+    all(g) & !left
 }
 
 /// The game is over: `Ctx::game_over`'s own test (04), read from the header
 /// so the leaf needs no live context.
 pub(crate) fn over(g: &St) -> bool {
-    let at = |o: usize| g.header.seat_fields.get(o).copied().unwrap_or(0);
-    let left = at(offset_of!(SeatHeader, left));
-    let flags = at(offset_of!(SeatHeader, flags));
-    flags & GAME_OVER_FLAG != 0 || ((ALL & !left).count_ones() <= 1 && (flags & TAIL_OWED) == 0)
+    let flags = g
+        .header
+        .seat_fields
+        .get(offset_of!(SeatHeader, flags))
+        .copied()
+        .unwrap_or(0);
+    flags & GAME_OVER_FLAG != 0 || (live(g).count_ones() <= 1 && (flags & TAIL_OWED) == 0)
 }
 
 /// The pot split among `winners` (CR 104.2a), among the live seats when no
 /// winner is marked, which the header's empty winners mask means on a draw
-/// (CR 104.4a), and among all seats when everyone left at once (D-SEARCH9: a
-/// draw scores no seat 0). A seat that left scores nothing (CR 800.4a).
-fn won(winners: u8, live: u8) -> [i64; SEATS] {
+/// (CR 104.4a), and among every in-game seat when everyone left at once
+/// (D-SEARCH9: a draw scores no seat 0). A seat that left scores nothing
+/// (CR 800.4a).
+fn won(winners: u8, live: u8, all: u8) -> [i64; SEATS] {
     let side = match (winners & live, live) {
-        (0, 0) => ALL,
+        (0, 0) => all,
         (0, _) => live,
         (w, _) => w,
     };
