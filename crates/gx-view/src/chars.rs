@@ -100,6 +100,7 @@ mod commit;
 mod copy;
 pub mod count;
 mod dep;
+pub mod party;
 pub use copy::{ability_face, copies, face_of, face_of_patched, printed_face};
 #[cfg(debug_assertions)]
 #[doc(hidden)]

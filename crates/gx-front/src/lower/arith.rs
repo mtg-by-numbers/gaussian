@@ -7,6 +7,7 @@
 //! | `Aggregate` of `Maximum` or `Sum` | `Expr::Most`, `Sum` over a set of a power, toughness or mana value | 208.1, 202.3 |
 //! | `CountPlayers` of all players or the opponents of you | `Expr::Players` | 102.1 |
 //! | `PlayerNumber` `Life` of a player the lowering names | `Expr::Life` | 119.1 |
+//! | `PartySize` of a player | `Expr::PartySize` | 700.8a, 700.8b |
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group | 603.2, 608.2h, 208.1, 202.3 |
@@ -68,6 +69,7 @@ pub const KINDS: &[&str] = &[
     "SpentManaAggregation::DistinctColors",
     "SpentManaAggregation::MaximumPerColor",
     "Expr::CountDistinct",
+    "Expr::PartySize",
     "DistinctProperty::Powers",
     "DistinctProperty::BasicLandTypes",
     "DistinctProperty::CardTypes",
@@ -75,7 +77,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/14";
+pub const VERSION: &str = "arith/15";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -145,6 +147,8 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "ManaSpent" => Ok(mana_spent(args(v))?),
         "CountCounters" => player_counters(args(v)),
         "CountDistinct" => distinct(args(v))?,
+        // CR 700.8: the size of a player's party.
+        "PartySize" => player_ref(args(v)).map(Expr::PartySize),
         _ => return None,
     };
     Some(e.and_then(|e| {
