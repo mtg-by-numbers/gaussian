@@ -26,6 +26,9 @@
 //!   source of one colour, a source an opponent controls, a creature or an
 //!   artifact, lowered to [`Repl::PreventDamageAmount`] (CR 615.10).
 //!
+//! After the fixed shapes, `lower::replace::damage_any` lowers prevention, "plus
+//! N" and a multiple over any source filter and recipients.
+//!
 //! Every other shape (another kind, a body with more than one instruction,
 //! a field the lowering does not read) answers `None` and keeps today's
 //! refusal by name.
@@ -34,7 +37,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::replace::{add_constant, prevents_all, prevents_up_to};
+use crate::lower::replace::{DamageChange, add_constant, damage_any, prevents_all, prevents_up_to};
 use crate::lower::{args, filter, kind};
 use gx_ir::ability::{Ability, DamageClass, Repl};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerSet, Relation};
@@ -158,11 +161,34 @@ fn sources(d: &Value) -> Option<Filter> {
     }
 }
 
-/// One damage event with its change: the doubler or the one-row prevention.
+/// One damage event with its change: the fixed shapes first, then the general
+/// arm for any filter the compile can name (CR 614.1a, 615.1).
 fn single(d: &Value, change: &Value) -> Option<Repl> {
     if !plain(d) {
         return None;
     }
+    fixed(d, change).or_else(|| general(d, change))
+}
+
+/// The general arm: the change of the body, then any filter ([`damage_any`]).
+fn general(d: &Value, change: &Value) -> Option<Repl> {
+    let c = if prevents_all(change) {
+        DamageChange::PreventAll
+    } else if let Some(n) = prevents_up_to(change) {
+        if kind(n) != Some("Constant") {
+            return None;
+        }
+        DamageChange::PreventUpTo(u8::try_from(args(n).int()?).ok().filter(|n| *n >= 1)?)
+    } else if let Some(amount) = change.get("SetAmount").and_then(add_constant) {
+        DamageChange::Plus(amount)
+    } else {
+        DamageChange::Times(factor(change)?)
+    };
+    damage_any(d, c)
+}
+
+/// The shapes of the closed lists (each one has a fixed code in the compile).
+fn fixed(d: &Value, change: &Value) -> Option<Repl> {
     let recipients = field(d, "recipients");
     if let Some(n) = prevents_up_to(change) {
         return prevent_some(d, recipients, n);

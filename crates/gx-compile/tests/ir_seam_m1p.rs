@@ -406,8 +406,8 @@ fn damage_multiply_compiles() {
         );
         assert_eq!((d.affected, d.source), (affected, source));
     }
-    // A subtype source filter has no code and keeps its refusal by name.
-    let got = repl(Repl::DamageMultiply {
+    // A subtype source filter has no fixed code: it is a program row (issue 2726).
+    let got = rows(Repl::DamageMultiply {
         sources: Filter::AllOf(vec![
             Filter::Subtype("Giant".into()),
             Filter::Controller(Relation::You),
@@ -416,7 +416,10 @@ fn damage_multiply_compiles() {
         players: PlayerSet::All,
         factor: 2,
     });
-    assert_eq!(got, want("engine:damage multiply recipients"));
+    let [d] = got.as_slice() else {
+        panic!("one row")
+    };
+    assert_eq!((d.affected, d.source), (0, 0x8000));
 }
 
 /// `Repl::PreventDamage` (CR 615.1a, 120.2) compiles (M1P-8a): other creatures
@@ -438,20 +441,14 @@ fn prevent_damage_compiles() {
         panic!("one row")
     };
     assert_eq!((d.qualifier, d.affected, d.flags), (7, 7, 2));
-    let got = repl(Repl::PreventDamage {
+    // No fixed code names combat damage to them: a program row (issue 2726).
+    let got = rows(Repl::PreventDamage {
         sources: Filter::Any,
         objects: others,
         players: None,
         kind: DamageClass::Combat,
     });
-    assert_eq!(got, want("engine:damage prevention kind"));
-    let got = repl(Repl::PreventDamage {
-        sources: Filter::Any,
-        objects: Filter::Type(CardType::Creature),
-        players: None,
-        kind: DamageClass::Any,
-    });
-    assert_eq!(got, want("engine:damage prevention recipients"));
+    assert_eq!((got[0].qualifier, got[0].affected), (5, 0x8000));
 }
 
 /// "Prevent all damage that would be dealt to this" is one `SELF` row of
@@ -474,13 +471,8 @@ fn prevent_all_to_self_compiles() {
     assert_eq!(all(Filter::Any), [(0, 1, 0, 2)]);
     assert_eq!(all(Filter::Type(CardType::Creature)), [(0, 1, 8, 2)]);
     assert_eq!(all(Filter::Type(CardType::Artifact)), [(0, 1, 19, 2)]);
-    let got = repl(Repl::PreventDamage {
-        sources: Filter::Type(CardType::Enchantment),
-        objects: me.clone(),
-        players: None,
-        kind: DamageClass::Any,
-    });
-    assert_eq!(got, want("engine:damage prevention sources"));
+    // Any other source clause is a program row (issue 2726).
+    assert_eq!(all(Filter::Type(CardType::Enchantment)), [(0, 1, 0x8000, 2)]);
 }
 
 /// "To and by this" is two combat rows (CR 615.1a, 510.2).
@@ -622,49 +614,11 @@ fn prevent_an_amount_to_you_compiles() {
         let got: Vec<_> = got.iter().map(|d| (d.affected, d.source)).collect();
         assert_eq!(got, [(affected, source)], "{r:?}");
     }
-    let refuse = [
-        (
-            some(Filter::Any, None, you, DamageClass::Any, 0),
-            "engine:damage prevention amount 0",
-        ),
-        (
-            some(Filter::Any, None, Some(PlayerSet::All), DamageClass::Any, 1),
-            "engine:damage prevention amount recipients",
-        ),
-        (
-            some(Filter::Any, Some(Filter::Any), you, DamageClass::Any, 1),
-            "engine:damage prevention amount recipients",
-        ),
-        (
-            some(Filter::Any, None, you, DamageClass::Combat, 1),
-            "engine:damage prevention amount kind",
-        ),
-        (
-            some(Filter::Type(CardType::Land), None, you, DamageClass::Any, 1),
-            "engine:damage prevention amount sources",
-        ),
-        (
-            some(
-                Filter::Controller(Relation::You),
-                None,
-                you,
-                DamageClass::Any,
-                1,
-            ),
-            "engine:damage prevention amount sources",
-        ),
-        (
-            some(
-                Filter::Any,
-                Some(Filter::SameObject(ObjRef::Source)),
-                None,
-                DamageClass::Any,
-                1,
-            ),
-            "engine:damage prevention amount recipients",
-        ),
-    ];
-    for (r, why) in refuse {
-        assert_eq!(repl(r), want(why));
-    }
+    assert_eq!(
+        repl(some(Filter::Any, None, you, DamageClass::Any, 0)),
+        want("engine:damage prevention amount 0")
+    );
+    // Any other kind is a program row (issue 2726).
+    let r = some(Filter::Any, None, you, DamageClass::Combat, 1);
+    assert_eq!(rows(r)[0].qualifier, 5);
 }
