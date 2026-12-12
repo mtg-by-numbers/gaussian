@@ -21,7 +21,7 @@
 mod build;
 mod builtin;
 mod cond;
-pub(crate) use cond::{own_status_reads, status_source};
+pub(crate) use cond::{link_owner, own_status_reads, status_source};
 mod delta;
 pub(crate) mod head;
 pub use builtin::{

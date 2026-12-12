@@ -764,6 +764,13 @@ scope does not reach is kept. A reach the seed cannot decide before the walk (a
 started multi-part effect's fixed set, 613.6; a dependency among layer-2 control
 entries, see "Header bits") still puts the whole segment in R.
 
+**A linked card.** The row that links an exiled card to its source (607.2a) may
+be written after the walk that saw the card enter exile, and it marks its owner
+in facet `LINK`, which is in no stamp of `chars`. While a condition reads those
+cards, the pull tests the facet itself (`dynamic::link_moved`), for the rows such
+a condition can read; the walk takes the bits, which owes the slots to
+`repl_index`.
+
 **Layer 2's "you".** A control effect's controller (the "you" of "you
 control enchanted creature", CR 613.1b) is read from its source's walked entry
 *as layer 2 stands when the effect applies*. Under CR 613.8a, a control Aura's
