@@ -2407,6 +2407,9 @@ impl Canon {
                     _ => Answer::No,
                 }
             }
+            // "You may shuffle up to four target cards into your library" with no target chosen: there is nothing to do, and
+            // gaussian does not ask (CR 608.2d).
+            RequestKind::May { purpose: Purpose::Ask(q), .. } if q.ask.contains(" targeted ") && Self::same_outcome(game, request, Answer::Yes, Answer::No) => Answer::No,
             // "You may reveal it" of a card looked at, where it is not one that may be: partner B asks either way, gaussian
             // only when there is something to reveal (CR 608.2d).
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "RevealChosenTypeToHand" && !yes_fills_hand(game, me, request) => Answer::No,
