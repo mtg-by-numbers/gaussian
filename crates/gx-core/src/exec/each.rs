@@ -26,6 +26,7 @@ use gx_view::ce::part::copy_val;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, seats};
+use crate::control::combat::defended;
 
 use prop::PIPS;
 
@@ -605,6 +606,10 @@ impl Exec<'_> {
         if p == prop::MANA_SPENT {
             return Ok(Some(crate::mana::spent::read(g, self.group, v, arg)));
         }
+        if p == prop::DEFENDING {
+            return defended::get(g, d, &mut self.work.derive, v, self.stack_obj)
+                .map_err(derive_err(pc));
+        }
         if matches!(
             p,
             prop::GIFT_PROMISED | prop::GIFTED | prop::ALT_PAID | prop::RENOWNED
@@ -684,8 +689,6 @@ impl Exec<'_> {
             prop::COLOR_COUNT => e.map(|e| colour_count::of(&e)),
             // CR 120.3, 506.3, 508.1b: whom the attacker attacks now.
             prop::ATTACKED => attacked_by::of(g, &d.view(), si),
-            // CR 506.2: the attacker's defending player, as its filter atom reads it.
-            prop::DEFENDING => crate::control::combat::defended::get(g, &d.view(), v),
             _ => None,
         })
     }

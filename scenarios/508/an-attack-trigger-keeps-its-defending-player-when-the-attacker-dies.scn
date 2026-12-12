@@ -1,0 +1,45 @@
+# A real creature (Oracle id b6f67539-9f76-42b2-96a8-575f27ba928e: "whenever
+# this attacks, untap all creatures defending player controls") attacks p3 in
+# a four-seat game, then is destroyed before its attack trigger resolves. The
+# defending player is still the player it was attacking before it left combat
+# (CR 508.5, 113.7a): p3's tapped creature untaps, and the tapped creatures
+# p1, p2 and p4 hold stay tapped.
+scenario an-attack-trigger-keeps-its-defending-player-when-the-attacker-dies
+cites 508.5 506.2
+source cr-rule 508.5
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Clockwork Raider" oracle b6f67539-9f76-42b2-96a8-575f27ba928e
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Clockwork Raider" as @raider
+card p1 battlefield "Fire Pup" as @mine tapped
+card p2 battlefield "Fire Pup" as @two tapped
+card p3 battlefield "Fire Pup" as @three tapped
+card p4 battlefield "Fire Pup" as @four tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p3
+p1 op DESTROY @raider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @raider graveyard
+untapped @three
+tapped @mine
+tapped @two
+tapped @four

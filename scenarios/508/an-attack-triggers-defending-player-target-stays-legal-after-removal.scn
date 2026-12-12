@@ -1,0 +1,56 @@
+# An attack trigger that targets a creature the defending player controls keeps
+# that target legal at resolution when the attacker is removed from combat
+# after the target is chosen (CR 508.5, 608.2b): the defending player is still
+# the player it was attacking before it left combat, so p3's creature is
+# destroyed while the other seats' creatures stay on the battlefield. Four
+# seats.
+scenario an-attack-triggers-defending-player-target-stays-legal-after-removal
+cites 508.5 506.2
+source cr-rule 508.5
+seats 4
+format commander
+tag combat trigger target multiplayer
+def "Drum Rider" creature 2/2 triggered attacks this "DESTROY r0; RET" target creature where defending-controls
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Drum Rider" as @rider
+card p1 battlefield "Filler Bear" as @own
+card p2 battlefield "Filler Bear" as @two
+card p3 battlefield "Filler Bear" as @three
+card p4 battlefield "Filler Bear" as @four
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p3
+p1 attack done
+
+[expect]
+decision p1 choose
+offered target @three
+not-offered target @two
+not-offered target @four
+not-offered target @own
+
+[actions]
+p1 choose target @three
+p1 op REMOVE_FROM_COMBAT @rider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+out-of-combat @rider
+zone @three graveyard
+zone @two battlefield
+zone @four battlefield
+zone @own battlefield

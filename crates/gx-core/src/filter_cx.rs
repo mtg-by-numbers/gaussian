@@ -54,10 +54,17 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             0
         },
         protector: crate::chosen::protector_cx(cx.g, f, source),
-        // CR 506.2: the source attacker's defending player, read only for the
+        // CR 506.2, 508.5: the source attacker's defending player (live combat
+        // row first, else the attack trigger's saved seat), read only for the
         // defending-player atom.
         defending: if f.reads_defending() {
-            crate::control::combat::defended::defending_of_source(cx.g, &cx.d.view(), source)
+            crate::control::combat::defended::defending_of_stack(
+                cx.g,
+                &cx.d.view(),
+                cx.env.derive.prog,
+                source,
+                q,
+            )
         } else {
             gx_prog::filter::NO_DEFENDING
         },
