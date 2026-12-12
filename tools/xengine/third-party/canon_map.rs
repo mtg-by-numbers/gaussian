@@ -453,6 +453,31 @@ pub fn printed_yield(text: &str) -> Option<Vec<u8>> {
     (!units.is_empty() && rest.starts_with('.') && !line.contains(" instead")).then_some(units)
 }
 
+/// The units of a yield of two or more kinds of mana, a colour bit each, for `times` activations: `adds` is the amount of
+/// each kind (W U B R G, colourless). `None` for one kind: its units are all alike.
+pub fn stated_units(adds: &[u32], times: u32) -> Option<Vec<u8>> {
+    let one: Vec<u8> = adds.iter().enumerate().flat_map(|(i, &n)| std::iter::repeat_n(if i < 5 { color_bit(i) } else { COLORLESS }, n as usize)).collect();
+    (adds.iter().filter(|&&n| n > 0).count() > 1).then(|| one.repeat(times as usize))
+}
+
+/// Whether a mana ability of the text is paid with counters of its own source ("Remove a +1/+1 counter from this
+/// creature: Add {C}{C}", CR 118.3).
+pub fn pays_with_counters(text: &str) -> bool {
+    text.lines().filter_map(|l| l.split_once(": Add ")).any(|(cost, _)| {
+        let cost = cost.to_ascii_lowercase();
+        cost.contains("remove ") && cost.contains(" counter")
+    })
+}
+
+/// Whether a text says "you may X. If you do, A. Otherwise, B" in one paragraph: declining has a consequence, so the
+/// question is `PAY` / `DECLINE` and not `YES` / `NO` (CR 118.12).
+pub fn declining_does_something(text: &str) -> bool {
+    text.lines().any(|l| {
+        let l = l.to_ascii_lowercase();
+        l.split_once("you may ").and_then(|(_, rest)| rest.split_once(". if you do, ")).is_some_and(|(_, rest)| rest.contains(". otherwise, "))
+    })
+}
+
 /// A card an activation cost takes from its controller's hand or graveyard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostCard {

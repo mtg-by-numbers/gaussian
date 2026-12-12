@@ -1351,3 +1351,34 @@ fn a_crew_cost_is_a_choice_only_where_a_creature_can_stay_untapped() {
     assert_eq!(needed_power(&[1, 4], 0), None);
     assert_eq!(needed_power(&[0, 0], 1), None);
 }
+
+/// "Add {W}{B}" is one white and one black, not two of either.
+#[test]
+fn a_yield_of_two_kinds_is_one_unit_of_each() {
+    assert_eq!(stated_units(&[1, 0, 1, 0, 0, 0], 1), Some(vec![color_bit(0), color_bit(2)]));
+    assert_eq!(stated_units(&[0, 1, 0, 0, 0, 1], 2).unwrap(), [color_bit(1), COLORLESS, color_bit(1), COLORLESS]);
+    assert_eq!(stated_units(&[0, 0, 0, 0, 0, 2], 1), None);
+    // {1}{B}{B}: a Plains and the land that adds {W}{B} do not pay it, a Swamp and that land do.
+    let one = |source, produces| PaySource { source, produces, opt: true, creature: false };
+    let both = stated_units(&[1, 0, 1, 0, 0, 0], 1).unwrap();
+    let owed = Owed { colored: [0, 0, 2, 0, 0], generic: 1, ..Owed::default() };
+    let with = |p| [one(16, color_bit(p)), one(17, both[0]), one(18, both[1])];
+    assert!(plan_payment(&owed, &with(0)).is_none());
+    assert!(plan_payment(&owed, &with(2)).is_some());
+}
+
+/// A mana ability paid with its source's counters, and no other ability that removes some.
+#[test]
+fn mana_for_counters_is_read_from_the_cost() {
+    assert!(pays_with_counters("Remove a +1/+1 counter from this creature: Add {C}{C}. Spend this mana only to activate abilities."));
+    assert!(pays_with_counters("{T}: Add one mana of any color.\n{T}, Remove two charge counters from this artifact: Add {C}{C}."));
+    assert!(!pays_with_counters("{T}: Add {C}.\nRemove a charge counter from this artifact: Draw a card."));
+}
+
+/// "You may X. If you do, A. Otherwise, B" is an unless ask; without the second part it is a may.
+#[test]
+fn a_may_with_an_otherwise_is_an_unless() {
+    assert!(declining_does_something("At your upkeep, you may tap two creatures. If you do, draw a card. Otherwise, sacrifice this."));
+    assert!(!declining_does_something("At your upkeep, you may tap two creatures. If you do, draw a card."));
+    assert!(!declining_does_something("You may tap a creature. If you do, draw a card.\nOtherwise, nothing."));
+}

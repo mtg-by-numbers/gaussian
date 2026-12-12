@@ -395,6 +395,16 @@ fn multi_units(game: &Game, me: PlayerId, source: Option<ObjectId>, a: &Activate
     source.map_or(net, |s| net * activations(game, me, a, s, None))
 }
 
+/// The units of a mana ability of no mana cost that states mana of two or more kinds, a colour bit each, as often as it
+/// can be activated; `None` for any other, or where its condition does not hold now.
+fn mixed_units(game: &Game, me: PlayerId, source: Option<ObjectId>, a: &ActivatedDef) -> Option<Vec<u8>> {
+    let adds: Vec<u32> = a.adds.0.iter().map(|&n| u32::from(n)).collect();
+    if a.adds_any > 0 || mana_spent(a) > 0 || !condition_holds(game, me, source, a) {
+        return None;
+    }
+    stated_units(&adds, source.map_or(1, |s| activations(game, me, a, s, None)))
+}
+
 /// What a counted yield ("Add {G} for each creature you control", CR 106.1) makes for `me` now: the units and
 /// the colour bit of its symbol. `None` when the card states no count this reads.
 fn counted_yield(game: &Game, me: PlayerId, text: &str) -> Option<(u32, u8)> {
@@ -456,6 +466,29 @@ fn probed_yield(game: &Game, me: PlayerId, o: &ActionOption) -> Option<Vec<u8>> 
     }
     let (before, after) = (game.state.player(me).pool.0, copy.state.player(me).pool.0);
     Some((0..6).flat_map(|i| std::iter::repeat_n(bit(i), after[i].saturating_sub(before[i]) as usize)).collect())
+}
+
+/// How often the player can take option `o` of the pending request one time after another, at least once: counted on a
+/// copy of the game that takes it (`want` its colour) until it is not on offer.
+fn uses_on_a_copy(game: &Game, me: PlayerId, o: &ActionOption, want: Option<usize>) -> u32 {
+    const MOST: u32 = 20;
+    let same = |q: &ActionOption| (q.kind, q.source, q.index, q.mana.map(|m| m as usize)) == (o.kind, o.source, o.index, o.mana.map(|m| m as usize));
+    let mut copy = game.clone();
+    let mut n = 0;
+    while n < MOST {
+        let Some(now) = copy.pending().filter(|r| r.player == me) else { break };
+        let (RequestKind::Priority { options } | RequestKind::PayCosts { options, .. }) = &now.kind else { break };
+        if !options.iter().any(same) {
+            break;
+        }
+        let id = now.id;
+        let action = if o.kind == ActionKind::ActivateAbility { mana_action(o, want) } else { Action::of(o) };
+        if copy.answer(id, me, Answer::Act(action)).is_err() {
+            break;
+        }
+        n += 1;
+    }
+    n.max(1)
 }
 
 /// Whether mana ability `a` adds more mana than its cost spends.
@@ -863,10 +896,14 @@ impl Canon {
                 ActionKind::AssignMana => {
                     if let Some(m) = o.mana
                         && pool.get(m as usize).is_none_or(|&n| n == 0)
+                        && assign(m as usize).is_some_and(|first| std::ptr::eq(first, o))
                     {
-                        // An option for mana the pool row does not show (the row is per kind; this is the rest).
-                        srcs.push(PaySource { source: POOL_REF, produces: bit(m as usize), opt: true, creature: false });
-                        opts.push(Some(o));
+                        // An option for mana the pool row does not show (restricted mana): as many units as it can be
+                        // taken for, one after another.
+                        for _ in 0..uses_on_a_copy(game, me, o, None) {
+                            srcs.push(PaySource { source: POOL_REF, produces: bit(m as usize), opt: true, creature: false });
+                            opts.push(Some(o));
+                        }
                     }
                 }
                 ActionKind::ActivateAbility => {
@@ -880,6 +917,17 @@ impl Canon {
                         let card_text = o.source.map_or("", |s| game.cards.get(game.state.obj(s).card).text);
                         let unstated = (made == 0 && a.mana.is_some()) || (a.adds_any > 0 && o.color_choices.is_empty());
                         if unstated && let Some(units) = self.read_yield(game, me, o, card_text) {
+                            let creature = o.source.is_some_and(|s| is_creature(game, s));
+                            for (i, produces) in units.into_iter().enumerate() {
+                                extra += u16::from(i > 0);
+                                srcs.push(PaySource { source: if i > 0 { EXTRA_REF + extra } else { source }, produces, opt: true, creature });
+                                opts.push(Some(o));
+                            }
+                            continue;
+                        }
+                        // A tap that adds mana of two or more kinds ("{T}: Add {W}{B}") makes one unit of each, and not
+                        // two of either (CR 605.3a).
+                        if let Some(units) = mixed_units(game, me, o.source, a) {
                             let creature = o.source.is_some_and(|s| is_creature(game, s));
                             for (i, produces) in units.into_iter().enumerate() {
                                 extra += u16::from(i > 0);
@@ -913,7 +961,13 @@ impl Canon {
                         opts.push(Some(o));
                         // A tap that adds two or more (a land sacrificed for two, CR 605.3a) is one unit per
                         // mana: the units past the first take refs of their own, after every permanent's.
-                        let units = counted.map_or(multi_units(game, me, o.source, a), |(n, _)| n);
+                        // One paid with counters of its own ("Remove a counter: add {C}{C}") is activated as long as they last.
+                        let again = if !a.cost.tap && mana_spent(a) == 0 && a.cost.permanents.is_none() && pays_with_counters(card_text) {
+                            uses_on_a_copy(game, me, o, o.color_choices.iter().next().map(|c| c as usize))
+                        } else {
+                            1
+                        };
+                        let units = counted.map_or(multi_units(game, me, o.source, a), |(n, _)| n) * again;
                         for _ in 1..units.max(1) {
                             extra += 1;
                             srcs.push(PaySource { source: EXTRA_REF + extra, produces: made, opt: true, creature });
@@ -2361,6 +2415,12 @@ impl Canon {
                     return ans;
                 }
                 let purpose = self.asked_purpose(game, p, *source);
+                // "You may pay; if you do, A; otherwise, B": declining has a consequence, so it is an `UNLESS`.
+                if purpose == 0 && declining_does_something(game.cards.get(game.state.obj(*source).card).text) {
+                    let recs = [OptRec::new(act::PAY), OptRec::new(act::DECLINE)];
+                    let paid = self.sess.decide(me.0, kind::UNLESS, 0, &recs, &at(game)) == Some(0);
+                    return if paid { Answer::Yes } else { Answer::No };
+                }
                 self.native_unless(game, p, request, st, |c| c.may(game, me, purpose))
             }
             RequestKind::ChooseTarget { candidates, least, count, optional, together, source, purpose: why, .. } if together.is_none() => {
