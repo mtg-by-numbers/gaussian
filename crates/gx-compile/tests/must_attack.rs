@@ -161,3 +161,62 @@ fn continuous_must_attack_compiles_to_rule_bit_8() {
     assert_eq!(row.effects.spell[0].len(), 1);
     assert_eq!(row.effects.spell[0][0].op, Op::Rule(8));
 }
+
+/// A goad is one effect's part (CR 701.15a): the rule's goad bit, until the
+/// ability's controller's next turn. A static one is refused by name: only an
+/// effect has a goader.
+#[test]
+fn a_goad_effect_compiles_to_the_goad_part_and_a_static_one_refuses() {
+    use gx_ir::ability::Ability;
+    use gx_ir::card::Card;
+    use gx_ir::change::Change;
+    use gx_ir::continuous::{Continuous, Duration};
+    use gx_ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
+    use gx_ir::filter::{CardType, Filter, Zone};
+    use gx_ir::statics::{Scope, StaticAbility};
+    use gx_prog::op::Opcode;
+
+    assert_eq!(rule::GOAD, 128);
+    assert_eq!(rule::bits(&Rule::Goad), None);
+    assert_eq!(rule::effect_op(&Rule::Goad), Some(Op::Rule(rule::GOAD)));
+    let change = || Change::Rule(Box::new(Rule::Goad));
+    let spell = Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Spell(Body {
+            targets: vec![Target {
+                kind: TargetKind::Object(Zone::Battlefield),
+                filter: Filter::Type(CardType::Creature),
+                players: Players::All,
+            }],
+            effects: vec![Effect::Continuous(Continuous {
+                duration: Duration::UntilYourNextTurn,
+                changes: vec![change()],
+                on: Recipient::Target(0),
+            })],
+            ..Default::default()
+        })],
+        ..Card::default()
+    };
+    let row = layout::compile(&spell, &Subtypes::default()).expect("a goad compiles");
+    let parts = &row.effects.spell[0];
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].op, Op::Rule(rule::GOAD));
+    let add = row
+        .ops
+        .iter()
+        .find(|o| o.is(Opcode::AddEffect))
+        .expect("an ADD_EFFECT");
+    assert_eq!(add.c, 5, "until your next turn");
+
+    let stat = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Static(StaticAbility {
+            scope: Scope::This,
+            changes: vec![change()],
+            cond: None,
+        })],
+        ..Card::default()
+    };
+    let err = layout::compile(&stat, &Subtypes::default()).expect_err("a static goad refuses");
+    assert_eq!(err, "engine:goad part");
+}

@@ -113,6 +113,7 @@ impl super::Mutation {
             Self::CrCompileKeywordAct(m) => Some(super::cr_compile_keyword_act::toggle(m)),
             Self::CrCompilePopulate(m) => Some(super::cr_compile_populate::toggle(m)),
             Self::CrCompileIncubate(m) => Some(super::cr_compile_incubate::toggle(m)),
+            Self::GoadReal(m) => super::goad_real::toggle(m),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),
             Self::EngAgainCompile(m) => Some(super::eng_again_compile::toggle(m)),
             Self::EngGrantedMechanic(m) => Some(super::eng_granted_mechanic::toggle(m)),
