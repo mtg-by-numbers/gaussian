@@ -23,7 +23,7 @@ use gx_train::attn::{self, AttnData, AttnEpoch, AttnSettings, AttnTrainCfg};
 use gx_train::corpus;
 use gx_train::fit::{self, CLAMPED_NAMES, Data, LrDecay, Policy, Settings, Value};
 use gx_train::init;
-use gx_train::param::{Layer, Params};
+use gx_train::param::Params;
 use gx_train::quant::Quant;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -35,8 +35,8 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --arch A           mlp | attn (mlp)
   --out NET          the gxnet/2 file written, and (for mlp) its float checkpoint .gxtw
   --corpus DIR       every *.gxtrain in DIR, by name; repeat for a window of runs
-  --eval-corpus DIR  explicit OOS eval *.gxtrain dir (attn only; bypasses --holdout)
-  --eval FILE        explicit OOS eval .gxtrain file (attn only; bypasses --holdout)
+  --eval-corpus DIR  explicit OOS eval *.gxtrain dir (attn: bypasses --holdout; mlp: with it)
+  --eval FILE        explicit OOS eval .gxtrain file (as --eval-corpus)
   --cards fixed      populate rows/3 CardFacts from fixed Commander decks (uses GX_ORACLE_DIR)
   --init FILE        start from a gxtw/1 checkpoint or a gxnet/2 file (mlp only)
   --name NAME        the net's name (the file's stem)
@@ -68,6 +68,7 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --aux-lead4 F      attn M4 aux_lead4 weight (0.3)
   --aux-opt-q F      attn M4 aux_opt_q weight (0.25)
   --agree N          held-out samples the report reads (1000)
+  --checks N         held-out checks a pass; export the best, not the last step (0, mlp)
   --threads N        threads a step runs on (the machine's, at most 16)";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -246,6 +247,7 @@ fn set_train_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
             a.stride = n;
         }
         "--agree" => s.agree = num(f, v)?,
+        "--checks" => s.checks = num(f, v)?,
         "--threads" => s.threads = num(f, v)?,
         "--value" => {
             s.value = Value::parse(v).ok_or(format!("--value: {v}"))?;
@@ -276,28 +278,6 @@ fn set_attn_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
         _ => return Ok(false),
     }
     Ok(true)
-}
-
-fn print_layer_scales(p: &Params) -> Result<(), String> {
-    let q = Quant::new(p).map_err(|e| e.to_string())?;
-    println!("layer scales (float amax -> quant mult/shift):");
-    for (lname, l) in [
-        ("obj", Layer::Obj),
-        ("seat", Layer::Seat),
-        ("trunk", Layer::Trunk),
-        ("value", Layer::Value),
-        ("option", Layer::Option),
-        ("policy", Layer::Policy),
-    ] {
-        let (lw, _) = p.layer(l);
-        let amax = lw.iter().fold(0.0f32, |acc, &v| acc.max(v.abs()));
-        let ql = q.layer(l);
-        println!(
-            "  {lname:<6} amax {amax:.5} -> mult {:>5} shift {:>2} (scale {:.3e})",
-            ql.mult, ql.shift, ql.scale
-        );
-    }
-    Ok(())
 }
 
 fn load_init(
@@ -345,6 +325,9 @@ fn print_epoch(e: &fit::Epoch) {
         pct,
         sat
     );
+    if let Some((loss, step)) = e.best {
+        println!("  best check so far: held {loss:.4} at step {step}");
+    }
 }
 
 fn print_attn_epoch(e: &AttnEpoch) {
@@ -488,7 +471,7 @@ fn run(a: &Args) -> Result<(), String> {
     }
     let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
     let s = &a.s;
-    let (key, cached, total, seats, digests, d) = if let Some(cache) = a.cache.as_deref() {
+    let (key, cached, total, seats, digests, mut d) = if let Some(cache) = a.cache.as_deref() {
         let c = corpus::load(&a.files, Some(cache)).map_err(|e| e.to_string())?;
         let (key, cached, total, seats, digests) =
             (c.key, c.cached, c.records.len(), c.seats, c.digests.clone());
@@ -498,6 +481,11 @@ fn run(a: &Args) -> Result<(), String> {
         let (meta, d) = Data::load_stream(&a.files, s)?;
         (meta.key, false, meta.records, meta.seats, meta.digests, d)
     };
+    if !a.eval_files.is_empty() {
+        let all = Settings { holdout: 1.0, ..*s };
+        let (_, eval) = Data::load_stream(&a.eval_files, &all)?;
+        d.hold(eval).map_err(|e| format!("--eval-corpus: {e}"))?;
+    }
     println!(
         "gx-train fit: {} files, corpus key {:#018x} ({}), {} samples: train {}, held out {}, no-winner {} ({:.1}%); seats {}",
         a.files.len(),
@@ -564,7 +552,7 @@ fn run(a: &Args) -> Result<(), String> {
         ck.display(),
         gx_infer::file::fnv(&w)
     );
-    print_layer_scales(&p)?;
+    print!("{}", Quant::new(&p).map_err(|e| e.to_string())?.scales(&p));
     println!(
         "held out uniform baseline: value {:.4} policy {:.4}",
         base.value, base.policy

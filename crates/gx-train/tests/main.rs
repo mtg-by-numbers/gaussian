@@ -19,6 +19,7 @@ macro_rules! files {
 files! {
     attn = "attn.rs",
     attn_grad = "attn_grad.rs",
+    checks = "checks.rs",
     corpus = "corpus.rs",
     layer = "layer.rs",
     net = "net.rs",

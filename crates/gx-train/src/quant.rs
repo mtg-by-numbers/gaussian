@@ -177,6 +177,21 @@ impl Quant {
         Ok(Quant { layers, deq })
     }
 
+    /// Each layer's largest float weight in `p`, the weights rounded here, and
+    /// its scale, a line a layer.
+    pub fn scales(&self, p: &Params) -> String {
+        let names = ["obj", "seat", "trunk", "value", "option", "policy"];
+        let mut out = "layer scales (float amax -> quant mult/shift):\n".to_owned();
+        for ((name, l), q) in names.iter().zip(LAYER_ORDER).zip(&self.layers) {
+            let amax = p.layer(l).0.iter().fold(0.0f32, |a, &v| a.max(v.abs()));
+            let (mult, shift, scale) = (q.mult, q.shift, q.scale);
+            out += &format!(
+                "  {name:<6} amax {amax:.5} -> mult {mult:>5} shift {shift:>2} (scale {scale:.3e})\n"
+            );
+        }
+        out
+    }
+
     /// Layer `l`, rounded.
     pub fn layer(&self, l: Layer) -> &QLayer {
         &self.layers[l as usize]
