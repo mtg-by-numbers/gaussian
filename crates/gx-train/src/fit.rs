@@ -274,6 +274,8 @@ pub struct Data {
     pub train: Vec<usize>,
     /// Indexes of the held-out records, in corpus order.
     pub held: Vec<usize>,
+    /// Samples from capped games recorded with an explicit no-winner outcome.
+    pub no_winner: usize,
     /// Held-out observations, policy targets and candidate masks saved for
     /// [`report_data`] (at most `s.agree`), so the raw [`Corpus`] can be
     /// dropped before fit.
@@ -281,38 +283,69 @@ pub struct Data {
 }
 
 impl Data {
+    fn empty(seats: u8, cap: usize, agree: usize) -> Data {
+        Data {
+            seats,
+            inputs: Vec::with_capacity(cap),
+            value: Vec::with_capacity(cap),
+            policy: Vec::with_capacity(cap),
+            policy_mask: Vec::with_capacity(cap),
+            train: Vec::new(),
+            held: Vec::new(),
+            no_winner: 0,
+            agree_obs: Vec::with_capacity(agree),
+        }
+    }
+
+    fn push_one(
+        &mut self,
+        r: &Record,
+        x: Input,
+        one: u64,
+        s: &Settings,
+        make_owned: impl FnOnce() -> Owned,
+    ) {
+        let i = self.inputs.len();
+        let (v, p) = targets_with(r, &x, usize::from(self.seats), one, s.value, s.policy);
+        let pm = policy_mask(r, p.len(), s.cand_mask);
+        self.no_winner += usize::from(r.is_no_winner());
+        self.inputs.push(x);
+        self.value.push(v);
+        self.policy.push(p);
+        self.policy_mask.push(pm);
+        if held_out(r.seed, s.holdout) {
+            if self.agree_obs.len() < s.agree {
+                self.agree_obs.push((
+                    make_owned(),
+                    self.policy[i].clone(),
+                    self.policy_mask[i].clone(),
+                ));
+            }
+            self.held.push(i);
+        } else {
+            self.train.push(i);
+        }
+    }
+
+    /// Share of records from capped games with an explicit no-winner outcome.
+    pub fn no_winner_share(&self) -> f64 {
+        let total = self.inputs.len();
+        if total == 0 {
+            0.0
+        } else {
+            self.no_winner as f64 / total as f64
+        }
+    }
+
     /// `c`'s records through the front end, under `s`; the first record the
     /// front end refuses is refused.
     pub fn new(c: &Corpus, s: &Settings) -> Result<Data, Error> {
         let seats = usize::from(c.seats);
-        let mut d = Data {
-            seats: c.seats,
-            inputs: Vec::with_capacity(c.records.len()),
-            value: Vec::with_capacity(c.records.len()),
-            policy: Vec::with_capacity(c.records.len()),
-            policy_mask: Vec::with_capacity(c.records.len()),
-            train: Vec::new(),
-            held: Vec::new(),
-            agree_obs: Vec::with_capacity(s.agree.min(c.records.len())),
-        };
-        for (i, r) in c.records.iter().enumerate() {
+        let mut d = Data::empty(c.seats, c.records.len(), s.agree.min(c.records.len()));
+        for r in &c.records {
             let owned = r.obs();
             let x = Input::new(&owned.obs(), seats)?;
-            let (v, p) = targets_with(r, &x, seats, c.one, s.value, s.policy);
-            let pm = policy_mask(r, p.len(), s.cand_mask);
-            d.inputs.push(x);
-            d.value.push(v);
-            d.policy.push(p);
-            d.policy_mask.push(pm);
-            if held_out(r.seed, s.holdout) {
-                if d.agree_obs.len() < s.agree {
-                    d.agree_obs
-                        .push((owned, d.policy[i].clone(), d.policy_mask[i].clone()));
-                }
-                d.held.push(i);
-            } else {
-                d.train.push(i);
-            }
+            d.push_one(r, x, c.one, s, || owned);
         }
         Ok(d)
     }
@@ -323,34 +356,11 @@ impl Data {
         let seats = usize::from(c.seats);
         let one = c.one;
         let total = c.records.len();
-        let mut d = Data {
-            seats: c.seats,
-            inputs: Vec::with_capacity(total),
-            value: Vec::with_capacity(total),
-            policy: Vec::with_capacity(total),
-            policy_mask: Vec::with_capacity(total),
-            train: Vec::new(),
-            held: Vec::new(),
-            agree_obs: Vec::with_capacity(s.agree.min(total)),
-        };
-        for (i, r) in c.records.into_iter().enumerate() {
+        let mut d = Data::empty(c.seats, total, s.agree.min(total));
+        for r in c.records {
             let owned = r.obs();
             let x = Input::new(&owned.obs(), seats)?;
-            let (v, p) = targets_with(&r, &x, seats, one, s.value, s.policy);
-            let pm = policy_mask(&r, p.len(), s.cand_mask);
-            d.inputs.push(x);
-            d.value.push(v);
-            d.policy.push(p);
-            d.policy_mask.push(pm);
-            if held_out(r.seed, s.holdout) {
-                if d.agree_obs.len() < s.agree {
-                    d.agree_obs
-                        .push((owned, d.policy[i].clone(), d.policy_mask[i].clone()));
-                }
-                d.held.push(i);
-            } else {
-                d.train.push(i);
-            }
+            d.push_one(&r, x, one, s, || owned);
         }
         Ok(d)
     }
@@ -359,20 +369,10 @@ impl Data {
     /// [`Input`]s, reusing a single observation scratch buffer so raw `i32`
     /// records are never held in memory all at once.
     pub fn load_stream(paths: &[PathBuf], s: &Settings) -> Result<(CorpusMeta, Data), String> {
-        let mut d = Data {
-            seats: 0,
-            inputs: Vec::new(),
-            value: Vec::new(),
-            policy: Vec::new(),
-            policy_mask: Vec::new(),
-            train: Vec::new(),
-            held: Vec::new(),
-            agree_obs: Vec::with_capacity(s.agree),
-        };
+        let mut d = Data::empty(0, 0, s.agree);
         let mut cells = vec![0i32; ROWS_2.cells()];
         let meta = corpus::stream(paths, |seats, one, r| -> Result<(), Error> {
             d.seats = seats;
-            let i = d.inputs.len();
             r.write_cells(&mut cells);
             let obs = Obs {
                 cells: &cells,
@@ -381,29 +381,12 @@ impl Data {
                 n: r.n,
             };
             let x = Input::new(&obs, usize::from(seats))?;
-            let (v, p) = targets_with(&r, &x, usize::from(seats), one, s.value, s.policy);
-            let pm = policy_mask(&r, p.len(), s.cand_mask);
-            d.inputs.push(x);
-            d.value.push(v);
-            d.policy.push(p);
-            d.policy_mask.push(pm);
-            if held_out(r.seed, s.holdout) {
-                if d.agree_obs.len() < s.agree {
-                    d.agree_obs.push((
-                        Owned {
-                            cells: cells.clone(),
-                            rows: r.rows,
-                            options: r.options,
-                            n: r.n,
-                        },
-                        d.policy[i].clone(),
-                        d.policy_mask[i].clone(),
-                    ));
-                }
-                d.held.push(i);
-            } else {
-                d.train.push(i);
-            }
+            d.push_one(&r, x, one, s, || Owned {
+                cells: cells.clone(),
+                rows: r.rows.clone(),
+                options: r.options.clone(),
+                n: r.n,
+            });
             Ok(())
         })
         .map_err(|e| match e {
@@ -515,7 +498,13 @@ pub fn uniform_baseline(c: &Config, d: &Data, idx: &[usize]) -> Mean {
     for &i in idx {
         let x = &d.inputs[i];
         if !d.value[i].is_empty() && x.seats > 0 {
-            val += f64::from(c.value) * (x.seats as f64).ln();
+            let t_sum: f64 = d.value[i].iter().map(|&v| f64::from(v)).sum();
+            let base_i = if t_sum >= 1.0 - 1e-4 {
+                (x.seats as f64).ln()
+            } else {
+                t_sum * (x.seats as f64).ln() + (1.0 - t_sum).max(0.0) / x.seats as f64
+            };
+            val += f64::from(c.value) * base_i;
             n_val += 1;
         }
         if !d.policy[i].is_empty() && x.opts > 0 {

@@ -80,8 +80,13 @@ pub(crate) fn norm(v: &[f64]) -> Option<Vec<f32>> {
 }
 
 /// Pure per-seat game outcome shares over `m` seat rows, rotated via `abs_at`.
-/// Returns `None` when no seat row has a positive share (a stalled game).
+/// Returns `Some(vec![0.0; m])` for a capped game recorded with an explicit
+/// no-winner outcome (`End::Capped` with all-zero shares), and `None` when
+/// no seat row has a positive share otherwise (a stalled game).
 pub fn outcome_target(r: &Record, m: usize, abs_at: impl Fn(usize) -> usize) -> Option<Vec<f32>> {
+    if r.is_no_winner() {
+        return (m > 0).then(|| vec![0.0; m]);
+    }
     let raw: Vec<f64> = (0..m)
         .map(|row| r.shares.get(abs_at(row)).map_or(0.0, |&v| v as f64))
         .collect();
@@ -108,8 +113,16 @@ pub fn value_target(
         Value::Mix(w) => match (outcome(), root()) {
             (Some(o), Some(q)) => {
                 let w = f64::from(w.clamp(0.0, 1.0));
-                let mix = |(a, b): (&f32, &f32)| f64::from(*a) * w + f64::from(*b) * (1.0 - w);
-                norm(&o.iter().zip(&q).map(mix).collect::<Vec<_>>())
+                let mix: Vec<f64> = o
+                    .iter()
+                    .zip(&q)
+                    .map(|(a, b)| f64::from(*a) * w + f64::from(*b) * (1.0 - w))
+                    .collect();
+                if r.is_no_winner() {
+                    Some(mix.into_iter().map(|v| v as f32).collect())
+                } else {
+                    norm(&mix)
+                }
             }
             (o, q) => o.or(q),
         },

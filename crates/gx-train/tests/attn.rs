@@ -53,6 +53,7 @@ fn synthetic_corpus(games: u64) -> Corpus {
                 seed: 100 + g,
                 rotation: 0,
                 seat: (turn % 4) as u8,
+                end: gx_log::game::End::Over,
                 rows: owned.rows.clone(),
                 cells: packed_cells,
                 n: owned.n,
@@ -552,4 +553,117 @@ fn all_view_zero_option_samples_rotate_outcomes_and_train_both_archs() {
     let p_attn = fit(lv, &s_attn, &da, |_| {}).expect("attn fit");
     let r_attn = report(lv, &da, &p_attn, "attn-av").expect("attn report");
     check(gx_infer::load(&r_attn.file, &Registry::builtin(), &Archs::for_level(lv)).expect("load").as_ref(), &ROWS_2, &[]).expect("attn kit");
+}
+
+#[test]
+fn capped_no_winner_trains_both_archs_and_reports_share() {
+    use gx_log::game::End;
+    use gx_log::train::{self as rec, Cand, Decision, Ending, Header, Shape, Writer};
+    use gx_train::corpus;
+    use gx_train::fit::{self, Data, Settings, outcome_target, value_target};
+
+    let dir = scratch_dir("no-winner");
+    let path = dir.join("nw.gxtrain");
+    let shape = |b: &gx_encode::schema::Block| Shape {
+        name: b.name.to_owned(),
+        width: b.width() as u16,
+        max: b.rows.max() as u16,
+    };
+    let h = Header {
+        commit: "test".to_owned(),
+        cards: "none".to_owned(),
+        label: "fixture".to_owned(),
+        record: 0,
+        encoder: gx_infer::mlp::ENCODER.to_owned(),
+        hash: ROWS_2.hash(),
+        seats: 4,
+        one: 65_536,
+        blocks: ROWS_2.blocks.iter().map(shape).collect(),
+        options: shape(&ROWS_2.options),
+    };
+    let (mut out, mut w) = (Vec::new(), Writer::default());
+    rec::header(&h, &mut out);
+    let mut x = fixed(&ROWS_2, 0);
+    x.rows[1] = 4;
+    for s in 0..4usize {
+        x.cells[ROWS_2.offset(1) + s * usize::from(gx_encode::rows::SEAT2_W)] = s as i32;
+    }
+    let cands = [Cand { option: 0, visits: 8, prior: 32_768, q: 40_000 }];
+    let root_v = [35_536i64, 10_000, 10_000, 10_000];
+    // 6 games (2 samples each = 12): 2 Over, 2 Capped no-winner, 1 legacy Capped draw, 1 Stalled.
+    let games = [
+        (1u64, End::Over, vec![65_536, 0, 0, 0]),
+        (2, End::Over, vec![0, 65_536, 0, 0]),
+        (3, End::Capped, vec![0; 4]),
+        (4, End::Capped, vec![0; 4]),
+        (5, End::Capped, vec![16_384; 4]),
+        (6, End::Stalled, vec![0; 4]),
+    ];
+    for (seed, end, shares) in games {
+        for (at, cs, val) in [(0u64, &cands[..], &root_v[..]), (2, &[][..], &[0i64; 4][..])] {
+            let d = Decision {
+                at, turn: 1 + at as u32, seat: 0, choice: 0, rows: &x.rows,
+                cells: &x.cells, options: &x.options, cands: cs, value: val,
+            };
+            w.sample(&h, &d).expect("sample");
+        }
+        let e = Ending {
+            seed, rotation: 0, end, turn: 10,
+            place2: if end == End::Stalled { vec![0; 4] } else { vec![5; 4] },
+            shares, left: vec![0; 4],
+        };
+        w.finish(&h, &e, &mut out).expect("finish");
+    }
+    std::fs::write(&path, out).expect("write");
+
+    let c = corpus::load(core::slice::from_ref(&path), Some(&dir.join("cache"))).expect("cold");
+    let cw = corpus::load(core::slice::from_ref(&path), Some(&dir.join("cache"))).expect("warm");
+    assert!(cw.cached && cw.records == c.records, "cache round-trips Record::end");
+    // Indices 4..8 are the two Capped no-winner games; 8..10 legacy Capped draw; 10..12 Stalled.
+    assert!(c.records[4].is_no_winner() && !c.records[8].is_no_winner() && !c.records[10].is_no_winner());
+    assert_eq!(outcome_target(&c.records[4], 4, |r| r), Some(vec![0.0; 4]));
+    assert_eq!(outcome_target(&c.records[8], 4, |r| r), Some(vec![0.25; 4]));
+    assert_eq!(outcome_target(&c.records[10], 4, |r| r), None);
+    let mix_root = value_target(&c.records[4], 4, Value::Mix(0.5), |r| r).expect("mix root");
+    assert!((mix_root.iter().sum::<f32>() - 0.5).abs() < 1e-6, "{mix_root:?}");
+    assert_eq!(value_target(&c.records[5], 4, Value::Mix(0.5), |r| r), Some(vec![0.0; 4]));
+
+    // Build a control corpus where those two Capped no-winner games are Stalled (skipped).
+    let mut c_skip = c.clone();
+    for r in &mut c_skip.records[4..8] { r.end = End::Stalled; }
+
+    let lv = Level::SCALAR;
+    let s_mlp = Settings {
+        seed: 5, epochs: 2, float_epochs: 1, batch: 6, holdout: 0.25,
+        value: Value::Outcome, policy: Policy::None, agree: 8, ..Settings::default()
+    };
+    let dm = Data::new(&c, &s_mlp).expect("mlp data");
+    assert_eq!(dm.no_winner, 4);
+    assert!((dm.no_winner_share() - 4.0 / 12.0).abs() < 1e-12);
+    let p_mlp = fit::fit(lv, &s_mlp, &dm, &mut |_| {}).expect("mlp fit");
+    let p_mlp4 = fit::fit(lv, &Settings { threads: 4, ..s_mlp }, &dm, &mut |_| {}).expect("mlp4");
+    assert_eq!(p_mlp.digest(), p_mlp4.digest());
+    let p_skip = fit::fit(lv, &s_mlp, &Data::new(&c_skip, &s_mlp).expect("skip"), &mut |_| {}).expect("skip");
+    assert_ne!(p_mlp.digest(), p_skip.digest(), "no-winner capped games must contribute gradient in mlp");
+    let r_mlp = fit::report_data(lv, &s_mlp, &dm, &p_mlp, "mlp-nw").expect("mlp report");
+    check(gx_train::export::load(&r_mlp.file, lv).expect("load").as_ref(), &ROWS_2, &[]).expect("mlp kit");
+
+    let s_attn = AttnSettings {
+        seed: 5, epochs: 2, batch: 6, holdout: 0.25, agree: 8,
+        value: Some(Value::Outcome), policy: Policy::None,
+        cfg: AttnTrainCfg { model: Cfg::DEFAULT, aux: false, val_smooth: 0.0, ..AttnTrainCfg::default() },
+        ..AttnSettings::default()
+    };
+    let da = AttnData::from_corpus(&c, &s_attn, None).expect("attn data");
+    assert_eq!(da.no_winner, 4);
+    assert!((da.no_winner_share() - 4.0 / 12.0).abs() < 1e-12);
+    let p_attn = fit(lv, &s_attn, &da, |_| {}).expect("attn fit");
+    let p_attn4 = fit(lv, &AttnSettings { threads: 4, ..s_attn }, &da, |_| {}).expect("attn4");
+    assert_eq!(p_attn.digest(), p_attn4.digest());
+    let da_skip = AttnData::from_corpus(&c_skip, &s_attn, None).expect("attn skip");
+    let p_askip = fit(lv, &s_attn, &da_skip, |_| {}).expect("attn skip fit");
+    assert_ne!(p_attn.digest(), p_askip.digest(), "no-winner capped games must contribute gradient in attn");
+    let r_attn = report(lv, &da, &p_attn, "attn-nw").expect("attn report");
+    check(gx_infer::load(&r_attn.file, &Registry::builtin(), &Archs::for_level(lv)).expect("load").as_ref(), &ROWS_2, &[]).expect("attn kit");
+    let _ = std::fs::remove_dir_all(&dir);
 }

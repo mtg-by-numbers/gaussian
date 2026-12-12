@@ -62,7 +62,8 @@ impl Default for Config {
 /// What a sample is trained toward; an empty slice trains no head.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Target<'a> {
-    /// Each seat row's share (non-negative, summing to 1).
+    /// Each seat row's share (non-negative, sum `<= 1`; any remainder `1 - sum`
+    /// applies the no-winner Brier penalty `sum p^2`).
     pub value: &'a [f32],
     /// Each option's share of the visits (non-negative, summing to 1).
     pub policy: &'a [f32],
@@ -372,6 +373,30 @@ fn options(
     )
 }
 
+/// Value head loss (`softmax_value_loss` when `t` is non-empty, else zero-target
+/// `softmax_xent` to populate `p` with zero gradient), times `weight`.
+fn value_head(
+    lv: Level,
+    z: &[f32],
+    t: &[f32],
+    weight: f32,
+    p: &mut Vec<f32>,
+    dz: &mut Vec<f32>,
+) -> Result<f32, Error> {
+    let n = z.len();
+    if !t.is_empty() && t.len() != n {
+        return Err(Error::Input("a target of another length than its head"));
+    }
+    let loss = if t.is_empty() {
+        let zeros = vec![0.0; n];
+        layer::softmax_xent(lv, z, &zeros, zero(p, n), zero(dz, n))?
+    } else {
+        layer::softmax_value_loss(lv, z, t, zero(p, n), zero(dz, n))?
+    };
+    k::scale(lv, weight, dz);
+    Ok(loss * weight)
+}
+
 /// Softmax cross-entropy of `z` against `t` (zeros when `t` is empty) over
 /// `mask`'s active rows (empty = all rows), times `weight`: the shares into
 /// `p`, the weighted gradient into `dz`.
@@ -438,10 +463,10 @@ fn pass(
     board(lv, c, pq, x, w)?;
     trunk(lv, c, pq, x.seats, w)?;
     options(lv, pq, x, w)?;
-    let value = head(
+    let value = value_head(
         lv,
         &w.logits,
-        (t.value, &[]),
+        t.value,
         c.value,
         &mut w.shares,
         &mut w.d_logits,

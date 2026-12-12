@@ -228,6 +228,32 @@ pub fn softmax_xent(
     Ok(loss)
 }
 
+/// Softmax value loss of `z` against `t` (non-negative, sum `T <= 1`):
+/// cross-entropy `-sum t[i] ln p[i]` plus, when `T < 1 - 1e-4` (an explicit
+/// no-winner capped outcome, pure or mixed with root), the squared-error
+/// (Brier) penalty `(1 - T) * sum p[i]^2` against the all-zero outcome, with
+/// exact gradient `dz[i] = (p[i] * T - t[i]) + 2 * (1 - T) * p[i] * (p[i] - sum p[k]^2)`.
+/// Unit-sum targets (`T >= 1 - 1e-4`) match [`softmax_xent`] bit for bit.
+pub fn softmax_value_loss(
+    lv: Level,
+    z: &[f32],
+    t: &[f32],
+    p: &mut [f32],
+    dz: &mut [f32],
+) -> Result<f32, ShapeError> {
+    let mut loss = softmax_xent(lv, z, t, p, dz)?;
+    let total = k::sum(lv, t);
+    if !z.is_empty() && total < 1.0 - 1e-4 {
+        let w0 = (1.0 - total).max(0.0);
+        let brier = k::dot(lv, p, p)?;
+        for (d, &pi) in dz.iter_mut().zip(p.iter()) {
+            *d += 2.0 * w0 * pi * (pi - brier);
+        }
+        loss += w0 * brier;
+    }
+    Ok(loss)
+}
+
 /// Masked softmax cross-entropy: [`softmax_xent`] over rows where `mask[i]` is
 /// `true`. Masked rows get `p[i] = 0`, `dz[i] = 0`, and are excluded from the
 /// normaliser and loss. Empty or all-`true` `mask` calls [`softmax_xent`] bit

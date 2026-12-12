@@ -302,3 +302,47 @@ fn softmax_xent_masked_matches_finite_differences_and_unmasked_bits() {
     let (mut p, mut dz) = ([0.0; 2], [0.0; 2]);
     assert!(layer::softmax_xent_masked(Level::SCALAR, &[0.0; 2], &[0.0; 2], &[true; 3], &mut p, &mut dz).is_err());
 }
+
+#[test]
+fn softmax_value_loss_matches_finite_differences_and_xent_bits() {
+    let mut r = Rng(24);
+    for n in [2, 4] {
+        let z = r.v(n, -3.0, 3.0);
+        let zf = f32s(&z);
+        // Unit-sum target matches softmax_xent bit for bit.
+        let raw = r.v(n, 0.1, 1.0);
+        let s: f64 = raw.iter().sum();
+        let unit: Vec<f32> = raw.iter().map(|&v| (v / s) as f32).collect();
+        let (mut p0, mut dz0, mut p1, mut dz1) = (vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+        let l0 = layer::softmax_xent(Level::SCALAR, &zf, &unit, &mut p0, &mut dz0).expect("xent");
+        let l1 = layer::softmax_value_loss(Level::SCALAR, &zf, &unit, &mut p1, &mut dz1).expect("val");
+        assert_eq!((l1.to_bits(), bits(&p1), bits(&dz1)), (l0.to_bits(), bits(&p0), bits(&dz0)));
+
+        // Zero-sum (pure no-winner) and sub-unit (mixed) targets match f64 finite differences.
+        for scale in [0.0f64, 0.25] {
+            let t: Vec<f64> = raw.iter().map(|&v| scale * v / s).collect();
+            let tf = f32s(&t);
+            let w0 = 1.0 - scale;
+            let loss64 = |z: &[f64]| {
+                let mx = z.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                let ex: Vec<f64> = z.iter().map(|&v| (v - mx).exp()).collect();
+                let sum: f64 = ex.iter().sum();
+                let ps: Vec<f64> = ex.iter().map(|&e| e / sum).collect();
+                let xe: f64 = -z.iter().zip(&t).map(|(zi, ti)| ti * ((zi - mx) - sum.ln())).sum::<f64>();
+                let brier: f64 = ps.iter().map(|p| p * p).sum();
+                xe + w0 * brier
+            };
+            let run = |lv: Level| {
+                let (mut p, mut dz) = (vec![0.0; n], vec![0.0; n]);
+                (layer::softmax_value_loss(lv, &zf, &tf, &mut p, &mut dz).expect("val"), p, dz)
+            };
+            let (l, p, dz) = run(Level::SCALAR);
+            close("value loss", &[l], &[loss64(&z)]);
+            close("value dz", &dz, &fd(loss64, &z));
+            for lv in Level::detect().available() {
+                let (l2, p2, dz2) = run(lv);
+                assert_eq!((l2.to_bits(), bits(&p2), bits(&dz2)), (l.to_bits(), bits(&p), bits(&dz)));
+            }
+        }
+    }
+}
