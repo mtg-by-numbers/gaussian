@@ -5,7 +5,7 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::{INSTANT, SORCERY};
+use gx_compile::layout::types::{CREATURE, INSTANT, SORCERY};
 use gx_core::act;
 use gx_core::exec::{Context, Done, Exec, ExecError, Routine, Work};
 use gx_prog::copy::{self as copy_ex, CopyExcept, flag as copy_flag};
@@ -29,6 +29,9 @@ const SPIRIT: u16 = 3;
 const WHITE: u8 = 1;
 const BLACK: u8 = 4;
 const RED: u8 = 8;
+const LEGENDARY: u8 = 2;
+const COLOURLESS: u8 = 32;
+const HASTE: u64 = gx_view::chars::kw::HASTE;
 
 /// Card 7: a 1/1 whose back face (1) is a 3/3. Card 8: a 4/5 with no back.
 /// Card 9: a 2/2 whose back face is a sorcery (02-signature bit 13).
@@ -56,6 +59,7 @@ impl Program for Faces {
             (11, 0) => c(0, 0, INSTANT),
             (12, 0) => c(0, 0, SORCERY),
             (13, 0) => Face { colours: RED, mana_value: 3, ..c(2, 3, 1 << 3) },
+            (14, 0) => Face { supertypes: LEGENDARY, ..c(0, 0, 1) },
             _ => Face::default(),
         }
     }
@@ -76,13 +80,17 @@ impl Program for Faces {
     }
     fn copy_except(&self, id: u16) -> CopyExcept {
         let mk = |flags, colours, (power, toughness), sub| CopyExcept {
-            flags, colours, power, toughness, add_subtypes: [sub, 0, 0, 0],
+            flags, colours, power, toughness, add_subtypes: [sub, 0, 0, 0], ..CopyExcept::NONE
         };
         let (sc, sp, nc) = (copy_flag::SET_COLOURS, copy_flag::SET_PT, copy_flag::NO_COST);
         match id {
             1 => mk(sc | sp | nc, BLACK, (4, 4), ZOMBIE),
             2 => mk(sc | nc, WHITE, (0, 0), ZOMBIE),
             3 => mk(sc, WHITE, (0, 0), SPIRIT),
+            // An artifact becomes a 4/4 artifact creature Zombie.
+            4 => CopyExcept { add_types: CREATURE, ..mk(sp, 0, (4, 4), ZOMBIE) },
+            // Not legendary, and it has haste.
+            5 => CopyExcept { remove_supertypes: LEGENDARY, add_keywords: HASTE, ..CopyExcept::NONE },
             _ => CopyExcept::NONE,
         }
     }
@@ -580,4 +588,43 @@ fn copy_exceptions_lki_chain_layer1a_and_batch() {
         emit::<Full, Count, St>(&mut t2.g, &mut t2.d, &mut Count::new(), &cease, &[]).unwrap();
     }
     assert_eq!((t2.g.patches[0].refs, t2.g.patches_free[0] & 1, t2.g.check_patches()), (0, 1, Ok(())));
+}
+
+impl Game {
+    /// The types, supertypes and keywords of `o` by `chars` (what the legend
+    /// rule, CR 704.5j, and combat read).
+    fn kinds(&mut self, o: ObjRef) -> (u16, u8, u64) {
+        chars::pull(&*self.g, &mut *self.d, &Faces, &mut *self.x).unwrap();
+        let e = chars::get(&self.d.view(), o.slot as usize).unwrap();
+        (chars::types(&e), gx_view::sba_cand::supertypes(&e), chars::keywords(&e))
+    }
+}
+
+/// CR 707.9b, 707.2, 205.4: an added type is in addition to the printed
+/// ones and lets an added creature subtype stand; a removed supertype and an
+/// added keyword are copiable values; a copy of the token has all of them and
+/// a second exception lands on top (707.3).
+#[test]
+fn type_supertype_and_keyword_exceptions_are_copiable_values() {
+    let mut t = Game::new();
+    t.card_id = 14;
+    let src = t.bf(0);
+    assert_eq!(t.kinds(src), (1, LEGENDARY, 0));
+    let p = |r, id| copy_ex::pack_op(r, false, id);
+    let text = format!(
+        "CREATE_TOKEN_COPY_EXCEPT #{}, r0, ctx.controller\n\
+         CREATE_TOKEN_COPY_EXCEPT #{}, r0, ctx.controller\n\
+         CREATE_TOKEN_COPY_EXCEPT #{}, r1, ctx.controller\nRET",
+        p(1, 4), p(2, 5), p(3, 5),
+    );
+    let (_, r) = t.run(&text, &[src.to_u32()]).unwrap();
+    let (big, plain, chain) = (ObjRef::from_u32(r[1]), ObjRef::from_u32(r[2]), ObjRef::from_u32(r[3]));
+    // The artifact stays one and is a creature too; the size and subtype land.
+    t.check_patched(big, (4, 4, 0, COLOURLESS), &[ZOMBIE]);
+    assert_eq!(t.kinds(big), (1 | CREATURE, LEGENDARY, 0));
+    // "It isn't legendary" reaches the legend rule's own read, with haste.
+    assert_eq!(t.kinds(plain), (1, 0, HASTE));
+    // A copy of the token keeps the exceptions; its own come on top.
+    t.check_patched(chain, (4, 4, 0, COLOURLESS), &[ZOMBIE]);
+    assert_eq!(t.kinds(chain), (1 | CREATURE, 0, HASTE));
 }

@@ -105,6 +105,9 @@ pub mod flag {
     /// paired with [`KICK`]); paying it chooses all modes of the spell instead
     /// of its normal mode count (CR 118.8, 601.2b).
     pub const ENTWINE: u32 = 1048576;
+    /// Cast only during the declare attackers step, and only if a creature
+    /// was declared as an attacker against the caster in it (CR 601.3, 508.1).
+    pub const WHEN_ATTACKED: u32 = 2097152;
 }
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
@@ -358,6 +361,12 @@ impl Casting {
     /// `alt.filter` ([`flag::TARGETS_MATCH`]).
     pub const fn targets_match(&self) -> bool {
         self.flags & flag::TARGETS_MATCH != 0
+    }
+
+    /// Whether this record holds the cast to the declare attackers step in
+    /// which the caster was attacked ([`flag::WHEN_ATTACKED`]).
+    pub const fn when_attacked(&self) -> bool {
+        self.flags & flag::WHEN_ATTACKED != 0
     }
 
     /// The first turn the caster may cast from (CR 601.3, 117.1a); 0 when the

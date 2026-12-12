@@ -226,6 +226,7 @@ files! {
     shared_name = "shared_name.rs",
     snow_mana = "snow_mana.rs",
     source_cache = "source_cache.rs",
+    source_matches_static = "source_matches_static.rs",
     spectacle = "spectacle.rs",
     spell_colour_change = "spell_colour_change.rs",
     spell_sacrifice_history = "spell_sacrifice_history.rs",

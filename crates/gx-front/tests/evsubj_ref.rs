@@ -68,6 +68,7 @@ fn a_copy_of_that_creature_lowers_in_a_trigger_body() {
         who: PlayerRef::You,
         of: ObjRef::EventSubject,
         except: CopyExcept::default(),
+        tapped: false,
     }));
     assert_eq!(got, Ok(vec![want]));
 }
