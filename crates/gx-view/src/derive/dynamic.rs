@@ -2,7 +2,7 @@
 //! recorded in `ce`'s header by its build, `ce::head::DYN_CODES` and
 //! `ce::head::special::DYNAMIC`): a dynamic condition may read a store facet
 //! `ce`'s stamp does not (`TAPPED` for `SOURCE_UNTAPPED`, `COMBAT` for
-//! `SOURCE_ATTACKING`, seat `TURN` for `DURING_YOUR_TURN`, seat `LIFE` for `LIFE_AT_LEAST`, and seat `LIFE` plus
+//! `SOURCE_ATTACKING`, seat `LIFE` for `LIFE_AT_LEAST`, and seat `LIFE` plus
 //! the seat facts for `LIFE_OVER_START`; `YARD_AT_LEAST` reads slot zones and types, as `CONTROLS_AT_LEAST` does).
 //! The fresh mask carries [`DYN`] only when the last `ce`
 //! build actually saw a live-zone dynamic static, and [`dirty`] maps the
@@ -18,6 +18,10 @@
 //! no source of a condition reading its own status: `SOURCE_UNTAPPED` and
 //! `SOURCE_ATTACKING` read their own source and no other slot
 //! (`ce::status_source`).
+//!
+//! `DURING_YOUR_TURN` reads the active player, and no dirty bit says that it
+//! changed: a pass of priority writes seat facet `TURN` too. It is compared as
+//! state, with the player `chars` last walked with (`ce::walked_active`).
 
 use super::{
     BUILT, Buffer, DeriveError, Facts, Parts, Program, Refresh, ViewId, WalkParts, closure,
@@ -57,6 +61,8 @@ pub(super) struct Reads {
     pub own: FacetSet,
     /// Seat facets.
     pub seat: FacetSet,
+    /// The active player.
+    pub active: bool,
     /// An unclassified code is recorded: nothing is known of its reads.
     pub always: bool,
 }
@@ -70,6 +76,7 @@ pub(super) const fn reads(codes: u16) -> Reads {
         slot: 0,
         own: crate::ce::own_status_reads(codes),
         seat: 0,
+        active: codes & dyn_code::DURING_YOUR_TURN != 0,
         always: codes & dyn_code::OTHER != 0,
     };
     if codes & dyn_code::CONTROLS_COMMANDER != 0 {
@@ -98,9 +105,6 @@ pub(super) const fn reads(codes: u16) -> Reads {
     if codes & dyn_code::LIFE_OVER_START != 0 {
         r.seat |= facet::LIFE | facet::DESIGNATION;
     }
-    if codes & dyn_code::DURING_YOUR_TURN != 0 {
-        r.seat |= facet::TURN;
-    }
     if codes & dyn_code::TURN_HISTORY != 0 {
         r.seat |= TALLIES;
     }
@@ -127,7 +131,7 @@ pub(crate) fn live_seats(f: &Facts<'_>) -> usize {
 }
 
 /// The seat facets this module takes: no view's refresh reads them on a seat.
-const TAKEN: FacetSet = facet::TURN | TALLIES;
+const TAKEN: FacetSet = TALLIES;
 
 const _: () = {
     let mut rest: &[super::Spec] = &super::SPECS;
@@ -137,9 +141,10 @@ const _: () = {
     }
 };
 
-/// Takes the seats' [`TAKEN`] bits that a recorded condition reads once
-/// `chars` has walked with the active seat and the tallies as they are now
-/// (CR 611.3a, 102.1, 500.1): left set, one turn's bit would rebuild at every
+/// Records what `chars` has just walked with (CR 611.3a), each only while a
+/// recorded condition reads it: the active player (CR 102.1;
+/// `ce::walked_active`), and the tallies as they are now (CR 500.1), by taking
+/// the seats' [`TAKEN`] bits. Left set, one tally's bit would rebuild at every
 /// later pull. The other seat facets a condition reads stay: `sba_cand` takes
 /// those.
 ///
@@ -152,20 +157,28 @@ const _: () = {
 /// Every `chars` refresh comes here, so a board with neither condition pays one
 /// test of the recorded codes.
 #[inline]
-pub(super) fn take_read(dr: &mut DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) {
-    let codes = crate::ce::dyn_codes(ce_orders);
+pub(super) fn take_read(parts: &mut Parts<'_>, f: &Facts<'_>) {
+    let codes = crate::ce::dyn_codes(parts.ce_orders);
     if codes & (dyn_code::DURING_YOUR_TURN | dyn_code::TURN_HISTORY) != 0 {
-        take_codes(dr, codes, n_seats);
+        take_codes(parts, codes, f);
     }
 }
 
-/// [`take_read`] while a condition reads one of the [`TAKEN`] facets.
+/// [`take_read`] while a condition reads the active player or a [`TAKEN`] facet.
 #[cold]
-fn take_codes(dr: &mut DerivedRegions<'_>, codes: u16, n_seats: usize) {
-    let t = reads(codes).seat & TAKEN;
-    for s in 0..n_seats {
-        dr.take_seat(s, t);
+fn take_codes(parts: &mut Parts<'_>, codes: u16, f: &Facts<'_>) {
+    let r = reads(codes);
+    if r.active {
+        crate::ce::set_walked_active(parts.ce_orders, f.active);
     }
+    for s in 0..live_seats(f) {
+        parts.dr.take_seat(s, r.seat & TAKEN);
+    }
+}
+
+/// Whether `chars` last walked with another active player than `active`.
+fn turn_moved(ce_orders: &[u8], active: u8) -> bool {
+    crate::ce::walked_active(ce_orders) != active.wrapping_add(1)
 }
 
 /// Whether a turn-history read is recorded and some seat's tally bits are
@@ -186,7 +199,7 @@ pub(crate) fn history_moved(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: 
 pub(crate) fn dirty(
     dr: &DerivedRegions<'_>,
     ce_orders: &[u8],
-    n_seats: usize,
+    f: &Facts<'_>,
     source: impl FnMut(usize) -> bool,
 ) -> bool {
     let codes = crate::ce::dyn_codes(ce_orders);
@@ -203,25 +216,29 @@ pub(crate) fn dirty(
     if r.own != 0 && super::any_dirty(dr, r.own, source) {
         return true;
     }
-    r.seat != 0 && (0..n_seats).any(|s| dr.dirty_seat(s) & r.seat != 0)
+    if r.active && turn_moved(ce_orders, f.active) {
+        return true;
+    }
+    r.seat != 0 && (0..live_seats(f)).any(|s| dr.dirty_seat(s) & r.seat != 0)
 }
 
 /// Whether `LIFE_AT_LEAST` or `LIFE_OVER_START` is recorded and some seat's
-/// `LIFE` facet is dirty, or `DURING_YOUR_TURN` is recorded and some seat's
-/// `TURN` facet is (CR 611.3a, 119.1, 102.1): `chars` does not stamp those, so
+/// `LIFE` facet is dirty, or `DURING_YOUR_TURN` is recorded and the active
+/// player changed (CR 611.3a, 119.1, 102.1): `chars` does not stamp those, so
 /// `refresh_closure` must still re-walk `chars`.
-fn life_dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool {
+fn life_dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], f: &Facts<'_>) -> bool {
     let codes = crate::ce::dyn_codes(ce_orders);
     let life = codes & (dyn_code::LIFE_AT_LEAST | dyn_code::LIFE_OVER_START) != 0;
-    let turn = codes & dyn_code::DURING_YOUR_TURN != 0;
+    if codes & dyn_code::DURING_YOUR_TURN != 0 && turn_moved(ce_orders, f.active) {
+        return true;
+    }
     let tally = codes & dyn_code::TURN_HISTORY != 0;
     let speed = codes & dyn_code::MAX_SPEED != 0;
     let seat_counters = codes & dyn_code::OPPONENT_SEAT_COUNTERS != 0;
-    (life || turn || tally || speed || seat_counters)
-        && (0..n_seats).any(|s| {
+    (life || tally || speed || seat_counters)
+        && (0..live_seats(f)).any(|s| {
             let d = dr.dirty_seat(s);
             (life && d & facet::LIFE != 0)
-                || (turn && d & facet::TURN != 0)
                 || (tally && d & TALLIES != 0)
                 || (speed && d & facet::DESIGNATION != 0)
                 || (seat_counters && d & (facet::SEAT_COUNTERS | facet::SEAT_STATUS) != 0)
@@ -244,8 +261,7 @@ pub(super) fn refresh(
     mask: u32,
     (views, moved): (&mut u8, &mut u8),
 ) -> Result<u32, DeriveError> {
-    let seats = live_seats(facts);
-    if !dirty(&parts.dr, parts.ce_orders, seats, |si| {
+    if !dirty(&parts.dr, parts.ce_orders, facts, |si| {
         crate::ce::status_source(facts, prog, si)
     }) {
         if mask & u32::from(need) == u32::from(need) {
@@ -292,7 +308,7 @@ pub(super) fn refresh(
     let fresh = (fresh | x.bit()) & !dependents(i);
     parts.dr.set_fresh(u32::from(fresh));
     let ce_moved = need & ViewId::Chars.bit() != 0
-        && (crate::ce::changed(parts.ce_orders) || life_dirty(&parts.dr, parts.ce_orders, seats));
+        && (crate::ce::changed(parts.ce_orders) || life_dirty(&parts.dr, parts.ce_orders, facts));
     let rest = refresh_closure(facts, parts, prog, work, need, ce_moved, (views, moved))?;
     Ok(n + rest)
 }

@@ -651,6 +651,9 @@ fn a_turn_change_is_read_once() {
         let _ = w.pull_sba();
         assert_eq!(w.pull_sba(), Pull::Fresh, "seat {seat}'s turn");
         assert_eq!(w.chars(0), (false, want), "seat {seat}'s turn");
+        // A pass of priority writes `TURN` too, and the turn is the same.
+        w.em(Event::new(EventKind::PriorityTo, 0).with_seat(1 - seat));
+        assert_eq!(w.chars(0), (false, want), "a pass in seat {seat}'s turn");
     }
 }
 
