@@ -218,9 +218,9 @@ impl OpGroup {
 /// Opcodes free for ordinary growth once a group's own range is full
 /// (inclusive): the overflow range past its built and planned rows (02
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
-/// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xAF are taken) and the block
+/// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB0 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
-pub const FREE: (u8, u8) = (0xB0, 0xFF);
+pub const FREE: (u8, u8) = (0xB1, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -553,6 +553,9 @@ ops! {
     // Rules sub-orch run 41
     Plot = 0xAF "PLOT" Overflow [Obj None None] reads [ZONE TURN] chars []
         emits [ZoneMove LinkSet];
+    // `quality` is 0 (a named dungeon, CR 701.49d, is later).
+    Venture = 0xB0 "VENTURE" Overflow [Obj Index None] reads [ZONE DESIGNATION] chars []
+        emits [ZoneMove Designate ChoiceMade];
 }
 
 const NO_ROW: u8 = 0xFF;

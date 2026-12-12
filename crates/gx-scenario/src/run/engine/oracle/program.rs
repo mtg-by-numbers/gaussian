@@ -270,6 +270,7 @@ impl Program for OracleBook {
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
         fn tally_clamp(&self) -> &Clamp;
+        fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_faces(&self) -> bool;
         fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>>;
