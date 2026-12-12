@@ -37,6 +37,11 @@ path = "examples/regret.rs"
 name = "mistakes"
 path = "examples/mistakes.rs"
 
+# A `pair --record` game opened at a decision: state, options, step, turn hashes.
+[[bin]]
+name = "inspect"
+path = "examples/inspect.rs"
+
 [dependencies]
 # The `Policy` trait a bot implements and the one call every driver makes.
 gx-policy = { path = "../gx-policy" }

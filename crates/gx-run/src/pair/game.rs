@@ -23,6 +23,7 @@ use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
 use gx_core::legal;
 use gx_encode::facts::{CardFacts, card_key};
+use gx_encode::view::{Board, FullView};
 use gx_policy::Ctx as PolCtx;
 use gx_policy::seed::decision_seed;
 use gx_prog::format::{FORMATS, FormatId};
@@ -31,6 +32,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::n4;
+use gx_view::derive::Buffer;
 
 use crate::pair::arm::{Arm, Pos};
 use crate::pair::record::Tape;
@@ -515,6 +517,21 @@ impl Live {
     /// The posed decision's legal list.
     pub fn codes(&mut self, t: &Tables) -> Vec<u32> {
         list_codes(&mut self.x, &mut self.g, &mut self.d, &t.book, &self.dec)
+    }
+
+    /// Runs `f` over the clairvoyant view (every hand and library listed) of
+    /// the posed decision, with the derived `chars` pulled when they can be.
+    /// Reads the store only; `inspect` prints from it.
+    pub fn with_view<R>(
+        &mut self,
+        t: &Tables,
+        f: impl for<'a> FnOnce(&FullView<'a>, &Decision) -> R,
+    ) -> R {
+        let dec = self.dec;
+        let pulled = gx_view::chars::pull(&*self.g, &mut *self.d, &t.book, &mut *self.x).is_ok();
+        let chars = pulled.then(|| self.d.view());
+        let v = FullView::new(Board::new(&mut *self.g, chars), dec.answerer);
+        f(&v, &dec)
     }
 
     /// Asks `arm` for the posed decision over `codes`; nothing is applied.
