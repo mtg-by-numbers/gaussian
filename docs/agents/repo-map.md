@@ -19,6 +19,7 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `tools/build` | Bazel macros, the card-data repository rule and the data-listing test | `tools/build/oracle.bzl` | live | area/pipeline |
 | `tools/cards` | Links the pinned card-data release into a worktree; the card schema check | `tools/cards/fetch.sh` | live | area/front |
 | `tools/ci` | Pull request and merge group helpers: verdict, lanes, owner-ok, benched, sharding, retry, culprit report, queue and lab verbs (the lab scripts are experiment #2792) | `tools/ci/verdict.py` | live | area/pipeline |
+| `tools/cover` | Coverage table of every refusal per card, and queries by list or reason, at a stated commit | `tools/cover/cover.py` | live | area/front |
 | `tools/coverage` | Coverage measurement and page, mutant reports | `tools/coverage/coverage.py` | live | area/pipeline |
 | `tools/decks` | Deck substitution for decks that name uncompiled cards | `tools/decks/subs.py` | live | area/bench |
 | `tools/debug` | Debugging readers over recorded runs: `trace.py` gives the first difference of two parity traces (issue #4290); reads files only, run by hand, no gate step | `tools/debug/trace.py` | live | area/oracle |
