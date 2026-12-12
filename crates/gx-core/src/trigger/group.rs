@@ -52,21 +52,24 @@ pub(super) fn count_in(
 ) -> (usize, bool) {
     let mut n = 0usize;
     let mut seen = false;
-    let slice = m.as_slice();
-    for (i, x) in slice.iter().enumerate() {
-        // An extra copy of a match (CR 603.2d) repeats its subject: one member.
-        // Engine point (CR 603.2d): each copy counts as a member of its own.
-        let copy = !gx_state::mutant::on("extra-copies-count-as-members")
-            && slice.get(..i).is_some_and(|b| {
-                b.iter()
-                    .any(|y| y.subject == x.subject && same_key(idx, y.entry, x.entry))
-            });
-        if x.subject != 0 && same_key(idx, x.entry, entry) && !copy {
-            n += 1;
+    let mut before: Option<&Match> = None;
+    for x in m.as_slice() {
+        if x.subject != 0 && same_key(idx, x.entry, entry) {
+            // An extra copy of a match (CR 603.2d) repeats its subject: one member.
+            // `again::repeat` puts the copies directly behind their match, and a
+            // later member goes to the end, so the neighbour tells a copy.
+            // Engine point (CR 603.2d): each copy counts as a member of its own.
+            let copy = before
+                .is_some_and(|y| (y.entry, y.row, y.subject) == (x.entry, x.row, x.subject))
+                && !gx_state::mutant::on("extra-copies-count-as-members");
+            if !copy {
+                n += 1;
+            }
             if x.subject == subject {
                 seen = true;
             }
         }
+        before = Some(x);
     }
     (n, seen)
 }

@@ -25,6 +25,7 @@ use gx_prog::again::Again;
 /// (CR 603.2d) of each row.
 pub struct Rules {
     any: bool,
+    any_again: bool,
     again: Vec<Vec<Again>>,
 }
 
@@ -49,6 +50,7 @@ impl Rules {
     pub fn of(rows: &[Row]) -> Self {
         Self {
             any: rows.iter().any(has),
+            any_again: rows.iter().any(|r| !r.again.is_empty()),
             again: rows.iter().map(|r| r.again.clone()).collect(),
         }
     }
@@ -56,7 +58,7 @@ impl Rules {
     /// Whether some card makes an ability trigger an additional time
     /// (`Program::has_trigger_again`).
     pub fn any_again(&self) -> bool {
-        self.again.iter().any(|a| !a.is_empty())
+        self.any_again
     }
 
     /// Extra-trigger ability `k` of row `row` (`Program::trigger_again`).
