@@ -139,9 +139,8 @@ pub(super) fn first<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     true
 }
 
-/// What a declared attacker `obj` attacks, `None` when it
-/// was declared against (a seat or an object, CR 508.1b), `None` when it is
-/// not in the combat table as an attacker.
+/// What attacker `obj` was declared against: a seat or an object (CR 508.1b);
+/// `None` when it is not in the combat table as an attacker.
 pub(super) fn declared_target<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<u32> {
     (0..n_rows(g)).find_map(|i| {
         let c = row(g, i)?;

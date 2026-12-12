@@ -36,7 +36,7 @@ use crate::lower::lanes::Answer;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -127,7 +127,8 @@ fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
 /// "Whenever one or more [attackers] attack a player" (CR 508.3b, 603.2c): the
 /// release's `Batch { per: Defender, event: Attack { by: null, defenders:
 /// Players(All | OpponentsOf(you)) } }`, once for each player attacked. A set
-/// `by`, an `including` or a planeswalker among the defenders is not this.
+/// `by`, an `including` or a planeswalker among the defenders is not this, and
+/// neither is "one of your opponents" with attackers that need not be yours.
 fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, Refusal>> {
     if at(b, "per").str() != Some("Defender") || !at(b, "including").is_null() || !plain_attack(a) {
         return None;
@@ -135,17 +136,31 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
     let [(k, set)] = at(a, "defenders").obj()? else {
         return None;
     };
-    let ok = k == "Players"
-        && matches!(
-            player_set(set).ok()?,
-            PlayerSet::All | PlayerSet::Opponents(PlayerRef::You)
-        );
-    ok.then(|| {
-        Ok(TriggerEvent::AttacksPlayer {
-            attackers: filter(at(a, "attackers"))?,
-            min,
-        })
-    })
+    if k != "Players" {
+        return None;
+    }
+    let set = player_set(set).ok()?;
+    let attackers = match filter(at(a, "attackers")) {
+        Ok(f) => f,
+        Err(e) => return Some(Err(e)),
+    };
+    // "One of your opponents" says nothing more only when the attackers are
+    // yours: another player's creatures may attack you, which is no trigger.
+    let ok = match set {
+        PlayerSet::All => true,
+        PlayerSet::Opponents(PlayerRef::You) => yours(&attackers),
+        _ => false,
+    };
+    ok.then_some(Ok(TriggerEvent::AttacksPlayer { attackers, min }))
+}
+
+/// Whether `f` takes only creatures the ability's controller controls.
+fn yours(f: &Filter) -> bool {
+    match f {
+        Filter::Controller(r) => *r == Relation::You,
+        Filter::AllOf(xs) => xs.iter().any(yours),
+        _ => false,
+    }
 }
 
 /// An `Attack` with no `by` and no member besides the three it names.

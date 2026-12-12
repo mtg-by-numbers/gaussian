@@ -61,12 +61,27 @@ fn per_player(min: u8) -> TriggerEvent {
 /// "One or more" is a count of one, on all players or on opponents.
 #[test]
 fn one_or_more_attack_a_player_lowers_per_player() {
-    for defenders in [ALL, OPPONENTS] {
-        assert_eq!(
-            event(&batch("null", "null", defenders, "Defender", "null")),
-            Ok(per_player(1))
-        );
-    }
+    assert_eq!(
+        event(&batch("null", "null", ALL, "Defender", "null")),
+        Ok(per_player(1))
+    );
+}
+
+/// "One of your opponents" is the same event when the attackers are yours. With
+/// any creature as attacker it is not: another player may attack you.
+#[test]
+fn opponents_need_attackers_of_yours() {
+    let any = batch("null", "null", OPPONENTS, "Defender", "null");
+    assert!(event(&any).is_err(), "any creature attacking an opponent");
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    let mine = format!(
+        r#"{{"kind":"AllOf","args":[{creature},{{"kind":"ControlledBy","args":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}]}}"#
+    );
+    let got = event(&any.replacen(creature, &mine, 1));
+    assert!(
+        matches!(got, Ok(TriggerEvent::AttacksPlayer { min: 1, .. })),
+        "{got:?}"
+    );
 }
 
 /// "Two or more" is the least number of attackers of one player.
