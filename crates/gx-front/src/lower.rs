@@ -62,6 +62,7 @@ pub mod kicker_branch;
 pub mod lanes;
 pub mod library;
 pub mod modal;
+pub mod mostlife;
 // Wave 11.
 pub mod casting;
 pub mod cda;

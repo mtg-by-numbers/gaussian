@@ -15,6 +15,7 @@ use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, TriggerEvent};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
+use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 
 mod costs;
@@ -457,7 +458,18 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
             (inner, Some(e))
         }
     };
-    let event = trigger_event(ev)?;
+    // CR 702.105a, 508.1: "attacks a player with the most life" is the
+    // source's attack with dethrone's test of the defender at the declaration.
+    let (event, lead) = match super::atkdef::most_life(ev) {
+        Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
+        Some(e) => (
+            e,
+            Some(Effect::Intervening(Cond::OnEvent(Box::new(
+                Cond::DefenderHasMostLife,
+            )))),
+        ),
+        None => (trigger_event(ev)?, lead),
+    };
     // A trigger on the source's own move to a public zone holds that zone
     // while the announcement and the body lower, so "not the card this became"
     // there names the source's card (CR 400.2, 400.7e, 406.2, 603.6). Moves to

@@ -5,7 +5,7 @@
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Body;
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::spell::{On, seat, this};
 
 use super::parts::{self, seat_of, step_id, step_seat_of, this_of, zone_change};
@@ -70,7 +70,18 @@ pub(super) fn trigger_row_with(
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
     // not a batch of the event's objects: its row carries no `GROUP` mark.
     this |= event_bits(ev, batch, nth, c.reads_group && !held);
-    let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
+    // CR 508.1: the source's own attack counts its declared attacks.
+    let own_attack = matches!(
+        ev,
+        TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))
+    );
+    let first_attack = own_attack && nth == Some(1) && !once;
+    let got = atkwith::cond(
+        ev,
+        nth::cond(on, nth, once, counters, own_attack, body, st)?,
+        this,
+        st,
+    )?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
@@ -88,7 +99,7 @@ pub(super) fn trigger_row_with(
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
         cond,
-        members: routine::trigger_members(body, on, cond, st)?,
+        members: nth::members(on, first_attack, body, cond, st)?,
         batch,
         modes,
         mode_targets,

@@ -96,8 +96,9 @@ fn nth_count(test: &Value) -> Result<u8, Refusal> {
 }
 
 /// "The Nth time this turn" around an event (CR 603.2): the engine counts
-/// draws card by card (CR 121.2), life point by point (CR 119.9), and
-/// unfiltered spell casts per player (CR 601.2); any other event refuses.
+/// draws card by card (CR 121.2), life point by point (CR 119.9),
+/// unfiltered spell casts per player (CR 601.2) and the source's own first
+/// attack of the turn (CR 508.1); any other event refuses.
 fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
     let you = |p: PlayerSet| p == PlayerSet::One(PlayerRef::You);
     match &ev {
@@ -106,6 +107,9 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
             spells: Filter::Any,
             ..
         } => {}
+        // CR 603.2, 508.1: "the first time this creature attacks each turn",
+        // counted by the object's own declared attacks (CR 508.4).
+        TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)) if n == 1 => {}
         _ => return Err(shape("nth each turn")),
     }
     Ok(TriggerEvent::NthEachTurn(Box::new(ev), n))
