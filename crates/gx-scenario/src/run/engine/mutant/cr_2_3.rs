@@ -101,6 +101,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 )];
 
 pub const ALL: &[(M, &[&str])] = &[
+    (M::PowerOffByOne, &["302.4c"]),
     (M::LegendsDemoted, &["205.4a", "205.4b", "205.4d"]),
     (
         M::PowerOffByOne,

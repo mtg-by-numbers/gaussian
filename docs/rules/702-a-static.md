@@ -57,7 +57,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.1b | A granted keyword's variable is reevaluated continuously | `gx-view::chars` keyword operands as live values (no snapshot) | `view` | unknown: variable-in-granted-keyword reevaluation unchecked; gx unbuilt; gx partial: keyword grants are layer 6 bits and routines; continuous reevaluation of a granted variable is unverified |
 | 702.1c | "The same is true for" lists of keywords with variants or counters | `gx-ir::ability` list grant expanded per keyword | `front` | unknown: variable-in-granted-keyword reevaluation unchecked; gx unbuilt; gx partial: list grants of keywords with variants or counters are unverified in `gx-ir::ability` expansion |
 | 702.1d | "With [keyword]" means with that ability | signature keyword bit in `gx-compile::filter` | `compile` | follows; gx follows (1 scn) |
-| 702.5-702.5b | Enchant: restricts what an Aura targets and can be attached to | `gx-compile::keyword` Aura target and attach filters | `compile` | follows; gx follows (1 scn) |
+| 702.5-702.5b | Enchant: restricts what an Aura targets and can be attached to | `gx-compile::keyword` Aura target and attach filters | `compile` | follows; gx partial (702.5 partial: its subrule 702.5d, the player Aura clause, is unbuilt; 702.5a follows, 1 scn) |
 | 702.5c | Enchant: several instances all apply | attach filter is the conjunction of instances | `compile` | n/a: no corpus face prints two enchant instances |
 | 702.5d | Enchant: player Auras target and attach only to players | attach filter object kind | `filter` | follows; gx unbuilt |
 | 702.11-702.11a | Hexproof: a static ability | `gx-compile::keyword` sig bit | `compile` | none; gx follows (1 scn) |

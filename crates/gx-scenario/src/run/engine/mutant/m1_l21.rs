@@ -23,6 +23,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::CountedEntryZero, &["122.6"], &["enters-with-a-counter-per-graveyard-card"]),
     (
         M::CountedEntryZero,
         &["614.1c", "122.6"],

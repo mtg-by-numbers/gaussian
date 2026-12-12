@@ -9,6 +9,7 @@ requests and of main are [history](../history/README.md).
 | [Games on real hardware](wall-clock-2026-12-02.md) | the same games on four engines, in wall-clock time and machine instructions |
 | [Scaling to 32 cores](scaling-32.md) | games per second against worker count on one 32-core machine |
 | [Scenario real-Oracle definition coverage](scenario-real-defs.md) | synthetic-only CR ids ranked by real-card usage in the pinned Oracle release |
+| [Rule-map rows that say `gx follows` where the ledger does not](follows-unproven.md) | the 214 `follows-unproven` rows of Issue #4303, ranked by compiled cards that use the rule, with the first 20 decided |
 | [Review of main at 870b6c6](review-main-870b6c6.md) | a review, history; it moves to `docs/history/reports/` once the pins bot regenerates `docs/analytics/bench-reviews.md`, which links it |
 
 ## Adding a report
