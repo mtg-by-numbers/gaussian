@@ -17,17 +17,18 @@
 //! is computed alone, so a batch row equals its observation alone.
 //!
 //! The widths are the net's [`Dims`] ([`HID`], [`TRUNK_IN`] and [`OPT_IN`] are
-//! `mlp/1`'s).
+//! `mlp/1`'s); an object's and an option's row of its card table is added to
+//! its layer's sums before the `requant`.
 
 use crate::fixed::softmax_q16;
-use crate::mlp::dims::{Dims, MAX_HID};
+use crate::mlp::dims::{Dims, MAX_HID, Table, option_key, option_row};
 use crate::mlp::front::{self, At};
 use crate::mlp::{Board, Dense, EMB, OBJ, seat_inputs};
 use crate::model::{
     EvalError, Heads, LOGIT_SHIFT, Model, ModelInfo, Obs, Out, Scratch, equal_shares,
 };
 use gx_encode::rows::ROWS_2;
-use gx_simd::{Level, narrow};
+use gx_simd::{Level, narrow, requant};
 
 /// A hidden layer's width.
 pub const HID: usize = 64;
@@ -58,13 +59,14 @@ fn bytes(d: &Dims) -> [usize; 9] {
 }
 
 /// The `i32` cells of each scratch part, in order.
-fn cells(d: &Dims) -> [usize; 5] {
+fn cells(d: &Dims) -> [usize; 6] {
     [
         (OPTIONS * d.hid).max(OBJECTS * d.emb),
         front::GROUPS * d.emb,
         front::PLACES * d.emb,
         d.hid,
         STACK * SEATS,
+        OBJECTS,
     ]
 }
 
@@ -74,9 +76,9 @@ pub fn scratch(d: &Dims) -> usize {
     b.div_ceil(4).max(c)
 }
 
-/// The layers and shifts of an `mlp` net.
+/// The layers, tables and shifts of an `mlp` net.
 pub struct Layers {
-    /// Its widths.
+    /// Its widths and table rows.
     pub dims: Dims,
     /// Object features to an embedding.
     pub obj: Dense,
@@ -90,13 +92,17 @@ pub struct Layers {
     pub option: Dense,
     /// An option's hidden row to its logit.
     pub policy: Dense,
+    /// The objects' card table.
+    pub cards: Table,
+    /// The options' card table.
+    pub opts: Table,
     /// `narrow` of a pool's sums.
     pub pool: u8,
     /// `narrow` of the context's sums.
     pub ctx: u8,
 }
 
-/// An `mlp/1` model.
+/// An `mlp/1` or `mlp/2` model.
 pub struct Mlp {
     pub(super) info: ModelInfo,
     pub(super) level: Level,
@@ -133,6 +139,8 @@ pub(super) struct Work<'s> {
     pub(super) total: &'s mut [i32],
     pub(super) ctx: &'s mut [i32],
     pub(super) logits: &'s mut [i32],
+    /// Each object's card key (the live-view path).
+    pub(super) keys: &'s mut [i32],
     /// Observation `i`'s seat rows are `start[i]..start[i + 1]`.
     pub(super) start: [usize; STACK + 1],
 }
@@ -142,7 +150,7 @@ impl<'s> Work<'s> {
         let (mut c, mut b) = s.parts();
         let [feats, groups, emb, seat_in, h, trunk_in, t, opt_in, opt_h] =
             bytes(d).map(|n| take(&mut b, n));
-        let [acc, pools, total, ctx, logits] = cells(d).map(|n| take(&mut c, n));
+        let [acc, pools, total, ctx, logits, keys] = cells(d).map(|n| take(&mut c, n));
         Work {
             feats,
             groups,
@@ -158,6 +166,7 @@ impl<'s> Work<'s> {
             total,
             ctx,
             logits,
+            keys,
             start: [0; STACK + 1],
         }
     }
@@ -215,7 +224,7 @@ impl Mlp {
         }
         for (x, o) in xs.iter().zip(outs.iter()) {
             self.info.check_call(want, s, o)?;
-            x.check(&ROWS_2).map_err(|_| EvalError::Obs)?;
+            x.check(self.l.dims.schema()).map_err(|_| EvalError::Obs)?;
         }
         let mut w = Work::new(s, &self.l.dims);
         self.trunk(xs, &mut w)?;
@@ -248,7 +257,7 @@ impl Mlp {
                 emb: &mut w.emb[i * OBJECTS * emb..][..OBJECTS * emb],
                 seat_in: &mut w.seat_in[w.start[i] * seat_in..],
             };
-            k(seat_inputs(lv, x, &l.obj, l.pool, m, b))?;
+            k(seat_inputs(lv, x, (&l.obj, &l.cards), l.pool, m, b))?;
             w.start[i + 1] = w.start[i] + m;
         }
         let rows = w.start[xs.len()];
@@ -343,16 +352,35 @@ impl Mlp {
                 }
             }
         }
-        k(l.option.act(
-            lv,
-            &w.opt_in[..n * opt_in],
-            n,
-            &mut w.acc[..n * hid],
-            &mut w.opt_h[..n * hid],
-        ))?;
+        let rows = l.opts.rows();
+        let row = |j: usize| {
+            let (key, verb) = option_key(&at, x, j, objs);
+            option_row(key, verb, rows)
+        };
+        k(self.option_layer(n, row, w))?;
         k(l.policy.acc(lv, &w.opt_h[..n * hid], n, out))?;
         rescale_policy_logits(out, l.policy.shift);
         Ok(())
+    }
+
+    /// The option layer over the `n` rows of `w.opt_in`, each row's card
+    /// table row (`row`) added to its sums, into `w.opt_h`.
+    pub(super) fn option_layer(
+        &self,
+        n: usize,
+        row: impl Fn(usize) -> Option<usize>,
+        w: &mut Work<'_>,
+    ) -> Result<(), gx_simd::ShapeError> {
+        let (l, d) = (&self.l, self.l.dims);
+        let (x, acc) = (&w.opt_in[..n * d.opt_in()], &mut w.acc[..n * d.hid]);
+        l.option.acc(self.level, x, n, acc)?;
+        if l.opts.rows() > 0 {
+            for (j, a) in acc.chunks_exact_mut(d.hid).enumerate() {
+                l.opts.add(row(j), a);
+            }
+        }
+        let out = &mut w.opt_h[..n * d.hid];
+        requant(self.level, acc, l.option.mult, l.option.shift, out)
     }
 
     /// The value head's cells: the seat rows it answers.

@@ -14,7 +14,7 @@
 
 use crate::file::{Arch, Layer, LoadError, Loaded, NetFile, Spec, write};
 use crate::mlp::model::{HID, Layers, Mlp, OPT_IN, TRUNK_IN};
-use crate::mlp::{Dense, Dims, EMB, ENCODER, FRONT, OBJ, SEAT_IN};
+use crate::mlp::{Dense, Dims, EMB, ENCODER, FRONT, OBJ, SEAT_IN, Table};
 use crate::model::{HeadSpec, ModelInfo, Norm, Shape, Unit, most};
 use gx_encode::Schema;
 use gx_encode::rows::ROWS_2;
@@ -111,6 +111,8 @@ impl Arch for MlpArch {
             value: dense(4)?,
             option: dense(5)?,
             policy: dense(6)?,
+            cards: Table::default(),
+            opts: Table::default(),
             pool,
             ctx,
         };

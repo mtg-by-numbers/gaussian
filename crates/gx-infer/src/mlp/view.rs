@@ -1,14 +1,16 @@
 //! Fused direct `SeatView -> Mlp` evaluation, bypassing intermediate `i32`
 //! `Obs` materialisation during live search while producing bit-for-bit
-//! identical outputs to `Rows2::encode` + `Mlp::eval`.
+//! identical outputs to the net's encoder (`rows/2`, or `rows/4` with the
+//! view's card keys) + `Mlp::eval`.
 
 use crate::fixed::softmax_q16;
-use crate::mlp::dims::{MAX_EMB, MAX_HID};
+use crate::mlp::dims::{MAX_EMB, MAX_HID, option_row};
 use crate::mlp::front::{self, ATTACHMENTS, GROUPS, PLACES};
 use crate::mlp::model::{Mlp, OBJECTS, OPTIONS, SEATS, Work, k, rescale_policy_logits};
-use crate::mlp::{OBJ, OWN, total};
+use crate::mlp::{OBJ, OWN, embed, total};
 use crate::model::{EvalError, Heads, Out, Scratch, equal_shares};
 use gx_encode::SeatView;
+use gx_encode::facts::CardFacts;
 use gx_encode::rows::{MAX_TARGETS, ROWS_2};
 use gx_encode::view::{Act, Named, Object, Pending, SeatFacts};
 use gx_simd::{narrow, pool_sum};
@@ -165,16 +167,22 @@ fn write_option_view(a: &Act, p: &Pending<'_>, out: &mut [u8]) {
 }
 
 #[inline]
-fn encode_objects(v: &SeatView<'_>, n_obj: usize, feats: &mut [u8], groups: &mut [u8]) {
+fn encode_objects(
+    v: &SeatView<'_>,
+    facts: Option<&CardFacts>,
+    n_obj: usize,
+    (feats, groups, keys): (&mut [u8], &mut [u8], &mut [i32]),
+) {
     let mut att_buf = [0u16; 64];
     let mut att_n = 0usize;
     let mut att_overflow = false;
-    for ((obj, f), gr) in v
+    for ((obj, f), (gr, key)) in v
         .objects()
         .zip(feats.as_chunks_mut::<OBJ>().0.iter_mut())
-        .zip(groups.iter_mut())
+        .zip(groups.iter_mut().zip(keys.iter_mut()))
     {
         *gr = write_object_view(v, &obj, f);
+        *key = facts.map_or(0, |t| t.key(obj.card));
         if let Some(a) = obj.attached
             && usize::from(a) < n_obj
         {
@@ -297,13 +305,18 @@ impl Mlp {
                 }
             }
         }
-        k(self.l.option.act(
-            self.level,
-            &w.opt_in[..n_opts * d.opt_in()],
-            n_opts,
-            &mut w.acc[..n_opts * hid],
-            &mut w.opt_h[..n_opts * hid],
-        ))?;
+        let (rows, facts) = (self.l.opts.rows(), v.facts().or(p.facts));
+        let keys = core::mem::take(&mut w.keys);
+        let row = |j: usize| {
+            let a = opts.get(j)?;
+            let key = match a.subject {
+                Named::Object(i) if usize::from(i) < n_obj => keys[usize::from(i)],
+                Named::Card { card, .. } => facts.map_or(0, |t| t.key(card)),
+                _ => 0,
+            };
+            option_row(key, (a.class, a.ability, a.face, a.mode), rows)
+        };
+        k(self.option_layer(n_opts, row, w))?;
         k(self
             .l
             .policy
@@ -335,13 +348,16 @@ impl Mlp {
         let (game_at, board) = (d.game_at(), d.board());
         let mut w = Work::new(s, &d);
         let (feats, groups) = (&mut w.feats[..n_obj * OBJ], &mut w.groups[..n_obj]);
-        encode_objects(v, n_obj, feats, groups);
+        let keys = &mut w.keys[..n_obj];
+        let facts = d.keyed().then(|| v.facts()).flatten();
+        encode_objects(v, facts, n_obj, (feats, groups, keys));
         let (seat_att, seat_tgt) = encode_combat_and_targets(v, seats, n_obj, feats)?;
 
         let (lv, l) = (self.level, &self.l);
         let emb = &mut w.emb[..n_obj * emb_w];
-        k(l.obj
-            .act(lv, feats, n_obj, &mut w.acc[..n_obj * emb_w], emb))?;
+        let acc = &mut w.acc[..n_obj * emb_w];
+        let net = (&l.obj, &l.cards);
+        k(embed(lv, net, (feats, n_obj), |i| keys[i], acc, emb))?;
         k(pool_sum(
             lv,
             emb,

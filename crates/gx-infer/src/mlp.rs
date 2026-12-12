@@ -1,4 +1,5 @@
-//! `gx-infer::mlp`: `mlp/1`, the exact integer pooled MLP over `rows/2`.
+//! `gx-infer::mlp`: `mlp/1`, the exact integer pooled MLP over `rows/2`, and
+//! what `mlp/2` adds to its graph: other widths and card tables ([`dims`]).
 //!
 //! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract)
 //! ("The contract", "The rules a model keeps inside a search"); module map
@@ -22,8 +23,8 @@
 //! row and of what every seat row sees alike, so turning the seat rows turns
 //! the per-seat outputs.
 //!
-//! The numbers above are `mlp/1`'s. The code runs the graph at any widths
-//! ([`Dims`]); `mlp/1` is [`Dims::V1`].
+//! The numbers above are `mlp/1`'s. One code runs both: `mlp/1` is the graph
+//! at [`Dims::V1`], and its files, outputs and golden digests are unchanged.
 
 pub mod dims;
 pub mod front;
@@ -31,7 +32,7 @@ pub mod model;
 pub mod net;
 mod view;
 
-pub use dims::Dims;
+pub use dims::{Dims, Table};
 pub use model::Mlp;
 pub use net::{MlpArch, test_net};
 
@@ -167,13 +168,33 @@ pub struct Board<'s> {
     pub seat_in: &'s mut [u8],
 }
 
+/// The objects' embeddings: layer `obj` over `n` rows of `feats`, each
+/// object's row of `cards` (by `key`) added to its sums.
+pub(crate) fn embed(
+    l: Level,
+    (obj, cards): (&Dense, &Table),
+    (feats, n): (&[u8], usize),
+    key: impl Fn(usize) -> i32,
+    acc: &mut [i32],
+    emb: &mut [u8],
+) -> Result<(), ShapeError> {
+    obj.acc(l, feats, n, acc)?;
+    let rows = cards.rows();
+    if rows > 0 {
+        for (i, a) in acc.chunks_exact_mut(obj.n).enumerate() {
+            cards.add(dims::card_row(key(i), rows), a);
+        }
+    }
+    requant(l, acc, obj.mult, obj.shift, emb)
+}
+
 /// The board stage of observation `x` into `w`: every listed object's
-/// embedding (through layer `obj`), the pools, and the first `m` seat rows'
-/// inputs. `shift` narrows a pool's sums.
+/// embedding (through layer `obj` and the card table `cards`), the pools, and
+/// the first `m` seat rows' inputs. `shift` narrows a pool's sums.
 pub fn seat_inputs(
     l: Level,
     x: &Obs<'_>,
-    obj: &Dense,
+    (obj, cards): (&Dense, &Table),
     shift: u8,
     m: usize,
     w: Board<'_>,
@@ -188,7 +209,15 @@ pub fn seat_inputs(
     let (feats, groups) = (&mut w.feats[..n * OBJ], &mut w.groups[..n]);
     front::objects(&at, x, n, feats, groups);
     let emb = &mut w.emb[..n * d.emb];
-    obj.act(l, feats, n, &mut w.acc[..n * d.emb], emb)?;
+    let key = |i: usize| dims::object_key(&at, x, i);
+    embed(
+        l,
+        (obj, cards),
+        (feats, n),
+        key,
+        &mut w.acc[..n * d.emb],
+        emb,
+    )?;
     pool_sum(l, emb, d.emb, groups, &mut w.pools[..GROUPS * d.emb])?;
     total(w.pools, width, w.total);
     let mut game_u7 = [0u8; front::GAME.len()];

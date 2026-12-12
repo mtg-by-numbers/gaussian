@@ -8,7 +8,7 @@ use gx_encode::rows::ROWS_2;
 use gx_encode::{Block, RowRef};
 use gx_infer::kit::{Owned, fixed};
 use gx_infer::mlp::front::{GROUPS, PLACES};
-use gx_infer::mlp::{Board, Dense, EMB, OBJ, SEAT_IN, seat_inputs};
+use gx_infer::mlp::{Board, Dense, EMB, OBJ, SEAT_IN, Table, seat_inputs};
 use gx_simd::Level;
 
 /// Renumbers object rows: new row `i` holds old row `p[i]`; every reference
@@ -68,7 +68,7 @@ fn board(l: Level, x: &Owned, obj: &Dense) -> (Vec<u8>, Vec<u8>) {
         emb: &mut emb,
         seat_in: &mut seat,
     };
-    seat_inputs(l, &x.obs(), obj, 4, 8, w).expect("board");
+    seat_inputs(l, &x.obs(), (obj, &Table::default()), 4, 8, w).expect("board");
     emb.truncate(usize::from(x.rows[2]) * EMB);
     (seat, emb)
 }
