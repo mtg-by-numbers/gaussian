@@ -717,17 +717,32 @@ pub(in crate::control::cast) fn listed_any<
     card: u16,
     spell: &gx_prog::spell::Spell<'a>,
 ) -> Result<Option<gx_prog::spell::Spell<'a>>, StepError> {
-    let prog = cx.env.derive.prog;
-    if !prog.has_play_permits() {
-        return Ok(None);
-    }
-    let p = listed(cx, memo, seat)?;
-    if !any_type(prog, cx.g, seat, card, &p) {
+    if !cx.env.derive.prog.has_play_permits() || !listed_spends_any(cx, memo, seat, card)? {
         return Ok(None);
     }
     let mut out = *spell;
     out.cost = generic(out.cost);
     Ok(Some(out))
+}
+
+/// [`spends_any`] under the permissions the listing holds. Out of line, so the
+/// listing of a program with no play permission keeps no room for them.
+#[inline(never)]
+fn listed_spends_any<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    card: u16,
+) -> Result<bool, StepError> {
+    let p = listed(cx, memo, seat)?;
+    Ok(any_type(cx.env.derive.prog, cx.g, seat, card, &p))
 }
 
 mod grant;
