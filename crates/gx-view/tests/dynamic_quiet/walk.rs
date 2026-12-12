@@ -5,7 +5,7 @@
 //! behaviour").
 
 use super::*;
-use gx_state::event::{open_mark, rollback};
+use gx_state::facts;
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::n4::S;
@@ -25,17 +25,28 @@ fn same(a: &Dv, b: &Dv) -> bool {
         && a.ce_orders == b.ce_orders
 }
 
-/// Slots used by the walk: fifteen permanents, some of which leave and return.
-const SLOTS: u16 = 15;
+/// Slots used by the walk: eighteen permanents, some of which leave and return.
+const SLOTS: u16 = 18;
 
 /// The cards the walk deals, by slot.
 const DEAL: [u16; SLOTS as usize] = [
     HOST, HOST, TAPPER, BYSTANDER, UNLESS, WHILE, UNLESS, SENTRY, SENTRY, RAIDER, TURNCOAT, WHILE,
-    CROWD, LIFER, TURNER,
+    CROWD, LIFER, TURNER, HISTORIAN, VETERAN, MEDIC,
 ];
 
 fn is_aura(card: u16) -> bool {
     matches!(card, UNLESS | WHILE)
+}
+
+/// Object `o` attacked this turn, or the mark comes off (CR 508.6).
+fn history(o: u32, on: bool) -> Event {
+    let kind = if on {
+        EventKind::Designate
+    } else {
+        EventKind::Undesignate
+    };
+    let c = u32::from(facts::id::ATTACKED_THIS_TURN) | (1 << 8);
+    Event::new(kind, 0).with_a(o).with_c(c)
 }
 
 /// One random event of a game of `seats` seats, or `None` when the pick does
@@ -47,7 +58,16 @@ fn step(w: &mut World, rng: &mut Xoshiro256, seats: u32) -> Option<()> {
     let live = slot.zone == bf;
     let o = w.g.obj(s).map(|o| o.to_u32());
     let seat = rng.below(seats) as u8;
-    let ev = match rng.below(17) {
+    let ev = match rng.below(20) {
+        19 => {
+            // Damage from `s` to another permanent (CR 120.3).
+            let to = w.g.obj(rng.below(u32::from(SLOTS)) as u16)?.to_u32();
+            Event::new(EventKind::DamageDealt, 0)
+                .with_a(live.then_some(o?)?)
+                .with_b(to)
+                .with_c(1)
+        }
+        17 | 18 => history(live.then_some(o?)?, rng.below(3) != 0),
         16 => Event::new(EventKind::TurnBegin, 0).with_seat(seat),
         0 | 1 => Event::new(EventKind::Tap, 0).with_a(live.then_some(o?)?),
         2 | 3 => Event::new(EventKind::Untap, 0).with_a(live.then_some(o?)?),

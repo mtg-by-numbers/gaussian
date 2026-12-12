@@ -329,6 +329,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     for s in 0..cx.seats().min(SEATS) {
         if s != usize::from(seat)
             && live & (1 << s) != 0
+            && active.may_attack(cx, u, checks::Defending::Player(s as u8))
             && checks::is_zero(&active.attack_cost(u, checks::Defending::Player(s as u8)))
         {
             p.best = p.best.max(p.obeyed(s as u32));
@@ -339,6 +340,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if p.base > p.best {
         for slot in super::members(walkers, 0) {
             if let Some(w) = super::unit(cx, slot)
+                && Active::of_walker(&w).is_none_or(|d| active.may_attack(cx, u, d))
                 && checks::is_zero(&active.attack_cost(
                     u,
                     checks::Defending::Permanent {

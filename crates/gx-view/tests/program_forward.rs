@@ -402,6 +402,9 @@ impl Program for NonDefault {
     fn role_subtype(&self) -> u16 {
         43
     }
+    fn attachment_subtypes(&self) -> [u16; 2] {
+        [44, 45]
+    }
     fn has_entries(&self) -> bool {
         true
     }
@@ -667,6 +670,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.basic_land_subtypes(), [10, 11, 12, 13, 14]);
     assert_eq!(p.siege_subtype(), 42);
     assert_eq!(p.role_subtype(), 43);
+    assert_eq!(p.attachment_subtypes(), [44, 45]);
     assert!(p.has_entries());
     assert!(p.has_entry_grants());
     assert_eq!(p.entry_grants(1, 0), &SAMPLE_GRANTS);

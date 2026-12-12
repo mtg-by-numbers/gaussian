@@ -1,0 +1,78 @@
+//! Compiling `Effect::AttachToChosen` (CR 608.2d, 701.3a): one `CHOOSE_OBJ`
+//! pick list for the chooser, then `ATTACH_TO` of the attachment to each pick.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine::{self, assemble_text};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
+
+fn lands() -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Land)]),
+    }
+}
+
+fn body(effects: Vec<Effect>) -> Body {
+    Body {
+        targets: Vec::new(),
+        effects,
+        ..Default::default()
+    }
+}
+
+fn host(player: PlayerRef, set: ObjSet) -> Effect {
+    Effect::AttachToChosen {
+        what: ObjRef::Source,
+        player,
+        set,
+    }
+}
+
+fn text(e: Effect) -> String {
+    let got = routine::compile(&body(vec![e]), &Subtypes::default()).expect("compiles");
+    format!("{:?}", got.ops)
+}
+
+/// The controller's choice is one pick list, then the attach of the source to
+/// each pick; an empty pick runs the loop zero times.
+#[test]
+fn a_choice_compiles_to_one_pick_list_and_an_attach_loop() {
+    let got = routine::compile(
+        &body(vec![host(PlayerRef::You, lands())]),
+        &Subtypes::default(),
+    )
+    .expect("compiles");
+    let want = assemble_text(
+        "CHOOSE_OBJ r0, #0, ctx.controller\nFOR_EACH_IN r0, s0, #4\nATTACH_TO ctx.self, r0\nNEXT #1\nRET",
+    )
+    .expect("expected text assembles");
+    assert_eq!(format!("{:?}", got.ops), format!("{want:?}"));
+}
+
+/// Another player picks: the seat is theirs, still one pick list.
+#[test]
+fn another_chooser_is_asked_not_the_controller() {
+    let a = text(host(PlayerRef::You, lands()));
+    let b = text(host(PlayerRef::Target(0), lands()));
+    assert_ne!(a, b);
+}
+
+/// A set that is not the shared battlefield refuses by name.
+#[test]
+fn another_set_refuses_by_name() {
+    let hand = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: None,
+        filter: Filter::Any,
+    };
+    let err = routine::compile(
+        &body(vec![host(PlayerRef::You, hand)]),
+        &Subtypes::default(),
+    )
+    .expect_err("refuses");
+    assert_eq!(err, "engine:choose host set");
+}

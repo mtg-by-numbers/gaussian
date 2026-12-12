@@ -318,18 +318,24 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
     # The docs-site build check runs when docs/ or tools/site/ changes; no markdown package is a SKIP.
+    # The CI runners have no markdown package: a test that needs the check to run brings a stub.
+    def run_with_markdown(self):
+        stub = os.path.join(self.tmp, "stub")
+        write_file(os.path.join(stub, "markdown.py"), "")
+        return self.run_preflight(PYTHONPATH=stub)
+
     def docs_site_change(self, build_body):
         write_file(os.path.join(self.wt, "tools", "site", "build.py"), build_body)
         write_file(os.path.join(self.wt, "docs", "page.md"), "# page\n")
 
     def test_docs_site_passes(self):
         self.docs_site_change("print('built')\n")
-        r = self.run_preflight()
+        r = self.run_with_markdown()
         self.assertRegex(r.stdout, r"preflight: docs-site +PASS")
 
     def test_docs_site_failure_prints_first_three_lines(self):
         self.docs_site_change("import sys\nprint('one'); print('two'); print('three'); print('four')\nsys.exit(1)\n")
-        r = self.run_preflight()
+        r = self.run_with_markdown()
         self.assertRegex(r.stdout, r"preflight: docs-site +FAIL.*one;two;three")
         self.assertNotIn("four", r.stdout)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)

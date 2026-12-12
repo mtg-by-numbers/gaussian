@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | `Effect::Attach { what, to }`, neither the event's object | `ATTACH_TO what, to` | 701.3a |
 //! | either one `ObjRef::EventSubject`, in a trigger body | `FOR_EACH_OBJ m, #group, #end`; `ATTACH_TO` with `m` in its place; `NEXT` | 603.2, 608.2h |
+//! | `Effect::AttachToChosen { what, player, set }` | `CHOOSE_OBJ s, f, seat`; `FOR_EACH_IN m, s, #end`; `ATTACH_TO what, m`; `NEXT` (one pick list, an empty pick attaches nothing) | 608.2d, 701.3a |
 //! | `EventSubject` outside a trigger | refused `engine:event subject outside a trigger` | 603.2 |
 //!
 //! `ATTACH_TO` (`gx-core::exec::attach`) does nothing when either object is
@@ -12,9 +13,12 @@
 //! event's object is the one member of the trigger's event group, so a
 //! member that left is a dead reference and nothing is attached.
 
-use super::{Compiled, Refusal, Text, each_obj, event_group_filter_ref, player, resolve_obj};
+use super::sacrifice::CHOOSE_OBJ_UPTO;
+use super::{
+    Compiled, Refusal, Text, each_obj, event_group_filter_ref, filter_ref_regs, player, resolve_obj,
+};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Zone};
 
 /// Compiles `Effect::Attach { what, to }`.
 pub(super) fn line(
@@ -46,6 +50,67 @@ pub(super) fn line(
         t.lines.push(format!("ATTACH_TO {a}, {b}"));
         Ok(())
     })
+}
+
+/// Compiles `Effect::AttachToChosen { what, player, set }` (CR 608.2d, 701.3a):
+/// one `CHOOSE_OBJ` pick list over the battlefield set for `player` (`upto`:
+/// "you may", the chooser may decline with no yes or no first), then the
+/// attach of `what` to the pick. An empty pick attaches nothing.
+pub(super) fn choose_host(
+    e: &Effect,
+    upto: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Effect::AttachToChosen {
+        what,
+        player: who,
+        set,
+    } = e
+    else {
+        return Ok(());
+    };
+    if !c.adds.is_empty() {
+        return Err("engine:choose host in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:choose host in a batch".into());
+    }
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = set
+    else {
+        return Err("engine:choose host set".into());
+    };
+    if *what == ObjRef::EventSubject {
+        return Err("engine:choose host attachment".into());
+    }
+    let set_reg = super::sacrifice::free_set(t, "choose host")?;
+    let mark = t.next;
+    let f = filter_ref_regs(c, filter, t)?;
+    let seat = player(who, t)?;
+    if upto {
+        let k = t.reg()?;
+        t.lines
+            .push(format!("ADD r{k}, {seat}, #{CHOOSE_OBJ_UPTO}"));
+        t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, r{k}"));
+    } else {
+        t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
+    }
+    let a = resolve_obj(*what, t)?;
+    let host = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("ATTACH_TO {a}, r{host}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{host}, s{set_reg}, #{end}");
+    }
+    t.next = mark;
+    Ok(())
 }
 
 /// Compiles `Effect::PutAttached { set, controller, host }` (CR 303.4h, 303.4i,
@@ -99,6 +164,7 @@ pub(super) fn later(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     match e {
         Effect::DelayedTrigger(d) => super::delayed_trigger::line(d, c, t),
         Effect::Attach { what, to } => line(*what, *to, c, t),
+        Effect::AttachToChosen { .. } => choose_host(e, false, c, t),
         Effect::CreateTokensAttached(k, host, _) => super::tokens::line_attached(k, *host, c, t),
         Effect::PutAttached {
             set,

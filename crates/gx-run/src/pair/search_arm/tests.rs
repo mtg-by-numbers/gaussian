@@ -447,3 +447,17 @@ fn eval_blocks_label_by_hash_and_digest() {
         .unwrap_err();
     assert!(e.contains("flat strategy has none"), "{e}");
 }
+
+#[test]
+fn attack_focus_is_a_key_and_off_by_default() {
+    let on = spec("search-tree-100[attack_focus=true]")
+        .unwrap()
+        .unwrap()
+        .1;
+    let off = spec("search-tree-100").unwrap().unwrap().1;
+    assert!(on.attack_focus && !off.attack_focus);
+    assert_eq!(
+        spec("search-tree-100[attack_focus=false]"),
+        spec("search-tree-100")
+    );
+}

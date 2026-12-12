@@ -78,6 +78,8 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::COUNTERS => COUNTERS,
         atom::EVENT_PLAYER => EVENT_PLAYER,
         atom::PRINTED => PRINTED,
+        // Shares the counters bit: the sites that hold the store fill both.
+        atom::WORN => COUNTERS,
         _ => 0,
     }
 }
@@ -101,6 +103,13 @@ pub(super) const fn extra_reads(
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN
         | atom::DEALT_DAMAGE_THIS_TURN => (0, f::DESIGNATION, 0),
+        // CR 700.9: the attachment chain, the counter cells, each attachment's
+        // types and controller, and the host's controller.
+        atom::WORN => (
+            cf::CHARS_CONTROLLER | cf::CHARS_SUBTYPES,
+            f::ATTACH | f::COUNTERS | f::CHARS_BASE | f::CONTROLLER,
+            0,
+        ),
         _ => (cf::CHARS_PT, 0, 0),
     }
 }

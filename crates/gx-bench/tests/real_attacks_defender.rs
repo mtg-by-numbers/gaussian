@@ -9,8 +9,10 @@
 
 gx_alloc::install!();
 
+mod pinned_cards;
+
 use gx_bench::real::RealBook;
-use gx_front::lower::{self, Lowered};
+use gx_front::lower::Lowered;
 use gx_front::ogram;
 use gx_prog::op::{Instr, Opcode};
 use gx_prog::spell::On;
@@ -30,13 +32,13 @@ const VANILLA: &str = "0056e07b-416b-487e-9e6c-3697db402dd4";
 const DEFENDER: u8 = seat::DEFENDER | seat::WALKERS;
 
 /// The lowered pool, or None (release absent).
-fn pool() -> Option<Vec<Lowered>> {
+fn pool(ids: &[&str]) -> Option<Vec<Lowered>> {
     let Some(dir) = ogram::default_dir() else {
         println!("real_attacks_defender: SKIP: {}", ogram::ABSENT);
         return None;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    Some(lower::cached(&rel).expect("the faces decode"))
+    Some(pinned_cards::lower_ids(&rel, ids))
 }
 
 fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
@@ -59,7 +61,7 @@ fn ops(t: &gx_prog::spell::Trigger<'_>) -> Vec<Opcode> {
 /// and their planeswalkers, and its body investigates.
 #[test]
 fn the_investigate_card_compiles_to_a_defender_row() {
-    let Some(pool) = pool() else {
+    let Some(pool) = pool(&[INVESTIGATE]) else {
         return;
     };
     let b = RealBook::of(&[by_id(&pool, INVESTIGATE)]).expect("compiles");
@@ -79,7 +81,7 @@ fn the_investigate_card_compiles_to_a_defender_row() {
 /// one-member event group at resolution time (or LKI if departed).
 #[test]
 fn the_life_loss_card_reads_the_attacking_creatures_controller() {
-    let Some(pool) = pool() else {
+    let Some(pool) = pool(&[DECREE]) else {
         return;
     };
     let b = RealBook::of(&[by_id(&pool, DECREE)]).expect("compiles");
@@ -103,7 +105,7 @@ fn the_life_loss_card_reads_the_attacking_creatures_controller() {
 /// A card with no attack trigger serves none.
 #[test]
 fn a_card_without_an_attack_trigger_serves_none() {
-    let Some(pool) = pool() else {
+    let Some(pool) = pool(&[VANILLA]) else {
         return;
     };
     let b = RealBook::of(&[by_id(&pool, VANILLA)]).expect("compiles");

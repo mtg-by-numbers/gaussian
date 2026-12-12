@@ -1,0 +1,63 @@
+# "Whenever another creature you control enters, if it has greater power or
+# toughness than this creature, put a +1/+1 counter on this creature" (Oracle
+# id 03c934a6-be57-480d-8c84-4e46d9ccb406, a 2/3; the creatures are real
+# Zombies under invented titles). The "if" is tested when the creature enters
+# and again as the trigger resolves (CR 603.4): a 2/2 enters and never
+# triggers; a 3/2 triggers and still passes on resolution; a 2/5 triggers, but
+# the source grows to 5/6 in response, so it fails on resolution.
+scenario an-intervening-if-on-the-entering-creature-is-tested-twice
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger oracle
+def "Rising Ward" oracle 03c934a6-be57-480d-8c84-4e46d9ccb406
+def "Plain Corpse" oracle fea95888-e16a-4209-9cd4-623f7f4d2f67
+def "Mire Ghoul" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+def "Deep Servant" oracle 5837b3d9-b3cb-4333-b0db-ed38e49c997f
+
+[setup]
+card p1 battlefield "Rising Ward" as @ward
+card p1 hand "Plain Corpse" as @corpse
+card p1 hand "Mire Ghoul" as @ghoul
+card p1 hand "Deep Servant" as @servant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Neither number is greater: no trigger at all.
+[actions]
+p1 op MOVE @corpse battlefield
+
+[expect]
+events TriggerPend 0
+
+# The power is greater at the event and on resolution.
+[actions]
+p1 op MOVE @ghoul battlefield
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @ward +1/+1 1
+
+# The toughness is greater at the event; the source outgrows it in response.
+[actions]
+p1 op MOVE @servant battlefield
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 op ADD_COUNTERS @ward +1/+1 3
+p1 pass
+p2 pass
+
+[expect]
+counter @ward +1/+1 4

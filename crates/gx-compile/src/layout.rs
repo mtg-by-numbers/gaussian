@@ -368,6 +368,30 @@ impl Row {
         all
     }
 
+    /// Whether any routine or trigger condition of this face reads the zone its
+    /// spell was cast from (`Program::reads_cast_from`, CR 601.2a, 603.4).
+    pub fn reads_cast_from(&self) -> bool {
+        let has_get = |ops: &[Op]| {
+            ops.iter().any(|op| {
+                op.opcode == gx_prog::op::Opcode::Get as u8
+                    && (op.c as u8) == gx_prog::filter::prop::CAST_FROM
+            })
+        };
+        let cond_cf = |c: &spell::Cond| c.kind == spell::cond::CAST_FROM;
+        has_get(&self.ops)
+            || self.abilities.iter().any(|a| has_get(&a.ops))
+            || self
+                .triggers
+                .iter()
+                .any(|t| has_get(&t.ops) || cond_cf(&t.cond) || t.members.iter().any(cond_cf))
+            || self.enter.pair1_if.as_ref().is_some_and(cond_cf)
+            || self
+                .enter
+                .tapped_if
+                .as_ref()
+                .is_some_and(|pair| pair.iter().any(cond_cf))
+    }
+
     /// Whether any routine, trigger condition or entry modifier of this face
     /// reads mana spent to cast a spell (`Program::has_mana_spent`, CR 601.2h).
     pub fn reads_mana_spent(&self) -> bool {
@@ -552,5 +576,6 @@ fn compile_rows(
     routine::m1p::costred::one_target(&row)?;
     crate::casting::finish(&row)?;
     granted::finish(&mut row, granted)?;
+    row.mech.cast_from = row.reads_cast_from();
     Ok(row)
 }

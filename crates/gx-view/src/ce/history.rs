@@ -1,0 +1,28 @@
+//! Static scopes that read the per-object this-turn history flags
+//! (`gx_state::facts`; CR 400.7, 508.6, 611.3a).
+
+use super::delta::entry_at_bytes;
+use super::part::Program;
+use super::{NO_RECORD, entry_from_bytes};
+use gx_prog::filter::Filter;
+use gx_state::event::facet;
+
+/// Whether filter `f` reads a history flag through the facts word
+/// (`DESIGNATION`).
+pub(super) fn reads_history(f: &Filter) -> bool {
+    f.self_reads & facet::DESIGNATION != 0 && f.reads_turn_history()
+}
+
+/// Whether some static entry's scope reads the history flags: which objects
+/// it reaches moves with them, and not only what it does to them.
+#[cold]
+pub(crate) fn history_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    prog.has_part_filters()
+        && (0..n).any(|i| {
+            let e = entry_from_bytes(entry_at_bytes(ents, i));
+            e.record == NO_RECORD
+                && prog
+                    .part_filter(e.routine, e.part)
+                    .is_some_and(reads_history)
+        })
+}

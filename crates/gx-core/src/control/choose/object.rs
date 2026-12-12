@@ -209,6 +209,8 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                         crate::facts::fill_turn_history(&mut c, f, &r, i);
                         // CR 122.1: the count of counters on the object.
                         chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
+                        // CR 700.9: the attachment state.
+                        chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), i);
                         chars::fill_printed(&mut c, f, prog, Some(sl)); // CR 702.29b
                         pf::test(f, &c, &fcx)
                     })

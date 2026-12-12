@@ -1,0 +1,51 @@
+# Two seats. A spell reads, as it resolves, whether it was cast from exile
+# (CR 608.2c, 601.2a). A real instant {1}{R}{R} with foretell {4}{R}{R} (Oracle
+# id 99915b5a-5092-4900-8824-6de2aab1b2c1) deals 2 damage to each opponent and
+# each creature they control, or 5 if it was cast from exile. p1 foretells it
+# (CR 702.143a), and on a later turn casts it from exile: p2 loses 5 life.
+scenario a-real-spell-asking-if-it-was-cast-from-exile-deals-the-larger-damage-when-foretold
+cites 608 601 702.143a
+source cr-rule 608
+seats 2
+format duel
+tag cast foretell oracle
+def "Slow Fuse" oracle 99915b5a-5092-4900-8824-6de2aab1b2c1
+def "Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Slow Fuse" as @fuse
+card p1 battlefield "Peak" as @m1
+card p1 battlefield "Peak" as @m2
+card p1 battlefield "Peak" as @m3
+card p1 battlefield "Peak" as @m4
+card p1 battlefield "Peak" as @m5
+card p1 battlefield "Peak" as @m6
+mana p1 {C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @fuse foretell
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+zone @fuse exile
+castable-as @fuse foretold
+
+[actions]
+p1 cast @fuse face 1 as impulse
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 activate @m6
+p1 pass
+p2 pass
+
+[expect]
+zone @fuse graveyard
+life p2 15

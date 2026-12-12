@@ -360,7 +360,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
-        | Filter::DealtDamageThisTurn => {}
+        | Filter::DealtDamageThisTurn
+        | Filter::Modified
+        | Filter::Equipped
+        | Filter::Enchanted => {}
     }
 }
 
@@ -471,7 +474,11 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid | Cond::Renowned | Cond::DefenderHasMostLife => {}
+        Cond::EchoDue
+        | Cond::AltCostPaid
+        | Cond::SourceCast(_)
+        | Cond::Renowned
+        | Cond::DefenderHasMostLife => {}
     }
 }
 

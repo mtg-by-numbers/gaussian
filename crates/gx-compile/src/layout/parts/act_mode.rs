@@ -32,6 +32,7 @@ pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
     }
     let n = match *c {
         ActCond::YourTurn => leg::YOUR_TURN,
+        ActCond::YourUpkeep => leg::YOUR_TURN | leg::YOUR_UPKEEP,
         ActCond::MaxSpeed => leg::MAX_SPEED,
         ActCond::CardsIn { zone, n, exact } => {
             let z = match zone {

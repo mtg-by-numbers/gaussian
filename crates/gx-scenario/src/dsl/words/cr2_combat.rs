@@ -365,6 +365,49 @@ fn max_blockers(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `combat-check cant-attack-you [SCOPE] [or-planeswalkers] [who "FILTER"]` and
+/// `combat-check cant-attack-unless "FILTER" [SCOPE] [who "FILTER"]`: the
+/// creatures in scope (that pass `who`) can't attack the source's controller,
+/// and with `or-planeswalkers` the planeswalkers they control; or can't attack
+/// a defender who controls no permanent that passes the first filter (CR
+/// 508.1c, 802.3a).
+fn combat_check(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let kw = c.word("cant-attack-you or cant-attack-unless")?;
+    let (kind, by) = match kw {
+        "cant-attack-you" => (CheckKind::CantAttackYou, None),
+        "cant-attack-unless" => (
+            CheckKind::CantAttackUnless,
+            Some(filter_words(line, &c.string("a permanent filter")?)?),
+        ),
+        _ => return err(line, format!("combat-check {kw:?}")),
+    };
+    let (mut scope, mut cond, mut who) = (CheckScope::SelfOnly, 0u8, None);
+    while let Some(Tok::Word(w)) = c.toks.get(c.i) {
+        if let Some(s) = check_scope_word(w) {
+            scope = s;
+        } else if w == "or-planeswalkers" && kind == CheckKind::CantAttackYou {
+            cond = flags::OR_PLANESWALKERS;
+        } else if w == "who" {
+            c.i += 1;
+            who = Some(filter_words(line, &c.string("an attacker filter")?)?);
+            continue;
+        } else {
+            break;
+        }
+        c.i += 1;
+    }
+    d.cr2_combat.checks.push(CombatCheckWord {
+        kind,
+        scope,
+        flags: cond,
+        pips: None,
+        by,
+        who,
+    });
+    Ok(())
+}
+
 /// `if-had-counters`: see [`Cr2CombatWords::had_counters`].
 fn if_had_counters(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_combat.had_counters = true;
@@ -412,6 +455,11 @@ pub const WORDS: &[Word] = &[
         name: "max-blockers",
         parse: max_blockers,
         help: "max-blockers N [SCOPE] [who \"FILTER\"]: creatures in scope can't be blocked by more than N creatures (CR 509.1b); self by default, your-creatures or all with who for a static over others",
+    },
+    Word {
+        name: "combat-check",
+        parse: combat_check,
+        help: "combat-check cant-attack-you [SCOPE] [or-planeswalkers] [who \"FILTER\"] | cant-attack-unless \"FILTER\" [SCOPE] [who \"FILTER\"]: creatures in scope can't attack you (and your planeswalkers), or a defender who controls no permanent passing the filter (CR 508.1c, 802.3a)",
     },
     Word {
         name: "if-had-counters",

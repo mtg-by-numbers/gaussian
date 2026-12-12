@@ -100,6 +100,9 @@ macro_rules! forward_program {
         fn role_subtype(&$s) -> u16 {
             $inner.role_subtype()
         }
+        fn attachment_subtypes(&$s) -> [u16; 2] {
+            $inner.attachment_subtypes()
+        }
         fn trigger(&$s, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
             $inner.trigger(card, face, i)
         }
@@ -252,6 +255,9 @@ macro_rules! forward_program {
         }
         fn rebound(&$s, card: u16, face: u8) -> bool {
             $inner.rebound(card, face)
+        }
+        fn reads_cast_from(&$s, card: u16, face: u8) -> bool {
+            $inner.reads_cast_from(card, face)
         }
         fn has_alt_riders(&$s) -> bool {
             $inner.has_alt_riders()

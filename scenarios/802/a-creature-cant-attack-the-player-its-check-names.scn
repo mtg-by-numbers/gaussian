@@ -1,0 +1,45 @@
+# "Creatures can't attack you" on a permanent, and the same with "or planeswalkers
+# you control" (CR 508.1c, 802.3a). Four seats: p3 has a permanent with the
+# check; p1 attacks. p2 and p4 are offered, p3 is not; p3's planeswalker is
+# refused when the check covers planeswalkers and offered when it does not.
+scenario a-creature-cant-attack-the-player-its-check-names
+cites 802.3a
+source cr-rule 802.3a
+seats 4
+format duel
+tag combat multiplayer
+def "Warding Totem" artifact combat-check cant-attack-you all
+def "Warding Banner" artifact combat-check cant-attack-you all or-planeswalkers
+def "Filler Bear" creature 2/2
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p3 battlefield "Warding Totem" as @totem
+card p3 battlefield "Ash Seer" as @seer counter loyalty 5
+card p4 battlefield "Ash Seer" as @seer4 counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @bear p2
+not-offered attack @bear p3
+offered attack @bear p4
+offered attack @bear @seer
+offered attack @bear @seer4
+
+[actions]
+p1 attack @bear @seer
+
+[expect]
+attacking @bear

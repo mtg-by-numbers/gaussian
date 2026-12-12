@@ -323,6 +323,9 @@ impl Program for RealBook {
     fn rebound(&self, card: u16, f: u8) -> bool {
         mech::rebound(&self.rows, self.dfc.row_of(card, f))
     }
+    fn reads_cast_from(&self, card: u16, f: u8) -> bool {
+        mech::reads_cast_from(&self.rows, self.dfc.row_of(card, f))
+    }
     fn granted_protection_filter(&self, id: u8) -> Option<&gx_prog::filter::Filter> {
         self.mech.granted_protection_filter(id)
     }

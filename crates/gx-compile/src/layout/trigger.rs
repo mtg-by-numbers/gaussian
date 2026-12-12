@@ -66,6 +66,7 @@ pub(super) fn trigger_row_with(
     let (mut this, rest) = this_of(objects);
     let rest = library::from_library(ev, rest);
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
+    worn_subject(&filter, ev)?;
     let mode_history = routine::m1p::fight::mode_history(body)?;
     let c = if held {
         routine::compile_trigger_held(body, st, routine::became_in(ev))?
@@ -240,4 +241,68 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
             attackers,
         ),
     })
+}
+
+/// CR 603.10a, 700.9, 122.1: a damage row reads its subject as it is or by last
+/// known information, which keeps neither its counters nor the attachment chain
+/// of a departed one: opening the trigger site to both must not let the row
+/// answer no.
+fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(), Refusal> {
+    if !matches!(ev, TriggerEvent::Damage(_)) {
+        return Ok(());
+    }
+    if filter.reads_worn() {
+        return Err("engine:attachment state of a gone object".into());
+    }
+    if filter.reads_counters() {
+        return Err("engine:counter filter site".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+    use gx_ir::filter::CardType;
+
+    fn damage() -> TriggerEvent {
+        TriggerEvent::Damage(Box::new(DamageEvent {
+            sources: Filter::Any,
+            recipients: Recipients::Either,
+            combat_only: true,
+            subject: Subject::Source,
+            per: Per::SourceRecipient,
+        }))
+    }
+
+    /// A damage row's subject may be a departed object read by last-known
+    /// information, which keeps neither counters nor attachments: a filter that
+    /// reads either refuses by name (CR 603.10a, 122.1, 700.9), a plain one does not.
+    #[test]
+    fn a_damage_row_refuses_counters_and_attachment_state() {
+        let st = Subtypes::default();
+        let site = |f: &Filter| {
+            filter::compile_with(f, Site::TriggerSubject, &st, filter::fills::TRIGGER)
+                .expect("the trigger site opens both")
+        };
+        let creature = Filter::Type(CardType::Creature);
+        let counted = Filter::Counters {
+            kind: 19,
+            cmp: gx_ir::value::Cmp::Ge,
+            value: gx_ir::value::Value::Fixed(1),
+        };
+        let worn = Filter::AllOf(vec![creature.clone(), Filter::Modified]);
+        assert_eq!(worn_subject(&site(&creature), &damage()), Ok(()));
+        assert_eq!(
+            worn_subject(&site(&worn), &damage()),
+            Err("engine:attachment state of a gone object".to_owned())
+        );
+        assert_eq!(
+            worn_subject(&site(&counted), &damage()),
+            Err("engine:counter filter site".to_owned())
+        );
+        let dies = TriggerEvent::Leaves(Filter::Any);
+        assert_eq!(worn_subject(&site(&worn), &dies), Ok(()));
+    }
 }

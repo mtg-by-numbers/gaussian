@@ -66,6 +66,10 @@ pub mod prop {
     /// 1 if the seat the operand names has max speed (`speed >= 4`, CR
     /// 702.179e), else 0.
     pub const MAX_SPEED: u8 = 23;
+    /// The zone the object's spell was cast from + 1 (the `facts` word's
+    /// `ZONE`, CR 601.2a), 0 when it was never cast (CR 707.10, 400.7); a
+    /// departed object reads its held word.
+    pub const CAST_FROM: u8 = 24;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in
