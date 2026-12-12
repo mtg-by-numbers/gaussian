@@ -88,6 +88,7 @@ files! {
     real_trigger_mana = "real_trigger_mana.rs",
     real_trigger_restricted_mana = "real_trigger_restricted_mana.rs",
     real_ward = "real_ward.rs",
+    real_watches = "real_watches.rs",
     real_wiring = "real_wiring.rs",
     replay = "replay.rs",
     replay_branches = "replay_branches.rs",

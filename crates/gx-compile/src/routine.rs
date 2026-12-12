@@ -157,6 +157,8 @@ pub struct Compiled {
     /// Copy-exception templates this routine's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The watched filters it reads ([`gx_prog::spell::tally::watch_local`]).
+    pub watches: Vec<gx_prog::spell::tally::Watch>,
 }
 
 impl Compiled {

@@ -122,6 +122,7 @@ pub(super) fn trigger_row_with(
         zone: 0,
         created: crate::replace::finish_ability(c.created, for_mana)?,
         copy_excepts: c.copy_excepts,
+        watches: c.watches,
     })
 }
 

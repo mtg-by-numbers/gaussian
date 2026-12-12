@@ -645,6 +645,13 @@ pub trait Program {
         let _ = id;
         gx_prog::copy::CopyExcept::NONE
     }
+    /// The filters the program's cards ask about as "a [filter] entered (died)
+    /// under your control this turn" (#4400): watch `k` counts in this-turn
+    /// tally id `gx_prog::spell::tally::WATCH_FROM + k`, written by gx-core's
+    /// `act` beside a batch's moves. Empty by default.
+    fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] {
+        &[]
+    }
     program::levels::items!();
     program::protection::items!();
     program::repl::items!();
