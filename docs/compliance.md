@@ -147,7 +147,7 @@ blob** is what a confirmed divergence is reduced to ([State blob](hld/12-state-b
 | the standing run that publishes the corpus number every day | planned |
 | a driver for the two Java reference engines (window lowering to their followers) | planned |
 | the third-party Rust engine's adapter | not compiling at that engine's current API; fixes planned |
-| an adapter for the engine-neutral compliance suite (expected outcomes): `gx-vizier`, [below](#the-engine-neutral-compliance-suite) | built; its first run on a quarantine box is pending |
+| an adapter for the engine-neutral compliance suite (expected outcomes): `gx-vizier`, [below](#the-engine-neutral-compliance-suite) | built; runs on the project's own machines |
 | certification: a result counts as A when two engines outside gaussian's lineage agree with it | planned; no rule certified A yet |
 
 </details>
@@ -170,8 +170,10 @@ and what each phase must measure are in [Cross-engine parity](hld/12-state-blob.
 
 An outside corpus of expected outcomes (Apache-2.0; each case a starting state, a few actions
 and the facts that must hold after them) runs against gaussian through
-`gx-vizier`, an adapter that speaks the corpus's adapter protocol, version 2. The corpus is never
-vendored and never run on a development machine: it is pinned below and run on a quarantine box.
+`gx-vizier`, an adapter that speaks the corpus's adapter protocol, version 2. The corpus is pinned
+below and never vendored. It runs on the project's own machines, from a checkout outside this
+repository (owner decision, 2026-12-11; before that, on a throwaway box). Its results and its case
+names are private: no tracked file, issue or pull request names a case.
 
 ![One corpus case through the adapter: the case file, pinned outside the repository, is read by gx-oracle, built as a game by gx-scenario, driven to the profile's resting points and read whole into an observation for the corpus runner; a case or fact gaussian cannot state is refused as unsupported under a kind](img/compliance-corpus-adapter.svg)
 
@@ -330,12 +332,11 @@ seed: the corpus draws with `sha256_case_id_v1`, which is not implemented, so a 
 random draw is counted unsupported) and `choice:unscripted-rule` (a replacement or state-based choice left
 open at the end of a case).
 
-### Running it in quarantine
+### Running it
 
-The corpus's runner is third-party code, so it runs only on a throwaway quarantine box (the
-`gx-spot` quarantine mode: no IAM role, no agent forwarding, a non-sudo user, outbound cut after
-the fetches), as the [cross-engine runbook](../tools/xengine/README.md) does. On the box,
-with `<commit>` and `<corpus-sha>` from `tools/spike/pins.toml` and `<corpus-url>` beside it:
+The corpus's runner is third-party code at a pinned commit. It runs on the project's own machines,
+from a directory outside the repository; read the diff of its scripts before moving the pin.
+With `<commit>` and `<corpus-sha>` from `tools/spike/pins.toml` and `<corpus-url>` beside it:
 
 ```sh
 git clone https://github.com/mtg-by-numbers/gaussian && cd gaussian && git checkout <commit>
@@ -354,7 +355,7 @@ The prepare step writes a portable copy with the corpus's templates expanded; th
 it, never the checkout. The suites at the pin are `foundation`, `comprehensive`, `portability`
 and one per set; `comprehensive` selects every case. No environment variable names a release:
 the adapter's defaults are the pin's. Every stock suite appends the `checkpoint` and
-`assert_replay` directives to each case; the adapter runs them. Only the report comes back, and the box is deleted.
+`assert_replay` directives to each case; the adapter runs them. The report stays outside the repository.
 
 ### Publishing the pass rate
 
