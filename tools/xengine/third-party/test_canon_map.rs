@@ -897,10 +897,10 @@ fn madness_may_cast_gates_on_payable_plan() {
         &[],
         20,
     ));
-    let filter = src(0x15, &[W, U, 2, R, G]);
-    assert!(has_payable_plan(&madness_1r, &[], &[src(0x10, &[U]), src(0x11, &[U])], &[filter], 20));
+    let filter = costed(0x15, 1, &[0b1_1111]);
+    assert!(has_payable_plan(&madness_1r, &[], &[src(0x10, &[U]), src(0x11, &[U])], std::slice::from_ref(&filter), 20));
     // Lone filter with no other mana source cannot pay its own activation plus madness {1}{R}.
-    assert!(!has_payable_plan(&madness_1r, &[], &[], &[filter], 20));
+    assert!(!has_payable_plan(&madness_1r, &[], &[], std::slice::from_ref(&filter), 20));
 
     // Madness {0}: payable with no sources; taxed to {1} with no sources: unpayable.
     let zero = Owed::default();
@@ -1127,4 +1127,63 @@ fn delve_exiles_what_the_lands_leave() {
     let mut used = two_phase_payment(owed, &[swamp(10), swamp(11)], &[yard(20), yard(21), yard(22)]);
     used.sort_unstable();
     assert_eq!(used, [10, 11, 20, 21]);
+}
+
+/// A source whose mana ability costs `{n}, {T}` and makes one mana per entry of `yields`.
+fn costed(source: u16, n: u32, yields: &[u8]) -> CostedSource {
+    CostedSource { source, creature: false, cost: Owed { generic: n, ..Owed::default() }, yields: yields.to_vec() }
+}
+
+/// The taps of `costed_plan` for `owed` as `(ref, by the ability that costs mana)`.
+fn costed_taps(owed: Owed, filters: &[CostedSource], plain: &[PaySource]) -> Option<Vec<(u16, bool)>> {
+    costed_plan(filters, plain, &|s| plan_payment(&owed, s)).map(|v| v.iter().map(|t| (t.source, t.costed)).collect())
+}
+
+/// A filter (`{1}, {T}: Add one mana of any color`, CR 605.1a) pays a colour no land makes: the land that pays its
+/// cost taps first, whatever the refs, so that its cost has floating mana to take.
+#[test]
+fn a_filter_is_tapped_after_the_land_that_pays_for_it() {
+    let white = Owed { colored: [1, 0, 0, 0, 0], ..Owed::default() };
+    let any = [0b1_1111];
+    assert_eq!(costed_taps(white, &[costed(0x15, 1, &any)], &[src(0x10, &[U])]), Some(vec![(0x10, false), (0x15, true)]));
+    assert_eq!(costed_taps(white, &[costed(0x10, 1, &any)], &[src(0x15, &[U])]), Some(vec![(0x15, false), (0x10, true)]));
+    // Nothing pays its cost: no plan, and no offer.
+    assert_eq!(costed_taps(white, &[costed(0x15, 1, &any)], &[]), None);
+    assert!(!has_payable_plan(&white, &[], &[], &[costed(0x15, 1, &any)], 20));
+}
+
+/// A land with `{T}: Add {C}` beside its filter ability taps once, in the offer as in the plan.
+#[test]
+fn a_land_with_a_plain_and_a_filter_ability_taps_once() {
+    let cave = PaySource { source: 0x15, produces: COLORLESS, opt: true, creature: false };
+    let filter = costed(0x15, 1, &[0b1_1111]);
+    let white = |generic| Owed { colored: [1, 0, 0, 0, 0], generic, ..Owed::default() };
+    let lands = [src(0x10, &[R]), src(0x11, &[R]), cave];
+    assert!(has_payable_plan(&white(1), &[], &lands, std::slice::from_ref(&filter), 20));
+    assert!(!has_payable_plan(&white(2), &[], &lands, std::slice::from_ref(&filter), 20));
+    assert_eq!(costed_taps(white(1), std::slice::from_ref(&filter), &lands), Some(vec![(0x10, false), (0x11, false), (0x15, true)]));
+    // Alone with itself it pays nothing: its plain ability cannot pay for its other one.
+    assert_eq!(costed_taps(white(0), &[filter], &[cave]), None);
+}
+
+/// Two sources that turn `{1}` into two mana (`{1}, {T}: Add {U}{R}`) and three lands pay `{3}{U}{U}`.
+#[test]
+fn two_sources_that_make_two_for_one_pay_together() {
+    let signet = |r| costed(r, 1, &[color_bit(U), color_bit(R)]);
+    let owed = Owed { colored: [0, 2, 0, 0, 0], generic: 3, ..Owed::default() };
+    let lands = [src(0x10, &[R]), src(0x11, &[U]), src(0x12, &[R])];
+    let taps = costed_taps(owed, &[signet(0x20), signet(0x21)], &lands).expect("payable");
+    assert_eq!(taps.iter().filter(|t| t.1).count(), 2);
+    assert_eq!(taps.len(), 5);
+    assert!(has_payable_plan(&owed, &[], &lands, &[signet(0x20), signet(0x21)], 20));
+}
+
+/// The floating mana a filter's own cost takes is the one the rest of the payment can spare.
+#[test]
+fn a_filters_cost_takes_the_mana_that_can_be_spared() {
+    let owed = Owed { colored: [1, 0, 0, 1, 0], ..Owed::default() };
+    let later = [PaySource { source: POOL_REF, produces: color_bit(R), opt: false, creature: false }];
+    let plan = |s: &[PaySource]| plan_payment(&owed, s);
+    assert_eq!(spend_on_costed(&[1, 1, 0, 0, 0, 0], &[0, 1], &later, &plan), Some(1));
+    assert_eq!(spend_on_costed(&[1, 0, 0, 0, 0, 0], &[], &later, &plan), None);
 }
