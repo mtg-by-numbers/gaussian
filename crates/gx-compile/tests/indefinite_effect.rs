@@ -49,3 +49,31 @@ fn indefinite_and_end_of_turn_write_different_duration_codes() {
     assert_eq!(duration_of(Duration::EndOfTurn), 1, "end of turn (514.2)");
     assert_eq!(duration_of(Duration::Indefinite), 0, "no end (611.2a)");
 }
+
+/// The code each variant must write. The match has no wildcard: a new
+/// `Duration` fails to build here until it names its own code, so it is never
+/// read as another one (CR 611.2a, 500.1).
+fn code(d: Duration) -> u16 {
+    match d {
+        Duration::Indefinite => 0,
+        Duration::EndOfTurn => 1,
+        // `ce::dur::UNTIL_YOUR_NEXT_TURN`.
+        Duration::UntilYourNextTurn => 5,
+    }
+}
+
+#[test]
+fn every_duration_compiles_to_its_own_code() {
+    let all = [
+        Duration::EndOfTurn,
+        Duration::Indefinite,
+        Duration::UntilYourNextTurn,
+    ];
+    let mut seen = Vec::new();
+    for d in all {
+        let got = duration_of(d);
+        assert_eq!(got, code(d), "{d:?}");
+        assert!(!seen.contains(&got), "{d:?} shares a code");
+        seen.push(got);
+    }
+}
