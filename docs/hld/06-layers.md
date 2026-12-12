@@ -290,7 +290,10 @@ copy, `1b` face-down, `2` control, `3` text, `4` type, `5` colour, `6` ability,
 (613.3). The rules layer's four flags-byte bits are the attack and block
 restrictions and the attack requirement; bit 0 of the signature's `spare`
 byte is "does not untap during its controller's untap step"
-(`gx_view::chars::cant_untap`, CR 502.3).
+(`gx_view::chars::cant_untap`, CR 502.3), and bits 1 and 2 are the block
+requirements an effect sets, "all creatures able to block it do so" and "must
+be blocked if able" (`gx_view::chars::block_reqs`, CR 509.1c). A bit holds no
+number: two effects that say the same count as one requirement.
 
 ![The layer order from sublayer 1a to the signature rebuild, with the live set loop](img/06-layers-sublayers.svg)
 

@@ -85,17 +85,26 @@ fn must_attack_host_controller_and_refusals() {
     let goblin = bf(Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::Subtype("Goblin".into())]));
     assert_eq!(statics::row(&sa(goblin, None, Rule::MustAttackHostController), &st, &mut combat), Err("engine:attack host controller scope".into()));
 
-    let spell = Card {
+    let spell = |rule: Rule| Card {
         types: vec![CardType::Instant],
         cost: Some(gx_ir::cost::ManaCost::default()),
         abilities: vec![Ability::Spell(Body {
             targets: vec![Target { kind: TargetKind::Object(Zone::Battlefield), filter: Filter::Type(CardType::Creature), players: Players::All }],
-            effects: vec![Effect::Continuous(Continuous { on: Recipient::Objects(ObjSet::One(ObjRef::Target(0))), changes: vec![Change::Rule(Box::new(Rule::MustBeBlocked))], duration: Duration::EndOfTurn })],
+            effects: vec![Effect::Continuous(Continuous { on: Recipient::Objects(ObjSet::One(ObjRef::Target(0))), changes: vec![Change::Rule(Box::new(rule))], duration: Duration::EndOfTurn })],
             ..Default::default()
         })],
         ..Card::default()
     };
-    assert_eq!(layout::compile(&spell, &st).unwrap_err(), "engine:combat req effect");
+    // CR 611.2c: an effect's "must be blocked" is a rule bit; the rules that
+    // name a blocker or a player have no bit and still refuse by name.
+    let row = layout::compile(&spell(Rule::MustBeBlocked), &st).expect("an effect compiles");
+    assert_eq!(row.effects.spell[0][0].op, statics::Op::Rule(gx_compile::rule::BE_BLOCKED));
+    for (rule, why) in [
+        (Rule::MustAttackHostController, "engine:combat req effect"),
+        (Rule::MustBeBlockedByAllMatching(Filter::Keyword(Keyword::Flying)), "engine:lure effect"),
+    ] {
+        assert_eq!(layout::compile(&spell(rule), &st).unwrap_err(), why);
+    }
 }
 
 #[test]
