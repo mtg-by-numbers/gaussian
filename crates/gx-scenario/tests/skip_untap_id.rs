@@ -20,3 +20,12 @@ fn renowned_id_is_the_engine_one() {
         gx_core::control::combat::require::OBJ_RENOWNED
     );
 }
+
+/// The compile writes monstrosity's designation (CR 701.37b) with the engine's id.
+#[test]
+fn monstrous_id_is_the_engine_one() {
+    assert_eq!(
+        gx_compile::routine::keyword_act::OBJ_MONSTROUS,
+        gx_core::control::combat::require::OBJ_MONSTROUS
+    );
+}
