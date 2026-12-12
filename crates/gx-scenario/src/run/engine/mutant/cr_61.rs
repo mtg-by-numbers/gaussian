@@ -75,6 +75,9 @@ impl Mutation {
             (Self::UpkeepReadAsDraw, On::Step(1)) => On::Step(2),
             (Self::EnterReadAsDie, On::Enter) => On::Die,
             (Self::DiesReadAsLeave, On::Die) => On::Leave,
+            // CR 603.6c: a "put into a graveyard from anywhere" row is a leave
+            // row too: the wrong engine never hears it.
+            (Self::LeaveTriggersIgnored, On::ToGraveyard) => On::Step(0xFF),
             // CR 603.2: the wrong event, for a compiled row as for the damage
             // words and death-watch stubs `rules::TriggerEventMisread` reads.
             (Self::TriggerEventMisread, On::Enter) => On::Die,

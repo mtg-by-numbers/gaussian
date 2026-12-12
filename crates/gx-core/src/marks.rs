@@ -103,6 +103,15 @@ pub mod link {
     /// promotes it. An object-lifetime mark: the owner is the card's `ObjRef`,
     /// so CR 400.7 ends it when the card leaves exile. M1P-1's.
     pub const EXILE_PERMIT: u16 = 0x7F58;
+    /// Id on a card in exile its player may play for as long as it stays there
+    /// (CR 611.2a, 400.7), holding the seat (3 bits), "cast only" (bit 3) and
+    /// "mana of any type" (bit 4; CR 609.4b); bits 5 to 7 are for a condition,
+    /// and no window is kept: `EXILE_PERMIT` has no bit left for these.
+    /// `IMPULSE_EXILE` with window 3 writes it
+    /// (`control::cast::origin::exile_permit`); an object-lifetime mark, so
+    /// CR 400.7 ends it when the card leaves exile and the turn sweep frees
+    /// the row. M1P-1b's.
+    pub const EXILE_HELD: u16 = 0x7F6F;
     /// Id on the source of a modal trigger that remembers its chosen modes
     /// this game, holding the mode bits chosen (CR 700.2b, 603.3c): an
     /// object-lifetime mark, so CR 400.7 ends it with the object. M1P-12b's.
@@ -201,6 +210,7 @@ pub mod link {
         (CAST_THIS_TURN, "CAST_THIS_TURN"),
         (READ_AHEAD, "READ_AHEAD"),
         (EXILE_PERMIT, "EXILE_PERMIT"),
+        (EXILE_HELD, "EXILE_HELD"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
@@ -249,6 +259,7 @@ pub mod link {
         CAST_THIS_TURN,
         READ_AHEAD,
         EXILE_PERMIT,
+        EXILE_HELD,
         PERMIT_TYPES,
         MODES_GAME,
         MODES_TURN,

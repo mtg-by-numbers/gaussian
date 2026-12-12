@@ -93,6 +93,10 @@ group! {
     /// `Targets` slots, leaving a later mode's prevention shield targeting
     /// slot 0 instead of its own target slot (wrong, CR 601.2c, 615.7, 700.2a).
     ModalShiftSkipsExternalTarget,
+    /// The "any number of untapped creatures" choice of the card whose pinned
+    /// data lost "you control" is lowered with no controller, so the choice
+    /// offers every seat's creatures (wrong, CR 608.2d, 109.5).
+    TapChoiceDropsController,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -242,6 +246,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.7", "601.2c", "700.2c"],
         &["a-real-modal-spell-prevents-the-next-three-damage-to-its-mode-two-target"],
     ),
+    (
+        M::TapChoiceDropsController,
+        &["701.26a", "118.12"],
+        &["a-pick-of-creatures-to-tap-lists-your-own"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -280,6 +289,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::AlternativeCostNonManaDropped, "gx-front::lower::casting"),
     (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),
+    (M::TapChoiceDropsController, "gx-front::lower::tapown"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -311,5 +321,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PackTacticsRecheckedOnResolution => "pack-tactics-rechecked-on-resolution",
         M::AlternativeCostNonManaDropped => "alternative-cost-non-mana-dropped",
         M::ModalShiftSkipsExternalTarget => "modal-shift-skips-external-target",
+        M::TapChoiceDropsController => "tap-choice-drops-controller",
     }
 }

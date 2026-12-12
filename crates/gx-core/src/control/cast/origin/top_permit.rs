@@ -659,7 +659,7 @@ pub(in crate::control::cast) fn any_mana<
     else {
         return Ok(t);
     };
-    let any = spends_any(cx, caster, card)?;
+    let any = spends_any(cx, caster, card)? || super::exile_permit::paid_any(cx.g, o.slot);
     Ok(if any { generic_wide(t) } else { t })
 }
 

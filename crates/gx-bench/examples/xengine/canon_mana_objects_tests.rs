@@ -6,7 +6,7 @@ use gx_core::control::{DecisionKind, Outcome};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Leg, Spell, Timing, leg};
+use gx_prog::spell::{Ability, Leg, On, Spell, Timing, Trigger, leg, seat, this};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::zone::status;
 use gx_view::ce::part::{Face, Program, features::Features};
@@ -35,6 +35,13 @@ const WASTE: u16 = 15;
 const PIT: u16 = 16;
 /// Land: `{T}`: add `{C}`; `{T}`, tap an untapped creature you control: add `{G}`.
 const STABLE: u16 = 17;
+/// Artifact creature: tap two untapped creatures you control: add `{C}`.
+const TEAM: u16 = 18;
+/// Land: `{T}`: add `{C}{C}`.
+const DEPTH: u16 = 19;
+/// Artifact: whenever you tap a permanent for `{C}`, add `{C}`.
+const ECHO: u16 = 20;
+const ECHO_ROUTINE: u16 = 0x6100;
 
 fn takes(kind: u8, types: u16) -> Leg {
     Leg {
@@ -69,6 +76,7 @@ struct Book {
     sac_artifact: [Leg; 1],
     sac_creature: [Leg; 1],
     tap_creature: [Leg; 1],
+    tap_two: [Leg; 1],
 }
 
 impl Book {
@@ -82,6 +90,10 @@ impl Book {
             sac_artifact: [takes(leg::SACRIFICE, types::ARTIFACT)],
             sac_creature: [takes(leg::SACRIFICE, types::CREATURE)],
             tap_creature: [takes(leg::TAP_UNTAPPED, types::CREATURE)],
+            tap_two: [Leg {
+                n: 2,
+                ..takes(leg::TAP_UNTAPPED, types::CREATURE)
+            }],
         }
     }
 }
@@ -90,8 +102,8 @@ impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let types = match c {
             SP_1..=SP_3WU => types::INSTANT,
-            SMELTER | PYRE | HARNESS | PIT | FILLER => types::ARTIFACT,
-            DRONE => types::ARTIFACT | types::CREATURE,
+            SMELTER | PYRE | HARNESS | PIT | FILLER | ECHO => types::ARTIFACT,
+            DRONE | TEAM => types::ARTIFACT | types::CREATURE,
             STOKER => types::CREATURE,
             _ => types::LAND,
         };
@@ -106,8 +118,29 @@ impl Program for Book {
     fn features(&self) -> Features {
         Features {
             faces: true,
+            triggers: true,
             ..Features::NONE
         }
+    }
+    fn has_mana_trigger(&self) -> bool {
+        true
+    }
+    fn trigger(&self, c: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
+        (c == ECHO && i == 0).then_some(Trigger {
+            on: On::Tapped,
+            seat: seat::YOU,
+            this: this::ANY | this::FOR_MANA,
+            filter: Filter::ANY,
+            effect: Spell {
+                ops: &self.add,
+                consts: &C,
+                routine: ECHO_ROUTINE,
+                ..Spell::EMPTY
+            },
+        })
+    }
+    fn trigger_by_routine(&self, r: u16) -> Option<Trigger<'_>> {
+        (r == ECHO_ROUTINE).then(|| self.trigger(ECHO, 0, 0))?
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
         let cost = match c {
@@ -137,6 +170,8 @@ impl Program for Book {
             (HARNESS, 0) | (STABLE, 1) => (true, &self.tap_creature, &G),
             (STOKER, 0) => (true, &[], &R),
             (WASTE | STABLE, 0) => (true, &[], &C),
+            (DEPTH, 0) => (true, &[], &CC),
+            (TEAM, 0) => (false, &self.tap_two, &C),
             (PIT, 0) => (false, &self.sac_creature, &[]),
             _ => return None,
         };
@@ -294,4 +329,29 @@ fn a_free_ability_of_the_same_source_comes_first() {
 fn the_cost_of_what_is_paid_for_is_still_a_decision() {
     let got = pay(FILLER, &[SMELTER, PIT, DRONE, DRONE], true);
     assert_eq!((got.given.len(), got.decisions), (1, 1), "{got:?}");
+}
+
+/// A creature tapped for its own mana is not there for a cost that taps two: the second activation is not planned,
+/// though both could be paid before.
+#[test]
+fn a_permanent_is_not_planned_to_be_tapped_twice() {
+    assert_eq!(
+        pay(SP_3, &[TEAM, STOKER, STOKER, DRONE], false),
+        paid(&[0, 1, 2, 3], &[0, 3], 0)
+    );
+    // With enough others, the smaller set with both activations and one other source stands.
+    assert_eq!(
+        pay(SP_3, &[TEAM, STOKER, STOKER, DRONE, DRONE], false),
+        paid(&[0, 1, 2, 3, 4], &[2, 3, 0, 4], 0)
+    );
+}
+
+/// `{3}`: the first land makes two, so one more mana is needed, and the lowest land that makes one is tapped, not the
+/// one that makes two of the first plan.
+#[test]
+fn more_mana_than_planned_plans_the_rest_again() {
+    let board = [WASTE, WASTE, DEPTH];
+    assert_eq!(pay(SP_3, &board, false), paid(&[0, 2], &[], 0));
+    let echo = [WASTE, WASTE, DEPTH, ECHO];
+    assert_eq!(pay(SP_3, &echo, false), paid(&[0, 1], &[], 0));
 }

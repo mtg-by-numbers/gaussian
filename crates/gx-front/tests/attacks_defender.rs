@@ -214,7 +214,14 @@ fn batch_around_attacks_defender_lowers_whole_and_single_defender() {
             min: 2,
         }
     );
-    assert_eq!(refusal(&mk("Defender", "null", "null", r#"{"Players":{"kind":"All"}}"#)), "BatchPer::Defender");
+    // Every player attacked is `tests/attacks_player.rs`'s (#4403).
+    assert_eq!(
+        triggered(&mk("Defender", "null", "null", r#"{"Players":{"kind":"All"}}"#)).0,
+        TriggerEvent::AttacksPlayer {
+            attackers: Filter::Type(CardType::Creature),
+            min: 1,
+        }
+    );
     assert_eq!(refusal(&mk("Defender", two, "null", &you_def)), "BatchPer::Defender");
 }
 

@@ -1,0 +1,63 @@
+# "Whenever one or more Merfolk you control attack a player" (CR 508.3b,
+# 603.2c): a real enchantment (Oracle id e3b70a85-4296-411f-a673-7992b0c8a9aa)
+# triggers once for each player attacked, not once for the declaration and not
+# once for each creature. p1 attacks p2 with two creatures, p3 with one, and
+# the fourth seat's planeswalker with a fourth: two triggers, one for p2 and
+# one for p3. An attacker of a planeswalker is no attacker of a player (CR
+# 508.1b), so p4 is not attacked by it. Each trigger resolves on its own: p1
+# draws two cards.
+scenario one-or-more-attacking-a-player-triggers-once-for-each-player
+cites 508.3b
+source cr-rule 508.3b
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Stand-in Watcher" oracle e3b70a85-4296-411f-a673-7992b0c8a9aa
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Ash Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Watcher"
+card p1 battlefield "Ash Bear" as @a
+card p1 battlefield "Ash Bear" as @b
+card p1 battlefield "Ash Bear" as @c
+card p1 battlefield "Ash Bear" as @d
+card p4 battlefield "Ash Seer" as @seer counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p3
+p1 attack @d @seer
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 priority attackers
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2

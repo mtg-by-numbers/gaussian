@@ -96,6 +96,8 @@ pub fn flagged(kind: u8) -> ProgFilter {
 /// The cards, counting how often `ce` asked for the bystander's statics.
 pub struct Prog {
     pub asked: Cell<u32>,
+    /// How often a condition's argument was asked.
+    pub args: Cell<u32>,
     pub attacked: ProgFilter,
     pub hurt: ProgFilter,
 }
@@ -104,6 +106,7 @@ impl Default for Prog {
     fn default() -> Self {
         Self {
             asked: Cell::new(0),
+            args: Cell::new(0),
             attacked: flagged(atom::ATTACKED_THIS_TURN),
             hurt: flagged(atom::WAS_DEALT_DAMAGE_THIS_TURN),
         }
@@ -226,6 +229,7 @@ impl Program for Prog {
         }
     }
     fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
+        self.args.set(self.args.get() + 1);
         match card {
             LIFER => (0, 5),
             BANNER => (CREATURE, 3),

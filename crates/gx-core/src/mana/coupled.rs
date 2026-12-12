@@ -17,13 +17,15 @@
 //! left plus the yields; an activation first takes that cost-free word out
 //! of the supply, so a source never adds both nor pays its own cost. Exact within its limits, which only ever refuse:
 //! a yield pays the cost being paid and never another such ability's cost,
-//! a restricted unit or a multi-unit alternative pays no such cost, and a
+//! a restricted unit or a multi-unit alternative pays no such cost (a source
+//! of several alternatives pays it with its one unrestricted unit), and a
 //! search past [`BUDGET`] steps answers false. Fixed arrays, no allocation
 //! (D2).
 
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana;
 
+use super::multi;
 use super::{FLEX, GROUPS, Supply, TYPE_BITS, accepts, pays_base, pip_of, type_mask};
 use crate::cost::{PipCost, WidePips};
 
@@ -393,7 +395,7 @@ impl<'a> Search<'a> {
             *p -= 1;
         }
         let same = rest.get(pip_of(g)).is_some_and(|&p| p > 0);
-        let sn = mana::CELLS + usize::from(sup.flex.len).min(FLEX);
+        let sn = mana::CELLS + usize::from(sup.flex.len).min(FLEX) + multi_nodes(sup);
         let ex = usize::from(!avail.empty()) * (mana::CELLS + usize::from(avail.2).min(COUPLED));
         for node in from..sn + ex {
             if self.budget == 0 {
@@ -472,6 +474,10 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
         return Some(out);
     }
     let b = node - mana::CELLS;
+    let fl = usize::from(out.flex.len).min(FLEX);
+    if b >= fl {
+        return take_multi(&mut out, b - fl, g).then_some(out);
+    }
     let key = *out.flex.keys.get(b)?;
     let mask = out.flex.masks.get(b)? & TYPE_BITS;
     let n = out.flex.counts.get_mut(b)?;
@@ -480,6 +486,55 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
     }
     *n -= 1;
     Some(out)
+}
+
+/// Multi-source buckets a cost's search may take a unit from.
+fn multi_nodes(sup: &Supply) -> usize {
+    if gx_state::mutant::on("coupled-cost-skips-multi") {
+        return 0;
+    }
+    usize::from(sup.multi.len).min(multi::MULTI)
+}
+
+/// Takes the source of bucket `b` of `out.multi` out of it when one of its
+/// alternatives is one unrestricted unit that pays a pip of group `g` (CR
+/// 605.3a: the source's one `{T}` makes that unit or another alternative, and
+/// the cost is paid with that unit; CR 106.6: a restricted alternative is
+/// not one that pays, so a land with a restricted second ability still pays
+/// with its plain one).
+fn take_multi(out: &mut Supply, b: usize, g: usize) -> bool {
+    let n = usize::from(out.multi.n_alts.get(b).copied().unwrap_or(0)).min(multi::ALTS);
+    let (Some(&keys), Some(&amts), Some(&masks)) = (
+        out.multi.alt_key.get(b),
+        out.multi.alt_amt.get(b),
+        out.multi.alt_mask.get(b),
+    ) else {
+        return false;
+    };
+    let pays = keys
+        .iter()
+        .zip(&amts)
+        .zip(&masks)
+        .take(n)
+        .any(|((&k, &a), &m)| {
+            let types = if m & TYPE_BITS != 0 {
+                m & TYPE_BITS
+            } else {
+                type_mask(k)
+            };
+            a == 1
+                && mana::class(k) == 0
+                && m & !(TYPE_BITS | multi::GEN_ONLY) == 0
+                && if m & multi::GEN_ONLY != 0 {
+                    g == super::G_GENERIC
+                } else {
+                    accepts(g, k, types)
+                }
+        });
+    pays && match (keys.get(..n), amts.get(..n), masks.get(..n)) {
+        (Some(k), Some(a), Some(m)) => out.multi.remove_one(k, a, m),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -511,6 +566,20 @@ mod tests {
         p[usize::from(U)] = u;
         p[gx_prog::spell::GENERIC] = generic;
         p
+    }
+
+    /// CR 106.6, 605.3a: a source of two alternatives, `{C}` or one restricted
+    /// unit, pays the `{1}` of a source that converts it.
+    #[test]
+    fn a_multi_source_pays_a_filters_cost_with_its_plain_unit() {
+        let mut s = Supply::of([0; mana::CELLS]);
+        let restricted = mana::key(1, U, mana::GENERIC);
+        assert!(s.multi.push(&[key(C), restricted], &[1, 1]));
+        let mut cost: Pips = [0; 8];
+        cost[GENERIC] = 1;
+        assert!(s.coupled.push(cost, mana::word(key(U), 2)));
+        assert!(super::super::pays(&s, &pips(2, 0), 0));
+        assert!(!super::super::pays(&s, &pips(3, 0), 0));
     }
 
     /// CR 601.2g, 605.3a: one `{U}` into the source, `{C}{C}{C}` and two

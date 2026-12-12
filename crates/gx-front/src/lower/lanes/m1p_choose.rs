@@ -492,7 +492,7 @@ fn lower_tap_any(a: &Value) -> Result<Effect, Refusal> {
     let ObjSet::Zone { filter, .. } = &set else {
         return Err(shape("choose objects set"));
     };
-    if !controlled_by_you(filter) {
+    if !controlled_by_you(filter) && !crate::toggle::on("tap-choice-drops-controller") {
         return Err(shape("tap any controller"));
     }
     Ok(Effect::TapAnyNumber { set, bind })
