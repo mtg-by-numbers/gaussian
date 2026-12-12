@@ -265,6 +265,7 @@ impl Program for OracleBook {
         fn subtype_id_end(&self) -> u16;
         fn subtype_name(&self, id: u16) -> Option<&str>;
         fn has_statics(&self) -> bool;
+        fn statics_off_field(&self) -> Option<&[u64]>;
         fn layout(&self, card: u16) -> u8;
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;

@@ -68,6 +68,9 @@ pub struct Statics {
     /// Some card has a static ability (`Program::has_statics`): a fact of the
     /// table, so a game whose cards have none never asks `statics` per slot.
     any: bool,
+    /// The cards with a static that works off the battlefield, a bit per card
+    /// id (`Program::statics_off_field`).
+    off_field: Vec<u64>,
     /// Some counted P/T part counts untapped objects (`Program::has_count_status`,
     /// CR 110.5, 604.3): a fact of the part table, so a board whose counted
     /// parts count anything else keeps the status-only patch.
@@ -256,6 +259,7 @@ impl Statics {
             dynamic_any,
             unless_any,
             any,
+            off_field: Vec::new(),
             count_status,
             filters,
             gates,
@@ -277,6 +281,27 @@ impl Statics {
     /// test off the per-slot lookup (CR 604.5, 604.6).
     pub fn any(&self) -> bool {
         self.any
+    }
+
+    /// Records the cards with a static that works off the battlefield, on any
+    /// face `row_of` gives them: a face has the statics of its own row.
+    #[must_use]
+    pub fn with_off_field(mut self, row_of: impl Fn(u16, u8) -> u16) -> Self {
+        let mut words = vec![0u64; self.by_card.len() / 64 + 1];
+        for card in 1..=self.by_card.len() as u16 {
+            let works = |f| self.of_card(row_of(card, f)).iter().any(|s| s.zones != 0);
+            if (0..3).any(works) {
+                words[usize::from(card / 64)] |= 1 << (card % 64);
+            }
+        }
+        self.off_field = words;
+        self
+    }
+
+    /// The cards [`with_off_field`](Self::with_off_field) found
+    /// (`Program::statics_off_field`); `None` when it never looked.
+    pub fn off_field(&self) -> Option<&[u64]> {
+        (!self.off_field.is_empty()).then_some(&self.off_field)
     }
 
     /// Whether some static carries a condition (`Program::has_static_conds`).

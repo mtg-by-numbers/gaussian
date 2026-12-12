@@ -187,9 +187,8 @@ impl Program for RealBook {
     fn split_flags(&self, card: u16) -> u8 {
         self.dfc.split_flags(card)
     }
-    fn has_aftermath(&self) -> bool {
-        self.dfc.has_aftermath()
-    }
+    #[rustfmt::skip]
+    fn has_aftermath(&self) -> bool { self.dfc.has_aftermath() }
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
         &self.tally
     }
@@ -205,9 +204,10 @@ impl Program for RealBook {
     fn statics(&self, card: u16, f: u8) -> &[Static] {
         self.statics.of_card(self.dfc.row_of(card, f))
     }
-    fn has_statics(&self) -> bool {
-        self.statics.any()
-    }
+    #[rustfmt::skip]
+    fn has_statics(&self) -> bool { self.statics.any() }
+    #[rustfmt::skip]
+    fn statics_off_field(&self) -> Option<&[u64]> { self.statics.off_field() }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         self.statics
             .part(routine, part)
@@ -598,7 +598,7 @@ impl RealBook {
         let (words, trigger_words, spell_words) = rows::words(&rows);
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());
         let any_player = rows_of::any_player(&rows);
-        let statics = statics::Statics::of(&rows)?;
+        let statics = statics::Statics::of(&rows)?.with_off_field(|c, f| dfc.row_of(c, f));
         let class = class::Levels::of(&rows);
         let sagas = saga::Sagas::of(&rows, &st)?;
         let enter = enter::Entries::of(&rows);
