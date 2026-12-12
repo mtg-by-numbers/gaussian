@@ -123,6 +123,25 @@ fn other_sets_are_refused_by_kind() {
     assert_eq!(lowered(&mixed), Err("shape:player set Matching".into()));
 }
 
+/// CR 608.2c: the opponents with enough poison are the loop over all of them with
+/// its body under the test.
+#[test]
+fn opponents_with_poison_are_tested_in_the_loop() {
+    let set = format!(
+        r#"{{"kind":"Intersection","args":[{{"kind":"OpponentsOf","args":{YOU}}},
+        {{"kind":"Matching","args":{{"binding":0,"condition":{{"kind":"Compare","args":{{
+          "left":{{"kind":"CountCounters","args":{{"information":"CurrentOrLastKnown",
+            "kind":{{"Named":"PoisonCounter"}},"recipients":{{"kind":"Players",
+            "args":{{"kind":"One","args":{{"kind":"Bound","args":0}}}}}}}}}},
+          "test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual",
+            "value":{{"kind":"Constant","args":3}}}}}}}}}}}}}}]}}"#
+    );
+    let (seats, body) = lowered(&set).unwrap();
+    assert_eq!(seats, Seats::Opponents);
+    assert!(matches!(&body[..], [Effect::If { then, otherwise, .. }]
+        if matches!(then[..], [Effect::LoseLife(..)]) && otherwise.is_empty()));
+}
+
 /// A loop that names its first player or runs in a chosen direction is not the engine's: it
 /// starts at the active player (CR 101.4).
 #[test]

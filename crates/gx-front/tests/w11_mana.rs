@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, families, mana};
 use gx_ir::effect::{Effect, Mana};
-use gx_ir::mana::{ManaMore, Use};
+use gx_ir::mana::{ManaMore, ManaWhenSpent, SpentOn, Use};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -93,6 +93,8 @@ fn mana_registers_its_kinds() {
             "ManaUse::CastSpell",
             "ManaUse::ActivateAbility",
             "ManaUse::Either",
+            "ManaUse::WhenSpent",
+            "Operand::Program",
             "ManaProduction::CouldProduce",
         ]
     );
@@ -533,4 +535,50 @@ fn a_fixed_colour_or_the_chosen_colour_lowers() {
         amount("Chosen", 1)
     );
     assert_eq!(lower(&unequal, "null"), Err("shape:mana choice".into()));
+}
+
+fn spent(abilities: bool, op: &str, spells: &str) -> String {
+    let body = format!(r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{op}}}}}"#);
+    format!(
+        r#"{{"WhenSpent":{{"abilities":{abilities},"this_turn":false,"spells":{spells},
+        "body":{{"kind":"Program","args":{{"instructions":[{body}]}}}}}}}}"#
+    )
+}
+
+fn gain(n: u8, players: &str) -> String {
+    let (n, p) = (constant(n), players);
+    format!(r#"{{"kind":"GainLife","args":{{"amount":{n},"players":{p}}}}}"#)
+}
+
+const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+
+fn dragon() -> String {
+    format!(r#"{{"kind":"AllOf","args":[{CREATURE},{{"kind":"Subtype","args":"Dragon"}}]}}"#)
+}
+
+/// CR 106.6, 603.7a: a fixed production whose units make a trigger when spent on
+/// a creature spell of one subtype (Oracle id 13b96709-0e88-476b-9485-956e682bb818),
+/// its body the controller's own effects.
+#[test]
+fn mana_that_makes_a_trigger_when_spent_lowers() {
+    let got = lower(&amount("Green", 1), &spent(false, &gain(2, YOU), &dragon()));
+    let Ok(Effect::AddManaWhenSpent(w)) = got else {
+        panic!("expected a rider, got {got:?}")
+    };
+    let ManaWhenSpent { mana, spells, body } = *w;
+    assert_eq!((mana, spells), (vec![(Mana::G, 1)], SpentOn::CreatureSubtype("Dragon".into())));
+    assert!(matches!(body.effects.as_slice(), [Effect::GainLife(..)]));
+}
+
+/// The riders the family keeps refused, each by its own name.
+#[test]
+fn a_rider_outside_the_table_refuses_by_name() {
+    let (m, by) = (amount("Green", 1), "shape:mana when spent");
+    assert_eq!(lower(&m, &spent(true, &gain(2, YOU), &dragon())), Err(by.into()));
+    let all = spent(false, &gain(2, r#"{"kind":"All"}"#), &dragon());
+    assert_eq!(lower(&m, &all), Err(by.into()));
+    assert_eq!(
+        lower(&m, &spent(false, &gain(2, YOU), r#"{"kind":"Any"}"#)),
+        Err("shape:mana rider filter".into())
+    );
 }

@@ -301,6 +301,9 @@ macro_rules! forward_program {
         fn mana_subtypes(&$s) -> &[u16] {
             $inner.mana_subtypes()
         }
+        fn mana_riders(&$s) -> &[gx_prog::mana_rider::Row] {
+            $inner.mana_riders()
+        }
         fn has_rules(&$s) -> bool {
             $inner.has_rules()
         }

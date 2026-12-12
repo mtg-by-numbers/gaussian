@@ -573,6 +573,11 @@ pub trait Program {
     fn mana_subtypes(&self) -> &[u16] {
         &[]
     }
+    /// The mana riders (CR 106.6, 603.7a), at most 128: a unit of class `0x80 | row`
+    /// pays anything and does what the row says (`gx_prog::mana_rider`).
+    fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
+        &[]
+    }
     /// Whether any static or effect changes a rule of the game ([`layer::RULES`]
     /// parts): a fact of the program, so the layer walk runs no rules sweep
     /// and combat reads no rule bit when false (CR 613.11). False by default.
