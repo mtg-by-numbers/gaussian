@@ -444,12 +444,12 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let mut all = [0u32; 2 * super::SLOT_WORDS];
     all[..super::SLOT_WORDS].fill(u32::MAX);
     let mut base = Supply::of([0; gx_state::event::mana::CELLS]);
-    if !life_only {
-        try_potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base)?;
-    }
+    // What the sources that cost nothing make; a painful source is first taken for a type this
+    // leaves short, since one that adds a type already covered loses life for nothing (CR 119.4).
+    try_potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base)?;
     let mut cache = SacCache::new(admit, None);
     let mut free_slot: Option<(u16, Supply)> = None;
-    let (mut closes, mut needed) = (None, None);
+    let (mut closes, mut needed, mut short) = (None, None, None);
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
             return Ok(true);
@@ -506,14 +506,20 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 closes = Some((slot, i));
                 return Ok(false);
             }
-            if needed.is_none()
-                && crate::control::cast::autopay::useful(&pool, total, mask, admit)
+            let useful = |cells| crate::control::cast::autopay::useful(cells, total, mask, admit);
+            // `short` implies `needed`'s test: the pool is part of the free supply.
+            let (want_needed, want_short) = (
+                needed.is_none() && useful(&pool),
+                life_only && short.is_none() && useful(&base.cells),
+            );
+            if (want_needed || want_short)
                 && cache.keeps_payable(cx, seat, slot, &bar, &ab, total)?
             {
-                needed = Some((slot, i));
+                needed = needed.or(want_needed.then_some((slot, i)));
+                short = short.or(want_short.then_some((slot, i)));
             }
         }
         Ok(true)
     })?;
-    Ok(closes.or(needed))
+    Ok(closes.or(short).or(needed))
 }

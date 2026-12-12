@@ -44,6 +44,13 @@ const GROVE_CHORUS: u16 = 4;
 const SOUR_FLAT: u16 = 5;
 /// Invented land "Tart Flat": Sour Flat's two abilities, the painful one first.
 const TART_FLAT: u16 = 6;
+/// Invented lands "Pale Flat" (`{T}: add {C}`; `{T}, pay 1 life: add {W}`), "Dusk Flat" (the same
+/// with `{U}`) and "Tide Flat" (`{T}: add {U}`).
+const PALE_FLAT: u16 = 8;
+const DUSK_FLAT: u16 = 9;
+const TIDE_FLAT: u16 = 10;
+const WHITE: [u32; 1] = [mana::word(mana::key(0, 0, mana::GENERIC), 1)];
+const BLUE: [u32; 1] = [mana::word(mana::key(0, 1, mana::GENERIC), 1)];
 
 /// The green word with no units, and one unit in the amount byte.
 const GREEN_BASE: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 0);
@@ -115,14 +122,22 @@ impl Book {
             (SPORE_MAGE, 0) => 20,
             (MOSS_FLAT, 0) => 22,
             (GROVE_CHORUS, 0) => 24,
-            (SOUR_FLAT | TART_FLAT, 0 | 1) => 16 + card * 2 + u16::from(i),
+            (SOUR_FLAT | TART_FLAT | PALE_FLAT | DUSK_FLAT, 0 | 1) => 16 + card * 2 + u16::from(i),
+            (TIDE_FLAT, 0) => 16 + card * 2,
             _ => return None,
         };
-        let painful = matches!((card, i), (SOUR_FLAT, 1) | (TART_FLAT, 0));
+        let painful = matches!(
+            (card, i),
+            (SOUR_FLAT | PALE_FLAT | DUSK_FLAT, 1) | (TART_FLAT, 0)
+        );
         let (ops, consts): (&[Op], &[u32]) = if card == GROVE_CHORUS {
             (&self.counted, &KC)
-        } else if card >= SOUR_FLAT && !painful {
+        } else if card >= SOUR_FLAT && !painful && card != TIDE_FLAT {
             (&self.add, &COLOURLESS)
+        } else if card == PALE_FLAT {
+            (&self.add, &WHITE)
+        } else if card == DUSK_FLAT || card == TIDE_FLAT {
+            (&self.add, &BLUE)
         } else {
             (&self.add, &KG)
         };
@@ -149,7 +164,7 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let card_types = match card {
             SPORE_MAGE | GROVE_CHORUS => types::CREATURE,
-            MOSS_FLAT | SOUR_FLAT | TART_FLAT => types::LAND,
+            MOSS_FLAT | SOUR_FLAT | TART_FLAT | PALE_FLAT | DUSK_FLAT | TIDE_FLAT => types::LAND,
             1 => types::INSTANT,
             _ => 0,
         };
@@ -181,7 +196,16 @@ impl Program for Book {
         self.ability_of(card, i)
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        [SPORE_MAGE, MOSS_FLAT, GROVE_CHORUS, SOUR_FLAT, TART_FLAT]
+        [
+            SPORE_MAGE,
+            MOSS_FLAT,
+            GROVE_CHORUS,
+            SOUR_FLAT,
+            TART_FLAT,
+            PALE_FLAT,
+            DUSK_FLAT,
+            TIDE_FLAT,
+        ]
             .iter()
             .flat_map(|&c| [self.ability_of(c, 0), self.ability_of(c, 1)])
             .flatten()
@@ -490,4 +514,89 @@ fn generic_cost_loses_no_life_to_a_painful_land() {
         assert_eq!(w.g.seats[seat].life, 20, "no life paid: {lands:?}");
         assert_eq!(allocs, 0);
     }
+}
+
+/// What a land of the test makes: (free colour, painful colour); colours are W 0, U 1, G 4, and
+/// `None` is `{C}`. Pale, Dusk and Sour Flat (and Tart, whose abilities are the other way round)
+/// make `{C}` free and a colour for 1 life; Moss and Tide Flat make a colour free.
+fn land_makes(land: u16) -> (Option<usize>, Option<usize>) {
+    match land {
+        MOSS_FLAT => (Some(4), None),
+        TIDE_FLAT => (Some(1), None),
+        PALE_FLAT => (None, Some(0)),
+        DUSK_FLAT => (None, Some(1)),
+        _ => (None, Some(4)),
+    }
+}
+
+/// The least life a payment of `cost` loses from `lands`, by trying every choice of ability per
+/// land; `None` when no choice pays.
+fn least_life(lands: &[u16], cost: &Pips) -> Option<u32> {
+    let mut best = None;
+    for pick in 0..3u32.pow(lands.len() as u32) {
+        let (mut have, mut life, mut p) = ([0u32; 8], 0, pick);
+        for &land in lands {
+            let (free, painful) = land_makes(land);
+            match p % 3 {
+                0 => {}
+                1 => have[free.unwrap_or(7)] += 1,
+                _ if painful.is_some() => {
+                    have[painful.unwrap_or(7)] += 1;
+                    life += 1;
+                }
+                _ => {}
+            }
+            p /= 3;
+        }
+        // Colourless mana is counted in slot 7, which only pays generic.
+        let short: u32 = (0..7).map(|t| u32::from(cost[t]).saturating_sub(have[t])).sum();
+        let spare: u32 = (0..7)
+            .map(|t| have[t].saturating_sub(u32::from(cost[t])))
+            .sum::<u32>()
+            + have[7];
+        if short == 0 && spare >= u32::from(cost[7]) && best.is_none_or(|b| life < b) {
+            best = Some(life);
+        }
+    }
+    best
+}
+
+/// Automatic payment loses no more life than the least, over every row of one to four lands of
+/// five kinds and every cost of up to three pips that the row can pay: a painful source is not
+/// taken for a colour a free source makes (CR 118.3, 119.4, 601.2g, 605.3a).
+#[test]
+fn autopay_loses_the_least_life() {
+    let kinds = [SOUR_FLAT, MOSS_FLAT, PALE_FLAT, DUSK_FLAT, TIDE_FLAT];
+    let costs: [Pips; 6] = [
+        [1, 0, 0, 0, 0, 0, 0, 0],
+        [2, 1, 0, 0, 0, 0, 0, 0],
+        [2, 1, 0, 0, 0, 0, 0, 1],
+        [1, 1, 0, 0, 1, 0, 0, 0],
+        [0, 0, 0, 0, 2, 0, 0, 1],
+        [0, 1, 0, 0, 1, 0, 0, 1],
+    ];
+    let mut bad = std::vec::Vec::new();
+    for len in 1..=4u32 {
+        for row in 0..kinds.len().pow(len) {
+            let lands: std::vec::Vec<u16> = (0..len)
+                .map(|k| kinds[row / kinds.len().pow(k) % kinds.len()])
+                .collect();
+            for cost in costs {
+                let Some(least) = least_life(&lands, &cost) else {
+                    continue;
+                };
+                let mut w = World::new(cost, true, &lands);
+                let d = w.until_cast();
+                let cast = w.find(&d, class::CAST).unwrap();
+                let p = decision(w.apply(&d, cast));
+                let seat = usize::from(d.seat);
+                assert_eq!((p.kind, p.seat), (DecisionKind::Priority, d.seat));
+                let lost = 20 - w.g.seats[seat].life;
+                if lost as u32 != least {
+                    bad.push(std::format!("{lands:?} {cost:?}: lost {lost}, least {least}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} payments lose too much: {bad:#?}", bad.len());
 }
