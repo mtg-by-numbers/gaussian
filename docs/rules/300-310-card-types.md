@@ -155,7 +155,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 310.3 | Battle subtypes | `gx-prog::table` | `table` | follows |
 | 310.4 | Defense belongs to battles | `gx-view::chars` | `view` | follows |
 | 310.4a | Defense off the battlefield is the printed number | `Program::printed_defense`, the defense counters the face enters with (CR 310.4b); on the battlefield the defense counters (CR 310.4c) | `view` | partial: no engine reader: nothing in the engine, seat view, encoder, server or search asks for a card's defense off the battlefield, only the scenario harness's `defense` word does (#2162); the scenario shows the harness's reading: a battle card reads 5 in hand and 5 as its counters on the battlefield (`scenarios/310/a-battles-defense-off-the-battlefield-is-printed.scn`) |
-| 310.4b | Intrinsic defense-counter entry | `gx-compile::layout` intrinsic entry replacement on the face | `compile` | follows |
+| 310.4b | Intrinsic defense-counter entry | `gx-compile::layout` intrinsic entry replacement on the face; for a real card `gx-front::lower::lanes::m1p_loyalty::intrinsic_defense` lowers the printed defense to an `Ability::Enter` of `Counter::Defense` (`scenarios/310/a-real-battle-enters-with-its-printed-defense.scn`) | `compile` | follows |
 | 310.4c | Defense on the battlefield is its defense counters | `gx-view::chars` reads `COUNTERS` | `view` | follows |
 | 310.5 | Battles can be attacked | `gx-core::control::combat` attackable set | `frame` | follows |
 | 310.6 | Damage removes defense counters | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3h) | `op` | follows |
