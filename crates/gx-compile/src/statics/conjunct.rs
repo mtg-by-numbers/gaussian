@@ -73,7 +73,9 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Commander => return Err(atom("commander")),
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
-        Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
+        Filter::AttackingPlayer(_) | Filter::AttackingPlayerOrWalker(_) => {
+            return Err("engine:attacking player not built".into());
+        }
         // CR 122.1, 611.3a: a count of counters is no walk test; the program
         // scope counts them (`program_scope`, FILT-14).
         Filter::Counters { .. } => return Err(atom("counters")),

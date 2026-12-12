@@ -187,15 +187,15 @@ impl Active {
         self.n == 0
     }
 
-    /// The (increase, reduction) pips of the modifiers whose filter the
-    /// spell `c` passes (CR 601.2f, 118.7).
+    /// The (increase, reduction, coloured-only reduction) pips of the
+    /// modifiers whose filter the spell `c` passes (CR 601.2f, 118.7).
     pub(super) fn apply(
         &self,
         prog: &dyn Program,
         c: &Candidate,
         entry: Option<&gx_state::store::d06_layers::ChEntry>,
-    ) -> (Pips, Pips) {
-        let (mut inc, mut red): (Pips, Pips) = ([0; 8], [0; 8]);
+    ) -> (Pips, Pips, Pips) {
+        let (mut inc, mut red, mut only): (Pips, Pips, Pips) = ([0; 8], [0; 8], [0; 8]);
         for r in self.rows.iter().take(self.n) {
             let Some(m) = prog
                 .cost_mods(r.card, r.meta & 15)
@@ -232,6 +232,8 @@ impl Active {
             }
             let to = if m.flags & flag::INCREASE != 0 {
                 &mut inc
+            } else if m.flags & flag::COLOURED_ONLY != 0 {
+                &mut only
             } else {
                 &mut red
             };
@@ -245,7 +247,7 @@ impl Active {
                 }
             }
         }
-        (inc, red)
+        (inc, red, only)
     }
 
     /// The candidate of a spell not yet cast: face `face` of card `card`
@@ -409,14 +411,14 @@ pub(super) fn filter_candidate(
     cand
 }
 
-/// The (increase, reduction) pips of the spell `o` on the stack, read at
-/// stage `TOTAL` (CR 601.2f): its controller is the caster. Zero, with one
-/// program read, when the program has no cost modifier.
+/// The (increase, reduction, coloured-only reduction) pips of the spell `o`
+/// on the stack, read at stage `TOTAL` (CR 601.2f): its controller is the
+/// caster. Zero, with one program read, when the program has no cost modifier.
 pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
-) -> Result<(Pips, Pips), StepError> {
-    let (inc, mut red) = battlefield_at_total(cx, o)?;
+) -> Result<(Pips, Pips, Pips), StepError> {
+    let (inc, mut red, only) = battlefield_at_total(cx, o)?;
     // 601.2f, 708.2a: the spell's own "costs {N} less" joins the battlefield's
     // (absent on a face-down spell, which has no abilities).
     if cx.env.has_casting
@@ -432,17 +434,17 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             *r = r.saturating_add(p);
         }
     }
-    Ok((inc, red))
+    Ok((inc, red, only))
 }
 
 /// [`at_total`]'s modifiers of the battlefield's statics alone.
 fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
-) -> Result<(Pips, Pips), StepError> {
+) -> Result<(Pips, Pips, Pips), StepError> {
     let prog = cx.env.derive.prog;
     if !prog.has_cost_mods() {
-        return Ok(([0; 8], [0; 8]));
+        return Ok(([0; 8], [0; 8], [0; 8]));
     }
     let caster =
         cx.g.regions()
@@ -452,7 +454,7 @@ fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let mut active = Active::NONE;
     Active::collect(cx, caster, &mut active)?;
     if active.is_empty() {
-        return Ok(([0; 8], [0; 8]));
+        return Ok(([0; 8], [0; 8], [0; 8]));
     }
     let (c, e) = active.object_candidate(cx, o)?;
     Ok(active.apply(prog, &c, e.as_ref()))
@@ -560,7 +562,7 @@ pub(super) fn pays_with<
         }
         own
     };
-    let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
+    let (inc, red, only) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {
             let is_cmdr = active.commanders
                 && cx
@@ -571,13 +573,13 @@ pub(super) fn pays_with<
                     .is_some_and(chars::is_commander);
             let pt = chars_pt(cx, slot, face, opt.face_down);
             let c = active.face_candidate(prog, seat, (card, face), opt.face_down, pt, is_cmdr);
-            let (inc, mut red) = active.apply(prog, &c, None);
+            let (inc, mut red, only) = active.apply(prog, &c, None);
             for (r, p) in red.iter_mut().zip(own) {
                 *r = r.saturating_add(p);
             }
-            (inc, red)
+            (inc, red, only)
         }
-        None => ([0; 8], own),
+        None => ([0; 8], own, [0; 8]),
     };
     // CR 903.3, 702.66a: when any modifier filters on commanderness, or the
     // card is in the graveyard (a delve copy there has one fewer card to exile
@@ -600,7 +602,7 @@ pub(super) fn pays_with<
             (slot, card, face),
             spell,
             memo.supply(),
-            (&inc, &red),
+            (&inc, &red, &only),
             opt.command,
         )
     {
@@ -609,7 +611,7 @@ pub(super) fn pays_with<
         }
         return Ok(ok);
     }
-    let total = crate::cost::total(&base, &[spell.additional], &inc, &red);
+    let total = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
     let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down);
     let ok = if opt.face_down.is_some() {
         memo.pays(&total, admit)

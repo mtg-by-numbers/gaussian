@@ -26,6 +26,7 @@
 
 mod arms;
 mod compare;
+mod nth;
 mod targets;
 mod turn_count;
 
@@ -333,6 +334,10 @@ fn tally<G: EmitStore + ?Sized>(
         .to_u32();
         let mut c = chars::candidate(prog, &e, o, f, Some(s));
         crate::facts::fill_turn_history(&mut c, f, &r, si);
+        // CR 508.1b, 506.4c: whom the creature attacks, for a filter that asks.
+        if f.reads_defender() && f.reads_combat_defender() {
+            c.defender = crate::control::combat::defender_code(&r, v, si, cx.controller, f);
+        }
         if pf::test(f, &c, cx) {
             n += if power {
                 i32::from(chars::power(v, si).unwrap_or(0))
@@ -483,66 +488,6 @@ fn life<G: EmitStore + ?Sized>(
         .seats
         .get(usize::from(seat))
         .is_some_and(|s| compare(s.life, c.cmp, c.value))
-}
-
-/// Whether the seat's this-turn tally of `c`'s kind equals its value (CR
-/// 603.2): a draw is one card (121.2), and life gained is the event's points
-/// (119.9), so a first gain (n = 1) holds when the tally is this gain's own
-/// amount.
-fn tally_nth<G: EmitStore + ?Sized>(
-    g: &mut G,
-    v: &gx_view::derive::View<'_>,
-    ctl: u8,
-    c: &Cond,
-    seen: Option<(&Event, &[Event])>,
-) -> bool {
-    let ev = seen.map(|(e, _)| e);
-    let later = seen.map_or(&[][..], |(_, l)| l);
-    let Some(raw) = c.tally_id() else {
-        return false;
-    };
-    // CR 102.1, 603.2: "during each of your turns" also asks whose turn it is.
-    // Engine point: the flag ignored, any turn counts.
-    if raw & tally::YOUR_TURN != 0
-        && g.regions().turn_plan.active != ctl
-        && !gx_state::mutant::on("your-turn-flag-ignored")
-    {
-        return false;
-    }
-    let id = usize::from(raw & !tally::YOUR_TURN);
-    let seat = if id as u16 == tally::CASTS {
-        let Some(s) = event_seat(g, v, ev) else {
-            return false;
-        };
-        s
-    } else {
-        ctl
-    };
-    let counted = g
-        .regions()
-        .history
-        .get(usize::from(seat))
-        .and_then(|row| row.get(id))
-        .copied();
-    let Some(counted) = counted else { return false };
-    match id as u16 {
-        tally::DRAWS | tally::CASTS => i32::from(counted) == i32::from(c.value),
-        tally::LIFE_GAINED => ev.is_some_and(|e| {
-            // CR 119.9: a gain of 0 is no gain event, so it is never "the
-            // first time" either. CR 603.2, 120.3f: gains of one batch (two
-            // sources with lifelink dealing damage together) are all folded
-            // before any is observed, so the gains after this one are not
-            // part of what came before it.
-            let after: u32 = later
-                .iter()
-                .filter(|l| l.event_kind() == Some(K::GainLife) && l.seat() == e.seat())
-                .fold(0, |n, l| n.saturating_add(l.b));
-            e.event_kind() == Some(K::GainLife)
-                && e.b != 0
-                && i64::from(counted) - i64::from(after) == i64::from(e.b.min(i32::MAX as u32))
-        }),
-        _ => false,
-    }
 }
 
 /// Whether tally `id` compares as `c` says (CR 603.4, 500.4): the
@@ -703,7 +648,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // gained is the event's points (119.9), so a first gain (n = 1) holds
         // when nothing was gained before it, i.e. when the tally is this
         // gain's own amount.
-        cond::TALLY_NTH => tally_nth(g, &v, ctl, c, seen),
+        cond::TALLY_NTH => nth::tally_nth(g, &v, ctl, c, seen),
         // CR 603.2: per-object this-turn count under the link id in the filter slot.
         cond::OBJ_TURN_NTH => turn_count::obj_turn_nth(g, c, seen),
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which

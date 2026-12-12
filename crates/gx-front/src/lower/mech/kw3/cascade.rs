@@ -26,7 +26,19 @@ use gx_ir::value::{Cmp, Value as Num};
 
 /// CR 702.85a: the cascade trigger.
 pub(super) fn cascade() -> Ability {
-    let spell = || Num::Expr(Box::new(Expr::Of(Prop::ManaValue, ObjRef::Source)));
+    Ability::Triggered {
+        event: TriggerEvent::Cast {
+            players: PlayerSet::One(PlayerRef::You),
+            spells: Filter::SameObject(ObjRef::Source),
+        },
+        body: body(ObjRef::Source),
+    }
+}
+
+/// The cascade body of the spell `of`: the source for the spell's own trigger,
+/// the event's spell for one a permanent gives (CR 702.85a, 608.2h).
+pub(super) fn body(of: ObjRef) -> Body {
+    let spell = || Num::Expr(Box::new(Expr::Of(Prop::ManaValue, of)));
     let cmp = if toggle::on("cascade-at-most") {
         Cmp::Le
     } else {
@@ -43,22 +55,16 @@ pub(super) fn cascade() -> Ability {
     } else {
         Destination::LibraryBottom
     };
-    Ability::Triggered {
-        event: TriggerEvent::Cast {
-            players: PlayerSet::One(PlayerRef::You),
-            spells: Filter::SameObject(ObjRef::Source),
-        },
-        body: Body {
-            targets: Vec::new(),
-            effects: vec![Effect::Library(Box::new(Library::RevealUntilRest {
-                player: PlayerRef::You,
-                filter: found,
-                to: Dest::Zone(to),
-                rest: Rest::Bottom,
-                cast_free: Some(cap),
-                into: 0,
-            }))],
-            ..Default::default()
-        },
+    Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Library(Box::new(Library::RevealUntilRest {
+            player: PlayerRef::You,
+            filter: found,
+            to: Dest::Zone(to),
+            rest: Rest::Bottom,
+            cast_free: Some(cap),
+            into: 0,
+        }))],
+        ..Default::default()
     }
 }

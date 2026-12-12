@@ -143,6 +143,11 @@ pub const WORN: u8 = 31;
 /// a family that is granted to an object ("the next spell you cast this turn has
 /// convoke") must set its bit too when that grant is lowered.
 pub const FAMILY: u8 = 32;
+/// It is attacking the ability's controller or a planeswalker that controller
+/// controls (CR 508.1b, 506.4c): `EQ` is, `NE` is not. Read against
+/// [`Candidate::defender`]'s seat code, true for [`defender::YOU`] and
+/// [`defender::YOUR_WALKER`].
+pub const ATTACKING_SEAT_OR_WALKER: u8 = 33;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -181,6 +186,7 @@ pub const ALL: &[(u8, &str)] = &[
     (ATTACHED_TO_TARGET, "ATTACHED_TO_TARGET"),
     (WORN, "WORN"),
     (FAMILY, "FAMILY"),
+    (ATTACKING_SEAT_OR_WALKER, "ATTACKING_SEAT_OR_WALKER"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching

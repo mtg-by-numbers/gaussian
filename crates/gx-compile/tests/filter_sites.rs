@@ -140,6 +140,10 @@ fn a_target_reduction_refuses_the_facts_it_does_not_fill() {
         ),
         (all(Filter::AttackedControllerThisCombat), "the attacked player"),
         (
+            all(Filter::AttackingPlayerOrWalker(Relation::You)),
+            "the attacked player",
+        ),
+        (
             all(Filter::AttachedTo(ObjRef::Source)),
             "an attachment",
         ),

@@ -1,0 +1,58 @@
+# A real legendary 4/3 (Oracle id f74888ee-5086-49a6-ae74-fd9894f46332) whose
+# attack trigger targets a creature and makes it unable to be blocked this turn
+# by creatures with power 2 or less (CR 509.1b, 611.2a, 611.2c). It targets
+# itself: a 2/2 (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is not offered
+# as its blocker, a 3/3 (Oracle id 18202185-f9d4-446a-b34e-fae9800240f9) is, and
+# the same 2/2 may block the other attacker, which the effect never named.
+# Four seats.
+scenario a-real-attack-trigger-bars-small-blockers-from-its-target
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Dawn Fox" oracle f74888ee-5086-49a6-ae74-fd9894f46332
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Ogre" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 battlefield "Dawn Fox" as @fox
+card p1 battlefield "Moss Bear" as @other
+card p2 battlefield "Moss Bear" as @small
+card p2 battlefield "Plain Ogre" as @big
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @fox p2
+p1 attack @other p2
+
+[expect]
+decision p1 choose
+offered target @fox
+offered target @other
+
+[actions]
+p1 choose @fox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @small @fox
+offered block @big @fox
+offered block @small @other

@@ -358,6 +358,7 @@ impl Program for OracleBook {
         fn has_rules(&self) -> bool;
         fn has_unless_rules(&self) -> bool;
         fn has_combat_checks(&self) -> bool;
+        fn effect_block(&self, routine: u16, part: u8) -> Option<&CombatCheck>;
         fn has_player_rules(&self) -> bool;
         fn has_turn_rules(&self) -> bool;
         fn has_play_permits(&self) -> bool;

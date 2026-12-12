@@ -25,7 +25,8 @@ on fork PRs): `tools/gate.sh --group static|lint|test|bench [--shard I/K] [--bas
 - `static`: the spike checks, every Python test, the generator tests, the reference client's
   checks, shell, python, deny, no-alloc, census-data.
 - `lint`: clippy, `cargo fmt --check`, no-std, doctests, ratchet, bazel-test-data, fixtures.
-- `test`: `bazelisk test` over the shard's crates (`--pr`: only the crates the diff touches).
+- `test`: `bazelisk test` over the shard's crates (`--pr`: only the crates the
+  diff touches and their dependents).
 - `bench`: `bench-regress` over the shard's gated rows (not in the pull request set).
 
 Add, check or remove a CI worker box with `ops/runner/worker.sh` ([`ops/runner/README.md`](ops/runner/README.md)).
@@ -69,7 +70,8 @@ There is no merge queue (off by owner decision, D29; do not propose it). A chang
 ([`docs/hld/23-merge-queue.md`](docs/hld/23-merge-queue.md)):
 
 1. **The `pr` check**, on a non-draft pull request to main from this repository: `static`, `lint` and
-   the tests of the crates the diff touches (a diff of the gate's own machinery runs every test).
+   the tests of the crates the diff touches and of every crate that depends on them (a diff of the gate's
+   own machinery runs every test).
    `tools/ci/verdict.py` joins the jobs into the one status: `success` only when every group ran and
    passed; a skipped group is never green. It does not run the bench: a diff on a benched path is
    measured and labelled by opsd (see Protected paths).
@@ -153,10 +155,11 @@ A pull request that changes one of them needs the label `owner-ok`: `tools/ci/ow
 naming each protected file it refuses, and the pins bot's `bot/pins` may change the derived pins only.
 
 A pull request that touches a path the gated bench rows read (the crates `gx-bench` builds, the generator's
-inputs and the layout and spec TOMLs; `python3 tools/ci/benched.py --list`) carries the label `benched=true`: the
-pull request set skips the bench, so `tools/ci/benched.py` fails the `benched` step of the `pr` check without
-it (`bot/pins` is exempt; the 2-hourly run on main runs the bench itself). opsd measures the pull request's
-head and adds the label; an author never adds it and never runs the bench. Line 1 of the body is
+inputs and the layout and spec TOMLs; `python3 tools/ci/benched.py --list`) is measured by opsd, which adds the
+label `benched=true` and merges only a head it measured itself (`bot/pins` is exempt; the 2-hourly run on main
+runs the bench itself). The `pr` check skips the bench, and its `benched` step only reports: a green `pr` does
+not say that the head was measured. So never merge such a pull request by hand: that skips the only guard. An
+author never adds the label and never runs the bench. Line 1 of the body is
 `Bench: opsd to measure head <full sha>`. A new head is measured again.
 
 ## Signing

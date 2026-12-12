@@ -77,6 +77,7 @@ fn a_generic_reduction_for_you_lowers() {
             pips: vec![(None, 1)],
             increase: false,
             scale: Scale::Fixed,
+            coloured_only: false,
         }
     );
 }
@@ -110,16 +111,38 @@ fn a_cost_that_counts_refuses_by_shape() {
         refusal(costred::ability(&json(&x)).unwrap()),
         "shape:cost amount"
     );
-    let x = cost(YOU, &reduce(&constant(1), r#""Red""#, false), ANY);
-    assert_eq!(
-        refusal(costred::ability(&json(&x)).unwrap()),
-        "shape:cost spill"
-    );
     let life = r#"{"Increase":{"parts":[{"Life":{"args":3,"kind":"Constant"}}]}}"#;
     let x = cost(YOU, life, ANY);
     assert_eq!(
         refusal(costred::ability(&json(&x)).unwrap()),
         "shape:cost increase"
+    );
+}
+
+/// A coloured reduction that does not spill lowers coloured mana only (CR 118.7,
+/// 601.2f); the same amount that spills does not carry the mark.
+#[test]
+fn a_coloured_reduction_that_does_not_spill_is_coloured_only() {
+    let x = cost(YOU, &reduce(&constant(1), r#""Red""#, false), ANY);
+    let m = lowered(&x);
+    assert!(m.coloured_only);
+    assert_eq!(m.pips, vec![(Some(Mana::R), 1)]);
+    let x = cost(YOU, &reduce(&constant(1), r#""Red""#, true), ANY);
+    assert!(!lowered(&x).coloured_only);
+    // A generic reduction that does not spill is the ordinary reduction.
+    let x = cost(YOU, &reduce(&constant(1), "null", false), ANY);
+    assert!(!lowered(&x).coloured_only);
+}
+
+/// One `Reduce` of both kinds stays refused: `spill_into_generic` is one flag
+/// for the whole modifier.
+#[test]
+fn a_reduction_mixing_coloured_only_and_generic_refuses() {
+    let m = r#"{"Reduce":{"reductions":[{"amount":{"args":1,"kind":"Constant"},"color":"Red"},{"amount":{"args":1,"kind":"Constant"},"color":null}],"spill_into_generic":false}}"#;
+    let x = cost(YOU, m, ANY);
+    assert_eq!(
+        refusal(costred::ability(&json(&x)).unwrap()),
+        "shape:cost spill"
     );
 }
 
@@ -142,6 +165,7 @@ fn a_reduction_per_plus_one_counter_on_source_lowers() {
             pips: vec![(None, 1)],
             increase: false,
             scale: Scale::PerSourceCounter(Counter::PlusOne),
+            coloured_only: false,
         }
     );
     let named = r#"{"args":{"information":"CurrentOrLastKnown","kind":{"Named":"OilCounter"},"recipients":{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"}},"kind":"CountCounters"}"#;

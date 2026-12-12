@@ -437,6 +437,7 @@ fn compile_class_refuses_ungated_abilities_at_level_2_and_3() {
                 pips: vec![(None, 1)],
                 increase: false,
                 scale: Scale::Fixed,
+                coloured_only: false,
             })),
             &[],
         ),
@@ -560,6 +561,7 @@ fn compile_class_allows_face_wide_abilities_at_level_1() {
             pips: vec![(None, 1)],
             increase: false,
             scale: Scale::Fixed,
+            coloured_only: false,
         })),
         Ability::Static(StaticAbility {
             scope: Scope::This,

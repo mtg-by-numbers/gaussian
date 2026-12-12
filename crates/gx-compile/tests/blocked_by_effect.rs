@@ -1,0 +1,90 @@
+//! "Target creature can't be blocked by [blockers] this turn" from a
+//! resolving effect (CR 509.1b, 611.2a): the effect part is a marked rules
+//! part and its blocker filter rides with it as a combat check the program
+//! serves by (routine, part). A set recipient and the opposite direction
+//! ("target creature can't block this creature") keep a named refusal.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{self, Row};
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::change::Change;
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Prop, Zone};
+use gx_ir::value::{Cmp, Value};
+use gx_prog::combat::Kind;
+use gx_prog::filter::{atom, cmp};
+
+fn small() -> Filter {
+    Filter::Compare(Prop::Power, Cmp::Le, Value::Fixed(2))
+}
+
+fn card(on: Recipient, changes: Vec<Change>) -> Card {
+    Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Spell(Body {
+            targets: vec![Target {
+                kind: TargetKind::Object(Zone::Battlefield),
+                filter: Filter::Type(CardType::Creature),
+                players: Players::All,
+            }],
+            effects: vec![Effect::Continuous(Continuous {
+                duration: Duration::EndOfTurn,
+                changes,
+                on,
+            })],
+            ..Default::default()
+        })],
+        ..Card::default()
+    }
+}
+
+fn compile(on: Recipient, changes: Vec<Change>) -> Result<Row, String> {
+    layout::compile(&card(on, changes), &Subtypes::default())
+}
+
+#[test]
+fn a_blocked_by_effect_compiles_to_a_marked_part_with_its_check() {
+    let row = compile(
+        Recipient::Target(0),
+        vec![Change::BlockedBy(Box::new(small()))],
+    )
+    .expect("a blocked-by effect compiles");
+    let part = &row.effects.spell[0][0];
+    let c = part.block.as_deref().expect("the part carries its check");
+    assert_eq!(c.kind, Kind::CantBeBlockedBy);
+    assert!(c.who.is_any());
+    let a = &c.by.atoms[0];
+    assert_eq!((a.kind, a.cmp, a.value), (atom::POWER, cmp::LE, 2));
+}
+
+#[test]
+fn an_except_by_effect_is_one_negated_filter() {
+    let not = Filter::Not(Box::new(Filter::AnyOf(vec![
+        Filter::Type(CardType::Artifact),
+        Filter::Subtype("Wall".into()),
+    ])));
+    let row = compile(Recipient::Target(0), vec![Change::BlockedBy(Box::new(not))])
+        .expect("an except-by effect compiles");
+    assert!(row.effects.spell[0][0].block.is_some());
+}
+
+#[test]
+fn a_set_recipient_and_the_other_direction_keep_a_named_refusal() {
+    let set = Recipient::Objects(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Type(CardType::Creature),
+    });
+    let e = compile(set, vec![Change::BlockedBy(Box::new(small()))]).expect_err("a set refuses");
+    assert_eq!(e, "engine:blocked by effect set");
+    let e = compile(
+        Recipient::Target(0),
+        vec![Change::CantBlock(Box::new(Filter::SameObject(ObjRef::Source)))],
+    )
+    .expect_err("the other direction refuses");
+    assert_eq!(e, "engine:cant block by effect");
+}

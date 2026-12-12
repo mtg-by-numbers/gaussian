@@ -1,0 +1,57 @@
+# CR 702.85a, 601.2a, 603.2: the real legendary creature that gives cascade twice
+# to the colourless spells its controller casts from hand with mana value 7 or
+# more (Oracle id ec726c54-987b-48ed-8ffa-ec73a5e35333) gives nothing to a spell
+# cast from exile. The real mana value 8 creature printed with two instances of
+# cascade (Oracle id ad9b7fbc-61c8-43ee-a65c-99206fd1e4df) is cast from hand;
+# its first trigger finds the real colourless mana value 7 creature (Oracle id
+# a8b9e29d-e757-4758-8c5e-7013853e2e92) and casts it from exile: no cascade
+# trigger of the permanent goes on the stack above it. Four seats.
+scenario a-real-given-cascade-ignores-a-spell-cast-from-exile
+cites 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag keyword trigger zone decision oracle multiplayer
+def "Void Granter" oracle ec726c54-987b-48ed-8ffa-ec73a5e35333
+def "Twin Cascader" oracle ad9b7fbc-61c8-43ee-a65c-99206fd1e4df
+def "Big Drifter" oracle a8b9e29d-e757-4758-8c5e-7013853e2e92
+
+[setup]
+card p1 battlefield "Void Granter" as @granter
+card p1 hand "Twin Cascader" as @twin
+mana p1 {5}{G}{U}{R}
+card p1 library "Big Drifter" as @big
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @twin
+
+[expect]
+zone @twin stack
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @big exile
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @big stack
+count p1 stack 3
+decision p1 priority main1

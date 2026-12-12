@@ -96,23 +96,41 @@ fn nth_count(test: &Value) -> Result<u8, Refusal> {
 }
 
 /// "The Nth time this turn" around an event (CR 603.2): the engine counts
-/// draws card by card (CR 121.2), life point by point (CR 119.9),
-/// unfiltered spell casts per player (CR 601.2) and the source's own first
-/// attack of the turn (CR 508.1); any other event refuses.
+/// draws card by card (CR 121.2) for one player or several, spells cast per
+/// player (CR 601.2) unfiltered, as "not a creature" or as "an instant or a
+/// sorcery" (CR 205.2a), life gained (CR 119.9, the
+/// controller's), and the source's own first attack of the
+/// turn (CR 508.1); any other event refuses.
 fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
     let you = |p: PlayerSet| p == PlayerSet::One(PlayerRef::You);
+    let others =
+        |p: PlayerSet| you(p) || matches!(p, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You));
     match &ev {
-        TriggerEvent::Draws(p) | TriggerEvent::GainsLife(p) if you(*p) => {}
-        TriggerEvent::Cast {
-            spells: Filter::Any,
-            ..
-        } => {}
+        TriggerEvent::Draws(p) if others(*p) => {}
+        TriggerEvent::GainsLife(p) if you(*p) => {}
+        TriggerEvent::Cast { spells, .. } if counted_spells(spells) => {}
         // CR 603.2, 508.1: "the first time this creature attacks each turn",
         // counted by the object's own declared attacks (CR 508.4).
         TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)) if n == 1 => {}
         _ => return Err(shape("nth each turn")),
     }
     Ok(TriggerEvent::NthEachTurn(Box::new(ev), n))
+}
+
+/// The spell kinds the seat's cast tallies count (CR 601.2i, 205.2a): any,
+/// "not a creature" and "an instant or a sorcery"; another kind has no tally.
+fn counted_spells(f: &Filter) -> bool {
+    use gx_ir::filter::CardType as T;
+    match f {
+        Filter::Any => true,
+        Filter::Not(x) => **x == Filter::Type(T::Creature),
+        Filter::AnyOf(xs) => matches!(
+            xs.as_slice(),
+            [Filter::Type(T::Instant), Filter::Type(T::Sorcery)]
+                | [Filter::Type(T::Sorcery), Filter::Type(T::Instant)]
+        ),
+        _ => false,
+    }
 }
 
 /// The players of a "commits a crime" event `a` (CR 700.13): it names no object.

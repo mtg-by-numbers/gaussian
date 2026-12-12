@@ -191,6 +191,27 @@ fn an_attacking_target_player_refuses() {
     );
 }
 
+/// "Attacking you or a planeswalker you control" compiles to its own atom
+/// (CR 508.1b, 506.4c), `Relation::You` only; any other relation refuses by
+/// name.
+#[test]
+fn an_attacking_player_or_walker_filter_compiles_for_you_only() {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Destroy(battlefield(Filter::AttackingPlayerOrWalker(
+            Relation::You,
+        )))],
+        ..Default::default()
+    };
+    compile(&body, &Subtypes::default()).expect("the filter compiles");
+    assert_eq!(
+        refusal(Effect::Destroy(battlefield(
+            Filter::AttackingPlayerOrWalker(Relation::Opponent)
+        ))),
+        "engine:attacking player or planeswalker relation"
+    );
+}
+
 #[test]
 fn the_last_known_attachment_is_an_operand() {
     // CR 608.2h, 303.4: the host now, or the one the source last had, read

@@ -521,6 +521,7 @@ pub(crate) fn judge_as(
                 && !((grant_ok || replace_ok) && k == "ReplacementActive::Battlefield")
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
+                && !mech::kw3::cascade_given::exempt(a, k)
             {
                 missing_set.insert(k.clone());
             }

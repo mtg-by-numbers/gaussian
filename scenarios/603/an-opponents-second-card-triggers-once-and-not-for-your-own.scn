@@ -1,0 +1,46 @@
+# The flash flyer (Oracle id a984db23-40ea-428d-829f-e944267280f8) draws its
+# controller a card when an opponent draws their second card in a turn, read in
+# that opponent's own tally (CR 603.2, 121.2). Cards are drawn one at a time:
+# an opponent drawing three at once triggers it once, at the second card, and
+# the controller's own second card triggers nothing.
+scenario an-opponents-second-card-triggers-once-and-not-for-your-own
+cites 603.2h 121.2
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger draw multiplayer oracle
+def "Flash Flyer" oracle a984db23-40ea-428d-829f-e944267280f8
+
+[setup]
+card p1 battlefield "Flash Flyer"
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p2 main1
+priority p2
+
+# The controller draws two cards: its own tally, no trigger.
+[actions]
+p1 op DRAW p1 2
+
+[expect]
+events Draw 2
+events TriggerPend 0
+
+# An opponent draws three at once: one trigger, not zero and not two.
+[actions]
+p1 op DRAW p3 3
+
+[expect]
+events Draw 5
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 library 17

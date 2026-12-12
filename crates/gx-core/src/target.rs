@@ -31,6 +31,7 @@ use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
+use crate::control::combat::defender_code;
 use crate::control::{Ctx, GameStore, StepError, player_rules};
 use crate::exec::{SEAT_LIMIT, zone_code};
 
@@ -383,7 +384,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
             spec.filter.reads_combat_defender()
         };
         if fill_defender {
-            c.defender = crate::control::combat::defender_code(&regions, si, by, &spec.filter);
+            c.defender = defender_code(&regions, &cx.d.view(), si, by, &spec.filter);
         }
         c.turn_history = crate::facts::turn_history_of(&regions, si);
     }
