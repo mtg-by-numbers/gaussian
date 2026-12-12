@@ -25,7 +25,9 @@ use gx_search::tree::key::EdgeKey;
 use gx_search::tree::node::{NONE, Tree};
 use gx_search::tree::tt::Tt;
 use gx_search::tree::{Outcome, Searcher};
+use gx_prog::spell::tally::{CASTS, Clamp};
 use gx_state::event::EmitStore;
+use gx_state::fork::n4;
 
 use super::roots;
 use super::{GATE, SEED, outcome};
@@ -193,7 +195,7 @@ fn key_ignores_the_redeal() {
             {
                 continue;
             }
-            keys.push(tt.key(&g, seat));
+            keys.push(tt.key(&g, &Clamp::MASKED, seat));
             worlds += 1;
         }
         assert!(
@@ -218,7 +220,7 @@ fn key_ignores_the_redeal() {
         }
         let at = keys[0];
         g.regions().seats[usize::from(seat)].life += 1;
-        let moved = tt.key(&g, seat);
+        let moved = tt.key(&g, &Clamp::MASKED, seat);
         assert_ne!(
             moved, at,
             "root {i} ({}): a point of life did not move the key",
@@ -263,4 +265,30 @@ fn a_repeated_position_on_the_path_ends_the_simulation_shard_e() {
         cycles += one.tt_cycles;
     }
     assert!(cycles > 0, "no simulation met its own path");
+}
+
+/// (o) Two positions that differ only in a this-turn tally across a
+/// threshold the program compares share a key when its cap is 0 and have two
+/// when the cap is the constant plus one (CR 104.4b, 500.4, 611.3a).
+#[test]
+fn key_tells_a_tally_threshold_apart_under_the_programs_cap() {
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let r = fx.all().next().expect("a root");
+    let seat = r.dec.answerer;
+    let mut tt = Tt::new(64);
+    let mut g = Box::new(St::EMPTY);
+    n4::copy_store(&r.g, &mut g);
+    let id = usize::from(CASTS);
+    let s = usize::from(seat);
+    g.regions().history[s][id] = 1;
+    let mut cap = Clamp::MASKED;
+    cap.compares(CASTS, 2);
+    assert_eq!(cap.of(id), 3);
+    let (m1, c1) = (tt.key(&g, &Clamp::MASKED, seat), tt.key(&g, &cap, seat));
+    g.regions().history[s][id] = 2;
+    let (m2, c2) = (tt.key(&g, &Clamp::MASKED, seat), tt.key(&g, &cap, seat));
+    assert_eq!(m1, m2, "cap 0: one key");
+    assert_ne!(c1, c2, "cap 3: two keys");
 }

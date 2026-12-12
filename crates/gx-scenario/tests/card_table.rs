@@ -282,3 +282,27 @@ fn replacement_routine_serves_activated_and_triggered_abilities() {
     assert_eq!((d1.affected, d1.source), (filter::ANY, filter::SELF));
     assert!(prog.repl_routine_at(r, 2).is_none());
 }
+
+/// A def whose op text reads a this-turn tally with `GET_TALLY` keeps that
+/// tally whole in the program's loop cap, whatever it is compared with; a def
+/// without one masks it (CR 104.4b, 733.4, 500.4).
+#[test]
+fn a_def_reading_a_tally_keeps_it_whole() {
+    use gx_scenario::run::engine::{Mutation, ScenarioProgram};
+    use gx_view::ce::part::Program;
+    let head = "scenario t\ncites 500.4\nsource cr-rule 500.4\nseats 2\n";
+    let build = |does: &str| {
+        let text = format!(
+            "{head}def \"Counter\" creature 1/1 activated {{0}} \"{does}RET\"\n[setup]\n"
+        );
+        let sc = dsl::parse(&text).expect("parses");
+        let defs: Vec<_> = sc.defs.iter().map(|s| &s.item).collect();
+        *ScenarioProgram::new(&defs, Mutation::None)
+            .expect("program builds")
+            .tally_clamp()
+    };
+    let read = build("GET_TALLY r1, ctx.controller, #3; ");
+    assert_eq!(read.of(3), u16::MAX);
+    assert_eq!(read.of(2), 0);
+    assert_eq!(build("").of(3), 0);
+}

@@ -289,3 +289,32 @@ fn spell_cast_and_sacrifice_histories_compile() {
         );
     }
 }
+
+/// CR 611.3a, 500.4, 104.4b: a static that applies while a tally is at least
+/// 2 puts that tally's cap at 3 in its row (the loop fingerprint and the
+/// search's position key tell the two sides of the threshold apart).
+#[test]
+fn a_static_tally_condition_notes_its_cap() {
+    use gx_ir::ability::Ability;
+    use gx_ir::card::Card;
+    use gx_ir::change::{Amount, Change};
+    use gx_ir::filter::CardType;
+    use gx_ir::statics::{Scope, StaticAbility, StaticCond};
+    let s = StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::Pump {
+            power: Amount::Fixed(1),
+            toughness: Amount::Fixed(1),
+        }],
+        cond: Some(StaticCond::TurnHistory(History::SpellsCast, 2)),
+    };
+    let card = Card {
+        types: vec![CardType::Creature],
+        pt: Some((1, 1)),
+        abilities: vec![Ability::Static(s)],
+        ..Card::default()
+    };
+    let row = gx_compile::layout::compile(&card, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.tally_clamp().of(usize::from(tally::CASTS)), 3);
+    assert_eq!(row.tally_clamp().of(usize::from(tally::DRAWS)), 0);
+}

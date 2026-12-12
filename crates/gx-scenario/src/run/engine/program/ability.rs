@@ -483,11 +483,26 @@ pub(super) fn granted(
     list.iter().map(|t| trigger_row(t, ids, m)).collect()
 }
 
-/// The tallies its trigger conditions compare (`Program::tally_clamp`).
+/// The tallies its trigger conditions compare (`Program::tally_clamp`), and
+/// every tally a routine reads with `GET_TALLY`, kept whole: the comparison is
+/// not parsed (CR 104.4b, 733.4, 500.4).
 pub(super) fn tally_of(
     conds: &std::collections::BTreeMap<u16, Cond>,
+    rows: &[super::row::Row],
 ) -> gx_prog::spell::tally::Clamp {
     let mut all = gx_prog::spell::tally::Clamp::MASKED;
     conds.values().for_each(|c| all.row(c));
+    let mut reads = |ops: &[Op]| {
+        for op in ops {
+            if op.opcode == gx_prog::op::Opcode::GetTally as u8 {
+                all.unbounded(op.c);
+            }
+        }
+    };
+    for r in rows {
+        reads(&r.ops);
+        r.abilities.iter().for_each(|a| reads(&a.ops));
+        r.triggers.iter().for_each(|t| reads(&t.ops));
+    }
     all
 }
