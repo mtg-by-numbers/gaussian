@@ -139,6 +139,7 @@ files! {
     filter_operand = "filter_operand.rs",
     filter_subtype_set = "filter_subtype_set.rs",
     filter_vs_tree = "filter_vs_tree.rs",
+    flashback_cost = "flashback_cost.rs",
     flex_pips = "flex_pips.rs",
     freerunning = "freerunning.rs",
     fx10_layout = "fx10_layout.rs",

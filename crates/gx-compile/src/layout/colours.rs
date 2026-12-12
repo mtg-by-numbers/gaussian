@@ -187,6 +187,7 @@ fn casting_colours(c: &Casting) -> u8 {
             .iter()
             .filter_map(|(c, _)| c.filter(|m| (*m as u8) < 5))
             .fold(0, |b, m| b | 1 << (m as u8)),
+        Casting::Flashback(FlashCost::Cost(c)) => parts_colours(&c.parts),
         Casting::Flashback(FlashCost::Printed)
         | Casting::Affinity(_)
         | Casting::AffinitySubtype(_)

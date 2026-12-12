@@ -1,0 +1,29 @@
+# The life of a flashback cost is paid only when the card is cast with
+# flashback: cast from the hand for its mana cost, it costs no life
+# (CR 702.34a, 118.9, 601.2b).
+scenario a-flashback-with-life-cast-from-hand-pays-no-life
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast keyword flashback cost
+def "Ember Verse" sorcery cost {2}{R} alt-cost "{R}" alt-life 3 target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Ember Verse" as @verse
+mana p1 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse target p2
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+life p2 19
+zone @verse graveyard
+pool p1 0

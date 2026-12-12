@@ -78,6 +78,12 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
         row.casting.push(Casting {
             flags: casting::flag::FLASHBACK,
             pips: pips(m, false)?,
+            // CR 702.34a, 118.3: the life beside the mana, as the front lowers it.
+            alt: w.alt_life.map_or(casting::Casting::NONE.alt, |n| Leg {
+                kind: leg::LIFE,
+                n,
+                ..casting::Casting::NONE.alt
+            }),
             ..Default::default()
         });
     }

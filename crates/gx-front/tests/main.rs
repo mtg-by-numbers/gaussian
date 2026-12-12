@@ -106,6 +106,7 @@ files! {
     fight = "fight.rs",
     fight_each = "fight_each.rs",
     fixed_targets = "fixed_targets.rs",
+    flashback_cost = "flashback_cost.rs",
     freerunning = "freerunning.rs",
     game_end_prohibition = "game_end_prohibition.rs",
     gift = "gift.rs",
