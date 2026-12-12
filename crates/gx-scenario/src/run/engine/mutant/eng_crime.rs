@@ -1,3 +1,4 @@
+// group: EngCrime + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_crime`: the engine points for
 //! committing a crime (CR 700.13). A variant is a one-line wrong branch behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for

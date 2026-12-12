@@ -1,3 +1,4 @@
+// group: EngCopyException + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_copy_exception`: engine points for
 //! the copy exceptions that change types and supertypes (CR 707.9b). A
 //! variant is a one-line wrong branch behind `gx_state::mutant::on("name")`;

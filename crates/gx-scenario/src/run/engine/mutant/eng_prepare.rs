@@ -1,3 +1,4 @@
+// group: EngPrepare + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_prepare`: engine points for prepared
 //! permanents (CR 723.3, 723.3a, 723.3c; `docs/rules/723-prepare.md`). A variant is
 //! a one-line wrong branch in `gx-core` behind `gx_state::mutant::on("name")`;
@@ -39,7 +40,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PreparedStaysAfterCast,
-        &["601.2i", "723.3c"],
+        &["723.3c"],
         &[
             "the-controller-casts-the-prepare-spell-copy-and-the-permanent-is-unprepared",
         ],
