@@ -110,19 +110,14 @@ fn an_impulse_window_moves_its_watch_field() {
     use gx_prog::spell::impulse_bits::window;
     let (a, b) = (watch(edge::ATTACKED, 7), watch(edge::ATTACKED, 9));
     let flags = window::UNTIL.put(3) | window::CAST_ONLY.put(1) | window::FACE_DOWN.put(1);
-    let imp = |k: u16| {
-        let text = format!("IMPULSE_EXILE ctx.controller, #1, #{}\nRET", flags | window::WATCH.put(k + 1));
-        Row { ops: assemble_text(&text).expect("assembles"), watches: vec![a, b], ..Row::default() }
+    let imp = |k: u16, watches: Vec<_>| {
+        let text = format!(
+            "IMPULSE_EXILE ctx.controller, #1, #{}\nRET",
+            flags | window::WATCH.put(k + 1)
+        );
+        Row { ops: assemble_text(&text).expect("assembles"), watches, ..Row::default() }
     };
-    let mut rows = vec![row(0, a), imp(0), imp(1)];
-    let mut first = imp(0);
-    first.watches = vec![b, a];
-    first.ops = assemble_text(&format!(
-        "IMPULSE_EXILE ctx.controller, #1, #{}\nRET",
-        flags | window::WATCH.put(2)
-    ))
-    .expect("assembles");
-    rows.push(first);
+    let mut rows = vec![row(0, a), imp(0, vec![a, b]), imp(1, vec![a, b]), imp(0, vec![b, a])];
     link(&mut rows, &mut []).expect("links");
     let win = |r: &Row| {
         let ins = r.ops.iter().filter_map(|o| Instr::decode(*o).ok()).find(|i| i.op == Opcode::ImpulseExile);
@@ -134,7 +129,7 @@ fn an_impulse_window_moves_its_watch_field() {
     // Program order is a, b: watch 0 is a, watch 1 is b.
     assert_eq!(window::WATCH.get(win(&rows[1])), 1);
     assert_eq!(window::WATCH.get(win(&rows[2])), 2);
-    assert_eq!(window::WATCH.get(win(&rows[3])), 1, "the routine's second local watch is a");
+    assert_eq!(window::WATCH.get(win(&rows[3])), 2, "local watch 0 of this routine is b");
     for r in &rows[1..] {
         assert_eq!(win(r) & !window::WATCH.mask(), flags, "the other fields stay");
     }

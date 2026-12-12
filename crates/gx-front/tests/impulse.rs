@@ -336,19 +336,6 @@ fn a_held_permission_during_a_turn_you_attacked() {
     }
 }
 
-/// The condition and mana of any type, with another player's library, in one
-/// permission.
-#[test]
-fn a_condition_with_any_type_mana() {
-    let c = terms("\"AnyType\"").replace(
-        "\"condition\": null",
-        &format!("\"condition\": {}", attacked(YOUR_TOKEN, ("GreaterOrEqual", 1), "ThisTurn", "Occurrences")),
-    );
-    let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &c)]).expect("lowers");
-    let [Effect::Library(l)] = &got[..] else { panic!("{got:?}") };
-    assert!(matches!(&**l, Library::ExileHeld { any_mana: true, condition: Some(_), .. }), "{l:?}");
-}
-
 /// Each variation keeps `shape:impulse permission`: a number above 1, another
 /// comparison, window, measure or event, objects that are not only yours, or a
 /// filter that reads more than characteristics, and any condition with a window

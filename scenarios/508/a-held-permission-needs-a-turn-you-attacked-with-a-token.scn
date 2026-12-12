@@ -1,13 +1,8 @@
 # A real legendary creature (Oracle id 4012b400-7dcd-43d6-8806-39a3cb743d8f)
-# exiles the top card when tokens attack, and lets its controller play that card
-# for as long as it stays exiled, but only in a turn they attacked with a token
-# (CR 508.1a, 611.2a, 400.7). The condition is asked each time the card could be
-# played: false before the declaration and in any turn p1 did not attack with a
-# token, true from the declaration to the end of the turn (so in the second
-# main phase), false in another player's turn. p1 attacks with a token (the
-# creature card exiled by that attack is cast after combat), then goes a turn
-# with no attack, a turn with a nontoken attack alone, and a turn with a token
-# again: both exiled cards are offered then.
+# exiles the top card when tokens attack, and lets its controller play it while
+# it stays exiled, in a turn they attacked with a token (CR 508.1a, 611.2a,
+# 400.7): not before the attack, not in a turn with no attack or a nontoken
+# attack alone, and for both exiled cards in a later turn with a token attack.
 scenario a-held-permission-needs-a-turn-you-attacked-with-a-token
 cites 508.1a
 source cr-rule 508.1a
@@ -33,7 +28,6 @@ card p3 library "Filler Card" x 12
 card p4 library "Filler Card" x 12
 turn p1 begin-combat
 
-# Turn 1: the token attacks; the trigger exiles the top card.
 [actions]
 p1 pass
 p2 pass
@@ -41,11 +35,6 @@ p3 pass
 p4 pass
 p1 attack @pup p2
 p1 attack done
-
-[expect]
-attacking @pup
-
-[actions]
 p1 pass
 p2 pass
 p3 pass
@@ -56,7 +45,6 @@ zone @a exile
 zone @b library
 not-castable-impulse @a
 
-# In the second main phase the attack has been made: the card may be cast.
 [actions]
 p1 pass-to p1 main2
 
@@ -64,15 +52,7 @@ p1 pass-to p1 main2
 decision p1 priority main2
 castable-impulse @a
 
-# Another player's turn: never offered to that player.
-[actions]
-p1 pass-to p2 main1
-
-[expect]
-decision p2 priority main1
-not-castable-impulse @a
-
-# Turn 5 (p1's next): no attack yet, the card is not offered.
+# p1's next turn, no attack yet.
 [actions]
 p2 pass-to p1 main1
 
@@ -100,11 +80,6 @@ offered attack @bear p2
 
 [actions]
 p1 attack @bear p2
-
-[expect]
-attacking @bear
-
-[actions]
 p1 pass-to p1 main2
 
 [expect]

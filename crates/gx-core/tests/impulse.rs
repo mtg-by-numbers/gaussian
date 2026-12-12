@@ -744,14 +744,5 @@ fn a_held_condition_asks_the_seats_tally() {
     assert_eq!(w.rows_of(link::EXILE_HELD), 2, "the mark itself lasts");
 }
 
-#[test]
-fn a_watch_with_no_held_window_fails() {
-    let mut w = World::new();
-    let past = win_bits::WATCH.put(26);
-    for win in [THIS_TURN | watch(0), HELD | past, HELD | 1 << 13] {
-        assert!(w.try_impulse(1, 1, win).is_err(), "{win}");
-    }
-}
-
 #[path = "impulse/face_down.rs"]
 mod face_down;

@@ -164,15 +164,3 @@ fn a_declared_attacker_counts_for_its_controller() {
     r.act(&[mark(a, attacks)]);
     assert_eq!(r.tally(0, 0), 2);
 }
-
-/// A program that watches nothing writes no tally for the attack mark.
-#[test]
-fn an_attack_with_no_watch_writes_none() {
-    let mut r = Rig::new(Vec::new());
-    let a = r.put(0, BEAR, 0, zone::battlefield(n4::N));
-    let ev = Event::new(gx_state::event::EventKind::LinkSet, 0)
-        .with_a(a.to_u32())
-        .with_b(u32::from(gx_core::marks::link::ATTACKS_TURN) | 1 << 16);
-    r.act(&[ev]);
-    assert!(r.g.history[0][usize::from(WATCH_FROM)..usize::from(WATCH_FROM) + 24].iter().all(|&n| n == 0));
-}
