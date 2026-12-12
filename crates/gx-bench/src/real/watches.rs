@@ -9,13 +9,17 @@
 //! program's (`WATCH_FROM + position`) and the routine's loop-fingerprint caps
 //! with it, and empties the local lists; `Program::history_watches` serves the
 //! table. An id not in its routine's list is an error at build time, and so
-//! are more than [`MAX_WATCHES`] distinct watches: never a wrap.
+//! are more than [`MAX_WATCHES`] distinct watches: never a wrap. A held
+//! permission's `IMPULSE_EXILE` window names its watch in the field
+//! `gx_prog::spell::impulse_bits::window::WATCH` (bits 8 to 12), which [`link`]
+//! rewrites too.
 //! Pass-through of card data (D-M2). Same shape as [`super::copyex::link`].
 
 use gx_compile::layout::Row;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Cond;
+use gx_prog::spell::impulse_bits::window;
 use gx_prog::spell::tally::{Clamp, MAX_WATCHES, WATCH_FROM, WATCH_LOCAL, Watch};
 
 /// The program's watched filters, by watch index.
@@ -76,17 +80,18 @@ fn patch(
             continue;
         };
         // #4402: a held permission's window carries its watch's routine-local
-        // index plus one in bits 6 to 10.
+        // index plus one in the window's watch field.
         if ins.op == Opcode::ImpulseExile {
-            if let Some(Arg::Imm(w)) = ins.args.get(2).copied()
-                && w >> 6 & 0x1F != 0
+            if let Some(Arg::Imm(win)) = ins.args.get(2).copied()
+                && window::WATCH.get(win) != 0
             {
-                let k = usize::from(w >> 6 & 0x1F) - 1;
+                let k = usize::from(window::WATCH.get(win)) - 1;
                 let g = *map
                     .get(k)
                     .ok_or_else(|| format!("impulse watch {k} is not in its routine's list"))?;
                 if let Some(a) = ins.args.get_mut(2) {
-                    *a = Arg::Imm(w & 0x3F | (u16::from(g) + 1) << 6);
+                    *a =
+                        Arg::Imm(win & !window::WATCH.mask() | window::WATCH.put(u16::from(g) + 1));
                 }
                 *op = ins.encode().map_err(|e| format!("{e:?}"))?;
             }

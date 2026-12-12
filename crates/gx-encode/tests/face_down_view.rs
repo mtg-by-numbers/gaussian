@@ -7,6 +7,8 @@
 
 gx_alloc::install!();
 
+use gx_encode::encoder::Out;
+use gx_encode::registry::Registry;
 use gx_encode::view::{Board, Object, Place, SeatView};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
@@ -234,6 +236,59 @@ fn a_card_face_down_in_exile_stays_unread() {
     assert_eq!(stats(&o), (0, 0, 0, 0, 0, 0));
     let own = w.objects(1)[2];
     assert!(own.known && own.card == EXILED);
+}
+
+/// The rows every registered seat encoder writes of `seat`'s view of `w`.
+fn rows(w: &mut World, seat: u8) -> Vec<(&'static str, Vec<i32>, Vec<u16>)> {
+    *w.d = Dv::ZERO;
+    chars::pull(&*w.g, &mut *w.d, &Prog, &mut *w.x).expect("chars");
+    let v = SeatView::new(Board::new(&mut *w.g, Some(w.d.view())), seat);
+    let reg = Registry::builtin();
+    let mut out = Vec::new();
+    for e in reg.list() {
+        let s = e.schema();
+        let e = reg.resolve_seat(s.name, s.hash()).expect("a seat encoder");
+        let (mut cells, mut rows) = (vec![0; s.cells()], vec![0; s.blocks.len()]);
+        let mut o = Out {
+            cells: &mut cells,
+            rows: &mut rows,
+        };
+        e.encode(&v, &mut o).expect("encodes");
+        out.push((s.name, cells, rows));
+    }
+    out
+}
+
+/// CR 406.3: a card of seat 1 exiled face down for seat 2 to look at and play
+/// (the rows `IMPULSE_EXILE` stages). In two games that differ in that card
+/// alone, every row of every encoder is equal at its owner's seat and at the two
+/// others, and not at seat 2, which reads the card.
+#[test]
+fn a_card_one_seat_may_look_at_changes_no_other_seats_rows() {
+    let game = |card: u16| {
+        let mut w = World::new();
+        let lib = pack_dest(zone::library(1), Pos::Top);
+        w.em(Event::zone_move(0, 3, lib, Cause::Create).with_b(u32::from(card) | 1 << 24));
+        let o = w.g.obj(3).expect("live").to_u32();
+        w.em(Event::zone_move(0, o, pack_dest(zone::exile(N), Pos::Top), Cause::Effect));
+        let o = w.g.obj(3).expect("live").to_u32();
+        w.em(Event::new(K::TurnFaceDown, 0).with_a(o));
+        w.em(Event::new(K::Conceal, 0).with_a(o).with_b(1 << 1));
+        w.em(Event::new(K::LookAt, 0).with_a(o).with_b(1 << 2));
+        w
+    };
+    let (mut a, mut b) = (game(MORPH), game(ANTHEM));
+    for seat in 0..4u8 {
+        let (x, y) = (rows(&mut a, seat), rows(&mut b, seat));
+        assert!(x.len() >= 3, "every built-in encoder");
+        // This view has no card facts, so `rows/4` names no card by its key: the
+        // one seat's rows differ in some encoder, every other's in none.
+        let same = x.iter().zip(&y).filter(|(x, y)| x == y).count();
+        assert_eq!(same == x.len(), seat != 2, "seat {seat}");
+        let seen = a.objects(seat).into_iter().filter(|o| o.place == Place::Exile);
+        let cards: Vec<u16> = seen.map(|o| o.card).collect();
+        assert_eq!(cards.contains(&MORPH), seat == 2, "seat {seat}: {cards:?}");
+    }
 }
 
 /// CR 708.4: a spell cast face down is on the stack with the characteristics

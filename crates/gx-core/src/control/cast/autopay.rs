@@ -51,7 +51,9 @@
 //!    (`activate::chosen`): the rule's pick pays that cost, never a decision;
 //!    else the rule does not pay and the window is posed as without the option.
 //!
-//! The rule reads only the store, so the same state gives the same plan.
+//! The rule reads only the store, so the same state gives the same plan. After a
+//! tap that moved nothing else the rest of the plan is followed, not searched for
+//! again (`kept`).
 
 use gx_prog::spell::Ability;
 use gx_state::event::{mana as unit, verify};
@@ -60,6 +62,7 @@ use super::*;
 use crate::control::activate::{self as act_, Bar, SLOT_WORDS};
 use crate::cost::{PipCost, WidePips};
 
+pub(crate) mod kept;
 pub mod plan;
 
 /// Per-game options chosen at setup and kept in the store (the seat
@@ -124,6 +127,30 @@ fn rule_one_shape(ab: &Ability<'_>) -> bool {
         && ab.tap
         && ab.cost == [0; 8]
         && ab.costs.iter().all(|l| l.kind == leg::REQUIRES_CONTROL)
+}
+
+/// Whether another permanent's tap leaves [`mechanical_now`]'s answer for `ab`
+/// as it is: false when a condition on what the seat controls, or the filter an
+/// amount is counted with, tests the tapped bit (the filter's own read-set).
+fn is_steady(ab: &Ability<'_>) -> bool {
+    use gx_prog::filter::Filter;
+    use gx_prog::op::spec::facet;
+    use gx_prog::op::{Arg, Instr, Opcode};
+    let steady = |f: &Filter| f.self_reads & facet::TAPPED == 0;
+    let counts = |op: &gx_prog::op::d02_ir_program_filters::Op| {
+        let Ok(ins) = Instr::decode(*op) else {
+            return false;
+        };
+        let Some(&Arg::Imm(k)) = ins.args.get(1) else {
+            return false;
+        };
+        (ab.effect.consts.get(usize::from(k)..))
+            .and_then(Filter::decode)
+            .is_some_and(|f| steady(&f))
+    };
+    !rule_one_shape(ab)
+        || (ab.costs.iter().all(|l| steady(&l.filter))
+            && (ab.effect.ops.iter()).all(|op| !op.is(Opcode::Count) || counts(op)))
 }
 
 /// [`mechanical_admit`], and also an ability whose `ADD_MANA` amount is
@@ -338,7 +365,8 @@ struct FlexAt {
 
 /// One source's mechanical abilities: the type mask, per type the first
 /// ability adding it and the key of the unit it adds, the first ability, and
-/// whether it has more than one ready mechanical ability.
+/// whether it has more than one ready mechanical ability. `steady` is whether
+/// another permanent's tap leaves all this as it is ([`is_steady`]).
 struct Mech {
     mask: u8,
     abil: [u8; unit::TYPES],
@@ -346,6 +374,7 @@ struct Mech {
     units: bool,
     first: Option<u8>,
     multi: bool,
+    steady: bool,
 }
 
 impl Mech {
@@ -356,6 +385,7 @@ impl Mech {
         units: true,
         first: None,
         multi: false,
+        steady: true,
     };
 
     /// One unit per distinct restriction key (class and attributes), masked to
@@ -399,6 +429,7 @@ fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
             break;
         };
+        m.steady &= is_steady(&ab);
         if mechanical_now(cx, &ab, seat, admit) == 0 || !act_::try_ready(cx, seat, slot, &ab, true)?
         {
             continue;
@@ -579,8 +610,17 @@ fn canonical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     admit: u128,
 ) -> Result<Option<Auto>, StepError> {
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
+    let asked = kept::Asked {
+        seat,
+        pips: *pips,
+        reserved,
+        admit,
+    };
+    if let Some(a) = kept::next(cx, asked, cells) {
+        return Ok(Some(a));
+    }
     let mut cands = [plan::Cand::EMPTY; plan::MAX_CANDS];
-    let Some(n) = plan::collect_admit(cx, seat, reserved, admit, &mut cands) else {
+    let Some((n, steady)) = plan::collect_steady(cx, seat, reserved, admit, &mut cands) else {
         return Ok(None);
     };
     let Some(slice) = cands.get(..n) else {
@@ -601,8 +641,8 @@ fn canonical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     else {
         return Ok(None);
     };
-    let abil = match cand.yield_ {
-        plan::Yield::Fixed { abil, .. } => abil,
+    let (ty, abil) = match cand.yield_ {
+        plan::Yield::Fixed { abil, .. } => (unit::NO_TYPE, abil),
         plan::Yield::Flex { .. } => {
             let mut assigned = [unit::NO_TYPE; plan::MAX_CANDS];
             let Some(types) = assigned.get_mut(..n) else {
@@ -617,9 +657,12 @@ fn canonical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             let Some(a) = cand.ability_for(ty) else {
                 return Ok(None);
             };
-            a
+            (ty, a)
         }
     };
+    if steady {
+        kept::keep(cx, asked, cells, (slice, out), (idx, ty));
+    }
     Ok(Some(Auto::Activate(cand.key as u16, abil)))
 }
 

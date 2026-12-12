@@ -521,6 +521,7 @@ fn source_rules_text(r: &Value) -> String {
 }
 
 /// One face record of the release.
+#[derive(Clone)]
 pub struct FaceRec {
     /// The card's Oracle id (`identity.provider_id`).
     pub oracle_id: String,

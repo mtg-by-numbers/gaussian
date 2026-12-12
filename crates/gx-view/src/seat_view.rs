@@ -6,8 +6,9 @@
 //! One rule (CR 400.2, 708.2, 708.5): a seat knows a live object's identity
 //! when the slot's `known` mask holds it. The `ZoneMove` fold keeps the mask
 //! (every seat in a public zone, the owner in its hand, nobody in a
-//! library), `TurnFaceDown` narrows it to the controller and `TurnFaceUp`
-//! widens it to all, so no face-down test is needed here. An object a seat
+//! library), `TurnFaceDown` narrows it to the controller, `Conceal` and `LookAt`
+//! hand a card exiled face down to the one seat that may look at it (CR 406.3)
+//! and `TurnFaceUp` widens it to all, so no face-down test is needed here. An object a seat
 //! does not know is shown as [`redact_slot`] leaves it: the unknown card,
 //! with its zone, owner, controller, counters, damage and public status.
 //!

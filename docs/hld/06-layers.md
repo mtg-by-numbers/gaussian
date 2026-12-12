@@ -801,6 +801,13 @@ the walk passes it before it decides its condition or its count
 (`Walk::reaches_none`). An effect of several parts goes on: its first part fixes
 the members and the condition the later ones use (613.6).
 
+**One pass for every source that counts the same objects.** A counted P/T part
+applies in layer 7, when control, types and subtypes are final for the walk
+(613.1b, 613.1d, 613.4), so the walk keeps its last count by seat
+(`scope::count::BySeat`) and answers each source from it. A count with a subtype
+reads each candidate's subtypes, so it is kept for the seat that asked only; a
+count with another test is taken as before.
+
 **A linked card.** The row that links an exiled card to its source (607.2a) may
 be written after the walk that saw the card enter exile, and it marks its owner
 in facet `LINK`, which is in no stamp of `chars`. While a condition reads those
@@ -936,24 +943,34 @@ the new entry list beside the old one and compares them in walk order
 
 ![How a new ce list is compared with the old one to choose no flag, narrow or wide](img/06-layers-dirty-bits.svg)
 
-A **narrow** diff covers statics that were added, or removed statics (no record) that change
-no control, remove no abilities, copy nothing and carry no `full_walk`
-(`narrow_gone`). For each, the **delta set** (S bits in `ce_orders` at byte
+A **narrow** diff covers statics and resolved effects that were added or
+removed and that change no control, remove no abilities, copy nothing and carry
+no `full_walk` (`narrow_entry`). For each, the **delta set** (S bits in `ce_orders` at byte
 offset 16) gains the slots the entry reaches: the host of an attached part, the
 source of a self or characteristic-defining part, else every battlefield slot. A
 second set (**added**, S bits at offset `16 + S / 8`) records sources whose
 every entry is new, which `chars` has never walked with: the seed skips its
 controller comparison for them (CR 613.1b). The seed adds the delta set to R as
-extra members. A change in the checksum of the live records' bytes also makes
-the diff wide, and a full refresh is always wide. `chars` clears the flags and
-both sets (`16..16 + S / 4`) when it consumes them. A third S-bit set,
+extra members. A removed effect's locked set (611.2c) is cleared with it, so for
+one the delta set gains every battlefield slot, where its members were; an entry
+whose set held an object elsewhere says so (`flag::OFF_FIELD`), and its end walks
+every slot. A change in the checksum of the live records'
+bytes also makes the diff wide.
+
+A **wide** diff is any other: R is then every slot an entry can reach, and the
+delta set gains what the old entries reached. No other slot can move: one that is
+not dirty and that no entry reaches, before or after, keeps its layer-0 values.
+The seed widens R the same way when a source's controller, or a control effect,
+moved. Only a refresh from zero, or one whose new list went over the old one
+(`UNKNOWN`), walks every slot. `chars` clears the flags and both sets
+(`16..16 + S / 4`) when it consumes them. A third S-bit set,
 **`REACH_SRC`** (at offset `16 + S / 4`), is rewritten from the final entry list
 at every build and preserved by `take_changed`: bit `si` is set when some live
 entry has `scope == NONE` and is not a CDA with source slot `si`. When no
 layer-2 control entry is live, the seed's widening test intersects the dirty
 summary with `REACH_SRC` a 64-bit word at a time instead of scanning every entry.
 
-**A removed counted CDA is narrow.** `narrow_gone` also takes a removed
+**A removed counted CDA is narrow.** `narrow_entry` also takes a removed
 characteristic-defining static that carries `full_walk`. It applied to its
 source alone (604.3, 613.3), so the delta set gains that one slot. The seed's
 counted reach walks whatever still counts.

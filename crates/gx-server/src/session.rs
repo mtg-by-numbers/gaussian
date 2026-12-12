@@ -375,6 +375,16 @@ impl<P: Program> Session<P> {
         &self.state
     }
 
+    /// The program the game runs over.
+    pub fn program(&self) -> &P {
+        &self.prog
+    }
+
+    /// The card names, by id - 1 (as `Session::new` was given them).
+    pub fn card_names(&self) -> &[String] {
+        &self.names
+    }
+
     /// The setup.
     pub fn setup(&self) -> &Setup {
         &self.setup

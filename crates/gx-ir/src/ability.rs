@@ -11,7 +11,7 @@
 use crate::arith::History;
 use crate::cost::{Cost, ManaCost};
 use crate::effect::Body;
-use crate::filter::{Filter, PlayerSet, Zone};
+use crate::filter::{Filter, ObjSet, PlayerSet, Zone};
 use crate::keyword::Keyword;
 use crate::value::Cmp;
 
@@ -273,6 +273,15 @@ pub enum TriggerEvent {
         /// The least number of such attackers of one player, 1 or more.
         min: u8,
     },
+    // CHUNK-m1state (#2120, D-LABEL, appended)
+    /// A state condition over a count of permanents (CR 603.8): the objects of
+    /// the set, compared with the number, tested when the state-based action
+    /// pass runs: "when you control no Islands" is `(set, Eq, 0)`.
+    StateCount(Box<ObjSet>, Cmp, i32),
+    // #3476 (D-LABEL, appended)
+    /// A player of the set commits a crime (CR 700.13, 603.2): "whenever you
+    /// commit a crime". One occurrence however many targets qualify.
+    CommitsCrime(PlayerSet),
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

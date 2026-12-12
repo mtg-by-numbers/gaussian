@@ -60,7 +60,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 33] = [
+pub const MECHANICS: [&str; 34] = [
     renown::NAME,
     "Annihilator",
     "StartYourEngines",
@@ -90,6 +90,7 @@ pub const MECHANICS: [&str; 33] = [
     "Phasing",
     "Decayed",
     "Dethrone",
+    "Myriad",
     "SplitSecond",
     "UmbraArmor",
     "Ninjutsu",
@@ -607,6 +608,8 @@ fn plain_keyword(name: &str) -> Option<Keyword> {
         "Exalted" => Keyword::Exalted,
         // CR 702.105a: dethrone (each instance triggers separately, 702.105b).
         "Dethrone" => Keyword::Dethrone,
+        // CR 702.116a: myriad (each instance triggers separately, 702.116b).
+        "Myriad" => Keyword::Myriad,
         // CR 702.26: phasing.
         "Phasing" => Keyword::Phasing,
         // CR 702.61a: split second (CR 702.61c: a second instance is redundant).

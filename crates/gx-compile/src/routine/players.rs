@@ -170,6 +170,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
         }
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
+        Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
         Expr::PlayerCounters(c, p) => Expr::PlayerCounters(*c, set(p, k, r)),
         other => other.clone(),
     }))
@@ -300,6 +301,21 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
             controller: player(controller, k, r),
         },
         Library::Scry(p, n) => Library::Scry(player(p, k, r), number(n, k, r)),
+        // CR 108.3, 406.3: the library is the loop's player's; who may play is not.
+        Library::ExileHeld { .. } => {
+            let mut held = l.clone();
+            if let Library::ExileHeld {
+                owner,
+                n,
+                player: who,
+                ..
+            } = &mut held
+            {
+                (*owner, *n) = (player(owner, k, r), number(n, k, r));
+                *who = player(who, k, r);
+            }
+            held
+        }
         other => other.clone(),
     }
 }

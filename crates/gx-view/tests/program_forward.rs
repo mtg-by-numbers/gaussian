@@ -20,6 +20,7 @@ const FORWARD: &str = include_str!("../src/ce/part/forward.rs");
 /// `part/program/` holding a `macro_rules! items` the trait body invokes as
 /// `program::<name>::items!();`.
 const GROUPS: &[(&str, &str)] = &[
+    ("dungeon", include_str!("../src/ce/part/program/dungeon.rs")),
     ("levels", include_str!("../src/ce/part/program/levels.rs")),
     (
         "protection",
@@ -333,6 +334,7 @@ const SAMPLE_PICK: gx_prog::spell::ModePick = gx_prog::spell::ModePick {
     min: 1,
     max: 3,
     surcharge: [0, 0, 0, 0, 1, 0, 0, 0],
+    budget: 0,
 };
 const SAMPLE_PART: Part = Part {
     ext: 0,

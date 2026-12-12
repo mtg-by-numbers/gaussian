@@ -45,7 +45,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/9";
+pub const VERSION: &str = "flow/10";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR

@@ -1,0 +1,46 @@
+// group: M1pMyriad + HOMES + SCOPED
+//! `gx-scenario::run::engine::mutant::m1p_myriad`: the wrong compiles of
+//! myriad (CR 702.116a). A variant is a one-line wrong branch in `gx-compile`
+//! behind `toggle::on("name")`, turned on while the scenario's `oracle` card
+//! table is built ([`toggle`] names it).
+
+group! {
+    M1pMyriad;
+    /// The defending player is offered a token too, as if every opponent were
+    /// asked (wrong, CR 702.116a).
+    MyriadCopiesDefender,
+    /// The tokens are never exiled at end of combat (wrong, CR 702.116a).
+    MyriadTokensStay,
+}
+
+/// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::MyriadCopiesDefender,
+        &["702.116", "702.116a"],
+        &["a-real-myriad-creature-makes-a-token-for-each-other-opponent"],
+    ),
+    (
+        M::MyriadTokensStay,
+        &["702.116", "702.116a"],
+        &["a-real-myriad-creature-makes-a-token-for-each-other-opponent"],
+    ),
+];
+
+/// The module each wrong compile breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::MyriadCopiesDefender, "gx-compile::mech::myriad"),
+    (M::MyriadTokensStay, "gx-compile::mech::myriad"),
+];
+
+/// The toggle name a wrong compile turns on in `gx_compile::toggle`.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::MyriadCopiesDefender => "myriad-copies-defender",
+        M::MyriadTokensStay => "myriad-tokens-stay",
+    }
+}

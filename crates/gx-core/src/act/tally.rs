@@ -127,10 +127,15 @@ const _: () = assert!(
 pub(crate) const SACRIFICES: usize = tally::FIRST + 8;
 const _: () = assert!(SACRIFICES == gx_prog::spell::tally::SACRIFICES as usize);
 
+/// Crimes a seat committed this turn: the row's tenth open id
+/// (`gx_prog::spell::tally::CRIMES`), written by `trigger::crime`.
+pub(crate) const CRIMES: usize = tally::FIRST + 9;
+const _: () = assert!(CRIMES == gx_prog::spell::tally::CRIMES as usize);
+
 // Watch `k` counts in id `WATCH_FROM + k`: the ids stay in the row's this-turn
 // range, which the `Tally` fold takes and a turn's start clears.
 const _: () = assert!(WATCH_FROM as usize + MAX_WATCHES <= tally::HISTORY_FROM);
-const _: () = assert!(WATCH_FROM as usize > gx_prog::spell::tally::SACRIFICES as usize);
+const _: () = assert!(WATCH_FROM as usize > gx_prog::spell::tally::CRIMES as usize);
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT_FLAG: u8 = 1;

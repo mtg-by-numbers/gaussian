@@ -1,0 +1,65 @@
+//! `gx-scenario::run::engine::mutant::eng_prepare`: engine points for prepared
+//! permanents (CR 723.3, 723.3a, 723.3c; `docs/rules/723-prepare.md`). A variant is
+//! a one-line wrong branch in `gx-core` behind `gx_state::mutant::on("name")`;
+//! `CoreEngine` turns the `POINTS` name on for each engine call
+//! (docs/hld/16-scenarios.md, "Engine points"). Compiled in a debug build only.
+
+group! {
+    EngPrepare;
+    /// Becoming prepared while already prepared makes another copy of the
+    /// prepare spell (CR 723.3a, 723.3c).
+    PreparedTwiceCopiesTwice,
+    /// The permanent stays prepared after its copy is cast (CR 601.2i, 723.3c).
+    PreparedStaysAfterCast,
+    /// The copy of a prepare spell is offered to its owner, not to the
+    /// permanent's controller (CR 723.3c).
+    PreparedCopyCastableByOwner,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::PreparedTwiceCopiesTwice, "prepared-twice-copies-twice"),
+    (M::PreparedStaysAfterCast, "prepared-stays-after-cast"),
+    (
+        M::PreparedCopyCastableByOwner,
+        "prepared-copy-castable-by-owner",
+    ),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PreparedTwiceCopiesTwice,
+        &["723.3a", "723.3c"],
+        &["a-prepared-permanent-has-one-copy-of-its-prepare-spell-in-exile"],
+    ),
+    (
+        M::PreparedStaysAfterCast,
+        &["601.2i", "723.3c"],
+        &[
+            "the-controller-casts-the-prepare-spell-copy-and-the-permanent-is-unprepared",
+        ],
+    ),
+    (
+        M::PreparedCopyCastableByOwner,
+        &["723.3c"],
+        &["a-prepare-spell-copy-is-offered-to-its-permanents-controller-and-nobody-else"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::PreparedTwiceCopiesTwice, "gx-core::exec::prepare"),
+    (
+        M::PreparedStaysAfterCast,
+        "gx-core::control::cast::origin::prepared",
+    ),
+    (
+        M::PreparedCopyCastableByOwner,
+        "gx-core::control::cast::origin::prepared",
+    ),
+];

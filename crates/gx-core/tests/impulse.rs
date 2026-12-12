@@ -26,6 +26,7 @@ use gx_core::legal::{self, Sink, class, code};
 use gx_core::marks::link;
 use gx_prog::filter::{SUBTYPE_CELLS, Subtypes};
 use gx_prog::op::assemble;
+use gx_prog::spell::impulse_bits::window as win_bits;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::event::{Event, EventKind as K, mana};
@@ -713,9 +714,10 @@ fn thirty_two_held_cards_fit_the_pool() {
     assert_eq!(w.rows_of(link::EXILE_HELD), 32);
 }
 
-/// Held window operand: watch `k` of the program plus one, in bits 6 to 10 (#4402).
+/// Held window operand: watch `k` of the program plus one, in the watch field
+/// (bits 8 to 12, #4402).
 const fn watch(k: u16) -> u16 {
-    (k + 1) << 6
+    win_bits::WATCH.put(k + 1)
 }
 
 /// #4402, CR 611.2a, 508.1a: a held permission that names a watch is offered
@@ -745,7 +747,11 @@ fn a_held_condition_asks_the_seats_tally() {
 #[test]
 fn a_watch_with_no_held_window_fails() {
     let mut w = World::new();
-    for window in [THIS_TURN | watch(0), HELD | 26 << 6, HELD | 1 << 11] {
-        assert!(w.try_impulse(1, 1, window).is_err(), "{window}");
+    let past = win_bits::WATCH.put(26);
+    for win in [THIS_TURN | watch(0), HELD | past, HELD | 1 << 13] {
+        assert!(w.try_impulse(1, 1, win).is_err(), "{win}");
     }
 }
+
+#[path = "impulse/face_down.rs"]
+mod face_down;

@@ -42,6 +42,9 @@ pub mod counted {
     /// 702.44a): `conds[1].value` holds the `gx_prog::filter::mana_spent` query
     /// byte. A permanent not cast reads 0.
     pub const MANA_SPENT: u8 = 2;
+    /// Times the entering permanent's spell was kicked (CR 702.33d, 614.1c,
+    /// 122.6): "for each time it was kicked". A permanent not cast reads 0.
+    pub const KICKS: u8 = 3;
 }
 
 /// The bits of [`Entry::flags`].

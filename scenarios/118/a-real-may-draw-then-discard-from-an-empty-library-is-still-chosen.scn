@@ -1,0 +1,42 @@
+# Four seats. The same real creature (Oracle id 3fd8ba0c-75ec-43ea-8706-f71e6cf1d236)
+# with an empty library: the draw is still offered and may be chosen (CR 121.3,
+# 608.2d); taking it draws from nothing, which loses the game the next time
+# state-based actions are checked, so the chosen draw is observed as that loss.
+scenario a-real-may-draw-then-discard-from-an-empty-library-is-still-chosen
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger choice oracle multiplayer
+def "Stand-in Looter" oracle 3fd8ba0c-75ec-43ea-8706-f71e6cf1d236
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Looter" as @first
+card p1 hand "Ash Bear" as @h1
+mana p1 {U}{U}{U}
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+lost p1

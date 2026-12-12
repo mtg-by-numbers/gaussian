@@ -13,7 +13,7 @@ use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_costs::M;
 use gx_prog::casting::{self, Casting};
 use gx_prog::costmod::{self, CostMod};
-use gx_prog::spell::{Cond, GENERIC, Leg, ModePick, cond, leg};
+use gx_prog::spell::{Cond, GENERIC, Leg, ModePick, Pips, cond, leg};
 
 /// The `costs` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
@@ -55,7 +55,11 @@ pub(super) fn row(
             min,
             max,
             surcharge: pips(w.surcharge.as_deref().unwrap_or(""), false)?,
+            budget: w.mode_budget,
         };
+        let costs: Result<Vec<_>, _> = w.mode_costs.iter().map(|m| pips(m, false)).collect();
+        let same = w.mode_same.iter().fold(0u32, |a, &m| a | 1 << m);
+        row.mode_extra = (w.mode_weights.clone(), costs?, same);
     }
     if let Mutation::Cr2Costs(m) = mutation {
         mutants::mutants(m, d, row)?;
@@ -237,6 +241,15 @@ pub(super) fn mode_pick(p: &ScenarioProgram, routine: u16) -> ModePick {
         .filter(|&r| r < super::BAND_ROWS);
     row.and_then(|r| p.rows.get(r))
         .map_or(ModePick::ONE, |r| r.mode_pick)
+}
+
+/// The row of spell routine `routine`'s mode extras (weights, own costs and
+/// repeat marks; CR 107.18, 700.2h, 700.2d).
+pub(super) fn mode_extra(p: &ScenarioProgram, routine: u16) -> Option<&(Vec<u8>, Vec<Pips>, u32)> {
+    let row = usize::from(routine)
+        .checked_sub(1)
+        .filter(|&r| r < super::BAND_ROWS)?;
+    p.rows.get(row).map(|r| &r.mode_extra)
 }
 
 /// The `costs` lane's links between rows, after every row is built: the

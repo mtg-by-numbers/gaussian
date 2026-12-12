@@ -193,3 +193,52 @@ fn a_real_land_that_enters_tapped_plays_tapped_in_a_four_seat_game() {
     assert_eq!(armed.disarm(), 0);
     assert_eq!(played, 0b1111, "each of the four seats played one");
 }
+
+/// What `has_entry_sizes` says of programs of `cards`, checked against every
+/// entry of every row: how many cards compiled and how many rows list sizes. A
+/// program with a card that does not compile is asked again in halves.
+fn sizes_of(cards: &[&Lowered]) -> (usize, usize) {
+    match RealBook::of(cards) {
+        Ok(book) => {
+            // Tokens and backs are rows past the cards; past the last, no entry.
+            let ids = 1..=(cards.len() * 4 + 64) as u16;
+            let lists = ids
+                .flat_map(|id| (0..3).map(move |f| (id, f)))
+                .filter(|&(id, f)| book.entry(id, f).chooses_size())
+                .count();
+            assert_eq!(book.has_entry_sizes(), lists > 0, "{lists} rows list sizes");
+            (cards.len(), lists)
+        }
+        Err(_) if cards.len() > 1 => {
+            let (a, b) = cards.split_at(cards.len() / 2);
+            let ((n, x), (m, y)) = (sizes_of(a), sizes_of(b));
+            (n + m, x + y)
+        }
+        Err(_) => (0, 0),
+    }
+}
+
+/// CR 208.2b, 614.12a: `has_entry_sizes` says yes when a compiled card has an
+/// entry that lists sizes, on its own faces, its back and its tokens. A wrong no
+/// would drop the choice in silence. Skips, saying so, when the release is
+/// absent.
+#[test]
+fn the_flag_for_sizes_is_right_for_every_compiled_card() {
+    let Some(dir) = ogram::default_dir() else {
+        eprintln!("SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let pool = gx_front::lower::cached(&rel).expect("the cards lower");
+    let cards: Vec<&Lowered> = pool.iter().collect();
+    let (mut compiled, mut lists) = (0, 0);
+    for part in cards.chunks(256) {
+        let (n, x) = sizes_of(part);
+        (compiled, lists) = (compiled + n, lists + x);
+    }
+    eprintln!(
+        "{compiled} of {} cards compiled, {lists} rows list sizes",
+        cards.len()
+    );
+    assert!(compiled * 2 > cards.len(), "{compiled}");
+}

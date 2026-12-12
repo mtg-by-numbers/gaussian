@@ -73,6 +73,10 @@ pub(super) struct ManaPlan {
     pub(super) taking: Option<(u16, u16)>,
     /// The units the pool holds after the step just taken, as planned.
     pub(super) expect: u32,
+    /// The payment whose plan counts the extra mana of a tap (`canon_mana_extra.rs`).
+    pub(super) trial: Option<Decision>,
+    /// The types of the units its sources choose (`canon_mana_each.rs`).
+    pub(super) each: each::Choosing,
 }
 
 impl ManaPlan {
@@ -86,6 +90,8 @@ impl ManaPlan {
             used: 0,
             taking: None,
             expect: u32::MAX,
+            trial: None,
+            each: each::Choosing::NONE,
         }
     }
 
@@ -96,6 +102,7 @@ impl ManaPlan {
         self.used = 0;
         self.taking = None;
         self.expect = u32::MAX;
+        self.each = each::Choosing::NONE;
     }
 }
 
@@ -440,7 +447,7 @@ impl<P: Program> CanonSession<'_, P> {
     fn collect_window_cands(
         &mut self,
         (seat, sacrifice, admit): (u8, bool, u128),
-        again: Option<&[u8; 8]>,
+        (again, pips): (Option<&[u8; 8]>, &[u8; 8]),
         codes: &[u32],
         out: &mut [PlanCand; MAX_CANDS],
         multi: &mut Multi,
@@ -451,7 +458,7 @@ impl<P: Program> CanonSession<'_, P> {
         let mut cur: Option<SlotMech> = None;
         let mut cy = SlotYield::new();
         let mut slot_life = 0u32;
-        for &c in codes {
+        for (idx, &c) in codes.iter().enumerate() {
             let Action::Mana { slot, ability } = decode(c) else {
                 continue;
             };
@@ -461,6 +468,7 @@ impl<P: Program> CanonSession<'_, P> {
                 budget.charge(slot_life);
                 cy.repeat(again);
                 self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
+                cy.copies(again, out, &mut n);
                 (cur, cy, slot_life) = (None, SlotYield::new(), 0);
             }
             let Some(ab) = self.slot_ability(slot, ability) else {
@@ -472,6 +480,14 @@ impl<P: Program> CanonSession<'_, P> {
             }
             let life = life_cost(&ab);
             if !budget.fits(self, seat, life) {
+                continue;
+            }
+            if let Some(e) = self.each_unit(slot, &ab, admit) {
+                let cm = cur.get_or_insert_with(|| SlotMech::new(slot));
+                cm.note(ability, None);
+                cy.tap |= ab.tap;
+                each::ways(e, pips, |y| cy.note(ability, Some(y)));
+                slot_life = slot_life.max(life);
                 continue;
             }
             let (unit_key, y) = if let Some(k) = self.chosen_unit(slot, &ab, sacrifice) {
@@ -495,6 +511,11 @@ impl<P: Program> CanonSession<'_, P> {
                     .map(|(pk, amt)| LinearYield::single(pk, amt));
                 (Some(k), y)
             };
+            let (own, y) = (y, self.with_extra(idx, y, admit));
+            let unit_key = match (own, y) {
+                (Some(a), Some(b)) if b.total > a.total => None,
+                _ => unit_key,
+            };
             let cm = cur.get_or_insert_with(|| SlotMech::new(slot));
             cm.note(ability, unit_key);
             cy.note(ability, y);
@@ -509,22 +530,12 @@ impl<P: Program> CanonSession<'_, P> {
             budget.charge(slot_life);
             cy.repeat(again);
             self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
+            cy.copies(again, out, &mut n);
         }
         Some(n)
     }
 
-    pub(super) fn compute_mana_plan(
-        &mut self,
-        d: &Decision,
-        codes: &[u32],
-    ) -> Result<(), &'static str> {
-        match self.plan_with(d, codes, false) {
-            Err("life") => self.plan_with(d, codes, true),
-            res => res,
-        }
-    }
-
-    fn plan_with(
+    pub(super) fn plan_with(
         &mut self,
         d: &Decision,
         codes: &[u32],
@@ -545,7 +556,7 @@ impl<P: Program> CanonSession<'_, P> {
             n = self
                 .collect_window_cands(
                     (d.seat, sacrifice, admit),
-                    (!costed).then_some(&pips),
+                    ((!costed).then_some(&pips), &pips),
                     codes,
                     &mut cands,
                     &mut multi,
@@ -611,6 +622,7 @@ impl<P: Program> CanonSession<'_, P> {
         if !self.store_mana_plan(d.frame, (c, ch, a), &steps[..k]) {
             return Err("store");
         }
+        self.mana_plan.each = each::Choosing::of(c, ch);
         if budget.saw_life && self.plan_life_cost(codes) > budget.limit {
             self.mana_plan.clear();
             return Err(if budgeted { "best" } else { "life" });
@@ -658,30 +670,6 @@ impl<P: Program> CanonSession<'_, P> {
         true
     }
 
-    fn next_planned_mana(&mut self, codes: &[u32]) -> Option<u16> {
-        let len = usize::from(self.mana_plan.len);
-        for pi in 0..len {
-            if self.mana_plan.used & (1u32 << pi) != 0 {
-                continue;
-            }
-            let want_ref = self.mana_plan.refs[pi];
-            let want_ab = self.mana_plan.abils[pi];
-            if let Some(ci) = altpay::open_code(want_ab, codes) {
-                return Some(ci);
-            }
-            for (ci, &c) in codes.iter().enumerate() {
-                let Action::Mana { slot, ability } = decode(c) else {
-                    continue;
-                };
-                if ability == want_ab && self.refs.ref_of(self.g, slot) == Some(want_ref) {
-                    self.mana_plan.used |= 1u32 << pi;
-                    return Some(ci as u16);
-                }
-            }
-        }
-        None
-    }
-
     pub(super) fn locked_pips(&mut self, d: &Decision) -> Option<[u8; 8]> {
         let r = EmitStore::regions(self.g);
         let f = frame_at(r.frames, r.control.used, d.frame)?;
@@ -703,6 +691,10 @@ mod tap_once;
 
 #[path = "canon_mana_again.rs"]
 mod again;
+#[path = "canon_mana_each.rs"]
+mod each;
+#[path = "canon_mana_extra.rs"]
+mod extra;
 
 #[path = "canon_mana_slot.rs"]
 mod slot;

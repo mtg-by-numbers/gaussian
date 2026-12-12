@@ -8,6 +8,7 @@ use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::zone;
 use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, counter, obj};
 
+use super::prepared::Pools;
 use super::rows::{DESTROYS, Rows, action_of, bits, destroys, from_elsewhere, stays, word_has};
 use super::{FrameRef, MAX_WORDS, StepError, obj_set, protector};
 
@@ -59,6 +60,7 @@ pub(super) fn stage_rows<G: EmitStore>(
         n: r.n,
         hi: usize::from(r.header.slot_high),
         prog,
+        pools: Pools::new(r.slots, r.links, r.links_free, r.facts, r.n),
     };
     let sb = b.slots.len() / 8;
     // CR 704.5h: the marks this check read are consumed in the same batch,
@@ -117,6 +119,7 @@ struct Board<'a> {
     n: usize,
     hi: usize,
     prog: &'a dyn gx_view::derive::Program,
+    pools: Pools<'a>,
 }
 
 impl Board<'_> {
@@ -146,6 +149,13 @@ impl Board<'_> {
                 incarnation: s.incarnation,
             }
             .to_u32();
+            // CR 723.3c, 707.10: the copy of a prepared permanent's prepare spell stays.
+            if c == obj::COPY_GONE
+                && s.zone == exile
+                && super::prepared::holds(self.pools, ObjRef::from_u32(o))
+            {
+                continue;
+            }
             if c == obj::COUNTERS {
                 let k = sba_cand::counters_in(self.spill, s, counter::PLUS_ONE)
                     .min(sba_cand::counters_in(self.spill, s, counter::MINUS_ONE));

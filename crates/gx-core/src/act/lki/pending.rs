@@ -17,22 +17,50 @@ use crate::replace::ReplError;
 /// departing object's facts word when it has one (D-ARCH1).
 pub(super) type LkiWords = [u16; TRIG_LKI_WORDS + gx_state::facts::WORDS];
 
-/// One pending trigger row whose source is about to leave its zone before
-/// `TriggerPut`, paired with its staged `Lki` image words (CR 603.3, 608.2h,
-/// 702.33d).
+/// One staged source image, shared by every pending row of that source (CR
+/// 603.3, 608.2h, 702.33d).
 #[derive(Clone, Copy)]
-pub(in crate::act) struct PendingSnap {
-    row: u16,
+pub(in crate::act) struct PendingImage {
     lki_words: LkiWords,
     /// Whether the words carry the source's facts word (D-ARCH1).
     facts: bool,
 }
 
-impl PendingSnap {
+impl PendingImage {
+    pub(super) const fn new(lki_words: LkiWords, facts: bool) -> Self {
+        Self { lki_words, facts }
+    }
+
     pub(super) const ZERO: Self = Self {
-        row: 0,
         lki_words: [0; TRIG_LKI_WORDS + gx_state::facts::WORDS],
         facts: false,
+    };
+}
+
+/// One pending trigger row whose source is about to leave its zone before
+/// `TriggerPut`, naming its source's staged image by index.
+#[derive(Clone, Copy)]
+pub(in crate::act) struct PendingSnap {
+    row: u16,
+    image: u8,
+}
+
+impl PendingSnap {
+    pub(super) const ZERO: Self = Self { row: 0, image: 0 };
+}
+
+/// The collected pending-trigger staging: at most `MAX_SNAPS` source images
+/// (one per moved source) and one row entry per pending trigger.
+#[derive(Clone, Copy)]
+pub(in crate::act) struct PendingSnaps<'a> {
+    pub(super) rows: &'a [PendingSnap],
+    pub(super) images: &'a [PendingImage],
+}
+
+impl PendingSnaps<'_> {
+    pub(super) const EMPTY: Self = Self {
+        rows: &[],
+        images: &[],
     };
 }
 
@@ -136,18 +164,50 @@ pub(super) fn pack_pending_lki(
     (words, facts != 0)
 }
 
-/// Appends pending-trigger snapshots for every live pending row awaiting
-/// source LKI for moving object `src`; past `MAX_SNAPS` it is a capacity
-/// stall ([`ReplError::Staging`]), never a silent drop.
+/// The staging arrays [`record_pending`] fills.
+pub(in crate::act) struct PendingStage {
+    images: [PendingImage; MAX_SNAPS],
+    ni: usize,
+    rows: [PendingSnap; gx_state::store::n8::PENDING_ROWS],
+    n: usize,
+}
+
+impl PendingStage {
+    pub(super) const NEW: Self = Self {
+        images: [PendingImage::ZERO; MAX_SNAPS],
+        ni: 0,
+        rows: [PendingSnap::ZERO; gx_state::store::n8::PENDING_ROWS],
+        n: 0,
+    };
+
+    /// The collected rows and images.
+    pub(super) fn view(&self) -> PendingSnaps<'_> {
+        PendingSnaps {
+            rows: self.rows.get(..self.n).unwrap_or(&[]),
+            images: self.images.get(..self.ni).unwrap_or(&[]),
+        }
+    }
+}
+
+/// Appends one image for moving object `src` and one row entry for every live
+/// pending row awaiting its LKI. The image is kept once per source, not once
+/// per trigger; only a count of distinct sources past `MAX_SNAPS`, or of rows
+/// past the pending table, is a capacity stall ([`ReplError::Staging`]), never
+/// a silent drop.
 pub(super) fn record_pending(
     pending: &[Pending],
     pending_free: &[u32],
     src: u32,
-    lki_words: LkiWords,
-    facts: bool,
-    out: &mut [PendingSnap; MAX_SNAPS],
-    n: &mut usize,
+    image: PendingImage,
+    st: &mut PendingStage,
 ) -> Result<(), ReplError> {
+    let PendingStage {
+        images,
+        ni,
+        rows: out,
+        n,
+    } = st;
+    let mut at = None;
     for row in used_pending(pending_free, pending.len()) {
         if !pending
             .get(row)
@@ -162,32 +222,44 @@ pub(super) fn record_pending(
         {
             continue;
         }
+        let idx = match at {
+            Some(i) => i,
+            None => {
+                let dst = images.get_mut(*ni).ok_or(ReplError::Staging)?;
+                *dst = image;
+                *ni += 1;
+                *ni - 1
+            }
+        };
+        at = Some(idx);
         let dst = out.get_mut(*n).ok_or(ReplError::Staging)?;
         *dst = PendingSnap {
             row: row_u16,
-            lki_words,
-            facts,
+            image: idx as u8,
         };
         *n += 1;
     }
     Ok(())
 }
 
-/// Emits `PendingLki` for every captured pending-trigger snapshot inside the
+/// Emits `PendingLki` for every captured pending-trigger row inside the
 /// batch's undo guard, before the batch's `ZoneMove` rows run.
 pub(super) fn emit_pending_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    pending: &[PendingSnap],
+    pending: PendingSnaps<'_>,
     batch: u16,
 ) -> Result<(), ActError> {
-    for ps in pending {
+    for ps in pending.rows {
+        let Some(img) = pending.images.get(usize::from(ps.image)) else {
+            continue;
+        };
         let ev = Event::new(K::PendingLki, batch)
             .with_c(u32::from(ps.row))
-            .with_cause(if ps.facts { pending_lki::FACTS } else { 0 });
-        let n = TRIG_LKI_WORDS + if ps.facts { gx_state::facts::WORDS } else { 0 };
-        let words = ps.lki_words.get(..n).unwrap_or(&ps.lki_words);
+            .with_cause(if img.facts { pending_lki::FACTS } else { 0 });
+        let n = TRIG_LKI_WORDS + if img.facts { gx_state::facts::WORDS } else { 0 };
+        let words = img.lki_words.get(..n).unwrap_or(&img.lki_words);
         emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;
     }
     Ok(())

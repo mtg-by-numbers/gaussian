@@ -1,12 +1,16 @@
 //! `Reveal` (CR 701.20) and `LookAt`: `a` the object, `b` the seat mask that
 //! now knows it. Both only OR the mask into the slot's `known` byte (01 slot
-//! `known`); the byte is journalled while a mark is open (D6). Hiding again
-//! is the zone fold's job (a move resets `known`, CR 400.7).
+//! `known`); `Conceal` takes the mask `b` out of it: those seats may no longer
+//! look at the object (CR 406.3). The byte is journalled while a mark is open
+//! (D6). A move resets it (CR 400.7).
 
 use super::*;
 
+/// The kinds this fold takes.
+pub(super) const KINDS: u128 = K::Reveal.mask() | K::LookAt.mask() | K::Conceal.mask();
+
 impl<B: MarkOps> Regions<'_, B> {
-    /// `Reveal` or `LookAt` (CR 701.20, 701.30).
+    /// `Reveal`, `LookAt` (CR 701.20, 701.30) or `Conceal` (CR 406.3).
     pub(super) fn fold_known(
         &mut self,
         kind: K,
@@ -19,7 +23,11 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.save_slot(si, slot_at::KNOWN, 1, ev.batch)?;
         if let Some(s) = self.slots.get_mut(si) {
-            s.known |= ev.b as u8;
+            if matches!(kind, K::Conceal) {
+                s.known &= !(ev.b as u8);
+            } else {
+                s.known |= ev.b as u8;
+            }
         }
         Ok((
             ObjRef::NONE,

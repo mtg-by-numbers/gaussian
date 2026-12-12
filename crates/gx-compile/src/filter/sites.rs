@@ -82,6 +82,50 @@ pub const UNGUARDED: u16 = needs::EVENT_GROUP
     | needs::PROTECTOR
     | needs::MARK;
 
+/// The first fact `f` reads that an object walk does not fill, by its name.
+/// The walks are the counted reduction (`gx-core::control::cast::affinity`,
+/// CR 601.2f) and a spell's target reduction (`target_match::passes`, CR
+/// 601.2c): each tests the object's signature (types,
+/// colours, keywords, controller, owner, tapped, attacking, blocking, token),
+/// power, toughness, mana value, subtypes, commander mark and this-turn
+/// history, with the caster as "you" and no source. "Another" holds for every
+/// permanent, as the spell is not one (CR 601.2a). The list names what is
+/// filled, so an atom added later refuses until the count fills it.
+pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
+    use gx_prog::filter::{atom, cmp};
+    f.atoms.iter().take(f.atoms_n.into()).find_map(|a| {
+        if a.cmp & cmp::OPND_MASK != 0 {
+            return Some("a computed number");
+        }
+        Some(match a.kind {
+            atom::POWER
+            | atom::TOUGHNESS
+            | atom::MANA_VALUE
+            | atom::SUBTYPE
+            | atom::SUBTYPE_IN
+            | atom::SOURCE
+            | atom::TYPE_ANY
+            | atom::COMMANDER
+            | atom::ENTERED_THIS_TURN
+            | atom::WAS_DEALT_DAMAGE_THIS_TURN
+            | atom::ATTACKED_THIS_TURN
+            | atom::DEALT_DAMAGE_THIS_TURN => return None,
+            atom::COUNTERS => "counters",
+            atom::WORN => "attachment state",
+            atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_TO_TARGET => "an attachment",
+            atom::ATTACKING_SEAT | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
+            atom::UNBLOCKED => "unblocked attackers",
+            atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
+            atom::DEALT_TO_CONTROLLER => "damage by the source",
+            atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
+                "a named player"
+            }
+            atom::TARGET_REF => "a target",
+            _ => "another fact",
+        })
+    })
+}
+
 /// The bits of `facts`.
 pub const fn bits(facts: &[Fact]) -> u16 {
     let mut w = 0;

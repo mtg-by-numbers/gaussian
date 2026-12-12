@@ -352,6 +352,13 @@ fn link_copy_except(
         for (slot, name) in tmpl.add_subtypes.iter_mut().zip(&ex.add_subtypes) {
             *slot = ids.id(name);
         }
+        if let Some(n) = &ex.name {
+            let at = p
+                .names
+                .get(n)
+                .ok_or_else(|| (i, format!("copy name {n:?} is no def")))?;
+            tmpl.name = u32::try_from(at + 1).map_err(|_| (i, "name id".to_owned()))?;
+        }
         let id = match p.copy_excepts.iter().position(|e| *e == tmpl) {
             Some(idx) => u16::try_from(idx + 1).map_err(|_| (i, "too many copy_excepts".into()))?,
             None => {

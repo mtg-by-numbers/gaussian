@@ -15,18 +15,29 @@
 //! `until` 3 holds the permission while the card stays in exile, in its own mark
 //! `marks::link::EXILE_HELD` (CR 611.2a, 400.7); bit 3 cast only, bit 4 mana of
 //! any type (CR 609.4b), bit 5 the controller plays, not the library's owner
-//! (CR 108.3), bits 6 to 10 the program's watch plus one the permission is
-//! conditional on (0 none, #4402: `exile_permit::held_value`). Bits 3, 4 and 6
-//! to 10 with another window, a watch past the most a program holds, or any higher
-//! bit, fail.
+//! (CR 108.3), bit 6 any colour (not with 4), bit 7 face down, bits 8 to 12 the
+//! program's watch plus one the permission is conditional on (0 none, #4402). The
+//! positions are `gx_prog::spell::impulse_bits::window`. Bits 3, 4, 6, 7 and 8 to
+//! 12 with another window, a watch past the most a program holds, or any bit
+//! above 12, fail.
+//!
+//! Bit 7 exiles the card face down, and the player who may play it is the one
+//! seat that may look at it (CR 406.3): `TurnFaceDown` leaves the card known to
+//! its owner alone, so when that is another player a `Conceal` takes the owner
+//! out and a `LookAt` puts the player in, all in the batch of the move: no seat
+//! is shown a state in between. The slot's `known` mask is the one thing every
+//! redaction reads (12 "Redact"); the cast or the land play turns the card face
+//! up (CR 406.3a).
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`
 //! and `super::super` is `exec`.
 //!
 //! Cost: none until the op runs; then one walk of the top `n` cards of one
-//! library and two staged rows per card.
+//! library and two staged rows per card (three face down, five when it is
+//! another player's).
 
 use gx_prog::op::{Ctx, Opcode};
+use gx_prog::spell::impulse_bits::{WINDOW_END, window as w};
 use gx_prog::spell::tally::MAX_WATCHES;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
@@ -36,6 +47,7 @@ use gx_view::derive::Source;
 use super::super::{Exec, ExecError};
 use super::At;
 use crate::control::cast::origin::exile_permit;
+use crate::control::cast::origin::spend::Spend;
 use crate::marks::link::{EXILE_HELD, EXILE_PERMIT};
 
 impl Exec<'_> {
@@ -58,26 +70,24 @@ impl Exec<'_> {
         let n = n as usize;
         let seat = Self::seat(g, who, pc, op)?;
         let window = Self::imm(c);
-        let until = (window >> 1 & 3) as u8;
+        let until = w::UNTIL.get(window) as u8;
         let held = until == 3;
-        let watch = (window >> 6 & 0x1F) as u8;
-        if window & 1 != 0
-            || window >> 11 != 0
-            || (!held && (window & 0b1_1000 != 0 || watch != 0))
-            || usize::from(watch) > MAX_WATCHES
-        {
+        let down = w::FACE_DOWN.get(window) != 0;
+        if unknown(window) || usize::from(w::WATCH.get(window)) > MAX_WATCHES {
             return Err(bad);
         }
         // The wrong engine (`held-permit-for-the-owner`) gives it to the owner.
-        let player = if window & 1 << 5 != 0 && !gx_state::mutant::on("held-permit-for-the-owner") {
+        let player = if w::CONTROLLER.get(window) != 0
+            && !gx_state::mutant::on("held-permit-for-the-owner")
+        {
             Self::seat(g, self.ctx_of(Ctx::Controller), pc, op)?
         } else {
             seat
         };
         self.need_flush(pc)?;
         // One walk of the library's top `n` cards stages their moves and marks
-        // as it goes; the batch's staging holds two rows a card, and an amount
-        // past that fails by name (`ExecError::Staging`), never exiling fewer.
+        // as it goes; an amount whose rows pass the batch's staging fails by
+        // name (`ExecError::Staging`), never exiling fewer.
         let r = g.regions();
         let (turn, active, cursor, exile) = (
             r.turn_plan.turn_no,
@@ -86,14 +96,7 @@ impl Exec<'_> {
             zone::exile(r.n),
         );
         let (id, value) = if held {
-            (
-                EXILE_HELD,
-                exile_permit::held_value(
-                    player,
-                    (window & 1 << 3 != 0, window & 1 << 4 != 0),
-                    watch,
-                ),
-            )
+            (EXILE_HELD, held_of(window, player))
         } else {
             (
                 EXILE_PERMIT,
@@ -117,6 +120,13 @@ impl Exec<'_> {
                 Event::zone_move(0, o.to_u32(), pack_dest(exile, Pos::Top), Cause::Effect),
                 pc,
             )?;
+            if down {
+                self.stage(Event::new(K::TurnFaceDown, 0).with_a(after.to_u32()), pc)?;
+                for (kind, who) in looks(seat, player).into_iter().flatten() {
+                    let row = Event::new(kind, 0).with_a(after.to_u32());
+                    self.stage(row.with_b(1 << who), pc)?;
+                }
+            }
             self.stage(
                 Event::new(K::LinkSet, 0)
                     .with_a(after.to_u32())
@@ -126,4 +136,42 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+/// The held mark's value for `player` under window operand `win`.
+fn held_of(win: u16, player: u8) -> u16 {
+    let spend = Spend::of(w::ANY_TYPE.get(win) != 0, w::ANY_COLOUR.get(win) != 0);
+    exile_permit::held_value(
+        player,
+        w::CAST_ONLY.get(win) != 0,
+        spend,
+        w::WATCH.get(win) as u8,
+    )
+}
+
+/// Whether the op has no meaning for window operand `win`: choose one, a bit above
+/// 12, any type with any colour, or a held window's flag on another window.
+fn unknown(win: u16) -> bool {
+    let held = w::UNTIL.get(win) == 3;
+    let only_held = w::CAST_ONLY.mask()
+        | w::ANY_TYPE.mask()
+        | w::ANY_COLOUR.mask()
+        | w::FACE_DOWN.mask()
+        | w::WATCH.mask();
+    w::CHOOSE.get(win) != 0
+        || win >> WINDOW_END != 0
+        || (w::ANY_TYPE.get(win) != 0 && w::ANY_COLOUR.get(win) != 0)
+        || (!held && win & only_held != 0)
+}
+
+/// The rows that leave a card `owner` exiled face down known to `player` alone
+/// (CR 406.3): none when they are one player, whom `TurnFaceDown` leaves.
+fn looks(owner: u8, player: u8) -> [Option<(K, u8)>; 2] {
+    let other = owner != player;
+    // The wrong engine (`face-down-exile-shown-to-its-owner`) lets the owner look.
+    let conceal = other && !gx_state::mutant::on("face-down-exile-shown-to-its-owner");
+    [
+        conceal.then_some((K::Conceal, owner)),
+        other.then_some((K::LookAt, player)),
+    ]
 }

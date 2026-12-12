@@ -246,7 +246,7 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::Performed(_)
@@ -586,6 +586,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Reveal(s) => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::KeywordAct(a) => match &**a {
+            gx_ir::effect::KeywordAct::Connive(o, n) => {
+                obj_ref(*o, seen);
+                value(n, seen);
+            }
+        },
         Effect::BecomeMonarch(p) | Effect::LookAtRandomInHand { player: p, .. } => {
             player_ref(*p, seen)
         }

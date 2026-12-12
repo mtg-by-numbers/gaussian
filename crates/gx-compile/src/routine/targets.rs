@@ -391,7 +391,7 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) => player_ref(*p, seen),
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
             Expr::EventAmount
@@ -622,6 +622,12 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::KeywordAct(a) => match &**a {
+            gx_ir::effect::KeywordAct::Connive(o, n) => {
+                obj_ref(*o, seen);
+                value(n, seen);
+            }
+        },
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`
         // keeps an exhaustive match over `Effect`).

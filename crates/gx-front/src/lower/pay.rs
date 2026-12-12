@@ -34,7 +34,7 @@ use gx_ir::pay::{Pay, PayBy};
 pub const KINDS: &[&str] = &["Operation::PayCost", "Condition::PaymentChosen"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "pay/3";
+pub const VERSION: &str = "pay/4";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)

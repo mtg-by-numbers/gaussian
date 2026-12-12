@@ -268,14 +268,16 @@ fn a_counted_exile() {
     assert_eq!(*until, PlayUntil::YourNextEndStep);
 }
 
-fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any_mana: bool) -> Vec<Effect> {
+fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any: (bool, bool)) -> Vec<Effect> {
     vec![Effect::Library(Box::new(Library::ExileHeld {
         owner,
         n: Num::Fixed(n),
         player: PlayerRef::You,
         until,
         cast_only,
-        any_mana,
+        any_mana: any.0,
+        any_colour: any.1,
+        face_down: false,
         condition: None,
     }))]
 }
@@ -318,7 +320,7 @@ fn a_held_permission_during_a_turn_you_attacked() {
     ] {
         let c = with_condition(&attacked(objects, ("GreaterOrEqual", 1), "ThisTurn", "Occurrences"));
         let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &c)]);
-        let mut want = held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, false);
+        let mut want = held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, (false, false));
         let [Effect::Library(l)] = &mut want[..] else { unreachable!() };
         let Library::ExileHeld { condition, .. } = &mut **l else { unreachable!() };
         *condition = Some(Cond::Compare(
@@ -381,7 +383,7 @@ fn every_other_condition_refuses() {
 #[test]
 fn while_exiled_of_your_library() {
     let got = effects(&[exile(1), permit("Either", ONE, "Exile", WHILE_ONE)]);
-    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, false)));
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, (false, false))));
 }
 
 /// CR 611.2a: "while any of them remain exiled" holds each card as long as it stays.
@@ -389,7 +391,7 @@ fn while_exiled_of_your_library() {
 fn while_any_exiled_of_many_cards() {
     for d in [WHILE_MANY, WHILE_ANY] {
         let got = effects(&[exile(3), permit("Either", MANY, "Exile", d)]);
-        assert_eq!(got, Ok(held(PlayerRef::You, 3, HeldUntil::WhileExiled, false, false)), "{d}");
+        assert_eq!(got, Ok(held(PlayerRef::You, 3, HeldUntil::WhileExiled, false, (false, false))), "{d}");
     }
 }
 
@@ -397,16 +399,17 @@ fn while_any_exiled_of_many_cards() {
 #[test]
 fn cast_only_while_exiled() {
     let got = effects(&[exile(1), permit("CastSpell", ONE, "Exile", WHILE_ONE)]);
-    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, true, false)));
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, true, (false, false))));
 }
 
-/// CR 609.4b: mana of any colour or type, with a normal cost.
+/// CR 609.4b, 107.4c: mana of any colour and mana of any type are two marks,
+/// with a normal cost.
 #[test]
 fn mana_of_any_type() {
-    for kind in ["AnyColor", "AnyType"] {
+    for (kind, any) in [("AnyColor", (false, true)), ("AnyType", (true, false))] {
         let t = terms(&format!("\"{kind}\""));
         let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
-        assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, true)), "{kind}");
+        assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, any)), "{kind}");
     }
 }
 
@@ -419,7 +422,7 @@ fn another_players_library() {
             exile_from(r#"{"args": 1, "kind": "Constant"}"#, who),
             permit("CastSpell", ONE, "Exile", WHILE_ONE),
         ]);
-        assert_eq!(got, Ok(held(owner, 1, HeldUntil::WhileExiled, true, false)), "{who}");
+        assert_eq!(got, Ok(held(owner, 1, HeldUntil::WhileExiled, true, (false, false))), "{who}");
     }
 }
 
@@ -430,7 +433,7 @@ fn another_players_library_for_a_turn() {
         exile_from(r#"{"args": 3, "kind": "Constant"}"#, TARGET),
         permit("Either", MANY, "Exile", THIS_TURN),
     ]);
-    assert_eq!(got, Ok(held(PlayerRef::Target(0), 3, HeldUntil::ThisTurn, false, false)));
+    assert_eq!(got, Ok(held(PlayerRef::Target(0), 3, HeldUntil::ThisTurn, false, (false, false))));
 }
 
 /// The mark of a window that ends on time has no bit for cast only or any type.

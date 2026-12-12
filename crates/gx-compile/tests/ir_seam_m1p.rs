@@ -147,6 +147,7 @@ fn play_from_top_refuses() {
         filter: Box::new(Filter::Any),
         look: true,
         any_mana_type: false,
+        any_colour: false,
     };
     // M1P-4: a permission names its seat, so over the source it is a player
     // rule under an object scope.
@@ -341,13 +342,6 @@ fn behold_cost_refuses() {
 }
 
 // --- lanes kw, combat: the keywords.
-
-/// `Keyword::Myriad` (CR 702.116a) belongs to the combat lane.
-#[test]
-fn myriad_refuses() {
-    let got = face(Ability::Keyword(Keyword::Myriad));
-    assert_eq!(got, want("engine:m1p combat not built"));
-}
 
 // --- M1P-0d: the lanes dmgrepl and zonerepl, static replacements.
 

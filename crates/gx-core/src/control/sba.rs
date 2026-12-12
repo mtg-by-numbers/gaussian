@@ -49,6 +49,8 @@ use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, obj
 
 mod bestow;
 mod board;
+pub(crate) mod prepared;
+pub use prepared::copy_slot as prepared_copy_slot;
 mod protector;
 mod resumed;
 mod rows;
