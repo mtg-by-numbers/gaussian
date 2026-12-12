@@ -162,6 +162,20 @@ pub enum OpponentFocus {
     Leader,
 }
 
+/// How a target decision's other candidates are ordered after the base answer
+/// (`tree::rank`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CandOrder {
+    /// By edge key: the lowest card numbers (default).
+    #[default]
+    Key,
+    /// The base answer's side first, the weakest opposing seat, then by size.
+    Rank,
+    /// [`CandOrder::Rank`], and the other side left out when the lead's side
+    /// has two candidates or more.
+    Side,
+}
+
 /// One search's settings: no other knobs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -230,6 +244,9 @@ pub struct Config {
     /// Which opponents receive tree nodes when `opponent_nodes` is `true`:
     /// [`OpponentFocus::All`] (default) or [`OpponentFocus::Leader`].
     pub opponent_focus: OpponentFocus,
+    /// The order of a target decision's candidates after the base answer
+    /// ([`CandOrder`]); `prior_top_k` widens in this order.
+    pub cand_order: CandOrder,
     /// Whether opponent nodes maximise their own share (`true`, default max-n)
     /// or minimise the searching seat's share (`false`, paranoid TP-MCTS).
     pub max_n: bool,
@@ -335,6 +352,7 @@ impl Config {
         payment_plans: 1,
         opponent_nodes: true,
         opponent_focus: OpponentFocus::All,
+        cand_order: CandOrder::Key,
         max_n: true,
         opponent_limit: MAX_CANDIDATES as u8,
         skip_pass: false,
