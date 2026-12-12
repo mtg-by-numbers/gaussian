@@ -1,0 +1,32 @@
+# A real enchantment (Oracle id 111889d4-bcca-4b1f-ad48-3077e2f5136f) has the
+# Ring tempt its controller on entering; p1 has no creature: the Ring still
+# tempts (level 1), with no bearer (CR 701.54a, 701.54d). Four seats.
+scenario a-real-ring-tempt-with-no-creature-still-tempts
+cites 701.54a 701.54d
+source cr-rule 701.54d
+seats 4
+format duel
+tag designation multiplayer oracle
+def "Stand-in Inscription" oracle 111889d4-bcca-4b1f-ad48-3077e2f5136f
+def "Idle Scout" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Inscription" as @ins
+card p2 battlefield "Idle Scout" as @other
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @ins battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+ring-level p1 1
+not-ring-bearer @other

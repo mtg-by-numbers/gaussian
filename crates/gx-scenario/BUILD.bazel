@@ -111,6 +111,7 @@ gx_tests(
     card_data = [
         "adventures_mutants",
         "aftermath_mutants",
+        "attacking_walker_mutants",
         "cite_homes",
         "coloured_mana_mutants",
         "corpus",
@@ -150,6 +151,7 @@ gx_tests(
     census_data = [
         "adventures_mutants",
         "aftermath_mutants",
+        "attacking_walker_mutants",
         "cite_homes",
         "coloured_mana_mutants",
         "corpus",
@@ -190,6 +192,7 @@ gx_tests(
     data = {
         "adventures_mutants": LEDGER_DATA,
         "aftermath_mutants": LEDGER_DATA,
+        "attacking_walker_mutants": LEDGER_DATA,
         "choosable_names": LEDGER_DATA,
         # Every scenario parses and passes the dry run; the ledger builds.
         "corpus": LEDGER_DATA,
