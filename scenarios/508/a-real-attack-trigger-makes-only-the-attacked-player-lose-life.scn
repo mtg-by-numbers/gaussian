@@ -1,0 +1,40 @@
+# A real creature (Oracle id 381a3e8e-71dd-48e4-ab62-53478bde4a14: when it
+# attacks, the defending player loses 1 life and its controller gains 1) attacks
+# p3 while a second creature of p1 attacks p4, so two players are attacked at
+# once (CR 508.5a). Only the player this creature attacks loses life: p3. The
+# other attacked player (p4) and the player nobody attacks (p2) keep their life.
+scenario a-real-attack-trigger-makes-only-the-attacked-player-lose-life
+cites 508.5 508.5a 506.2
+source cr-rule 508.5a
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Marsh Cutter" oracle 381a3e8e-71dd-48e4-ab62-53478bde4a14
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Marsh Cutter" as @cutter
+card p1 battlefield "Fire Pup" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cutter p3
+p1 attack @bear p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+life p2 40
+life p3 39
+life p4 40

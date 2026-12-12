@@ -275,6 +275,7 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 note_info(i, seen);
             }
         }
+        PlayerRef::DefendingPlayerOf(o) => obj_ref(o, seen),
         PlayerRef::Bound(_) | PlayerRef::EventSubject => seen.outer = true,
         PlayerRef::You | PlayerRef::GiftedPlayer | PlayerRef::ActivePlayer => {}
     }

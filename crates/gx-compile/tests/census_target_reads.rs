@@ -132,11 +132,8 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 seen.note(i, note_owner);
             }
         }
-        PlayerRef::You
-        | PlayerRef::Bound(_)
-        | PlayerRef::EventSubject
-        | PlayerRef::GiftedPlayer
-        | PlayerRef::ActivePlayer => {}
+        // You, Bound, EventSubject, GiftedPlayer, ActivePlayer, DefendingPlayerOf.
+        _ => {}
     }
 }
 

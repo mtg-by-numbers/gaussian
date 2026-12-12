@@ -7,7 +7,12 @@
 gx_alloc::install!();
 
 use gx_compile::filter::{self, Site, Subtypes, fills};
-use gx_ir::filter::{CardType, Filter, Relation};
+use gx_compile::layout;
+use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::card::Card;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::value::Value;
 use gx_prog::filter::{atom, cmp};
 
 fn defended() -> Filter {
@@ -135,4 +140,47 @@ fn a_spell_target_refuses_the_event_player() {
     };
     let e = gx_compile::layout::compile(&card, &Subtypes::default());
     assert_eq!(e.err().as_deref(), Some("engine:event player site"));
+}
+
+/// An attack trigger of a creature whose body makes `who` lose 1 life.
+fn lose_life_of(who: PlayerRef) -> Card {
+    Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Triggered {
+            event: TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)),
+            body: Body {
+                effects: vec![Effect::LoseLife(PlayerSet::One(who), Value::Fixed(1))],
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    }
+}
+
+/// CR 506.2, 508.5: the source's defending player is read as a player
+/// operand, a `GET` of the source's defending property, never the controller.
+#[test]
+fn the_defending_player_of_the_source_compiles_as_a_player_operand() {
+    let row = layout::compile(
+        &lose_life_of(PlayerRef::DefendingPlayerOf(ObjRef::Source)),
+        &Subtypes::default(),
+    )
+    .expect("compiles");
+    let defending = format!("{row:?}");
+    let you = format!(
+        "{:?}",
+        layout::compile(&lose_life_of(PlayerRef::You), &Subtypes::default()).expect("compiles")
+    );
+    assert_ne!(defending, you, "reads the defending seat, not the controller");
+}
+
+/// Any other object keeps a refusal by name.
+#[test]
+fn the_defending_player_of_another_object_refuses() {
+    let e = layout::compile(
+        &lose_life_of(PlayerRef::DefendingPlayerOf(ObjRef::Target(0))),
+        &Subtypes::default(),
+    )
+    .expect_err("refused");
+    assert_eq!(e, "engine:defending player of object");
 }

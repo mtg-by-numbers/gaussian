@@ -125,6 +125,7 @@ impl super::Mutation {
             Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
+            Self::EngDefendingPlayer(m) => Some(super::eng_defending_player::toggle(m)),
             Self::PayByDoing(m) => Some(super::pay_by_doing::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
