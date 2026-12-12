@@ -56,12 +56,15 @@ pub const KINDS: &[&str] = &[
     "ManaUse::Either",
     "ManaUse::WhenSpent",
     "ManaUse::SpentOn",
+    "ObjectFilter::SharesWithAny",
+    "ObjectSet::AnyZone",
+    "DistinctProperty::CreatureTypes",
     "Operand::Program",
     "ManaProduction::CouldProduce",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/13";
+pub const VERSION: &str = "mana/14";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -433,9 +436,44 @@ fn clause(
     Ok(())
 }
 
+/// Whether `f` is the spell filter "shares a creature type with a commander
+/// you own": `SharesWithAny` on the creature types alone (CR 205.3m) against
+/// `AnyZone` of the objects that are commanders (CR 903.3) owned by the
+/// ability's controller. Any other set, property or owner is not it.
+fn shares_commander_type(f: &Value) -> bool {
+    let a = args(f);
+    if kind(f) != Some("SharesWithAny")
+        || a.get("property").and_then(Value::str) != Some("CreatureTypes")
+    {
+        return false;
+    }
+    let set = field(a, "with");
+    let Some([x, y]) = (kind(set) == Some("AnyZone"))
+        .then(|| args(args(set)).arr())
+        .flatten()
+        .filter(|_| kind(args(set)) == Some("AllOf"))
+    else {
+        return false;
+    };
+    let commander = |v: &Value| kind(v) == Some("State") && args(v).str() == Some("Commander");
+    let mine = |v: &Value| {
+        kind(v) == Some("OwnedBy")
+            && matches!(player_set(args(v)), Ok(PlayerSet::One(PlayerRef::You)))
+    };
+    (commander(x) && mine(y)) || (commander(y) && mine(x))
+}
+
 /// The spells a rider's trigger is made for (CR 106.6, 205.3): a creature spell
-/// of one subtype. Any other filter is `shape:mana rider filter`.
+/// of one subtype, or a creature spell that shares a creature type with a
+/// commander of its controller (CR 903.3, 205.3m). Any other filter is
+/// `shape:mana rider filter`.
 fn spent_on(f: &Value) -> Result<SpentOn, Refusal> {
+    if let Some([a, b]) = (kind(f) == Some("AllOf")).then(|| args(f).arr()).flatten() {
+        let creature = |x: &Value| kind(x) == Some("CardType") && args(x).str() == Some("Creature");
+        if (creature(a) && shares_commander_type(b)) || (creature(b) && shares_commander_type(a)) {
+            return Ok(SpentOn::SharesCommanderType);
+        }
+    }
     match creature_of(f)? {
         Some(name) => Ok(SpentOn::CreatureSubtype(
             super::filter::subtype(name).to_owned(),

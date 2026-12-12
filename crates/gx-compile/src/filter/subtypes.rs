@@ -93,6 +93,12 @@ impl Subtypes {
     /// The class byte of a mana rider (CR 106.6): `0x80 | row`, one row for each
     /// distinct [`RiderKey`]; past 128 refuses `compile:mana riders`.
     pub fn rider_class(&self, key: &RiderKey) -> Result<u8, Refusal> {
+        if matches!(
+            key,
+            RiderKey::Trigger(gx_ir::mana::SpentOn::SharesCommanderType, _)
+        ) {
+            return Err("engine:mana rider commander type".to_owned());
+        }
         let mut list = self.riders.borrow_mut();
         let k = list.iter().position(|x| x == key).unwrap_or_else(|| {
             list.push(key.clone());
