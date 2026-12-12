@@ -11,7 +11,7 @@
 gx_alloc::install!();
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
-use gx_state::event::emit::{RECORD_WORDS, record_to_words};
+use gx_state::event::emit::{RECORD_WORDS, ce_scope, record_to_words};
 use gx_state::event::{Event, EventKind as K, SEAT_NONE, emit};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
@@ -37,8 +37,13 @@ const STAR: u16 = 4;
 const SELF_TYPE: u16 = 5;
 const HUSH: u16 = 6;
 const MUZZLE: u16 = 7;
-/// A resolved effect: the named object loses all abilities.
+/// Artifacts lose all abilities.
+const HUSH_ARTIFACTS: u16 = 8;
+/// Resolved effects: the objects in scope lose all abilities, get +3/+3, or
+/// become artifacts too.
 const ROUTINE_HUSH_ONE: u16 = 100;
+const ROUTINE_PUMP: u16 = 101;
+const ROUTINE_ARTIFACT: u16 = 102;
 
 const fn st1(routine: u16, zones: u8) -> [Static; 1] {
     [Static {
@@ -80,6 +85,7 @@ const S_STAR: [Static; 1] = st1(4, zone_bit::ALL);
 const S_SELF_TYPE: [Static; 1] = st1(5, 0);
 const S_HUSH: [Static; 1] = st1(6, 0);
 const S_MUZZLE: [Static; 1] = st1(7, 0);
+const S_HUSH_ARTIFACTS: [Static; 1] = st1(8, 0);
 
 struct Prog;
 
@@ -113,6 +119,7 @@ impl Program for Prog {
             SELF_TYPE => &S_SELF_TYPE,
             HUSH => &S_HUSH,
             MUZZLE => &S_MUZZLE,
+            HUSH_ARTIFACTS => &S_HUSH_ARTIFACTS,
             _ => &[],
         }
     }
@@ -145,7 +152,27 @@ impl Program for Prog {
             ),
             6 => part(layer::L6, Op::RemoveAll, 0, (0, 0), false, CREATURES),
             7 => part(layer::L6, Op::RemoveAll, 0, (0, 0), false, Filter::ATTACHED),
+            8 => part(
+                layer::L6,
+                Op::RemoveAll,
+                0,
+                (0, 0),
+                false,
+                Filter {
+                    types_any: ARTIFACT,
+                    ..CREATURES
+                },
+            ),
             ROUTINE_HUSH_ONE => part(layer::L6, Op::RemoveAll, 0, (0, 0), false, CREATURES),
+            ROUTINE_PUMP => part(layer::L7C, Op::ModPt, 0, (3, 3), false, CREATURES),
+            ROUTINE_ARTIFACT => part(
+                layer::L4,
+                Op::AddTypes,
+                u64::from(ARTIFACT),
+                (0, 0),
+                false,
+                CREATURES,
+            ),
             _ => return None,
         })
     }
@@ -166,15 +193,23 @@ fn obj(g: &St, slot: usize) -> u32 {
     slot as u32 | (u32::from(g.slots[slot].incarnation) << 16)
 }
 
-/// Writes record row `k`: the object `scope` names loses all abilities.
-fn add_record(g: &mut St, d: &mut Dv, k: u32, (src, scope): (u32, u32), ctl: u8) {
+/// Writes record row `k`: `routine` for the object `src`, or with `locked` for
+/// those slots (below 16) as locked set `k`.
+fn add_record(
+    g: &mut St,
+    d: &mut Dv,
+    (k, routine): (u32, u16),
+    (src, locked): (u32, Option<u16>),
+    ctl: u8,
+) {
     let mut rec = CeRecord::ZERO;
     rec.src = src;
-    rec.scope = scope;
-    rec.routine = ROUTINE_HUSH_ONE;
+    rec.scope = locked.map_or(src, |_| ce_scope::SET + k);
+    rec.routine = routine;
     rec.set_controller(ctl);
-    let mut words = [0u16; RECORD_WORDS];
+    let mut words = [0u16; RECORD_WORDS + S / 16];
     record_to_words(&rec, &mut words);
+    words[RECORD_WORDS] = locked.unwrap_or(0);
     em(g, d, Event::new(K::CeAdd, 0).with_c(k), &words);
 }
 
@@ -187,12 +222,13 @@ fn entry(d: &Dv, si: usize) -> ChEntry {
 
 /// One seeded step: an object moved between its owner's graveyard and hand
 /// and the battlefield, a tap, a counter, a control change, the Aura moved
-/// to another host, or a resolved removal naming one object.
+/// to another host, a resolved effect on one object or on a locked set, or the
+/// end of one.
 fn step(rng: &mut Xoshiro256, g: &mut St, d: &mut Dv, (used, records): (usize, &mut u32)) {
     let seat = rng.below(2) as u8;
     let any = rng.below(used as u32) as usize;
     let on_field = |g: &St, si: usize| g.slots[si].zone == zone::battlefield(N);
-    match rng.below(8) {
+    match rng.below(9) {
         0..=2 => {
             let owner = usize::from(g.slots[any].owner());
             let to = match rng.below(3) {
@@ -226,8 +262,18 @@ fn step(rng: &mut Xoshiro256, g: &mut St, d: &mut Dv, (used, records): (usize, &
             em(g, d, ev, &[]);
         }
         7 if on_field(g, any) && *records < 8 => {
-            add_record(g, d, *records, (obj(g, any), obj(g, any)), seat);
+            let routine = [ROUTINE_HUSH_ONE, ROUTINE_PUMP, ROUTINE_ARTIFACT][rng.below(3) as usize];
+            let field = g.zone_slots(zone::battlefield(N));
+            let all = field.iter().fold(0u16, |m, &si| m | 1 << si);
+            let locked = (rng.below(2) == 0).then_some(all);
+            add_record(g, d, (*records, routine), (obj(g, any), locked), seat);
             *records += 1;
+        }
+        8 if *records != 0 => {
+            let k = rng.below(*records);
+            if g.ce_free[0] & (1 << k) == 0 {
+                em(g, d, Event::new(K::CeEnd, 0).with_c(k), &[]);
+            }
         }
         _ => {}
     }
@@ -309,4 +355,66 @@ fn a_live_removal_walks_what_entries_reach_and_matches_a_rebuild() {
         narrowed > 200,
         "narrow refreshes under a live removal: {narrowed}"
     );
+}
+
+/// A resolved effect that comes or goes while something removes abilities, and
+/// one with a locked set that ends, walk no library slot (CR 611.2c, 613.1f):
+/// the removal is told apart again for every slot an entry reaches, and the
+/// members of the ended effect are named by their own change. An effect that
+/// makes a lord an artifact, under "artifacts lose all abilities", still takes
+/// the bonus from every creature of its side.
+#[test]
+fn a_resolved_effect_under_a_removal_walks_no_library() {
+    let mut x = Box::new(Scratch::ZERO);
+    for removal in [PLAIN, HUSH_ARTIFACTS] {
+        let mut g = Box::new(St::EMPTY);
+        let mut d = Box::new(Dv::ZERO);
+        g.header.seat_fields[0] = N as u8;
+        let field = zone::battlefield(N);
+        for (si, card) in [removal, LORD, PLAIN, PLAIN].into_iter().enumerate() {
+            create_in(&mut g, &mut d, si, card, 0, field);
+        }
+        for si in 4..40 {
+            create_in(&mut g, &mut d, si, PLAIN, 0, zone::library(0));
+        }
+        let mut look = |g: &St, d: &mut Dv, what: &str| {
+            derive::pull(g, d, &Prog, &mut *x, ViewId::Ce).expect(what);
+            let pull = derive::pull(g, d, &Prog, &mut *x, ViewId::Chars).expect(what);
+            let mut full = Box::new(Dv::ZERO);
+            derive::pull(g, &mut *full, &Prog, &mut *x, ViewId::Chars).expect("rebuild");
+            for si in 0..S {
+                assert_eq!(entry(d, si), entry(&full, si), "{what}: slot {si}");
+            }
+            let Pull::Refreshed { entries, .. } = pull else {
+                panic!("{what}: nothing walked");
+            };
+            (entries, entry(d, 2).power)
+        };
+        assert_eq!(look(&g, &mut d, "first"), (40, 3));
+        let (lord, bear) = (obj(&g, 1), obj(&g, 2));
+        let hushed = if removal == PLAIN { 6 } else { 5 };
+        let steps: [(&str, Result<_, u32>, i16); 6] = [
+            ("a pump", Ok((0, ROUTINE_PUMP, bear, None)), 6),
+            (
+                "an artifact",
+                Ok((1, ROUTINE_ARTIFACT, lord, None)),
+                hushed,
+            ),
+            ("a pump of two", Ok((2, ROUTINE_PUMP, bear, Some(0b1100))), hushed + 3),
+            ("the end of the two", Err(2), hushed),
+            ("the end of the artifact", Err(1), 6),
+            ("the end of the pump", Err(0), 3),
+        ];
+        for (what, change, power) in steps {
+            match change {
+                Ok((k, routine, src, locked)) => {
+                    add_record(&mut g, &mut d, (k, routine), (src, locked), 0);
+                }
+                Err(k) => em(&mut g, &mut d, Event::new(K::CeEnd, 0).with_c(k), &[]),
+            }
+            let (walked, got) = look(&g, &mut d, what);
+            assert_eq!(got, power, "{what}");
+            assert!(walked <= 4, "{what}: {walked} slots walked");
+        }
+    }
 }

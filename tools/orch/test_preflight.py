@@ -447,6 +447,34 @@ class PreflightTests(unittest.TestCase):
         ok = self.run_preflight()
         self.assertIn("preflight: registry   PASS", ok.stdout)
 
+    # #4604: an event-kind change runs gx-bench's replay_kinds; a link-id change does not.
+    def test_event_kind_change_runs_replay_kinds(self):
+        self.add_registry_workspace()
+        for rel, text in {
+            "Cargo.toml": '[workspace]\nmembers = ["crates/gx-core", "crates/gx-bench"]\nresolver = "2"\n',
+            "crates/gx-bench/Cargo.toml": ('[package]\nname = "gx-bench"\nversion = "0.0.0"\nedition = "2021"\n'
+                                           'autotests = false\n\n[[test]]\nname = "tests"\npath = "tests/main.rs"\n'),
+            "crates/gx-bench/src/lib.rs": "",
+            "crates/gx-bench/tests/main.rs": "mod replay_kinds;\n",
+            "crates/gx-bench/tests/replay_kinds.rs":
+                "#[test]\nfn every_folded_kind_has_a_replay_test() {\n    panic!(\"no replay test\");\n}\n",
+        }.items():
+            write_file(os.path.join(self.seed, rel), text)
+        self.git(self.seed, "add", "-A")
+        self.git(self.seed, "commit", "-q", "-m", "replay kinds")
+        self.git(self.seed, "push", "-q", "origin", "main")
+        self.git(self.wt, "pull", "-q", "--ff-only", "origin", "main")
+        write_file(os.path.join(self.wt, "crates", "gx-core", "src", "marks.rs"),
+                   "pub const CLASSIFIED: bool = true;\npub const NEW: u16 = 1;\n")
+        marks = self.run_preflight()
+        self.assertIn("preflight: registry   PASS", marks.stdout)
+        self.assertNotIn("replay_kinds", marks.stdout)
+        write_file(os.path.join(self.wt, "crates", "gx-state", "src", "event.rs"), "// a new folded kind\n")
+        r = self.run_preflight()
+        self.assertIn("preflight: registry   FAIL", r.stdout)
+        self.assertIn("gx-bench/replay_kinds", r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
     # R62: an engine crate change names the crates downstream of it and the --pr test set.
     def test_engine_change_lists_downstream_crates(self):
         self.add_workspace()

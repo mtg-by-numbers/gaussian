@@ -1,0 +1,89 @@
+# An artifact takes the top card of another player's library into exile, hidden,
+# and its controller alone sees it and has it to play, paying with any colour. At
+# four seats p1 uses it twice on p3: p1 knows both cards, and neither p2, p4 nor
+# p3, who owns them and never saw them, does (CR 406.3). The op's window is 230:
+# held (6), the controller plays (32), any colour (64), face down (128). On its own
+# turn p3 has no way to play either. Red mana pays {G}, and the card is turned
+# face up just before it is cast (CR 406.3a); the land enters face up.
+scenario a-card-exiled-face-down-is-shown-to-the-player-who-may-play-it-alone
+cites 406.3 406.3a
+source cr-rule 406.3
+seats 4
+format commander
+tag exile cast zone view multiplayer
+def "Veiled Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #230; RET"
+def "Verdant Imp" creature 2/2 colour G cost {G}
+def "Ember Plot" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 battlefield "Veiled Brazier" as @brazier
+card p1 battlefield "Ember Plot" as @mine
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Verdant Imp" as @imp
+card p3 library "Ember Plot" as @plot
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @brazier
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @brazier
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 library 8
+zone @imp exile
+zone @plot exile
+face-down @imp
+face-down @plot
+known-to @imp p1
+known-to @plot p1
+hidden-from @imp p2
+hidden-from @imp p3
+hidden-from @imp p4
+hidden-from @plot p3
+castable-as @imp held-colour
+playable @plot
+
+[actions]
+p1 pass-to p3 main1
+
+[expect]
+decision p3 priority main1
+hidden-from @imp p3
+not-castable-as @imp held-colour
+not-playable @plot
+
+[actions]
+p3 pass-to p1 main1
+p1 cast @imp face 4 as impulse pay @mine 0
+
+[expect]
+zone @imp stack
+face-up @imp
+known-to @imp p3
+hidden-from @plot p3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @plot
+
+[expect]
+zone @imp battlefield
+controller @imp p1
+zone @plot battlefield
+controller @plot p1
+face-up @plot
+known-to @plot p3

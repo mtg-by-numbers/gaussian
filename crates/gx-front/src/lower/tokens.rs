@@ -470,6 +470,9 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(x) = act.get("Connive") {
         return super::keyword_act::connive(a, x).map(|e| vec![e]);
     }
+    if let Some(r) = super::keyword_act::turn_phase(a, act) {
+        return r;
+    }
     if let Some(x) = act.get("Amass") {
         return amass(x);
     }

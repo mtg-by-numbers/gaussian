@@ -17,6 +17,12 @@ pub struct Subtypes {
     ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
     mana: std::cell::RefCell<Vec<(String, bool, bool)>>,
     granted: std::cell::RefCell<Vec<gx_prog::filter::Filter>>,
+    /// The program's mana riders: row `r` of `Program::mana_riders` is the
+    /// `r`th distinct `(spells, body)` compiled with this table.
+    riders: std::cell::RefCell<Vec<(gx_ir::mana::SpentOn, gx_ir::effect::Body)>>,
+    /// The face being compiled: its riders with the index each one's trigger
+    /// has among the face's granted triggers (`layout::compile`).
+    face_riders: std::cell::RefCell<Vec<(gx_ir::mana::ManaWhenSpent, u8)>>,
 }
 
 impl Subtypes {
@@ -45,6 +51,32 @@ impl Subtypes {
             }
         };
         Ok(64 + u8::try_from(k).map_err(|_| "compile:mana subtypes".to_owned())?)
+    }
+
+    /// Notes that rider `w` of the face being compiled has the granted trigger `k`.
+    pub fn rider_note(&self, w: &gx_ir::mana::ManaWhenSpent, k: u8) {
+        self.face_riders.borrow_mut().push((w.clone(), k));
+    }
+
+    /// The face's riders and their granted trigger indexes, in compile order.
+    pub fn rider_take(&self) -> Vec<(gx_ir::mana::ManaWhenSpent, u8)> {
+        std::mem::take(&mut *self.face_riders.borrow_mut())
+    }
+
+    /// The class byte of mana rider `w` (CR 106.6): `0x80 | row`, one row for each
+    /// distinct `(spells, body)`; past 128 refuses `compile:mana riders`.
+    pub fn rider_class(&self, w: &gx_ir::mana::ManaWhenSpent) -> Result<u8, Refusal> {
+        let mut list = self.riders.borrow_mut();
+        let key = (w.spells.clone(), w.body.clone());
+        let k = list.iter().position(|x| *x == key).unwrap_or_else(|| {
+            list.push(key);
+            list.len() - 1
+        });
+        u8::try_from(k)
+            .ok()
+            .filter(|&k| usize::from(k) < gx_prog::mana_rider::ROWS)
+            .map(gx_prog::mana_rider::class)
+            .ok_or_else(|| "compile:mana riders".to_owned())
     }
 
     /// The program's restricted-mana subtype ids in class order (class

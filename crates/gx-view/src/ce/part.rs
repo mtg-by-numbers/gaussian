@@ -89,6 +89,13 @@ pub trait Program {
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
         &gx_prog::spell::tally::Clamp::MASKED
     }
+    /// The this-turn tallies some routine, condition or static of the program
+    /// reads, a mask by tally id (bit `id`), built with [`Self::tally_clamp`]
+    /// at link; 0 by default. `act` writes a gated tally
+    /// (`gx_prog::spell::tally::GATED`) only when its bit is set.
+    fn tally_reads(&self) -> u64 {
+        self.tally_clamp().reads()
+    }
     /// Whether any card has a non-normal layout (split, flip, double-faced, meld,
     /// Adventurer) or face-down cast ([`Self::has_face_down_cast`]): precomputed.
     fn has_faces(&self) -> bool {
@@ -497,9 +504,11 @@ pub trait Program {
     fn suspend_flex(&self, _card: u16) -> &[gx_prog::spell::Leg] {
         &[]
     }
-    /// Whether some card has a "commits a crime" trigger (CR 700.13): a fact of
-    /// the program, so a spell or ability with its targets chosen looks for a
-    /// crime only when it is true. False by default.
+    /// Whether some card has a "commits a crime" trigger, or a condition or
+    /// count that reads the crime tally (CR 700.13, 500.4): a fact of the
+    /// program, so a spell or ability with its targets chosen looks for a
+    /// crime only when it is true, and a card that only asks whether a crime
+    /// was committed this turn finds it counted. False by default.
     fn has_crimes(&self) -> bool {
         false
     }
@@ -562,6 +571,11 @@ pub trait Program {
     /// class; empty by default, so a program whose restricted mana names
     /// only card types pays nothing more.
     fn mana_subtypes(&self) -> &[u16] {
+        &[]
+    }
+    /// The mana riders (CR 106.6, 603.7a), at most 128: a unit of class `0x80 | row`
+    /// pays anything and does what the row says (`gx_prog::mana_rider`).
+    fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         &[]
     }
     /// Whether any static or effect changes a rule of the game ([`layer::RULES`]
@@ -715,4 +729,11 @@ pub trait Program {
     program::protection::items!();
     program::repl::items!();
     program::counters::items!();
+}
+
+/// Whether a program counts crimes (CR 700.13, 500.4): it has a crime trigger,
+/// or a condition or count that reads the crime tally. Engine point: a crime
+/// is counted only for a program with a crime trigger.
+pub fn counts_crimes(trigger: bool, reads: bool) -> bool {
+    trigger || (reads && !gx_state::mutant::on("crime-counted-only-with-a-trigger"))
 }

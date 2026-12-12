@@ -212,3 +212,27 @@ pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u3
     }
     sum
 }
+
+/// Spends `take` from the pool `cells` as one batch; nothing, no batch (#486).
+pub(crate) fn spend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (cells, take): super::Paid,
+) -> Result<super::Paid, StepError> {
+    if take.iter().all(|&t| t == 0) {
+        return Ok((cells, take));
+    }
+    let b = cx.batch()?;
+    for (c, &t) in cells.iter().zip(&take) {
+        let mut t = t;
+        while t > 0 {
+            let n = t.min(255);
+            let ev = Event::new(K::SpendMana, b)
+                .with_seat(seat)
+                .with_c(mana::word(mana::key_of(*c), n as u8));
+            cx.emit_with(&ev, &[])?;
+            t -= n;
+        }
+    }
+    Ok((cells, take))
+}

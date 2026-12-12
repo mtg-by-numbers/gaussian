@@ -51,6 +51,7 @@ mod party_size;
 pub(crate) mod pay;
 mod rand;
 mod route;
+pub(crate) use route::prepare::remake as remake_prepared_copy;
 mod seat_ops;
 mod sets;
 mod shield;
@@ -436,6 +437,10 @@ impl<'w> Exec<'w> {
                     return Ok(None);
                 };
                 let s = Self::seat(g, raw, pc, op)? as usize;
+                gx_prog::spell::tally::assert_read(
+                    self.work.derive.prog.tally_reads(),
+                    Self::imm(c),
+                );
                 let n = tally::read(g, s, Self::imm(c)).ok_or(bad)?;
                 self.set(a, n);
             }

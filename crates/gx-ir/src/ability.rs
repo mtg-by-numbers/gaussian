@@ -278,6 +278,10 @@ pub enum TriggerEvent {
     /// the set, compared with the number, tested when the state-based action
     /// pass runs: "when you control no Islands" is `(set, Eq, 0)`.
     StateCount(Box<ObjSet>, Cmp, i32),
+    // #3476 (D-LABEL, appended)
+    /// A player of the set commits a crime (CR 700.13, 603.2): "whenever you
+    /// commit a crime". One occurrence however many targets qualify.
+    CommitsCrime(PlayerSet),
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

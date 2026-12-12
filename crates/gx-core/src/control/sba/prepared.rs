@@ -23,16 +23,16 @@ use crate::trigger::link::tag;
 
 /// The pools [`holds`] reads.
 #[derive(Clone, Copy)]
-pub(super) struct Pools<'a> {
-    pub(super) slots: &'a [Slot],
-    pub(super) links: &'a [LinkedAbilityRecord],
-    pub(super) links_free: &'a [u32],
-    pub(super) facts: &'a [u64],
-    pub(super) n: usize,
+pub(crate) struct Pools<'a> {
+    pub(crate) slots: &'a [Slot],
+    pub(crate) links: &'a [LinkedAbilityRecord],
+    pub(crate) links_free: &'a [u32],
+    pub(crate) facts: &'a [u64],
+    pub(crate) n: usize,
 }
 
 impl<'a> Pools<'a> {
-    pub(super) fn new(
+    pub(crate) fn new(
         slots: &'a [Slot],
         links: &'a [LinkedAbilityRecord],
         links_free: &'a [u32],
@@ -49,28 +49,46 @@ impl<'a> Pools<'a> {
     }
 }
 
-/// Whether the object `copy` in exile is the live copy of a prepared permanent.
-pub(super) fn holds(p: Pools<'_>, copy: ObjRef) -> bool {
+/// The controller and object of the live prepared permanent the exile object
+/// `copy` is the copy of: on the battlefield, phased in and prepared.
+pub(crate) fn permanent_of(p: Pools<'_>, copy: ObjRef) -> Option<(u8, ObjRef)> {
     if crate::control::step::none_used(p.links_free, p.links.len()) {
-        return false;
+        return None;
     }
     let me = copy.to_u32();
     let bf = zone::battlefield(p.n);
     used_rows(p.links_free, p.links.len())
         .filter_map(|i| p.links.get(i))
         .filter(|rec| rec.owner == me && rec.link == PREPARED_COPY)
-        .any(|rec| {
-            p.slots.iter().enumerate().any(|(si, s)| {
+        .find_map(|rec| {
+            p.slots.iter().enumerate().find_map(|(si, s)| {
                 let o = ObjRef {
                     slot: si as u16,
                     incarnation: s.incarnation,
                 };
-                s.zone == bf
+                (s.zone == bf
                     && s.status & status::PHASED_OUT == 0
                     && tag(o.to_u32()) == rec.value
                     && p.facts
                         .get(si)
-                        .is_some_and(|&f| facts::get(f, facts::PREPARED) != 0)
+                        .is_some_and(|&f| facts::get(f, facts::PREPARED) != 0))
+                .then_some((s.controller(), o))
             })
         })
+}
+
+/// Whether the object `copy` in exile is the live copy of a prepared permanent.
+pub(super) fn holds(p: Pools<'_>, copy: ObjRef) -> bool {
+    permanent_of(p, copy).is_some()
+}
+
+/// The slot of the copy in exile that belongs to the prepared permanent `perm`
+/// (CR 723.3c), for a harness that names the copy by its permanent.
+pub fn copy_slot<G: gx_state::event::EmitStore>(g: &mut G, perm: ObjRef) -> Option<u16> {
+    let r = g.regions();
+    let want = tag(perm.to_u32());
+    used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .find(|rec| rec.link == PREPARED_COPY && rec.value == want)
+        .map(|rec| ObjRef::from_u32(rec.owner).slot)
 }

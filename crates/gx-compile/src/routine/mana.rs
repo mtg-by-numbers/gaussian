@@ -85,6 +85,31 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     Ok(())
 }
 
+/// Compiles mana that makes a trigger when spent (CR 106.6, 603.7a): one `ADD_MANA`
+/// per type, each word's class the rider's row (`Subtypes::rider_class`).
+pub(super) fn when_spent(
+    x: &gx_ir::mana::ManaWhenSpent,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if x.mana
+        .iter()
+        .any(|(m, _)| matches!(m, Mana::Any | Mana::Chosen))
+    {
+        return Err("compile:mana rider colour".into());
+    }
+    let class = t.st.rider_class(x)?;
+    for &(m, n) in &x.mana {
+        let ty = m as u8;
+        let key = u16::from(class) | u16::from(ty) << 8 | GENERIC << 12;
+        let off = c.words.len();
+        c.words.push(u32::from(key) | u32::from(n) << 16);
+        c.adds.push((ty, 0));
+        t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+    }
+    Ok(())
+}
+
 /// Compiles `units` independent choices of 1 mana of any of the five colours
 /// with restriction `class` (0 for unrestricted) via `CHOOSE_VALUE` (CR 106.1,
 /// 605.3b).

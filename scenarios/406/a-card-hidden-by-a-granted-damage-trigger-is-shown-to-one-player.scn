@@ -1,0 +1,68 @@
+# A real sorcery (Oracle id 4d504d5f-02a4-4104-89b7-88884483f53a) that gives its
+# caster's creatures a damage trigger for the turn; the trigger hides a card from
+# the damaged player's library for the caster to see and play. At four seats p1's
+# creature deals combat damage to p3: one card leaves p3's library, and none
+# another's, for exile, face down. p1 knows it; p3, who owns it, and the others do
+# not (CR 406.3). A round of turns later, with the trigger long gone, p1 still
+# knows it.
+scenario a-card-hidden-by-a-granted-damage-trigger-is-shown-to-one-player
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag exile combat trigger view oracle multiplayer
+def "Stalking Rite" oracle 4d504d5f-02a4-4104-89b7-88884483f53a
+def "Verdant Imp" oracle 96b3c4ff-b5f7-4315-9b39-2e2146ef10d1
+
+[setup]
+card p1 hand "Stalking Rite" as @rite
+card p1 battlefield "Verdant Imp" as @cur
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Verdant Imp" as @imp
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cur p3
+p1 pass-to p1 main2
+
+[expect]
+zone @imp exile
+face-down @imp
+known-to @imp p1
+hidden-from @imp p2
+hidden-from @imp p3
+hidden-from @imp p4
+count p2 library 8
+count p3 library 8
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+
+[expect]
+decision p3 priority main1
+not-castable-as @imp held-colour
+hidden-from @imp p3
+
+[actions]
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+face-down @imp
+known-to @imp p1

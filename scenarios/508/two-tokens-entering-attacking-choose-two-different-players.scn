@@ -1,0 +1,58 @@
+# Four seats. A real creature (Oracle id 454a8902-8120-4373-96ee-bbf352b04e8d)
+# makes two small tokens, tapped and attacking, when it attacks, and pumps the
+# other attackers. p1 attacks p2 with it. Each token is put onto the attack and
+# its controller chooses for each one on its own which player it attacks (CR
+# 508.4, 508.7): the first goes to p3, the second to p4. The pump resolves
+# after the tokens are there, so each token deals 2 to the player it was sent
+# to and the creature itself 3 to p2.
+scenario two-tokens-entering-attacking-choose-two-different-players
+cites 508.4 508.7
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack token oracle multiplayer
+def "Stand-in Paladin" oracle 454a8902-8120-4373-96ee-bbf352b04e8d
+
+[setup]
+card p1 battlefield "Stand-in Paladin" as @paladin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @paladin p2
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 2
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+life p3 38
+life p4 38

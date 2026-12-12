@@ -65,6 +65,8 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 609.4b: a held permission's cast that spends mana of any type (face
     // nibble 3 under the impulse mode).
     let (face, cast_as) = super::origin::exile_permit::begin(face, cast_as);
+    // CR 723.3c: the copy of a prepared permanent's prepare spell, cast from exile.
+    let (face, cast_as) = super::origin::prepared::begin(face, cast_as);
     // CR 702.81a: a retrace cast (face nibble 1 under the yard mode).
     let (face, cast_as) = super::origin::retrace::begin(face, cast_as);
     let r = cx.g.regions();
@@ -161,6 +163,10 @@ pub fn push_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         });
         (up, undo)
     };
+    // CR 601.2i: the permanent whose prepare-spell copy this is stops being
+    // prepared as the copy becomes a spell, in the cast's own batch.
+    let unprepare =
+        super::origin::prepared::unprepare(cx.g, ObjRef::from_u32(ev.a), (ev.c() >> 8) as u8);
     let step = crate::control::step::stage;
     let mut n = 0;
     if up {
@@ -174,6 +180,10 @@ pub fn push_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     step(cx, n, ev)?;
     n += 1;
     if let Some(u) = undo {
+        step(cx, n, u)?;
+        n += 1;
+    }
+    if let Some(u) = unprepare {
         step(cx, n, u)?;
         n += 1;
     }
