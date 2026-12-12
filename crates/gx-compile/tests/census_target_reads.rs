@@ -563,11 +563,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::ChooseAmong(lists) => lists.iter().for_each(|v| effects(v, seen)),
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
-        Effect::Modal(m) => {
-            for (_, v) in &m.modes {
-                effects(v, seen);
-            }
-        }
+        Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| effects(v, seen)),
         #[rustfmt::skip]
         Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         #[rustfmt::skip]
