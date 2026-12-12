@@ -23,6 +23,7 @@ pub(super) struct Saved {
     pub cands: Vec<Cand>,
     pub value: Vec<i64>,
     pub is_leaf: bool,
+    pub is_alt_view: bool,
     pub pol_gated: bool,
 }
 
@@ -45,7 +46,7 @@ struct Reservoir {
     cap: usize,
     seen: u64,
     rng: u64,
-    items: Vec<Saved>,
+    items: Vec<Vec<Saved>>,
 }
 
 impl Reservoir {
@@ -85,7 +86,7 @@ impl Reservoir {
         }
     }
 
-    fn put(&mut self, slot: Slot, item: Saved) {
+    fn put(&mut self, slot: Slot, item: Vec<Saved>) {
         match slot {
             Slot::Push => {
                 self.items.push(item);
@@ -145,10 +146,10 @@ impl GamePool {
         }
     }
 
-    pub(super) fn put_root(&mut self, seat: usize, slot: Slot, item: Saved) {
+    pub(super) fn put_root(&mut self, seat: usize, slot: Slot, items: Vec<Saved>) {
         match self.root_cap {
-            None => self.uncapped_roots.push(item),
-            Some(_) => self.root_res[seat].put(slot, item),
+            None => self.uncapped_roots.extend(items),
+            Some(_) => self.root_res[seat].put(slot, items),
         }
     }
 
@@ -156,15 +157,19 @@ impl GamePool {
         self.leaf_res[seat].pick()
     }
 
-    pub(super) fn put_leaf(&mut self, seat: usize, slot: Slot, item: Saved) {
-        self.leaf_res[seat].put(slot, item);
+    pub(super) fn put_leaf(&mut self, seat: usize, slot: Slot, items: Vec<Saved>) {
+        self.leaf_res[seat].put(slot, items);
     }
 
     pub(super) fn drain_sorted(&mut self) -> Vec<Saved> {
         let mut out = core::mem::take(&mut self.uncapped_roots);
         for seat in 0..N {
-            out.append(&mut self.root_res[seat].items);
-            out.append(&mut self.leaf_res[seat].items);
+            for mut grp in self.root_res[seat].items.drain(..) {
+                out.append(&mut grp);
+            }
+            for mut grp in self.leaf_res[seat].items.drain(..) {
+                out.append(&mut grp);
+            }
         }
         out.sort_unstable_by_key(|s| (s.at, s.is_leaf, s.seat));
         out

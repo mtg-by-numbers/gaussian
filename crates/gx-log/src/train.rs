@@ -112,7 +112,8 @@ pub struct Decision<'a> {
     /// The game's decisions before this one.
     pub at: u64,
     pub turn: u32,
-    /// The answering seat.
+    /// The viewing seat (the answering seat for decision samples; any live seat
+    /// for non-acting view samples, which carry 0 options and `choice == 0`).
     pub seat: u8,
     /// The option chosen.
     pub choice: u16,
@@ -275,7 +276,14 @@ impl Writer {
         unfit(d.rows.len() == h.blocks.len(), "rows")?;
         unfit(ow > 0 && d.options.len() == n * ow, "options")?;
         unfit(n <= usize::from(h.options.max), "options")?;
-        unfit(usize::from(d.choice) < n, "choice")?;
+        unfit(
+            if n == 0 {
+                d.choice == 0
+            } else {
+                usize::from(d.choice) < n
+            },
+            "choice",
+        )?;
         unfit(d.value.len() == seats, "value")?;
         unfit(d.cands.iter().all(|c| usize::from(c.option) < n), "cands")?;
         let cells: usize = h
@@ -452,7 +460,8 @@ fn parse_sample(b: &[u8], h: &Header, minor: u16, last: u64) -> Option<Sample> {
         });
     }
     let value = zzs(&mut c, usize::from(h.seats))?;
-    let ok = seat < h.seats && choice < n && cands.iter().all(|c| c.option < n);
+    let choice_ok = if n == 0 { choice == 0 } else { choice < n };
+    let ok = seat < h.seats && choice_ok && cands.iter().all(|c| c.option < n);
     (ok && n <= h.options.max && (c.done() || minor > MINOR)).then_some(Sample {
         at,
         turn,

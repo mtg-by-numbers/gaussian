@@ -144,6 +144,8 @@ pub struct Trainer {
     seat: u8,
     /// Record searched decisions from every seat, not only `seat`.
     all_seats: bool,
+    /// Record every live seat's view of each sampled position (`--train-all-views`).
+    all_views: bool,
     /// Minimum simulations (`Outcome::sims`) required to record root policy
     /// targets (`cands`). Faster searches still record state and value targets
     /// with an empty candidate list (KataGo playout-cap policy gating).
@@ -161,6 +163,8 @@ pub struct Trainer {
     samples: u64,
     /// Mid-game leaf positions written (`--train-record-leaves`).
     leaf_samples: u64,
+    /// Non-acting live seat views written (`--train-all-views`).
+    alt_views: u64,
     /// Searched decisions not written: refused by the encoder or the writer.
     unfit: u64,
     /// Recorded samples whose policy targets were gated (`o.sims < pol_min_sims`).
@@ -203,6 +207,7 @@ impl Trainer {
             path: path.to_owned(),
             seat: 0,
             all_seats: false,
+            all_views: false,
             pol_min_sims: 0,
             pool: GamePool::new(None, 0),
             left: [0; N],
@@ -214,6 +219,7 @@ impl Trainer {
             games: 0,
             samples: 0,
             leaf_samples: 0,
+            alt_views: 0,
             unfit: 0,
             pol_gated: 0,
             lands_first_skipped: 0,
@@ -226,6 +232,12 @@ impl Trainer {
     /// Records searched decisions from every seat when `all` is true.
     pub fn with_all_seats(mut self, all: bool) -> Self {
         self.all_seats = all;
+        self
+    }
+
+    /// Records every live seat's view of each sampled position when `all` is true.
+    pub fn with_all_views(mut self, all: bool) -> Self {
+        self.all_views = all;
         self
     }
 
@@ -266,6 +278,7 @@ impl Trainer {
             path: self.path.clone(),
             seat: 0,
             all_seats: self.all_seats,
+            all_views: self.all_views,
             pol_min_sims: self.pol_min_sims,
             pool: GamePool::new(self.pool.root_cap(), self.pool.leaf_cap()),
             left: [0; N],
@@ -277,6 +290,7 @@ impl Trainer {
             games: 0,
             samples: 0,
             leaf_samples: 0,
+            alt_views: 0,
             unfit: 0,
             pol_gated: 0,
             lands_first_skipped: 0,
@@ -302,6 +316,7 @@ impl Trainer {
         self.games += other.games;
         self.samples += other.samples;
         self.leaf_samples += other.leaf_samples;
+        self.alt_views += other.alt_views;
         self.unfit += other.unfit;
         self.pol_gated += other.pol_gated;
         self.lands_first_skipped += other.lands_first_skipped;
@@ -348,9 +363,13 @@ impl Trainer {
 
     fn record_root(&mut self, t: &Tables, g: &mut St, asked: &Asked<'_>, o: &Outcome) {
         if !self.pool.buffered() {
-            match self.stream_root(t, g, asked, o) {
-                Ok(()) => self.samples += 1,
-                Err(()) => self.unfit += 1,
+            let chars_ok = self.pull_chars(t, g);
+            let (viewers, nv) = self.viewers(g, asked.dec.answerer);
+            for &viewer in &viewers[..nv] {
+                match self.stream_root(t, g, asked, o, chars_ok, viewer) {
+                    Ok(()) => self.samples += 1,
+                    Err(()) => self.unfit += 1,
+                }
             }
             return;
         }
@@ -359,7 +378,7 @@ impl Trainer {
         if slot == Slot::Skip {
             return;
         }
-        match self.make_saved(t, g, asked, Some(o)) {
+        match self.make_saved_views(t, g, asked, Some(o)) {
             Ok(saved) => self.pool.put_root(seat, slot, saved),
             Err(()) => self.unfit += 1,
         }
@@ -371,27 +390,49 @@ impl Trainer {
         if slot == Slot::Skip {
             return;
         }
-        match self.make_saved(t, g, asked, None) {
+        match self.make_saved_views(t, g, asked, None) {
             Ok(saved) => self.pool.put_leaf(seat, slot, saved),
             Err(()) => self.unfit += 1,
         }
     }
 
-    /// Encodes `asked`'s seat view and legal options into reusable buffers,
+    /// Seats whose views are recorded at `g` for a decision answered by `answerer`:
+    /// `[answerer]` by default, or every live seat in `0..self.h.seats` in ascending
+    /// seat order when `--train-all-views` is set.
+    fn viewers(&self, g: &St, answerer: u8) -> ([u8; N], usize) {
+        let mut out = [0u8; N];
+        if !self.all_views {
+            out[0] = answerer;
+            return (out, 1);
+        }
+        let left = g.header.seat_fields[super::game::LEFT];
+        let mut n = 0;
+        for s in 0..self.h.seats {
+            if left & (1 << s) == 0 {
+                out[n] = s;
+                n += 1;
+            }
+        }
+        (out, n)
+    }
+
+    fn pull_chars(&mut self, t: &Tables, g: &St) -> bool {
+        let program: &dyn Program = &t.book;
+        gx_view::chars::pull(g, &mut *self.dv, &program, &mut *self.x).is_ok()
+    }
+
+    /// Encodes `viewer`'s legal [`SeatView`] (plus legal options when `acting` is `Some`),
     /// returning `(option_count, option_cells)`.
-    fn encode_pos(
+    fn encode_view(
         &mut self,
         t: &Tables,
         g: &mut St,
-        asked: &Asked<'_>,
+        chars_ok: bool,
+        viewer: u8,
+        acting: Option<&Asked<'_>>,
     ) -> Result<(usize, usize), ()> {
-        let program: &dyn Program = &t.book;
-        let ok = gx_view::chars::pull(&*g, &mut *self.dv, &program, &mut *self.x).is_ok();
-        let chars = ok.then(|| self.dv.view());
-        let v = SeatView::new(Board::new(g, chars), asked.dec.answerer);
-        let p = Pending::of(asked.dec, asked.codes)
-            .with_names(program.choosable_names())
-            .with_name_count(program.name_count());
+        let chars = chars_ok.then(|| self.dv.view());
+        let v = SeatView::new(Board::new(g, chars), viewer);
         let e = seat_encoder(&self.reg, &self.name).map_err(|_| ())?;
         let s = e.schema();
         let mut out = Out {
@@ -399,6 +440,13 @@ impl Trainer {
             rows: &mut self.rows,
         };
         e.encode(&v, &mut out).map_err(|_| ())?;
+        let Some(asked) = acting else {
+            return Ok((0, 0));
+        };
+        let program: &dyn Program = &t.book;
+        let p = Pending::of(asked.dec, asked.codes)
+            .with_names(program.choosable_names())
+            .with_name_count(program.name_count());
         self.options
             .resize(s.option_cells(asked.codes.len() + 1), 0);
         let k = e
@@ -408,6 +456,23 @@ impl Trainer {
             return Err(());
         }
         Ok((k, s.option_cells(k)))
+    }
+
+    fn view_targets(
+        &self,
+        acting: bool,
+        asked: &Asked<'_>,
+        root: Option<&Outcome>,
+    ) -> (u16, Vec<Cand>, Vec<i64>, bool) {
+        let seats = usize::from(self.h.seats);
+        match (acting, root) {
+            (true, Some(o)) => {
+                let (cands, value, gated) = self.root_targets(o);
+                (o.choice, cands, value, gated)
+            }
+            (true, None) => (asked.choice, Vec::new(), vec![0; seats], false),
+            (false, _) => (0, Vec::new(), vec![0; seats], false),
+        }
     }
 
     /// Root candidates, backed-up root values, and whether policy was gated.
@@ -439,21 +504,24 @@ impl Trainer {
         (cands, value, gated)
     }
 
-    /// Encodes and immediately writes one searched root decision (unbuffered mode).
+    /// Encodes and writes one root view (unbuffered mode).
     fn stream_root(
         &mut self,
         t: &Tables,
         g: &mut St,
         asked: &Asked<'_>,
         o: &Outcome,
+        chars_ok: bool,
+        viewer: u8,
     ) -> Result<(), ()> {
-        let (_, opt_cells) = self.encode_pos(t, g, asked)?;
-        let (cands, value, gated) = self.root_targets(o);
+        let acting = viewer == asked.dec.answerer;
+        let (_, opt_cells) = self.encode_view(t, g, chars_ok, viewer, acting.then_some(asked))?;
+        let (choice, cands, value, gated) = self.view_targets(acting, asked, Some(o));
         let d = rec::Decision {
             at: asked.at,
             turn: g.turn_plan.turn_no,
-            seat: asked.dec.answerer,
-            choice: o.choice,
+            seat: viewer,
+            choice,
             rows: &self.rows,
             cells: &self.cells,
             options: &self.options[..opt_cells],
@@ -461,47 +529,67 @@ impl Trainer {
             value: &value,
         };
         self.w.sample(&self.h, &d).map_err(|_| ())?;
+        self.alt_views += u64::from(!acting);
         if gated {
             self.pol_gated += 1;
         }
         Ok(())
     }
 
-    /// Encodes one root (`root = Some`) or leaf (`root = None`) decision into
-    /// a compact buffered sample.
+    /// Encodes one root (`root = Some`) or leaf (`root = None`) view into a
+    /// compact buffered sample.
     fn make_saved(
         &mut self,
         t: &Tables,
         g: &mut St,
         asked: &Asked<'_>,
         root: Option<&Outcome>,
+        chars_ok: bool,
+        viewer: u8,
     ) -> Result<Saved, ()> {
-        let (k, opt_cells) = self.encode_pos(t, g, asked)?;
-        let (choice, cands, value, is_leaf, pol_gated) = match root {
-            Some(o) => {
-                let (cands, value, gated) = self.root_targets(o);
-                (o.choice, cands, value, false, gated)
-            }
-            None => (asked.choice, Vec::new(), vec![0; N], true, false),
-        };
-        let mut value = value;
-        value.truncate(usize::from(self.h.seats)); // a leaf's zeros
-        if usize::from(choice) >= k || cands.iter().any(|c| usize::from(c.option) >= k) {
+        let acting = viewer == asked.dec.answerer;
+        let (k, opt_cells) = self.encode_view(t, g, chars_ok, viewer, acting.then_some(asked))?;
+        let (choice, cands, value, pol_gated) = self.view_targets(acting, asked, root);
+        if acting && (usize::from(choice) >= k || cands.iter().any(|c| usize::from(c.option) >= k))
+        {
             return Err(());
         }
         Ok(Saved {
             at: asked.at,
             turn: g.turn_plan.turn_no,
-            seat: asked.dec.answerer,
+            seat: viewer,
             choice,
             rows: self.rows.clone(),
             cells: pool::pack_cells(&self.h, &self.rows, &self.cells),
             options: self.options[..opt_cells].to_vec(),
             cands,
             value,
-            is_leaf,
+            is_leaf: root.is_none(),
+            is_alt_view: !acting,
             pol_gated,
         })
+    }
+
+    fn make_saved_views(
+        &mut self,
+        t: &Tables,
+        g: &mut St,
+        asked: &Asked<'_>,
+        root: Option<&Outcome>,
+    ) -> Result<Vec<Saved>, ()> {
+        let chars_ok = self.pull_chars(t, g);
+        let (viewers, nv) = self.viewers(g, asked.dec.answerer);
+        let mut out = Vec::with_capacity(nv);
+        let mut alt_unfit = 0u64;
+        for &viewer in &viewers[..nv] {
+            match self.make_saved(t, g, asked, root, chars_ok, viewer) {
+                Ok(s) => out.push(s),
+                Err(()) if viewer == asked.dec.answerer => return Err(()),
+                Err(()) => alt_unfit += 1,
+            }
+        }
+        self.unfit += alt_unfit;
+        Ok(out)
     }
 
     /// Writes every buffered sample of the current game in ascending `at` order.
@@ -523,6 +611,7 @@ impl Trainer {
                 Ok(()) => {
                     self.samples += 1;
                     self.leaf_samples += u64::from(s.is_leaf);
+                    self.alt_views += u64::from(s.is_alt_view);
                     self.pol_gated += u64::from(s.pol_gated);
                 }
                 Err(_) => self.unfit += 1,
@@ -604,14 +693,20 @@ impl Trainer {
         } else {
             String::new()
         };
+        let alts = if self.alt_views > 0 {
+            format!(", {} alt-views", self.alt_views)
+        } else {
+            String::new()
+        };
         Ok(format!(
-            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}{}), \
+            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}{}{}), \
              {} bytes ({} a sample) with {} -> {}{}",
             self.games,
             self.samples,
             self.unfit,
             gated,
             leaves,
+            alts,
             self.bytes,
             self.bytes.checked_div(self.samples).unwrap_or(0),
             self.name,

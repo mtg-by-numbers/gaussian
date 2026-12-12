@@ -45,6 +45,8 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --train-encoder NAME  the seat encoder those samples read (rows/2)
   --train-all-seats     with --train-record: record searched decisions from every
                         seat, not only the first-listed arm
+  --train-all-views     with --train-record: record each sampled position once per
+                        live seat's view (non-acting views carry 0 options)
   --train-pol-min-sims N with --train-record: gate root policy targets (cands)
                         on searches with at least N simulations (default 0: off);
                         faster searches still record state and value targets
@@ -172,6 +174,7 @@ struct RawFlags {
     train: Option<PathBuf>,
     encoder: Option<String>,
     train_all_seats: bool,
+    train_all_views: bool,
     train_pol_min_sims: Option<u32>,
     train_record_leaves: Option<u32>,
     train_samples_per_seat: Option<u32>,
@@ -202,6 +205,7 @@ impl Default for RawFlags {
             train: None,
             encoder: None,
             train_all_seats: false,
+            train_all_views: false,
             train_pol_min_sims: None,
             train_record_leaves: None,
             train_samples_per_seat: None,
@@ -307,6 +311,10 @@ fn validate_raw(raw: &RawFlags, self_check: bool, seats: Option<&[String]>) -> R
                 "--train-all-seats requires --train-record DIR",
             ),
             (
+                raw.train_all_views,
+                "--train-all-views requires --train-record DIR",
+            ),
+            (
                 raw.train_pol_min_sims.is_some(),
                 "--train-pol-min-sims requires --train-record DIR",
             ),
@@ -379,6 +387,11 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
             i += 1;
             continue;
         }
+        if flag == "--train-all-views" {
+            raw.train_all_views = true;
+            i += 1;
+            continue;
+        }
         if flag == "--seats-self-check" {
             raw.seats_self_check = true;
             i += 1;
@@ -433,6 +446,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         train: raw.train,
         encoder: raw.encoder.unwrap_or_else(|| train::ENCODER.to_owned()),
         train_all_seats: raw.train_all_seats,
+        train_all_views: raw.train_all_views,
         train_pol_min_sims: raw.train_pol_min_sims.unwrap_or(0),
         train_record_leaves: raw.train_record_leaves.unwrap_or(0),
         train_samples_per_seat: raw.train_samples_per_seat,
