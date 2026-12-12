@@ -60,6 +60,15 @@ const SP_1UB: u16 = 37;
 const SP_2WW: u16 = 38;
 const SP_B: u16 = 39;
 const SP_S: u16 = 40;
+const SP_1: u16 = 41;
+const SP_2: u16 = 42;
+const SP_W: u16 = 43;
+const SP_WU: u16 = 44;
+/// `{C}`, or `{W}` or `{U}` with 1 damage to its controller.
+const PAIN_D: u16 = 45;
+const LAND_U: u16 = 46;
+/// `{W}` for 2 life, then `{C}`: the painful ability is printed first.
+const PAIN_2WC: u16 = 47;
 const G1: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 1];
 const SUB_KIN: u16 = 19;
 const R_G: u16 = 0x6101;
@@ -78,6 +87,7 @@ struct PlanBook {
     ret: [Op; 1],
     add: [Op; 2],
     add2: [Op; 3],
+    hurt: [Op; 3],
 }
 
 impl PlanBook {
@@ -87,7 +97,15 @@ impl PlanBook {
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
         let s2 = "ADD_MANA ctx.controller, k0\nADD_MANA ctx.controller, k1\nRET";
         assemble(s2, &mut add2).unwrap();
-        Self { ret, add, add2 }
+        let mut hurt = [Op::ZERO; 3];
+        let sh = "ADD_MANA ctx.controller, k0\nDEAL_DAMAGE ctx.self, ctx.controller, #1\nRET";
+        assemble(sh, &mut hurt).unwrap();
+        Self {
+            ret,
+            add,
+            add2,
+            hurt,
+        }
     }
     fn abx<'a>(
         &'a self,
@@ -100,6 +118,11 @@ impl PlanBook {
         if cs.len() > 1 {
             a.effect.ops = &self.add2;
         }
+        a
+    }
+    fn hurting<'a>(&'a self, cs: &'a [u32], r: u16) -> Ability<'a> {
+        let mut a = self.ab(cs, false, [0; 8], r);
+        a.effect.ops = &self.hurt;
         a
     }
     fn ab<'a>(&'a self, consts: &'a [u32], life: bool, cost: [u8; 8], r: u16) -> Ability<'a> {
@@ -129,7 +152,7 @@ impl Program for PlanBook {
         let (types, keywords, pt) = match c {
             SP_WW | SP_1W | SP_CONVOKE | SP_CONVOKE_WG | SP_IMPROVISE | SP_IMPROVISE_C
             | SP_DELVE => (types::INSTANT, 0, 0),
-            SP_1UB..=SP_S => (types::INSTANT, 0, 0),
+            SP_1UB..=SP_WU => (types::INSTANT, 0, 0),
             SP_CH => (types::CREATURE, kw::CHANGELING, 2),
             SP_FD | ART_ACT | FILLER | SIG_UB | SIG_WU | PRISM | TREAS => (types::ARTIFACT, 0, 0),
             VANILLA | CR_GREEN | CR_WHITE_G | ONCE_F => (types::CREATURE, 0, 1),
@@ -279,6 +302,10 @@ impl Program for PlanBook {
             SP_2WW => ([2, 0, 0, 0, 0, 0, 0, 2], Timing::Instant),
             SP_B => ([0, 0, 1, 0, 0, 0, 0, 0], Timing::Instant),
             SP_S => ([0, 0, 0, 0, 0, 0, 1, 1], Timing::Instant),
+            SP_1 => ([0, 0, 0, 0, 0, 0, 0, 1], Timing::Instant),
+            SP_2 => ([0, 0, 0, 0, 0, 0, 0, 2], Timing::Instant),
+            SP_W => ([1, 0, 0, 0, 0, 0, 0, 0], Timing::Instant),
+            SP_WU => ([1, 1, 0, 0, 0, 0, 0, 0], Timing::Instant),
             _ => return None,
         };
         Some(Spell {
@@ -314,6 +341,12 @@ impl Program for PlanBook {
             (TREAS, 0) => self.abx(const { &[mw(0, 0, 1)] }, (true, SAC_L, [0; 8]), r),
             (SAC2, 0) => self.ab(const { &[mw(0, 4, 1)] }, false, [0; 8], r),
             (SAC2, 1) => self.abx(const { &[mw(0, 4, 2)] }, (true, SAC_L, [0; 8]), r),
+            (PAIN_D, 0) => self.ab(const { &[mw(0, 5, 1)] }, false, [0; 8], r),
+            (PAIN_D, 1) => self.hurting(const { &[mw(0, 0, 1)] }, r),
+            (PAIN_D, 2) => self.hurting(const { &[mw(0, 1, 1)] }, r),
+            (LAND_U, 0) => self.ab(const { &[mw(0, 1, 1)] }, false, [0; 8], r),
+            (PAIN_2WC, 0) => self.ab(const { &[mw(0, 0, 1)] }, true, [0; 8], r),
+            (PAIN_2WC, 1) => self.ab(const { &[mw(0, 5, 1)] }, false, [0; 8], r),
             (SNOW_D, 0) => self.ab(const { &[mw(0, 1, 1)] }, false, [0; 8], r),
             (SNOW_D, 1) => self.ab(const { &[mw(0, 2, 1)] }, false, [0; 8], r),
             _ => return None,
@@ -632,4 +665,30 @@ fn costed_and_snow_plans_are_zero_alloc_without_fallback() {
     ] {
         run_alt((sp, cards, yard, 2), noop, |_, _, _| {});
     }
+}
+
+/// Of the sources the plan chooses, each is tapped for the ability that costs
+/// the payer the least life over the whole payment, damage included (CR 119.4,
+/// 120.3a, 601.2g, 605.3a; #4228). Which sources tap does not change.
+#[test]
+fn the_plan_pays_with_the_abilities_that_cost_the_least_life() {
+    let life = |sp, cs: &[u16]| run((sp, cs, false), &vec![true; cs.len()], noop, noop);
+    // A generic cost of 1 and of 2: the free `{C}`, whichever is printed first.
+    for land in [PAIN_CW2, PAIN_D, PAIN_2WC] {
+        assert_eq!(life(SP_1, &[land]), 40, "{{1}} from {land}");
+        assert_eq!(life(SP_2, &[land, PLAIN_W]), 40, "{{2}} from {land}");
+        assert_eq!(life(SP_2, &[land, land]), 40, "{{2}} from two of {land}");
+    }
+    // `{1}{W}`: the basic makes the `{W}`, on either side of the painful land.
+    assert_eq!(life(SP_1W, &[PAIN_CW2, PLAIN_W]), 40);
+    assert_eq!(life(SP_1W, &[PLAIN_W, PAIN_D]), 40);
+    // Only the painful ability makes the colour: it is used, and only once.
+    assert_eq!(life(SP_W, &[PAIN_CW2]), 38);
+    assert_eq!(life(SP_W, &[PAIN_D]), 39);
+    assert_eq!(life(SP_1W, &[PAIN_CW2, PAIN_CW2]), 38);
+    assert_eq!(life(SP_1W, &[PAIN_CW2, PAIN_D]), 39, "1 damage, not 2 life");
+    assert_eq!(life(SP_WU, &[PAIN_D, LAND_U]), 39);
+    assert_eq!(life(SP_WU, &[PAIN_D, PAIN_D]), 38);
+    // Through a source whose own ability costs mana.
+    assert_eq!(life(SP_B, &[PAIN_D, FILT]), 40);
 }

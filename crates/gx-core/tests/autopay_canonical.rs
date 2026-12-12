@@ -17,7 +17,8 @@ use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, appl
 use gx_core::legal::{class, class_of, code};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Pips, Spell, Timing, mana_bit};
+use gx_prog::filter::Filter;
+use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing, leg, mana_bit};
 use gx_state::event::{Event, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -39,6 +40,10 @@ const MOSS_FLAT: u16 = 3;
 /// Invented creature "Grove Chorus": `{T}: add {G}` for each creature of its
 /// type you control (two, at the count the test fixes).
 const GROVE_CHORUS: u16 = 4;
+/// Invented land "Sour Flat": `{T}: add {C}`; `{T}, pay 1 life: add {G}`.
+const SOUR_FLAT: u16 = 5;
+/// Invented land "Tart Flat": Sour Flat's two abilities, the painful one first.
+const TART_FLAT: u16 = 6;
 
 /// The green word with no units, and one unit in the amount byte.
 const GREEN_BASE: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 0);
@@ -46,10 +51,20 @@ const KC: [u32; 2] = [GREEN_BASE, 1 << 16];
 
 const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
 const KG: [u32; 1] = [GREEN];
+const COLOURLESS: [u32; 1] = [mana::word(mana::key(0, 5, mana::GENERIC), 1)];
+const ONE_LIFE: &[Leg] = &[Leg {
+    kind: leg::LIFE,
+    n: 1,
+    filter: Filter::ANY,
+}];
 
 const DECK: [u16; 20] = [1; 20];
 /// `{G}`.
 const COST_G: Pips = [0, 0, 0, 0, 1, 0, 0, 0];
+/// `{1}`.
+const COST_1: Pips = [0, 0, 0, 0, 0, 0, 0, 1];
+/// `{2}`.
+const COST_2: Pips = [0, 0, 0, 0, 0, 0, 0, 2];
 /// `{1}{G}`.
 const COST_1G: Pips = [0, 0, 0, 0, 1, 0, 0, 1];
 /// `{4}{G}{G}{G}`.
@@ -100,10 +115,14 @@ impl Book {
             (SPORE_MAGE, 0) => 20,
             (MOSS_FLAT, 0) => 22,
             (GROVE_CHORUS, 0) => 24,
+            (SOUR_FLAT | TART_FLAT, 0 | 1) => 16 + card * 2 + u16::from(i),
             _ => return None,
         };
+        let painful = matches!((card, i), (SOUR_FLAT, 1) | (TART_FLAT, 0));
         let (ops, consts): (&[Op], &[u32]) = if card == GROVE_CHORUS {
             (&self.counted, &KC)
+        } else if card >= SOUR_FLAT && !painful {
+            (&self.add, &COLOURLESS)
         } else {
             (&self.add, &KG)
         };
@@ -119,7 +138,7 @@ impl Book {
                 routine,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs: if painful { ONE_LIFE } else { &[] },
             identity: 0,
             zone: 0,
         })
@@ -130,7 +149,7 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let card_types = match card {
             SPORE_MAGE | GROVE_CHORUS => types::CREATURE,
-            MOSS_FLAT => types::LAND,
+            MOSS_FLAT | SOUR_FLAT | TART_FLAT => types::LAND,
             1 => types::INSTANT,
             _ => 0,
         };
@@ -162,9 +181,10 @@ impl Program for Book {
         self.ability_of(card, i)
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        [SPORE_MAGE, MOSS_FLAT, GROVE_CHORUS]
+        [SPORE_MAGE, MOSS_FLAT, GROVE_CHORUS, SOUR_FLAT, TART_FLAT]
             .iter()
-            .filter_map(|&c| self.ability_of(c, 0))
+            .flat_map(|&c| [self.ability_of(c, 0), self.ability_of(c, 1)])
+            .flatten()
             .find(|a| a.effect.routine == r)
     }
 }
@@ -443,4 +463,31 @@ fn counted_source_is_sized_by_its_count() {
     assert_eq!(w.pool_units(seat as usize), 0);
     assert_eq!(w.g.history[seat as usize][3], 1, "cast committed");
     assert_eq!(allocs, 0);
+}
+
+/// A purely generic cost is never paid with life while the same lands pay it for nothing, whichever of a
+/// land's abilities is printed first (CR 118.3, 601.2g, 605.3a).
+#[test]
+fn generic_cost_loses_no_life_to_a_painful_land() {
+    let cases: [(Pips, &[u16]); 6] = [
+        (COST_1, &[SOUR_FLAT]),
+        (COST_1, &[TART_FLAT]),
+        (COST_1, &[TART_FLAT, MOSS_FLAT]),
+        (COST_2, &[SOUR_FLAT, TART_FLAT]),
+        (COST_2, &[TART_FLAT, TART_FLAT]),
+        (COST_2, &[TART_FLAT, MOSS_FLAT, SOUR_FLAT]),
+    ];
+    for (cost, lands) in cases {
+        let mut w = World::new(cost, true, lands);
+        let armed = gx_alloc::check::arm();
+        let d = w.until_cast();
+        let cast = w.find(&d, class::CAST).unwrap();
+        let p = decision(w.apply(&d, cast));
+        let allocs = armed.disarm();
+        let seat = usize::from(d.seat);
+        assert_eq!((p.kind, p.seat), (DecisionKind::Priority, d.seat));
+        assert_eq!(w.g.history[seat][3], 1, "cast committed: {lands:?}");
+        assert_eq!(w.g.seats[seat].life, 20, "no life paid: {lands:?}");
+        assert_eq!(allocs, 0);
+    }
 }

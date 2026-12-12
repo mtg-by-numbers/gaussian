@@ -197,10 +197,18 @@ impl Search<'_> {
             for (j, slot) in ch.iter_mut().enumerate().take(nd) {
                 *slot = mask & (1u32 << j) != 0;
             }
-            let ok = plan::assign_admit(&base.0, &c.4, ds, &ch[..nd], 0, &mut asg[..nd])
-                && (0..nd)
-                    .filter(|&j| ch[j])
-                    .all(|j| self.payer(&mut ns, map[j], ds[j], asg[j]));
+            if !plan::assign_admit(&base.0, &c.4, ds, &ch[..nd], 0, &mut asg[..nd]) {
+                continue;
+            }
+            s.least_life(
+                self.0.1,
+                (&base.0, &c.4, 0),
+                (ds, &ch[..nd]),
+                &mut asg[..nd],
+            );
+            let ok = (0..nd)
+                .filter(|&j| ch[j])
+                .all(|j| self.payer(&mut ns, map[j], ds[j], asg[j]));
             if ok && let Some(after) = spend(&ns.0, &c.4) {
                 self.step(s, ns, c, after);
             }
@@ -224,6 +232,7 @@ impl Search<'_> {
         {
             return false;
         }
+        s.least_life(codes, (&st.0, pips, admit), (rs, cs), ag);
         let (mut tail, mut nt, mut cr) = ([(0u16, u8::MAX); MAX_CANDS], 0, st.4);
         for i in (0..rn).filter(|&i| cs[i]) {
             let (Some(ab), Ok(r)) = (rs[i].ability_for(ag[i]), u16::try_from(rs[i].key)) else {
