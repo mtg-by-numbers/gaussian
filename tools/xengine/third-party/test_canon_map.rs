@@ -1185,6 +1185,24 @@ fn a_filter_is_tapped_after_the_land_that_pays_for_it() {
     assert!(!has_payable_plan(&white, &[], &[], &[costed(0x15, 1, &any)], 20));
 }
 
+/// Mana that only activates abilities pays a filter's cost (CR 106.6, 605.1a) and no part of the spell.
+#[test]
+fn mana_for_abilities_pays_a_filters_cost_only() {
+    let owed = Owed { colored: [1, 0, 0, 0, 0], generic: 1, ..Owed::default() };
+    let hawk = PaySource { creature: true, ..src(0x10, &[U, FOR_COSTS.trailing_zeros() as usize]) };
+    let filter = [costed(0x15, 1, &[color_bit(W), color_bit(W)])];
+    assert_eq!(costed_taps(owed, &filter, &[hawk]), Some(vec![(0x10, false), (0x15, true)]));
+    assert!(has_payable_plan(&owed, &[], &[hawk], &filter, 20));
+    // It is not there for the spell: neither alone nor beside the filter.
+    assert!(!has_payable_plan(&Owed { generic: 1, ..Owed::default() }, &[], &[hawk], &[], 20));
+    assert!(!has_payable_plan(&Owed { generic: 3, ..owed }, &[], &[hawk, src(0x11, &[U])], &filter, 20));
+    // Beside a land that pays the cost too, the set without a creature ranks first.
+    let both = [hawk, src(0x11, &[U])];
+    assert_eq!(costed_taps(owed, &filter, &both), Some(vec![(0x11, false), (0x15, true)]));
+    // Floating, it pays the filter's cost as well.
+    assert!(has_payable_plan(&owed, &[], &[PaySource { source: POOL_REF, creature: false, ..hawk }], &filter, 20));
+}
+
 /// A land with `{T}: Add {C}` beside its filter ability taps once, in the offer as in the plan.
 #[test]
 fn a_land_with_a_plain_and_a_filter_ability_taps_once() {

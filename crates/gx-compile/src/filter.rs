@@ -43,7 +43,7 @@ pub(crate) use relation::{forward_ref, move_forward_exclusions};
 mod subtypes;
 use clause::{clause, simplify};
 mod word;
-pub use subtypes::Subtypes;
+pub use subtypes::{RiderKey, Subtypes};
 
 /// A compile refusal: an `engine:` or `compile:` kind name.
 pub type Refusal = String;

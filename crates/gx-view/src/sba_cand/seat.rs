@@ -257,6 +257,10 @@ pub(super) fn retest_seat_driven(
     } else {
         0
     };
+    // CR 704.5t: a venture marker moved with the seat's facts.
+    if desig_dirty {
+        tested += super::dungeon::retest(f, sc, lay, prog, live);
+    }
     if !(status_dirty || desig_dirty) || !prog.has_static_conds() {
         return tested;
     }

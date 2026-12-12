@@ -578,6 +578,7 @@ impl Walk<'_, '_> {
         let (id, n) = self
             .prog
             .static_cond_arg(slot.card, face, (e.reserve >> 8) as u8);
+        gx_prog::spell::tally::assert_read(self.prog.tally_reads(), id);
         let tally = |s: usize| {
             self.f
                 .history

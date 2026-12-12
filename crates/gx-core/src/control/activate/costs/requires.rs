@@ -125,6 +125,7 @@ fn history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return false;
     };
     let want = i64::from(l.n & 0xFF);
+    gx_prog::spell::tally::assert_read(cx.env.derive.prog.tally_reads(), id);
     crate::exec::tally::read(cx.g, usize::from(seat), id).is_some_and(|n| {
         let n = i64::from(n);
         match op {

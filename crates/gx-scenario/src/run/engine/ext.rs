@@ -71,3 +71,5 @@ ext_lanes! {
     cr2_keywords,
     cr2_layouts,
 }
+
+pub(super) use cr2_tokens::{AWAITED, rebind as bind_awaited};

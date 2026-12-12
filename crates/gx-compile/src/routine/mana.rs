@@ -20,7 +20,7 @@
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
 use super::{Compiled, Text};
-use crate::filter::Refusal;
+use crate::filter::{Refusal, RiderKey};
 use gx_ir::effect::Mana;
 use gx_ir::mana::ManaMore;
 use gx_ir::value::Value;
@@ -92,14 +92,41 @@ pub(super) fn when_spent(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if x.mana
+    rider_units(&x.mana, &RiderKey::trigger(x), c, t)
+}
+
+/// Compiles mana that gives haste to the creature spell it is spent on (CR 106.6,
+/// 702.10): the same words, the class a haste row of the program's table. Any
+/// keyword but haste refuses `compile:mana rider keyword`.
+pub(super) fn haste(
+    x: &gx_ir::mana::ManaRider,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if x.keyword != gx_ir::keyword::Keyword::Haste || x.spell != gx_ir::mana::Use::Creature {
+        return Err("compile:mana rider keyword".into());
+    }
+    let key = RiderKey::haste(x);
+    rider_units(&x.mana, &key, c, t)?;
+    t.st.rider_note(key, None);
+    Ok(())
+}
+
+/// The words of a rider production: `mana` with the class of `key`'s row.
+fn rider_units(
+    mana: &[(Mana, u8)],
+    key: &RiderKey,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if mana
         .iter()
         .any(|(m, _)| matches!(m, Mana::Any | Mana::Chosen))
     {
         return Err("compile:mana rider colour".into());
     }
-    let class = t.st.rider_class(x)?;
-    for &(m, n) in &x.mana {
+    let class = t.st.rider_class(key)?;
+    for &(m, n) in mana {
         let ty = m as u8;
         let key = u16::from(class) | u16::from(ty) << 8 | GENERIC << 12;
         let off = c.words.len();

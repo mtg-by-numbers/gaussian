@@ -21,6 +21,10 @@ pub(super) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
             let got = g.g.regions().seat_facts.get(usize::from(s.0)).map(|f| u32::from(f.dungeon));
             check(want.is_some() && want == got, format!("dungeon marker {got:?}"))
         }
+        ("dungeons-completed", [Arg::Seat(s), Arg::Int(n)]) => {
+            let got = g.g.regions().seat_facts.get(usize::from(s.0)).map(|f| i64::from(f.dungeons_done));
+            check(got == Some(*n), format!("{got:?} completed"))
+        }
         ("dungeon-cards", [Arg::Seat(s), Arg::Int(n)]) => {
             let (cmd, prog) = (zone::command(g.n()), &g.prog);
             let got = g

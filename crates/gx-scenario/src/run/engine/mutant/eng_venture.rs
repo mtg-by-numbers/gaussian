@@ -14,6 +14,21 @@ group! {
     /// The dungeon a seat finishes is found by its card alone, so it can be the
     /// object of another seat that holds the same dungeon (CR 309.2b, 701.49c).
     DungeonShared,
+    /// A dungeon in the command zone has no functioning abilities, so a room
+    /// entered triggers nothing (CR 309.4).
+    DungeonInert,
+    /// A seat's room move triggers the room ability of every seat's dungeon
+    /// (CR 309.4c).
+    RoomTriggersEverySeat,
+    /// A dungeon whose marker is on the bottom room is removed while a room
+    /// ability of it is still on the stack (CR 704.5t).
+    DungeonRemovedBeforeAbility,
+    /// A completed dungeon is not added to its owner's completed count
+    /// (CR 309.7, 701.49c).
+    CompletedNotCounted,
+    /// A dungeon left by a venture from its bottom room is not added to its
+    /// owner's completed count (CR 701.49c, 309.7).
+    VentureCompletedNotCounted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -21,6 +36,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::VentureSkipsRoom, "venture-skips-room"),
     (M::VentureAlwaysAsks, "venture-always-asks"),
     (M::DungeonShared, "dungeon-shared"),
+    (M::DungeonInert, "dungeon-inert"),
+    (M::RoomTriggersEverySeat, "room-triggers-every-seat"),
+    (M::DungeonRemovedBeforeAbility, "dungeon-removed-before-ability"),
+    (M::CompletedNotCounted, "completed-not-counted"),
+    (M::VentureCompletedNotCounted, "venture-completed-not-counted"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -44,6 +64,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.49c", "309.2b"],
         &["each-player-holds-a-dungeon-of-their-own"],
     ),
+    (
+        M::DungeonInert,
+        &["309.4"],
+        &["a-room-entered-triggers-its-ability-for-its-owner-alone"],
+    ),
+    (
+        M::RoomTriggersEverySeat,
+        &["309.4c"],
+        &["a-room-entered-triggers-its-ability-for-its-owner-alone"],
+    ),
+    (
+        M::DungeonRemovedBeforeAbility,
+        &["704.5t"],
+        &["a-dungeon-on-its-bottom-room-completes-once-its-ability-is-gone"],
+    ),
+    (
+        M::CompletedNotCounted,
+        &["309.7"],
+        &["a-dungeon-on-its-bottom-room-completes-once-its-ability-is-gone"],
+    ),
+    (
+        M::VentureCompletedNotCounted,
+        &["701.49c", "309.7"],
+        &["a-venture-from-the-bottom-room-starts-a-new-dungeon"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -51,4 +96,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::VentureSkipsRoom, "gx-core::exec::venture"),
     (M::VentureAlwaysAsks, "gx-core::exec::venture"),
     (M::DungeonShared, "gx-core::exec::venture"),
+    (M::DungeonInert, "gx-view::emblem"),
+    (M::RoomTriggersEverySeat, "gx-core::trigger::room"),
+    (M::DungeonRemovedBeforeAbility, "gx-core::control::sba"),
+    (M::CompletedNotCounted, "gx-core::control::sba::board"),
+    (M::VentureCompletedNotCounted, "gx-core::exec::venture"),
 ];
