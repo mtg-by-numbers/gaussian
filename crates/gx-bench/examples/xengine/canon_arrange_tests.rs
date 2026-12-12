@@ -169,7 +169,7 @@ fn test_session<'a, P: Program>(
         stopped: false,
         stalled: false,
         chance_noted: false,
-        rng_after_deal: [0; 32],
+        rng_seen: [0; 32],
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
         pay: PayLog::new(false),

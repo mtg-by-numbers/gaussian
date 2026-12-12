@@ -645,9 +645,10 @@ fn play(seated: Vec<Vec<String>>, seed: u64, script: Option<Scripted>, mut ops: 
             Some(c) => c.answer(&game, policy, &request, &mut st),
             None => decide(&game, policy, &request, &mut st),
         };
-        let shuffled = canon.as_mut().map(|c| (game.log.len(), c.libraries(&game)));
+        let shuffled = canon.as_mut().map(|c| (game.log.len(), c.libraries(&game), c.hands(&game)));
         let answered = xe_engine_step(|| game.answer(request.id, request.player, answer));
-        if let (Ok(_), Some(c), Some((from, before))) = (&answered, canon.as_mut(), shuffled) {
+        if let (Ok(_), Some(c), Some((from, before, hands))) = (&answered, canon.as_mut(), shuffled) {
+            c.observe_discards(&game, &hands);
             c.observe_shuffles(&game, from, &before);
         }
         if let Err(Rejected(why)) = answered {
