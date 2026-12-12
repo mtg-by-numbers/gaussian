@@ -25,6 +25,11 @@ pub enum Duration {
     /// No stated end: as long as the game lasts, or as long as the one object
     /// it affects stays in its zone (CR 611.2a, 611.2b, 400.7).
     Indefinite,
+    /// Until the next turn of the controller of the ability that made it
+    /// begins, before its untap step (CR 611.2a, 500.1, 502.3), also when an
+    /// extra turn of that player comes first; for a player who left the game,
+    /// until that turn would have begun (CR 800.4m).
+    UntilYourNextTurn,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.
