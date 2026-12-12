@@ -1,5 +1,5 @@
-# "This land enters tapped unless a player has 13 or less life" (Oracle id
-# 0eec9984-cd11-4a52-9234-469c6a5fb9aa): the entry tests the lowest life
+# A real land (Oracle id 0eec9984-cd11-4a52-9234-469c6a5fb9aa) that is tapped
+# on entry while everyone's life is above 13: the entry tests the lowest life
 # total among the players in the game as it enters (CR 614.12, 119.1). A
 # player is its controller or an opponent (CR 102.1). With every player above
 # 13 the first land enters tapped; with an opponent at 13 the second enters

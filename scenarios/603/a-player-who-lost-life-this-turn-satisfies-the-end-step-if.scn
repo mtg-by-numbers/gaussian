@@ -1,5 +1,5 @@
-# "At the beginning of each end step, if a player lost 4 or more life this
-# turn, you draw a card" (Oracle id 3268251a-8292-44f9-9267-c961b182f739), an
+# A real card (Oracle id 3268251a-8292-44f9-9267-c961b182f739) draws for its
+# controller at an end step when someone's life loss of the turn came to 4, an
 # intervening "if" tested as the step begins (CR 603.4): a player is its
 # controller or an opponent (CR 102.1), each one's own loss. In the first
 # turn two opponents lose 2 each: no one lost 4 (the table's sum is no
