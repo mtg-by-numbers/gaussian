@@ -318,7 +318,7 @@ pub(super) fn cells_first<
         return memo.has_pot();
     }
     // Only over fresh views: then the walk's pulls of them change nothing.
-    if !gx_view::derive::fresh_by_mask(&*cx.d, gx_view::derive::ViewId::SbaCand) {
+    if !gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::SbaCand) {
         return false;
     }
     memo.tried = true;

@@ -680,6 +680,11 @@ recorded class reads moved:
 - **A code with no class** (`dyn_code::OTHER`) rebuilds at every pull, the rule a new code
   starts under until its reads are written down.
 
+A pull that finds nothing moved keeps that answer with the generations of all it
+depends on (`derive::dynamic`). Until one of them moves, the next pull is answered from
+them before any store region is looked up, and a reader that asks whether a pull would do
+anything (`derive::fresh_or_answered`) hears no, as on a board with no such condition.
+
 A program with no dynamic condition
 never takes that path. `CONTROLS_AT_LEAST` carries `FULL_WALK` and packs its code and
 static index into `CeEntry.reserve`, so `chars` walks the entry's members and reads the
