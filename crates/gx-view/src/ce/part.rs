@@ -606,9 +606,6 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
-    /// The blocker filter of a "can't be blocked by" effect's part (CR 509.1b); `None` by default.
-    #[rustfmt::skip]
-    fn effect_block(&self, _: u16, _: u8) -> Option<&gx_prog::combat::Check> { None }
     /// Whether any face carries a player rule ([`player_rules`](Self::player_rules)):
     /// the readers read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c). False by default.
     fn has_player_rules(&self) -> bool {
