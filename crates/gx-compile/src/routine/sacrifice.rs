@@ -488,6 +488,18 @@ impl ThisWay {
     pub(super) fn read(&self) -> bool {
         self.at < 8 && self.reads & (1 << self.at) != 0
     }
+
+    /// One past the highest scalar register holding captured properties or drawn cards.
+    pub(super) fn live_floor(&self) -> u8 {
+        let cap = self
+            .captured
+            .iter()
+            .map(|&(_, _, r)| r + 1)
+            .max()
+            .unwrap_or(0);
+        let drn = self.drawn.iter().map(|&(_, r)| r + 1).max().unwrap_or(0);
+        cap.max(drn)
+    }
 }
 
 /// Notes that the single-card `Draw` being compiled left its drawn card in

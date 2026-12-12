@@ -31,6 +31,7 @@ pub(super) fn line(
     }
     let d = t.reg()?;
     let e = t.reg()?;
+    let mark = t.next;
     t.lines.push(format!(
         "CHOOSE_VALUE r{d}, #{}, ctx.controller",
         gx_prog::op::OPTION_BASE + n
@@ -42,9 +43,8 @@ pub(super) fn line(
             t.lines.push(format!("EQ r{e}, r{d}, #{i}"));
             hole(t)
         });
-        for x in list {
-            super::line(x, c, t)?;
-        }
+        super::created::lines(list, c, t)?;
+        t.release(mark, c);
         if let Some(at) = skip {
             ends.push(hole(t));
             let next = t.pc();

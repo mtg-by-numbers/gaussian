@@ -127,9 +127,9 @@ fn the_instant_row_sets_gift_marks_its_gift_only_target_and_reads_the_facts() {
          JUMP #6\n\
          GET r2, ctx.self, #12\n\
          DRAW r2, #1\n\
-         GET r3, ctx.self, #11\n\
-         NE r3, r3, #0\n\
-         JUMP_IF r3, #11\n\
+         GET r2, ctx.self, #11\n\
+         NE r2, r2, #0\n\
+         JUMP_IF r2, #11\n\
          DRAW r0, #1\n\
          JUMP #13\n\
          DRAW r0, #3\n\
@@ -154,8 +154,8 @@ fn the_permanent_rows_carry_the_gift_promised_condition_and_guard() {
          NE r0, r0, #0\n\
          JUMP_IF r0, #4\n\
          RET\n\
-         GET r1, ctx.self, #12\n\
-         DRAW r1, #1\n\
+         GET r0, ctx.self, #12\n\
+         DRAW r0, #1\n\
          RET",
     )
     .expect("expected gift ops");

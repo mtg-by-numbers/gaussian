@@ -387,6 +387,11 @@ impl Performed {
             done: Vec::new(),
         }
     }
+
+    /// One past the highest scalar register holding a measured effect's difference.
+    pub(super) fn live_floor(&self) -> u8 {
+        self.done.iter().map(|&(_, r)| r + 1).max().unwrap_or(0)
+    }
 }
 
 /// What effect `e` changes and which way: the sum of every seat's life total

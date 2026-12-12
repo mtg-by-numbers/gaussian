@@ -69,25 +69,12 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // arm sits past an unconditional `JUMP` over it. (A `JUMP_IF_NOT`
             // onto `then`, as 608.2c's plain reading suggests, would run the
             // guarded branch on a condition that cannot be met.)
+            let mark = t.next;
             let d = test(k, c, t)?;
             let jump = hole(t);
-            // The test of a bound count against a number, or of the source's
-            // gift or kicker, is read by the jump alone: its fresh register is
-            // free for the arms and the next branch (a ladder of them,
-            // "investigate once for each ...").
-            if let (
-                C::Compare(Value::Bound(_), _, Value::Fixed(_))
-                | C::GiftPromised
-                | C::Kicked
-                | C::KickedWith(_)
-                | C::AltCostPaid,
-                Some(n),
-            ) = (k, d.strip_prefix('r').and_then(|n| n.parse::<u8>().ok()))
-                && n + 1 == t.next
-                && !t.bound_values.iter().any(|b| b.1 == n)
-            {
-                t.next = n;
-            }
+            // The condition's result is read by the jump alone: any scratch
+            // registers `test` allocated are free for both arms and after.
+            t.release(mark, c);
             let found_before = t.found_live;
             super::created::lines(otherwise, c, t)?;
             let found_otherwise = t.found_live;
@@ -134,9 +121,11 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 return res;
             }
             // A mana ability refuses a `May` in `layout` (CR 605.1a).
+            let mark = t.next;
             let d = t.reg()?;
             t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
             let jump = hole(t);
+            t.release(mark, c);
             let found_before = t.found_live;
             super::created::lines(steps, c, t)?;
             t.found_live |= found_before;
@@ -175,8 +164,10 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         return super::sacrifice::move_this_way(&gx_ir::filter::ObjSet::Union(sets), *dest, c, t);
     }
     if t.batched {
+        let mark = t.next;
         for x in then {
             super::line(x, c, t)?;
+            t.release(mark, c);
         }
     } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
         union_draw_or_mill(is_draw, &arms, c, t)?;
@@ -194,7 +185,12 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         t.batch_seats.clear();
         t.batch_zone_skip = batch_ones_of(then);
         t.after_batch.clear();
-        let res = then.iter().try_for_each(|x| super::line(x, c, t));
+        let mark = t.next;
+        let res = then.iter().try_for_each(|x| {
+            super::line(x, c, t)?;
+            t.release(mark, c);
+            Ok(())
+        });
         t.batched = false;
         t.batch_ones.clear();
         t.batch_seats.clear();
@@ -328,12 +324,16 @@ fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }) else {
         return Err("engine:flow".into());
     };
+    let mark = t.next;
     let d = t.reg()?;
     t.lines.push(format!("COUNT_SET r{d}, s{set}, #0"));
     let jump = hole(t);
+    t.release(mark, c);
     let found_before = t.found_live;
+    let step_mark = t.next;
     for i in 0..rest.len() {
         super::reflexive::step(rest, i, c, t)?;
+        t.release(step_mark, c);
     }
     t.found_live |= found_before;
     let end = t.pc();
@@ -366,6 +366,7 @@ fn choose_one(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    let mark = t.next;
     let d = t.reg()?;
     let n = if neither { 3 } else { 2 };
     t.lines.push(format!(
@@ -380,17 +381,14 @@ fn choose_one(
         None
     };
     let second = hole(t);
+    t.release(mark, c);
     let found_before = t.found_live;
-    for x in &arms[0] {
-        super::line(x, c, t)?;
-    }
+    super::created::lines(&arms[0], c, t)?;
     let found_first = t.found_live;
     let skip = hole(t);
     let at_second = t.pc();
     t.found_live = found_before;
-    for x in &arms[1] {
-        super::line(x, c, t)?;
-    }
+    super::created::lines(&arms[1], c, t)?;
     t.found_live |= found_first;
     if neither {
         t.found_live |= found_before;

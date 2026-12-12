@@ -1,0 +1,98 @@
+//! `gx-compile::routine::regs`: routine register allocation and dead-register release.
+//!
+//! A routine has eight scalar registers (`gx_prog::op::REGS`). Scratch registers
+//! allocated by an effect, a branch condition or a mode are released once that
+//! step finishes, keeping every register a later instruction may still read and
+//! recording the true high watermark in [`Compiled::regs`].
+
+use gx_prog::op::REGS;
+
+use super::{Compiled, NO_COPY, Text};
+use crate::filter::Refusal;
+
+impl Text<'_> {
+    /// Allocates the next free scalar register, updating the peak count.
+    pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
+        let r = self.next;
+        if u16::from(r) >= REGS {
+            return Err("compile:registers".into());
+        }
+        self.next += 1;
+        self.peak = self.peak.max(self.next);
+        Ok(r)
+    }
+
+    pub(super) fn pc(&self) -> usize {
+        self.lines.len()
+    }
+
+    /// The register holding target `i`'s original reference, or `i` when the
+    /// body reads no information about it (CR 608.2h).
+    pub(super) fn copy(&self, i: u8) -> u8 {
+        match self.copies.get(usize::from(i)) {
+            Some(&k) if k != NO_COPY => k,
+            _ => i,
+        }
+    }
+
+    /// One past the highest scalar register index any later instruction in this
+    /// routine may still read.
+    fn live_floor(&self) -> u8 {
+        let mut floor = 0u8;
+        for &r in &self.copies {
+            if r != NO_COPY {
+                floor = floor.max(r + 1);
+            }
+        }
+        for &(_, _, r) in &self.pre_counts {
+            floor = floor.max(r + 1);
+        }
+        for &(_, r) in &self.bound {
+            floor = floor.max(r + 1);
+        }
+        for &(_, r) in &self.bound_values {
+            floor = floor.max(r + 1);
+        }
+        for s in &self.after_batch {
+            if let Some(r) = s.strip_prefix('r').and_then(|n| n.parse::<u8>().ok()) {
+                floor = floor.max(r + 1);
+            }
+        }
+        floor = floor.max(self.this_way.live_floor());
+        floor = floor.max(self.performed.live_floor());
+        if let Some(r) = self.done {
+            floor = floor.max(r + 1);
+        }
+        if let Some((k, a)) = self.pay_any {
+            floor = floor.max(k.max(a) + 1);
+        }
+        if let Some(r) = self.carry {
+            floor = floor.max(r + 1);
+        }
+        for &(_, r) in &self.chosen_pays {
+            floor = floor.max(r + 1);
+        }
+        floor = floor.max(super::pay::live_floor(self));
+        floor
+    }
+
+    /// Releases scratch registers at or above `mark` that no later instruction
+    /// reads, preserving `c.regs` at the true maximum and clearing cached
+    /// scratch slots (`token_dest`, `arm_regs`) that fall above the new floor.
+    pub(crate) fn release(&mut self, mark: u8, c: &mut Compiled) {
+        self.peak = self.peak.max(self.next);
+        c.regs = c.regs.max(self.peak);
+        let floor = mark.max(self.live_floor());
+        if self.next > floor {
+            self.next = floor;
+        }
+        if self.token_dest.is_some_and(|d| d >= self.next) {
+            self.token_dest = None;
+        }
+        for slot in &mut self.arm_regs {
+            if slot.is_some_and(|r| r >= self.next) {
+                *slot = None;
+            }
+        }
+    }
+}

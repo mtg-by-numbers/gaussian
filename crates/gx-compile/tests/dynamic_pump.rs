@@ -101,10 +101,10 @@ fn negative_multiply_pump_lowers_and_compiles() {
          FOR_EACH_OBJ r0, #0, #4\n\
          SET_ADD s0, r0, #0\n\
          NEXT #1\n\
-         COUNT r1, #10\n\
-         SUB r2, #0, r1\n\
-         LOAD r6, r2\n\
-         LOAD r7, r2\n\
+         COUNT r0, #10\n\
+         SUB r1, #0, r0\n\
+         LOAD r6, r1\n\
+         LOAD r7, r1\n\
          ADD_EFFECT #256, ctx.self, #1\n\
          RET",
     )
