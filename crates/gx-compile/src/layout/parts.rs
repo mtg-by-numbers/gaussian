@@ -460,6 +460,10 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     let (ts, extra) = xtarget::spell_targets(&b.targets, in_modal, st)?;
     row.targets = ts;
     row.up_to = super::upto::mask(&b.targets) | extra;
+    row.counts = super::upto::counts(b)?;
+    if row.counts != 0 && row.x == 0 {
+        return Err("compile:target count without {X}".into());
+    }
     super::kicked::check(b)?;
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;

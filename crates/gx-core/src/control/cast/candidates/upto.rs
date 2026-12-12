@@ -64,31 +64,31 @@ pub(crate) fn word_end(mask: u16, i: usize, n: usize) -> usize {
     j
 }
 
+/// The routine of the stack object in slot `me`: its ability's, or its
+/// spell's; `None` for any other slot and a delayed or reflexive record.
+pub(crate) fn routine_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+) -> Option<u16> {
+    let s = cx.g.regions().slots.get(usize::from(me)).copied()?;
+    if zone::kind(s.zone, cx.layout_seats()) != zone::ZoneKind::Stack {
+        return None;
+    }
+    let routine = if s.stack_source != 0 {
+        s.stack_ability
+    } else {
+        cx.env.derive.prog.spell(s.card, s.face)?.routine
+    };
+    (routine & gx_view::trig_index::ABILITY_RECORD == 0).then_some(routine)
+}
+
 /// The up-to mask of the stack object in slot `me`: its ability routine's,
 /// or its spell's; 0 for any other slot and a delayed or reflexive record.
 pub(crate) fn mask_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     me: u16,
 ) -> u16 {
-    let Some(s) = cx.g.regions().slots.get(usize::from(me)).copied() else {
-        return 0;
-    };
-    if zone::kind(s.zone, cx.layout_seats()) != zone::ZoneKind::Stack {
-        return 0;
-    }
-    let prog = cx.env.derive.prog;
-    let routine = if s.stack_source != 0 {
-        s.stack_ability
-    } else {
-        match prog.spell(s.card, s.face) {
-            Some(sp) => sp.routine,
-            None => return 0,
-        }
-    };
-    if routine & gx_view::trig_index::ABILITY_RECORD != 0 {
-        return 0;
-    }
-    prog.up_to_targets(routine)
+    routine_of(cx, me).map_or(0, |r| cx.env.derive.prog.up_to_targets(r))
 }
 
 /// The targets stack object `me` chose earlier in the word of target `i`,
@@ -158,7 +158,10 @@ pub(crate) fn answer_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         cx.read(at + n_tgt, 1) as usize,
     );
     let mask = mask_of(cx, o.slot);
-    if action != DONE || !optional(mask, i) {
+    // CR 601.2c: "X target": fewer than X chosen cannot be ended.
+    let below = routine_of(cx, o.slot)
+        .is_some_and(|r| cast::count::bound(cx, r, at, i) == cast::count::Bound::Below);
+    if action != DONE || !optional(mask, i) || below {
         return Err(crate::control::StepError::OutOfRange);
     }
     cx.set(at + cursor, 1, word_end(mask, i, n) as u64)

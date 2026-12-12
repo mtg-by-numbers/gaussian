@@ -1,0 +1,103 @@
+//! `gx-core::control::cast::count`: a target word whose number the announced
+//! X bounds (CR 601.2c, 107.3a; `Program::target_counts`).
+//!
+//! The front spreads "X target ..." and "up to X target ..." over the places
+//! the other targets leave of eight, as an "up to" word (`candidates::upto`);
+//! the count mask says which places X bounds. X is announced first (CR 601.2b)
+//! and read from the frame. At place `k` of the word the target is [`Bound::Capped`]
+//! when `k >= X` under a cap (only `DONE` follows), [`Bound::Below`] when `k < X`
+//! under a minimum (`DONE` is not offered), else [`Bound::Free`]. X is announced
+//! only up to the word's legal candidates ([`window`], CR 601.2c, 734).
+//!
+//! Cost: a spell with no count mask pays one `Program::target_counts` read at a
+//! target decision.
+
+use gx_prog::spell::Spell;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+
+use super::candidates::{self, upto};
+use super::{Ctx, GameStore, StepError, X_AT};
+
+/// How the announced X bounds a target at its place in its word.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Bound {
+    Free,
+    Below,
+    Capped,
+}
+
+/// The first target of the word of target `i` under up-to mask `up_to`.
+fn first(up_to: u16, mut i: usize) -> usize {
+    while i > 0 && upto::continues(up_to, i) {
+        i -= 1;
+    }
+    i
+}
+
+/// The bound on target `i` of the spell with routine `routine` whose frame
+/// is at `at`, given the announced `x`.
+pub(crate) fn bound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    routine: u16,
+    at: usize,
+    i: usize,
+) -> Bound {
+    let prog = cx.env.derive.prog;
+    let counts = prog.target_counts(routine);
+    if counts == 0 || i >= 8 {
+        return Bound::Free;
+    }
+    let place = i - first(prog.up_to_targets(routine), i);
+    let x = cx.read(at + X_AT, 2) as usize;
+    if counts >> i & 1 != 0 && place >= x && !gx_state::mutant::on("target-count-ignores-max") {
+        Bound::Capped
+    } else if counts >> (8 + i) & 1 != 0
+        && place < x
+        && !gx_state::mutant::on("target-count-done-early")
+    {
+        Bound::Below
+    } else {
+        Bound::Free
+    }
+}
+
+/// The X of window `w` (64 values from `64 * w`) that the word of `spell`
+/// whose number X sets can still fill: X is at most the word's places and
+/// the legal candidates of its target spec (CR 601.2c). `!0` when no word has
+/// a minimum.
+pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    w: u16,
+) -> Result<u64, StepError> {
+    let prog = cx.env.derive.prog;
+    let counts = prog.target_counts(spell.routine);
+    let mut m = !0u64;
+    if counts >> 8 == 0 {
+        return Ok(m);
+    }
+    let up_to = prog.up_to_targets(spell.routine);
+    let n = spell.targets.len().min(8);
+    let mut i = 0;
+    while i < n {
+        let end = upto::word_end(up_to, i, n);
+        if counts >> (8 + i) & 1 != 0 {
+            let places = end - i;
+            let mut have = 0usize;
+            if let Some(t) = spell.targets.get(i) {
+                candidates::candidates(cx, t, at.0, (at.1, at.2), |_| {
+                    have += 1;
+                    have < places
+                })?;
+            }
+            // X values 0..=have are fillable; the window holds `64 * w..`.
+            let lo = usize::from(w) * 64;
+            let keep = (have + 1).saturating_sub(lo).min(64);
+            m &= if keep >= 64 { !0 } else { (1u64 << keep) - 1 };
+        }
+        i = end;
+    }
+    Ok(m)
+}

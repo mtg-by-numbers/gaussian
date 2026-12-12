@@ -11,7 +11,8 @@
 //! Cost: one pass over a body's targets at compile time; nothing at run time
 //! for a row whose mask is 0.
 
-use gx_ir::effect::{Target, TargetBase, TargetKind};
+use crate::filter::Refusal;
+use gx_ir::effect::{Body, Target, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::filter::MAX_TARGET_REFS;
 
@@ -23,6 +24,33 @@ pub(super) fn plain(k: TargetKind) -> TargetKind {
         TargetKind::UpTo(TargetBase::Any, _) => TargetKind::Any,
         k => k,
     }
+}
+
+/// The target-count mask of body `b` (CR 601.2c, 107.3a): for each target of
+/// a word the announced X bounds, bit `i` when no more than X are chosen and
+/// bit `8 + i` when no fewer than X may be. The word must be `places`
+/// optional targets in a row from `start`, the first with no continuation.
+pub fn counts(b: &Body) -> Result<u16, Refusal> {
+    let mut m = 0u16;
+    for c in &b.counts {
+        let (lo, hi) = (
+            usize::from(c.start),
+            usize::from(c.start) + usize::from(c.places),
+        );
+        let word = b.targets.get(lo..hi).filter(|w| !w.is_empty() && hi <= 8);
+        let ok = word.is_some_and(|w| {
+            w.iter()
+                .enumerate()
+                .all(|(k, t)| matches!(t.kind, TargetKind::UpTo(_, p) if usize::from(p) == k))
+        });
+        if !ok || !c.max_x {
+            return Err("compile:target count".into());
+        }
+        for i in lo..hi {
+            m |= 1 << i | u16::from(c.min_x) << (8 + i);
+        }
+    }
+    Ok(m)
 }
 
 /// The up-to mask of target list `ts` (at most 8 targets; see the module).
