@@ -12,14 +12,16 @@ use gx_state::event::mana;
 use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::{Face, Program};
 
-use super::super::{CanonKind, CanonRunCfg, play_canon};
+use super::super::{CanonGameOut, CanonKind, CanonRunCfg, play_canon, play_canon_with};
 use crate::canon_state::SeatDeck;
+use crate::deal::DealMode;
 
 const CARD_LAND: u16 = 1;
 const CARD_MORPH: u16 = 11;
 const CARD_PLOT: u16 = 12;
 const CARD_FORETELL: u16 = 13;
 const CARD_FILLER: u16 = 14;
+const CARD_FORETELL_EXACT: u16 = 15;
 const RT_MANA: u16 = 0x5400;
 
 struct SpecialBook {
@@ -62,7 +64,7 @@ impl Program for SpecialBook {
                 name,
                 ..Face::default()
             },
-            CARD_PLOT | CARD_FORETELL => Face {
+            CARD_PLOT | CARD_FORETELL | CARD_FORETELL_EXACT => Face {
                 types: types::SORCERY,
                 mana_value: 9,
                 name,
@@ -79,7 +81,7 @@ impl Program for SpecialBook {
 
     fn spell(&self, card: u16, _face: u8) -> Option<Spell<'_>> {
         match card {
-            CARD_MORPH | CARD_PLOT | CARD_FORETELL => Some(Spell {
+            CARD_MORPH | CARD_PLOT | CARD_FORETELL | CARD_FORETELL_EXACT => Some(Spell {
                 cost: [0, 0, 0, 0, 0, 0, 0, 9],
                 timing: Timing::Sorcery,
                 ops: &self.ret_ops,
@@ -139,7 +141,11 @@ impl Program for SpecialBook {
     }
 
     fn foretell_cost(&self, card: u16) -> Option<Pips> {
-        (card == CARD_FORETELL).then_some([0, 0, 0, 0, 0, 0, 0, 1])
+        match card {
+            CARD_FORETELL => Some([0, 0, 0, 0, 0, 0, 0, 1]),
+            CARD_FORETELL_EXACT => Some([0, 0, 0, 0, 0, 0, 0, 2]),
+            _ => None,
+        }
     }
 }
 
@@ -326,5 +332,211 @@ fn priority_foretell_encodes_instead_of_stopping_unencodable() {
     assert!(
         chosen_special_with_pay_purpose(&rand_trace, special::FORETELL),
         "expected a chosen SPECIAL FORETELL to pay with its own M purpose"
+    );
+}
+
+fn run_ordered(
+    s0_main: &[u16],
+    policy: CanonKind,
+    max_turns: u32,
+    pay_trace: bool,
+) -> CanonGameOut {
+    let book = SpecialBook::new();
+    let other_main = vec![CARD_FILLER; 20];
+    let empty_cmd: Vec<u16> = Vec::new();
+    let seats = [
+        SeatDeck {
+            file_name: "s0.txt",
+            main: s0_main,
+            commanders: &empty_cmd,
+            expanded: s0_main,
+        },
+        SeatDeck {
+            file_name: "s1.txt",
+            main: &other_main,
+            commanders: &empty_cmd,
+            expanded: &other_main,
+        },
+        SeatDeck {
+            file_name: "s2.txt",
+            main: &other_main,
+            commanders: &empty_cmd,
+            expanded: &other_main,
+        },
+        SeatDeck {
+            file_name: "s3.txt",
+            main: &other_main,
+            commanders: &empty_cmd,
+            expanded: &other_main,
+        },
+    ];
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let cfg = CanonRunCfg {
+        game_idx: 0,
+        seed: 42,
+        policy,
+        life: 40,
+        format: FormatId::Commander as u8,
+        record_trace: true,
+        pay_trace,
+        pay_follow: None,
+        ls: None,
+        lslog: false,
+        verbose: true,
+        max_turns,
+        max_decisions: 1000,
+        seats: &seats,
+        facts: None,
+    };
+    play_canon_with(&mut g, &mut d, &mut x, &book, &cfg, DealMode::Ordered, None).expect("play")
+}
+
+fn priority_cast_options(trace: &str) -> Vec<u64> {
+    let mut out = Vec::new();
+    let mut in_priority = false;
+    for line in trace.lines() {
+        match parse_line(line) {
+            Ok(Record::Decision(rec)) => in_priority = rec.kind == kind::PRIORITY,
+            Ok(Record::OptionsRaw { raw, .. }) if in_priority => {
+                let mut buf = [0u64; 64];
+                let n = parse_options_into(raw, &mut buf).expect("parse opts");
+                for &code in &buf[..n] {
+                    if unpack(code).act == act::CAST {
+                        out.push(code);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn chosen_casts(trace: &str) -> Vec<u64> {
+    trace
+        .lines()
+        .filter_map(|l| match parse_line(l) {
+            Ok(Record::Decision(rec))
+                if rec.kind == kind::PRIORITY && unpack(rec.action).act == act::CAST =>
+            {
+                Some(rec.action)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// CR 702.143a (#4187): foretelling a card on turn 2 and untapping with
+/// exactly its foretell cost (`{2}`, less than printed `{9}`) must offer
+/// `CAST a=card x=0` (not the engine's internal foretold marker `x=1`), and
+/// choosing it must decode back to the foretold cast and pay its foretell cost.
+#[test]
+fn foretold_exile_cast_encodes_x_zero_and_decodes_to_cast() {
+    let mut deck = vec![CARD_LAND, CARD_LAND, CARD_FORETELL_EXACT];
+    deck.extend(std::iter::repeat_n(CARD_FILLER, 27));
+    let out = run_ordered(&deck, CanonKind::Random, 30, true);
+    let bad = unencodable_lines(&out.trace_lines);
+    assert!(bad.is_empty(), "must not stop unencodable: {bad:?}");
+    let offered = priority_cast_options(&out.trace_lines);
+    assert!(
+        !offered.is_empty(),
+        "expected a PRIORITY decision offering a foretold cast from exile"
+    );
+    for &code in &offered {
+        let u = unpack(code);
+        assert_eq!(
+            u.x, 0,
+            "foretold front-face cast from exile must encode x=0, got x={} ({code:016x})",
+            u.x
+        );
+        assert_eq!(u.b, 0, "CAST leaves b zero");
+        assert!(is_dealt_ref(u.a), "CAST names the dealt card ref");
+        assert_eq!(flag_owner(u.flags), Some(0), "CAST carries owner");
+    }
+    let chosen = chosen_casts(&out.trace_lines);
+    assert!(
+        !chosen.is_empty() && out.casts > 0,
+        "expected a chosen foretold cast from exile to decode and execute"
+    );
+    let pay_purposes: Vec<u64> = out
+        .trace_lines
+        .lines()
+        .filter_map(|l| parse_pay(l).ok().map(|p| p.purpose))
+        .collect();
+    assert!(
+        chosen.iter().all(|c| pay_purposes.contains(c)),
+        "expected chosen foretold CAST x=0 to pay its foretell cost under its own M purpose"
+    );
+}
+
+/// CR 702.170d (#4187): plotting a card and reaching a later turn with no mana
+/// needed must offer `CAST a=card x=0` (not the engine's internal plotted
+/// marker `x=2`), and choosing it must decode back to the free plotted cast.
+#[test]
+fn plotted_exile_cast_encodes_x_zero_and_decodes_to_cast() {
+    let mut deck = vec![CARD_LAND; 1];
+    deck.extend(std::iter::repeat_n(CARD_PLOT, 19));
+    let out = run_ordered(&deck, CanonKind::Random, 30, true);
+    let bad = unencodable_lines(&out.trace_lines);
+    assert!(bad.is_empty(), "must not stop unencodable: {bad:?}");
+    let offered = priority_cast_options(&out.trace_lines);
+    assert!(
+        !offered.is_empty(),
+        "expected a PRIORITY decision offering a plotted cast from exile"
+    );
+    for &code in &offered {
+        let u = unpack(code);
+        assert_eq!(
+            u.x, 0,
+            "plotted front-face cast from exile must encode x=0, got x={} ({code:016x})",
+            u.x
+        );
+        assert_eq!(u.b, 0, "CAST leaves b zero");
+        assert!(is_dealt_ref(u.a), "CAST names the dealt card ref");
+        assert_eq!(flag_owner(u.flags), Some(0), "CAST carries owner");
+    }
+    let chosen = chosen_casts(&out.trace_lines);
+    assert!(
+        !chosen.is_empty() && out.casts > 0,
+        "expected a chosen plotted cast from exile to decode and execute"
+    );
+    let pay_purposes: Vec<u64> = out
+        .trace_lines
+        .lines()
+        .filter_map(|l| parse_pay(l).ok().map(|p| p.purpose))
+        .collect();
+    assert!(
+        chosen.iter().all(|c| !pay_purposes.contains(c)),
+        "plotted cast without paying mana cost must open no M payment window"
+    );
+    // Because every other card in hand is CARD_PLOT (plot cost {1}, same
+    // main-phase empty-stack timing), a PRIORITY listing CAST without any
+    // SPECIAL PLOT proves the plotted cast was offered with zero mana available.
+    let mut zero_mana_offer = false;
+    let mut in_priority = false;
+    for line in out.trace_lines.lines() {
+        match parse_line(line) {
+            Ok(Record::Decision(rec)) => in_priority = rec.kind == kind::PRIORITY,
+            Ok(Record::OptionsRaw { raw, .. }) if in_priority => {
+                let mut buf = [0u64; 64];
+                let n = parse_options_into(raw, &mut buf).expect("parse opts");
+                let has_cast = buf[..n]
+                    .iter()
+                    .any(|&c| unpack(c).act == act::CAST && unpack(c).x == 0);
+                let has_plot = buf[..n]
+                    .iter()
+                    .any(|&c| unpack(c).act == act::SPECIAL && unpack(c).x == special::PLOT);
+                if has_cast && !has_plot {
+                    zero_mana_offer = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        zero_mana_offer,
+        "expected a PRIORITY decision offering plotted CAST x=0 with zero mana available"
     );
 }

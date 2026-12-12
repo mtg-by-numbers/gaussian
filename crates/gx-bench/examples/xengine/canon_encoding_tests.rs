@@ -629,17 +629,15 @@ fn flashback_cast_encodes_face_as_x_and_face_down_as_alt_ordinal_1() {
     let yard0 = code(class::CAST, cast::operand(slot, 0, 9));
     let uy0 = unpack(sess.encode_priority_code(yard0).expect("ok").expect("some"));
     assert_eq!(uy0.act, act::CAST);
-    assert_eq!(
-        uy0.x, 0,
-        "yard cast (mode 9) front face must encode x == 0, matching flashback"
-    );
+    assert_eq!(uy0.x, 0, "yard cast (mode 9) front face encodes x == 0");
 
-    // Permissions from another zone (10 to 13) are no alternative cost.
+    // Zone permissions 10..=13; EXILE_PERMIT (12) foretold/plotted markers 1/2 encode x == 0.
     for m in 10u8..=13 {
-        for face in 0u8..=1 {
+        for face in 0u8..=(1 + u8::from(m == 12)) {
             let c = code(class::CAST, cast::operand(slot, face, m));
             let u = unpack(sess.encode_priority_code(c).expect("ok").expect("some"));
-            assert_eq!(u.x, u16::from(face), "permission mode {m} face {face}");
+            let want = if m == 12 { 0 } else { u16::from(face) };
+            assert_eq!(u.x, want, "mode {m} face {face}");
         }
     }
 
