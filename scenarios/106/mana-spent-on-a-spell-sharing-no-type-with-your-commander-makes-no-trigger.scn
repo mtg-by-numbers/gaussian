@@ -1,0 +1,31 @@
+# Four seats. The land of the sharing scenario (Oracle id
+# b473e293-59e3-4e04-acf2-622604aeb25f): its unit pays any spell (106.6), but a
+# creature spell sharing no creature type with the seat's commander (a Dragon
+# Druid; the spell is a Bear) makes no trigger (603.7a, 205.3m).
+scenario mana-spent-on-a-spell-sharing-no-type-with-your-commander-makes-no-trigger
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana trigger oracle multiplayer commander
+def "Wayfarer Land" oracle b473e293-59e3-4e04-acf2-622604aeb25f
+def "Wyrm Druid" oracle 13b96709-0e88-476b-9485-956e682bb818
+def "Stub Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+commander p1 "Wyrm Druid" as @cmdr
+card p1 battlefield "Wayfarer Land" as @land
+card p1 hand "Stub Bear" as @bear
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear pay @land 4
+
+[expect]
+count p1 stack 1

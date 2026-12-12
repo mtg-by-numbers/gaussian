@@ -33,6 +33,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
 
 use super::{CKIND, DEST, Pick, REG, SET, byte, set_bytes};
+use crate::control::activate::SLOT_WORDS;
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 
 /// The kind's picks are objects, not answers.
@@ -120,6 +121,28 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Err(StepError::Unbuilt(d.kind))
 }
 
+/// The slots a pick list asks its filter of, as a set: the cards of zone
+/// `field`, from the zone's own list, or with `sources` every object of the zones
+/// a source of damage is in (CR 120.7, 609.7a).
+fn asked<G: EmitStore>(g: &mut G, sources: bool, field: u8) -> [u64; SLOT_WORDS / 2] {
+    let mut ask = [0u64; SLOT_WORDS / 2];
+    let r = g.regions();
+    let mut note = |i: usize| {
+        if let Some(w) = ask.get_mut(i / 64) {
+            *w |= 1 << (i % 64);
+        }
+    };
+    if sources {
+        let all = r.slots.iter().enumerate();
+        all.filter(|(_, sl)| super::mixed::source_zone(sl, r.n))
+            .for_each(|(i, _)| note(i));
+    } else {
+        let held = zone::segment(r.order, r.zones, r.index, field);
+        held.iter().for_each(|&i| note(usize::from(i)));
+    }
+    ask
+}
+
 /// Marks the candidates of the frame at `at`: the battlefield permanents
 /// that pass `f`, tested against the spell or ability's controller `ctl`
 /// (`ctx.controller`, CR 109.5: "you" is the spell or ability's controller)
@@ -149,7 +172,6 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     };
     // CR 120.7, 609.7a: a source of damage may be a permanent, a spell on the
     // stack or an object of the command zone.
-    let n = cx.g.regions().n;
     let sources = own & super::kind::SOURCE_ZONES != 0;
     let attached = if f.reads_attached() {
         crate::trigger::attached_of(cx.g.regions().slots, source)
@@ -180,30 +202,28 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // CR 608.2h: the values the routine computed before the choice.
     let dest = cx.read(at as usize + DEST, 2) as u16;
     crate::filter_cx::regs::fill_frame(cx, &mut fcx, f, dest);
-    let mut word = 0u64;
-    for i in 0..s {
-        // CR 508.1b: whom the creature attacks, read once per slot before
-        // the regions are borrowed.
-        let defender = if f.reads_defender() {
-            crate::control::combat::defender_code(&cx.g.regions(), i, fcx.controller, f)
-        } else {
-            gx_prog::filter::defender::NONE
-        };
-        let hit = {
-            let v = cx.d.view();
-            let r = cx.g.regions();
-            r.slots.get(i).is_some_and(|sl| {
-                let o = ObjRef {
-                    slot: i as u16,
-                    incarnation: sl.incarnation,
-                };
-                let in_zone = if sources {
-                    super::mixed::source_zone(sl, n)
-                } else {
-                    sl.zone == field
-                };
-                in_zone
-                    && chars::get(&v, i).is_some_and(|e| {
+    let ask = asked(cx.g, sources, field);
+    for (k, mut left) in ask.into_iter().enumerate() {
+        let mut word = 0u64;
+        while left != 0 {
+            let i = 64 * k + left.trailing_zeros() as usize;
+            left &= left - 1;
+            // CR 508.1b: whom the creature attacks, read once per slot before
+            // the regions are borrowed.
+            let defender = if f.reads_defender() {
+                crate::control::combat::defender_code(&cx.g.regions(), i, fcx.controller, f)
+            } else {
+                gx_prog::filter::defender::NONE
+            };
+            let hit = {
+                let v = cx.d.view();
+                let r = cx.g.regions();
+                r.slots.get(i).is_some_and(|sl| {
+                    let o = ObjRef {
+                        slot: i as u16,
+                        incarnation: sl.incarnation,
+                    };
+                    chars::get(&v, i).is_some_and(|e| {
                         let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
                         c.defender = defender;
                         crate::facts::fill_turn_history(&mut c, f, &r, i);
@@ -215,14 +235,12 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                         chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
                         pf::test(f, &c, &fcx)
                     })
-            })
-        };
-        word |= u64::from(hit) << (i % 64);
-        if i % 64 == 63 || i + 1 == s {
-            if word != 0 {
-                cx.set(base + i / 64 * 8, 8, word)?;
-            }
-            word = 0;
+                })
+            };
+            word |= u64::from(hit) << (i % 64);
+        }
+        if word != 0 {
+            cx.set(base + 8 * k, 8, word)?;
         }
     }
     Ok(())

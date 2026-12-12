@@ -181,7 +181,7 @@ pub mod stub;
 
 /// The zone-move classes of a program trigger's zone change (03 "Bucket
 /// keys"): "leaves the battlefield" is every class out of it (CR 603.6c).
-fn zone_classes(on: On) -> u16 {
+pub fn zone_classes(on: On) -> u16 {
     const fn b(c: ZoneClass) -> u16 {
         1 << c as u16
     }
@@ -365,6 +365,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::State
             | On::ManifestDread
             | On::RingTempts
+            | On::CommitsCrime
+            | On::Room
             | On::Unblocked
             | On::BlockersDeclared
             | On::BecomesTarget => (EventKind::Act, 0),

@@ -49,6 +49,8 @@ use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, obj
 
 mod bestow;
 mod board;
+pub(crate) mod prepared;
+pub use prepared::copy_slot as prepared_copy_slot;
 mod protector;
 mod resumed;
 mod rows;
@@ -106,6 +108,9 @@ pub mod stage {
     /// The departure tail's first batch went to `act` or waits on a choice; the frame pops.
     pub const TAIL: u8 = 6;
 }
+
+/// Summary bit of the dungeon completion check (CR 704.5t).
+const DUNGEON_MASK: u32 = 1 << obj::DUNGEON_DONE;
 
 /// Seat checks whose seats lose the game (CR 704.5a, 704.5b, 704.5c, 704.6c).
 const LOSSES: [SeatCheck; 4] = [
@@ -188,7 +193,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             ) {
                 let src = cand.slots(c);
                 dst.copy_from_slice(src.get(..sb).ok_or(StepError::Derive)?);
-                if (protector::MASK | siege::MASK | saga::MASK) & (1 << c) == 0 {
+                if (protector::MASK | siege::MASK | saga::MASK | DUNGEON_MASK) & (1 << c) == 0 {
                     any |= src.iter().any(|&b| b != 0);
                 }
             }
@@ -217,7 +222,13 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     if summary & siege::MASK != 0 {
-        any |= siege::filter_triggered(cx.g, &mut body, sb);
+        any |= siege::filter_triggered(cx.g, &mut body, sb, obj::SIEGE_DEFENSE);
+    }
+    // CR 309.6, 704.5t: a dungeon with a room ability pending or stacked stays.
+    // Engine point: it goes before the ability resolves.
+    if summary & DUNGEON_MASK != 0 {
+        any |= gx_state::mutant::on("dungeon-removed-before-ability")
+            || siege::filter_triggered(cx.g, &mut body, sb, obj::DUNGEON_DONE);
     }
     if summary & saga::MASK != 0 {
         cx.pull(ViewId::Chars)?;

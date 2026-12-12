@@ -44,12 +44,12 @@ pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
         name: "castable-as",
         parse: handle_word,
-        help: "castable-as @h top|top-granted|free|grave-TYPE|grave-limited[-free]|top-limited[-free]|hand-limited[-free]|foretold|plotted|held-any: the pending decision lists casting the card by the static play permission of that name, a foretold card for its foretell cost, a plotted card free, or a held card with mana of any type (CR 601.3, 118.9, 702.143a, 702.170d, 609.4b)",
+        help: "castable-as @h top|top-granted|free|grave-TYPE|grave-limited[-free]|top-limited[-free]|hand-limited[-free]|foretold|plotted|held-any|held-colour|prepared: the pending decision lists casting the card by the static play permission of that name, a foretold card for its foretell cost, a plotted card free, a held card with mana of any type or colour, or (prepared, naming the permanent) the copy of its prepare spell (CR 601.3, 118.9, 702.143a, 702.170d, 609.4b, 723.3c)",
     },
     ExtWord {
         name: "not-castable-as",
         parse: handle_word,
-        help: "not-castable-as @h top|top-granted|free|grave-TYPE|grave-limited[-free]|top-limited[-free]|hand-limited[-free]|foretold|plotted|held-any: the pending decision does not list that cast (CR 601.3, 118.9, 702.143a, 702.170d, 609.4b)",
+        help: "not-castable-as @h top|top-granted|free|grave-TYPE|grave-limited[-free]|top-limited[-free]|hand-limited[-free]|foretold|plotted|held-any|held-colour|prepared: the pending decision does not list that cast (CR 601.3, 118.9, 702.143a, 702.170d, 609.4b, 723.3c)",
     },
     ExtWord {
         name: "gift-promised",

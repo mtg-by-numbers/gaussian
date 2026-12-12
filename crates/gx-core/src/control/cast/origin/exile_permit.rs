@@ -32,6 +32,11 @@
 //! mode [`HELD_CAST_AS`], so the payment prices this cast alone (CR 609.4b;
 //! "spend this mana only on" stays, CR 106.6).
 //!
+//! A held row may also name one of the program's watches (#4402, "during any
+//! turn you attacked with a token"): it is offered only while the seat's tally
+//! of that watch (`act::tally`, cleared as a turn begins) is at least 1, asked
+//! for a row that names one; a row that names none costs nothing more.
+//!
 //! The listing offers a permitted nonland card as a cast at its own mana
 //! cost with its normal timing (cast-as mode [`super::EXILE_PERMIT`]; the
 //! same printed tests as a graveyard permission, CR 601.2f, 601.3) and a
@@ -41,6 +46,8 @@
 //! Cost: nothing when the links pool holds no `EXILE_PERMIT` row (one bitmap
 //! test per listing); else one pass over the pool's used rows.
 
+use gx_prog::spell::impulse_bits::held;
+use gx_prog::spell::tally::WATCH_FROM;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -48,9 +55,11 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use super::super::{Listing, SlotWalk, operand};
+use super::spend::Spend;
+use super::top_permit::generic;
 use crate::control::{Ctx, GameStore, StepError, step};
 use crate::legal::{Sink, class, code};
-use crate::marks::link::{EXILE_HELD, EXILE_PERMIT, FORETOLD, PLOTTED, WARPED};
+use crate::marks::link::{EXILE_HELD, EXILE_PERMIT, FORETOLD, PLOTTED, PREPARED_COPY, WARPED};
 use crate::marks::used_rows;
 
 /// Until the end of the turn the row opened in.
@@ -63,14 +72,18 @@ pub const NEXT_END: u8 = 2;
 pub const TURN_END: u8 = 3;
 
 /// The held mark's `cast only` and `mana of any type` bits.
-const HELD_CAST_ONLY: u16 = 1 << 3;
-const HELD_ANY: u16 = 1 << 4;
+const HELD_CAST_ONLY: u16 = held::CAST_ONLY.mask();
+const HELD_ANY: u16 = held::ANY_TYPE.mask();
+const HELD_COLOUR: u16 = held::ANY_COLOUR.mask();
 
 /// The face nibble under the impulse mode of a cast that spends mana of any
 /// type (CR 609.4b); [`begin`] rewrites it to cast-as mode [`HELD_CAST_AS`],
 /// past the operand's nibble like `retrace`'s, at the card's own mana cost.
+/// The same two for mana of any colour, which does not pay {C}.
 pub const HELD_FACE: u8 = 3;
 pub const HELD_CAST_AS: u8 = 22;
+pub const HELD_FACE_COLOUR: u8 = 4;
+pub const HELD_CAST_AS_COLOUR: u8 = 23;
 
 /// The land card type bit (02-signature order).
 const LAND: u16 = 1 << 8;
@@ -81,9 +94,34 @@ pub const fn value(seat: u8, mode: u8, turn: u32) -> u16 {
     (seat & 7) as u16 | ((mode & 3) as u16) << 3 | ((turn & 0x7FF) as u16) << 5
 }
 
-/// A held row's value: the `seat` (3 bits), `cast_only` and `any`.
-pub const fn held_value(seat: u8, cast_only: bool, any: bool) -> u16 {
-    (seat & 7) as u16 | (cast_only as u16) << 3 | (any as u16) << 4
+/// A held row's value: the `seat` (3 bits), `cast_only`, how mana is spent, and
+/// the `watch` (0 none, else the program's watch plus one: the permission holds
+/// only in a turn the seat's tally of that watch is at least 1, #4402). The
+/// positions are `gx_prog::spell::impulse_bits::held`.
+pub(crate) const fn held_value(seat: u8, cast_only: bool, spend: Spend, watch: u8) -> u16 {
+    let how = match spend {
+        Spend::No => 0,
+        Spend::Type => HELD_ANY,
+        Spend::Colour => HELD_COLOUR,
+    };
+    held::SEAT.put(seat as u16)
+        | held::CAST_ONLY.put(cast_only as u16)
+        | how
+        | held::WATCH.put(watch as u16)
+}
+
+/// Whether a held row's value `v` holds in this turn for its seat: it names no
+/// watch, or the seat's tally of it (`history`, one row a seat) is at least 1.
+fn held_now(v: u16, history: &[[u16; 64]]) -> bool {
+    let w = usize::from(held::WATCH.get(v));
+    // The wrong engine (`held-permit-condition-ignored`) never asks.
+    if w == 0 || gx_state::mutant::on("held-permit-condition-ignored") {
+        return true;
+    }
+    history
+        .get(usize::from(held::SEAT.get(v)))
+        .and_then(|row| row.get(usize::from(WATCH_FROM) + w - 1))
+        .is_some_and(|&n| n >= 1)
 }
 
 /// The mode and turn bits of a row's value.
@@ -158,6 +196,7 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if !lands {
         super::foretell::slots(cx, seat, &mut walk);
         super::plot::slots(cx, seat, &mut walk);
+        super::prepared::slots(cx, seat, &mut walk);
         // Only a program with a rider on an alternative cost can warp.
         if cx.env.derive.prog.has_alt_riders() {
             super::foretell::marked(cx, seat, (WARPED, warped_later), &mut walk);
@@ -185,7 +224,9 @@ fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             EXILE_PERMIT => valid(rec.value, seat, turn, cursor),
             // CR 611.2a: no window; a land play only without `cast only`.
             EXILE_HELD => {
-                (rec.value & 7) as u8 == seat && !(lands && rec.value & HELD_CAST_ONLY != 0)
+                (rec.value & 7) as u8 == seat
+                    && !(lands && rec.value & HELD_CAST_ONLY != 0)
+                    && held_now(rec.value, &*r.history)
             }
             _ => false,
         };
@@ -273,9 +314,7 @@ pub(super) fn push<
     // CR 609.4b: a held permission that lets mana of any type pay prices every
     // coloured pip as generic, and its cast says so.
     let any = held_any(cx, seat, slot);
-    if any {
-        spell.cost = super::top_permit::generic(spell.cost);
-    }
+    spell.cost = generic(spell.cost, any);
     let castable = super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
         .unwrap_or(false)
         || (prog.has_casting()
@@ -284,12 +323,16 @@ pub(super) fn push<
     if !castable {
         return true;
     }
-    let face = if any { HELD_FACE } else { 0 };
+    let face = match any {
+        Spend::No => 0,
+        Spend::Colour => HELD_FACE_COLOUR,
+        Spend::Type => HELD_FACE,
+    };
     sink.push(code(class::CAST, operand(slot, face, super::EXILE_PERMIT)))
 }
 
-/// Whether a live `EXILE_HELD` row of the card in `slot` lets `seat` spend mana
-/// of any type to cast it (CR 609.4b). One bitmap test when none is held.
+/// How a live `EXILE_HELD` row of the card in `slot` lets `seat` spend mana to
+/// cast it (CR 609.4b). One bitmap test when none is held.
 pub(in crate::control::cast) fn held_any<
     J: Journal,
     L: FullLog + ?Sized,
@@ -299,35 +342,41 @@ pub(in crate::control::cast) fn held_any<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-) -> bool {
+) -> Spend {
     if !crate::marks::any_mark(cx.g, EXILE_HELD) {
-        return false;
+        return Spend::No;
     }
     let r = cx.g.regions();
     let exile = zone::exile(r.n);
-    used_rows(r.links_free, r.links.len()).any(|i| {
-        r.links.get(i).is_some_and(|rec| {
+    used_rows(r.links_free, r.links.len()).fold(Spend::No, |best, i| {
+        let how = r.links.get(i).map_or(Spend::No, |rec| {
             let o = ObjRef::from_u32(rec.owner);
-            rec.link == EXILE_HELD
-                && rec.value & HELD_ANY != 0
+            let live = rec.link == EXILE_HELD
                 && (rec.value & 7) as u8 == seat
                 // The wrong engine (`held-permit-any-mana-everywhere`) gives the
                 // bit of one card to every card of the seat.
                 && (o.slot == slot || gx_state::mutant::on("held-permit-any-mana-everywhere"))
                 && r.slots
                     .get(usize::from(o.slot))
-                    .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile)
-        })
+                    .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile);
+            if live {
+                Spend::of(rec.value & HELD_ANY != 0, rec.value & HELD_COLOUR != 0)
+            } else {
+                Spend::No
+            }
+        });
+        best.max(how)
     })
 }
 
-/// Whether the spell in `slot` was cast under a held permission that lets mana
-/// of any type pay for it (CR 609.4b).
-pub(in crate::control::cast) fn paid_any<G: GameStore>(g: &mut G, slot: u16) -> bool {
-    g.regions()
-        .slots
-        .get(usize::from(slot))
-        .is_some_and(|s| s.cast_as == HELD_CAST_AS)
+/// How the spell in `slot` was cast under a held permission that lets mana of
+/// any type or colour pay for it (CR 609.4b).
+pub(in crate::control::cast) fn paid_any<G: GameStore>(g: &mut G, slot: u16) -> Spend {
+    match g.regions().slots.get(usize::from(slot)).map(|s| s.cast_as) {
+        Some(HELD_CAST_AS) => Spend::Type,
+        Some(HELD_CAST_AS_COLOUR) => Spend::Colour,
+        _ => Spend::No,
+    }
 }
 
 /// A held cast with mana of any type (face nibble [`HELD_FACE`] under the
@@ -335,6 +384,8 @@ pub(in crate::control::cast) fn paid_any<G: GameStore>(g: &mut G, slot: u16) -> 
 pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8) {
     if cast_as == super::EXILE_PERMIT && face == HELD_FACE {
         (0, HELD_CAST_AS)
+    } else if cast_as == super::EXILE_PERMIT && face == HELD_FACE_COLOUR {
+        (0, HELD_CAST_AS_COLOUR)
     } else {
         (face, cast_as)
     }
@@ -437,7 +488,7 @@ pub(in crate::control) fn any<G: GameStore>(g: &mut G) -> bool {
         r.links.get(i).is_some_and(|rec| {
             matches!(
                 rec.link,
-                EXILE_PERMIT | EXILE_HELD | FORETOLD | PLOTTED | WARPED
+                EXILE_PERMIT | EXILE_HELD | FORETOLD | PLOTTED | WARPED | PREPARED_COPY
             )
         })
     })

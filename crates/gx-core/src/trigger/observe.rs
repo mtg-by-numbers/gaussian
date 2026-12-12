@@ -5,7 +5,7 @@
 //! (qualifier, subject filter, "one or more", the intervening "if") and the
 //! match list they fill. Moved out of `trigger.rs` unchanged.
 
-use super::group::{EntryMatch, batch_in_matches, batch_in_pending};
+use super::group::{EntryMatch, batch_in_matches, batch_in_pending, same_ability};
 use super::subject::subject_of;
 use super::{
     Match, Matches, TrigError, bits, carry, dmgtrig, group, last_turn, link, program, slot_of,
@@ -201,6 +201,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     out: &mut Matches,
 ) -> Result<(), TrigError> {
     let idx = trig_index::read(d).map_err(TrigError::Derive)?;
+    let again = prog.has_trigger_again();
     for (ri, ev) in rows.iter().enumerate() {
         let from = out.before().get(ri).map_or(zone::NONE, |b| b.zone());
         let Some(c) = candidates(g, &idx, ev, from) else {
@@ -229,32 +230,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     {
                         continue;
                     }
-                    let subject = if ev.kind == K::DamageDealt as u8 {
-                        if e.flags & flags::GROUP != 0 {
-                            dmgtrig::subject(prog, &e, ev)
-                        } else {
-                            at.subject
-                        }
-                    } else if e.flags & flags::GROUP != 0
-                        && ev.cause == gx_state::event::emit::act_kind::BLOCKERS_DECLARED
-                        && gx_state::mutant::on("blocked-group-unnamed")
-                    {
-                        // Engine point (CR 509.3c, 603.2): the declaration of blockers
-                        // names no attacker for its group.
-                        0
-                    } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
-                        // CR 303.4, 603.2: a step row about the controller of the
-                        // enchanted object reads that object as "that creature".
-                        subject::step_host(g, &e)
-                    } else if ev.kind == K::CastCommitted as u8
-                        && gx_state::mutant::on("cast-subject-reads-source")
-                    {
-                        // Engine point (CR 603.2, 601.2i): the cast's group names the
-                        // trigger's own source, not the spell that was cast.
-                        e.source
-                    } else {
-                        at.subject
-                    };
+                    let subject = leader_subject(g, prog, &e, &at);
                     let mut amount = if back { carry::amount(g, &e, &at) } else { 0 };
                     // CR 120.10: an excess-damage row hears the batch's excess only.
                     if ev.kind == K::DamageDealt as u8 && dmgtrig::excess_row(prog, &e) {
@@ -273,6 +249,10 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         amount,
                     };
                     out.push(m)?;
+                    // CR 603.2d: each extra trigger is the same match again.
+                    if again && ev.kind != K::DamageDealt as u8 {
+                        super::again::repeat(g, d, prog, (&e, &at), m, out)?;
+                    }
                     // Engine point (CR 702.29d): a cycled card's discard matches twice.
                     if gx_state::mutant::on("cycled-discard-triggers-twice")
                         && ev.flags() & gx_state::event::emit::CYCLED != 0
@@ -285,11 +265,85 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         &idx, out, i as u16, ri as u16, from, ctl, at.subject,
                     )?;
                 }
+                EntryMatch::Fold => fold_counters(&idx, out, rows, (&e, ri)),
                 EntryMatch::None => {}
             }
         }
     }
     Ok(())
+}
+
+/// CR 603.2c, 608.2h: a placement of the same kind of counter on an object a
+/// counters row already matched in this batch adds its count to that match,
+/// so the ability reads the sum (`ctx.event_n`), as a damage group does
+/// (`dmgtrig::join`). The count saturates to the pending row's two bytes.
+#[cold]
+#[inline(never)]
+fn fold_counters(
+    idx: &TrigIndex<'_>,
+    m: &mut Matches,
+    rows: &[Event],
+    (e, ri): (&TrigEntry, usize),
+) {
+    let Some(ev) = rows.get(ri) else { return };
+    // Engine point (CR 608.2h): the amount stays the first placement's.
+    if gx_state::mutant::on("counter-placements-sum-first-only") {
+        return;
+    }
+    let subject = ev.a;
+    // Every copy of the match takes the sum: an ability made to trigger an
+    // additional time has one match for each (CR 603.2d).
+    for x in m.as_mut_slice() {
+        let first = rows.get(usize::from(x.row));
+        let same = x.subject == subject
+            && same_ability(&idx.entry(x.entry as usize), e)
+            && first.is_some_and(|r| r.c() & 0xff == ev.c() & 0xff);
+        if !same {
+            continue;
+        }
+        let base = match x.amount {
+            0 => first.map_or(0, |r| r.c() >> 8),
+            n => u32::from(n),
+        };
+        x.amount = u16::try_from(base.saturating_add(ev.c() >> 8)).unwrap_or(u16::MAX);
+    }
+}
+
+/// The object a leader match names (CR 603.2, 120.3, 303.4, 509.3c): what its
+/// entry's row reads as "that creature".
+#[inline]
+fn leader_subject<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+) -> u32 {
+    let ev = at.ev;
+    if ev.kind == K::DamageDealt as u8 {
+        if e.flags & flags::GROUP != 0 {
+            dmgtrig::subject(prog, e, ev)
+        } else {
+            at.subject
+        }
+    } else if e.flags & flags::GROUP != 0
+        && ev.cause == gx_state::event::emit::act_kind::BLOCKERS_DECLARED
+        && gx_state::mutant::on("blocked-group-unnamed")
+    {
+        // Engine point (CR 509.3c, 603.2): the declaration of blockers
+        // names no attacker for its group.
+        0
+    } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
+        // CR 303.4, 603.2: a step row about the controller of the
+        // enchanted object reads that object as "that creature".
+        subject::step_host(g, e)
+    } else if ev.kind == K::CastCommitted as u8 && gx_state::mutant::on("cast-subject-reads-source")
+    {
+        // Engine point (CR 603.2, 601.2i): the cast's group names the
+        // trigger's own source, not the spell that was cast.
+        e.source
+    } else {
+        at.subject
+    }
 }
 
 /// The tests after the bucket: qualifier, subject filter, "one or more",
@@ -322,6 +376,19 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         && ev.c() & 0xff != u32::from(e.qualifier)
     {
         return EntryMatch::None;
+    }
+    // CR 603.2c, 608.2f: the counters one instruction puts on one object are
+    // one event, so a counters row already matched for this object in the
+    // batch hears no second placement; another object's placement, or another
+    // kind's (its own row), is an event of its own.
+    if kind_of(ev.kind) == Some(K::AddCounters)
+        && m.as_slice()
+            .iter()
+            .any(|x| x.subject == at.subject && same_ability(&idx.entry(x.entry as usize), e))
+        // Engine point (CR 603.2c): each placement of one object triggers.
+        && !gx_state::mutant::on("counter-placements-trigger-each")
+    {
+        return EntryMatch::Fold;
     }
     // CR 603.2h: a once-each-turn row that fired this turn is spent (once a batch below).
     if e.flags & flags::ONCE_EACH_TURN != 0 {

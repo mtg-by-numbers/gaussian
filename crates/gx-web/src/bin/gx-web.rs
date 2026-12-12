@@ -38,8 +38,6 @@
 //! they are served as they are and never kept in this repository. The join
 //! URL, with the seat's token, is printed once.
 
-gx_alloc::install!();
-
 use std::io::Read;
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -129,13 +127,13 @@ fn run() -> Result<(), String> {
         || "the card release is absent: put it in .cards/oracle-grammar/ at the workspace root";
     if a.demo {
         let (prog, names, setup) = gx_web::demo::game(seeds.game, a.autopay)?;
-        return seat(&a, seeds, Session::new(prog, names, setup)?, None);
+        return seat(&a, seeds, Session::new(prog, names, setup)?, None, |_| {});
     }
     if a.classic {
         let Some((book, names, setup)) = gx_server::real::bench_game(seeds.game, a.autopay)? else {
             return Err(absent().into());
         };
-        return seat(&a, seeds, Session::new(book, names, setup)?, None);
+        return seat(&a, seeds, Session::new(book, names, setup)?, None, |_| {});
     }
     let Some(r) = gx_server::real::commander()? else {
         return Err(absent().into());
@@ -164,7 +162,15 @@ fn run() -> Result<(), String> {
         }
         None => None,
     };
-    serve_on(&a, seeds, session, Some(maker), tok, lobby)
+    serve_on(
+        &a,
+        seeds,
+        session,
+        Some(maker),
+        tok,
+        lobby,
+        Shared::enable_past,
+    )
 }
 
 fn config(a: &Args, seeds: Seeds, token: &str) -> Config {
@@ -185,8 +191,9 @@ fn seat<P: Program + Send + 'static>(
     seeds: Seeds,
     session: Session<P>,
     maker: Option<Maker<P>>,
+    past: fn(&Shared<P>),
 ) -> Result<(), String> {
-    serve_on(a, seeds, session, maker, token()?, None)
+    serve_on(a, seeds, session, maker, token()?, None, past)
 }
 
 fn serve_on<P: Program + Send + 'static>(
@@ -196,6 +203,7 @@ fn serve_on<P: Program + Send + 'static>(
     maker: Option<Maker<P>>,
     tok: String,
     lobby: Option<(Lobby, Creator<P>, usize)>,
+    past: fn(&Shared<P>),
 ) -> Result<(), String> {
     let has_lobby = lobby.is_some();
     let cfg = config(a, seeds, &tok);
@@ -219,10 +227,9 @@ fn serve_on<P: Program + Send + 'static>(
         hosts,
         ..Limits::default()
     };
-    serve::serve(
-        listener,
-        Shared::with_lobby(table, a.web.clone(), limits, maker, lobby),
-    );
+    let shared = Shared::with_lobby(table, a.web.clone(), limits, maker, lobby);
+    past(&shared);
+    serve::serve(listener, shared);
     Ok(())
 }
 

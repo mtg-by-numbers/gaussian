@@ -17,14 +17,10 @@
 //! `design-target-lki-1202.md` (a stack-lifetime capture held by the stack
 //! object).
 //!
-//! The count is above zero, so the census prints and does not assert the rule:
-//! a body counted means a rule this engine does not implement is reachable
-//! from the pool, and the fix is an owner decision (D-LKI2), not a test's. It
-//! asserts only that it still counts something, so a walker that stops seeing
-//! the pool cannot read as a rule that holds. It prints
-//! `census: target-read <kind> <bodies>`, the total and the bodies scanned,
-//! counts and kind names only, and skips, saying so, when the release is
-//! absent.
+//! The count is above zero, so the census prints and does not assert the rule: a
+//! body counted is a rule this engine lacks, and the fix is an owner decision
+//! (D-LKI2). It asserts only that it still counts something. It prints `census:
+//! target-read <kind> <bodies>`, and skips, saying so, when the release is absent.
 
 gx_alloc::install!();
 
@@ -38,7 +34,7 @@ use gx_ir::discard::Discard;
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::{Cond, Measure};
-use gx_ir::library::{Chosen, Library};
+use gx_ir::library::{Chosen, Library, Pair};
 use gx_ir::value::Value;
 
 /// Which information about a target a body reads (the three kinds printed).
@@ -132,11 +128,8 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 seen.note(i, note_owner);
             }
         }
-        PlayerRef::You
-        | PlayerRef::Bound(_)
-        | PlayerRef::EventSubject
-        | PlayerRef::GiftedPlayer
-        | PlayerRef::ActivePlayer => {}
+        // You, Bound, EventSubject, GiftedPlayer, ActivePlayer, DefendingPlayerOf.
+        _ => {}
     }
 }
 
@@ -246,7 +239,7 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::Performed(_)
@@ -324,6 +317,7 @@ fn cost(c: &Cost, seen: &mut Seen) {
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
+            | CostPart::TapX { set }
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }
@@ -354,6 +348,22 @@ fn library(l: &Library, seen: &mut Seen) {
             player_ref(*searcher, seen);
             player_ref(*owner, seen);
             filter(f, seen);
+        }
+        Library::SearchPair {
+            pair: Pair::OfEach(fs),
+            ..
+        } => fs.iter().for_each(|f| filter(f, seen)),
+        Library::SearchUpTo {
+            searcher,
+            owner,
+            filter: f,
+            max,
+            ..
+        } => {
+            player_ref(*searcher, seen);
+            player_ref(*owner, seen);
+            filter(f, seen);
+            value(max, seen);
         }
         Library::Shuffle(p) => player_set(p, seen),
         Library::Put {
@@ -497,7 +507,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::AddMana(_)
         | Effect::AddManaChoice { .. }
         | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_) => {}
+        | Effect::AddManaRider(_)
+        | Effect::AddManaWhenSpent(_) => {}
         Effect::AddManaCounted { count, .. } => value(count, seen),
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)
@@ -509,6 +520,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
             obj_ref(*host, seen);
+        }
+        Effect::CreateTokensAttacking(k, _, at) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            at.iter().for_each(|p| player_ref(*p, seen));
         }
         Effect::PutAttached {
             set,
@@ -586,9 +602,17 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Reveal(s) => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
-        Effect::BecomeMonarch(p) | Effect::LookAtRandomInHand { player: p, .. } => {
-            player_ref(*p, seen)
-        }
+        Effect::KeywordAct(a) => match &**a {
+            gx_ir::effect::KeywordAct::Connive(o, n) => {
+                obj_ref(*o, seen);
+                value(n, seen);
+            }
+            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
+            gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
+        },
+        Effect::BecomeMonarch(p) | Effect::Venture(p) => player_ref(*p, seen),
+        Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
         Effect::Sacrifice { players, set, .. }
         | Effect::SacrificeN { players, set, .. }
         | Effect::SacrificeAny { players, set } => {
@@ -597,6 +621,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        Effect::TurnRule(_) => {}
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {
                 obj_ref(ObjRef::Target(i), seen);
@@ -613,9 +638,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(objects, seen);
             obj_ref(*until, seen);
         }
-        // CR 701.34a: proliferate reads no target; its player is the
-        // ability's controller.
-        Effect::Proliferate(_) => {}
+        // CR 701.34a, 701.36a: proliferate and populate read no target; their
+        // player is the ability's controller.
+        Effect::Proliferate(_) | Effect::Populate(_) => {}
         Effect::AddCombatAfterThis
         | Effect::CreateEmblem(_)
         | Effect::LoseGame(_)

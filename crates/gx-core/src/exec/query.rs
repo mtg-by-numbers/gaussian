@@ -17,6 +17,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::zone_bit;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
@@ -146,7 +147,11 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let n = g.regions().slots.len();
+        let named = f.only_zone(zone_bit::BATTLEFIELD);
         for si in from..n {
+            if gx_view::chars::get_named(&d.view(), named, si).is_none() {
+                continue;
+            }
             let Some(&s) = g.regions().slots.get(si) else {
                 break;
             };
@@ -380,7 +385,7 @@ impl Exec<'_> {
                     }
                 }
                 // CR 205.2a: the card types it has.
-                2 => mask |= (sig >> pf::sig::TYPES) as u32 & 0xFFFF,
+                2 => mask |= gx_view::chars::sig::type_bits(sig),
                 // CR 105.2: WUBRG; colourless is no colour.
                 3 => mask |= (sig >> pf::sig::COLOURS) as u32 & 0x1F,
                 // CR 201.2: the names; none (id 0) counts for nothing.

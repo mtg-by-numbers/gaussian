@@ -344,3 +344,21 @@ fn direct_net_leaf() {
     assert!(e.contains("life"), "{e}");
     assert!(set(&mut m, "normalise", word("soft")).is_err());
 }
+
+#[test]
+fn a_net_with_fewer_value_seats_than_the_game_is_refused_by_name() {
+    let mut s = Settings::DEFAULT;
+    set(&mut s, "leaf", word("mix")).unwrap();
+    set(&mut s, "net", word(&file("seats2", &test_net(6, 2, None)))).unwrap();
+    set(&mut s, "signals", word("net:value")).unwrap();
+    keys::check(&s).unwrap();
+    s.eval.check_seats(2).expect("the game's seats");
+    let e = s.eval.check_seats(4).unwrap_err();
+    assert!(e.contains("net:value") && e.contains("2 value seats") && e.contains("game has 4"), "{e}");
+    // A net head not listed is not read, and a longer head is read over the game's seats.
+    set(&mut s, "signals", word("life")).unwrap();
+    s.eval.check_seats(4).expect("no net head listed");
+    set(&mut s, "net", word(&file("seats4", &test_net(6, 4, None)))).unwrap();
+    set(&mut s, "signals", word("net:value")).unwrap();
+    s.eval.check_seats(2).expect("a longer head");
+}

@@ -23,6 +23,8 @@ pub struct RestrictedMana {
     /// The program's restricted-mana subtype ids in class order
     /// (`Program::mana_subtypes`): class `64 + k` is `subtypes[k]`.
     subtypes: Vec<u16>,
+    /// The program's mana riders (`Program::mana_riders`, CR 106.6, 603.7a).
+    riders: Vec<gx_prog::mana_rider::Row>,
 }
 
 /// Whether a routine's `ops` add a unit of a restriction class: an
@@ -54,12 +56,48 @@ impl RestrictedMana {
                     .iter()
                     .any(|t| restricted(&t.ops, t.adds.len(), &t.words))
         });
-        Self { any, subtypes }
+        // Row `r` is the first face's rider of that class; its trigger's routine is
+        // `TRIGGERS + (face + 1) * 8 + index` (`RealBook::trigger_by_routine`).
+        let mut riders: Vec<gx_prog::mana_rider::Row> = Vec::new();
+        for (k, x) in rows
+            .iter()
+            .enumerate()
+            .flat_map(|(k, f)| f.riders.iter().map(move |x| (k, x)))
+        {
+            let at = usize::from(x.row);
+            riders.resize(riders.len().max(at + 1), Default::default());
+            // A rider whose trigger's routine id does not fit is a build error: a trigger
+            // never made would be a card that silently does nothing.
+            let routine = x.trigger.map_or(0, |t| {
+                u16::try_from(k + 1)
+                    .ok()
+                    .and_then(|k| (k * 8).checked_add(u16::from(t) + super::TRIGGERS))
+                    .expect("a mana rider's trigger routine id fits u16")
+            });
+            if let Some(r) = riders.get_mut(at).filter(|r| *r == &Default::default()) {
+                *r = gx_prog::mana_rider::Row {
+                    test: x.test,
+                    arg: x.arg,
+                    grant: x.grant,
+                    routine,
+                };
+            }
+        }
+        Self {
+            any,
+            subtypes,
+            riders,
+        }
     }
 
     /// Whether some card has one (`Program::has_restricted_mana`).
     pub fn any(&self) -> bool {
         self.any
+    }
+
+    /// The program's mana riders (`Program::mana_riders`).
+    pub fn riders(&self) -> &[gx_prog::mana_rider::Row] {
+        &self.riders
     }
 
     /// The program's restricted-mana subtype ids, class order

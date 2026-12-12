@@ -64,6 +64,9 @@ pub const END_OF_TURN: u16 = 1;
 /// The `ADD_EFFECT` duration operand for no stated end (`ce::dur::INDEFINITE`,
 /// CR 611.2a, 611.2b, 400.7).
 pub const INDEFINITE: u16 = 0;
+/// The `ADD_EFFECT` duration operand for "until your next turn"
+/// (`ce::dur::UNTIL_YOUR_NEXT_TURN`, CR 611.2a, 500.1).
+pub const UNTIL_YOUR_NEXT_TURN: u16 = 5;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
 pub const SET_SCOPE: u16 = 1 << 8;
 /// `ADD_EFFECT`'s `a` bit: no locked scope; the part's filter is read at each
@@ -344,6 +347,7 @@ pub(crate) fn table_with(
                 e,
                 Effect::Continuous(_)
                     | Effect::DelayedTrigger(_)
+                    | Effect::AddManaWhenSpent(_)
                     | Effect::Reflexive { .. }
                     | Effect::Amass { .. }
             )
@@ -375,6 +379,12 @@ pub(crate) fn table_with(
             } else {
                 crate::layout::granted::compile(&a, st, granted)?
             };
+            t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
+        }
+        // CR 603.7a: the trigger of mana spent on a spell, a granted row; noted for `layout::riders`.
+        if let Effect::AddManaWhenSpent(w) = e {
+            let k = crate::routine::reflexive::row(&w.body, None, st, granted)?;
+            st.rider_note(crate::filter::RiderKey::trigger(w), Some(k));
             t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
         }
         // CR 603.12: a reflexive trigger's row, put by `REFLEX` alone. The
@@ -585,6 +595,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
     let dur = match x.duration {
         gx_ir::continuous::Duration::EndOfTurn => END_OF_TURN,
         gx_ir::continuous::Duration::Indefinite => INDEFINITE,
+        gx_ir::continuous::Duration::UntilYourNextTurn => UNTIL_YOUR_NEXT_TURN,
     };
     let doubles = has_double(x);
     match &x.on {

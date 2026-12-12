@@ -7,9 +7,10 @@
 //! links-pool emptiness check per entering permanent when no link row is live;
 //! no allocation, no `Program` method.
 
-pub use gx_prog::mana_rider::{INDEFINITE, RIDER, SUB_MASK, class, decode, is_rider};
+pub use gx_prog::mana_rider::{RIDER, ROW_MASK, Row, class, is_rider, row_of};
 
 use gx_prog::filter::Subtypes;
+use gx_prog::mana_rider as table;
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::emit::{RECORD_WORDS, cast_as, ce_flag, dur, record_to_words};
 use gx_state::event::{Event, EventKind as K, mana};
@@ -46,6 +47,21 @@ pub(crate) fn record_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     Ok(())
 }
 
+/// Writes link mark `(id, value)` on spell `o` (`LINK_BY_VALUE`: one row for each value).
+fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    (id, value): (u16, u16),
+) -> Result<(), StepError> {
+    let b = cx.batch()?;
+    let ev = Event::new(K::LinkSet, b)
+        .with_a(o.to_u32())
+        .with_b(u32::from(id) | u32::from(value) << 16)
+        .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+    cx.emit_with(&ev, &[])?;
+    Ok(())
+}
+
 #[cold]
 #[inline(never)]
 fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -67,6 +83,18 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(());
     };
     let prog = cx.env.derive.prog;
+    let rows = prog.mana_riders();
+    // The units spent of each row.
+    let mut spent = [0u16; table::ROWS];
+    for (&c, &n) in cells.iter().zip(take) {
+        if let Some(r) = (n > 0)
+            .then(|| row_of(mana::class(mana::key_of(c))))
+            .flatten()
+            && let Some(x) = spent.get_mut(usize::from(r))
+        {
+            *x = x.saturating_add(n);
+        }
+    }
     let down = s.status & status::FACE_DOWN != 0 || s.cast_as == cast_as::FACE_DOWN;
     let (types, subs) = if down {
         (prog.face_down(s.down).types, Subtypes::default())
@@ -76,49 +104,168 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             prog.subtypes(s.card, s.face),
         )
     };
-    let is_creature = types & ty::CREATURE != 0;
+    cx.pull(ViewId::Chars)?;
+    let ch = gx_view::chars::get(&cx.d.view(), usize::from(o.slot));
+    let creature = types & ty::CREATURE != 0;
+    // Every creature type (CR 702.73a): a changeling, or a layer-4 grant.
+    let all_types = ch.map_or_else(
+        || prog.face(s.card, s.face).keywords & gx_view::chars::kw::CHANGELING != 0,
+        |c| c.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
+    );
     let any_spell = gx_state::mutant::on("mana-rider-any-spell");
-    let mut all_creature: Option<bool> = None;
+    let any_triggers = gx_state::mutant::on("mana-rider-any-spell-triggers");
     let mut grant = 0u16;
-    for (&c, &n) in cells.iter().zip(take) {
-        let Some((indef, sub)) = (n > 0)
-            .then(|| decode(mana::class(mana::key_of(c))))
-            .flatten()
-        else {
-            continue;
-        };
-        let mut ok = any_spell || (is_creature && sub == 0);
-        if !ok
-            && is_creature
-            && let Some(&e) = prog.mana_subtypes().get(usize::from(sub - 1))
-        {
-            let id = crate::control::admit::entry_id(e);
-            if id != 0 && subs.contains(&id) {
-                ok = true;
-            } else if id != 0 && !down && prog.is_creature_subtype(id) {
-                if all_creature.is_none() {
-                    cx.pull(ViewId::Chars)?;
-                    let v = gx_view::chars::get(&cx.d.view(), usize::from(o.slot)).map_or_else(
-                        || prog.face(s.card, s.face).keywords & gx_view::chars::kw::CHANGELING != 0,
-                        |ch| ch.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
-                    );
-                    all_creature = Some(v);
+    for (r, &n) in spent.iter().enumerate().filter(|(_, n)| **n > 0) {
+        let Some(row) = rows.get(r) else { continue };
+        let ok = (any_spell && row.grant != table::NO_GRANT)
+            || (any_triggers && row.routine != 0)
+            || match row.test {
+                table::ANY_CREATURE => creature,
+                table::CREATURE_SUBTYPE => {
+                    creature
+                        && row.arg != 0
+                        && (subs.contains(&row.arg)
+                            || (!down && all_types && prog.is_creature_subtype(row.arg)))
                 }
-                ok = all_creature.unwrap_or(false);
+                table::SHARES_COMMANDER_TYPE => {
+                    creature && !down && shares_commander(cx, s.controller(), &subs, all_types)?
+                }
+                _ => false,
+            };
+        if !ok {
+            continue;
+        }
+        grant |= match row.grant {
+            table::HASTE_EOT => GRANT_EOT,
+            table::HASTE_INDEF => GRANT_INDEF,
+            _ => 0,
+        };
+        if row.routine != 0 {
+            // Pended as the spell becomes cast ([`triggers`]).
+            mark(cx, o, (link::MANA_WHEN_SPENT, r as u16 | n.min(255) << 8))?;
+        }
+    }
+    if grant != 0 {
+        mark(cx, o, (link::MANA_RIDER, grant))?;
+    }
+    Ok(())
+}
+
+/// Whether a creature spell with the creature types `subs` (every one when `all`,
+/// CR 702.73a) shares a creature type with a commander `seat` owns, wherever each is
+/// (CR 903.3, 205.3m): a commander on the battlefield with its present types, any other
+/// with its printed ones, a face-down one with none (CR 708.2). Any one commander is enough.
+fn shares_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    subs: &[u16],
+    all: bool,
+) -> Result<bool, StepError> {
+    use gx_state::event::emit::commander;
+    let prog = cx.env.derive.prog;
+    // (slot, card, face, on the battlefield) of each commander index.
+    let mut found = [None; 2];
+    {
+        let r = cx.g.regions();
+        let bf = zone::battlefield(r.n);
+        let hi = usize::from(r.header.slot_high);
+        for (i, s) in r.slots.iter().enumerate().take(hi) {
+            let down = s.status & status::FACE_DOWN != 0 || s.cast_as == cast_as::FACE_DOWN;
+            if s.owner() == seat
+                && !down
+                && s.status & (status::TOKEN | status::COPY) == 0
+                && let Some(k) = commander::index_of(s.cmdr)
+                && let Some(slot) = found.get_mut(k)
+            {
+                *slot = Some((i, s.card, s.face, s.zone == bf));
             }
         }
-        if ok {
-            grant |= if indef { GRANT_INDEF } else { GRANT_EOT };
+    }
+    // Engine points (CR 903.3): only a commander on the battlefield; only the first.
+    let (bf_only, first_only) = (
+        gx_state::mutant::on("mana-rider-reads-battlefield-commander-only"),
+        gx_state::mutant::on("mana-rider-reads-first-commander-only"),
+    );
+    cx.pull(ViewId::Chars)?;
+    let mine = |id: u16| id != 0 && prog.is_creature_subtype(id);
+    for (i, card, face, on) in found
+        .into_iter()
+        .take(if first_only { 1 } else { 2 })
+        .flatten()
+    {
+        if bf_only && !on {
+            continue;
+        }
+        let entry = on.then(|| gx_view::chars::get(&cx.d.view(), i)).flatten();
+        let (all_c, has) = match &entry {
+            Some(e) => (
+                e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
+                gx_view::chars::subtypes(prog, e),
+            ),
+            None => (
+                prog.face(card, face).keywords & gx_view::chars::kw::CHANGELING != 0,
+                gx_prog::filter::object_subtypes(prog.subtypes(card, face)),
+            ),
+        };
+        let types = |t: &[u16]| t.iter().any(|&id| mine(id));
+        let common = subs
+            .iter()
+            .any(|&id| mine(id) && (all_c || has.contains(&id)));
+        if common || (all && (all_c || types(&has))) {
+            return Ok(true);
         }
     }
-    if grant == 0 {
+    Ok(false)
+}
+
+/// Pends the triggers of the rider mana spent on spell `o`, cast by `seat`, as it
+/// becomes cast (CR 603.7a, 601.2i): one for each unit, above the spell (CR 603.3).
+/// Cost: one links-pool emptiness check per cast.
+#[inline]
+pub(crate) fn triggers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    seat: u8,
+) -> Result<(), StepError> {
+    let r = cx.g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
         return Ok(());
     }
-    let b = cx.batch()?;
-    let ev = Event::new(K::LinkSet, b)
-        .with_a(o.to_u32())
-        .with_b(u32::from(link::MANA_RIDER) | (u32::from(grant) << 16));
-    cx.emit_with(&ev, &[])?;
+    triggers_slow(cx, o, seat)
+}
+
+#[cold]
+#[inline(never)]
+fn triggers_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    seat: u8,
+) -> Result<(), StepError> {
+    let mut marks = [0u16; 16];
+    let mut n = 0;
+    {
+        let r = cx.g.regions();
+        let obj = o.to_u32();
+        for rec in used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .filter(|rec| rec.owner == obj && rec.link == link::MANA_WHEN_SPENT)
+        {
+            if let Some(m) = marks.get_mut(n) {
+                *m = rec.value;
+                n += 1;
+            }
+        }
+    }
+    let rows = cx.env.derive.prog.mana_riders();
+    for &v in marks.get(..n).unwrap_or(&[]) {
+        let Some(routine) = rows.get(usize::from(v & 0xFF)).map(|r| r.routine) else {
+            continue;
+        };
+        for _ in 0..v >> 8 {
+            crate::trigger::reflexive::<J, L, G>(cx.g, cx.d, cx.log, o.to_u32(), routine, seat)
+                .map_err(crate::trigger::step_error)?;
+        }
+    }
     Ok(())
 }
 

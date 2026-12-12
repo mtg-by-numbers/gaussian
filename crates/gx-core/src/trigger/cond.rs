@@ -34,6 +34,7 @@ use gx_prog::spell::{Cond, cond, tally};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::zone_bit;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
@@ -316,12 +317,13 @@ fn tally<G: EmitStore + ?Sized>(
     power: bool,
 ) -> i32 {
     let r = g.regions();
+    let named = f.only_zone(zone_bit::BATTLEFIELD);
     let mut n = 0i32;
     for (si, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             continue;
         }
-        let Some(e) = chars::get(v, si) else {
+        let Some(e) = chars::get_named(v, named, si) else {
             continue;
         };
         let o = ObjRef {
@@ -718,7 +720,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         }
         // CR 603.4, 500.4: a this-turn tally when the event occurs, the same
         // read `GET_TALLY` makes as the ability resolves.
-        cond::TURN_HISTORY => c.tally_id().is_some_and(|id| turn_history(g, c, ctl, id)),
+        cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
+            gx_prog::spell::tally::assert_read(prog.tally_reads(), id);
+            turn_history(g, c, ctl, id)
+        }),
         // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
         // "if you didn't" (value 0), when the event occurs.
         cond::ATTACKED_THIS_TURN => attacked_this_turn(g, ctl) == (c.value != 0),
@@ -727,6 +732,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             let n = super::attack::count_on_player(g, d, prog, &c.filter, &cx, e);
             compare(n, c.cmp, c.value)
         }),
+        // CR 506.5: the only attacker the declaration made.
+        cond::ATTACKS_ALONE => ev.is_some_and(|e| super::attack::declared_alone(g, e)),
         cond::ACTIVE => active_holds(g, &v, c, ctl, ev),
         // CR 702.179e, 603.4: max speed (`speed >= 4`) on the tested seat.
         cond::MAX_SPEED => max_speed_holds(g, &v, c, ctl, ev),

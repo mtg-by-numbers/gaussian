@@ -1,0 +1,74 @@
+# CR 702.116a, 508.4: a real creature with myriad (Oracle id
+# 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd) attacks p2 in a four-seat game. p1 is
+# asked for p3 and then p4 (never the defending player p2): p1 declines for p3
+# and accepts for p4. The token enters tapped and attacking p4, with no
+# attack trigger, deals its combat damage to p4 only, and is exiled at the
+# end of combat step; the original stays.
+scenario a-real-myriad-creature-makes-a-token-for-each-other-opponent
+cites 702.116 702.116a 508.4
+source cr-rule 702.116a
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer
+def "Void Wing" oracle 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd
+
+[setup]
+card p1 battlefield "Void Wing" as @wing
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+
+[actions]
+p1 attack @wing p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 battlefield 2
+events DeclareAttacker 2
+events DelayedAdd 1
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 37
+life p3 40
+life p4 37
+count p1 battlefield 2
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+count p1 battlefield 1
+zone @wing battlefield

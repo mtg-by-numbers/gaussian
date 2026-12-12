@@ -27,6 +27,8 @@ mod target;
 pub use target::{Target, TargetBase, TargetForm, TargetKind};
 mod who;
 pub use who::Players;
+mod keyword_act;
+pub use keyword_act::KeywordAct;
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 
@@ -563,6 +565,38 @@ pub enum Effect {
     /// the whole choice then moves, is destroyed, taps or untaps (CR 608.2d,
     /// 609.3). Appended variant.
     ChooseAct(Box<ChooseAct>),
+    // #2379 (D-LABEL append)
+    /// A keyword action the engine performs as one action (CR 701): see [`KeywordAct`].
+    KeywordAct(Box<KeywordAct>),
+    // #4577 mana when spent (D-LABEL append)
+    /// Mana that makes a trigger when spent on a spell of a kind (CR 106.6, 603.7a).
+    AddManaWhenSpent(Box<crate::mana::ManaWhenSpent>),
+    /// Create tokens that enter attacking (CR 508.4, 111.1, 506.3): `bool` is
+    /// tapped, and `Option<PlayerRef>` the player each one attacks, or `None`
+    /// for the controller's choice of a player or planeswalker. Appended variant.
+    CreateTokensAttacking(
+        Box<crate::tokens::CreateTokens>,
+        bool,
+        Option<crate::filter::PlayerRef>,
+    ),
+    // #2732 turn player rules (D-LABEL append)
+    /// The controller has a rule until the turn ends (CR 611.2a, 514.2): one
+    /// of `Rule::ExtraLands` (CR 305.2), `Rule::Hexproof` (CR 702.11c). A
+    /// rule of a player applies to whatever it concerns when it is checked, so
+    /// it is not a snapshot of anything (CR 611.2c).
+    TurnRule(crate::rule::Rule),
+    // #3495 (D-LABEL append)
+    /// The player ventures into the dungeon (CR 701.49a): they move their venture
+    /// marker along an arrow, or choose a dungeon to start. Only the unnamed form
+    /// is data of the release; naming a dungeon (CR 701.49d) is not lowered.
+    Venture(crate::filter::PlayerRef),
+    // #2369 populate (D-LABEL append)
+    /// The player populates (CR 701.36a): they choose a creature token they
+    /// control and create a token that is a copy of it (CR 707.2). The choice
+    /// is made as the instruction runs, so a token made earlier in the same
+    /// resolution is a candidate; with no creature token to choose, nothing
+    /// is created (CR 701.36b).
+    Populate(crate::filter::PlayerRef),
 }
 
 /// An ability's announced targets and its effects in order.

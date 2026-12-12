@@ -24,6 +24,22 @@ pub(super) fn check(ok: bool, got: String) -> Observed {
 use gx_core::legal::{class, code};
 
 impl<G: Layout> Game<G> {
+    /// `observe` for an `[expect]` line. It binds the `await` handles first, so the
+    /// line, and a verb (`activate @h`) after it, reads the token (CR 111.1). A
+    /// handle that still waits names no object, so no fact about it holds, a
+    /// negative one (`stale`, `unattached`, `not-castable`) included.
+    pub(super) fn expect(&mut self, e: &Expect) -> Observed {
+        super::ext::bind_awaited(self);
+        let waits = |h: &&str| {
+            self.bound(h)
+                .is_some_and(|b| b.obj.incarnation == super::ext::AWAITED)
+        };
+        match crate::run::expect_handles(e).into_iter().find(waits) {
+            Some(h) => Observed::Differs(format!("no object for @{h} yet")),
+            None => self.observe(e),
+        }
+    }
+
     pub(super) fn observe(&mut self, e: &Expect) -> Observed {
         match e {
             Expect::Life(s, v) => {

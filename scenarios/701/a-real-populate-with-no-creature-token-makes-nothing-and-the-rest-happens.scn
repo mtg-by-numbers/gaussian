@@ -1,0 +1,37 @@
+# A real instant that populates and then gives the creatures its controller
+# controls a protection from being destroyed for the turn (Oracle id
+# 04046ae4-5c51-434b-930c-f3b1d348bf4b). p1 controls no creature token, so
+# populate makes nothing (CR 701.36b), and the rest of the spell still happens:
+# p1's creature, a card and not a token, is indestructible (CR 701.36b).
+scenario a-real-populate-with-no-creature-token-makes-nothing-and-the-rest-happens
+cites 701.36b
+source cr-rule 701.36b
+seats 2
+format duel
+tag keyword token oracle
+def "Root Shelter" oracle 04046ae4-5c51-434b-930c-f3b1d348bf4b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Root Shelter" as @shelter
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {2}{W}
+turn p1 main1
+priority p1
+
+[expect]
+tokens p1 0 creature
+not-keyword @bear indestructible
+
+[actions]
+p1 cast @shelter
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 0 creature
+tokens p2 0 creature
+has-keyword @bear indestructible
+zone @shelter graveyard

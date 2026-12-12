@@ -275,6 +275,7 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 note_info(i, seen);
             }
         }
+        PlayerRef::DefendingPlayerOf(o) => obj_ref(o, seen),
         PlayerRef::Bound(_) | PlayerRef::EventSubject => seen.outer = true,
         PlayerRef::You | PlayerRef::GiftedPlayer | PlayerRef::ActivePlayer => {}
     }
@@ -391,7 +392,7 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) => player_ref(*p, seen),
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
             Expr::EventAmount
@@ -588,7 +589,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::AddMana(_)
         | Effect::AddManaChoice { .. }
         | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_) => {}
+        | Effect::AddManaRider(_)
+        | Effect::AddManaWhenSpent(_) => {}
         Effect::AddManaCounted { count, .. } => value(count, seen),
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)
@@ -622,6 +624,15 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::KeywordAct(a) => match &**a {
+            gx_ir::effect::KeywordAct::Connive(o, n) => {
+                obj_ref(*o, seen);
+                value(n, seen);
+            }
+            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
+            gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
+        },
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`
         // keeps an exhaustive match over `Effect`).

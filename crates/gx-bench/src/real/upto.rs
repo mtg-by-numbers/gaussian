@@ -25,14 +25,19 @@ pub fn of(rows: &[Row], routine: u16) -> u16 {
     mask.unwrap_or(0)
 }
 
-/// The target-count mask of the spell whose routine is `routine` among `rows`
-/// (`Program::target_counts`); 0 for an ability or any other routine.
+/// The target-count mask of the spell or activated ability whose routine is
+/// `routine` among `rows` (`Program::target_counts`); 0 for a trigger or any
+/// other routine.
 pub fn counts_of(rows: &[Row], routine: u16) -> u16 {
-    if routine >= statics::BASE.min(ABILITIES).min(TRIGGERS) {
-        return 0;
-    }
-    usize::from(routine)
-        .checked_sub(1)
-        .and_then(|i| rows.get(i))
-        .map_or(0, |r| r.counts)
+    let row = |card: u16| rows.get(usize::from(card).checked_sub(1)?);
+    let mask = if routine >= TRIGGERS {
+        None
+    } else if let Some(k) = routine.checked_sub(ABILITIES) {
+        row(k / 8).and_then(|r| r.abilities.get(usize::from(k % 8)).map(|a| a.counts))
+    } else if routine < statics::BASE {
+        row(routine).map(|r| r.counts)
+    } else {
+        None
+    };
+    mask.unwrap_or(0)
 }

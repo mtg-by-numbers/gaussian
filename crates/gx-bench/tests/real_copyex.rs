@@ -5,12 +5,16 @@
 
 gx_alloc::install!();
 
-use gx_bench::real::copyex::link;
+use gx_bench::real::copyex::{Names, link};
 use gx_compile::layout::{AbilityRow, Row, TriggerRow};
 use gx_compile::routine::assemble_text;
 use gx_prog::copy::{self, CopyExcept, flag};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
+
+fn names() -> Names {
+    Names::new(["First Card", "Second Card"], 10)
+}
 
 fn ex(colours: u8, pt: Option<i16>) -> CopyExcept {
     let mut e = CopyExcept::NONE;
@@ -57,7 +61,7 @@ fn two_routines_with_local_id_one_keep_their_own_exception() {
     let (small, black) = (ex(0, Some(1)), ex(0b00100, None));
     let mut rows = vec![spell(1, false, small), spell(3, true, black)];
     let mut backs = vec![spell(2, false, small)];
-    let t = link(&mut rows, &mut backs).expect("links");
+    let t = link(&mut rows, &mut backs, &mut names()).expect("links");
     assert_eq!(t.len(), 2, "the repeated exception is one row");
     let (r0, r1, r2) = (read(&rows[0].ops), read(&rows[1].ops), read(&backs[0].ops));
     assert_eq!(t.get(r0.2), small);
@@ -85,7 +89,7 @@ fn abilities_and_triggers_are_rewritten_too() {
     let mut rows = vec![spell(1, false, a)];
     rows[0].abilities.push(ab);
     rows[0].triggers.push(tr);
-    let t = link(&mut rows, &mut []).expect("links");
+    let t = link(&mut rows, &mut [], &mut names()).expect("links");
     assert_eq!(t.get(read(&rows[0].ops).2), a);
     assert_eq!(t.get(read(&rows[0].abilities[0].ops).2), b);
     let trig = read(&rows[0].triggers[0].ops);
@@ -97,10 +101,10 @@ fn abilities_and_triggers_are_rewritten_too() {
 fn an_id_missing_from_its_list_fails_the_build() {
     let mut row = spell(1, false, ex(1, None));
     row.ops = ops(1, false, 2);
-    assert!(link(&mut [row], &mut []).is_err());
+    assert!(link(&mut [row], &mut [], &mut names()).is_err());
     let mut row = spell(1, false, ex(1, None));
     row.copy_excepts.clear();
-    assert!(link(&mut [row], &mut []).is_err());
+    assert!(link(&mut [row], &mut [], &mut names()).is_err());
 }
 
 #[test]
@@ -108,7 +112,35 @@ fn more_templates_than_the_op_holds_fail_the_build() {
     let rows: Vec<Row> = (0..=i16::try_from(copy::MAX_TEMPLATES).unwrap())
         .map(|p| spell(1, false, ex(0, Some(p))))
         .collect();
-    assert!(link(&mut rows.clone(), &mut []).is_err());
+    assert!(link(&mut rows.clone(), &mut [], &mut names()).is_err());
     let ok = &rows[..usize::from(copy::MAX_TEMPLATES)];
-    assert!(link(&mut ok.to_vec(), &mut []).is_ok());
+    assert!(link(&mut ok.to_vec(), &mut [], &mut names()).is_ok());
+}
+
+fn named(reg: u8, name: &str) -> Row {
+    let mut r = spell(reg, false, CopyExcept::NONE);
+    r.copy_names = vec![name.to_owned()];
+    r
+}
+
+/// A copy's name is an id the program hands out (CR 707.9b, 201.2): a card's
+/// name is that card's id, equal names share an id, others get fresh ones
+/// past every row, and the name makes the template its own.
+#[test]
+fn a_name_is_an_id_and_equal_names_share_one() {
+    let mut rows = vec![
+        named(1, "Made Up"),
+        named(2, "Second Card"),
+        named(3, "Made Up"),
+        named(4, "Other Made Up"),
+        spell(5, false, CopyExcept::NONE),
+    ];
+    let t = link(&mut rows, &mut [], &mut names()).expect("links");
+    let id = |i: usize| t.get(read(&rows[i].ops).2).name;
+    assert_eq!(id(0), id(2), "equal names, equal id");
+    assert_eq!(id(1), 2, "a card's name is the card's id");
+    assert!(id(0) > 10 && id(3) > 10 && id(0) != id(3), "fresh ids past the rows");
+    assert_eq!(id(4), 0, "no name keeps the copied one");
+    assert_eq!(t.len(), 4, "the repeated name is one template");
+    assert!(rows[0].copy_names.is_empty());
 }

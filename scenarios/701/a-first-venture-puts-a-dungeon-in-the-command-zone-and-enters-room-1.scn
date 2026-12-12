@@ -1,0 +1,44 @@
+# A player with no dungeon who ventures chooses one of the two on offer, puts it
+# into the command zone and puts a venture marker on its first room (CR 701.49a,
+# 309.2b). Only the venturing player gets a dungeon; the card is no permanent.
+scenario a-first-venture-puts-a-dungeon-in-the-command-zone-and-enters-room-1
+cites 701.49a 309.2b
+source cr-rule 701.49a
+seats 2
+format duel
+tag keyword-action
+def "Delve Order" sorcery cost {0} venture
+def "Stone Vault" dungeon dungeon-rooms "2 3;4;4;"
+def "Bone Cellar" dungeon dungeon-rooms "2;"
+
+[setup]
+card p1 hand "Delve Order" as @order
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+venture-room p1 0
+dungeon-cards p1 0
+
+[actions]
+p1 cast @order
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+venture-room p1 1
+venture-dungeon p1 "Bone Cellar"
+dungeon-cards p1 1
+dungeon-cards p2 0
+venture-room p2 0
+count p1 command 1
+count p1 battlefield 0
+decision p1 priority main1

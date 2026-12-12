@@ -33,11 +33,13 @@ use crate::routine;
 use gx_prog::spell::{On, seat, this};
 
 mod abilities;
+mod again;
 mod chapter;
 mod colours;
 mod faces;
 pub mod fused;
 pub mod granted;
+pub mod riders;
 use abilities::{abilities, ability_row};
 use colours::ability_colours;
 pub use faces::{compile_card, compile_lowered};
@@ -108,6 +110,9 @@ pub struct AbilityRow {
     pub zone: u8,
     /// Its up-to target mask (CR 601.2c, 602.2b; [`upto`]).
     pub up_to: u16,
+    /// Its target-count mask: the words whose number the announced X bounds
+    /// (CR 601.2c, 602.2b, 107.3a; [`upto::counts`]).
+    pub counts: u16,
     /// Any player may activate it (CR 602.2; `Limits::any_player`).
     pub any_player: bool,
     /// The tallies its routine compares with a constant (`Compiled::tally`).
@@ -119,6 +124,9 @@ pub struct AbilityRow {
     /// Copy-exception templates this ability's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The name each template gives its copy (CR 707.9b), `""` for none, by
+    /// template index; the program's link turns it into a name id.
+    pub copy_names: Vec<String>,
     /// The watched filters its routine's tally reads name (`Expr::Watched`,
     /// #4400), by index: a local id is `tally::watch_local(index)`. The
     /// program's link rewrites the ids and empties the list.
@@ -178,6 +186,9 @@ pub struct TriggerRow {
     /// Copy-exception templates this trigger's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The name each template gives its copy (CR 707.9b), `""` for none, by
+    /// template index; the program's link turns it into a name id.
+    pub copy_names: Vec<String>,
     /// The watched filters its routine's tally reads name (`Expr::Watched`,
     /// #4400), by index: a local id is `tally::watch_local(index)`. The
     /// program's link rewrites the ids and empties the list.
@@ -209,6 +220,7 @@ impl Default for TriggerRow {
             tally: Box::default(),
             created: Vec::new(),
             copy_excepts: Vec::new(),
+            copy_names: Vec::new(),
             watches: Vec::new(),
         }
     }
@@ -273,6 +285,9 @@ pub struct Row {
     /// How many of `triggers` the face prints: those from this index on were
     /// granted by its statics (CR 113.10) and are served by routine only.
     pub own_triggers: u8,
+    /// A dungeon face's room graph: per room, the mask of the rooms its arrows lead
+    /// to (CR 309.2a); its trigger `i` is room `i`'s ability. Empty for any other face.
+    pub dungeon: Vec<u16>,
     /// How many of `abilities`, at its end, its statics and effects grant
     /// (CR 113.10, 113.10a): served by routine only, never as the face's own.
     pub granted_abilities: u8,
@@ -284,6 +299,8 @@ pub struct Row {
     pub effects: crate::effects::Rows,
     /// Face bytes of its parameterised keywords (`crate::mech`).
     pub mech: crate::mech::Mech,
+    /// The mana riders its routines add (CR 106.6, 603.7a; [`riders`]).
+    pub riders: Vec<riders::Rider>,
     /// The compiled filters of its "protection from a quality" keywords
     /// (CR 702.16a), served by `Program::protection_filters`; at most
     /// [`crate::mech::MAX_PROTECTION_FILTERS`].
@@ -295,6 +312,9 @@ pub struct Row {
     pub enter: crate::enter::Rows,
     /// Its changes to what spells cost (CR 601.2f; [`crate::costred`]).
     pub cost_mods: crate::costred::Rows,
+    /// Its abilities that make another ability trigger an additional time
+    /// (CR 603.2d; `Program::trigger_again`), in printed order.
+    pub again: Vec<gx_prog::again::Again>,
     /// Its replacement and prevention definitions (CR 614.1, 615.1; [`crate::replace`]).
     pub repl: Vec<crate::replace::ReplDef>,
     /// The compiled filter rows its replacement definitions name by a
@@ -359,6 +379,9 @@ pub struct Row {
     /// Copy-exception templates its spell routine's `CREATE_TOKEN_COPY_EXCEPT`
     /// ops reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The name each template gives its copy (CR 707.9b), `""` for none, by
+    /// template index; the program's link turns it into a name id.
+    pub copy_names: Vec<String>,
     /// The watched filters its routine's tally reads name (`Expr::Watched`,
     /// #4400), by index: a local id is `tally::watch_local(index)`. The
     /// program's link rewrites the ids and empties the list.
@@ -552,6 +575,7 @@ fn compile_rows(
         colours |= 1 << 6;
     }
     let mut granted = Vec::new();
+    drop(st.rider_take());
     let mut row = Row {
         types: t,
         supertypes,
@@ -579,6 +603,7 @@ fn compile_rows(
     // CR 607.2a: the exiles of a face that reads a link write it.
     let _link = routine::linked::face(c);
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
+    row.dungeon = crate::dungeon::graph(c)?;
     // Routine ids leave room for four checks; a face holds no more
     // (CR 508.1g, `gx_prog::combat::MAX_PER_FACE`).
     if row.combat.len() > gx_prog::combat::MAX_PER_FACE {
@@ -596,6 +621,8 @@ fn compile_rows(
     routine::m1p::costred::one_target(&row)?;
     crate::casting::finish(&row)?;
     granted::finish(&mut row, granted)?;
+    riders::finish(st, &mut row)?;
     row.mech.cast_from = row.reads_cast_from();
+    crate::dungeon::refuse_free_venture(&row)?;
     Ok(row)
 }

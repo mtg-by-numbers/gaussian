@@ -1,3 +1,4 @@
+// group: EngCopyException + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_copy_exception`: engine points for
 //! the copy exceptions that change types and supertypes (CR 707.9b). A
 //! variant is a one-line wrong branch behind `gx_state::mutant::on("name")`;
@@ -11,13 +12,18 @@ group! {
     CopyExceptionTypeDropped,
     /// The supertypes a copy exception removes are kept: a copy that "isn't
     /// legendary" is legendary, so the legend rule applies (CR 707.9b, 704.5j).
-    CopyExceptionLegendKept,
+    LegendaryKeptByCopyException,
+    /// The name a copy exception gives is dropped: the copy keeps the copied
+    /// name, so two legendary permanents share one and the legend rule applies
+    /// (CR 707.9b, 201.2, 704.5j).
+    CopyExceptionNameDropped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CopyExceptionTypeDropped, "copy-exception-type-dropped"),
-    (M::CopyExceptionLegendKept, "copy-exception-legend-kept"),
+    (M::LegendaryKeptByCopyException, "copy-exception-legend-kept"),
+    (M::CopyExceptionNameDropped, "copy-exception-name-dropped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -32,14 +38,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-token-copy-with-an-added-type-is-a-creature-and-keeps-its-ability"],
     ),
     (
-        M::CopyExceptionLegendKept,
+        M::LegendaryKeptByCopyException,
         &["707.9b"],
         &["two-token-copies-that-are-not-legendary-both-stay"],
+    ),
+    (
+        M::CopyExceptionNameDropped,
+        &["707.9b"],
+        &["a-token-copy-with-another-name-is-no-duplicate-legend"],
     ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CopyExceptionTypeDropped, "gx-view::chars"),
-    (M::CopyExceptionLegendKept, "gx-view::chars"),
+    (M::LegendaryKeptByCopyException, "gx-view::chars"),
+    (M::CopyExceptionNameDropped, "gx-view::chars"),
 ];

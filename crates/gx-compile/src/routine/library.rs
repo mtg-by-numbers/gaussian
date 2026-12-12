@@ -3,6 +3,8 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Search { max, exact, filter }` | `LOAD rK, #max \| min << 8`; `SEARCH rK, #filter, ctx.controller` | 701.23 |
+//! | `SearchUpTo { max, .. }` | the amount of `max` (read now, before the search); `MIN rK, <amount>, #254`; `SEARCH rK, #filter, ctx.controller` (the minimum is 0; an X of 0 poses no choice, and a `Shuffle` after it still runs) | 107.3, 701.23a, 701.24a |
+//! | `SearchPair { pair, .. }` | [`pair`]: `LOAD rK, #n`; `SET_OP s<n>, s<n>, #0`; `SEARCH rK, #head, ctx.controller` (header word, `n` filter rows) | 701.23b |
 //! | `Shuffle(players)` | `SHUFFLE p` per player | 701.24a |
 //! | `Put { Selected, Battlefield, tapped }` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `PUT_ONTO_BATTLEFIELD r, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 400.6, 614.1d |
 //! | `Put { Selected, .. }` of a one-card search that a later `Moved(k)` reads | the put as below, then `LOAD rN, #0` (before it) and, after it, `TEST rY, #zone, rN`; `JUMP_IF rY`; `LOAD rN, #0`: `rN` holds the card as the object it became, or 0 when none was found or it did not reach the zone the put names (`put_read`; the register a draw's drawn card uses) | 400.7, 608.2c, 614.1 |
@@ -33,6 +35,7 @@
 //! overwrite the found cards in `s0`).
 
 pub(in crate::routine) mod look;
+mod pair;
 
 use super::{Compiled, Text, each_obj, each_seat, filter_ref, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
@@ -47,24 +50,20 @@ pub(in crate::routine) fn searched(t: &Text<'_>) -> bool {
     t.lines.iter().any(|l| l.starts_with("SEARCH ")) && !look::looked(t)
 }
 
-/// Compiles a `Library::Search` instruction into `t` (CR 701.23).
-fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let Library::Search {
-        searcher,
-        owner,
-        filter,
-        max,
-        exact,
-        into,
-    } = x
-    else {
-        return Err("compile:search".into());
-    };
+/// The checks every search makes before it compiles (CR 701.23): one seat
+/// searching its own library, one result, no other found set live.
+fn guards(
+    searcher: &PlayerRef,
+    owner: &PlayerRef,
+    into: u8,
+    c: &Compiled,
+    t: &Text<'_>,
+) -> Result<(), Refusal> {
     // The seat searches its own library: `SEARCH` takes the one seat.
     if owner != searcher {
         return Err("engine:search another library".into());
     }
-    if *into != 0 {
+    if into != 0 {
         return Err("engine:search result".into());
     }
     if look::looked(t) {
@@ -76,24 +75,58 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     if !c.adds.is_empty() {
         return Err("engine:search in a mana ability".into());
     }
+    Ok(())
+}
+
+/// Compiles a `Library::Search` or `Library::SearchUpTo` instruction into `t`
+/// (CR 701.23, 107.3).
+fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (searcher, owner, filter, into) = match x {
+        Library::Search {
+            searcher,
+            owner,
+            filter,
+            into,
+            ..
+        }
+        | Library::SearchUpTo {
+            searcher,
+            owner,
+            filter,
+            into,
+            ..
+        } => (searcher, owner, filter, *into),
+        _ => return Err("compile:search".into()),
+    };
+    guards(searcher, owner, into, c, t)?;
     let filter = if crate::toggle::on("search-filter-ignored") {
         &Filter::Any
     } else {
         filter
     };
-    let min = if *exact && *filter == Filter::Any {
-        *max
-    } else {
-        0
-    };
     let f = filter_ref_regs(c, filter, t)?;
     let who = player(searcher, t)?;
+    // A counted maximum is read now, before the search (CR 107.3, 608.2c).
+    let counted = match x {
+        Library::SearchUpTo { max, .. } => Some(up_to_count(max, c, t)?),
+        _ => None,
+    };
     let k = t.reg()?;
     c.library = true;
-    t.lines.push(format!(
-        "LOAD r{k}, #{}",
-        u16::from(*max) | u16::from(min) << 8
-    ));
+    if let Some(n) = counted {
+        // 255 means any number: a count past 254 is 254. The minimum is 0.
+        t.lines.push(format!("MIN r{k}, {n}, #{UP_TO_MOST}"));
+    } else if let Library::Search { max, exact, .. } = x {
+        let min = if *exact && *filter == Filter::Any {
+            *max
+        } else {
+            0
+        };
+        t.lines.push(format!(
+            "LOAD r{k}, #{}",
+            u16::from(*max) | u16::from(min) << 8
+        ));
+    }
     if crate::toggle::on("search-ignored") {
         t.lines.push("SET_OP s0, s0, #0".into());
     } else {
@@ -103,10 +136,28 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     Ok(())
 }
 
+/// The most cards a counted search asks for: `SEARCH`'s count word 255 is
+/// "any number" (CR 701.23a).
+const UP_TO_MOST: u8 = 254;
+
+/// The operand holding a counted search's maximum (`routine::amount`).
+fn up_to_count(max: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    // Wrong compile (scenario mutant, CR 107.3): the count is read as 1.
+    if crate::toggle::on("search-up-to-reads-one") {
+        return Ok("#1".into());
+    }
+    // Wrong compile (scenario mutant, CR 107.3): the count is any number.
+    if crate::toggle::on("search-up-to-reads-any") {
+        return Ok(format!("#{UP_TO_MOST}"));
+    }
+    super::amount(max, c, t)
+}
+
 /// Compiles a library instruction `x` into `t`.
 pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x {
-        Library::Search { .. } => search(x, c, t)?,
+        Library::Search { .. } | Library::SearchUpTo { .. } => search(x, c, t)?,
+        Library::SearchPair { .. } => pair::search(x, c, t)?,
         Library::Shuffle(p) => {
             c.library = true;
             if t.batched {
@@ -161,14 +212,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             choose_one,
             until,
         } => super::m1p::impulse::line(player, n, *choose_one, *until, c, t)?,
-        Library::ExileHeld {
-            owner,
-            n,
-            player,
-            until,
-            cast_only,
-            any_mana,
-        } => super::m1p::impulse::held((owner, player), n, *until, (*cast_only, *any_mana), c, t)?,
+        Library::ExileHeld { .. } => super::m1p::impulse::held(x, c, t)?,
         Library::LookArrange { .. } | Library::RevealArrange { .. } => {
             super::m1p::look::arrange(x, c, t)?;
         }

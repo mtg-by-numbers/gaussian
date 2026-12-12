@@ -24,8 +24,8 @@
 //! state, with the player `chars` last walked with (`ce::walked_active`).
 
 use super::{
-    BUILT, Buffer, DeriveError, Facts, Parts, Program, Refresh, ViewId, WalkParts, closure,
-    dependents, refresh_closure, sealed, set_view_generation, stamp, takeable_fresh,
+    BUILT, Buffer, DeriveError, Facts, Parts, Program, Pull, Refresh, Source, ViewId, WalkParts,
+    Work, closure, dependents, refresh_closure, sealed, set_view_generation, stamp, takeable_fresh,
 };
 use crate::ce::head::dyn_code;
 use gx_state::event::DerivedRegions;
@@ -44,12 +44,94 @@ pub(super) const fn is_active(need: u8, mask: u32) -> bool {
     need & ViewId::Ce.bit() != 0 && mask & DYN != 0
 }
 
+/// View-generation index of the **answered** word: [`answer_stamp`] when
+/// [`dirty`] last said no. It is the word of a view that is not built.
+const ANSWERED: usize = ViewId::SeatView as usize;
+const _: () = assert!(!ViewId::SeatView.spec().built);
+
+/// Every facet a recorded condition may read but `TURN`, which each pass of
+/// priority writes.
+const READS: FacetSet = {
+    let r = reads(u16::MAX);
+    r.slot | r.own | r.seat | facet::LINK
+};
+
+/// What the answer of [`dirty`] depends on, as one sum: the generations of
+/// `ce`, of `chars`, of the [`READS`], and of `TURN` while a condition reads the
+/// active player. Every write to one of those facets, a rollback's too, bumps
+/// its generation, and none goes down. A dirty bit a view takes meanwhile can
+/// only turn the answer to no.
+fn answer_stamp(generations: &[u8], codes: u16) -> u32 {
+    let Some(words) = generations
+        .as_chunks::<4>()
+        .0
+        .first_chunk::<{ 64 + super::VIEWS }>()
+    else {
+        return 0;
+    };
+    let word = |i: usize| words.get(i).map_or(0, |b| u32::from_le_bytes(*b));
+    let mut sum = word(64 + ViewId::Ce as usize).wrapping_add(word(64 + ViewId::Chars as usize));
+    let mut m = READS;
+    while m != 0 {
+        sum = sum.wrapping_add(word(m.trailing_zeros() as usize));
+        m &= m - 1;
+    }
+    if codes & (dyn_code::DURING_YOUR_TURN | dyn_code::OTHER) != 0 {
+        sum = sum.wrapping_add(word(facet::TURN.trailing_zeros() as usize));
+    }
+    sealed(sum)
+}
+
 /// Whether a pull of `v` would do nothing by the fresh mask alone: one word
 /// load and a test (the first test of [`super::pull`], [`DYN`] included).
 pub fn fresh_by_mask<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
     let need = closure(v);
     let mask = d.fresh_mask();
     need & !BUILT == 0 && mask & u32::from(need) == u32::from(need) && !is_active(need, mask)
+}
+
+/// Whether a pull of `v` would do nothing: [`fresh_by_mask`], or, beside a live
+/// dynamic condition ([`DYN`]), the kept answer.
+#[inline]
+pub fn fresh_or_answered<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
+    fresh_by_mask(d, v) || d.fresh_mask() & DYN != 0 && answered(d, closure(v))
+}
+
+/// Whether the views `need` are fresh, [`dirty`] said no, and nothing it
+/// depends on was written since: a pull has nothing to do. It reads `derived`
+/// alone, so it is asked before the store's regions are looked up.
+#[cold]
+fn answered<D: Buffer + ?Sized>(d: &D, need: u8) -> bool {
+    let v = d.view();
+    let mask = v.view_generation(super::FRESH_WORD);
+    if need & !BUILT != 0 || mask & u32::from(need) != u32::from(need) {
+        return false;
+    }
+    let stamp = answer_stamp(v.generations, crate::ce::dyn_codes(v.ce_orders));
+    stamp != 0 && v.view_generation(ANSWERED) == stamp
+}
+
+/// [`super::pull`] beside a live dynamic condition (CR 611.3a). Out of line, so a
+/// board with none pays the one test that sends it here.
+#[cold]
+#[inline(never)]
+pub(super) fn pull<G, D, P, W>(
+    g: &G,
+    d: &mut D,
+    prog: &P,
+    w: &mut W,
+    (need, mask): (u8, u32),
+) -> Result<Pull, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    if answered(&*d, need) {
+        return Ok(Pull::Fresh);
+    }
+    super::run::<true, _, _, _, _>(g, d, prog, w, (need, mask))
 }
 
 /// The store facets the recorded dynamic condition codes read (CR 611.3a).
@@ -193,7 +275,7 @@ fn take_codes(parts: &mut Parts<'_>, codes: u16, f: &Facts<'_>, prog: &dyn Progr
 }
 
 /// Whether `chars` last walked with another active player than `active`.
-fn turn_moved(ce_orders: &[u8], active: u8) -> bool {
+pub(crate) fn turn_moved(ce_orders: &[u8], active: u8) -> bool {
     crate::ce::walked_active(ce_orders) != active.wrapping_add(1)
 }
 
@@ -282,7 +364,8 @@ fn life_dirty(
         })
 }
 
-/// Handles a pull when `DYN` is set (CR 611.3a): returns `Ok(0)` (leaving
+/// Handles a pull when `DYN` is set and the kept answer does not serve it
+/// ([`answered`], CR 611.3a): returns `Ok(0)` (leaving
 /// `views == 0`, so `pull` reports `Pull::Fresh`) when none of the recorded
 /// [`dyn_code`] facets is dirty and `mask` already covers `need`, delegates to
 /// [`refresh_closure`] when only non-dynamic views are stale, and otherwise
@@ -300,6 +383,8 @@ pub(super) fn refresh(
 ) -> Result<u32, DeriveError> {
     if !dirty(&parts.dr, (parts.ce_orders, parts.chars), facts, prog) {
         if mask & u32::from(need) == u32::from(need) {
+            let stamp = answer_stamp(parts.dr.generations, crate::ce::dyn_codes(parts.ce_orders));
+            set_view_generation(&mut parts.dr, ANSWERED, stamp);
             return Ok(0);
         }
         return refresh_closure(facts, parts, prog, work, need, false, (views, moved));

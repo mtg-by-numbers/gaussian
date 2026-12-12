@@ -22,7 +22,7 @@ use gx_prog::spell::FlexKind;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::copy_val;
+use gx_view::ce::part::{copy_val, zone_bit};
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, seats};
@@ -37,6 +37,10 @@ pub mod attacked_by;
 /// The `GET` of `prop::COLOR_COUNT` (CR 105.2).
 #[path = "colour_count.rs"]
 mod colour_count;
+
+/// The `GET` of `prop::MONARCH` (CR 726.2, 726.3).
+#[path = "each_monarch.rs"]
+mod monarch;
 
 /// The wrong-engine switches of the loop and query ops (CR 608.2j, 608.2k).
 #[path = "each_mutants.rs"]
@@ -139,12 +143,12 @@ impl Exec<'_> {
         let prog = self.work.derive.prog;
         let v = d.view();
         let r = g.regions();
-        let free = zone::NONE;
+        let named = f.only_zone(zone_bit::BATTLEFIELD);
         for (si, s) in r.slots.iter().enumerate().skip(from) {
-            if s.zone == free || s.status & status::PHASED_OUT != 0 {
+            if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
                 continue;
             }
-            let Some(e) = gx_view::chars::get(&v, si) else {
+            let Some(e) = gx_view::chars::get_named(&v, named, si) else {
                 continue;
             };
             let o = ObjRef {
@@ -485,32 +489,16 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// `GET` of `MONARCH` (CR 726.2, 726.3): 1 when seat `v` holds the monarch
-    /// designation, 0 when it does not or nobody does; no value for a non-seat.
-    fn monarch_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u32> {
-        let s = usize::try_from(v).ok().filter(|&s| s < seats(g))?;
-        let bit = 1u8 << gx_state::event::designation::MONARCH;
-        let rows = g.regions().seats;
-        // Engine points: the read sees the crown on any seat; never sees it;
-        // takes "no monarch" for the crown (CR 726.3).
-        let held = if gx_state::mutant::on("monarch-read-any-seat") {
-            rows.iter().any(|x| x.designations & bit != 0)
-        } else {
-            rows.get(s).is_some_and(|x| x.designations & bit != 0)
-        };
-        let none = gx_state::mutant::on("monarch-read-true-with-none")
-            && !rows.iter().any(|x| x.designations & bit != 0);
-        Some(u32::from(
-            (held || none) && !gx_state::mutant::on("monarch-read-zero"),
-        ))
-    }
-
-    /// Seat-valued `GET` properties (`LIFE`, `MONARCH`, `ATTACKED_THIS_TURN`,
-    /// `SPEED`, `MAX_SPEED`): `Some(val)` for a seat property, `None` otherwise.
+    /// Seat-valued `GET` properties (`LIFE` to `MAX_SPEED`): `Some(val)`, else `None`.
     fn seat_prop<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: u8) -> Option<Option<u32>> {
         if !matches!(
             p,
-            prop::LIFE | prop::MONARCH | prop::ATTACKED_THIS_TURN | prop::SPEED | prop::MAX_SPEED
+            prop::LIFE
+                | prop::MONARCH
+                | prop::ATTACKED_THIS_TURN
+                | prop::SPEED
+                | prop::MAX_SPEED
+                | prop::STEP
         ) {
             return None;
         }
@@ -522,6 +510,8 @@ impl Exec<'_> {
                 s.map(|i| u32::from(crate::trigger::cond::attacked_this_turn(g, i as u8)))
             }
             prop::SPEED => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed))),
+            // CR 500.1: the turn's step now; the seat only has to exist.
+            prop::STEP => s.map(|_| u32::from(g.regions().turn_plan.cursor)),
             _ => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed >= 4))),
         })
     }
@@ -586,8 +576,7 @@ impl Exec<'_> {
         Ok(Some(n))
     }
 
-    /// `GET`: property `p` of the object `v` names; `arg` is the operand's
-    /// high byte, the colour mask of [`PIPS`].
+    /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
     fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
@@ -609,20 +598,30 @@ impl Exec<'_> {
         if p == prop::MANA_SPENT {
             return Ok(Some(crate::mana::spent::read(g, self.group, v, arg)));
         }
+        if p == prop::PARTY {
+            return self.party_of(g, d, v, pc);
+        }
         if p == prop::DEFENDING {
             return defended::get(g, d, &mut self.work.derive, v, self.stack_obj)
                 .map_err(derive_err(pc));
         }
         if matches!(
             p,
-            prop::GIFT_PROMISED | prop::GIFTED | prop::ALT_PAID | prop::RENOWNED | prop::CAST_FROM
+            prop::GIFT_PROMISED
+                | prop::GIFTED
+                | prop::ALT_PAID
+                | prop::RENOWNED
+                | prop::MONSTROUS
+                | prop::CAST_FROM
         ) {
             let group = self.group;
             let w = crate::facts::of(g, group, v);
             return Ok(Some(match p {
-                prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED | prop::CAST_FROM => {
-                    crate::facts::flag_prop(w, p)
-                }
+                prop::GIFT_PROMISED
+                | prop::ALT_PAID
+                | prop::RENOWNED
+                | prop::MONSTROUS
+                | prop::CAST_FROM => crate::facts::flag_prop(w, p),
                 _ => match gx_state::facts::get(w, gx_state::facts::REF_SEAT) {
                     0 => u32::from(gx_state::event::SEAT_NONE),
                     s => (s - 1) as u32,

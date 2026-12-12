@@ -58,6 +58,7 @@ files! {
     real_dies_exile = "real_dies_exile.rs",
     real_discard = "real_discard.rs",
     real_dmgtrig = "real_dmgtrig.rs",
+    real_dungeon = "real_dungeon.rs",
     real_effects = "real_effects.rs",
     real_enter = "real_enter.rs",
     real_faces = "real_faces.rs",

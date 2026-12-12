@@ -1,0 +1,57 @@
+# A real aura (Oracle id 1c69a41e-122a-42c1-98d4-56035d68cfc8) gives its host
+# a trigger: when the host attacks, it deals damage to the defending player
+# equal to the cards in that player's hand. The host attacks p3 (three cards in
+# hand) while a second creature attacks p4 (five cards): p3 takes 3, p4 and p2
+# take nothing (CR 508.5, 508.5a).
+scenario a-real-aura-attack-trigger-counts-the-defending-players-hand
+cites 508.5 508.5a 506.2
+source cr-rule 508.5a
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Ember Brand" oracle 1c69a41e-122a-42c1-98d4-56035d68cfc8
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Fire Pup" as @host
+card p1 battlefield "Fire Pup" as @other
+card p1 hand "Ember Brand" as @brand
+mana p1 {2}{R}
+card p2 hand "Filler Card" x 1
+card p3 hand "Filler Card" x 3
+card p4 hand "Filler Card" x 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @brand target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @brand @host
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @host p3
+p1 attack @other p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 37
+life p4 40

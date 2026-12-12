@@ -2,8 +2,6 @@
 //! `offers --seed S --decision D [--lists DIR --table K]` and `offers --hand`: every cast and activation a game lists is taken on a copy
 //! and answered to the end. See `offers/mod.rs`.
 
-gx_alloc::install!();
-
 #[path = "offers/mod.rs"]
 mod offers;
 

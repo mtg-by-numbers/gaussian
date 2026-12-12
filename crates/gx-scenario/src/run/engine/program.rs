@@ -9,6 +9,7 @@
 //! armed engine never allocates through the program.
 
 mod ability;
+mod again;
 mod attach;
 mod build;
 mod cr2_choose;
@@ -25,6 +26,7 @@ mod cr2_queries;
 mod cr2_status;
 mod cr2_tokens;
 mod cr2_turns;
+mod dungeon;
 mod effects;
 mod either;
 pub(super) mod face;
@@ -119,12 +121,14 @@ ext_program! {
     cr2_layouts,
     saga,
     player_rule,
+    again,
 }
 
 /// The card table of one scenario.
 #[derive(Default)]
 pub struct ScenarioProgram {
     rows: Vec<Row>,
+    dungeons: Vec<gx_prog::dungeon::Dungeon>,
     /// Layer-4 parts of `static` words, by routine.
     parts: BTreeMap<u16, Part>,
     /// Program filters of `static ... where ...` parts, by routine (`Program::part_filter`).
@@ -266,6 +270,7 @@ impl ScenarioProgram {
         tokens::link(&mut p, defs, mutation)?;
         flow::link(&mut p, defs, &mut ids, mutation)?;
         ext_link(&mut p, defs, &mut ids, mutation)?;
+        dungeon::link(&mut p, defs)?;
         p.init_name_universe();
         p.flex = mana::flex(&p, mutation);
         p.restricted = mana::restricted(&p, mutation);
@@ -286,6 +291,8 @@ impl ScenarioProgram {
         // After `facts`, which rebuilds the set. CR 106.12a.
         p.has.mana_trigger = manatrig::flag(defs, mutation);
         p.tally = ability::tally_of(&p.conds, &p.rows);
+        // CR 700.13: a def that only reads the crime tally needs it counted too.
+        p.has.crime_reads = p.tally.of(usize::from(gx_prog::spell::tally::CRIMES)) > 0;
         Ok(p)
     }
 }
@@ -319,6 +326,9 @@ impl Program for ScenarioProgram {
     }
     fn has_aftermath(&self) -> bool {
         self.aftermath
+    }
+    fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] {
+        &self.dungeons
     }
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
         &self.tally
@@ -397,9 +407,17 @@ impl Program for ScenarioProgram {
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
         cr2_costs::mode_pick(self, routine)
     }
-    fn has_flex_mana(&self) -> bool {
-        self.flex
+    fn mode_weights(&self, routine: u16) -> &[u8] {
+        cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.0)
     }
+    fn mode_costs(&self, routine: u16) -> &[Pips] {
+        cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.1)
+    }
+    fn mode_same(&self, routine: u16) -> u32 {
+        cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2)
+    }
+    #[rustfmt::skip]
+    fn has_flex_mana(&self) -> bool { self.flex }
     fn has_flex_pips(&self) -> bool {
         self.has.flex_pips
     }
@@ -414,6 +432,17 @@ impl Program for ScenarioProgram {
     }
     fn mana_subtypes(&self) -> &[u16] {
         &self.mana_subtypes
+    }
+    /// Row 0: the haste rider of `mana-spent-on-a-creature-spell-gives-it-haste`.
+    fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
+        use gx_prog::mana_rider::{ANY_CREATURE, HASTE_EOT, Row};
+        const R: Row = Row {
+            test: ANY_CREATURE,
+            arg: 0,
+            grant: HASTE_EOT,
+            routine: 0,
+        };
+        std::slice::from_ref(&R)
     }
     fn has_landwalk(&self) -> bool {
         self.landwalk
@@ -488,9 +517,11 @@ impl Program for ScenarioProgram {
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))
     }
-    fn has_graveyard_triggers(&self) -> bool {
-        self.has.yard_triggers
+    fn has_crimes(&self) -> bool {
+        gx_view::ce::part::counts_crimes(self.has.crimes, self.has.crime_reads)
     }
+    #[rustfmt::skip]
+    fn has_graveyard_triggers(&self) -> bool { self.has.yard_triggers }
     fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8 {
         let t = self.face_row(card, face).and_then(|r| self.rows.get(r));
         t.and_then(|r| r.triggers.get(usize::from(i)))
@@ -540,6 +571,8 @@ impl Program for ScenarioProgram {
             && self.mutation
                 != Mutation::Cr402Players(mutant::cr_402_players::M::PlayerRulesIgnored)
     }
+    #[rustfmt::skip]
+    fn has_turn_rules(&self) -> bool { self.has.turn_rules }
     fn has_play_permits(&self) -> bool {
         self.has.play_permits && self.has_player_rules()
     }
@@ -658,6 +691,13 @@ impl Program for ScenarioProgram {
     }
     fn has_ascend(&self) -> bool {
         self.has.ascend
+    }
+    fn has_trigger_again(&self) -> bool {
+        self.has.again
+    }
+    fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
+        self.face_at(card, face)
+            .and_then(|r| r.again.get(usize::from(k)).copied())
     }
     fn has_any_player_abilities(&self) -> bool {
         self.has.any_player

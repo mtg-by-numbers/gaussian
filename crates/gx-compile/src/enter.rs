@@ -70,6 +70,8 @@ pub struct Rows {
     /// comes under a player's control (CR 702.30a,
     /// [`gx_prog::enter::flags::ECHO`]).
     pub echo: bool,
+    /// It enters prepared (CR 723.3a, 614.1c; `Ability::EntersPrepared`).
+    pub prepared: bool,
 }
 
 /// Whether a triggered ability's body is an echo trigger (its leading
@@ -128,6 +130,7 @@ impl Rows {
             riot: self.choose == Some(Choose::Riot),
             reveal: self.reveal.unwrap_or(Cond::NONE),
             unleash: self.choose == Some(Choose::Unleash),
+            prepared: self.prepared, // CR 723.3a
             pair1_if: self.pair1_if.unwrap_or(Cond::NONE),
             // CR 105.1: the colour it may not choose, as its index plus 1.
             except: match self.choose {
@@ -193,6 +196,11 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             counted(rows, id, set, st, gx_prog::enter::counted::MAX_POWER)?;
             continue;
         }
+        // CR 702.33d, 614.1c: one counter for each time it was kicked.
+        if matches!(n, Value::Kicks) {
+            counted_mode(rows, id, gx_prog::enter::counted::KICKS, 0)?;
+            continue;
+        }
         // CR 601.2h, 614.1c, 702.44a: counters equal to mana or colours spent.
         if let Value::Expr(x) = n {
             let arg = match &**x {
@@ -206,7 +214,7 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 _ => None,
             };
             if let Some(arg) = arg {
-                mana_spent_counted(rows, id, arg)?;
+                counted_mode(rows, id, gx_prog::enter::counted::MANA_SPENT, arg)?;
                 continue;
             }
         }
@@ -274,9 +282,10 @@ fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes, mode: u8) -> Re
     Ok(())
 }
 
-/// Counter pair 0 of `rows` reads mana spent to cast the entering permanent's
-/// spell (`gx_prog::enter::counted::MANA_SPENT`, CR 601.2h, 614.1c, 702.44a).
-fn mana_spent_counted(rows: &mut Rows, id: u8, arg: u8) -> Result<(), Refusal> {
+/// Counter pair 0 of `rows` reads a fact of the entering permanent's spell:
+/// mana spent (`counted::MANA_SPENT`, CR 601.2h, 614.1c, 702.44a) or times
+/// kicked (`counted::KICKS`, CR 702.33d), `arg` the mana query byte.
+fn counted_mode(rows: &mut Rows, id: u8, mode: u8, arg: u8) -> Result<(), Refusal> {
     if rows.counted.is_some() || rows.counters[0].0 != 0 || rows.tapped_if.is_some() {
         return Err("engine:enter counted twice".into());
     }
@@ -284,7 +293,7 @@ fn mana_spent_counted(rows: &mut Rows, id: u8, arg: u8) -> Result<(), Refusal> {
     rows.counted = Some(Cond {
         kind: cond::COUNT,
         filter: gx_prog::filter::Filter::ANY,
-        cmp: gx_prog::enter::counted::MANA_SPENT,
+        cmp: mode,
         value: i16::from(arg),
     });
     Ok(())

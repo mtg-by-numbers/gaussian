@@ -40,37 +40,63 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // fact, so a live row there asks the same listing (one bitmap test when
     // the pool is empty, the hot path of every program without one), and so
     // is an impulse permission or a foretold card (CR 702.143a).
-    let mut other = (cx.env.has_casting
+    if cx.env.has_casting
         || cx.env.derive.prog.has_aftermath()
         || cx.env.derive.prog.has_play_permits()
         || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
-        || origin::exile_permit::any(cx.g))
-    .then(Held::new);
-    let merged = other
-        .as_mut()
-        .is_some_and(|h| h.fill(|s| origin::list(cx, seat, s)));
-    let held = other.as_mut().filter(|_| merged);
+        || origin::exile_permit::any(cx.g)
+    {
+        return list_both(cx, seat, sink);
+    }
+    list_printed(cx, seat, sink, None, None);
+}
+
+/// [`list`] with the casts by another way or from another zone: those first,
+/// held, then the printed ones, which take the held ones in by slot. Out of
+/// line, so a listing without such casts makes no room for either.
+#[inline(never)]
+fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+) {
+    let mut other = Held::new();
+    // The player rules the first of the two listings finds serve the second:
+    // nothing writes the store between them.
+    let mut rules = None;
+    if other.fill(|s| origin::list(cx, seat, s, &mut rules)) {
+        if list_printed(cx, seat, sink, Some(&mut other), rules.as_ref()) {
+            other.flush(u32::MAX, sink);
+        }
+    } else {
+        list_printed(cx, seat, sink, None, rules.as_ref());
+        origin::list(cx, seat, sink, &mut rules);
+    }
+}
+
+/// The printed casts of [`list`], merged with the `held` ones; false when the
+/// sink takes no more. `rules` is what the first listing found: only the copies
+/// for a program with casting records take it over (nearly every real deck has
+/// such a card), so the others stay the code they were and walk for themselves.
+#[inline(always)]
+fn list_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    held: Option<&mut Held>,
+    rules: Option<&Sources>,
+) -> bool {
     // 601.2f, 118.7: one copy of the listing for a program with cost
     // modifiers, one for a program with none (one program read).
     // 118.13, 601.2b: likewise for hybrid and Phyrexian pips, read once.
-    let prog = cx.env.derive.prog;
     // A program with casting records has its own copy too (`castable`), so
     // one without them lists with every casting-record test compiled out.
-    let more = if cx.env.flex_pips || cx.env.has_casting {
-        list_other(cx, seat, sink, held)
-    } else if prog.has_cost_mods() {
-        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held)
+    if cx.env.flex_pips || cx.env.has_casting {
+        list_other(cx, seat, sink, held, rules)
+    } else if cx.env.derive.prog.has_cost_mods() {
+        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held, None)
     } else {
-        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held)
-    };
-    match other {
-        Some(mut h) if merged => {
-            if more {
-                h.flush(u32::MAX, sink);
-            }
-        }
-        Some(_) => origin::list(cx, seat, sink),
-        None => {}
+        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held, None)
     }
 }
 
@@ -83,15 +109,26 @@ fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
     held: Option<&mut Held>,
+    rules: Option<&Sources>,
 ) -> bool {
     let mods = cx.env.derive.prog.has_cost_mods();
     match (mods, cx.env.flex_pips, cx.env.has_casting) {
-        (false, false, _) => list_with::<_, _, _, _, false, false, true>(cx, seat, sink, held),
-        (true, false, _) => list_with::<_, _, _, _, true, false, true>(cx, seat, sink, held),
-        (false, true, false) => list_with::<_, _, _, _, false, true, false>(cx, seat, sink, held),
-        (true, true, false) => list_with::<_, _, _, _, true, true, false>(cx, seat, sink, held),
-        (false, true, true) => list_with::<_, _, _, _, false, true, true>(cx, seat, sink, held),
-        (true, true, true) => list_with::<_, _, _, _, true, true, true>(cx, seat, sink, held),
+        (false, false, _) => {
+            list_with::<_, _, _, _, false, false, true>(cx, seat, sink, held, rules)
+        }
+        (true, false, _) => list_with::<_, _, _, _, true, false, true>(cx, seat, sink, held, rules),
+        (false, true, false) => {
+            list_with::<_, _, _, _, false, true, false>(cx, seat, sink, held, rules)
+        }
+        (true, true, false) => {
+            list_with::<_, _, _, _, true, true, false>(cx, seat, sink, held, rules)
+        }
+        (false, true, true) => {
+            list_with::<_, _, _, _, false, true, true>(cx, seat, sink, held, rules)
+        }
+        (true, true, true) => {
+            list_with::<_, _, _, _, true, true, true>(cx, seat, sink, held, rules)
+        }
     }
 }
 
@@ -110,8 +147,12 @@ fn list_with<
     seat: u8,
     sink: &mut Sink,
     mut held: Option<&mut Held>,
+    rules: Option<&Sources>,
 ) -> bool {
     let mut memo = Listing::<MODS, FLEX>::new();
+    if CASTING && let Some(found) = rules {
+        memo.sources = Some(*found);
+    }
     // A program with no multi-faced card lists exactly as before faces
     // existed: one read of the program fact per listing (11, third build).
     let faced = cx.env.derive.prog.features().faces;
@@ -166,6 +207,18 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         if open || !rules {
             return Ok(open);
         }
+        self.flash_ok(cx, seat, card_face)
+    }
+
+    /// Whether a permission covers the card outside the window. Out of line, so
+    /// that the common answers above stay inlined in the listing.
+    #[inline(never)]
+    fn flash_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        card_face: (u16, u8),
+    ) -> Result<bool, StepError> {
         let found = self.sources(cx, seat)?;
         flash::ok_from(cx, found, seat, card_face)
     }
@@ -265,7 +318,7 @@ pub(super) fn cells_first<
         return memo.has_pot();
     }
     // Only over fresh views: then the walk's pulls of them change nothing.
-    if !gx_view::derive::fresh_by_mask(&*cx.d, gx_view::derive::ViewId::SbaCand) {
+    if !gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::SbaCand) {
         return false;
     }
     memo.tried = true;

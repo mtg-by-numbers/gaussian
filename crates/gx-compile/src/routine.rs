@@ -64,9 +64,11 @@ mod evmember;
 mod fight;
 mod flow;
 mod follow;
+mod turn_rule;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
+pub mod keyword_act;
 mod library;
 pub(crate) mod linked;
 pub(crate) mod m1p;
@@ -84,6 +86,8 @@ pub mod pay;
 mod pay_any;
 mod pay_chosen;
 pub(in crate::routine) mod players;
+mod populate;
+pub mod prepared;
 mod proliferate;
 pub mod put_counter;
 mod put_from_hand;
@@ -157,6 +161,9 @@ pub struct Compiled {
     /// Copy-exception templates this routine's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The name each template gives its copy (CR 707.9b), `""` for none, by
+    /// template index; the program's link turns it into a name id.
+    pub copy_names: Vec<String>,
     /// The watched filters it reads ([`gx_prog::spell::tally::watch_local`]).
     pub watches: Vec<gx_prog::spell::tally::Watch>,
 }
@@ -338,10 +345,10 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
         Effect::Transform(s) => transform::line(s, false, alone, t, c)?,
         Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
-        Effect::UnlockDoor(_)
-        | Effect::LockOrUnlockDoor(_)
-        | Effect::Prepare(_)
-        | Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
+        Effect::UnlockDoor(_) | Effect::LockOrUnlockDoor(_) | Effect::Unprepare(_) => {
+            return Err(seam::unbuilt(e));
+        }
+        Effect::Prepare(s) => prepared::line(s, t)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
         Effect::AddCounters { .. }
         | Effect::RemoveCounters(..)
@@ -356,6 +363,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::AddMana(_)
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
+        | Effect::AddManaWhenSpent(_)
         | Effect::AddManaCounted { .. } => mana_line(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
@@ -387,6 +395,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
         Effect::MayCastThisTurn(_)
+        | Effect::TurnRule(_)
         | Effect::CreateShield(_)
         | Effect::PreventNext { .. }
         | Effect::PreventNextFromChosenSource { .. }
@@ -394,14 +403,17 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }
         | Effect::Proliferate(_)
+        | Effect::Populate(_)
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
         | Effect::BecomeMonarch(_)
+        | Effect::Venture(_)
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. }
         | Effect::ChooseCreatureType
         | Effect::Explore(_)
+        | Effect::KeywordAct(_)
         | Effect::Amass { .. } => seam::line(e, c, t)?,
         // M1P-0b (seam M1P) and later effects: delegated to `m1p_line`.
         other => m1p_line(other, c, t)?,
@@ -427,6 +439,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
             attach::later(e, c, t)?
         }
         Effect::CreateTokensAttached(..)
+        | Effect::CreateTokensAttacking(..)
         | Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
@@ -452,7 +465,8 @@ fn mana_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Effect::AddManaChoice { .. } => flow::mana_pick(e, c, t)?,
         Effect::AddMana(list) => add_mana(list, c, t),
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
-        Effect::AddManaRider(_) => m1p::mana::not_built()?,
+        Effect::AddManaRider(x) => mana::haste(x, c, t)?,
+        Effect::AddManaWhenSpent(x) => mana::when_spent(x, c, t)?,
         Effect::AddManaCounted {
             mana: m,
             per,

@@ -49,6 +49,8 @@ pub(crate) fn id(h: History) -> Result<u16, Refusal> {
         History::NoncreatureSpellsCast => Ok(tally::NONCREATURE_SPELLS_CAST),
         History::InstantSorcerySpellsCast => Ok(tally::INSTANT_SORCERY_SPELLS_CAST),
         History::Sacrifices => Ok(tally::SACRIFICES),
+        History::Crimes => Ok(tally::CRIMES),
+        History::Descended => Ok(tally::DESCENDED),
         History::Attacked => super::raid::not_built(),
     }
 }
@@ -112,6 +114,7 @@ pub(crate) fn watch(
         edge: match edge {
             WatchEdge::Entered => watch_tally::edge::ENTERED,
             WatchEdge::Died => watch_tally::edge::DIED,
+            WatchEdge::Attacked => watch_tally::edge::ATTACKED,
         },
         filter: crate::filter::compile(f, crate::filter::Site::Other, t.st)?,
     };

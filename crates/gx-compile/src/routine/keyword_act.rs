@@ -1,0 +1,178 @@
+//! `gx-compile::routine::keyword_act`: `Effect::KeywordAct` (CR 701) as
+//! routine ops.
+//!
+//! | IR | Ops | CR |
+//! |---|---|---|
+//! | `KeywordAct::Connive(o, Fixed(n))`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `DRAW rW, #n`; `ADD rK, rW, #(n << 8)`; `CHOOSE_HAND rN, #any, rK`; `MOVE_SET sN, #GRAVEYARD, #DISCARD`; `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `TEST rY, #nonland, rO`; `ADD rA, rA, rY`; `NEXT`; `JUMP_IF_NOT rA, #done`; `ADD_COUNTERS o, #PLUS_ONE, rA` | 701.50a, 701.50e |
+//! | `KeywordAct::ExtraTurn(p)` | `ADD_TURN p` | 500.7 |
+//! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
+//! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
+//!
+//! The permanent's controller draws, then discards, then the permanent gets a
+//! +1/+1 counter for each nonland card of the set the discard collected (the
+//! cards that reached the graveyard, not a graveyard's count before and
+//! after). `GET` reads a permanent that has left the battlefield as it last
+//! existed, so its last controller still draws and discards (CR 701.50c); the
+//! counter on a gone object does nothing (CR 608.2b). An empty library or
+//! hand still connives (CR 701.50b). A count that is not a constant of 1 to
+//! 31, the event subject (several permanents connive at once, CR 701.50f) and
+//! a body in a batch refuse by name.
+//!
+//! An extra turn goes right after the current turn, ahead of those added
+//! earlier (CR 500.7): the engine's `ADD_TURN` does it, so two extra turns are
+//! two ops. Monstrosity reads the monstrous
+//! flag first: a permanent that is monstrous already gets nothing, no counter
+//! and no second designation; a source that is gone has no flag and nothing
+//! to put the counters on (CR 701.37a, 608.2b). A monstrosity in a batch
+//! refuses by name.
+
+use super::sacrifice::free_set;
+use super::{Compiled, Text, counter::PLUS_ONE, filter_ref, guards::resolve_obj};
+use crate::filter::Refusal;
+use gx_ir::effect::KeywordAct;
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::value::Value;
+use gx_prog::filter::prop;
+
+/// The most cards one `CHOOSE_HAND` picks (bits 8-12 of its seat word).
+const PICK_MAX: i32 = 31;
+/// `MOVE_SET`'s zone operand: the owner's graveyard.
+const GRAVEYARD: u8 = 3;
+/// `MOVE_SET`'s cause operand: `Cause::Discard` (`gx-state::zone`).
+const DISCARD: u8 = 4;
+
+/// Compiles `Effect::KeywordAct(a)` into `t`.
+pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match a {
+        KeywordAct::Connive(o, n) => connive(*o, n, c, t),
+        KeywordAct::ExtraTurn(p) => extra_turn(p, t),
+        KeywordAct::Monstrosity(n) => monstrosity(n, c, t),
+        KeywordAct::PhaseOut(s) => phase_out(s, c, t),
+    }
+}
+
+/// `DESIGNATE`'s object id of the monstrous designation:
+/// `gx-core::control::combat::require::OBJ_MONSTROUS`, held equal by the
+/// scenario crate's `monstrous_id_is_the_engine_one` test.
+pub const OBJ_MONSTROUS: u8 = 15;
+
+/// The extra turn of the player `p` (CR 500.7).
+fn extra_turn(p: &PlayerRef, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Scoped wrong compile (CR 500.7): the turn goes to the ability's
+    // controller, whoever the player is.
+    let seat = if crate::toggle::on("extra-turn-for-controller") {
+        "ctx.controller".to_owned()
+    } else {
+        super::player(p, t)?
+    };
+    t.lines.push(format!("ADD_TURN {seat}"));
+    Ok(())
+}
+
+/// The permanents of `s` phase out in one batch, and what is attached to each
+/// goes with it (CR 702.26a, 702.26g: the op).
+fn phase_out(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Scoped wrong engine (CR 702.26a): one at a time, so only the first
+    // chosen target phases out and the others stay.
+    if crate::toggle::on("phase-out-one-by-one")
+        && matches!(s, ObjSet::One(ObjRef::Target(i)) if *i > 0)
+    {
+        return Ok(());
+    }
+    super::each_obj(s, t.batched, false, t, c, |o| format!("PHASE_OUT {o}"))
+}
+
+/// The source becomes monstrous with `n` +1/+1 counters, unless it is
+/// monstrous already (CR 701.37a).
+fn monstrosity(n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("engine:monstrosity in a batch".into());
+    }
+    let o = resolve_obj(ObjRef::Source, t)?;
+    // Scoped wrong compile (CR 701.37a): a monstrous permanent gets its
+    // counters again.
+    let mut guard = None;
+    if !crate::toggle::on("monstrosity-repeats") {
+        let m = t.reg()?;
+        t.lines.push(format!("GET r{m}, {o}, #{}", prop::MONSTROUS));
+        guard = Some((m, t.pc()));
+        t.lines.push(String::new());
+    }
+    let n = super::amount(n, c, t)?;
+    t.lines.push(format!("ADD_COUNTERS {o}, #{PLUS_ONE}, {n}"));
+    t.lines.push(format!("DESIGNATE {o}, #{OBJ_MONSTROUS}, #0"));
+    let end = t.pc();
+    if let Some((m, at)) = guard
+        && let Some(l) = t.lines.get_mut(at)
+    {
+        *l = format!("JUMP_IF r{m}, #{end}");
+    }
+    Ok(())
+}
+
+/// The connive of the permanent `o` names, `n` times at once (CR 701.50a).
+fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if o == ObjRef::EventSubject {
+        return Err("engine:connive several".into());
+    }
+    let n = match n {
+        Value::Fixed(n) if (1..=PICK_MAX).contains(n) => *n,
+        _ => return Err("engine:connive count".into()),
+    };
+    if t.batched {
+        return Err("engine:connive in a batch".into());
+    }
+    let on = o;
+    let o = resolve_obj(o, t)?;
+    c.library = true;
+    let reg = free_set(t, "connive")?;
+    let any = filter_ref(c, &Filter::Any, t.st)?;
+    // Scoped wrong compile (CR 701.50a): lands count as well.
+    let counted = if crate::toggle::on("connive-counts-lands") {
+        Filter::Any
+    } else {
+        Filter::Not(Box::new(Filter::Type(CardType::Land)))
+    };
+    let counted = filter_ref(c, &counted, t.st)?;
+    let (w, k, acc, card, yes) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    let mut gone = None;
+    // Scoped wrong compile (CR 701.50c): a permanent gone from the battlefield
+    // does not connive at all (the body runs for the permanent only while it
+    // is there).
+    if crate::toggle::on("connive-needs-permanent") {
+        let live = Filter::AllOf(vec![
+            Filter::Zone(Zone::Battlefield),
+            Filter::SameObject(on),
+        ]);
+        let live = super::filter_ref_regs(c, &live, t)?;
+        gone = Some((t.lines.len(), live.clone()));
+        t.lines.push(format!("FOR_EACH_OBJ r{yes}, {live}, #0"));
+    }
+    t.lines
+        .push(format!("GET r{w}, {o}, #{}", prop::CONTROLLER));
+    t.lines.push(format!("DRAW r{w}, #{n}"));
+    t.lines.push(format!("ADD r{k}, r{w}, #{}", n << 8));
+    t.lines.push(format!("CHOOSE_HAND r{reg}, {any}, r{k}"));
+    t.lines
+        .push(format!("MOVE_SET s{reg}, #{GRAVEYARD}, #{DISCARD}"));
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("TEST r{yes}, {counted}, r{card}"));
+    t.lines.push(format!("ADD r{acc}, r{acc}, r{yes}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let done = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{card}, s{reg}, #{done}");
+    }
+    t.lines.push(format!("JUMP_IF_NOT r{acc}, #{}", done + 2));
+    t.lines
+        .push(format!("ADD_COUNTERS {o}, #{PLUS_ONE}, r{acc}"));
+    if let Some((at, live)) = gone {
+        let end = t.pc();
+        if let Some(l) = t.lines.get_mut(at) {
+            *l = format!("FOR_EACH_OBJ r{yes}, {live}, #{end}");
+        }
+    }
+    Ok(())
+}

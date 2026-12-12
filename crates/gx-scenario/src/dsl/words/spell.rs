@@ -27,6 +27,7 @@ fn cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 | "discard-random"
                 | "pay"
                 | "tap"
+                | "tap-x"
                 | "tap-power"
                 | "move-to-hand"
                 | "move-to-exile"

@@ -21,6 +21,7 @@ use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, status};
 
 /// Chance source wrapping `Rng` that counts every random draw or shuffle.
+#[derive(Clone)]
 pub struct CountingRng {
     inner: Rng,
     pub draws: u64,
@@ -365,7 +366,13 @@ impl TraceOut {
             rolling: ROLLING_INIT,
             record_trace,
             verbose: record_trace && verbose,
-            trace: String::new(),
+            // A recorded trace is output that grows with the game; one block up
+            // front keeps a short window from allocating mid-game.
+            trace: if record_trace {
+                String::with_capacity(16 << 10)
+            } else {
+                String::new()
+            },
             line: String::with_capacity(256),
             pbuf: Vec::with_capacity(512),
             chance: crate::canon_chance::ChanceLog::pooled(),

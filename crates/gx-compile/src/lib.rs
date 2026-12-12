@@ -17,6 +17,7 @@ pub mod count;
 pub mod cycling;
 pub mod discard;
 pub mod dmgtrig;
+pub mod dungeon;
 pub mod effects;
 pub mod enter;
 pub mod family;

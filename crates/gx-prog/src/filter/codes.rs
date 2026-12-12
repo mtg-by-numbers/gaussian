@@ -70,6 +70,18 @@ pub mod prop {
     /// `ZONE`, CR 601.2a), 0 when it was never cast (CR 707.10, 400.7); a
     /// departed object reads its held word.
     pub const CAST_FROM: u8 = 24;
+    /// The size of a seat's party, 0 to 4 (CR 700.8a-c): the most creatures
+    /// it controls that fill distinct roles among Cleric, Rogue, Warrior and
+    /// Wizard; the operand is a seat.
+    pub const PARTY: u8 = 25;
+    /// 1 if the object has the monstrous designation (the `facts` word's
+    /// `MONSTROUS` is not 0), else 0 (CR 701.37b); a departed object reads its
+    /// held word.
+    pub const MONSTROUS: u8 = 26;
+    /// The step or main phase the turn is in now (CR 500.1): the id the
+    /// turn plan's cursor holds, as `spell::cond::STEP` compares it. The
+    /// operand is any seat and is ignored.
+    pub const STEP: u8 = 27;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in

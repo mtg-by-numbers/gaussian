@@ -1,7 +1,7 @@
-//! Seam M1-combat: `Cond::DuringStep` inside a routine `If` is refused by name
-//! (CR 500.1, 603.4): M1Z-8 builds the condition only as a trigger event's
-//! window (`OnEvent`, folded into the row's `cond::STEP`, `reselect_trigger.rs`),
-//! never as a test a routine makes.
+//! Seam M1-combat: `Cond::DuringStep` inside a routine `If` reads the turn's
+//! step now (CR 500.1, `GET #STEP`); as a trigger event's window (`OnEvent`) it
+//! folds into the row's `cond::STEP` (`reselect_trigger.rs`), and a bare one in
+//! an intervening "if" stays refused by name.
 //! `Effect::ReselectAttack` keeps the M1Z-3 seam's refusal (`ir_seam_m1z.rs`).
 
 gx_alloc::install!();
@@ -24,9 +24,10 @@ fn refusal(effect: Effect) -> Option<String> {
     compile(&body, &Subtypes::default()).err()
 }
 
-/// `If(DuringStep(DeclareAttackers))` refuses as a condition not built.
+/// `If(DuringStep(DeclareAttackers))` compiles: the body reads the turn's
+/// step now (CR 500.1, `GET #STEP`) and compares it with the step's id.
 #[test]
-fn during_step_is_refused_by_name() {
+fn during_step_in_a_body_reads_the_turns_step() {
     let got = refusal(Effect::If {
         cond: Cond::DuringStep(Step::DeclareAttackers),
         then: vec![Effect::Draw(
@@ -35,5 +36,5 @@ fn during_step_is_refused_by_name() {
         )],
         otherwise: Vec::new(),
     });
-    assert_eq!(got.as_deref(), Some("engine:condition not built"));
+    assert_eq!(got, None);
 }

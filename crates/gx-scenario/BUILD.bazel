@@ -14,7 +14,7 @@ GROUPS = gx_mutant_groups(
 rust_library(
     name = "gx_scenario",
     srcs = glob(["src/**/*.rs"]),
-    compile_data = GROUPS.compile_data + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    compile_data = GROUPS.compile_data + glob(["templates/**"]) + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     rustc_env = GROUPS.rustc_env,
     deps = [
         "//crates/gx-blob:gx_blob",
@@ -66,6 +66,19 @@ rust_binary(
     ],
 )
 
+# Relations over the tracked scenarios: `bazel run //crates/gx-scenario:gx_template -- --relations rotate`.
+rust_binary(
+    name = "gx_template",
+    srcs = ["bin/template.rs"],
+    crate_name = "gx_template",
+    data = LEDGER_DATA + ORACLE_DATA,
+    env = ORACLE_ENV,
+    deps = [
+        ":gx_scenario",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+)
+
 # The compliance-corpus adapter (docs/compliance.md): `bazel run //crates/gx-scenario:gx_vizier -- batch`.
 rust_binary(
     name = "gx_vizier",
@@ -98,6 +111,7 @@ gx_tests(
         "follows_edges_a",
         "fuse_mutants",
         "ledger",
+        "no_quoted_text",
         "optional_discard_pick",
         "oracle_face",
         "owed_moves_dirty",
@@ -105,6 +119,7 @@ gx_tests(
         "stand_in_names",
         "becomes_mutant",
         "tap_own_mutant",
+        "template",
         "vizier",
         "vizier_aliases",
         "vizier_assign",
@@ -134,6 +149,7 @@ gx_tests(
         "follows_edges_a",
         "fuse_mutants",
         "ledger",
+        "no_quoted_text",
         "optional_discard_pick",
         "oracle_face",
         "owed_moves_dirty",
@@ -141,6 +157,7 @@ gx_tests(
         "stand_in_names",
         "becomes_mutant",
         "tap_own_mutant",
+        "template",
         "vizier",
         "vizier_aliases",
         "vizier_assign",
@@ -199,8 +216,11 @@ gx_tests(
         "revfix_b1_mutants": LEDGER_DATA,
         "sagas_mutants": LEDGER_DATA,
         "stand_in_names": LEDGER_DATA,
+        # Every scenario comment is read for quoted rule or card text.
+        "no_quoted_text": LEDGER_DATA,
         "becomes_mutant": LEDGER_DATA,
         "tap_own_mutant": LEDGER_DATA,
+        "template": LEDGER_DATA,
     },
     deps = [
         "//crates/gx-blob:gx_blob",

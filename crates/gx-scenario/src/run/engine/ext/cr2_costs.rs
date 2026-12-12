@@ -91,9 +91,15 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 609.4b: a held permission's cast with mana of any type
         // (`gx_core::control::cast::origin::exile_permit::HELD_FACE`, face nibble 3).
         "held-any" => Some((IMPULSE, 3)),
+        // CR 609.4b, 107.4c: the same for mana of any colour, which leaves {C}
+        // (`exile_permit::HELD_FACE_COLOUR`, face nibble 4).
+        "held-colour" => Some((IMPULSE, 4)),
         // CR 702.81a: a retrace card's cast from its owner's graveyard
         // (`gx_core::control::cast::origin::retrace::FACE`, face nibble 1).
         "retrace" => Some((YARD, 1)),
+        // CR 723.3c: the copy of a prepared permanent's prepare spell, named by
+        // the permanent (`gx_core::control::cast::origin::prepared::FACE`, face nibble 5).
+        "prepared" => Some((IMPULSE, PREPARED_FACE)),
         _ => {
             let t = ["artifact", "battle", "creature", "enchantment", "planeswalker"];
             let i = t.iter().position(|n| w.strip_prefix("grave-") == Some(n))?;
@@ -105,7 +111,15 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
 /// Whether the pending decision lists casting the card in a play permission's
 /// `mode` and type nibble (CR 601.3).
 fn cast_listed<G: Layout>(g: &mut Game<G>, h: &str, (mode, face): (u8, u8), want: bool) -> Observed {
-    let Some(si) = g.follow(h) else {
+    let si = if face == PREPARED_FACE {
+        match cast_slot(g, h, face) {
+            Ok(s) => s as usize,
+            // No copy: the cast is not listed.
+            Err(_) => return if want { Observed::Differs("no copy".into()) } else { Observed::Holds },
+        }
+    } else if let Some(si) = g.follow(h) {
+        si
+    } else {
         return Observed::Differs("the card is in no zone".into());
     };
     let action = code(
@@ -209,6 +223,26 @@ const TURN: u8 = 10;
 /// CR 601.2).
 const IMPULSE: u8 = 12;
 
+/// The face nibble of the prepared copy's cast under the impulse mode.
+const PREPARED_FACE: u8 = 5;
+
+/// The slot a cast of `face` names for the handle `h`: for the prepared copy
+/// (CR 723.3c) the handle names the permanent and the cast the copy in exile.
+fn cast_slot<G: Layout>(g: &mut Game<G>, h: &str, face: u8) -> Result<u32, Refusal> {
+    if face != PREPARED_FACE {
+        return g.slot_of(h);
+    }
+    let perm = g.slot_of(h)?;
+    let inc = g.g.regions().slots.get(perm as usize).map_or(0, |s| s.incarnation);
+    let obj = ObjRef {
+        slot: perm as u16,
+        incarnation: inc,
+    };
+    gx_core::control::sba::prepared_copy_slot(&mut *g.g, obj)
+        .map(u32::from)
+        .ok_or_else(|| refused(format!("@{h} has no prepare-spell copy")))
+}
+
 /// The answers `costs` gives the verb `a`: `cast @h as flashback|yard|turn|impulse [x N]
 /// [target SEAT|@h]... [pay @h [N]]...`, the cast by the permission the card
 /// has from its owner's graveyard (CR 118.9, 601.2b, 601.3); `None` for every
@@ -243,7 +277,7 @@ fn cast_mode<G: Layout>(
     (mode, face): (u8, u8),
     rest: &[Arg],
 ) -> Result<Vec<Answer>, Refusal> {
-    let slot = g.slot_of(h)?;
+    let slot = cast_slot(g, h, face)?;
     let cast = gx_core::control::cast::operand(slot as u16, face, mode);
     let mut out = vec![Answer {
         want: code(class::CAST, cast),

@@ -31,7 +31,8 @@ use crate::canon_state::CountingRng;
 /// The ability index of an alternative made of several activations.
 pub(super) const ABIL_REPEAT: u8 = 252;
 
-/// Whether `ab` is a mana ability that costs no mana and takes other objects.
+/// Whether `ab` is a mana ability that costs no mana and takes other objects,
+/// or counters of its own source: it can be activated as often as they last.
 /// One that sacrifices is admitted only when `sacrifice` is set (the second
 /// pass, CR 601.2g).
 pub(super) fn object_cost(ab: &Ability<'_>, sacrifice: bool) -> bool {
@@ -39,7 +40,10 @@ pub(super) fn object_cost(ab: &Ability<'_>, sacrifice: bool) -> bool {
     let takes = |k| {
         matches!(
             k,
-            leg::TAP_UNTAPPED | leg::DISCARD | spell_legs::EXILE_FROM_GRAVEYARD
+            leg::TAP_UNTAPPED
+                | leg::DISCARD
+                | spell_legs::EXILE_FROM_GRAVEYARD
+                | leg::REMOVE_COUNTERS_SELF
         ) || (sacrifice && sacrifices(k))
     };
     ab.mana
@@ -84,6 +88,9 @@ impl<P: Program> CanonSession<'_, P> {
     /// activates a mana ability that takes objects.
     pub(crate) fn note_taking(&mut self, d: &Decision, code: u32) {
         self.mana_plan.taking = None;
+        if let Action::Mana { slot, ability } = decode(code) {
+            self.note_units(d, (slot, ability));
+        }
         if let Action::Mana { slot, ability } = decode(code)
             && self
                 .slot_ability(slot, ability)
@@ -94,10 +101,14 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 
-    /// Whether `d` asks for an object the payment step just taken costs: a pick
+    /// Whether `d` asks for an object the payment step just taken costs, or for
+    /// the type of a unit it adds (`canon_mana_each.rs`): a pick
     /// of the activation's own frame, not of the spell or ability being paid
     /// for, whose cost picks are decisions.
     pub(crate) fn taking_objects(&mut self, d: &Decision) -> bool {
+        if self.choosing_units(d) {
+            return true;
+        }
         let r = EmitStore::regions(self.g);
         self.mana_plan.taking.is_some_and(|t| t.0 != d.frame)
             && d.kind == DecisionKind::Choose
@@ -112,6 +123,9 @@ impl<P: Program> CanonSession<'_, P> {
     pub(crate) fn object_pick(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
         if !self.taking_objects(d) {
             return None;
+        }
+        if self.choosing_units(d) {
+            return self.unit_pick(codes);
         }
         let source = self.mana_plan.taking?.1;
         self.encode_choose_options(d, codes)?;

@@ -2,8 +2,10 @@
 //! of objects lowers to `Effect::AddManaCounted`, the count read when the
 //! ability resolves. The two real printed shapes (a count of tapped lands the
 //! opponents control; a count of one subtype the controller controls) lower;
-//! a counted choice, a counted restriction and a counted chosen colour refuse
-//! by name.
+//! a counted choice of one of the five colours, made once (`Mana::Any`, one
+//! ability per colour after the compile), lowers; a choice of other types, a
+//! choice for each unit, a counted restriction and a counted chosen colour
+//! refuse by name.
 
 gx_alloc::install!();
 
@@ -77,6 +79,49 @@ fn a_counted_two_unit_production_adds_two_for_each() {
     let two = r#"{"Amount":{"amount":{"kind":"Constant","args":2},"color":"Colorless"}}"#;
     let (mana, per, _) = counted(lower(&repeat("Once", ELVES, two), "null"));
     assert_eq!((mana, per), (Mana::C, 2));
+}
+
+/// The production of one mana of each of the five colours, as a choice.
+fn five() -> String {
+    let all: Vec<String> = ["White", "Blue", "Black", "Red", "Green"]
+        .iter()
+        .map(|c| unit(c))
+        .collect();
+    format!(r#"{{"ChooseOne":[{}]}}"#, all.join(","))
+}
+
+/// CR 106.1, 106.4: "add X mana of any one colour, where X is the number of
+/// Elves": the colour is chosen once for the whole count, `Mana::Any`.
+#[test]
+fn a_counted_choice_of_one_colour_made_once_lowers() {
+    let (mana, per, count) = counted(lower(&repeat("Once", ELVES, &five()), "null"));
+    assert_eq!((mana, per), (Mana::Any, 1));
+    assert!(matches!(count, Num::Count(_)));
+}
+
+/// The backstop (CR 106.1, 106.4): every pairing of a counted amount with a
+/// choice of colour is lowered or refused by name, never silently dropped, so
+/// a production that takes only one of the two shows up here.
+#[test]
+fn counted_amount_and_chosen_colour_pair_is_walked() {
+    let two = format!(r#"{{"ChooseOne":[{},{}]}}"#, unit("Red"), unit("Green"));
+    let chosen = r#"{"Amount":{"amount":{"kind":"Constant","args":1},"color":"Chosen"}}"#;
+    let rows: [(&str, &str, Result<Mana, &str>); 6] = [
+        ("Once", &five(), Ok(Mana::Any)),
+        ("EachUnit", &five(), Err("shape:mana counted choice")),
+        ("Once", &two, Err("shape:mana counted choice")),
+        ("EachUnit", &two, Err("shape:mana counted choice")),
+        ("Once", chosen, Err("shape:mana counted choice")),
+        ("Once", &unit("Red"), Ok(Mana::R)),
+    ];
+    for (choice, production, want) in rows {
+        let got = lower(&repeat(choice, ELVES, production), "null");
+        match (got, want) {
+            (Ok(Effect::AddManaCounted { mana, .. }), Ok(m)) => assert_eq!(mana, m, "{choice}"),
+            (Err(e), Err(w)) => assert_eq!(e, w, "{choice}"),
+            (got, want) => panic!("{choice} {production}: {got:?} against {want:?}"),
+        }
+    }
 }
 
 /// A count whose choice, restriction or colour the engine cannot carry, and

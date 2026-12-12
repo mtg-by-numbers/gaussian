@@ -85,6 +85,10 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             super::tokens(k, seen);
             obj_ref(*host, seen);
         }
+        Effect::CreateTokensAttacking(k, _, at) => {
+            super::tokens(k, seen);
+            at.iter().for_each(|p| player_ref(*p, seen));
+        }
         Effect::PutAttached {
             set,
             controller,
@@ -142,13 +146,16 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // CR 601.3: the card the permission allows to be cast; the cast
         // itself reads its own characteristics.
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        // CR 611.2a: a rule of the controller names no object.
+        Effect::TurnRule(_) => {}
         // CR 615.1: the sources whose damage the shield prevents.
         Effect::CreateShield(x) => filter(&x.sources, seen),
         // CR 610.3a (M1S-11, seam M1-IR2).
         Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
-        Effect::BecomeMonarch(p) | Effect::LookAtRandomInHand { player: p, .. } => {
-            player_ref(*p, seen)
-        }
+        Effect::BecomeMonarch(p)
+        | Effect::Venture(p)
+        | Effect::Populate(p)
+        | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
         Effect::FightEach { fighters, others } => {
             obj_set(fighters, seen);
             obj_set(others, seen);

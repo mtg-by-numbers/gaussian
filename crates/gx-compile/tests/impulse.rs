@@ -6,10 +6,13 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
-use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::PlayerRef;
+use gx_ir::arith::{Expr, WatchEdge};
+use gx_ir::effect::{Body, Counter, Effect};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
 use gx_ir::library::{HeldUntil, Library, PlayUntil};
-use gx_ir::value::Value;
+use gx_ir::players::{ForEach, Seats};
+use gx_ir::value::{Cmp, Value};
 use gx_prog::op::{Arg, Instr, Opcode};
 
 fn body(player: PlayerRef, n: Value, choose_one: bool, until: PlayUntil) -> Body {
@@ -128,7 +131,7 @@ fn choosing_one_refuses() {
 fn held(
     (owner, player): (PlayerRef, PlayerRef),
     until: HeldUntil,
-    (cast_only, any_mana): (bool, bool),
+    (cast_only, any_mana, any_colour): (bool, bool, bool),
 ) -> Body {
     Body {
         targets: Vec::new(),
@@ -139,27 +142,78 @@ fn held(
             until,
             cast_only,
             any_mana,
+            any_colour,
+            face_down: false,
+            condition: None,
         }))],
         ..Default::default()
     }
 }
 
+/// "During any turn you attacked with a token": this turn's watched attackers
+/// of the controller, at least 1.
+fn attacked(f: Filter, n: i32) -> Cond {
+    Cond::Compare(
+        Value::Expr(Box::new(Expr::Watched {
+            edge: WatchEdge::Attacked,
+            filter: Box::new(f),
+        })),
+        Cmp::Ge,
+        Value::Fixed(n),
+    )
+}
+
+fn held_if(until: HeldUntil, condition: Cond) -> Body {
+    let mut b = held((PlayerRef::You, PlayerRef::You), until, (false, false, false));
+    let Effect::Library(l) = &mut b.effects[0] else { unreachable!() };
+    let Library::ExileHeld { condition: c, .. } = &mut **l else { unreachable!() };
+    *c = Some(condition);
+    b
+}
+
+/// #4402: a condition names its watch (routine-local index plus one) in bits 8
+/// to 12 of the window, lists the watch once with the attack edge, and the loop
+/// fingerprint keeps its tally; two permissions over the same filter share it.
+#[test]
+fn a_condition_names_its_watch() {
+    let b = held_if(HeldUntil::WhileExiled, attacked(Filter::Token, 1));
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    let ins = c.ops.iter().filter_map(|&w| Instr::decode(w).ok()).find(|i| i.op == Opcode::ImpulseExile);
+    assert_eq!(ins.map(|i| i.args[2]), Some(Arg::Imm(0b10_0110 | 1 << 8)));
+    assert_eq!(c.watches.len(), 1);
+    assert_eq!(c.watches[0].edge, gx_prog::spell::tally::edge::ATTACKED);
+    assert_eq!(c.tally.of(usize::from(gx_prog::spell::tally::WATCH_FROM)), 2);
+}
+
+/// A condition other than at least one watched attacker, or with a window that
+/// ends on time, refuses by name.
+#[test]
+fn a_condition_that_is_not_the_watch_refuses() {
+    for cond in [attacked(Filter::Token, 2), Cond::Compare(Value::Fixed(1), Cmp::Ge, Value::Fixed(1))] {
+        let b = held_if(HeldUntil::WhileExiled, cond);
+        assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held condition"));
+    }
+    let b = held_if(HeldUntil::ThisTurn, attacked(Filter::Token, 1));
+    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held condition"));
+}
+
 /// CR 611.2a, 609.4b: the held window is `until` 3, bit 3 cast only, bit 4 any
-/// type, bit 5 "the controller plays"; the first operand is the library's player.
+/// type, bit 5 "the controller plays", bit 6 any colour; the first operand is the library's player.
 #[test]
 fn the_held_window_is_the_index_operand() {
     for (flags, imm) in [
-        ((false, false), 0b10_0110),
-        ((true, false), 0b10_1110),
-        ((false, true), 0b11_0110),
-        ((true, true), 0b11_1110),
+        ((false, false, false), 0b10_0110),
+        ((true, false, false), 0b10_1110),
+        ((false, true, false), 0b11_0110),
+        ((true, true, false), 0b11_1110),
+        ((false, false, true), 0b110_0110),
     ] {
         let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::WhileExiled, flags);
         let (args, library) = impulse(&b).expect("compiles");
         assert_eq!(args[2], Arg::Imm(imm), "{flags:?}");
         assert!(library);
     }
-    let b = held((PlayerRef::Target(0), PlayerRef::You), HeldUntil::ThisTurn, (false, false));
+    let b = held((PlayerRef::Target(0), PlayerRef::You), HeldUntil::ThisTurn, (false, false, false));
     let (args, _) = impulse(&b).expect("compiles");
     assert_eq!(args[2], Arg::Imm(0b10_0000), "another library for a turn");
     assert_ne!(args[0], Arg::Imm(0), "the library's player is read");
@@ -168,8 +222,72 @@ fn the_held_window_is_the_index_operand() {
 /// Cast only needs the held window, and the owner may not play: refused by name.
 #[test]
 fn a_held_part_without_its_window_refuses() {
-    let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::ThisTurn, (true, false));
+    let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::ThisTurn, (true, false, false));
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held window"));
-    let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), HeldUntil::WhileExiled, (false, false));
+    let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), HeldUntil::WhileExiled, (false, false, false));
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held player"));
+}
+
+/// [`held`] of `owner`'s library, face down.
+fn hidden(owner: PlayerRef, until: HeldUntil, spend: (bool, bool, bool)) -> Body {
+    let mut b = held((owner, PlayerRef::You), until, spend);
+    for e in &mut b.effects {
+        if let Effect::Library(l) = e
+            && let Library::ExileHeld { face_down, .. } = &mut **l
+        {
+            *face_down = true;
+        }
+    }
+    b
+}
+
+/// CR 406.3, 609.4b: face down is bit 7 and any colour bit 6: each alone, and
+/// both at once, are different windows. Face down needs the held window.
+#[test]
+fn face_down_and_any_colour_are_two_bits() {
+    let you = PlayerRef::You;
+    let window = |b: &Body| match impulse(b).expect("compiles").0[2] {
+        Arg::Imm(w) => w,
+        other => panic!("an immediate: {other:?}"),
+    };
+    let (none, colour) = ((false, false, false), (false, false, true));
+    let plain = window(&held((you, you), HeldUntil::WhileExiled, none));
+    let any_colour = window(&held((you, you), HeldUntil::WhileExiled, colour));
+    let down = window(&hidden(you, HeldUntil::WhileExiled, none));
+    let both = window(&hidden(you, HeldUntil::WhileExiled, colour));
+    assert_eq!((any_colour ^ plain, down ^ plain), (1 << 6, 1 << 7));
+    assert_eq!(both, plain | 1 << 6 | 1 << 7);
+    let timed = hidden(you, HeldUntil::ThisTurn, none);
+    assert_eq!(impulse(&timed).err().as_deref(), Some("engine:impulse held window"));
+}
+
+/// CR 608.2c, 406.3: a hidden exile from the library of each opponent with enough
+/// poison: the loop's player is tested and is whose library it is; the one who may
+/// play stays the controller.
+#[test]
+fn a_loop_over_some_players_reads_each_ones_library() {
+    let bound = PlayerRef::Bound(0);
+    let one = hidden(bound, HeldUntil::WhileExiled, (false, false, true));
+    let poison = Expr::PlayerCounters(Counter::Poison, PlayerSet::One(bound));
+    let b = Body {
+        effects: vec![Effect::ForEachPlayer(Box::new(ForEach {
+            binding: 0,
+            seats: Seats::Opponents,
+            body: vec![Effect::If {
+                cond: Cond::Compare(Value::Expr(Box::new(poison)), Cmp::Ge, Value::Fixed(3)),
+                then: one.effects,
+                otherwise: Vec::new(),
+            }],
+        }))],
+        ..Default::default()
+    };
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    let ops: Vec<Instr> = c.ops.iter().filter_map(|&w| Instr::decode(w).ok()).collect();
+    let at = |op: Opcode| ops.iter().position(|i| i.op == op).expect("the op is there");
+    let (head, get) = (at(Opcode::ForEachSeat), at(Opcode::CountCounters));
+    let (exile, next) = (at(Opcode::ImpulseExile), at(Opcode::Next));
+    assert!(head < get && get < exile && exile < next, "{ops:?}");
+    assert_eq!(ops[get].args[1], ops[head].args[0], "each one's own counters");
+    assert_eq!(ops[exile].args[0], ops[head].args[0], "each one's own library");
+    assert_eq!(ops[exile].args[2], Arg::Imm(0b1110_0110));
 }

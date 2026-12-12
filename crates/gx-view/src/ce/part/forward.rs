@@ -22,6 +22,9 @@ macro_rules! forward_program {
         fn face(&$s, card: u16, face: u8) -> $crate::ce::part::Face {
             $inner.face(card, face)
         }
+        fn dungeons(&$s) -> &[gx_prog::dungeon::Dungeon] {
+            $inner.dungeons()
+        }
         fn face_down(&$s, profile: u8) -> $crate::ce::part::Face {
             $inner.face_down(profile)
         }
@@ -60,6 +63,9 @@ macro_rules! forward_program {
         }
         fn tally_clamp(&$s) -> &gx_prog::spell::tally::Clamp {
             $inner.tally_clamp()
+        }
+        fn tally_reads(&$s) -> u64 {
+            $inner.tally_reads()
         }
         fn has_faces(&$s) -> bool {
             $inner.has_faces()
@@ -115,6 +121,9 @@ macro_rules! forward_program {
         fn has_entries(&$s) -> bool {
             $inner.has_entries()
         }
+        fn has_entry_sizes(&$s) -> bool {
+            $inner.has_entry_sizes()
+        }
         fn entry(&$s, card: u16, face: u8) -> gx_prog::enter::Entry {
             $inner.entry(card, face)
         }
@@ -168,6 +177,15 @@ macro_rules! forward_program {
         }
         fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
             $inner.mode_pick(routine)
+        }
+        fn mode_weights(&$s, routine: u16) -> &[u8] {
+            $inner.mode_weights(routine)
+        }
+        fn mode_costs(&$s, routine: u16) -> &[gx_prog::spell::Pips] {
+            $inner.mode_costs(routine)
+        }
+        fn mode_same(&$s, routine: u16) -> u32 {
+            $inner.mode_same(routine)
         }
         fn mode_history(&$s, routine: u16) -> u8 {
             $inner.mode_history(routine)
@@ -283,6 +301,9 @@ macro_rules! forward_program {
         fn mana_subtypes(&$s) -> &[u16] {
             $inner.mana_subtypes()
         }
+        fn mana_riders(&$s) -> &[gx_prog::mana_rider::Row] {
+            $inner.mana_riders()
+        }
         fn has_rules(&$s) -> bool {
             $inner.has_rules()
         }
@@ -297,6 +318,9 @@ macro_rules! forward_program {
         }
         fn has_player_rules(&$s) -> bool {
             $inner.has_player_rules()
+        }
+        fn has_turn_rules(&$s) -> bool {
+            $inner.has_turn_rules()
         }
         fn has_play_permits(&$s) -> bool {
             $inner.has_play_permits()
@@ -394,6 +418,12 @@ macro_rules! forward_program {
         fn has_ascend(&$s) -> bool {
             $inner.has_ascend()
         }
+        fn has_trigger_again(&$s) -> bool {
+            $inner.has_trigger_again()
+        }
+        fn trigger_again(&$s, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
+            $inner.trigger_again(card, face, k)
+        }
         fn choosable_names(&$s) -> &[u32] {
             $inner.choosable_names()
         }
@@ -456,6 +486,9 @@ macro_rules! forward_program {
         }
         fn enters_prepared(&$s, card: u16, face: u8) -> bool {
             $inner.enters_prepared(card, face)
+        }
+        fn has_crimes(&$s) -> bool {
+            $inner.has_crimes()
         }
         fn has_mutate(&$s) -> bool {
             $inner.has_mutate()

@@ -16,3 +16,19 @@ pub const BLOCKERS_DECLARED: u8 = 3;
 /// ability is put on the stack, `a` the object, `b` the stack object, `seat`
 /// its controller.
 pub const BECOMES_TARGET: u8 = 4;
+/// A player commits a crime (CR 700.13): one `Act` per spell or ability put
+/// on the stack that targets an opponent, an opponent's permanent, spell or
+/// ability, or a card in an opponent's graveyard, however many targets
+/// qualify. `seat` the criminal, the controller of the spell or ability; `b`
+/// the stack object. Observed only, never emitted.
+pub const CRIME: u8 = 5;
+
+/// Every action id, with its name: the registry `tests/act_kind_ids.rs` checks (no id
+/// twice, every id listed).
+pub const ALL: &[(u8, &str)] = &[
+    (MANIFEST_DREAD, "MANIFEST_DREAD"),
+    (RING_TEMPTS, "RING_TEMPTS"),
+    (BLOCKERS_DECLARED, "BLOCKERS_DECLARED"),
+    (BECOMES_TARGET, "BECOMES_TARGET"),
+    (CRIME, "CRIME"),
+];

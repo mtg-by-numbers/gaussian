@@ -16,18 +16,30 @@
 //! `engine:impulse choose one` until a lane builds the choice (the release has
 //! no parse tree for it, so no card reaches this refusal).
 //!
-//! `Library::ExileHeld { owner, n, player: You, until, cast_only, any_mana }` is
+//! `Library::ExileHeld { owner, n, player: You, until, cast_only, any_mana, any_colour }` is
 //! `IMPULSE_EXILE owner, #n, #window` too (CR 611.2a, 400.7, 609.4b): the window
 //! adds `until` 3 (while the card stays in exile), bit 3 cast only, bit 4 mana of
-//! any type and bit 5 "the controller plays, not the library's owner". Cast only
-//! or any type with a window that ends on time refuses `engine:impulse held
-//! window`, a player other than the controller `engine:impulse held player`.
+//! any type, bit 5 "the controller plays, not the library's owner", bit 6 any
+//! colour (not {C}; not with bit 4) and bit 7 face down, with the look for that
+//! player alone (CR 406.3). Any of them but bit 5 with a window that ends on time
+//! refuses `engine:impulse held window`, a player other than the controller `engine:impulse held player`.
+//!
+//! A `condition` (#4402, "during any turn you attacked with a token") is
+//! `Compare(Watched { .. }, Ge, 1)`: the window's bits 8 to 12 hold the
+//! routine-local index of its watch plus one (`gx-bench`'s link rewrites it to
+//! the program's, as it does a `GET_TALLY` id), 0 for none; the core's `valid`
+//! then needs the seat's tally of that watch to be at least 1. Any other
+//! condition, or one with a window that ends on time, refuses `engine:impulse
+//! held condition`. The bit positions are `gx_prog::spell::impulse_bits`.
 
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text, player};
+use gx_ir::arith::Expr;
 use gx_ir::filter::PlayerRef;
-use gx_ir::library::{HeldUntil, PlayUntil};
-use gx_ir::value::Value;
+use gx_ir::flow::Cond;
+use gx_ir::library::{HeldUntil, Library, PlayUntil};
+use gx_ir::value::{Cmp, Value};
+use gx_prog::spell::impulse_bits::window as w;
 
 /// Compiles `who` exiling the top `n` cards, playable until `until`.
 pub(crate) fn line(
@@ -48,14 +60,23 @@ pub(crate) fn line(
 
 /// Compiles `owner` exiling the top `n` cards for the controller to play
 /// (`Library::ExileHeld`, CR 611.2a, 400.7, 609.4b).
-pub(crate) fn held(
-    (owner, player): (&PlayerRef, &PlayerRef),
-    n: &Value,
-    until: HeldUntil,
-    (cast_only, any_mana): (bool, bool),
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
+pub(crate) fn held(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Library::ExileHeld {
+        owner,
+        n,
+        player,
+        until,
+        cast_only,
+        any_mana,
+        any_colour,
+        face_down,
+        condition,
+    } = x
+    else {
+        return Err("engine:impulse held".into());
+    };
+    let (until, (cast_only, any_mana, any_colour)) = (*until, (*cast_only, *any_mana, *any_colour));
+    let (face_down, condition) = (*face_down, condition.as_ref());
     if *player != PlayerRef::You {
         return Err("engine:impulse held player".into());
     }
@@ -65,11 +86,38 @@ pub(crate) fn held(
         HeldUntil::YourNextEndStep => 2,
         HeldUntil::WhileExiled => 3,
     };
-    if until != 3 && (cast_only || any_mana) {
+    let timed = cast_only || any_mana || any_colour || face_down;
+    if until != 3 && timed || any_mana && any_colour {
         return Err("engine:impulse held window".into());
     }
-    let window = until << 1 | u16::from(cast_only) << 3 | u16::from(any_mana) << 4 | 1 << 5;
+    let watch = match condition {
+        None => 0,
+        Some(_) if until != 3 => return Err("engine:impulse held condition".into()),
+        Some(cond) => watch_of(cond, c, t)?,
+    };
+    let window = w::UNTIL.put(until)
+        | w::CAST_ONLY.put(u16::from(cast_only))
+        | w::ANY_TYPE.put(u16::from(any_mana))
+        | w::ANY_COLOUR.put(u16::from(any_colour))
+        | w::CONTROLLER.put(1)
+        | w::FACE_DOWN.put(u16::from(face_down))
+        | w::WATCH.put(watch);
     emit(owner, n, false, window, c, t)
+}
+
+/// The routine-local watch index plus one of a held permission's condition:
+/// the controller's tally of a watched filter is at least 1 (#4402).
+fn watch_of(cond: &Cond, c: &mut Compiled, t: &Text<'_>) -> Result<u16, Refusal> {
+    let Cond::Compare(Value::Expr(e), Cmp::Ge, Value::Fixed(1)) = cond else {
+        return Err("engine:impulse held condition".into());
+    };
+    let Expr::Watched { edge, filter } = &**e else {
+        return Err("engine:impulse held condition".into());
+    };
+    let id = super::history::watch(*edge, filter, c, t)?;
+    // The loop fingerprint tells 0 from 1 or more of it (CR 104.4b, 733.4).
+    c.tally.compares(id, 1);
+    Ok((id & 0xFF) - gx_prog::spell::tally::WATCH_FROM + 1)
 }
 
 /// The `IMPULSE_EXILE` line of `who`'s library, `n` cards and `window` (the

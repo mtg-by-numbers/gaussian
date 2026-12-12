@@ -156,6 +156,12 @@ pub enum PlayerRef {
     /// declared as attackers, so "the attacking creature's controller" on an
     /// attack trigger (CR 508.1a, 508.3a).
     ActivePlayer,
+    /// The defending player of an attacking object (CR 506.2, 508.5): the
+    /// player it attacks, or the controller of the planeswalker or the
+    /// protector of the battle it attacks. Nobody when the object never
+    /// attacked, and the player it was attacking once it has left combat
+    /// (CR 508.5a).
+    DefendingPlayerOf(ObjRef),
 }
 
 /// A set of players (CR 102.1, 102.3).

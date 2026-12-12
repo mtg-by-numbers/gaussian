@@ -1,0 +1,69 @@
+//! `gx-core::exec` `GRANT_RULE kind, n` (CR 611.2a, 305.2): gives the
+//! resolving ability's controller a player rule until the turn ends.
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md) ("Player rules").
+//!
+//! One `LinkSet` with `a` the object that resolves (`stack_obj`: the spell or
+//! the ability on the stack, live while its op runs; the ability's source when
+//! a run names none) and `b = TURN_RULE | pack(seat, kind, n) << 16`, where
+//! `seat` is the controller (`ctx.controller`). The readers
+//! (`control::land::limit`) add the rows of a seat to the rules of the
+//! permanents it controls: the rule is the seat's, so it stays when the source
+//! leaves, and a source sacrificed as a cost gives it all the same (CR 113.7a).
+//! Each resolution has its own owner, so one permanent that gives the rule
+//! twice in a turn writes two rows that add up (CR 305.2); the row is keyed by
+//! owner, id and value (`LINK_BY_VALUE`). Nothing frees a row whose owner has
+//! left but the turn sweep (`marks::link::TURN_RULE`). One resolution that
+//! gives the same rule twice is refused by the compiler (`engine:turn rule`).
+//!
+//! Declared by `route.rs` with `#[path]`. Cost: one staged event per op.
+
+use gx_prog::op::Ctx;
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_view::derive::Source;
+
+use super::super::{Exec, ExecError, live};
+use super::At;
+use crate::marks::link::TURN_RULE;
+use crate::marks::turn_rule::pack;
+
+impl Exec<'_> {
+    /// `GRANT_RULE kind, n` (CR 611.2a, 305.2).
+    pub(super) fn grant_rule_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        at: &At<'_, '_>,
+    ) -> Result<(), ExecError> {
+        let (ins, pc) = (at.ins, at.pc);
+        let [k, n, _] = ins.args;
+        let (kind, n) = (Self::imm(k), Self::imm(n));
+        if kind > 15 || n > 255 {
+            return Err(ExecError::Operand { pc, op: ins.op });
+        }
+        let slot = |c: Ctx| self.ctx.slots.get(c as usize).copied().unwrap_or(0);
+        let seat = slot(Ctx::Controller) as u8;
+        // CR 113.7a: the resolving object is the owner, not the source, which
+        // a cost may have sacrificed.
+        let owner = if self.stack_obj != 0 {
+            self.stack_obj
+        } else {
+            slot(Ctx::Source)
+        };
+        // Wrong on purpose under a mutant: the source owns the row.
+        let owner = if gx_state::mutant::on("turn-rule-owned-by-source") {
+            slot(Ctx::Source)
+        } else {
+            owner
+        };
+        // CR 400.7: an owner that is not live cannot have a row.
+        if live(g, owner).is_none() {
+            return Ok(());
+        }
+        let value = pack(seat, kind as u8, n as u8);
+        let ev = Event::new(K::LinkSet, 1)
+            .with_a(owner)
+            .with_b(u32::from(TURN_RULE) | (u32::from(value) << 16))
+            .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+        self.stage(ev, pc)
+    }
+}

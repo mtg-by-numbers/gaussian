@@ -88,7 +88,7 @@ pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(crate) use filter::try_first_filter;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list, try_list_paying_bar};
-pub use potential::proved::{coupled_ready, object_reps, proved_yield};
+pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
 pub(crate) use potential::{
     SlotMana, buckets, claimed_pools, counted_yield, one_unit, potential_cells_only, slot_mana,
     try_potential, try_potential_into, try_potential_into_bar, try_potential_into_without,
@@ -363,7 +363,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         && kind == super::DecisionKind::Choose
         && let Some(ab) = frame_ability(cx, f)
     {
-        costs::enumerate(cx, f, &ab, sink)?;
+        xcost::at_costs(cx, f, &ab, |cx, ab| costs::enumerate(cx, f, ab, sink))?;
     }
     Ok(())
 }
@@ -388,7 +388,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
         return flex::answer(cx, f, seat, &ab, action);
     }
-    costs::resume(cx, f, &ab, action)
+    xcost::at_costs(cx, f, &ab, |cx, ab| costs::resume(cx, f, ab, action))
 }
 
 /// Starts activating ability `i` of the permanent in `slot` for `seat`
@@ -638,7 +638,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     cx.set(at + FLAGS, 1, u64::from((fl & !flag::SOURCE_SNOW) | snow))?;
                 }
             }
-            match costs::run(cx, f, src, &ab)? {
+            match xcost::at_costs(cx, f, &ab, |cx, ab| costs::run(cx, f, src, ab))? {
                 costs::Paid::Done => cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue),
                 costs::Paid::On(flow) => Ok(flow),
                 costs::Paid::Fail => abandon(cx, f, no_stack),

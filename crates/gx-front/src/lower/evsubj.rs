@@ -29,10 +29,13 @@ std::thread_local! {
     static IN_TARGET_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether the triggering event's subject is necessarily `ObjRef::Source`.
     static SUBJECT_IS_SOURCE: Cell<bool> = const { Cell::new(false) };
+    /// Whether the body belongs to a trigger of the source's own attack
+    /// (`On::Attacks`, whose stack object keeps the defending seat, CR 508.5).
+    static SOURCE_ATTACKS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Restores the previous flags when dropped.
-struct Guard(bool, bool, bool, bool);
+struct Guard(bool, bool, bool, bool, bool);
 
 impl Drop for Guard {
     fn drop(&mut self) {
@@ -40,6 +43,7 @@ impl Drop for Guard {
         IN_OBJ_BODY.with(|c| c.set(self.1));
         IN_TARGET_BODY.with(|c| c.set(self.2));
         SUBJECT_IS_SOURCE.with(|c| c.set(self.3));
+        SOURCE_ATTACKS.with(|c| c.set(self.4));
     }
 }
 
@@ -79,6 +83,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::Leaves(_)
         | TriggerEvent::BecomesTapped(_)
         | TriggerEvent::Attacks(_)
+        | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::AttacksDefender { .. }
         | TriggerEvent::Blocks(_)
         | TriggerEvent::Cast { .. } => true,
@@ -106,6 +111,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::Leaves(_)
             | TriggerEvent::BecomesTapped(_)
             | TriggerEvent::Attacks(_)
+            | TriggerEvent::AttacksAlone(_)
             | TriggerEvent::AttacksDefender { .. }
             | TriggerEvent::Blocks(_)
     ) || matches!(
@@ -118,11 +124,16 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         ev,
         TriggerEvent::BecomesTarget { objects, .. } if is_self_source(objects)
     );
+    let source_attacks = matches!(
+        ev,
+        TriggerEvent::Attacks(f) | TriggerEvent::AttacksAlone(f) if is_self_source(f)
+    );
     let _guard = Guard(
         IN_BODY.with(|c| c.replace(zc)),
         IN_OBJ_BODY.with(|c| c.replace(obj)),
         IN_TARGET_BODY.with(|c| c.replace(target)),
         SUBJECT_IS_SOURCE.with(|c| c.replace(self_subj)),
+        SOURCE_ATTACKS.with(|c| c.replace(source_attacks)),
     );
     f()
 }
@@ -153,4 +164,11 @@ pub fn in_target_body() -> bool {
 /// whose `EventSubject` is necessarily `ObjRef::Source` (CR 603.2).
 pub fn subject_is_source() -> bool {
     SUBJECT_IS_SOURCE.with(Cell::get)
+}
+
+/// Whether the body being lowered is the trigger of the source's own attack
+/// ("whenever this creature attacks"), whose defending player the stack
+/// object keeps after the source leaves combat (CR 508.5, 113.7a).
+pub fn source_attacks() -> bool {
+    SOURCE_ATTACKS.with(Cell::get)
 }

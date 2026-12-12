@@ -118,3 +118,77 @@ fn a_counted_spell_adds_from_a_computed_word() {
 fn has_pair(words: &[u32], base: u32) -> bool {
     words.windows(2).any(|w| w == [base, 1 << 16])
 }
+
+/// The effect "add X mana of any one colour" lowers to (`Mana::Any`).
+fn lowered_any() -> Effect {
+    let unit = |c: &str| {
+        format!(r#"{{"Amount":{{"amount":{{"kind":"Constant","args":1}},"color":"{c}"}}}}"#)
+    };
+    let all: Vec<String> = ["White", "Blue", "Black", "Red", "Green"]
+        .iter()
+        .map(|c| unit(c))
+        .collect();
+    let text = format!(
+        r#"{{"kind":"AddMana","args":{{"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},
+        "restriction":null,"mana":{{"Repeat":{{"amount":{ELVES},"choice":"Once",
+        "production":{{"ChooseOne":[{}]}}}}}}}}}}"#,
+        all.join(",")
+    );
+    ability::effect(&parse(text.as_bytes()).expect("sample JSON parses"))
+        .expect("a counted choice lowers")
+}
+
+fn tap_body(e: Effect) -> Ability {
+    Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Tap],
+        },
+        limits: Limits::default(),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![e],
+            ..Default::default()
+        },
+    }
+}
+
+/// CR 106.1, 605.1a: a counted number of mana of one chosen colour is one mana
+/// ability per colour, in W U B R G order, each with the count's computed word.
+#[test]
+fn a_counted_choice_of_colour_is_one_mana_ability_per_colour() {
+    let card = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![tap_body(lowered_any())],
+        ..Card::default()
+    };
+    let row = compile(&card, &Subtypes::default()).expect("a counted choice compiles");
+    assert_eq!(row.abilities.len(), 5, "one ability per colour");
+    for (ty, a) in (0..5u32).zip(&row.abilities) {
+        assert!(a.mana, "605.1a: a mana ability");
+        assert_eq!(adds_from_register(&a.ops), 1);
+        assert!(has_pair(&a.words, base(ty)), "type {ty}: {:?}", a.words);
+    }
+}
+
+/// CR 106.1, 608.2d: the same choice in a spell (or a trigger) is made as it
+/// resolves: one `CHOOSE_VALUE`, then one computed `ADD_MANA` for each colour.
+#[test]
+fn a_counted_choice_of_colour_in_a_spell_is_chosen_on_resolution() {
+    let card = Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Spell(Body {
+            targets: Vec::new(),
+            effects: vec![lowered_any()],
+            ..Default::default()
+        })],
+        ..Card::default()
+    };
+    let row = compile(&card, &Subtypes::default()).expect("a counted choice compiles");
+    let ins = decoded(&row.ops);
+    let of = |o: Opcode| ins.iter().filter(|i| i.op == o).count();
+    assert_eq!(of(Opcode::ChooseValue), 1, "the colour is asked once");
+    assert_eq!(adds_from_register(&row.ops), 5, "one arm per colour");
+    for ty in 0..5 {
+        assert!(row.words.contains(&base(ty)), "type {ty}: {:?}", row.words);
+    }
+}

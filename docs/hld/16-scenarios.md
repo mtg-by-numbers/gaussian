@@ -826,6 +826,65 @@ nothing in core crates.
 - **Every citation exists.** A scenario citing an id not at the pin is `invalid`,
   and the corpus test fails.
 
+### Templates and relations
+
+A relation re-runs a scenario that already passes, with its text changed in a way the rules say
+cannot matter, and the verdict must not change (`template::relate`, run by `gx-template`
+over the tracked scenarios). It needs no second engine and no new expected value: the scenario's
+own `[expect]` facts are the oracle.
+
+- **`rotate`**: every seat `pK` becomes `p((K-1+by) mod seats + 1)` in the setup, the actions and
+  the expectations (by 1, and by 2 for four seats). A fact that held for the first seat must hold for
+  the seat that takes its place; a bug that reads "seat 0" where it means "the controller" shows here.
+- **`pad`**: one card, `card pN exile "Filler Card"` (N the last seat), directly after `[setup]`.
+  A bug that reads a slot, an index or a count that an irrelevant card moves shows here.
+
+Both work on text, token by token: a comment, a quoted string and a `@handle` are never touched, and
+the result gets a new scenario name. A scenario is eligible only when it passes unchanged and none of
+these holds: `start game` (the seating and the shuffles depend on the seats); an action `choose` with
+an integer; a `def` with effect code (a quoted string with `ctx.` or `RET`) or a seat word; `op REVEAL`;
+`tape seating`; and, for `pad`, a `count SEAT exile` or a `deck` fact (the card is counted).
+
+A generated case ends in one of three outcomes, never mixed: **pass**; **finding**, an `[expect]` fact
+differs (the engine is wrong, or the relation or template says too much); **misfit**, the case was
+refused, left a decision open, is invalid or does not parse (the relation or template is wrong, not the
+engine). A statement the engine cannot run yet is `unsupported`, as `not-impl` is for a scenario. Only
+a differing `[expect]` fact is a finding, and nothing else is a pass.
+
+Nothing generated is tracked and nothing generated feeds the ledger. A failing case is written
+as an ordinary `.scn` (`gx-template --out`, default `.spike/template-fail`), in the folder of its first
+cited id; it becomes a tracked scenario only when it finds a bug or kills a mutant nothing else kills,
+and then it is a scenario like any other. Expansion is deterministic: sorted path order, no clock, no
+random source, the same bytes on a second run. Measured at the commit this section was written
+against, in a debug build: rotate 1,857 runs and pad 1,189 runs, all passing, about two minutes in all.
+
+#### Templates
+
+A template is scenario text with holes (`crates/gx-scenario/templates/*.tpl`, expanded by
+`template::expand`). A matcher picks cards by the shape of their **printed record**, the release's
+own face record (`template::face`: layout `normal`, status `unique`, in the pool), and works the
+expected facts out from it by a hand-written rule. It never reads the lowered card, the compiled
+program or what the engine showed: the compiler answers one question only, whether the card is
+supported (it lowers and compiles alone); an unsupported card is counted, not run.
+
+- **Deterministic.** Cards in Oracle-id order, grouped by a shape-class key, each class walked in
+  the order of FNV-1a over the Oracle id, at most 3 supported cards per class (round by round
+  across the classes) and at most 500 cases per template. Case `i` has acting seat
+  `c = 1 + i % 4` and second seat `s = (c + i / 4 % 3) % 4 + 1`. No clock, no random source.
+- **Holes.** `{{hole}}`; an unknown hole and an unused binding are errors. Every def is an
+  `oracle` def with an invented name.
+- **Outcomes** as for relations; a refused action or an open decision is a template error.
+- **A wrong engine that real cards reach.** Each template names one, and a test shows it fails
+  under it at an `[expect]` fact, on cases that play real cards.
+
+| Template | CR | Cards | Facts | Wrong engine |
+|---|---|---|---|---|
+| `block-matrix` | 509.1b, 702.9b, 702.13b, 702.28b, 702.31b, 702.36b, 702.118b | creatures whose abilities are all keywords, one an evasion keyword | `offered` / `not-offered block` against eight fixed blockers | `NoFlying` |
+
+`gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
+misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
+ordinary `.scn` under `--out`.
+
 ### Failure modes
 
 <details>

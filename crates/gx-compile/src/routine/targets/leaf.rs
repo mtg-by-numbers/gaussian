@@ -10,7 +10,7 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::flow::Measure;
-use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::library::{Chosen, Dest, Library, Pair};
 use gx_ir::value::Value;
 
 pub(super) fn measure(m: &Measure, seen: &mut Seen) {
@@ -39,6 +39,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             // 702.122a).
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
+            | CostPart::TapX { set }
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }
@@ -65,6 +66,35 @@ fn held(owner: gx_ir::filter::PlayerRef, n: &Value, seen: &mut Seen) {
     value(n, seen);
 }
 
+/// The seats, filters and count a pair or counted search reads.
+fn pair_reads(l: &Library, seen: &mut Seen) {
+    match l {
+        Library::SearchPair {
+            searcher,
+            owner,
+            pair: Pair::OfEach(fs),
+            ..
+        } => {
+            player_ref(*searcher, seen);
+            player_ref(*owner, seen);
+            fs.iter().for_each(|f| filter(f, seen));
+        }
+        Library::SearchUpTo {
+            searcher,
+            owner,
+            filter: f,
+            max,
+            ..
+        } => {
+            player_ref(*searcher, seen);
+            player_ref(*owner, seen);
+            filter(f, seen);
+            value(max, seen);
+        }
+        _ => {}
+    }
+}
+
 pub(super) fn library(l: &Library, seen: &mut Seen) {
     match l {
         Library::Search {
@@ -77,6 +107,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             player_ref(*owner, seen);
             filter(f, seen);
         }
+        Library::SearchPair { .. } | Library::SearchUpTo { .. } => pair_reads(l, seen),
         Library::Shuffle(p) => player_set(p, seen),
         Library::Put {
             from,

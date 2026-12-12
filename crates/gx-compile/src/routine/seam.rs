@@ -1,8 +1,9 @@
 //! The planned M1T and M1-IR2 effects, routed to the stub of the lane that
 //! builds each (seam M1T-IR, #1893; seam M1-IR2).
 
-use super::{Compiled, Refusal, Text, cast_permit, hidden, proliferate, put_from_hand, reflexive};
+use super::{Compiled, Refusal, Text, cast_permit, hidden, populate, proliferate};
 use super::{m1z_8, m1z_9, sacrifice_any, shield, tokens};
+use super::{put_from_hand, reflexive};
 use gx_ir::effect::Effect;
 
 mod amass;
@@ -12,6 +13,7 @@ mod explore;
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::MayCastThisTurn(o) => cast_permit::line(*o, c, t),
+        Effect::TurnRule(r) => super::turn_rule::line(r, t),
         Effect::CreateShield(x) => shield::line(x, c, t),
         Effect::PreventNext { to, amount } => shield::prevent_next(to, amount, c, t),
         Effect::PreventNextFromChosenSource { sources, to } => {
@@ -21,6 +23,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::Reflexive { after, body } => reflexive::line(*after, body, c, t),
         Effect::SacrificeAny { players, set } => sacrifice_any::line(*players, set, c, t),
         Effect::Proliferate(p) => proliferate::line(p, c, t),
+        // CR 701.36a (#2369): the player copies a creature token they control.
+        Effect::Populate(p) => populate::line(p, c, t),
         Effect::PutFromHand {
             filter,
             upto,
@@ -33,6 +37,13 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             t.lines.push(format!("DESIGNATE {s}, #0, #0"));
             Ok(())
         }
+        // CR 701.49a: the engine moves the marker or starts a dungeon (`exec::venture`);
+        // the quality is 0 until a venture names its dungeon (CR 701.49d).
+        Effect::Venture(p) => {
+            let s = super::player(p, t)?;
+            t.lines.push(format!("VENTURE {s}, #0"));
+            Ok(())
+        }
         // CR 508.7, 118.12 (seam M1Z-3): built by M1Z-8 and M1Z-9.
         Effect::ReselectAttack(o) => m1z_8::line(*o, c, t),
         Effect::TapAnyNumber { set, bind } => m1z_9::line(set, *bind, c, t),
@@ -42,6 +53,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::Explore(o) => explore::line(*o, c, t),
         // RS-701-47 (CR 701.47a): rules sub-orch run 37.
         Effect::Amass { n, .. } => amass::line(n, c, t),
+        // CR 701 (#2379): keyword actions the engine performs as one action.
+        Effect::KeywordAct(a) => super::keyword_act::line(a, c, t),
         _ => Err("engine:not a planned effect".into()),
     }
 }

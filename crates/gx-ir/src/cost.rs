@@ -246,6 +246,12 @@ pub enum CostPart {
     /// Discard every card in the payer's hand at once; an empty hand pays it
     /// (CR 118.3, 701.9a).
     DiscardHand,
+    /// Tap as many untapped objects of the set as the announced X, which no
+    /// mana symbol shows (CR 107.3a, 602.2b; #4579).
+    TapX {
+        /// The objects chosen from.
+        set: ObjSet,
+    },
 }
 
 /// A cost: its parts in printed order.

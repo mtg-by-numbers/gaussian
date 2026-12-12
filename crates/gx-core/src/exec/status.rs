@@ -51,7 +51,7 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
-    EXERT_LINK, OBJ_EXERT, OBJ_MONSTROUS, OBJ_RENOWNED, OBJ_SKIP_UNTAP, OBJ_SUSPECT,
+    EXERT_LINK, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED, OBJ_SKIP_UNTAP, OBJ_SUSPECT,
     RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
 };
 
@@ -122,6 +122,9 @@ impl Exec<'_> {
                     }
                     if op == Opcode::Designate && id as u8 == OBJ_SKIP_UNTAP {
                         return self.skip_next_untap(g, x, pc);
+                    }
+                    if id as u8 == OBJ_PREPARED {
+                        return self.prepare(g, x, op == Opcode::Designate, pc);
                     }
                     if id as u8 == OBJ_MONSTROUS || id as u8 == OBJ_RENOWNED {
                         let des = if id as u8 == OBJ_MONSTROUS {
@@ -203,6 +206,8 @@ impl Exec<'_> {
                 // An object that phases in is phased out directly again: its
                 // `phased_indirect` bit goes with the phase-in (702.26g).
                 self.mark_indirect(g, si, false, pc)?;
+                // CR 723.3c: a prepared permanent has its copy again as it phases in.
+                self.prepare_again(g, si, pc)?;
             }
         }
         Ok(true)

@@ -179,6 +179,48 @@ pub fn observed_shuffle(game: u32, k: u32, seat: u8, before: &[u16], after: &[u1
     Some(line)
 }
 
+/// The `R … b` line of two or more cards an answer put on the bottom of `seat`'s library (CR 401.4), in gaussian's
+/// format (`canon_chance.rs` `r_bottom_line`), for gaussian to follow where it orders them at random. `before` and
+/// `after` are the library by ref, top first; the cards are the fewest at the bottom without which the rest of
+/// `after` stands in its old order. `None` when there are none, or one has no ref.
+pub fn observed_bottom(game: u32, k: u32, seat: u8, before: &[u16], after: &[u16]) -> Option<String> {
+    let in_place = |top: &[u16]| before.iter().filter(|r| top.contains(r)).eq(top.iter());
+    let m = (0..=after.len()).find(|&m| in_place(&after[..after.len() - m]))?;
+    bottom_line(game, k, seat, &after[after.len() - m..])
+}
+
+/// The most cards of a library that one look can put on its bottom, all of them.
+pub const SMALL_LIBRARY: usize = 12;
+
+/// The whole of a small library as a bottom order. All of it put there in a random order can look like one card moved,
+/// so a changed library of at most [`SMALL_LIBRARY`] cards is written whole too; without a line it lies as before.
+pub fn observed_whole(game: u32, k: u32, seat: u8, after: &[u16]) -> Option<String> {
+    (after.len() <= SMALL_LIBRARY).then(|| bottom_line(game, k, seat, after))?
+}
+
+/// The `R … c` line of the cards an answer moved from a hand to its owner's graveyard, in the order they lie there,
+/// the first one put there first: `hand` by ref before the answer, `yard` the graveyard after it. `None` for no card.
+pub fn observed_discard(game: u32, k: u32, seat: u8, hand: &[u16], yard: &[u16]) -> Option<String> {
+    let gone: Vec<u16> = yard.iter().copied().filter(|r| *r != REF_NONE && hand.contains(r)).collect();
+    let list = |v: Vec<String>| v.join(",");
+    let places = list((0..gone.len()).map(|i| i.to_string()).collect());
+    let refs = list(gone.iter().map(u16::to_string).collect());
+    (!gone.is_empty()).then(|| format!("R\t{game}\t{k}\t{seat}\t{}\t{places}\t{refs}\tc", gone.len()))
+}
+
+fn bottom_line(game: u32, k: u32, seat: u8, cards: &[u16]) -> Option<String> {
+    let m = cards.len();
+    if m < 2 || cards.contains(&REF_NONE) {
+        return None;
+    }
+    let mut old = cards.to_vec();
+    old.sort_unstable();
+    old.dedup();
+    let perm: Vec<String> = cards.iter().filter_map(|r| old.iter().position(|o| o == r)).map(|i| i.to_string()).collect();
+    let refs: Vec<String> = old.iter().map(u16::to_string).collect();
+    (old.len() == m).then(|| format!("R\t{game}\t{k}\t{seat}\t{m}\t{}\t{}\tb", perm.join(","), refs.join(",")))
+}
+
 // ---------------------------------------------------------------------------------------------
 // Options.
 
@@ -294,10 +336,10 @@ impl TakeBacks {
         self.n > MAX_ATTACK_TAKE_BACKS
     }
 }
-/// The most decisions one turn may ask before the driver ends the game as excluded. A whole game asks a few hundred to a
-/// few thousand; a turn past this is a policy repeating a free action (a `{0}` ability activated at every priority) while
-/// each answer costs the engine more than the last.
-pub const MAX_TURN_DECISIONS: u32 = 2_000;
+/// The most decisions one turn may ask before the driver ends the game as excluded. No rule ends such a turn: this only
+/// stops a policy that repeats a free action (a `{0}` ability activated at every priority) without end, while each answer
+/// costs the engine more than the last. The longest turn seen to end recorded 13,829.
+pub const MAX_TURN_DECISIONS: u32 = 20_000;
 
 /// The decisions asked this turn (`MAX_TURN_DECISIONS`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -389,6 +431,9 @@ pub const fn color_bit(color: usize) -> u8 {
 pub const COLORLESS: u8 = 1 << 5;
 /// `produces` bit of a non-mana `{1}`-only source (improvise, delve, colorless convoke; CR 702.51a, 702.66a, 702.126a).
 pub const GENERIC_ONLY: u8 = 1 << 6;
+/// Beside the kinds in `produces`: mana that only activates abilities, where a spell is paid. It pays the mana cost of a
+/// mana ability ([`costed_plan`]) and nothing else (CR 106.6, 605.1a).
+pub const FOR_COSTS: u8 = 1 << 7;
 /// Ref a mana pool entry is paid from: ahead of every source (it is already made).
 pub const POOL_REF: u16 = 0;
 
@@ -453,10 +498,40 @@ pub fn printed_yield(text: &str) -> Option<Vec<u8>> {
     (!units.is_empty() && rest.starts_with('.') && !line.contains(" instead")).then_some(units)
 }
 
+/// The units of a yield of two or more kinds of mana, a colour bit each, for `times` activations: `adds` is the amount of
+/// each kind (W U B R G, colourless). `None` for one kind: its units are all alike.
+pub fn stated_units(adds: &[u32], times: u32) -> Option<Vec<u8>> {
+    let one: Vec<u8> = adds.iter().enumerate().flat_map(|(i, &n)| std::iter::repeat_n(if i < 5 { color_bit(i) } else { COLORLESS }, n as usize)).collect();
+    (adds.iter().filter(|&&n| n > 0).count() > 1).then(|| one.repeat(times as usize))
+}
+
+/// Whether a mana ability of the text is paid with counters of its own source (CR 118.3).
+pub fn pays_with_counters(text: &str) -> bool {
+    text.lines().filter_map(|l| l.split_once(": Add ")).any(|(cost, _)| {
+        let cost = cost.to_ascii_lowercase();
+        cost.contains("remove ") && cost.contains(" counter")
+    })
+}
+
+/// Whether a text adds mana each time its controller taps something for mana (CR 605.1b).
+pub fn taps_add_more(text: &str) -> bool {
+    text.lines().any(|l| l.split_once("henever you tap ").and_then(|(_, rest)| rest.split_once(", add ")).is_some_and(|(tapped, _)| tapped.contains(" for ")))
+}
+
+/// Whether a text says "you may X. If you do, A. Otherwise, B" in one paragraph: declining has a consequence, so the
+/// question is `PAY` / `DECLINE` and not `YES` / `NO` (CR 118.12).
+pub fn declining_does_something(text: &str) -> bool {
+    text.lines().any(|l| {
+        let l = l.to_ascii_lowercase();
+        l.split_once("you may ").and_then(|(_, rest)| rest.split_once(". if you do, ")).is_some_and(|(_, rest)| rest.contains(". otherwise, "))
+    })
+}
+
 /// A card an activation cost takes from its controller's hand or graveyard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostCard {
     Hand,
+    HandCreature,
     Graveyard,
     GraveyardCreature,
 }
@@ -464,12 +539,31 @@ pub enum CostCard {
 /// The card the cost of the `ordinal`-th activated ability a text prints takes, mana abilities not counted; `None` for a
 /// cost that takes none, or a text with fewer abilities written out ("{cost}: effect").
 pub fn cost_card(text: &str, ordinal: u16) -> Option<CostCard> {
-    let abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(|(cost, effect)| !effect.starts_with("Add ") && !cost.contains(['"', '(']));
-    let (cost, _) = abilities.into_iter().nth(usize::from(ordinal))?;
-    let cost = cost.to_ascii_lowercase();
-    [("discard a card", CostCard::Hand), ("exile a creature card from your graveyard", CostCard::GraveyardCreature), ("exile a card from your graveyard", CostCard::Graveyard)]
-        .into_iter()
-        .find_map(|(words, card)| cost.contains(words).then_some(card))
+    let cost = printed_cost(text, ordinal)?;
+    [
+        ("discard a card", CostCard::Hand),
+        ("discard a creature card", CostCard::HandCreature),
+        ("exile a creature card from your graveyard", CostCard::GraveyardCreature),
+        ("exile a card from your graveyard", CostCard::Graveyard),
+    ]
+    .into_iter()
+    .find_map(|(words, card)| cost.contains(words).then_some(card))
+}
+
+/// The life the same cost takes, which a player with less cannot pay (CR 118.3b, 119.4).
+pub fn cost_life(text: &str, ordinal: u16) -> Option<u32> {
+    printed_cost(text, ordinal)?.split("pay ").skip(1).find_map(|t| t.split_once(" life")?.0.parse().ok())
+}
+
+/// Whether the text prints an ability whose cost taps other permanents.
+pub fn taps_untapped(text: &str) -> bool {
+    text.lines().filter_map(|l| l.split_once(": ")).any(|(cost, _)| !cost.contains(['"', '(']) && cost.to_ascii_lowercase().contains(" untapped "))
+}
+
+/// The cost of the `ordinal`-th activated ability `text` prints, as [`cost_card`] counts them, in lower case.
+fn printed_cost(text: &str, ordinal: u16) -> Option<String> {
+    let mut abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(|(cost, effect)| !effect.starts_with("Add ") && !cost.contains(['"', '(']));
+    Some(abilities.nth(usize::from(ordinal))?.0.to_ascii_lowercase())
 }
 
 /// Whether the text ties `X` to a target's mana value: "target spell with mana value X" does; "each permanent with mana
@@ -1031,16 +1125,17 @@ const COSTED_BUDGET: u32 = 2000;
 
 /// Floating mana as sources of a plan.
 fn floating(units: impl IntoIterator<Item = u8>) -> Vec<PaySource> {
-    units.into_iter().map(|produces| PaySource { source: POOL_REF, produces, opt: false, creature: false }).collect()
+    units.into_iter().map(|u| PaySource { source: POOL_REF, produces: u & !FOR_COSTS, opt: false, creature: false }).collect()
 }
 
 /// Whether `base` and `flex` have a payable plan from `sources`, with `filters` where those alone do not pay, and
-/// `have` life (for Phyrexian symbols, CR 107.4f).
+/// `have` life (for Phyrexian symbols, CR 107.4f). A [`FOR_COSTS`] source pays only for a filter.
 pub fn has_payable_plan(base: &Owed, flex: &[Flex], sources: &[PaySource], filters: &[CostedSource], have: i64) -> bool {
     let plan = |s: &[PaySource]| {
         if flex.is_empty() { plan_payment(base, s) } else { flex_split(base, flex, s, have).and_then(|r| plan_payment(&r.0, s)) }
     };
-    plan(sources).is_some() || costed_plan(filters, sources, &plan).is_some()
+    let own: Vec<PaySource> = sources.iter().filter(|s| s.produces & FOR_COSTS == 0).copied().collect();
+    plan(&own).is_some() || costed_plan(filters, sources, &plan).is_some()
 }
 
 /// The steps of a payment, as `plan_payment` gives them, for what the caller owes.
@@ -1175,8 +1270,11 @@ impl CostedSearch<'_> {
         }
     }
 
-    /// Pays the rest from what floats and the permanents left; `false` when they do not pay.
+    /// Pays the rest from what floats and the permanents left, [`FOR_COSTS`] mana apart; `false` when they do not pay.
     fn finish(&mut self, at: &Paying) -> bool {
+        let mut at = at.clone();
+        at.pool.retain(|u| u.0 & FOR_COSTS == 0);
+        at.rest.retain(|s| s.1.produces & FOR_COSTS == 0);
         let made = at.pool.len();
         let mut srcs = floating(at.pool.iter().map(|u| u.0));
         srcs.extend(at.rest.iter().map(|s| s.1));
@@ -1657,6 +1755,167 @@ pub fn optional_or_cost_recs(is_spell: bool) -> [OptRec; 2] {
 pub fn unless_way_at(text: &str, verb: Option<&str>) -> usize {
     let from = text.rfind("unless").unwrap_or(0);
     verb.and_then(|v| text[from..].find(v)).map_or(usize::MAX, |i| from + i)
+}
+
+/// One way a permanent could pay: the units one option of it makes (indices into the sources).
+#[derive(Clone, Debug, Default)]
+pub struct PayWay {
+    pub units: Vec<usize>,
+    /// The life it takes from its controller.
+    pub pain: u32,
+    /// Whether it taps its own permanent.
+    pub taps: bool,
+    /// The refs its cost taps one after another, how many each activation takes, and how many units each makes.
+    pub tapping: Option<(Vec<u16>, usize, usize)>,
+    /// Whether it sacrifices a permanent, and its place among the abilities: the printed ones, then the granted ones.
+    pub order: (bool, u32),
+}
+
+/// A permanent that could pay, with its ways as the rule takes them ([`in_order`]).
+#[derive(Clone, Debug, Default)]
+pub struct PayPermanent {
+    pub source: u16,
+    pub creature: bool,
+    /// Already activated for this payment: it counts no second time.
+    pub used: bool,
+    pub ways: Vec<PayWay>,
+}
+
+/// Puts the ways of each permanent in the order `canon.rs` grain rule 2 takes them where the life is the same: one that
+/// sacrifices nothing, then the first printed. Partner B may list them in another order.
+pub fn in_order(perms: &mut [PayPermanent]) {
+    for p in perms {
+        p.ways.sort_by_key(|w| w.order);
+    }
+}
+
+/// Most ways tried for one set of permanents.
+const MAX_WAYS: usize = 64;
+
+/// The units of the set that pays by `canon.rs` grain rule 2: the permanents smallest by (creatures, permanents,
+/// ascending refs), each with one way, the ways of the least life and then the first in order. A creature that taps for
+/// its own mana is not there for another's cost to tap (CR 602.2b, 118.3). `pays` says whether some units pay.
+pub fn best_units(perms: &[PayPermanent], pays: &dyn Fn(&[usize]) -> bool) -> Option<Vec<usize>> {
+    let n = perms.len();
+    if n == 0 {
+        return None;
+    }
+    if n > 14 {
+        return by_size(perms, pays);
+    }
+    let mut best: Option<((usize, usize, Vec<u16>), Vec<usize>)> = None;
+    for m in 0u32..(1 << n) {
+        let set: Vec<&PayPermanent> = (0..n).filter(|&i| m & (1 << i) != 0).map(|i| &perms[i]).collect();
+        let fresh = || set.iter().filter(|p| !p.used);
+        let rank = (fresh().filter(|p| p.creature).count(), fresh().count(), fresh().map(|p| p.source).collect());
+        if best.as_ref().is_some_and(|b| b.0 <= rank) {
+            continue;
+        }
+        if let Some(units) = best_ways(&set, pays) {
+            best = Some((rank, units));
+        }
+    }
+    best.map(|b| b.1)
+}
+
+/// Most sets [`by_size`] tries.
+const MAX_SETS: usize = 1 << 15;
+
+/// [`best_units`] for more permanents than every set of can be tried: by creatures, then by size, the smallest first,
+/// until some set of one size pays. Those already activated are in every set. `None` past [`MAX_SETS`] sets.
+fn by_size(perms: &[PayPermanent], pays: &dyn Fn(&[usize]) -> bool) -> Option<Vec<usize>> {
+    let of = |used: bool, creature: bool| (0..perms.len()).filter(move |&i| perms[i].used == used && (used || perms[i].creature == creature)).collect::<Vec<usize>>();
+    let (used, plain, creatures) = (of(true, false), of(false, false), of(false, true));
+    let mut tried = 0;
+    for c in 0..=creatures.len() {
+        for k in 0..=plain.len() {
+            let mut best: Option<(Vec<usize>, Vec<usize>)> = None;
+            let mut some = first_of(c);
+            loop {
+                let mut others = first_of(k);
+                loop {
+                    tried += 1;
+                    if tried > MAX_SETS {
+                        return None;
+                    }
+                    let mut fresh: Vec<usize> = some.iter().map(|&i| creatures[i]).chain(others.iter().map(|&i| plain[i])).collect();
+                    fresh.sort_unstable_by_key(|&i| perms[i].source);
+                    if best.as_ref().is_none_or(|b| fresh < b.0) {
+                        let mut set: Vec<&PayPermanent> = fresh.iter().chain(&used).map(|&i| &perms[i]).collect();
+                        set.sort_unstable_by_key(|p| p.source);
+                        if let Some(units) = best_ways(&set, pays) {
+                            best = Some((fresh, units));
+                        }
+                    }
+                    if !next_of(&mut others, plain.len()) {
+                        break;
+                    }
+                }
+                if !next_of(&mut some, creatures.len()) {
+                    break;
+                }
+            }
+            if let Some((_, units)) = best {
+                return Some(units);
+            }
+        }
+    }
+    None
+}
+
+/// The first choice of `k` places, and the next one after `at` among `n` places, in ascending order.
+fn first_of(k: usize) -> Vec<usize> {
+    (0..k).collect()
+}
+
+fn next_of(at: &mut [usize], n: usize) -> bool {
+    let k = at.len();
+    let Some(i) = (0..k).rev().find(|&i| at[i] < n - k + i) else { return false };
+    at[i] += 1;
+    for j in i + 1..k {
+        at[j] = at[j - 1] + 1;
+    }
+    true
+}
+
+/// The units of `set` by the ways that pay with the least life, then the first in order.
+fn best_ways(set: &[&PayPermanent], pays: &dyn Fn(&[usize]) -> bool) -> Option<Vec<usize>> {
+    let total = set.iter().map(|p| p.ways.len()).product::<usize>().min(MAX_WAYS);
+    let mut found: Option<(u32, Vec<usize>)> = None;
+    for combo in 0..total {
+        let (mut left, mut ways) = (combo, Vec::new());
+        for p in set.iter().rev() {
+            ways.push(&p.ways[left % p.ways.len()]);
+            left /= p.ways.len();
+        }
+        ways.reverse();
+        let pain = ways.iter().map(|w| w.pain).sum();
+        if found.as_ref().is_some_and(|f| f.0 <= pain) {
+            continue;
+        }
+        let units = set_units(set, &ways);
+        if pays(&units) {
+            found = Some((pain, units));
+        }
+    }
+    found.map(|f| f.1)
+}
+
+/// The units the permanents `set` make together, each by its way.
+fn set_units(set: &[&PayPermanent], ways: &[&PayWay]) -> Vec<usize> {
+    let mut busy: Vec<u16> = set.iter().zip(ways).filter(|(_, w)| w.taps).map(|(p, _)| p.source).collect();
+    let mut out = Vec::new();
+    for w in ways {
+        let Some((others, count, each)) = &w.tapping else {
+            out.extend(&w.units);
+            continue;
+        };
+        let free: Vec<u16> = others.iter().copied().filter(|r| !busy.contains(r)).collect();
+        let times = (free.len() / (*count).max(1)).min(w.units.len() / (*each).max(1));
+        busy.extend(&free[..times * count]);
+        out.extend(&w.units[..times * each]);
+    }
+    out
 }
 
 /// The creatures still to tap for a cost paid with power (crew, CR 702.122a), by place in `left` (the power each would

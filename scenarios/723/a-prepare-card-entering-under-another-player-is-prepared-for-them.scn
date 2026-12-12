@@ -1,0 +1,32 @@
+# A real creature (Oracle id 02125db4-4507-467a-ac0c-406de2c7d533) put onto the
+# battlefield under another player's control enters prepared (CR 723.3a,
+# 110.2a): its spell copy is the new controller's to cast (CR 723.3c), at the
+# sorcery timing of the spell, in the new controller's own main phase.
+scenario a-prepare-card-entering-under-another-player-is-prepared-for-them
+cites 723.3a 723.3c 614.1c
+source cr-rule 723.3a
+seats 4
+format commander
+tag designation oracle cast
+def "Stand-in Eater" oracle 02125db4-4507-467a-ac0c-406de2c7d533
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 graveyard "Stand-in Eater" as @eater
+card p2 battlefield "Stand-in Marsh"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 op PUT_ONTO_BATTLEFIELD @eater p2 0
+
+[expect]
+zone @eater battlefield
+prepared @eater
+count p1 exile 1
+decision p2 priority main1
+castable-as @eater prepared

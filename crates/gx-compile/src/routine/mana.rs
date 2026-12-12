@@ -20,7 +20,7 @@
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
 use super::{Compiled, Text};
-use crate::filter::Refusal;
+use crate::filter::{Refusal, RiderKey};
 use gx_ir::effect::Mana;
 use gx_ir::mana::ManaMore;
 use gx_ir::value::Value;
@@ -75,6 +75,58 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         return each_unit(any_units, class, c, t);
     }
     for &(m, n) in &x.mana {
+        let ty = m as u8;
+        let key = u16::from(class) | u16::from(ty) << 8 | GENERIC << 12;
+        let off = c.words.len();
+        c.words.push(u32::from(key) | u32::from(n) << 16);
+        c.adds.push((ty, 0));
+        t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+    }
+    Ok(())
+}
+
+/// Compiles mana that makes a trigger when spent (CR 106.6, 603.7a): one `ADD_MANA`
+/// per type, each word's class the rider's row (`Subtypes::rider_class`).
+pub(super) fn when_spent(
+    x: &gx_ir::mana::ManaWhenSpent,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    rider_units(&x.mana, &RiderKey::trigger(x), c, t)
+}
+
+/// Compiles mana that gives haste to the creature spell it is spent on (CR 106.6,
+/// 702.10): the same words, the class a haste row of the program's table. Any
+/// keyword but haste refuses `compile:mana rider keyword`.
+pub(super) fn haste(
+    x: &gx_ir::mana::ManaRider,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if x.keyword != gx_ir::keyword::Keyword::Haste || x.spell != gx_ir::mana::Use::Creature {
+        return Err("compile:mana rider keyword".into());
+    }
+    let key = RiderKey::haste(x);
+    rider_units(&x.mana, &key, c, t)?;
+    t.st.rider_note(key, None);
+    Ok(())
+}
+
+/// The words of a rider production: `mana` with the class of `key`'s row.
+fn rider_units(
+    mana: &[(Mana, u8)],
+    key: &RiderKey,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if mana
+        .iter()
+        .any(|(m, _)| matches!(m, Mana::Any | Mana::Chosen))
+    {
+        return Err("compile:mana rider colour".into());
+    }
+    let class = t.st.rider_class(key)?;
+    for &(m, n) in mana {
         let ty = m as u8;
         let key = u16::from(class) | u16::from(ty) << 8 | GENERIC << 12;
         let off = c.words.len();
@@ -146,6 +198,12 @@ pub(super) fn counted(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // One colour for the whole count, outside a mana ability (a mana ability
+    // is split into one ability per colour first, `routine::mana_choices`,
+    // CR 605.1a): chosen as the effect resolves (CR 608.2d).
+    if m == Mana::Any {
+        return counted_pick(per, count, c, t);
+    }
     let n = super::amount(count, c, t)?;
     let ty = m as u8;
     let (base, shift) = (c.words.len(), c.words.len() + 1);
@@ -158,5 +216,53 @@ pub(super) fn counted(
     t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
     t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
     t.lines.push(format!("ADD_MANA ctx.controller, r{w}"));
+    Ok(())
+}
+
+/// Compiles `per` mana of one colour for each of `count`, the colour chosen once
+/// as the effect resolves (CR 106.1, 608.2d): the count's amount is computed as
+/// in [`counted`], then `CHOOSE_VALUE` poses one option per colour in W U B R G
+/// order and each arm adds that colour's word with the amount.
+fn counted_pick(per: u8, count: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
+    let n = super::amount(count, c, t)?;
+    let shift = c.words.len();
+    c.words.push(1 << 16);
+    let mut bases = [0usize; 5];
+    for (b, &m) in bases.iter_mut().zip(&FIVE) {
+        let ty = m as u8;
+        *b = c.words.len();
+        c.words.push(u32::from(u16::from(ty) << 8 | GENERIC << 12));
+        c.adds.push((ty, 0));
+    }
+    let (w, d, e, u) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("MUL r{w}, {n}, #{per}"));
+    t.lines.push(format!("MIN r{w}, r{w}, #{MOST}"));
+    t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
+    t.lines.push(format!(
+        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
+        gx_prog::op::OPTION_BASE + 5
+    ));
+    let mut ends = Vec::with_capacity(4);
+    for (i, &base) in bases.iter().enumerate() {
+        let skip = (i + 1 < FIVE.len()).then(|| {
+            t.lines.push(format!("EQ r{e}, r{d}, #{i}"));
+            let at = t.pc();
+            t.lines.push(String::new());
+            at
+        });
+        t.lines.push(format!("ADD r{u}, r{w}, k@F{base}"));
+        t.lines.push(format!("ADD_MANA ctx.controller, r{u}"));
+        if let Some(at) = skip {
+            ends.push(t.pc());
+            t.lines.push(String::new());
+            let next = t.pc();
+            t.lines[at] = format!("JUMP_IF_NOT r{e}, #{next}");
+        }
+    }
+    let end = t.pc();
+    for at in ends {
+        t.lines[at] = format!("JUMP #{end}");
+    }
     Ok(())
 }

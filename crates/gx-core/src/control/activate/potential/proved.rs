@@ -33,6 +33,16 @@ pub fn proved_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
 }
 
+/// The units of a mana ability that adds several, each of a type its controller
+/// picks as it resolves (CR 106.1): their restriction key with no type, the
+/// types as a mask, and how many. `None` for any other ability.
+/// Read-only: nothing in the engine calls it.
+#[cold]
+#[inline(never)]
+pub fn each_unit(ab: &Ability<'_>, snow: bool) -> Option<(u16, u8, u8)> {
+    super::each::shape(ab, snow).map(|e| (e.key, e.mask, e.n))
+}
+
 /// Activation budget for a mana-costed mana ability `ab` of `slot` for `seat`
 /// (0 if not ready, 1 if tap/self-sac/once, else counter cap or `REPEAT`).
 #[cold]
@@ -53,6 +63,7 @@ pub fn coupled_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// kind of each leg that taps or sacrifices permanents and each of its
 /// candidates. `chars` must be pulled.
 /// Read-only: nothing in the engine calls it.
+/// Counters the cost removes from its own source limit it too (CR 118.3).
 #[cold]
 #[inline(never)]
 pub fn object_reps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -89,5 +100,6 @@ pub fn object_reps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         });
         reps = reps.min(u8::try_from(have / want).unwrap_or(u8::MAX));
     }
-    reps
+    let (counters, _) = costs::remove_reps(cx, slot, ab, 0);
+    reps.min(u8::try_from(counters).unwrap_or(u8::MAX))
 }

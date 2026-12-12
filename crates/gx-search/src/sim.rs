@@ -247,6 +247,10 @@ pub struct Config {
     /// The order of a target decision's candidates after the base answer
     /// ([`CandOrder`]); `prior_top_k` widens in this order.
     pub cand_order: CandOrder,
+    /// Whether a root with more moves than `candidates` keeps one drawn at
+    /// random from those the cut leaves out in its last slot
+    /// (`tree::random`; self-play).
+    pub cand_random: bool,
     /// Whether opponent nodes maximise their own share (`true`, default max-n)
     /// or minimise the searching seat's share (`false`, paranoid TP-MCTS).
     pub max_n: bool,
@@ -368,6 +372,7 @@ impl Config {
         opponent_nodes: true,
         opponent_focus: OpponentFocus::All,
         cand_order: CandOrder::Key,
+        cand_random: false,
         max_n: true,
         opponent_limit: MAX_CANDIDATES as u8,
         skip_pass: false,
@@ -389,6 +394,18 @@ impl Config {
 }
 
 impl Config {
+    /// The snapshot slots a search of `sims` simulations (the decision's
+    /// budget, a pool's maximum) keeps: `node_cache`, except that exactly the
+    /// default `256` is raised to `1024` above 5,000 simulations (a slot is
+    /// about 220 KB). Clamped to `tree::MAX_SNAPS` by the caller.
+    pub const fn snap_slots(&self, sims: u32) -> u32 {
+        if self.node_cache == 256 && sims > 5000 {
+            1024
+        } else {
+            self.node_cache as u32
+        }
+    }
+
     /// The decisions a leaf settle may answer after a walk that answered
     /// `spent`: `settle_cap` a boundary for [`Settle::Turns`], else what the
     /// walk cap has left (every other mode, as before the turn horizon).

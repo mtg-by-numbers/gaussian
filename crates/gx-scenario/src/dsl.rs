@@ -25,6 +25,7 @@ pub use ext::{BASE_EXPECTS, BASE_SETUPS, EXT_GROUPS, ExtGroup, ExtWord};
 use std::collections::BTreeSet;
 use std::fmt;
 pub use words::ability::{Aim, FilterWords, LegWord, Owner};
+pub use words::again::CauseOn;
 pub use words::cr2_combat::{Cant, Restriction};
 pub use words::cr2_delayed::{Lasting, Later, Until, UntilAction, UntilOneShot, UntilWhen};
 pub use words::cr2_layers::{Cr2LayersWords, LayerOp, LayerPart, LayerScope};

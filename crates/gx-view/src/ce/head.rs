@@ -134,9 +134,11 @@ pub mod dyn_code {
     /// quiet test reads the seats from [`super::MONARCH_SEATS_SHIFT`]. One bit
     /// for both codes: they read the same things.
     pub const HOST_MONARCH: u16 = 1 << 8;
-    /// `static_cond::YARD_AT_LEAST`: reads which cards are in which graveyard
-    /// (slot `ZONE`, `INCARNATION`), their printed types (`CHARS_BASE`) and the
-    /// source's controller (`CONTROLLER`).
+    /// `static_cond::YARD_AT_LEAST`, `YARD_TYPES_AT_LEAST` and `HAND_AT_LEAST`:
+    /// read which cards are in which graveyard or hand (slot `ZONE`,
+    /// `INCARNATION`), their printed types (`CHARS_BASE`) and the source's
+    /// controller (`CONTROLLER`). One bit for the three: they read the same
+    /// things.
     pub const YARD_AT_LEAST: u16 = 1 << 9;
     /// `static_cond::LINKED_CREATURE_CARD`: reads which cards are in exile
     /// (slot `ZONE`, `INCARNATION`) and their printed types (`CHARS_BASE`);
@@ -184,7 +186,9 @@ pub mod dyn_code {
             static_cond::HOST_CONTROLLER_MONARCH | static_cond::HOST_CONTROLLER_NOT_MONARCH => {
                 HOST_MONARCH
             }
-            static_cond::YARD_AT_LEAST => YARD_AT_LEAST,
+            static_cond::YARD_AT_LEAST
+            | static_cond::YARD_TYPES_AT_LEAST
+            | static_cond::HAND_AT_LEAST => YARD_AT_LEAST,
             static_cond::LINKED_CREATURE_CARD => LINKED_CREATURE_CARD,
             static_cond::TURN_HISTORY => TURN_HISTORY,
             static_cond::HOST_MATCHES => HOST_CHARS,
@@ -200,10 +204,17 @@ pub mod dyn_code {
 
 /// Header flag: the entry set changed since `chars` last consumed it.
 pub const CHANGED: u16 = 1;
-/// Header flag: the change is more than static entries added or gone (a
-/// record or control entry changed, the set was rebuilt from zero), so
-/// `chars` walks every slot. Cleared with `CHANGED`.
+/// Header flag: the change is more than entries that came or went narrowly (a
+/// control entry, a removal of abilities or a counted effect did, or a record
+/// changed in place), so `chars` walks every slot an entry can reach. Cleared
+/// with `CHANGED`.
 pub const WIDE: u16 = 2;
+/// Header flag: the set was rebuilt from zero or over the old one, so nothing
+/// says what the old entries reached and `chars` walks every slot. Cleared with
+/// `CHANGED`.
+pub const UNKNOWN: u16 = 4;
+/// What consuming a change clears.
+pub const ALL_FLAGS: u16 = CHANGED | WIDE | UNKNOWN;
 /// First byte of the delta set: S bits, the slots the entries added or
 /// removed since `chars` last consumed may reach.
 pub const DELTA: usize = 16;

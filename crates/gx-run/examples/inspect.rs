@@ -12,8 +12,6 @@
 //! its turn hashes. A record of another commit opens as unverified: the check
 //! line says which turn first differs. Exits 1 at a refusal.
 
-gx_alloc::install!();
-
 use std::process::ExitCode;
 
 use gx_log::game::Refused;

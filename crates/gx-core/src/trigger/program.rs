@@ -304,9 +304,10 @@ fn from_zone_ok<G: EmitStore + ?Sized>(
 }
 
 /// Whether seat `s` stands in relation `rel` to controller `ctl`.
-fn seat_ok(rel: u8, s: u8, ctl: u8) -> bool {
+pub(super) fn seat_ok(rel: u8, s: u8, ctl: u8) -> bool {
     match rel {
-        seat::YOU => s == ctl,
+        // Engine point (CR 113.8, 508.3d): another seat is the controller's.
+        seat::YOU => s == ctl || gx_state::mutant::on("trigger-you-is-any-seat"),
         seat::OPPONENT => s != ctl,
         _ => true,
     }
@@ -384,6 +385,42 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
 }
 
+/// Whether the event at `at` is the cause an extra-trigger row names (CR 603.2d):
+/// a zone change of the class `c.on` names, then the row's seat, relation and
+/// filter tests as for a trigger row, read for `you`, the extra-trigger
+/// permanent's controller, and for the ability entry `e` triggers.
+pub(super) fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    c: &gx_prog::again::Cause,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    you: u8,
+) -> bool {
+    let ev = at.ev;
+    if ev.event_kind() != Some(K::ZoneMove) {
+        return false;
+    }
+    let class = zone::zone_class(
+        ev.cause,
+        at.from,
+        zone::unpack_dest(ev.c()).0,
+        g.regions().n,
+    );
+    if gx_view::trig_index::zone_classes(c.on) & (1 << class as u16) == 0 {
+        return false;
+    }
+    let t = gx_prog::spell::Trigger {
+        on: c.on,
+        seat: c.seat,
+        this: c.this,
+        filter: c.filter,
+        effect: gx_prog::spell::Spell::default(),
+    };
+    event_ok(g, d, prog, &t, e, at, you)
+}
+
 /// The event and subject tests of row `t` (everything before its
 /// condition).
 fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -443,12 +480,13 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 return false;
             }
         }
-        // CR 701.62b ("whenever a player manifests dread") and CR 701.54d
-        // ("whenever the Ring tempts you").
+        // CR 701.62b ("whenever a player manifests dread"), CR 701.54d
+        // ("whenever the Ring tempts you") and CR 700.13 (a crime).
         Some(K::Act) => {
             let want = match t.on {
                 gx_prog::spell::On::ManifestDread => act_kind::MANIFEST_DREAD,
                 gx_prog::spell::On::RingTempts => act_kind::RING_TEMPTS,
+                gx_prog::spell::On::CommitsCrime => act_kind::CRIME,
                 _ => return false,
             };
             return ev.cause == want && seat_ok(t.seat, event_seat(g, ev), ctl);

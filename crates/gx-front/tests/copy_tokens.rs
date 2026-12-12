@@ -90,6 +90,17 @@ fn an_added_type_a_removed_supertype_and_a_keyword_lower() {
     assert_eq!(one(HASTE).map(|e| e.add_keywords), Ok(vec![Keyword::Haste]));
 }
 
+/// Red on main: `CopyException::SetName`. A name is carried as the string.
+#[test]
+fn a_name_lowers() {
+    let list = r#"[{"args":"Stand In","kind":"SetName"},{"args":{"power":{"args":4,"kind":"Constant"},
+        "toughness":{"args":4,"kind":"Constant"}},"kind":"SetPowerToughness"}]"#;
+    let e = one(list).expect("lowers");
+    assert_eq!((e.name.as_deref(), e.set_pt), (Some("Stand In"), Some((4, 4))));
+    let twice = r#"[{"args":"A","kind":"SetName"},{"args":"B","kind":"SetName"}]"#;
+    assert_eq!(one(twice), Err("CopyException::SetName".to_owned()));
+}
+
 /// A copy that enters tapped keeps its flag (the op's tapped bit).
 #[test]
 fn a_tapped_copy_lowers_with_its_flag() {
@@ -104,7 +115,7 @@ fn the_other_exceptions_refuse_by_their_kind() {
     let cases = [
         (r#"[{"args":["Creature"],"kind":"SetCardTypes"}]"#, "SetCardTypes"),
         (r#"[{"args":["Elf"],"kind":"SetTypes"}]"#, "SetTypes"),
-        (r#"[{"args":"Name","kind":"SetName"}]"#, "SetName"),
+        (r#"[{"args":7,"kind":"SetName"}]"#, "SetName"),
         (r#"[{"kind":"RemoveManaCost"}]"#, "RemoveManaCost"),
         (
             r#"[{"args":{"power":{"args":{"kind":"Count"},"kind":"Computed"},"toughness":

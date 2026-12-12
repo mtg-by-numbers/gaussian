@@ -1,0 +1,94 @@
+# A creature that can't attack unless its controller controls another artifact
+# (real creature, Oracle id 6410e2bb-5ae6-4190-8b4a-6b2d5c9dff8d, a 4/5
+# artifact creature) is checked when attackers are declared (CR 508.1c): the
+# count is the board of that moment, not of the turn's start. In the first
+# combat of the turn another artifact of its controller lifts the restriction;
+# that artifact is destroyed before the extra combat of the same turn (CR
+# 500.8), and the second declaration no longer offers the creature. The
+# extra combat comes from a real creature (Oracle id
+# d4f28a4b-d821-4132-bdec-4c528318f8e2) whose attack trigger, paid for with
+# seven lands, adds one. The other seat's artifact never counted, and the
+# creature is no artifact of its own count.
+scenario a-restriction-under-a-count-follows-the-board-between-two-combats
+cites 508.1c 611.3a 500.8
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat static oracle multiplayer
+def "Gated Serpent" oracle 6410e2bb-5ae6-4190-8b4a-6b2d5c9dff8d
+def "Idle Sentinel" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+def "Plain Relic" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Charger" oracle d4f28a4b-d821-4132-bdec-4c528318f8e2
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Gated Serpent" as @serpent
+card p1 battlefield "Plain Relic" as @relic
+card p1 battlefield "Stand-in Charger" as @charger
+card p1 battlefield "Idle Sentinel" as @wall
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 battlefield "Red Peak" as @m4
+card p1 battlefield "Red Peak" as @m5
+card p1 battlefield "Red Peak" as @m6
+card p1 battlefield "Red Peak" as @m7
+card p2 battlefield "Plain Relic"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @serpent p2
+offered attack @charger p2
+
+[actions]
+p1 attack @serpent p2
+p1 attack @charger p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 activate @m6
+p1 activate @m7
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 op DESTROY @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @charger p2
+not-offered attack @serpent p2
+not-offered attack @wall p2

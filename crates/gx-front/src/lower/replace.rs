@@ -33,9 +33,9 @@
 
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Repl};
+use gx_ir::ability::{Ability, DamageClass, Repl};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -59,7 +59,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/4";
+pub const VERSION: &str = "replace/5";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -336,4 +336,111 @@ pub(crate) fn add_constant(v: &Value) -> Option<u8> {
 /// Whether `v` is the event's amount ("that much", CR 603.2).
 fn is_event_amount(v: &Value) -> bool {
     kind(v) == Some("EventAmount")
+}
+
+/// What a static's body does to a damage event (CR 614.1a, 615.1): the change
+/// the M1P-8a lane has read from its `EventChange`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DamageChange {
+    /// Prevent all of it (CR 615.1).
+    PreventAll,
+    /// Prevent `n` of it (CR 615.10).
+    PreventUpTo(u8),
+    /// Add `n` to it.
+    Plus(u8),
+    /// Multiply it by `n` (`n` from 2).
+    Times(u8),
+}
+
+/// The general arm of the static damage replacements, asked after every fixed
+/// shape said no (`lanes::m1p_dmgrepl`): any source filter and any recipients
+/// (CR 614.1a, 615.1); the compile decides which filters it can name. A source of
+/// kind `Permanent` is also on the battlefield, one of kind `Spell` on the stack
+/// (CR 109.2, 110.1); any other kind answers `None`. `d` is a plain damage event.
+pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
+    let kind_of = |s: &str| match s {
+        "Any" => Some(DamageClass::Any),
+        "Combat" => Some(DamageClass::Combat),
+        "Noncombat" => Some(DamageClass::Noncombat),
+        _ => None,
+    };
+    let dk = kind_of(field(d, "kind").str()?)?;
+    let recipients = field(d, "recipients");
+    let (objects, players) = if recipients.str() == Some("Any") {
+        (Some(Filter::Any), Some(PlayerSet::All))
+    } else if let Some(o) = recipients.get("Objects") {
+        (Some(filter::filter(o).ok()?), None)
+    } else if let Some(p) = recipients.get("Players") {
+        (None, Some(filter::player_set(p).ok()?))
+    } else {
+        let r = recipients.get("ObjectsAndPlayers")?;
+        let both = r.obj().is_some_and(|m| m.len() == 2)
+            && r.get("objects").is_some()
+            && r.get("players").is_some();
+        if !both {
+            return None;
+        }
+        (
+            Some(filter::filter(field(r, "objects")).ok()?),
+            Some(filter::player_set(field(r, "players")).ok()?),
+        )
+    };
+    let sources = filter::filter(field(d, "sources")).ok()?;
+    let sources = match field(d, "source_kind").str()? {
+        "Any" => sources,
+        "Permanent" => on_zone(sources, Zone::Battlefield),
+        "Spell" => on_zone(sources, Zone::Stack),
+        _ => return None,
+    };
+    // "Prevent all combat damage that would be dealt to this" is the M1 shape.
+    if change == DamageChange::PreventAll
+        && dk == DamageClass::Combat
+        && sources == Filter::Any
+        && objects == Some(Filter::SameObject(ObjRef::Source))
+        && players.is_none()
+    {
+        return None;
+    }
+    let none = || Filter::Not(Box::new(Filter::Any));
+    match change {
+        DamageChange::PreventAll => Some(Repl::PreventDamage {
+            sources,
+            objects: objects.unwrap_or_else(none),
+            players,
+            kind: dk,
+        }),
+        DamageChange::PreventUpTo(amount) => Some(Repl::PreventDamageAmount {
+            sources,
+            objects,
+            players,
+            kind: dk,
+            amount,
+        }),
+        // These two name both recipient sets; with objects only there is no
+        // player set that means none, so that shape keeps its refusal.
+        DamageChange::Plus(amount) => Some(Repl::DamagePlus {
+            sources,
+            objects: objects.unwrap_or_else(none),
+            players: players?,
+            kind: dk,
+            amount,
+        }),
+        DamageChange::Times(factor) if dk == DamageClass::Any => Some(Repl::DamageMultiply {
+            sources,
+            objects: objects.unwrap_or_else(none),
+            players: players?,
+            factor,
+        }),
+        DamageChange::Times(_) => None,
+    }
+}
+
+/// `f` and also in zone `z`.
+fn on_zone(f: Filter, z: Zone) -> Filter {
+    let z = Filter::Zone(z);
+    if f == Filter::Any {
+        z
+    } else {
+        Filter::AllOf(vec![f, z])
+    }
 }

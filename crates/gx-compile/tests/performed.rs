@@ -182,3 +182,12 @@ fn damage_to_a_target_refuses_the_read() {
         "compile:performed amount"
     );
 }
+
+/// CR 700.8: "you gain life equal to the size of your party" is one `GET` of
+/// the seat's `PARTY` property (25) into the amount.
+#[test]
+fn a_party_size_is_one_get_of_the_seat() {
+    let gain = Effect::GainLife(you(), num(Expr::PartySize(PlayerRef::You)));
+    let got = compile(vec![gain]).expect("compiles");
+    same(&got, &["GET r0, ctx.controller, #25", "GAIN_LIFE ctx.controller, r0"]);
+}

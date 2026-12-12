@@ -8,7 +8,8 @@ use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::step::id as step_id;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, cast, step};
 use gx_core::legal::{self, class, code};
-use gx_core::mana::rider::{GRANT_EOT, class as rclass};
+use gx_core::mana::rider::{GRANT_EOT, GRANT_INDEF, class as rclass};
+use gx_prog::mana_rider::{self as table, Row};
 use gx_core::mana::{admits, plan};
 use gx_core::marks::link;
 use gx_prog::filter::Subtypes;
@@ -31,10 +32,21 @@ type C<'a, 'e> = Ctx<'a, 'e, Undo, (), S, StoreRng>;
 const R: u8 = 3;
 const RED: Pips = [0, 0, 0, 1, 0, 0, 0, 0];
 const DECK: [u16; 20] = [1; 20];
+const TWO: Pips = [0, 0, 0, 1, 0, 0, 0, 1];
+/// The test program's table: haste for any creature spell until end of turn
+/// (row 0), for as long as it stays (1), for a creature spell of subtype 1 (2).
+const fn row(test: u8, arg: u16, grant: u8) -> Row {
+    Row { test, arg, grant, routine: 0 }
+}
+const ROWS: [Row; 3] = [
+    row(table::ANY_CREATURE, 0, table::HASTE_EOT),
+    row(table::ANY_CREATURE, 0, table::HASTE_INDEF),
+    row(table::CREATURE_SUBTYPE, 1, table::HASTE_EOT),
+];
 const RW: [[u32; 1]; 3] = [
-    [mana::word(mana::key(rclass(false, 0), R, 2), 1)],
-    [mana::word(mana::key(rclass(true, 0), R, 2), 1)],
-    [mana::word(mana::key(rclass(false, 1), R, 2), 1)],
+    [mana::word(mana::key(rclass(0), R, 2), 1)],
+    [mana::word(mana::key(rclass(1), R, 2), 1)],
+    [mana::word(mana::key(rclass(2), R, 2), 1)],
 ];
 
 fn pool_of(u: &[(u8, u8)]) -> [u32; mana::CELLS] {
@@ -47,13 +59,11 @@ fn pool_of(u: &[(u8, u8)]) -> [u32; mana::CELLS] {
 
 #[test]
 fn admits_plan_and_restricted_preference() {
-    for ind in [false, true] {
-        for sub in [0u8, 1, 2, 63] {
-            let k = mana::key(rclass(ind, sub), R, mana::GENERIC);
-            assert!(admits(0, k) && admits(2, k) && admits(u128::MAX, k));
-        }
+    for row in [0u8, 1, 2, 63, 127] {
+        let k = mana::key(rclass(row), R, mana::GENERIC);
+        assert!(admits(0, k) && admits(2, k) && admits(u128::MAX, k));
     }
-    let pool = pool_of(&[(rclass(false, 0), 1)]);
+    let pool = pool_of(&[(rclass(0), 1)]);
     let armed = gx_alloc::check::arm();
     assert_eq!(
         plan(&pool, &[0, 0, 0, 0, 0, 0, 0, 1], 0).map(|t| t[0]),
@@ -61,17 +71,18 @@ fn admits_plan_and_restricted_preference() {
     );
     assert_eq!(armed.disarm(), 0);
     // Rider is not restricted: plain cell 0 beats rider cell 1; class 1 beats both.
-    let t = plan(&pool_of(&[(0, 1), (rclass(false, 0), 1)]), &RED, 2).unwrap();
+    let t = plan(&pool_of(&[(0, 1), (rclass(0), 1)]), &RED, 2).unwrap();
     assert_eq!((t[0], t[1]), (1, 0));
-    let t = plan(&pool_of(&[(0, 1), (rclass(true, 0), 1), (1, 1)]), &RED, 2).unwrap();
+    let t = plan(&pool_of(&[(0, 1), (rclass(1), 1), (1, 1)]), &RED, 2).unwrap();
     assert_eq!((t[0], t[1], t[2]), (0, 0, 1));
 }
 
-// Cards: 2=Goblin creature, 3=Elf creature, 4=Goblin enchantment, 5=Rider stone artifact.
+// Cards: 2=Goblin creature, 3=Elf creature, 4=Goblin enchantment, 5=Rider stone artifact,
+// 6=Goblin creature that costs two.
 struct Book([Op; 3], [Op; 1]);
 impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
-        let types = [0, 0, CREATURE, CREATURE, ENCHANTMENT, ARTIFACT][usize::from(c).min(5)];
+        let types = [0, 0, CREATURE, CREATURE, ENCHANTMENT, ARTIFACT, CREATURE][usize::from(c).min(6)];
         Face {
             types,
             power: 2,
@@ -80,14 +91,15 @@ impl Program for Book {
         }
     }
     fn subtypes(&self, c: u16, _: u8) -> Subtypes {
-        [[0; 4], [0; 4], [1, 0, 0, 0], [2, 0, 0, 0], [1, 0, 0, 0]][usize::from(c).min(4)]
+        [[0; 4], [0; 4], [1, 0, 0, 0], [2, 0, 0, 0], [1, 0, 0, 0], [0; 4], [1, 0, 0, 0]]
+            [usize::from(c).min(6)]
     }
-    fn mana_subtypes(&self) -> &[u16] {
-        &[1]
+    fn mana_riders(&self) -> &[Row] {
+        &ROWS
     }
     fn spell(&self, c: u16, f: u8) -> Option<Spell<'_>> {
-        (f == 0 && (2..=4).contains(&c)).then_some(Spell {
-            cost: RED,
+        (f == 0 && ((2..=4).contains(&c) || c == 6)).then_some(Spell {
+            cost: if c == 6 { TWO } else { RED },
             timing: Timing::Sorcery,
             ops: &self.1,
             regs: 1,
@@ -199,8 +211,9 @@ impl W {
     }
 }
 
-#[test]
-fn indefinite_subtype_and_copy_riders() {
+/// A started four-seat game: the rider stone on the battlefield under seat 0 (slot
+/// returned), the cards `hand` in seat 0's hand (slots returned).
+fn world<const N: usize>(hand: [u16; N]) -> (W, u16, [usize; N]) {
     let (mut a, mut r) = ([Op::ZERO; 3], [Op::ZERO; 1]);
     assemble("ADD_MANA ctx.controller, k0\nRET", &mut a).unwrap();
     assemble("RET", &mut r).unwrap();
@@ -218,14 +231,18 @@ fn indefinite_subtype_and_copy_riders() {
         format: 0,
     };
     w.cx(|c| game::start_with(c, &setup, Options { autopay: true }).unwrap());
-    let (st, mut hs) = (
-        w.mv(300, zone::battlefield(4), 5, Cause::Create) as u16,
-        [0; 5],
-    );
+    let st = w.mv(300, zone::battlefield(4), 5, Cause::Create) as u16;
     w.g.slots[st as usize].set_controller(0);
-    for (k, &c) in [2u16, 2, 3, 4, 2].iter().enumerate() {
+    let mut hs = [0; N];
+    for (k, &c) in hand.iter().enumerate() {
         hs[k] = w.mv(310 + k as u32, zone::hand(0), c, Cause::Create);
     }
+    (w, st, hs)
+}
+
+#[test]
+fn indefinite_subtype_and_copy_riders() {
+    let (mut w, st, hs) = world([2, 2, 3, 4, 2]);
     let d = w.main1(0);
     let armed = gx_alloc::check::arm();
     let d = w.cast(&d, st, 1, hs[0]);
@@ -250,4 +267,73 @@ fn indefinite_subtype_and_copy_riders() {
     w.mv(w.obj(hs[0]), zone::graveyard(0), 0, Cause::Effect);
     let _ = w.run(Some((&d, 0)));
     assert!((0..w.g.ce.len()).all(|k| w.g.ce_free[k / 32] & (1 << (k % 32)) != 0));
+}
+
+/// The live rows of `w`'s links that mark rider mana (`link`).
+fn marks(w: &W, link: u16) -> Vec<(u32, u16)> {
+    (0..w.g.links.len())
+        .filter(|&k| w.g.links_free[k / 32] & (1 << (k % 32)) == 0)
+        .map(|k| &w.g.links[k])
+        .filter(|l| l.link == link)
+        .map(|l| (l.owner, l.value))
+        .collect()
+}
+
+/// Two units of two rows pay one spell (CR 106.6, 400.7): both rows mark it, and the
+/// permanent it becomes has the haste once, for as long as it stays (CR 611.2c).
+#[test]
+fn two_riders_on_one_spell_give_haste_once() {
+    let (mut w, st, hs) = world([6]);
+    let d = w.main1(0);
+    let d = w.pick(&d, code(class::MANA, operand(st, 0)));
+    let d = w.pick(&d, code(class::MANA, operand(st, 1)));
+    let mut d = w.pick(&d, code(class::CAST, cast::operand(hs[0] as u16, 0, 0)));
+    let o = w.obj(hs[0]);
+    assert_eq!(marks(&w, link::MANA_RIDER), [(o, GRANT_EOT | GRANT_INDEF)]);
+    for _ in 0..4 {
+        d = w.run(Some((&d, 0)));
+    }
+    assert!(w.haste(hs[0]));
+    let live = |w: &W| (0..w.g.ce.len()).filter(|k| w.g.ce_free[k / 32] & (1 << (k % 32)) == 0).count();
+    assert_eq!(live(&w), 1, "one grant, not two");
+    let d = w.main1(1);
+    let _ = w.run(Some((&d, 0)));
+    assert!(w.haste(hs[0]), "the longer grant outlasts the turn");
+}
+
+/// A cast taken back (CR 734.1) leaves no mark on the spell and gives the unit back
+/// to the pool as it was, rider included.
+#[test]
+fn a_cast_taken_back_leaves_no_mark_and_keeps_the_unit() {
+    let (mut w, st, hs) = world([2]);
+    let d = w.main1(0);
+    let d = w.pick(&d, code(class::MANA, operand(st, 0)));
+    let pool = |w: &W| {
+        (0..mana::CELLS)
+            .map(|i| mana::cell(&w.g.seats[0].mana_pool, i))
+            .filter(|&c| mana::count(c) > 0)
+            .map(|c| (mana::class(mana::key_of(c)), mana::count(c)))
+            .collect::<Vec<_>>()
+    };
+    let before = pool(&w);
+    assert_eq!(before, [(rclass(0), 1)]);
+    let _ = d;
+    // Begin the cast and step it to just after the payment, then take it back.
+    let live = w.cx(|c| {
+        cast::begin(c, 0, cast::operand(hs[0] as u16, 0, 0)).unwrap();
+        loop {
+            let f = c.top().filter(|f| f.kind == gx_core::control::FrameKind::Cast);
+            let f = f.expect("the payment marks the spell before the cast ends");
+            cast::run(c, f).unwrap();
+            if (0..c.g.links.len()).any(|k| c.g.links_free[k / 32] & (1 << (k % 32)) == 0) {
+                break;
+            }
+        }
+        let f = c.top().expect("the cast frame");
+        cast::abandon(c, f).unwrap();
+        true
+    });
+    assert!(live);
+    assert!(marks(&w, link::MANA_RIDER).is_empty());
+    assert_eq!(pool(&w), before);
 }

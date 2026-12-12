@@ -381,6 +381,22 @@ requirements (`BlockRequire`, `BeBlockedRequire`, `LureRequire` through
 (`AttackCost`, `BlockCost` through `combat::checks` and `combat::pay`,
 508.1a, 508.1g-508.1j, 509.1d-509.1f) are built.
 
+Myriad (702.116a, 702.116b) is one `On::Attacks` row per instance
+(`gx-compile::mech::myriad`): the controller's `CHOOSE_MAY` for each opponent
+but the defending player in turn order, then one batch of
+`CREATE_TOKEN_COPY_TAPPED`, each token `ENTER_ATTACKING` its seat (never
+declared, 508.4), and a once-only delayed record of the engine routine
+`MYRIAD_EXILE` at the end of combat step (603.7a), one per token. The token
+attacks the player; a planeswalker the opponent controls is not offered.
+
+A defined token that enters attacking (`Effect::CreateTokensAttacking`,
+`gx-compile::routine::tokens`, 508.4, 506.3) is collected (`COLLECT_NEXT`), then
+each token is `ENTER_ATTACKING` what its source attacks (`GET #ATTACKED`, dead
+for an enchantment), again at the first live opponent, and `RESELECT`ed. Inside
+a for-each-opponent loop it is `ENTER_ATTACKING` at the loop's seat, with no
+choice. The token is never declared; one that may not attack only enters. Each
+opponent's token of such a loop is made in its own step, not one batch.
+
 ### Read-sets and write-sets
 
 <details>

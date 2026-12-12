@@ -573,8 +573,9 @@ fn a_count_of_your_graveyard_is_a_yard_condition() {
     );
 }
 
-/// Another player's graveyard is not "your graveyard" (CR 404.1), and a hand
-/// count is no graveyard count: neither lowers to one.
+/// Another player's graveyard is not "your graveyard" (CR 404.1), nor is
+/// another player's hand your hand (CR 402.1); your own hand is a hand
+/// condition, no graveyard one.
 #[test]
 fn another_players_graveyard_or_a_hand_is_no_yard_condition() {
     let them = r#"{"kind":"One","args":{"kind":"TargetPlayer"}}"#;
@@ -583,8 +584,12 @@ fn another_players_graveyard_or_a_hand_is_no_yard_condition() {
         "shape:static count"
     );
     assert_eq!(
-        refused(&yard_compare(YOU, "Hand", r#"{"kind":"Any"}"#, 7)),
+        refused(&yard_compare(them, "Hand", r#"{"kind":"Any"}"#, 7)),
         "shape:static count"
+    );
+    assert_eq!(
+        lower_cond(&yard_compare(YOU, "Hand", r#"{"kind":"Any"}"#, 7)),
+        Ok(StaticCond::HandAtLeast(7))
     );
 }
 

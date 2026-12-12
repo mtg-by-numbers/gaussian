@@ -28,6 +28,15 @@ rust_library(
 gx_tests(
     lib = ":gx_compile",
     card_data = [
+        "flush_pool",
+        "annihilator",
+        "attacks_player",
+        "chosen_value",
+        "granted_trigger",
+        "nth_each_turn",
+        "pool_digital_default",
+        "prepare_rows",
+        "start_engines",
         "backup",
         "boast",
         "adventure_rows",
@@ -89,6 +98,7 @@ gx_tests(
         "fx10_layout_pool",
         "graft",
         "kicked_target_real",
+        "prepare_rows",
         "snow_mana",
         "split_mech_rows",
         "split_rows",

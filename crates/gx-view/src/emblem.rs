@@ -19,11 +19,25 @@ pub fn is_emblem(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
         && prog.face(slot.card, slot.face).types == 0
 }
 
+/// Whether `slot` is a dungeon card in the command zone (CR 309.2b): not an
+/// emblem, whose face has the Dungeon type.
+#[inline]
+pub fn is_dungeon(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
+    slot.zone == zone::command(n)
+        && prog.face(slot.card, slot.face).types & crate::sba_cand::ty::DUNGEON != 0
+}
+
 /// Whether the abilities of `slot` function where it is: a permanent's on the
-/// battlefield, an emblem's in the command zone (CR 114.4).
+/// battlefield, an emblem's in the command zone (CR 114.4), a dungeon's room
+/// abilities there too (CR 309.4).
 #[inline]
 pub fn functions(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
-    slot.zone == zone::battlefield(n) || is_emblem(slot, prog, n)
+    slot.zone == zone::battlefield(n)
+        || is_emblem(slot, prog, n)
+        // Engine point (CR 309.4): a dungeon's abilities do not function.
+        || (slot.zone == zone::command(n)
+            && is_dungeon(slot, prog, n)
+            && !gx_state::mutant::on("dungeon-inert"))
 }
 
 /// Whether a command-zone object of `zone_b` with a face of `types` and the

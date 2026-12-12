@@ -1,0 +1,297 @@
+//! `gx-front::lower::lanes::pay_by_doing`: "you may [do something]; if you do,
+//! [effect]" where the thing done is an action of the controller, not a cost
+//! (CR 118.12, 121.3, 608.2c, 608.2d).
+//!
+//! The release spells it as an optional `PayCost` of the controller with one
+//! cost part, a `Draw` or a `PlayerAction`, then an `If` on it with an empty
+//! else arm. An action is done, not paid, so the shared lowering refuses both
+//! parts. The lane reads the pair in any instruction list and lowers it to one
+//! [`Effect::May`] over the action and the `then` arm, as a plain "you may"
+//! around both steps does (608.2d): one question, nothing after it on a no
+//! (608.2c), a draw from an empty library still chosen (121.3).
+//!
+//! The action is one the controller does: a draw, a gain or loss of life,
+//! damage, a token, a counter or a pump, a destroy or a move, naming no object
+//! but the source and the ability's targets; a discard of cards from the hand
+//! (a count or the whole hand, which a later step may read, 608.2c); or one card
+//! chosen from the hand and moved. A target may be gone when the question
+//! comes: the compile then asks nothing and runs no step (118.3, 608.2d). A
+//! chosen, observed or recorded object outside that one pick, or the event's
+//! subject, keeps its refusal, as do a payment that is not optional, another
+//! payer or doer, a second cost part, an else arm and a second payment (or a
+//! read of one) in the list.
+
+use super::Hooks;
+use crate::json::Value;
+use super::m1_thisway::{EFFECT, with};
+use crate::lower::ability::instructions;
+use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::effect::Effect;
+
+/// None: the two cost parts are accepted through [`exempt`], only in a pair
+/// this lane lowers.
+pub const KINDS: &[&str] = &[];
+
+/// This lane's hooks: the census exemption (`pair` is called from
+/// `ability::instructions`).
+pub const HOOKS: Hooks = Hooks {
+    exempt: Some(exempt),
+    ..Hooks::NONE
+};
+
+/// The operations an action may be: each happens whenever it is chosen.
+const ACTIONS: &[&str] = &[
+    "Draw",
+    "GainLife",
+    "LoseLife",
+    "DealDamage",
+    "CreateTokens",
+    "CreateContinuousEffect",
+    "PutCounters",
+    "Destroy",
+    "Move",
+    "Discard",
+];
+
+/// Nodes naming an object that is not the ability's own target or the one
+/// card the action picks.
+const OBJECTS: &[&str] = &["Selected", "Observed", "Recorded", "EventSubject"];
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// Whether `v` holds a node of kind `k` anywhere.
+fn holds(v: &Value, k: &str) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
+        Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
+        _ => false,
+    }
+}
+
+/// An object node from its members.
+fn o(members: Vec<(&str, Value)>) -> Value {
+    Value::Obj(members.into_iter().map(|(k, v)| (k.into(), v)).collect())
+}
+
+/// A `{"kind": k, "args": a}` node, or just `{"kind": k}` for a null `a`.
+fn node(k: &str, a: Value) -> Value {
+    let kv = ("kind", Value::Str(k.into()));
+    o(if a.is_null() { vec![kv] } else { vec![kv, ("args", a)] })
+}
+
+fn instrs(b: &Value) -> &[Value] {
+    field(b, "instructions").arr().unwrap_or(&[])
+}
+
+fn is_you(v: &Value) -> bool {
+    kind(v) == Some("AbilityController")
+}
+
+/// Whether `v` is the one player, the ability's controller.
+fn one_you(v: &Value) -> bool {
+    kind(v) == Some("One") && is_you(args(v))
+}
+
+/// What the lane read: the action's instructions and the `If`'s `then`.
+struct Plan<'a> {
+    action: Vec<Value>,
+    then: &'a [Value],
+}
+
+/// Whether `v` holds a node of one of `ks` other than a `Selected` of `pick`.
+fn holds_other(v: &Value, ks: &[&str], pick: Option<&Value>) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(|x| holds_other(x, ks, pick)),
+        Value::Obj(m) => {
+            let own = kind(v).is_some_and(|k| ks.contains(&k))
+                && !(kind(v) == Some("Selected") && pick.is_some_and(|p| args(v) == p));
+            own || m.iter().any(|(_, x)| holds_other(x, ks, pick))
+        }
+        _ => false,
+    }
+}
+
+/// The two instructions of a pick of cards from the controller's hand and the
+/// move of what was picked: "put a card from your hand on the library".
+fn hand_pick(body: &[Value]) -> bool {
+    let [pick, put] = body else { return false };
+    if kind(pick) != Some("Effect") || kind(put) != Some("Effect") {
+        return false;
+    }
+    let (p, m) = (field(args(pick), "operation"), field(args(put), "operation"));
+    let a = args(p);
+    let result = field(args(pick), "result");
+    let hand = field(a, "objects");
+    let own_hand = kind(hand) == Some("Zone")
+        && field(field(field(args(hand), "scope"), "Players"), "zone").str() == Some("Hand")
+        && one_you(field(field(field(args(hand), "scope"), "Players"), "players"));
+    kind(p) == Some("ChooseObjects")
+        && is_you(field(a, "player"))
+        && own_hand
+        && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
+        && kind(m) == Some("Move")
+        && args(field(args(m), "objects")) == result
+        && kind(field(args(m), "objects")) == Some("Selected")
+        && !holds_other(m, OBJECTS, Some(result))
+}
+
+/// One instruction of an action: an effect of the controller on nothing but
+/// the source and the ability's targets.
+fn action_ok(inst: &Value) -> bool {
+    if kind(inst) != Some("Effect") {
+        return false;
+    }
+    let op = field(args(inst), "operation");
+    let a = args(op);
+    // A destroy or a move acts on a target: any other set may be empty.
+    let aimed = !matches!(kind(op), Some("Destroy" | "Move")) || holds(op, "Target");
+    kind(op).is_some_and(|k| ACTIONS.contains(&k))
+        && aimed
+        && a.get("players").is_none_or(one_you)
+        && !holds_other(op, OBJECTS, None)
+}
+
+/// The action of the optional payment `a`, or `None` when it is not one the
+/// lane takes. A `Draw` part is the draw of its count.
+fn action(a: &Value) -> Option<Vec<Value>> {
+    if !is_you(field(a, "player")) || !matches!(a.get("optional"), Some(Value::Bool(true))) {
+        return None;
+    }
+    let [part] = field(field(a, "cost"), "parts").arr()? else {
+        return None;
+    };
+    if let Some(d) = part.get("Draw") {
+        let you = node("One", node("AbilityController", Value::Null));
+        let draw = o(vec![("amount", field(d, "count").clone()), ("players", you)]);
+        let none = Value::Int(i64::from(u32::MAX));
+        let args = o(vec![("operation", node("Draw", draw)), ("result", none)]);
+        let eff = node("Effect", args);
+        return Some(vec![eff]);
+    }
+    let pa = part.get("PlayerAction")?;
+    if !is_you(field(pa, "player")) {
+        return None;
+    }
+    let body = instrs(field(pa, "body"));
+    let ok = hand_pick(body) || (!body.is_empty() && body.iter().all(action_ok));
+    ok.then(|| body.to_vec())
+}
+
+/// The pair at `at`, if it is exactly one in `ins`.
+fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
+    let (pay, iff) = (ins.get(at)?, ins.get(at + 1)?);
+    if kind(pay) != Some("Effect") || kind(iff) != Some("If") {
+        return None;
+    }
+    let op = field(args(pay), "operation");
+    if kind(op) != Some("PayCost") {
+        return None;
+    }
+    let action = action(args(op))?;
+    let result = field(args(pay), "result");
+    let a = args(iff);
+    let cond = field(a, "condition");
+    if kind(cond) != Some("PaymentChosen")
+        || args(cond) != result
+        || !instrs(field(a, "otherwise")).is_empty()
+    {
+        return None;
+    }
+    // One payment in the list: a later `Paid` number counts the payments in
+    // order, and this one no longer is.
+    let others = ins
+        .iter()
+        .enumerate()
+        .any(|(i, x)| i != at && i != at + 1 && (holds(x, "PayCost") || holds(x, "PaymentChosen")));
+    let then = field(a, "then");
+    (!others && !holds(then, "PayCost") && !holds(then, "PaymentChosen")).then_some(Plan {
+        action,
+        then: instrs(then),
+    })
+}
+
+/// `v` with each `Transition` of the discard `result` marked as the effect
+/// `idx`'s move (CR 608.2c, 701.9a): the "may" is that effect, and the discard
+/// inside it records its cards under the "may"'s index.
+fn marked(v: &Value, result: &Value, idx: i64) -> Value {
+    match v {
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| marked(x, result, idx)).collect()),
+        Value::Obj(m) => {
+            let inner = Value::Obj(m.iter().map(|(k, x)| (k.clone(), marked(x, result, idx))).collect());
+            if kind(v) == Some("Transition") && args(v).get("result") == Some(result) && v.get(EFFECT).is_none() {
+                with(&inner, EFFECT, Value::Int(idx))
+            } else {
+                inner
+            }
+        }
+        _ => v.clone(),
+    }
+}
+
+/// The results of the discards in an action.
+fn discards(action: &[Value]) -> Vec<&Value> {
+    let results = action.iter().filter_map(|i| {
+        let op = field(args(i), "operation");
+        (kind(op) == Some("Discard")).then(|| field(args(i), "result"))
+    });
+    results.filter(|r| !matches!(r, Value::Int(n) if *n == i64::from(u32::MAX))).collect()
+}
+
+/// The effects of the pair at `at` in `ins` and the instructions it took, or
+/// `None` for any other shape (`ability::instructions`).
+pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    let p = matched(ins, at)?;
+    // Wrong lowering (scenario mutant): the action is forced, never asked.
+    let forced = crate::toggle::on("pay-by-doing-not-asked");
+    // Wrong lowering (scenario mutant): the rest happens on a no too.
+    let beside = crate::toggle::on("pay-by-doing-rest-unconditional");
+    // A later step that reads what a discard took names the "may"'s own index.
+    let mut then = p.then.to_vec();
+    let read = discards(&p.action);
+    if !read.is_empty() && then.iter().any(|x| holds(x, "Transition")) {
+        let idx = match instructions(&ins[..at]).map(|e| i64::try_from(e.len())) {
+            Ok(Ok(n)) => n,
+            Ok(Err(_)) => return Some((2, Err(shape("this way source")))),
+            Err(e) => return Some((2, Err(e))),
+        };
+        then = then.iter().map(|x| read.iter().fold(x.clone(), |x, r| marked(&x, r, idx))).collect();
+    }
+    let mut inner = p.action;
+    if !beside {
+        inner.extend(then.iter().cloned());
+    }
+    let res = if forced {
+        instructions(&inner)
+    } else {
+        instructions(&inner).map(|e| vec![Effect::May(e)])
+    };
+    let res = res.and_then(|mut e| {
+        if beside {
+            e.extend(instructions(&then)?);
+        }
+        Ok(e)
+    });
+    Some((2, res))
+}
+
+/// The number of pairs this lane takes in `v`.
+fn pairs(v: &Value) -> usize {
+    match v {
+        Value::Arr(xs) => {
+            let own = (0..xs.len())
+                .filter(|&i| matched(xs, i).is_some())
+                .count();
+            own + xs.iter().map(pairs).sum::<usize>()
+        }
+        Value::Obj(m) => m.iter().map(|(_, x)| pairs(x)).sum(),
+        _ => 0,
+    }
+}
+
+/// The two cost parts are lowered only in an ability holding a pair this lane
+/// takes; a part left over keeps the shared lowering's refusal.
+fn exempt(a: &Value, k: &str) -> bool {
+    matches!(k, "CostPart::Draw" | "CostPart::PlayerAction") && pairs(a) > 0
+}

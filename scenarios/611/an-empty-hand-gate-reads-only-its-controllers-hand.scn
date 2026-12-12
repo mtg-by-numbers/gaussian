@@ -1,0 +1,43 @@
+# A static that applies only while its controller's hand is empty reads that
+# hand, one card at a time (CR 611.3a, 402.1): a real creature (Oracle id
+# 63dd611e-1c36-4e5d-ba45-87c7f629cd54) has double strike with no card in its
+# controller's hand. Two other seats' full hands do not count against it; a
+# card entering its controller's hand takes it away, and the card leaving the
+# hand again gives it back.
+scenario an-empty-hand-gate-reads-only-its-controllers-hand
+cites 611.3a 402.1
+source cr-rule 611.3a
+seats 4
+format duel
+tag static layers oracle multiplayer
+def "Bare Hand Bear" oracle 63dd611e-1c36-4e5d-ba45-87c7f629cd54
+
+[setup]
+card p1 battlefield "Bare Hand Bear" as @bear
+card p1 library "Filler Card" as @top
+card p1 library "Filler Card" x 8
+card p2 hand "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 hand "Filler Card" x 3
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# No card in its controller's hand (two others hold cards): on.
+[expect]
+has-keyword @bear double-strike
+
+# A card enters its controller's hand: off.
+[actions]
+p1 op MOVE @top hand
+
+[expect]
+not-keyword @bear double-strike
+
+# That card is discarded: on again.
+[actions]
+p1 op MOVE @top graveyard
+
+[expect]
+has-keyword @bear double-strike

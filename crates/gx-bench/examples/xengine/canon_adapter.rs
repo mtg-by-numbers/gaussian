@@ -9,6 +9,8 @@ mod alt;
 mod arrange;
 #[path = "canon_adapter_chance.rs"]
 mod chance_check;
+#[path = "canon_chance_step.rs"]
+mod chance_step;
 #[path = "canon_combat_division.rs"]
 mod combat_division;
 #[path = "canon_decisions.rs"]
@@ -43,20 +45,19 @@ pub(crate) use ls::{NO_ROW, OPTIONS};
 use mana::{Answered, ManaPlan};
 
 use gx_bench::transition::n4::{Dv, N, St};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StepError, Topic, apply};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StepError, Topic};
 use gx_core::legal::{self, class, class_of};
 use gx_oracle::canon::{
     CANON_HEURISTIC, CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, StartGame, kind,
 };
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
-use gx_state::journal::{Full, NoJournal};
+use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
-use crate::canon_chance::ChanceLog;
 use crate::canon_state::{
     CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut, canon_step, snapshot_deal,
 };
@@ -64,7 +65,7 @@ use crate::canon_view::{
     FactsTable, ViewAtArgs, ViewBuffers, ViewError, overlay_controllers, view_at,
 };
 use crate::deal::DealMode;
-use crate::xe_ops::{self, xe_engine_step};
+use crate::xe_ops;
 
 /// Which canonical policy a parity game runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -211,7 +212,8 @@ pub(super) struct CanonSession<'a, P: Program> {
     stopped: bool,
     stalled: bool,
     chance_noted: bool,
-    rng_after_deal: [u8; 32],
+    /// The generator after the deal, or after the last pick among one card.
+    rng_seen: [u8; 32],
     pub(super) used_mana: Vec<u32>,
     mana_plan: ManaPlan,
     /// What the open mana window is paying with, written as an `M` record when
@@ -328,7 +330,7 @@ pub fn play_canon_with<P: Program>(
         stopped: false,
         stalled: false,
         chance_noted: false,
-        rng_after_deal: [0; 32],
+        rng_seen: [0; 32],
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
         pay: PayLog::new(cfg.pay_trace),
@@ -361,7 +363,7 @@ pub fn play_canon_with<P: Program>(
     sess.out.chance.follow = crate::canon_shuffle_follow::armed(cfg.game_idx);
     let libs = sess.library_slots();
     sess.out.chance.set_baseline(libs);
-    sess.rng_after_deal = EmitStore::regions(sess.g).header.rng;
+    sess.rng_seen = EmitStore::regions(sess.g).header.rng;
     sess.emit_sync();
     o = sess.run_loop(o, cfg.max_turns, cfg.max_decisions);
     if !sess.stopped && matches!(o, Outcome::Over) {
@@ -416,11 +418,7 @@ impl<P: Program> CanonSession<'_, P> {
             k.record(d, idx);
         }
         self.native += 1;
-        let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
-        let (g, dv, log) = (&mut *self.g, &mut *self.d, &mut self.out.chance);
-        xe_engine_step(|| {
-            apply::<Full, ChanceLog, St, CountingRng>(g, dv, log, &mut env, d.tag, idx)
-        })
+        self.apply_followed(d, idx)
     }
 
     fn keep_all_mulligans(&mut self, mut o: Outcome) -> Result<Outcome, String> {
@@ -652,8 +650,9 @@ impl<P: Program> CanonSession<'_, P> {
             if self.stopped {
                 return o;
             }
-            self.check_chance();
+            let reordered = self.check_chance();
             let d = match o {
+                Outcome::Decision(d) if reordered => self.pose_again(d),
                 Outcome::Decision(d) => d,
                 Outcome::Over => return o,
                 Outcome::Halt(k) => {

@@ -1,14 +1,47 @@
-//! `gx-prog::mana_rider`: class-byte encoding of rider mana units (CR 106.6,
-//! 601.2h, 400.7, 611.2c, 702.10, 205.3).
+//! `gx-prog::mana_rider`: rider mana units and the program's table of riders (CR 106.6,
+//! 601.2h, 603.7a, 611.2c, 702.10, 205.3).
+//!
+//! A rider unit's class byte is `0x80 | row`: row `row` of `Program::mana_riders`
+//! (at most [`ROWS`]) says which spells it counts for ([`Row::test`]) and what a unit
+//! spent on one does: haste ([`Row::grant`]) or a delayed trigger ([`Row::routine`]).
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 /// Bit 7 of a mana unit's class byte: marks a rider unit (CR 106.6).
 pub const RIDER: u8 = 0x80;
-/// Bit 6: granted haste lasts while on the battlefield (else until end of turn).
-pub const INDEFINITE: u8 = 0x40;
-/// Low 6 bits: `0` = any creature spell, `1 + k` = `Program::mana_subtypes()[k]`.
-pub const SUB_MASK: u8 = 0x3F;
+/// The row number's mask in a rider class byte (bits 0 to 6).
+pub const ROW_MASK: u8 = 0x7F;
+/// The most rows a program's table holds.
+pub const ROWS: usize = 128;
+
+/// [`Row::test`]: any creature spell.
+pub const ANY_CREATURE: u8 = 0;
+/// [`Row::test`]: a creature spell with the subtype id [`Row::arg`] (CR 205.3, 702.73a).
+pub const CREATURE_SUBTYPE: u8 = 1;
+/// [`Row::test`]: a creature spell that shares a creature type with a commander its
+/// controller owns, in any zone ([`Row::arg`] unused; CR 903.3, 205.3m, 702.73a).
+pub const SHARES_COMMANDER_TYPE: u8 = 2;
+
+/// [`Row::grant`]: no haste.
+pub const NO_GRANT: u8 = 0;
+/// [`Row::grant`]: haste until end of turn (CR 702.10, 611.2a).
+pub const HASTE_EOT: u8 = 1;
+/// [`Row::grant`]: haste while the permanent stays on the battlefield (CR 611.2c).
+pub const HASTE_INDEF: u8 = 2;
+
+/// One rider of a program (CR 106.6).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Row {
+    /// The spell test ([`ANY_CREATURE`], [`CREATURE_SUBTYPE`], [`SHARES_COMMANDER_TYPE`]).
+    pub test: u8,
+    /// The test's operand: a subtype id.
+    pub arg: u16,
+    /// Haste granted to the permanent the spell becomes.
+    pub grant: u8,
+    /// The trigger row's routine, pended once for each unit spent on a spell the
+    /// row counts for (CR 603.7a); `0` for none.
+    pub routine: u16,
+}
 
 /// Whether class byte `c` names a rider mana unit (bit 7 set).
 #[inline]
@@ -16,19 +49,19 @@ pub const fn is_rider(c: u8) -> bool {
     c & RIDER != 0
 }
 
-/// Encodes a rider class byte from `(indefinite, sub)`.
+/// The class byte of row `row`.
 #[inline]
-pub const fn class(indefinite: bool, sub: u8) -> u8 {
-    RIDER | if indefinite { INDEFINITE } else { 0 } | (sub & SUB_MASK)
+pub const fn class(row: u8) -> u8 {
+    RIDER | (row & ROW_MASK)
 }
 
-/// Decodes a class byte into `(indefinite, sub)` when bit 7 is set.
+/// The row of rider class byte `c`, or `None` for a unit that is no rider.
 #[inline]
-pub const fn decode(c: u8) -> Option<(bool, u8)> {
-    if c & RIDER == 0 {
-        None
+pub const fn row_of(c: u8) -> Option<u8> {
+    if is_rider(c) {
+        Some(c & ROW_MASK)
     } else {
-        Some((c & INDEFINITE != 0, c & SUB_MASK))
+        None
     }
 }
 
@@ -38,18 +71,8 @@ mod tests {
 
     #[test]
     fn round_trip_encoding() {
-        for c in 0..128u8 {
-            assert!(!is_rider(c) && decode(c).is_none());
-        }
-        for indefinite in [false, true] {
-            for sub in 0..=SUB_MASK {
-                let c = class(indefinite, sub);
-                assert!(is_rider(c) && decode(c) == Some((indefinite, sub)));
-            }
-        }
-        assert_eq!(
-            (class(false, 0), class(true, 0), class(true, 63)),
-            (0x80, 0xC0, 0xFF)
-        );
+        assert!((0..128u8).all(|c| row_of(c).is_none()));
+        assert!((0..ROWS as u8).all(|r| row_of(class(r)) == Some(r)));
+        assert_eq!((class(0), class(127)), (0x80, 0xFF));
     }
 }

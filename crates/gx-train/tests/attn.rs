@@ -445,17 +445,18 @@ fn gxtrain_place2_aux_head_outcome_value_and_compat_files() {
         .expect("load zero net");
     check(loaded_z.as_ref(), &ROWS_2, &[]).expect("kit::check zero");
 
-    // 4. Minor-version files with trailing bytes load identically to 1.0.
-    let p_m1 = dir.join("minor1.gxtrain");
-    std::fs::write(&p_m1, write_gxtrain_fixture(&place2s, 1, true)).expect("write minor1");
+    // 4. A later minor version with trailing bytes loads identically to 1.0.
+    let p_m1 = dir.join("later-minor.gxtrain");
+    let later = gx_log::train::MINOR + 1;
+    std::fs::write(&p_m1, write_gxtrain_fixture(&place2s, later, true)).expect("write later minor");
     let (_, d_m1) = AttnData::load_stream(core::slice::from_ref(&p_m1), &base_s, None)
-        .expect("load_stream minor 1");
+        .expect("load_stream later minor");
     assert_eq!(d_m1.targets.len(), data.targets.len());
     for (a, b) in d_m1.targets.iter().zip(&data.targets) {
         assert_eq!(a.place2(), b.place2());
         assert_eq!(a.value(), b.value());
     }
-    let p_m1_fit = fit(Level::SCALAR, &base_s, &d_m1, |_| {}).expect("fit minor 1");
+    let p_m1_fit = fit(Level::SCALAR, &base_s, &d_m1, |_| {}).expect("fit later minor");
     assert_eq!(p_m1_fit.digest(), p_with.digest());
 
     let _ = std::fs::remove_dir_all(&dir);

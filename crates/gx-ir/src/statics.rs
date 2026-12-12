@@ -126,6 +126,24 @@ pub enum StaticCond {
     /// reads a characteristic it must be final by the static's own layer
     /// (CR 613.8).
     SourceMatches(Box<Filter>),
+    // #4582 PR 1 (D-LABEL append)
+    /// Applies only while the condition inside does not hold ("can't attack
+    /// unless you control three or more creatures", "as long as you don't
+    /// control a commander"; CR 611.3a, 508.1c, 509.1b): one level, over a
+    /// condition read in the layer walk. Where that condition cannot hold for
+    /// want of a subject, its negation does not hold either.
+    Not(Box<StaticCond>),
+    // #4582 PR 2 (D-LABEL append)
+    /// Applies only while the cards in the static's controller's own
+    /// graveyard have at least `n` different card types among them ("as long
+    /// as there are four or more card types among cards in your graveyard",
+    /// delirium; CR 611.3a, 205.2a, 404.1, 709.4): the types printed on each
+    /// card, a split card's two halves together, one count for each type.
+    YardTypesAtLeast(u8),
+    /// Applies only while the static's controller has at least `n` cards in
+    /// their hand ("at most `k` cards in hand" is [`Self::Not`] of this with
+    /// `k + 1`; CR 611.3a, 402.1).
+    HandAtLeast(u8),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
@@ -180,8 +198,14 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::PlayFromTop {
             look,
             any_mana_type,
+            any_colour,
             ..
-        } => (15, i32::from(*look), i32::from(*any_mana_type), None),
+        } => (
+            15,
+            i32::from(*look),
+            i32::from(*any_mana_type) | i32::from(*any_colour) << 1,
+            None,
+        ),
         Change::CastFromHandFree(_) => (16, 0, 0, None),
         Change::PlayFromGraveyardPerType => (17, 0, 0, None),
         Change::RetainMana(c) => (18, *c as i32, 0, None),
@@ -191,12 +215,13 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::PlayFromTopGrant {
             look,
             any_mana_type,
+            any_colour,
             grant,
             ..
         } => (
             21,
             i32::from(*look),
-            i32::from(*any_mana_type),
+            i32::from(*any_mana_type) | i32::from(*any_colour) << 1,
             Some(grant.clone()),
         ),
         Change::LoseKeyword(k) => (22, 0, 0, Some(k.clone())),

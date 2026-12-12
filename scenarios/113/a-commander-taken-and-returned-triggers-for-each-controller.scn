@@ -1,0 +1,117 @@
+# Four seats. A commander whose trigger works in the command zone or on the
+# battlefield (CR 113.6b, 903.6) is controlled on the battlefield by whoever
+# controls it (CR 113.8, 603.3a). p1's is a real commander (Oracle id
+# b229f314-a5e5-41a3-a8c6-217a3c5a61c3): its trigger is on its controller's
+# attack with a Knight, and loots. p2 takes it with a real Aura (Oracle id
+# cd0d7141-46d2-4aa3-bc77-6b3b4513803e, control of the enchanted creature)
+# and attacks:
+# the trigger is p2's. The Aura leaves, p1 has it back and attacks: the
+# trigger is p1's. A real vanilla Knight (Oracle id
+# 920cc1a7-ac6b-44c0-ade7-347f05bba0f2) stands in for each attacker.
+scenario a-commander-taken-and-returned-triggers-for-each-controller
+cites 113.8
+source cr-rule 113.8
+seats 4
+format commander
+tag zone oracle trigger control multiplayer commander
+def "Stand-in Commander" oracle b229f314-a5e5-41a3-a8c6-217a3c5a61c3
+def "Stand-in Knight" oracle 920cc1a7-ac6b-44c0-ade7-347f05bba0f2
+def "Stand-in Aura" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p1 battlefield "Stand-in Commander" as @cmdr
+card p1 battlefield "Stand-in Knight" as @mine
+card p2 battlefield "Stand-in Knight" as @theirs
+card p2 hand "Stand-in Aura" as @tether
+card p2 hand "Filler Card" as @spare2
+card p1 hand "Filler Card" as @spare1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p2 {2}{U}{U}
+turn p2 main1 number 3
+priority p2
+
+# p2 takes the commander.
+[actions]
+p2 cast @tether target @cmdr
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+attached @tether @cmdr
+controller @cmdr p2
+
+# p2 attacks with a Knight: the trigger is p2's alone.
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @theirs p3
+
+[expect]
+count p2 stack 1
+count p1 stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+count p2 library 4
+count p1 library 5
+
+[actions]
+p2 choose @spare2
+
+[expect]
+zone @spare2 graveyard
+count p1 stack 0
+count p2 stack 0
+
+# The Aura leaves: p1 controls the commander again, attacks, and the trigger
+# is p1's.
+[actions]
+p2 op DESTROY @tether
+
+[expect]
+zone @tether graveyard
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @mine p2
+
+[expect]
+controller @cmdr p1
+count p1 stack 1
+count p2 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+count p1 library 3
+
+[actions]
+p1 choose @spare1
+
+[expect]
+zone @spare1 graveyard
+count p1 stack 0
+count p2 stack 0

@@ -16,6 +16,8 @@ pub(super) struct Has {
     pub(super) unless_rules: bool,
     pub(super) combat_checks: bool,
     pub(super) player_rules: bool,
+    /// Any def's extra-trigger ability (`Program::has_trigger_again`, CR 603.2d).
+    pub(super) again: bool,
     /// Any def's play permission (`Program::has_play_permits`, CR 601.3).
     pub(super) play_permits: bool,
     /// Any def's retained-mana rule (`Program::has_retain_mana`, CR 500.5).
@@ -40,6 +42,12 @@ pub(super) struct Has {
     pub(super) mana_trigger: bool,
     /// Any def's "when you cycle this card" (`Program::has_graveyard_triggers`, CR 702.29c).
     pub(super) yard_triggers: bool,
+    /// Any def's "whenever you commit a crime" (`Program::has_crimes`, CR 700.13).
+    pub(super) crimes: bool,
+    /// Any def's ops give a seat a rule for the turn (`Program::has_turn_rules`, CR 611.2a).
+    pub(super) turn_rules: bool,
+    /// Any def's condition or count reads the crime tally (CR 700.13, 500.4).
+    pub(super) crime_reads: bool,
 }
 
 impl ScenarioProgram {
@@ -58,6 +66,7 @@ impl ScenarioProgram {
             rules: rule_part || any(|r| r.rules),
             combat_checks: any(|r| !r.combat_checks.is_empty()),
             player_rules: any(|r| !r.player_rules.is_empty()),
+            again: any(|r| !r.again.is_empty()),
             play_permits: any(|r| {
                 r.player_rules
                     .iter()
@@ -111,6 +120,13 @@ impl ScenarioProgram {
             flex_pips: any(|r| !r.flex.is_empty()),
             mana_trigger: false,
             yard_triggers: any(|r| r.triggers.iter().any(super::serve::from_yard)),
+            crimes: any(|r| {
+                r.triggers
+                    .iter()
+                    .any(|t| t.on == gx_prog::spell::On::CommitsCrime)
+            }),
+            crime_reads: false,
+            turn_rules: turn_rules(rows),
         };
         self.faced |= any(|r| r.face_down_cast);
         self.triggers = any(|r| !r.triggers.is_empty() || !r.granted.is_empty());
@@ -119,4 +135,13 @@ impl ScenarioProgram {
         self.basic_lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
             .map(|n| self.ids.get(n).unwrap_or(0));
     }
+}
+
+/// Whether any row's ops give a seat a rule for the turn
+/// (`Program::has_turn_rules`, CR 611.2a).
+fn turn_rules(rows: &[super::Row]) -> bool {
+    let g = gx_prog::player_rule::grants;
+    rows.iter().any(|r| {
+        g(&r.ops) || r.abilities.iter().any(|a| g(&a.ops)) || r.triggers.iter().any(|t| g(&t.ops))
+    })
 }

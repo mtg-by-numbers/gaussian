@@ -189,6 +189,26 @@ pub mod static_cond {
     /// `FULL_WALK` and decided by `chars::Walk::cond_holds` against the
     /// source's walk entry, counters and status as they stand.
     pub const SOURCE_MATCHES: u8 = 21;
+    /// Applies only while the cards in the source's controller's own
+    /// graveyard have at least `n` different card types among them
+    /// (`Program::static_cond_arg` `(0, n)`, CR 611.3a, 205.2a, 404.1, 709.4):
+    /// kept with `FULL_WALK` and decided by `chars::Walk::cond_holds` over the
+    /// graveyard segment, the types folded as a resolving `COUNT_DISTINCT`
+    /// folds them (`chars::sig::type_bits`). Shares the `dyn_code` bit of
+    /// [`YARD_AT_LEAST`]: it reads the same things.
+    pub const YARD_TYPES_AT_LEAST: u8 = 22;
+    /// Applies only while the source's controller has at least `n` cards in
+    /// their hand (`Program::static_cond_arg` `(0, n)`, CR 611.3a, 402.1):
+    /// kept with `FULL_WALK` and decided by `chars::Walk::cond_holds` from the
+    /// hand zone's length. Shares the `dyn_code` bit of [`YARD_AT_LEAST`]: a
+    /// card moving to or from a hand moves its slot's `ZONE`.
+    pub const HAND_AT_LEAST: u8 = 23;
+    /// The flag of a negated gate: the top bit of the count byte of
+    /// `Program::static_cond_arg` (CR 611.3a, 508.1c, 509.1b). The gate keeps
+    /// its code, its reader and its `dyn_code` bit; its answer is turned
+    /// round, and a gate whose source is gone holds neither way. Read through
+    /// `ce::cond::arg` and `ce::cond::negated`, never raw.
+    pub const NOT: u8 = 0x80;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] and
     /// [`START_YOUR_ENGINES`] are above it but are not dynamic: neither changes

@@ -21,6 +21,11 @@
 //!   at most once (CR 700.2, 700.2d; "choose two", "choose one or more").
 //! - `surcharge {G}`: after `modes-pick`, the cost of each mode chosen past
 //!   the first (CR 702.120a escalate, 601.2f).
+//! - `mode-budget N`, `mode-weights A,B,..`, `mode-costs {C},{D},..` and
+//!   `mode-same I,J,..`: after `modes-pick` (whose MIN may be 0 with a
+//!   budget), what the chosen modes' weights may sum to (CR 107.18, 700.2i),
+//!   the weight and the own cost of each mode (CR 700.2h), and the modes that
+//!   repeat the mode before them (CR 700.2d).
 //! - `activate-only-if-controls N "FILTER"`: the last activated ability may
 //!   be activated only while its controller controls at least N permanents
 //!   that pass the filter (CR 602.1b, 602.5): a restriction leg of that
@@ -143,6 +148,14 @@ pub struct Cr2CostsWords {
     pub modes_pick: Option<(u8, u8)>,
     /// `surcharge {G}`: added per mode chosen past the first (CR 702.120a).
     pub surcharge: Option<String>,
+    /// `mode-budget N`: the most the chosen modes' weights sum to (CR 700.2i).
+    pub mode_budget: u8,
+    /// `mode-weights`: the weight of each mode (CR 107.18).
+    pub mode_weights: Vec<u8>,
+    /// `mode-costs`: the own cost of each mode, as `cost` takes it (CR 700.2h).
+    pub mode_costs: Vec<String>,
+    /// `mode-same`: the modes that repeat the mode before them (CR 700.2d).
+    pub mode_same: Vec<u8>,
     /// `convoke`: tap untapped creatures to help pay mana (CR 702.51a).
     pub convoke: bool,
     /// `improvise`: tap untapped artifacts to help pay generic mana (CR 702.126a).
@@ -520,8 +533,8 @@ fn modes_pick(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         })
     };
     let (min, max) = (n("a fewest count")?, n("a most count")?);
-    if min == 0 || min > max {
-        return err(line, "modes-pick MIN MAX: 1 <= MIN <= MAX");
+    if min > max {
+        return err(line, "modes-pick MIN MAX: MIN <= MAX");
     }
     d.cr2_costs.modes_pick = Some((min, max));
     Ok(())
@@ -535,6 +548,46 @@ fn surcharge(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, format!("surcharge: bad mana cost {m:?}"));
     }
     d.cr2_costs.surcharge = Some(m.to_string());
+    Ok(())
+}
+
+/// `mode-budget N`: the weights of the chosen modes sum to at most N.
+fn mode_budget(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = u8::try_from(c.uint("a budget")?);
+    d.cr2_costs.mode_budget = n.map_err(|_| Problem {
+        line,
+        msg: "mode-budget: 1 to 255".into(),
+    })?;
+    Ok(())
+}
+
+/// A comma-separated list of `T`s, each parsed by `one`.
+fn list<T>(c: &mut Cur<'_>, one: impl Fn(&str) -> Option<T>) -> Result<Vec<T>, Problem> {
+    let line = c.line;
+    let w = c.word("a comma-separated list")?;
+    let v: Option<Vec<T>> = w.split(',').map(one).collect();
+    v.ok_or_else(|| Problem {
+        line,
+        msg: format!("bad list {w:?}"),
+    })
+}
+
+/// `mode-weights A,B,..`: one weight per mode.
+fn mode_weights(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.mode_weights = list(c, |w| w.parse().ok())?;
+    Ok(())
+}
+
+/// `mode-costs {C},{D},..`: one mana cost per mode.
+fn mode_costs(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.mode_costs = list(c, |w| is_mana(w).then(|| w.to_string()))?;
+    Ok(())
+}
+
+/// `mode-same I,J,..`: the modes that repeat the mode before them.
+fn mode_same(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.mode_same = list(c, |w| w.parse().ok().filter(|&m| (1..32).contains(&m)))?;
     Ok(())
 }
 
@@ -597,7 +650,16 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             return err(line, "gift-only targets come after every other target");
         }
     }
+    let m = usize::from(d.modes);
+    if w.mode_weights.len() > m || w.mode_costs.len() > m {
+        return err(line, "mode-weights and mode-costs: at most one per mode");
+    }
     match w.modes_pick {
+        Some((0, _)) if w.mode_budget == 0 => err(line, "modes-pick 0 MAX needs a mode-budget"),
+        None if w.mode_budget > 0 || !w.mode_weights.is_empty() || !w.mode_costs.is_empty() => err(
+            line,
+            "mode-budget, mode-weights and mode-costs follow modes-pick",
+        ),
         Some((_, max)) if max > d.modes => err(line, "modes-pick: MAX is at most the def's modes"),
         // The listing's total holds no surcharge, so the fewest modes pay none.
         Some((min, _)) if min > 1 && w.surcharge.is_some() => {

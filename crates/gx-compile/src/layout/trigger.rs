@@ -44,6 +44,10 @@ pub(super) fn trigger_row_with(
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
+    // CR 603.3d: a trigger's X is its event's or source's, not announced.
+    if !body.counts.is_empty() {
+        return Err("engine:trigger target count X".into());
+    }
     let (modes, mode_targets) = parts::trigger_modes(body, body.targets.len())?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
     let (mut this, rest) = this_of(objects);
@@ -93,6 +97,7 @@ pub(super) fn trigger_row_with(
         zone: 0,
         created: crate::replace::finish_ability(c.created, for_mana)?,
         copy_excepts: c.copy_excepts,
+        copy_names: c.copy_names,
         watches: c.watches,
     })
 }
@@ -172,13 +177,15 @@ static ME: Filter = Filter::SameObject(gx_ir::filter::ObjRef::Source);
 
 /// The row's event, seat relation and object filter for one trigger event
 /// (CR 603.2), batch and per-turn wrappers already taken off.
-fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
     use TriggerEvent as T;
     Ok(match ev {
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
         T::Leaves(f) => (On::Leave, seat::ANY, f),
         T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &ANY),
         T::Attacks(f) => (On::Attacks, seat::ANY, f),
+        // CR 506.5: the plain attack row; `atkwith::cond` adds the alone test.
+        T::AttacksAlone(f) => (On::Attacks, seat::ANY, f),
         // CR 508.3a: the row's defender bits say whom the creature must
         // attack; `gx-core::trigger::attack` tests them against the event's
         // target.
@@ -219,6 +226,10 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // CR 603.2, 115.1: the targeted permanent is the event's subject and
         // `by` is the targeting spell or ability's controller, the row's seat.
         T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),
+        // CR 700.13: the criminal is the `Act` row's seat; no object.
+        T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
+        // CR 309.4: an inert row; the engine pends a room's ability itself.
+        T::Room { .. } => (On::Room, seat::ANY, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
@@ -236,7 +247,7 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // `class::compile_class`, which checks it).
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
         // CR 603.8: no event; `statetrig::cond` makes the row's condition.
-        T::State(_) => (On::State, seat::ANY, &ANY),
+        T::State(_) | T::StateCount(..) => (On::State, seat::ANY, &ANY),
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),

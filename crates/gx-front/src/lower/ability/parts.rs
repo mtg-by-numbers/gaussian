@@ -14,28 +14,29 @@ fn deal_damage_parts(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if parts.clone().any(|p| !null(p.get("rider"))) {
         return Err(shape("damage parts"));
     }
-    // A part dealing damage to a union ("3 damage to each of up to two other
-    // targets") deals it to every arm; then every part is one simultaneous
-    // batch, like a union's arms (CR 608.2f). Without a union each part stays
-    // its own effect.
-    let union = parts
-        .clone()
-        .any(|p| kind(field(p, "recipients")) == Some("Union"));
-    let mut out = Vec::new();
-    for p in parts {
-        let amount = number(field(p, "amount"))?;
-        let r = field(p, "recipients");
-        let tos = if union {
-            unions::expand_recipients(r)?
-        } else {
-            vec![recipient(r)?]
-        };
-        out.extend(tos.into_iter().map(|to| Effect::Damage {
-            to,
-            amount: amount.clone(),
-        }));
-    }
-    Ok(if union { unions::batch(out) } else { out })
+    // Each part is its own act and all the acts are one batch (CR 608.2f,
+    // 120.3): a part dealing damage to a union ("3 damage to each of up to two
+    // other targets") deals it to every arm, and an object two parts name is
+    // dealt damage by both (CR 608.2c).
+    let acts = parts
+        .map(|p| {
+            let amount = number(field(p, "amount"))?;
+            let r = field(p, "recipients");
+            let tos = if kind(r) == Some("Union") {
+                unions::expand_recipients(r)?
+            } else {
+                vec![recipient(r)?]
+            };
+            Ok(tos
+                .into_iter()
+                .map(|to| Effect::Damage {
+                    to,
+                    amount: amount.clone(),
+                })
+                .collect())
+        })
+        .collect::<Result<Vec<Vec<Effect>>, Refusal>>()?;
+    Ok(unions::acts(acts))
 }
 
 /// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`,
@@ -46,6 +47,8 @@ pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
         Some("CreateTokens") => super::super::tokens::effects(args(op)),
         Some("DealDamage") if !empty(args(op).get("additional")) => deal_damage_parts(args(op)),
         Some("Keyword") => super::super::tokens::keyword_actions(args(op)),
+        // Phase out of a union of sets: one act per set, in one batch (CR 702.26a, 608.2f).
+        Some("KeywordEach") => super::super::keyword_act::keyword_each(args(op)).map(unions::batch),
         _ => unions::expand(op),
     }
 }

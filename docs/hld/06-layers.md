@@ -632,6 +632,23 @@ false condition drops the entry from the build (walk-time conditions aside):
 
 </details>
 
+**Negation (CR 611.3a, 508.1c, 509.1b).** "Can't attack unless you control ..." is a restriction under the negation of a
+gate (`StaticCond::Not`, one level). It is no code of its own: the gate keeps its code, its
+reader, its argument and its `dyn_code` bit, and the top bit of the argument's count byte
+(`static_cond::NOT`) turns the answer round in `chars::Walk::turned`, for the count, life,
+graveyard, tally and source gates the walk decides. A gate whose source slot is gone holds
+neither way. The count byte then holds at most 127. A negated union of conditions, or a
+negated test of another player's board, is not lowered.
+
+**Thresholds (CR 611.3a, 205.2a, 402.1, 709.4).** "Four or more card types among cards in your graveyard"
+(`StaticCond::YardTypesAtLeast`, code `YARD_TYPES_AT_LEAST`) and "at least `n` cards in your hand"
+(`HandAtLeast`, `HAND_AT_LEAST`) are walk-time gates of the controller's own graveyard and hand. Both
+share the `YARD_AT_LEAST` `dyn_code` bit: they read slot `ZONE` and `INCARNATION` and printed types,
+which that bit already pulls. The types are folded by `chars::sig::type_bits`, as a resolving
+`COUNT_DISTINCT` folds them: a card with two types counts both, a split card the types of both halves. "At
+most `n`" of the hand or life is the negation of "at least `n + 1`"; "drawn two or more cards this turn" is
+`TurnHistory(Draws, 2)`.
+
 The first four read a designation, which the `ce` stamp already covers. The codes from
 `static_cond::DYNAMIC` on read board state. A program whose statics use one sets
 `Program::has_dynamic_static_conds`; each `ce` build records in its header which classes
@@ -664,6 +681,9 @@ recorded class reads moved:
   last walked with (`ce::head::ACTIVE_SHIFT`), and the pull walks again when another
   player is active. The dirty bit of seat facet `TURN` would not do: every pass of
   priority writes it.
+  While neither that player nor the static's source moved, the static counts
+  nothing and reaches each permanent as an unconditional one does, so a walk for
+  another change leaves its members alone (`chars::seed::history::turn_only`).
 - **A scope that reads the per-object history flags** is recorded as `TURN_HISTORY`. A
   fold that writes a flag marks a seat's tallies or the slot, and a rollback marks the
   slot. While a tally bit is set the battlefield is in R: the flag decides whom the
@@ -676,6 +696,11 @@ recorded class reads moved:
   permanent's move reruns the build.
 - **A code with no class** (`dyn_code::OTHER`) rebuilds at every pull, the rule a new code
   starts under until its reads are written down.
+
+A pull that finds nothing moved keeps that answer with the generations of all it
+depends on (`derive::dynamic`). Until one of them moves, the next pull is answered from
+them before any store region is looked up, and a reader that asks whether a pull would do
+anything (`derive::fresh_or_answered`) hears no, as on a board with no such condition.
 
 A program with no dynamic condition
 never takes that path. `CONTROLS_AT_LEAST` carries `FULL_WALK` and packs its code and
@@ -797,6 +822,13 @@ or whose scope is filtered while R holds no battlefield slot, writes nothing, so
 the walk passes it before it decides its condition or its count
 (`Walk::reaches_none`). An effect of several parts goes on: its first part fixes
 the members and the condition the later ones use (613.6).
+
+**One pass for every source that counts the same objects.** A counted P/T part
+applies in layer 7, when control, types and subtypes are final for the walk
+(613.1b, 613.1d, 613.4), so the walk keeps its last count by seat
+(`scope::count::BySeat`) and answers each source from it. A count with a subtype
+reads each candidate's subtypes, so it is kept for the seat that asked only; a
+count with another test is taken as before.
 
 **A linked card.** The row that links an exiled card to its source (607.2a) may
 be written after the walk that saw the card enter exile, and it marks its owner
@@ -933,24 +965,34 @@ the new entry list beside the old one and compares them in walk order
 
 ![How a new ce list is compared with the old one to choose no flag, narrow or wide](img/06-layers-dirty-bits.svg)
 
-A **narrow** diff covers statics that were added, or removed statics (no record) that change
-no control, remove no abilities, copy nothing and carry no `full_walk`
-(`narrow_gone`). For each, the **delta set** (S bits in `ce_orders` at byte
+A **narrow** diff covers statics and resolved effects that were added or
+removed and that change no control, remove no abilities, copy nothing and carry
+no `full_walk` (`narrow_entry`). For each, the **delta set** (S bits in `ce_orders` at byte
 offset 16) gains the slots the entry reaches: the host of an attached part, the
 source of a self or characteristic-defining part, else every battlefield slot. A
 second set (**added**, S bits at offset `16 + S / 8`) records sources whose
 every entry is new, which `chars` has never walked with: the seed skips its
 controller comparison for them (CR 613.1b). The seed adds the delta set to R as
-extra members. A change in the checksum of the live records' bytes also makes
-the diff wide, and a full refresh is always wide. `chars` clears the flags and
-both sets (`16..16 + S / 4`) when it consumes them. A third S-bit set,
+extra members. A removed effect's locked set (611.2c) is cleared with it, so for
+one the delta set gains every battlefield slot, where its members were; an entry
+whose set held an object elsewhere says so (`flag::OFF_FIELD`), and its end walks
+every slot. A change in the checksum of the live records'
+bytes also makes the diff wide.
+
+A **wide** diff is any other: R is then every slot an entry can reach, and the
+delta set gains what the old entries reached. No other slot can move: one that is
+not dirty and that no entry reaches, before or after, keeps its layer-0 values.
+The seed widens R the same way when a source's controller, or a control effect,
+moved. Only a refresh from zero, or one whose new list went over the old one
+(`UNKNOWN`), walks every slot. `chars` clears the flags and both sets
+(`16..16 + S / 4`) when it consumes them. A third S-bit set,
 **`REACH_SRC`** (at offset `16 + S / 4`), is rewritten from the final entry list
 at every build and preserved by `take_changed`: bit `si` is set when some live
 entry has `scope == NONE` and is not a CDA with source slot `si`. When no
 layer-2 control entry is live, the seed's widening test intersects the dirty
 summary with `REACH_SRC` a 64-bit word at a time instead of scanning every entry.
 
-**A removed counted CDA is narrow.** `narrow_gone` also takes a removed
+**A removed counted CDA is narrow.** `narrow_entry` also takes a removed
 characteristic-defining static that carries `full_walk`. It applied to its
 source alone (604.3, 613.3), so the delta set gains that one slot. The seed's
 counted reach walks whatever still counts.
@@ -973,6 +1015,16 @@ set first. `remove_all_reach` checks it against a rebuild from zero.
 A dependency pair in layer 4, 5, 6 or 7 (613.8a) takes the same R: its trial must
 see every object a provider reaches, and those are the slots above, never a
 library. `dependency_reach` checks it the same way.
+
+Layer 4's bit stays clear for a pair the compiled scopes prove independent
+(`ce::apart`): both are statics whose filter says "you control", they have two
+controllers, neither has a condition on the board or reads attachments, and
+nothing in play changes control. Each then reaches and reads its own player's
+permanents only, controllers are fixed before layer 4 (613.1b), so applying one
+changes neither what the other applies to nor what it does there. Two
+controllers alone prove nothing: an effect that says "all" or "each" reaches the
+other player's permanents, and its pair is kept, as is one with a basic land
+type set that reaches the other's source (305.7).
 
 <a id="header-bits"></a>**Header bits.** The `SPECIAL` word (u32 at byte offset
 8 of `ce_orders`) is written at every build, so a refresh tests one word and

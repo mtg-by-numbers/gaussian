@@ -9,6 +9,10 @@
 //! of a graveyard its controller owns (CR 122.6), a count of the permanents of
 //! a battlefield set, or the greatest power among them (CR 614.12, 208.1).
 //!
+//! A `SourceEntering` replacement whose one instruction is `ModifyEvent` of the
+//! entry state `Prepared` lowers to `Ability::EntersPrepared` (CR 723.3a,
+//! 614.1c).
+//!
 //! A body that is one `If` whose `then` only sets it tapped and that has no
 //! `otherwise` ("enters tapped unless you control ...", CR 614.1c, 608.2c)
 //! lowers its condition with `flow::condition` into `Entry::tapped_if`. One
@@ -67,6 +71,9 @@ pub const KINDS: &[&str] = &[
     "Operation::ModifyEvent",
     "EventChange::SetTapped",
     "EventChange::AddCounters",
+    // "Enters prepared" (CR 723.3a, 614.1c).
+    "EventChange::Entry",
+    "BattlefieldState::Prepared",
     // The X of the spell the permanent was (CR 107.3m); elsewhere still
     // refused by `filter::number` as `Expr::CastX`.
     "Expr::CastX",
@@ -83,12 +90,13 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/9";
+pub const VERSION: &str = "enter/11";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     match x.get("active").and_then(Value::str) {
+        Some("SourceEntering") if enters_prepared(x) => Some(Ok(Ability::EntersPrepared)),
         Some("SourceEntering") => Some(entry(x).map(|e| Ability::Enter(Box::new(e)))),
         Some("Battlefield") => {
             let (objects, add) = grant_parts(x)?;
@@ -231,6 +239,27 @@ fn grant_amount(v: &Value) -> Result<Num, Refusal> {
         }
         _ => Err(shape("entry grant")),
     }
+}
+
+/// Whether the `Replacement` arguments `x` are "this enters prepared" and
+/// nothing else: the source's own `Enter`, one `ModifyEvent` whose change is the
+/// entry state `Prepared` (CR 723.3a, 614.1c).
+fn enters_prepared(x: &Value) -> bool {
+    let ins = x
+        .get("body")
+        .and_then(|b| b.get("instructions"))
+        .and_then(Value::arr)
+        .unwrap_or(&[]);
+    let [i] = ins else { return false };
+    let op = args(i).get("operation").unwrap_or(&Value::Null);
+    own_entering(x.get("event"))
+        && kind(i) == Some("Effect")
+        && kind(op) == Some("ModifyEvent")
+        && args(op)
+            .get("change")
+            .and_then(|c| c.get("Entry"))
+            .and_then(Value::str)
+            == Some("Prepared")
 }
 
 /// Whether `ev` is `Enter` of the source itself (CR 614.1c).
@@ -604,6 +633,11 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
         },
         // CR 601.2h, 614.1c, 702.44a: counters equal to mana or colours spent
         // to cast the permanent's spell (sunburst, converge-like entry).
+        // CR 702.33d, 614.1c, 122.6: "for each time it was kicked".
+        Some("TimesKicked") => match filter::number(v) {
+            Ok(Num::Kicks) => Ok(Num::Kicks),
+            _ => Err(shape("enter counter amount")),
+        },
         Some("ManaSpent") => match filter::number(v) {
             Ok(Num::Expr(e))
                 if matches!(

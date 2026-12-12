@@ -15,9 +15,14 @@
 //! announces X the same way, with no `{X}` symbol: the leg removes `n` times X
 //! loyalty counters, so X is at most the counters over `n` (CR 606.6).
 //!
+//! A tap of X permanents ([`spell_legs::TAP_UNTAPPED_X`], CR 107.3a, 602.2b)
+//! announces X likewise: at most what the whole cost leaves of the untapped
+//! permanents that pass ([`pays_at`]). The cost stage reads the leg as a
+//! [`leg::TAP_UNTAPPED`] of that X ([`at_costs`]).
+//!
 //! Cost: an ability without the leg pays one scan of its legs.
 
-use gx_prog::spell::{Ability, GENERIC, Pips, Spell, leg};
+use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg};
 use gx_prog::spell_legs;
 use gx_state::event::Event;
 use gx_state::event::EventKind as K;
@@ -50,9 +55,101 @@ pub(super) fn loyalty_x(ab: &Ability<'_>) -> bool {
         .any(|l| l.kind == spell_legs::LOYALTY_REMOVE_X)
 }
 
+/// Whether `ab` taps X permanents (CR 107.3a, 602.2b).
+pub(super) fn tap_x(ab: &Ability<'_>) -> bool {
+    ab.costs
+        .iter()
+        .any(|l| l.kind == spell_legs::TAP_UNTAPPED_X)
+}
+
 /// Whether the activator announces an X for `ab` (CR 107.3a, 107.3k, 602.2b).
 pub(super) fn announces(ab: &Ability<'_>) -> bool {
-    count(ab) > 0 || loyalty_x(ab)
+    count(ab) > 0 || loyalty_x(ab) || tap_x(ab)
+}
+
+/// `costs::NIBBLE`: most legs in a cost, and most permanents a tap leg takes.
+const LEGS: usize = 15;
+
+/// `body` on `ab` with each [`spell_legs::TAP_UNTAPPED_X`] leg as the
+/// [`leg::TAP_UNTAPPED`] leg of `n` times `x` (CR 107.3a, 602.2b); `ab` itself
+/// when it has none.
+#[cold]
+#[inline(never)]
+pub(super) fn resolved<R>(ab: &Ability<'_>, x: u8, body: impl FnOnce(&Ability<'_>) -> R) -> R {
+    let Some(&first) = ab
+        .costs
+        .first()
+        .filter(|_| tap_x(ab) && ab.costs.len() <= LEGS)
+    else {
+        return body(ab);
+    };
+    let mut legs = [first; LEGS];
+    for (d, l) in legs.iter_mut().zip(ab.costs) {
+        *d = if l.kind == spell_legs::TAP_UNTAPPED_X {
+            let x = if gx_state::mutant::on("x-tap-taps-one") {
+                x.min(1)
+            } else {
+                x
+            };
+            Leg {
+                kind: leg::TAP_UNTAPPED,
+                n: l.n.saturating_mul(u16::from(x)),
+                ..*l
+            }
+        } else {
+            *l
+        };
+    }
+    let one = Ability {
+        costs: legs.get(..ab.costs.len()).unwrap_or(&[]),
+        // CR 107.3a: the mana the mana bar leaves the legs, X included.
+        cost: with_x(ab, x),
+        // CR 107.5: the source's own `{T}` takes it out of the candidates.
+        tap: ab.tap && !gx_state::mutant::on("x-tap-counts-the-source"),
+        ..*ab
+    };
+    body(&one)
+}
+
+#[inline]
+pub(super) fn at_costs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>, &Ability<'_>) -> R,
+) -> R {
+    if !tap_x(ab) {
+        return body(cx, ab);
+    }
+    let x = announced(cx, f);
+    resolved(ab, x, |r| body(cx, r))
+}
+
+/// Whether `seat` pays `ab` from `slot` with X as `x` (CR 107.3a, 602.2b): its
+/// mana and the permanents its tap of X takes, together. The one test that
+/// bounds X in the listing ([`super::targets`]) and the announcement ([`max`]).
+pub(super) fn pays_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    x: u8,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
+    resolved(ab, x, |r| {
+        let one = Ability {
+            cost: with_x(ab, x),
+            ..*r
+        };
+        // No mana cost: `pays` never reads the legs, so a tap leg is asked here.
+        if tap_x(ab) && !super::costs::payable(cx, seat, slot, &one) {
+            return Ok(false);
+        }
+        if flex::any(&one) {
+            flex::pays(cx, seat, slot, &one, af)
+        } else {
+            super::afford::pays(cx, seat, slot, &one, af)
+        }
+    })
 }
 
 /// The largest X a `-X` loyalty cost allows: `n` X loyalty counters removed
@@ -108,25 +205,17 @@ fn max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(at + super::SEAT, 1) as u8;
     let src = ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32);
     let cap = u8::try_from(loyalty_cap(cx.g, src.slot, ab)).unwrap_or(u8::MAX);
-    if count(ab) == 0 {
+    let taps = tap_x(ab);
+    if count(ab) == 0 && !taps {
         return Ok(cap);
     }
     let mut af = Afford::new();
-    let n = count(ab).max(1);
     let fixed = ab.cost.get(GENERIC).copied().unwrap_or(0);
-    let (mut lo, mut hi) = (0u8, (u8::MAX - fixed) / n);
+    let by_mana = (u8::MAX - fixed).checked_div(count(ab)).unwrap_or(u8::MAX);
+    let (mut lo, mut hi) = (0u8, by_mana.min(if taps { LEGS as u8 } else { u8::MAX }));
     while lo < hi {
         let mid = lo + (hi - lo).div_ceil(2);
-        let one = Ability {
-            cost: with_x(ab, mid),
-            ..*ab
-        };
-        let ok = if flex::any(&one) {
-            flex::pays(cx, seat, src.slot, &one, &mut af)?
-        } else {
-            super::afford::pays(cx, seat, src.slot, &one, &mut af)?
-        };
-        if ok {
+        if pays_at(cx, (seat, src.slot), ab, mid, &mut af)? {
             lo = mid;
         } else {
             hi = mid - 1;

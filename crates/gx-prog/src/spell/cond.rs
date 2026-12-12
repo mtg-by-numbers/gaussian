@@ -159,3 +159,7 @@ pub const CAST_FROM: u8 = 38;
 /// event that attacks a permanent: "whenever one or more creatures you
 /// control attack a player".
 pub const ATTACKERS_ON_PLAYER: u8 = 39;
+/// The event's attacker is the only creature declared as an attacker in its
+/// declaration (CR 506.5, 508.4; one that entered attacking was never
+/// declared): "whenever a creature you control attacks alone".
+pub const ATTACKS_ALONE: u8 = 40;

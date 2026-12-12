@@ -38,8 +38,8 @@ use group::{GroupSnap, MAX_GROUP_SNAPS};
 
 mod pending;
 use pending::{
-    LkiWords, PendingSnap, emit_pending_snaps, has_pending, pack_pending_lki, pending_awaits_lki,
-    record_pending,
+    LkiWords, PendingImage, PendingSnaps, PendingStage, emit_pending_snaps, has_pending,
+    pack_pending_lki, pending_awaits_lki, record_pending,
 };
 
 mod card;
@@ -277,7 +277,7 @@ impl Snap {
 #[derive(Clone, Copy)]
 pub(super) struct Snaps<'a> {
     pub(super) stack: &'a [Snap],
-    pub(super) pending: &'a [PendingSnap],
+    pub(super) pending: PendingSnaps<'a>,
     pub(super) groups: &'a [GroupSnap],
     /// The innermost `Resolve` frame's object the targets belong to.
     pub(super) target_obj: u32,
@@ -287,7 +287,7 @@ pub(super) struct Snaps<'a> {
 impl Snaps<'_> {
     pub(super) const EMPTY: Self = Self {
         stack: &[],
-        pending: &[],
+        pending: PendingSnaps::EMPTY,
         groups: &[],
         target_obj: 0,
         targets: &[],
@@ -295,7 +295,7 @@ impl Snaps<'_> {
 
     pub(super) fn is_empty(self) -> bool {
         self.stack.is_empty()
-            && self.pending.is_empty()
+            && self.pending.rows.is_empty()
             && self.groups.is_empty()
             && self.targets.is_empty()
     }
@@ -461,7 +461,7 @@ where
 {
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let (mut snaps, mut n) = ([Snap::ZERO; MAX_SNAPS], 0usize);
-    let (mut pending_snaps, mut pn) = ([PendingSnap::ZERO; MAX_SNAPS], 0usize);
+    let mut pending_stage = PendingStage::NEW;
     let (mut group_snaps, mut gn) = ([GroupSnap::ZERO; MAX_GROUP_SNAPS], 0usize);
     let (mut target_snaps, mut tn) = ([TargetSnap::ZERO; MAX_TARGETS], 0usize);
     let tail = target::target_tail(g);
@@ -524,10 +524,8 @@ where
                         r.pending,
                         r.pending_free,
                         ev.a,
-                        lki_words,
-                        facts,
-                        &mut pending_snaps,
-                        &mut pn,
+                        PendingImage::new(lki_words, facts),
+                        &mut pending_stage,
                     )?;
                 }
             }
@@ -549,7 +547,7 @@ where
     }
     let collected = Snaps {
         stack: snaps.get(..n).unwrap_or(&[]),
-        pending: pending_snaps.get(..pn).unwrap_or(&[]),
+        pending: pending_stage.view(),
         groups: group_snaps.get(..gn).unwrap_or(&[]),
         target_obj: tail.as_ref().map_or(0, |t| t.obj()),
         targets: target_snaps.get(..tn).unwrap_or(&[]),

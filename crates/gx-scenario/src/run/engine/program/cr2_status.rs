@@ -27,6 +27,18 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "ring-tempts",
         on: |_| (On::RingTempts, seat::YOU),
     },
+    // "Whenever you commit a crime" (CR 700.13).
+    TriggerWord {
+        name: "commits-crime",
+        on: |_| (On::CommitsCrime, seat::YOU),
+    },
+    // A dungeon's room ability (CR 309.4c): the engine pends it when the marker
+    // enters the room, so the row is one no event of the game matches (a
+    // chapter row, whose number is 0).
+    TriggerWord {
+        name: "room",
+        on: |_| (On::Chapter, seat::ANY),
+    },
     // "Whenever this permanent becomes tapped" (CR 701.26a, 603.2).
     TriggerWord {
         name: "taps",

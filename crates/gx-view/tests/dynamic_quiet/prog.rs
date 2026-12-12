@@ -50,6 +50,11 @@ pub const KEEPER: u16 = 43;
 /// A 1/1 that, while a creature card is exiled with it, has that card's base size (a
 /// linked part, CR 607.2a, 613.4b).
 pub const LINKER: u16 = 44;
+/// A 1/1 with "+2/+2 to this" while a card type is in its controller's graveyard.
+pub const DELIRIOUS: u16 = 45;
+/// A 1/1 with "+2/+2 to this" unless its controller has a card in hand
+/// (CR 402.1): the negated hand gate.
+pub const EMPTY_HANDED: u16 = 46;
 /// A 1/1 with "+2/+2 to this" under a condition code nothing classifies.
 pub const ODD: u16 = 40;
 
@@ -84,6 +89,8 @@ pub const S_SWARM: [Static; 1] = [Static {
 }];
 pub const S_KEEPER: [Static; 1] = one(43);
 pub const S_LINKER: [Static; 1] = one(44);
+pub const S_DELIRIOUS: [Static; 1] = one(45);
+pub const S_EMPTY_HANDED: [Static; 1] = one(46);
 
 /// Passes an object with history flag `kind` set this turn.
 pub fn flagged(kind: u8) -> ProgFilter {
@@ -158,6 +165,8 @@ impl Program for Prog {
             (ODD, _) => &S_ODD,
             (KEEPER, _) => &S_KEEPER,
             (LINKER, _) => &S_LINKER,
+            (DELIRIOUS, _) => &S_DELIRIOUS,
+            (EMPTY_HANDED, _) => &S_EMPTY_HANDED,
             (LEGION, _) => &S_LEGION,
             (BANNER, _) => &S_BANNER,
             (SWARM, _) => &S_SWARM,
@@ -167,7 +176,7 @@ impl Program for Prog {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let filter = match routine {
             20 | 21 => Filter::ATTACHED,
-            30..=36 | 40 | 42..=44 => Filter::SELF,
+            30..=36 | 40 | 42..=46 => Filter::SELF,
             37..=39 | 41 => Filter {
                 types_any: CREATURE,
                 ..Filter::default()
@@ -236,6 +245,8 @@ impl Program for Prog {
             (HISTORIAN, _) => static_cond::TURN_HISTORY,
             (BANNER, _) => static_cond::CONTROLS_AT_LEAST,
             (KEEPER | LINKER, _) => static_cond::LINKED_CREATURE_CARD,
+            (DELIRIOUS, _) => static_cond::YARD_TYPES_AT_LEAST,
+            (EMPTY_HANDED, _) => static_cond::HAND_AT_LEAST,
             (ODD, _) => UNKNOWN_COND,
             _ => static_cond::NONE,
         }
@@ -246,6 +257,8 @@ impl Program for Prog {
             LIFER => (0, 5),
             BANNER => (CREATURE, 3),
             KEEPER | LINKER => (0, 1),
+            DELIRIOUS => (0, 1),
+            EMPTY_HANDED => (0, 1 | static_cond::NOT),
             HISTORIAN => (tally::LIFE_GAINED as u16, 3),
             _ => (0, 0),
         }

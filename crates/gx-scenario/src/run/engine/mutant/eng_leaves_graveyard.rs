@@ -1,3 +1,4 @@
+// group: EngLeavesGraveyard + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_leaves_graveyard`: the engine points for
 //! the "whenever a card leaves your graveyard" trigger (CR 603.10a, 404.1). A
 //! variant is a one-line wrong branch behind `gx_state::mutant::on("name")`;

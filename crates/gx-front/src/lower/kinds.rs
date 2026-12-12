@@ -50,6 +50,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::BecomesBlocked",
     // "Attacks and isn't blocked" (CR 508.3f), `TriggerEvent::AttacksUnblocked`.
     "ObjectEvent::AttacksAndIsNotBlocked",
+    // "Attacks alone" (CR 506.5), `TriggerEvent::AttacksAlone`.
+    "ObjectEvent::AttacksAlone",
     "ObjectEvent::BecomesTapped",
     "ObjectEvent::LeavesBattlefield",
     // "Whenever a card leaves your graveyard" (CR 603.10a), `TriggerEvent::LeavesGraveyard`.
@@ -70,6 +72,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::LosesGame",
     // "Whenever you sacrifice a permanent" (CR 701.21a), `TriggerEvent::Sacrifices`.
     "PlayerEvent::Sacrifices",
+    // "Whenever you commit a crime" (CR 700.13), `TriggerEvent::CommitsCrime`.
+    "PlayerEvent::CommitsCrime",
     "PlayerEvent::Draws",
     "PlayerEvent::EntersUnderControl",
     "SpellEvent::Cast",
@@ -227,7 +231,13 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Investigate",
     "KeywordAction::Incubate",
     "KeywordAction::BecomeMonarch",
+    "KeywordAction::Venture",
     "KeywordAction::Explore",
+    "KeywordAction::Connive",
+    "KeywordAction::TakeExtraTurn",
+    "KeywordAction::Monstrosity",
+    "ObjectKeywordAction::PhaseOut",
+    "Operation::KeywordEach",
     "KeywordAction::Amass",
     "KeywordAction::TapOrUntap",
     "ActivatedKeyword::Exhaust",

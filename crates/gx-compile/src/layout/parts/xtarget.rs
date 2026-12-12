@@ -15,9 +15,12 @@ use crate::filter::{Refusal, Site, Subtypes};
 const NUMBER: &str = "engine:filter number";
 
 /// Whether leg `l` makes the activator announce X: an `{X}` in the mana
-/// cost (CR 107.3k) or a `-X` loyalty cost (CR 606.4).
+/// cost (CR 107.3k), a `-X` loyalty cost (CR 606.4) or a tap of X (CR 602.2b).
 pub(in crate::layout) fn announces_x(l: &spell::Leg) -> bool {
-    matches!(l.kind, leg::X_MANA | gx_prog::spell_legs::LOYALTY_REMOVE_X)
+    matches!(
+        l.kind,
+        leg::X_MANA | gx_prog::spell_legs::LOYALTY_REMOVE_X | gx_prog::spell_legs::TAP_UNTAPPED_X
+    )
 }
 
 /// A spell's targets: none may read the triggering event's player (CR 603.2).

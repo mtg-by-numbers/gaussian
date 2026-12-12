@@ -17,7 +17,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/5";
+pub const VERSION: &str = "anyof/6";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -244,7 +244,7 @@ fn class(e: &TriggerEvent) -> Class {
             Class::Moves
         }
         T::Step { step, .. } => Class::Step(*step as u8),
-        T::Attacks(_) => Class::Other(0),
+        T::Attacks(_) | T::AttacksAlone(_) => Class::Other(0),
         // The same engine event as a plain attack, so an alternative pair of
         // the two is never provably disjoint (CR 508.3a, 603.2c).
         T::AttacksDefender { .. } => Class::Other(0),
@@ -272,7 +272,7 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 603.2, 122.1a: counters put is its own occurrence.
         T::CountersPut { .. } => Class::Other(9),
         // Seam M1-IR2: each its own occurrence (CR 603.8, 717.2a).
-        T::State(_) => Class::Other(11),
+        T::State(_) | T::StateCount(..) => Class::Other(11),
         T::ClassLevel { .. } => Class::Other(12),
         // Seam 12-04 (SEAM-LAY-1): a chapter is never disjoint from another
         // chapter of the same Saga (CR 715.2a); a transform or convert
@@ -291,6 +291,10 @@ fn class(e: &TriggerEvent) -> Class {
         T::PhasesOut(_) => Class::Other(21),
         // CR 603.2: a permanent becoming a target is its own occurrence.
         T::BecomesTarget { .. } => Class::Other(22),
+        // CR 700.13: a crime is its own occurrence.
+        T::CommitsCrime(_) => Class::Other(24),
+        // CR 309.4: a room's ability is its own occurrence.
+        T::Room { .. } => Class::Other(25),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),
@@ -304,6 +308,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         T::ZoneChange { objects, .. } => Some(objects),
         T::Leaves(f)
         | T::Attacks(f)
+        | T::AttacksAlone(f)
         | T::Blocks(f)
         | T::BecomesTapped(f)
         | T::BecomesBlocked(f)

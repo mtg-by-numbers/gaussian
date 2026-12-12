@@ -1,0 +1,58 @@
+//! `Effect::TurnRule` compiles to one `GRANT_RULE` op for the rule it names
+//! (CR 611.2a, 305.2); a rule it does not build refuses by name.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine::compile;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::rule::Rule;
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::player_rule::kind;
+
+fn body(rule: Rule) -> Body {
+    Body {
+        targets: Vec::new(),
+        effects: vec![Effect::TurnRule(rule)],
+        ..Default::default()
+    }
+}
+
+/// Additional land plays are one `GRANT_RULE` of kind `EXTRA_LANDS` and the
+/// number.
+#[test]
+fn extra_land_plays_compile_to_grant_rule() {
+    let c = compile(&body(Rule::ExtraLands(2)), &Subtypes::default()).expect("compiles");
+    let op = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok())
+        .find(|i| i.op == Opcode::GrantRule)
+        .expect("a GRANT_RULE op");
+    assert_eq!(op.args[0], Arg::Imm(u16::from(kind::EXTRA_LANDS)));
+    assert_eq!(op.args[1], Arg::Imm(2));
+}
+
+/// A rule this op does not build, and zero more plays, refuse.
+#[test]
+fn other_rules_refuse() {
+    let refused = |r| compile(&body(r), &Subtypes::default()).expect_err("refuses");
+    assert_eq!(refused(Rule::Hexproof), "engine:turn rule");
+    assert_eq!(refused(Rule::ExtraLands(0)), "engine:turn rule");
+}
+
+/// One resolution owns one row of a kind, so the same rule given twice by one
+/// body refuses by name (CR 305.2).
+#[test]
+fn the_same_rule_twice_in_one_body_refuses() {
+    let two = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::TurnRule(Rule::ExtraLands(1)),
+            Effect::TurnRule(Rule::ExtraLands(1)),
+        ],
+        ..Default::default()
+    };
+    let e = compile(&two, &Subtypes::default()).expect_err("refuses");
+    assert_eq!(e, "engine:turn rule given twice");
+}

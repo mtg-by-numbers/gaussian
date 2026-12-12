@@ -237,14 +237,27 @@ pub fn collect_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     admit: u128,
     out: &mut [Cand; MAX_CANDS],
 ) -> Option<usize> {
+    collect_steady(cx, seat, reserved, admit, out).map(|(n, _)| n)
+}
+
+/// [`collect_admit`], and whether no source's answer may change with another
+/// permanent's tap (`Mech::steady`), ready or not.
+pub(super) fn collect_steady<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    reserved: Option<u16>,
+    admit: u128,
+    out: &mut [Cand; MAX_CANDS],
+) -> Option<(usize, bool)> {
     let mine = act_::controlled(cx, seat, true);
     let _ = cx.pull(ViewId::Chars);
-    let mut n = 0usize;
+    let (mut n, mut steady) = (0usize, true);
     for slot in act_::bits(&mine) {
         if reserved == Some(slot) {
             continue;
         }
         let m = mech(cx, seat, slot, admit);
+        steady &= m.steady;
         let Some(first) = m.first else {
             continue;
         };
@@ -284,7 +297,7 @@ pub fn collect_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         };
         n += 1;
     }
-    Some(n)
+    Some((n, steady))
 }
 
 fn sort_by_key(cands: &[Cand], order: &mut [u8]) {

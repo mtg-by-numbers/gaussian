@@ -190,3 +190,19 @@ fn real_mana_spent_faces_compile() {
     let row = layout::compile(&spell.card, &st).expect("converge sorcery compiles");
     assert!(row.reads_mana_spent());
 }
+
+#[test]
+fn enter_counter_per_kick_compiles_to_the_kicks_mode() {
+    // CR 702.33d, 614.1c: "enters with a counter for each time it was kicked".
+    let card = Card {
+        types: vec![CardType::Creature],
+        pt: Some((1, 1)),
+        abilities: vec![Ability::Enter(Box::new(Entry {
+            counters: vec![(Counter::PlusOne, Value::Kicks)],
+            ..Entry::default()
+        }))],
+        ..Default::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("card compiles");
+    assert_eq!(row.enter.entry().counted().map(|c| c.cmp), Some(counted::KICKS));
+}

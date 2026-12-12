@@ -582,9 +582,9 @@ fn full_log_appends_and_rolls_back_to_the_mark() {
     emit::<Undo, (), St>(&mut g, &mut d, &mut (), &Event::tap(1, o), &[]).unwrap();
 }
 
-/// `Reveal` and `LookAt` OR their seat mask into the slot's `known` byte, an
-/// empty or out-of-range mask is refused, and a rollback restores the byte
-/// (CR 701.20; 03 "Algorithms").
+/// `Reveal` and `LookAt` OR their seat mask into the slot's `known` byte,
+/// `Conceal` takes it out (CR 406.3), an empty or out-of-range mask is refused,
+/// and a rollback restores the byte (CR 701.20; 03 "Algorithms").
 #[test]
 fn reveal_and_look_at_set_slot_known_mask_and_rollback() {
     let (mut g, mut d) = game();
@@ -597,11 +597,17 @@ fn reveal_and_look_at_set_slot_known_mask_and_rollback() {
     let look = Event::new(EventKind::LookAt, 1).with_a(a).with_b(0b0001);
     checked(&mut g, &mut d, look, &[]).unwrap();
     assert_eq!(g.slots[48].known, before | 0b0101);
-    for bad in [0, 0b1_0000] {
-        let ev = Event::new(EventKind::Reveal, 1).with_a(a).with_b(bad);
+    let hide = Event::new(EventKind::Conceal, 1).with_a(a).with_b(0b0100);
+    checked(&mut g, &mut d, hide, &[]).unwrap();
+    assert_eq!(g.slots[48].known, (before | 0b0101) & !0b0100);
+    for (k, bad) in [EventKind::Reveal, EventKind::Conceal]
+        .into_iter()
+        .flat_map(|k| [(k, 0), (k, 0b1_0000)])
+    {
+        let ev = Event::new(k, 1).with_a(a).with_b(bad);
         assert_eq!(
             checked(&mut g, &mut d, ev, &[]),
-            Err(event::EmitError::BadOperand(EventKind::Reveal))
+            Err(event::EmitError::BadOperand(k))
         );
     }
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();

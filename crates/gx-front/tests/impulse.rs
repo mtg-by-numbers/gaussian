@@ -12,10 +12,13 @@ use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
-use gx_ir::effect::Effect;
-use gx_ir::filter::PlayerRef;
+use gx_ir::arith::{Expr, WatchEdge};
+use gx_ir::effect::{Counter, Effect};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
 use gx_ir::library::{HeldUntil, Library, PlayUntil};
-use gx_ir::value::Value as Num;
+use gx_ir::players::Seats;
+use gx_ir::value::{Cmp, Value as Num};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -266,15 +269,101 @@ fn a_counted_exile() {
     assert_eq!(*until, PlayUntil::YourNextEndStep);
 }
 
-fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any_mana: bool) -> Vec<Effect> {
+fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any: (bool, bool)) -> Vec<Effect> {
     vec![Effect::Library(Box::new(Library::ExileHeld {
         owner,
         n: Num::Fixed(n),
         player: PlayerRef::You,
         until,
         cast_only,
-        any_mana,
+        any_mana: any.0,
+        any_colour: any.1,
+        face_down: false,
+        condition: None,
     }))]
+}
+
+/// "During any turn you attacked with `objects`": this turn's `Attacks` of
+/// them, compared as `cmp` with `n`, within `window` and measured as `measure`.
+fn attacked(objects: &str, (cmp, n): (&str, i64), window: &str, measure: &str) -> String {
+    format!(
+        r#"{{"kind": "Compare", "args": {{
+            "left": {{"kind": "EventHistory", "args": {{
+                "event": {{"Object": {{"event": "Attacks", "objects": {objects}}}}},
+                "measure": "{measure}", "window": "{window}"}}}},
+            "test": {{"kind": "Compare", "args": {{"comparison": "{cmp}",
+                "value": {{"kind": "Constant", "args": {n}}}}}}}}}}}"#
+    )
+}
+
+/// Objects you control that are tokens.
+const YOUR_TOKEN: &str = r#"{"kind": "AllOf", "args": [
+    {"kind": "ControlledBy", "args": {"kind": "One", "args": {"kind": "AbilityController"}}},
+    {"kind": "Token"}]}"#;
+/// Objects you control that are Goblins.
+const YOUR_GOBLIN: &str = r#"{"kind": "AllOf", "args": [
+    {"kind": "ControlledBy", "args": {"kind": "One", "args": {"kind": "AbilityController"}}},
+    {"kind": "Subtype", "args": "Goblin"}]}"#;
+
+/// The terms of a permission with the `condition` node.
+fn with_condition(c: &str) -> String {
+    terms("null").replace("\"condition\": null", &format!("\"condition\": {c}"))
+}
+
+/// CR 508.1a, 611.2a: "for as long as it remains exiled, during any turn you
+/// attacked with a token, you may play that card": the held form with the
+/// watched attack, the condition kept in the IR.
+#[test]
+fn a_held_permission_during_a_turn_you_attacked() {
+    for (objects, filter) in [
+        (YOUR_TOKEN, Filter::Token),
+        (YOUR_GOBLIN, Filter::Subtype("Goblin".into())),
+    ] {
+        let c = with_condition(&attacked(objects, ("GreaterOrEqual", 1), "ThisTurn", "Occurrences"));
+        let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &c)]);
+        let mut want = held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, (false, false));
+        let [Effect::Library(l)] = &mut want[..] else { unreachable!() };
+        let Library::ExileHeld { condition, .. } = &mut **l else { unreachable!() };
+        *condition = Some(Cond::Compare(
+            Num::Expr(Box::new(Expr::Watched {
+                edge: WatchEdge::Attacked,
+                filter: Box::new(filter),
+            })),
+            Cmp::Ge,
+            Num::Fixed(1),
+        ));
+        assert_eq!(got, Ok(want), "{objects}");
+    }
+}
+
+/// Each variation keeps `shape:impulse permission`: a number above 1, another
+/// comparison, window, measure or event, objects that are not only yours, or a
+/// filter that reads more than characteristics, and any condition with a window
+/// that ends on time (its mark has no bit for one).
+#[test]
+fn every_other_condition_refuses() {
+    let ge = |n| ("GreaterOrEqual", n);
+    let theirs = r#"{"kind": "AllOf", "args": [{"kind": "Token"}]}"#;
+    let named = r#"{"kind": "AllOf", "args": [
+        {"kind": "ControlledBy", "args": {"kind": "One", "args": {"kind": "AbilityController"}}},
+        {"kind": "Name", "args": "Test"}]}"#;
+    let conds = [
+        attacked(YOUR_TOKEN, ge(2), "ThisTurn", "Occurrences"),
+        attacked(YOUR_TOKEN, ("Equal", 1), "ThisTurn", "Occurrences"),
+        attacked(YOUR_TOKEN, ge(1), "ThisCombat", "Occurrences"),
+        attacked(YOUR_TOKEN, ge(1), "ThisTurn", "TotalAmount"),
+        attacked(theirs, ge(1), "ThisTurn", "Occurrences"),
+        attacked(named, ge(1), "ThisTurn", "Occurrences"),
+        attacked(YOUR_TOKEN, ge(1), "ThisTurn", "Occurrences").replace("Attacks", "Blocks"),
+    ];
+    for c in conds {
+        let t = with_condition(&c);
+        let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
+        assert_eq!(got.err().as_deref(), Some("shape:impulse permission"), "{c}");
+    }
+    let t = with_condition(&attacked(YOUR_TOKEN, ge(1), "ThisTurn", "Occurrences"));
+    let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", THIS_TURN, &t)]);
+    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
 }
 
 /// CR 611.2a, 400.7: "for as long as it remains exiled" of the controller's own
@@ -282,7 +371,7 @@ fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any_mana: b
 #[test]
 fn while_exiled_of_your_library() {
     let got = effects(&[exile(1), permit("Either", ONE, "Exile", WHILE_ONE)]);
-    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, false)));
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, (false, false))));
 }
 
 /// CR 611.2a: "while any of them remain exiled" holds each card as long as it stays.
@@ -290,7 +379,7 @@ fn while_exiled_of_your_library() {
 fn while_any_exiled_of_many_cards() {
     for d in [WHILE_MANY, WHILE_ANY] {
         let got = effects(&[exile(3), permit("Either", MANY, "Exile", d)]);
-        assert_eq!(got, Ok(held(PlayerRef::You, 3, HeldUntil::WhileExiled, false, false)), "{d}");
+        assert_eq!(got, Ok(held(PlayerRef::You, 3, HeldUntil::WhileExiled, false, (false, false))), "{d}");
     }
 }
 
@@ -298,16 +387,17 @@ fn while_any_exiled_of_many_cards() {
 #[test]
 fn cast_only_while_exiled() {
     let got = effects(&[exile(1), permit("CastSpell", ONE, "Exile", WHILE_ONE)]);
-    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, true, false)));
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, true, (false, false))));
 }
 
-/// CR 609.4b: mana of any colour or type, with a normal cost.
+/// CR 609.4b, 107.4c: mana of any colour and mana of any type are two marks,
+/// with a normal cost.
 #[test]
 fn mana_of_any_type() {
-    for kind in ["AnyColor", "AnyType"] {
+    for (kind, any) in [("AnyColor", (false, true)), ("AnyType", (true, false))] {
         let t = terms(&format!("\"{kind}\""));
         let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
-        assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, true)), "{kind}");
+        assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, any)), "{kind}");
     }
 }
 
@@ -320,7 +410,7 @@ fn another_players_library() {
             exile_from(r#"{"args": 1, "kind": "Constant"}"#, who),
             permit("CastSpell", ONE, "Exile", WHILE_ONE),
         ]);
-        assert_eq!(got, Ok(held(owner, 1, HeldUntil::WhileExiled, true, false)), "{who}");
+        assert_eq!(got, Ok(held(owner, 1, HeldUntil::WhileExiled, true, (false, false))), "{who}");
     }
 }
 
@@ -331,7 +421,7 @@ fn another_players_library_for_a_turn() {
         exile_from(r#"{"args": 3, "kind": "Constant"}"#, TARGET),
         permit("Either", MANY, "Exile", THIS_TURN),
     ]);
-    assert_eq!(got, Ok(held(PlayerRef::Target(0), 3, HeldUntil::ThisTurn, false, false)));
+    assert_eq!(got, Ok(held(PlayerRef::Target(0), 3, HeldUntil::ThisTurn, false, (false, false))));
 }
 
 /// The mark of a window that ends on time has no bit for cast only or any type.
@@ -370,4 +460,170 @@ fn while_exiled_of_another_result_refuses() {
     let other = WHILE_ONE.replace(r#""result": 0"#, r#""result": 7"#);
     let got = effects(&[exile(1), permit("Either", ONE, "Exile", &other)]);
     assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+}
+
+/// [`exile_from`] face down (CR 406.3).
+fn exile_down(n: u32, who: &str) -> String {
+    exile_from(&format!(r#"{{"args": {n}, "kind": "Constant"}}"#), who).replace("FaceUp", "FaceDown")
+}
+
+/// [`permit_with`] beside a look at `seen` for `audience`.
+fn permit_look(cards: &str, duration: &str, (seen, audience): (&str, &str)) -> String {
+    let look = format!(
+        r#""changes": [{{"kind": "PlayerRule", "args": {{"Visibility": {{
+            "audience": "{audience}", "objects": {seen}}}}}}}, "#
+    );
+    permit_with("Either", cards, "Exile", duration, &terms("\"AnyColor\""))
+        .replace(r#""changes": ["#, &look)
+}
+
+/// The held exile of `n` cards, face down, of `owner`'s library.
+fn hidden(owner: PlayerRef, n: i32) -> Effect {
+    Effect::Library(Box::new(Library::ExileHeld {
+        owner,
+        n: Num::Fixed(n),
+        player: PlayerRef::You,
+        until: HeldUntil::WhileExiled,
+        cast_only: false,
+        any_mana: false,
+        any_colour: true,
+        face_down: true,
+        condition: None,
+    }))
+}
+
+/// CR 406.3: a face-down exile lowers when the permission beside it lets the same
+/// player look at the same cards, for one card and for many.
+#[test]
+fn face_down_with_a_look() {
+    let look = (ONE, "AffectedPlayer");
+    let got = effects(&[exile_down(1, SUBJECT), permit_look(ONE, WHILE_ONE, look)]);
+    assert_eq!(got, Ok(vec![hidden(PlayerRef::EventSubject, 1)]));
+    let look = (MANY, "AffectedPlayer");
+    let got = effects(&[exile_down(2, TARGET), permit_look(MANY, WHILE_ANY, look)]);
+    assert_eq!(got, Ok(vec![hidden(PlayerRef::Target(0), 2)]));
+}
+
+/// CR 406.3: face down without the look, a look at other cards, a look for
+/// another audience, a look beside a face-up exile and a window that ends on
+/// time each refuse by name: no player is shown, or kept from, a card by default.
+#[test]
+fn a_face_down_exile_without_its_look_refuses() {
+    let seven = ONE.replace(r#""result": 0"#, r#""result": 7"#);
+    let mine = "AffectedPlayer";
+    for (what, exile, permit) in [
+        ("no look", exile_down(1, SUBJECT), permit("Either", ONE, "Exile", WHILE_ONE)),
+        ("other cards", exile_down(1, SUBJECT), permit_look(ONE, WHILE_ONE, (&seven, mine))),
+        ("everyone", exile_down(1, SUBJECT), permit_look(ONE, WHILE_ONE, (ONE, "Everyone"))),
+        ("face up", exile(1), permit_look(ONE, WHILE_ONE, (ONE, mine))),
+    ] {
+        let got = effects(&[exile, permit]);
+        assert_eq!(got.err().as_deref(), Some("shape:impulse face down"), "{what}");
+    }
+    let timed = permit_look(ONE, THIS_TURN, (ONE, mine)).replace("\"AnyColor\"", "null");
+    let got = effects(&[exile_down(1, SUBJECT), timed]);
+    assert_eq!(got.err().as_deref(), Some("shape:impulse face down"), "this turn");
+}
+
+/// The loop's own player.
+const BOUND: &str = r#"{"args": {"args": 0, "kind": "Bound"}, "kind": "One"}"#;
+const OPPONENTS: &str = r#"{"args": {"kind": "AbilityController"}, "kind": "OpponentsOf"}"#;
+
+/// "Each of `players`" doing `body`, its player bound as 0.
+fn each(players: &str, body: &[String]) -> String {
+    let body = body.join(",");
+    format!(
+        r#"{{"kind": "ForEachPlayer", "args": {{"binding": 0, "in_chosen_direction": false,
+            "players": {players}, "starting_with": null, "body": {{"instructions": [{body}]}}}}}}"#
+    )
+}
+
+/// The opponents with `test` poison counters, the counted player bound as `who`.
+fn poisoned(who: u32, named: &str) -> String {
+    format!(
+        r#"{{"kind": "Intersection", "args": [{OPPONENTS}, {{"kind": "Matching", "args": {{
+            "binding": 0, "condition": {{"kind": "Compare", "args": {{
+                "left": {{"kind": "CountCounters", "args": {{
+                    "information": "CurrentOrLastKnown", "kind": {{"Named": "{named}"}},
+                    "recipients": {{"kind": "Players", "args": {{
+                        "kind": "One", "args": {{"kind": "Bound", "args": {who}}}}}}}}}}},
+                "test": {{"kind": "Compare", "args": {{"comparison": "GreaterOrEqual",
+                    "value": {{"kind": "Constant", "args": 3}}}}}}}}}}}}}}]}}"#
+    )
+}
+
+/// The one loop of `got`: whom it visits and its body.
+fn one_loop(got: Result<Vec<Effect>, String>) -> (Seats, Vec<Effect>) {
+    match &got.expect("lowers")[..] {
+        [Effect::ForEachPlayer(x)] => (x.seats, x.body.clone()),
+        other => panic!("one loop: {other:?}"),
+    }
+}
+
+/// CR 608.2c, 611.2a: one permission after the loop over the cards of every
+/// pass is the same as one with each pass, so it goes inside.
+#[test]
+fn one_permission_after_a_loop_over_the_opponents() {
+    let look = (MANY, "AffectedPlayer");
+    let after = permit_look(MANY, WHILE_ANY, look);
+    let got = effects(&[each(OPPONENTS, &[exile_down(1, BOUND)]), after.clone()]);
+    let body = vec![hidden(PlayerRef::Bound(0), 1)];
+    assert_eq!(one_loop(got), (Seats::Opponents, body.clone()));
+    let three = each(&poisoned(0, "PoisonCounter"), &[exile_down(1, BOUND)]);
+    let (seats, got) = one_loop(effects(&[three, after]));
+    let poison = Expr::PlayerCounters(Counter::Poison, PlayerSet::One(PlayerRef::Bound(0)));
+    let some = Effect::If {
+        cond: Cond::Compare(Num::Expr(Box::new(poison)), Cmp::Ge, Num::Fixed(3)),
+        then: body,
+        otherwise: Vec::new(),
+    };
+    assert_eq!((seats, got), (Seats::Opponents, vec![some]));
+}
+
+/// A second instruction in the loop, one between the two, a permission over one
+/// card of the loop's, another player's library and a later read of the cards
+/// are not the pair: each refuses.
+#[test]
+fn a_loop_that_is_not_exactly_the_exile_refuses() {
+    let after = permit_look(MANY, WHILE_ANY, (MANY, "AffectedPlayer"));
+    let down = || exile_down(1, BOUND);
+    let one = permit_look(ONE, WHILE_ONE, (ONE, "AffectedPlayer"));
+    let other = BOUND.replace(r#""args": 0"#, r#""args": 1"#);
+    for (what, ins) in [
+        ("two in the loop", vec![each(OPPONENTS, &[down(), exile(1)]), after.clone()]),
+        ("one between", vec![each(OPPONENTS, &[down()]), exile(1), after.clone()]),
+        ("one card", vec![each(OPPONENTS, &[down()]), one]),
+        ("not its player", vec![each(OPPONENTS, &[exile_down(1, &other)]), after.clone()]),
+        ("a later read", vec![each(OPPONENTS, &[down()]), after.clone(), after.clone()]),
+    ] {
+        assert!(effects(&ins).is_err(), "{what}");
+    }
+}
+
+/// CR 608.2c: only the loop's own player's poison counters compared with a
+/// number are read; another counter or another player keeps the refusal.
+#[test]
+fn another_condition_on_the_players_refuses() {
+    let after = permit_look(MANY, WHILE_ANY, (MANY, "AffectedPlayer"));
+    for set in [
+        poisoned(0, "EnergyCounter"),
+        poisoned(1, "PoisonCounter"),
+        poisoned(0, "PoisonCounter").replace(r#""binding": 0"#, r#""binding": 1"#),
+    ] {
+        let got = effects(&[each(&set, &[exile_down(1, BOUND)]), after.clone()]);
+        assert_eq!(got.err().as_deref(), Some("shape:player set Matching"), "{set}");
+    }
+}
+
+/// CR 608.2c, 701.34a: a pass that could give a later player poison counters is
+/// not read player by player: the set keeps its refusal.
+#[test]
+fn a_pass_that_changes_the_condition_refuses() {
+    let proliferate = r#"{"kind": "Effect", "args": {"result": 4294967295, "operation": {
+        "kind": "Keyword", "args": {"action": {"Proliferate": {"times": null}},
+            "actor": {"kind": "One", "args": {"kind": "AbilityController"}}}}}}"#;
+    let all = effects(&[each(OPPONENTS, &[proliferate.to_owned()])]);
+    assert_eq!(one_loop(all), (Seats::Opponents, vec![Effect::Proliferate(PlayerRef::You)]));
+    let got = effects(&[each(&poisoned(0, "PoisonCounter"), &[proliferate.to_owned()])]);
+    assert_eq!(got.err().as_deref(), Some("shape:player set Matching"));
 }

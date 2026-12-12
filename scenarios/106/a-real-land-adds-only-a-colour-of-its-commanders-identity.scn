@@ -1,0 +1,32 @@
+# Four seats. The land (Oracle id b473e293-59e3-4e04-acf2-622604aeb25f) adds one
+# mana of a colour in its controller's commander identity and no other
+# (106.1, 903.4f; the limit is one of the mana's restrictions, 106.6): the
+# commander is green, so a red spell is not castable from the land and a green
+# one is.
+scenario a-real-land-adds-only-a-colour-of-its-commanders-identity
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana oracle multiplayer commander
+def "Wayfarer Land" oracle b473e293-59e3-4e04-acf2-622604aeb25f
+def "Wyrm Druid" oracle 13b96709-0e88-476b-9485-956e682bb818
+def "Stub Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Ember Imp" oracle 058062c7-071b-4b14-903d-ae8d2876b37f
+
+[setup]
+commander p1 "Wyrm Druid" as @cmdr
+card p1 battlefield "Wayfarer Land" as @land
+card p1 hand "Ember Imp" as @imp
+card p1 hand "Stub Bear" as @bear
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @bear
+not-castable @imp

@@ -57,10 +57,10 @@ residual routine and its read-sets.
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Whose IR the engine reads | our own `gx-ir`, lowered from oracle-grammar's `oracle-ir` | read `oracle-ir` directly | `oracle-ir` serves printing and round trips: it keeps receipts, spellings and `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/crates/oracle-ir/src/ir/cards.rs#L40)), and its schema is at version 240 with 61 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/crates/oracle-ir/src/ir.rs#L9)). One lowering module absorbs that churn. |
-| Which upstream build we read | a pinned **face release** (`faces-oracle-<snapshot>-s<schema>-g<version>`) plus its `frozen_json` schema | build the grammar from source in our tree | Release tags are immutable and carry asset hashes ([`releases.md`](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/docs/releases.md)); gorge already pins one this way. |
-| Refusals | the card is not in the pool; its reason goes to `refusals.tsv` | partial card with missing parts | oracle-grammar refuses rather than guess ([`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/src/engine.rs#L155)); a partial card plays wrong silently. |
-| Multiple readings | lower all; drop the ones equal in `gx-ir`; if more than one remains, a reviewed entry in `front/readings.toml` (with a CR or ruling cite) picks one, else refuse | first reading; ranking | upstream returns every distinct reading and never orders them by score ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/SPEC.md#L65)). Two readings can collapse in `gx-ir` when they differ only in printing. |
+| Whose IR the engine reads | our own `gx-ir`, lowered from oracle-grammar's `oracle-ir` | read `oracle-ir` directly | `oracle-ir` serves printing and round trips: it keeps receipts, spellings and `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/crates/oracle-ir/src/ir/cards.rs#L40)), and its schema is at version 240 with 61 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/crates/oracle-ir/src/ir.rs#L9)). One lowering module absorbs that churn. |
+| Which upstream build we read | a pinned **face release** (`faces-oracle-<snapshot>-s<schema>-g<version>`) plus its `frozen_json` schema | build the grammar from source in our tree | Release tags are immutable and carry asset hashes ([`releases.md`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/docs/releases.md)); gorge already pins one this way. |
+| Refusals | the card is not in the pool; its reason goes to `refusals.tsv` | partial card with missing parts | oracle-grammar refuses rather than guess ([`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/src/engine.rs#L175)); a partial card plays wrong silently. |
+| Multiple readings | lower all; drop the ones equal in `gx-ir`; if more than one remains, a reviewed entry in `front/readings.toml` (with a CR or ruling cite) picks one, else refuse | first reading; ranking | upstream returns every distinct reading and never orders them by score ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/SPEC.md#L72)). Two readings can collapse in `gx-ir` when they differ only in printing. |
 | Filter form | up to 4 signature clauses `(sig & mask) == want`, each with an optional context patch, then one residual routine | a tree walk (phase.rs), string properties (Forge), predicate objects (XMage) | the clause test is branch-free and needs no op dispatch; residual work runs only for survivors. |
 | Context-relative atoms | the signature carries one-hot controller and owner bits, so "you control" and "an opponent controls" patch `mask` and `want` from the context at test time | always residual | "you control" is in most battlefield filters; one OR per patch keeps it in the signature. |
 | Keywords | expanded at compile time into templates in the program; a granted keyword is a template id plus a parameter index | a keyword interpreter at run time | one contract, one place per keyword; grants (CR 613 layer 6) need no new code. |
@@ -1059,7 +1059,8 @@ at the next seat after the answer (the register is frame state).
 |---|---|
 | every player; a union with it | `seats::ALL` |
 | each opponent; each player other than the controller; an intersection with either | `seats::OPPONENTS` |
-| a player matching a test; one player; the others than another player | refused `shape:player set <kind>` |
+| an intersection of one of those with the players whose poison counters pass a comparison with a number | that set, the whole body under an `If` of the comparison for the loop's player; a body that could change a later player's poison counters is refused |
+| a player matching any other test; one player; the others than another player | refused `shape:player set <kind>` |
 
 A loop that names its first player (`starting_with`) or runs in a chosen
 direction is refused (`shape:for each starting player`, `shape:for each
@@ -1245,7 +1246,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COUNTER` | 0x47 | `obj` | - | - | `ZONE`, `STACK` | `ZoneMove`, `PopStack` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `DRAW` | 0x48 | `obj` seat | `val` count | - | `ZONE`, `ORDER` | `Draw` | [121](../rules/121-drawing.md) | [121](../rules/121-drawing.md) |
 | `SHUFFLE` | 0x49 | `obj` seat | - | - | `ORDER`, `RNG` | `Shuffle` | [701](../rules/701-information.md) | new |
-| `SEARCH` | 0x4A | `dst` counts, max and min; bit 15 a look's choice among the cards of set register 1 | `filter` | `obj` searcher | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
+| `SEARCH` | 0x4A | `dst` counts, max and min; bit 15 a look's choice among the cards of set register 1 | `filter`, or a pair header (low byte 255, `n` in bits 8 to 10) followed by `n` filter rows: one search for cards that fit together, each pick offered while the picks fit (CR 701.23b); set registers 1 to `n` hold the cards each filter passes | `obj` searcher | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `SCRY` | 0x4B | `obj` library owner | `val` count | `obj` chooser | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `SURVEIL` | 0x4C | `obj` seat | `val` count | - | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `ZoneMove`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `REVEAL` | 0x4D | `obj` | `val` seat mask, bits past the game's seats ignored | - | `KNOWN` | `Reveal` | [701](../rules/701-information.md) | new |
@@ -1324,7 +1325,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COPY_VALUE` | 0xA3 | `dst` | `obj` | - | `LKI`, `CHARS_BASE`, `CHARS_COPY` | none | [707](../rules/707-copying.md) | new |
 | `REGENERATE` | 0xA4 | `obj` | `index` shield duration code (0 = this turn) | - | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [701](../rules/701-moving-cards.md) | new |
 | `DESTROY_NO_REGEN` | 0xA5 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
-| `IMPULSE_EXILE` | 0xA6 | `obj` seat | `val` count | `index` mode | `ZONE`, `LINK` | `ZoneMove`, `LinkSet` | [601](../rules/600-601-casting.md) | new |
+| `IMPULSE_EXILE` | 0xA6 | `obj` seat | `val` count | `index` mode; bit 7 face down, shown to the player who may play it alone | `ZONE`, `LINK` | `ZoneMove`, `TurnFaceDown`, `Conceal`, `LookAt`, `LinkSet` | [601](../rules/600-601-casting.md) | new |
 | `LOOK_ARRANGE` | 0xA7 | `set` looked at | `index` mode | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
 | `ADD_COMBAT` | 0xA9 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `FIGHT` | 0xAA | `obj` | `obj` | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
@@ -1333,6 +1334,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_FROM_HAND` | 0xAD | `dst` | `obj` seat | - | `ZONE` | `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
 | `FORETELL` | 0xAE | `obj` | - | - | `ZONE`, `TURN` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-b-zones.md) | new |
 | `PLOT` | 0xAF | `obj` | - | - | `ZONE`, `TURN` | `ZoneMove`, `LinkSet` | [702](../rules/702-b-zones.md) | new |
+| `VENTURE` | 0xB0 | `obj` seat | `index` quality | - | `ZONE`, `DESIGNATION` | `ZoneMove`, `Designate`, `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
+| `GRANT_RULE` | 0xB1 | `index` kind | `index` n | - | `LINK` | `LinkSet` | [611](../rules/611-612-continuous-and-text.md) | new |
 
 </details>
 
@@ -1341,10 +1344,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 27
-  bar [13, 16, 16, 10, 29, 12, 14, 16, 13, 14]
+  bar [13, 16, 16, 10, 29, 12, 14, 16, 13, 16]
 ```
 
-153 ops, against the 120 target of the vocabulary chart below. Every op that
+155 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1751,7 +1754,7 @@ Each CR 701 keyword action is one op, a routine of ops, a frame, or a cost leg.
 The rule map rows stay in the 701 rules docs; this table only names the ops.
 
 <details>
-<summary>Every CR 701 keyword action and what it lowers to: 29 rows</summary>
+<summary>Every CR 701 keyword action and what it lowers to: 30 rows</summary>
 
 | CR 701 | Action | Lowers to |
 |---|---|---|
@@ -1777,15 +1780,47 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.27, 701.28 | transform, convert | `SET_FACE` |
 | 701.40, 701.58 | manifest, cloak | `MANIFEST`; face up by `TURN_FACE_UP` |
 | 701.42 | meld | `MELD` |
+| 701.49 | venture | `VENTURE` ([Dungeons](#dungeons)) |
 | 701.65 | airbend | `EXILE`, then `ADD_EFFECT` of a cast permission |
 | 701.69 | heal | `REMOVE_DAMAGE` |
 | 701.4, 701.16, 701.30, 701.34, 701.36, 701.37, 701.39, 701.41, 701.44, 701.46, 701.47, 701.48, 701.50, 701.53, 701.56, 701.57, 701.61, 701.62, 701.63, 701.66, 701.68, 701.70, 701.71 | behold, investigate, clash, proliferate, populate, monstrosity, bolster, support, explore, adapt, amass, learn, connive, incubate, time travel, discover, forage, manifest dread, endure, earthbend, blight, recruit, empower | a `gx-compile::keyword` routine of the ops above |
-| 701.2, 701.5, 701.18, 701.49, 701.55 | activate, cast, play, venture, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md); a cast or play during resolution is the planned `CAST` op, which pushes the `Cast` frame (608.2g) |
+| 701.2, 701.5, 701.18, 701.55 | activate, cast, play, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md); a cast or play during resolution is the planned `CAST` op, which pushes the `Cast` frame (608.2g) |
 | 701.38 | vote | the planned `VOTE` op, which pushes a `Choose` frame of kind vote and fills a tally register; read by `TALLY` ([Planned ops](#planned-ops)) |
 | 701.59, 701.67 | collect evidence, waterbend | `PAY_COST` cost legs ([05](05-cast-resolve.md)) |
 | 701.31, 701.32, 701.33, 701.45, 701.51, 701.52 | planeswalk, set in motion, abandon, assemble, open an Attraction, roll to visit | deferred blocks 0xD8 to 0xEF |
 
 </details>
+
+### Dungeons
+
+A dungeon is a card of type Dungeon whose room graph is program data,
+`Program::dungeons` (`gx-prog::dungeon`): per room, the mask of the later rooms its
+arrows lead to (at most 16 rooms, 4 arrows). `VENTURE seat, quality`: `quality` is 0
+until a venture can name its dungeon (CR 701.49d). A seat's marker is the seat facts `DUNGEON` (card id plus
+one, 0 for none) and `ROOM`, written by `Designate`; the dungeon is a command-zone
+object of its venturer (CR 309.2b), made as an emblem is, and no emblem.
+A choice (a dungeon, an arrow) is asked only among two or more, through the `OPTION`
+choice. A dungeon face's trigger `i` is room `i`'s ability (`Program::trigger`): phase 4
+of a batch holding a `Designate` of `ROOM` pends it for the seat that moved, as a compiled
+triggered ability with the dungeon object as its source (`gx-core::trigger::room`), only
+where the dungeon functions (`gx-view::emblem::functions`, the command zone). A dungeon
+on its bottom room with no ability of it pending or stacked is removed by 704.5t
+(`gx-core::control::sba`, [09](09-sba.md)); a venture from the bottom room completes it as
+well. Both add one to the seat fact `DUNGEONS_DONE`.
+
+Real dungeon cards (`gx-front::lower::dungeon`, `gx-compile::dungeon`): a dungeon has no legality
+in any tracked format, so the census pool never holds one; `lower::dungeon::cards` reads the
+release's Dungeon faces and judges each as a face is judged. A dungeon whose room does not lower
+is left out whole, named in `Dungeons::left_out` with the kinds that refused it. A room is a
+`Triggered` ability of `TriggerEvent::Room { name, leads_to }` (a lane, `lanes/dungeon.rs`); the
+compile gives the face one trigger row per room, in order, of `On::Room` (an inert row: the
+engine pends a room's ability itself, above) and `Row::dungeon`, the mask of each room's arrows,
+by room name. A face holds at most eight rooms (`spell::MAX_TRIGGERS`, one trigger each) and
+every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
+name. `RealBook::dungeons` lists the rows that hold a graph, the card id the row's. "Venture into
+the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`; naming a dungeon (CR
+701.49d) is not in the release's data and is not lowered. The initiative and the
+completed-dungeon conditions are later parts of #3495.
 
 ### Read-sets and write-sets
 
@@ -2087,9 +2122,9 @@ one compares a static scope with a count.
 Counts are enum variants or branches at the pins: gorge
 [`APICode`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/compiled_codes.go#L49),
 oracle-grammar
-[`Operation`](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/crates/oracle-ir/src/ir/program.rs#L113)
+[`Operation`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/crates/oracle-ir/src/ir/program.rs#L117)
 and
-[`ObjectFilter`](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/crates/oracle-ir/src/ir/objects.rs#L484),
+[`ObjectFilter`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/crates/oracle-ir/src/ir/objects.rs#L484),
 Forge
 [`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java#L15)
 and the `property.equals` or `startsWith` branches of
@@ -2114,7 +2149,7 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 | Forge | [`AbilityFactory.getAbility`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/AbilityFactory.java#L200), [`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java#L15), [`CardProperty.cardHasProperty`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/CardProperty.java#L42) | Each script line becomes a `SpellAbility` whose `ApiType` names one effect class; sub-abilities chain by SVar name. Filters (`ValidTgts`, `ValidCard`) stay strings and are split and compared on every test, about 297 string branches in a 2,135-line file. | partial | Broad and battle-tested, but every filter test re-reads text, read-sets are unknowable, and wording maps to behaviour only through hand-written scripts. |
 | XMage | [`CardImpl`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/cards/CardImpl.java#L56), [`FilterImpl.match`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/filter/FilterImpl.java#L36), [`CyclingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CyclingAbility.java#L17) | One Java class per card builds its abilities in the constructor. A filter is a list of predicate objects ANDed on each test. A keyword is a class that composes an ordinary ability: cycling is an activated ability from the hand with a draw effect. | partial | Typed and precise per card, and its keyword classes are the nearest thing to our expansion contract. But there is no IR: behaviour is code, one class per card. The card classes (`Mage.Sets`) are not in the pinned checkout, so no card class was read. |
 | phase.rs | [`parse_oracle_text`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-parser/src/parser/oracle.rs#L9390), [`matches_target_filter`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/filter.rs#L4627), [`coverage.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/coverage.rs#L6036) | A hand-written parser (785,065 lines of `.rs` in `phase-parser` and `phase-ast` at the pin, counted with `find crates/phase-parser crates/phase-ast -name '*.rs' \| xargs cat \| wc -l`; 233,716 of them in test files) turns Oracle text into `phase-ast` enums. Filters are trees walked per test. Text it cannot read becomes `Effect::Unimplemented`, which `coverage.rs` reports as a gap. | partial | The same input as ours (Oracle text) and a typed AST, but one parser with no refusal or multiple-reading discipline, a tree walk per filter test, and keywords synthesised into abilities in several places (for example [`keywords.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/keywords.rs#L518)). Whether a card with a gap can enter a game is not established. |
-| oracle-grammar | [`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/src/engine.rs#L155), [`Parsed`](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/src/engine.rs#L190), [`UnifiedCard`](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/crates/oracle-ir/src/ir/cards.rs#L8) | An EBNF grammar with one meaning per production. Every distinct reading is returned, refusals are explicit, the IR is versioned and frozen per schema, and the grammar prints IR back to Oracle text. | our front end | Not a rules engine, by its own scope ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/335494e553230b1389e005fe888bbb6fc7cf946b/SPEC.md#L8)); it gives us the reading, we own the execution. |
+| oracle-grammar | [`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/src/engine.rs#L175), [`Parsed`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/src/engine.rs#L210), [`UnifiedCard`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/crates/oracle-ir/src/ir/cards.rs#L8) | An EBNF grammar with one meaning per production. Every distinct reading is returned, refusals are explicit, the IR is versioned and frozen per schema, and the grammar prints IR back to Oracle text. | our front end | Not a rules engine, by its own scope ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/SPEC.md#L8)); it gives us the reading, we own the execution. |
 
 How each engine holds a set built during one resolution ("the cards exiled
 this way"):

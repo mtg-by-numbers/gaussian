@@ -108,7 +108,9 @@ pub(super) fn first<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let ev: &Event = at.ev;
     // "Whenever you attack": the declaration is the controller's own (CR
     // 508.3d); another seat's attack is not one to be the first of.
-    if fl & seat::RELATION == seat::YOU && super::event_seat(g, ev) != ctl {
+    if fl & seat::RELATION == seat::YOU
+        && !super::program::seat_ok(seat::YOU, super::event_seat(g, ev), ctl)
+    {
         return false;
     }
     // "Whenever you attack a player": an attack on a planeswalker or a battle
@@ -183,6 +185,29 @@ pub(super) fn count_on_player<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         ));
     }
     n
+}
+
+/// Whether the attacker `ev` names is the only creature the declaration made
+/// an attacker (CR 506.5): no other combat row is an attacker, and the
+/// attacker is not one that entered attacking (CR 508.4). The combat table
+/// holds the whole declaration when the closing batch is observed.
+///
+/// Cost: one pass over the combat rows; only an "attacks alone" row asks.
+#[cold]
+#[inline(never)]
+pub(super) fn declared_alone<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    let mut seen = 0;
+    for i in 0..n_rows(g) {
+        let Some(c) = row(g, i) else { continue };
+        if !is(g, &c, combat_role::ATTACKER) || c.flags & combat_flag::ENTERED != 0 {
+            continue;
+        }
+        if c.obj != ev.a {
+            return false;
+        }
+        seen += 1;
+    }
+    seen == 1
 }
 
 /// Whether match `ev` of entry `e`, a "one or more attack a player" row

@@ -9,16 +9,32 @@ use super::ability_colours;
 
 /// Basic land types among a face's subtypes, WUBRG bits (CR 205.3i, 305.6).
 fn land_types(c: &Card) -> u8 {
+    subtype_lands(&c.subtypes)
+}
+
+/// [`land_types`] of a list of subtype names.
+fn subtype_lands(subtypes: &[String]) -> u8 {
     ["Plains", "Island", "Swamp", "Mountain", "Forest"]
         .iter()
         .enumerate()
-        .filter(|(_, t)| c.subtypes.iter().any(|s| s == *t))
+        .filter(|(_, t)| subtypes.iter().any(|s| s == *t))
         .fold(0, |m, (i, _)| m | 1 << i)
 }
 
 /// The WUBRG bits of a mana cost's coloured symbols (fixed pips + side-list).
 pub(super) fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
     super::colours::cost_mask(m)
+}
+
+/// The types a rider production prints: its symbols, or for one mana of the
+/// commander's identity (which prints none, CR 903.4) every colour when `choices`.
+fn spent_types(x: &gx_ir::mana::ManaWhenSpent, choices: bool) -> Vec<gx_ir::effect::Mana> {
+    use gx_ir::effect::Mana;
+    match (x.identity, choices) {
+        (false, _) => x.mana.iter().map(|(m, _)| *m).collect(),
+        (true, true) => vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G],
+        (true, false) => Vec::new(),
+    }
 }
 
 /// The mana colours a face's abilities and spell effect could add, WUBRG bits, past its
@@ -28,11 +44,15 @@ pub(super) fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
 /// out; a choice among fewer colours ("{W} or {U}") prints its symbols and
 /// always counts.
 fn produced(c: &Card, choices: bool) -> u8 {
+    abilities_produced(&c.abilities, land_types(c), choices)
+}
+
+/// [`produced`] over `abilities`, a created token's included: its printed
+/// mana symbols are part of the card's rules text (CR 903.4).
+fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
     use gx_ir::effect::{Effect, Mana};
-    let lands = land_types(c);
     let mut out = 0u8;
-    for a in c
-        .abilities
+    for a in abilities
         .iter()
         .filter(|a| !super::colours::intrinsic(a, lands))
     {
@@ -51,7 +71,16 @@ fn produced(c: &Card, choices: bool) -> u8 {
                     // spells" puts W in its commander's identity.
                     Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
+                    Effect::AddManaWhenSpent(x) => spent_types(x, choices),
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
+                    Effect::CreateTokens(t) | Effect::CreateTokensTapped(t) => {
+                        out |= abilities_produced(
+                            &t.face.abilities,
+                            subtype_lands(&t.face.subtypes),
+                            choices,
+                        );
+                        continue;
+                    }
                     _ => continue,
                 };
                 out |= types

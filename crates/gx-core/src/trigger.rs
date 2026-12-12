@@ -31,6 +31,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, condition, filter, flags};
+mod again;
 mod attack;
 pub(crate) mod becomes_target;
 pub use attack::observe_batch;
@@ -54,6 +55,7 @@ mod observe;
 pub(crate) mod player;
 pub(crate) mod program;
 pub mod rebound;
+pub mod room;
 pub use observe::condition_holds;
 use observe::{Seen, collect, controller_of, event_seat};
 mod resolving;
@@ -202,7 +204,7 @@ where
     out.any_facts = any_facts;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
-    out.fresh = gx_view::derive::fresh_by_mask(&*d, ViewId::TrigIndex);
+    out.fresh = gx_view::derive::fresh_or_answered(&*d, ViewId::TrigIndex);
     collect(g, &*d, pcx.prog, rows, batch, true, out)?;
     Ok(any_attached)
 }
@@ -261,6 +263,8 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     let amount = match kind_of(ev.kind) {
         Some(K::GainLife | K::LoseLife) => ev.b,
         Some(K::DamageDealt) => ev.c(),
+        // CR 603.2c, 608.2h: the sum of the batch's placements on this object.
+        Some(K::AddCounters) if x.amount != 0 => u32::from(x.amount),
         Some(K::AddCounters) => ev.c() >> 8,
         // CR 509.3e, 509.3g: the declaration of blockers counts the
         // attacker's blockers in `c`, the amount the trigger tests at

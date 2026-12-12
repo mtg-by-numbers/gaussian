@@ -72,6 +72,13 @@ pub enum History {
     /// Permanents the player sacrificed this turn, one each (CR 701.21a,
     /// 500.4).
     Sacrifices,
+    // #3476 (D-LABEL, appended)
+    /// Crimes the player committed this turn, one each (CR 700.13, 500.4).
+    Crimes,
+    // #3501 (D-LABEL append)
+    /// Permanent cards put into the player's graveyard this turn, one each,
+    /// from any zone (CR 700.11, 500.4).
+    Descended,
 }
 
 /// A number computed from other numbers (CR 107.1).
@@ -173,6 +180,11 @@ pub enum Expr {
         /// for a death and as it is just after it entered for an entry.
         filter: Box<crate::filter::Filter>,
     },
+    // #3496 (D-LABEL append)
+    /// The size of a player's party, 0 to 4 (CR 700.8a-c): the most creatures
+    /// the player controls that fill distinct roles among Cleric, Rogue,
+    /// Warrior and Wizard. A full party is `Compare(PartySize(p), Ge, 4)`.
+    PartySize(PlayerRef),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.
@@ -182,6 +194,12 @@ pub enum WatchEdge {
     Entered,
     /// A permanent put into a graveyard from the battlefield (CR 700.4).
     Died,
+    // #4402 (D-LABEL append)
+    /// A creature declared as an attacker (CR 508.1a, "you attacked with a
+    /// token this turn"): counted as the attackers are declared, as it was
+    /// then (CR 608.2h); one put onto the battlefield attacking was not
+    /// declared (CR 508.4) and never counts.
+    Attacked,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

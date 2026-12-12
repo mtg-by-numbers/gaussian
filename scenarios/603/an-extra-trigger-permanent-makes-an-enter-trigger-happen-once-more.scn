@@ -1,0 +1,44 @@
+# A watcher gains its controller 1 life when another creature enters. With a
+# permanent that makes your creatures' abilities trigger an additional time,
+# one creature entering pends the trigger twice (603.2d). A second such
+# permanent adds a third: the rows add, they do not multiply.
+scenario an-extra-trigger-permanent-makes-an-enter-trigger-happen-once-more
+cites 603.2d 603.2
+source cr-rule 603.2d
+seats 2
+format duel
+tag trigger
+def "Torch Tally" creature 1/1 triggered enters another from "creature you-control" "GAIN_LIFE ctx.controller, #1; RET"
+def "Echo Banner" artifact triggers-again "creature you-control"
+def "Lone Recruit" creature 1/1
+
+[setup]
+card p1 battlefield "Torch Tally" as @watcher
+card p1 battlefield "Echo Banner" as @banner
+card p1 battlefield "Echo Banner" as @pennant
+card p1 hand "Lone Recruit" as @first
+card p1 hand "Lone Recruit" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @first battlefield
+
+[expect]
+events TriggerPend 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

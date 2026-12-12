@@ -221,9 +221,9 @@ fn a_crew_ability_is_an_ordinary_activated_ability() {
     );
 }
 
-/// CR 602.2b: a tap cost of another shape keeps its refusal: a variable
-/// count (`X`), a tap of permanents the activator does not control, and a
-/// tap of one designated object.
+/// CR 602.2b: a tap cost of another shape keeps its refusal: a tap of
+/// permanents the activator does not control, and a tap of one designated
+/// object.
 #[test]
 fn other_tap_shapes_keep_their_refusals() {
     // A tap of creatures, with no "you control" in the filter: the leg taps
@@ -232,15 +232,6 @@ fn other_tap_shapes_keep_their_refusals() {
         r#"{{"args":[{{"args":"Creature","kind":"CardType"}},{NOT_TAPPED}],"kind":"AllOf"}}"#
     );
     assert_eq!(refused(ordinary(&tap_part(1, &filter))), "shape:tap cost");
-    // A count of X is a variable tap cost.
-    let any_creature = format!(
-        r#"{{"args":[{{"args":"Creature","kind":"CardType"}},{YOU_CONTROL}],"kind":"AllOf"}}"#
-    );
-    let x_tap = tap_part(1, &any_creature).replace(
-        r#"{"Exactly":{"args":1,"kind":"Constant"}}"#,
-        r#"{"Exactly":{"kind":"AnnouncedX"}}"#,
-    );
-    assert_eq!(refused(ordinary(&x_tap)), "shape:tap cost");
     // The source's own attached permanent ("tap the enchanted creature").
     let attached = r#"{"ChangeTapState":{"selections":[{"choose":null,
         "objects":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"One"}}],
@@ -324,4 +315,24 @@ fn any_number_outside_the_cost_position_is_still_refused() {
     let sacrifice = r#"{"Sacrifice":{"choose":"AnyNumber",
         "objects":{"args":{"kind":"Source"},"kind":"One"}}}"#;
     assert_eq!(refused(ordinary(sacrifice)), "shape:cost count");
+}
+
+/// "Tap X untapped artifacts you control" (CR 107.3a, 602.2b) is a `TapX` of the set.
+#[test]
+fn tapping_x_artifacts_is_a_tap_of_the_announced_x() {
+    let part = |filter: &str| {
+        tap_part(1, filter).replace(
+            r#"{"Exactly":{"args":1,"kind":"Constant"}}"#,
+            r#"{"Exactly":{"kind":"AnnouncedX"}}"#,
+        )
+    };
+    let artifact = r#"{"args":"Artifact","kind":"CardType"}"#;
+    let mine = format!(r#"{{"args":[{artifact},{YOU_CONTROL},{NOT_TAPPED}],"kind":"AllOf"}}"#);
+    let want = CostPart::TapX {
+        set: battlefield(Filter::AllOf(vec![
+            Filter::Type(CardType::Artifact),
+            Filter::Controller(Relation::You),
+        ])),
+    };
+    assert_eq!(cost_of(&activated(ordinary(&part(&mine)))).parts, vec![want]);
 }

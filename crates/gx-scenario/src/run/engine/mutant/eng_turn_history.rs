@@ -44,7 +44,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::Strict,
         &["611.3a"],
-        &["a-celebration-static-counts-nonland-entries-under-your-control"],
+        &[
+            "a-celebration-static-counts-nonland-entries-under-your-control",
+            "a-creature-that-has-drawn-twice-cant-be-blocked",
+        ],
     ),
 ];
 

@@ -14,6 +14,7 @@ use gx_prog::card::DeckFacts;
 use gx_state::journal::{Full, NoJournal};
 use gx_state::store::n4::Store;
 
+use super::live;
 use super::metrics::Metrics;
 use super::policy_seat::PolicySeat;
 use super::runfile;
@@ -260,6 +261,7 @@ fn drive(
             m.before(w, &d);
         }
         let seat_at = usize::from(d.answerer) % 4;
+        live::posed(&d, w.stats.turns, w.store().turn_plan.cursor);
         let r = match st.setup.search[seat_at] {
             // A search allocates its worlds: its seat's steps are not armed.
             Some(s) => {
@@ -281,6 +283,7 @@ fn drive(
                 r
             }
         };
+        live::applied(&d);
         if let Some(m) = x.metrics.as_deref_mut() {
             m.after(w, &d, w.stats.chosen);
         }
@@ -321,6 +324,7 @@ fn bot_step(
         return Err("a policy seat has no card facts".into());
     };
     let a = bot.answer(w, d, facts, st.seed);
+    live::answered(d);
     if a.allocs > 0 {
         st.allocs = st.allocs.saturating_add(a.allocs);
         return Err(format!(

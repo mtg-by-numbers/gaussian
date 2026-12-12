@@ -37,6 +37,7 @@ use std::thread;
 use gx_front::json::{self, Value};
 use gx_view::ce::part::Program;
 
+mod past;
 mod stream;
 
 use crate::frames;
@@ -46,6 +47,9 @@ use crate::table::Table;
 
 /// Tables the lobby may hold besides the pre-made one, by default.
 pub const TABLES: usize = 8;
+
+/// Copies a past view's inputs out of a table (`Table::past`).
+type PastFn<P> = fn(&Table<P>, i64) -> Option<crate::table::Past<P>>;
 
 /// Makes a lobby table from checked deck lists (the person's first, then
 /// the bots'); `Err` is the refusal's status, code and text.
@@ -248,6 +252,12 @@ pub struct Shared<P: Program> {
     /// Makes a lobby table (outside the hub's lock: linking a program and
     /// running the bots to the first decision take a while).
     create: Mutex<Option<Creator<P>>>,
+    /// Held while a past view is rebuilt: one rebuild at a time, the hub's
+    /// lock let go (#646).
+    rebuild: Mutex<()>,
+    /// Reads a table's past-view inputs, set by [`Shared::enable_past`]
+    /// (a program that cannot be cloned keeps no history).
+    past: std::sync::OnceLock<PastFn<P>>,
     /// Lobby tables held at most besides the pre-made one.
     pub table_cap: usize,
 }
@@ -295,8 +305,20 @@ impl<P: Program> Shared<P> {
             limits,
             lobby,
             create: Mutex::new(create),
+            rebuild: Mutex::new(()),
+            past: std::sync::OnceLock::new(),
             table_cap,
         })
+    }
+
+    /// Serves `view?seq=N` for a past `N` by rebuilding it from the game
+    /// record (#646); without it a past `seq` is refused. Needs a program
+    /// a rebuild can share.
+    pub fn enable_past(&self)
+    where
+        P: Clone,
+    {
+        let _ = self.past.set(Table::past);
     }
 
     /// The hub, locked (a poisoned lock is taken as is).
@@ -482,7 +504,14 @@ fn table_route<P: Program>(
             http::json(s, 200, &m);
         }
         ("GET", ["matches", k, what]) if *k == "1" => {
-            let out = read_route(&slot.table, what, req);
+            let out = match past::seq(sh, &slot.table, what, req) {
+                Some(Ok(past)) => {
+                    drop(hub);
+                    return past::view(s, sh, past);
+                }
+                Some(Err(e)) => Err(e),
+                None => read_route(&slot.table, what, req),
+            };
             drop(hub);
             match out {
                 Ok(b) => http::json(s, 200, &b),
@@ -523,20 +552,11 @@ fn read_route<P: Program>(
         "view" => match req.param("seq") {
             None => Ok(t.view()),
             Some(raw) => {
-                let n = raw
-                    .parse::<i64>()
-                    .map_err(|_| (400, "bad_request", "seq is not a number".to_owned()))?;
+                let n = past::seq_param(&raw)?;
                 if t.at_head(n) {
                     Ok(t.view())
                 } else {
-                    Err((
-                        409,
-                        "unsupported",
-                        format!(
-                            "seq {n} is not the current position ({}): a past view cannot be rebuilt",
-                            t.head()
-                        ),
-                    ))
+                    Err(past::not_found_seq(n, t.head()))
                 }
             }
         },

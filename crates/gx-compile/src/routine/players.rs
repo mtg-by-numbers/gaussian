@@ -170,6 +170,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
         }
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
+        Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
         Expr::PlayerCounters(c, p) => Expr::PlayerCounters(*c, set(p, k, r)),
         other => other.clone(),
     }))
@@ -260,6 +261,8 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         })),
         Effect::BindValue(id, v) => Effect::BindValue(*id, number(v, k, r)),
         Effect::BecomeMonarch(p) => Effect::BecomeMonarch(player(p, k, r)),
+        Effect::Venture(p) => Effect::Venture(player(p, k, r)),
+        Effect::Populate(p) => Effect::Populate(player(p, k, r)),
         Effect::LookAtRandomInHand { player: p, n } => Effect::LookAtRandomInHand {
             player: player(p, k, r),
             n: *n,
@@ -287,6 +290,30 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
             exact: *exact,
             into: *into,
         },
+        Library::SearchUpTo {
+            searcher,
+            owner,
+            filter,
+            max,
+            into,
+        } => Library::SearchUpTo {
+            searcher: player(searcher, k, r),
+            owner: player(owner, k, r),
+            filter: filter.clone(),
+            max: number(max, k, r),
+            into: *into,
+        },
+        Library::SearchPair {
+            searcher,
+            owner,
+            pair,
+            into,
+        } => Library::SearchPair {
+            searcher: player(searcher, k, r),
+            owner: player(owner, k, r),
+            pair: pair.clone(),
+            into: *into,
+        },
         Library::Shuffle(p) => Library::Shuffle(set(p, k, r)),
         Library::Put {
             from,
@@ -300,6 +327,21 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
             controller: player(controller, k, r),
         },
         Library::Scry(p, n) => Library::Scry(player(p, k, r), number(n, k, r)),
+        // CR 108.3, 406.3: the library is the loop's player's; who may play is not.
+        Library::ExileHeld { .. } => {
+            let mut held = l.clone();
+            if let Library::ExileHeld {
+                owner,
+                n,
+                player: who,
+                ..
+            } = &mut held
+            {
+                (*owner, *n) = (player(owner, k, r), number(n, k, r));
+                *who = player(who, k, r);
+            }
+            held
+        }
         other => other.clone(),
     }
 }

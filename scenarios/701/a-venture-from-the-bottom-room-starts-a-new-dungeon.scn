@@ -1,0 +1,43 @@
+# A player whose marker is on the bottom room who ventures again, while the room's
+# ability is still on the stack, completes that dungeon and begins a dungeon at its
+# first room (CR 701.49c, 309.7): one dungeon card is in the command zone, the
+# completed count is 1, and with one on offer nothing is asked.
+scenario a-venture-from-the-bottom-room-starts-a-new-dungeon
+cites 701.49c 309.7
+source cr-rule 701.49c
+seats 2
+format duel
+tag keyword-action
+def "Delve Order" sorcery cost {0} venture
+def "Quick Delve" instant cost {0} venture
+def "Bone Cellar" dungeon dungeon-rooms "" triggered room "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Delve Order" as @one
+card p1 hand "Quick Delve" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+venture-room p1 1
+dungeon-cards p1 1
+dungeons-completed p1 0
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+
+[expect]
+venture-room p1 1
+venture-dungeon p1 "Bone Cellar"
+dungeon-cards p1 1
+dungeons-completed p1 1
+life p1 20

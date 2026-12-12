@@ -2,22 +2,26 @@
 //! choice of those objects (`canon.rs` grain rule 2; CR 601.2g, 602.2b, 605.1a).
 
 use gx_compile::layout::types;
-use gx_core::control::{DecisionKind, Outcome};
+use gx_core::control::{Ctx, DecisionKind, Env, Outcome};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, On, Spell, Timing, Trigger, leg, seat, this};
-use gx_state::event::{EmitStore, mana as unit};
+use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
+use gx_state::journal::NoJournal;
+use gx_state::store::ObjRef;
 use gx_state::zone::status;
 use gx_view::ce::part::{Face, Program, features::Features};
 
 use super::super::tests::with_book_cast;
+use crate::canon_adapter::St;
 
 const SP_1: u16 = 2;
 const SP_2: u16 = 3;
 const SP_3: u16 = 4;
 const SP_WR: u16 = 5;
 const SP_3WU: u16 = 6;
+const SP_UUR: u16 = 9;
 const FILLER: u16 = 7;
 /// Artifact: sacrifice an artifact: add `{C}{C}`.
 const SMELTER: u16 = 10;
@@ -31,16 +35,32 @@ const DRONE: u16 = 13;
 const STOKER: u16 = 14;
 /// Land: `{T}`: add `{C}`.
 const WASTE: u16 = 15;
+/// Land: `{1}`, `{T}`: add `{G}{G}`.
+const SLUICE: u16 = 26;
+/// Creature: `{T}`: add `{U}` that only activates abilities.
+const SAGE: u16 = 28;
+/// Land: `{1}`, `{T}`: add `{U}{R}`.
+const CONFLUX: u16 = 29;
 /// Artifact: `{2}`, sacrifice a creature: nothing.
 const PIT: u16 = 16;
 /// Land: `{T}`: add `{C}`; `{T}`, tap an untapped creature you control: add `{G}`.
 const STABLE: u16 = 17;
 /// Artifact creature: tap two untapped creatures you control: add `{C}`.
 const TEAM: u16 = 18;
+/// Creature: `{T}`: add two mana, each `{W}` or `{U}`.
+const BRAID: u16 = 27;
 /// Land: `{T}`: add `{C}{C}`.
 const DEPTH: u16 = 19;
 /// Artifact: whenever you tap a permanent for `{C}`, add `{C}`.
 const ECHO: u16 = 20;
+/// Artifact: `{T}`: add `{W}`; `{T}`, remove two counters from this: add `{C}{C}`.
+const VIAL: u16 = 24;
+/// Artifact: remove a counter from this: add `{C}{C}`.
+const SHELL: u16 = 25;
+/// The kind of those counters.
+const CHARGE: u32 = 9;
+/// Two picks between `k0` and `k1`, as `gx-compile` lays out a free pick for each mana.
+const EACH: &str = "CHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_IF_NOT r1, #5\nADD_MANA ctx.controller, k0\nJUMP #6\nADD_MANA ctx.controller, k1\nCHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_IF_NOT r1, #11\nADD_MANA ctx.controller, k0\nJUMP #12\nADD_MANA ctx.controller, k1\nRET";
 const ECHO_ROUTINE: u16 = 0x6100;
 /// Artifact: `{2}`, tap creatures with total power 4 or more: nothing.
 const WAGON: u16 = 21;
@@ -69,31 +89,44 @@ fn of_type(types: u16) -> Filter {
 const fn made(t: u8, n: u8) -> [u32; 1] {
     [unit::word(unit::key(0, t, unit::GENERIC), n)]
 }
+const WU: [u32; 2] = [made(0, 1)[0], made(1, 1)[0]];
 const W: [u32; 1] = made(0, 1);
 const U: [u32; 1] = made(1, 1);
 const R: [u32; 1] = made(3, 1);
 const G: [u32; 1] = made(4, 1);
+const GG: [u32; 1] = made(4, 2);
+const UR: [u32; 2] = [made(1, 1)[0], made(3, 1)[0]];
+const U_ABILITIES: [u32; 1] = [unit::word(unit::key(1, 1, unit::GENERIC), 1)];
 const C: [u32; 1] = made(5, 1);
 const CC: [u32; 1] = made(5, 2);
 
 struct Book {
     ret: [Op; 1],
     add: [Op; 2],
+    each: [Op; 13],
+    add_two: [Op; 3],
     sac_artifact: [Leg; 1],
     sac_creature: [Leg; 1],
     tap_creature: [Leg; 1],
     tap_two: [Leg; 1],
     tap_power: [Leg; 1],
+    counters: [Leg; 2],
 }
 
 impl Book {
     fn new() -> Self {
-        let (mut ret, mut add) = ([Op::ZERO; 1], [Op::ZERO; 2]);
+        let (mut ret, mut add, mut add_two) = ([Op::ZERO; 1], [Op::ZERO; 2], [Op::ZERO; 3]);
+        let two = "ADD_MANA ctx.controller, k0\nADD_MANA ctx.controller, k1\nRET";
+        assemble(two, &mut add_two).unwrap();
         assemble("RET", &mut ret).unwrap();
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
+        let mut each = [Op::ZERO; 13];
+        assemble(EACH, &mut each).unwrap();
         Self {
             ret,
             add,
+            each,
+            add_two,
             sac_artifact: [takes(leg::SACRIFICE, types::ARTIFACT)],
             sac_creature: [takes(leg::SACRIFICE, types::CREATURE)],
             tap_creature: [takes(leg::TAP_UNTAPPED, types::CREATURE)],
@@ -105,6 +138,10 @@ impl Book {
                 n: 4,
                 ..takes(leg::TAP_POWER, types::CREATURE)
             }],
+            counters: [1, 2].map(|n| Leg {
+                n: n | (CHARGE as u16) << 8,
+                ..takes(leg::REMOVE_COUNTERS_SELF, 0)
+            }),
         }
     }
 }
@@ -112,10 +149,12 @@ impl Book {
 impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let types = match c {
-            SP_1..=SP_3WU => types::INSTANT,
-            SMELTER | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON => types::ARTIFACT,
+            SP_1..=SP_3WU | SP_UUR => types::INSTANT,
+            SMELTER | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON | VIAL | SHELL => {
+                types::ARTIFACT
+            }
             DRONE | TEAM => types::ARTIFACT | types::CREATURE,
-            STOKER | GIANT | WALL => types::CREATURE,
+            STOKER | GIANT | WALL | BRAID | SAGE => types::CREATURE,
             _ => types::LAND,
         };
         Face {
@@ -136,6 +175,9 @@ impl Program for Book {
             triggers: true,
             ..Features::NONE
         }
+    }
+    fn has_restricted_mana(&self) -> bool {
+        true
     }
     fn has_mana_trigger(&self) -> bool {
         true
@@ -164,6 +206,7 @@ impl Program for Book {
             SP_3 => [0, 0, 0, 0, 0, 0, 0, 3],
             SP_WR => [1, 0, 0, 1, 0, 0, 0, 0],
             SP_3WU => [1, 1, 0, 0, 0, 0, 0, 3],
+            SP_UUR => [0, 2, 0, 1, 0, 0, 0, 0],
             _ => return None,
         };
         Some(Spell {
@@ -183,21 +226,33 @@ impl Program for Book {
             (PYRE, 0) => (false, &self.sac_creature, &W),
             (PYRE, 1) => (false, &self.sac_creature, &U),
             (HARNESS, 0) | (STABLE, 1) => (true, &self.tap_creature, &G),
+            (SLUICE, 0) => (true, &[], &GG),
+            (BRAID, 0) => (true, &[], &WU),
+            (CONFLUX, 0) => (true, &[], &UR),
             (STOKER, 0) => (true, &[], &R),
+            (SAGE, 0) => (true, &[], &U_ABILITIES),
             (WASTE | STABLE, 0) => (true, &[], &C),
             (DEPTH, 0) => (true, &[], &CC),
             (TEAM, 0) => (false, &self.tap_two, &C),
+            (VIAL, 0) => (true, &[], &W),
+            (VIAL, 1) => (true, &self.counters[1..], &CC),
+            (SHELL, 0) => (false, &self.counters[..1], &CC),
             (PIT, 0) => (false, &self.sac_creature, &[]),
             (WAGON, 0) => (false, &self.tap_power, &[]),
             _ => return None,
         };
         let mana = !consts.is_empty();
-        let ops: &[Op] = if mana { &self.add } else { &self.ret };
+        let ops: &[Op] = match c {
+            BRAID => &self.each,
+            CONFLUX => &self.add_two,
+            _ if mana => &self.add,
+            _ => &self.ret,
+        };
         Some(Ability {
-            cost: if mana {
-                [0; 8]
-            } else {
-                [0, 0, 0, 0, 0, 0, 0, 2]
+            cost: match c {
+                SLUICE | CONFLUX => [0, 0, 0, 0, 0, 0, 0, 1],
+                _ if mana => [0; 8],
+                _ => [0, 0, 0, 0, 0, 0, 0, 2],
             },
             tap,
             mana,
@@ -231,13 +286,30 @@ struct Paid {
 /// Pays for `sp`, or for the first ability on offer, from `board` (its
 /// permanents in ascending ref order). The game must not stop or fall back.
 fn pay(sp: u16, board: &[u16], activate: bool) -> Paid {
+    pay_with(sp, board, activate, 0)
+}
+
+/// [`pay`], with `n` counters on the first permanent.
+fn pay_with(sp: u16, board: &[u16], activate: bool, n: u32) -> Paid {
     let placed: Vec<(u32, u16)> = (300..).zip(board.iter().copied()).collect();
     with_book_cast(
         &Book::new(),
         sp,
         &placed,
         (activate, true),
-        |_, _, _| {},
+        |s, _, b| {
+            let slot = b.slots[0];
+            let incarnation = EmitStore::regions(s.g).slots[usize::from(slot)].incarnation;
+            let at = ObjRef { slot, incarnation };
+            let mut env = Env::new(&mut s.rng, s.book, &mut *s.x);
+            let mut log = ();
+            let mut cx = Ctx::<NoJournal, (), St, _>::new(s.g, s.d, &mut log, &mut env);
+            let ev = Event::new(EventKind::AddCounters, cx.batch().expect("batch"));
+            let ev = ev.with_a(at.to_u32()).with_c(CHARGE | n << 8);
+            if n > 0 {
+                cx.emit_with(&ev, &[]).expect("counters");
+            }
+        },
         |s, mut o, b| {
             assert!(b.refs.is_sorted());
             let from = s.out.trace.len();
@@ -313,6 +385,40 @@ fn another_planned_source_is_not_given_up() {
     assert_eq!(pay(SP_WR, &[STOKER, PYRE, DRONE], false).given, [0]);
 }
 
+/// An ability that removes counters from its own source pays like any other: two mana from one source are a smaller set
+/// than a land more, and it is activated again while counters last (grain rule 2; CR 118.3, 602.2b).
+#[test]
+fn a_source_pays_with_its_counters() {
+    let vial = [VIAL, WASTE, WASTE, WASTE];
+    assert_eq!(pay(SP_3, &vial, false), paid(&[0, 1, 2], &[], 0));
+    assert_eq!(pay_with(SP_3, &vial, false, 2), paid(&[0, 1], &[], 0));
+    assert_eq!(pay_with(SP_3, &vial, false, 1), paid(&[0, 1, 2], &[], 0));
+    let shell = [SHELL, WASTE, WASTE, WASTE];
+    assert_eq!(pay_with(SP_3, &shell, false, 1), paid(&[1], &[], 0));
+    assert_eq!(pay_with(SP_3, &shell, false, 2), paid(&[], &[], 0));
+}
+
+/// `{3}` with two lands that add `{C}` each and a permanent that adds one more for each tap: the two lands pay, counted
+/// with what their taps add. Without that permanent nothing is offered (CR 605.4a).
+#[test]
+fn the_extra_mana_of_a_tap_pays_where_nothing_else_does() {
+    assert_eq!(
+        pay(SP_3, &[WASTE, WASTE, ECHO], false),
+        paid(&[0, 1], &[], 0)
+    );
+}
+
+/// The types of a source that adds two mana in any combination are the plan's picks and no decision: one of each for
+/// `{3}{W}{U}`, whatever else pays for a generic cost (grain rule 2; CR 106.1, 605.3b).
+#[test]
+fn the_plan_picks_each_unit_of_a_combination() {
+    assert_eq!(
+        pay(SP_3WU, &[BRAID, WASTE, WASTE, WASTE], false),
+        paid(&[0, 1, 2, 3], &[], 0)
+    );
+    assert_eq!(pay(SP_2, &[BRAID], false), paid(&[0], &[], 0));
+}
+
 /// An ability that sacrifices another permanent pays only where no set without
 /// one does; one that taps another is a source like any.
 #[test]
@@ -345,6 +451,42 @@ fn a_free_ability_of_the_same_source_comes_first() {
 fn the_cost_of_what_is_paid_for_is_still_a_decision() {
     let got = pay(FILLER, &[SMELTER, PIT, DRONE, DRONE], true);
     assert_eq!((got.given.len(), got.decisions), (1, 1), "{got:?}");
+}
+
+/// A source that is activated more than once may pay another source's cost with one activation and the cost itself with
+/// the next (grain rule 2; CR 601.2g, 605.1a).
+#[test]
+fn one_source_pays_a_sources_cost_and_the_rest() {
+    assert_eq!(
+        pay(SP_3, &[SLUICE, PYRE, DRONE, DRONE], false),
+        paid(&[0], &[2, 3], 0)
+    );
+}
+
+/// Mana that only activates abilities pays the cost of a source that costs mana, and no part of the spell (CR 106.6,
+/// 605.1a): beside a land that makes any mana, that land is kept for the spell.
+#[test]
+fn mana_for_abilities_pays_a_sources_cost() {
+    assert_eq!(pay(SP_2, &[SLUICE, SAGE], false), paid(&[0, 1], &[], 0));
+    assert_eq!(
+        pay(SP_3, &[SLUICE, WASTE, SAGE], false),
+        paid(&[0, 1, 2], &[], 0)
+    );
+    // Either pays the cost: the set without a creature.
+    assert_eq!(
+        pay(SP_2, &[SAGE, SLUICE, WASTE], false),
+        paid(&[1, 2], &[], 0)
+    );
+}
+
+/// The second source's `{1}` takes the colour the spell can spare, whichever comes first in the pool (CR 601.2g,
+/// 605.3a).
+#[test]
+fn a_sources_cost_spares_what_the_spell_needs() {
+    assert_eq!(
+        pay(SP_UUR, &[CONFLUX, CONFLUX, WASTE], false),
+        paid(&[0, 1, 2], &[], 0)
+    );
 }
 
 /// A creature tapped for its own mana is not there for a cost that taps two: the second activation is not planned,

@@ -111,6 +111,14 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
     Ok(TriggerEvent::NthEachTurn(Box::new(ev), n))
 }
 
+/// The players of a "commits a crime" event `a` (CR 700.13): it names no object.
+fn crime_players(a: &Value) -> Result<PlayerSet, Refusal> {
+    if !null(a.get("objects")) {
+        return Err(shape("player event objects"));
+    }
+    player_set(field(a, "players"))
+}
+
 /// "When this Class becomes level N" (CR 717.2a, 603.2): `level` is a
 /// constant 2 or 3 and the object is the source itself.
 fn class_level(a: &Value) -> Result<TriggerEvent, Refusal> {
@@ -158,6 +166,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("BecomesBlocked")) => TriggerEvent::BecomesBlocked(objects()?),
         // CR 508.3f, 509.3g: once per combat at the declaration of blockers.
         ("Object", Some("AttacksAndIsNotBlocked")) => TriggerEvent::AttacksUnblocked(objects()?),
+        // CR 506.5: the only creature declared as an attacker.
+        ("Object", Some("AttacksAlone")) => TriggerEvent::AttacksAlone(objects()?),
         ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
         ("Object", Some("Transforms")) => TriggerEvent::Transforms(objects()?),
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
@@ -179,6 +189,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         }
         // CR 701.21a: "whenever you sacrifice a permanent"; its objects are
         // what the sacrificed permanent must be.
+        // CR 700.13: "whenever you commit a crime"; the set is who commits it.
+        ("Player", Some("CommitsCrime")) => TriggerEvent::CommitsCrime(crime_players(a)?),
         ("Player", Some("Sacrifices")) => TriggerEvent::Sacrifices {
             players: players()?,
             objects: objects()?,

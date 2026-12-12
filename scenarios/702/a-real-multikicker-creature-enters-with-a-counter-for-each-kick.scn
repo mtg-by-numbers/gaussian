@@ -1,0 +1,41 @@
+# "For each time it was kicked" counts the kicker payments of the spell
+# (CR 702.33d); "enters with" counters are a replacement effect (CR 614.1c).
+# A real multikicker creature, kicked twice, enters with two +1/+1 counters;
+# cast unkicked, it enters with none.
+scenario a-real-multikicker-creature-enters-with-a-counter-for-each-kick
+cites 702.33d 614.1c
+source cr-rule 702.33d
+seats 2
+format duel
+tag cast kicker multikicker entry counters oracle
+def "Stand-in Lizard" oracle 14646c85-12ad-4b99-a2af-e4a790e034ef
+
+[setup]
+card p1 hand "Stand-in Lizard" as @kicked
+card p1 hand "Stand-in Lizard" as @plain
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @plain kick 0
+p1 pass
+p2 pass
+
+[expect]
+zone @plain battlefield
+new-object @plain
+power @plain 1
+
+[actions]
+p1 cast @kicked kick 2
+p1 pass
+p2 pass
+
+[expect]
+zone @kicked battlefield
+new-object @kicked
+counter @kicked +1/+1 2
+power @kicked 3

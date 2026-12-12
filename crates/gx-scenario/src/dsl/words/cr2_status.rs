@@ -97,6 +97,11 @@ pub struct Cr2StatusWords {
     /// of abilities that may be activated only while their controller's life
     /// total is at least `n` over their starting total (CR 602.5, 119.1).
     pub life_legs: Vec<(usize, u8)>,
+    /// `dungeon-rooms "ARROWS;..."`: the def is a dungeon; room `i` (top down)
+    /// has the arrows of group `i`, a mask (bit `j` is room `j + 1`; CR 309.2a).
+    pub dungeon: Option<Vec<u16>>,
+    /// `venture`: the spell has its controller venture (CR 701.49a).
+    pub venture: bool,
 }
 
 fn enters_choose_type(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -135,6 +140,31 @@ fn suspect(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn unsuspect(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_status.unsuspect = true;
+    Ok(())
+}
+
+/// `dungeon-rooms "ARROWS;..."`: one group per room, top down, of the room
+/// numbers (from 1) its arrows lead to; a bottom room has an empty group.
+fn dungeon_rooms(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let text = c.string("a room list such as \"2 3;4;4;\"")?;
+    let mut rooms = Vec::new();
+    for group in text.split(';') {
+        let mut mask = 0u16;
+        for n in group.split_whitespace() {
+            match n.parse::<u32>() {
+                Ok(r @ 1..=16) => mask |= 1 << (r - 1),
+                _ => return err(c.line, format!("dungeon-rooms: {n:?} is no room 1 to 16")),
+            }
+        }
+        rooms.push(mask);
+    }
+    d.types |= gx_view::sba_cand::ty::DUNGEON;
+    d.cr2_status.dungeon = Some(rooms);
+    Ok(())
+}
+
+fn venture(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.venture = true;
     Ok(())
 }
 
@@ -373,6 +403,16 @@ pub const WORDS: &[Word] = &[
         help: "unsuspect: the spell causes its target permanent to no longer be suspected (CR 701.60a)",
     },
     Word {
+        name: "dungeon-rooms",
+        parse: dungeon_rooms,
+        help: "dungeon-rooms \"ARROWS;...\": the def is a dungeon, one group of room numbers per room, top down (CR 309.2a)",
+    },
+    Word {
+        name: "venture",
+        parse: venture,
+        help: "venture: the spell's controller ventures into the dungeon (CR 701.49a)",
+    },
+    Word {
         name: "ring-tempts",
         parse: ring_tempts,
         help: "ring-tempts: the Ring tempts the spell's controller (CR 701.54a)",
@@ -481,7 +521,7 @@ pub const WORDS: &[Word] = &[
 
 /// Trigger event words (`triggered WORD ...`) the `status` lane adds; the
 /// engine maps each in `run::engine::program::cr2_status::TRIGGERS`.
-pub const TRIGGERS: &[&str] = &["ring-tempts", "taps"];
+pub const TRIGGERS: &[&str] = &["ring-tempts", "commits-crime", "taps", "room"];
 
 /// The `status` lane's check after the whole `def` line.
 pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {

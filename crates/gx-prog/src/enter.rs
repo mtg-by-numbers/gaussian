@@ -42,6 +42,16 @@ pub mod counted {
     /// 702.44a): `conds[1].value` holds the `gx_prog::filter::mana_spent` query
     /// byte. A permanent not cast reads 0.
     pub const MANA_SPENT: u8 = 2;
+    /// Times the entering permanent's spell was kicked (CR 702.33d, 614.1c,
+    /// 122.6): "for each time it was kicked". A permanent not cast reads 0.
+    pub const KICKS: u8 = 3;
+    /// Every counted-amount kind, with its name: the registry `tests/id_registry.rs` checks.
+    pub const ALL: &[(u8, &str)] = &[
+        (COUNT, "COUNT"),
+        (MAX_POWER, "MAX_POWER"),
+        (MANA_SPENT, "MANA_SPENT"),
+        (KICKS, "KICKS"),
+    ];
 }
 
 /// The bits of [`Entry::flags`].
@@ -120,6 +130,11 @@ pub struct Entry {
     /// is taken, so it is a field of its own. The other colours keep their
     /// option numbers, so a recorded choice means the same colour either way.
     pub except: u8,
+    /// It enters prepared (CR 723.3a, 614.1c): the move that puts it onto the
+    /// battlefield also designates it prepared and makes the copy of its
+    /// prepare spell (`gx_core::exec::prepare`'s rows), so there is no moment
+    /// in which it is not. Every flag bit is taken, so it is a field of its own.
+    pub prepared: bool,
 }
 
 impl Default for Entry {
@@ -140,6 +155,7 @@ impl Entry {
         pair1_if: Cond::NONE,
         reveal: Cond::NONE,
         except: 0,
+        prepared: false,
     };
 
     /// Whether anything changes as it enters.
@@ -153,6 +169,7 @@ impl Entry {
             || self.riot
             || self.reveal.kind != cond::NONE
             || self.unleash
+            || self.prepared
     }
 
     /// The test counter pair 0's amount counts (CR 122.6, 614.1c): the

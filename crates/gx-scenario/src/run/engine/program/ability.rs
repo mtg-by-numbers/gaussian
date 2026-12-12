@@ -105,6 +105,8 @@ fn carries_group(on: On) -> bool {
         | On::LoseLife
         | On::ManifestDread
         | On::RingTempts
+        | On::CommitsCrime
+        | On::Room
         | On::Unblocked
         | On::BlockersDeclared
         | On::ClassLevel

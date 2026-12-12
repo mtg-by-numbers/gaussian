@@ -71,3 +71,38 @@ fn a_creature_the_defending_player_controls_lowers() {
         ])
     );
 }
+
+/// A trigger on `event` whose body makes "defending player" lose 1 life.
+fn lose_life_trigger(event: &str) -> String {
+    format!(
+        r#"{{"args": {{"announcement": {{"modes": null, "targets": []}}, "body": {{"instructions": [{{"args": {{"operation": {{"args": {{"amount": {{"args": 1, "kind": "Constant"}}, "players": {{"args": {{"args": {{"kind": "Source"}}, "kind": "DefendingPlayerOf"}}, "kind": "One"}}}}, "kind": "LoseLife"}}, "result": 4294967295}}, "kind": "Effect"}}]}}, "event": {event}, "intervening_if": null, "limits": {{"per_turn": null, "total": null}}}}, "kind": "Triggered"}}"#
+    )
+}
+
+const SELF_ATTACKS: &str =
+    r#"{"Object": {"event": "Attacks", "objects": {"args": {"kind": "Source"}, "kind": "SameObject"}}}"#;
+const SELF_BLOCKED: &str = r#"{"Object": {"event": "BecomesBlocked", "objects": {"args": {"kind": "Source"}, "kind": "SameObject"}}}"#;
+
+/// CR 506.2, 508.5: "defending player loses life" in the body of the trigger
+/// of the source's own attack lowers to the source's defending player.
+#[test]
+fn defending_player_as_a_player_lowers_in_an_attack_trigger() {
+    let card = lower::lower(&face(&lose_life_trigger(SELF_ATTACKS))).expect("the face lowers");
+    let text = format!("{:?}", card.abilities);
+    assert!(
+        text.contains("DefendingPlayerOf(Source)"),
+        "the player is the source's defending player: {text}"
+    );
+}
+
+/// Only an attack trigger keeps the player after the source has left combat
+/// (CR 508.5): the same words in another trigger keep their refusal.
+#[test]
+fn defending_player_as_a_player_is_refused_outside_an_attack_trigger() {
+    let err = lower::lower(&face(&lose_life_trigger(SELF_BLOCKED)))
+        .expect_err("a becomes-blocked body keeps the refusal");
+    assert!(
+        format!("{err:?}").contains("DefendingPlayerOf"),
+        "refused by name: {err:?}"
+    );
+}

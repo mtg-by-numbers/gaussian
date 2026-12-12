@@ -105,6 +105,8 @@ pub mod permit {
     /// 305.1); without it the rule is a permission to cast spells (CR 601.3)
     /// and a land card is never offered as a land play (CR 305.9).
     pub const LANDS: u8 = 8;
+    /// As [`ANY_MANA`] but for any colour: {C} is not paid (CR 609.4b, 107.4c).
+    pub const ANY_COLOUR: u8 = 16;
 }
 
 /// One player rule of a face (CR 402.2, 305.2, 601.3e, 702.11c).
@@ -133,4 +135,11 @@ impl Default for PlayerRule {
     fn default() -> Self {
         Self::NONE
     }
+}
+
+/// Whether `ops` holds a `GRANT_RULE`, the op that gives a seat a rule for the
+/// turn (CR 611.2a): the fact behind `Program::has_turn_rules`.
+pub fn grants(ops: &[crate::op::d02_ir_program_filters::Op]) -> bool {
+    ops.iter()
+        .any(|o| o.opcode == crate::op::Opcode::GrantRule as u8)
 }

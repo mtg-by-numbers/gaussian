@@ -29,6 +29,12 @@ use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::status;
 
+/// Entry `i`'s walk-time condition code, read in place (`reserve`'s low byte).
+pub(crate) fn cond_at(entries: &[u8], i: usize) -> u8 {
+    let at = super::CeEntry::SIZE * i + core::mem::offset_of!(super::CeEntry, reserve);
+    entries.get(at).copied().unwrap_or(0)
+}
+
 /// The slot facets the recorded codes `codes` ([`head::dyn_code`]) read on
 /// their own source and on no other slot (CR 611.3a): `TAPPED` for
 /// `SOURCE_UNTAPPED` (CR 110.5), `COMBAT` for `SOURCE_ATTACKING` (CR 506.4).
@@ -115,6 +121,8 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START
         | static_cond::YARD_AT_LEAST
+        | static_cond::YARD_TYPES_AT_LEAST
+        | static_cond::HAND_AT_LEAST
         | static_cond::LINKED_CREATURE_CARD
         | static_cond::HOST_MATCHES
         | static_cond::TURN_HISTORY
@@ -162,6 +170,8 @@ pub(super) fn dynamic_holds(
         | static_cond::HOST_CONTROLLER_MONARCH
         | static_cond::HOST_CONTROLLER_NOT_MONARCH
         | static_cond::YARD_AT_LEAST
+        | static_cond::YARD_TYPES_AT_LEAST
+        | static_cond::HAND_AT_LEAST
         | static_cond::LINKED_CREATURE_CARD
         | static_cond::HOST_MATCHES
         | static_cond::TURN_HISTORY
@@ -173,4 +183,29 @@ pub(super) fn dynamic_holds(
         static_cond::UNLESS_OTHER_POWER | static_cond::START_YOUR_ENGINES => false,
         _ => true,
     }
+}
+
+/// Whether `code` is a gate on the cards in a graveyard or hand, which share
+/// one `dyn_code` bit and one re-walk rule ([`crate::ce::head::dyn_code`]).
+#[inline]
+pub(crate) const fn is_yard(code: u8) -> bool {
+    matches!(
+        code,
+        static_cond::YARD_AT_LEAST | static_cond::YARD_TYPES_AT_LEAST | static_cond::HAND_AT_LEAST
+    )
+}
+
+/// The argument `(mask, n)` of static `idx` on `(card, face)` without the
+/// negation flag ([`static_cond::NOT`]): what every gate reader takes.
+#[inline]
+pub(crate) fn arg(prog: &dyn Program, card: u16, face: u8, idx: u8) -> (u16, u8) {
+    let (mask, n) = prog.static_cond_arg(card, face, idx);
+    (mask, n & !static_cond::NOT)
+}
+
+/// Whether the gate of static `idx` on `(card, face)` is negated
+/// ([`static_cond::NOT`]).
+#[inline]
+pub(crate) fn negated(prog: &dyn Program, card: u16, face: u8, idx: u8) -> bool {
+    prog.static_cond_arg(card, face, idx).1 & static_cond::NOT != 0
 }

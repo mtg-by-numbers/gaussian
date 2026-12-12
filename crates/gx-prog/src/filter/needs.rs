@@ -51,6 +51,26 @@ pub const EVENT_PLAYER: u16 = 1 << 14;
 /// printed ability kinds (CR 702.29b).
 pub const PRINTED: u16 = 1 << 15;
 
+/// Every needs bit, with its name: the registry `tests/id_registry.rs` checks (one bit each, every bit listed).
+pub const ALL: &[(u16, &str)] = &[
+    (EVENT_GROUP, "EVENT_GROUP"),
+    (COMMANDER, "COMMANDER"),
+    (DEFENDER, "DEFENDER"),
+    (SUBTYPES, "SUBTYPES"),
+    (CHOSEN, "CHOSEN"),
+    (ATTACHED, "ATTACHED"),
+    (SOURCE_CARD, "SOURCE_CARD"),
+    (PROTECTOR, "PROTECTOR"),
+    (X, "X"),
+    (OPERANDS, "OPERANDS"),
+    (TARGETS, "TARGETS"),
+    (MARK, "MARK"),
+    (DEFENDING, "DEFENDING"),
+    (COUNTERS, "COUNTERS"),
+    (EVENT_PLAYER, "EVENT_PLAYER"),
+    (PRINTED, "PRINTED"),
+];
+
 /// The needs of one atom kind; the operands an atom's comparison code
 /// selects are added by the filter ([`Filter::with_reads`](super::Filter::with_reads)).
 pub(super) const fn of_atom(kind: u8) -> u16 {

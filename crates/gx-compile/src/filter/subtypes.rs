@@ -17,6 +17,35 @@ pub struct Subtypes {
     ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
     mana: std::cell::RefCell<Vec<(String, bool, bool)>>,
     granted: std::cell::RefCell<Vec<gx_prog::filter::Filter>>,
+    /// The program's mana riders: row `r` of `Program::mana_riders` is the
+    /// `r`th distinct [`RiderKey`] compiled with this table.
+    riders: std::cell::RefCell<Vec<RiderKey>>,
+    /// The face being compiled: its riders with the index each trigger rider's
+    /// trigger has among the face's granted triggers (`layout::compile`).
+    face_riders: std::cell::RefCell<Vec<(RiderKey, Option<u8>)>>,
+}
+
+/// What names a row of the program's mana riders (CR 106.6): the spells it counts
+/// for and what a unit spent on one does. Two riders that agree share a row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RiderKey {
+    /// A delayed trigger made for each unit spent (CR 603.7a).
+    Trigger(gx_ir::mana::SpentOn, Box<gx_ir::effect::Body>),
+    /// Haste for the creature spell the unit is spent on: of this subtype or any,
+    /// until the end of the turn or with no end (CR 702.10, 611.2a, 611.2c).
+    Haste(Option<String>, gx_ir::mana::RiderUntil),
+}
+
+impl RiderKey {
+    /// The key of the trigger rider `w`.
+    pub fn trigger(w: &gx_ir::mana::ManaWhenSpent) -> Self {
+        Self::Trigger(w.spells.clone(), Box::new(w.body.clone()))
+    }
+
+    /// The key of the haste rider `x`.
+    pub fn haste(x: &gx_ir::mana::ManaRider) -> Self {
+        Self::Haste(x.spell_subtype.clone(), x.until)
+    }
 }
 
 impl Subtypes {
@@ -45,6 +74,35 @@ impl Subtypes {
             }
         };
         Ok(64 + u8::try_from(k).map_err(|_| "compile:mana subtypes".to_owned())?)
+    }
+
+    /// Notes that rider `key` of the face being compiled has the granted trigger `k`
+    /// (a haste rider has none; it is noted once).
+    pub fn rider_note(&self, key: RiderKey, k: Option<u8>) {
+        let mut list = self.face_riders.borrow_mut();
+        if k.is_some() || !list.iter().any(|(x, y)| *x == key && y.is_none()) {
+            list.push((key, k));
+        }
+    }
+
+    /// The face's riders and their granted trigger indexes, in compile order.
+    pub fn rider_take(&self) -> Vec<(RiderKey, Option<u8>)> {
+        std::mem::take(&mut *self.face_riders.borrow_mut())
+    }
+
+    /// The class byte of a mana rider (CR 106.6): `0x80 | row`, one row for each
+    /// distinct [`RiderKey`]; past 128 refuses `compile:mana riders`.
+    pub fn rider_class(&self, key: &RiderKey) -> Result<u8, Refusal> {
+        let mut list = self.riders.borrow_mut();
+        let k = list.iter().position(|x| x == key).unwrap_or_else(|| {
+            list.push(key.clone());
+            list.len() - 1
+        });
+        u8::try_from(k)
+            .ok()
+            .filter(|&k| usize::from(k) < gx_prog::mana_rider::ROWS)
+            .map(gx_prog::mana_rider::class)
+            .ok_or_else(|| "compile:mana riders".to_owned())
     }
 
     /// The program's restricted-mana subtype ids in class order (class

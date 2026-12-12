@@ -1,7 +1,6 @@
 # Discover 5, then gain life equal to the discovered card's mana value
-# (CR 701.57c: "If the final card exiled during the process described in rule
-# 701.57a has mana value N or less, it is the 'discovered card,' regardless of
-# whether it was cast or put into a player's hand"). The first run finds a
+# (CR 701.57c: the last card exiled by the process counts as the discovered one,
+# whether it was cast or put into hand). The first run finds a
 # creature card of mana value 2, declines the cast and keeps it in hand: its
 # mana value is read after it left exile. The second run exiles only lands, so
 # its last card is a land of mana value 0 and nothing is gained.

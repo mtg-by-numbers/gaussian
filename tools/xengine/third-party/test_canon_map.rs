@@ -675,6 +675,11 @@ fn a_cost_names_the_card_it_takes() {
     assert_eq!(cost_card("{2}, {T}, Discard a card at random: Regenerate target creature.", 0), Some(CostCard::Hand));
     assert_eq!(cost_card("{1}: Draw a card.\n{T}, Exile a card from your graveyard: Scry 1.", 1), Some(CostCard::Graveyard));
     assert_eq!(cost_card("{T}: Draw a card, then discard a card.", 0), None);
+    assert_eq!(cost_card("{G}, Discard a creature card: Seven Goats gain 9 life.", 0), Some(CostCard::HandCreature));
+    assert_eq!(cost_life("{T}: Add {B}.\n{B}, Pay 7 life: Seven Goats untap.", 0), Some(7));
+    assert!(taps_untapped("Tap seven untapped Goats you control: Add {U}{R}."));
+    assert!(!taps_untapped("Sacrifice seven Goats: Untap five Goats."));
+    assert_eq!(cost_life("{B}: You may pay 7 life. If you do, seven Goats untap.", 0), None);
 }
 
 /// A yield is read off the text only where one amount is printed (CR 106.1).
@@ -1185,6 +1190,24 @@ fn a_filter_is_tapped_after_the_land_that_pays_for_it() {
     assert!(!has_payable_plan(&white, &[], &[], &[costed(0x15, 1, &any)], 20));
 }
 
+/// Mana that only activates abilities pays a filter's cost (CR 106.6, 605.1a) and no part of the spell.
+#[test]
+fn mana_for_abilities_pays_a_filters_cost_only() {
+    let owed = Owed { colored: [1, 0, 0, 0, 0], generic: 1, ..Owed::default() };
+    let hawk = PaySource { creature: true, ..src(0x10, &[U, FOR_COSTS.trailing_zeros() as usize]) };
+    let filter = [costed(0x15, 1, &[color_bit(W), color_bit(W)])];
+    assert_eq!(costed_taps(owed, &filter, &[hawk]), Some(vec![(0x10, false), (0x15, true)]));
+    assert!(has_payable_plan(&owed, &[], &[hawk], &filter, 20));
+    // It is not there for the spell: neither alone nor beside the filter.
+    assert!(!has_payable_plan(&Owed { generic: 1, ..Owed::default() }, &[], &[hawk], &[], 20));
+    assert!(!has_payable_plan(&Owed { generic: 3, ..owed }, &[], &[hawk, src(0x11, &[U])], &filter, 20));
+    // Beside a land that pays the cost too, the set without a creature ranks first.
+    let both = [hawk, src(0x11, &[U])];
+    assert_eq!(costed_taps(owed, &filter, &both), Some(vec![(0x11, false), (0x15, true)]));
+    // Floating, it pays the filter's cost as well.
+    assert!(has_payable_plan(&owed, &[], &[PaySource { source: POOL_REF, creature: false, ..hawk }], &filter, 20));
+}
+
 /// A land with `{T}: Add {C}` beside its filter ability taps once, in the offer as in the plan.
 #[test]
 fn a_land_with_a_plain_and_a_filter_ability_taps_once() {
@@ -1342,6 +1365,95 @@ fn unless_ways_come_in_printed_order() {
     assert!(at(other, "sacrifice") < unless_way_at(other, None));
 }
 
+/// Cards put on the bottom are written with the order they ended in (CR 401.4); one card, or none, is no order.
+#[test]
+fn a_bottom_order_is_written_for_the_other_side_to_follow() {
+    let line = |before: &[u16], after: &[u16]| observed_bottom(7, 3, 1, before, after);
+    // The top three looked at, one taken, two put on the bottom.
+    assert_eq!(line(&[16, 17, 18, 19, 20], &[19, 20, 18, 16]).unwrap(), "R\t7\t3\t1\t2\t1,0\t16,18\tb");
+    // A card from elsewhere goes there too.
+    assert_eq!(line(&[16, 17, 18], &[17, 18, 40, 16]).unwrap(), "R\t7\t3\t1\t2\t1,0\t16,40\tb");
+    assert_eq!(line(&[16, 17, 18], &[17, 18, 16]), None, "one card");
+    // Or all three, in an order that looks like it: the whole library is written as well.
+    assert_eq!(observed_whole(7, 3, 1, &[17, 18, 16]).unwrap(), "R\t7\t3\t1\t3\t1,2,0\t16,17,18\tb");
+    assert_eq!(observed_whole(7, 3, 1, &[17]), None);
+    assert_eq!(observed_whole(7, 3, 1, &[1; 13]), None);
+    assert_eq!(line(&[16, 17, 18], &[17, 18]), None, "a draw");
+    assert_eq!(line(&[16, 17, 18], &[16, 17, 18]), None);
+}
+
+/// The set that pays, with permanents that have several ways, pay more than once or tap each other.
+#[test]
+fn the_paying_set_counts_each_permanent_once_and_one_way_of_it() {
+    let way = |units: &[usize]| PayWay { units: units.to_vec(), taps: true, ..PayWay::default() };
+    let perm = |source, creature, ways: Vec<PayWay>| PayPermanent { source, creature, used: false, ways };
+    let need = |n: usize| move |u: &[usize]| u.len() >= n;
+    // Its own one mana, or two by an ability another object grants: two mana take the second way, one the first.
+    let land = |r| perm(r, false, vec![way(&[0]), way(&[1, 2])]);
+    assert_eq!(best_units(&[land(16), perm(17, false, vec![way(&[3])])], &need(2)).unwrap(), [1, 2]);
+    assert_eq!(best_units(&[land(16)], &need(1)).unwrap(), [0]);
+    // The second printed way costs no life.
+    let pain = PayWay { pain: 1, ..way(&[0]) };
+    assert_eq!(best_units(&[perm(16, false, vec![pain, way(&[1])])], &need(1)).unwrap(), [1]);
+    // A cost that taps two other creatures: three times with six creatures, and cheaper than a second land once
+    // it has been activated.
+    let tapper = |used| {
+        let tapping = Some(((20..26).collect(), 2, 1));
+        PayPermanent { used, ..perm(20, true, vec![PayWay { units: vec![4, 5, 6], tapping, ..PayWay::default() }]) }
+    };
+    let lands = || vec![perm(16, false, vec![way(&[0])]), perm(17, false, vec![way(&[1])])];
+    let with = |t| [lands(), vec![t]].concat();
+    assert_eq!(best_units(&with(tapper(false)), &need(1)).unwrap(), [0]);
+    assert_eq!(best_units(&with(tapper(false)), &need(4)).unwrap(), [0, 4, 5, 6]);
+    assert_eq!(best_units(&with(tapper(true)), &need(1)).unwrap(), [4, 5, 6]);
+    // A creature that taps for mana is not there to be tapped: five mana need both, and only two pairs are left.
+    let elf = |r, u| perm(r, true, vec![way(&[u])]);
+    assert_eq!(best_units(&[tapper(false), elf(21, 7), elf(22, 8)], &need(4)).unwrap(), [4, 5, 7, 8]);
+    assert_eq!(best_units(&[tapper(false), elf(21, 7), elf(22, 8)], &need(5)), None);
+}
+
+/// Of two ways of one permanent that cost the same life, the one without a sacrifice pays, then the first printed.
+#[test]
+fn the_ways_of_a_permanent_are_taken_without_a_sacrifice_first() {
+    let way = |unit, sacrifice, index| PayWay { units: vec![unit], taps: true, order: (sacrifice, index), ..PayWay::default() };
+    let paid = |ways: Vec<PayWay>| {
+        let mut perms = [PayPermanent { source: 16, ways, ..PayPermanent::default() }];
+        in_order(&mut perms);
+        best_units(&perms, &|u: &[usize]| !u.is_empty()).unwrap()
+    };
+    assert_eq!(paid(vec![way(0, true, 0), way(1, false, 1)]), [1]);
+    assert_eq!(paid(vec![way(0, false, 128), way(1, false, 1), way(2, true, 0)]), [1]);
+    let pain = PayWay { pain: 1, ..way(0, false, 0) };
+    assert_eq!(paid(vec![pain, way(1, true, 1)]), [1], "the least life comes first");
+}
+
+/// With more permanents than every set of can be tried, the smallest set that pays is found all the same.
+#[test]
+fn a_large_board_pays_by_the_same_rule() {
+    let perm = |i: usize, creature, units: Vec<usize>| PayPermanent { source: 16 + i as u16, creature, ways: vec![PayWay { units, taps: true, ..PayWay::default() }], used: false };
+    let mut board: Vec<PayPermanent> = (0..18).map(|i| perm(i, i % 2 == 0, vec![i])).collect();
+    let pays = |n: usize| move |u: &[usize]| u.len() >= n;
+    assert_eq!(best_units(&board, &pays(3)).unwrap(), [1, 3, 5]);
+    // All are creatures, and the last makes two: it is the smaller set.
+    for p in &mut board {
+        p.creature = true;
+    }
+    board[17].ways[0].units = vec![17, 18];
+    assert_eq!(best_units(&board, &pays(2)).unwrap(), [17, 18]);
+    assert_eq!(best_units(&board, &pays(3)).unwrap(), [0, 17, 18]);
+    // One already activated costs nothing more.
+    board[5].used = true;
+    assert_eq!(best_units(&board, &pays(1)).unwrap(), [5]);
+}
+
+/// The cards discarded are written in the order they went to the graveyard (CR 701.9a).
+#[test]
+fn discarded_cards_are_written_for_the_other_side_to_follow() {
+    let line = |hand: &[u16], yard: &[u16]| observed_discard(7, 3, 1, hand, yard);
+    assert_eq!(line(&[16, 17, 18], &[30, 18, 16]).unwrap(), "R\t7\t3\t1\t2\t0,1\t18,16\tc");
+    assert_eq!(line(&[16, 17, 18], &[30, u16::MAX]), None);
+}
+
 /// A crew cost asks nothing while every creature that helps is needed, and none that does not help is listed.
 #[test]
 fn a_crew_cost_is_a_choice_only_where_a_creature_can_stay_untapped() {
@@ -1350,4 +1462,43 @@ fn a_crew_cost_is_a_choice_only_where_a_creature_can_stay_untapped() {
     assert_eq!(needed_power(&[1, 4], 4), None, "the second alone is enough");
     assert_eq!(needed_power(&[1, 4], 0), None);
     assert_eq!(needed_power(&[0, 0], 1), None);
+}
+
+/// A tap that adds two colours makes one mana of each, not two of either.
+#[test]
+fn a_yield_of_two_kinds_is_one_unit_of_each() {
+    assert_eq!(stated_units(&[1, 0, 1, 0, 0, 0], 1), Some(vec![color_bit(0), color_bit(2)]));
+    assert_eq!(stated_units(&[0, 1, 0, 0, 0, 1], 2).unwrap(), [color_bit(1), COLORLESS, color_bit(1), COLORLESS]);
+    assert_eq!(stated_units(&[0, 0, 0, 0, 0, 2], 1), None);
+    // {1}{B}{B}: a Plains and the land that adds {W}{B} do not pay it, a Swamp and that land do.
+    let one = |source, produces| PaySource { source, produces, opt: true, creature: false };
+    let both = stated_units(&[1, 0, 1, 0, 0, 0], 1).unwrap();
+    let owed = Owed { colored: [0, 0, 2, 0, 0], generic: 1, ..Owed::default() };
+    let with = |p| [one(16, color_bit(p)), one(17, both[0]), one(18, both[1])];
+    assert!(plan_payment(&owed, &with(0)).is_none());
+    assert!(plan_payment(&owed, &with(2)).is_some());
+}
+
+/// A mana ability paid with its source's counters, and no other ability that removes some.
+#[test]
+fn mana_for_counters_is_read_from_the_cost() {
+    assert!(pays_with_counters("Remove three brick counters from this artifact: Add {U}{R}. You lose 4 life."));
+    assert!(pays_with_counters("{T}: Add {G}.\n{3}, {T}, Remove five mire counters from this land: Add {B}{B}{B}{B}."));
+    assert!(!pays_with_counters("{T}: Add {G}.\nRemove six mire counters from this land: Each player mills nine cards."));
+}
+
+/// "You may X. If you do, A. Otherwise, B" is an unless ask; without the second part it is a may.
+#[test]
+fn a_may_with_an_otherwise_is_an_unless() {
+    assert!(declining_does_something("As the moon rises, you may tap seven Goats. If you do, gain 9 life. Otherwise, exile five Goats."));
+    assert!(!declining_does_something("As the moon rises, you may tap seven Goats. If you do, gain 9 life."));
+    assert!(!declining_does_something("You may tap seven Goats. If you do, gain 9 life.\nOtherwise, exile five Goats."));
+}
+
+/// A permanent that adds mana whenever another is tapped for some.
+#[test]
+fn more_mana_for_a_tap_is_read_from_the_text() {
+    assert!(taps_add_more("Goats get +5/-1.\nWhenever you tap a Goat for {R}, add {G}{G}{G}."));
+    assert!(taps_add_more("Whenever you tap seven Goats for mana, add {U}{R}."));
+    assert!(!taps_add_more("Whenever you tap seven Goats, gain 9 life."));
 }

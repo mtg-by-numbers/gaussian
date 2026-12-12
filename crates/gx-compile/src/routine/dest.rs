@@ -165,6 +165,7 @@ fn set_reads_library(s: &ObjSet) -> bool {
 pub(super) fn reads_or_moves_library(e: &Effect) -> bool {
     match e {
         Effect::Draw(..) | Effect::Mill(..) | Effect::Library(_) | Effect::Explore(_) => true,
+        Effect::KeywordAct(a) => matches!(**a, gx_ir::effect::KeywordAct::Connive(..)),
         Effect::Move(s, d) => {
             matches!(
                 d,

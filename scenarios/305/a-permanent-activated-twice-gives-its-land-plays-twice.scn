@@ -1,0 +1,59 @@
+# One permanent that gives its controller an additional land play each time
+# it resolves, activated twice in one turn, gives two: each resolution is a
+# grant of its own and the grants add up (CR 305.2, 611.2a), so the limit is
+# three for the turn and not two.
+scenario a-permanent-activated-twice-gives-its-land-plays-twice
+cites 305.2
+source cr-rule 305.2
+seats 4
+format commander
+tag play limit
+def "Thistle Quillmaker" creature 2/2 activated {0} "GRANT_RULE #2, #1; RET"
+def "Moss Plot" land
+def "Rock Shelf" land
+def "Ridge Terrace" land
+def "Fern Hollow" land
+
+[setup]
+card p1 battlefield "Thistle Quillmaker" as @warden
+card p1 hand "Moss Plot" as @a
+card p1 hand "Rock Shelf" as @b
+card p1 hand "Ridge Terrace" as @c
+card p1 hand "Fern Hollow" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @warden
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @warden
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+playable @a
+
+[actions]
+p1 play @a
+p1 play @b
+
+[expect]
+lands-played p1 2
+playable @c
+
+[actions]
+p1 play @c
+
+[expect]
+lands-played p1 3
+not-playable @d

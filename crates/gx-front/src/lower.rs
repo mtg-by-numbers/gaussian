@@ -14,6 +14,7 @@
 
 pub mod ability;
 pub(crate) mod activators;
+pub mod anytype;
 mod backup;
 pub mod becomes;
 pub mod cache;
@@ -22,12 +23,14 @@ mod census;
 pub mod census_out;
 pub mod class;
 pub mod dedup;
+pub mod dungeon;
 pub mod effects;
 pub mod evict;
 pub mod faces;
 pub mod families;
 pub mod filter;
 pub mod index;
+mod keyword_act;
 mod kinds;
 pub mod mech;
 pub mod play;
@@ -37,12 +40,12 @@ pub mod selfhit;
 pub mod split;
 pub mod stages;
 pub mod statics;
-pub mod tapown;
 pub mod tokens;
 pub mod transform;
 
 // The lowering families (`families`): each owns its kinds, version and
 // hooks; with every hook `None` the lowering is today's.
+pub mod again;
 pub mod anyof;
 pub mod arith;
 pub mod atkdef;
@@ -217,16 +220,16 @@ fn intrinsic(card: &mut Card) {
 type Face = (Card, Layout, Vec<ClassLevel>, Option<CaseMarks>);
 
 fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
+    // #4509: "any type" read as "any colour" is any type again.
+    if let Some(fixed) = anytype::fix(f)? {
+        return lower_face(&fixed);
+    }
     // #4009: a creature type "becomes" set, read as added, is a set again.
     if let Some(fixed) = becomes::fix(f)? {
         return lower_face(&fixed);
     }
     // #4417: a misread recipient is corrected on the decoded abilities first.
     if let Some(fixed) = selfhit::fix(f)? {
-        return lower_face(&fixed);
-    }
-    // #4441: a choice that lost "you control" gets it back on the decoded abilities.
-    if let Some(fixed) = tapown::fix(f)? {
         return lower_face(&fixed);
     }
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);

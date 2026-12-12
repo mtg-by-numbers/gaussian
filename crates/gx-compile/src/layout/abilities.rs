@@ -124,12 +124,14 @@ pub(super) fn ability_row(
         targets,
         sorcery: limits.sorcery,
         any_player: limits.any_player,
+        counts: upto::ability_counts(body, &legs)?,
         legs,
         identity,
         up_to: upto::mask(&body.targets) | extra_up_to,
         tally: Box::new(tally),
         created: crate::replace::finish_ability(c.created, mana)?,
         copy_excepts: c.copy_excepts,
+        copy_names: c.copy_names,
         watches: c.watches,
         ..AbilityRow::default()
     })
@@ -285,9 +287,10 @@ pub(super) fn abilities<'a>(
                 crate::replace::row(r, &mut row.repl, &mut pf)?;
             }
             Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
-            a @ (Ability::CounterBand(_) | Ability::EntersPrepared) => {
-                return Err(pending::ability(a));
-            }
+            Ability::TriggersAgain(x) => super::again::row(x, st, &mut row.again)?,
+            // CR 723.3a: the entry row carries it (`gx_prog::enter::Entry::prepared`).
+            Ability::EntersPrepared => row.enter.prepared = true,
+            a @ Ability::CounterBand(_) => return Err(pending::ability(a)),
         }
         on_ability(idx, s0, t0, a0, row);
     }
