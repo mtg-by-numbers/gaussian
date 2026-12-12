@@ -634,6 +634,18 @@ const FALLBACK: OpInfo = OpInfo {
 };
 
 impl Opcode {
+    /// The opcode for a byte and its slots, or `None` at a free or reserved
+    /// number.
+    pub(super) const fn slots_of(v: u8) -> Option<(Opcode, [Slot; 3])> {
+        let Some((_, [i, ..])) = INDEX.split_at_checked(v as usize) else {
+            return None;
+        };
+        match ROWS.split_at_checked(*i as usize) {
+            Some((_, [row, ..])) => Some((row.code, row.slots)),
+            _ => None,
+        }
+    }
+
     /// The opcode for a byte, or `None` at a free or reserved number.
     pub const fn from_u8(v: u8) -> Option<Opcode> {
         let Some((_, [i, ..])) = INDEX.split_at_checked(v as usize) else {
