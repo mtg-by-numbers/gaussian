@@ -4,7 +4,7 @@
 //! |---|---|---|
 //! | `Effect::Attach { what, to }`, neither the event's object | `ATTACH_TO what, to` | 701.3a |
 //! | either one `ObjRef::EventSubject`, in a trigger body | `FOR_EACH_OBJ m, #group, #end`; `ATTACH_TO` with `m` in its place; `NEXT` | 603.2, 608.2h |
-//! | `Effect::AttachToChosen { what, player, set }` | `CHOOSE_OBJ s, f, seat`; `FOR_EACH_IN m, s, #end`; `ATTACH_TO what, m`; `NEXT` (one pick list, an empty pick attaches nothing) | 608.2d, 701.3a |
+//! | `Effect::AttachToChosen { what, player, set }` | `CHOOSE_OBJS m, f, seat+count word` (one pick of any controller's permanent, the set's filter names the controller); `FOR_EACH_IN m, s, #end`; `ATTACH_TO what, m`; `NEXT` (one pick list, an empty pick attaches nothing) | 608.2d, 701.3a |
 //! | `EventSubject` outside a trigger | refused `engine:event subject outside a trigger` | 603.2 |
 //!
 //! `ATTACH_TO` (`gx-core::exec::attach`) does nothing when either object is
@@ -13,7 +13,7 @@
 //! event's object is the one member of the trigger's event group, so a
 //! member that left is a dead reference and nothing is attached.
 
-use super::sacrifice::CHOOSE_OBJ_UPTO;
+use super::sacrifice::{CHOOSE_OBJ_UPTO, CHOOSE_OBJS_ONE};
 use super::{
     Compiled, Refusal, Text, each_obj, event_group_filter_ref, filter_ref_regs, player, resolve_obj,
 };
@@ -53,9 +53,11 @@ pub(super) fn line(
 }
 
 /// Compiles `Effect::AttachToChosen { what, player, set }` (CR 608.2d, 701.3a):
-/// one `CHOOSE_OBJ` pick list over the battlefield set for `player` (`upto`:
+/// one `CHOOSE_OBJS` pick list over the battlefield set for `player` (`upto`:
 /// "you may", the chooser may decline with no yes or no first), then the
-/// attach of `what` to the pick. An empty pick attaches nothing.
+/// attach of `what` to the pick. Whose permanents are offered is the set's
+/// filter's business, read from the ability's controller (CR 608.2d), not the
+/// chooser's. An empty pick attaches nothing.
 pub(super) fn choose_host(
     e: &Effect,
     upto: bool,
@@ -87,17 +89,36 @@ pub(super) fn choose_host(
     if *what == ObjRef::EventSubject {
         return Err("engine:choose host attachment".into());
     }
-    let set_reg = super::sacrifice::free_set(t, "choose host")?;
+    let pick = super::sacrifice::free_set(t, "choose host")?;
+    // `CHOOSE_OBJS` always delivers to `s0`: an earlier set there is parked in
+    // `pick` and the picks go to the next free register.
+    let set_reg = if pick == 0 {
+        0
+    } else {
+        t.lines.push(format!("SET_OP s{pick}, s0, #1"));
+        super::sacrifice::free_set(t, "choose host")?
+    };
     let mark = t.next;
     let f = filter_ref_regs(c, filter, t)?;
     let seat = player(who, t)?;
-    if upto {
-        let k = t.reg()?;
-        t.lines
-            .push(format!("ADD r{k}, {seat}, #{CHOOSE_OBJ_UPTO}"));
+    let k = t.reg()?;
+    if crate::toggle::on("choose-host-chooser-only") {
+        // Test-only wrong compile (CR 701.3a): the pick of a sacrifice, only
+        // permanents the chooser controls.
+        let up = if upto { CHOOSE_OBJ_UPTO } else { 0 };
+        t.lines.push(format!("ADD r{k}, {seat}, #{up}"));
         t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, r{k}"));
     } else {
-        t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
+        // One pick of any controller's permanent (CR 608.2d, 701.3a): the
+        // set's own filter, read from the ability's controller, says whose.
+        let word = if upto { 1 } else { CHOOSE_OBJS_ONE } << 8;
+        let mask = t.reg()?;
+        t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
+        t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
+        if pick != 0 {
+            t.lines.push(format!("SET_OP s{set_reg}, s0, #1"));
+            t.lines.push(format!("SET_OP s0, s{pick}, #1"));
+        }
     }
     let a = resolve_obj(*what, t)?;
     let host = t.reg()?;

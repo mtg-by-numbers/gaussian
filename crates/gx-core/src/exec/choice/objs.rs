@@ -17,6 +17,9 @@
 //! and no seat candidates (CR 608.2d, 609.3: "untap up to four lands"). The
 //! picks land in set register 0 as above; `dst` stays 0.
 //!
+//! The count word [`ONE_WORD`] (253) asks for exactly one such permanent, not up
+//! to one: "choose a permanent" (CR 608.2d); with none offered nothing is asked.
+//!
 //! Cost: one frame push and one decision per pick; nothing for a routine
 //! without the op.
 
@@ -29,6 +32,10 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, Regs, Routine};
 use crate::control::choose::{MIXED, Spec, kind, mixed};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
+
+/// The count word of exactly one pick (module docs); 254 and 255 are the
+/// source-of-damage and any-number words.
+const ONE_WORD: u8 = 253;
 
 impl Exec<'_> {
     /// Runs `CHOOSE_OBJS` (module docs).
@@ -87,6 +94,7 @@ impl Exec<'_> {
         let (plain, min, max) = match (s >> 8) as u8 {
             0 => (0, 0, u8::MAX),
             mixed::SOURCE_WORD => (mixed::SOURCE, 1, 1),
+            ONE_WORD => (mixed::PLAIN, 1, 1),
             n => (mixed::PLAIN, 0, n),
         };
         Err(ExecError::Choose {

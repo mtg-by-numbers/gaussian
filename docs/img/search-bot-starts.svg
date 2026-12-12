@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="sbst" viewBox="0 0 720 326" width="720" height="326" role="img" aria-label="Five ways to start a training loop, side by side: who plays before there is a net, in generation 1 and later. From zero: a random net plays itself, then the last net. A nudge: the same, with the rule bot's answer given most of the prior. One lesson: the hand-written search makes generation 1, then the net takes over with the prior. Beat the teacher: the hand-written search plays until a net beats it. Side by side: hand-written signals and a net are added together in every game. Hand-written knowledge rises from none to all four dots."><title>Five ways to start a training loop</title><style>.sbst text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.sbst .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.sbst .b{font-weight:600;font-size:13px}.sbst .s{font-weight:600}.sbst .rnd{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.3;stroke-dasharray:5 3}.sbst .hand{fill:color-mix(in srgb,#b07d00 16%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.4}.sbst .net{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.4}.sbst .both{fill:color-mix(in srgb,#1f8a4c 14%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.4}.sbst .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.5;fill:none}.sbst .ah{fill:var(--svg-muted,#5d6570)}.sbst .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.sbst .h{fill:#b07d00}.sbst .e{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.1}@media (prefers-color-scheme: dark){.sbst text{fill:#dde2e7}.sbst .mu{fill:#9aa3ad}.sbst .rnd{fill:#1c2126;stroke:#9aa3ad}.sbst .hand{fill:#33280f}.sbst .net{fill:#1a2a45}.sbst .both{fill:#16301f}.sbst .ln{stroke:#9aa3ad}.sbst .ah{fill:#9aa3ad}.sbst .sep{stroke:#353c43}.sbst .e{stroke:#9aa3ad}}</style>
+<defs><marker id="sbst-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+<text class="b" x="0" y="16">Who makes the first games</text>
+<text class="mu" x="231" y="16" text-anchor="middle">the start</text>
+<text class="mu" x="383" y="16" text-anchor="middle">generation 1</text>
+<text class="mu" x="535" y="16" text-anchor="middle">later generations</text>
+<text class="mu" x="720" y="16" text-anchor="end">hand knowledge</text>
+<text class="s" x="0" y="48">From zero</text>
+<text class="mu" x="0" y="63">what our loops do</text>
+<rect class="rnd" x="166" y="30" width="130" height="42" rx="7"/>
+<text class="s" x="231.0" y="48" text-anchor="middle">random net</text>
+<text class="mu" x="231.0" y="63" text-anchor="middle">no knowledge</text>
+<rect class="rnd" x="318" y="30" width="130" height="42" rx="7"/>
+<text class="s" x="383.0" y="48" text-anchor="middle">random net</text>
+<text class="mu" x="383.0" y="63" text-anchor="middle">plays itself</text>
+<rect class="net" x="470" y="30" width="130" height="42" rx="7"/>
+<text class="s" x="535.0" y="48" text-anchor="middle">last net</text>
+<text class="mu" x="535.0" y="63" text-anchor="middle">plays itself</text>
+<line class="ln" x1="297" y1="51" x2="315" y2="51" marker-end="url(#sbst-a)"/>
+<line class="ln" x1="449" y1="51" x2="467" y2="51" marker-end="url(#sbst-a)"/>
+<circle class="e" cx="648" cy="51" r="6"/>
+<circle class="e" cx="668" cy="51" r="6"/>
+<circle class="e" cx="688" cy="51" r="6"/>
+<circle class="e" cx="708" cy="51" r="6"/>
+<line class="sep" x1="0" y1="78" x2="720" y2="78"/>
+<text class="s" x="0" y="102">A nudge</text>
+<text class="mu" x="0" y="117">the rule bot's answer first</text>
+<rect class="rnd" x="166" y="84" width="130" height="42" rx="7"/>
+<text class="s" x="231.0" y="102" text-anchor="middle">random net</text>
+<text class="mu" x="231.0" y="117" text-anchor="middle">prior 0.7 on it</text>
+<rect class="both" x="318" y="84" width="130" height="42" rx="7"/>
+<text class="s" x="383.0" y="102" text-anchor="middle">random net</text>
+<text class="mu" x="383.0" y="117" text-anchor="middle">plus the prior</text>
+<rect class="both" x="470" y="84" width="130" height="42" rx="7"/>
+<text class="s" x="535.0" y="102" text-anchor="middle">last net</text>
+<text class="mu" x="535.0" y="117" text-anchor="middle">plus the prior</text>
+<line class="ln" x1="297" y1="105" x2="315" y2="105" marker-end="url(#sbst-a)"/>
+<line class="ln" x1="449" y1="105" x2="467" y2="105" marker-end="url(#sbst-a)"/>
+<circle class="h" cx="648" cy="105" r="6"/>
+<circle class="e" cx="668" cy="105" r="6"/>
+<circle class="e" cx="688" cy="105" r="6"/>
+<circle class="e" cx="708" cy="105" r="6"/>
+<line class="sep" x1="0" y1="132" x2="720" y2="132"/>
+<text class="s" x="0" y="156">One lesson</text>
+<text class="mu" x="0" y="171">then on its own</text>
+<rect class="hand" x="166" y="138" width="130" height="42" rx="7"/>
+<text class="s" x="231.0" y="156" text-anchor="middle">hand search</text>
+<text class="mu" x="231.0" y="171" text-anchor="middle">no net</text>
+<rect class="hand" x="318" y="138" width="130" height="42" rx="7"/>
+<text class="s" x="383.0" y="156" text-anchor="middle">hand search</text>
+<text class="mu" x="383.0" y="171" text-anchor="middle">plays itself</text>
+<rect class="both" x="470" y="138" width="130" height="42" rx="7"/>
+<text class="s" x="535.0" y="156" text-anchor="middle">last net</text>
+<text class="mu" x="535.0" y="171" text-anchor="middle">plus the prior</text>
+<line class="ln" x1="297" y1="159" x2="315" y2="159" marker-end="url(#sbst-a)"/>
+<line class="ln" x1="449" y1="159" x2="467" y2="159" marker-end="url(#sbst-a)"/>
+<circle class="h" cx="648" cy="159" r="6"/>
+<circle class="h" cx="668" cy="159" r="6"/>
+<circle class="e" cx="688" cy="159" r="6"/>
+<circle class="e" cx="708" cy="159" r="6"/>
+<line class="sep" x1="0" y1="186" x2="720" y2="186"/>
+<text class="s" x="0" y="210">Beat the teacher</text>
+<text class="mu" x="0" y="225">the gated start</text>
+<rect class="hand" x="166" y="192" width="130" height="42" rx="7"/>
+<text class="s" x="231.0" y="210" text-anchor="middle">hand search</text>
+<text class="mu" x="231.0" y="225" text-anchor="middle">no net</text>
+<rect class="hand" x="318" y="192" width="130" height="42" rx="7"/>
+<text class="s" x="383.0" y="210" text-anchor="middle">hand search</text>
+<text class="mu" x="383.0" y="225" text-anchor="middle">until beaten</text>
+<rect class="net" x="470" y="192" width="130" height="42" rx="7"/>
+<text class="s" x="535.0" y="210" text-anchor="middle">best net</text>
+<text class="mu" x="535.0" y="225" text-anchor="middle">once it wins</text>
+<line class="ln" x1="297" y1="213" x2="315" y2="213" marker-end="url(#sbst-a)"/>
+<line class="ln" x1="449" y1="213" x2="467" y2="213" marker-end="url(#sbst-a)"/>
+<circle class="h" cx="648" cy="213" r="6"/>
+<circle class="h" cx="668" cy="213" r="6"/>
+<circle class="h" cx="688" cy="213" r="6"/>
+<circle class="e" cx="708" cy="213" r="6"/>
+<line class="sep" x1="0" y1="240" x2="720" y2="240"/>
+<text class="s" x="0" y="264">Side by side</text>
+<text class="mu" x="0" y="279">never lets go</text>
+<rect class="both" x="166" y="246" width="130" height="42" rx="7"/>
+<text class="s" x="231.0" y="264" text-anchor="middle">hand signals</text>
+<text class="mu" x="231.0" y="279" text-anchor="middle">plus a net</text>
+<rect class="both" x="318" y="246" width="130" height="42" rx="7"/>
+<text class="s" x="383.0" y="264" text-anchor="middle">both together</text>
+<text class="mu" x="383.0" y="279" text-anchor="middle">play themselves</text>
+<rect class="both" x="470" y="246" width="130" height="42" rx="7"/>
+<text class="s" x="535.0" y="264" text-anchor="middle">both together</text>
+<text class="mu" x="535.0" y="279" text-anchor="middle">play themselves</text>
+<line class="ln" x1="297" y1="267" x2="315" y2="267" marker-end="url(#sbst-a)"/>
+<line class="ln" x1="449" y1="267" x2="467" y2="267" marker-end="url(#sbst-a)"/>
+<circle class="h" cx="648" cy="267" r="6"/>
+<circle class="h" cx="668" cy="267" r="6"/>
+<circle class="h" cx="688" cy="267" r="6"/>
+<circle class="h" cx="708" cy="267" r="6"/>
+<rect class="rnd" x="0" y="306" width="14" height="14" rx="3"/>
+<text class="mu" x="20" y="317">random</text>
+<rect class="hand" x="90" y="306" width="14" height="14" rx="3"/>
+<text class="mu" x="110" y="317">hand-written search</text>
+<rect class="net" x="250" y="306" width="14" height="14" rx="3"/>
+<text class="mu" x="270" y="317">trained net</text>
+<rect class="both" x="360" y="306" width="14" height="14" rx="3"/>
+<text class="mu" x="380" y="317">net with hand-written help</text>
+</svg>
