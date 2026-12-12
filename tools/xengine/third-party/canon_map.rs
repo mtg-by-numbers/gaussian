@@ -179,6 +179,38 @@ pub fn observed_shuffle(game: u32, k: u32, seat: u8, before: &[u16], after: &[u1
     Some(line)
 }
 
+/// The `R … b` line of two or more cards an answer put on the bottom of `seat`'s library (CR 401.4), in gaussian's
+/// format (`canon_chance.rs` `r_bottom_line`), for gaussian to follow where it orders them at random. `before` and
+/// `after` are the library by ref, top first; the cards are the fewest at the bottom without which the rest of
+/// `after` stands in its old order. `None` when there are none, or one has no ref.
+pub fn observed_bottom(game: u32, k: u32, seat: u8, before: &[u16], after: &[u16]) -> Option<String> {
+    let in_place = |top: &[u16]| before.iter().filter(|r| top.contains(r)).eq(top.iter());
+    let m = (0..=after.len()).find(|&m| in_place(&after[..after.len() - m]))?;
+    bottom_line(game, k, seat, &after[after.len() - m..])
+}
+
+/// The most cards of a library that one look can put on its bottom, all of them.
+pub const SMALL_LIBRARY: usize = 12;
+
+/// The whole of a small library as a bottom order. All of it put there in a random order can look like one card moved,
+/// so a changed library of at most [`SMALL_LIBRARY`] cards is written whole too; without a line it lies as before.
+pub fn observed_whole(game: u32, k: u32, seat: u8, after: &[u16]) -> Option<String> {
+    (after.len() <= SMALL_LIBRARY).then(|| bottom_line(game, k, seat, after))?
+}
+
+fn bottom_line(game: u32, k: u32, seat: u8, cards: &[u16]) -> Option<String> {
+    let m = cards.len();
+    if m < 2 || cards.contains(&REF_NONE) {
+        return None;
+    }
+    let mut old = cards.to_vec();
+    old.sort_unstable();
+    old.dedup();
+    let perm: Vec<String> = cards.iter().filter_map(|r| old.iter().position(|o| o == r)).map(|i| i.to_string()).collect();
+    let refs: Vec<String> = old.iter().map(u16::to_string).collect();
+    (old.len() == m).then(|| format!("R\t{game}\t{k}\t{seat}\t{m}\t{}\t{}\tb", perm.join(","), refs.join(",")))
+}
+
 // ---------------------------------------------------------------------------------------------
 // Options.
 

@@ -12,7 +12,7 @@ use gx_state::zone::{self, Cause, Pos};
 
 use super::CanonKind;
 use super::arrange_tests::{library, with_session};
-use crate::canon_chance::ChanceLog;
+use crate::canon_chance::{BottomRec, ChanceLog};
 use crate::canon_shuffle_follow::{ShuffleScript, armed, install};
 
 /// Seat 1's library by card, top first, before and after gaussian shuffles it
@@ -254,5 +254,52 @@ fn a_list_that_no_longer_holds_is_posed_again() {
         let gone = |&c: &u32| !matches!(decode(c), Action::PlayLand { slot: s, .. } | Action::Cast { slot: s, .. } if s == slot);
         assert!(buf[..n].iter().all(gone));
         sess.apply_native(&now, 0).expect("the new list answers");
+    });
+}
+
+/// CR 401.4: all three cards left in a library went to its bottom at random.
+/// They take the order of the partner's record; without one the partner saw no
+/// change, so they lie as before; with no partner gaussian's draw stands.
+#[test]
+fn a_whole_library_put_on_the_bottom_takes_the_partner_order() {
+    with_session(CanonKind::Fixed, 7, |sess, _o| {
+        let lib = library(sess, 1);
+        for &slot in &lib[3..] {
+            let incarnation = EmitStore::regions(sess.g).slots[usize::from(slot)].incarnation;
+            let obj = ObjRef { slot, incarnation }.to_u32();
+            let to = zone::pack_dest(zone::exile(4), Pos::Bottom);
+            let mv = Event::zone_move(0, obj, to, Cause::Effect);
+            emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &mv, &[])
+                .expect("exile");
+        }
+        let s = &lib[..3];
+        let refs = |sess: &mut super::CanonSession<'_, _>| -> Vec<u16> {
+            let now = library(sess, 1);
+            let of = |&x: &u16| sess.refs.ref_of(sess.g, x).expect("ref");
+            now.iter().map(of).collect()
+        };
+        let mut rec = BottomRec {
+            seat: 1,
+            order: s.to_vec(),
+            before: vec![s[2], s[0], s[1]],
+        };
+        let own = refs(sess);
+        sess.out.chance.follow = None;
+        assert!(sess.follow_bottom(&mut rec).is_none());
+        assert_eq!(refs(sess), own);
+        let mut named = own.clone();
+        named.sort_unstable();
+        let list = |v: &[u16]| v.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
+        let line = format!("R\t0\t{}\t1\t3\t1,2,0\t{}\tb", sess.k, list(&named));
+        install(Some(ShuffleScript::parse(&line).expect("script")));
+        sess.out.chance.follow = armed(0);
+        assert!(sess.follow_bottom(&mut rec).is_some());
+        assert_eq!(refs(sess), [named[1], named[2], named[0]]);
+        install(Some(ShuffleScript::default()));
+        sess.out.chance.follow = armed(0);
+        let was = refs(sess);
+        assert!(sess.follow_bottom(&mut rec).is_some());
+        assert_eq!(refs(sess), [was[2], was[0], was[1]], "as it lay before");
+        install(None);
     });
 }
