@@ -666,6 +666,7 @@ pub trait Program {
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] {
         &[]
     }
+    program::dungeon::items!();
     program::levels::items!();
     program::protection::items!();
     program::repl::items!();

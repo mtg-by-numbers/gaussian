@@ -20,6 +20,7 @@ const FORWARD: &str = include_str!("../src/ce/part/forward.rs");
 /// `part/program/` holding a `macro_rules! items` the trait body invokes as
 /// `program::<name>::items!();`.
 const GROUPS: &[(&str, &str)] = &[
+    ("dungeon", include_str!("../src/ce/part/program/dungeon.rs")),
     ("levels", include_str!("../src/ce/part/program/levels.rs")),
     (
         "protection",

@@ -2,6 +2,8 @@
 //! expectations and setup words on the engine (phased-out and phased-in
 //! permanents, the monarch and the other seat designations).
 
+mod dungeon;
+
 use super::super::verbs::Answer;
 use super::super::{Game, Layout, Observed, refused};
 use crate::dsl::{Action, Arg, ExtFact};
@@ -130,6 +132,7 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 )
             }
         },
+        ("venture-room" | "venture-dungeon" | "dungeon-cards", _) => dungeon::observe(g, f),
         ("ring-level", [Arg::Seat(s), Arg::Int(n)]) => {
             let got = ring_level(&mut *g.g, s.0);
             check(i64::from(got) == *n, format!("ring-level {got}"))

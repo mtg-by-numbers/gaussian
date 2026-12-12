@@ -22,6 +22,9 @@ macro_rules! forward_program {
         fn face(&$s, card: u16, face: u8) -> $crate::ce::part::Face {
             $inner.face(card, face)
         }
+        fn dungeons(&$s) -> &[gx_prog::dungeon::Dungeon] {
+            $inner.dungeons()
+        }
         fn face_down(&$s, profile: u8) -> $crate::ce::part::Face {
             $inner.face_down(profile)
         }
