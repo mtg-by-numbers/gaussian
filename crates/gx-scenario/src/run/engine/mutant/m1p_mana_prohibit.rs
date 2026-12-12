@@ -8,20 +8,20 @@ group! {
     M1pManaProhibit;
     /// A prohibition pays no ability (wrong, CR 106.6, 602.2b). Engine point
     /// `mana-prohibition-ability-ignored`.
-    ProhibitionPaysNoAbility,
+    ProhibitionBarsAbility,
     /// A prohibition pays no cost an instruction asks for, a ward included (wrong, CR 106.6,
     /// 118.12). Engine point `mana-prohibition-cost-ignored`.
-    ProhibitionPaysNoCost,
+    BarredManaPaysNoCost,
     /// A prohibition bars no spell: the unit pays a spell of any type (wrong, CR 106.6). Engine
     /// point `mana-prohibition-pays-any-spell`.
-    ProhibitionPaysAnySpell,
+    ProhibitedSpellPaid,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
-    (M::ProhibitionPaysNoAbility, "mana-prohibition-ability-ignored"),
-    (M::ProhibitionPaysNoCost, "mana-prohibition-cost-ignored"),
-    (M::ProhibitionPaysAnySpell, "mana-prohibition-pays-any-spell"),
+    (M::ProhibitionBarsAbility, "mana-prohibition-ability-ignored"),
+    (M::BarredManaPaysNoCost, "mana-prohibition-cost-ignored"),
+    (M::ProhibitedSpellPaid, "mana-prohibition-pays-any-spell"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -30,17 +30,17 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
-        M::ProhibitionPaysNoAbility,
+        M::ProhibitionBarsAbility,
         &["106.6"],
         &["mana-barred-from-nonartifact-spells-pays-an-ability"],
     ),
     (
-        M::ProhibitionPaysNoCost,
+        M::BarredManaPaysNoCost,
         &["118.12"],
         &["mana-barred-from-nonartifact-spells-pays-a-ward-cost"],
     ),
     (
-        M::ProhibitionPaysAnySpell,
+        M::ProhibitedSpellPaid,
         &["106.6"],
         &["mana-barred-from-nonartifact-spells-pays-an-artifact-spell-only"],
     ),
@@ -48,7 +48,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::ProhibitionPaysNoAbility, "gx-core::control::admit"),
-    (M::ProhibitionPaysNoCost, "gx-core::control::admit"),
-    (M::ProhibitionPaysAnySpell, "gx-core::control::admit"),
+    (M::ProhibitionBarsAbility, "gx-core::control::admit"),
+    (M::BarredManaPaysNoCost, "gx-core::control::admit"),
+    (M::ProhibitedSpellPaid, "gx-core::control::admit"),
 ];
