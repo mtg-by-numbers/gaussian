@@ -364,7 +364,7 @@ request body.
 
 ## Commander table set
 
-`cmdr_<table>@4` (`crates/gx-bench/src/cmdr_set.rs`) plays whole four-seat Commander games of pinned real decks, one
+`cmdr_<table>@4` (`crates/gx-bench/src/cmdr_set.rs`) plays whole four-seat Commander games of pinned deck lists, one
 table per mechanic. Report-only: the pins workflow measures the rows on its schedule and no pull request
 check runs them (`tools/bench/run.py --only cmdr_mix@4` by hand).
 
@@ -373,7 +373,8 @@ check runs them (`tools/bench/run.py --only cmdr_mix@4` by hand).
 | what is counted | setup plays each seed once with `hbot` and automatic payment and keeps the answers; a unit plays every seed again with them: engine only, no policy |
 | two numbers | instructions per unit over `work_per_unit` is the cost of a decision; `work_per_unit` over the seeds is the length of a game. A longer game is not a slower engine |
 | same game or not | each game prints `play=`, a hash of every legal list and answer. Counts compare only between games with equal hashes: one table's cost per decision moves by 30% or more from seed to seed |
-| lists | Oracle ids of cards that compile. A list never changes in place: a better deck is a new version beside the old one for one baseline |
+| lists | Oracle ids of cards that compile. `cmdr_mix` plays four unedited preconstructed decks; in the other lists some cards are stand-ins for cards that do not compile yet, so the cost is not that of the printed deck. A list never changes in place: a better deck is a new version beside the old one for one baseline |
+| where the cost lies | `gx-bench --cmdr-table turns SEEDS LIST...` prints each turn: its decisions, how many had one option, and the board. `turn:T` prints each decision of turn T. Both play with the bot live; `trace::engine`, `trace::bot` and the harness's copy are functions of their own, so a Callgrind run with `--dump-before=*trace::mark*` counts them apart, one file a span |
 
 ## How the reference engines do it
 
