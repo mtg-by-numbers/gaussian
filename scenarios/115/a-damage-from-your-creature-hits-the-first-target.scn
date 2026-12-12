@@ -1,0 +1,33 @@
+# Real instant with two targets: the first loses its abilities, then the
+# second, a creature you control, deals damage equal to its power to the first
+# (Oracle id 6b4f1569-2025-46a8-89ba-79859208b04e; CR 608.2c, 120.3). The
+# pinned grammar data reads the recipient as the dealer itself (#4417); the
+# damage must go to the first target and the dealer takes none.
+scenario a-damage-from-your-creature-hits-the-first-target
+cites 115.7
+source cr-rule 115.7
+seats 2
+format duel
+tag target damage oracle
+def "Stand-in Duel" oracle 6b4f1569-2025-46a8-89ba-79859208b04e
+def "Red Ox Stand-in" oracle 679841ad-f3ac-48e2-ba11-2cf6d78642b4
+def "Elf Stand-in" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+
+[setup]
+card p1 hand "Stand-in Duel" as @s
+card p2 battlefield "Red Ox Stand-in" as @ox
+card p1 battlefield "Elf Stand-in" as @elf
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @ox target @elf
+p1 pass
+p2 pass
+
+[expect]
+zone @ox graveyard
+damage @elf 0

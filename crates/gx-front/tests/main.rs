@@ -226,6 +226,7 @@ files! {
     scavenge = "scavenge.rs",
     search_any_number = "search_any_number.rs",
     search_in_body = "search_in_body.rs",
+    selfhit = "selfhit.rs",
     shared_name = "shared_name.rs",
     size_one_side = "size_one_side.rs",
     snow_mana = "snow_mana.rs",
