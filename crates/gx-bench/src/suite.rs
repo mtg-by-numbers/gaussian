@@ -445,7 +445,7 @@ static TREE4: [Bench; 7] = [
 ];
 
 // The Commander table set (`crates/gx-bench/src/cmdr_set.rs`): whole games of
-// pinned real decks, one table per mechanic profile. Report-only: in no gate row.
+// pinned deck lists, one table per mechanic profile. Report-only: in no gate row.
 static CMDR4: [Bench; 2] = [
     Bench {
         name: "cmdr_mix",
