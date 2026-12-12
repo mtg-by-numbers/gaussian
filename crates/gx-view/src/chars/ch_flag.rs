@@ -32,4 +32,12 @@ pub const RULE_SPARE_SHIFT: u32 = 4;
 pub mod spare {
     /// The object does not untap during its controller's untap step (CR 502.3).
     pub const CANT_UNTAP: u8 = 1;
+    /// An effect says all creatures able to block the object do so (CR 509.1c).
+    pub const BLOCKED_BY_ALL: u8 = 2;
+    /// An effect says the object must be blocked if able (CR 509.1c).
+    pub const BE_BLOCKED: u8 = 4;
+    /// The block requirements an effect sets on an attacker (CR 509.1c).
+    pub const BLOCK_REQS: u8 = BLOCKED_BY_ALL | BE_BLOCKED;
+    /// The bits an [`crate::chars::Op::Rule`] part may set.
+    pub const ALL: u8 = CANT_UNTAP | BLOCK_REQS;
 }
