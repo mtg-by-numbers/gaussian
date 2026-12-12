@@ -30,3 +30,16 @@ pub fn proved_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         SingleAdd::Other => None,
     }
 }
+
+/// Activation budget for a mana-costed mana ability `ab` of `slot` for `seat`
+/// (0 if not ready, 1 if tap/self-sac/once, else counter cap or `REPEAT`).
+#[cold]
+#[inline(never)]
+pub fn coupled_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> u8 {
+    super::coupled::ready_cap(cx, seat, slot, ab)
+}

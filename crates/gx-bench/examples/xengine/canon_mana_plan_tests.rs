@@ -48,6 +48,19 @@ const CR_GREEN: u16 = 25;
 const CR_WHITE_G: u16 = 26;
 const LAND_G: u16 = 27;
 const LAND_B: u16 = 28;
+const SIG_UB: u16 = 29;
+const SIG_WU: u16 = 30;
+const FILT: u16 = 31;
+const PRISM: u16 = 32;
+const ONCE_F: u16 = 33;
+const TREAS: u16 = 34;
+const SAC2: u16 = 35;
+const SNOW_D: u16 = 36;
+const SP_1UB: u16 = 37;
+const SP_2WW: u16 = 38;
+const SP_B: u16 = 39;
+const SP_S: u16 = 40;
+const G1: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 1];
 const SUB_KIN: u16 = 19;
 const R_G: u16 = 0x6101;
 const R_C3: u16 = 0x6102;
@@ -64,14 +77,30 @@ const fn mw(c: u8, t: u8, n: u8) -> u32 {
 struct PlanBook {
     ret: [Op; 1],
     add: [Op; 2],
+    add2: [Op; 3],
 }
 
 impl PlanBook {
     fn new() -> Self {
-        let (mut ret, mut add) = ([Op::ZERO; 1], [Op::ZERO; 2]);
+        let (mut ret, mut add, mut add2) = ([Op::ZERO; 1], [Op::ZERO; 2], [Op::ZERO; 3]);
         assemble("RET", &mut ret).unwrap();
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
-        Self { ret, add }
+        let s2 = "ADD_MANA ctx.controller, k0\nADD_MANA ctx.controller, k1\nRET";
+        assemble(s2, &mut add2).unwrap();
+        Self { ret, add, add2 }
+    }
+    fn abx<'a>(
+        &'a self,
+        cs: &'a [u32],
+        (t, lg, c): (bool, &'static [Leg], [u8; 8]),
+        r: u16,
+    ) -> Ability<'a> {
+        let mut a = self.ab(cs, false, c, r);
+        (a.tap, a.costs) = (t, lg);
+        if cs.len() > 1 {
+            a.effect.ops = &self.add2;
+        }
+        a
     }
     fn ab<'a>(&'a self, consts: &'a [u32], life: bool, cost: [u8; 8], r: u16) -> Ability<'a> {
         let mana = !consts.is_empty();
@@ -100,14 +129,16 @@ impl Program for PlanBook {
         let (types, keywords, pt) = match c {
             SP_WW | SP_1W | SP_CONVOKE | SP_CONVOKE_WG | SP_IMPROVISE | SP_IMPROVISE_C
             | SP_DELVE => (types::INSTANT, 0, 0),
+            SP_1UB..=SP_S => (types::INSTANT, 0, 0),
             SP_CH => (types::CREATURE, kw::CHANGELING, 2),
-            SP_FD | ART_ACT | FILLER => (types::ARTIFACT, 0, 0),
-            VANILLA | CR_GREEN | CR_WHITE_G => (types::CREATURE, 0, 1),
+            SP_FD | ART_ACT | FILLER | SIG_UB | SIG_WU | PRISM | TREAS => (types::ARTIFACT, 0, 0),
+            VANILLA | CR_GREEN | CR_WHITE_G | ONCE_F => (types::CREATURE, 0, 1),
             GRANT_G | GRANT_C3 => (types::ENCHANTMENT, 0, 0),
             _ => (types::LAND, 0, 0),
         };
         Face {
             types,
+            supertypes: if c == SNOW_D { 1 << 3 } else { 0 },
             colours: match c {
                 CR_GREEN => 1 << 4,
                 CR_WHITE_G => 1,
@@ -244,6 +275,10 @@ impl Program for PlanBook {
             SP_IMPROVISE => ([1, 0, 0, 0, 0, 0, 0, 2], Timing::Instant),
             SP_IMPROVISE_C => ([0, 0, 0, 0, 0, 1, 0, 1], Timing::Instant),
             SP_DELVE => ([0, 0, 1, 0, 0, 0, 0, 3], Timing::Instant),
+            SP_1UB => ([0, 1, 1, 0, 0, 0, 0, 1], Timing::Instant),
+            SP_2WW => ([2, 0, 0, 0, 0, 0, 0, 2], Timing::Instant),
+            SP_B => ([0, 0, 1, 0, 0, 0, 0, 0], Timing::Instant),
+            SP_S => ([0, 0, 0, 0, 0, 0, 1, 1], Timing::Instant),
             _ => return None,
         };
         Some(Spell {
@@ -269,6 +304,18 @@ impl Program for PlanBook {
             (CR_LAND, 0) => self.ab(const { &[mw(16, 5, 1)] }, false, [0; 8], r),
             (CR_WHITE_G, 0) | (LAND_G, 0) => self.ab(const { &[mw(0, 4, 1)] }, false, [0; 8], r),
             (LAND_B, 0) => self.ab(const { &[mw(0, 2, 1)] }, false, [0; 8], r),
+            (SIG_UB, 0) => self.abx(const { &[mw(0, 1, 1), mw(0, 2, 1)] }, (true, &[], G1), r),
+            (SIG_WU, 0) => self.abx(const { &[mw(0, 0, 1), mw(0, 1, 1)] }, (true, &[], G1), r),
+            (FILT, 0) => self.ab(const { &[mw(0, 5, 1)] }, false, [0; 8], r),
+            (FILT, 1) => self.ab(const { &[mw(0, 0, 1)] }, false, G1, r),
+            (FILT, 2) => self.ab(const { &[mw(0, 2, 1)] }, false, G1, r),
+            (PRISM, 0) => self.abx(const { &[mw(0, 2, 1)] }, (false, &[], G1), r),
+            (ONCE_F, 0) => self.abx(const { &[mw(0, 2, 1)] }, (false, ONCE_L, G1), r),
+            (TREAS, 0) => self.abx(const { &[mw(0, 0, 1)] }, (true, SAC_L, [0; 8]), r),
+            (SAC2, 0) => self.ab(const { &[mw(0, 4, 1)] }, false, [0; 8], r),
+            (SAC2, 1) => self.abx(const { &[mw(0, 4, 2)] }, (true, SAC_L, [0; 8]), r),
+            (SNOW_D, 0) => self.ab(const { &[mw(0, 1, 1)] }, false, [0; 8], r),
+            (SNOW_D, 1) => self.ab(const { &[mw(0, 2, 1)] }, false, [0; 8], r),
             _ => return None,
         })
     }
@@ -309,7 +356,7 @@ fn run(
             }
             let armed = gx_alloc::check::arm();
             while let Outcome::Decision(d) = o {
-                if d.kind == DecisionKind::Priority {
+                if s.stopped || d.kind == DecisionKind::Priority {
                     break;
                 }
                 assert_eq!(d.topic, Topic::Mana);
@@ -441,7 +488,7 @@ fn run_alt(
         |s, mut o, b| {
             let (c0, armed) = (s.canon, gx_alloc::check::arm());
             while let Outcome::Decision(d) = o {
-                if d.kind == DecisionKind::Priority {
+                if s.stopped || d.kind == DecisionKind::Priority {
                     break;
                 }
                 o = s.handle_decision(d).unwrap();
@@ -536,5 +583,53 @@ fn convoke_improvise_delve_and_follow_plans_are_zero_alloc_and_silent() {
             },
             |s, _, _| assert_eq!(s.follow.policy_diff(), 0, "{}", s.out.trace),
         );
+    }
+}
+
+const SAC_L: &[Leg] = &[Leg {
+    kind: leg::SACRIFICE_SELF,
+    n: 1,
+    filter: Filter::ANY,
+}];
+const ONCE_L: &[Leg] = &[Leg {
+    kind: leg::ONCE_PER_TURN,
+    n: 0x8000,
+    filter: Filter::ANY,
+}];
+
+#[test]
+fn costed_and_snow_plans_are_zero_alloc_without_fallback() {
+    for &(sp, cards, want) in &[
+        (SP_1UB, &[LAND_B, LAND_G, SIG_WU][..], &[true; 3][..]),
+        (SP_1UB, &[LAND_G, SIG_WU, SIG_UB], &[true; 3]),
+        (SP_2WW, &[SIG_WU, FILT, LAND_G, SIG_WU], &[true; 4]),
+        (SP_B, &[FILT, LAND_G], &[true; 2]),
+        (SP_B, &[LAND_G, PRISM], &[true, false]),
+        (SP_S, &[LAND_B, SNOW_D], &[true; 2]),
+    ] {
+        run((sp, cards, false), want, noop, noop);
+    }
+    let pool_pre = |s: &mut CanonSession<'_, PlanBook>, b: &EdgeBoard| {
+        EmitStore::regions(s.g).slots[usize::from(b.slots[1])].status |= status::TAPPED;
+        let (mut env, mut log) = (Env::new(&mut s.rng, s.book, &mut *s.x), ());
+        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(s.g, s.d, &mut log, &mut env);
+        gx_core::mana::add(&mut cx, 0, unit::key(0, 5, unit::GENERIC), 1).unwrap();
+    };
+    run(
+        (SP_1W, &[SIG_WU, LAND_G], false),
+        &[true; 2],
+        pool_pre,
+        noop,
+    );
+    let sick = |s: &mut CanonSession<'_, PlanBook>, b: &EdgeBoard| {
+        EmitStore::regions(s.g).slots[usize::from(b.slots[1])].status |= status::SICK;
+    };
+    run((SP_B, &[LAND_G, ONCE_F], false), &[true, false], sick, noop);
+    for (sp, cards, yard) in [
+        (SP_1W, &[TREAS, SIG_WU][..], 0),
+        (SP_1UB, &[SAC2, SIG_UB][..], 0),
+        (SP_DELVE, &[FILT, LAND_G, LAND_G, LAND_G, LAND_G][..], 3),
+    ] {
+        run_alt((sp, cards, yard, 2), noop, |_, _, _| {});
     }
 }

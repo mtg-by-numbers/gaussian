@@ -329,5 +329,30 @@ fn ready_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && (ab.costs.is_empty() || costs::payable(cx, seat, slot, ab))
 }
 
+/// Activation budget for one coupled mana ability of `slot` for `seat`.
+pub(super) fn ready_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> u8 {
+    if !shaped(ab) || !ready_unpaid(cx, seat, slot, ab) {
+        return 0;
+    }
+    let lim =
+        |l: &gx_prog::spell::Leg| [leg::ONCE_PER_TURN, spell_legs::ONCE_EVER].contains(&l.kind);
+    let cap = if ab.tap || costs::sacrifices_self(ab) || ab.costs.iter().any(lim) {
+        1
+    } else {
+        REPEAT
+    };
+    let (ctr, per) = costs::remove_reps(cx, slot, ab, 0);
+    if per > 0 {
+        cap.min(ctr.min(u16::from(REPEAT - 1)) as u8)
+    } else {
+        cap
+    }
+}
+
 #[cfg(test)]
 mod tests;

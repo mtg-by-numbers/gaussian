@@ -115,7 +115,13 @@ impl<P: Program> CanonSession<'_, P> {
                 Err("empty") => 0,
                 Err(_) => usize::MAX,
             };
-            if plan_n == n && plan_n != usize::MAX && self.mana_plan.refs[..n] == refs[..n] {
+            let mut mine = [0u16; MAX_PAY_STEPS];
+            let sorted = plan_n != usize::MAX && plan_n <= MAX_PAY_STEPS;
+            if sorted {
+                mine[..plan_n].copy_from_slice(&self.mana_plan.refs[..plan_n]);
+                mine[..plan_n].sort_unstable();
+            }
+            if sorted && plan_n == n && mine[..n] == refs[..n] {
                 None
             } else {
                 Some(n)
