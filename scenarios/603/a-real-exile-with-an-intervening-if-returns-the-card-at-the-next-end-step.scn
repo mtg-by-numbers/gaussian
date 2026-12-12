@@ -1,0 +1,77 @@
+# A real creature (Oracle id c687af9b-2159-4965-a068-ce4db1ce801c): "When this
+# creature enters, if you control another snow permanent, exile target
+# permanent other than this creature. Return that card to the battlefield
+# under its owner's control at the beginning of the next end step." Four
+# seats. The trigger's own condition is its first effect, so the exile the
+# delayed return names is the second (CR 603.4, 603.7c): p1 casts it, p2's
+# creature is exiled, stays there through combat and the second main phase, and
+# returns as the end step begins.
+scenario a-real-exile-with-an-intervening-if-returns-the-card-at-the-next-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed multiplayer oracle
+def "Stand-in Bird" oracle c687af9b-2159-4965-a068-ce4db1ce801c
+def "Stand-in Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+def "Stand-in Snow Shore" oracle 5b2460a5-6ae5-4cad-ba94-1a9e98e6e4c0
+
+[setup]
+card p1 hand "Stand-in Bird" as @bird
+mana p1 {4}{U}
+card p1 battlefield "Stand-in Snow Shore" as @snow
+card p2 battlefield "Stand-in Pup" as @pup
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bird
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bird battlefield
+count p1 stack 1
+
+[actions]
+p1 choose target @pup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pup exile
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @pup exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pup battlefield
+controller @pup p2
+count p1 stack 0
