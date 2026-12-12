@@ -213,6 +213,8 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 509.3c: the declaration of blockers, an `Act` per attacker, never
         // a block pair.
         T::BecomesBlocked(_) => Class::Other(18),
+        // CR 509.3g: the same declaration point, but a different engine row.
+        T::AttacksUnblocked(_) => Class::Other(23),
         T::BecomesTapped(_) => Class::Other(2),
         // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the
         // same engine event as a plain becomes-tapped and never proved
@@ -263,6 +265,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Blocks(f)
         | T::BecomesTapped(f)
         | T::BecomesBlocked(f)
+        | T::AttacksUnblocked(f)
         | T::TurnedFaceUp(f)
         | T::PhasesOut(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),

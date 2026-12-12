@@ -72,3 +72,15 @@ fn a_routine_reading_the_blocked_creature_compiles_with_a_group_row() {
     assert_eq!(row.this & gx_prog::spell::this::BATCH, 0);
     assert_eq!(row.cond.kind, cond::EVENT_N);
 }
+
+/// CR 508.3f, 509.3g: "attacks and isn't blocked" is the declaration row for
+/// an attacker no creature blocks (`On::Unblocked`), with no count condition:
+/// the engine tests the blockers and the blocked mark itself.
+#[test]
+fn attacks_unblocked_is_the_unblocked_row_with_no_condition() {
+    let ev = TriggerEvent::AttacksUnblocked(Filter::SameObject(ObjRef::Source));
+    let row = layout::trigger_row(&ev, &body(vec![gain()]), &Subtypes::default())
+        .expect("the trigger compiles");
+    assert_eq!(row.on, On::Unblocked);
+    assert_eq!(row.cond.kind, cond::NONE);
+}
