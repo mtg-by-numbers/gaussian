@@ -32,9 +32,12 @@ use crate::frames;
 use crate::out::W;
 
 mod feed;
+mod info;
 mod make;
+mod past;
 
 pub use make::*;
+pub use past::Past;
 
 use feed::Feed;
 
@@ -127,6 +130,8 @@ pub struct Table<P: Program> {
     /// The record's program source text (SVC-5 sets it); a mirror or a
     /// replay is a new session of the same setup.
     source: Option<String>,
+    /// A past view's last event: nothing is read after it ([`Past`]).
+    stop_at: Option<i64>,
 }
 
 impl<P: Program> Table<P> {
@@ -222,6 +227,7 @@ impl<P: Program> Table<P> {
             ending: false,
             feed,
             source: None,
+            stop_at: None,
         }
     }
 
@@ -517,6 +523,9 @@ impl<P: Program> Table<P> {
     /// once the bots have played: the seat's `resync`, or the viewer's
     /// `resync_watch` (the view, and `over` once the game has ended).
     fn settled(&mut self) {
+        if self.stop_at.is_some() {
+            return;
+        }
         if self.cfg.watches() {
             for line in self.session.resync_watch() {
                 self.read_line(&line);
@@ -607,6 +616,9 @@ impl<P: Program> Table<P> {
             self.session.take_out(self.cfg.human)
         };
         for line in lines {
+            if self.past_done() {
+                break;
+            }
             let Ok(v) = wire::read(&line) else {
                 continue;
             };
@@ -628,6 +640,9 @@ impl<P: Program> Table<P> {
 
     /// One session event as a reference `EventBody` and its `event` frame.
     fn event(&mut self, e: &Value) {
+        if self.past_done() {
+            return;
+        }
         let k = e.get("k").and_then(Value::str).unwrap_or("");
         let obj = e.get("obj").and_then(Obj::read);
         if let Some(o) = &obj {
@@ -669,6 +684,9 @@ impl<P: Program> Table<P> {
     }
 
     fn decision(&mut self, v: &Value) {
+        if self.past_done() {
+            return;
+        }
         if let Some(b) = v.get("view") {
             self.board = Board::read(b);
         }
@@ -711,25 +729,5 @@ impl<P: Program> Table<P> {
         };
         self.halt = v.get("halt").and_then(Value::str).map(str::to_owned);
         self.pending = None;
-    }
-
-    /// Seat names: the human seat's `You`, else `Seat 0..3`.
-    pub fn seat_names(&self) -> &[String] {
-        &self.seat_names
-    }
-
-    /// Turn starts (sequence numbers of `turn` events).
-    pub fn turn_starts(&self) -> &[i64] {
-        &self.turn_starts
-    }
-
-    /// Turns begun.
-    pub fn turn(&self) -> i64 {
-        self.board.head[3]
-    }
-
-    /// The human seat's board names and ids (for event lines).
-    pub fn lookup(&self) -> Names<'_> {
-        self.names()
     }
 }
