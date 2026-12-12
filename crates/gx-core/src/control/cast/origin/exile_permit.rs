@@ -41,6 +41,7 @@
 //! Cost: nothing when the links pool holds no `EXILE_PERMIT` row (one bitmap
 //! test per listing); else one pass over the pool's used rows.
 
+use gx_prog::spell::impulse_bits::held;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -65,9 +66,9 @@ pub const NEXT_END: u8 = 2;
 pub const TURN_END: u8 = 3;
 
 /// The held mark's `cast only` and `mana of any type` bits.
-const HELD_CAST_ONLY: u16 = 1 << 3;
-const HELD_ANY: u16 = 1 << 4;
-const HELD_COLOUR: u16 = 1 << 5;
+const HELD_CAST_ONLY: u16 = held::CAST_ONLY.mask();
+const HELD_ANY: u16 = held::ANY_TYPE.mask();
+const HELD_COLOUR: u16 = held::ANY_COLOUR.mask();
 
 /// The face nibble under the impulse mode of a cast that spends mana of any
 /// type (CR 609.4b); [`begin`] rewrites it to cast-as mode [`HELD_CAST_AS`],
@@ -94,7 +95,7 @@ pub(crate) const fn held_value(seat: u8, cast_only: bool, spend: Spend) -> u16 {
         Spend::Type => HELD_ANY,
         Spend::Colour => HELD_COLOUR,
     };
-    (seat & 7) as u16 | (cast_only as u16) << 3 | how
+    held::SEAT.put(seat as u16) | held::CAST_ONLY.put(cast_only as u16) | how
 }
 
 /// The mode and turn bits of a row's value.

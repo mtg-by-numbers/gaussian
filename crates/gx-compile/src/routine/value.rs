@@ -32,6 +32,22 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             format!("r{r}")
         }
         PlayerRef::ActivePlayer => "ctx.active".into(),
+        // CR 506.2, 508.5: the source's defending player, from the live
+        // combat row or, once it has left combat, the attack trigger's saved
+        // seat; a dead register (nobody) makes the effect do nothing, never
+        // fall back to the controller (CR 608.2b).
+        PlayerRef::DefendingPlayerOf(ObjRef::Source) => {
+            let r = t.reg()?;
+            // Wrong compile (scenario mutant): the seat after the controller.
+            if crate::toggle::on("defending-player-is-next-opponent") {
+                t.lines.push(format!("ADD r{r}, ctx.controller, #1"));
+                return Ok(format!("r{r}"));
+            }
+            t.lines
+                .push(format!("GET r{r}, ctx.self, #{}", prop::DEFENDING));
+            format!("r{r}")
+        }
+        PlayerRef::DefendingPlayerOf(_) => return Err("engine:defending player of object".into()),
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {
                 prop::OWNER

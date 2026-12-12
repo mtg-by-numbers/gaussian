@@ -632,6 +632,14 @@ false condition drops the entry from the build (walk-time conditions aside):
 
 </details>
 
+**Negation (CR 611.3a, 508.1c, 509.1b).** "Can't attack unless you control ..." is a restriction under the negation of a
+gate (`StaticCond::Not`, one level). It is no code of its own: the gate keeps its code, its
+reader, its argument and its `dyn_code` bit, and the top bit of the argument's count byte
+(`static_cond::NOT`) turns the answer round in `chars::Walk::turned`, for the count, life,
+graveyard, tally and source gates the walk decides. A gate whose source slot is gone holds
+neither way. The count byte then holds at most 127. A negated union of conditions, or a
+negated test of another player's board, is not lowered.
+
 The first four read a designation, which the `ce` stamp already covers. The codes from
 `static_cond::DYNAMIC` on read board state. A program whose statics use one sets
 `Program::has_dynamic_static_conds`; each `ce` build records in its header which classes
@@ -679,6 +687,11 @@ recorded class reads moved:
   permanent's move reruns the build.
 - **A code with no class** (`dyn_code::OTHER`) rebuilds at every pull, the rule a new code
   starts under until its reads are written down.
+
+A pull that finds nothing moved keeps that answer with the generations of all it
+depends on (`derive::dynamic`). Until one of them moves, the next pull is answered from
+them before any store region is looked up, and a reader that asks whether a pull would do
+anything (`derive::fresh_or_answered`) hears no, as on a board with no such condition.
 
 A program with no dynamic condition
 never takes that path. `CONTROLS_AT_LEAST` carries `FULL_WALK` and packs its code and

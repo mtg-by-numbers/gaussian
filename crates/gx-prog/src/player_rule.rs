@@ -136,3 +136,10 @@ impl Default for PlayerRule {
         Self::NONE
     }
 }
+
+/// Whether `ops` holds a `GRANT_RULE`, the op that gives a seat a rule for the
+/// turn (CR 611.2a): the fact behind `Program::has_turn_rules`.
+pub fn grants(ops: &[crate::op::d02_ir_program_filters::Op]) -> bool {
+    ops.iter()
+        .any(|o| o.opcode == crate::op::Opcode::GrantRule as u8)
+}

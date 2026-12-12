@@ -1,0 +1,64 @@
+# Two seats. A real instant {2}{W} (Oracle id 97435e03-2fff-4fe0-8fa9-69ab0a046a33)
+# asks, as it resolves, whether it was cast during its controller's main
+# phase (CR 608.2c, 505.1). The same card is cast twice in one turn, and the
+# two casts give two different results. A phase does not end while the stack
+# holds an object (CR 500.2), so the phase now is the phase of the cast.
+# Cast in p1's main phase it puts a +1/+1 counter on the creature p1 controls;
+# cast in p1's beginning of combat step it puts none.
+scenario a-real-instant-asking-if-it-was-cast-in-your-main-phase-counts-only-the-main-phase-cast
+cites 608 505 500
+source cr-rule 608.2c
+seats 4
+format commander
+tag cast oracle phase
+def "Rally Trick" oracle 97435e03-2fff-4fe0-8fa9-69ab0a046a33
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Bear" as @bear
+card p1 battlefield "Plain Land" as @l1
+card p1 battlefield "Plain Land" as @l2
+card p1 battlefield "Plain Land" as @l3
+card p1 battlefield "Plain Land" as @l4
+card p1 battlefield "Plain Land" as @l5
+card p1 battlefield "Plain Land" as @l6
+card p1 hand "Rally Trick" as @first
+card p1 hand "Rally Trick" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first pay @l1 0 pay @l2 0 pay @l3 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first graveyard
+counter @bear +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 cast @second pay @l4 0 pay @l5 0 pay @l6 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @second graveyard
+counter @bear +1/+1 1

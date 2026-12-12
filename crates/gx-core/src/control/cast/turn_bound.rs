@@ -113,5 +113,5 @@ where
     G: GameStore,
     C: ChanceSource,
 {
-    gx_view::derive::fresh_by_mask(&*cx.d, gx_view::derive::ViewId::Chars)
+    gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::Chars)
 }

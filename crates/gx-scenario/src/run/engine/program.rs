@@ -416,9 +416,8 @@ impl Program for ScenarioProgram {
     fn mode_same(&self, routine: u16) -> u32 {
         cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2)
     }
-    fn has_flex_mana(&self) -> bool {
-        self.flex
-    }
+    #[rustfmt::skip]
+    fn has_flex_mana(&self) -> bool { self.flex }
     fn has_flex_pips(&self) -> bool {
         self.has.flex_pips
     }
@@ -521,9 +520,8 @@ impl Program for ScenarioProgram {
     fn has_crimes(&self) -> bool {
         gx_view::ce::part::counts_crimes(self.has.crimes, self.has.crime_reads)
     }
-    fn has_graveyard_triggers(&self) -> bool {
-        self.has.yard_triggers
-    }
+    #[rustfmt::skip]
+    fn has_graveyard_triggers(&self) -> bool { self.has.yard_triggers }
     fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8 {
         let t = self.face_row(card, face).and_then(|r| self.rows.get(r));
         t.and_then(|r| r.triggers.get(usize::from(i)))
@@ -573,6 +571,8 @@ impl Program for ScenarioProgram {
             && self.mutation
                 != Mutation::Cr402Players(mutant::cr_402_players::M::PlayerRulesIgnored)
     }
+    #[rustfmt::skip]
+    fn has_turn_rules(&self) -> bool { self.has.turn_rules }
     fn has_play_permits(&self) -> bool {
         self.has.play_permits && self.has_player_rules()
     }

@@ -55,6 +55,7 @@ mod observe;
 pub(crate) mod player;
 pub(crate) mod program;
 pub mod rebound;
+pub mod room;
 pub use observe::condition_holds;
 use observe::{Seen, collect, controller_of, event_seat};
 mod resolving;
@@ -203,7 +204,7 @@ where
     out.any_facts = any_facts;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
-    out.fresh = gx_view::derive::fresh_by_mask(&*d, ViewId::TrigIndex);
+    out.fresh = gx_view::derive::fresh_or_answered(&*d, ViewId::TrigIndex);
     collect(g, &*d, pcx.prog, rows, batch, true, out)?;
     Ok(any_attached)
 }

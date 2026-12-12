@@ -1,0 +1,37 @@
+# A token that is a copy of a real creature (Oracle id
+# 02125db4-4507-467a-ac0c-406de2c7d533) has the copied entry ability and enters
+# prepared too (CR 723.3a, 707.2, 614.1c): the token is prepared and has a copy of
+# the prepare spell in exile, while the original, placed by the setup, was never entered and is not.
+scenario a-token-copy-of-a-prepare-card-enters-prepared
+cites 723.3a 723.3c 614.1c
+source cr-rule 723.3a
+seats 4
+format commander
+tag designation oracle cast
+def "Stand-in Eater" oracle 02125db4-4507-467a-ac0c-406de2c7d533
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Marsh"
+card p1 battlefield "Stand-in Eater" as @eater
+await-copy @copy @eater
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-prepared @eater
+count p1 exile 0
+
+[actions]
+p1 op CREATE_TOKEN_COPY @eater p1
+
+[expect]
+tokens p1 1 creature
+prepared @copy
+not-prepared @eater
+count p1 exile 1
+castable-as @copy prepared

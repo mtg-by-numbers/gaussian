@@ -406,7 +406,7 @@ pub(super) fn holds_over_windowed(
         }
         false
     })?;
-    Ok(need == 0 || total >= need)
+    Ok(w.turned(e, need == 0 || total >= need))
 }
 
 /// Applies `y`'s part to a stack copy of one working entry `base`, returning

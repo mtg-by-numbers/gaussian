@@ -52,3 +52,7 @@ pub const SAGA_FINAL: usize = 13;
 /// CR 702.179a: a phased-in, face-up battlefield permanent with Start your
 /// engines! whose live controller currently has no speed (`speed == 0`).
 pub const START_ENGINES: usize = 17;
+/// CR 704.5t, 309.6: a dungeon in the command zone whose owner's venture marker
+/// is on its bottom room (the `Sba` frame filters out any dungeon that is the
+/// source of a pending or stacked room ability).
+pub const DUNGEON_DONE: usize = 14;

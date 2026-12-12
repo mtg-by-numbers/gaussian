@@ -36,7 +36,12 @@ fn has_extra_faces(l: &Lowered) -> bool {
     !l.faces.is_empty()
         && matches!(
             l.layout,
-            Layout::Transforming | Layout::Modal | Layout::Adventure | Layout::Omen | Layout::Split
+            Layout::Transforming
+                | Layout::Modal
+                | Layout::Adventure
+                | Layout::Omen
+                | Layout::Prepare
+                | Layout::Split
         )
 }
 

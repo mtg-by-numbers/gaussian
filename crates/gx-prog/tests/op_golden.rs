@@ -162,6 +162,7 @@ const GOLDEN: &str = "\
 0xAE FORETELL
 0xAF PLOT
 0xB0 VENTURE
+0xB1 GRANT_RULE
 ";
 
 #[test]
@@ -200,7 +201,7 @@ fn every_byte_is_an_op_free_or_reserved() {
     }
     // The deferred blocks are released: 0xC0 to 0xFF is free, none reserved.
     assert!(DEFERRED.is_empty());
-    assert_eq!(FREE, (0xB1, 0xFF));
+    assert_eq!(FREE, (0xB2, 0xFF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

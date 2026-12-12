@@ -95,6 +95,19 @@ pub mod link {
     /// Per-turn: it lasts the turn it was
     /// written (`control::cast::origin::top_permit`). M1P-4's.
     pub const PERMIT_TYPES: u16 = 0x7E05;
+    /// Id on the spell or ability that resolved and gave its controller a rule
+    /// until end of turn (CR 611.2a, 305.2, 702.11c): the value packs the seat,
+    /// the rule's kind and its number (`turn_rule::pack`). The owner is the
+    /// object on the stack as its `GRANT_RULE` op runs (live then, as a
+    /// `LinkSet` needs; the ability's source may be gone, CR 113.7a), one for
+    /// each resolution, so a permanent that gives the rule twice has two rows
+    /// (CR 305.2). The rule is the seat's and the row is read by seat alone:
+    /// it stays when the owner leaves the stack (CR 400.7), and nothing frees
+    /// it but the turn sweep, which does not ask the owner, and a full pool
+    /// reclaims only engine marks and card links, never this id. Per-turn: the
+    /// sweep frees it when the next turn begins, and CR 514.2 ends the effect
+    /// in the cleanup step, after which nothing reads it.
+    pub const TURN_RULE: u16 = 0x7E08;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -226,6 +239,7 @@ pub mod link {
         (EXILE_PERMIT, "EXILE_PERMIT"),
         (EXILE_HELD, "EXILE_HELD"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
+        (TURN_RULE, "TURN_RULE"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
@@ -276,6 +290,7 @@ pub mod link {
         EXILE_PERMIT,
         EXILE_HELD,
         PERMIT_TYPES,
+        TURN_RULE,
         MODES_GAME,
         MODES_TURN,
         ATTACKS_TURN,
@@ -472,6 +487,38 @@ pub fn damage_seats<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u
         }
     }
     0
+}
+
+/// The rules a resolving effect gave a seat until end of turn (CR 611.2a), the
+/// rows of [`link::TURN_RULE`].
+pub mod turn_rule {
+    use super::{link, used_rows};
+
+    /// The value of a row: the seat in bits 0 to 2, the rule's kind
+    /// (`gx_prog::player_rule::kind`) in bits 3 to 6, its number in bits 7 to 14.
+    pub const fn pack(seat: u8, kind: u8, n: u8) -> u16 {
+        (seat as u16 & 7) | (kind as u16 & 15) << 3 | (n as u16) << 7
+    }
+
+    /// The sum of the numbers of `seat`'s rows of `kind` (zero when it has none;
+    /// a rule with no number counts one), from one pass over the used rows or
+    /// one bitmap test when the pool holds no row at all.
+    pub fn sum<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, seat: u8, kind: u8) -> u16 {
+        let r = g.regions();
+        if crate::control::step::none_used(r.links_free, r.links.len()) {
+            return 0;
+        }
+        let want = pack(seat, kind, 0) & 0x7F;
+        let rows = used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .filter(|rec| rec.link == link::TURN_RULE && rec.value & 0x7F == want)
+            .map(|rec| (rec.value >> 7).max(1));
+        // Wrong on purpose under a mutant: two grants count as the larger one.
+        if gx_state::mutant::on("turn-rule-counts-once") {
+            return rows.max().unwrap_or(0);
+        }
+        rows.sum()
+    }
 }
 
 /// The link id holding the modes a modal trigger with mode memory `hist`

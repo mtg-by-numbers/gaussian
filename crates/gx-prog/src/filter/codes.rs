@@ -78,6 +78,10 @@ pub mod prop {
     /// `MONSTROUS` is not 0), else 0 (CR 701.37b); a departed object reads its
     /// held word.
     pub const MONSTROUS: u8 = 26;
+    /// The step or main phase the turn is in now (CR 500.1): the id the
+    /// turn plan's cursor holds, as `spell::cond::STEP` compares it. The
+    /// operand is any seat and is ignored.
+    pub const STEP: u8 = 27;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in
