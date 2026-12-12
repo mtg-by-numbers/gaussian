@@ -1131,7 +1131,7 @@ fn delve_exiles_what_the_lands_leave() {
 
 /// A source whose mana ability costs `{n}, {T}` and makes one mana per entry of `yields`.
 fn costed(source: u16, n: u32, yields: &[u8]) -> CostedSource {
-    CostedSource { source, creature: false, cost: Owed { generic: n, ..Owed::default() }, yields: yields.to_vec() }
+    CostedSource { source, creature: false, cost: Owed { generic: n, ..Owed::default() }, yields: yields.to_vec(), taps: true, cap: 1 }
 }
 
 /// The taps of `costed_plan` for `owed` as `(ref, by the ability that costs mana)`.
@@ -1161,7 +1161,7 @@ fn a_land_with_a_plain_and_a_filter_ability_taps_once() {
     let lands = [src(0x10, &[R]), src(0x11, &[R]), cave];
     assert!(has_payable_plan(&white(1), &[], &lands, std::slice::from_ref(&filter), 20));
     assert!(!has_payable_plan(&white(2), &[], &lands, std::slice::from_ref(&filter), 20));
-    assert_eq!(costed_taps(white(1), std::slice::from_ref(&filter), &lands), Some(vec![(0x10, false), (0x11, false), (0x15, true)]));
+    assert_eq!(costed_taps(white(1), std::slice::from_ref(&filter), &lands), Some(vec![(0x10, false), (0x15, true), (0x11, false)]));
     // Alone with itself it pays nothing: its plain ability cannot pay for its other one.
     assert_eq!(costed_taps(white(0), &[filter], &[cave]), None);
 }
@@ -1186,4 +1186,37 @@ fn a_filters_cost_takes_the_mana_that_can_be_spared() {
     let plan = |s: &[PaySource]| plan_payment(&owed, s);
     assert_eq!(spend_on_costed(&[1, 1, 0, 0, 0, 0], &[0, 1], &later, &plan), Some(1));
     assert_eq!(spend_on_costed(&[1, 0, 0, 0, 0, 0], &[], &later, &plan), None);
+}
+
+/// A filter is tapped for the colour the payment lacks, whichever that is.
+#[test]
+fn a_filter_names_the_colour_it_is_tapped_for() {
+    for c in 0..5 {
+        let owed = Owed { colored: std::array::from_fn(|i| u8::from(i == c)), ..Owed::default() };
+        let taps = costed_plan(&[costed(0x15, 1, &[0b1_1111])], &[PaySource { source: 0x10, produces: COLORLESS, opt: true, creature: false }], &|s| plan_payment(&owed, s)).expect("payable");
+        assert_eq!(taps.last(), Some(&ManaTap { source: 0x15, sym: Some(c), costed: true }));
+    }
+}
+
+/// A coloured source the cost needs does not pay for a filter while another can: `{1}{U}{U}` from a land that makes
+/// `{U}` (lowest ref), a Forest and a source of `{G}{U}` for `{1}`; and two filters each take a land of their own.
+#[test]
+fn a_costed_source_is_paid_by_a_land_the_cost_can_spare() {
+    let owed = Owed { colored: [0, 2, 0, 0, 0], generic: 1, ..Owed::default() };
+    let basin = costed(0x12, 1, &[color_bit(G), color_bit(U)]);
+    let taps = costed_taps(owed, &[basin], &[src(0x10, &[U]), src(0x11, &[G])]);
+    assert_eq!(taps, Some(vec![(0x11, false), (0x12, true), (0x10, false)]));
+    let two_white = Owed { colored: [2, 0, 0, 0, 0], generic: 1, ..Owed::default() };
+    let filters = [costed(0x20, 1, &[0b1_1111]), costed(0x21, 1, &[0b1_1111])];
+    let forests = [src(0x10, &[G]), src(0x11, &[G]), src(0x12, &[G])];
+    assert_eq!(costed_taps(two_white, &filters, &forests).map(|t| t.len()), Some(5));
+    assert_eq!(costed_taps(two_white, &filters, &forests[..2]), None);
+}
+
+/// The fewest creatures come first (grain rule 2a): a filter paid by a land, not the mana creature that would do.
+#[test]
+fn a_costed_plan_prefers_lands_to_creatures() {
+    let owed = Owed { colored: [1, 0, 0, 0, 0], ..Owed::default() };
+    let plain = [creature_src(0x05, &[G]), src(0x10, &[R])];
+    assert_eq!(costed_taps(owed, &[costed(0x15, 1, &[0b1_1111])], &plain), Some(vec![(0x10, false), (0x15, true)]));
 }
