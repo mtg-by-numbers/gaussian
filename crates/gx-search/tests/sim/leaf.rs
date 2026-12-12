@@ -9,12 +9,16 @@
 
 use core::mem::offset_of;
 
-use gx_core::control::GAME_OVER_FLAG;
+use gx_core::control::game::{self, Setup};
+use gx_core::control::{Ctx, Env, GAME_OVER_FLAG, StoreRng};
+use gx_search::eval::Evaluator;
 use gx_search::sim::leaf::{
     CMD_W, HAND_W, Leaf, MANA_W, MAX_SHIFT, PLAYED_W, POT, Signals, TABLE, TEMP, Weights, mix,
     shares, signals, value, value_with, weight,
 };
 use gx_search::sim::{Config, SEATS};
+use gx_state::journal::NoJournal;
+use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::n4 as lay;
@@ -23,6 +27,7 @@ use gx_view::ce::part::NoProgram;
 type St = lay::Store;
 type Dv = lay::Derived;
 
+const N_SEATS: usize = offset_of!(SeatHeader, n_seats);
 const LEFT: usize = offset_of!(SeatHeader, left);
 const WINNERS: usize = offset_of!(SeatHeader, winners);
 const FLAGS: usize = offset_of!(SeatHeader, flags);
@@ -311,4 +316,103 @@ fn a_weighted_leaf_is_its_named_leaf() {
     assert_eq!(s.commander, [5, 0, 9, 20]);
     assert_eq!(s.hand, [0; SEATS]);
     assert_eq!(s.permanents, [0; SEATS]);
+}
+
+/// Deals a two-seat game on the four-seat layout (CR 103).
+fn deal_two_seat() -> (Box<St>, Box<Dv>) {
+    let mut g = Box::new(St::EMPTY);
+    g.set_rng(&Xoshiro256::from_seed(11));
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let deck = [1u16; 10];
+    let decks: [&[u16]; 2] = [&deck, &deck];
+    let setup = Setup {
+        decks: &decks,
+        life: 20,
+        format: 0,
+    };
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+    let mut log = ();
+    let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+    game::start(&mut cx, &setup).expect("two-seat start");
+    (g, d)
+}
+
+/// CR 104.2a, 104.4a: at two seats on the four-seat layout, only the two seats
+/// in the game are live; absent seats score zero and live shares sum to one pot.
+#[test]
+fn two_seat_hand_leaf_scores_only_in_game_seats() {
+    let (mut g, mut d) = deal_two_seat();
+    assert_eq!(g.header.seat_fields[N_SEATS], 2);
+    let mut x = Box::new(Scratch::ZERO);
+    for leaf in [Leaf::Plain, Leaf::Played] {
+        let v = value_with(&g, &mut d, &NoProgram, &mut x, leaf);
+        assert_eq!(v, [POT / 2, POT / 2, 0, 0], "dealt two-seat {leaf:?}: {v:?}");
+    }
+    let mut eval = Evaluator::default();
+    let v = eval.value(&mut g, &mut d, &NoProgram, &mut x, 0);
+    assert_eq!(v, [POT / 2, POT / 2, 0, 0], "dealt two-seat mix: {v:?}");
+
+    // Unequal life mid-game: absent seats still score zero.
+    let mut u = store([30, 10, 0, 0]);
+    u.header.seat_fields[N_SEATS] = 2;
+    let v = leaf_of(&u);
+    assert_eq!((v[2], v[3]), (0, 0), "absent seats must score zero: {v:?}");
+    assert!(v[0] > v[1] && v[1] > 0, "{v:?}");
+    assert!((POT - 1..=POT).contains(&(v[0] + v[1])), "{v:?}");
+
+    // Seat 1 leaves without GAME_OVER_FLAG: only one in-game seat left -> over.
+    let mut one_left = store([20, 0, 0, 0]);
+    one_left.header.seat_fields[N_SEATS] = 2;
+    one_left.header.seat_fields[LEFT] = 0b0010;
+    assert_eq!(leaf_of(&one_left), [POT, 0, 0, 0]);
+
+    // Draw with both in-game seats live, and draw with both having left.
+    let mut draw = store([10, 10, 0, 0]);
+    draw.header.seat_fields[N_SEATS] = 2;
+    finish(&mut draw);
+    assert_eq!(leaf_of(&draw), [POT / 2, POT / 2, 0, 0]);
+    draw.header.seat_fields[LEFT] = 0b0011;
+    assert_eq!(leaf_of(&draw), [POT / 2, POT / 2, 0, 0]);
+}
+
+/// Four-seat leaf results stay byte-identical (both `n_seats = 4` and default `0`).
+#[test]
+fn four_seat_leaf_results_stay_byte_identical() {
+    let cases = [
+        (store([10, 20, 30, 40]), [7_630, 11_767, 18_148, 27_988]),
+        (
+            {
+                let mut g = store([5, 5, 5, 0]);
+                g.header.seat_fields[LEFT] = 0b1000;
+                finish(&mut g);
+                g
+            },
+            [POT / 3, POT / 3, POT / 3, 0],
+        ),
+        (
+            {
+                let mut g = store([0, -3, 0, 0]);
+                g.header.seat_fields[LEFT] = 0b1111;
+                finish(&mut g);
+                g
+            },
+            [POT / 4; SEATS],
+        ),
+    ];
+    for (i, (mut g, want)) in cases.into_iter().enumerate() {
+        let mut d = Box::new(Dv::ZERO);
+        let mut x = Box::new(Scratch::ZERO);
+        let z = leaf_of(&g);
+        g.header.seat_fields[N_SEATS] = 4;
+        let four = leaf_of(&g);
+        assert_eq!(z, four, "case {i}: n_seats=0 vs n_seats=4");
+        assert_eq!(four, want, "case {i}");
+        assert_eq!(
+            four,
+            Evaluator::default().value(&mut g, &mut d, &NoProgram, &mut x, 0),
+            "case {i}: mix matches plain on empty board"
+        );
+    }
 }

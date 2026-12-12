@@ -571,13 +571,14 @@ pub const fn sim_seed(seed: u64, sim: u16) -> u64 {
 /// to the pot, a seat's negative life counting as none.
 fn leaf_value(g: &St, over: bool) -> [i64; SEATS] {
     let at = |o: usize| g.header.seat_fields.get(o).copied().unwrap_or(0);
+    let all = crate::sim::leaf::all(g);
     let left = at(offset_of!(SeatHeader, left));
-    let live = all_live() & !left;
+    let live = all & !left;
     let mut v = [0i64; SEATS];
     if over {
         let winners = at(offset_of!(SeatHeader, winners)) & live;
         let side = match (winners, live) {
-            (0, 0) => all_live(),
+            (0, 0) => all,
             (0, _) => live,
             _ => winners,
         };
@@ -607,15 +608,11 @@ fn leaf_value(g: &St, over: bool) -> [i64; SEATS] {
     v
 }
 
-/// Every seat of this layout as a bit mask.
-const fn all_live() -> u8 {
-    ((1u16 << SEATS) - 1) as u8
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const N_SEATS: usize = offset_of!(SeatHeader, n_seats);
     const LEFT: usize = offset_of!(SeatHeader, left);
     const WINNERS: usize = offset_of!(SeatHeader, winners);
 
@@ -677,6 +674,16 @@ mod tests {
     fn total_life_zero_is_zero_for_every_seat() {
         let g = store([0, -1, 0, 0], 0, 0);
         assert_eq!(leaf_value(&g, false), [0; SEATS]);
+    }
+
+    #[test]
+    fn two_seat_game_scores_only_in_game_seats() {
+        let mut g = store([20, 20, 20, 20], 0, 0);
+        g.header.seat_fields[N_SEATS] = 2;
+        assert_eq!(leaf_value(&g, false), [POT / 2, POT / 2, 0, 0]);
+        assert_eq!(leaf_value(&g, true), [POT / 2, POT / 2, 0, 0]);
+        g.header.seat_fields[LEFT] = 0b0011;
+        assert_eq!(leaf_value(&g, true), [POT / 2, POT / 2, 0, 0]);
     }
 
     #[test]

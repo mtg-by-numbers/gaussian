@@ -18,6 +18,8 @@
 //! mixes a row under any weights with the evaluator's own mixer and
 //! normaliser, so the default row gives the leaf's value back bit for bit.
 
+use core::mem::offset_of;
+
 use gx_encode::SeatView;
 use gx_encode::view::Board;
 use gx_policy::seed;
@@ -25,6 +27,7 @@ use gx_search::determinise::Redeal;
 use gx_search::eval::{COUNT, Evaluator, Mixer, Normalise, Signal, signals};
 use gx_search::sim::{Config, SEATS};
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 use gx_view::chars;
@@ -112,10 +115,18 @@ fn at(t: &Tables, c: &mut Live, seat: u8, settled: u32) -> Sig {
             }
         }
     }
+    let n = usize::from(
+        c.g.header
+            .seat_fields
+            .get(offset_of!(SeatHeader, n_seats))
+            .copied()
+            .unwrap_or(0),
+    );
+    let all = ((1u16 << if (1..=SEATS).contains(&n) { n } else { SEATS }) - 1) as u8;
     let left = c.played().left;
     Sig {
         over: c.over,
-        live: !left & ((1u8 << SEATS) - 1),
+        live: all & !left,
         settled,
         x: abs,
         leaf: leaf[usize::from(seat)],
