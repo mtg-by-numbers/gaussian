@@ -132,10 +132,12 @@ pub use atom::turn_history;
 mod codec;
 mod codes;
 mod eval;
+mod family;
 pub mod needs;
 pub mod operand;
 mod subs;
 mod worn;
+mod zone;
 pub use codec::MAX_WORDS;
 pub use codes::{mana_spent, prop, seats};
 pub use operand::Operand;
@@ -493,7 +495,7 @@ impl Filter {
         }
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
             match a.kind {
-                atom::MANA_VALUE | atom::PRINTED => chars |= cf::CHARS_COPY,
+                atom::MANA_VALUE | atom::PRINTED | atom::FAMILY => chars |= cf::CHARS_COPY,
                 // The face's cells are read through the copy value.
                 atom::SUBTYPE | atom::SUBTYPE_IN | atom::CHOSEN_TYPE => {
                     chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY;
@@ -608,6 +610,8 @@ pub struct Candidate {
     pub attached_to: u32,
     /// Its [`atom::worn`] bits, filled when `reads_worn`, else 0.
     pub worn: u8,
+    /// Its [`atom::family`] bits, filled when `reads_family`, else 0.
+    pub family: u8,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms

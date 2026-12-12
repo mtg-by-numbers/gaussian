@@ -688,7 +688,7 @@ fn a_mana_ability_whose_departure_batch_waits_runs_no_further() {
     let (mut w, d0) = W::new(93);
     let s = d0.seat;
     let u = (s + 1) % 4;
-    let plus = [(stub::GAIN_PLUS_ONE, s), (stub::GAIN_PLUS_ONE, s)];
+    let plus = [(stub::GAIN_PLUS_ONE, s), (stub::GAIN_PLUS_ONE_TOO, s)];
     let offer = w.activate(SINK, s, u, &plus);
     assert_eq!(offer.answerer, s);
     let from = w.log.n;

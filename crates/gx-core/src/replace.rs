@@ -18,6 +18,7 @@ use gx_state::zone::{Cause, Pos, ZoneClass, pack_dest, unpack_dest};
 use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, WorkParts};
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, routine};
 
+mod alike;
 mod apnap;
 mod counters;
 mod damage_amount;
@@ -27,6 +28,7 @@ mod filters;
 pub(crate) mod lifelink;
 mod numbering;
 mod phase1;
+mod program_filter;
 mod protection;
 mod qual;
 mod regen;
@@ -286,7 +288,7 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
         if shield_ok
             && qual_ok(g, &e, ev)
             && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
-                .unwrap_or_else(|| affected_ok(g, ch, &e, (ev, staged)))
+                .unwrap_or_else(|| affected_ok(g, prog, ch, &e, (ev, staged)))
             && source_ok(g, prog, ch, &e, ev)
         {
             repl_index::insert(&mut out, i);

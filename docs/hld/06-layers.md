@@ -161,7 +161,9 @@ numbering and name no code in common: `lki_spill_kind::FACTS` is 0 and
 records the part's routine in walk order; a `RemoveAll` part applied to that
 member drops every grant recorded for it so far (113.10b), and a grant applied
 after that adds again (113.10c). At the end of the walk the pool is rewritten
-canonically: entry 0 is the pool header, its u16 high-water mark (one past the
+canonically, unless every walked slot got the list the pool already holds for
+it, when the rewrite would write the same bytes (`granted::lists_kept`): entry 0
+is the pool header, its u16 high-water mark (one past the
 last used entry) at bytes 0-1; chains follow from entry 1 in ascending slot
 order, six routines an entry, routines in walk order; each `ChEntry.spill`
 names its chain's head and `ChEntry.granted` counts its routines. A game with
@@ -763,6 +765,31 @@ counters keep reading `walk`. A status-only patch on a battlefield slot the
 scope does not reach is kept. A reach the seed cannot decide before the walk (a
 started multi-part effect's fixed set, 613.6; a dependency among layer-2 control
 entries, see "Header bits") still puts the whole segment in R.
+
+**A slot no count reads.** A counted size and a static condition read the
+battlefield, the graveyards, the length of a hand and the cards exiled with a
+source (a commander, in every zone), never an ability or a spell on the stack. So
+a dirty slot whose committed entry is on the stack or free, and whose store slot
+is on the stack or free now, moves neither (`seed::unread`): when every dirty slot
+is such a slot, the seed leaves the counted reach out and R is the dirty slots
+alone, and `derive::dynamic::dirty` passes them over. Both ends are compared
+because a freed slot may have been a permanent at the last walk. A walked stack
+object may have a counted size itself, so `seed_walk` still loads the entries
+the count reads. An added entry, a seat input or `CONTROL_REACHED` takes the
+counted reach as before.
+
+**An entry that reaches nothing.** A one-part effect whose one object is not in R,
+or whose scope is filtered while R holds no battlefield slot, writes nothing, so
+the walk passes it before it decides its condition or its count
+(`Walk::reaches_none`). An effect of several parts goes on: its first part fixes
+the members and the condition the later ones use (613.6).
+
+**A linked card.** The row that links an exiled card to its source (607.2a) may
+be written after the walk that saw the card enter exile, and it marks its owner
+in facet `LINK`, which is in no stamp of `chars`. While a condition reads those
+cards, the pull tests the facet itself (`dynamic::link_moved`), for the rows such
+a condition can read; the walk takes the bits, which owes the slots to
+`repl_index`.
 
 **Layer 2's "you".** A control effect's controller (the "you" of "you
 control enchanted creature", CR 613.1b) is read from its source's walked entry

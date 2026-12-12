@@ -27,6 +27,7 @@ fn spirit(abilities: Vec<Ability>) -> TokenFace {
         colours: vec![Colour::R],
         pt: Some((1, 1)),
         abilities,
+        back: None,
     }
 }
 

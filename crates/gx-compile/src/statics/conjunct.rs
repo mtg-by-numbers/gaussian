@@ -106,6 +106,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Modified | Filter::Equipped | Filter::Enchanted => {
             return Err(atom("attachment state"));
         }
+        // CR 702.51a: a face fact the scope walk does not read.
+        Filter::HasFamily(_) => return Err(atom("keyword family")),
     }
     Ok(())
 }

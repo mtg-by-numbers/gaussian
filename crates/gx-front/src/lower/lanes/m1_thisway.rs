@@ -61,10 +61,10 @@ pub const HOOKS: Hooks = Hooks {
 };
 
 /// A rewrite's answer: a replacement, `None` for no change, or a refusal.
-pub(super) type Swap<T> = Result<Option<T>, Refusal>;
+pub(in crate::lower) type Swap<T> = Result<Option<T>, Refusal>;
 
 /// The member a resolved node carries: the moving effect's index.
-pub(super) const EFFECT: &str = "effect";
+pub(in crate::lower) const EFFECT: &str = "effect";
 
 /// An ability whose body names an earlier instruction's result: lowered from
 /// a copy whose references carry the effect index; `None` for any other.
@@ -255,6 +255,7 @@ fn refers(v: &Value) -> bool {
     match v {
         Value::Obj(m) => {
             (matches!(kind(v), Some("Transition" | "Performed")) && v.get(EFFECT).is_none())
+                || crate::lower::found_read::is_read(v)
                 || m.iter().any(|(_, x)| refers(x))
         }
         Value::Arr(xs) => xs.iter().any(refers),
@@ -301,7 +302,7 @@ pub(super) fn body_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<V
 }
 
 /// `v` (an object) with member `k` set to `new`.
-pub(super) fn with(v: &Value, k: &str, new: Value) -> Value {
+pub(in crate::lower) fn with(v: &Value, k: &str, new: Value) -> Value {
     let Value::Obj(m) = v else {
         return v.clone();
     };
@@ -440,6 +441,9 @@ fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Value>) -> Swap<Value> 
 /// life loss, life gain or draw (CR 608.2c, 119.3, 121.1). `Ok(None)` leaves the
 /// node for its hook's refusal.
 fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    if let Some(m) = crate::lower::found_read::resolve(ins, j, n)? {
+        return Ok(Some(m));
+    }
     if let Some(m) = milled_ref(ins, j, n)? {
         return Ok(Some(m));
     }

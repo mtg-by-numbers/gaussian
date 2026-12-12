@@ -7,11 +7,11 @@ source cr-rule 614.12
 seats 2
 format duel
 tag faces entry
-def "Cinder Seer" planeswalker cost {2} loyalty 3
+def "Stand-in H" planeswalker cost {2} loyalty 3
 def "Rift Summon" sorcery cost {0} filter "in-exile" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; MOVE r0, #2, #0; NEXT #1; BATCH_CLOSE; RET"
 
 [setup]
-card p1 exile "Cinder Seer" as @w face-down
+card p1 exile "Stand-in H" as @w face-down
 card p1 hand "Rift Summon" as @spell
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5

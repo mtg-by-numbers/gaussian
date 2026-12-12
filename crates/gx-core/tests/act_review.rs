@@ -378,12 +378,22 @@ fn deciders_of_stack_and_created_objects() {
 
 /// Nine "gain that much plus 1" effects on one gain all apply, one at a
 /// time, each once (CR 614.5, 616.1): the applied set bounds the chain, not
-/// a depth count of applications (F12).
+/// a depth count of applications (F12). A tenth printed on another card keeps
+/// the order a question while it waits; without it nobody is asked.
 #[test]
 fn nine_replacements_of_one_event_all_apply() {
+    for other in [false, true] {
+        nine_gains(other);
+    }
+}
+
+fn nine_gains(other: bool) {
     let mut t = Game::new();
     for _ in 0..9 {
         t.bf(stub::GAIN_PLUS_ONE, 0);
+    }
+    if other {
+        t.bf(stub::GAIN_PLUS_ONE_TOO, 0);
     }
     let mut a = t.act(&[Event::gain_life(0, 0, 1, 0)]);
     let mut asked = 0;
@@ -392,8 +402,9 @@ fn nine_replacements_of_one_event_all_apply() {
         a = t.answer(e);
         asked += 1;
     }
-    assert_eq!(asked, 8);
-    assert_eq!(t.g.seats[0].life, 30);
+    // The first entry is always chosen, so the other card's is the last left.
+    assert_eq!(asked, if other { 9 } else { 0 });
+    assert_eq!(t.g.seats[0].life, 30 + i32::from(other));
 }
 
 /// A source filter (CR 615.2): "damage sources your opponents control would

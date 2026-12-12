@@ -12,10 +12,10 @@ source cr-rule 702.62a
 seats 4
 format commander
 tag keyword suspend oracle
-def "Durkwood Baloth" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
+def "Stand-in O" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
 
 [setup]
-card p1 hand "Durkwood Baloth" as @baloth
+card p1 hand "Stand-in O" as @baloth
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5

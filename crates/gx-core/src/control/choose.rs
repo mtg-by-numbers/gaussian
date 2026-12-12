@@ -144,6 +144,7 @@ mod cands;
 mod delivery;
 pub use cands::pick_shape;
 use cands::{answers, any_left, framed, open, open_marked, open_one, picked_slot};
+pub use chosen::asks_host;
 pub use delivery::deliver;
 use delivery::deliver_all;
 

@@ -1,0 +1,31 @@
+# The same two copies beside a third card that prints the same ability: one
+# effect that is not the same brings the whole choice back (CR 616.1). Once the
+# third has applied, the two copies follow with no choice: 1 becomes 4.
+scenario one-ability-beside-another-effect-is-still-a-choice
+cites 616.1
+source cr-rule 616.1
+seats 2
+format duel
+tag replace life
+
+[setup]
+card p1 battlefield "Stub Gain Plus One"
+card p1 battlefield "Stub Gain Plus One"
+card p1 battlefield "Stub Gain Plus One Too" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @other
+
+[expect]
+life p1 24
+decision p1 priority main1

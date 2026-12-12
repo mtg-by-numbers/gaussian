@@ -58,6 +58,7 @@ pub(crate) struct Answered {
 
 /// Fixed-capacity, allocation-free payment plan for one cast/activation's mana
 /// window (`refs` holds up to [`MAX_CANDS`] = 24 chosen canonical object refs).
+#[derive(Clone, Copy)]
 pub(super) struct ManaPlan {
     pub(super) frame: u16,
     pub(super) fallback: bool,
@@ -70,6 +71,8 @@ pub(super) struct ManaPlan {
     /// The payment window whose last step may still take objects as its cost,
     /// and the ref of the step's source (`canon_mana_objects.rs`).
     pub(super) taking: Option<(u16, u16)>,
+    /// The units the pool holds after the step just taken, as planned.
+    pub(super) expect: u32,
 }
 
 impl ManaPlan {
@@ -82,6 +85,7 @@ impl ManaPlan {
             abils: [u8::MAX; MAX_CANDS],
             used: 0,
             taking: None,
+            expect: u32::MAX,
         }
     }
 
@@ -91,6 +95,7 @@ impl ManaPlan {
         self.len = 0;
         self.used = 0;
         self.taking = None;
+        self.expect = u32::MAX;
     }
 }
 
@@ -332,15 +337,8 @@ impl<P: Program> CanonSession<'_, P> {
             }
         }
         if !self.mana_plan.fallback {
-            if let Some(idx) = self.next_planned_mana(codes) {
-                return self.pay_step(&d, idx, codes);
-            }
-            // An object a planned ability's cost took may itself have been
-            // planned: what is left to pay is planned again.
-            if self.compute_mana_plan(&d, codes).is_ok()
-                && let Some(idx) = self.next_planned_mana(codes)
-            {
-                return self.pay_step(&d, idx, codes);
+            if let Some(idx) = self.next_step(&d, codes) {
+                return self.planned_step(&d, idx, codes);
             }
             self.note_mana_fallback(d.frame, "next");
         }
@@ -434,6 +432,7 @@ impl<P: Program> CanonSession<'_, P> {
             return None;
         };
         *out.get_mut(*n)? = cand;
+        multi.note_taps(*n, y);
         *n += 1;
         Some(())
     }
@@ -499,8 +498,10 @@ impl<P: Program> CanonSession<'_, P> {
             let cm = cur.get_or_insert_with(|| SlotMech::new(slot));
             cm.note(ability, unit_key);
             cy.note(ability, y);
+            cy.tap |= ab.tap;
             if objects {
-                cy.uses(self.object_reps(seat, slot, &ab));
+                let reps = self.object_reps(seat, slot, &ab, &mut cy.tapped);
+                cy.uses(ability, reps, tap_once::tapped_by(&ab));
             }
             slot_life = slot_life.max(life);
         }
@@ -696,6 +697,12 @@ mod multi;
 
 #[path = "canon_mana_objects.rs"]
 mod objects;
+
+#[path = "canon_mana_tap_once.rs"]
+mod tap_once;
+
+#[path = "canon_mana_again.rs"]
+mod again;
 
 #[path = "canon_mana_slot.rs"]
 mod slot;

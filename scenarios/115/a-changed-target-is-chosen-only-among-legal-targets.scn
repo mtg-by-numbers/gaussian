@@ -11,14 +11,14 @@ seats 2
 format duel
 tag target stack choose
 def "Dusk Edict" instant cost {B} target creature does "DESTROY r0; RET"
-def "Turn Aside" instant cost {U} target spell does "CHANGE_TARGETS r0; RET"
+def "Stand-in AZ" instant cost {U} target spell does "CHANGE_TARGETS r0; RET"
 def "Stone Ox" creature 2/4
 def "Mist Lynx" creature 2/2 keywords shroud
 
 [setup]
 card p1 hand "Dusk Edict" as @edict
 card p1 battlefield "Stone Ox" as @mine
-card p2 hand "Turn Aside" as @aside
+card p2 hand "Stand-in AZ" as @aside
 card p2 battlefield "Stone Ox" as @ox
 card p2 battlefield "Mist Lynx" as @lynx
 mana p1 {B}

@@ -5,14 +5,46 @@
 //! frame's convention says whether it is a target, an object, a seat or a
 //! number ([`Operand`]), read once per decision.
 
-use gx_core::control::{FrameKind, Topic, choose, frame_at};
+use gx_core::control::{FrameKind, Topic, activate, choose, frame_at};
 use gx_core::legal::operand::{self, Action};
 use gx_core::legal::{class, class_of};
+use gx_state::store::ObjRef;
 use gx_view::sba_cand::obj;
 
 use super::{Act, CKIND, Named, Operand, Pending, SBA_CHOICE, SeatView};
 
+/// A pending choice that pays a cost (CR 601.2h): each pick is a price.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Paying {
+    /// The power still to tap when creatures are tapped for total power
+    /// (CR 702.122a), 0 once there is enough; `None` for another cost, or when
+    /// the facts do not name the ability.
+    pub power: Option<i32>,
+}
+
 impl SeatView<'_> {
+    /// What `p` pays when it picks objects for a cost part of an activation
+    /// (CR 602.2b). `None` for any other decision, the permanents tapped for a
+    /// spell's mana (CR 702.51a) among them: `DONE` there leaves the rest to
+    /// mana, so it does not say that the cost is met.
+    pub fn paying(&self, p: &Pending<'_>) -> Option<Paying> {
+        let f = frame_at(self.b.frames, self.b.used, p.frame)?;
+        let at = activate::progress(self.b.frames, f)?;
+        let power = || {
+            let Named::Object(i) = self.named_slot(ObjRef::from_u32(at.source).slot) else {
+                return None;
+            };
+            let (facts, card) = (p.facts?, self.object_at(i)?.card);
+            let faces = (0..2).filter_map(|k| facts.get(card, k));
+            let (leg, n) = faces
+                .flat_map(|r| &r.abilities)
+                .find(|a| a.routine == at.routine && a.crew.is_some())?
+                .crew?;
+            (leg == at.leg).then(|| (i32::from(n) - i32::from(at.power)).max(0))
+        };
+        Some(Paying { power: power() })
+    }
+
     /// What `p`'s `CHOOSE` operands are (see [`Operand`]).
     pub(super) fn operand(&self, p: &Pending<'_>) -> Operand {
         match p.topic {

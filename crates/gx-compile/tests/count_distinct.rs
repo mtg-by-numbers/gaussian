@@ -39,6 +39,7 @@ fn each_property_is_one_count_distinct() {
         (DistinctProp::BasicLandTypes, 1),
         (DistinctProp::CardTypes, 2),
         (DistinctProp::Colours, 3),
+        (DistinctProp::Names, 4),
     ] {
         let ops = ops_of(vec![Effect::GainLife(
             PlayerSet::One(PlayerRef::You),

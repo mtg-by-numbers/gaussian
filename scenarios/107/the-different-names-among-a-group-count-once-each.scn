@@ -1,0 +1,32 @@
+# The number of different names among a group counts each name once however
+# many objects bear it (CR 201.2). Two copies of one card and a third card
+# show two names: the spell gains 2 life.
+scenario the-different-names-among-a-group-count-once-each
+cites 107.1
+source cr-rule 107.1
+seats 2
+format duel
+tag count
+def "Name Tally" instant cost {U} filter "creature" does "COUNT_DISTINCT r3, #0, #4; GAIN_LIFE ctx.controller, r3; RET"
+def "Grove Elf" creature 1/1
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Name Tally" as @one
+card p1 battlefield "Grove Elf" as @elf1
+card p2 battlefield "Grove Elf" as @elf2
+card p2 battlefield "Field Hound" as @hound
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+zone @one graveyard

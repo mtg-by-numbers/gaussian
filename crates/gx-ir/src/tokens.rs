@@ -34,6 +34,10 @@ pub struct TokenFace {
     /// The name the effect gives it ("tokens named Cadet", "create X, a
     /// legendary ..."), or `None` for one named by its subtypes (CR 111.4).
     pub name: Option<String>,
+    /// The other face of a transforming double-faced token (CR 111.10i,
+    /// 712.1, 701.53b), or `None` for a token of one face. A copy of such a
+    /// token is a token with the same two faces (CR 707.8a).
+    pub back: Option<Box<TokenFace>>,
 }
 
 impl TokenFace {

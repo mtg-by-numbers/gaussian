@@ -152,3 +152,10 @@ pub const MAX_SPEED: u8 = 37;
 /// 603.4): `value` 0 holds when the `facts` word's cast-from zone is not 0,
 /// else when it is `value` (the zone code + 1).
 pub const CAST_FROM: u8 = 38;
+/// The attackers of the event's player: the creatures passing the filter that
+/// were declared as attacking the player the `DeclareAttacker` event names
+/// (CR 508.1b, 508.3b; never a planeswalker or a battle, never one that
+/// entered attacking, CR 508.4) compare by `cmp` with `value`. It fails on an
+/// event that attacks a permanent: "whenever one or more creatures you
+/// control attack a player".
+pub const ATTACKERS_ON_PLAYER: u8 = 39;

@@ -114,6 +114,12 @@ pub struct Entry {
     /// chooses whether to reveal one (every player sees it) or have it enter
     /// tapped; with none, it enters tapped and nothing is asked.
     pub reveal: Cond,
+    /// With [`flags::CHOOSE_COLOUR`]: the colour it may not choose ("choose a
+    /// colour other than black", CR 105.1, 614.1c), as a colour index 0 to 4
+    /// in W U B R G order plus 1; 0 for a choice of any colour. Every flag bit
+    /// is taken, so it is a field of its own. The other colours keep their
+    /// option numbers, so a recorded choice means the same colour either way.
+    pub except: u8,
 }
 
 impl Default for Entry {
@@ -133,6 +139,7 @@ impl Entry {
         unleash: false,
         pair1_if: Cond::NONE,
         reveal: Cond::NONE,
+        except: 0,
     };
 
     /// Whether anything changes as it enters.

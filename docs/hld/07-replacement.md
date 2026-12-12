@@ -250,6 +250,17 @@ still runs its riders (CR 615.5). A `Replace` frame holds staged rows and no
 set tail, so when replacement routines are compiled, a replacement that needs a
 set register must refuse `engine:set in a replacement`.
 
+Several candidates are not a choice when every order gives the same game, and
+then the first applies and nobody is asked. That holds only when they are one
+ability several times over: equal entries but for the source, whose sources are
+the same card under the same controller; mandatory, not for one use, with no
+shield row, and a routine that spends nothing of its source (umbra armor
+destroys its Aura, so two of them are still a choice). One other effect among
+the candidates brings the whole choice back. Regeneration shields on one
+permanent are the exception to "no shield row": they are exact copies that end
+together, each a state of its own, so they are not asked either (a damage
+shield with an amount left stays a choice).
+
 **Decider** (CR 616.1):
 
 ![Who decides a replacement: player, entering controller, controller or owner, then APNAP](img/07-repl-decider.svg)

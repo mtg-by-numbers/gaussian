@@ -343,7 +343,12 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         if batch_in_pending(g, e, batch) {
             return EntryMatch::None;
         }
-        if batch_in_matches(idx, e, m) {
+        // CR 508.3b, 603.2c: a "one or more attack a player" row triggers once
+        // for each player, so an attacker of a player no leader covers leads.
+        if batch_in_matches(idx, e, m)
+            && !(ev.kind == K::DeclareAttacker as u8
+                && super::attack::opens_new_player(g, prog, (idx, e), (ev, m)))
+        {
             return if e.flags & flags::GROUP != 0 && !is_once {
                 EntryMatch::GroupMember(ctl)
             } else {

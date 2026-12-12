@@ -9,11 +9,11 @@ seats 4
 format commander
 tag trigger target oracle multiplayer
 def "Pit Lizard" oracle 19f2c2c1-cd29-4e66-b5d9-e85e1979d843
-def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in AA" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
 card p1 hand "Pit Lizard" as @lizard
-card p2 battlefield "Grizzly Bears" as @bear
+card p2 battlefield "Stand-in AA" as @bear
 mana p1 {2}{B}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5

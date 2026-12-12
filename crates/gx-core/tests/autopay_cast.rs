@@ -21,6 +21,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 
 type St = n4::Store;
@@ -46,6 +47,36 @@ const LIFE_15: Leg = Leg {
     filter: Filter::ANY,
 };
 const BLOOD_LEGS: [Leg; 2] = [LIFE_15, LIFE_15];
+/// "Slate Basin": `{T}`: add `{C}`.
+const BASIN: u16 = 10;
+/// "Once Prism": `{1}`: add one mana of any colour, once each turn (one
+/// ability per colour, then the same with `{T}` in "Tap Prism", with `{T}` and
+/// 1 life in "Blood Prism"; "Twin Lens" is `{1}`, `{T}`: add `{U}{R}`).
+const ONCE_PRISM: u16 = 11;
+const TAP_PRISM: u16 = 12;
+const BLOOD_PRISM: u16 = 13;
+const TWIN_LENS: u16 = 14;
+const WHITE: u32 = mana::word(mana::key(0, 0, mana::GENERIC), 1);
+const COLOURLESS: u32 = mana::word(mana::key(0, 5, mana::GENERIC), 1);
+const COLOUR_WORDS: [[u32; 1]; 5] = [
+    [WHITE],
+    [mana::word(mana::key(0, 1, mana::GENERIC), 1)],
+    [mana::word(mana::key(0, 2, mana::GENERIC), 1)],
+    [RED],
+    [GREEN],
+];
+const UR: [u32; 2] = [COLOUR_WORDS[1][0], RED];
+const KC: [u32; 1] = [COLOURLESS];
+const ONCE_LEG: [Leg; 1] = [Leg {
+    kind: leg::ONCE_PER_TURN,
+    n: 0x8001,
+    filter: Filter::ANY,
+}];
+const LIFE_LEG: [Leg; 1] = [Leg {
+    kind: leg::LIFE,
+    n: 1,
+    filter: Filter::ANY,
+}];
 const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
 const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
 const KR: [u32; 1] = [RED];
@@ -55,8 +86,11 @@ struct Book {
     spell: [Op; 2],
     add: [Op; 3],
     charm: [Op; 4],
+    two: [Op; 4],
     /// The spell's cost (the tests change it).
     cost: [u8; 8],
+    /// Whether the program has flexible sources (any-colour prisms).
+    flex: bool,
 }
 
 impl Book {
@@ -71,11 +105,16 @@ impl Book {
             &mut charm,
         )
         .unwrap();
+        let mut two = [Op::ZERO; 4];
+        assemble("ADD_MANA ctx.controller, k0\nADD_MANA ctx.controller, k1\nRET", &mut two)
+            .unwrap();
         Self {
             spell,
             add,
             charm,
+            two,
             cost,
+            flex: false,
         }
     }
     fn spell(&self) -> Spell<'_> {
@@ -88,12 +127,46 @@ impl Book {
             ..Spell::EMPTY
         }
     }
+    /// The prisms: `{1}` (and `{T}`, a limit or life) for one mana of any
+    /// colour or `{U}{R}`.
+    fn prism(&self, card: u16, i: u8) -> Option<Ability<'_>> {
+        let (tap, costs): (bool, &[Leg]) = match card {
+            ONCE_PRISM => (false, &ONCE_LEG),
+            BLOOD_PRISM => (true, &LIFE_LEG),
+            _ => (true, &[]),
+        };
+        let (ops, consts): (&[Op], &[u32]) = match (card, i) {
+            (TWIN_LENS, 0) => (&self.two, &UR),
+            (TWIN_LENS, _) => return None,
+            (_, 0..=4) => (&self.add, &COLOUR_WORDS[usize::from(i)]),
+            _ => return None,
+        };
+        Some(Ability {
+            any_player: false,
+            cost: ONE,
+            tap,
+            mana: mana_bit(false, true, false, false),
+            effect: Spell {
+                ops,
+                consts,
+                routine: 100 + 8 * card + u16::from(i),
+                ..Spell::EMPTY
+            },
+            costs,
+            identity: 0,
+            zone: 0,
+        })
+    }
     fn ability_of(&self, card: u16, i: u8) -> Option<Ability<'_>> {
+        if (ONCE_PRISM..=TWIN_LENS).contains(&card) {
+            return self.prism(card, i);
+        }
         let (ops, consts, routine): (&[Op], &[u32], u16) = match (card, i) {
             (STONE, 0) | (DUAL, 0) => (&self.add, &KR, 20 + 2 * card),
             (MOSS, 0) | (DUAL, 1) => (&self.add, &KG, 21 + 2 * card),
             (CHARM, 0) => (&self.charm, &KR, 40),
             (BLOOD, 0) => (&self.add, &KR, 42),
+            (BASIN, 0) => (&self.add, &KC, 44),
             _ => return None,
         };
         let costs: &[Leg] = if card == BLOOD { &BLOOD_LEGS } else { &[] };
@@ -134,10 +207,17 @@ impl Program for Book {
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         self.ability_of(card, i)
     }
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: self.flex,
+            ..Features::NONE
+        }
+    }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        [DUAL, STONE, MOSS, CHARM, BLOOD]
-            .iter()
-            .flat_map(|&c| (0..2).map(move |i| (c, i)))
+        [DUAL, STONE, MOSS, CHARM, BLOOD, BASIN]
+            .into_iter()
+            .chain(ONCE_PRISM..=TWIN_LENS)
+            .flat_map(|c| (0..5).map(move |i| (c, i)))
             .filter_map(|(c, i)| self.ability_of(c, i))
             .find(|a| a.effect.routine == r)
     }
@@ -221,6 +301,38 @@ impl World {
     }
     fn find(&mut self, d: &Decision, cls: u8) -> Option<u16> {
         (0..d.count).find(|&i| class_of(self.code(d, i)) == cls)
+    }
+    /// A game with flexible sources (the prisms), autopay on.
+    fn prisms(cost: [u8; 8], cards: &[u16]) -> Self {
+        let mut w = Self::new(cost, true, cards);
+        w.book.flex = true;
+        w
+    }
+    /// The first priority decision with a cast in it, if one comes in the
+    /// first few hundred answers of entry 0.
+    fn offered(&mut self) -> Option<Decision> {
+        let mut o = self.step();
+        for _ in 0..400 {
+            let d = decision(o);
+            if d.kind == DecisionKind::Priority && self.find(&d, class::CAST).is_some() {
+                return Some(d);
+            }
+            o = self.apply(&d, 0);
+        }
+        None
+    }
+    /// Casts what is offered: the decision after it and the caster.
+    fn cast(&mut self) -> Option<(Decision, u8)> {
+        let d = self.offered()?;
+        let at = self.find(&d, class::CAST).unwrap();
+        Some((decision(self.apply(&d, at)), d.seat))
+    }
+    /// Whether the cast of `seat` committed: it holds priority again with the
+    /// spell on the stack (601.2h).
+    fn committed(&self, next: &Decision, seat: u8) -> bool {
+        next.kind == DecisionKind::Priority
+            && next.seat == seat
+            && self.g.history[usize::from(seat)][3] == 1
     }
     /// Answers entry 0 until a priority decision with a cast in it.
     fn until_cast(&mut self) -> Decision {
@@ -492,4 +604,126 @@ fn a_mana_ability_whose_cost_parts_exceed_life_is_not_offered() {
     assert!(w.index_of(&win, mana_code(src(me, 0), 0)).is_none());
     assert!(w.index_of(&win, mana_code(src(me, 1), 0)).is_some());
     assert_eq!(w.g.seats[usize::from(me)].life, 20);
+}
+
+const fn cost_of(w: u8, u: u8, r: u8, g: u8, any: u8) -> [u8; 8] {
+    [w, u, 0, r, g, 0, 0, any]
+}
+
+/// CR 601.2g, 605.3a: `{R}{R}` from `{R}`, two `{C}` and a "`{1}`: any colour,
+/// once each turn" source. A colourless source pays the filter, the filter
+/// makes the second `{R}`; the third stays untapped, nothing floats.
+#[test]
+fn autopay_pays_the_filter_with_a_source_not_the_colour() {
+    let mut w = World::prisms(cost_of(0, 0, 2, 0, 0), &[STONE, BASIN, BASIN, ONCE_PRISM]);
+    let armed = gx_alloc::check::arm();
+    let (next, seat) = w.cast().expect("offered");
+    assert_eq!(armed.disarm(), 0);
+    assert!(w.committed(&next, seat), "paid by the rule, not asked");
+    assert_eq!(w.pool_units(usize::from(seat)), 0);
+    assert!(w.tapped(src(seat, 1)) ^ w.tapped(src(seat, 2)), "one basin pays");
+}
+
+/// A `{1}, {T}, pay 1 life` source beside two basins pays `{R}{1}`, and the
+/// life is paid (CR 118.3, 119.4).
+#[test]
+fn autopay_pays_a_filter_that_costs_life() {
+    let mut w = World::prisms(cost_of(0, 0, 1, 0, 1), &[BASIN, BASIN, BLOOD_PRISM]);
+    let (next, seat) = w.cast().expect("offered");
+    assert!(w.committed(&next, seat));
+    assert_eq!(w.g.seats[usize::from(seat)].life, 19);
+}
+
+/// `{1}, {T}: add {U}{R}` beside a basin pays `{U}{R}`; the once-each-turn
+/// filter makes one mana, so two `{G}` from a basin and it are not offered.
+#[test]
+fn autopay_pays_two_colours_and_the_listing_stops_at_a_use() {
+    let mut w = World::prisms(cost_of(0, 1, 1, 0, 0), &[BASIN, TWIN_LENS]);
+    let (next, seat) = w.cast().expect("offered");
+    assert!(w.committed(&next, seat));
+    let mut w = World::prisms(cost_of(0, 0, 0, 2, 0), &[BASIN, BASIN, ONCE_PRISM]);
+    assert!(w.offered().is_none());
+}
+
+/// Whether the units (`fixed` per colour W U B R G C, `any` of a colour not
+/// yet chosen) pay `cost`, or do after activating some of `filters` (each
+/// once, its `{1}` paid by any unit held then, a yield included).
+fn payable(fixed: [u32; 6], any: u32, filters: &[u16], cost: &[u8; 8]) -> bool {
+    let short: u32 = (0..5).map(|t| u32::from(cost[t]).saturating_sub(fixed[t])).sum();
+    let need: u32 = cost.iter().map(|&p| u32::from(p)).sum();
+    if short <= any && fixed.iter().sum::<u32>() + any >= need {
+        return true;
+    }
+    (0..filters.len()).any(|j| {
+        let mut rest = filters.to_vec();
+        let f = rest.remove(j);
+        let grow = |mut fx: [u32; 6], an: u32| {
+            match f {
+                TWIN_LENS => (fx[1], fx[3]) = (fx[1] + 1, fx[3] + 1),
+                _ => return payable(fx, an + 1, &rest, cost),
+            }
+            payable(fx, an, &rest, cost)
+        };
+        (any > 0 && grow(fixed, any - 1))
+            || (0..6).any(|t| {
+                let mut fx = fixed;
+                fixed[t] > 0 && {
+                    fx[t] -= 1;
+                    grow(fx, any)
+                }
+            })
+    })
+}
+
+/// The listing and the payment agree (CR 601.2g, 601.2h): over every small
+/// board of basins, stones and filters and every small cost, a cast is
+/// offered exactly when the brute force says it is payable, and an offered
+/// one is paid by the rule at once. The exception is a filter paid by
+/// another filter's surplus yield, where the unit the pool spends is its own
+/// pick: the rule poses the window and the cast stays payable by hand.
+#[test]
+fn what_is_offered_is_paid() {
+    const IDS: [u16; 6] = [BASIN, STONE, MOSS, ONCE_PRISM, TAP_PRISM, TWIN_LENS];
+    let mut boards: Vec<Vec<u16>> = Vec::new();
+    for (a, &x) in IDS.iter().enumerate() {
+        boards.push(vec![x]);
+        for (b, &y) in IDS.iter().enumerate().skip(a) {
+            boards.push(vec![x, y]);
+            boards.extend(IDS.iter().skip(b).map(|&z| vec![x, y, z]));
+        }
+    }
+    let mut costs: Vec<[u8; 8]> = (1..32u8)
+        .filter(|m| m.count_ones() <= 2)
+        .map(|m| cost_of(m & 1, m >> 1 & 1, m >> 2 & 1, m >> 3 & 1, m >> 4 & 1))
+        .collect();
+    costs.extend([cost_of(2, 0, 0, 0, 0), cost_of(0, 0, 0, 2, 0)]);
+    let (mut paid, mut none, mut asked) = (0, 0, 0);
+    for board in &boards {
+        let (mut fixed, mut filters) = ([0u32; 6], Vec::new());
+        for &c in board {
+            match c {
+                STONE => fixed[3] += 1,
+                MOSS => fixed[4] += 1,
+                BASIN => fixed[5] += 1,
+                f => filters.push(f),
+            }
+        }
+        for cost in &costs {
+            let mut w = World::prisms(*cost, board);
+            let listed = w.cast();
+            assert_eq!(listed.is_some(), payable(fixed, 0, &filters, cost), "{board:?} {cost:?}");
+            match listed {
+                Some((next, seat)) if w.committed(&next, seat) => paid += 1,
+                Some((next, _)) => {
+                    assert!(
+                        filters.len() >= 2 && next.kind == DecisionKind::Choose,
+                        "{board:?} {cost:?}"
+                    );
+                    asked += 1;
+                }
+                None => none += 1,
+            }
+        }
+    }
+    assert!(paid > 100 && none > 100 && asked * 20 < paid, "{paid} {none} {asked}");
 }

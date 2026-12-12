@@ -225,7 +225,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::DealtDamageThisTurn
         | Filter::Modified
         | Filter::Equipped
-        | Filter::Enchanted => {}
+        | Filter::Enchanted
+        | Filter::HasFamily(_) => {}
     }
 }
 
@@ -381,6 +382,13 @@ fn library(l: &Library, seen: &mut Seen) {
         }
         Library::RevealFound(_) | Library::Hideaway { .. } => {}
         Library::ExilePlayable { player, n, .. } | Library::ExileTop { player, n } => {
+            player_ref(*player, seen);
+            value(n, seen);
+        }
+        Library::ExileHeld {
+            owner, n, player, ..
+        } => {
+            player_ref(*owner, seen);
             player_ref(*player, seen);
             value(n, seen);
         }

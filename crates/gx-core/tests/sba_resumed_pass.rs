@@ -209,7 +209,7 @@ impl W {
 fn setup(w: &mut W) {
     w.create(stub::NOBODY_LOSES, 0);
     w.create(stub::DIE_TO_EXILE, 2);
-    w.create(stub::DIE_TO_EXILE, 2);
+    w.create(stub::DIE_TO_EXILE_TOO, 2);
     let victim = w.create(BEAR, 2);
     w.counters(victim, 2);
     while let Some(i) = w.g.slots.iter().position(|x| x.zone == zone::library(1)) {

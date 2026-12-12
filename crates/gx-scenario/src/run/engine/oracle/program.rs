@@ -269,6 +269,7 @@ impl Program for OracleBook {
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
         fn tally_clamp(&self) -> &Clamp;
+        fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_faces(&self) -> bool;
         fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>>;
         fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;
@@ -373,6 +374,7 @@ impl Program for OracleBook {
         fn name_count(&self) -> u32;
         fn has_repl_defs(&self) -> bool;
         fn repl_token(&self, card: u16, rider: u16) -> u16;
+        fn repl_filter(&self, card: u16, face: u8, k: u16) -> Option<&Filter>;
         fn has_repl_routines(&self) -> bool;
         fn has_sagas(&self) -> bool;
         fn saga_subtype(&self) -> u16;

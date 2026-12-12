@@ -341,7 +341,13 @@ impl SlotPot {
         })?;
         self.overflowed |= budget.touched();
         if coupled::end(cx, note) {
-            coupled::fill(cx, seat, ([skip, None], lost), &mut self.full)?;
+            coupled::fill(
+                cx,
+                seat,
+                ([skip, None], lost),
+                &mut budget.life,
+                &mut self.full,
+            )?;
             self.overflowed |= self.full.coupled.len != 0;
         }
         if cx.env.derive.prog.has_mana_trigger() {
@@ -732,7 +738,7 @@ pub(crate) fn try_potential_into_without_life<
         })?;
     }
     if coupled::end(cx, note) {
-        coupled::fill(cx, seat, (skip, lost), s)?;
+        coupled::fill(cx, seat, (skip, lost), &mut budget.life, s)?;
     }
     // CR 106.12a: each untapped source that taps for a type a "tapped for
     // mana" trigger of `seat` hears adds that row's mana again. Gated on the

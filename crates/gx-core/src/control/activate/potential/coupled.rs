@@ -24,9 +24,10 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::{class, costs, flex, hand, identity, pay};
+use super::slot::LifeBudget;
 use super::{
-    Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, free, is_flow_op, lost_ab,
-    try_ready, walk, yield_chosen,
+    Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, free, is_flow_op, life_cost,
+    lost_ab, try_ready, walk, yield_chosen,
 };
 use crate::mana::coupled::{INDEPENDENT, REPEAT, flex_word};
 use crate::mana::{COUPLED_WORDS, Supply};
@@ -42,6 +43,7 @@ pub(in crate::control::activate) fn shaped(ab: &Ability<'_>) -> bool {
         } else {
             ab.costs.iter().all(|l| {
                 [leg::SACRIFICE_SELF, leg::REMOVE_COUNTERS_SELF].contains(&l.kind)
+                    || (l.kind == leg::LIFE && !gx_state::mutant::on("coupled-filter-life-ignored"))
                     || super::legs::is_per_ab_leg(l.kind)
             })
         }
@@ -106,6 +108,7 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (skip, lost): (S, Option<&super::super::bar::Lost>),
+    life: &mut LifeBudget,
     s: &mut Supply,
 ) -> Result<(), StepError> {
     walk(cx, seat, true, true, |cx, slot, mut want| {
@@ -130,7 +133,7 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
         }
         if cmask != 0 {
-            push_groups(cx, seat, slot, (frees, cmask), s)?;
+            push_groups(cx, seat, slot, (frees, cmask), (life, &mut *s))?;
         }
         Ok(true)
     })
@@ -141,7 +144,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     slot: u16,
     (frees, mut cmask): (u64, u64),
-    s: &mut Supply,
+    (life, s): (&mut LifeBudget, &mut Supply),
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let snow = crate::mana::slot_is_snow(&*cx.d, slot);
@@ -182,9 +185,12 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             cap
         };
+        // Life it costs (CR 118.3, 119.4): as many uses as the life left.
+        let (cap, lc) = (life_cap(cx, seat, &ab0, life, cap), life_cost(&ab0));
         if cap == 0 {
             continue;
         }
+        life.charge(u32::from(cap).saturating_mul(lc));
         if !s.coupled.push_entry(ab0.cost, words, fw, cap) {
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
@@ -419,10 +425,29 @@ pub(super) fn ready_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         REPEAT
     };
     let (ctr, per) = costs::remove_reps(cx, slot, ab, 0);
-    if per > 0 {
+    let cap = if per > 0 {
         cap.min(ctr.min(u16::from(REPEAT - 1)) as u8)
     } else {
         cap
+    };
+    life_cap(cx, seat, ab, &mut LifeBudget::new(0), cap)
+}
+
+/// `cap` uses of `ab`, fewer when its life cost leaves the seat's `life` short
+/// (CR 118.3, 119.4): the uses its remaining life pays.
+fn life_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    ab: &Ability<'_>,
+    life: &mut LifeBudget,
+    cap: u8,
+) -> u8 {
+    match life_cost(ab) {
+        0 => cap,
+        lc if life.fits(cx, seat, lc) => {
+            cap.min(u8::try_from(life.rem() / lc).unwrap_or(REPEAT - 1))
+        }
+        _ => 0,
     }
 }
 

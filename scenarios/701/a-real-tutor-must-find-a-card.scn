@@ -10,13 +10,13 @@ source cr-rule 701.23d
 seats 4
 format commander
 tag decision oracle
-def "Diabolic Tutor" oracle 14589b6b-1814-46f9-a364-83cc15dacac2
-def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in K" oracle 14589b6b-1814-46f9-a364-83cc15dacac2
+def "Stand-in AA" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
 tape shuffle p1 3 2 1
-card p1 hand "Diabolic Tutor" as @tutor
-card p1 library "Grizzly Bears" as @bears
+card p1 hand "Stand-in K" as @tutor
+card p1 library "Stand-in AA" as @bears
 card p1 library "Filler Card" x 3
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5

@@ -12,7 +12,7 @@ def "Stone Ox" creature 2/4
 def "Big Cat" creature 3/3
 def "Old Bat" creature 1/1
 def "Wild Boar" creature 3/2
-def "Lone Wolf" creature 2/2
+def "Stand-in AI" creature 2/2
 
 [setup]
 tape shuffle p1 6 5 4 3 2 1
@@ -21,7 +21,7 @@ card p1 library "Stone Ox" as @b
 card p1 library "Big Cat" as @c
 card p1 library "Old Bat" as @d
 card p1 library "Wild Boar" as @e
-card p1 library "Lone Wolf" as @f
+card p1 library "Stand-in AI" as @f
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
 card p4 library "Filler Card" x 5

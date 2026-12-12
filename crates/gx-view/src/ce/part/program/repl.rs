@@ -21,6 +21,12 @@ macro_rules! items {
             let _ = (card, face);
             &[]
         }
+        /// Compiled filter row `k` of `(card, face)`'s replacement filters, the row
+        /// a [`crate::repl_index::program`] code names (CR 614.1, 615.1).
+        fn repl_filter(&self, card: u16, face: u8, k: u16) -> Option<&gx_prog::filter::Filter> {
+            let _ = (card, face, k);
+            None
+        }
         /// The card id of the token face the `EXILE_RIDER` replacement of `card`
         /// with rider index `rider` creates (CR 111.1, 614.1a); `0` for none.
         fn repl_token(&self, card: u16, rider: u16) -> u16 {

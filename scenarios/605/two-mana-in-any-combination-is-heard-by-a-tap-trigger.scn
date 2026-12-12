@@ -1,0 +1,30 @@
+# A permanent that adds one more {C} when its controller taps something for {C}
+# hears all the mana a source makes in two stages, not only the units after its
+# last choice (CR 605.1b, 605.4a, 106.12a): the source adds {C}, then asks for the
+# colour of a second mana. The {C} came before the stop, so the extra {C} is added.
+scenario two-mana-in-any-combination-is-heard-by-a-tap-trigger
+cites 605.4a 106.12a
+source cr-rule 605.4a
+seats 2
+format duel
+tag mana trigger
+def "Stand-in Bard" artifact activated {T} "MUL r6, #256, #293; ADD_MANA ctx.controller, r6; CHOOSE_VALUE r0, #261, ctx.controller; ADD r1, r0, #288; MUL r2, r1, #256; ADD_MANA ctx.controller, r2; RET"
+def "Hollow Idol" artifact triggered-tapped-for-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+
+[setup]
+card p1 battlefield "Hollow Idol" as @idol
+card p1 battlefield "Stand-in Bard" as @bard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bard
+p1 choose 3
+
+[expect]
+tapped @bard
+pool p1 3
+count p1 stack 0
+decision p1 priority main1

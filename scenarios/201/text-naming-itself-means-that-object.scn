@@ -9,12 +9,12 @@ seats 2
 format duel
 tag names
 def "Twin Sigil" creature 4/4 activated {T} "NAME_SHARES r3, ctx.self, r0; MUL r3, r3, #3; GAIN_LIFE ctx.controller, r3; RET" target creature
-def "Lone Wolf" creature 2/2
+def "Stand-in AI" creature 2/2
 
 [setup]
 card p1 battlefield "Twin Sigil" as @sigil
 card p1 battlefield "Twin Sigil" as @other
-card p2 battlefield "Lone Wolf" as @wolf
+card p2 battlefield "Stand-in AI" as @wolf
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1

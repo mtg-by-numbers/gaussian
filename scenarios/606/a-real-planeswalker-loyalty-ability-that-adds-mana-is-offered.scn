@@ -1,0 +1,52 @@
+# Two seats. A real planeswalker (Oracle id 074cbe14-a0c8-4772-955a-b4052333d6ce) has two [+1] loyalty
+# abilities; the second adds two mana in any combination of colours, spendable on one kind of spell only.
+# A loyalty ability is never a mana ability (CR 605.1a), so it is an ordinary activation (CR 606.1):
+# both are offered, the second uses the stack and its mana arrives only when it resolves, and the
+# permanent has no second activation that turn (CR 606.3).
+scenario a-real-planeswalker-loyalty-ability-that-adds-mana-is-offered
+cites 606.1 606.3
+source cr-rule 606.1
+seats 2
+format duel
+tag activate loyalty mana oracle
+def "Mana Walker" oracle 074cbe14-a0c8-4772-955a-b4052333d6ce
+
+[setup]
+card p1 battlefield "Mana Walker" as @walker counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @walker 0
+offered activate @walker 1
+
+[actions]
+p1 activate @walker ability 1
+
+[expect]
+counter @walker loyalty 4
+count p1 stack 1
+pool p1 0
+not-offered activate @walker 0
+not-offered activate @walker 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 4
+
+[actions]
+p1 choose 0
+p1 choose 1
+
+[expect]
+count p1 stack 0
+pool p1 2
+not-offered activate @walker 0
+not-offered activate @walker 1

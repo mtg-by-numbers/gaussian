@@ -1,0 +1,34 @@
+# "{1}, {T}, pay 1 life: add one mana of any colour" is a mana ability that
+# converts: beside a blue land and a creature that taps for green, one of
+# them pays the `{1}` and the source adds the colour asked for, so `{R}{1}`
+# is castable and so is `{B}`; three units are one too many (CR 118.3, 119.4,
+# 601.2g, 605.1a, 605.3a).
+scenario a-paid-filter-that-costs-life-pays-a-cast
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Blue Isle" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+def "Moss Dork" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Blood Prism" artifact activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life 1 activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {U} cost pay life 1 activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 1 activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost pay life 1 activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost pay life 1
+def "Red Drake" creature 2/2 cost {1}{R}
+def "Red Titan" creature 2/2 cost {1}{1}{R}
+def "Black Imp" creature 1/1 cost {B}
+
+[setup]
+card p1 battlefield "Blue Isle"
+card p1 battlefield "Moss Dork"
+card p1 battlefield "Blood Prism"
+card p1 hand "Red Drake" as @red
+card p1 hand "Red Titan" as @titan
+card p1 hand "Black Imp" as @imp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @red
+not-castable @titan
+castable @imp

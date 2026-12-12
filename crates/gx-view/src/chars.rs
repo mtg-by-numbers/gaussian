@@ -88,6 +88,7 @@ pub mod ch_flag;
 pub mod sig;
 
 pub mod adopt;
+mod apply;
 mod attacked;
 pub(crate) mod base;
 mod cda;
@@ -116,20 +117,21 @@ mod granted;
 pub use granted::{high_water as granted_high_water, landwalks as granted_landwalks};
 pub(crate) use granted::{protections as granted_protections, routines as granted_routines};
 mod members;
+use members::{counter_pt_pass, seed_walk};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
-pub use members::words_visited;
-use members::{counter_pt_pass, seed_walk};
+pub use {granted::pool_writes, members::words_visited};
 mod patch;
 mod protect;
 pub use protect::{face_entry, protected_from};
 mod rules;
 pub use rules::{block_reqs, cant_untap};
 mod scope;
-mod seed;
+pub(crate) mod seed;
 mod subtype;
 mod trace;
 
+use apply::apply;
 use base::base;
 pub use cmdr::{commander_of, is_commander};
 use codec::put_entry;
@@ -146,8 +148,8 @@ use patch::{diff, patch_status};
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
-    candidate, fill_counters, fill_printed, fill_worn, fill_worn_walk, filter_subtypes,
-    has_subtype, is_basic_land_set, keeps_abilities, of as subtypes,
+    candidate, fill_counters, fill_face, fill_family, fill_printed, fill_worn, fill_worn_walk,
+    filter_subtypes, has_subtype, is_basic_land_set, keeps_abilities, of as subtypes,
 };
 pub use trace::{L6Step, has_layer6, layer6_trace};
 
@@ -266,6 +268,8 @@ struct Walk<'w, 'f> {
     /// The battlefield segment's slots as a set, built once per walk: the
     /// only slots a filtered scope can reach (CR 611.3a).
     bf: [u32; MAX_WORDS],
+    /// Whether R holds no battlefield slot: then no filtered scope has a member.
+    off_field: bool,
     /// The layer-6 trace ([`layer6_trace`]): the slot whose membership each
     /// applied layer-6 entry reports, and where it reports it. `None` on
     /// every refresh path.
@@ -284,7 +288,7 @@ impl Walk<'_, '_> {
     /// Applies `e` to its members in R. More than 63 started multi-part
     /// effects is a capacity stall (06 "Cost and allocation", F7).
     fn apply_entry(&mut self, e: &CeEntry, mem_buf: &mut [u32]) -> Result<(), DeriveError> {
-        let Some(mut p) = ce::part_of(self.prog, e.routine, e.part) else {
+        let Some(mut p) = self.part_reaching(e) else {
             return Ok(());
         };
         // CR 122.1j: the hone effect is +1/+0 per counter; the build carries
@@ -402,98 +406,6 @@ impl Walk<'_, '_> {
         derive::put(self.started, e.effect as usize, true);
         Ok(())
     }
-}
-
-fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]>) {
-    let (pp, tt) = match (p.from_regs, regs) {
-        (true, Some(r)) => (r[0], r[1]),
-        _ => (p.p, p.t),
-    };
-    let mut s = sig_of(x);
-    let types = field(s, sig::TYPES, 16);
-    let col = field(s, sig::COLOURS, 8);
-    let kw = field(s, sig::KEYWORDS, 48);
-    match p.op {
-        Op::Control => {
-            let seat = match (p.arg, p.from_regs, regs) {
-                (_, true, Some(r)) => r[0] as u8,
-                (Part::EFFECT_CONTROLLER, _, _) => ctl,
-                (a, _, _) => a as u8,
-            };
-            // CR 800.4a, 800.4b: a control effect for a departed seat changes
-            // nothing; keep the prior layer-2 controller.
-            if left & seat_bit(seat as usize) != 0 {
-                return;
-            }
-            x.set_controller(seat);
-            set_field(&mut s, sig::CTL, 8, seat_bit(seat as usize) as u64);
-        }
-        Op::AddTypes => {
-            let t = field(s, sig::TYPES, 24) | p.arg;
-            set_field(&mut s, sig::TYPES, 24, t);
-        }
-        Op::SetTypes => set_field(&mut s, sig::TYPES, 16, p.arg),
-        Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
-        Op::AddColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(col | p.arg)),
-        Op::SetColors => {
-            // CR 202.2f, 105.3: an effect that sets a colour replaces the old ones.
-            let keep = if gx_state::mutant::on("colour-set-keeps-old") {
-                col
-            } else {
-                0
-            };
-            set_field(&mut s, sig::COLOURS, 8, colour_byte(keep | p.arg));
-        }
-        // Protection's quality rides in `arg` bits 48 to 55 (702.16a).
-        Op::AddKeywords => {
-            set_field(&mut s, sig::KEYWORDS, 48, kw | p.arg);
-            if p.arg & self::kw::PROTECTION != 0 {
-                x.protection |= (p.arg >> PROTECTION_ARG) as u8;
-            }
-        }
-        Op::RemoveKeywords => {
-            // CR 702.11e: losing hexproof also loses every "hexproof from [quality]".
-            let drop = if p.arg & self::kw::HEXPROOF != 0
-                && !gx_state::mutant::on("hexproof-loss-keeps-hexproof-from")
-            {
-                p.arg | self::kw::HEXPROOF_FROM
-            } else {
-                p.arg
-            };
-            set_field(&mut s, sig::KEYWORDS, 48, kw & !drop);
-            if p.arg & self::kw::PROTECTION != 0 {
-                x.protection = 0;
-            }
-        }
-        Op::RemoveAll => {
-            x.protection = 0;
-            set_field(&mut s, sig::KEYWORDS, 48, 0);
-            // CR 113.12: a set colour is not an ability; a mutant strips it too.
-            if gx_state::mutant::on("remove-all-strips-set-colours") {
-                set_field(&mut s, sig::COLOURS, 8, 0);
-            }
-            x.flags |= ch_flag::LOST_ALL | ch_flag::LOST_LAYER6;
-        }
-        Op::SetPt => (x.power, x.toughness) = (pp, tt),
-        Op::SetPower => x.power = pp,
-        Op::SetToughness => x.toughness = tt,
-        Op::ModPt => {
-            x.power = x.power.saturating_add(pp);
-            x.toughness = x.toughness.saturating_add(tt);
-        }
-        // CR 613.4c, 613.8b: each side doubles the value the walk holds for
-        // this object, including what the earlier 7c effects made it.
-        Op::Double => {
-            x.power = x.power.saturating_mul(2);
-            x.toughness = x.toughness.saturating_mul(2);
-        }
-        Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
-        // Rules effects: the object's rule bits (CR 613.11).
-        Op::Rule => rules::apply(p, x, &mut s),
-        // Sublayer 1a and the subtype parts read the program; never here.
-        _ => {}
-    }
-    x.signature = s.to_le_bytes();
 }
 
 /// Refreshes `chars` over R (06 "The walk over R"). Returns |R|.
@@ -620,6 +532,7 @@ fn walk_layers<'a>(
         grants: &mut *r.work.grants,
         chosen_memo: core::cell::Cell::new(None),
         bf: [0; MAX_WORDS],
+        off_field: false,
         visit,
     };
     {
@@ -630,6 +543,8 @@ fn walk_layers<'a>(
                 derive::put(&mut w.bf, usize::from(si), true);
             }
         }
+        let r = w.sets.get(..r_words).unwrap_or(&[]);
+        w.off_field = r.iter().zip(&w.bf).all(|(a, b)| a & b == 0);
     }
     if r_words <= SMALL_WORDS {
         let mut small = [0u32; SMALL_WORDS];

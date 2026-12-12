@@ -1,0 +1,51 @@
+# A counter band applies while its permanent has at least the band's number of
+# counters (CR 722.2a, 722.2b, 611.3a): "STATION 3+: flying, 4/4" on a 1/1
+# stand-in. Two charge counters are one short: no keyword, no size. The third
+# turns both on at once; losing one turns both off. The same counters on
+# another permanent change nothing.
+scenario a-station-band-applies-at-its-charge-count
+cites 722.2a 722.2b
+source cr-rule 722.2
+seats 4
+format commander
+tag static layers counters
+def "Charge Frame" artifact creature 1/1 static set-pt 4/4 this while-source-counters 3 static grant flying this while-source-counters 3
+def "Idle Frame" artifact creature 1/1
+def "Plain Fox" creature 2/2
+
+[setup]
+card p1 battlefield "Charge Frame" as @frame counter charge 2
+card p1 battlefield "Idle Frame" as @idle
+card p2 battlefield "Plain Fox" as @fox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# One counter short.
+[expect]
+power @frame 1
+toughness @frame 1
+not-keyword @frame flying
+
+# Enough: the size and the keyword arrive together.
+[actions]
+p1 op ADD_COUNTERS @frame charge 1
+
+[expect]
+power @frame 4
+toughness @frame 4
+has-keyword @frame flying
+
+# Counters on another permanent change nothing; a counter lost turns the band off.
+[actions]
+p1 op ADD_COUNTERS @idle charge 3
+p1 op REMOVE_COUNTERS @frame charge 1
+
+[expect]
+power @frame 1
+power @idle 1
+not-keyword @frame flying
+not-keyword @idle flying

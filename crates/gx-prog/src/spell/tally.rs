@@ -59,6 +59,45 @@ pub const INSTANT_SORCERY_SPELLS_CAST: u16 = 15;
 /// Permanents the seat sacrificed this turn (CR 701.21a): the row's ninth open
 /// id, written beside sacrifice `ZoneMove` rows in `gx-core::act::tally`.
 pub const SACRIFICES: u16 = 16;
+/// The first id of the watched filters (#4400): watch `k` of the program counts
+/// in id `WATCH_FROM + k`. Ids 17 to 23 stay free; ids from
+/// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
+/// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
+/// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).
+pub const WATCH_FROM: u16 = 24;
+/// Most watched filters one program holds; more is a build error, never a wrap.
+pub const MAX_WATCHES: usize = 24;
+/// A flag on the id of a watch in a routine or row the compiler built: the
+/// low byte is `WATCH_FROM` plus the watch's index in that routine's own list
+/// (`Row::watches`); the program's link rewrites it to the program's id and
+/// drops the flag.
+pub const WATCH_LOCAL: u16 = 0x0800;
+
+/// The routine-local id of its watch `k` (`k < MAX_WATCHES`).
+pub const fn watch_local(k: usize) -> u16 {
+    WATCH_LOCAL | (WATCH_FROM + k as u16)
+}
+
+/// The crossing a [`Watch`] counts.
+pub mod edge {
+    /// A permanent entering the battlefield (CR 603.6a): read after the batch.
+    pub const ENTERED: u8 = 0;
+    /// A permanent put into a graveyard from the battlefield (CR 700.4): read
+    /// as it last was there (CR 608.2h).
+    pub const DIED: u8 = 1;
+}
+
+/// One watched filter: the permanents that cross `edge` under a seat's control
+/// and pass `filter` count once for that seat in the watch's tally id. The
+/// filter holds no controller test.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Watch {
+    /// [`edge::ENTERED`] or [`edge::DIED`].
+    pub edge: u8,
+    /// What the permanent must be.
+    pub filter: crate::filter::Filter,
+}
+
 /// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:
 /// the tally summed over every seat of the game, a seat that left included,
 /// in place of the named seat's ("a creature died this turn", CR 700.4).
@@ -160,6 +199,23 @@ impl Clamp {
         let i = usize::from(id & 0xFF);
         if let Some(c) = self.0.get_mut(i) {
             *c = (*c).max(cap);
+        }
+    }
+
+    /// Moves the cap of each routine-local watch `k` (id `WATCH_FROM + k`) to
+    /// its program id `WATCH_FROM + map[k]`; a local watch past `map` is kept
+    /// whole. The link calls it once per routine.
+    pub fn remap_watches(&mut self, map: &[u8]) {
+        let mut old = [0u16; MAX_WATCHES];
+        let ours = self.0.iter_mut().skip(usize::from(WATCH_FROM));
+        for (o, c) in old.iter_mut().zip(ours) {
+            *o = core::mem::take(c);
+        }
+        for (k, &cap) in old.iter().enumerate() {
+            let to = map.get(k).map_or(k, |&g| usize::from(g));
+            if let Some(c) = self.0.get_mut(usize::from(WATCH_FROM) + to) {
+                *c = (*c).max(cap);
+            }
         }
     }
 

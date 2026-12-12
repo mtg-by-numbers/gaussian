@@ -53,6 +53,7 @@ mod object;
 mod options;
 mod order;
 mod relations;
+pub use act::Paying;
 pub use board::Board;
 pub use full::FullView;
 pub use options::Options;

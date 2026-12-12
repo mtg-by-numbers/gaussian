@@ -157,6 +157,8 @@ pub struct Compiled {
     /// Copy-exception templates this routine's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The watched filters it reads ([`gx_prog::spell::tally::watch_local`]).
+    pub watches: Vec<gx_prog::spell::tally::Watch>,
 }
 
 impl Compiled {
@@ -483,6 +485,15 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
     }
     let n = amount(n, c, t)?;
     each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))
+}
+
+/// The register holding the one card an earlier effect left, for `ObjSet::Moved(k)`:
+/// a drawn card or a found card put by `library::put_read`.
+pub(crate) fn found_reg(s: &ObjSet, t: &Text<'_>) -> Option<u8> {
+    let ObjSet::Moved(k) = s else {
+        return None;
+    };
+    sacrifice::drawn_reg(*k, t)
 }
 
 /// `DRAW seat, #1; DRAWN rN` for a single-card draw whose drawn card a later

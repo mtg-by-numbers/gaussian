@@ -40,7 +40,7 @@
 
 use core::mem::offset_of;
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, leg};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::open_mark_logged;
 use gx_state::journal::{FullLog, Journal, MarkHandle};
@@ -62,6 +62,7 @@ mod class;
 mod consts;
 pub(crate) mod cost_only;
 pub(super) mod costs;
+mod filter;
 mod flex;
 mod hand;
 mod identity;
@@ -81,7 +82,8 @@ use afford::Afford;
 pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
 pub use consts::{flag, stage};
-pub use costs::{OBJECT_MARKS, clear_turn_marks};
+pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
+pub(crate) use filter::try_first_filter;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list, try_list_paying_bar};
 pub use potential::proved::{coupled_ready, object_reps, proved_yield};
@@ -111,6 +113,14 @@ const ABILITY: usize = offset_of!(CastFrame, ability);
 const FLAGS: usize = offset_of!(CastFrame, flags);
 const SEAT: usize = offset_of!(CastFrame, seat);
 const CURSOR: usize = offset_of!(CastFrame, cursor);
+/// What a mana ability keeps while its routine stops for an option
+/// ([`asks`]); a mana ability has no modes and no stack object to hold it.
+/// Byte 0: the answer. Byte 1: the register it goes into plus one, 0 when
+/// none was asked. Byte 2: the mana types the earlier stages added to the
+/// pool, for the "tapped for mana" triggers at the end (CR 106.12a).
+const ANSWER: usize = offset_of!(CastFrame, modes);
+const ASKED: usize = ANSWER + 1;
+const HEARD: usize = ANSWER + 2;
 const PART: usize = offset_of!(CastFrame, part);
 const MARK: usize = offset_of!(CastFrame, mark);
 const PLAN: usize = offset_of!(CastFrame, plan);
@@ -290,7 +300,13 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     // CR 602.2b, 118.3: every other cost part can be paid.
-    if !ab.costs.is_empty() && !costs::payable(cx, seat, slot, ab) {
+    let paid = match ab.costs {
+        [] => true,
+        // A crew cost alone (CR 702.122a): one walk serves the whole listing.
+        [l] if l.kind == leg::TAP_POWER => costs::crew_payable(cx, (seat, slot), l, &mut af.crew),
+        _ => costs::payable(cx, seat, slot, ab),
+    };
+    if !paid {
         return Ok(false);
     }
     // CR 602.2b, 118.13: some payment of its hybrid and Phyrexian symbols.
@@ -472,6 +488,31 @@ fn put(body: &mut [u8], at: usize, v: &[u8]) {
     if let Some(b) = body.get_mut(at..at + v.len()) {
         b.copy_from_slice(v);
     }
+}
+
+/// Gives the mana ability in the `Activate` frame at `at` the option `n` its
+/// routine asked for (CR 605.3b, 608.2d): `stages::effect` runs on with it.
+pub(crate) fn answered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    n: u32,
+) -> Result<(), StepError> {
+    let n = u8::try_from(n).map_err(|_| StepError::Exec(0))?;
+    cx.set(usize::from(at) + ANSWER, 1, u64::from(n))
+}
+
+/// Stops the mana ability in frame `f` before op `pc` while the option for
+/// register `reg` is asked. No other register is kept.
+pub(crate) fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (pc, reg): (u16, u8),
+) -> Result<(), StepError> {
+    let pc8 = u8::try_from(pc).map_err(|_| StepError::Exec(pc))?;
+    let reg1 = reg.checked_add(1).ok_or(StepError::Exec(pc))?;
+    cx.set(usize::from(f.at) + CURSOR, 1, u64::from(pc8))?;
+    cx.set(usize::from(f.at) + PART, 1, 0)?;
+    cx.set(usize::from(f.at) + ASKED, 1, u64::from(reg1))
 }
 
 /// Rolls an activation back to its mark (CR 602.2, 734.1); a mana

@@ -316,7 +316,9 @@ pub enum On {
 impl On {
     /// The event leaves the battlefield or unattaches by leaving, so the
     /// ability looks back in time (CR 603.10a, 603.10c): it is matched against
-    /// the state before the event.
+    /// the state before the event. [`On::ToGraveyard`] is not listed: a card put
+    /// into a graveyard from anywhere is not a leaves-the-battlefield ability
+    /// (CR 603.6c), so it is matched against the state after the event.
     pub const fn looks_back(self) -> bool {
         matches!(
             self,
@@ -324,7 +326,6 @@ impl On {
                 | Self::Leave
                 | Self::LeaveToExile
                 | Self::LeaveToHand
-                | Self::ToGraveyard
                 | Self::Unattached
                 | Self::Countered
                 | Self::PlayerLoses

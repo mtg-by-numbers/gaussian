@@ -10,10 +10,10 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, ZoneClass, unpack_dest};
 use gx_view::chars;
 use gx_view::derive::View;
-use gx_view::repl_index::{filter, routine};
+use gx_view::repl_index::{filter, program, routine};
 
 use super::source as source_mod;
-use super::{damage_amount, entering, qual, rider};
+use super::{damage_amount, entering, program_filter, qual, rider};
 
 /// What an event affects (07 "Decider"): a player, an object, or nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -161,6 +161,7 @@ pub(super) fn relation_ok(f: u16, itself: bool, seat: Option<u8>, you: Option<u8
 /// event's winner mask must intersect them (CR 104.2b, 101.2).
 pub(super) fn affected_ok<G: EmitStore + ?Sized>(
     g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
     ch: &View<'_>,
     e: &ReplEntry,
     (ev, staged): (&Event, &[Event]),
@@ -192,7 +193,10 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
         Affected::Created(s) => (false, Some(s)),
         Affected::Nothing => (false, None),
     };
+    // A program code fails every fixed relation: its cold arm comes last.
     relation_ok(e.affected_filter, itself, seat, you)
+        || (program::is_program(e.affected_filter)
+            && program_filter::affected_ok(g, prog, ch, e, ev))
 }
 
 /// Whether `obj` is a creature on the battlefield (`filter::CREATURE` as an
@@ -269,6 +273,7 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     let you = you_of(g, ch, e);
     let seat = controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src));
     relation_ok(e.source_filter, src == e.source, seat, you)
+        || (program::is_program(e.source_filter) && program_filter::source_ok(g, prog, ch, e, src))
 }
 
 /// The zone-move class of a `ZoneMove` row (03 "Bucket keys").

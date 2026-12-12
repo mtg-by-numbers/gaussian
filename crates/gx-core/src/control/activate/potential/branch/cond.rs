@@ -29,12 +29,14 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::{Arg, Instr, Opcode, Slot};
+use gx_prog::op::{Arg, Instr, Opcode, Slot as OpSlot};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::zone_bit;
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
@@ -131,7 +133,7 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return None;
         }
         let ins = Instr::decode(op).ok()?;
-        if ins.op.info().has(Slot::Dst) && ins.args.first() == Some(&Arg::Reg(r)) {
+        if ins.op.info().has(OpSlot::Dst) && ins.args.first() == Some(&Arg::Reg(r)) {
             return op_value(cx, ops, consts, seat, ins, pc, depth - 1);
         }
     }
@@ -312,7 +314,7 @@ fn arith(op: Opcode, x: u32, y: u32) -> u32 {
 
 /// How many objects the filter at `consts[k..]` matches for `seat`, as the
 /// `COUNT` op counts them (CR 608.2b; `crate::exec::each` reads the same live
-/// `chars` entries in slot order).
+/// `chars` entries).
 fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     consts: &[u32],
@@ -325,8 +327,11 @@ fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 /// Calls `each` on the `chars` entry of every object the filter at
-/// `consts[k..]` matches for `seat`, in slot order; `None` when the filter
-/// cannot be answered from `chars` and the seat alone.
+/// `consts[k..]` matches for `seat`; `None` when the filter cannot be answered
+/// from `chars` and the seat alone. The order is not the slots': both callers
+/// fold with an operation that commutes (a count, a sum, a greatest). Every
+/// listing asks this for each conditional source, so a filter over the
+/// battlefield walks the battlefield, not every card of every library.
 fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     consts: &[u32],
@@ -350,13 +355,12 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..FilterCx::default()
     };
     let r = cx.g.regions();
-    let free = zone::NONE;
-    for (si, s) in r.slots.iter().enumerate() {
-        if s.zone == free || s.status & status::PHASED_OUT != 0 {
-            continue;
+    let mut visit = |si: usize, s: &Slot| {
+        if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+            return;
         }
         let Some(e) = chars::get(&v, si) else {
-            continue;
+            return;
         };
         let o = ObjRef {
             slot: si as u16,
@@ -367,6 +371,20 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         crate::facts::fill_turn_history(&mut c, &f, &r, si);
         if pf::test(&f, &c, &cx_f) {
             each(&e);
+        }
+    };
+    // The signature's zone bit is the slot's zone (`chars::base`), so a filter
+    // that wants the battlefield bit passes no slot outside that segment.
+    if f.only_zone(zone_bit::BATTLEFIELD) {
+        for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
+            let si = usize::from(si);
+            if let Some(s) = r.slots.get(si) {
+                visit(si, s);
+            }
+        }
+    } else {
+        for (si, s) in r.slots.iter().enumerate() {
+            visit(si, s);
         }
     }
     Some(())

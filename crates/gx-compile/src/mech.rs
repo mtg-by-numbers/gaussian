@@ -232,20 +232,29 @@ pub(crate) fn flex_legs(m: &gx_ir::cost::ManaCost) -> Result<Vec<spell::Leg>, Re
 }
 
 /// The equip or fortify ability (CR 702.6a, 702.67a): sorcery speed, one
-/// target of `host` types its controller controls, attach the source.
-fn attach_row(m: &gx_ir::cost::ManaCost, host: u16, st: &Subtypes) -> Result<AbilityRow, Refusal> {
+/// target of `host` types its controller controls, attach the source. With
+/// `not_self` the source is not a legal target (fortify's).
+fn attach_row(
+    m: &gx_ir::cost::ManaCost,
+    host: u16,
+    not_self: bool,
+    st: &Subtypes,
+) -> Result<AbilityRow, Refusal> {
     // CR 107.4e, 107.4f, 602.2b: each symbol is announced, as any ability's.
     let legs = flex_legs(m)?;
     let battlefield = 1u8 << zone_code(Zone::Battlefield);
-    // CR 301.5c, 701.3b: an Equipment (or Fortification) can't be attached to
-    // itself, so it is not a legal target of its own equip (fortify) ability,
-    // as when it is also a creature or a land.
     let mut target = Target::plain(battlefield | Target::YOURS, host, false);
-    target.filter = compile(
-        &Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
-        Site::Other,
-        st,
-    )?;
+    // CR 702.6a, 115.4: equip targets a creature its controller controls, and
+    // an Equipment that is a creature is one; CR 301.5c stops the attaching at
+    // resolution (`ATTACH_TO` refuses it), not the targeting.
+    if not_self {
+        // CR 701.3b: a Fortification can't be attached to itself.
+        target.filter = compile(
+            &Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+            Site::Other,
+            st,
+        )?;
+    }
     Ok(AbilityRow {
         cost: pips(m),
         mana: spell::mana_bit(true, false, false, false),
@@ -505,11 +514,11 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Enchant(h) => return enchant(h, c, row, st),
         Keyword::Equip(m) if subtype(c, "Equipment") => {
             row.mech.attach = attach::EQUIPMENT;
-            attach_row(m, types::CREATURE, st)?
+            attach_row(m, types::CREATURE, false, st)?
         }
         Keyword::Fortify(m) if subtype(c, "Fortification") => {
             row.mech.attach = attach::FORTIFICATION;
-            attach_row(m, types::LAND, st)?
+            attach_row(m, types::LAND, true, st)?
         }
         Keyword::Equip(_) => return Err("engine:equip variant".into()),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),

@@ -63,6 +63,8 @@ pub(super) struct Reads {
     pub seat: FacetSet,
     /// The active player.
     pub active: bool,
+    /// The rows that link a card to the source that exiled it.
+    pub link: bool,
     /// An unclassified code is recorded: nothing is known of its reads.
     pub always: bool,
 }
@@ -77,6 +79,7 @@ pub(super) const fn reads(codes: u16) -> Reads {
         own: crate::ce::own_status_reads(codes),
         seat: 0,
         active: codes & dyn_code::DURING_YOUR_TURN != 0,
+        link: false,
         always: codes & dyn_code::OTHER != 0,
     };
     if codes & dyn_code::CONTROLS_COMMANDER != 0 {
@@ -98,6 +101,7 @@ pub(super) const fn reads(codes: u16) -> Reads {
     }
     if codes & dyn_code::LINKED_CREATURE_CARD != 0 {
         r.slot |= facet::ZONE | facet::INCARNATION | facet::CHARS_BASE;
+        r.link = true;
     }
     if codes & dyn_code::LIFE_AT_LEAST != 0 {
         r.seat |= facet::LIFE;
@@ -143,8 +147,9 @@ const _: () = {
 
 /// Records what `chars` has just walked with (CR 611.3a), each only while a
 /// recorded condition reads it: the active player (CR 102.1;
-/// `ce::walked_active`), and the tallies as they are now (CR 500.1), by taking
-/// the seats' [`TAKEN`] bits. Left set, one tally's bit would rebuild at every
+/// `ce::walked_active`), the linked rows it can read, by taking their `LINK` bits
+/// ([`link_moved`]), and the tallies as they are now (CR 500.1), by taking the
+/// seats' [`TAKEN`] bits. Left set, one tally's bit would rebuild at every
 /// later pull. The other seat facets a condition reads stay: `sba_cand` takes
 /// those.
 ///
@@ -157,16 +162,20 @@ const _: () = {
 /// Every `chars` refresh comes here, so a board with neither condition pays one
 /// test of the recorded codes.
 #[inline]
-pub(super) fn take_read(parts: &mut Parts<'_>, f: &Facts<'_>) {
+pub(super) fn take_read(parts: &mut Parts<'_>, f: &Facts<'_>, prog: &dyn Program) {
     let codes = crate::ce::dyn_codes(parts.ce_orders);
-    if codes & (dyn_code::DURING_YOUR_TURN | dyn_code::TURN_HISTORY) != 0 {
-        take_codes(parts, codes, f);
+    if codes & TAKING != 0 {
+        take_codes(parts, codes, f, prog);
     }
 }
 
+/// The conditions [`take_read`] records something for.
+const TAKING: u16 =
+    dyn_code::DURING_YOUR_TURN | dyn_code::TURN_HISTORY | dyn_code::LINKED_CREATURE_CARD;
+
 /// [`take_read`] while a condition reads the active player or a [`TAKEN`] facet.
 #[cold]
-fn take_codes(parts: &mut Parts<'_>, codes: u16, f: &Facts<'_>) {
+fn take_codes(parts: &mut Parts<'_>, codes: u16, f: &Facts<'_>, prog: &dyn Program) {
     let r = reads(codes);
     if r.active {
         crate::ce::set_walked_active(parts.ce_orders, f.active);
@@ -174,11 +183,27 @@ fn take_codes(parts: &mut Parts<'_>, codes: u16, f: &Facts<'_>) {
     for s in 0..live_seats(f) {
         parts.dr.take_seat(s, r.seat & TAKEN);
     }
+    if r.link {
+        for s in 0..parts.dr.high() {
+            if parts.dr.dirty_slot(s) & facet::LINK != 0 && crate::ce::link_owner(f, prog, s) {
+                parts.dr.take_slot(s, facet::LINK);
+            }
+        }
+    }
 }
 
 /// Whether `chars` last walked with another active player than `active`.
 fn turn_moved(ce_orders: &[u8], active: u8) -> bool {
     crate::ce::walked_active(ce_orders) != active.wrapping_add(1)
+}
+
+/// Whether a linked-ability row a condition reads was written since `chars` last walked (CR
+/// 607.2a): the write marks its owner's slot in `LINK`, also at a rollback. The
+/// row of a card may be written after the walk that saw the card enter exile.
+/// [`take_read`] takes the bits and so owes the slots to `repl_index`, the one
+/// view that reads them; its own pull refreshes `chars` before it takes any.
+fn link_moved(dr: &DerivedRegions<'_>, f: &Facts<'_>, prog: &dyn Program) -> bool {
+    super::any_dirty(dr, facet::LINK, |si| crate::ce::link_owner(f, prog, si))
 }
 
 /// Whether a turn-history read is recorded and some seat's tally bits are
@@ -190,17 +215,20 @@ pub(crate) fn history_moved(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: 
 }
 
 /// Whether any facet read by a dynamic static condition recorded in the last
-/// `ce` build is currently dirty in `dr` (CR 611.3a). `source` says whether a
+/// `ce` build is currently dirty in `dr` (CR 611.3a). `prog` says whether a
 /// slot may be the source of a condition that reads its own status
 /// (`ce::status_source`): a slot dirty only in `TAPPED` or `COMBAT` counts
-/// when it is one, since no such condition reads another slot's status.
+/// when it is one, since no such condition reads another slot's status. Any
+/// other facet counts on a slot a condition can read: not on one that was on
+/// the stack or free when `chars` was committed and still is
+/// ([`crate::chars::seed::unread`]).
 #[cold]
 #[inline(never)]
 pub(crate) fn dirty(
     dr: &DerivedRegions<'_>,
-    ce_orders: &[u8],
+    (ce_orders, chars): (&[u8], &[u8]),
     f: &Facts<'_>,
-    source: impl FnMut(usize) -> bool,
+    prog: &dyn Program,
 ) -> bool {
     let codes = crate::ce::dyn_codes(ce_orders);
     if codes == 0 {
@@ -210,13 +238,13 @@ pub(crate) fn dirty(
     if r.always {
         return true;
     }
-    if r.slot != 0 && super::any_dirty(dr, r.slot, |_| true) {
+    if r.slot != 0 && super::any_dirty(dr, r.slot, |si| !crate::chars::seed::unread(f, chars, si)) {
         return true;
     }
-    if r.own != 0 && super::any_dirty(dr, r.own, source) {
+    if r.own != 0 && super::any_dirty(dr, r.own, |si| crate::ce::status_source(f, prog, si)) {
         return true;
     }
-    if r.active && turn_moved(ce_orders, f.active) {
+    if r.active && turn_moved(ce_orders, f.active) || r.link && link_moved(dr, f, prog) {
         return true;
     }
     r.seat != 0 && (0..live_seats(f)).any(|s| dr.dirty_seat(s) & r.seat != 0)
@@ -224,12 +252,21 @@ pub(crate) fn dirty(
 
 /// Whether `LIFE_AT_LEAST` or `LIFE_OVER_START` is recorded and some seat's
 /// `LIFE` facet is dirty, or `DURING_YOUR_TURN` is recorded and the active
-/// player changed (CR 611.3a, 119.1, 102.1): `chars` does not stamp those, so
+/// player changed, or `LINKED_CREATURE_CARD` is and a row was written (CR
+/// 611.3a, 119.1, 102.1, 607.2a): `chars` does not stamp those, so
 /// `refresh_closure` must still re-walk `chars`.
-fn life_dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], f: &Facts<'_>) -> bool {
+fn life_dirty(
+    dr: &DerivedRegions<'_>,
+    ce_orders: &[u8],
+    f: &Facts<'_>,
+    prog: &dyn Program,
+) -> bool {
     let codes = crate::ce::dyn_codes(ce_orders);
     let life = codes & (dyn_code::LIFE_AT_LEAST | dyn_code::LIFE_OVER_START) != 0;
     if codes & dyn_code::DURING_YOUR_TURN != 0 && turn_moved(ce_orders, f.active) {
+        return true;
+    }
+    if codes & dyn_code::LINKED_CREATURE_CARD != 0 && link_moved(dr, f, prog) {
         return true;
     }
     let tally = codes & dyn_code::TURN_HISTORY != 0;
@@ -261,9 +298,7 @@ pub(super) fn refresh(
     mask: u32,
     (views, moved): (&mut u8, &mut u8),
 ) -> Result<u32, DeriveError> {
-    if !dirty(&parts.dr, parts.ce_orders, facts, |si| {
-        crate::ce::status_source(facts, prog, si)
-    }) {
+    if !dirty(&parts.dr, (parts.ce_orders, parts.chars), facts, prog) {
         if mask & u32::from(need) == u32::from(need) {
             return Ok(0);
         }
@@ -308,7 +343,8 @@ pub(super) fn refresh(
     let fresh = (fresh | x.bit()) & !dependents(i);
     parts.dr.set_fresh(u32::from(fresh));
     let ce_moved = need & ViewId::Chars.bit() != 0
-        && (crate::ce::changed(parts.ce_orders) || life_dirty(&parts.dr, parts.ce_orders, facts));
+        && (crate::ce::changed(parts.ce_orders)
+            || life_dirty(&parts.dr, parts.ce_orders, facts, prog));
     let rest = refresh_closure(facts, parts, prog, work, need, ce_moved, (views, moved))?;
     Ok(n + rest)
 }

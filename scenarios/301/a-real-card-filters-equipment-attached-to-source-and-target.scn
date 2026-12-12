@@ -2,7 +2,7 @@
 # attached to the referenced object — the source itself or a target creature —
 # ignoring Equipment attached to another creature or unattached (CR 301.5a,
 # 608.2c). Two real cards exercise both forms:
-# - Pride Warden (499d5801-0c56-40f2-9a46-77025ed6cb87): at the beginning of
+# - Stand-in CE (499d5801-0c56-40f2-9a46-77025ed6cb87): at the beginning of
 #   your upkeep, creates a 2/2 white Cat creature token for each Equipment
 #   attached to it.
 # - Shatter Binding (957e8ded-90e7-4bc6-98c1-eb6af1fd0ce5): {W} Instant that
@@ -34,7 +34,7 @@ card p4 library "Filler Card" x 5
 turn p4 end
 priority p4
 
-# Advancing into p1's upkeep triggers Pride Warden: only @eq1 and @eq2 are
+# Advancing into p1's upkeep triggers Stand-in CE: only @eq1 and @eq2 are
 # attached to it, so p1 creates 2 Cat tokens (ignoring @eq3 on @bear).
 [actions]
 p4 pass-to p1 upkeep

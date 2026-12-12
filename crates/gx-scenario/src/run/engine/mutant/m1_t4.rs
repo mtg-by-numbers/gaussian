@@ -25,6 +25,11 @@ group! {
     /// `fixed-targets-castability-counts-repeats` in
     /// `gx-core::control::cast::candidates::feasible::joint::distinct_words`.
     FixedTargetsCastabilityCountsRepeats,
+    /// A first target that would leave a later optional target with no
+    /// candidate is not offered (CR 601.2c). Engine point
+    /// `optional-later-target-strands-first` in
+    /// `gx-core::control::cast::candidates::feasible::joint::listed_inner`.
+    OptionalLaterTargetStrandsFirst,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +39,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::FixedTargetsCastabilityCountsRepeats,
         "fixed-targets-castability-counts-repeats",
+    ),
+    (
+        M::OptionalLaterTargetStrandsFirst,
+        "optional-later-target-strands-first",
     ),
 ];
 
@@ -75,6 +84,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-modal-two-target-mode-needs-two-distinct-creatures",
         ],
     ),
+    (
+        M::OptionalLaterTargetStrandsFirst,
+        &["601.2c"],
+        &[
+            "an-optional-second-target-with-no-candidate-leaves-the-first",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -89,6 +105,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::FixedTargetsCastabilityCountsRepeats,
+        "gx-core::control::cast::candidates::feasible::joint",
+    ),
+    (
+        M::OptionalLaterTargetStrandsFirst,
         "gx-core::control::cast::candidates::feasible::joint",
     ),
 ];

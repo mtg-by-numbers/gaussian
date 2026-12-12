@@ -15,7 +15,11 @@ use gx_compile::layout::types;
 impl<'a, P: Program> CanonSession<'a, P> {
     /// Ability `ability` of `slot` (printed or granted, including face-down;
     /// CR 113.10a, 708.2a). Caller must have pulled `chars` on `self.d`.
-    pub(super) fn slot_ability(&mut self, slot: u16, ability: u8) -> Option<Ability<'a>> {
+    pub(in crate::canon_adapter) fn slot_ability(
+        &mut self,
+        slot: u16,
+        ability: u8,
+    ) -> Option<Ability<'a>> {
         let si = usize::from(slot);
         let sl = *EmitStore::regions(self.g).slots.get(si)?;
         let v = self.d.view();

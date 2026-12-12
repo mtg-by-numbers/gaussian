@@ -119,6 +119,10 @@ pub struct AbilityRow {
     /// Copy-exception templates this ability's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The watched filters its routine's tally reads name (`Expr::Watched`,
+    /// #4400), by index: a local id is `tally::watch_local(index)`. The
+    /// program's link rewrites the ids and empties the list.
+    pub watches: Vec<gx_prog::spell::tally::Watch>,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -174,6 +178,10 @@ pub struct TriggerRow {
     /// Copy-exception templates this trigger's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The watched filters its routine's tally reads name (`Expr::Watched`,
+    /// #4400), by index: a local id is `tally::watch_local(index)`. The
+    /// program's link rewrites the ids and empties the list.
+    pub watches: Vec<gx_prog::spell::tally::Watch>,
 }
 
 impl Default for TriggerRow {
@@ -201,6 +209,7 @@ impl Default for TriggerRow {
             tally: Box::default(),
             created: Vec::new(),
             copy_excepts: Vec::new(),
+            watches: Vec::new(),
         }
     }
 }
@@ -288,6 +297,9 @@ pub struct Row {
     pub cost_mods: crate::costred::Rows,
     /// Its replacement and prevention definitions (CR 614.1, 615.1; [`crate::replace`]).
     pub repl: Vec<crate::replace::ReplDef>,
+    /// The compiled filter rows its replacement definitions name by a
+    /// [`crate::replace::filter::PROGRAM`] code (`Program::repl_filter`).
+    pub repl_filters: Vec<gx_prog::filter::Filter>,
     /// The shields its spell's resolution creates (CR 615.1, 615.3;
     /// [`crate::replace::created`]), served by its spell routine's id
     /// (`Program::repl_routine`).
@@ -347,6 +359,10 @@ pub struct Row {
     /// Copy-exception templates its spell routine's `CREATE_TOKEN_COPY_EXCEPT`
     /// ops reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
+    /// The watched filters its routine's tally reads name (`Expr::Watched`,
+    /// #4400), by index: a local id is `tally::watch_local(index)`. The
+    /// program's link rewrites the ids and empties the list.
+    pub watches: Vec<gx_prog::spell::tally::Watch>,
 }
 
 impl Row {

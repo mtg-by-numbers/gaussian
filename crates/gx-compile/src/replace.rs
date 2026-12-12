@@ -105,6 +105,18 @@ pub mod filter {
     pub const ARTIFACT: u16 = 19;
     /// The object the source is attached to, as the affected object (CR 301.5, 303.4).
     pub const HOST: u16 = 20;
+    /// Bit 15 names row `code & 0x3FFF` of the card's compiled replacement
+    /// filters (`Program::repl_filter`); with [`PLAYER_BIT`] also set, a player
+    /// relation instead. Same values as `gx_view::repl_index::program`.
+    pub const PROGRAM: u16 = 0x8000;
+    /// The bit that makes a [`PROGRAM`] code a player-only relation.
+    pub const PLAYER_BIT: u16 = 0x4000;
+    /// The source's controller, as a player only.
+    pub const PLAYER_YOU: u16 = 0xC000;
+    /// An opponent of the source's controller, as a player only.
+    pub const PLAYER_OPPONENT: u16 = 0xC001;
+    /// Any player.
+    pub const PLAYER_ANY: u16 = 0xC002;
     /// A creature an opponent controls, token or not, as the affected object.
     pub const OPPONENT_CREATURE: u16 = 21;
     /// A permanent the source's controller controls, never the player.
@@ -115,6 +127,61 @@ pub mod filter {
     pub const RED_SPELL_YOU: u16 = 26;
     /// A red planeswalker permanent you control (CR 306.1, 105.2, 614.1a).
     pub const RED_PLANESWALKER_YOU: u16 = 27;
+}
+
+/// The reads of a filter's [`needs`](gx_prog::filter::needs) the replacement probe
+/// does not fill: the event's group, the combat marks, the protector, the new
+/// object a move makes, the printed face and the object an ability is attached to.
+const UNFILLED: u16 = gx_prog::filter::needs::EVENT_GROUP
+    | gx_prog::filter::needs::MARK
+    | gx_prog::filter::needs::PROTECTOR
+    | gx_prog::filter::needs::SOURCE_CARD
+    | gx_prog::filter::needs::PRINTED
+    | gx_prog::filter::needs::ATTACHED;
+
+/// A face's compiled replacement filter rows, served by `Program::repl_filter`
+/// and named by [`filter::PROGRAM`] codes (CR 614.1, 615.1).
+pub struct ProgFilters<'a> {
+    st: &'a Subtypes,
+    rows: &'a mut Vec<gx_prog::filter::Filter>,
+}
+
+impl<'a> ProgFilters<'a> {
+    /// A builder appending to `rows`, filters read through the subtype numbering `st`.
+    pub fn new(st: &'a Subtypes, rows: &'a mut Vec<gx_prog::filter::Filter>) -> Self {
+        Self { st, rows }
+    }
+
+    /// The code of `f` as an entry's affected or source filter: any filter is
+    /// [`filter::ANY`]; the source itself [`filter::SELF`] and the object it is
+    /// attached to [`filter::HOST`] keep their fixed codes; every other filter
+    /// is compiled onto a new row (`crate::filter::compile`), refused by its
+    /// own name when the compiler refuses it.
+    pub fn code(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        match f {
+            Filter::Any => return Ok(filter::ANY),
+            Filter::SameObject(ObjRef::Source) => return Ok(filter::SELF),
+            Filter::SameObject(ObjRef::AttachedToSource) => return Ok(filter::HOST),
+            _ => {}
+        }
+        let row = crate::filter::compile_with(
+            f,
+            crate::filter::Site::Other,
+            self.st,
+            crate::filter::fills::SCOPE,
+        )?;
+        // What the engine does not fill for a replacement refuses by name; it never
+        // silently matches nothing (CR 614.1, 615.1).
+        if row.needs & UNFILLED != 0 {
+            return Err("engine:replacement filter reads".into());
+        }
+        let k = u16::try_from(self.rows.len()).map_err(|_| "engine:replacement filter rows")?;
+        if k >= filter::PLAYER_BIT {
+            return Err("engine:replacement filter rows".into());
+        }
+        self.rows.push(row);
+        Ok(filter::PROGRAM | k)
+    }
 }
 
 /// The entry routines (`gx_view::repl_index::routine`).
@@ -341,7 +408,7 @@ pub fn game_end(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bool, Refus
 /// Compiles `r` into `out`, a face's replacement definitions in printed
 /// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider
 /// index, the order of the face's token faces (`crate::tokens::Rows::repl`).
-pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
+pub fn row(r: &Repl, out: &mut Vec<ReplDef>, _pf: &mut ProgFilters<'_>) -> Result<(), Refusal> {
     let def = match r {
         // M1P-0d: each lane builds its own rows; refused by name until it does.
         Repl::DamageMultiply { .. }

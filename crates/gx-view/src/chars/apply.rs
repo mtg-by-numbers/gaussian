@@ -1,0 +1,127 @@
+//! What one layer part writes to one walked entry (CR 613.1 to 613.4).
+//!
+//! Design: [06-layers.md](../../../../docs/hld/06-layers.md) ("The walk over R").
+
+use super::keyword::PROTECTION_ARG;
+use super::*;
+
+/// Applies part `p` to entry `x`: `ctl` is the effect's controller, `left` the
+/// seats that left the game, `regs` a record's registers.
+pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]>) {
+    let (pp, tt) = match (p.from_regs, regs) {
+        (true, Some(r)) => (r[0], r[1]),
+        _ => (p.p, p.t),
+    };
+    let mut s = sig_of(x);
+    let types = field(s, sig::TYPES, 16);
+    let col = field(s, sig::COLOURS, 8);
+    let kw = field(s, sig::KEYWORDS, 48);
+    match p.op {
+        Op::Control => {
+            let seat = match (p.arg, p.from_regs, regs) {
+                (_, true, Some(r)) => r[0] as u8,
+                (Part::EFFECT_CONTROLLER, _, _) => ctl,
+                (a, _, _) => a as u8,
+            };
+            // CR 800.4a, 800.4b: a control effect for a departed seat changes
+            // nothing; keep the prior layer-2 controller.
+            if left & seat_bit(seat as usize) != 0 {
+                return;
+            }
+            x.set_controller(seat);
+            set_field(&mut s, sig::CTL, 8, seat_bit(seat as usize) as u64);
+        }
+        Op::AddTypes => {
+            let t = field(s, sig::TYPES, 24) | p.arg;
+            set_field(&mut s, sig::TYPES, 24, t);
+        }
+        Op::SetTypes => set_field(&mut s, sig::TYPES, 16, p.arg),
+        Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
+        Op::AddColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(col | p.arg)),
+        Op::SetColors => {
+            // CR 202.2f, 105.3: an effect that sets a colour replaces the old ones.
+            let keep = if gx_state::mutant::on("colour-set-keeps-old") {
+                col
+            } else {
+                0
+            };
+            set_field(&mut s, sig::COLOURS, 8, colour_byte(keep | p.arg));
+        }
+        // Protection's quality rides in `arg` bits 48 to 55 (702.16a).
+        Op::AddKeywords => {
+            set_field(&mut s, sig::KEYWORDS, 48, kw | p.arg);
+            if p.arg & self::kw::PROTECTION != 0 {
+                x.protection |= (p.arg >> PROTECTION_ARG) as u8;
+            }
+        }
+        Op::RemoveKeywords => {
+            // CR 702.11e: losing hexproof also loses every "hexproof from [quality]".
+            let drop = if p.arg & self::kw::HEXPROOF != 0
+                && !gx_state::mutant::on("hexproof-loss-keeps-hexproof-from")
+            {
+                p.arg | self::kw::HEXPROOF_FROM
+            } else {
+                p.arg
+            };
+            set_field(&mut s, sig::KEYWORDS, 48, kw & !drop);
+            if p.arg & self::kw::PROTECTION != 0 {
+                x.protection = 0;
+            }
+        }
+        Op::RemoveAll => {
+            x.protection = 0;
+            set_field(&mut s, sig::KEYWORDS, 48, 0);
+            // CR 113.12: a set colour is not an ability; a mutant strips it too.
+            if gx_state::mutant::on("remove-all-strips-set-colours") {
+                set_field(&mut s, sig::COLOURS, 8, 0);
+            }
+            x.flags |= ch_flag::LOST_ALL | ch_flag::LOST_LAYER6;
+        }
+        Op::SetPt => (x.power, x.toughness) = (pp, tt),
+        Op::SetPower => x.power = pp,
+        Op::SetToughness => x.toughness = tt,
+        Op::ModPt => {
+            x.power = x.power.saturating_add(pp);
+            x.toughness = x.toughness.saturating_add(tt);
+        }
+        // CR 613.4c, 613.8b: each side doubles the value the walk holds for
+        // this object, including what the earlier 7c effects made it.
+        Op::Double => {
+            x.power = x.power.saturating_mul(2);
+            x.toughness = x.toughness.saturating_mul(2);
+        }
+        Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
+        // Rules effects: the object's rule bits (CR 613.11).
+        Op::Rule => rules::apply(p, x, &mut s),
+        // Sublayer 1a and the subtype parts read the program; never here.
+        _ => {}
+    }
+    x.signature = s.to_le_bytes();
+}
+
+impl Walk<'_, '_> {
+    /// The part entry `e` applies, or `None` when it has nothing to write: then
+    /// neither its condition nor its count is asked. An effect of several parts
+    /// goes on, since a later part reads what its first one fixed (CR 613.6),
+    /// and so does a traced walk, which reports every entry.
+    pub(super) fn part_reaching(&self, e: &CeEntry) -> Option<Part> {
+        let p = ce::part_of(self.prog, e.routine, e.part)?;
+        let goes_on = e.flags & flag::MULTI != 0 || self.visit.is_some();
+        (goes_on || !self.reaches_none(e, &p)).then_some(p)
+    }
+
+    /// Whether `e`, an effect of one part `p`, can have no member in R, told
+    /// without its condition, its filter or its count: the one object it names
+    /// is not in R, or its scope is filtered and R holds no battlefield slot.
+    /// No for a locked set (611.2c), whose members are one intersection anyway.
+    fn reaches_none(&self, e: &CeEntry, p: &Part) -> bool {
+        if gx_state::event::emit::ce_scope::set(e.scope).is_some() {
+            return false;
+        }
+        let r = self.sets.get(..self.words).unwrap_or(&[]);
+        match self.one_object(e, p) {
+            Some(one) => !one.is_some_and(|o| derive::has(r, o)),
+            None => self.off_field,
+        }
+    }
+}

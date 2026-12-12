@@ -22,6 +22,16 @@
 //! row's own, and frees every row whose window has ended or whose card has
 //! left exile.
 //!
+//! **A permission held while the card stays in exile** (CR 611.2a, 400.7): its
+//! own mark, `marks::link::EXILE_HELD` (`IMPULSE_EXILE` window 3), holds the
+//! seat that may play, `cast only` and `mana of any type` ([`held_value`]) and
+//! no window: the sweep frees it when the card is no longer the object it
+//! marked. A card with both marks is listed once; `cast only` is never a land
+//! play. A cast under `any type` is listed with every coloured pip made
+//! generic, with face nibble [`HELD_FACE`] that [`begin`] turns into cast-as
+//! mode [`HELD_CAST_AS`], so the payment prices this cast alone (CR 609.4b;
+//! "spend this mana only on" stays, CR 106.6).
+//!
 //! The listing offers a permitted nonland card as a cast at its own mana
 //! cost with its normal timing (cast-as mode [`super::EXILE_PERMIT`]; the
 //! same printed tests as a graveyard permission, CR 601.2f, 601.3) and a
@@ -40,7 +50,7 @@ use gx_state::zone;
 use super::super::{Listing, SlotWalk, operand};
 use crate::control::{Ctx, GameStore, StepError, step};
 use crate::legal::{Sink, class, code};
-use crate::marks::link::{EXILE_PERMIT, FORETOLD, PLOTTED, WARPED};
+use crate::marks::link::{EXILE_HELD, EXILE_PERMIT, FORETOLD, PLOTTED, WARPED};
 use crate::marks::used_rows;
 
 /// Until the end of the turn the row opened in.
@@ -52,6 +62,16 @@ pub const NEXT_END: u8 = 2;
 /// Until the end step of the turn the row opened in begins.
 pub const TURN_END: u8 = 3;
 
+/// The held mark's `cast only` and `mana of any type` bits.
+const HELD_CAST_ONLY: u16 = 1 << 3;
+const HELD_ANY: u16 = 1 << 4;
+
+/// The face nibble under the impulse mode of a cast that spends mana of any
+/// type (CR 609.4b); [`begin`] rewrites it to cast-as mode [`HELD_CAST_AS`],
+/// past the operand's nibble like `retrace`'s, at the card's own mana cost.
+pub const HELD_FACE: u8 = 3;
+pub const HELD_CAST_AS: u8 = 22;
+
 /// The land card type bit (02-signature order).
 const LAND: u16 = 1 << 8;
 
@@ -59,6 +79,11 @@ const LAND: u16 = 1 << 8;
 /// bits) and the low 11 bits of the `turn` it is valid in.
 pub const fn value(seat: u8, mode: u8, turn: u32) -> u16 {
     (seat & 7) as u16 | ((mode & 3) as u16) << 3 | ((turn & 0x7FF) as u16) << 5
+}
+
+/// A held row's value: the `seat` (3 bits), `cast_only` and `any`.
+pub const fn held_value(seat: u8, cast_only: bool, any: bool) -> u16 {
+    (seat & 7) as u16 | (cast_only as u16) << 3 | (any as u16) << 4
 }
 
 /// The mode and turn bits of a row's value.
@@ -156,7 +181,15 @@ fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(rec) = r.links.get(i) else {
             continue;
         };
-        if rec.link != EXILE_PERMIT || !valid(rec.value, seat, turn, cursor) {
+        let ok = match rec.link {
+            EXILE_PERMIT => valid(rec.value, seat, turn, cursor),
+            // CR 611.2a: no window; a land play only without `cast only`.
+            EXILE_HELD => {
+                (rec.value & 7) as u8 == seat && !(lands && rec.value & HELD_CAST_ONLY != 0)
+            }
+            _ => false,
+        };
+        if !ok {
             continue;
         }
         let o = ObjRef::from_u32(rec.owner);
@@ -234,9 +267,15 @@ pub(super) fn push<
     if prog.face(card, 0).no_cost {
         return true;
     }
-    let Some(spell) = prog.spell(card, 0) else {
+    let Some(mut spell) = prog.spell(card, 0) else {
         return true;
     };
+    // CR 609.4b: a held permission that lets mana of any type pay prices every
+    // coloured pip as generic, and its cast says so.
+    let any = held_any(cx, seat, slot);
+    if any {
+        spell.cost = super::top_permit::generic(spell.cost);
+    }
     let castable = super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
         .unwrap_or(false)
         || (prog.has_casting()
@@ -245,7 +284,60 @@ pub(super) fn push<
     if !castable {
         return true;
     }
-    sink.push(code(class::CAST, operand(slot, 0, super::EXILE_PERMIT)))
+    let face = if any { HELD_FACE } else { 0 };
+    sink.push(code(class::CAST, operand(slot, face, super::EXILE_PERMIT)))
+}
+
+/// Whether a live `EXILE_HELD` row of the card in `slot` lets `seat` spend mana
+/// of any type to cast it (CR 609.4b). One bitmap test when none is held.
+pub(in crate::control::cast) fn held_any<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    if !crate::marks::any_mark(cx.g, EXILE_HELD) {
+        return false;
+    }
+    let r = cx.g.regions();
+    let exile = zone::exile(r.n);
+    used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links.get(i).is_some_and(|rec| {
+            let o = ObjRef::from_u32(rec.owner);
+            rec.link == EXILE_HELD
+                && rec.value & HELD_ANY != 0
+                && (rec.value & 7) as u8 == seat
+                // The wrong engine (`held-permit-any-mana-everywhere`) gives the
+                // bit of one card to every card of the seat.
+                && (o.slot == slot || gx_state::mutant::on("held-permit-any-mana-everywhere"))
+                && r.slots
+                    .get(usize::from(o.slot))
+                    .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile)
+        })
+    })
+}
+
+/// Whether the spell in `slot` was cast under a held permission that lets mana
+/// of any type pay for it (CR 609.4b).
+pub(in crate::control::cast) fn paid_any<G: GameStore>(g: &mut G, slot: u16) -> bool {
+    g.regions()
+        .slots
+        .get(usize::from(slot))
+        .is_some_and(|s| s.cast_as == HELD_CAST_AS)
+}
+
+/// A held cast with mana of any type (face nibble [`HELD_FACE`] under the
+/// impulse mode) is face 0 cast as [`HELD_CAST_AS`]; any other is unchanged.
+pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8) {
+    if cast_as == super::EXILE_PERMIT && face == HELD_FACE {
+        (0, HELD_CAST_AS)
+    } else {
+        (face, cast_as)
+    }
 }
 
 /// The turn sweep (CR 514.2): at a turn's beginning, promotes the rows whose
@@ -282,6 +374,13 @@ pub(crate) fn sweep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
+/// Whether a foretold, plotted, warped or held row is over: its card left exile
+/// and is a new object (CR 400.7); a held one ends on that alone (CR 611.2a).
+fn over(link: u16, there: bool) -> bool {
+    matches!(link, FORETOLD | PLOTTED | WARPED | EXILE_HELD) && !there
+        || link == EXILE_HELD && gx_state::mutant::on("held-permit-ends-with-turn")
+}
+
 /// The first row the sweep must act on: its index and, for a promotion, the
 /// owner and the new value; `None` in the second place frees the row.
 fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -297,8 +396,7 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .slots
             .get(usize::from(o.slot))
             .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile);
-        // CR 400.7: a foretold, plotted or warped card that left exile is a new object.
-        if matches!(rec.link, FORETOLD | PLOTTED | WARPED) && !there {
+        if over(rec.link, there) {
             return Some((i, None));
         }
         if rec.link != EXILE_PERMIT {
@@ -336,9 +434,12 @@ pub(in crate::control) fn any<G: GameStore>(g: &mut G) -> bool {
         return false;
     }
     used_rows(r.links_free, r.links.len()).any(|i| {
-        r.links
-            .get(i)
-            .is_some_and(|rec| matches!(rec.link, EXILE_PERMIT | FORETOLD | PLOTTED | WARPED))
+        r.links.get(i).is_some_and(|rec| {
+            matches!(
+                rec.link,
+                EXILE_PERMIT | EXILE_HELD | FORETOLD | PLOTTED | WARPED
+            )
+        })
     })
 }
 
@@ -349,7 +450,7 @@ pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     seat: u8,
     walk: &mut SlotWalk,
 ) {
-    if !crate::marks::any_mark(cx.g, EXILE_PERMIT) {
+    if !crate::marks::any_mark(cx.g, EXILE_PERMIT) && !crate::marks::any_mark(cx.g, EXILE_HELD) {
         return;
     }
     let mut found = slots(cx, seat, true);

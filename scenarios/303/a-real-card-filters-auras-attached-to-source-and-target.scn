@@ -4,7 +4,7 @@
 # cards exercise both forms:
 # - Crest Charger (35bef4d3-4473-4265-86b0-f1393c82fd1d): whenever it attacks,
 #   draws a card for each Aura and Equipment attached to it.
-# - Tide Recall (95fbd573-c04c-408a-a8c3-f7e1ad5ddac0): {1}{U} Instant that
+# - Stand-in CF (95fbd573-c04c-408a-a8c3-f7e1ad5ddac0): {1}{U} Instant that
 #   returns target creature and all Auras attached to it to their owners' hands.
 scenario a-real-card-filters-auras-attached-to-source-and-target
 cites 303.4b
@@ -50,7 +50,7 @@ p4 pass
 [expect]
 count p1 hand 3
 
-# Tide Recall targeting @charger returns @charger, @aura1, and @aura2 to hand
+# Stand-in CF targeting @charger returns @charger, @aura1, and @aura2 to hand
 # while leaving @bear and @aura3 on the battlefield.
 [actions]
 p1 activate @land1

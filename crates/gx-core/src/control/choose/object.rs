@@ -212,6 +212,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                         // CR 700.9: the attachment state.
                         chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), i);
                         chars::fill_printed(&mut c, f, prog, Some(sl)); // CR 702.29b
+                        chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
                         pf::test(f, &c, &fcx)
                     })
             })

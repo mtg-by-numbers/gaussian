@@ -153,7 +153,8 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return;
     }
     if k == kind::COLOUR {
-        for i in 0..u32::from(colour::COUNT) {
+        let skip = excluded(cx, at).map(u32::from);
+        for i in (0..u32::from(colour::COUNT)).filter(|i| Some(*i) != skip) {
             if !sink.push(code(class::CHOOSE, i)) {
                 return;
             }
@@ -190,6 +191,25 @@ fn ahead_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::super::replace::ahead_chapters(cx, g)
 }
 
+/// The colour index the entry colour choice in the frame at `at` does not
+/// offer ("choose a colour other than black", CR 105.1), read from the
+/// `Replace` frame it answers; `None` for any other entry choice. The other
+/// colours keep their option numbers.
+fn excluded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<u8> {
+    if byte(cx.g, at + super::CKIND) & 0x0f != kind::COLOUR {
+        return None;
+    }
+    let dest = cx.read(at + DEST, 2) as u16;
+    let g = cx.frame(dest)?;
+    if g.kind != FrameKind::Replace {
+        return None;
+    }
+    super::super::replace::excluded_colour(cx, g)
+}
+
 /// The `Replace` frame the entry choice in the frame at `at` answers and its
 /// pending host row and chooser, when the choice is an Aura's host
 /// (CR 303.4f); `None` for any other entry choice.
@@ -206,6 +226,18 @@ fn host_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return None;
     }
     Some((g, super::super::replace::host_choice(cx, g)?))
+}
+
+/// Whether the `Choose` frame `f` asks what an Aura enchants as it enters
+/// (CR 303.4f): a pick of a permanent in the creature-type kind's frame.
+/// Read-only: nothing in the engine calls it.
+#[cold]
+#[inline(never)]
+pub fn asks_host<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    f.kind == FrameKind::Choose && host_of(cx, usize::from(f.at)).is_some()
 }
 
 /// Answers frame `f` with `action`: `CHOOSE | id` for a legal subtype id or
@@ -242,7 +274,10 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return cx.set(at + PICKED, 1, 1);
     }
     let link = mark_link(byte(cx.g, at + super::CKIND) & 0x0f);
-    if class_of(action) != class::CHOOSE || !legal(cx.env.derive.prog, link, arg_of(action)) {
+    if class_of(action) != class::CHOOSE
+        || !legal(cx.env.derive.prog, link, arg_of(action))
+        || excluded(cx, at).is_some_and(|x| u32::from(x) == arg_of(action))
+    {
         return Err(StepError::OutOfRange);
     }
     cx.set(at + SET, 4, u64::from(arg_of(action)))?;

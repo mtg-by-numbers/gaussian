@@ -1,0 +1,66 @@
+// group: EngAttackPerPlayer + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::eng_attack_per_player`: the engine points
+//! of "whenever one or more creatures you control attack a player" (CR 508.1b,
+//! 508.3b, 603.2c; #4403). A variant is a one-line wrong branch in `gx-core`
+//! behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name
+//! on for each engine call (docs/hld/16-scenarios.md, "Engine points").
+//! Compiled in a debug build only.
+
+group! {
+    EngAttackPerPlayer;
+    /// The row triggers once for the whole declaration, not once for each
+    /// player attacked (CR 508.3b, 603.2c).
+    OnceADeclaration,
+    /// The row triggers once for each attacking creature, not once for each
+    /// player attacked (CR 603.2c).
+    OnceACreature,
+    /// An attacker of a planeswalker counts as one of a player: the row's
+    /// count and its triggers read a permanent as a defender (CR 508.1b, 508.3b).
+    CountsWalkers,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (
+        M::OnceADeclaration,
+        "attack-per-player-once-a-declaration",
+    ),
+    (
+        M::OnceACreature,
+        "attack-per-player-once-a-creature",
+    ),
+    (
+        M::CountsWalkers,
+        "attack-per-player-counts-walkers",
+    ),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::OnceADeclaration,
+        &["508.3b"],
+        &["one-or-more-attacking-a-player-triggers-once-for-each-player"],
+    ),
+    (
+        M::OnceACreature,
+        &["508.3b"],
+        &["one-or-more-attacking-a-player-triggers-once-for-each-player"],
+    ),
+    (
+        M::CountsWalkers,
+        &["508.3b"],
+        &["one-or-more-attacking-a-player-triggers-once-for-each-player"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::OnceADeclaration, "gx-core::trigger"),
+    (M::OnceACreature, "gx-core::trigger"),
+    (M::CountsWalkers, "gx-core::trigger"),
+];

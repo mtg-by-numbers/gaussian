@@ -1,0 +1,46 @@
+# Four seats. The same real land as in
+# a-land-found-by-its-own-search-is-read-by-the-next-instruction-as-the-new-object
+# (Oracle id 0c85b8f7-0bd0-4680-9ec5-d4b110460a54) while an opponent's
+# permanent stops permanents from entering (CR 614.17d): the found land
+# stays in the library, so the closing untap has no new object to read
+# (CR 400.7, 608.2c) and the four lands the controller kept stay as they are.
+scenario a-found-land-that-cannot-enter-stays-in-the-library-and-is-not-read
+cites 701.23
+source cr-rule 701.23
+seats 4
+format commander
+tag decision oracle multiplayer replace
+def "Stand-in Passage" oracle 0c85b8f7-0bd0-4680-9ec5-d4b110460a54
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p2 battlefield "Stub Cant Enter" as @ward
+card p1 battlefield "Stand-in Passage" as @pass
+card p1 battlefield "Green Wood" x 4
+card p1 library "Green Wood" as @wood
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @wood
+
+[actions]
+p1 choose @wood
+
+[expect]
+zone @pass graveyard
+count p1 library 5
+count p1 battlefield 4

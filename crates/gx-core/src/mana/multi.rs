@@ -8,10 +8,12 @@
 //! or `{G}{G}`, `{G}` or `{R}{R}`, or differently restricted alternatives)
 //! cannot be modeled as a flexible unit: all units of the chosen alternative
 //! share one type and restriction class. Identical sources share one counted
-//! bucket in [`Multi`]; [`pays_multi`] enumerates every split of each bucket's
-//! count across its alternatives and checks the fixed-plus-flex matching.
+//! bucket in [`Multi`]; [`pays_multi`] decides a cost over them with one table
+//! over its pips ([`table`]).
 
 use gx_state::event::mana;
+
+mod table;
 
 use super::Supply;
 use crate::cost::{PipCost, WidePips};
@@ -370,13 +372,10 @@ fn choice_pays(
     if one_n == 0 {
         return leaf(&cells);
     }
-    // More mana never stops a payment, so no more sources than pips choose.
-    let budget: u32 =
-        left.typed.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(left.generic);
     let Some(one) = one.get_mut(..one_n) else {
         return false;
     };
-    pick_types(&cells, one, 0, 0, budget, admit, &mut leaf)
+    pick_types(&cells, one, 0, 0, admit, &mut leaf)
 }
 
 /// One [`ONE_TYPE`] alternative in a choice: its key, its type bits, the units
@@ -392,22 +391,20 @@ struct OneType {
 /// Whether some type for each source of the [`ONE_TYPE`] alternatives in
 /// `one[i..]`, every source adding all its units of that one type (CR 106.1),
 /// lets `leaf` pay. Sources of one alternative pick types in non-decreasing
-/// order from `lo`, so each multiset of picks is tried once; at most `budget`
-/// sources pick.
+/// order from `lo`, so each multiset of picks is tried once.
 fn pick_types(
     cells: &[u32; mana::CELLS],
     one: &mut [OneType],
     i: usize,
     lo: u8,
-    budget: u32,
     admit: u128,
     leaf: &mut dyn FnMut(&[u32; mana::CELLS]) -> bool,
 ) -> bool {
     let Some(&o) = one.get(i) else {
         return leaf(cells);
     };
-    if o.left == 0 || budget == 0 {
-        return pick_types(cells, one, i + 1, 0, budget, admit, leaf);
+    if o.left == 0 {
+        return pick_types(cells, one, i + 1, 0, admit, leaf);
     }
     for t in lo..mana::TYPES as u8 {
         if (o.mask >> t) & 1 == 0 {
@@ -421,7 +418,7 @@ fn pick_types(
         if let Some(e) = one.get_mut(i) {
             e.left -= 1;
         }
-        let pays = pick_types(&next, one, i, t, budget - 1, admit, leaf);
+        let pays = pick_types(&next, one, i, t, admit, leaf);
         if let Some(e) = one.get_mut(i) {
             e.left += 1;
         }
@@ -430,6 +427,17 @@ fn pick_types(
         }
     }
     false
+}
+
+/// Every non-empty set of the demand groups `pips` has pips in, a bit per group:
+/// the submasks of the demanded groups, so a cost of `k` kinds of pip has
+/// `2^k - 1` sets, however many kinds there are.
+fn demand_sets(pips: &WidePips) -> impl Iterator<Item = u32> {
+    let all = (0..super::GROUPS)
+        .filter(|&g| pips.count(super::pip_of(g)) != 0)
+        .fold(0u32, |m, g| m | 1 << g);
+    let first = (all != 0).then_some(all);
+    core::iter::successors(first, move |&set| Some((set - 1) & all).filter(|&s| s != 0))
 }
 
 /// Necessary condition of payability: for every non-empty SET of demand groups
@@ -441,19 +449,21 @@ fn pick_types(
 /// 106.6). The singletons are the per-group check; the larger sets catch two
 /// groups that only one bucket can pay, which the per-group check lets through
 /// (#1615).
+///
+/// Only sets of groups the cost has pips in are tried ([`demand_sets`]). A
+/// group without pips adds nothing to a set's need and can only add to the
+/// units that serve it, so a set with such a group refuses only if the same set
+/// without it does.
 fn within_bounds(s: &Supply, pips: &WidePips, admit: u128) -> bool {
     use super::{G_GENERIC, GROUPS, TYPE_BITS, accepts, admits, pip_of, type_mask};
     let flex_n = usize::from(s.flex.len).min(super::FLEX);
     let nb = usize::from(s.multi.len).min(MULTI);
-    for set in 1u32..(1u32 << GROUPS) {
+    for set in demand_sets(pips) {
         let mut need = 0u32;
         for g in 0..GROUPS {
             if (set >> g) & 1 != 0 {
                 need = need.saturating_add(u32::from(pips.count(pip_of(g))));
             }
-        }
-        if need == 0 {
-            continue;
         }
         // Whether a unit of `key` and type `mask` pays at least one group of
         // the set: the cells, flex entries and alternatives this counts.
@@ -490,7 +500,7 @@ fn within_bounds(s: &Supply, pips: &WidePips, admit: u128) -> bool {
                     let pays_set = match mk {
                         0 => admits(admit, k) && serves(k, type_mask(k)),
                         GEN_ONLY => (set >> G_GENERIC) & 1 != 0,
-                        _ => serves(k, mk & TYPE_BITS),
+                        _ => admits(admit, k) && serves(k, mk & TYPE_BITS),
                     };
                     pays_set.then_some(u32::from(a))
                 })
@@ -506,9 +516,8 @@ fn within_bounds(s: &Supply, pips: &WidePips, admit: u128) -> bool {
 }
 
 /// Exact payment test for a supply that holds multi-unit alternative buckets
-/// (CR 601.2g, 106.1): enumerates every split of each bucket's count over its
-/// alternatives in lexicographic order and returns `true` at the first full
-/// choice whose merged cells plus `s.flex` pay `pips` under `admit`.
+/// (CR 601.2g, 106.1): [`within_bounds`] refuses most costs, and the
+/// [`table`] decides the rest in work bounded by the cost and the sources.
 #[cold]
 #[inline(never)]
 pub(crate) fn pays_multi(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
@@ -521,6 +530,17 @@ pub(crate) fn pays_multi(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
     if s.units() < pips_total || !within_bounds(s, &pips, admit) {
         return false;
     }
+    match table::Table::new(&pips) {
+        Some(mut t) => t.pays(s, admit),
+        None => every_choice(s, &pips, admit),
+    }
+}
+
+/// [`pays_multi`] for a cost past the table's [`table::STATES`] (over twenty
+/// typed pips of five types): every split of each bucket's count over its
+/// alternatives in lexicographic order, `true` at the first full choice whose
+/// merged cells plus `s.flex` pay `pips` under `admit`.
+fn every_choice(s: &Supply, pips: &WidePips, admit: u128) -> bool {
     let nb = usize::from(s.multi.len).min(MULTI);
     let mut splits = [[0usize; ALTS]; MULTI];
     for b in 0..nb {
@@ -531,7 +551,7 @@ pub(crate) fn pays_multi(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
         }
     }
     loop {
-        if choice_pays(s, &splits, nb, &pips, admit) {
+        if choice_pays(s, &splits, nb, pips, admit) {
             return true;
         }
         let mut advanced = false;
@@ -599,6 +619,101 @@ mod tests {
         );
         pips[3] = 0;
         assert!(within_bounds(&s, &pips, 0), "U alone is coverable");
+    }
+
+    /// The bound as its definition has it: every set of all the groups, also of
+    /// those the cost has no pips in.
+    fn over_all_sets(s: &Supply, pips: &Pips, admit: u128) -> bool {
+        use crate::mana::{G_GENERIC, GROUPS, TYPE_BITS, accepts, admits, pip_of, type_mask};
+        (1u32..1 << GROUPS).all(|set| {
+            let has = |g: &usize| (set >> g) & 1 != 0;
+            let need: u32 = (0..GROUPS)
+                .filter(has)
+                .map(|g| u32::from(pips.wide().count(pip_of(g))))
+                .sum();
+            let serves = |k: u16, m: u8| (0..GROUPS).filter(has).any(|g| accepts(g, k, m));
+            let cells = s.cells.iter().map(|&c| {
+                let k = mana::key_of(c);
+                let ok = admits(admit, k) && serves(k, type_mask(k));
+                u32::from(ok) * u32::from(mana::count(c))
+            });
+            let flex = (0..usize::from(s.flex.len)).map(|i| {
+                let (k, m) = (s.flex.keys[i], s.flex.masks[i] & TYPE_BITS);
+                let ok = m != 0 && admits(admit, k) && serves(k, m);
+                u32::from(ok) * u32::from(s.flex.counts[i])
+            });
+            let multi = (0..usize::from(s.multi.len)).map(|b| {
+                let best = (0..usize::from(s.multi.n_alts[b]))
+                    .filter(|&j| {
+                        let k = s.multi.alt_key[b][j];
+                        match s.multi.alt_mask[b][j] {
+                            0 => admits(admit, k) && serves(k, type_mask(k)),
+                            GEN_ONLY => has(&G_GENERIC),
+                            m => admits(admit, k) && serves(k, m & TYPE_BITS),
+                        }
+                    })
+                    .map(|j| u32::from(s.multi.alt_amt[b][j]))
+                    .max();
+                u32::from(s.multi.count[b]) * best.unwrap_or(0)
+            });
+            cells.chain(flex).chain(multi).sum::<u32>() >= need
+        })
+    }
+
+    /// CR 601.2g: leaving out the groups without pips changes no answer, over
+    /// random supplies and costs.
+    #[test]
+    fn the_bound_equals_the_bound_over_all_sets() {
+        let mut x = 0x9e37_79b9_7f4a_7c15u64;
+        let mut draw = move |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 20) % n
+        };
+        let mut seen = [0u32; 2];
+        for _ in 0..4_000 {
+            let mut s = Supply::of([0; mana::CELLS]);
+            for (i, c) in s.cells.iter_mut().enumerate().take(draw(4) as usize) {
+                let attr = if draw(4) == 0 { mana::SNOW } else { 0 } | mana::GENERIC;
+                *c = mana::word(mana::key(0, i as u8, attr), 1 + draw(3) as u8);
+            }
+            for _ in 0..1 + draw(3) {
+                let keys = [key(draw(6) as u8), key(draw(6) as u8)];
+                let masks = [0, 0, 0x1f, GEN_ONLY].map(|m| if draw(2) == 0 { 0 } else { m });
+                let amts = [1 + draw(3) as u8, 1 + draw(3) as u8];
+                assert!(s.multi.push_with(&keys, &amts, &masks[2..]));
+            }
+            for _ in 0..draw(3) {
+                assert!(s.flex.push(key(draw(6) as u8), 1 + draw(63) as u8));
+            }
+            let mut pips: Pips = [0; 8];
+            for _ in 0..1 + draw(4) {
+                pips[draw(8) as usize] += 1 + draw(2) as u8;
+            }
+            let got = within_bounds(&s, &pips, 0);
+            assert_eq!(got, over_all_sets(&s, &pips, 0), "{pips:?} from {s:?}");
+            seen[usize::from(got)] += 1;
+        }
+        assert!(seen.iter().all(|&n| n > 200), "both answers: {seen:?}");
+    }
+
+    /// The work of the bound grows with the kinds of pip in the cost, not with
+    /// the kinds there are: {5}{G}{G} has three sets to try, not 255.
+    #[test]
+    fn the_bound_tries_only_sets_the_cost_names() {
+        let sets = |pips: Pips| {
+            let mut seen = [false; 256];
+            for set in demand_sets(&pips.wide()) {
+                assert!(!core::mem::replace(&mut seen[set as usize], true), "twice");
+            }
+            assert!(!seen[0], "the empty set");
+            seen.iter().filter(|&&s| s).count()
+        };
+        assert_eq!(sets([0, 0, 0, 0, 2, 0, 0, 5]), 3);
+        assert_eq!(sets([0, 0, 0, 0, 1, 0, 0, 0]), 1);
+        assert_eq!(sets([0; 8]), 0);
+        assert_eq!(sets([1; 8]), 255);
     }
 
     /// CR 106.1: a one-type alternative adds all its units of one type its

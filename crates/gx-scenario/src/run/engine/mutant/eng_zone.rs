@@ -51,6 +51,9 @@ group! {
     /// `COUNT_DISTINCT` of powers reads the printed power, not the power
     /// after every effect (wrong, CR 208.1, 613).
     DistinctReadsPrintedPower,
+    /// `COUNT_DISTINCT` of names counts the named objects, not their
+    /// different names (wrong, CR 201.2).
+    DistinctNamesCountsObjects,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -68,6 +71,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ColourCountOne, "colour-count-one"),
     (M::DistinctCountsObjects, "distinct-counts-objects"),
     (M::DistinctReadsPrintedPower, "distinct-reads-printed-power"),
+    (M::DistinctNamesCountsObjects, "distinct-names-counts-objects"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -146,6 +150,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["208.1"],
         &["the-different-powers-are-counted-after-every-effect"],
     ),
+    (
+        M::DistinctNamesCountsObjects,
+        &["107.1"],
+        &["the-different-names-among-a-group-count-once-each"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -163,4 +172,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ColourCountOne, "gx-core::exec::each"),
     (M::DistinctCountsObjects, "gx-core::exec::query"),
     (M::DistinctReadsPrintedPower, "gx-core::exec::query"),
+    (M::DistinctNamesCountsObjects, "gx-core::exec::query"),
 ];

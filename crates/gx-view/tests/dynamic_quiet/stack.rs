@@ -1,0 +1,120 @@
+//! A change on the stack alone moves no counted size and no condition (CR
+//! 604.3, 611.3a): the pull walks the changed slot and not the members again.
+
+use super::*;
+use gx_view::sba_cand::counter;
+
+/// Permanents beside the source of the static.
+const OTHERS: u16 = 12;
+/// The slot of the object on the stack.
+const TOP: u16 = OTHERS + 2;
+
+/// `card` in slot 0 with [`OTHERS`] creatures of seat 0, all read.
+fn board(card: u16) -> World {
+    let mut w = World::new();
+    w.create(0, 0, card);
+    for s in 1..=OTHERS {
+        w.create(0, u32::from(s), HOST);
+    }
+    let _ = w.pt(0);
+    let _ = w.pull_sba();
+    w
+}
+
+/// Puts `card` of seat 0 in slot [`TOP`] of `to`.
+fn put(w: &mut World, card: u16, to: u8) {
+    w.em(Event::zone_move(
+        0,
+        u32::from(TOP),
+        pack_dest(to, Pos::Top),
+        Cause::Create,
+    )
+    .with_b(u32::from(card)));
+}
+
+fn go(w: &mut World, to: u8, cause: Cause) {
+    let o = w.obj(TOP);
+    w.em(Event::zone_move(0, o, pack_dest(to, Pos::Top), cause));
+}
+
+/// Pulls `chars`: the entries and slots its refresh tested, and the power of
+/// the first creature beside the source.
+fn cost(w: &mut World) -> (u32, i16) {
+    let r = chars::pull(&*w.g, &mut *w.d, &w.p, &mut *w.w).expect("chars");
+    let n = match r {
+        Pull::Refreshed { entries, .. } => entries,
+        _ => 0,
+    };
+    (n, chars::get(&w.d.view(), 1).expect("slot").power)
+}
+
+/// An ability put on the stack, and one that leaves it, walk one slot beside a
+/// counted size and beside a condition that counts permanents. A creature that
+/// enters walks them all.
+#[test]
+fn an_ability_on_the_stack_walks_no_member() {
+    let others = i16::try_from(OTHERS).expect("small");
+    for (card, power) in [(LEGION, 3 + others), (BANNER, 4)] {
+        let mut w = board(card);
+        for round in 0..3 {
+            put(&mut w, HOST, zone::stack(N));
+            let (n, p) = cost(&mut w);
+            assert!(n < 4, "{card}: put on the stack, {n} tested");
+            assert_eq!(p, power, "{card} round {round}");
+            assert_eq!(cost(&mut w), (0, power), "{card}: nothing more to read");
+            go(&mut w, zone::NONE, Cause::Cease);
+            let (n, p) = cost(&mut w);
+            assert!(n < 4, "{card}: left the stack, {n} tested");
+            assert_eq!(p, power, "{card} round {round}");
+        }
+        put(&mut w, HOST, zone::battlefield(N));
+        let (n, p) = cost(&mut w);
+        assert!(n > u32::from(OTHERS), "{card}: a creature enters, {n} tested");
+        assert_eq!(p, if card == LEGION { power + 1 } else { power }, "{card}");
+    }
+}
+
+/// CR 604.3: a spell on the stack with a counted size is sized from the board,
+/// although only its own slot changed.
+#[test]
+fn a_counted_spell_on_the_stack_counts_the_board() {
+    let others = i16::try_from(OTHERS).expect("small");
+    let mut w = board(LEGION);
+    put(&mut w, SWARM, zone::stack(N));
+    let _ = cost(&mut w);
+    let top = usize::from(TOP);
+    assert_eq!(w.pt(top), (1 + others, 1 + others), "on the stack");
+    // The spell is walked alone, with a work area that holds nothing.
+    *w.w = Scratch::ZERO;
+    let o = w.obj(TOP);
+    w.em(Event::new(EventKind::AddCounters, 0)
+        .with_seat(gx_state::event::SEAT_NONE)
+        .with_a(o)
+        .with_c(u32::from(counter::CHARGE) | (1 << 8)));
+    assert_eq!(w.pt(top), (1 + others, 1 + others), "a counter on it");
+    w.leave(1);
+    assert_eq!(w.pt(top), (others, others), "a creature dies");
+    go(&mut w, zone::battlefield(N), Cause::Resolve);
+    // It counts itself, and the other static adds the same number again.
+    let n = 1 + others;
+    assert_eq!(w.pt(top), (2 * n, 2 * n), "resolved");
+}
+
+/// CR 611.3a: an entry that reaches no walked object decides no condition. An
+/// ability on the stack asks none, a creature that enters asks.
+#[test]
+fn an_ability_on_the_stack_decides_no_condition() {
+    let mut w = board(BANNER);
+    let asked = |w: &mut World| {
+        let before = w.p.args.get();
+        let _ = cost(w);
+        w.p.args.get() - before
+    };
+    put(&mut w, HOST, zone::stack(N));
+    let on = asked(&mut w);
+    go(&mut w, zone::NONE, Cause::Cease);
+    let off = asked(&mut w);
+    put(&mut w, HOST, zone::battlefield(N));
+    assert_ne!(asked(&mut w), 0, "a creature enters");
+    assert_eq!((on, off), (0, 0), "the stack alone");
+}

@@ -286,6 +286,7 @@ impl Exec<'_> {
                 let st = (&*r.slots, &*r.counter_spill);
                 gx_view::chars::fill_worn(&mut c, f, (&v, prog), st, si);
                 gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
+                gx_view::chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
                 pf::test(f, &c, &cx)
             }));
         }
@@ -296,6 +297,8 @@ impl Exec<'_> {
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, o);
         let mut c = gx_view::chars::candidate(prog, &e, o, f, slot);
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, o);
+        // CR 702.51a: a departed member has the face it had.
+        gx_view::chars::fill_family(&mut c, f, prog, &e);
         Ok(pf::test(f, &c, &cx))
     }
 
@@ -404,6 +407,9 @@ pub(crate) fn activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         ExecError::Choose {
             kind: kind::PAY, ..
         } => super::pay::pay_activate(cx, f, e, pc),
+        ExecError::Choose {
+            kind: kind::OPTION, ..
+        } => option::option_activate(cx, f, e, pc),
         _ => Err(exec_error(e, pc)),
     }
 }
