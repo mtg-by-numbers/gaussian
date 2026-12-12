@@ -231,6 +231,9 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
         // CR 508.1a, 508.3a: the attacker's controller is the attacking
         // player; `atkwith::cond` counts the declaration.
+        // CR 508.3b: no seat relation; the attackers' own filter says whose
+        // creatures count, and `atkwith::cond` counts them per player.
+        T::AttacksPlayer { attackers, .. } => (On::Attacks, seat::ANY, attackers),
         T::AttacksWith {
             players, attackers, ..
         } => (

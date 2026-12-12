@@ -29,6 +29,11 @@ pub const ONCE_EACH_TURN: u8 = 0x08;
 /// for every source that passes its test (CR 603.2, 510.2, 120.3), not
 /// once per source and recipient; its event amount is the sum.
 pub const PER_RECIPIENT: u8 = 0x20;
+/// An attack row (`On::Attacks`) with [`BATCH`] triggers once for each player
+/// the declaration attacks, not once a declaration (CR 508.3b, 603.2c): it
+/// reuses this bit as `FOR_MANA` does on a tap row, so every test of it also
+/// checks the row's `On`.
+pub const PER_PLAYER: u8 = PER_RECIPIENT;
 /// A damage row (`On::Damage`) triggers once per source of a batch, for
 /// every recipient that passes its test (CR 603.2, 603.2c, 510.2, 120.3),
 /// not once per source and recipient; its event amount is the sum. It shares

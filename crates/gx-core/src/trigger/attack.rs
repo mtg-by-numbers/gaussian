@@ -139,6 +139,92 @@ pub(super) fn first<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     true
 }
 
+/// What a declared attacker `obj` attacks, `None` when it
+/// was declared against (a seat or an object, CR 508.1b), `None` when it is
+/// not in the combat table as an attacker.
+pub(super) fn declared_target<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<u32> {
+    (0..n_rows(g)).find_map(|i| {
+        let c = row(g, i)?;
+        (c.obj == obj && is(g, &c, combat_role::ATTACKER)).then_some(c.declared_target)
+    })
+}
+
+/// How many creatures passing `f` were declared as attacking the player the
+/// `DeclareAttacker` event `ev` attacks (CR 508.1b, 508.3b), 0 when it attacks
+/// a planeswalker or a battle; an attacker that entered attacking was never
+/// declared (CR 508.4). The combat table already holds the whole declaration.
+///
+/// Cost: one pass over the combat rows, and a `chars` read for each row of
+/// that player; only a per-player attack row asks.
+pub(super) fn count_on_player<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn gx_view::derive::Program,
+    f: &gx_prog::filter::Filter,
+    cx: &gx_prog::filter::FilterCx,
+    ev: &Event,
+) -> i32 {
+    if ev.b >= SEAT_LIMIT && !gx_state::mutant::on("attack-per-player-counts-walkers") {
+        return 0;
+    }
+    let v = d.view();
+    let mut n = 0;
+    for i in 0..n_rows(g) {
+        let Some(c) = row(g, i) else { continue };
+        if !is(g, &c, combat_role::ATTACKER)
+            || c.flags & combat_flag::ENTERED != 0
+            || c.declared_target != ev.b
+        {
+            continue;
+        }
+        n += i32::from(super::cond::obj_matches(
+            (g, &v, prog),
+            (c.obj, f, cx),
+            false,
+        ));
+    }
+    n
+}
+
+/// Whether match `ev` of entry `e`, a "one or more attack a player" row
+/// ([`this::PER_PLAYER`] on an `On::Attacks` row), opens a trigger for a
+/// player no earlier match of the same ability already covers (CR 603.2c,
+/// 508.3b): the earlier leaders each name the player their attacker attacks.
+/// A row without the bit is `false`, so its later matches stay folded into the
+/// first (one trigger a declaration).
+#[cold]
+#[inline(never)]
+pub(super) fn opens_new_player<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    (idx, e): (
+        &gx_view::trig_index::TrigIndex<'_>,
+        &gx_state::store::d08_triggers::TrigEntry,
+    ),
+    (ev, m): (&Event, &super::Matches),
+) -> bool {
+    if e.subject_filter & gx_view::trig_index::filter::PROGRAM == 0 {
+        return false;
+    }
+    let Some(t) = prog.trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD) else {
+        return false;
+    };
+    if t.on != gx_prog::spell::On::Attacks
+        || t.this & gx_prog::spell::this::PER_PLAYER == 0
+        || gx_state::mutant::on("attack-per-player-once-a-declaration")
+    {
+        return false;
+    }
+    if gx_state::mutant::on("attack-per-player-once-a-creature") {
+        return true;
+    }
+    !m.as_slice().iter().any(|x| {
+        super::group::same_ability(&idx.entry(usize::from(x.entry)), e)
+            && x.ctl & super::group::BATCH_CONT == 0
+            && declared_target(g, x.subject) == Some(ev.b)
+    })
+}
+
 /// Observes `rows` (already folded into the store) as one closing after-write
 /// batch (CR 508.1k, 508.1m, 508.2a): refreshes `trig_index` (and `chars`),
 /// collects all phase-4 matches over `rows`, and emits their `TriggerPend`
