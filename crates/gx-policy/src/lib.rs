@@ -155,6 +155,22 @@ pub trait Policy {
     fn forced(&mut self, _kind: DecisionKind) -> bool {
         false
     }
+    /// Turns the policy's own per-turn repeat check ([`repeat`]) on or off. A
+    /// search's walk policies are off: the searcher keeps the seat's turn
+    /// history at its roots, so the walks hash no view for it. The default
+    /// does nothing.
+    fn track_repeat(&mut self, _on: bool) {}
+    /// Copies `src` into `self` for a walk resumed from a saved point: like
+    /// `clone_from`, but a policy may leave out memory that only guards the
+    /// real game, which the search's own root check covers (the turn history
+    /// of [`repeat`]: an empty one costs a few stores, not a copy of its
+    /// arrays). The default is `clone_from`.
+    fn fork_from(&mut self, src: &Self)
+    where
+        Self: Sized + Clone,
+    {
+        self.clone_from(src);
+    }
 }
 
 /// The one call every driver makes: builds the board, the seat view of

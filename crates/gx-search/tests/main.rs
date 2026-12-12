@@ -22,6 +22,7 @@ files! {
     fair = "fair.rs",
     held_worlds = "held_worlds.rs",
     playout = "playout.rs",
+    repeat = "repeat.rs",
     sim = "sim.rs",
     tree = "tree.rs",
     tree_opts = "tree_opts.rs",

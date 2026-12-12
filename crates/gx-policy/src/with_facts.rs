@@ -39,7 +39,7 @@ impl<'f, P> WithFacts<'f, P> {
     }
 }
 
-impl<P: Policy> Policy for WithFacts<'_, P> {
+impl<P: Policy + Clone> Policy for WithFacts<'_, P> {
     fn info(&self) -> &'static Info {
         self.inner.info()
     }
@@ -58,5 +58,16 @@ impl<P: Policy> Policy for WithFacts<'_, P> {
 
     fn forced(&mut self, kind: DecisionKind) -> bool {
         self.inner.forced(kind)
+    }
+
+    fn track_repeat(&mut self, on: bool) {
+        self.inner.track_repeat(on);
+    }
+
+    fn fork_from(&mut self, src: &Self)
+    where
+        Self: Sized + Clone,
+    {
+        self.inner.fork_from(&src.inner);
     }
 }

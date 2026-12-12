@@ -301,6 +301,21 @@ impl Cands {
         self.as_slice().iter().map(|c| c.key)
     }
 
+    /// Drops every candidate after the first (the base answer) for which
+    /// `gone` holds, counting each as cut.
+    pub fn drop_after_lead(&mut self, mut gone: impl FnMut(&Cand) -> bool) {
+        let mut kept = 1usize;
+        for i in 1..usize::from(self.n) {
+            if gone(&self.c[i]) {
+                self.cut += 1;
+            } else {
+                self.c[kept] = self.c[i];
+                kept += 1;
+            }
+        }
+        self.n = kept.min(usize::from(self.n)) as u8;
+    }
+
     /// The candidate with key `k`.
     pub fn find(&self, k: EdgeKey) -> Option<&Cand> {
         self.as_slice().iter().find(|c| c.key == k)

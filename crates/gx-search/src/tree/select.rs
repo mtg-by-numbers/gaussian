@@ -12,6 +12,7 @@
 //! table on, only in [`Searcher::tt_reserve`], which is why the table is built
 //! before the first `run` and never during one.
 
+use gx_policy::repeat::TurnHistory;
 use gx_policy::seed::{self, tag};
 use gx_policy::{Ctx as PolCtx, Heuristic, Policy};
 use gx_state::event::EmitStore;
@@ -169,6 +170,13 @@ pub struct Searcher<'a, P = Heuristic> {
     sim_codes: Option<Box<[u32; CODES]>>,
     play_codes: Option<Box<[u32; CODES]>>,
     program: &'a dyn Program,
+    /// Each seat's turn history at its searched roots, kept across a game's
+    /// runs (the walk policies are reset every simulation).
+    repeat: [TurnHistory; SEATS],
+    /// The run's root, observed in `repeat` (a priority root only).
+    root_seen: Option<walk::RootKey>,
+    /// The repeat guard is on ([`Self::with_repeat_guard`]).
+    guard: bool,
 }
 
 impl<'a> Searcher<'a, Heuristic> {
@@ -181,7 +189,10 @@ impl<'a> Searcher<'a, Heuristic> {
 impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// The tree search over `program` with `pol` as its base policy. The
     /// slabs are empty until the first `run`.
-    pub fn with_policy(program: &'a dyn Program, pol: P) -> Self {
+    pub fn with_policy(program: &'a dyn Program, mut pol: P) -> Self {
+        // A walk hashes no view for the policy's own repeat check: the root's
+        // history ([`Self::with_repeat_guard`]) guards the real game.
+        pol.track_repeat(false);
         let pols = core::array::from_fn(|_| pol.clone());
         Self {
             probe: pol.clone(),
@@ -198,7 +209,20 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             sim_codes: Some(Box::new([0u32; CODES])),
             play_codes: Some(Box::new([0u32; CODES])),
             program,
+            repeat: [TurnHistory::NEW; SEATS],
+            guard: false,
+            root_seen: None,
         }
+    }
+
+    /// Guards a game's real choices against repeats (CR 732.2a, 104.4b): the
+    /// searcher keeps each seat's turn history across [`Self::run`]s, a root
+    /// whose candidate led back to a state seen this turn is dropped. Off by
+    /// default, so one root searched twice gives one outcome; a driver
+    /// that plays a game's choices turns it on.
+    pub fn with_repeat_guard(mut self) -> Self {
+        self.guard = true;
+        self
     }
 
     /// The tree of the last run.
@@ -300,6 +324,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             root_key = Some(tt.key(self.seat_root.store(), seat));
         }
         let Some(rp) = self.root_point(root, cx, cfg, &mut out) else {
+            self.note_root(root, out.choice);
             return out;
         };
         let sim_budget = adapt_budget(cfg, sim_budget, rp.prior.as_ref(), self.seat_root.store());
@@ -374,6 +399,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             }
         }
         self.choose(r0, &rp.cands, &rp.plans, cfg.temp, cx.seed, &mut out);
+        self.note_root(root, out.choice);
         out.plan_merged += u32::from(rp.plans.merged);
         out
     }
@@ -419,6 +445,39 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         first - second > sims - j
     }
 
+    /// Observes a priority root in the seat's turn history, and moves a
+    /// banned base answer `base` to the pass (CR 732.2a, 104.4b).
+    fn observe_root(&mut self, root: &Root<'_>, seat: u8, base: u16) -> u16 {
+        self.root_seen = None;
+        if !self.guard {
+            return base;
+        }
+        let hist = &mut self.repeat[usize::from(seat)];
+        self.root_seen = walk::RootKey::observe(&mut self.world, self.program, hist, &root.dec);
+        self.root_seen
+            .as_ref()
+            .map_or(base, |rk| rk.lead(hist, root.codes, base))
+    }
+
+    /// Drops the candidates that led back to a state seen this turn.
+    fn drop_repeats(&self, root: &Root<'_>, seat: u8, rc: &mut Cands) {
+        let Some(rk) = &self.root_seen else { return };
+        let hist = &self.repeat[usize::from(seat)];
+        rc.drop_after_lead(|c| {
+            root.codes
+                .get(usize::from(c.code))
+                .is_some_and(|&k| rk.banned(hist, k))
+        });
+    }
+
+    /// Records the root's choice, so a return to its state is seen.
+    fn note_root(&mut self, root: &Root<'_>, choice: u16) {
+        if let Some(rk) = self.root_seen {
+            let hist = &mut self.repeat[usize::from(root.answerer())];
+            rk.record(hist, root.codes, choice);
+        }
+    }
+
     /// The base answer and the root's candidates, read in world 0 (or a
     /// plain copy of the seat root when world 0 is refused); `None` when the
     /// root is not searched.
@@ -454,6 +513,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             root.codes,
             &pcx,
         );
+        out.base = self.observe_root(root, seat, out.base);
         out.choice = out.base;
         if cfg.land_first && walk::land_first(&root.dec, root.codes, out.base) {
             // The base plays a land: played, not searched (`land_first`).
@@ -483,6 +543,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             plans = p;
             rc
         };
+        let mut rc = rc;
+        self.drop_repeats(root, seat, &mut rc);
         out.raw_keyed += u32::from(rc.raw);
         out.cut += u32::from(rc.cut);
         out.root_n = rc.n;
@@ -654,7 +716,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// Restores and resets every seat's policy for one simulation.
     fn reset(&mut self, seed: u64) {
         for (s, p) in self.pols.iter_mut().enumerate() {
-            p.clone_from(&self.pol);
+            p.fork_from(&self.pol);
             p.reset(seed, s as u8);
         }
     }

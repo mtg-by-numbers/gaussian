@@ -108,7 +108,7 @@ pub(super) struct Snaps<P> {
     per: [u16; MAX_HELD as usize],
 }
 
-impl<P: Clone> Snaps<P> {
+impl<P: Clone + gx_policy::Policy> Snaps<P> {
     /// No slots.
     pub(super) fn new() -> Self {
         Self {
@@ -214,7 +214,7 @@ impl<P: Clone> Snaps<P> {
         s.kids = 0;
         fk::fork(&w.g, &w.d, &mut s.g, &mut s.d);
         for (q, p) in s.pols.iter_mut().zip(pols) {
-            q.clone_from(p);
+            q.fork_from(p);
         }
         let (dec, codes, cands, plans) = point;
         s.dec = Some(dec);
@@ -280,7 +280,7 @@ impl<P: Clone> Snaps<P> {
         fk::fork(&s.g, &s.d, &mut w.g, &mut w.d);
         legal::clear_tag(&mut w.x.legal_tag);
         for (p, q) in pols.iter_mut().zip(&s.pols) {
-            p.clone_from(q);
+            p.fork_from(q);
         }
     }
 }

@@ -77,6 +77,28 @@ impl Memory {
         blocked_atk: 0,
         repeat: TurnHistory::NEW,
     };
+
+    /// [`Self::NEW`] in place, without rewriting the turn history's arrays.
+    fn clear(&mut self) {
+        self.mulled = false;
+        self.no_cast = NEVER;
+        self.no_attack = NEVER;
+        self.attacking = false;
+        self.blocked = 0;
+        self.blocked_atk = 0;
+        self.repeat.clear();
+    }
+
+    /// `src`'s memory but the turn history, which starts empty.
+    fn fork_from(&mut self, src: &Self) {
+        self.mulled = src.mulled;
+        self.no_cast = src.no_cast;
+        self.no_attack = src.no_attack;
+        self.attacking = src.attacking;
+        self.blocked = src.blocked;
+        self.blocked_atk = src.blocked_atk;
+        self.repeat.clear();
+    }
 }
 
 /// The heuristic policy.
@@ -237,7 +259,18 @@ impl Policy for Heuristic {
     }
 
     fn reset(&mut self, _seed: u64, _seat: u8) {
-        self.m = Memory::NEW;
+        self.m.clear();
+    }
+
+    fn track_repeat(&mut self, on: bool) {
+        self.m.repeat.track(on);
+    }
+
+    fn fork_from(&mut self, src: &Self)
+    where
+        Self: Sized + Clone,
+    {
+        self.m.fork_from(&src.m);
     }
 
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {

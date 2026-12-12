@@ -35,6 +35,7 @@
 //! would only move the tie draws.
 
 use gx_core::control::Decision;
+use gx_policy::repeat::TurnHistory;
 use gx_policy::seed::{self, tag};
 use gx_policy::{Ctx as PolCtx, Heuristic, Policy};
 use gx_state::event::EmitStore;
@@ -179,6 +180,12 @@ pub struct Searcher<'a, P = Heuristic> {
     seat_root: SeatRoot,
     /// The program the game plays.
     program: &'a dyn Program,
+    /// Each seat's turn history at its roots, kept across a game's runs.
+    repeat: [TurnHistory; SEATS],
+    /// The run's root, observed in `repeat` (a priority root only).
+    root_seen: Option<walk::RootKey>,
+    /// The repeat guard is on ([`Self::with_repeat_guard`]).
+    guard: bool,
 }
 
 impl<'a> Searcher<'a, Heuristic> {
@@ -191,7 +198,10 @@ impl<'a> Searcher<'a, Heuristic> {
 
 impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// The flat strategy over `program` with `pol` as its base policy.
-    pub fn with_policy(program: &'a dyn Program, pol: P) -> Self {
+    pub fn with_policy(program: &'a dyn Program, mut pol: P) -> Self {
+        // A walk hashes no view for the policy's own repeat check: the root's
+        // history ([`Self::with_repeat_guard`]) guards the real game.
+        pol.track_repeat(false);
         let pols = core::array::from_fn(|_| pol.clone());
         Self {
             pol,
@@ -201,7 +211,20 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             eval: Evaluator::default(),
             seat_root: SeatRoot::new(),
             program,
+            repeat: [TurnHistory::NEW; SEATS],
+            guard: false,
+            root_seen: None,
         }
+    }
+
+    /// Guards a game's real choices against repeats (CR 732.2a, 104.4b): the
+    /// searcher keeps each seat's turn history across [`Self::run`]s, a root
+    /// whose candidate led back to a state seen this turn is dropped. Off by
+    /// default, so one root searched twice gives one outcome; a driver
+    /// that plays a game's choices turns it on.
+    pub fn with_repeat_guard(mut self) -> Self {
+        self.guard = true;
+        self
     }
 
     /// The evaluator `Leaf::Mix` scores with ([`Evaluator::default`], the
@@ -254,18 +277,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let seed0 = seed::stream(cx.seed, tag::SIMULATION, 0);
         self.reset(seed0);
         let ws0 = world_seed(cx.seed, 0);
-        match self
-            .world
-            .build(&mut self.redeal, &self.seat_root, root, seat, ws0)
-        {
-            Ok(dec) => out.base = self.root_answer(root, &dec, seat, seed0),
-            Err(why) => {
-                self.count_refusal(&mut out, why);
-                self.world.copy(&self.seat_root);
-                out.base = self.root_answer(root, &root.dec, seat, seed0);
-            }
-        }
-        let (cand, n_cand) = candidates(root, cfg, &mut out);
+        out.base = self.base_at_root(root, seat, (seed0, ws0), &mut out);
+        let (cand, n_cand) = candidates(root, cfg, &mut out, |i| self.banned_at(root, seat, i));
         let walk_cfg = WalkCfg::at(seat, cfg.walk_cap);
         for j in 0..cfg.sims {
             if stop.stop(j) {
@@ -343,7 +356,62 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 out.stopped = true;
             }
         }
+        self.note_root(root, out.choice);
         out
+    }
+
+    /// The base answer at the root, in world 0 or (a refused redeal) a plain
+    /// copy of the seat root, then checked against the turn history.
+    fn base_at_root(
+        &mut self,
+        root: &Root<'_>,
+        seat: u8,
+        seeds: (u64, u64),
+        out: &mut Outcome,
+    ) -> u16 {
+        let (seed0, ws0) = seeds;
+        let base = match self
+            .world
+            .build(&mut self.redeal, &self.seat_root, root, seat, ws0)
+        {
+            Ok(dec) => self.root_answer(root, &dec, seat, seed0),
+            Err(why) => {
+                self.count_refusal(out, why);
+                self.world.copy(&self.seat_root);
+                self.root_answer(root, &root.dec, seat, seed0)
+            }
+        };
+        self.observe_root(root, seat, base)
+    }
+
+    /// Observes a priority root in the seat's turn history, and moves a
+    /// banned base answer `base` to the pass (CR 732.2a, 104.4b).
+    fn observe_root(&mut self, root: &Root<'_>, seat: u8, base: u16) -> u16 {
+        self.root_seen = None;
+        if !self.guard {
+            return base;
+        }
+        let hist = &mut self.repeat[usize::from(seat)];
+        self.root_seen = walk::RootKey::observe(&mut self.world, self.program, hist, &root.dec);
+        self.root_seen
+            .as_ref()
+            .map_or(base, |rk| rk.lead(hist, root.codes, base))
+    }
+
+    /// Whether code `i` of the root led back to a state seen this turn.
+    fn banned_at(&self, root: &Root<'_>, seat: u8, i: usize) -> bool {
+        let hist = &self.repeat[usize::from(seat)];
+        self.root_seen
+            .as_ref()
+            .is_some_and(|rk| rk.banned(hist, root.codes[i]))
+    }
+
+    /// Records the root's choice, so a return to its state is seen.
+    fn note_root(&mut self, root: &Root<'_>, choice: u16) {
+        if let Some(rk) = self.root_seen {
+            let hist = &mut self.repeat[usize::from(root.answerer())];
+            rk.record(hist, root.codes, choice);
+        }
     }
 
     /// The base policy's answer at the root, asked in the world `dec` is
@@ -420,7 +488,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// Restores and resets every seat's policy for one simulation.
     fn reset(&mut self, seed: u64) {
         for (s, p) in self.pols.iter_mut().enumerate() {
-            p.clone_from(&self.pol);
+            p.fork_from(&self.pol);
             p.reset(seed, s as u8);
         }
     }
@@ -435,7 +503,12 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
 
 /// The root's candidates: the base answer first, then the other codes in list
 /// order, cut to `cfg.candidates`, and how many there are.
-fn candidates(root: &Root<'_>, cfg: &Config, out: &mut Outcome) -> ([u16; MAX_CANDIDATES], usize) {
+fn candidates(
+    root: &Root<'_>,
+    cfg: &Config,
+    out: &mut Outcome,
+    banned: impl Fn(usize) -> bool,
+) -> ([u16; MAX_CANDIDATES], usize) {
     let cap = usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8));
     let mut cand = [0u16; MAX_CANDIDATES];
     cand[0] = out.base;
@@ -444,7 +517,7 @@ fn candidates(root: &Root<'_>, cfg: &Config, out: &mut Outcome) -> ([u16; MAX_CA
         if n >= cap {
             break;
         }
-        if i as u16 == out.base {
+        if i as u16 == out.base || banned(i) {
             continue;
         }
         cand[n] = i as u16;

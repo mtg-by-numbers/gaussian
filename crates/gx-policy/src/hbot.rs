@@ -277,6 +277,34 @@ impl Memory {
         plan: block::Plan::NEW,
         repeat: TurnHistory::NEW,
     };
+
+    /// [`Self::NEW`] in place, without rewriting the turn history's arrays.
+    fn clear(&mut self) {
+        self.mulled = false;
+        self.no_cast = NEVER;
+        self.no_attack = NEVER;
+        self.attacking = false;
+        self.acts = Acts::NEW;
+        self.overflow = false;
+        self.combat = (NEVER, 0);
+        self.declared = 0;
+        self.plan = block::Plan::NEW;
+        self.repeat.clear();
+    }
+
+    /// `src`'s memory but the turn history, which starts empty.
+    fn fork_from(&mut self, src: &Self) {
+        self.mulled = src.mulled;
+        self.no_cast = src.no_cast;
+        self.no_attack = src.no_attack;
+        self.attacking = src.attacking;
+        self.acts = src.acts;
+        self.overflow = src.overflow;
+        self.combat = src.combat;
+        self.declared = src.declared;
+        self.plan = src.plan;
+        self.repeat.clear();
+    }
 }
 
 /// The default policy port, stage by stage.
@@ -545,7 +573,20 @@ impl Policy for Hbot {
     }
 
     fn reset(&mut self, _seed: u64, _seat: u8) {
-        self.m = Memory::NEW;
+        self.m.clear();
+    }
+
+    fn track_repeat(&mut self, on: bool) {
+        self.m.repeat.track(on);
+        self.fallback.track_repeat(on);
+    }
+
+    fn fork_from(&mut self, src: &Self)
+    where
+        Self: Sized + Clone,
+    {
+        self.m.fork_from(&src.m);
+        self.fallback.fork_from(&src.fallback);
     }
 
     /// A priority decision with one legal action, the pass (CR 117.3d).
