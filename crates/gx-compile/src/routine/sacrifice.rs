@@ -450,6 +450,11 @@ impl ThisWay {
         }
     }
 
+    /// Whether an earlier instruction recorded a move for a later read.
+    pub(crate) fn has_moves(&self) -> bool {
+        !self.moves.is_empty()
+    }
+
     /// Whether a later return reads the exile of the effect being compiled.
     pub(super) fn returns(&self) -> bool {
         self.at < 8 && self.returns & (1 << self.at) != 0
