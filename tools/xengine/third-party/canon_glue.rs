@@ -831,6 +831,28 @@ impl Canon {
         (0..game.state.players.len()).map(|s| self.library_refs(game, s as u8)).collect()
     }
 
+    /// Each seat's hand by ref: what [`Self::observe_discards`] compares an answer's discards with.
+    pub(crate) fn hands(&mut self, game: &Game) -> Vec<Vec<u16>> {
+        self.follow(game);
+        (0..game.state.players.len()).map(|s| self.zone_refs(game, Zone::hand(PlayerId(s as u8)))).collect()
+    }
+
+    fn zone_refs(&self, game: &Game, zone: Zone) -> Vec<u16> {
+        game.state.zone(zone).iter().map(|&o| self.refs.get(o).unwrap_or(REF_NONE)).collect()
+    }
+
+    /// Writes an `R … c` line for the cards the answer moved from a seat's hand to its graveyard, the first put there
+    /// first. Partner B does not say whether a card was picked at random; gaussian reads the line only where its own is.
+    pub(crate) fn observe_discards(&mut self, game: &Game, before: &[Vec<u16>]) {
+        self.follow(game);
+        for (seat, old) in (0u8..).zip(before) {
+            let yard = self.zone_refs(game, Zone::graveyard(PlayerId(seat)));
+            if let Some(line) = observed_discard(self.sess.game, self.sess.k, seat, old, &yard) {
+                self.sess.side(&line);
+            }
+        }
+    }
+
     fn library_refs(&self, game: &Game, seat: u8) -> Vec<u16> {
         game.state.library_cards(PlayerId(seat)).map(|o| self.refs.get(o).unwrap_or(REF_NONE)).collect()
     }

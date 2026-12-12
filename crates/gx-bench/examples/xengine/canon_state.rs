@@ -21,6 +21,7 @@ use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, status};
 
 /// Chance source wrapping `Rng` that counts every random draw or shuffle.
+#[derive(Clone)]
 pub struct CountingRng {
     inner: Rng,
     pub draws: u64,
