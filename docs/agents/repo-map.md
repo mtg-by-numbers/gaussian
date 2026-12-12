@@ -8,14 +8,14 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `.github` | Workflows of the pull request check, merge group, report, pages and pins; code owners | `.github/workflows/gate.yml` | live | area/pipeline |
 | `alloc` | Allocation sign-off ids that tests may allocate under | `alloc/signoffs.toml` | live | area/alloc |
 | `crates` | The Rust workspace, one crate per row of the module map | `Cargo.toml` (root); module map in `docs/hld/00-overview.md` | live | area/core |
-| `deploy` | Demo container image, reference-client overlay and a Kubernetes manifest (the manifest has no caller beyond its doc and a test; experiment #2793) | `deploy/docker/Dockerfile` | live | area/pipeline |
+| `deploy` | Demo container image, reference-client overlay | `deploy/docker/Dockerfile` | live | area/pipeline |
 | `docs` | Design docs, rules maps, glossary, bench pages, blog, reports; the docs site's source | `docs/README.md` | live | area/docs |
 | `ops` | The merge queue's ruleset bodies (`ops/queue`, called only by the lab scripts; experiment #2792) and the CI worker box script (`ops/runner`) | `ops/runner/worker.sh` | live | area/pipeline |
 | `runs` | Run files for the batched `play` example and the PGO training runs | `runs/README.md` | live | area/bench |
 | `scenarios` | The scenario corpus, one `.scn` per rule edge, grouped by CR section | `cargo test -p gx-scenario --test tests corpus::` | live | area/rules |
 | `tools` | Scripts of the gate and its helpers; each subdirectory has its own row below | `tools/gate.sh` | live | area/pipeline |
 | `tools/analytics` | Per-commit analytics rows and the proving page | `tools/analytics/analytics.py` | live | area/docs |
-| `tools/bench` | Bench runner, regression gate, bench pages and charts; `perf_probe.py` and `hw.py` are run by hand only (`hw.py` is experiment #2794) | `tools/bench/regress.py` | live | area/bench |
+| `tools/bench` | Bench runner, regression gate, bench pages and charts | `tools/bench/regress.py` | live | area/bench |
 | `tools/build` | Bazel macros, the card-data repository rule and the data-listing test | `tools/build/oracle.bzl` | live | area/pipeline |
 | `tools/cards` | Links the pinned card-data release into a worktree; the card schema check | `tools/cards/fetch.sh` | live | area/front |
 | `tools/ci` | Pull request and merge group helpers: verdict, lanes, owner-ok, benched, sharding, retry, culprit report, queue and lab verbs (the lab scripts are experiment #2792) | `tools/ci/verdict.py` | live | area/pipeline |
