@@ -112,6 +112,7 @@ impl super::Mutation {
             Self::CrCompileKeywordAct(m) => Some(super::cr_compile_keyword_act::toggle(m)),
             Self::CrCompileIncubate(m) => Some(super::cr_compile_incubate::toggle(m)),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),
+            Self::EngAgainCompile(m) => Some(super::eng_again_compile::toggle(m)),
             Self::EngGrantedMechanic(m) => Some(super::eng_granted_mechanic::toggle(m)),
             Self::EngCostFilter(m) => Some(super::eng_cost_filter::toggle(m)),
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),

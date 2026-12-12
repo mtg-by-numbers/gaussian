@@ -45,6 +45,7 @@ pub mod transform;
 
 // The lowering families (`families`): each owns its kinds, version and
 // hooks; with every hook `None` the lowering is today's.
+pub mod again;
 pub mod anyof;
 pub mod arith;
 pub mod atkdef;
