@@ -1,3 +1,4 @@
+# The same two mana pay an activated ability (CR 106.6, 602.2b, 605.3b).
 scenario two-mana-in-any-combination-pays-an-ability
 cites 106.6
 source cr-rule 106.6
@@ -7,10 +8,12 @@ tag x oracle
 def "Ember Bard" oracle c552bd73-ce75-40fd-9d80-9e90b6f45274
 def "Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
 def "Minion" oracle 80b4a9f7-008d-4979-a3df-7637fae68167
+
 [setup]
 card p1 battlefield "Minion" as @m
 card p1 battlefield "Ember Bard" as @f
-card p1 battlefield "Woods" x 2
+card p1 battlefield "Woods" as @w1
+card p1 battlefield "Woods" as @w2
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -18,3 +21,18 @@ priority p1
 
 [expect]
 offered activate @m 0
+
+[actions]
+p1 activate @m
+p1 activate @f
+p1 choose 4
+p1 choose 4
+p1 activate @w1
+p1 activate @w2
+
+[expect]
+tapped @f
+tapped @w1
+tapped @w2
+count p1 stack 1
+pool p1 0
