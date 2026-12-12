@@ -199,6 +199,19 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 && (at.ev.cause == Cause::Sacrifice as u8
                     || gx_state::mutant::on("sacrifice-hears-any-leave"))
         }
+        // CR 603.10a: only a move out of a graveyard (a token that ceases to
+        // exist there is no move out of it, CR 111.7), or a spell committed
+        // as cast from one (CR 601.2a, 601.2i), whose `cause` is its zone.
+        gx_prog::spell::On::LeaveGraveyard => {
+            gx_state::mutant::on("leaves-graveyard-hears-any-move")
+                || match at.ev.event_kind() {
+                    Some(K::ZoneMove) => {
+                        zone::kind(at.from, g.regions().n) == zone::ZoneKind::Graveyard
+                    }
+                    Some(K::CastCommitted) => at.ev.cause == crate::exec::zone_code::GRAVEYARD,
+                    _ => false,
+                }
+        }
         gx_prog::spell::On::Enter => from_zone_ok(g, t, at),
         _ => true,
     }
@@ -479,10 +492,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // row's higher bits ([`seat::FIRST`], [`seat::EACH_PLAYER`],
     // [`seat::DEFENDER`], [`seat::WALKERS`]) say which defence the row waits
     // for, never which relation the object stands in.
-    let who = match ev.event_kind() {
-        Some(K::AddCounters) if ev.a != 0 && ev.seat() != SEAT_NONE => event_seat(g, ev),
-        _ => ch.controller(),
-    };
+    let who = subject_seat(g, t, at, si, ch.controller());
     if !seat_ok(object_seat(t), who, ctl) {
         return false;
     }
@@ -511,6 +521,32 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
         super::operand::fill(g, d, &t.filter, &mut cx);
         pf::test(&t.filter, &c, &cx)
+    }
+}
+
+/// The seat row `t` relates its subject to: the subject's controller `ctl_of`,
+/// except for the seat a counters row staged (CR 122.6, 122.6a) and the owner of
+/// a graveyard a card leaves (CR 404.1, 108.3), whoever moved it. Engine point:
+/// the mover's seat is read instead.
+fn subject_seat<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    t: &gx_prog::spell::Trigger<'_>,
+    at: &Seen<'_>,
+    si: Option<usize>,
+    ctl_of: u8,
+) -> u8 {
+    let ev = at.ev;
+    match ev.event_kind() {
+        Some(K::AddCounters) if ev.a != 0 && ev.seat() != SEAT_NONE => event_seat(g, ev),
+        Some(K::ZoneMove | K::CastCommitted) if t.on == gx_prog::spell::On::LeaveGraveyard => {
+            if gx_state::mutant::on("leaves-graveyard-reads-mover") {
+                event_seat(g, ev)
+            } else {
+                si.and_then(|si| g.regions().slots.get(si))
+                    .map_or(ctl_of, |s| s.owner())
+            }
+        }
+        _ => ctl_of,
     }
 }
 

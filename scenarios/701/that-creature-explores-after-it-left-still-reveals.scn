@@ -1,0 +1,47 @@
+# "Whenever a creature you control enters, it explores" (Oracle id
+# 52714c3c-6821-44dd-88ba-813554df9914; the creature is a real Zombie under
+# an invented title). The creature is destroyed while the trigger waits: the
+# explore still happens by its last known information, p1 reveals the top
+# card, a real basic land (Oracle id 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d),
+# puts it into their hand, and the counter that would go on the gone creature
+# fails to do anything; nothing else breaks (CR 603.2, 608.2h, 701.44c).
+scenario that-creature-explores-after-it-left-still-reveals
+cites 701.44c 608.2h
+source cr-rule 701.44c
+seats 2
+format duel
+tag trigger keyword lki oracle
+def "Trail Path" oracle 52714c3c-6821-44dd-88ba-813554df9914
+def "Mire Ghoul" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Trail Path"
+card p1 hand "Mire Ghoul" as @ghoul
+card p1 library "Plain Forest" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @ghoul battlefield
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op DESTROY @ghoul
+
+[expect]
+zone @ghoul graveyard
+zone @land library
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @ghoul graveyard
+zone @land hand
+count p1 library 5

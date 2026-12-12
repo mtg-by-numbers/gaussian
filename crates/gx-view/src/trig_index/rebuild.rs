@@ -266,6 +266,20 @@ fn add_program_triggers(
                 Some(si),
             )?;
         }
+        // CR 601.2a, 601.2i: a card cast from a graveyard leaves it as the cast
+        // is committed (a cast that is undone commits nothing); `gx-core`'s
+        // subject test keeps only a cast from a graveyard.
+        if t.on == gx_prog::spell::On::LeaveGraveyard {
+            let e = program_entry(&t, src).0;
+            b.add(
+                &TrigEntry {
+                    kind: EventKind::CastCommitted as u8,
+                    ..e
+                },
+                0,
+                Some(si),
+            )?;
+        }
     }
     Ok(())
 }

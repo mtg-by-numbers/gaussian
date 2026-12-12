@@ -219,9 +219,6 @@ gx_tests(
     ],
     oracle = ORACLE,
     heavy = ["play_evidence", "play_policy_seats", "play_suites", "search_tree", "seat_balance"],
-    # Files whose every test lowers only the cards it names (tests/pinned_cards): their own process
-    # never lowers the whole release, which a bundle with any other card test would.
-    solo = ["real_adventure", "real_split"],
     deps = DEPS + DEV_DEPS,
     compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["src/*.rs"], exclude = ["src/lib.rs"]) + glob(["tests/m1/*.ids.tsv"]) + glob(["tests/stall_repro/*.blob"]) + [
         "//runs:suites",
@@ -230,7 +227,16 @@ gx_tests(
         "play_evidence": glob(["examples/play/*.rs"]),
         "play_policy_seats": glob(["examples/play/*.rs"]),
         "play_suites": glob(["examples/play/*.rs"]),
+        "real_act_pay": ["tests/pinned_cards/mod.rs"],
         "real_adventure": ["tests/real_faces_support/mod.rs", "tests/pinned_cards/mod.rs"],
+        "real_attacks_defender": ["tests/pinned_cards/mod.rs"],
+        "real_cmdr_mana": ["tests/pinned_cards/mod.rs"],
+        "real_combat_tax": ["tests/pinned_cards/mod.rs"],
+        "real_costred": ["tests/pinned_cards/mod.rs"],
+        "real_cycling": ["tests/pinned_cards/mod.rs"],
+        "real_enter": ["tests/pinned_cards/mod.rs"],
+        "real_mana_more": ["tests/pinned_cards/mod.rs"],
+        "real_sac_mana": ["tests/pinned_cards/mod.rs"],
         "real_faces": ["tests/real_faces_support/mod.rs"],
         "real_morph": ["tests/real_faces_support/mod.rs"],
         "real_split": ["tests/real_faces_support/mod.rs", "tests/pinned_cards/mod.rs"],

@@ -188,6 +188,9 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
+        // CR 603.10a, 404.1: the graveyard's owner is the row's seat relation;
+        // the card is tested as it was in the graveyard.
+        T::LeavesGraveyard { players, objects } => (On::LeaveGraveyard, seat_of(players)?, objects),
         // CR 603.2, 115.1: the targeted permanent is the event's subject and
         // `by` is the targeting spell or ability's controller, the row's seat.
         T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),

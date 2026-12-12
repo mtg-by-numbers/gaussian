@@ -8,6 +8,8 @@
 
 gx_alloc::install!();
 
+mod pinned_cards;
+
 use gx_bench::real::RealBook;
 use gx_compile::cycling::{CYCLING, HAND};
 use gx_core::control::activate::{self, operand};
@@ -15,7 +17,7 @@ use gx_core::control::commander;
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
 use gx_core::legal::{self, class, code};
-use gx_front::lower::{self, Lowered};
+use gx_front::lower::Lowered;
 use gx_front::ogram;
 use gx_prog::spell::{GENERIC, leg};
 use gx_state::event::Event;
@@ -176,7 +178,7 @@ fn a_real_cycling_ability_is_listed_from_a_hand_and_cycles() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let pool = lower::cached(&rel).expect("the faces decode");
+    let pool = pinned_cards::lower_ids(&rel, &[LAND, CARD]);
     let land = by_id(&pool, LAND);
     assert!(plain_land(land), "pinned land {LAND} compiles");
     let card = by_id(&pool, CARD);
@@ -251,7 +253,7 @@ fn real_book_reports_printed_cycling_and_reinforce() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let pool = lower::cached(&rel).expect("the faces decode");
+    let pool = pinned_cards::lower_ids(&rel, &[LAND, CYCLING_CARD, REINFORCE_CARD]);
     let land = by_id(&pool, LAND);
     let cyc = by_id(&pool, CYCLING_CARD);
     let rnf = by_id(&pool, REINFORCE_CARD);

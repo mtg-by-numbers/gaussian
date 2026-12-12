@@ -7,13 +7,15 @@
 
 gx_alloc::install!();
 
+mod pinned_cards;
+
 use gx_bench::real::RealBook;
 use gx_core::control::activate::operand;
 use gx_core::control::commander;
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
 use gx_core::legal::{self, class, code};
-use gx_front::lower::{self, Lowered};
+use gx_front::lower::Lowered;
 use gx_front::ogram;
 use gx_prog::spell::{GENERIC, leg};
 use gx_state::event::Event;
@@ -148,7 +150,7 @@ fn a_real_sacrifice_ability_is_paid_through_the_window() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let pool = lower::cached(&rel).expect("the faces decode");
+    let pool = pinned_cards::lower_ids(&rel, &[LAND, CARD]);
     let land = by_id(&pool, LAND);
     assert!(plain_land(land), "pinned land {LAND} compiles");
     let card = by_id(&pool, CARD);

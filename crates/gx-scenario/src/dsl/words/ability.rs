@@ -113,6 +113,9 @@ pub enum LegWord {
     MoveThisToExile,
     /// `cost untap-this`: `{Q}` untaps the source as the cost (CR 107.6, 602.2b, 302.6).
     UntapThis,
+    /// `cost discard-hand`: every card of the controller's hand is discarded
+    /// at once as the cost (CR 118.3, 701.9a, `gx_prog::spell_legs::DISCARD_HAND`).
+    DiscardHand,
     /// `cost add-counter KIND N`: put N counters of KIND on the source as a
     /// cost (CR 118.3, 602.2b); KIND is a counter id name (`stun`, `page`,
     /// `+1/+1`, ...) and N is 1 to 255.
