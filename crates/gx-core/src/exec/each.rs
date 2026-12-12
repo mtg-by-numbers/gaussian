@@ -22,7 +22,7 @@ use gx_prog::spell::FlexKind;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::copy_val;
+use gx_view::ce::part::{copy_val, zone_bit};
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, seats};
@@ -139,12 +139,12 @@ impl Exec<'_> {
         let prog = self.work.derive.prog;
         let v = d.view();
         let r = g.regions();
-        let free = zone::NONE;
+        let named = f.only_zone(zone_bit::BATTLEFIELD);
         for (si, s) in r.slots.iter().enumerate().skip(from) {
-            if s.zone == free || s.status & status::PHASED_OUT != 0 {
+            if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
                 continue;
             }
-            let Some(e) = gx_view::chars::get(&v, si) else {
+            let Some(e) = gx_view::chars::get_named(&v, named, si) else {
                 continue;
             };
             let o = ObjRef {

@@ -17,6 +17,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::zone_bit;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
@@ -146,7 +147,11 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let n = g.regions().slots.len();
+        let named = f.only_zone(zone_bit::BATTLEFIELD);
         for si in from..n {
+            if gx_view::chars::get_named(&d.view(), named, si).is_none() {
+                continue;
+            }
             let Some(&s) = g.regions().slots.get(si) else {
                 break;
             };
