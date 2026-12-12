@@ -14,6 +14,16 @@ pub(super) fn any_player(rows: &[gx_compile::layout::Row]) -> bool {
         .any(|r| r.abilities.iter().any(|a| a.any_player))
 }
 
+/// Whether some row has a "tapped for mana" trigger (`Program::has_mana_trigger`;
+/// moved out of [`super::RealBook::of`] unchanged, the file-length cap).
+pub(super) fn mana_trigger(rows: &[gx_compile::layout::Row]) -> bool {
+    rows.iter().any(|r| {
+        r.triggers.iter().any(|t| {
+            t.on == gx_prog::spell::On::Tapped && t.this & gx_prog::spell::this::FOR_MANA != 0
+        })
+    })
+}
+
 /// Basic land per colour: a basic land whose only mana is that colour (moved
 /// out of [`super::load`] unchanged, the file-length cap).
 pub(super) fn basics(rows: &[gx_compile::layout::Row]) -> [Option<u16>; 5] {

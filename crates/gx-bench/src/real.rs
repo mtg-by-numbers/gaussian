@@ -15,6 +15,7 @@ pub mod casting;
 pub mod cda;
 pub mod class;
 pub mod cmdr;
+pub mod copyex;
 pub mod costred;
 pub mod cycling;
 pub mod effects;
@@ -93,6 +94,7 @@ pub struct RealBook {
     sagas: saga::Sagas,
     /// The Case gates (`Program::has_cases` and the solved gates).
     cases: case::Cases,
+    copy: copyex::CopyExcepts,
     /// Token faces: rows past the cards ([`tokens`]).
     tokens: usize,
     /// Two-faced cards: their back-face rows, after the tokens ([`faces`]).
@@ -546,6 +548,9 @@ impl Program for RealBook {
         self.row(self.dfc.row_of(card, f))
             .is_some_and(|r| r.cant_be_countered)
     }
+    fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept {
+        self.copy.get(id)
+    }
     fn name_count(&self) -> u32 {
         self.len() as u32
     }
@@ -570,6 +575,7 @@ impl RealBook {
         // The back faces of two-faced cards (CR 712.1) are rows after the tokens.
         let mut backs = faces::compile(cards, &mut compiled, &st)?;
         // Token faces become rows past the cards (card id = index + 1).
+        let copy = copyex::link(&mut compiled, &mut backs)?;
         let linked = tokens::link(&mut compiled, &mut backs)?;
         let (token_names, riders) = (linked.names, linked.riders);
         let mut dfc = faces::Faces::of(cards, &compiled, compiled.len());
@@ -627,17 +633,14 @@ impl RealBook {
                     .is_some_and(|g| g.iter().any(|a| free(&a)))
         });
         let flex_pips = rows.iter().any(|r| !r.flex.is_empty());
-        let mana_trigger = rows.iter().any(|r| {
-            r.triggers.iter().any(|t| {
-                t.on == gx_prog::spell::On::Tapped && t.this & gx_prog::spell::this::FOR_MANA != 0
-            })
-        });
+        let mana_trigger = rows_of::mana_trigger(&rows);
         Ok(Self {
             tally: rows::tally(&rows),
             statics,
             class,
             sagas,
             cases,
+            copy,
             tokens: token_names.len(),
             dfc,
             faces,

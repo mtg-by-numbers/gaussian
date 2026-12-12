@@ -51,6 +51,7 @@ files! {
     real_cmdr_mana = "real_cmdr_mana.rs",
     real_combat_tax = "real_combat_tax.rs",
     real_commander = "real_commander.rs",
+    real_copyex = "real_copyex.rs",
     real_costred = "real_costred.rs",
     real_cycling = "real_cycling.rs",
     real_dies_exile = "real_dies_exile.rs",
