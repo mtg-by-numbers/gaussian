@@ -131,9 +131,29 @@ pub(super) fn read_card<G: EmitStore>(g: &mut G, seat: u8, slot: u16) -> (u16, b
         })
 }
 
+/// [`list_card`] for the listing's copies without casting records, which the
+/// compiler inlines or not as it sees fit: forced in, it costs them more.
+pub(super) fn list_card_lean<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    sink: &mut Sink,
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    list_card::<_, _, _, _, MODS, FLEX, false>(cx, seat, slot, sink, memo)
+}
+
 /// Appends the cast actions of the card in `slot`, one per castable face;
 /// false when the sink is full. The slot is read once; a normal card in a
 /// hand lists one action exactly as before faces existed.
+#[inline(always)]
 pub(super) fn list_card<
     J: Journal,
     L: FullLog + ?Sized,

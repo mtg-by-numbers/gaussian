@@ -232,6 +232,9 @@ macro_rules! forward_program {
         fn has_casting(&$s) -> bool {
             $inner.has_casting()
         }
+        fn has_mode_costs(&$s) -> bool {
+            $inner.has_mode_costs()
+        }
         fn has_suspend(&$s) -> bool {
             $inner.has_suspend()
         }
@@ -315,6 +318,9 @@ macro_rules! forward_program {
         }
         fn combat_checks(&$s, card: u16, face: u8) -> &[gx_prog::combat::Check] {
             $inner.combat_checks(card, face)
+        }
+        fn effect_block(&$s, routine: u16, part: u8) -> Option<&gx_prog::combat::Check> {
+            $inner.effect_block(routine, part)
         }
         fn has_player_rules(&$s) -> bool {
             $inner.has_player_rules()

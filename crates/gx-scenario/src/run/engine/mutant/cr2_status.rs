@@ -223,11 +223,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SuspectNoMenace, &["701.60c"]),
     (M::SuspectCanBlock, &["701.60c"]),
     (M::RepeatSuspectReapplies, &["701.60d"]),
-    (M::RingKeepsOldBearer, &["701.54", "701.54a"]),
     (M::RingBearerCopied, &["701.54b"]),
-    (M::RingNoLegendary, &["701.54c"]),
-    (M::RingStuckAtOne, &["701.54c"]),
-    (M::RingTemptNeedsCreature, &["701.54d"]),
     (M::RingBearerCondIgnored, &["701.54e"]),
     (M::MonarchStaticIgnored, &["726.5"]),
     (M::AscendCheckMissing, &["702.131b"]),
@@ -239,6 +235,35 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The four Ring wrong engines below break the scenario word's program,
+    // which a tempt of a real card (`cr_compile_ring`'s scenarios) does not
+    // use, so they claim only the scenarios written with that word.
+    (
+        M::RingKeepsOldBearer,
+        &["701.54", "701.54a"],
+        &["the-ring-tempts-you-chooses-and-replaces-your-ring-bearer"],
+    ),
+    (
+        M::RingNoLegendary,
+        &["701.54c"],
+        &[
+            "a-phased-out-blocker-escapes-the-ring-sacrifice",
+            "the-ring-emblem-gains-all-four-abilities",
+        ],
+    ),
+    (
+        M::RingStuckAtOne,
+        &["701.54c"],
+        &[
+            "a-phased-out-blocker-escapes-the-ring-sacrifice",
+            "the-ring-emblem-gains-all-four-abilities",
+        ],
+    ),
+    (
+        M::RingTemptNeedsCreature,
+        &["701.54d"],
+        &["the-ring-tempts-you-triggers-even-with-no-creatures"],
+    ),
     // The old reading of 702.26g, where every phased-out attachment of a
     // phased-out host counts as "indirect": the scenarios that phase an
     // attachment out only *with* its host cannot see it fail, so the direct

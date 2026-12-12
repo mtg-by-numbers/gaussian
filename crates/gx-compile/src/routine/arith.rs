@@ -116,6 +116,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
         Expr::Distinct(s, p) => distinct(*p, s, c, t),
         Expr::PartySize(p) => seat_read(p, prop::PARTY, t),
+        // CR 508.6, 500.4: the opponents the player attacked this turn.
+        Expr::OpponentsAttacked(p) => super::m1p::history::opponents_attacked(p, c, t),
     }
 }
 

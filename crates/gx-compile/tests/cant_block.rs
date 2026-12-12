@@ -9,7 +9,7 @@
 //! whose `who` reads only the attacker. An attacker side reading the source
 //! refuses `engine:cant block who`, another subject `engine:cant block
 //! scope`, a game-state condition `engine:blocked by condition` and an
-//! effect `engine:blocked by effect`.
+//! effect `engine:cant block by effect`.
 
 gx_alloc::install!();
 

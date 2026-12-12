@@ -181,7 +181,7 @@ impl Prog {
         let ench_row: Row = compile(&static_enchant_ir(), st).expect("static enchant compiles");
         let animate_parts: Vec<Part> = land_row.effects.abilities[0][0]
             .iter()
-            .copied()
+            .cloned()
             .map(effect_part)
             .collect();
         let static_parts: Vec<Part> = ench_row.statics[0].parts.iter().map(static_part).collect();

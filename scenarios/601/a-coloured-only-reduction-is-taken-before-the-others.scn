@@ -1,0 +1,55 @@
+# A permanent lowers coloured mana only for the spells of the type it chose as
+# it entered (the shape of a real commander, Oracle id
+# bf418a2f-e639-4e52-9cad-5a0713a1829b); a second permanent makes the
+# controller's spells cost {R} less the ordinary way (CR 601.2f, 118.7, 118.7c).
+# The coloured-only reduction is taken first, which never costs more than the
+# other order: a Goblin spell of {2}{R} is {2} after it, and the ordinary {R}
+# then lowers generic by one, so one mana pays. Taken last it would be {2}.
+scenario a-coloured-only-reduction-is-taken-before-the-others
+cites 601.2f 118.7
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce chosen
+def "Stand-in Shaper" artifact cost {0} enters-choose-type cost-reduce-coloured-only "{W}{U}{B}{R}{G}" you "creature chosen-type"
+def "Stand-in Lantern" artifact cost {0} cost-reduce "{R}" you
+def "Stand-in Goblin" creature 2/2 cost {2}{R} subtype Goblin
+
+[setup]
+card p1 hand "Stand-in Shaper" as @shaper
+card p1 hand "Stand-in Lantern" as @lantern
+card p1 hand "Stand-in Goblin" as @gob
+mana p1 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @shaper battlefield
+
+[expect]
+decision p1 choose
+offered choose Goblin
+
+[actions]
+p1 choose Goblin
+
+[expect]
+not-castable @gob
+
+[actions]
+p1 op MOVE @lantern battlefield
+
+[expect]
+zone @lantern battlefield
+castable @gob
+
+[actions]
+p1 cast @gob
+
+[expect]
+zone @gob stack
+pool p1 0

@@ -46,4 +46,7 @@ pub struct CostMod {
     pub increase: bool,
     /// How [`Self::pips`] are scaled (CR 601.2f).
     pub scale: Scale,
+    /// A reduction that lowers coloured mana only (CR 601.2f, 118.7): what
+    /// is past the coloured mana of the cost is lost, not taken from generic.
+    pub coloured_only: bool,
 }

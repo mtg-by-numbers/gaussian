@@ -32,6 +32,7 @@
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+mod block;
 mod dynamic;
 mod grant;
 use grant::{grant_part, granted_keyword, with_more};
@@ -44,12 +45,13 @@ use crate::routine::{
     Compiled, Text, emit_guards, emit_skips, eval_guards, event_group_filter_ref, filter_ref_regs,
     patch_skips, set_filter, set_filter_seats,
 };
+use crate::rule::Ring;
 use crate::statics::{Op, Scope};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
-use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_prog::op::REGS;
 
@@ -90,7 +92,7 @@ pub const CAST_ONE: u16 = 64;
 pub const X_REGS: (u8, u8) = (REGS as u8 - 2, REGS as u8 - 1);
 
 /// One layer part of an effect.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EffectPart {
     /// What it does. For a part read from the registers, `ModPt`'s `p` and
     /// `t` are the registers holding the two numbers when the effect is made.
@@ -101,6 +103,10 @@ pub struct EffectPart {
     /// tests it each refresh (CR 611.2c, [`live`]); `None`: the record's
     /// locked scope.
     pub live: Option<Scope>,
+    /// A "can't be blocked by" part: the blocker filter of its combat check
+    /// (CR 509.1b), served by `Program::effect_block` for the record's one
+    /// object. Boxed: a check is large and almost no part has one.
+    pub block: Option<Box<gx_prog::combat::Check>>,
 }
 
 /// One routine's effects: effect `k`'s parts are part indices `k * 8 + i`.
@@ -124,6 +130,7 @@ impl EffectPart {
             op,
             from_regs,
             live: None,
+            block: None,
         }
     }
 }
@@ -132,7 +139,7 @@ impl Rows {
     /// Part `part` of the table `t`.
     pub fn part(t: &Table, part: u8) -> Option<EffectPart> {
         let p = usize::from(part);
-        t.get(p / SLOT)?.get(p % SLOT).copied()
+        t.get(p / SLOT)?.get(p % SLOT).cloned()
     }
 }
 
@@ -281,9 +288,10 @@ fn parts(
                 }
                 // A check of a face's statics too: an effect that made one has
                 // no home either (a layer part is per object, CR 509.1b).
-                Change::BlockedBy(_) | Change::CantBlock(_) => {
-                    return Err("engine:blocked by effect".to_owned());
-                }
+                // "Can't be blocked by" from an effect: `block::part`; the other
+                // direction has no record that names its attacker.
+                Change::BlockedBy(by) => block::part(x, &by, st)?,
+                Change::CantBlock(_) => return Err("engine:cant block by effect".to_owned()),
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
                 // A granted ability (CR 113.10, 611.2a): see `grant_part`.
                 Change::GrantAbility(a) => grant_part(&a, st, granted, &mut more)?,
@@ -350,6 +358,7 @@ pub(crate) fn table_with(
                     | Effect::AddManaWhenSpent(_)
                     | Effect::Reflexive { .. }
                     | Effect::Amass { .. }
+                    | Effect::KeywordAct(_)
             )
         {
             return Err("engine:effect count".into());
@@ -361,6 +370,9 @@ pub(crate) fn table_with(
             }
             let regs = (doubles || x_pump(x)?.is_some()).then_some(X_REGS);
             t.push(live::scope(x, st, parts(x, regs, st, granted)?)?);
+        }
+        if let Some(parts) = ring_parts(e) {
+            t.push(parts);
         }
         // CR 701.47a, 613.1d: the Army amass chooses becomes the subtype
         // (`routine::seam::amass`'s `ADD_EFFECT`).
@@ -398,6 +410,27 @@ pub(crate) fn table_with(
         }
     }
     Ok(t)
+}
+
+/// The Ring-bearer's two parts of a tempt (CR 701.54a, 701.54c): the marked
+/// legendary part first (`replace_ring_bearer` reads the first), then the
+/// rules mark; `None` for any other effect.
+fn ring_parts(e: &Effect) -> Option<Vec<EffectPart>> {
+    let Effect::KeywordAct(a) = e else {
+        return None;
+    };
+    if !matches!(**a, KeywordAct::RingTempts(_)) {
+        return None;
+    }
+    let first = if crate::toggle::on("ring-tempt-real-keeps-old-bearer") {
+        Ring::Unmarked
+    } else {
+        Ring::Legendary
+    };
+    Some(vec![
+        EffectPart::new(Op::RingBearer(first), false),
+        EffectPart::new(Op::RingBearer(Ring::Rule), false),
+    ])
 }
 
 /// The indefinite layer-4 effect amass gives the Army it chooses: it

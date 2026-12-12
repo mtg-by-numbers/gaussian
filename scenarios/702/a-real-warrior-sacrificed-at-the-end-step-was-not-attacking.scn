@@ -1,0 +1,79 @@
+# Four seats. The same real commander as the token that died in combat (Oracle
+# id 0f93d88c-9d2e-416d-a10b-99483360b1fb): when a creature token its
+# controller controls leaves the battlefield and was not attacking, each
+# opponent loses 1 life instead of a card being drawn (CR 603.10a, 608.2h).
+# p1 attacks p2; the Warrior token enters attacking p3 (CR 508.4) and lives
+# through combat. At the end step its mobilize sacrifice (CR 702.181a,
+# 701.21a) takes it: combat is over (CR 511.3), it was not attacking when it
+# left, so p1 draws nothing and each opponent loses 1 life.
+scenario a-real-warrior-sacrificed-at-the-end-step-was-not-attacking
+cites 702.181a
+source cr-rule 702.181a
+seats 4
+format commander
+tag trigger combat token oracle multiplayer
+def "Warband Marshal" oracle 0f93d88c-9d2e-416d-a10b-99483360b1fb
+
+[setup]
+card p1 battlefield "Warband Marshal" as @marshal
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @marshal p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+count p1 battlefield 2
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+count p1 battlefield 2
+life p2 37
+life p3 39
+life p4 40
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 1
+life p2 37
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 0
+life p2 36
+life p3 38
+life p4 39

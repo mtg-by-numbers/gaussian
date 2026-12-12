@@ -102,6 +102,10 @@ const MAX_SET: u8 = 6;
 /// `DONE` is offered immediately (CR 608.2d).
 pub(super) const CHOOSE_OBJ_UPTO: u32 = 1 << 15;
 
+/// `CHOOSE_OBJS`'s count word for exactly one pick, not up to one
+/// (`gx-core::exec::choice::objs`, CR 608.2d).
+pub(super) const CHOOSE_OBJS_ONE: u32 = 253;
+
 /// Compiles an `Effect::Sacrifice` instruction `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     line_with(e, false, c, t)

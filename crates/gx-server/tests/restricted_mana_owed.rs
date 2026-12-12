@@ -89,6 +89,7 @@ fn book() -> RealBook {
                         spell_subtype: Some("Construct".into()),
                         ability_subtype: None,
                         ability_any_zone: false,
+                        prohibition: false,
                     }))],
                     ..Default::default()
                 },
@@ -130,6 +131,7 @@ fn book() -> RealBook {
                         spell_subtype: None,
                         ability_subtype: None,
                         ability_any_zone: false,
+                        prohibition: false,
                     }))],
                     ..Default::default()
                 },

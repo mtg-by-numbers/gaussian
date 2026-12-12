@@ -38,6 +38,7 @@ pub mod proto;
 pub mod saga;
 pub mod selfhit;
 pub mod split;
+mod spree;
 pub mod stages;
 pub mod statics;
 pub mod tokens;
@@ -520,6 +521,7 @@ pub(crate) fn judge_as(
                 && !((grant_ok || replace_ok) && k == "ReplacementActive::Battlefield")
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
+                && !mech::kw3::cascade_given::exempt(a, k)
             {
                 missing_set.insert(k.clone());
             }

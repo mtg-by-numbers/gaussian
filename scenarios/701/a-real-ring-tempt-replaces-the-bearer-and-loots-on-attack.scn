@@ -1,0 +1,94 @@
+# A real creature (Oracle id 0e353a41-b523-4c22-9bda-d10460ba99c7) has the Ring
+# tempt its controller each time it enters (CR 701.54a). p1 controls a 3/3 and
+# a 2/2 and two copies enter: the first tempt makes the 3/3 the Ring-bearer,
+# legendary at level 1; the second tempt chooses the 2/2 and reaches level 2,
+# and the 3/3 is no longer the bearer (CR 701.54a). A creature of greater
+# power can't block the bearer, one of equal power can (CR 701.54c, 509.1b);
+# when the bearer attacks p1 draws a card and then discards a card (CR
+# 701.54c). Four seats.
+scenario a-real-ring-tempt-replaces-the-bearer-and-loots-on-attack
+cites 701.54a 701.54c
+source cr-rule 701.54c
+seats 4
+format duel
+tag designation combat multiplayer oracle
+def "Stand-in Raider" oracle 0e353a41-b523-4c22-9bda-d10460ba99c7
+def "Mid Beast" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Tall Brute" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mid Beast" as @beast
+card p1 battlefield "Small Bear" as @bear
+card p1 hand "Stand-in Raider" as @a
+card p1 hand "Stand-in Raider" as @b
+card p1 hand "Small Bear" as @spare
+card p2 battlefield "Tall Brute" as @brute
+card p2 battlefield "Small Bear" as @guard
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @beast
+not-offered choose done
+
+[actions]
+p1 choose @beast
+
+[expect]
+ring-level p1 1
+ring-bearer @beast
+is-legendary @beast
+
+[actions]
+p1 op MOVE @b battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+
+[expect]
+ring-level p1 2
+ring-bearer @bear
+not-ring-bearer @beast
+is-legendary @bear
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @spare
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @brute @bear
+offered block @guard @bear

@@ -3,6 +3,12 @@ load("//tools/build:card_data.bzl", "CENSUS_FILES", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 load("//tools/gen:gen.bzl", "gx_mutant_groups")
 
+# The wrapper program, read by `gx-bench`'s `real_program_defaults` test.
+exports_files(
+    ["src/run/engine/oracle/program.rs"],
+    visibility = ["//crates/gx-bench:__pkg__"],
+)
+
 # mutant.rs's group list from run/engine/mutant/ and its ORDER (tools/gen/mutant_groups.py).
 GROUPS = gx_mutant_groups(
     name = "mutant_groups_list",
@@ -105,7 +111,9 @@ gx_tests(
     card_data = [
         "adventures_mutants",
         "aftermath_mutants",
+        "attacking_walker_mutants",
         "cite_homes",
+        "colour_only_mutants",
         "coloured_mana_mutants",
         "corpus",
         "emblem_mutants",
@@ -144,7 +152,9 @@ gx_tests(
     census_data = [
         "adventures_mutants",
         "aftermath_mutants",
+        "attacking_walker_mutants",
         "cite_homes",
+        "colour_only_mutants",
         "coloured_mana_mutants",
         "corpus",
         "emblem_mutants",
@@ -184,6 +194,7 @@ gx_tests(
     data = {
         "adventures_mutants": LEDGER_DATA,
         "aftermath_mutants": LEDGER_DATA,
+        "attacking_walker_mutants": LEDGER_DATA,
         "choosable_names": LEDGER_DATA,
         # Every scenario parses and passes the dry run; the ledger builds.
         "corpus": LEDGER_DATA,
@@ -203,6 +214,7 @@ gx_tests(
         "optional_discard_pick": LEDGER_DATA,
         "core_link_mutants": LEDGER_DATA,
         "core_word_mutants": LEDGER_DATA,
+        "colour_only_mutants": LEDGER_DATA,
         "cost_mod_chosen_mutant": LEDGER_DATA,
         "engine_core": LEDGER_DATA,
         "follows_edges_a": LEDGER_DATA,

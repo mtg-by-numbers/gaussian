@@ -42,6 +42,12 @@ pub enum KeywordAct {
         /// How many times; a number below one does nothing.
         count: Value,
     },
+    /// The Ring tempts the player (CR 701.54a): their Ring emblem is made on
+    /// the first tempt and its level rises by one (CR 701.54c); they choose a
+    /// creature they control as their Ring-bearer, when they control one; and
+    /// the event happens even with none (CR 701.54d). A seat that has left the
+    /// game is not tempted (CR 800.4a).
+    RingTempts(PlayerRef),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

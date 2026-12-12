@@ -1,0 +1,48 @@
+# Four seats. A real Aura (Oracle id 1e687c04-b573-425d-b2d1-0e0cbe02bb52) enchants a land. When
+# that land becomes tapped it is destroyed, its controller takes one damage, and that player attaches
+# the Aura to a land of their choice. The text limits the choice by no controller, so the chooser may
+# take a land another player controls (CR 701.3a, 608.2d): one pick list, offering the lands of every
+# player. Seat 2 controls the enchanted land and chooses a land of seat 3 (a wrong engine that offers
+# only the chooser's own lands has no land of seat 3 to give).
+scenario a-real-aura-moves-to-a-land-another-player-controls
+cites 701.3
+source cr-rule 701.3
+seats 4
+format commander
+tag attach choice oracle multiplayer
+def "Creeper Stand-in" oracle 1e687c04-b573-425d-b2d1-0e0cbe02bb52
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p2 battlefield "Blue Shore" as @host
+card p2 battlefield "Blue Shore" as @own
+card p3 battlefield "Blue Shore" as @theirs
+card p4 battlefield "Blue Shore" as @far
+card p1 battlefield "Creeper Stand-in" attached @host as @aura
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op TAP @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @host graveyard
+decision p2 choose
+offered choose @own
+offered choose @theirs
+offered choose @far
+
+[actions]
+p2 choose @theirs
+
+[expect]
+attached @aura @theirs
+zone @aura battlefield

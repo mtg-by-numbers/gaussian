@@ -343,6 +343,9 @@ pub struct Row {
     /// How many modes its spell chooses and its per-extra-mode surcharge
     /// (CR 700.2, 700.2d, 702.120a; `Program::mode_pick`).
     pub mode_pick: spell::ModePick,
+    /// Its spell's mode weights, own costs and repeat marks (CR 107.18,
+    /// 700.2d, 700.2h; `Program::mode_weights`, `mode_costs`, `mode_same`).
+    pub mode_extra: (Vec<u8>, Vec<spell::Pips>, u32),
     /// Prototype inset characteristics (CR 719.2, 719.5; [`crate::proto`]).
     pub proto: Option<crate::proto::Proto>,
     /// Class enchantment per-ability minimum levels and level-up bars (CR 717.2a, 717.3; [`crate::class`]).

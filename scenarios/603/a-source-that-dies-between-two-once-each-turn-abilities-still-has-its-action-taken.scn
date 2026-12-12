@@ -1,0 +1,65 @@
+# Four seats. A real creature (Oracle id 46ea8d02-b087-44f7-8403-93ffc1d3a8ad):
+# when a token enters under its controller, they may put a +1/+1 counter on each
+# creature they control, but only once each turn (CR 603.2h). Two tokens enter
+# at once; p1 takes the action with the first ability, and the creature is
+# destroyed before the second resolves. The record is the source's tag, read
+# with no owner, so the second still finds it taken and asks nothing
+# (CR 603.3, 608.2d, 400.7, 113.7a).
+scenario a-source-that-dies-between-two-once-each-turn-abilities-still-has-its-action-taken
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger multiplayer oracle
+def "Counter Keeper" oracle 46ea8d02-b087-44f7-8403-93ffc1d3a8ad
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Counter Keeper" as @keeper
+card p1 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @bear p1
+p1 op CREATE_TOKEN_COPY @bear p1
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+power @bear 3
+
+[actions]
+p1 op DESTROY @keeper
+
+[expect]
+zone @keeper graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+power @bear 3

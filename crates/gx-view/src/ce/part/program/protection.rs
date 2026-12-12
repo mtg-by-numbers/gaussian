@@ -7,6 +7,13 @@
 
 macro_rules! items {
     () => {
+        /// The blocker filter of part `part` of the effects routine `routine`
+        /// makes, when it is a "can't be blocked by" part (CR 509.1b). None by
+        /// default.
+        fn effect_block(&self, routine: u16, part: u8) -> Option<&gx_prog::combat::Check> {
+            let _ = (routine, part);
+            None
+        }
         /// The program's ward table: costs a ward code holds by index when the
         /// compact form cannot (CR 702.21a); at most 128 entries.
         fn ward_costs(&self) -> &[gx_prog::spell::Pips] {

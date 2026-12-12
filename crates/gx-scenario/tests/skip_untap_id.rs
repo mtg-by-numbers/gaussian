@@ -38,3 +38,17 @@ fn monstrous_id_is_the_engine_one() {
         gx_core::control::combat::require::OBJ_MONSTROUS
     );
 }
+
+/// The compile writes the Ring's two designations (CR 701.54a, 701.54d) with
+/// the engine's ids.
+#[test]
+fn ring_ids_are_the_engine_ones() {
+    assert_eq!(
+        gx_compile::routine::keyword_act::RING_TEMPT_STEP,
+        gx_core::control::combat::require::RING_TEMPT_STEP
+    );
+    assert_eq!(
+        gx_compile::routine::keyword_act::RING_TEMPT_ACT,
+        gx_core::control::combat::require::RING_TEMPT_ACT
+    );
+}

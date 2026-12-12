@@ -310,8 +310,12 @@ compare. Three readings of the design above:
   shares `needs::COUNTERS` (so `Filter` keeps its size): the sites that fill
   counters fill it too (`fills::TARGET`, `ROUTINE`, `TRIGGER`, `STATE`), and any
   other refuses `engine:counter filter site`. A static's scope refuses
-  `engine:attachment state in a static scope` and a damage row's subject
-  `engine:attachment state of a gone object`.
+  `engine:attachment state in a static scope`. A damage row's subject refuses
+  `engine:attachment state of a gone object` unless the row is combat damage
+  that tests its source: a creature deals combat damage only while it is on the
+  battlefield and in combat (CR 506.4, 510.2) and the row is matched as the
+  batch is dealt, before state-based actions (CR 704.3), so the source is read
+  live with its attachments and counters (`gx-core::trigger::dmgtrig`).
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is
   `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered

@@ -67,6 +67,23 @@ pub(super) fn def_subtypes(defs: &[&crate::dsl::Def]) -> Result<Vec<(String, boo
     Ok(out)
 }
 
+/// The word of `def_subtypes` entry `(name, ability)` in the program's restricted-mana list
+/// (`Program::mana_subtypes`): a subtype id with its ability flag, or for a `ban-spells-except`
+/// name (`!T`) a prohibition entry holding the use code of card type `T` (CR 106.6, 118.12).
+pub(super) fn entry_word(name: &str, ability: bool, ids: &mut super::Ids) -> u16 {
+    use gx_prog::spell::{MANA_SUB_ABILITY, MANA_SUB_PAIR, MANA_SUB_PROHIBIT};
+    if let Some(ty) = name.strip_prefix('!') {
+        let code = match ty {
+            "Creature" => 2,
+            "Artifact" => 3,
+            "Planeswalker" => 4,
+            _ => 7,
+        };
+        return MANA_SUB_PAIR | MANA_SUB_PROHIBIT | code;
+    }
+    ids.id(name) | if ability { MANA_SUB_ABILITY } else { 0 }
+}
+
 /// This def's place in `def_subtypes`, when it names one.
 pub(super) fn def_subtype(d: &crate::dsl::Def, subs: &[(String, bool)]) -> Option<u8> {
     let n = d.mana.subtype.as_ref()?;
@@ -135,7 +152,9 @@ pub(super) fn abilities(
     }
     if let Some(k) = subtype {
         // One ability per colour for "any colour" (CR 106.1), else `{W}`.
-        let colours: &[&str] = if w.subtype_any {
+        let colours: &[&str] = if w.subtype.as_deref().is_some_and(|n| n.starts_with('!')) {
+            &["{C}"]
+        } else if w.subtype_any {
             &["{W}", "{U}", "{B}", "{R}", "{G}"]
         } else {
             &["{W}"]

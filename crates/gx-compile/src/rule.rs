@@ -15,37 +15,60 @@ use crate::statics::{Op, PartRow, Scope};
 use gx_ir::rule::Rule;
 
 /// The object can't attack (`ch_flag::CANT_ATTACK >> 4`).
-pub const CANT_ATTACK: u8 = 1;
+pub const CANT_ATTACK: u16 = 1;
 /// The object can't block (`ch_flag::CANT_BLOCK >> 4`).
-pub const CANT_BLOCK: u8 = 2;
+pub const CANT_BLOCK: u16 = 2;
 /// The object can't be blocked (`ch_flag::CANT_BE_BLOCKED >> 4`).
-pub const CANT_BE_BLOCKED: u8 = 4;
+pub const CANT_BE_BLOCKED: u16 = 4;
 /// The object attacks each combat if able (`ch_flag::MUST_ATTACK >> 4`, CR 508.1d).
-pub const MUST_ATTACK: u8 = 8;
+pub const MUST_ATTACK: u16 = 8;
 /// The object does not untap during its controller's untap step
 /// (`ch_flag::spare::CANT_UNTAP << ch_flag::RULE_SPARE_SHIFT`, CR 502.3).
-pub const CANT_UNTAP: u8 = 16;
+pub const CANT_UNTAP: u16 = 16;
 /// All creatures able to block the object do so, from an effect
 /// (`ch_flag::spare::BLOCKED_BY_ALL << ch_flag::RULE_SPARE_SHIFT`, CR 509.1c).
-pub const BLOCKED_BY_ALL: u8 = 32;
+pub const BLOCKED_BY_ALL: u16 = 32;
 /// The object must be blocked if able, from an effect
 /// (`ch_flag::spare::BE_BLOCKED << ch_flag::RULE_SPARE_SHIFT`, CR 509.1c).
-pub const BE_BLOCKED: u8 = 64;
+pub const BE_BLOCKED: u16 = 64;
 /// An effect's goad: [`MUST_ATTACK`] and a `p` of the goad marker
 /// (`gx_core::control::combat::require::GOAD`), which the program's part table
 /// reads off this bit (CR 701.15a, 701.15b).
-pub const GOAD: u8 = 128;
+pub const GOAD: u16 = 1 << 15;
+/// The object may attack although it has defender
+/// (`ch_flag::spare::IGNORE_DEFENDER << ch_flag::RULE_SPARE_SHIFT`, CR 702.3b).
+pub const IGNORE_DEFENDER: u16 = 128;
+/// The object assigns combat damage by its toughness
+/// (`ch_flag::spare::TOUGHNESS_DAMAGE << ch_flag::RULE_SPARE_SHIFT`, CR 510.1c).
+pub const TOUGHNESS_DAMAGE: u16 = 256;
+
+/// One part of an effect's Ring-bearer designation (CR 701.54a, 701.54c): the
+/// program's part table marks it with the Ring-bearer marker
+/// (`gx_core::control::combat::require::RING_BEARER`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ring {
+    /// Layer 4: the creature is legendary (CR 701.54c, level 1), marked.
+    Legendary,
+    /// The rules layer: the creature is marked for combat, so a creature of
+    /// greater power can't block it (CR 701.54c, 509.1b), marked.
+    Rule,
+    /// Legendary with no marker: the wrong compile `ring-tempt-real-keeps-old-bearer`
+    /// makes, which the replacement of the old bearer never finds.
+    Unmarked,
+}
 
 /// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
 /// not a rule bit: [`crate::combat`]) and for a seat rule (a player rule,
 /// [`crate::player_rule`]).
-pub const fn bits(x: &Rule) -> Option<u8> {
+pub const fn bits(x: &Rule) -> Option<u16> {
     Some(match x {
         Rule::CantAttack => CANT_ATTACK,
         Rule::CantBlock => CANT_BLOCK,
         Rule::CantBeBlocked => CANT_BE_BLOCKED,
         Rule::MustAttack => MUST_ATTACK,
         Rule::CantUntap => CANT_UNTAP,
+        Rule::IgnoreDefender => IGNORE_DEFENDER,
+        Rule::ToughnessDamage => TOUGHNESS_DAMAGE,
         Rule::AttackTax { .. }
         | Rule::BlockTax(_)
         | Rule::MustBeBlockedByAll

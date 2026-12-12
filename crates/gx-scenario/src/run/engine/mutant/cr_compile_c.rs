@@ -131,6 +131,9 @@ group! {
     /// A real card's renown compiles to no designation: the creature gets its
     /// counters and never becomes renowned (wrong, CR 702.112b).
     RenownCompiledUndesignated,
+    /// A real card's "attach this to a land of your choice" offers only the
+    /// lands the chooser controls (wrong, CR 701.3a, 608.2d: any land is a host).
+    ChooseHostChooserOnly,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -348,6 +351,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.112b"],
         &["a-real-renown-creature-is-renowned-after-its-first-hit-only"],
     ),
+    (
+        M::ChooseHostChooserOnly,
+        &["701.3"],
+        &["a-real-aura-moves-to-a-land-another-player-controls"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -391,6 +399,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EventDestinationReadsSource, "gx-front::lower::lanes::m1_l19"),
     (M::RenownIfDropped, "gx-front::lower::mech::renown"),
     (M::RenownCompiledUndesignated, "gx-compile::routine::renowned"),
+    (M::ChooseHostChooserOnly, "gx-compile::routine::attach"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -436,5 +445,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::EventDestinationReadsSource => "event-destination-reads-source",
         M::RenownIfDropped => "renown-if-dropped",
         M::RenownCompiledUndesignated => "renown-compiled-undesignated",
+        M::ChooseHostChooserOnly => "choose-host-chooser-only",
     }
 }

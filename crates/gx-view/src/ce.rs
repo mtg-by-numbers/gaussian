@@ -26,8 +26,8 @@ pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
 mod delta;
 pub(crate) mod head;
 pub use builtin::{
-    BUILTIN_CONTROL_ROUTINE, BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_ROUTINE,
-    BUILTIN_RIOT_HASTE_ROUTINE, part_of,
+    BUILTIN_CONTROL_ROUTINE, BUILTIN_ENTRY_COPY_ROUTINE, BUILTIN_HONE_ROUTINE,
+    BUILTIN_MOD_PT_ROUTINE, BUILTIN_RIOT_HASTE_ROUTINE, part_of,
 };
 mod history;
 pub(crate) use history::history_scoped;

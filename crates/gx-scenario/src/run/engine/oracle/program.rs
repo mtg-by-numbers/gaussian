@@ -245,10 +245,6 @@ impl Program for OracleBook {
         Some(p)
     }
 
-    fn has_mana_spent(&self) -> bool {
-        self.mana_spent
-    }
-
     fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck] {
         let checks = self.book.combat_checks(card, face);
         if self.mutation == Mutation::Cr2Combat(mutant::cr2_combat::M::BlockReqDropped)
@@ -288,6 +284,7 @@ impl Program for OracleBook {
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_faces(&self) -> bool;
+        fn has_mana_spent(&self) -> bool;
         fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>>;
         fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_triggers(&self) -> bool;
@@ -361,6 +358,7 @@ impl Program for OracleBook {
         fn has_rules(&self) -> bool;
         fn has_unless_rules(&self) -> bool;
         fn has_combat_checks(&self) -> bool;
+        fn effect_block(&self, routine: u16, part: u8) -> Option<&CombatCheck>;
         fn has_player_rules(&self) -> bool;
         fn has_turn_rules(&self) -> bool;
         fn has_play_permits(&self) -> bool;

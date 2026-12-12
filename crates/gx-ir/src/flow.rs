@@ -123,6 +123,13 @@ pub enum Cond {
     /// occurs and again on resolution; the caster is not recorded, so "you" is
     /// the controller.
     SourceCast(Option<Zone>),
+    // #4664 (D-LABEL append)
+    /// The spell the trigger event names was cast from that zone (CR 601.2a,
+    /// 603.2): "whenever a player casts a spell from exile". A condition of
+    /// the event, wrapped in [`Cond::OnEvent`]: asked as the spell is cast and
+    /// not again (it is not an intervening "if"). A copy is not cast
+    /// (CR 707.10), so no event names it.
+    SpellCastFrom(Zone),
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or
