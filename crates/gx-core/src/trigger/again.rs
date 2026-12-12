@@ -22,6 +22,8 @@ const MAX_ROWS: u8 = 8;
 
 /// Pushes match `m` of entry `e` once more for each additional trigger
 /// ([`extra`]); a damage row is not read yet (its causes follow).
+#[cold]
+#[inline(never)]
 pub(super) fn repeat<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,

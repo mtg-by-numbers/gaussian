@@ -274,6 +274,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 
 /// The object a leader match names (CR 603.2, 120.3, 303.4, 509.3c): what its
 /// entry's row reads as "that creature".
+#[inline]
 fn leader_subject<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
