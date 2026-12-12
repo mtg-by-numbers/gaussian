@@ -29,6 +29,7 @@ pub use builtin::{
     BUILTIN_CONTROL_ROUTINE, BUILTIN_ENTRY_COPY_ROUTINE, BUILTIN_HONE_ROUTINE,
     BUILTIN_MOD_PT_ROUTINE, BUILTIN_RIOT_HASTE_ROUTINE, part_of,
 };
+pub(crate) use head::{set_walked_active, set_walked_left, walked_active, walked_left};
 mod history;
 pub(crate) use history::history_scoped;
 mod hone;
@@ -298,19 +299,6 @@ pub(crate) fn dyn_codes(orders: &[u8]) -> u16 {
 /// recorded [`head::dyn_code::HOST_MONARCH`] ([`head::MONARCH_SEATS_SHIFT`]).
 fn monarch_seats(orders: &[u8]) -> u8 {
     (u32_at(orders, head::DYN_CODES) >> head::MONARCH_SEATS_SHIFT) as u8
-}
-
-/// The active player `chars` last walked with, plus one; 0 for none
-/// ([`head::ACTIVE_SHIFT`]).
-pub(crate) fn walked_active(orders: &[u8]) -> u8 {
-    (u32_at(orders, head::DYN_CODES) >> head::ACTIVE_SHIFT) as u8
-}
-
-/// Records that `chars` walked with active player `seat` ([`walked_active`]).
-pub(crate) fn set_walked_active(orders: &mut [u8], seat: u8) {
-    let word = u32_at(orders, head::DYN_CODES) & !(0xff << head::ACTIVE_SHIFT);
-    let seat = u32::from(seat) + 1;
-    set_u32(orders, head::DYN_CODES, word | (seat << head::ACTIVE_SHIFT));
 }
 
 /// Whether some entry changes control, or some slot's store controller is
