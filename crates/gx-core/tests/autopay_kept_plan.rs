@@ -79,7 +79,7 @@ impl Book {
                 ..Clause::default()
             };
             f.n = 1;
-            f
+            f.with_reads()
         };
         let counts = [land | tapped, land].map(|bits| {
             let mut k = [0u32; 64];

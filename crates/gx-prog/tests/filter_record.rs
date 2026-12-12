@@ -149,11 +149,49 @@ fn encode_decode_round_trip() {
         clauses: 1,
     };
     f.atoms_n = 4;
-    f.needs = f.with_reads().needs;
+    f = f.with_reads();
     let mut buf = [0u32; MAX_WORDS];
     let n = f.encode(&mut buf);
     assert_eq!(n, f.words());
     assert_eq!(Filter::decode(&buf[..n]), Some(f));
     assert_eq!(f.subs_n, 4);
     assert_eq!(Filter::decode(&buf[..n - 1]), None);
+}
+
+/// A decoded filter answers every read question as the encoded one did
+/// (#4570): each clause bit and each atom kind alone, then all at once.
+#[test]
+fn decode_keeps_the_read_sets() {
+    let one = |f: Filter| {
+        let f = f.with_reads();
+        let mut buf = [0u32; MAX_WORDS];
+        let n = f.encode(&mut buf);
+        let d = Filter::decode(&buf[..n]).expect("decodes");
+        assert_eq!(d, f);
+        assert_eq!(
+            (d.chars_reads, d.self_reads, d.ctx_reads),
+            (f.chars_reads, f.self_reads, f.ctx_reads)
+        );
+        assert_eq!(d.reads_counters(), f.reads_counters());
+        assert_eq!(d.reads_attached(), f.reads_attached());
+        f
+    };
+    for bit in 0..128 {
+        let mut f = Filter::ANY;
+        f.clauses[0].mask = 1u128 << bit;
+        f.n = 1;
+        one(f);
+    }
+    for kind in 0..=u8::MAX {
+        let mut f = Filter::ANY;
+        f.atoms[0] = Atom { kind, cmp: cmp::EQ, value: 1, clauses: 1 };
+        f.atoms_n = 1;
+        f.clauses[0].mask = 1;
+        f.n = 1;
+        one(f);
+    }
+    let mut all = Filter::ANY;
+    all.clauses[0].mask = u128::MAX;
+    all.n = 1;
+    assert_ne!(one(all).self_reads, 0);
 }
