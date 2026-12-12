@@ -12,7 +12,7 @@
 use gx_bench::transition::n4::{Dv, St};
 use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
 use gx_core::legal::operand::{Action, decode};
-use gx_oracle::canon::{act, kind, unpack};
+use gx_oracle::canon::{act, kind, pack, unpack};
 use gx_oracle::trace::{Record, parse_line};
 use gx_prog::format::FormatId;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -24,7 +24,7 @@ use gx_view::ce::part::{Face, Program};
 use super::super::super::super::{CanonKind, CanonRunCfg, start_engine};
 use super::super::test_session;
 use super::advance_to;
-use crate::canon_adapter::CanonSession;
+use crate::canon_adapter::{CanonSession, SeatPolicy};
 use crate::canon_state::{CountingRng, SeatDeck, snapshot_deal};
 use crate::self_check::{StandInBook, standin_decks};
 
@@ -38,6 +38,8 @@ pub(super) struct DivBook {
     up_to: u16,
     /// Card 4 is "pay {0} unless ..." (an ask marked `PAY_UNLESS`), not a divided spell.
     unless: bool,
+    /// Card 4's payment can be made in either of two ways (with `unless`).
+    two_ways: bool,
     /// Card 4's casting records (a kicker, for `canon_kick_tests.rs`).
     pub(super) castings: Vec<gx_prog::casting::Casting>,
     /// Card 4 asks for a gift as it is cast (CR 702.174a).
@@ -55,6 +57,23 @@ impl DivBook {
         b.ops[0] = Op::ZERO;
         let n = gx_prog::op::assemble("PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nRET", &mut b.ops)
             .expect("assemble");
+        b.ops.truncate(n);
+        b
+    }
+
+    /// Card 4 is "... unless they [way a] or [way b]", compiled as `gx-compile`
+    /// does: one ask per way over one register, the second skipped when the
+    /// first is paid. Each way costs nothing, so each is asked. Its caster gains
+    /// 1 life for the first way and 2 for the second.
+    fn unless_either() -> Self {
+        let mut b = Self::build(0, true);
+        b.two_ways = true;
+        b.ops = vec![Op::ZERO; 11];
+        let text = "PAY_COST r0, #64, #0\nPAY_COST r0, #16, #0\nJUMP_IF r0, #7\n\
+                    PAY_COST r0, #65, #0\nPAY_COST r0, #17, #0\nJUMP_IF r0, #9\nRET\n\
+                    GAIN_LIFE ctx.controller, #1\nRET\n\
+                    GAIN_LIFE ctx.controller, #2\nRET";
+        let n = gx_prog::op::assemble(text, &mut b.ops).expect("assemble");
         b.ops.truncate(n);
         b
     }
@@ -83,6 +102,7 @@ impl DivBook {
             divide,
             up_to: 0,
             unless,
+            two_ways: false,
             castings: Vec::new(),
             gift: false,
         }
@@ -141,13 +161,14 @@ impl Program for DivBook {
 
     /// The unless payment's cost: nothing, so the ask is always posed.
     fn cost_ability(&self, key: u16) -> Option<gx_prog::spell::Ability<'_>> {
-        (self.unless && key == 4).then(|| gx_prog::spell::Ability {
+        let way_b = self.two_ways && key == 4 | 1 << 15;
+        (self.unless && (key == 4 || way_b)).then(|| gx_prog::spell::Ability {
             any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,
             effect: Spell {
-                ops: &self.ops[2..],
+                ops: &self.ops[self.ops.len() - 1..],
                 timing: Timing::Instant,
                 regs: 1,
                 routine: key,
@@ -394,4 +415,69 @@ fn a_spells_may_pay_ask_is_posed_as_modes() {
         vec![0, 1],
         "MODE 0 (pay), MODE 1 (decline)"
     );
+}
+
+/// A posed decision: kind, purpose, options, the pick.
+type Posed = (u8, u64, Vec<u64>, u16);
+
+/// Plays the two-way unless ask under the random policy of `seed`: the posed
+/// decisions from the `UNLESS` on and the life its caster gained.
+fn either(seed: u64) -> (Vec<Posed>, i32) {
+    let book = DivBook::unless_either();
+    with_session(&book, |sess, o| {
+        let d = advance_to(sess, o, |s, d| {
+            d.topic == Topic::YesNo && s.is_unless_ask(d)
+        });
+        let life = |s: &mut CanonSession<'_, DivBook>| {
+            let r = gx_state::event::EmitStore::regions(s.g);
+            r.seats[usize::from(d.answerer)].life
+        };
+        let before = life(sess);
+        sess.seed = seed;
+        for (s, p) in sess.pols.iter_mut().enumerate() {
+            *p = SeatPolicy::new(CanonKind::Random, seed, s as u8);
+        }
+        let out = sess.handle_decision(d).expect("unless ask");
+        assert!(!sess.stopped, "stopped: {}", sess.out.trace);
+        if let Outcome::Decision(d2) = out {
+            assert!(!sess.is_unless_ask(&d2), "the second way is asked again");
+        }
+        let trace = sess.out.trace.clone();
+        let all: Vec<_> = trace
+            .lines()
+            .filter_map(|l| match parse_line(l) {
+                Ok(Record::Decision(r)) => {
+                    Some((r.kind, r.purpose, options_of(&trace, r.k), r.chosen))
+                }
+                _ => None,
+            })
+            .collect();
+        let at = all.iter().position(|r| r.0 == kind::UNLESS);
+        (all[at.expect("UNLESS")..].to_vec(), life(sess) - before)
+    })
+}
+
+/// CR 118.12: "unless they sacrifice a permanent or discard a card" asks whether
+/// to pay, then which way; the engine's second ask is no decision of its own.
+#[test]
+fn an_unless_payment_with_two_ways_is_pay_then_the_way() {
+    let mode = |x| pack(act::MODE, 0, 0, x, 0);
+    let mut seen = [false; 3];
+    for seed in 0..24 {
+        let (ds, gained) = either(seed);
+        let pay = pack(act::PAY, 0, 0, 0, 0);
+        assert_eq!(ds[0].2, vec![pay, pack(act::DECLINE, 0, 0, 0, 0)]);
+        let want = if ds[0].3 == 1 {
+            assert_eq!(ds.len(), 1, "declining is one decision: {ds:x?}");
+            0
+        } else {
+            assert_eq!(ds.len(), 2, "paying asks which way: {ds:x?}");
+            assert_eq!((ds[1].0, ds[1].1), (kind::CHOOSE, 0));
+            assert_eq!(ds[1].2, vec![mode(0), mode(1)]);
+            1 + i32::from(ds[1].3)
+        };
+        assert_eq!(gained, want, "the way chosen is the way paid: {ds:x?}");
+        seen[want as usize] = true;
+    }
+    assert_eq!(seen, [true; 3], "every answer was played");
 }

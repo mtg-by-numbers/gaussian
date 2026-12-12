@@ -5,6 +5,7 @@
 //! | `Search { max, exact, filter }` | `LOAD rK, #max \| min << 8`; `SEARCH rK, #filter, ctx.controller` | 701.23 |
 //! | `Shuffle(players)` | `SHUFFLE p` per player | 701.24a |
 //! | `Put { Selected, Battlefield, tapped }` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `PUT_ONTO_BATTLEFIELD r, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 400.6, 614.1d |
+//! | `Put { Selected, .. }` of a one-card search that a later `Moved(k)` reads | the put as below, then `LOAD rN, #0` (before it) and, after it, `TEST rY, #zone, rN`; `JUMP_IF rY`; `LOAD rN, #0`: `rN` holds the card as the object it became, or 0 when none was found or it did not reach the zone the put names (`put_read`; the register a draw's drawn card uses) | 400.7, 608.2c, 614.1 |
 //! | `Put { Selected, Hand \| Graveyard }` | `MOVE_SET s0, #zone, #0` | 400.6 |
 //! | `Scry(You, n)` | `SCRY ctx.controller, #n, ctx.controller`; `SET_OP s0, s0, #0` | 701.22 |
 //! | `Surveil(You, n)` | `SURVEIL ctx.controller, #n`; `SET_OP s0, s0, #0` | 701.25 |
@@ -36,7 +37,7 @@ pub(in crate::routine) mod look;
 use super::{Compiled, Text, each_obj, each_seat, filter_ref, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, ObjSet, PlayerRef};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
 
@@ -124,6 +125,9 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
                 Dest::Battlefield => player(controller, t)?,
                 Dest::BattlefieldUnderOwner | Dest::Zone(_) => String::new(),
             };
+            if t.this_way.read() {
+                return put_read(*to, *tapped, &who, c, t);
+            }
             put_found(*to, *tapped, &who, None, t)?;
         }
         Library::Put {
@@ -329,6 +333,73 @@ fn split_found(
         second
     };
     put_found(second.0, second.1, &who, None, t)
+}
+
+/// The most cards the live search finds, from the `LOAD` its `SEARCH` reads.
+fn found_max(t: &Text<'_>) -> Option<u16> {
+    let at = t.lines.iter().rposition(|l| l.starts_with("SEARCH "))?;
+    let load = t.lines[..at]
+        .iter()
+        .rev()
+        .find(|l| l.starts_with("LOAD "))?;
+    let n: u16 = load.rsplit('#').next()?.trim().parse().ok()?;
+    Some(n & 0xFF)
+}
+
+/// A put of the one found card that a later instruction reads (CR 400.7,
+/// 608.2c): the put as [`put_found`] makes it, then the card as the object it
+/// became in register `rN` (`ObjSet::Moved(k)` over a single card, the register
+/// a draw's drawn card uses). `rN` holds 0, so a read finds nothing, when the
+/// search found no card or a replacement sent it to another zone than `to`
+/// (CR 614.1).
+fn put_read(
+    to: Dest,
+    tapped: bool,
+    who: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched || found_max(t) != Some(1) {
+        return Err("engine:found read of several cards".into());
+    }
+    let zone = match to {
+        Dest::Battlefield | Dest::BattlefieldUnderOwner => Zone::Battlefield,
+        Dest::Zone(Destination::Hand) => Zone::Hand,
+        Dest::Zone(Destination::Graveyard) => Zone::Graveyard,
+        Dest::Zone(_) => return Err("engine:put zone".into()),
+    };
+    let reg = t.reg()?;
+    t.lines.push(format!("LOAD r{reg}, #0"));
+    match to {
+        Dest::Battlefield | Dest::BattlefieldUnderOwner => {
+            put_found(to, tapped, who, Some(reg), t)?;
+        }
+        Dest::Zone(_) => {
+            put_found(to, tapped, who, None, t)?;
+            let head = t.pc();
+            t.lines.push(String::new());
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            t.lines[head] = format!("FOR_EACH_IN r{reg}, s0, #{end}");
+        }
+    }
+    // The card is read only where the put sent it: a put a replacement
+    // stopped, or sent elsewhere, leaves nothing to read (CR 614.1, 400.7).
+    let yes = t.reg()?;
+    let f = filter_ref_regs(c, &Filter::Zone(zone), t)?;
+    t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));
+    let at = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("LOAD r{reg}, #0"));
+    let after = t.pc();
+    t.lines[at] = format!("JUMP_IF r{yes}, #{after}");
+    // Wrong compile (scenario mutant, CR 400.7, 608.2c): the read finds nothing.
+    if crate::toggle::on("found-read-is-empty") {
+        t.lines.push(format!("LOAD r{reg}, #0"));
+    }
+    super::sacrifice::record_drawn(t, reg);
+    c.regs = c.regs.max(t.next);
+    Ok(())
 }
 
 /// The found cards of set register `s0` to `to` (CR 400.6): onto the

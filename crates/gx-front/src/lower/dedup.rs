@@ -25,6 +25,18 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
     )
 }
 
+/// The abilities one printed ability `a` lowers to when it is one of the
+/// families that split it, `None` otherwise: a replacement on several events
+/// (CR 614.1, 614.6), several statics under one condition (CR 611.3a), a
+/// counter band (CR 722.2), a partner ability at deck construction
+/// (CR 702.124a).
+fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    super::replace::abilities(a)
+        .or_else(|| super::statics::conditional_list(a))
+        .or_else(|| super::stages::abilities(a))
+        .or_else(|| super::cmdr::deck_rule(a).map(|r| r.map(|ab| vec![ab])))
+}
+
 /// Lowers one printed ability `a` and appends it to `card.abilities`,
 /// rejecting spell abilities on permanents, duplicate spell abilities, and
 /// dropping redundant equal keyword instances.
@@ -82,21 +94,8 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         card.abilities.extend(abs?);
         return Ok(());
     }
-    // A replacement on either of several events: one registration per
-    // alternative sharing the one body (CR 614.1, 614.6).
-    if let Some(abs) = super::replace::abilities(a) {
+    if let Some(abs) = split(a) {
         card.abilities.extend(abs?);
-        return Ok(());
-    }
-    // One printed sentence with several static effects under one condition
-    // (CR 611.3a): one static per effect, each carrying the condition.
-    if let Some(abs) = super::statics::conditional_list(a) {
-        card.abilities.extend(abs?);
-        return Ok(());
-    }
-    // A partner ability, at deck construction only (CR 702.124a).
-    if let Some(ab) = super::cmdr::deck_rule(a) {
-        card.abilities.push(ab?);
         return Ok(());
     }
     let ab = mech::ability(a).unwrap_or_else(|| ability::ability(a))?;

@@ -218,12 +218,15 @@ pub(crate) fn history_moved(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: 
 /// `ce` build is currently dirty in `dr` (CR 611.3a). `prog` says whether a
 /// slot may be the source of a condition that reads its own status
 /// (`ce::status_source`): a slot dirty only in `TAPPED` or `COMBAT` counts
-/// when it is one, since no such condition reads another slot's status.
+/// when it is one, since no such condition reads another slot's status. Any
+/// other facet counts on a slot a condition can read: not on one that was on
+/// the stack or free when `chars` was committed and still is
+/// ([`crate::chars::seed::unread`]).
 #[cold]
 #[inline(never)]
 pub(crate) fn dirty(
     dr: &DerivedRegions<'_>,
-    ce_orders: &[u8],
+    (ce_orders, chars): (&[u8], &[u8]),
     f: &Facts<'_>,
     prog: &dyn Program,
 ) -> bool {
@@ -235,7 +238,7 @@ pub(crate) fn dirty(
     if r.always {
         return true;
     }
-    if r.slot != 0 && super::any_dirty(dr, r.slot, |_| true) {
+    if r.slot != 0 && super::any_dirty(dr, r.slot, |si| !crate::chars::seed::unread(f, chars, si)) {
         return true;
     }
     if r.own != 0 && super::any_dirty(dr, r.own, |si| crate::ce::status_source(f, prog, si)) {
@@ -295,7 +298,7 @@ pub(super) fn refresh(
     mask: u32,
     (views, moved): (&mut u8, &mut u8),
 ) -> Result<u32, DeriveError> {
-    if !dirty(&parts.dr, parts.ce_orders, facts, prog) {
+    if !dirty(&parts.dr, (parts.ce_orders, parts.chars), facts, prog) {
         if mask & u32::from(need) == u32::from(need) {
             return Ok(0);
         }

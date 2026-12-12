@@ -1651,3 +1651,10 @@ pub fn optional_or_cost_recs(is_spell: bool) -> [OptRec; 2] {
         [OptRec::new(act::YES), OptRec::new(act::NO)]
     }
 }
+
+/// Where the way `verb` ("sacrifice", "discard") of an unless payment is printed in the lower-case rules text, to list
+/// the ways in printed order. A way with no such verb (mana, life) comes last.
+pub fn unless_way_at(text: &str, verb: Option<&str>) -> usize {
+    let from = text.rfind("unless").unwrap_or(0);
+    verb.and_then(|v| text[from..].find(v)).map_or(usize::MAX, |i| from + i)
+}
