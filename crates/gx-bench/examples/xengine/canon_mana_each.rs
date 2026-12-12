@@ -1,5 +1,5 @@
 //! Sources that add several mana, each of a type its controller picks as the
-//! ability resolves: "add two mana in any combination of colors" (D-XPAR1;
+//! ability resolves, so one tap may make two colours (D-XPAR1;
 //! CR 106.1, 605.3a, 605.3b; `canon.rs` grain rule 2).
 //!
 //! In a payment the plan makes these picks, and no decision is recorded. The

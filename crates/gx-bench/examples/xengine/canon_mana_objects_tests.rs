@@ -54,7 +54,7 @@ const VIAL: u16 = 24;
 const SHELL: u16 = 25;
 /// The kind of those counters.
 const CHARGE: u32 = 9;
-/// Two picks between `k0` and `k1`, as `gx-compile` lays out "in any combination of colors".
+/// Two picks between `k0` and `k1`, as `gx-compile` lays out a free pick for each mana.
 const EACH: &str = "CHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_IF_NOT r1, #5\nADD_MANA ctx.controller, k0\nJUMP #6\nADD_MANA ctx.controller, k1\nCHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_IF_NOT r1, #11\nADD_MANA ctx.controller, k0\nJUMP #12\nADD_MANA ctx.controller, k1\nRET";
 const ECHO_ROUTINE: u16 = 0x6100;
 /// Artifact: `{2}`, tap creatures with total power 4 or more: nothing.
