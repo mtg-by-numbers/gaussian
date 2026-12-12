@@ -7,6 +7,8 @@
 //! one that gains 1 life); every seat is walked by `Heuristic`, and seat 0's
 //! priority points with two or more actions are searched.
 
+gx_alloc::install!();
+
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::operand::{Action, decode};
