@@ -458,3 +458,39 @@ fn the_questions_grow_with_the_effects_not_with_their_pairs() {
     let (few, some, many) = (asked(7), asked(14), asked(28));
     assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many}");
 }
+
+/// CR 613.8a: a dependency pair widens a walk to all it can reach only when
+/// something its order can read moved. A tap is patched, an ability on the
+/// stack is walked alone, and a creature that enters walks them all.
+#[test]
+fn a_tap_or_an_ability_on_the_stack_walks_no_member_of_a_pair() {
+    let (p, mut w) = (prog(), Box::new(Scratch::ZERO));
+    let mut cards = vec![CARD_LORD, CARD_GIVER];
+    cards.extend([CARD_BEAR; 12]);
+    let (mut g, mut d) = board(&cards, &p, &mut w);
+    assert_ne!(special(&d) & SP_ABILITY_REACHED, 0);
+    let mut tested = |g: &St, d: &mut Dv| {
+        let n = match derive::pull(g, d, &p, &mut *w, ViewId::Chars).expect("chars") {
+            derive::Pull::Refreshed { entries, .. } => entries,
+            _ => 0,
+        };
+        pull_all(g, d, &p, &mut w);
+        assert!(rebuilt_same(g, d, &p, &mut w));
+        n
+    };
+    let bear = g.obj(5).expect("live").to_u32();
+    em::<NoJournal>(&mut g, &mut d, Event::new(K::Tap, 0).with_a(bear));
+    let n = tested(&g, &mut d);
+    assert!(n < 4, "a tap: {n} tested");
+    for (slot, to, few) in [
+        (20, zone::stack(N), true),
+        (21, zone::battlefield(N), false),
+    ] {
+        let ev = Event::zone_move(0, slot, pack_dest(to, Pos::Top), Cause::Create)
+            .with_b(u32::from(CARD_BEAR));
+        em::<NoJournal>(&mut g, &mut d, ev);
+        let n = tested(&g, &mut d);
+        assert_eq!(n < 6, few, "slot {slot}: {n} tested");
+    }
+    assert!(chars::has(&entry(&d, 21), kw::FLYING | kw::INDESTRUCTIBLE));
+}
