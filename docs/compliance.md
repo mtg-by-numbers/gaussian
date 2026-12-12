@@ -272,7 +272,7 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | Facts | From | Note |
 |---|---|---|
 | life, zones and their objects, owner, controller, tapped, damage, counters | the store and `chars` | exact |
-| name, colours, supertypes, card types, subtypes, power, toughness | `chars` after the layers (CR 613) | omitted for a face-down object |
+| name, colours, supertypes, card types, subtypes, power, toughness | `chars` after the layers (CR 613) | name omitted when face down (CR 708.2); characteristics and size reported for face-down spells and permanents from the derived view, omitted for face-down cards in other zones (CR 406.3a) |
 | lands played, cards drawn, spells cast | the seat's this-turn tallies (CR 305.2) | this turn only |
 | attacks declared, defending players | what the driver declared | one count per non-empty declaration |
 | turn number, active player, phase and step, priority holder | the turn plan and the pending decision | `upcoming` is seat order from the active player |
