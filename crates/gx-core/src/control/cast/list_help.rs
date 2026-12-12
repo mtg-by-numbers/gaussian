@@ -8,6 +8,7 @@ use gx_state::rng::ChanceSource;
 
 use gx_prog::spell::{Pips, Spell};
 
+use super::super::player_rules::{self, Sources};
 use super::super::{Ctx, GameStore, StepError, commander};
 use core::mem::offset_of;
 
@@ -147,13 +148,13 @@ fn list_with<
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     /// Whether `seat` may cast face `face` of `card`, a sorcery-timed spell
     /// without printed flash, now (CR 307.5, 117.1a, 601.3e, 702.8a): its own
-    /// main phase with an empty stack, or a permission from [`flash::ok`].
+    /// main phase with an empty stack, or a permission ([`flash::ok_from`]).
     /// The window (active seat, stack, step) and the program's
     /// `has_player_rules` are read once per listing: nothing in a listing
     /// writes the store, and a program fact does not change, so each later
-    /// card reads what the first one did; [`flash::ok`] is asked exactly when
-    /// the window is shut and the program has player rules, the only case in
-    /// which it can answer true (it answers false at once without them).
+    /// card reads what the first one did. A permission is looked for exactly
+    /// when the window is shut and the program has player rules, the only case
+    /// in which there can be one, in the listing's own [`sources`](Self::sources).
     #[inline]
     pub(super) fn sorcery_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
@@ -162,12 +163,31 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         card_face: (u16, u8),
     ) -> Result<bool, StepError> {
         let (open, rules) = self.window(cx, seat);
-        Ok(open || (rules && flash::ok(cx, seat, card_face)?))
+        if open || !rules {
+            return Ok(open);
+        }
+        let found = self.sources(cx, seat)?;
+        flash::ok_from(cx, found, seat, card_face)
+    }
+
+    /// The permanents whose player rules `seat` has, walked for on the first
+    /// ask and kept: nothing in a listing writes the store, so each later card
+    /// would find the same ones. A stalled pull keeps nothing.
+    #[inline]
+    pub(super) fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> Result<&Sources, StepError> {
+        match &mut self.sources {
+            Some(found) => Ok(found),
+            none => Ok(none.insert(player_rules::sources(cx, seat)?)),
+        }
     }
 
     /// Whether [`sorcery_ok`](Self::sorcery_ok) refuses every sorcery-timed
     /// face of this listing: the window is shut and the program has no player
-    /// rules, so [`flash::ok`] is never asked (it answers false without them).
+    /// rules, so there is no permission to look for.
     #[inline]
     pub(super) fn sorcery_shut<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
