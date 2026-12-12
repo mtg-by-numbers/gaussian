@@ -185,6 +185,8 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn siege_subtype(&self) -> u16 { self.dfc.siege }
     #[rustfmt::skip]
+    fn role_subtype(&self) -> u16 { self.dfc.role }
+    #[rustfmt::skip]
     fn subtype_types(&self, id: u16) -> u16 { self.mech.subtype_types(id) }
     #[rustfmt::skip]
     fn subtype_id_end(&self) -> u16 { self.mech.subtype_id_end() }
@@ -588,6 +590,7 @@ impl RealBook {
         let mut dfc = faces::Faces::of(cards, &compiled, compiled.len(), &linked.has_back);
         compiled.extend(backs);
         dfc.siege = faces::siege(&compiled, &st)?;
+        dfc.role = st.lookup("Role");
         // A row's id is its spell routine (the card id): every row must stay
         // below the statics' window, which is where a routine id stops being a
         // spell (D-1459-29).

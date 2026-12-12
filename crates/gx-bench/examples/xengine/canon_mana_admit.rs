@@ -30,7 +30,7 @@ fn mask_with<P: Program>(
         (_, Some(t)) => admit::mask_ability(t, on_bf, subs, list),
         _ => 0,
     };
-    if !all || (spell.is_none() && (ability.is_none() || !on_bf)) {
+    if !all || (spell.is_none() && ability.is_none()) {
         return out;
     }
     for (k, &e) in list.iter().take(64).enumerate() {
@@ -38,7 +38,7 @@ fn mask_with<P: Program>(
         if id != 0
             && book.is_creature_subtype(id)
             && spell.map_or_else(
-                || admit::entry_pays_ability(e),
+                || (on_bf || admit::entry_any_zone(e)) && admit::entry_pays_ability(e),
                 |t| admit::entry_admits(e, t),
             )
         {

@@ -91,7 +91,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // activation condition reads it in the engine instead.
         Expr::StartingLife(_) => Err("engine:starting life not built".into()),
         // CR 500.4: a this-turn tally (the history lane; "attacked" is raid's).
-        Expr::TurnHistory(p, h) => super::m1p::history::turn(p, *h, t),
+        Expr::TurnHistory(p, h) => super::m1p::history::turn(p, *h, c, t),
         // #4400: the controller's tally of a watched filter.
         Expr::Watched { edge, filter } => super::m1p::history::watched(*edge, filter, c, t),
         Expr::Performed(i) => performed(*i, t),

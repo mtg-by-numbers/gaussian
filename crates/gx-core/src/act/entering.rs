@@ -97,7 +97,7 @@ pub(crate) mod chosen;
 mod gate;
 pub(crate) mod grant;
 pub(crate) mod meld;
-mod own;
+pub(super) mod own;
 mod prepared;
 mod remove_all;
 mod spell_fact;

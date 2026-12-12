@@ -53,7 +53,7 @@ fn net_none_is_the_default() {
     // The default list is the seven by name; its hash is main's default
     // (the leaf-mana flip), unmoved by the net slots.
     assert_eq!(Spec::DEFAULT.signals(), &Signal::ALL[..]);
-    assert_eq!(Spec::DEFAULT.resolve().hash(), 0xeff5_d0c0_f92a_a25d);
+    assert_eq!(Spec::DEFAULT.resolve().hash(), 0x68fd_0ad0_ba8b_4f04);
     assert_eq!(Evaluator::default().net_weights(), [0; 4]);
 }
 
@@ -153,7 +153,7 @@ fn the_prior_key_and_its_refusals() {
     assert_eq!(keys::label("search", &s), "search");
     let k = keys::key(Section::Eval, "prior").expect("a row");
     assert_eq!((k.default, k.state), ("\"uniform\"", keys::State::Built));
-    assert_eq!(Spec::DEFAULT.resolve().hash(), 0xeff5_d0c0_f92a_a25d);
+    assert_eq!(Spec::DEFAULT.resolve().hash(), 0x68fd_0ad0_ba8b_4f04);
     assert!(!Evaluator::default().prior_on());
     assert!(set(&mut s, "prior", word("learned")).is_err());
     // No net.

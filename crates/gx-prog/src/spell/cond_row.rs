@@ -29,11 +29,29 @@ impl Cond {
         value: 0,
     };
 
-    /// The tally or per-turn link id a [`cond::TALLY_NTH`],
-    /// [`cond::TURN_HISTORY`] or [`cond::OBJ_TURN_NTH`] row carries in its
-    /// filter slot; `None` for any other condition or a filter that carries no
-    /// id.
+    /// The tally id a [`cond::TALLY_NTH`] or [`cond::TURN_HISTORY`] row (or a
+    /// mana-spent row's query) carries in its filter slot; `None` for any
+    /// other condition or a filter that carries no id. A [`cond::OBJ_TURN_NTH`]
+    /// row's id is a link id, never a tally (some link ids carry the bits of
+    /// a watch's local id): its own is [`Cond::link_id`].
     pub const fn tally_id(&self) -> Option<u16> {
+        if self.kind == cond::OBJ_TURN_NTH {
+            return None;
+        }
+        self.slot_id()
+    }
+
+    /// The per-turn link id a [`cond::OBJ_TURN_NTH`] row carries in its
+    /// filter slot; `None` for any other condition.
+    pub const fn link_id(&self) -> Option<u16> {
+        if self.kind != cond::OBJ_TURN_NTH {
+            return None;
+        }
+        self.slot_id()
+    }
+
+    /// The id the filter slot carries, if it carries one.
+    const fn slot_id(&self) -> Option<u16> {
         let c = &self.filter.clauses[0];
         if self.filter.n == 1 && c.mask == 0 && c.want <= u16::MAX as u128 {
             Some(c.want as u16)
@@ -58,6 +76,12 @@ pub const fn turn_history(id: u16, cmp: u8, n: i16) -> Cond {
     tally_row(cond::TURN_HISTORY, id, cmp, n)
 }
 
+/// The per-turn link id on an object counting how many times it was declared
+/// as an attacker this turn (CR 508.1, 508.4, 603.2), read by
+/// `cond::OBJ_TURN_NTH`. It is not a seat tally: it is the id of
+/// `gx_core::marks::link::ATTACKS_TURN`, restated here because `gx-compile`
+/// has no `gx-core` edge (pinned by gx-core's `marks_registry` test).
+pub const ATTACKS_TURN: u16 = 0x7E07;
 /// "The Nth time this turn [this object] ..." (CR 603.2): per-turn link id
 /// `link` on the event's object, compared by `cmp` (a `crate::filter::cmp`
 /// code) with `n`, read after the event.
