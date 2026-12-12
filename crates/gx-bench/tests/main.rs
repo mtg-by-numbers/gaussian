@@ -36,6 +36,7 @@ files! {
     name_universe = "name_universe.rs",
     play_evidence = "play_evidence.rs",
     play_policy_seats = "play_policy_seats.rs",
+    play_standin_stock = "play_standin_stock.rs",
     play_suites = "play_suites.rs",
     playable = "playable.rs",
     policy_cost = "policy_cost.rs",
