@@ -344,7 +344,7 @@ macro_rules! suite {
                     zone::set_bit(&mut g.lki_free, 0, false);
                     // Words: X and flags, routine and counts (two targets, no
                     // choices), a player (seat 2), then the object.
-                    let w = [3u32 | 0x21 << 16, 7 | 2 << 20, 2, target];
+                    let w = [3u32 | 0x21 << 16, 7 | 2 << 22, 2, target];
                     for (i, chunk) in w.chunks(3).enumerate() {
                         let mut e = gx_state::store::d06_layers::LkiSpill {
                             next: if i == 0 { 1 } else { zone::END },

@@ -73,7 +73,7 @@ pub mod lki_spill_kind {
     /// A spell that left the stack, as an ability that copies it needs it
     /// (CR 608.2h, 707.10): `count` words (at most 3) of a run in `items`, two
     /// u16 each, low first. The run is word 0 `X 16 | cast flags 16`, word 1
-    /// `routine 16 | cast-as 4 | targets 6 | choices 6`, then the choice words, then the
+    /// `routine 16 | cast-as 6 | targets 5 | choices 5`, then the choice words, then the
     /// target words, as the spell last held them. Chained after the other
     /// entries, at most 8 of them. Kind 3 belongs to the derived pool's
     /// `GRANTED_PROTECTION` and 4 to `GRANTED_LANDWALK`.

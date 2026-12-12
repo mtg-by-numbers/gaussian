@@ -181,3 +181,20 @@ fn an_image_past_the_pool_is_a_stall() {
     ));
     assert_eq!(g.lki_spill_pool.used, 0);
 }
+
+/// The cast-as mode is whole in the image: the modes past the first sixteen
+/// (madness, suspend, foretell, plot and the later permissions) are spells
+/// that can leave the stack like any other, never a stall.
+#[test]
+fn every_cast_as_mode_is_kept() {
+    for mode in [0u8, 15, 16, 23, 63] {
+        let (mut g, mut d, spell) = game(0);
+        g.slots[2].cast_as = mode;
+        pend_trigger(&mut g, &mut d, spell);
+        depart(&mut g, &mut d, spell, true).unwrap_or_else(|e| panic!("mode {mode}: {e:?}"));
+        let img = lki_row_spell(&g.lki[0], &g.lki_spill).expect("an image");
+        assert_eq!((img.cast_as, img.routine), (mode, 7));
+        assert_eq!(img.choices(), &[2]);
+        assert_eq!(img.targets(), &[3, g.obj(1).unwrap().to_u32()]);
+    }
+}

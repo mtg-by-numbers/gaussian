@@ -202,6 +202,8 @@ pub(super) fn entries_for(facts: Option<u64>, ncells: u8, nspell: u8) -> usize {
 /// Most words a spell's image takes: 8 entries of three, X and the flags, the
 /// counts, then 22 words of choices and targets. More is a capacity stall.
 pub const MAX_SPELL_WORDS: usize = 24;
+// Word 1 counts the choices and the targets in five bits each.
+const _: () = assert!(MAX_SPELL_WORDS - 2 <= 0x1f);
 
 /// Words one `SPELL` entry holds.
 const WORDS_PER_ENTRY: usize = 3;
@@ -271,11 +273,11 @@ pub fn lki_row_spell(l: &Lki, spill: &[LkiSpill]) -> Option<SpellImage> {
     }
     let head = *words.first()?;
     let counts = *words.get(1)?;
-    let (nt, nc) = (((counts >> 20) & 0x3f) as u8, ((counts >> 26) & 0x3f) as u8);
+    let (nt, nc) = (((counts >> 22) & 0x1f) as u8, ((counts >> 27) & 0x1f) as u8);
     (n != 0 && w == 2 + usize::from(nt) + usize::from(nc)).then_some(SpellImage {
         cast_x: head as u16,
         cast_flags: (head >> 16) as u16,
-        cast_as: ((counts >> 16) & 0xf) as u8,
+        cast_as: ((counts >> 16) & 0x3f) as u8,
         routine: counts as u16,
         nt,
         nc,
@@ -300,8 +302,8 @@ pub fn lki_row_spell_retarget(l: &Lki, spill: &mut [LkiSpill], f: impl Fn(u32) -
         return;
     };
     let (nt, nc) = (
-        ((counts >> 20) & 0x3f) as usize,
-        ((counts >> 26) & 0x3f) as usize,
+        ((counts >> 22) & 0x1f) as usize,
+        ((counts >> 27) & 0x1f) as usize,
     );
     for w in 2 + nc..2 + nc + nt {
         let Some(e) = ids
@@ -412,7 +414,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let nt = stack_word::run(slot.targets_at).map_or(0, |(_, n)| n);
         let nc = stack_word::run(slot.choice_at).map_or(0, |(_, n)| n);
         let words = 2 + nt + nc;
-        if words > MAX_SPELL_WORDS || slot.cast_as > 0xf {
+        if words > MAX_SPELL_WORDS || slot.cast_as > 0x3f {
             return Err(pool_full());
         }
         s.spell = obj;
@@ -443,9 +445,9 @@ impl<B: MarkOps> Regions<'_, B> {
         put(
             1,
             u32::from(slot.stack_ability)
-                | u32::from(slot.cast_as & 0xf) << 16
-                | (nt as u32) << 20
-                | (nc as u32) << 26,
+                | u32::from(slot.cast_as & 0x3f) << 16
+                | (nt as u32) << 22
+                | (nc as u32) << 27,
         );
         for i in 0..nc {
             put(2 + i, self.choices.get(cf + i).copied().unwrap_or(0));
