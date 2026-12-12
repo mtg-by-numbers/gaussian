@@ -18,13 +18,13 @@ tag effect discard choose oracle
 def "Stand-in Verdict" oracle 670b5dfb-ffdf-43ed-acc3-855006e352fc
 def "Hot Temper" oracle f07bd49d-8e71-4d56-be2a-638514011318
 def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
-def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in AA" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
 card p1 hand "Stand-in Verdict" as @verdict
 card p1 hand "Hot Temper" as @temper
 card p1 hand "Plain Forest" as @land
-card p1 hand "Grizzly Bears" as @bear
+card p1 hand "Stand-in AA" as @bear
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 mana p1 {W}{B}

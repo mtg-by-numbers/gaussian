@@ -10,13 +10,13 @@ source cr-rule 702.46a
 seats 2
 format duel
 tag keyword trigger target
-def "Drifting Shade" oracle bff92baa-fc0e-4da4-8bd5-e57e4963d642
+def "Stand-in N" oracle bff92baa-fc0e-4da4-8bd5-e57e4963d642
 def "Quiet Wisp" oracle 06424141-2c26-4ee8-83c2-dac62e3d3540
 
 [setup]
-card p1 battlefield "Drifting Shade" as @shade
+card p1 battlefield "Stand-in N" as @shade
 card p1 graveyard "Quiet Wisp" as @wisp
-card p1 graveyard "Drifting Shade" as @late
+card p1 graveyard "Stand-in N" as @late
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1

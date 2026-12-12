@@ -14,10 +14,10 @@ source cr-rule 702.62a
 seats 4
 format commander
 tag keyword suspend oracle
-def "Keldon Halberdier" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
+def "Stand-in AE" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
 
 [setup]
-card p1 exile "Keldon Halberdier" as @knight counter time 1
+card p1 exile "Stand-in AE" as @knight counter time 1
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5

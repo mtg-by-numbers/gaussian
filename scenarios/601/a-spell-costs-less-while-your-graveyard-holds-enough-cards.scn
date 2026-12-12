@@ -9,12 +9,12 @@ source cr-rule 601.2f
 seats 4
 format commander
 tag cast cost reduce graveyard
-def "Grave Pact" sorcery cost {2}{B} reduce-if-count graveyard "creature" 3 "{2}"
+def "Stand-in Y" sorcery cost {2}{B} reduce-if-count graveyard "creature" 3 "{2}"
 def "Old Bones" creature 1/1 cost {0}
 def "Black Marsh" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
 
 [setup]
-card p1 hand "Grave Pact" as @pact
+card p1 hand "Stand-in Y" as @pact
 card p1 graveyard "Old Bones"
 card p1 graveyard "Old Bones"
 card p1 hand "Old Bones" as @bones3

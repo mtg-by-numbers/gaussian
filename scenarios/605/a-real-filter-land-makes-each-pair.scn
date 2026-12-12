@@ -13,21 +13,21 @@ source cr-rule 605.3b
 seats 2
 format duel
 tag cast mana oracle
-def "Fetid Heath" oracle 42bf259d-4bb9-49c3-b4ec-223dca62f4d6
-def "Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
-def "Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
-def "Dire Tactics" oracle 0c8cb2ec-5b58-497c-a6e7-2d25512d5a44
+def "Stand-in Q" oracle 42bf259d-4bb9-49c3-b4ec-223dca62f4d6
+def "Stand-in AM" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in AY" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in L" oracle 0c8cb2ec-5b58-497c-a6e7-2d25512d5a44
 def "Pharikas Cure" oracle 06d77149-52b6-4d2c-bfb9-1c25f6b1b0bb
 def "Ember Sprite" oracle 1a668cef-bdc5-410b-b9e3-044e4203a0aa
 
 [setup]
-card p1 hand "Dire Tactics" as @twin
+card p1 hand "Stand-in L" as @twin
 card p1 hand "Pharikas Cure" as @dusk
-card p1 battlefield "Fetid Heath" as @h1
-card p1 battlefield "Fetid Heath" as @h2
-card p1 battlefield "Plains" as @s1
-card p1 battlefield "Swamp" as @s2
-card p1 battlefield "Swamp" as @s3
+card p1 battlefield "Stand-in Q" as @h1
+card p1 battlefield "Stand-in Q" as @h2
+card p1 battlefield "Stand-in AM" as @s1
+card p1 battlefield "Stand-in AY" as @s2
+card p1 battlefield "Stand-in AY" as @s3
 card p2 battlefield "Ember Sprite" as @prey
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
