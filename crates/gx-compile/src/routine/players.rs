@@ -529,6 +529,33 @@ pub(super) fn highest(
     Ok(format!("r{acc}"))
 }
 
+/// The register holding 1 when the source's defending player (CR 506.2) has
+/// the most life, ties included (CR 702.105a, 119.1), else 0: no seat in the
+/// game has more life than that player. A source that attacks nobody (or a
+/// planeswalker's controller's side only) has no defending player: a dead
+/// register, so the routine does nothing (CR 608.2b).
+pub(super) fn defender_most_life(t: &mut Text<'_>) -> Result<String, Refusal> {
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (d, mine, s, k) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    t.lines
+        .push(format!("GET r{d}, ctx.self, #{}", prop::DEFENDING));
+    t.lines.push(format!("GET r{mine}, r{d}, #{}", prop::LIFE));
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let head = open(t);
+    t.lines.push(format!("GET r{k}, r{s}, #{}", prop::LIFE));
+    t.lines.push(format!("LT r{k}, r{mine}, r{k}"));
+    t.lines.push(format!("MAX r{acc}, r{acc}, r{k}"));
+    close(
+        head,
+        |e| format!("FOR_EACH_SEAT r{s}, #{}, #{e}", seats::ALL),
+        t,
+    );
+    t.lines.push(format!("EQ r{acc}, r{acc}, #0"));
+    t.next = mark;
+    Ok(format!("r{acc}"))
+}
+
 /// The trigger row's condition for `k` (CR 603.4), tested when the event
 /// occurs: [`cond::OPP_MORE_LIFE`], [`cond::OPP_MORE_COUNT`] or
 /// [`cond::HIGHEST_OF`] (its `value` the property's `GET` code).
