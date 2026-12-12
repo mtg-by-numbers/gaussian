@@ -227,8 +227,11 @@ fn a_game_without_pt_reach_takes_the_plain_loop() {
     assert_eq!(special(&d) & SP_PT_REACHED, 0);
     assert_eq!(pt(&d, 0), (4, 2));
 
-    // Adding a power-filtered consumer sets PT_REACHED and runs trials.
+    // Adding a power-filtered consumer and a writer newer than it sets
+    // PT_REACHED and runs trials. (A consumer newer than every writer is taken
+    // last without one.)
     create(&mut g, &mut d, 3, CARD_BANNER, 0);
+    create(&mut g, &mut d, 4, CARD_WAR_CHANT, 0);
     #[cfg(debug_assertions)]
     let before_dep = chars::trial_count();
     pull_all(&g, &mut d, &prog, &mut w);
@@ -238,7 +241,7 @@ fn a_game_without_pt_reach_takes_the_plain_loop() {
         chars::trial_count() > before_dep,
         "dependent pair must run trial"
     );
-    assert_eq!(pt(&d, 0), (4, 3));
+    assert_eq!(pt(&d, 0), (6, 3));
 }
 
 /// `Op::ModPtCount` counts objects by types (fixed by layer 4), so it is a

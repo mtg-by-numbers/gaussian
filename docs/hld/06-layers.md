@@ -413,7 +413,9 @@ input of A's scope and asks whether A's members, text, existence or output
 changed (613.8a); if so A waits for B. Edges inside a strongly connected
 component are dropped (613.8b); the pick is the earliest-timestamp entry with
 no unapplied provider, and after each application the remaining candidate pairs
-are re-tried (613.8c).
+are re-tried (613.8c). The earliest open entry is tried first, alone: when it
+waits for nothing it is the pick whatever the later ones wait for, so their
+pairs are not tried for that pick.
 
 The candidate test reads only the program (write-set of B's routine part, the
 read-sets of A's filter and value, A's ability id) plus the layer. `ce` keeps
@@ -430,7 +432,9 @@ copies of its members changes a copy's keyword set and so changes the
 dependent's membership (613.8a). It mirrors layer 7's P/T trial and runs after
 the ability-removal existence test. The gate `delta::keyword_reached` sets
 `ABILITY_REACHED` only when such a pair is on the board, so a game with no
-keyword-reading layer-6 scope keeps the plain loop and runs no trial. An effect
+keyword-reading layer-6 scope keeps the plain loop and runs no trial. A pair
+needs a keyword bit in common: an effect that gives trample changes no
+membership of a scope that tests flying. An effect
 that started in an earlier layer keeps its member set (613.6).
 
 A potential scope is wider than the current members: for a candidate pair (A, B)
