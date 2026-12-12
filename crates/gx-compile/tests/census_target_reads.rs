@@ -598,11 +598,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
         },
-        Effect::BecomeMonarch(p)
-        | Effect::Venture(p)
-        | Effect::LookAtRandomInHand { player: p, .. } => {
-            player_ref(*p, seen)
-        }
+        Effect::BecomeMonarch(p) | Effect::Venture(p) => player_ref(*p, seen),
+        Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
         Effect::Sacrifice { players, set, .. }
         | Effect::SacrificeN { players, set, .. }
         | Effect::SacrificeAny { players, set } => {
