@@ -1,0 +1,190 @@
+//! `gx-compile::routine::word`: a target word read as a whole, gathered into a
+//! set register (CR 115.1, 601.2c, 608.2b).
+//!
+//! The body of a spell with a word of many targets ("destroy eight target
+//! artifacts") reads the word as the `ObjSet::Union` of its targets, which the
+//! routine compiles into one arm per target, each naming its target register.
+//! A word of seven or eight targets leaves the body no register for anything
+//! else (`compile:registers`), so such a body is compiled a second time with the
+//! word as a set:
+//!
+//! | Routine | Op text |
+//! |---|---|
+//! | top | `SET_OP sK, sK, #0`, then `SET_ADD sK, r<i>, #0` for each target `i` of the word (a dead register adds nothing, CR 608.2b) |
+//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
+//!
+//! The word's registers but the first (its loop register) go back to the
+//! allocator. Only the bodies that were refused for registers take this form,
+//! so every routine that compiles without it is unchanged. The body keeps its
+//! refusal when the word is read in any other way, or when a target of the word
+//! has its information read (CR 608.2h).
+
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{ObjRef, ObjSet};
+
+use super::{Compiled, Text, targets};
+use crate::filter::Refusal;
+
+/// The words of a body and the registers its targets keep.
+pub(super) struct Plan {
+    /// One past the highest target register the body still reads on its own.
+    pub(super) base: u8,
+    /// The target indexes of each word, in the order the body names them.
+    pub(super) words: Vec<Vec<u8>>,
+}
+
+/// The set an effect acts on, when it is one a word may be read by.
+fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
+    match e {
+        Effect::Destroy(s)
+        | Effect::DestroyNoRegen(s)
+        | Effect::Tap(s)
+        | Effect::Untap(s)
+        | Effect::Move(s, _) => Some(s),
+        Effect::AddCounters { on, .. } => Some(on),
+        _ => None,
+    }
+}
+
+/// The distinct targets of `s`, when it is a union of two or more of them.
+fn union_of(s: &ObjSet) -> Option<Vec<u8>> {
+    let ObjSet::Union(v) = s else {
+        return None;
+    };
+    let mut out = Vec::with_capacity(v.len());
+    for a in v {
+        let ObjSet::One(ObjRef::Target(i)) = a else {
+            return None;
+        };
+        if *i >= 8 || out.contains(i) {
+            return None;
+        }
+        out.push(*i);
+    }
+    (out.len() > 1).then_some(out)
+}
+
+/// The text of `word` as a set in the body's debug form.
+fn needle(word: &[u8]) -> String {
+    let arms = word
+        .iter()
+        .map(|&i| ObjSet::One(ObjRef::Target(i)))
+        .collect();
+    format!("{:?}", ObjSet::Union(arms))
+}
+
+/// The words of `b` to gather, or `None` when it has no word this form reads
+/// or reads one another way.
+pub(super) fn plan(b: &Body) -> Option<Plan> {
+    let mut rest = b.clone();
+    let mut words: Vec<Vec<u8>> = Vec::new();
+    let mut top = Vec::new();
+    for e in &mut rest.effects {
+        if let Some(s) = set_of(e)
+            && let Some(w) = union_of(s)
+        {
+            *s = ObjSet::Union(Vec::new());
+            top.push(w.clone());
+            if !words.contains(&w) {
+                words.push(w);
+            }
+        }
+    }
+    let text = format!("{:?}", b.effects);
+    let only_here = words
+        .iter()
+        .all(|w| text.matches(&needle(w)).count() == top.iter().filter(|x| *x == w).count());
+    let mask = words.iter().flatten().fold(0u8, |m, &i| m | 1 << i);
+    if words.is_empty() || words.len() > 4 || !only_here || targets::info_mask(b) & mask != 0 {
+        return None;
+    }
+    let loops = words.iter().map(|w| w[0] + 1).max().unwrap_or(0);
+    Some(Plan {
+        base: targets::used(&rest).max(loops),
+        words,
+    })
+}
+
+/// Gathers each word into its set register, before any other op (the copies of
+/// moved targets may take registers of the word).
+pub(super) fn gather(t: &mut Text<'_>) {
+    for (k, w) in t.words.iter().enumerate() {
+        t.lines.push(format!("SET_OP s@W{k}@, s@W{k}@, #0"));
+        for i in w {
+            t.lines.push(format!("SET_ADD s@W{k}@, r{i}, #0"));
+        }
+    }
+}
+
+/// `e`, when it reads a gathered word: the loop over the word's set.
+pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    if t.words.is_empty() {
+        return None;
+    }
+    let mut arm = e.clone();
+    let s = set_of(&mut arm)?;
+    let w = union_of(s)?;
+    let k = t.words.iter().position(|x| *x == w)?;
+    let first = w[0];
+    *s = ObjSet::One(ObjRef::Target(first));
+    Some(each(&arm, first, k, c, t))
+}
+
+fn each(
+    arm: &Effect,
+    first: u8,
+    k: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // A move another instruction reads as "this way" collects its own set.
+    if matches!(arm, Effect::Move(..)) && t.this_way.read() {
+        return Err("compile:registers".into());
+    }
+    t.lines.push("BATCH_OPEN".into());
+    let head = t.pc();
+    t.lines.push(String::new());
+    super::line(arm, c, t)?;
+    if !t.after_batch.is_empty() {
+        t.after_batch.clear();
+        return Err("compile:registers".into());
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines.push("BATCH_CLOSE".into());
+    t.lines[head] = format!("FOR_EACH_IN r{first}, s@W{k}@, #{end}");
+    Ok(())
+}
+
+/// Names each word's set register: the highest `s1..s5` no other op names.
+pub(super) fn place(lines: &mut [String]) -> Result<(), Refusal> {
+    if !lines.iter().any(|l| l.contains("s@W")) {
+        return Ok(());
+    }
+    let mut used = [false; 6];
+    for l in lines.iter() {
+        for w in l.split(|ch: char| !ch.is_ascii_alphanumeric()) {
+            if let Some(i) = w.strip_prefix('s').and_then(|n| n.parse::<usize>().ok())
+                && i < 6
+            {
+                used[i] = true;
+            }
+        }
+    }
+    used[0] = true;
+    for k in 0.. {
+        let tag = format!("s@W{k}@");
+        if !lines.iter().any(|l| l.contains(&tag)) {
+            break;
+        }
+        let i = (1..6)
+            .rev()
+            .find(|&i| !used[i])
+            .ok_or("compile:registers")?;
+        used[i] = true;
+        for l in lines.iter_mut() {
+            *l = l.replace(&tag, &format!("s{i}"));
+        }
+    }
+    Ok(())
+}

@@ -47,6 +47,7 @@ mod tokens;
 // stubs that refuse by `engine:<family>` until each family fills its own.
 mod arith;
 mod attach;
+mod carries;
 mod cast_permit;
 mod choose_among;
 mod choose_type;
@@ -93,10 +94,12 @@ mod sacrifice_any;
 mod seam;
 mod shield;
 pub(crate) mod targets;
+pub use carries::carries_group;
 mod transform;
 pub mod untap_next;
 pub mod until;
 mod value;
+mod word;
 
 use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
@@ -249,6 +252,8 @@ pub(crate) struct Text<'s> {
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
     pub(super) held: bool,
+    /// The target words gathered into set registers ([`word`]).
+    words: Vec<Vec<u8>>,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -297,6 +302,9 @@ fn add_mana(list: &[(Mana, u8)], c: &mut Compiled, t: &mut Text<'_>) {
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some(r) = word::line(e, c, t) {
+        return r;
+    }
     if t.batched && !t.after_batch.is_empty() && dest::reads_or_moves_library(e) {
         return Err("engine:library read after a batched shuffle".into());
     }
@@ -550,55 +558,6 @@ pub(crate) fn trigger_members(
     flow::members(b, Some(on), st)
 }
 
-/// Whether a trigger on `on` carries an event group of objects, from a batch or
-/// from a single-event trigger: mirrors `gx-core::trigger::subject_of`, which
-/// returns an object only for `ZoneMove`, `Tap`, `DeclareAttacker`,
-/// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows, the
-/// declaration-of-blockers `Act` (it names the attacker, CR 509.3c), the
-/// becomes-a-target `Act` (it names the targeted permanent, CR 115.1), and, for a
-/// damage row, the source or the recipient object its entry tests
-/// (`gx-core::trigger::dmgtrig::subject`; [`crate::dmgtrig::groups`] says which damage
-/// rows qualify).
-/// Limitation, not a rule: a trigger that reads the group on any other event is
-/// refused, `engine:event group without a batch of objects`.
-pub fn carries_group(on: &On) -> bool {
-    match on {
-        On::Enter
-        | On::Die
-        | On::Leave
-        | On::LeaveToExile
-        | On::LeaveToHand
-        | On::ToGraveyard
-        | On::Attacks
-        | On::Blocks
-        | On::Tapped
-        | On::Cast
-        | On::Discard
-        | On::Transforms
-        | On::TurnedFaceUp
-        | On::Countered
-        | On::PhasesOut
-        | On::Sacrifice
-        | On::LeaveGraveyard
-        | On::Damage
-        | On::BecomesTarget
-        | On::BlockersDeclared
-        | On::Unattached => true,
-        On::Step(_)
-        | On::Draw
-        | On::GainLife
-        | On::LoseLife
-        | On::ManifestDread
-        | On::RingTempts
-        | On::Unblocked
-        | On::ClassLevel
-        | On::PlayerLoses
-        | On::DamagePrevented
-        | On::State
-        | On::Chapter => false,
-    }
-}
-
 /// Assembles op text into a routine ending in `RET`.
 pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
     let lines = text.lines().count() + 1;
@@ -611,34 +570,51 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 /// Compiles a body's effects (its targets are the caller's); registers past
 /// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
-    compile_at(b, st, false, Zone::Graveyard, false)
+    compile_tried(b, st, false, Zone::Graveyard, false)
 }
 
 /// Compiles a triggered ability's body: "that player" names the player the
 /// trigger event does, `ctx.event_a` (D-M5; CR 603.2, 603.7c), and the card
 /// the source became is found in `became` ([`became_in`]).
 pub fn compile_trigger(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
-    compile_at(b, st, true, became, false)
+    compile_tried(b, st, true, became, false)
 }
 
 /// [`compile_trigger`] for a delayed trigger holding an object set (`ObjSet::Held`).
 pub fn compile_trigger_held(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
-    compile_at(b, st, true, became, true)
+    compile_tried(b, st, true, became, true)
 }
 
 /// Compiles `b` into a routine: `trigger` marks a triggered ability's body.
-fn compile_at(
+/// A body that runs out of registers is tried again with the target words it
+/// reads as a whole gathered into set registers ([`word`]).
+fn compile_tried(
     b: &Body,
     st: &Subtypes,
     trigger: bool,
     became: Zone,
     held: bool,
 ) -> Result<Compiled, Refusal> {
+    let first = compile_at(b, st, (trigger, became, held), None);
+    match (&first, word::plan(b)) {
+        (Err(e), Some(p)) if e == "compile:registers" => {
+            compile_at(b, st, (trigger, became, held), Some(&p)).or(first)
+        }
+        _ => first,
+    }
+}
+
+fn compile_at(
+    b: &Body,
+    st: &Subtypes,
+    (trigger, became, held): (bool, Zone, bool),
+    plan: Option<&word::Plan>,
+) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
         targets: targets::used(b),
         ..Compiled::default()
     };
-    let base = c.targets.max(b.targets.len().min(8) as u8);
+    let base = plan.map_or(c.targets.max(b.targets.len().min(8) as u8), |p| p.base);
     let mut t = Text {
         lines: Vec::new(),
         next: base,
@@ -668,6 +644,7 @@ fn compile_at(
         found_live: false,
         chosen_pays: Vec::new(),
         held,
+        words: plan.map(|p| p.words.clone()).unwrap_or_default(),
     };
     // CR 608.2h: take each read target's original reference before the first
     // effect, so a read after the target moves uses the stale reference (the
@@ -676,6 +653,7 @@ fn compile_at(
     // body without a moving effect gains no register.
     follow::check_late(b)?;
     reflexive::check(&b.effects)?;
+    word::gather(&mut t);
     let info = targets::info_mask(b) & targets::moved_mask(b);
     if info & targets::info_after_return_mask(b) != 0 {
         return Err("compile:target read after return".into());
@@ -706,6 +684,7 @@ fn compile_at(
         t.release(mark, &mut c);
     }
     t.lines.push("RET".into());
+    word::place(&mut t.lines)?;
     let eg = t
         .lines
         .iter()

@@ -1,0 +1,52 @@
+//! `gx-compile::routine::carries`: which trigger events carry an event group of objects.
+
+use gx_prog::spell::On;
+
+/// Whether a trigger on `on` carries an event group of objects, from a batch or
+/// from a single-event trigger: mirrors `gx-core::trigger::subject_of`, which
+/// returns an object only for `ZoneMove`, `Tap`, `DeclareAttacker`,
+/// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows, the
+/// declaration-of-blockers `Act` (it names the attacker, CR 509.3c), the
+/// becomes-a-target `Act` (it names the targeted permanent, CR 115.1), and, for a
+/// damage row, the source or the recipient object its entry tests
+/// (`gx-core::trigger::dmgtrig::subject`; [`crate::dmgtrig::groups`] says which damage
+/// rows qualify).
+/// Limitation, not a rule: a trigger that reads the group on any other event is
+/// refused, `engine:event group without a batch of objects`.
+pub fn carries_group(on: &On) -> bool {
+    match on {
+        On::Enter
+        | On::Die
+        | On::Leave
+        | On::LeaveToExile
+        | On::LeaveToHand
+        | On::ToGraveyard
+        | On::Attacks
+        | On::Blocks
+        | On::Tapped
+        | On::Cast
+        | On::Discard
+        | On::Transforms
+        | On::TurnedFaceUp
+        | On::Countered
+        | On::PhasesOut
+        | On::Sacrifice
+        | On::LeaveGraveyard
+        | On::Damage
+        | On::BecomesTarget
+        | On::BlockersDeclared
+        | On::Unattached => true,
+        On::Step(_)
+        | On::Draw
+        | On::GainLife
+        | On::LoseLife
+        | On::ManifestDread
+        | On::RingTempts
+        | On::Unblocked
+        | On::ClassLevel
+        | On::PlayerLoses
+        | On::DamagePrevented
+        | On::State
+        | On::Chapter => false,
+    }
+}

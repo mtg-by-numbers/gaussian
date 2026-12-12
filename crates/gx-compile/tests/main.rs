@@ -322,6 +322,7 @@ files! {
     tap_costs = "tap_costs.rs",
     tapped_for_mana_trigger = "tapped_for_mana_trigger.rs",
     target_lki = "target_lki.rs",
+    target_word_set = "target_word_set.rs",
     this_way = "this_way.rs",
     times_kicked = "times_kicked.rs",
     token_count = "token_count.rs",
