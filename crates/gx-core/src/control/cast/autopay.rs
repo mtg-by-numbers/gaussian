@@ -129,11 +129,14 @@ fn rule_one_shape(ab: &Ability<'_>) -> bool {
 
 /// Whether another permanent's tap leaves [`mechanical_now`]'s answer for `ab`
 /// as it is: false when a condition on what the seat controls, or the filter an
-/// amount is counted with, reads the tapped bit.
+/// amount is counted with, tests the tapped bit. It looks at the clauses: a
+/// filter read from a routine's constants has no read-sets (`Filter::decode`).
 fn is_steady(ab: &Ability<'_>) -> bool {
-    use gx_prog::filter::Filter;
+    use gx_prog::filter::{Filter, sig, status};
     use gx_prog::op::{Arg, Instr, Opcode};
-    let steady = |f: &Filter| f.self_reads & gx_state::event::facet::TAPPED == 0;
+    const TAPPED: u128 = 1 << (sig::STATUS + status::TAPPED);
+    let steady =
+        |f: &Filter| (f.clauses.iter().take(usize::from(f.n))).all(|c| c.mask & TAPPED == 0);
     let counts = |op: &gx_prog::op::d02_ir_program_filters::Op| {
         let Ok(ins) = Instr::decode(*op) else {
             return false;

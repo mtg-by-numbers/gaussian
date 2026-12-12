@@ -13,7 +13,7 @@ use gx_core::control::{Ctx, Env, StoreRng};
 use gx_prog::filter::{Clause, Filter, sig};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Pips, Spell, mana_bit};
+use gx_prog::spell::{Ability, Leg, Pips, Spell, leg, mana_bit};
 use gx_state::event::{Event, EventKind, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -33,6 +33,8 @@ const DUO: u16 = 3;
 const ECHO: u16 = 4;
 /// Invented land: `{T}: add {G}` for each land on the battlefield.
 const CHOIR: u16 = 5;
+/// Invented land: `{T}: add {G}{G}`, only while its controller has a tapped land.
+const GATE: u16 = 6;
 
 const GREEN: u16 = mana::key(0, 4, mana::GENERIC);
 const ONE: [u32; 1] = [mana::word(GREEN, 1)];
@@ -51,6 +53,8 @@ struct Book {
     /// Per counted land, its constants: the word with no units, one unit of it,
     /// the filter.
     counts: [[u32; 64]; 2],
+    /// [`GATE`]'s condition.
+    gate: [Leg; 1],
     /// Abilities asked for.
     asked: Cell<u32>,
 }
@@ -67,7 +71,7 @@ impl Book {
         .unwrap();
         let land = u128::from(types::LAND) << sig::TYPES;
         let tapped = 1u128 << (sig::STATUS + gx_prog::filter::status::TAPPED);
-        let counts = [land | tapped, land].map(|bits| {
+        let filter = |bits: u128| {
             let mut f = Filter::ANY;
             f.clauses[0] = Clause {
                 mask: bits,
@@ -75,15 +79,23 @@ impl Book {
                 ..Clause::default()
             };
             f.n = 1;
+            f
+        };
+        let counts = [land | tapped, land].map(|bits| {
             let mut k = [0u32; 64];
             (k[0], k[1]) = (mana::word(GREEN, 0), 1 << 16);
-            assert_ne!(f.with_reads().encode(&mut k[2..]), 0);
+            assert_ne!(filter(bits).encode(&mut k[2..]), 0);
             k
         });
         Self {
             add,
             counted,
             counts,
+            gate: [Leg {
+                kind: leg::REQUIRES_CONTROL,
+                n: 1,
+                filter: filter(land | tapped),
+            }],
             asked: Cell::new(0),
         }
     }
@@ -106,7 +118,7 @@ impl Program for Book {
         self.asked.update(|n| n + 1);
         let (ops, consts): (&[Op], &[u32]) = match card {
             FLAT => (&self.add, &ONE),
-            DUO => (&self.add, &TWO),
+            DUO | GATE => (&self.add, &TWO),
             ECHO => (&self.counted, &self.counts[0]),
             CHOIR => (&self.counted, &self.counts[1]),
             _ => return None,
@@ -123,7 +135,7 @@ impl Program for Book {
                 routine: 20 + card,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs: if card == GATE { &self.gate } else { &[] },
             identity: 0,
             zone: 0,
         })
@@ -246,6 +258,21 @@ fn a_plan_beside_a_count_of_tapped_lands_is_made_again() {
         (a, next(cx, 3))
     });
     assert_eq!(got, (Some(0), Some(1)));
+}
+
+/// CR 602.1b, 605.3b: a condition that a tap makes true gives the payment a
+/// source it did not have, so beside one the payment is planned again.
+#[test]
+fn a_plan_beside_a_condition_on_tapped_lands_is_made_again() {
+    // {3}: the gate is shut, so the three others pay. After one tap it is open
+    // and pays the rest alone.
+    let got = with(&[FLAT, FLAT, FLAT, GATE], |cx, _| {
+        let a = next(cx, 3);
+        tap(cx, AT);
+        add(cx, 1);
+        (a, next(cx, 3))
+    });
+    assert_eq!(got, (Some(0), Some(3)));
 }
 
 /// CR 605.3b, 603.2: what else moves after a tap may make another plan better,
