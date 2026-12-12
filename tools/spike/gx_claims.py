@@ -54,9 +54,10 @@ sys.path.insert(0, HERE)
 import check as spike_check  # noqa: E402  (ids_in: the one reader of a CR id cell)
 
 CLASSES = ("follows-uncited", "follows-unproven", "untailed-open", "untailed-follows")
-FAILING = ("follows-uncited", "untailed-open")
+FAILING = ("follows-uncited", "untailed-open", "untailed-follows")
 FIX = {
     "follows-uncited": "say gx partial and name the uncited ids, or cite them in a scenario",
+    "untailed-follows": "end the status cell with the gx tail the ledger run gives: gx_claims.py --fix untailed-follows --files GLOB --ledger .spike/ledger.tsv",
     "untailed-open": "end the status cell with a gx tail: gx not-impl, gx partial (<why>) or gx unbuilt (#issue)",
 }
 ROW = re.compile(r"^\|\s*`?\d{3}")

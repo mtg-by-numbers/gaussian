@@ -38,7 +38,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 703.4m | Deal all combat damage at once | `gx-core::control::combat` one damage event batch | `frame` | follows; gx follows (1 scn) |
 | 703.4n | Discard to maximum hand size in cleanup | `gx-core::control::step` cleanup entry op | `frame` | follows; gx follows (1 scn) |
 | 703.4p | Remove damage, end "this turn" effects | `gx-core::control::step` cleanup entry op | `frame` | follows; gx follows (1 scn) |
-| 703.4q | Mana pools empty as each step and phase ends | `gx-core::control::step` exit op, through `repl_index` (`scenarios/703/untap-and-cleanup-use-no-stack-and-no-priority.scn`, `ManaKeptAcrossSteps`) | `frame` | follows |
+| 703.4q | Mana pools empty as each step and phase ends | `gx-core::control::step` exit op, through `repl_index` (`scenarios/703/untap-and-cleanup-use-no-stack-and-no-priority.scn`, `ManaKeptAcrossSteps`) | `frame` | follows; gx follows |
 | 704 | Group title | none | `definition` | none |
 | 704.1 | State-based actions happen without the stack | `gx-core::control::sba` (`scenarios/704/all-state-based-actions-happen-at-once.scn`) | `frame` | follows; gx follows: 704.1a now follows too |
 | 704.1a | Abilities that watch for a state are triggers | `gx-view::trig_index` state bucket: a state trigger is pended and waits on the stack (scenario `a-state-trigger-waits-once-on-the-stack`, mutant `StateWatcherActsAtOnce`, `cr_703_7`) | `index` | follows; gx partial: proven on the engine through the scenario word `Stub No Creatures`; no lowering emits a state trigger yet (CHUNK-m1state, M1L-29) |
@@ -62,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.5p | A battle or creature attached to something | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_TYPES` | `check` | follows; gx follows (1 scn) |
 | 704.5q | +1/+1 and -1/-1 counters annihilate | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows; gx follows (1 scn) |
 | 704.5r | More counters than an ability allows | `gx-view::sba_cand` SBA check on `COUNTERS`, `CHARS_ABILITIES` | `check` | not-impl: counter-cap excess removal SBA absent; gx unbuilt |
-| 704.5s | Saga with lore at or above its final chapter | `gx-view::sba_cand::saga` check and `gx-core::control::sba::saga` action, held by a chapter ability that has triggered and not left the stack; scenarios: `it-stays-while-its-final-chapter-is-on-the-stack-and-is-sacrificed-after-it-resolves`, `a-sagas-non-chapter-trigger-on-the-stack-does-not-keep-it` | `check` | follows |
+| 704.5s | Saga with lore at or above its final chapter | `gx-view::sba_cand::saga` check and `gx-core::control::sba::saga` action, held by a chapter ability that has triggered and not left the stack; scenarios: `it-stays-while-its-final-chapter-is-on-the-stack-and-is-sacrificed-after-it-resolves`, `a-sagas-non-chapter-trigger-on-the-stack-does-not-keep-it` | `check` | follows; gx follows |
 | 704.5t | Venture marker on the last room of a dungeon | `gx-view::sba_cand` seat SBA check on the dungeon record (not built: no dungeon record and no check function in `sba_cand`, no action in `gx-core::control::sba`) | `check` | follows; gx unbuilt |
 | 704.5u | Space sculptor: creatures without a sector get one | `gx-view::sba_cand` SBA check; `control::choose` | `check` | not-impl: space sculptor sector-assignment SBA absent; gx unbuilt |
 | 704.5v | Siege with 0 defense, not a pending or stack trigger source | `gx-view::sba_cand::battle::defense_bit` (`crates/gx-view/src/sba_cand/battle.rs`, `obj::SIEGE_DEFENSE`); `gx-core::control::sba::siege::filter_triggered` (`crates/gx-core/src/control/sba/siege.rs`); `gx-core::control::sba::rows::action_of` (`crates/gx-core/src/control/sba/rows.rs`) | `check` | follows; gx follows (2 scn) |
@@ -78,7 +78,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.6e | Archenemy: abandon a non-ongoing scheme | `gx-view::sba_cand` command-zone SBA check ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
 | 704.6f | Planechase: phenomenon leaves | `gx-view::sba_cand` command-zone SBA check, planar deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | not-impl: Planechase phenomenon planeswalk SBA absent; gx unbuilt |
 | 704.7 | Several SBAs with the same result: once | `gx-core::control::sba` dedupe of the action list (scenario `a-seat-with-two-losing-reasons-loses-once`, mutant `SameResultTwice`, `cr_703_7`) | `frame` | partial: can't-lose losses only; gx follows (1 scn) |
-| 704.8 | Leaving permanents and look-back triggers see one state | `gx-core::control::sba` one event-batch id for the pass (`scenarios/704/all-state-based-actions-happen-at-once.scn`, `OneDeathPerCheck`) | `frame` | follows |
+| 704.8 | Leaving permanents and look-back triggers see one state | `gx-core::control::sba` one event-batch id for the pass (`scenarios/704/all-state-based-actions-happen-at-once.scn`, `OneDeathPerCheck`) | `frame` | follows; gx partial (704.8 partial) |
 
 ## How the reference engines do it
 

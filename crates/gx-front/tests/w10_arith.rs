@@ -84,10 +84,15 @@ fn arith_registers_its_kinds() {
         "SpentManaAggregation::Count",
         "SpentManaAggregation::DistinctColors",
         "SpentManaAggregation::MaximumPerColor",
+        "Expr::CountDistinct",
+        "DistinctProperty::Powers",
+        "DistinctProperty::BasicLandTypes",
+        "DistinctProperty::CardTypes",
+        "DistinctProperty::Colors",
     ] {
         assert!(arith::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(arith::KINDS.len(), 26);
+    assert_eq!(arith::KINDS.len(), 31);
 }
 
 /// CR 107.1: "twice X", a sum, a difference, nested.

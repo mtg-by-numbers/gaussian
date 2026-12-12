@@ -387,6 +387,16 @@ fn a_stall_in_query_is_counted() {
     let res = run_ops(&mut g, &mut d, &mut x, &ops, &consts, |_| {});
     check_view_stall(res, 0, "NAMES_DISTINCT");
 
+    let (mut g, mut d, mut x, _) = world();
+    let ops = [Instr::new(
+        Opcode::CountDistinct,
+        Arg::Reg(0),
+        Arg::Imm(0),
+        Arg::Imm(0),
+    )];
+    let res = run_ops(&mut g, &mut d, &mut x, &ops, &consts, |_| {});
+    check_view_stall(res, 0, "COUNT_DISTINCT");
+
     let (mut g, mut d, mut x, obj) = world();
     let ops = [Instr::new(
         Opcode::BasePt,

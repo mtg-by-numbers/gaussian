@@ -22,6 +22,7 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `tools/cover` | Coverage table of every refusal per card, and queries by list or reason, at a stated commit | `tools/cover/cover.py` | live | area/front |
 | `tools/coverage` | Coverage measurement and page, mutant reports | `tools/coverage/coverage.py` | live | area/pipeline |
 | `tools/decks` | Deck substitution for decks that name uncompiled cards | `tools/decks/subs.py` | live | area/bench |
+| `tools/debug` | Debugging readers over recorded runs: `trace.py` gives the first difference of two parity traces (issue #4290); reads files only, run by hand, no gate step | `tools/debug/trace.py` | live | area/oracle |
 | `tools/docker` | Test that the demo image's files agree with their sources | `tools/docker/test_image.py` | live | area/pipeline |
 | `tools/eval` | Evaluation panel: stage ladder, runner, collector | `tools/eval/run.py` | live | area/search |
 | `tools/gen` | Turns layout and event TOML into the records and event tables of the core crates | `tools/gen/gen.bzl` | live | area/state |

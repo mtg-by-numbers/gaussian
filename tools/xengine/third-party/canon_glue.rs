@@ -619,13 +619,12 @@ impl Canon {
             let ids: Vec<ObjectId> = game.state.library_cards(PlayerId(seat)).collect();
             let after = self.library_refs(game, seat);
             let old = if done.contains(&seat) { &after } else { before.get(usize::from(seat)).unwrap_or(&after) };
-            match observed_shuffle(self.sess.game, self.sess.k, seat, old, &after) {
-                Some(line) if !after.contains(&REF_NONE) => {
+            match (observed_shuffle(self.sess.game, self.sess.k, seat, old, &after), shuffled_cards(old, &after)) {
+                (Some(line), Some(named)) => {
                     self.sess.side(&line);
-                    let kept: Vec<u16> = old.iter().copied().filter(|r| after.contains(r)).collect();
-                    self.refs.relabel(&ids, &kept);
+                    self.refs.relabel(&ids, &named);
                 }
-                _ => self.sess.exception(ExceptionClass::Chance, "shuffle of a library holding a card it did not hold before"),
+                _ => self.sess.exception(ExceptionClass::Chance, "shuffle of a library holding a card with no ref"),
             }
             done.push(seat);
         }

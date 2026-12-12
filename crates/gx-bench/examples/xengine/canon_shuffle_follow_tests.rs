@@ -151,3 +151,64 @@ fn a_post_shuffle_move_to_top_excludes_instead_of_overwriting_top_card() {
         );
     });
 }
+
+/// CR 701.23a, 701.24a: a card found by a search is put on top after the
+/// shuffle. The partner's record ends with the same card on top, so gaussian
+/// takes the rest of its order, and the positions take the partner's refs.
+#[test]
+fn a_found_card_on_top_keeps_its_place_under_the_partner_order() {
+    with_session(CanonKind::Fixed, 7, |sess, _o| {
+        let seat = 1u8;
+        let lib = library(sess, seat);
+        let n = lib.len() as u16;
+        let card = |g: &mut St, s: u16| EmitStore::regions(g).slots[usize::from(s)].card;
+        let dealt: Vec<u16> = lib.iter().map(|&s| card(sess.g, s)).collect();
+        let names: Vec<u16> = lib
+            .iter()
+            .map(|&s| sess.refs.ref_of(sess.g, s).expect("a dealt card"))
+            .collect();
+
+        // The partner ends with the old card 3 on top and the rest reversed.
+        let perm: Vec<u16> = std::iter::once(3)
+            .chain((0..n).rev().filter(|&p| p != 3))
+            .collect();
+        let list = |v: &[u16]| v.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
+        let line = format!(
+            "R\t0\t{}\t{seat}\t{n}\t{}\t{}",
+            sess.k,
+            list(&perm),
+            list(&names)
+        );
+        install(Some(ShuffleScript::parse(&line).expect("script")));
+        sess.out.chance.clear();
+        sess.out.chance.follow = armed(0);
+        let libs = sess.library_slots();
+        sess.out.chance.set_baseline(libs);
+
+        // gaussian's own shuffle moves each card up one place; then the card
+        // that was fourth goes from the third place to the top.
+        let own: Vec<u16> = (0..n).map(|j| (j + 1) % n).collect();
+        let ev = Event::shuffle(0, seat, 0, SourceFlag::Tape);
+        emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &ev, &own)
+            .expect("shuffle");
+        let slot = lib[2];
+        let incarnation = EmitStore::regions(sess.g).slots[usize::from(slot)].incarnation;
+        let obj = ObjRef { slot, incarnation };
+        let top = zone::pack_dest(zone::library(usize::from(seat)), Pos::Top);
+        let mv = Event::zone_move(0, obj.to_u32(), top, Cause::Effect);
+        emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &mv, &[])
+            .expect("to the top");
+
+        sess.check_chance();
+        install(None);
+
+        let now = library(sess, seat);
+        let held: Vec<u16> = now.iter().map(|&s| card(sess.g, s)).collect();
+        let want: Vec<u16> = perm.iter().map(|&p| dealt[usize::from(p)]).collect();
+        assert_eq!(held, want, "the partner's library, card for card");
+        let named: Vec<Option<u16>> = now.iter().map(|&s| sess.refs.ref_of(sess.g, s)).collect();
+        assert_eq!(named, names.iter().map(|&r| Some(r)).collect::<Vec<_>>());
+        let trace = &sess.out.trace;
+        assert!(!trace.lines().any(|l| l.starts_with("X\t")), "{trace}");
+    });
+}

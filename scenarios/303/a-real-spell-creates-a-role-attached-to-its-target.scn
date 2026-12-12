@@ -1,0 +1,36 @@
+# A real instant creates an Aura Role token attached to its target creature
+# (CR 303.4f, 701.7a): the token is the spell's creation, not a cast, so it
+# enters attached to the object the spell targeted. The Role's static
+# ability then applies to the host and to nothing else.
+scenario a-real-spell-creates-a-role-attached-to-its-target
+cites 303.4f
+source cr-rule 303.4f
+seats 2
+format duel
+tag token attach oracle spell
+def "Role Surge" oracle 646a2371-54c0-4492-ac2f-20f109d6108c
+def "Meadow Cat" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "River Hound" oracle 3cc99034-6eaf-4e45-9bff-57b74847343e
+
+[setup]
+card p1 hand "Role Surge" as @surge
+card p1 battlefield "Meadow Cat" as @cat
+card p1 battlefield "River Hound" as @hound
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge target @cat
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 enchantment
+power @cat 5
+toughness @cat 3
+has-keyword @cat trample
+power @hound 2
+toughness @hound 2

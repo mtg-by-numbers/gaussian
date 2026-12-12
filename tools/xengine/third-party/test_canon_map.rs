@@ -528,8 +528,12 @@ fn observed_shuffle_is_an_r_line_and_relabels_the_library() {
     // gaussian's format (`canon_chance.rs` `r_line`): the old position of each new card, then the old refs.
     assert_eq!(line, "R\t7\t3\t1\t3\t2,0,1\t16,18,19");
     assert_eq!(observed_shuffle(7, 3, 0, &[], &[]).unwrap(), "R\t7\t3\t0\t0\t");
-    // A card the library did not hold before (shuffled in) has no old position.
-    assert_eq!(observed_shuffle(7, 3, 1, &[16, 17], &[17, 20]), None);
+    // Cards shuffled in from elsewhere stand above the ones the library held (CR 701.24b).
+    assert_eq!(shuffled_cards(&[16, 17], &[17, 20, 5]).unwrap(), [5, 20, 17]);
+    assert_eq!(observed_shuffle(7, 3, 1, &[16, 17], &[17, 20, 5]).unwrap(), "R\t7\t3\t1\t3\t2,1,0\t5,20,17");
+    // A card with no ref, or a ref twice, cannot be named.
+    assert_eq!(observed_shuffle(7, 3, 1, &[16, 17], &[17, canon::REF_NONE]), None);
+    assert_eq!(observed_shuffle(7, 3, 1, &[16, 17], &[17, 17]), None);
     // After the shuffle the card at each position carries the ref of the card that stood there before.
     let mut refs: RefMap<u32> = RefMap::default();
     for (id, r) in [(10, 16), (12, 18), (13, 19)] {

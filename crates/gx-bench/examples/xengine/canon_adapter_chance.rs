@@ -12,7 +12,7 @@ use gx_view::ce::part::Program;
 
 use super::CanonSession;
 use crate::canon_chance::{ShuffleRec, r_bottom_line, r_line};
-use crate::canon_shuffle_follow::correction;
+use crate::canon_shuffle_follow::{Supplied, partner_library};
 
 impl<P: Program> CanonSession<'_, P> {
     /// Every seat's library slots, top first.
@@ -23,51 +23,63 @@ impl<P: Program> CanonSession<'_, P> {
             .collect()
     }
 
-    /// A shuffle the partner's script gives an order for (`--shuffles`;
-    /// `crate::canon_shuffle_follow`): re-orders the library from gaussian's
-    /// draw to the partner's with a `Tape` shuffle row, so the library holds
-    /// the partner's order applied to the cards as the shuffle found them
-    /// (`refs`, gaussian's refs of the old positions, when known). Returns the
-    /// record of the order the library ends in. A record that does not fit,
-    /// or a library that moved since the shuffle (`libs`, the store's now),
-    /// keeps gaussian's draw and excludes the game.
+    /// The shuffles of `rec`'s library since the last check, the last of them
+    /// `rec`, under the partner's records for them (`lines`, from `--shuffles`;
+    /// `crate::canon_shuffle_follow`): re-orders the library with a `Tape`
+    /// shuffle row into the one the partner ended with, and takes the partner's
+    /// refs for its positions. `first` is the library as the first of the
+    /// shuffles found it, `libs` the store's now; `sound` says the log followed
+    /// every move in between. Leaves the order the library ends in in `rec`.
+    /// Records that do not fit keep gaussian's draw and exclude the game.
     fn follow_shuffle(
         &mut self,
-        mut rec: ShuffleRec,
-        refs: Option<&[u16]>,
+        rec: &mut ShuffleRec,
+        lines: &[Supplied],
+        first: Option<&[u16]>,
         libs: &[Vec<u16>],
-    ) -> ShuffleRec {
-        let Some(s) = self
-            .out
-            .chance
-            .follow
-            .as_mut()
-            .and_then(|f| f.take(rec.seat, self.k))
-        else {
-            return rec;
-        };
-        let fits = libs.get(usize::from(rec.seat)).is_some_and(|l| {
-            l.len() == rec.order.len() && rec.before.as_deref() == Some(l.as_slice())
-        });
-        let c = correction(&rec.order, &s, refs).filter(|_| fits);
-        let ev = Event::shuffle(0, rec.seat, 0, SourceFlag::Tape);
-        let done = c
-            .as_ref()
-            .is_some_and(|c| emit::<NoJournal, (), St>(self.g, self.d, &mut (), &ev, c).is_ok());
-        match c {
-            Some(c) if done => {
-                let order: Vec<u16> = c.iter().map(|&i| rec.order[usize::from(i)]).collect();
-                rec.order.copy_from_slice(&order);
-            }
-            _ if !self.chance_noted => {
-                self.chance_noted = true;
-                let msg =
-                    "random result after the deal (a followed shuffle does not fit the library)";
-                self.out.exception(self.k, ExceptionClass::Chance, msg);
-            }
-            _ => {}
+        sound: bool,
+    ) {
+        let done = sound && self.apply_partner(rec, lines, first, libs).is_some();
+        if !done && !self.chance_noted {
+            self.chance_noted = true;
+            let msg = "random result after the deal (a followed shuffle does not fit the library)";
+            self.out.exception(self.k, ExceptionClass::Chance, msg);
         }
-        rec
+    }
+
+    fn apply_partner(
+        &mut self,
+        rec: &mut ShuffleRec,
+        lines: &[Supplied],
+        first: Option<&[u16]>,
+        libs: &[Vec<u16>],
+    ) -> Option<()> {
+        let slots = libs.get(usize::from(rec.seat))?;
+        let stood: Vec<u16> = slots
+            .iter()
+            .map(|&s| self.out.chance.origins.of(s))
+            .collect();
+        let mut named = Vec::with_capacity(stood.len());
+        for s in stood {
+            named.extend(self.refs.ref_of(self.g, s).map(|r| (r, s)));
+        }
+        let (want, labels) = partner_library(lines, &named, first)?;
+        let c = self.out.chance.origins.correction(slots, &want)?;
+        if labels.is_some_and(|l| !self.refs.relabel(slots, &l)) {
+            return None;
+        }
+        let ev = Event::shuffle(0, rec.seat, 0, SourceFlag::Tape);
+        emit::<NoJournal, (), St>(self.g, self.d, &mut (), &ev, &c).ok()?;
+        let before = rec.before.as_ref()?;
+        let order = c
+            .iter()
+            .map(|&i| before.iter().position(|&b| b == slots[usize::from(i)]))
+            .map(|i| i.map(|i| rec.order[i]))
+            .collect::<Option<Vec<u16>>>();
+        if let Some(order) = order.filter(|o| o.len() == rec.order.len()) {
+            rec.order.copy_from_slice(&order);
+        }
+        Some(())
     }
 
     /// Writes the shuffles since the last call as `R` records and excludes
@@ -77,19 +89,36 @@ impl<P: Program> CanonSession<'_, P> {
     pub(super) fn check_chance(&mut self) {
         // A shuffle staged under an open mark may still roll back.
         if self.out.chance.share && EmitStore::regions(self.g).mb.open_marks() == 0 {
-            let recs = self.out.chance.take_shuffles();
+            let mut recs = self.out.chance.take_shuffles();
             let libs = self.library_slots();
             // The followed moves must end where the store is, or the
             // pre-shuffle orders they gave are not to be trusted.
             let sound = self.out.chance.followed() == libs.as_slice();
-            for rec in recs {
+            let mut lines: Vec<(u8, Supplied)> = Vec::new();
+            let mut first: Vec<(u8, Option<Vec<u16>>)> = Vec::new();
+            for i in 0..recs.len() {
+                let mut rec = std::mem::take(&mut recs[i]);
                 let refs = rec.before.as_ref().filter(|_| sound).and_then(|slots| {
                     slots
                         .iter()
                         .map(|&s| self.refs.ref_of(self.g, s))
                         .collect::<Option<Vec<u16>>>()
                 });
-                let rec = self.follow_shuffle(rec, refs.as_deref(), &libs);
+                let follow = self.out.chance.follow.as_mut();
+                let line = follow.and_then(|f| f.take(rec.seat, self.k));
+                lines.extend(line.map(|l| (rec.seat, l)));
+                if !first.iter().any(|f| f.0 == rec.seat) {
+                    first.push((rec.seat, rec.before.clone()));
+                }
+                // Only the order the step ends with is shared: at the seat's last shuffle.
+                let last = !recs[i + 1..].iter().any(|r| r.seat == rec.seat);
+                if last && lines.iter().any(|l| l.0 == rec.seat) {
+                    let of_seat = |l: &(u8, Supplied)| (l.0 == rec.seat).then(|| l.1.clone());
+                    let theirs: Vec<Supplied> = lines.iter().filter_map(of_seat).collect();
+                    let found = first.iter().find(|f| f.0 == rec.seat);
+                    let found = found.and_then(|f| f.1.as_deref());
+                    self.follow_shuffle(&mut rec, &theirs, found, &libs, sound);
+                }
                 let line = r_line(self.out.game_idx, self.k, &rec, refs.as_deref());
                 self.out.pay_line(&line);
                 self.out.chance.recycle_order(rec.order);

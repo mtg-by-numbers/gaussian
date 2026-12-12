@@ -11,7 +11,8 @@
 //! an `Rng` row's order against its own generator, so the draw itself cannot
 //! be replaced from the driver: the check re-orders the library with a
 //! `Tape` shuffle row instead, before any decision sees it, and the result is
-//! the partner's order applied to the library as the shuffle found it. A
+//! the library the partner's record ends in, card for card ([`Origins`]), also
+//! when cards went into the library before the shuffle or on top after it. A
 //! shuffle with no record keeps gaussian's own draw. Bottom orders (`R … b`,
 //! CR 401.4) are not followed. This lives in the driver only.
 //!
@@ -138,32 +139,108 @@ impl ShuffleFollow {
     }
 }
 
-/// The re-order that turns a library gaussian shuffled with `own` (`own[i]`
-/// the old position of the card now at `i`) into the partner's order: entry
-/// `j` is the current position of the card that goes to `j`. The cards are
-/// matched by ref when both sides named them (`ours`: gaussian's refs of the
-/// old positions), else by old position. `None` when the two do not fit.
-pub fn correction(own: &[u16], s: &Supplied, ours: Option<&[u16]>) -> Option<Vec<u16>> {
-    let n = own.len();
-    if s.perm.len() != n {
-        return None;
+/// Where the cards of a step's shuffles came from. The `Shuffle` fold moves card contents between slots, so
+/// after one a slot holds the card that stood in another: `of` names the slot each card stood in when the step
+/// began, which is what both engines' refs name. Tracked only while a partner is followed.
+#[derive(Debug, Default)]
+pub struct Origins {
+    /// `(slot, where its card stood)`; a slot not listed kept its card.
+    moved: Vec<(u16, u16)>,
+    /// Slots put into a library since its last shuffle: their places are known.
+    placed: Vec<u16>,
+    /// A shuffle whose library the log could not follow: nothing is known.
+    lost: bool,
+}
+
+impl Origins {
+    pub fn clear(&mut self) {
+        self.moved.clear();
+        self.placed.clear();
+        self.lost = false;
     }
-    // The old position (in gaussian's order) of the card that goes to `j`.
-    let old: Vec<usize> = match ours.filter(|o| o.len() == n && s.refs.len() == n) {
-        Some(ours) => s
-            .perm
+
+    /// The slot the card now in `slot` stood in when the step began.
+    pub fn of(&self, slot: u16) -> u16 {
+        self.moved
             .iter()
-            .map(|&p| ours.iter().position(|&r| r == s.refs[usize::from(p)]))
-            .collect::<Option<_>>()?,
-        None => s.perm.iter().map(|&p| usize::from(p)).collect(),
-    };
-    old.iter()
-        .map(|&o| {
-            own.iter()
-                .position(|&x| usize::from(x) == o)
-                .map(|i| i as u16)
-        })
-        .collect()
+            .find(|m| m.0 == slot)
+            .map_or(slot, |m| m.1)
+    }
+
+    /// A shuffle of the library that held the slots `before`, top first
+    /// (`order[j]` the old position of the card now at `j`).
+    pub fn shuffled(&mut self, before: Option<&[u16]>, order: &[u16]) {
+        let Some(b) = before.filter(|b| b.len() == order.len()) else {
+            self.lost = true;
+            return;
+        };
+        let now: Vec<(u16, u16)> = b
+            .iter()
+            .zip(order)
+            .filter_map(|(&s, &o)| Some((s, self.of(*b.get(usize::from(o))?))))
+            .collect();
+        self.moved.retain(|m| !b.contains(&m.0));
+        self.moved.extend(now);
+        self.placed.retain(|s| !b.contains(s));
+    }
+
+    /// `slot` was put into a library at a stated place.
+    pub fn place(&mut self, slot: u16) {
+        self.placed.push(slot);
+    }
+
+    /// The re-order that turns the library `slots` (top first, as it stands
+    /// now) into the one that holds the cards `want`: entry `j` is the current
+    /// position of the card that goes to `j`. `None` when they are not the same
+    /// cards, or when a card put there since the shuffle would move.
+    pub fn correction(&self, slots: &[u16], want: &[u16]) -> Option<Vec<u16>> {
+        if self.lost || want.len() != slots.len() {
+            return None;
+        }
+        let mut held: Vec<Option<u16>> = slots.iter().map(|&s| Some(self.of(s))).collect();
+        want.iter()
+            .enumerate()
+            .map(|(j, &w)| {
+                let i = held.iter().position(|&h| h == Some(w))?;
+                held[i] = None;
+                let still = i == j || !self.placed.contains(&slots[i]);
+                still.then_some(i as u16)
+            })
+            .collect()
+    }
+}
+
+/// The library the partner's records of one step leave, top first: each card
+/// as the slot it stood in when the step began, and the refs the partner gives
+/// the positions (`None` when its last record names none). `named` is
+/// gaussian's ref of each such slot, `found` the library as gaussian's first
+/// shuffle of the step found it, which an unnamed record permutes. A record
+/// relabels its library by position, so the next one uses the new names.
+pub fn partner_library(
+    lines: &[Supplied],
+    named: &[(u16, u16)],
+    found: Option<&[u16]>,
+) -> Option<(Vec<u16>, Option<Vec<u16>>)> {
+    let mut named = named.to_vec();
+    let mut cards = found.map(<[u16]>::to_vec);
+    let mut labels = None;
+    for s in lines {
+        let is_named = !s.refs.is_empty();
+        let old: Vec<u16> = if is_named {
+            let slot = |r: &u16| named.iter().find(|n| n.0 == *r).map(|n| n.1);
+            s.refs.iter().map(slot).collect::<Option<_>>()?
+        } else {
+            cards.take().filter(|c| c.len() == s.perm.len())?
+        };
+        let now: Vec<u16> = s.perm.iter().map(|&p| old[usize::from(p)]).collect();
+        if is_named {
+            named.retain(|n| !now.contains(&n.1));
+            named.extend(s.refs.iter().copied().zip(now.iter().copied()));
+        }
+        labels = is_named.then(|| s.refs.clone());
+        cards = Some(now);
+    }
+    cards.map(|c| (c, labels))
 }
 
 #[cfg(test)]
@@ -190,23 +267,67 @@ mod tests {
         assert!(armed(7).is_none());
     }
 
+    fn supplied(perm: &[u16], refs: &[u16]) -> Supplied {
+        Supplied {
+            perm: perm.to_vec(),
+            refs: refs.to_vec(),
+        }
+    }
+
+    /// The library `slots` ends in under `lines`, by where each card stood.
+    fn ends(
+        o: &Origins,
+        slots: &[u16],
+        lines: &[Supplied],
+        named: &[(u16, u16)],
+    ) -> Option<Vec<u16>> {
+        let (want, _) = partner_library(lines, named, Some(&[10, 11, 12]))?;
+        let c = o.correction(slots, &want)?;
+        Some(c.iter().map(|&i| o.of(slots[usize::from(i)])).collect())
+    }
+
+    const NAMED: [(u16, u16); 4] = [(16, 10), (17, 11), (18, 12), (19, 40)];
+
     #[test]
-    fn correction_turns_the_own_order_into_the_partner_order() {
-        let s = Supplied {
-            perm: vec![2, 0, 1],
-            refs: vec![16, 17, 18],
-        };
-        // gaussian drew [1,2,0]: now at 0,1,2 stand old 1,2,0; the partner wants old 2,0,1.
-        let c = correction(&[1, 2, 0], &s, None).unwrap();
-        assert_eq!(c, [1, 2, 0]);
-        let fin: Vec<u16> = c.iter().map(|&i| [1u16, 2, 0][usize::from(i)]).collect();
-        assert_eq!(fin, s.perm);
-        // By ref: gaussian held 18,16,17 before its shuffle; the partner's order is 18,16,17 by ref.
-        let c = correction(&[0, 1, 2], &s, Some(&[18, 16, 17])).unwrap();
-        assert_eq!(c, [0, 1, 2]);
+    fn the_own_order_becomes_the_partner_order() {
+        let mut o = Origins::default();
+        o.shuffled(Some(&[10, 11, 12]), &[1, 2, 0]);
+        let end = |lines: &[Supplied]| ends(&o, &[10, 11, 12], lines, &NAMED);
+        assert_eq!(end(&[supplied(&[2, 0, 1], &[])]).unwrap(), [12, 10, 11]);
+        // By ref, whatever order the partner listed the old library in.
+        let by_ref = supplied(&[0, 1, 2], &[18, 16, 17]);
+        assert_eq!(end(std::slice::from_ref(&by_ref)).unwrap(), [12, 10, 11]);
+        // A second record names the library as the first one left it.
+        let again = supplied(&[1, 0, 2], &[18, 16, 17]);
+        assert_eq!(end(&[by_ref, again]).unwrap(), [10, 12, 11]);
         // A card gaussian did not hold, or another length, does not fit.
-        assert_eq!(correction(&[0, 1, 2], &s, Some(&[18, 16, 99])), None);
-        assert_eq!(correction(&[0, 1], &s, None), None);
+        assert_eq!(end(&[supplied(&[0, 1, 2], &[18, 16, 99])]), None);
+        assert_eq!(end(&[supplied(&[0, 1, 2], &[18, 16, 19])]), None);
+        assert_eq!(end(&[supplied(&[1, 0], &[])]), None);
+    }
+
+    /// A card put on top after the shuffle, and a card shuffled in from outside
+    /// the library (CR 701.24b, 701.24c).
+    #[test]
+    fn cards_moved_around_a_shuffle_are_followed() {
+        let mut o = Origins::default();
+        o.shuffled(Some(&[10, 11, 12]), &[1, 2, 0]);
+        // Slot 11 holds the card of slot 12: put on top, it stays there.
+        o.place(11);
+        let top = [11, 10, 12];
+        let fits = supplied(&[2, 1, 0], &[16, 17, 18]);
+        assert_eq!(ends(&o, &top, &[fits], &NAMED).unwrap(), [12, 11, 10]);
+        let other = supplied(&[0, 1, 2], &[16, 17, 18]);
+        assert_eq!(ends(&o, &top, &[other], &NAMED), None);
+        // Slot 40 comes in and the library is shuffled again: nothing is placed.
+        o.place(40);
+        o.shuffled(Some(&[40, 11, 10, 12]), &[3, 2, 1, 0]);
+        let four = [40, 11, 10, 12];
+        let all = supplied(&[3, 0, 2, 1], &[19, 16, 17, 18]);
+        assert_eq!(ends(&o, &four, &[all], &NAMED).unwrap(), [12, 40, 11, 10]);
+        o.shuffled(None, &[0]);
+        let same = supplied(&[0, 1, 2, 3], &[19, 16, 17, 18]);
+        assert_eq!(ends(&o, &four, &[same], &NAMED), None);
     }
 
     #[test]
