@@ -6,7 +6,8 @@
 //! (`Once`), is the existing `AddMana` or `AddManaChoice` with the product
 //! as its amount (CR 106.1, 106.4). A choice made for each unit
 //! (`EachUnit`) needs one choice per unit and is refused `shape:mana each unit`;
-//! a count of objects is `AddManaCounted` (read on resolution, CR 106.4); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
+//! a count of objects is `AddManaCounted` (read on resolution, CR 106.4; one choice of the five colours
+//! for the whole count is its `Mana::Any`); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
 //!
 //! [`restriction`] lowers a fixed production of mana that may be spent only
 //! to cast spells of a card type, to cast spells of one creature subtype, or
@@ -59,7 +60,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/12";
+pub const VERSION: &str = "mana/13";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -183,12 +184,20 @@ fn prod(m: &Value, times: u8) -> Result<Prod, Refusal> {
 }
 
 /// A `Repeat` whose count is `c`, a number of objects (CR 106.4): its one
-/// fixed production, each unit repeated for each of the count. A choice of a
-/// type, or of the colour its source chose, is one choice per ability
-/// (`shape:mana counted choice`).
+/// fixed production, each unit repeated for each of the count. A choice of one
+/// of the five colours made once for the whole count is `Mana::Any` in the
+/// counted production, split into one ability per colour by the compile
+/// (CR 106.1, 605.1a); a choice for each unit, of other types, or of the
+/// colour its source chose, is `shape:mana counted choice`.
 fn counted(r: &Value, c: Num, times: u8) -> Result<Prod, Refusal> {
-    let Prod::Fixed(v) = prod(field(r, "production"), 1)? else {
-        return Err(shape("mana counted choice"));
+    let once = r.get("choice").and_then(Value::str) == Some("Once");
+    let v = match prod(field(r, "production"), 1)? {
+        Prod::Fixed(v) => v,
+        Prod::Choice(colours, n) if once && colours == FIVE => {
+            let per = n.checked_mul(times).ok_or_else(|| shape("mana amount"))?;
+            return Ok(Prod::Counted(Mana::Any, per, c));
+        }
+        _ => return Err(shape("mana counted choice")),
     };
     match v.as_slice() {
         [(m, n)] if *m != Mana::Chosen && *n > 0 => {

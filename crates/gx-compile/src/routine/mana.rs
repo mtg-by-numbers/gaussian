@@ -171,6 +171,12 @@ pub(super) fn counted(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // One colour for the whole count, outside a mana ability (a mana ability
+    // is split into one ability per colour first, `routine::mana_choices`,
+    // CR 605.1a): chosen as the effect resolves (CR 608.2d).
+    if m == Mana::Any {
+        return counted_pick(per, count, c, t);
+    }
     let n = super::amount(count, c, t)?;
     let ty = m as u8;
     let (base, shift) = (c.words.len(), c.words.len() + 1);
@@ -183,5 +189,53 @@ pub(super) fn counted(
     t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
     t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
     t.lines.push(format!("ADD_MANA ctx.controller, r{w}"));
+    Ok(())
+}
+
+/// Compiles `per` mana of one colour for each of `count`, the colour chosen once
+/// as the effect resolves (CR 106.1, 608.2d): the count's amount is computed as
+/// in [`counted`], then `CHOOSE_VALUE` poses one option per colour in W U B R G
+/// order and each arm adds that colour's word with the amount.
+fn counted_pick(per: u8, count: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
+    let n = super::amount(count, c, t)?;
+    let shift = c.words.len();
+    c.words.push(1 << 16);
+    let mut bases = [0usize; 5];
+    for (b, &m) in bases.iter_mut().zip(&FIVE) {
+        let ty = m as u8;
+        *b = c.words.len();
+        c.words.push(u32::from(u16::from(ty) << 8 | GENERIC << 12));
+        c.adds.push((ty, 0));
+    }
+    let (w, d, e, u) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("MUL r{w}, {n}, #{per}"));
+    t.lines.push(format!("MIN r{w}, r{w}, #{MOST}"));
+    t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
+    t.lines.push(format!(
+        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
+        gx_prog::op::OPTION_BASE + 5
+    ));
+    let mut ends = Vec::with_capacity(4);
+    for (i, &base) in bases.iter().enumerate() {
+        let skip = (i + 1 < FIVE.len()).then(|| {
+            t.lines.push(format!("EQ r{e}, r{d}, #{i}"));
+            let at = t.pc();
+            t.lines.push(String::new());
+            at
+        });
+        t.lines.push(format!("ADD r{u}, r{w}, k@F{base}"));
+        t.lines.push(format!("ADD_MANA ctx.controller, r{u}"));
+        if let Some(at) = skip {
+            ends.push(t.pc());
+            t.lines.push(String::new());
+            let next = t.pc();
+            t.lines[at] = format!("JUMP_IF_NOT r{e}, #{next}");
+        }
+    }
+    let end = t.pc();
+    for at in ends {
+        t.lines[at] = format!("JUMP #{end}");
+    }
     Ok(())
 }

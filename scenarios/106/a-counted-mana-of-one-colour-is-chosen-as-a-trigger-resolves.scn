@@ -1,0 +1,41 @@
+# A real legendary enchantment that adds, at the start of its controller's
+# first main phase, as many mana of one colour of their choice as the Shrines
+# they control (Oracle id 132859dd-de66-45c6-8af4-ab5e202a17b0). The colour is
+# chosen as the trigger resolves, once for the whole count (CR 106.1, 608.2d),
+# and the count is read then (CR 106.4): with one Shrine it adds one green.
+scenario a-counted-mana-of-one-colour-is-chosen-as-a-trigger-resolves
+cites 106.4
+source cr-rule 106.4
+seats 2
+format duel
+tag mana oracle
+def "Shrine Stand-in" oracle 132859dd-de66-45c6-8af4-ab5e202a17b0
+
+[setup]
+card p1 battlefield "Shrine Stand-in" as @shrine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose 4
+
+[expect]
+count p1 stack 0
+pool p1 1
+
+# Unspent, it empties as the step ends (CR 500.5, 106.4).
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+pool p1 0

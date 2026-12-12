@@ -1,0 +1,65 @@
+# A real enchantment creature that taps for as many mana of one colour of its
+# controller's choice as the enchantments they control (Oracle id
+# acfe7ec0-0606-4d5e-b1fa-25f0c7aeec47). The colour is chosen once for all the
+# mana, so each colour is one ability (CR 106.1, 605.1a) and the count is
+# read when it resolves (CR 106.4, 605.3b). With itself and two other
+# enchantments it adds three of one colour: a {W}{W}{W} creature and a
+# {G}{G}{G} creature are castable from it alone, a {U}{R}{R} one is not (the
+# three come in one colour). With one enchantment fewer it adds two and the
+# {W}{W}{W} creature is not castable. Activated for green, it adds three green
+# at once, which pay the {G}{G}{G} creature.
+scenario a-counted-mana-of-one-chosen-colour-pays-each-colour
+cites 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+tag cast mana oracle
+def "Grove Warden" oracle acfe7ec0-0606-4d5e-b1fa-25f0c7aeec47
+def "Banner" oracle 12ef651c-5a86-49c4-a512-292e9d135a76
+def "Pale Roc" oracle 0b3b2fb1-d5fe-4d14-985a-85f13cd60d9c
+def "Thick Hide" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+def "Mixed Hound" oracle 9a104f73-597b-49e3-8088-13db31f61900
+
+[setup]
+card p1 battlefield "Grove Warden" as @warden
+card p1 battlefield "Banner" as @banner
+card p1 battlefield "Banner"
+card p1 hand "Pale Roc" as @roc
+card p1 hand "Thick Hide" as @hide
+card p1 hand "Mixed Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Three enchantments: three of one colour, never of two.
+[expect]
+castable @roc
+castable @hide
+not-castable @hound
+
+# Two enchantments: two mana, short of the cost.
+[actions]
+p1 op MOVE @banner graveyard
+
+[expect]
+zone @banner graveyard
+not-castable @roc
+not-castable @hide
+
+# Back to three: green is chosen by activating its ability, and the three
+# green pay the creature, with no stack between (CR 605.3b).
+[actions]
+p1 op MOVE @banner battlefield
+p1 activate @warden ability 4
+
+[expect]
+tapped @warden
+pool p1 3
+
+[actions]
+p1 cast @hide
+
+[expect]
+zone @hide stack
+pool p1 0

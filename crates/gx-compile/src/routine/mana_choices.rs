@@ -65,16 +65,20 @@ fn if_branch_mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> 
     Ok(Some(out))
 }
 
-/// Whether `e` is a restricted production of one mana of any colour.
-/// Whether `e` is a restricted production with a single `Mana::Any` entry
-/// that splits into one ability per colour (CR 106.1, 605.1a). Multiple
+/// Whether `e` is a restricted production with a single `Mana::Any` entry, or
+/// a counted production of `Mana::Any` (one colour for the whole count), that
+/// splits into one ability per colour (CR 106.1, 605.1a). Multiple
 /// `Mana::Any` entries represent per-unit choices ("in any combination of
 /// colours") and compile in-place via `CHOOSE_VALUE` inside `routine::mana`.
 fn is_any(e: &Effect) -> bool {
-    matches!(e, Effect::AddManaMore(x) if x.mana.iter().filter(|(m, _)| *m == Mana::Any).count() == 1)
+    match e {
+        Effect::AddManaMore(x) => x.mana.iter().filter(|(m, _)| *m == Mana::Any).count() == 1,
+        Effect::AddManaCounted { mana, .. } => *mana == Mana::Any,
+        _ => false,
+    }
 }
 
-/// The bodies a restricted production of one mana of any colour
+/// The bodies a restricted or counted production of one mana of any colour
 /// (`Mana::Any`, CR 106.1) splits into: one per colour in W U B R G order,
 /// each the same restriction (CR 106.6), so the colour is the choice of an
 /// ability (CR 605.1a). None for a body with none; refused for two, or one
@@ -95,17 +99,27 @@ fn any_colour(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
     };
     let mut out = Vec::with_capacity(5);
     let five = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
-    let n = if crate::toggle::on("mana-any-colour-first-only") {
+    let counted = matches!(b.effects.get(i), Some(Effect::AddManaCounted { .. }));
+    let first_only = if counted {
+        "mana-counted-colour-first-only"
+    } else {
+        "mana-any-colour-first-only"
+    };
+    let n = if crate::toggle::on(first_only) {
         1
     } else {
         five.len()
     };
     for &m in five.iter().take(n) {
         let mut one = b.clone();
-        if let Some(Effect::AddManaMore(x)) = one.effects.get_mut(i) {
-            for (t, _) in x.mana.iter_mut().filter(|(t, _)| *t == Mana::Any) {
-                *t = m;
+        match one.effects.get_mut(i) {
+            Some(Effect::AddManaMore(x)) => {
+                for (t, _) in x.mana.iter_mut().filter(|(t, _)| *t == Mana::Any) {
+                    *t = m;
+                }
             }
+            Some(Effect::AddManaCounted { mana, .. }) => *mana = m,
+            _ => {}
         }
         out.push((one, 0));
     }
