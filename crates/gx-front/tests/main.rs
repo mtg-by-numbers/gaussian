@@ -190,6 +190,7 @@ files! {
     note_objects = "note_objects.rs",
     nth_each_turn = "nth_each_turn.rs",
     object_property = "object_property.rs",
+    once_each_turn = "once_each_turn.rs",
     once_ever = "once_ever.rs",
     opponents_except = "opponents_except.rs",
     optional_decider = "optional_decider.rs",

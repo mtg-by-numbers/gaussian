@@ -97,6 +97,7 @@ gx_tests(
         "look_arrange",
         "look_read",
         "move_target_cost",
+        "once_each_turn",
         "page_cost_census",
         "pay_any",
         "pay_by_doing",
