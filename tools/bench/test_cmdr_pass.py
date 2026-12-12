@@ -29,7 +29,8 @@ summary: 57
 
 
 def unit(row, ir, own, plays):
-    return {"row": row, "decisions": 10, "ir": ir, "plays": plays, "own": own, "calls": {}, "incl": {}}
+    return {"row": row, "decisions": 10, "ir": ir, "plays": plays, "own": own, "calls": {}, "incl": {},
+            "pulls": 8.1, "idle": 6.9}
 
 
 class Parse(unittest.TestCase):
@@ -42,6 +43,33 @@ class Parse(unittest.TestCase):
 
     def test_setup_is_taken_off(self):
         self.assertEqual(P.less({"a": 9, "b": 4, "c": 1}, {"a": 2, "b": 4, "c": 3}), {"a": 7})
+
+
+PULLS = """fn=view::walk
+1 90
+cfn=gx_view::derive::pull
+calls=3 5
+2 30
+fn=gx_view::derive::pull
+3 6
+cfn=gx_view::derive::refresh_closure
+calls=1 5
+4 20
+"""
+
+
+class Pulls(unittest.TestCase):
+    def test_three_pulls_one_refreshing_are_two_idle(self):
+        _, calls, _ = P.parse(PULLS.splitlines())
+        self.assertEqual(P.pulls(calls, 1), {"pulls": 3, "idle": 2})
+        self.assertEqual(P.pulls(calls, 2), {"pulls": 1.5, "idle": 1})
+
+    def test_a_missing_function_is_named_and_never_a_zero(self):
+        def count(_row, _seats, n, keep):
+            with open(keep, "w", encoding="utf-8") as f:
+                f.write(("", "fn=view::walk\n1 90\n")[n])
+            return {"ir": (10, 100)[n]}, None, GAME.format("a" * 16) + "bench=x work=9\n"
+        self.assertIn("gx_view::derive::pull is not in the profile", P.table(count, "cmdr_a")["error"])
 
 
 class Report(unittest.TestCase):
@@ -79,10 +107,17 @@ class Table(unittest.TestCase):
 
     def test_setups_that_differ_are_an_error_and_never_a_number(self):
         cold = "fn=gx_front::json::parse\n1 900\n"
-        play = "fn=view::walk\n1 90\n"
+        play = ("fn=view::walk\n1 90\ncfn=gx_view::derive::pull\ncalls=2 1\n1 0\n"
+                "cfn=gx_view::derive::refresh_closure\ncalls=1 1\n1 0\n")
         self.assertEqual(self.measured((10, ""), (100, play))["ir"], 90)
         self.assertIn("setups differ", self.measured((900, cold), (90, play))["error"])
         self.assertIn("setups differ", self.measured((10, ""), (1000, cold + play))["error"])
+
+
+class Line(unittest.TestCase):
+    def test_the_table_line_prints_pulls_and_idle(self):
+        text = P.report([unit("cmdr_a", 100, {"x": 1}, {})], 1)
+        self.assertIn("pulls 8.1 (idle 6.9)", text)
 
 
 class Check(unittest.TestCase):
