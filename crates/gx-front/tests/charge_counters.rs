@@ -76,17 +76,21 @@ fn a_put_charge_counter_ability_lowers() {
     );
 }
 
-/// The card that enters with a charge counter per kick keeps the next reason
-/// by name: the entry amount (CR 702.33d), never dropped. Follow-up: the kicked
-/// count as an entry amount, outside this brief.
+/// The card that enters with a charge counter per kick: the entry amount
+/// (CR 702.33d) now lowers; its next reason is the mana ability's repeat
+/// amount, by name and never dropped.
 #[test]
-fn a_kicked_count_entry_amount_is_the_next_reason() {
+fn a_kicked_count_entry_amount_lowers_and_the_mana_repeat_is_the_next_reason() {
     let Some(r) = judge(KICKED) else {
         return;
     };
-    let why = r.expect_err("a kicked-count entry amount refuses");
+    let why = r.expect_err("the counted mana amount still refuses");
     assert!(
-        why.iter().any(|w| w.contains("shape:enter counter amount")),
+        why.iter().all(|w| !w.contains("enter counter amount")),
+        "{why:?}"
+    );
+    assert!(
+        why.iter().any(|w| w.contains("shape:mana repeat amount")),
         "{why:?}"
     );
 }
