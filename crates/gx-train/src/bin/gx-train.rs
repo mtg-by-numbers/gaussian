@@ -56,6 +56,7 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --best-epoch / --no-best-epoch  export best OOS epoch instead of final (enabled, attn)
   --value T          outcome | root | mix:W, per-seat value target (outcome for mlp, mix:0.75 for attn)
   --policy T         visits | completed-q[:[V:]S] | none, policy target (visits)
+  --policy-cands / --no-policy-cands  policy softmax over root candidates only (enabled, mlp)
   --val-drop F       attn M4 value trunk dropout (0.35)
   --val-smooth F     attn M4 value label smoothing (0.15)
   --val-mix F        attn M4 root-value blend weight (0.25)
@@ -157,6 +158,8 @@ fn switch(a: &mut Args, f: &str) -> bool {
         "--no-aux" => a.attn_cfg.aux = false,
         "--best-epoch" => a.best_epoch = true,
         "--no-best-epoch" => a.best_epoch = false,
+        "--policy-cands" => a.s.cand_mask = true,
+        "--no-policy-cands" => a.s.cand_mask = false,
         _ => return false,
     }
     true
@@ -504,7 +507,7 @@ fn run(a: &Args) -> Result<(), String> {
     }
     let (p0, warm_msg) = load_init(a.init.as_ref(), seats, s)?;
     println!(
-        "  seed {}, epochs {} ({} float), batch {}, lr {} ({}), wd {}, weights v={} p={}, grad-clip {}, holdout {}, value {}, policy {}, agree {}; level {}, threads {}; init {:#018x}",
+        "  seed {}, epochs {} ({} float), batch {}, lr {} ({}), wd {}, weights v={} p={}, grad-clip {}, holdout {}, value {}, policy {}, policy-cands {}, agree {}; level {}, threads {}; init {:#018x}",
         s.seed,
         s.epochs,
         s.float_epochs.min(s.epochs),
@@ -518,6 +521,7 @@ fn run(a: &Args) -> Result<(), String> {
         s.holdout,
         s.value,
         s.policy,
+        s.cand_mask,
         s.agree,
         lv.name(),
         s.threads,
@@ -712,6 +716,10 @@ mod tests {
         .map(str::to_owned)
         .collect();
         let parsed = parse(&args).expect("parse");
+        assert!(parsed.s.cand_mask, "--policy-cands defaults on");
+        let mut off = args.clone();
+        off.push("--no-policy-cands".to_owned());
+        assert!(!parse(&off).expect("parse off").s.cand_mask);
         run(&parsed).expect("fit exports a net");
         assert!(out.is_file(), "exported net missing");
         assert!(out.with_extension("gxtw").is_file(), "checkpoint missing");

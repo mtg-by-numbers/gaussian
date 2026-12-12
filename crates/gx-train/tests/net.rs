@@ -105,10 +105,19 @@ fn narrow(v: &[f64], shift: u8) -> Vec<f64> {
 fn xent(z: &[f64], t: &[f32]) -> f64 {
     let max = z.iter().copied().fold(f64::MIN, f64::max);
     let s: f64 = z.iter().map(|v| (v - max).exp()).sum();
-    t.iter()
-        .zip(z)
-        .map(|(&t, z)| f64::from(t) * (s.ln() - (z - max)))
-        .sum()
+    t.iter().zip(z).map(|(&t, z)| f64::from(t) * (s.ln() - (z - max))).sum()
+}
+
+fn xent_masked(z: &[f64], t: &[f32], mask: &[bool]) -> f64 {
+    if mask.is_empty() {
+        return xent(z, t);
+    }
+    let max = z.iter().zip(mask).filter_map(|(&v, &m)| m.then_some(v)).fold(f64::NEG_INFINITY, f64::max);
+    if !max.is_finite() {
+        return 0.0;
+    }
+    let s: f64 = z.iter().zip(mask).filter(|&(_, &m)| m).map(|(&v, _)| (v - max).exp()).sum();
+    t.iter().zip(z).zip(mask).filter(|&(_, &m)| m).map(|((&t, z), _)| f64::from(t) * (s.ln() - (z - max))).sum()
 }
 
 /// The loss of `x` against `t` under `p`, in `f64`.
@@ -168,7 +177,7 @@ fn loss64(c: &Config, p: &[f64], x: &Input, t: &Target<'_>) -> f64 {
         }
     }
     let oh = cut(dense(p, 4, &opt_in, n));
-    loss += f64::from(c.policy) * xent(&dense(p, 5, &oh, n), t.policy);
+    loss += f64::from(c.policy) * xent_masked(&dense(p, 5, &oh, n), t.policy, t.policy_mask);
     loss
 }
 
@@ -183,6 +192,7 @@ fn the_forward_pass_matches_the_f64_model_at_every_level() {
         let t = Target {
             value: &tv,
             policy: &tp,
+            policy_mask: &[],
         };
         let p = Params::init(seed);
         let mut w = Work::default();
@@ -231,6 +241,7 @@ fn the_whole_net_matches_finite_differences() {
         let t = Target {
             value: &tv,
             policy: &tp,
+            policy_mask: &[],
         };
         let p = Params::init(seed);
         let mut g = Params::zeros();
@@ -305,6 +316,7 @@ fn a_target_is_its_heads_length_and_finite() {
     let t = Target {
         value: &short,
         policy: &[],
+        policy_mask: &[],
     };
     let r = net::forward(Level::SCALAR, &c, &p, &x, &t, &mut w);
     assert!(matches!(r, Err(Error::Input(_))), "{r:?}");
@@ -313,6 +325,7 @@ fn a_target_is_its_heads_length_and_finite() {
     let t = Target {
         value: &nan,
         policy: &[],
+        policy_mask: &[],
     };
     let r = net::forward(Level::SCALAR, &c, &p, &x, &t, &mut w);
     assert_eq!(
@@ -332,4 +345,72 @@ fn a_target_is_its_heads_length_and_finite() {
         Input::new(&bad.obs(), 4).is_err(),
         "an observation outside rows/2"
     );
+    let bad_mask = Target { value: &[], policy: &[], policy_mask: &[true; 3] };
+    assert!(matches!(net::forward(Level::SCALAR, &c, &p, &x, &bad_mask, &mut w), Err(Error::Input(_))));
+}
+
+#[test]
+fn masked_policy_matches_finite_differences_and_excludes_non_candidates() {
+    let c = Config { value: 0.5, policy: 1.0, ..Config::default() };
+    let (mut r, o, p) = (Rng(29), obs(1, 0), Params::init(4));
+    let x = Input::new(&o.obs(), 4).expect("input");
+    let (tv, tp_all) = (shares(&mut r, x.seats), shares(&mut r, x.opts));
+    let eval = |lv: Level, x: &Input, t: &Target<'_>| {
+        let mut g = Params::zeros();
+        (net::loss_grad(lv, &c, &p, x, t, &mut Work::default(), &mut g).expect("grad"), g)
+    };
+    // Every row marked gives the unmarked loss and gradient bit for bit.
+    let all_true = vec![true; x.opts];
+    let (lu, gu) = eval(Level::SCALAR, &x, &Target { value: &tv, policy: &tp_all, policy_mask: &[] });
+    let (la, ga) = eval(Level::SCALAR, &x, &Target { value: &tv, policy: &tp_all, policy_mask: &all_true });
+    assert_eq!((la.value.to_bits(), la.policy.to_bits(), ga.digest()), (lu.value.to_bits(), lu.policy.to_bits(), gu.digest()));
+    // Masked policy gradient check against f64 finite differences.
+    let mask = [true, false, true, true, false, false, true, false];
+    let raw: Vec<f64> = mask.iter().map(|&m| if m { r.f() + 0.05 } else { 0.0 }).collect();
+    let sum: f64 = raw.iter().sum();
+    let tp: Vec<f32> = raw.iter().map(|&v| (v / sum) as f32).collect();
+    let t = Target { value: &tv, policy: &tp, policy_mask: &mask };
+    let (loss, g) = eval(Level::SCALAR, &x, &t);
+    let p64: Vec<f64> = p.data.iter().map(|&v| f64::from(v)).collect();
+    let l64 = loss64(&c, &p64, &x, &t);
+    assert!((f64::from(loss.total()) - l64).abs() <= 1e-5 * (1.0 + l64));
+    let fd = |d: &[f64]| {
+        let at = |s: f64| loss64(&c, &p64.iter().zip(d).map(|(p, d)| p + s * d).collect::<Vec<_>>(), &x, &t);
+        (at(1e-6) - at(-1e-6)) / 2e-6
+    };
+    let mut at = 0;
+    for (i, &(k, n)) in LAYERS.iter().enumerate() {
+        let ws = n * k;
+        for idx in (0..4).map(|_| at + (r.next() as usize) % ws).chain((0..n.min(2)).map(|j| at + ws + j)) {
+            let mut d = vec![0.0; p64.len()];
+            d[idx] = 1.0;
+            let (got, want) = (f64::from(g.data[idx]), fd(&d));
+            assert!((got - want).abs() <= 2e-5 + 1e-3 * want.abs(), "layer {i} {idx}: {got} vs {want}");
+        }
+        at += n * (k + 1);
+    }
+    let dir: Vec<f64> = (0..p64.len()).map(|_| r.f() * 2.0 - 1.0).collect();
+    let got: f64 = g.data.iter().zip(&dir).map(|(g, d)| f64::from(*g) * d).sum();
+    let want = fd(&dir);
+    assert!((got - want).abs() <= 1e-3 * (1.0 + want.abs()), "dir: {got} vs {want}");
+    for lv in Level::detect().available() {
+        let (l2, g2) = eval(lv, &x, &t);
+        assert_eq!((l2.total().to_bits(), g2.digest()), (loss.total().to_bits(), g.digest()));
+    }
+    // Perturbing masked-out option rows changes neither loss nor gradient.
+    let (mut o_mut, w) = (o.clone(), usize::from(OPTION2_W));
+    for (j, _) in mask.iter().enumerate().filter(|&(_, &m)| !m) {
+        o_mut.options[j * w..(j + 1) * w].iter_mut().for_each(|v| *v = if *v == 0 { 9 } else { 0 });
+    }
+    let (lm, gm) = eval(Level::SCALAR, &Input::new(&o_mut.obs(), 4).expect("mut"), &t);
+    assert_eq!((lm.value.to_bits(), lm.policy.to_bits(), gm.digest()), (loss.value.to_bits(), loss.policy.to_bits(), g.digest()));
+    // A zero-option observation adds no policy loss or policy gradient.
+    let mut o_zero = o;
+    (o_zero.n, o_zero.options) = (0, Vec::new());
+    let tz = Target { value: &tv, policy: &[], policy_mask: &[] };
+    let (lz, gz) = eval(Level::SCALAR, &Input::new(&o_zero.obs(), 4).expect("zero"), &tz);
+    assert_eq!(lz.policy, 0.0);
+    let (pw, pb) = gz.layer(gx_train::param::Layer::Policy);
+    let (ow, ob) = gz.layer(gx_train::param::Layer::Option);
+    assert!(pw.iter().chain(pb).chain(ow).chain(ob).all(|&v| v == 0.0));
 }

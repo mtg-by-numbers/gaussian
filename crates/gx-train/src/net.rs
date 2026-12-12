@@ -66,6 +66,8 @@ pub struct Target<'a> {
     pub value: &'a [f32],
     /// Each option's share of the visits (non-negative, summing to 1).
     pub policy: &'a [f32],
+    /// Candidate rows the policy softmax runs over; empty uses all rows.
+    pub policy_mask: &'a [bool],
 }
 
 /// A sample's losses, each times its weight.
@@ -370,12 +372,13 @@ fn options(
     )
 }
 
-/// Softmax cross-entropy of `z` against `t` (zeros when `t` is empty) times
-/// `weight`: the shares into `p`, the weighted gradient into `dz`.
+/// Softmax cross-entropy of `z` against `t` (zeros when `t` is empty) over
+/// `mask`'s active rows (empty = all rows), times `weight`: the shares into
+/// `p`, the weighted gradient into `dz`.
 fn head(
     lv: Level,
     z: &[f32],
-    t: &[f32],
+    (t, mask): (&[f32], &[bool]),
     weight: f32,
     p: &mut Vec<f32>,
     dz: &mut Vec<f32>,
@@ -384,9 +387,12 @@ fn head(
     if !t.is_empty() && t.len() != n {
         return Err(Error::Input("a target of another length than its head"));
     }
+    if !mask.is_empty() && mask.len() != n {
+        return Err(Error::Input("a mask of another length than its head"));
+    }
     let zeros = vec![0.0; if t.is_empty() { n } else { 0 }];
     let t = if t.is_empty() { &zeros[..] } else { t };
-    let loss = layer::softmax_xent(lv, z, t, zero(p, n), zero(dz, n))?;
+    let loss = layer::softmax_xent_masked(lv, z, t, mask, zero(p, n), zero(dz, n))?;
     k::scale(lv, weight, dz);
     Ok(loss * weight)
 }
@@ -435,7 +441,7 @@ fn pass(
     let value = head(
         lv,
         &w.logits,
-        t.value,
+        (t.value, &[]),
         c.value,
         &mut w.shares,
         &mut w.d_logits,
@@ -443,7 +449,7 @@ fn pass(
     let policy = head(
         lv,
         &w.policy,
-        t.policy,
+        (t.policy, t.policy_mask),
         c.policy,
         &mut w.probs,
         &mut w.d_policy,

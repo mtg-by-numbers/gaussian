@@ -259,3 +259,46 @@ fn softmax_cross_entropy_matches_finite_differences() {
         "a target of another length"
     );
 }
+
+#[test]
+fn softmax_xent_masked_matches_finite_differences_and_unmasked_bits() {
+    let mut r = Rng(14);
+    for n in [2, 4, 7, 19] {
+        let mut z = r.v(n, -4.0, 4.0);
+        let mask: Vec<bool> = (0..n).map(|i| i == 0 || i % 2 == 1).collect();
+        let t: Vec<f64> = r.v(n, 0.1, 1.0).iter().zip(&mask).map(|(&v, &m)| if m { v } else { 0.0 }).collect();
+        if let Some(off) = mask.iter().position(|&m| !m) {
+            z[off] = 1_000.0;
+        }
+        let (zf, tf) = (f32s(&z), f32s(&t));
+        let (mut p0, mut dz0) = (vec![0.0; n], vec![0.0; n]);
+        let l0 = layer::softmax_xent(Level::SCALAR, &zf, &tf, &mut p0, &mut dz0).expect("base");
+        for all in [&[][..], &vec![true; n][..]] {
+            let (mut p1, mut dz1) = (vec![0.0; n], vec![0.0; n]);
+            let l1 = layer::softmax_xent_masked(Level::SCALAR, &zf, &tf, all, &mut p1, &mut dz1).expect("all");
+            assert_eq!((l1.to_bits(), bits(&p1), bits(&dz1)), (l0.to_bits(), bits(&p0), bits(&dz0)));
+        }
+        let loss64 = |z: &[f64]| {
+            let mx = z.iter().zip(&mask).filter_map(|(&v, &m)| m.then_some(v)).fold(f64::NEG_INFINITY, f64::max);
+            let s: f64 = z.iter().zip(&mask).filter(|&(_, &m)| m).map(|(&v, _)| (v - mx).exp()).sum();
+            -z.iter().zip(&t).zip(&mask).filter(|&(_, &m)| m).map(|((z, t), _)| t * ((z - mx) - s.ln())).sum::<f64>()
+        };
+        let run = |lv: Level| {
+            let (mut p, mut dz) = (vec![9.0; n], vec![9.0; n]);
+            (layer::softmax_xent_masked(lv, &zf, &tf, &mask, &mut p, &mut dz).expect("mask"), p, dz)
+        };
+        let (l, p, dz) = run(Level::SCALAR);
+        close("masked loss", &[l], &[loss64(&z)]);
+        close("masked dz", &dz, &fd(loss64, &z));
+        assert!(mask.iter().enumerate().all(|(i, &m)| m || (p[i] == 0.0 && dz[i] == 0.0)));
+        for lv in Level::detect().available() {
+            let (l2, p2, dz2) = run(lv);
+            assert_eq!((l2.to_bits(), bits(&p2), bits(&dz2)), (l.to_bits(), bits(&p), bits(&dz)));
+        }
+        let (mut pz, mut dzz) = (vec![9.0; n], vec![9.0; n]);
+        let lz = layer::softmax_xent_masked(Level::SCALAR, &zf, &tf, &vec![false; n], &mut pz, &mut dzz).expect("0");
+        assert!(lz == 0.0 && pz.iter().chain(&dzz).all(|&v| v == 0.0));
+    }
+    let (mut p, mut dz) = ([0.0; 2], [0.0; 2]);
+    assert!(layer::softmax_xent_masked(Level::SCALAR, &[0.0; 2], &[0.0; 2], &[true; 3], &mut p, &mut dz).is_err());
+}

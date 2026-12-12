@@ -88,6 +88,7 @@ fn batch(xs: &[Owned]) -> Vec<Sample<'_>> {
             target: Target {
                 value: &x.value,
                 policy: &x.policy,
+                policy_mask: &[],
             },
         })
         .collect()

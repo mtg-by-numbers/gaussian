@@ -28,8 +28,10 @@
 
 mod target;
 pub use target::{
-    COMPLETED_Q_SCALE, COMPLETED_Q_VISIT, Policy, outcome_target, policy_target, value_target,
+    COMPLETED_Q_SCALE, COMPLETED_Q_VISIT, Policy, outcome_target, policy_mask, policy_target,
+    value_target,
 };
+use target::{active_count, first_max_masked};
 
 use crate::batch::{self, BatchWork, Sample};
 use crate::corpus::{self, Corpus, CorpusMeta, Record};
@@ -169,6 +171,9 @@ pub struct Settings {
     pub value: Value,
     /// The policy target.
     pub policy: Policy,
+    /// Take the policy softmax over each record's marked root candidates only
+    /// (unmarked records use all option rows).
+    pub cand_mask: bool,
     /// The net's shifts and the losses' weights (`quant` is the schedule's).
     pub net: Config,
     /// Held-out samples the post-fit report reads, at most.
@@ -194,6 +199,7 @@ impl Default for Settings {
             threads: 1,
             value: Value::Outcome,
             policy: Policy::Visits,
+            cand_mask: true,
             net: Config::default(),
             agree: 1_000,
         }
@@ -262,13 +268,16 @@ pub struct Data {
     pub value: Vec<Vec<f32>>,
     /// Each record's policy target (empty: none).
     pub policy: Vec<Vec<f32>>,
+    /// Each record's candidate mask for the policy softmax (empty: all rows).
+    pub policy_mask: Vec<Vec<bool>>,
     /// Indexes of the training records, in corpus order.
     pub train: Vec<usize>,
     /// Indexes of the held-out records, in corpus order.
     pub held: Vec<usize>,
-    /// Held-out observations and policy targets saved for [`report_data`]
-    /// (at most `s.agree`), so the raw [`Corpus`] can be dropped before fit.
-    agree_obs: Vec<(Owned, Vec<f32>)>,
+    /// Held-out observations, policy targets and candidate masks saved for
+    /// [`report_data`] (at most `s.agree`), so the raw [`Corpus`] can be
+    /// dropped before fit.
+    agree_obs: Vec<(Owned, Vec<f32>, Vec<bool>)>,
 }
 
 impl Data {
@@ -281,6 +290,7 @@ impl Data {
             inputs: Vec::with_capacity(c.records.len()),
             value: Vec::with_capacity(c.records.len()),
             policy: Vec::with_capacity(c.records.len()),
+            policy_mask: Vec::with_capacity(c.records.len()),
             train: Vec::new(),
             held: Vec::new(),
             agree_obs: Vec::with_capacity(s.agree.min(c.records.len())),
@@ -289,12 +299,15 @@ impl Data {
             let owned = r.obs();
             let x = Input::new(&owned.obs(), seats)?;
             let (v, p) = targets_with(r, &x, seats, c.one, s.value, s.policy);
+            let pm = policy_mask(r, p.len(), s.cand_mask);
             d.inputs.push(x);
             d.value.push(v);
             d.policy.push(p);
+            d.policy_mask.push(pm);
             if held_out(r.seed, s.holdout) {
                 if d.agree_obs.len() < s.agree {
-                    d.agree_obs.push((owned, d.policy[i].clone()));
+                    d.agree_obs
+                        .push((owned, d.policy[i].clone(), d.policy_mask[i].clone()));
                 }
                 d.held.push(i);
             } else {
@@ -315,6 +328,7 @@ impl Data {
             inputs: Vec::with_capacity(total),
             value: Vec::with_capacity(total),
             policy: Vec::with_capacity(total),
+            policy_mask: Vec::with_capacity(total),
             train: Vec::new(),
             held: Vec::new(),
             agree_obs: Vec::with_capacity(s.agree.min(total)),
@@ -323,12 +337,15 @@ impl Data {
             let owned = r.obs();
             let x = Input::new(&owned.obs(), seats)?;
             let (v, p) = targets_with(&r, &x, seats, one, s.value, s.policy);
+            let pm = policy_mask(&r, p.len(), s.cand_mask);
             d.inputs.push(x);
             d.value.push(v);
             d.policy.push(p);
+            d.policy_mask.push(pm);
             if held_out(r.seed, s.holdout) {
                 if d.agree_obs.len() < s.agree {
-                    d.agree_obs.push((owned, d.policy[i].clone()));
+                    d.agree_obs
+                        .push((owned, d.policy[i].clone(), d.policy_mask[i].clone()));
                 }
                 d.held.push(i);
             } else {
@@ -347,6 +364,7 @@ impl Data {
             inputs: Vec::new(),
             value: Vec::new(),
             policy: Vec::new(),
+            policy_mask: Vec::new(),
             train: Vec::new(),
             held: Vec::new(),
             agree_obs: Vec::with_capacity(s.agree),
@@ -364,9 +382,11 @@ impl Data {
             };
             let x = Input::new(&obs, usize::from(seats))?;
             let (v, p) = targets_with(&r, &x, usize::from(seats), one, s.value, s.policy);
+            let pm = policy_mask(&r, p.len(), s.cand_mask);
             d.inputs.push(x);
             d.value.push(v);
             d.policy.push(p);
+            d.policy_mask.push(pm);
             if held_out(r.seed, s.holdout) {
                 if d.agree_obs.len() < s.agree {
                     d.agree_obs.push((
@@ -377,6 +397,7 @@ impl Data {
                             n: r.n,
                         },
                         d.policy[i].clone(),
+                        d.policy_mask[i].clone(),
                     ));
                 }
                 d.held.push(i);
@@ -398,6 +419,7 @@ impl Data {
             target: Target {
                 value: &self.value[i],
                 policy: &self.policy[i],
+                policy_mask: &self.policy_mask[i],
             },
         }
     }
@@ -497,8 +519,11 @@ pub fn uniform_baseline(c: &Config, d: &Data, idx: &[usize]) -> Mean {
             n_val += 1;
         }
         if !d.policy[i].is_empty() && x.opts > 0 {
-            pol += f64::from(c.policy) * (x.opts as f64).ln();
-            n_pol += 1;
+            let k = active_count(&d.policy_mask[i], x.opts);
+            if k > 0 {
+                pol += f64::from(c.policy) * (k as f64).ln();
+                n_pol += 1;
+            }
         }
     }
     Mean {
@@ -535,9 +560,12 @@ pub fn eval_losses(
         if !s.target.policy.is_empty() {
             pol += f64::from(l.policy);
             n_pol += 1;
-            if s.input.opts >= 2 {
+            if active_count(s.target.policy_mask, s.input.opts) >= 2 {
                 top1.1 += 1;
-                top1.0 += u32::from(first_max(&w.policy) == first_max(s.target.policy));
+                top1.0 += u32::from(
+                    first_max_masked(&w.policy, s.target.policy_mask)
+                        == first_max_masked(s.target.policy, s.target.policy_mask),
+                );
             }
         }
         for (st, act) in sat.iter_mut().zip(w.clamped()) {
@@ -653,11 +681,6 @@ pub struct Report {
     pub top1: (u32, u32),
 }
 
-/// The index of the first largest value.
-fn first_max<T: PartialOrd + Copy>(x: &[T]) -> usize {
-    (0..x.len()).fold(0, |b, i| if x[i] > x[b] { i } else { b })
-}
-
 /// `p` exported as `name` (`export::export`, through the integer net) and
 /// loaded back, and its agreement and policy argmax over at most `s.agree`
 /// of `d`'s saved held-out records.
@@ -674,22 +697,24 @@ pub fn report_data(
     };
     let file = export::export(&Quant::new(p)?, &cq, name, d.seats)?;
     let m = export::load(&file, lv)?;
-    let xs: Vec<_> = d.agree_obs.iter().map(|(o, _)| o.obs()).collect();
+    let xs: Vec<_> = d.agree_obs.iter().map(|(o, _, _)| o.obs()).collect();
     let integer = export::agreement(lv, &cq, p, true, m.as_ref(), &xs)?;
     let float = export::agreement(lv, &cq, p, false, m.as_ref(), &xs)?;
     let info = m.info();
     let pol = info.offset(1);
     let (mut sc, mut cells) = (Scratch::new(info), vec![0; info.out_cells()]);
     let mut top1 = (0, 0);
-    for (x, (_, policy)) in xs.iter().zip(&d.agree_obs) {
+    for (x, (_, policy, mask)) in xs.iter().zip(&d.agree_obs) {
         let n = usize::from(x.n);
-        if n < 2 || policy.len() != n {
+        if active_count(mask, n) < 2 || policy.len() != n {
             continue;
         }
         m.eval(x, info.all(), &mut sc, &mut Out { cells: &mut cells })
             .map_err(|_| Error::Input("the integer net refused an observation"))?;
         top1.1 += 1;
-        top1.0 += u32::from(first_max(&cells[pol..pol + n]) == first_max(policy));
+        top1.0 += u32::from(
+            first_max_masked(&cells[pol..pol + n], mask) == first_max_masked(policy, mask),
+        );
     }
     finite("weights", &p.data)?;
     Ok(Report {
