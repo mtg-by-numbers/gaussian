@@ -165,6 +165,14 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         T::Blocks(f) => (On::Blocks, seat::ANY, f),
         // CR 509.3c: the declaration's `Act` per attacker; `blocked::cond`.
         T::BecomesBlocked(f) => (On::BlockersDeclared, seat::ANY, f),
+        // CR 508.3f, 509.3g: the declaration's row for an attacker with no blocker.
+        T::AttacksUnblocked(f) => {
+            if crate::toggle::on("attacks-unblocked-as-attack") {
+                (On::Attacks, seat::ANY, f)
+            } else {
+                (On::Unblocked, seat::ANY, f)
+            }
+        }
         T::CastTargeting { .. } | T::TurnedFaceUp(_) => targeting::parts(ev)?,
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),

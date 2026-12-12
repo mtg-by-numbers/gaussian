@@ -7,6 +7,7 @@ use third_party_engine::*;
 use crate::canon::{REF_NONE, act, kind, seat_ref};
 use crate::canon_glue::{Canon, at, owner_of};
 use crate::canon_map::*;
+use crate::{GameStats, Policy};
 use crate::trace::ExceptionClass;
 
 impl Canon {
@@ -17,6 +18,8 @@ impl Canon {
     pub(crate) fn picks(&mut self, game: &Game, me: PlayerId, purpose: u64, request: &Request) -> Option<Answer> {
         self.follow(game);
         let at = at(game);
+        // "Untap up to two lands": only a tapped permanent can be untapped (CR 701.26b, 608.2d).
+        let untaps = matches!(&request.kind, RequestKind::ChooseCards { purpose, .. } if format!("{purpose:?}") == "Untap");
         // A pick that must take every candidate has one outcome: no decision (grain rule 3, as gaussian elides
         // it: "each player sacrifices N" with N on the battlefield, a cost that taps the only two).
         if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapForPower { .. })
@@ -41,8 +44,9 @@ impl Canon {
                 }
                 _ => {
                     let (cards, v) = selection_verdict(game, request, &chosen)?;
-                    let add = (0..cards.len()).map(|i| v.addable.get(i)).collect();
-                    (cards, add, v.complete)
+                    let add: Vec<bool> = (0..cards.len()).map(|i| v.addable.get(i)).collect();
+                    let tapped: Vec<bool> = cards.iter().zip(&add).map(|(&c, &a)| a && (!untaps || game.state.obj(c).tapped)).collect();
+                    (cards, if v.complete || tapped.contains(&true) { tapped } else { add }, v.complete)
                 }
             };
             let mut recs = Vec::new();
@@ -126,11 +130,13 @@ impl Canon {
         Some(Answer::Placements { placements, shuffle: false })
     }
 
-    /// The order one seat's triggers go on the stack (CR 603.3b) as gaussian's: one `ORDER` decision per
-    /// trigger still to place, the chosen one next on the stack, its source in `a` (`REF_NONE` for none) and its
-    /// occurrence in `x`: its index from 0 among the same source's triggers still unplaced at that decision. gaussian chooses each trigger's targets as it is put;
-    /// this engine asks them after the whole order, so a game whose ordered triggers target still parts here.
-    pub(crate) fn order(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId]) -> Option<Answer> {
+    /// The order one seat's triggers go on the stack (CR 603.3b) as gaussian's: one `ORDER` decision per trigger still
+    /// to place, its source in `a` (`REF_NONE` for none) and its occurrence in `x`, the index from 0 among the same
+    /// source's triggers still unplaced at that decision. Each trigger's modes and targets come before the next
+    /// `ORDER` (CR 603.3c, 603.3d; grain rule 6). This engine asks for them after the whole order, so they are posed
+    /// here on a copy of the game and the answers kept in `self.early` for the requests that follow.
+    pub(crate) fn order(&mut self, game: &Game, p: &mut Policy, request: &Request, sources: &[ObjectId], st: &mut GameStats) -> Answer {
+        let me = request.player;
         self.follow(game);
         let at = at(game);
         let mut rows: Vec<(u16, Option<u8>)> = Vec::with_capacity(sources.len());
@@ -141,6 +147,7 @@ impl Canon {
         let refs: Vec<u16> = rows.iter().map(|row| row.0).collect();
         let mut left: Vec<u32> = (0..rows.len() as u32).collect();
         let mut placed = Vec::with_capacity(rows.len());
+        let mut early: Vec<Answer> = Vec::new();
         while left.len() > 1 {
             // gaussian renumbers each source's unplaced triggers from 0 at every decision
             let occs = order_occurrences(&refs, &left);
@@ -153,10 +160,30 @@ impl Canon {
                 })
                 .collect();
             let j = self.sess.decide(me.0, kind::ORDER, 0, &recs, &at).unwrap_or(0);
-            placed.push(left.remove(j));
+            let i = left.remove(j);
+            placed.push(i);
+            // Each trigger joins the stack once its own choices are made: while this one's are asked, the stack has
+            // grown by those placed before it.
+            let before = game.state.stack.len() + placed.len() - 1;
+            let mut copy = game.clone();
+            let order = placed.iter().chain(&left).copied().collect();
+            if copy.answer(request.id, me, Answer::Order(order)).is_err() || !early.iter().all(|a| answer_next(&mut copy, me, a.clone())) {
+                continue;
+            }
+            while let Some(asked) = copy.pending().filter(|r| r.player == me && copy.state.stack.len() == before).cloned() {
+                if !matches!(asked.kind, RequestKind::ChooseTarget { .. } | RequestKind::ChooseModes { .. }) {
+                    break;
+                }
+                let a = self.answer(&copy, p, &asked, st);
+                if !answer_next(&mut copy, me, a.clone()) {
+                    break;
+                }
+                early.push(a);
+            }
         }
         placed.extend(left);
-        Some(Answer::Order(placed))
+        self.early = early.into();
+        Answer::Order(placed)
     }
 
     /// A "you may" as gaussian's `YES` / `NO` choose.
@@ -377,6 +404,12 @@ impl Canon {
         }
         Some(Answer::Shares(shares))
     }
+}
+
+/// Answers the pending request of `me`; whether the engine took it.
+fn answer_next(game: &mut Game, me: PlayerId, a: Answer) -> bool {
+    let Some(id) = game.pending().filter(|r| r.player == me).map(|r| r.id) else { return false };
+    game.answer(id, me, a).is_ok()
 }
 
 /// Whether accepting a two-step optional or unless prompt mutated game state before the follow-up request

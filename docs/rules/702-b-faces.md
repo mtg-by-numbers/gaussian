@@ -75,7 +75,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.162a | More Than Meets the Eye: cast converted for its cost | `gx-core::control::cast` 601.2b alternative cost, `cast_as = transformed` | `decision` | follows; gx unbuilt |
 | 702.168 | Disguise: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unproven |
 | 702.168a-702.168c | Disguise: cast face down as a 2/2 with ward {2}; you can't normally cast a card face down | `gx-core::control::cast` face-down cast with `face_down::DISGUISE` (708.4, 702.168b, `PushSpell` operand `c` bits 16-23) served by `Program::face_down_profile` (`RealBook` from `Mech::morph.1`, D-M2); `gx-core::trigger::keyword::initial_ward` enforces ward `{2}`; scenario `a-disguised-creature-has-ward-two`, mutant `DisguiseCastPlainProfile` | `decision` | partial; gx partial (1 scn); open subrules: 702.168c |
-| 702.168d | Disguise: turn face up for its disguise cost as a special action | `gx-core::control::special` `turn_face_up` (`Program::morph_cost`, `Program::morph_flex`); `TurnFaceUp` event | `decision` | follows; gx follows (1 scn) |
+| 702.168d | Disguise: turn face up for its disguise cost as a special action | `gx-core::control::special` `turn_face_up` (`Program::morph_cost`, `Program::morph_flex`); `TurnFaceUp` event | `decision` | follows; gx partial (702.168d not-impl: cited, but no mutant row names it; 1 scn) |
 | 702.168e | Disguise: X in the disguise cost is shared with other abilities | `LINK` value X written by the special action | `table` | follows; gx unbuilt |
 | 702.168f | Disguise: refers to 708 | none | `definition` | follows; gx unbuilt |
 

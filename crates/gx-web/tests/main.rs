@@ -24,6 +24,7 @@ files! {
     choose_yes_no_label = "choose_yes_no_label.rs",
     convoke_pay_label = "convoke_pay_label.rs",
     face_down_board = "face_down_board.rs",
+    stack_combat_facts = "stack_combat_facts.rs",
     web_book = "web_book.rs",
     web_bounds = "web_bounds.rs",
     web_census = "web_census.rs",

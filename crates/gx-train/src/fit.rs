@@ -29,7 +29,7 @@
 mod target;
 pub use target::{
     COMPLETED_Q_SCALE, COMPLETED_Q_VISIT, Policy, outcome_target, policy_mask, policy_target,
-    value_target,
+    unleaf, value_target,
 };
 use target::{active_count, first_max_masked};
 
@@ -169,6 +169,9 @@ pub struct Settings {
     pub threads: usize,
     /// The value target.
     pub value: Value,
+    /// The weight of the net leaf that scored the recorded searches: root
+    /// values go back through that leaf's softmax ([`unleaf`]); 0 keeps them.
+    pub root_leaf_weight: f32,
     /// The policy target.
     pub policy: Policy,
     /// Take the policy softmax over each record's marked root candidates only
@@ -198,6 +201,7 @@ impl Default for Settings {
             holdout: 0.1,
             threads: 1,
             value: Value::Outcome,
+            root_leaf_weight: 0.0,
             policy: Policy::Visits,
             cand_mask: true,
             net: Config::default(),
@@ -306,7 +310,12 @@ impl Data {
         make_owned: impl FnOnce() -> Owned,
     ) {
         let i = self.inputs.len();
-        let (v, p) = targets_with(r, &x, usize::from(self.seats), one, s.value, s.policy);
+        let seats = usize::from(self.seats);
+        let (mut v, p) = targets_with(r, &x, seats, one, s.value, s.policy);
+        if s.root_leaf_weight > 0.0 {
+            let plain = unleaf(r, one, s.root_leaf_weight);
+            v = targets_with(&plain, &x, seats, one, s.value, Policy::None).0;
+        }
         let pm = policy_mask(r, p.len(), s.cand_mask);
         self.no_winner += usize::from(r.is_no_winner());
         self.inputs.push(x);

@@ -21,18 +21,25 @@
 //! The trunk and heads are seat-shared: one function of a seat
 //! row and of what every seat row sees alike, so turning the seat rows turns
 //! the per-seat outputs.
+//!
+//! The numbers above are `mlp/1`'s. The code runs the graph at any widths
+//! ([`Dims`]); `mlp/1` is [`Dims::V1`].
 
+pub mod dims;
 pub mod front;
 pub mod model;
 pub mod net;
 mod view;
 
+pub use dims::Dims;
 pub use model::Mlp;
 pub use net::{MlpArch, test_net};
 
 use crate::mlp::front::{At, GROUPS, OBJECT, PLACES};
 use crate::model::Obs;
-use gx_simd::{Block, Dims, Level, ShapeError, gemm, narrow, pack, packed_len, pool_sum, requant};
+use gx_simd::{
+    Block, Dims as Gemm, Level, ShapeError, gemm, narrow, pack, packed_len, pool_sum, requant,
+};
 
 /// The front-end version this crate reads: 1, over `rows/2`.
 pub const FRONT: u32 = 1;
@@ -119,7 +126,7 @@ impl Dense {
 
     /// `out` (`m` rows of `n`) = the layer's sums over `x` (`m` rows of `k`).
     pub fn acc(&self, l: Level, x: &[u8], m: usize, out: &mut [i32]) -> Result<(), ShapeError> {
-        let d = Dims {
+        let d = Gemm {
             m,
             k: self.k,
             n: self.n,
@@ -141,21 +148,22 @@ impl Dense {
     }
 }
 
-/// The board stage's working memory for one observation.
+/// The board stage's working memory for one observation (`emb`: the object
+/// layer's outputs; `mlp/1`'s is [`EMB`]).
 pub struct Board<'s> {
     /// Object features: [`OBJ`] per object.
     pub feats: &'s mut [u8],
     /// Each object's pool.
     pub groups: &'s mut [u8],
-    /// The object layer's sums: [`EMB`] per object.
+    /// The object layer's sums: `emb` per object.
     pub acc: &'s mut [i32],
-    /// The pools' sums: [`GROUPS`] by [`EMB`].
+    /// The pools' sums: [`GROUPS`] by `emb`.
     pub pools: &'s mut [i32],
-    /// The board pools' sums: [`PLACES`] by [`EMB`].
+    /// The board pools' sums: [`PLACES`] by `emb`.
     pub total: &'s mut [i32],
-    /// Out: each listed object's embedding, [`EMB`] each.
+    /// Out: each listed object's embedding, `emb` each.
     pub emb: &'s mut [u8],
-    /// Out: the first `m` seat rows' inputs, [`SEAT_IN`] each.
+    /// Out: the first `m` seat rows' inputs, [`Dims::seat_in`] each.
     pub seat_in: &'s mut [u8],
 }
 
@@ -172,38 +180,41 @@ pub fn seat_inputs(
 ) -> Result<(), ShapeError> {
     let at = At::default();
     let n = x.rows.get(2).map_or(0, |&r| usize::from(r));
+    let d = Dims {
+        emb: obj.n,
+        ..Dims::V1
+    };
+    let (game_at, board, width) = (d.game_at(), d.board(), PLACES * d.emb);
     let (feats, groups) = (&mut w.feats[..n * OBJ], &mut w.groups[..n]);
     front::objects(&at, x, n, feats, groups);
-    let emb = &mut w.emb[..n * EMB];
-    obj.act(l, feats, n, &mut w.acc[..n * EMB], emb)?;
-    pool_sum(l, emb, EMB, groups, &mut w.pools[..GROUPS * EMB])?;
-    let width = PLACES * EMB;
-    w.total.fill(0);
-    for pool in w.pools.as_chunks::<{ PLACES * EMB }>().0 {
-        w.total.iter_mut().zip(pool).for_each(|(t, p)| *t += p);
-    }
+    let emb = &mut w.emb[..n * d.emb];
+    obj.act(l, feats, n, &mut w.acc[..n * d.emb], emb)?;
+    pool_sum(l, emb, d.emb, groups, &mut w.pools[..GROUPS * d.emb])?;
+    total(w.pools, width, w.total);
     let mut game_u7 = [0u8; front::GAME.len()];
     front::game(&at, x, &mut game_u7);
-    let mut board_u7 = [0u8; PLACES * EMB];
+    let mut board_u7 = [0u8; PLACES * dims::MAX_EMB];
+    let board_u7 = &mut board_u7[..width];
     if m > 0 {
-        narrow(l, w.total, shift, &mut board_u7)?;
+        narrow(l, w.total, shift, board_u7)?;
     }
-    for (r, row) in w
-        .seat_in
-        .as_chunks_mut::<SEAT_IN>()
-        .0
-        .iter_mut()
-        .take(m)
-        .enumerate()
-    {
+    for (r, row) in w.seat_in.chunks_exact_mut(d.seat_in()).take(m).enumerate() {
         row.fill(0);
         front::seat(&at, x, r, &mut row[..front::SEAT.len()]);
         if let Some(id) = at.id(x, r) {
             let own = &w.pools[id * width..(id + 1) * width];
-            narrow(l, own, shift, &mut row[OWN..GAME_AT])?;
+            narrow(l, own, shift, &mut row[OWN..game_at])?;
         }
-        row[GAME_AT..BOARD].copy_from_slice(&game_u7);
-        row[BOARD..].copy_from_slice(&board_u7);
+        row[game_at..board].copy_from_slice(&game_u7);
+        row[board..].copy_from_slice(board_u7);
     }
     Ok(())
+}
+
+/// The board pools: the sum over controllers of their `width` pools' cells.
+pub(crate) fn total(pools: &[i32], width: usize, out: &mut [i32]) {
+    out.fill(0);
+    for pool in pools.chunks_exact(width) {
+        out.iter_mut().zip(pool).for_each(|(t, p)| *t += p);
+    }
 }

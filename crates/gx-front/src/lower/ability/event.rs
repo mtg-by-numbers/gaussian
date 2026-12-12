@@ -109,6 +109,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("Blocks")) => TriggerEvent::Blocks(objects()?),
         // CR 509.3c: once per combat for the attacker, at the declaration.
         ("Object", Some("BecomesBlocked")) => TriggerEvent::BecomesBlocked(objects()?),
+        // CR 508.3f, 509.3g: once per combat at the declaration of blockers.
+        ("Object", Some("AttacksAndIsNotBlocked")) => TriggerEvent::AttacksUnblocked(objects()?),
         ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
         ("Object", Some("Transforms")) => TriggerEvent::Transforms(objects()?),
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),

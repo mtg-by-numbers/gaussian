@@ -48,6 +48,81 @@ class GxWord(unittest.TestCase):
         self.assertEqual(gx_claims.gx_word("follows; gx follows (2 scn); gx partial; open"), "partial")
 
 
+def ledger(root, rows):
+    path = os.path.join(root, "ledger.tsv")
+    with open(path, "w") as f:
+        f.write("id\tstatus\n" + "".join(f"{i}\t{s}\n" for i, s in rows))
+    return path
+
+
+def page(root):
+    with open(os.path.join(root, "docs/rules/700-general.md"), newline="") as f:
+        return f.read().split("\n")
+
+
+class Fix(unittest.TestCase):
+    ROW = "| 700.8 | Party | `gx-core::exec` | `op` | follows |"
+
+    def run_fix(self, rows, statuses, files="docs/rules/*.md"):
+        root = tree(rows)
+        done = gx_claims.fix(root, "untailed-follows", files, ledger(root, statuses))
+        return root, done
+
+    def test_an_id_the_run_reads_follows(self):
+        root, done = self.run_fix([self.ROW], [("700.8", "follows")])
+        self.assertEqual(page(root)[4], self.ROW[:-2] + "; gx follows |")
+        self.assertEqual(done, [("docs/rules/700-general.md:5", "700.8", "; gx follows")])
+
+    def test_an_id_the_run_reads_partial(self):
+        root, _ = self.run_fix([self.ROW], [("700.8", "partial")])
+        self.assertTrue(page(root)[4].endswith("follows; gx partial (700.8 partial) |"))
+
+    def test_a_row_of_two_ids_that_differ(self):
+        row = "| 700.8a-700.8b | Party | `gx-core::exec` | `op` | follows |"
+        root, _ = self.run_fix([row], [("700.8a", "follows"), ("700.8b", "not-impl")])
+        self.assertTrue(page(root)[4].endswith("follows; gx partial (700.8b not-impl) |"))
+
+    def test_exempt_ids_give_their_word(self):
+        row = "| 700.8 | Party | none | `deferred` | follows |"
+        root, _ = self.run_fix([row], [])
+        self.assertTrue(page(root)[4].endswith("follows; gx deferred |"))
+
+    def test_a_row_with_a_tail_is_unchanged(self):
+        row = "| 700.8 | Party | `gx-core::exec` | `op` | follows; gx partial (x) |"
+        root, done = self.run_fix([row], [("700.8", "follows")])
+        self.assertEqual((page(root)[4], done), (row, []))
+
+    def test_an_escaped_pipe_and_the_other_bytes_are_kept(self):
+        row = "|  700.8  | A \\| B |   `gx-core::exec` | `op` |  follows: a \\| b   |  \t"
+        root, _ = self.run_fix([row], [("700.8", "follows")])
+        self.assertEqual(page(root)[4], row.replace("b   |", "b; gx follows   |"))
+
+    def test_a_row_without_a_closing_pipe(self):
+        root, _ = self.run_fix([self.ROW[:-2]], [("700.8", "follows")])
+        self.assertEqual(page(root)[4], self.ROW[:-2] + "; gx follows")
+
+    def test_the_files_glob_limits_the_pages(self):
+        root, done = self.run_fix([self.ROW], [("700.8", "follows")], files="docs/rules/800*.md")
+        self.assertEqual((page(root)[4], done), (self.ROW, []))
+
+    def test_a_second_run_is_a_no_op(self):
+        root, _ = self.run_fix([self.ROW], [("700.8", "follows")])
+        before = page(root)
+        done = gx_claims.fix(root, "untailed-follows", "docs/rules/*.md", os.path.join(root, "ledger.tsv"))
+        self.assertEqual((page(root), done), (before, []))
+
+    def test_dry_run_writes_nothing(self):
+        root = tree([self.ROW])
+        done = gx_claims.fix(root, "untailed-follows", "docs/rules/*.md", ledger(root, [("700.8", "follows")]), True)
+        self.assertEqual((page(root)[4], len(done)), (self.ROW, 1))
+
+    def test_an_unknown_class_is_refused(self):
+        self.assertEqual(gx_claims.main(["--fix", "untailed-open", "--files", "x", "--ledger", "l"]), 2)
+
+    def test_fix_without_a_ledger_is_refused(self):
+        self.assertEqual(gx_claims.main(["--fix", "untailed-follows", "--files", "x"]), 2)
+
+
 class Findings(unittest.TestCase):
     def test_gx_follows_without_a_citing_scenario_fails(self):
         root = tree(["| 700.8 | Party | `gx-core::exec` | `op` | follows; gx follows |"])

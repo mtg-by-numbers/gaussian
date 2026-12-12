@@ -3,10 +3,11 @@
 //! identical outputs to `Rows2::encode` + `Mlp::eval`.
 
 use crate::fixed::softmax_q16;
+use crate::mlp::dims::{MAX_EMB, MAX_HID};
 use crate::mlp::front::{self, ATTACHMENTS, GROUPS, PLACES};
-use crate::mlp::model::{HID, Mlp, OBJECTS, OPT_IN, OPTIONS, SEATS, TRUNK_IN, Work, k};
-use crate::mlp::{BOARD, EMB, GAME_AT, OBJ, OWN, SEAT_IN};
-use crate::model::{EvalError, Heads, LOGIT_SHIFT, Out, Scratch, equal_shares};
+use crate::mlp::model::{Mlp, OBJECTS, OPTIONS, SEATS, Work, k, rescale_policy_logits};
+use crate::mlp::{OBJ, OWN, total};
+use crate::model::{EvalError, Heads, Out, Scratch, equal_shares};
 use gx_encode::SeatView;
 use gx_encode::rows::{MAX_TARGETS, ROWS_2};
 use gx_encode::view::{Act, Named, Object, Pending, SeatFacts};
@@ -245,24 +246,6 @@ fn encode_combat_and_targets(
     Ok((seat_att, seat_tgt))
 }
 
-#[inline]
-fn rescale_policy_logits(out_pol: &mut [i32], shift: u8) {
-    if shift == 0 || shift == LOGIT_SHIFT {
-        return;
-    }
-    if shift < LOGIT_SHIFT {
-        let up = LOGIT_SHIFT - shift;
-        for z in out_pol.iter_mut() {
-            *z = (i64::from(*z) << up).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-        }
-    } else {
-        let down = shift - LOGIT_SHIFT;
-        for z in out_pol.iter_mut() {
-            *z >>= down;
-        }
-    }
-}
-
 impl Mlp {
     #[inline]
     fn eval_policy_view(
@@ -282,24 +265,23 @@ impl Mlp {
         let Some(pol) = self.policy.filter(|&pol| want.has(pol)) else {
             return Ok(n_opts);
         };
+        let d = self.l.dims;
+        let (emb, hid) = (d.emb, d.hid);
         let at = self.info.offset(pol);
         let out_pol = &mut out.cells[at..at + n_opts];
-        for (a, row) in opts
-            .iter()
-            .zip(w.opt_in.as_chunks_mut::<OPT_IN>().0.iter_mut())
-        {
+        for (a, row) in opts.iter().zip(w.opt_in.chunks_exact_mut(d.opt_in())) {
             row.fill(0);
             let (f, rest) = row.split_at_mut(front::OPTION.len());
             write_option_view(&a, p, f);
-            let (embs, seat_out) = rest.split_at_mut(3 * EMB);
+            let (embs, seat_out) = rest.split_at_mut(3 * emb);
             let obj_ref = |nm: Named| match nm {
                 Named::Object(i) if usize::from(i) < n_obj => Some(usize::from(i)),
                 _ => None,
             };
             let parts = [obj_ref(a.subject), obj_ref(a.target), obj_ref(a.attacker)];
-            for (dst, r) in embs.as_chunks_mut::<EMB>().0.iter_mut().zip(parts) {
+            for (dst, r) in embs.chunks_exact_mut(emb).zip(parts) {
                 if let Some(r) = r {
-                    dst.copy_from_slice(&w.emb[r * EMB..][..EMB]);
+                    dst.copy_from_slice(&w.emb[r * emb..][..emb]);
                 }
             }
             let seat_ref = match a.subject {
@@ -309,28 +291,23 @@ impl Mlp {
                     _ => None,
                 },
             };
-            for (dst, id) in seat_out
-                .as_chunks_mut::<HID>()
-                .0
-                .iter_mut()
-                .zip([seat_ref, Some(0)])
-            {
+            for (dst, id) in seat_out.chunks_exact_mut(hid).zip([seat_ref, Some(0)]) {
                 if let Some(r) = id.filter(|&r| r < m) {
-                    dst.copy_from_slice(&w.t[r * HID..][..HID]);
+                    dst.copy_from_slice(&w.t[r * hid..][..hid]);
                 }
             }
         }
         k(self.l.option.act(
             self.level,
-            &w.opt_in[..n_opts * OPT_IN],
+            &w.opt_in[..n_opts * d.opt_in()],
             n_opts,
-            &mut w.acc[..n_opts * HID],
-            &mut w.opt_h[..n_opts * HID],
+            &mut w.acc[..n_opts * hid],
+            &mut w.opt_h[..n_opts * hid],
         ))?;
         k(self
             .l
             .policy
-            .acc(self.level, &w.opt_h[..n_opts * HID], n_opts, out_pol))?;
+            .acc(self.level, &w.opt_h[..n_opts * hid], n_opts, out_pol))?;
         rescale_policy_logits(out_pol, self.l.policy.shift);
         Ok(n_opts)
     }
@@ -353,35 +330,36 @@ impl Mlp {
         let seats = v.seats().min(SEATS);
         let m = seats.min(self.seats());
 
-        let mut w = Work::new(s);
+        let d = self.l.dims;
+        let (emb_w, hid, seat_in, trunk_in) = (d.emb, d.hid, d.seat_in(), d.trunk_in());
+        let (game_at, board) = (d.game_at(), d.board());
+        let mut w = Work::new(s, &d);
         let (feats, groups) = (&mut w.feats[..n_obj * OBJ], &mut w.groups[..n_obj]);
         encode_objects(v, n_obj, feats, groups);
         let (seat_att, seat_tgt) = encode_combat_and_targets(v, seats, n_obj, feats)?;
 
         let (lv, l) = (self.level, &self.l);
-        let emb = &mut w.emb[..n_obj * EMB];
-        k(l.obj.act(lv, feats, n_obj, &mut w.acc[..n_obj * EMB], emb))?;
-        k(pool_sum(lv, emb, EMB, groups, &mut w.pools[..GROUPS * EMB]))?;
-        let width = PLACES * EMB;
-        w.total.fill(0);
-        for pool in w.pools.as_chunks::<{ PLACES * EMB }>().0 {
-            w.total.iter_mut().zip(pool).for_each(|(t, p)| *t += p);
-        }
+        let emb = &mut w.emb[..n_obj * emb_w];
+        k(l.obj
+            .act(lv, feats, n_obj, &mut w.acc[..n_obj * emb_w], emb))?;
+        k(pool_sum(
+            lv,
+            emb,
+            emb_w,
+            groups,
+            &mut w.pools[..GROUPS * emb_w],
+        ))?;
+        let width = PLACES * emb_w;
+        total(w.pools, width, w.total);
 
         let mut game_u7 = [0u8; 8];
         write_game_view(v, seats, n_obj, &mut game_u7);
-        let mut board_u7 = [0u8; PLACES * EMB];
+        let mut board_u7 = [0u8; PLACES * MAX_EMB];
+        let board_u7 = &mut board_u7[..width];
         if m > 0 {
-            k(narrow(lv, w.total, l.pool, &mut board_u7))?;
+            k(narrow(lv, w.total, l.pool, board_u7))?;
         }
-        for (r, row) in w
-            .seat_in
-            .as_chunks_mut::<SEAT_IN>()
-            .0
-            .iter_mut()
-            .take(m)
-            .enumerate()
-        {
+        for (r, row) in w.seat_in.chunks_exact_mut(seat_in).take(m).enumerate() {
             row.fill(0);
             let sf = v.seat_facts(r as u8);
             write_seat_view(
@@ -392,45 +370,46 @@ impl Mlp {
                 &mut row[..front::SEAT.len()],
             );
             let own = &w.pools[r * width..(r + 1) * width];
-            k(narrow(lv, own, l.pool, &mut row[OWN..GAME_AT]))?;
-            row[GAME_AT..BOARD].copy_from_slice(&game_u7);
-            row[BOARD..].copy_from_slice(&board_u7);
+            k(narrow(lv, own, l.pool, &mut row[OWN..game_at]))?;
+            row[game_at..board].copy_from_slice(&game_u7);
+            row[board..].copy_from_slice(board_u7);
         }
 
         k(l.seat.act(
             lv,
-            &w.seat_in[..m * SEAT_IN],
+            &w.seat_in[..m * seat_in],
             m,
-            &mut w.acc[..m * HID],
-            &mut w.h[..m * HID],
+            &mut w.acc[..m * hid],
+            &mut w.h[..m * hid],
         ))?;
         w.ctx.fill(0);
-        for hr in w.h[..m * HID].as_chunks::<HID>().0 {
+        for hr in w.h[..m * hid].chunks_exact(hid) {
             w.ctx
                 .iter_mut()
                 .zip(hr)
                 .for_each(|(c, &val)| *c += i32::from(val));
         }
-        let mut ctx_u7 = [0u8; HID];
+        let mut ctx_u7 = [0u8; MAX_HID];
+        let ctx_u7 = &mut ctx_u7[..hid];
         if m > 0 {
-            k(narrow(lv, w.ctx, l.ctx, &mut ctx_u7))?;
+            k(narrow(lv, w.ctx, l.ctx, ctx_u7))?;
         }
         for r in 0..m {
-            let row = &mut w.trunk_in[r * TRUNK_IN..(r + 1) * TRUNK_IN];
-            row[..HID].copy_from_slice(&w.h[r * HID..(r + 1) * HID]);
-            row[HID..].copy_from_slice(&ctx_u7);
+            let row = &mut w.trunk_in[r * trunk_in..(r + 1) * trunk_in];
+            row[..hid].copy_from_slice(&w.h[r * hid..(r + 1) * hid]);
+            row[hid..].copy_from_slice(ctx_u7);
         }
         k(l.trunk.act(
             lv,
-            &w.trunk_in[..m * TRUNK_IN],
+            &w.trunk_in[..m * trunk_in],
             m,
-            &mut w.acc[..m * HID],
-            &mut w.t[..m * HID],
+            &mut w.acc[..m * hid],
+            &mut w.t[..m * hid],
         ))?;
 
         if want.has(self.value) {
             let (at, len) = (self.info.offset(self.value), self.seats());
-            k(l.value.acc(lv, &w.t[..m * HID], m, &mut w.logits[..m]))?;
+            k(l.value.acc(lv, &w.t[..m * hid], m, &mut w.logits[..m]))?;
             let dst = &mut out.cells[at..at + len];
             dst.fill(0);
             if m == 0 {

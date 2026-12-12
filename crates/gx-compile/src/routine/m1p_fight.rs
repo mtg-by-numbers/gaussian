@@ -4,6 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Effect::Fight { a, b }` | `SET_OP s4, s4, #0`; `SET_ADD s4, a, #0`; `SET_OP s5, s5, #0`; `SET_ADD s5, b, #0`; `FIGHT_EACH s4, s5` | 701.14a |
+//! | either one `ObjRef::EventSubject` | the same, inside `routine::evmember`'s loop, the member in its place | 603.2, 608.2h |
 //!
 //! `FIGHT_EACH` (`gx-core::exec::damage::fight`) pairs the one member of each
 //! set: each deals damage equal to its power to the other in one batch
@@ -26,9 +27,9 @@
 
 use crate::filter::Refusal;
 use crate::routine::guards::resolve_obj;
-use crate::routine::{Text, player};
+use crate::routine::{Compiled, Text, player};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_prog::spell::mode_history as hist;
 
 /// The M1P-12b lane's compile path for an IR shape it has not built.
@@ -62,7 +63,7 @@ pub(crate) fn mode_history(b: &Body) -> Result<u8, Refusal> {
 }
 
 /// Compiles `Effect::Fight`, `Effect::LoseGame` and `Effect::ModesUnchosen`.
-pub(crate) fn line(e: &Effect, t: &mut Text<'_>) -> Result<(), Refusal> {
+pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::LoseGame(PlayerSet::One(PlayerRef::You)) => {
             let you = player(&PlayerRef::You, t)?;
@@ -84,17 +85,35 @@ pub(crate) fn line(e: &Effect, t: &mut Text<'_>) -> Result<(), Refusal> {
     if t.lines.iter().any(used) {
         return Err("shape:fight sets".into());
     }
+    // CR 603.2, 608.2h: a fighter named "that creature" is the event's object.
+    if *a == ObjRef::EventSubject || *b == ObjRef::EventSubject {
+        let (a, b) = (*a, *b);
+        return crate::routine::evmember::each(c, t, |_, t, member| {
+            let operand = |o: ObjRef, t: &mut Text<'_>| match o {
+                ObjRef::EventSubject => Ok(member.to_owned()),
+                o => resolve_obj(o, t),
+            };
+            let (a, b) = (operand(a, t)?, operand(b, t)?);
+            fight(&a, &b, t);
+            Ok(())
+        });
+    }
     let (a, b) = (resolve_obj(*a, t)?, resolve_obj(*b, t)?);
+    fight(&a, &b, t);
+    Ok(())
+}
+
+/// The fight of the objects `a` and `b` name.
+fn fight(a: &str, b: &str, t: &mut Text<'_>) {
     t.lines.push("SET_OP s4, s4, #0".into());
     t.lines.push(format!("SET_ADD s4, {a}, #0"));
     t.lines.push("SET_OP s5, s5, #0".into());
     // Scoped wrong compile (CR 701.14a): the first object fights itself.
     let b = if crate::toggle::on("fight-first-fights-itself") {
-        &a
+        a
     } else {
-        &b
+        b
     };
     t.lines.push(format!("SET_ADD s5, {b}, #0"));
     t.lines.push("FIGHT_EACH s4, s5".into());
-    Ok(())
 }

@@ -64,6 +64,7 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
         Counter::Bait => BAIT,
         Counter::Stash => STASH,
         Counter::Loyalty => LOYALTY,
+        Counter::Defense => DEFENSE,
         // CR 122.1: a kind with no rules meaning of its own.
         Counter::Plain(i) => {
             let i = if crate::toggle::on("plain-counters-share-one-id") {
