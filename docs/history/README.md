@@ -4,6 +4,8 @@ Records of finished waves, kept as filed and never rewritten. They are not the s
 [design docs](../hld/00-overview.md) and the [rule maps](../compliance.md) are, and a finding here
 was fixed forward, or ticketed, long ago. Current measurements stay in [reports](../reports/README.md).
 
+`phase0/` holds the first spike's own working files (its brief, its fix brief and its issue-filing script), moved out of `tools/spike/` as records; none of them is run or read by the gate.
+
 What the review agents found. Every change to gaussian is read twice after its gate
 passes: an **independent review** of each pull request at its head, and a **wave
 audit** of main after each wave of pull requests. Reviews do not block a merge; their findings are
