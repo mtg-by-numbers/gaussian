@@ -5,7 +5,7 @@
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Header, Lki, SeatFacts, Slot};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
-use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::d06_layers::{CeRecord, LkiSpill};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::d08_triggers::{Delayed, Pending, TrigMark};
 use gx_state::store::d10_combat::Combatant;
@@ -49,6 +49,7 @@ pub(super) struct PartsMut<'a> {
     pub(super) free: &'a mut [u32],
     pub(super) order: &'a mut [u16],
     pub(super) lki: &'a mut [Lki],
+    pub(super) lki_spill: &'a mut [LkiSpill],
     pub(super) pending: &'a mut [Pending],
     pub(super) delayed: &'a mut [Delayed],
     pub(super) trig: &'a mut [TrigMark],
@@ -116,6 +117,7 @@ macro_rules! canon_layout {
                     free: &mut g.free,
                     order: &mut g.order,
                     lki: &mut g.lki,
+                    lki_spill: &mut g.lki_spill,
                     pending: &mut g.pending,
                     delayed: &mut g.delayed,
                     trig: &mut g.trig_records,

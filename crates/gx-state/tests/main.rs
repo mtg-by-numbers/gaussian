@@ -78,6 +78,7 @@ files! {
     slot_high = "slot_high.rs",
     smoke = "smoke.rs",
     source_lki = "source_lki.rs",
+    spell_image = "spell_image.rs",
     stack_ability_counters_emit = "stack_ability_counters_emit.rs",
     staged_kind_mask = "staged_kind_mask.rs",
     staged_shuffle = "staged_shuffle.rs",

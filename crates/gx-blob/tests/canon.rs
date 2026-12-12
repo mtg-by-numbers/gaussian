@@ -314,7 +314,71 @@ macro_rules! suite {
                         c.slot = to[c.slot as usize];
                     }
                 }
+                // The targets of a held spell's image are references too.
+                for l in g.lki.iter() {
+                    gx_state::event::emit::lki_row_spell_retarget(l, &mut q.lki_spill, |v| {
+                        moved(v, &to)
+                    });
+                }
                 q
+            }
+
+            /// A spell that left the stack under a copy ability is held in an
+            /// `Lki` row whose `SPELL` entries name its targets (CR 608.2h): the
+            /// canonical form renumbers the object target and leaves the player.
+            #[test]
+            fn a_held_spells_targets_follow_canonical_renumbering() {
+                let build = |obj_slot: u32| {
+                    let (mut g, mut d) = base();
+                    for (slot, card) in [(FIRST, 7), (FIRST + 1, 8), (FIRST + 2, 9)] {
+                        create(&mut g, &mut d, slot, BF, card, 0);
+                    }
+                    let target = ObjRef::from_u32(obj(&g, obj_slot)).to_u32();
+                    let mut row = Lki::ZERO;
+                    row.from = zone::stack(N);
+                    row.to = zone::graveyard(0);
+                    // The chain: entry 0 then entry 1, named as `id + 1`.
+                    let at = core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, spill);
+                    row.chars_copy[at..at + 2].copy_from_slice(&1u16.to_le_bytes());
+                    g.lki[0] = row;
+                    zone::set_bit(&mut g.lki_free, 0, false);
+                    // Words: X and flags, routine and counts (two targets, no
+                    // choices), a player (seat 2), then the object.
+                    let w = [3u32 | 0x21 << 16, 7 | 2 << 20, 2, target];
+                    for (i, chunk) in w.chunks(3).enumerate() {
+                        let mut e = gx_state::store::d06_layers::LkiSpill {
+                            next: if i == 0 { 1 } else { zone::END },
+                            kind: gx_state::facts::lki_spill_kind::SPELL,
+                            count: chunk.len() as u8,
+                            items: [0; 6],
+                        };
+                        for (j, x) in chunk.iter().enumerate() {
+                            e.items[2 * j] = *x as u16;
+                            e.items[2 * j + 1] = (*x >> 16) as u16;
+                        }
+                        g.lki_spill[i] = e;
+                    }
+                    g.lki_spill_pool.used = 2;
+                    g
+                };
+                let g = build(FIRST + 1);
+                let (blob, cix) = export(&g);
+                let mut p = Pick(0x1234_5678_9ABC_DEF1);
+                let q = permuted(&g, &mut p);
+                assert!(
+                    export(&q).0 == blob,
+                    "a permuted store with a held spell exports the same bytes"
+                );
+                let mut f = Box::new(St::EMPTY);
+                f.decode(&blob).unwrap();
+                let img = gx_state::event::emit::lki_row_spell(&f.lki[0], &f.lki_spill)
+                    .expect("the image survives the blob");
+                assert_eq!(img.targets()[0], 2, "a player stays a seat");
+                assert_eq!(
+                    gx_state::store::resolve(&f.slots, ObjRef::from_u32(img.targets()[1])),
+                    Some(cix[(FIRST + 1) as usize] as u16),
+                    "the object target resolves to its canonical slot"
+                );
             }
 
             /// A stack ability whose source has left holds an `Lki` row whose

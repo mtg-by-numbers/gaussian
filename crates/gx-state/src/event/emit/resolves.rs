@@ -175,7 +175,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Whether a `GroupLki` row's holder (pending row or live stack ability)
     /// resolves now.
     fn group_lki_resolves(&self, ev: &Event) -> bool {
-        match ev.cause & !triggers::group_lki_cause::FACTS {
+        match ev.cause & !(triggers::group_lki_cause::FACTS | triggers::group_lki_cause::SPELL) {
             triggers::group_lki_cause::PENDING => {
                 ev.b == 0 && used_row(self.pending.len(), self.pending_free, ev)
             }

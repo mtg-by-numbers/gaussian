@@ -1,0 +1,183 @@
+//! The image of a spell that left the stack under an ability that copies it
+//! (CR 608.2h, 707.10, 400.7; `lki_spill_kind::SPELL`): the `GroupLki` that
+//! keeps X, the cast flags, the routine, the cast-as mode, the choices and the
+//! targets as the spell last held them, and the pool coming back as it was on
+//! release and on undo. Every emit runs armed with zero allocations.
+
+gx_alloc::install!();
+
+use gx_state::event::emit::{
+    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, group_lki_cause, lki_row_spell,
+    lki_to_bytes, pend, pending_to_bytes, stack_word, trig_put,
+};
+use gx_state::event::{EmitError, Event, EventKind as K, emit, next_batch, open_mark, rollback};
+use gx_state::journal::{NoJournal, Undo};
+use gx_state::store::d01_store_identity_zones::Lki;
+use gx_state::store::d08_triggers::Pending;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Pos};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+/// Permanents 0 and 1 and the spell in slot 2: X = 3, cast flags 0x21, cast-as
+/// 2, routine 7, targets (a player, permanent 1) and one choice word (2).
+fn game(extra_choices: usize) -> (Box<St>, Box<Dv>, ObjRef) {
+    let mut g = Box::new(St::EMPTY);
+    g.header.seat_fields[0] = 4;
+    let bf = zone::battlefield(4);
+    for i in 0..2u16 {
+        g.create(i, 100 + i, 0, 0, bf, Pos::Bottom).unwrap();
+    }
+    let spell = g
+        .create(2, 120, 0, 0, zone::stack(4), Pos::Top)
+        .expect("the spell");
+    let obj1 = g.obj(1).unwrap();
+    g.targets[0] = ObjRef::from_u32(3);
+    g.targets[1] = obj1;
+    g.targets_free[0] &= !0b11;
+    let nc = 1 + extra_choices;
+    g.choices[0] = 2;
+    for i in 1..nc {
+        g.choices[i] = 100 + i as u32;
+    }
+    g.choices_free[0] &= !((1u32 << nc) - 1);
+    let s = &mut g.slots[2];
+    s.cast_x = 3;
+    s.cast_flags = 0x21;
+    s.cast_as = 2;
+    s.stack_ability = 7;
+    s.targets_at = stack_word::at(0, 2);
+    s.choice_at = stack_word::at(0, nc);
+    (g, Box::new(Dv::ZERO), spell)
+}
+
+fn em<J: gx_state::journal::Journal>(
+    g: &mut St,
+    d: &mut Dv,
+    ev: Event,
+    p: &[u16],
+) -> Result<ObjRef, EmitError> {
+    emit::<J, (), St>(g, d, &mut (), &ev, p)
+}
+
+/// A pending trigger of permanent 0 whose event group is the spell.
+fn pend_trigger(g: &mut St, d: &mut Dv, spell: ObjRef) {
+    let p = Pending {
+        source: g.obj(0).unwrap().to_u32(),
+        subject: spell.to_u32(),
+        ability: 1,
+        source_lki: gx_state::event::emit::NO_LKI,
+        subject_lki: gx_state::event::emit::NO_LKI,
+        ..Pending::ZERO
+    };
+    let mut w = [0u16; 32];
+    assert!(bytes_to_words(&pending_to_bytes(&p), &mut w));
+    let mut n = TRIG_RECORD_WORDS;
+    w[n] = 1;
+    let raw = spell.to_u32();
+    (w[n + 1], w[n + 2]) = (raw as u16, (raw >> 16) as u16);
+    n += 3;
+    let ev = Event::new(K::TriggerPend, 1).with_cause(pend::GROUP);
+    em::<NoJournal>(g, d, ev, &w[..n]).unwrap();
+}
+
+/// The `GroupLki` of the spell leaving, with or without the asker's bit.
+fn depart(g: &mut St, d: &mut Dv, spell: ObjRef, spill: bool) -> Result<ObjRef, EmitError> {
+    let rec = Lki {
+        old: spell.to_u32(),
+        from: zone::stack(4),
+        to: zone::graveyard(0),
+        ..Lki::ZERO
+    };
+    let mut w = [0u16; TRIG_LKI_WORDS];
+    assert!(bytes_to_words(&lki_to_bytes(&rec), &mut w));
+    let cause = group_lki_cause::PENDING
+        | if spill { group_lki_cause::SPELL } else { 0 };
+    let batch = next_batch(&mut *g).unwrap();
+    let ev = Event::new(K::GroupLki, batch).with_cause(cause).with_c(0);
+    em::<NoJournal>(g, d, ev, &w)
+}
+
+#[test]
+fn a_departing_spell_keeps_its_image() {
+    let (mut g, mut d, spell) = game(0);
+    pend_trigger(&mut g, &mut d, spell);
+    let armed = gx_alloc::check::arm();
+    depart(&mut g, &mut d, spell, true).unwrap();
+    let img = lki_row_spell(&g.lki[0], &g.lki_spill).expect("an image");
+    assert_eq!((img.cast_x, img.cast_flags, img.cast_as, img.routine), (3, 0x21, 2, 7));
+    assert_eq!(img.choices(), &[2]);
+    assert_eq!(img.targets(), &[3, g.obj(1).unwrap().to_u32()]);
+    assert_eq!(g.lki_spill_pool.used, 2, "five words take two entries");
+    assert_eq!(armed.disarm(), 0);
+}
+
+#[test]
+fn a_spell_no_copy_ability_names_keeps_no_image() {
+    let (mut g, mut d, spell) = game(0);
+    pend_trigger(&mut g, &mut d, spell);
+    depart(&mut g, &mut d, spell, false).unwrap();
+    assert!(lki_row_spell(&g.lki[0], &g.lki_spill).is_none());
+    assert_eq!(g.lki_spill_pool.used, 0, "a spell no copy routine names takes no entry");
+}
+
+#[test]
+fn releasing_the_row_returns_every_entry() {
+    let (mut g, mut d, spell) = game(0);
+    pend_trigger(&mut g, &mut d, spell);
+    depart(&mut g, &mut d, spell, true).unwrap();
+    assert_eq!(g.lki_spill_pool.used, 2);
+    let drop = Event::new(K::TriggerPut, 3)
+        .with_cause(trig_put::DROP)
+        .with_c(0);
+    em::<NoJournal>(&mut g, &mut d, drop, &[]).unwrap();
+    assert_eq!(g.lki_spill_pool.used, 0);
+    assert!(zone::bit(&g.lki_free, 0));
+}
+
+#[test]
+fn undo_leaves_the_pool_as_it_was() {
+    let (mut g, mut d, spell) = game(0);
+    pend_trigger(&mut g, &mut d, spell);
+    let before = *g;
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    depart_undo(&mut g, &mut d, spell);
+    assert_eq!(g.lki_spill_pool.used, 2);
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(*g == before, "the pool's bytes are as they were");
+}
+
+fn depart_undo(g: &mut St, d: &mut Dv, spell: ObjRef) {
+    let rec = Lki {
+        old: spell.to_u32(),
+        from: zone::stack(4),
+        to: zone::graveyard(0),
+        ..Lki::ZERO
+    };
+    let mut w = [0u16; TRIG_LKI_WORDS];
+    assert!(bytes_to_words(&lki_to_bytes(&rec), &mut w));
+    let ev = Event::new(K::GroupLki, 9)
+        .with_cause(group_lki_cause::PENDING | group_lki_cause::SPELL)
+        .with_c(0);
+    em::<Undo>(g, d, ev, &w).unwrap();
+}
+
+/// 24 words are the most: 22 for the choices and targets. One more is a
+/// capacity stall, never a shortened list.
+#[test]
+fn an_image_past_the_pool_is_a_stall() {
+    let (mut g, mut d, spell) = game(19);
+    pend_trigger(&mut g, &mut d, spell);
+    depart(&mut g, &mut d, spell, true).unwrap();
+    assert_eq!(g.lki_spill_pool.used, 8, "24 words fill eight entries");
+    let (mut g, mut d, spell) = game(20);
+    pend_trigger(&mut g, &mut d, spell);
+    assert!(matches!(
+        depart(&mut g, &mut d, spell, true),
+        Err(EmitError::Capacity(_))
+    ));
+    assert_eq!(g.lki_spill_pool.used, 0);
+}
