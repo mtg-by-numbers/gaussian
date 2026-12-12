@@ -83,3 +83,69 @@ fn every_site_fills_or_refuses_every_fact() {
         }
     }
 }
+
+/// A spell that costs less when its target passes `f` (CR 601.2c, 601.2f),
+/// compiled whole: the reduction tests the target from its characteristics
+/// alone, so a fact it does not fill refuses by name.
+fn target_reduction(f: Filter) -> Result<gx_compile::layout::Row, String> {
+    use gx_ir::ability::Ability;
+    use gx_ir::card::Card;
+    use gx_ir::casting::Casting;
+    use gx_ir::effect::{Body, Players, Target, TargetKind};
+    use gx_ir::filter::Zone;
+    use gx_ir::flow::Cond;
+    let cond = Cond::Is(ObjRef::Target(0), f);
+    let rule = Casting::ReduceSelf(vec![(None, 1)]);
+    let card = Card {
+        types: vec![CardType::Instant],
+        abilities: vec![
+            Ability::Casting(Box::new(Casting::If(Box::new(cond), Box::new(rule)))),
+            Ability::Spell(Body {
+                targets: vec![Target {
+                    kind: TargetKind::Object(Zone::Battlefield),
+                    filter: Filter::Type(CardType::Creature),
+                    players: Players::All,
+                }],
+                ..Body::default()
+            }),
+        ],
+        ..Card::default()
+    };
+    gx_compile::layout::compile(&card, &Subtypes::default())
+}
+
+/// The target reduction fills the status, history, subtype and commander
+/// facts of the object, and refuses the rest: unblocked, a chosen value, the
+/// attacked player and attachment state read a default there (issue 4382).
+#[test]
+fn a_target_reduction_refuses_the_facts_it_does_not_fill() {
+    let creature = || Filter::Type(CardType::Creature);
+    let all = |f: Filter| Filter::AllOf(vec![creature(), f]);
+    let filled = [
+        all(Filter::Tapped),
+        all(Filter::Commander),
+        all(Filter::EnteredThisTurn),
+        all(Filter::Subtype("Elf".into())),
+    ];
+    for f in filled {
+        let r = target_reduction(f.clone());
+        assert!(r.is_ok(), "{f:?} is filled, but refuses: {:?}", r.err());
+    }
+    let refused = [
+        (all(Filter::Unblocked), "unblocked attackers"),
+        (all(Filter::ChosenType), "a chosen value"),
+        (
+            all(Filter::AttackingPlayer(Relation::You)),
+            "the attacked player",
+        ),
+        (all(Filter::AttackedControllerThisCombat), "the attacked player"),
+        (
+            all(Filter::AttachedTo(ObjRef::Source)),
+            "an attachment",
+        ),
+    ];
+    for (f, name) in refused {
+        let e = target_reduction(f.clone()).expect_err(&format!("{f:?} compiles"));
+        assert_eq!(e, format!("engine:target reduction of {name}"), "{f:?}");
+    }
+}
