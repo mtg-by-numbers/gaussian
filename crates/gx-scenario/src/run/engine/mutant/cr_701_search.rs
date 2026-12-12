@@ -172,6 +172,17 @@ impl super::hooks::Hooks for M {
     }
 }
 
+/// The wrong-compile toggle a search mutant turns on while the oracle card
+/// table is built (`None` for the others).
+pub const fn compile_toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::SearchIgnored => Some("search-ignored"),
+        M::SearchFilterIgnored => Some("search-filter-ignored"),
+        M::SearchQuantityMayFail => Some("search-a-card-may-fail"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{may_fail, must_find};
