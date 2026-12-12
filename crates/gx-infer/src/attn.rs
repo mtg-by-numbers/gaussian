@@ -51,6 +51,10 @@ pub const NAME: &str = "attn";
 pub const MAJOR: u16 = 1;
 /// The front-end version `attn/1` reads (`rows/3` features over `rows/2` schema).
 pub const FRONT: u32 = FRONT_V3;
+/// The front end of a net trained without [`CardFacts`](gx_encode::facts::CardFacts):
+/// [`FRONT`]'s features with every fact absent, whatever the view carries. The
+/// trainer writes it, so a net reads in play what it read in training.
+pub const FRONT_NO_FACTS: u32 = 5;
 /// The encoder schema name `attn/1` pins.
 pub const ENCODER: &str = "rows/2";
 
