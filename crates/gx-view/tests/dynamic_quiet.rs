@@ -229,15 +229,18 @@ fn a_monarch_change_reaches_a_pull_of_chars() {
     assert_eq!(w.chars(0), (true, (2, 2)), "the crown passes on");
 }
 
-/// CR 303.4, 704.5m: the attach link is read, so attaching, unattaching and
-/// moving the Aura each rebuild.
+/// CR 303.4, 704.5m: the walk reads the attach link, so attaching, unattaching
+/// and moving the Aura each move the hosts. Attaching stamps the Aura anew and
+/// rebuilds; unattaching leaves its entry as it was.
 #[test]
-fn attaching_and_unattaching_rebuild_and_move_the_hosts() {
+fn attaching_and_unattaching_move_the_hosts() {
     let mut w = aura_board(UNLESS);
     w.monarch(3);
     assert_eq!((w.pt(0), w.pt(3)), ((4, 4), (2, 2)));
     w.unattach(1);
-    assert!(w.rebuilds(), "unattached: no host");
+    // The entry names its source and condition, not the host: the walk reads
+    // the link, so a rebuild would write the bytes `ce` holds. The size moves.
+    assert!(!w.rebuilds(), "unattached: the same entry, no host");
     assert_eq!(w.pt(0), (2, 2));
     // Onto the tapper, which the monarch controls: attached, yet no entry.
     w.attach(1, 3);
@@ -252,7 +255,7 @@ fn attaching_and_unattaching_rebuild_and_move_the_hosts() {
 /// CR 604.7, 400.7: the static goes with its source, and with no host it
 /// applies to nothing.
 #[test]
-fn the_source_or_the_host_leaving_rebuilds() {
+fn the_source_leaving_rebuilds_and_the_host_leaving_does_not() {
     let mut w = aura_board(UNLESS);
     assert_eq!((w.entries(), w.pt(0)), (1, (4, 4)));
     w.leave(1);
@@ -261,7 +264,39 @@ fn the_source_or_the_host_leaving_rebuilds() {
 
     let mut w = aura_board(UNLESS);
     w.leave(0);
-    assert!(w.rebuilds(), "the host left");
+    // As above: no entry names the host, so a rebuild would change nothing.
+    assert!(!w.rebuilds(), "the host left: the same entry");
+    assert_eq!((w.entries(), w.pt(3)), (1, (2, 2)));
+}
+
+/// CR 611.3a: a permanent that is no source enters and leaves beside a
+/// condition the walk decides: its source keeps its entry, so nothing is
+/// rebuilt. A condition decided at the build may have dropped its entry, so
+/// beside one every move rebuilds. Either way the source's size is right.
+#[test]
+fn a_bystander_moving_rebuilds_only_beside_a_build_time_condition() {
+    for (card, build_time) in [
+        (TURNER, false),
+        (LIFER, false),
+        (HISTORIAN, false),
+        (SENTRY, true),
+        (RAIDER, true),
+    ] {
+        let mut w = World::new();
+        w.setup(4);
+        w.create(0, 0, card);
+        w.create(2, 2, BYSTANDER);
+        let want = w.pt(0);
+        w.create(1, 3, TAPPER);
+        assert_eq!(w.rebuilds(), build_time, "{card}: a creature enters");
+        assert_eq!(w.pt(0), want, "{card}");
+        w.leave(3);
+        assert_eq!(w.rebuilds(), build_time, "{card}: it leaves");
+        assert_eq!(w.pt(0), want, "{card}");
+        w.leave(0);
+        assert!(w.rebuilds(), "{card}: the source leaves");
+        assert_eq!(w.entries(), 0, "{card}");
+    }
 }
 
 /// An event that reads nothing the condition reads leaves `ce` alone: the

@@ -88,6 +88,7 @@ pub(super) fn add(
             if zones & here == 0 {
                 continue;
             }
+            let codes = b.dyn_codes;
             let Some(reserve) = (!conds).then_some(0).or_else(|| {
                 cond_reserve(
                     f,
@@ -103,6 +104,7 @@ pub(super) fn add(
             if effect >= effects {
                 return Err(DeriveError::Capacity(ID));
             }
+            let before = b.n;
             push_static_parts(
                 prog,
                 b,
@@ -110,6 +112,11 @@ pub(super) fn add(
                 (src.to_u32(), slot.timestamp, zones),
                 (effect as u16, reserve),
             )?;
+            // A static with no layer part is in no entry: the walk reads no
+            // condition for it, so none is recorded.
+            if b.n == before {
+                b.dyn_codes = codes;
+            }
             effect += 1;
         }
     }
