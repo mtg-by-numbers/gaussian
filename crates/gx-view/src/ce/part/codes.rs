@@ -189,6 +189,12 @@ pub mod static_cond {
     /// `FULL_WALK` and decided by `chars::Walk::cond_holds` against the
     /// source's walk entry, counters and status as they stand.
     pub const SOURCE_MATCHES: u8 = 21;
+    /// The flag of a negated gate: the top bit of the count byte of
+    /// `Program::static_cond_arg` (CR 611.3a, 508.1c, 509.1b). The gate keeps
+    /// its code, its reader and its `dyn_code` bit; its answer is turned
+    /// round, and a gate whose source is gone holds neither way. Read through
+    /// `ce::cond::arg` and `ce::cond::negated`, never raw.
+    pub const NOT: u8 = 0x80;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] and
     /// [`START_YOUR_ENGINES`] are above it but are not dynamic: neither changes

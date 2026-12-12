@@ -580,7 +580,11 @@ fn face_names(
             Layout::Prototype | Layout::Bestow => {
                 out.insert(book.face(card, 1).name, l.name.clone());
             }
-            Layout::Transforming | Layout::Modal | Layout::Adventure | Layout::Omen => {
+            Layout::Transforming
+            | Layout::Modal
+            | Layout::Adventure
+            | Layout::Omen
+            | Layout::Prepare => {
                 if let Ok(names) = index.face_names_of(&l.oracle_id) {
                     for (fi, name) in names.into_iter().skip(1).enumerate() {
                         out.insert(book.face(card, fi as u8 + 1).name, name);

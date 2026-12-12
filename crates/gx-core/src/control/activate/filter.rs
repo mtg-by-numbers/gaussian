@@ -19,13 +19,19 @@
 //!    are floated before the filter, never after it, so the activation's own
 //!    payment spends exactly them.
 //!
+//! A source with one ability for each colour is a filter for each, and the rule
+//! meets the colour the total lacks last. So a filter whose first try fails is asked
+//! of the board as it stands ([`refuted`]): one potential, shared by the filters of one
+//! source, in place of one for each set of floats that cannot help.
+//!
 //! Run only when the mechanical rule cannot pay and no life or sacrifice
 //! source can, and only on a supply that holds a coupled entry, so a board
 //! without such a source runs one potential and nothing more. A restricted
 //! unit in the pool that may not pay an ability's cost, a limit past [`DEPTH`] units of cost or [`CANDS`] sources
 //! gives no step: the window is posed as without the option.
 
-use gx_prog::spell::{Ability, GENERIC, Pips, SNOW};
+use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, leg};
+use gx_prog::spell_legs;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -58,6 +64,29 @@ struct Probe<'a> {
     bar: &'a Bar,
     plains: [At; CANDS],
     n_plains: usize,
+    /// No mana ability the walk met shares a resource with another source
+    /// ([`independent`]).
+    apart: bool,
+}
+
+/// The question [`refuted`] asks, kept over the filters of one step.
+struct Kept {
+    /// Its answer for this filter, once asked.
+    no: Option<bool>,
+    /// The potential it was last asked of: the source left out, its budget and
+    /// the life reserved.
+    of: Option<(u16, u8, u32)>,
+    /// Whether that potential is complete.
+    whole: bool,
+    s: Supply,
+}
+
+impl Kept {
+    /// Whether the potential kept leaves `slot` out: then the question for
+    /// another filter of that source walks nothing.
+    fn holds(&self, slot: u16) -> bool {
+        self.of.is_some_and(|(s, _, _)| s == slot)
+    }
 }
 
 /// The next activation of the rule's filter step (module doc), `None` when
@@ -95,14 +124,26 @@ pub(crate) fn try_first_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         bar: &bar,
         plains: [(0, 0); CANDS],
         n_plains: 0,
+        apart: !cx.env.derive.prog.has_mana_trigger(),
     };
     let mut filters = [(0u16, 0u8, 0u8); CANDS];
     let Some(n_filters) = candidates(cx, &mut p, &mut filters)? else {
         return Ok(None);
     };
+    let mut kept = Kept {
+        no: None,
+        of: None,
+        whole: false,
+        s: full,
+    };
     for &(slot, i, cap) in filters.iter().take(n_filters) {
+        let f = (slot, i, cap);
+        kept.no = None;
+        if kept.holds(slot) && refuted(cx, &p, f, &mut kept)? {
+            continue;
+        }
         let mut floated = [(0u16, 0u8); DEPTH];
-        if let Some(step) = reach(cx, &p, (slot, i, cap), pool, (&mut floated, 0))? {
+        if let Some(step) = reach(cx, (&p, &mut kept), f, pool, (&mut floated, 0))? {
             return Ok(Some(step));
         }
     }
@@ -129,6 +170,7 @@ fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                 break;
             };
+            p.apart &= !ab.mana || independent(&ab);
             if !ab.mana || bar.bars(slot, &ab) || pure_ops_admit(&ab, admit) == 0 {
                 continue;
             }
@@ -166,6 +208,78 @@ fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && try_ready(cx, seat, slot, ab, true)?)
 }
 
+/// Cost parts that concern the source alone: its sacrifice, its own limit of
+/// uses, and a condition on the board that no float changes.
+const OWN: [u8; 4] = [
+    leg::SACRIFICE_SELF,
+    leg::ONCE_PER_TURN,
+    spell_legs::ONCE_EVER,
+    leg::REQUIRES_CONTROL,
+];
+
+/// Whether what `ab` adds leaves what every other source adds as it is: it has
+/// no cost part that draws on something two sources share (life, or another
+/// permanent or card, CR 118.3).
+fn independent(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().all(|l| OWN.contains(&l.kind))
+}
+
+/// Whether no set of floats makes filter `f` pay the locked total, by one
+/// question on the board as it stands: do the pool and every source but `f` pay
+/// its cost, and then, with its yield, the total?
+///
+/// # Why it is exact
+///
+/// It only ever says what [`reach`] would find. A float turns one plain source
+/// into its mana in the pool. The potential holds that source already, as that
+/// same mana or as a choice with that mana in it, and every other source adds the same
+/// with it or without it. So each state [`After::pays`] can pass is one way to
+/// use this potential, and the search here goes through all of them. Whatever
+/// breaks one of these steps decides nothing: sources that share a resource or
+/// a trigger on tapping for mana (`apart`), a source read narrower than it is
+/// (`env.mana_approx`), a source of several alternatives (`multi`: the search
+/// pays a cost with one unit of it only), too little room for every unit, or a
+/// search that ran out of steps.
+fn refuted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    p: &Probe<'_>,
+    (slot, i, cap): (u16, u8, u8),
+    kept: &mut Kept,
+) -> Result<bool, StepError> {
+    kept.no = Some(false);
+    let prog = cx.env.derive.prog;
+    let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i).filter(|_| p.apart) else {
+        return Ok(false);
+    };
+    let of = (slot, cap, life_cost(&ab));
+    if kept.of != Some(of) {
+        let approx = cx.env.mana_approx;
+        kept.s = Supply::of([0; unit::CELLS]);
+        let skip = skipped(p, (slot, cap), &[]);
+        let lost = p.bar.lost.as_ref();
+        try_potential_into_without_life(cx, p.seat, (skip, lost), of.2, &mut kept.s)?;
+        kept.whole = approx == cx.env.mana_approx;
+        kept.of = Some(of);
+    }
+    let s = &kept.s;
+    if !kept.whole || s.multi.len != 0 || s.units() > u32::from(u8::MAX) / 2 {
+        return Ok(false);
+    }
+    let mut added = [0; unit::CELLS];
+    let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+    merge_all(cx, &mut added, &ab, p.seat, src);
+    let cells = |c: &[u32; unit::CELLS]| c.iter().filter(|&&w| unit::count(w) > 0).count();
+    let others = usize::from(s.coupled.len);
+    if cells(&s.cells) + cells(&added) + mana::COUPLED_WORDS * others >= unit::CELLS
+        || usize::from(s.flex.len) + others > mana::FLEX
+    {
+        return Ok(false);
+    }
+    let no = mana::coupled::try_after(s, (&ab.cost, &added), p.total, p.admit) == Some(false);
+    kept.no = Some(no);
+    Ok(no)
+}
+
 /// The slots a potential leaves out: the `floated` sources, the filter in
 /// `slot` unless it has a use left (a repeatable filter is read as it is), and
 /// the reserved source.
@@ -184,10 +298,12 @@ fn skipped(p: &Probe<'_>, (slot, cap): (u16, u8), floated: &[At]) -> [u32; SLOT_
 /// The first activation of a way to pay the locked total through filter `f`
 /// (its slot, index and activation budget) from `pool`, after the plain
 /// sources in `floated[..n]` were activated: `f` itself when `pool` pays its
-/// cost and the rest pays, else a plain source whose mana leads there.
+/// cost and the rest pays, else a plain source whose mana leads there. The first
+/// state that does not pay asks [`refuted`] whether any can: most payments pay
+/// at the first state, and cost nothing more.
 fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    p: &Probe<'_>,
+    (p, kept): (&Probe<'_>, &mut Kept),
     f: (u16, u8, u8),
     pool: [u32; unit::CELLS],
     (floated, n): (&mut [At; DEPTH], usize),
@@ -198,10 +314,15 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(None);
     };
     let state = (&pool, mana::coupled::COST_ADMIT);
-    if way(cx, p, (slot, &ab, cap), state, (&*floated, n))?.is_some() {
-        return Ok(Some((slot, i)));
+    if mana::plan(&pool, &ab.cost, state.1).is_some() {
+        if way(cx, p, (slot, &ab, cap), state, (&*floated, n))?.is_some() {
+            return Ok(Some((slot, i)));
+        }
+        if kept.no.is_none() {
+            refuted(cx, p, f, kept)?;
+        }
     }
-    if n >= DEPTH {
+    if n >= DEPTH || kept.no == Some(true) {
         return Ok(None);
     }
     for k in 0..p.n_plains {
@@ -218,8 +339,11 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if let Some(w) = floated.get_mut(n) {
             *w = x;
         }
-        if reach(cx, p, f, next, (&mut *floated, n + 1))?.is_some() {
+        if reach(cx, (p, &mut *kept), f, next, (&mut *floated, n + 1))?.is_some() {
             return Ok(Some(x));
+        }
+        if kept.no == Some(true) {
+            break;
         }
     }
     Ok(None)
@@ -379,6 +503,7 @@ pub(super) fn spare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         bar: &bar,
         plains: [(0, 0); CANDS],
         n_plains: 0,
+        apart: false,
     };
     let cap = if coupled::shaped(ab) {
         coupled_ready(cx, seat, slot, ab)

@@ -67,7 +67,7 @@ mod follow;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
-mod keyword_act;
+pub mod keyword_act;
 mod library;
 pub(crate) mod linked;
 pub(crate) mod m1p;
@@ -85,6 +85,7 @@ pub mod pay;
 mod pay_any;
 mod pay_chosen;
 pub(in crate::routine) mod players;
+pub mod prepared;
 mod proliferate;
 pub mod put_counter;
 mod put_from_hand;
@@ -342,10 +343,10 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
         Effect::Transform(s) => transform::line(s, false, alone, t, c)?,
         Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
-        Effect::UnlockDoor(_)
-        | Effect::LockOrUnlockDoor(_)
-        | Effect::Prepare(_)
-        | Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
+        Effect::UnlockDoor(_) | Effect::LockOrUnlockDoor(_) | Effect::Unprepare(_) => {
+            return Err(seam::unbuilt(e));
+        }
+        Effect::Prepare(s) => prepared::line(s, t)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
         Effect::AddCounters { .. }
         | Effect::RemoveCounters(..)
@@ -459,7 +460,7 @@ fn mana_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Effect::AddManaChoice { .. } => flow::mana_pick(e, c, t)?,
         Effect::AddMana(list) => add_mana(list, c, t),
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
-        Effect::AddManaRider(_) => m1p::mana::not_built()?,
+        Effect::AddManaRider(x) => mana::haste(x, c, t)?,
         Effect::AddManaWhenSpent(x) => mana::when_spent(x, c, t)?,
         Effect::AddManaCounted {
             mana: m,

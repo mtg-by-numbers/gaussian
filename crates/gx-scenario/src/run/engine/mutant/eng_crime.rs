@@ -1,3 +1,4 @@
+// group: EngCrime + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_crime`: the engine points for
 //! committing a crime (CR 700.13). A variant is a one-line wrong branch behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
@@ -11,7 +12,7 @@ group! {
     CrimeNeverEmitted,
     /// Each qualifying target is a crime of its own, not one for the spell or
     /// ability (CR 700.13).
-    CrimePerTarget,
+    EachTargetACrime,
     /// A card in an opponent's graveyard is not weighed (CR 700.13, 404.1).
     CrimeIgnoresGraveyard,
     /// A crime is counted only when some card has a crime trigger, so a card
@@ -23,7 +24,7 @@ group! {
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CrimeNeverEmitted, "crime-never-emitted"),
-    (M::CrimePerTarget, "crime-per-target"),
+    (M::EachTargetACrime, "crime-per-target"),
     (M::CrimeIgnoresGraveyard, "crime-ignores-graveyard"),
     (
         M::CrimeCountedOnlyWithATrigger,
@@ -43,7 +44,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-spell-or-ability-that-targets-an-opponent-side-is-a-crime"],
     ),
     (
-        M::CrimePerTarget,
+        M::EachTargetACrime,
         &["700.13"],
         &["a-spell-or-ability-that-targets-an-opponent-side-is-a-crime"],
     ),
@@ -62,7 +63,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CrimeNeverEmitted, "gx-core::trigger::becomes_target"),
-    (M::CrimePerTarget, "gx-core::trigger::becomes_target"),
+    (M::EachTargetACrime, "gx-core::trigger::becomes_target"),
     (M::CrimeIgnoresGraveyard, "gx-core::trigger::becomes_target"),
     (
         M::CrimeCountedOnlyWithATrigger,

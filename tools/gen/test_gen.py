@@ -354,6 +354,17 @@ class MutantGroups(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 mutant_groups.arrange({"a": "a::A"}, order, {"a"})
 
+    def test_a_group_file_the_registry_leaves_out_is_named(self):
+        texts = {
+            "a": "group! {\n    A;\n}\npub const HOMES: &[u8] = &[];\npub const POINTS: &[u8] = &[];\n",
+            "b": "//! no header\ngroup! {\n    B;\n}\n",
+            "hooks": "pub fn plan() {}\n",
+        }
+        left = mutant_groups.unregistered(["a::A + HOMES"], texts)
+        self.assertEqual([x.split(" ")[0] for x in left], ["a.rs", "b.rs"])
+        self.assertIn("POINTS", left[0])
+        self.assertEqual(mutant_groups.unregistered(["a::A + HOMES + POINTS", "b::B"], texts), [])
+
 
 def spike():
     d = os.path.join(ROOT, ".spike")

@@ -180,3 +180,18 @@ pub(super) fn dynamic_holds(
         _ => true,
     }
 }
+
+/// The argument `(mask, n)` of static `idx` on `(card, face)` without the
+/// negation flag ([`static_cond::NOT`]): what every gate reader takes.
+#[inline]
+pub(crate) fn arg(prog: &dyn Program, card: u16, face: u8, idx: u8) -> (u16, u8) {
+    let (mask, n) = prog.static_cond_arg(card, face, idx);
+    (mask, n & !static_cond::NOT)
+}
+
+/// Whether the gate of static `idx` on `(card, face)` is negated
+/// ([`static_cond::NOT`]).
+#[inline]
+pub(crate) fn negated(prog: &dyn Program, card: u16, face: u8, idx: u8) -> bool {
+    prog.static_cond_arg(card, face, idx).1 & static_cond::NOT != 0
+}

@@ -510,12 +510,18 @@ fn lower_tap_any(a: &Value) -> Result<Effect, Refusal> {
         .int()
         .and_then(|n| u8::try_from(n).ok())
         .ok_or_else(|| shape("tap any bind"))?;
-    let set = bf_set(field(a, "objects"))?;
-    let ObjSet::Zone { filter, .. } = &set else {
+    let mut set = bf_set(field(a, "objects"))?;
+    let ObjSet::Zone { filter, .. } = &mut set else {
         return Err(shape("choose objects set"));
     };
-    if !controlled_by_you(filter) && !crate::toggle::on("tap-choice-drops-controller") {
+    if !controlled_by_you(filter) {
         return Err(shape("tap any controller"));
+    }
+    // The wrong engine of `TapChoiceDropsController`: every seat's creatures.
+    if crate::toggle::on("tap-choice-drops-controller")
+        && let Filter::AllOf(xs) = filter
+    {
+        xs.retain(|x| !controlled_by_you(x));
     }
     Ok(Effect::TapAnyNumber { set, bind })
 }

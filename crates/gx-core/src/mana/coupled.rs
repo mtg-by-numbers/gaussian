@@ -3,24 +3,21 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 //!
-//! A mana ability is one that could add mana whatever its cost (CR 605.1a),
-//! and the caster may activate one while paying (601.2g, 605.3a), paying its
-//! mana cost from mana the other sources make. Such a source is not a unit
-//! of the supply but a conversion: some of the other units go into its cost
-//! and its yield comes out. [`Coupled`] holds those sources (a `{T}` ability
-//! with up to [`COUPLED_WORDS`] constant `ADD_MANA` words and no cost part
-//! past mana and `{T}`),
-//! with the one word its source adds through a cost-free `{T}` mana ability
-//! instead (CR 605.3a: one `{T}` pays one of them), and [`pays`] decides a cost the plain supply cannot pay by trying each
-//! number of activations of each, and each way to pay their costs from the
-//! supply's cells and flexible units, then the exact matching on what is
-//! left plus the yields; an activation first takes that cost-free word out
-//! of the supply, so a source never adds both nor pays its own cost. Exact within its limits, which only ever refuse:
-//! a yield pays the cost being paid and never another such ability's cost,
-//! a unit restricted to anything but abilities or a multi-unit alternative pays no such cost (a source
-//! of several alternatives pays it with its one unrestricted unit), and a
-//! search past [`BUDGET`] steps answers false. Fixed arrays, no allocation
-//! (D2).
+//! A mana ability is one that could add mana whatever its cost (CR 605.1a), and the caster may
+//! activate one while paying (601.2g, 605.3a), paying its mana cost from mana the other sources
+//! make. Such a source is not a unit of the supply but a conversion: some of the other units go
+//! into its cost and its yield comes out. [`Coupled`] holds those sources (a `{T}` ability with up
+//! to [`COUPLED_WORDS`] constant `ADD_MANA` words and no cost part past mana and `{T}`), with the
+//! one word its source adds through a cost-free `{T}` mana ability instead (CR 605.3a: one `{T}`
+//! pays one of them), and [`pays`] decides a cost the plain supply cannot pay by trying each
+//! number of activations of each, and each way to pay their costs from the supply's cells and
+//! flexible units, then the exact matching on what is left plus the yields; an activation first
+//! takes that cost-free word out of the supply, so a source never adds both nor pays its own cost.
+//! Exact within its limits, which only ever refuse: a yield pays the cost being paid and never
+//! another such ability's cost, a unit restricted to anything but abilities or a multi-unit
+//! alternative pays no such cost (a source of several alternatives pays it with its one
+//! unrestricted unit), and a search past [`BUDGET`] steps answers false. Fixed arrays, no
+//! allocation (D2).
 
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana;
@@ -285,18 +282,21 @@ fn refuted(s: &Supply, pips: &WidePips, admit: u128) -> bool {
         && !pays_base(&free, pips, admit)
 }
 
-/// Whether `s` pays `cost` then (with `added`) pays `pips` (CR 601.2g).
-pub(crate) fn pays_after(
-    s: &Supply,
-    (cost, added): (&Pips, &[u32; mana::CELLS]),
-    pips: &impl PipCost,
-    admit: u128,
-) -> bool {
-    let pips = pips.wide();
+type After<'a> = (&'a Pips, &'a [u32; mana::CELLS]);
+
+/// Whether `s` pays `a`'s cost then, with its units, pays `p` (CR 601.2g).
+pub(crate) fn pays_after(s: &Supply, a: After, p: &impl PipCost, admit: u128) -> bool {
+    try_after(s, a, p, admit) == Some(true)
+}
+
+/// [`pays_after`]; `None`, which proves nothing, when the search ran out of steps.
+pub(crate) fn try_after(s: &Supply, a: After, p: &impl PipCost, admit: u128) -> Option<bool> {
+    let pips = p.wide();
     let (base, mut search) = Search::new(s, &pips, admit);
-    let cur = Yields(*added, [(0, 0, 0); COUPLED], 0);
+    let cur = Yields(*a.1, [(0, 0, 0); COUPLED], 0);
     let st = (&base, &Yields::EMPTY, &cur, s.coupled.count);
-    search.cost((usize::MAX, 0), st, *cost, 0, None)
+    let ok = search.cost((usize::MAX, 0), st, *a.0, 0, None);
+    (ok || search.budget > 0).then_some(ok)
 }
 
 /// One search over the coupled entries of a supply.

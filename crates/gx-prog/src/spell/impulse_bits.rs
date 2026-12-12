@@ -101,3 +101,30 @@ const _: () = assert!(!overlap(&window::ALL), "window operand fields overlap");
 const _: () = assert!(!overlap(&held::ALL), "held value fields overlap");
 const _: () = assert!(super::tally::MAX_WATCHES < 1 << window::WATCH.width);
 const _: () = assert!(super::tally::MAX_WATCHES < 1 << held::WATCH.width);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The positions are part of the compiled programs: a move is a format change.
+    #[test]
+    fn the_fields_sit_where_programs_put_them() {
+        assert_eq!(window::UNTIL.mask(), 0b110);
+        assert_eq!(window::CAST_ONLY.mask(), 1 << 3);
+        assert_eq!(window::ANY_TYPE.mask(), 1 << 4);
+        assert_eq!(window::CONTROLLER.mask(), 1 << 5);
+        assert_eq!(window::ANY_COLOUR.mask(), 1 << 6);
+        assert_eq!(window::FACE_DOWN.mask(), 1 << 7);
+        assert_eq!(window::WATCH.mask(), 0b1_1111 << 8);
+        assert_eq!((held::SEAT.mask(), held::ANY_COLOUR.mask()), (7, 1 << 5));
+        assert_eq!(held::WATCH.mask(), 0b1_1111 << 6);
+        assert_eq!(WINDOW_END, 13);
+    }
+
+    #[test]
+    fn overlap_sees_a_shared_bit_and_a_field_past_the_word() {
+        assert!(overlap(&[f(0, 3), f(2, 1)]));
+        assert!(overlap(&[f(15, 2)]));
+        assert!(!overlap(&[f(0, 3), f(3, 1)]));
+    }
+}

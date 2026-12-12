@@ -4,7 +4,10 @@
 use gx_core::control::activate::{MAX_ABILITIES, coupled_ready};
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS, MAX_PLANS, Yield};
 use gx_core::control::{Ctx, Decision, Env};
-use gx_core::mana::{self, coupled::REPEAT};
+use gx_core::mana::{
+    self,
+    coupled::{COST_ADMIT, REPEAT},
+};
 use gx_prog::spell::{GENERIC, leg};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::journal::NoJournal;
@@ -18,6 +21,8 @@ use super::yield_::LinearYield;
 use crate::{canon_adapter::St, canon_state::CountingRng};
 
 const MAX_C: usize = 24;
+/// Most ways to spend mana on one source's own cost the search tries.
+const MAX_WAYS: usize = 12;
 const C_TY: u8 = 5;
 const F_CR: u8 = 1;
 const F_TAP: u8 = 2;
@@ -60,16 +65,75 @@ fn sources(steps: &Steps) -> usize {
     all.iter().enumerate().filter(new).count()
 }
 
-fn spend(pool: &Pool, cost: &[u8; 8]) -> Option<Pool> {
-    let take = mana::plan(pool, cost, 0)?;
+/// What the sources of a payment may make: with `costed`, also mana that pays
+/// only the cost of a source that costs mana ([`COST_ADMIT`]; CR 106.6).
+pub(super) fn widest(admit: u128, costed: bool) -> u128 {
+    admit | if costed { COST_ADMIT } else { 0 }
+}
+
+/// Whether `p` makes mana that the payment itself admits, and not only mana for
+/// the cost of a source ([`COST_ADMIT`]; CR 106.6).
+fn pays_total(p: &PlanCand, admit: u128) -> bool {
+    match p.yield_ {
+        Yield::Fixed { words, len, .. } => words[..usize::from(len)]
+            .iter()
+            .any(|&w| mana::admits(admit, unit::key_of(w))),
+        Yield::Flex { rest, .. } => mana::admits(admit, rest),
+    }
+}
+
+/// The pool `cost` leaves when it takes `take` units from each cell.
+fn less(pool: &Pool, take: &[u16; unit::CELLS]) -> Pool {
     let mut out = *pool;
-    for (c, &t) in out.iter_mut().zip(&take) {
+    for (c, &t) in out.iter_mut().zip(take) {
         if t > 0 {
             let n = unit::count(*c).saturating_sub(t);
             *c = u32::from(n > 0) * (u32::from(unit::key_of(*c)) | (u32::from(n) << 16));
         }
     }
-    Some(out)
+    out
+}
+
+/// The pools `cost` can leave, at most [`MAX_WAYS`]: what the engine's plan
+/// takes first, then, for one or two generic units over unrestricted mana, each
+/// other kind they could be (the engine spends what the total needs least; CR
+/// 601.2g, 605.3a).
+fn spend(pool: &Pool, cost: &[u8; 8]) -> ([Pool; MAX_WAYS], usize) {
+    let (mut out, mut n) = ([[0; unit::CELLS]; MAX_WAYS], 0);
+    let Some(take) = mana::plan(pool, cost, COST_ADMIT) else {
+        return (out, 0);
+    };
+    (out[0], n) = (less(pool, &take), n + 1);
+    let mut colours = *cost;
+    colours[GENERIC] = 0;
+    let plain = |&c: &u32| unit::count(c) == 0 || unit::class(unit::key_of(c)) == 0;
+    if !(1..=2).contains(&cost[GENERIC]) || !pool.iter().all(plain) {
+        return (out, n);
+    }
+    let Some(fixed) = mana::plan(pool, &colours, COST_ADMIT) else {
+        return (out, n);
+    };
+    let mut add = |take: &[u16; unit::CELLS]| {
+        let fits = pool.iter().zip(take).all(|(&c, &t)| unit::count(c) >= t);
+        let left = less(pool, take);
+        if n < MAX_WAYS && fits && !out[..n].contains(&left) {
+            (out[n], n) = (left, n + 1);
+        }
+    };
+    for i in 0..unit::CELLS {
+        let mut one = fixed;
+        one[i] += 1;
+        if cost[GENERIC] == 1 {
+            add(&one);
+            continue;
+        }
+        for j in i..unit::CELLS {
+            let mut two = one;
+            two[j] += 1;
+            add(&two);
+        }
+    }
+    (out, n)
 }
 
 impl Search<'_> {
@@ -103,6 +167,16 @@ impl Search<'_> {
             }
         }
         true
+    }
+
+    /// Activates `c` from each pool its cost can leave of `st`'s; `false` when
+    /// that pool does not pay it.
+    fn pay<P: Program>(&mut self, s: &mut CanonSession<'_, P>, st: St0, c: &Costed) -> bool {
+        let (ways, n) = spend(&st.0, &c.4);
+        for &after in &ways[..n] {
+            self.step(s, st, c, after);
+        }
+        n > 0
     }
 
     fn step<P: Program>(&mut self, s: &mut CanonSession<'_, P>, mut st: St0, c: &Costed, p: Pool) {
@@ -145,8 +219,7 @@ impl Search<'_> {
                     base.1 |= u32::from(p.key == u32::from(c.0)) << pi;
                 }
             }
-            if let Some(after) = spend(&st.0, &c.4) {
-                self.step(s, base, c, after);
+            if self.pay(s, base, c) {
                 self.try_c(s, base, c);
             } else {
                 self.fund_plain(s, base, c);
@@ -178,9 +251,8 @@ impl Search<'_> {
             let mut ns = base;
             if let Some((pi, &p)) = hit
                 && self.payer(&mut ns, pi, p, C_TY)
-                && let Some(a2) = spend(&ns.0, &c.4)
             {
-                self.step(s, ns, c, a2);
+                self.pay(s, ns, c);
             }
         }
     }
@@ -195,7 +267,7 @@ impl Search<'_> {
             }
         }
         let (mut masks, ds) = ([0u32; MAX_PLANS], &dd[..nd]);
-        let Some(nm) = plan::each_minimal(&base.0, &c.4, ds, 0, &mut masks) else {
+        let Some(nm) = plan::each_minimal(&base.0, &c.4, ds, COST_ADMIT, &mut masks) else {
             return;
         };
         for &mask in &masks[..nm] {
@@ -206,32 +278,32 @@ impl Search<'_> {
             for (j, slot) in ch.iter_mut().enumerate().take(nd) {
                 *slot = mask & (1u32 << j) != 0;
             }
-            if !plan::assign_admit(&base.0, &c.4, ds, &ch[..nd], 0, &mut asg[..nd]) {
+            if !plan::assign_admit(&base.0, &c.4, ds, &ch[..nd], COST_ADMIT, &mut asg[..nd]) {
                 continue;
             }
             s.least_life(
                 self.0.1,
-                (&base.0, &c.4, 0),
+                (&base.0, &c.4, COST_ADMIT),
                 (ds, &ch[..nd]),
                 &mut asg[..nd],
             );
             let ok = (0..nd)
                 .filter(|&j| ch[j])
                 .all(|j| self.payer(&mut ns, map[j], ds[j], asg[j]));
-            if ok && let Some(after) = spend(&ns.0, &c.4) {
-                self.step(s, ns, c, after);
+            if ok {
+                self.pay(s, ns, c);
             }
         }
     }
 
     fn finish<P: Program>(&mut self, s: &mut CanonSession<'_, P>, st: &St0) -> bool {
         let (mut rem, mut rn) = ([PlanCand::EMPTY; MAX_CANDS], 0);
+        let ((d, codes, pips, admit, _), mut rm) = (self.0, Multi::new());
         for (i, &p) in self.1.iter().enumerate() {
-            if st.1 & (1u32 << i) == 0 {
+            if st.1 & (1u32 << i) == 0 && pays_total(&p, admit) {
                 (rem[rn], rn) = (p, rn + 1);
             }
         }
-        let ((d, codes, pips, admit, _), mut rm) = (self.0, Multi::new());
         rn = s.add_altpay((d, codes, pips), (&mut rem, &mut rm), rn, &st.3.0[..st.3.1]);
         let (mut ch, mut asg) = ([false; MAX_CANDS], [unit::NO_TYPE; MAX_CANDS]);
         let (rs, cs, ag) = (&mut rem[..rn], &mut ch[..rn], &mut asg[..rn]);

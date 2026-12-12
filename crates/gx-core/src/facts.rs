@@ -27,8 +27,8 @@ pub fn of<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u32) -> u64
         .unwrap_or(0)
 }
 
-/// `GET` of a gift, alternative-cost or renowned flag of a facts word (CR
-/// 702.174, 118.9, 702.112b).
+/// `GET` of a gift, alternative-cost, renowned or monstrous flag of a facts
+/// word (CR 702.174, 118.9, 702.112b, 701.37b).
 pub fn flag_prop(w: u64, p: u8) -> u32 {
     use gx_prog::filter::prop;
     match p {
@@ -36,6 +36,7 @@ pub fn flag_prop(w: u64, p: u8) -> u32 {
         prop::ALT_PAID => u32::from(get(w, gx_state::facts::ALT) != 0),
         // CR 601.2a: the zone the spell was cast from + 1, 0 when never cast.
         prop::CAST_FROM => get(w, gx_state::facts::ZONE) as u32,
+        prop::MONSTROUS => u32::from(get(w, gx_state::facts::MONSTROUS) != 0),
         _ => renowned(w),
     }
 }

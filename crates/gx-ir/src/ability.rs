@@ -603,6 +603,10 @@ pub enum Ability {
     /// commander though it is not a legendary creature; `gx-compile::layout`
     /// writes it into the deck check's kinds and nothing in play reads it.
     CanBeCommander,
+    // Rules chunk r14 (D-LABEL): CR 603.2d.
+    /// An ability that makes another ability trigger an additional time
+    /// (CR 603.2d; `crate::again`).
+    TriggersAgain(Box<crate::again::TriggersAgain>),
 }
 
 /// A counter band (CR 711.2a-b, 722.2a-b): while the number of `counter`

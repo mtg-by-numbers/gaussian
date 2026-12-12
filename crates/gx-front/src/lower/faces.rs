@@ -9,6 +9,9 @@
 //! inset carries the Omen subtype as [`Layout::Omen`] (CR 721.1); a Room (CR
 //! 709.5) and every other multi-face layout keep their one `Layout::<layout>`
 //! refusal.
+//! A `prepare` layout with two faces lowers as [`Layout::Prepare`] (CR 723.1): the
+//! card is its main face, and face 1 is the prepare spell, never cast from the
+//! card (CR 723.3, 723.4).
 //! CR 204.2: a colour indicator sets its face's colour; it lowers to
 //! [`Ability::ColourIndicator`] as a WUBRG bit set.
 //!
@@ -46,6 +49,14 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
             }
         }
         ("adventure", _) => return Err(vec![shape("adventure faces")]),
+        // CR 723.1: a prepare card's second face is its prepare spell.
+        ("prepare", 1) => {
+            if !is_spell(&rest[0].card) {
+                return Err(vec![shape("prepare spell")]);
+            }
+            Layout::Prepare
+        }
+        ("prepare", _) => return Err(vec![shape("prepare faces")]),
         ("split", 1) => Layout::Split,
         ("split", _) => return Err(vec![shape("split faces")]),
         _ => return Err(vec![format!("Layout::{}", front.layout)]),
@@ -88,6 +99,17 @@ pub fn records(l: &Lowered) -> usize {
     } else {
         l.faces.len() + 1
     }
+}
+
+/// Whether a face's reading is an instant or a sorcery (CR 723.1, 716.1).
+fn is_spell(card: &Value) -> bool {
+    card.get("characteristics")
+        .and_then(|c| c.get("card_types"))
+        .and_then(Value::arr)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(Value::str)
+        .any(|t| matches!(t, "Instant" | "Sorcery"))
 }
 
 /// The subtype names of a face's reading.

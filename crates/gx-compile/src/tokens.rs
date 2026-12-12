@@ -180,6 +180,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             | Ability::CounterBand(_)
             | Ability::EntersPrepared
             | Ability::CanBeCommander
+            | Ability::TriggersAgain(_)
             // CR 607.2m: an anchored ability contributes the body of the
             // trigger it wraps, in the row `layout::compile` numbers it by; an
             // anchored ability of another kind carries no table and is

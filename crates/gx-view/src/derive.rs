@@ -446,7 +446,7 @@ impl<'a> PullCx<'a> {
 pub(crate) mod dynamic;
 mod layouts;
 mod quiet;
-pub use dynamic::{DYN, fresh_by_mask};
+pub use dynamic::{DYN, fresh_by_mask, fresh_or_answered};
 pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
 pub(crate) use quiet::{any_dirty, any_owed, has, members, owed_within, put, seen_sum};
 
@@ -579,6 +579,28 @@ where
     if !dyn_ce && need & !BUILT == 0 && mask & u32::from(need) == u32::from(need) {
         return Ok(Pull::Fresh);
     }
+    if dyn_ce {
+        return dynamic::pull(g, d, prog, w, (need, mask));
+    }
+    run::<false, _, _, _, _>(g, d, prog, w, (need, mask))
+}
+
+/// The refresh of a [`pull`] that found something stale; `DYN_CE`: beside a
+/// live dynamic condition.
+#[inline(always)]
+fn run<const DYN_CE: bool, G, D, P, W>(
+    g: &G,
+    d: &mut D,
+    prog: &P,
+    w: &mut W,
+    (need, mask): (u8, u32),
+) -> Result<Pull, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
     let facts = g.facts();
     let mut parts = d.parts();
     let work = w.walk_parts();
@@ -591,7 +613,7 @@ where
     }
     let mut views = 0u8;
     let mut moved = 0u8;
-    let res = if dyn_ce {
+    let res = if DYN_CE {
         dynamic::refresh(
             &facts,
             &mut parts,

@@ -1,0 +1,67 @@
+# A dungeon whose marker is on its bottom room is removed by a state-based action
+# once no room ability of it is on the stack or waiting, and its owner has then
+# completed a dungeon (CR 704.5t, 309.6, 309.7). While the bottom room's ability
+# is on the stack the dungeon stays; when it has resolved the dungeon and the
+# marker go and the count is 1. Nobody else completes anything. Four seats.
+scenario a-dungeon-on-its-bottom-room-completes-once-its-ability-is-gone
+cites 309.6 309.7 704.5t
+source cr-rule 704.5t
+seats 4
+format commander
+tag keyword-action multiplayer
+def "Delve Order" sorcery cost {0} venture
+def "Quick Delve" instant cost {0} venture
+def "Stone Vault" dungeon dungeon-rooms "2;" triggered room "GAIN_LIFE ctx.controller, #1; RET" triggered room "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 hand "Delve Order" as @one
+card p1 hand "Quick Delve" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+venture-room p1 1
+life p1 41
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+venture-room p1 2
+dungeon-cards p1 1
+dungeons-completed p1 0
+life p1 41
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+venture-room p1 0
+dungeon-cards p1 0
+dungeons-completed p1 1
+dungeons-completed p2 0
+dungeons-completed p3 0
+dungeons-completed p4 0
+life p1 43

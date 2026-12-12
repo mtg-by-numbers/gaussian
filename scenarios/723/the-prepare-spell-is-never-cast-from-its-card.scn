@@ -1,0 +1,30 @@
+# A card with a prepare spell is cast as its main face only: its second face is
+# never cast from the card itself (CR 723.3, 723.4), in hand or anywhere else.
+# The real card (Oracle id 84bb960c-c34e-4979-8c0f-893c85cee27d) in hand lists
+# as a cast of its main face only; its prepare spell lists as none, and nothing
+# lists for a copy of the card in the graveyard.
+scenario the-prepare-spell-is-never-cast-from-its-card
+cites 723.3 723.4
+source cr-rule 723.3
+seats 4
+format commander
+tag designation cast
+def "Stand-in Collector" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 graveyard "Stand-in Collector" as @buried
+card p1 hand "Stand-in Collector" as @real
+card p1 battlefield "Stand-in Marsh" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-face @buried 1
+not-castable-yard @buried
+castable-face @real 0
+not-castable-face @real 1

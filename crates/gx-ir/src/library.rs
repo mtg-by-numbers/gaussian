@@ -106,6 +106,15 @@ pub enum Rest {
     BottomChosen,
 }
 
+// SIGN: #4369 PR 3, appended
+/// What a [`Library::SearchPair`] finds (CR 701.23a, 701.23b).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Pair {
+    /// Up to one card of each filter, two to five of them; a card that passes
+    /// several stands for any one (CR 701.23b, 608.2c).
+    OfEach(Vec<Filter>),
+}
+
 /// One library instruction (CR 701.23, 701.24, 701.22, 701.25).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Library {
@@ -326,5 +335,19 @@ pub enum Library {
         face_down: bool,
         /// A test on the turn the permission needs, or none.
         condition: Option<Cond>,
+    },
+    // SIGN: #4369 PR 3, appended
+    /// `searcher` searches `owner`'s library for cards that fit together as
+    /// `pair` says, none included (CR 701.23b); the found cards go to result
+    /// register `into`, as for [`Library::Search`].
+    SearchPair {
+        /// Who searches and chooses.
+        searcher: PlayerRef,
+        /// Whose library.
+        owner: PlayerRef,
+        /// What the found cards must be.
+        pair: Pair,
+        /// The result register the found cards are kept in.
+        into: u8,
     },
 }

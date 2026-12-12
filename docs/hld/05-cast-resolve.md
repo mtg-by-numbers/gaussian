@@ -274,6 +274,11 @@ snow pip accepts any unit with `snow`.
   on one does: haste, or a delayed trigger (CR 603.7a). Pay marks the spell with the units
   spent on each row (`link::MANA_WHEN_SPENT`, inside the cast's undo mark); as it becomes cast
   one trigger of the row's routine is pended for each unit (CR 603.3, 601.2i, 734.1).
+  A haste row (`grant`: until end of turn, or with no end) marks the spell once however many
+  units paid it; the permanent it becomes has the haste once (CR 400.7, 611.2c, 702.10).
+  A row may name the spells by a creature subtype or by a creature type shared with a commander
+  the caster owns, in any zone (`SpentOn::SharesCommanderType`; CR 903.3, 205.3m); the compile
+  refuses the second by name (`engine:mana rider commander type`) until the engine reads it.
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.
@@ -929,7 +934,11 @@ answering the window with those abilities in slot order, less the
   surplus whose spent unit the matching picks wrongly for the rest gives no
   step: the window is posed as without the option, and the cast stays payable
   by hand. A board with no coupled entry runs one potential walk and nothing
-  more.
+  more. A filter that no set of floats can help is left out by one question on
+  the board as it stands (`refuted`): do the pool and every other source pay its
+  cost, and then, with its yield, the total? A float only turns mana of that
+  potential into the same mana in the pool, so a no is final; where sources share
+  a cost, or the potential is not exact, the question decides nothing.
 - **A source that gives up an object it chooses, after it.** When the filter
   step gives none and the potential pays the locked total (`activate::chosen`),
   the rule activates the lowest-slot, lowest-index ready mana ability with

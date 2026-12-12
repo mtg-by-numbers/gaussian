@@ -381,7 +381,7 @@ pub(crate) fn table_with(
         // CR 603.7a: the trigger of mana spent on a spell, a granted row; noted for `layout::riders`.
         if let Effect::AddManaWhenSpent(w) = e {
             let k = crate::routine::reflexive::row(&w.body, None, st, granted)?;
-            st.rider_note(w, k);
+            st.rider_note(crate::filter::RiderKey::trigger(w), Some(k));
             t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
         }
         // CR 603.12: a reflexive trigger's row, put by `REFLEX` alone. The

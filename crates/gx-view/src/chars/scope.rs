@@ -15,6 +15,7 @@
 pub(super) mod count;
 pub(super) mod entries;
 mod host;
+mod negate;
 
 use super::dep::trial;
 use super::{ChEntry, ID, Walk, ch_flag, effect_controller, field, sig, sig_of};
@@ -501,7 +502,7 @@ impl Walk<'_, '_> {
     /// source's printed face.
     #[cold]
     #[inline(never)]
-    pub(super) fn cond_holds(&self, e: &CeEntry) -> bool {
+    pub(super) fn cond_holds_plain(&self, e: &CeEntry) -> bool {
         use crate::ce::part::static_cond;
         let ctl = effect_controller(self.f, self.walk, e);
         match e.reserve as u8 {
@@ -514,7 +515,7 @@ impl Walk<'_, '_> {
                 };
                 let face = super::printed_face(self.prog, slot.card, slot.face);
                 let idx = (e.reserve >> 8) as u8;
-                let (mask, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                let (mask, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
                 let gate = self.prog.static_cond_filter(slot.card, face, idx);
                 n == 0 || self.count_gate(e, mask, ctl, gate) >= i32::from(n)
             }
@@ -531,7 +532,7 @@ impl Walk<'_, '_> {
                 };
                 let face = super::printed_face(self.prog, slot.card, slot.face);
                 let idx = (e.reserve >> 8) as u8;
-                let (_, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
                 self.f
                     .seats
                     .get(usize::from(ctl))
@@ -550,7 +551,7 @@ impl Walk<'_, '_> {
                 };
                 let face = super::printed_face(self.prog, slot.card, slot.face);
                 let idx = (e.reserve >> 8) as u8;
-                let (_, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
                 // The seat's life total over the one it started at (CR 119.1,
                 // 103.4): `i32`, so a total below the start is negative and
                 // fails every `n` of one or more, never a wrapped positive.
@@ -575,9 +576,8 @@ impl Walk<'_, '_> {
             return false;
         };
         let face = super::printed_face(self.prog, slot.card, slot.face);
-        let (id, n) = self
-            .prog
-            .static_cond_arg(slot.card, face, (e.reserve >> 8) as u8);
+        let (id, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
+        gx_prog::spell::tally::assert_read(self.prog.tally_reads(), id);
         let tally = |s: usize| {
             self.f
                 .history
@@ -609,9 +609,7 @@ impl Walk<'_, '_> {
             return false;
         };
         let face = super::printed_face(self.prog, slot.card, slot.face);
-        let (id, n) = self
-            .prog
-            .static_cond_arg(slot.card, face, (e.reserve >> 8) as u8);
+        let (id, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
         let need = u16::from(n);
         let kind = id as u8;
         (0..self.f.n_seats.min(8)).any(|s| {
@@ -646,7 +644,7 @@ impl Walk<'_, '_> {
     /// where `over` holds one (CR 613.8a): the count a layer-4 provider's
     /// trial application would leave. Kept out of the hot `count`.
     #[inline(never)]
-    pub(super) fn cond_holds_over(&self, e: &CeEntry, over: &[trial::Copy]) -> bool {
+    pub(super) fn cond_holds_over_plain(&self, e: &CeEntry, over: &[trial::Copy]) -> bool {
         use crate::ce::part::static_cond;
         let ctl = effect_controller(self.f, self.walk, e);
         match e.reserve as u8 {
@@ -668,7 +666,7 @@ impl Walk<'_, '_> {
                 };
                 let face = super::printed_face(self.prog, slot.card, slot.face);
                 let idx = (e.reserve >> 8) as u8;
-                let (_, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
                 self.f
                     .seats
                     .get(usize::from(ctl))
@@ -687,7 +685,7 @@ impl Walk<'_, '_> {
                 };
                 let face = super::printed_face(self.prog, slot.card, slot.face);
                 let idx = (e.reserve >> 8) as u8;
-                let (_, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
                 self.f
                     .seats
                     .get(usize::from(ctl))
@@ -716,7 +714,7 @@ impl Walk<'_, '_> {
         let ctl = effect_controller(self.f, self.walk, e);
         let face = super::printed_face(self.prog, slot.card, slot.face);
         let idx = (e.reserve >> 8) as u8;
-        let (mask, n) = self.prog.static_cond_arg(slot.card, face, idx);
+        let (mask, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
         let have = if n == 0 {
             0
         } else {

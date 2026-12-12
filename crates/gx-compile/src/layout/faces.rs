@@ -48,6 +48,15 @@ pub fn compile_card(faces: &[&Card], layout: Layout, st: &Subtypes) -> Result<Ve
         }
         .into());
     }
+    // CR 723.1: a prepare spell is an instant or sorcery; the card keeps only
+    // its main face's characteristics in every zone (CR 723.4).
+    if layout == Layout::Prepare
+        && rows
+            .get(1)
+            .is_some_and(|r| r.types & (types::INSTANT | types::SORCERY) == 0 || r.ops.is_empty())
+    {
+        return Err("compile:prepare spell".into());
+    }
     if layout == Layout::Adventure
         && rows.len() > 1
         && crate::toggle::on("adventure-inset-takes-main-types")

@@ -3,9 +3,10 @@
 //! Design: [09-sba.md](../../../../../docs/hld/09-sba.md).
 
 use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit::leave_cause};
+use gx_state::facts::id;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
-use gx_state::zone;
+use gx_state::zone::{self, Cause, pack_dest};
 use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, counter, obj};
 
 use super::prepared::Pools;
@@ -61,6 +62,7 @@ pub(super) fn stage_rows<G: EmitStore>(
         hi: usize::from(r.header.slot_high),
         prog,
         pools: Pools::new(r.slots, r.links, r.links_free, r.facts, r.n),
+        seat_facts: r.seat_facts,
     };
     let sb = b.slots.len() / 8;
     // CR 704.5h: the marks this check read are consumed in the same batch,
@@ -120,6 +122,7 @@ struct Board<'a> {
     hi: usize,
     prog: &'a dyn gx_view::derive::Program,
     pools: Pools<'a>,
+    seat_facts: &'a [gx_state::store::d01_store_identity_zones::SeatFacts],
 }
 
 impl Board<'_> {
@@ -165,6 +168,18 @@ impl Board<'_> {
                             .with_a(o)
                             .with_c(id as u32 | k.min(0xFFFF) << 8),
                     )?;
+                }
+            } else if c == obj::DUNGEON_DONE {
+                // CR 309.6, 704.5t: its owner has completed a dungeon, no marker is left.
+                completed(self.seat_facts, s.owner(), rows)?;
+                rows.push(Event::zone_move(
+                    0,
+                    o,
+                    pack_dest(zone::NONE, zone::Pos::Top),
+                    Cause::Cease,
+                ))?;
+                if let Some(w) = moved.get_mut(si / 64) {
+                    *w |= 1 << (si % 64);
                 }
             } else if stays(c) {
                 // 704.5n, 704.5p: it becomes unattached and stays put.
@@ -239,6 +254,30 @@ fn stage_start_engines<M>(
             .with_seat(seat)
             .with_c(u32::from(designation::SPEED) | (1u32 << 8));
         rows.push(ev)?;
+    }
+    Ok(())
+}
+
+/// Stages the rows that complete `seat`'s dungeon: the marker cleared and the
+/// completed count one up (CR 309.6, 701.49c).
+fn completed(
+    facts: &[gx_state::store::d01_store_identity_zones::SeatFacts],
+    seat: u8,
+    rows: &mut Rows<'_>,
+) -> Result<(), StepError> {
+    let fact = |id: u8, v: u32| {
+        Event::new(K::Designate, 0)
+            .with_seat(seat)
+            .with_c(u32::from(id) | v << 8)
+    };
+    rows.push(fact(id::DUNGEON, 0))?;
+    rows.push(fact(id::ROOM, 0))?;
+    // Engine point (CR 309.7): the dungeon is not counted as completed.
+    if !gx_state::mutant::on("completed-not-counted") {
+        let n = facts
+            .get(usize::from(seat))
+            .map_or(0, |f| u32::from(f.dungeons_done));
+        rows.push(fact(id::DUNGEONS_DONE, (n + 1).min(0xFF)))?;
     }
     Ok(())
 }

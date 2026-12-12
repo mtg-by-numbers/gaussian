@@ -19,6 +19,18 @@ const NONE: u32 = u32::MAX;
 
 const LOOTER: &str = "49136bdc-bc50-49a2-999a-1ef9c16ea130";
 const NESTED: &str = "7cd8b017-8d59-4b55-bb9a-8d8e492ef1ac";
+const DESTROYER: &str = "a77b5be2-f361-4135-ba25-670a74d268ac";
+const BOTTOM_PICK: [&str; 3] = [
+    "b5e51171-2e36-4b09-b43d-e5d437a19305",
+    "10426070-2e6f-47a5-bc8d-16dcfb058b26",
+    "c596b847-4e05-4279-8675-b4e39cb3dc91",
+];
+const WHOLE_HAND: [&str; 3] = [
+    "c26964c7-4259-4281-b450-f0c2ed34b37c",
+    "f2768bab-a6a4-490a-a676-fbfbfefdd8b8",
+    "fb6d24cb-4e79-4d0c-b32f-47d5f709de1b",
+];
+const TARGET: &str = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
 
 fn eff(op: &str, a: &str, result: u32) -> String {
     format!(r#"{{"kind":"Effect","args":{{"operation":{{"kind":"{op}","args":{a}}},"result":{result}}}}}"#)
@@ -111,6 +123,96 @@ fn the_instructions_around_the_pair_are_kept() {
     assert_eq!(got, want);
 }
 
+fn destroy_target() -> String {
+    eff("Destroy", &format!(r#"{{"objects":{},"regeneration":true}}"#, one(TARGET)), NONE)
+}
+
+/// Life equal to the target's toughness, as it last was (CR 608.2h).
+fn gain_its_toughness() -> String {
+    let t = format!(
+        r#"{{"kind":"ObjectProperty","args":{{"information":"CurrentOrLastKnown","object":{TARGET},"property":"Toughness"}}}}"#
+    );
+    eff("GainLife", &format!(r#"{{"amount":{t},"players":{}}}"#, one(YOU)), NONE)
+}
+
+fn hand() -> String {
+    format!(
+        r#"{{"kind":"Zone","args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{},"zone":"Hand"}}}}}}}}"#,
+        one(YOU)
+    )
+}
+
+fn discard_hand(result: u32) -> String {
+    let n = format!(r#"{{"kind":"CountObjects","args":{}}}"#, hand());
+    eff("Discard", &format!(r#"{{"amount":{n},"players":{},"random":false}}"#, one(YOU)), result)
+}
+
+fn draw_that_many(result: u32) -> String {
+    let n = format!(
+        r#"{{"kind":"CountObjects","args":{{"kind":"Transition","args":{{"phase":"Before","result":{result}}}}}}}"#
+    );
+    eff("Draw", &format!(r#"{{"amount":{n},"players":{}}}"#, one(YOU)), NONE)
+}
+
+fn pick_from_hand(result: u32) -> String {
+    let count = r#"{"AsManyAsCan":{"kind":"Constant","args":1}}"#;
+    eff(
+        "ChooseObjects",
+        &format!(r#"{{"constraints":[],"count":{count},"objects":{},"player":{YOU}}}"#, hand()),
+        result,
+    )
+}
+
+fn put_picked_on_bottom(result: u32) -> String {
+    let dest = r#"{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Bottom"}}"#;
+    eff(
+        "Move",
+        &format!(
+            r#"{{"destination":{dest},"objects":{{"kind":"Selected","args":{result}}},"qualifiers":[]}}"#
+        ),
+        NONE - 1,
+    )
+}
+
+/// An action on a target, the whole hand, or one card picked from the hand is
+/// one `May` over the action and the rest, as the plain spelling lowers (CR
+/// 608.2c, 608.2d); the target is read by the rest as it last was.
+#[test]
+fn an_action_on_a_target_or_the_hand_is_one_may() {
+    let then = [gain_its_toughness()];
+    let part = action_part(&[destroy_target()], YOU);
+    let got = lowered(&[pay(&part, true, YOU), if_paid(&then, &[])]).expect("lowers");
+    assert_eq!(got, may(&[destroy_target(), gain_its_toughness()]));
+    // the whole hand, then a draw of as many as were discarded
+    let part = action_part(&[discard_hand(0)], YOU);
+    let got = lowered(&[pay(&part, true, YOU), if_paid(&[draw_that_many(0)], &[])]).expect("lowers");
+    let [Effect::May(steps)] = got.as_slice() else { panic!("one May: {got:?}") };
+    assert_eq!(steps.len(), 2, "the discard and the draw: {steps:?}");
+    // the draw counts the cards the discard moved, under the May's own index
+    assert!(format!("{:?}", steps[1]).contains("Moved(0)"), "{steps:?}");
+    // one card of the hand on the library's bottom, then a draw
+    let part = action_part(&[pick_from_hand(0), put_picked_on_bottom(0)], YOU);
+    let got = lowered(&[pay(&part, true, YOU), if_paid(&[of_you("Draw", 1)], &[])]).expect("lowers");
+    assert_eq!(got, may(&[pick_from_hand(0), put_picked_on_bottom(0), of_you("Draw", 1)]));
+}
+
+/// A pick or a move of something the lane does not name stays refused.
+#[test]
+fn a_move_or_a_pick_of_other_objects_stays_refused() {
+    let then = [of_you("Draw", 1)];
+    let all = r#"{"kind":"Selected","args":3}"#;
+    let wrong = put_picked_on_bottom(0).replace(r#"{"kind":"Selected","args":0}"#, all);
+    let part = action_part(&[pick_from_hand(0), wrong], YOU);
+    assert!(refused(&[pay(&part, true, YOU), if_paid(&then, &[])]).contains("CostPart::PlayerAction"));
+    // a pick with nothing moved
+    let part = action_part(&[pick_from_hand(0)], YOU);
+    assert!(refused(&[pay(&part, true, YOU), if_paid(&then, &[])]).contains("CostPart::PlayerAction"));
+    // a destroy of no target
+    let sac = destroy_target().replace(&one(TARGET), &one(YOU));
+    let part = action_part(&[sac], YOU);
+    assert!(refused(&[pay(&part, true, YOU), if_paid(&then, &[])]).contains("CostPart::PlayerAction"));
+}
+
 fn refused(ins: &[String]) -> String {
     lowered(ins).err().unwrap_or_else(|| panic!("lowers, but should not"))
 }
@@ -166,6 +268,21 @@ fn judged(f: &FaceRec) -> Result<lower::Lowered, Vec<String>> {
     let dir = ogram::default_dir().expect("release");
     let rel = ogram::Release::open(&dir).expect("release");
     lower::judge(&Schema::new(&rel.schema).expect("schema"), f)
+}
+
+/// The real faces of the destroy, the whole-hand discard and the bottom pick lower.
+#[test]
+fn real_faces_of_a_target_the_hand_and_a_pick_lower() {
+    let ids: Vec<&str> = [&[DESTROYER][..], &BOTTOM_PICK, &WHOLE_HAND].concat();
+    let Some(fs) = faces(&ids) else { return };
+    for id in ids {
+        let mut seen = 0;
+        for f in fs.iter().filter(|f| f.oracle_id == id) {
+            seen += 1;
+            judged(f).unwrap_or_else(|e| panic!("{id} refused: {e:?}"));
+        }
+        assert!(seen > 0, "the release has {id}");
+    }
 }
 
 /// The real draw-then-discard trigger (refused as `CostPart::Draw` before)
