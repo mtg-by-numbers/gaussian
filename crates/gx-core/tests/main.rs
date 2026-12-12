@@ -148,6 +148,7 @@ files! {
     filter_cx_prepared = "filter_cx_prepared.rs",
     flex_alt_cost = "flex_alt_cost.rs",
     flow = "flow.rs",
+    follow_event_subject = "follow_event_subject.rs",
     follow_sync_gate = "follow_sync_gate.rs",
     follow_sync_walk = "follow_sync_walk.rs",
     fx10_rebuild = "fx10_rebuild.rs",

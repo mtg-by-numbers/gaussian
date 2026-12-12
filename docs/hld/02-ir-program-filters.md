@@ -1189,7 +1189,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `TARGET_COUNT` | 0x29 | `dst` | `obj` stack object | - | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
 | `TARGETS_ANY` | 0x2A | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
 | `TARGETS_ONLY` | 0x2B | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
-| `FOLLOW` | 0x2C | `dst` | `obj` | - | `LKI`, `ZONE` | none | [01](01-store-identity-zones.md) | [glossary](../glossary.md) |
+| `FOLLOW` | 0x2C | `dst` | `val` the named subject, `#65535` (`FOLLOW_SUBJECT`) | - | `LKI`, `ZONE` | none | [01](01-store-identity-zones.md) | [glossary](../glossary.md) |
 | `GET_TALLY` | 0x2D | `dst` | `obj` seat | `index` tally id | `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` | none | [03](03-events-journal.md) | new |
 | `COUNT_SET` | 0x2E | `dst` | `set` | `filter`, 0 for every member | `ZONE` | none | [02](#set-registers) | new |
 | `COUNT_DISTINCT` | 0x2F | `dst` | `filter` | `index` property: 0 powers, 1 basic land types, 2 card types, 3 colours | `ZONE`, `ORDER`, `CHARS_PT`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_SUBTYPES` | none | [208](../rules/200-213-parts-of-a-card.md) | new |
@@ -1460,7 +1460,7 @@ in its register, a set op's collect register ([Set registers](#set-registers)).
 | `ObjectRef::EventSubject` (257) | the event's object: it died, entered, attacked, became tapped, was cast | `ctx.event_a` | any `obj` operand; a gone object makes the op skip, `GET` reads its LKI | 603.2, 603.10a |
 | `PlayerRef::EventSubject` (145) | the event's player | `ctx.event_b` | any seat operand | 603.2 |
 | `Expr::EventAmount` (120) | the event's number: damage, life, counters | `ctx.event_n` | any `val` operand | 603.2, 120.3 |
-| `ObjectRef::EventDestination` (62) | the new object the subject became | `FOLLOW rD, ctx.event_a` | the subject's LKI `new_ref`; dead past a hidden zone or a second move | 400.7e, 603.6e |
+| `ObjectRef::EventDestination` (62) | the new object the subject became | `FOLLOW rD, #65535` (`FOLLOW_SUBJECT`: no register or slot holds the subject) | the resolving trigger's subject LKI `new_ref`, while that object is in its public zone; dead past a hidden zone, a token, a second move, outside a trigger or in a batch of several subjects | 400.7e, 603.6e |
 | `ObjectRef::EventStackObject` (18) | the spell a cast trigger heard | `ctx.event_a` (the cast spell is the subject) | other events refuse `shape:event stack object` | 603.2 |
 | `ObjectRef::Result` (162) | one object an earlier instruction made or moved | the register the op wrote | After: the op's write-back; Before: read-ahead (below) | 608.2c, 400.7j |
 | `ObjectSet::Transition` (298) | the objects an earlier instruction moved | the op's collect register | After: its members; Before: the same bits, for membership and counts | 608.2c, 400.7j |

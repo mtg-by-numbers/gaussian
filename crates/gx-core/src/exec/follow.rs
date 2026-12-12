@@ -3,7 +3,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md)
 //! and [03-events-journal.md](../../../docs/hld/03-events-journal.md) (D4).
 
-use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::op::{Arg, FOLLOW_SUBJECT, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -23,6 +23,30 @@ const UNMADE_SHIFT: u32 = 16;
 const UNMADE_MASK: u32 = UNMADE_TAG | (0xFF << UNMADE_SHIFT);
 
 impl Exec<'_> {
+    /// `FOLLOW dst, FOLLOW_SUBJECT` (CR 400.7, 400.7e): the object the resolving
+    /// trigger's event subject became while that exact object is in its public
+    /// zone, else a dead register. No other operand names a subject.
+    pub(super) fn follow_step<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let [dst, subject, _] = ins.args;
+        if subject != FOLLOW_SUBJECT {
+            return Err(ExecError::Operand { pc, op: ins.op });
+        }
+        match crate::act::lki::event_subject_became(g) {
+            0 => {
+                if let Arg::Reg(r) = dst {
+                    self.regs.dead |= 1 << r;
+                }
+            }
+            o => self.set(dst, o),
+        }
+        Ok(())
+    }
+
     pub(super) fn stage(&mut self, ev: Event, pc: u16) -> Result<(), ExecError> {
         let row = self
             .work
