@@ -111,6 +111,10 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     if p.str() == Some("TapSymbol") {
         return Ok(CostPart::Tap);
     }
+    // CR 118.3, 701.9a: "discard your hand" as a cost; no choice, no count.
+    if p.str() == Some("DiscardHand") {
+        return Ok(CostPart::DiscardHand);
+    }
     let Some([(k, a)]) = p.obj() else {
         return Err(format!("CostPart::{}", p.str().unwrap_or("?")));
     };

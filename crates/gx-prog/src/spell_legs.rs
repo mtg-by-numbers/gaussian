@@ -71,3 +71,6 @@ pub const EXILE_FROM_HAND: u8 = 38;
 /// as it was in its zone, a tapped creature's power as it was tapped. The
 /// leg paid is the one chosen leg of that kind in the cost.
 pub const RECORD_PAID: u8 = 40;
+/// Discards every card of the activator's hand at once as a cost, in one
+/// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).
+pub const DISCARD_HAND: u8 = 41;

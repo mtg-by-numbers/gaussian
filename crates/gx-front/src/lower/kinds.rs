@@ -105,6 +105,7 @@ pub const LOWERED: &[&str] = &[
     "CostPart::ChangeTapState",
     "CostPart::Sacrifice",
     "CostPart::Discard",
+    "CostPart::DiscardHand",
     "CostPart::Life",
     // A tap of other permanents (CR 602.2b) and crew's total-power tap
     // (CR 702.122a); the constraint is crew's own.

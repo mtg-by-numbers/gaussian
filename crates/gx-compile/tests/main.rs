@@ -107,6 +107,7 @@ files! {
     dethrone = "dethrone.rs",
     devoid_token = "devoid_token.rs",
     dies_exile_instead = "dies_exile_instead.rs",
+    discard_hand_cost = "discard_hand_cost.rs",
     discard_random = "discard_random.rs",
     discard_this_way = "discard_this_way.rs",
     divided_share = "divided_share.rs",
