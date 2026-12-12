@@ -3,17 +3,20 @@
 //! over the candidates ([`each`]) and Hall's condition over the legs of one pool
 //! ([`pool_ok`]). Moved out of [`super`] unchanged.
 //!
-//! Cost: one walk over the zone's segment per leg, never every slot.
+//! Cost: one walk over the zone's segment per leg, never every slot. A walk
+//! borrows the store and the view once; only when a replacement watches the
+//! payment does each candidate ask for them again (CR 614.17b).
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
-use gx_state::event::{Event, EventKind};
+use gx_state::event::{Event, EventKind, Regions};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::ce::part::Program;
+use gx_view::derive::{Buffer, View, ViewId};
 
 use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ctx, GameStore};
@@ -110,41 +113,16 @@ pub(super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     fits_in(cx, l, who, &fcx, si)
 }
 
+/// [`fits`] with the walk's context, for a walk that may have to ask whether the
+/// payment can happen (`fcx.watched`).
 fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
-    (seat, me, _, gone, tapped): Who,
+    who: Who,
     fcx: &FitCtx,
     si: usize,
 ) -> bool {
-    if gone.is_some_and(|g| usize::from(g) == si)
-        || (tapped.is_some_and(|t| usize::from(t) == si) && fcx.taps)
-        || (fcx.exclude_me && si == usize::from(me))
-    {
-        return false;
-    }
-    let (z, st, obj) = {
-        let r = cx.g.regions();
-        match r.slots.get(si) {
-            Some(s) => (
-                s.zone,
-                s.status,
-                ObjRef {
-                    slot: si as u16,
-                    incarnation: s.incarnation,
-                }
-                .to_u32(),
-            ),
-            None => return false,
-        }
-    };
-    if !yard::in_zone(l.kind, z, seat, fcx.n) || st & status::PHASED_OUT != 0 {
-        return false;
-    }
-    // A tap cost needs an untapped permanent (CR 602.2b, 702.122a); no
-    // summoning sickness test applies, since the tap is not its own `{T}`
-    // (CR 302.6).
-    if fcx.taps && st & status::TAPPED != 0 {
+    if !in_place(&cx.g.regions(), l, who, fcx, si) {
         return false;
     }
     // CR 101.2, 614.17c: a replacement that keeps the permanent untapped makes
@@ -161,7 +139,7 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Engine point (CR 614.17b): a cost holding a discard that can't happen is payable.
     if fcx.watched
         && l.kind == leg::DISCARD
-        && tap::cant_discard(cx, si, seat)
+        && tap::cant_discard(cx, si, who.0)
         && !gx_state::mutant::on("cant-discard-cost-payable")
     {
         return false;
@@ -175,24 +153,66 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return false;
     }
-    let v = cx.d.view();
-    let Some(e) = gx_view::chars::get(&v, si) else {
-        return false;
-    };
-    if yard::controlled(l.kind, z, fcx.n) && e.controller() != seat {
+    let prog = cx.env.derive.prog;
+    passes(prog, (&cx.g.regions(), &cx.d.view()), l, who, fcx, si)
+}
+
+/// Whether the object in `si` is where leg `l` takes its objects from, phased
+/// in, untapped for a tap leg, and none of the slots `who` leaves out.
+#[inline(always)]
+fn in_place<M>(
+    r: &Regions<'_, M>,
+    l: &Leg,
+    (seat, me, _, gone, tapped): Who,
+    fcx: &FitCtx,
+    si: usize,
+) -> bool {
+    if gone.is_some_and(|g| usize::from(g) == si)
+        || (tapped.is_some_and(|t| usize::from(t) == si) && fcx.taps)
+        || (fcx.exclude_me && si == usize::from(me))
+    {
         return false;
     }
-    let mut c = gx_view::chars::candidate(
-        cx.env.derive.prog,
-        &e,
-        obj,
-        &l.filter,
-        cx.g.regions().slots.get(si),
-    );
+    let Some(s) = r.slots.get(si) else {
+        return false;
+    };
+    // A tap cost needs an untapped permanent (CR 602.2b, 702.122a); no
+    // summoning sickness test applies, since the tap is not its own `{T}`
+    // (CR 302.6).
+    let barred = if fcx.taps {
+        status::PHASED_OUT | status::TAPPED
+    } else {
+        status::PHASED_OUT
+    };
+    s.status & barred == 0 && yard::in_zone(l.kind, s.zone, seat, fcx.n)
+}
+
+/// Whether the object in `si`, [`in_place`], is the payer's where the leg asks
+/// for that and passes the leg's filter.
+#[inline(always)]
+fn passes<M>(
+    prog: &dyn Program,
+    (r, v): (&Regions<'_, M>, &View<'_>),
+    l: &Leg,
+    (seat, ..): Who,
+    fcx: &FitCtx,
+    si: usize,
+) -> bool {
+    let (Some(s), Some(e)) = (r.slots.get(si), gx_view::chars::get(v, si)) else {
+        return false;
+    };
+    if yard::controlled(l.kind, s.zone, fcx.n) && e.controller() != seat {
+        return false;
+    }
+    let obj = ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    }
+    .to_u32();
+    let mut c = gx_view::chars::candidate(prog, &e, obj, &l.filter, Some(s));
     if l.filter.reads_defender() {
-        let r = cx.g.regions();
-        c.defender = crate::control::combat::defender_code(&r, si, seat, &l.filter);
-        c.turn_history = crate::facts::turn_history_of(&r, si);
+        c.defender = crate::control::combat::defender_code(r, si, seat, &l.filter);
+        c.turn_history = crate::facts::turn_history_of(r, si);
     }
     pf::test(&l.filter, &c, &fcx.fx)
 }
@@ -257,6 +277,18 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let set = pool(cx, l, who.0);
     let fcx = fit_ctx(cx, l, who);
+    if !fcx.watched {
+        let (prog, r, v) = (cx.env.derive.prog, cx.g.regions(), cx.d.view());
+        for si in members(&set, 0) {
+            if in_place(&r, l, who, &fcx, si)
+                && passes(prog, (&r, &v), l, who, &fcx, si)
+                && !f(si as u16)
+            {
+                return;
+            }
+        }
+        return;
+    }
     for si in members(&set, 0) {
         if fits_in(cx, l, who, &fcx, si) && !f(si as u16) {
             return;
@@ -288,6 +320,21 @@ pub(in super::super) fn each_unordered<
     let fcx = fit_ctx(cx, l, who);
     let z0 = yard::zone_of(l.kind, who.0, fcx.n);
     let z1 = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(who.0)));
+    if !fcx.watched {
+        let (prog, r, v) = (cx.env.derive.prog, cx.g.regions(), cx.d.view());
+        for z in core::iter::once(z0).chain(z1) {
+            for &slot in zone::segment(r.order, r.zones, r.index, z) {
+                let si = usize::from(slot);
+                if in_place(&r, l, who, &fcx, si)
+                    && passes(prog, (&r, &v), l, who, &fcx, si)
+                    && !f(slot)
+                {
+                    return;
+                }
+            }
+        }
+        return;
+    }
     for z in core::iter::once(z0).chain(z1) {
         let len = {
             let r = cx.g.regions();
