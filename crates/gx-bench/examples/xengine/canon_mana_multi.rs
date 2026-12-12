@@ -22,6 +22,7 @@ use gx_view::ce::part::Program;
 
 use super::CanonSession;
 use super::objects::ABIL_REPEAT;
+use super::tap_once::{self, MAX_TAPPERS, TapOnce, TapSet, Tapper};
 use super::yield_::LinearYield;
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
@@ -40,6 +41,8 @@ struct Alt {
     abil: u8,
     words: [u32; MAX_WORDS],
     len: u8,
+    /// How many other permanents its activations tap as their cost.
+    taps: u8,
 }
 
 impl Alt {
@@ -47,6 +50,7 @@ impl Alt {
         abil: 0,
         words: [0; MAX_WORDS],
         len: 0,
+        taps: 0,
     };
 }
 
@@ -67,6 +71,10 @@ pub(super) struct SlotYield {
     big: bool,
     /// The fewest times a noted ability can pay the objects it takes.
     uses: u8,
+    /// The permanents its abilities could tap as their cost.
+    pub(super) tapped: TapSet,
+    /// Some ability has `{T}`.
+    pub(super) tap: bool,
 }
 
 impl SlotYield {
@@ -77,6 +85,8 @@ impl SlotYield {
             all: true,
             big: false,
             uses: 1,
+            tapped: TapSet::EMPTY,
+            tap: false,
         }
     }
 
@@ -100,13 +110,37 @@ impl SlotYield {
             abil,
             words: ly.words,
             len: ly.len,
+            taps: 0,
         };
         self.n += 1;
     }
 
-    /// The ability just noted takes objects and can be activated `n` times.
-    pub(super) fn uses(&mut self, n: u8) {
+    /// Ability `abil`, just noted, takes objects, can be activated `n` times
+    /// and taps `taps` other permanents each time.
+    pub(super) fn uses(&mut self, abil: u8, n: u8, taps: u8) {
         self.uses = if self.n == 1 { n } else { self.uses.min(n) };
+        if let Some(a) = self.alts[..self.n].iter_mut().find(|a| a.abil == abil) {
+            a.taps = taps;
+        }
+    }
+
+    /// The source as one that taps others for its cost, for candidate `at`.
+    /// With no alternative for each ability the fewest any of them taps.
+    fn tapper(&self, at: usize) -> Option<Tapper> {
+        let mut t = Tapper {
+            at,
+            taps: [0; MAX_ALTS],
+            least: self.alts[..self.n]
+                .iter()
+                .map(|a| a.taps)
+                .min()
+                .unwrap_or(0),
+            tapped: self.tapped,
+        };
+        for (to, a) in t.taps.iter_mut().zip(&self.alts[..self.n]) {
+            *to = a.taps;
+        }
+        t.taps.iter().any(|&n| n > 0).then_some(t)
     }
 
     /// Adds an alternative for each way to activate the source's abilities two
@@ -181,6 +215,7 @@ impl SlotYield {
             };
             *w = unit::word(unit::key_of(a.words[0]), units);
             alt.len += 1;
+            alt.taps = alt.taps.saturating_add(a.taps.saturating_mul(c));
         }
         if let Some(slot) = self.alts.get_mut(self.n) {
             *slot = alt;
@@ -208,6 +243,10 @@ pub(super) struct Multi {
     na: [usize; MAX_MULTI],
     cand: [[PlanCand; MAX_ALTS]; MAX_MULTI],
     combos: u32,
+    /// The sources that tap other permanents as their cost, by candidate.
+    pub(super) tappers: [Option<Tapper>; MAX_TAPPERS],
+    /// The candidates that stay untapped when they make mana, a bit each.
+    idle: u32,
     /// More multi sources or combinations than the plan tries.
     pub(super) over: bool,
 }
@@ -220,6 +259,8 @@ impl Multi {
             na: [0; MAX_MULTI],
             cand: [[PlanCand::EMPTY; MAX_ALTS]; MAX_MULTI],
             combos: 1,
+            tappers: [None; MAX_TAPPERS],
+            idle: 0,
             over: false,
         }
     }
@@ -238,6 +279,48 @@ impl Multi {
             cands[self.at[i]] = self.cand[i][rem % self.na[i]];
             rem /= self.na[i];
         }
+    }
+
+    /// Notes candidate `at`, read from `y`: whether it taps itself, and what
+    /// else it taps. More tappers than fit are not checked.
+    pub(super) fn note_taps(&mut self, at: usize, y: &SlotYield) {
+        self.idle |= u32::from(!y.tap) << at;
+        if let Some(t) = y.tapper(at)
+            && let Some(to) = self.tappers.iter_mut().find(|t| t.is_none())
+        {
+            *to = Some(t);
+        }
+    }
+
+    /// Whether candidate `at` is itself tapped when it is chosen.
+    pub(super) const fn taps_itself(&self, at: usize) -> bool {
+        self.idle & (1 << at) == 0
+    }
+
+    /// The alternative candidate `at` stands for in combination `combo`, whose
+    /// multi sources by ascending ref are `order`.
+    fn alternative(&self, at: usize, combo: u32, order: &[usize]) -> Option<usize> {
+        let mut rem = combo as usize;
+        for &i in order.iter().rev() {
+            if self.at[i] == at {
+                return Some(rem % self.na[i]);
+            }
+            rem /= self.na[i];
+        }
+        None
+    }
+
+    /// How many permanents each tapper taps in combination `combo`.
+    fn needs(&self, combo: u32, order: &[usize]) -> [u8; MAX_TAPPERS] {
+        let mut out = [0; MAX_TAPPERS];
+        for (to, t) in out.iter_mut().zip(self.tappers.iter().flatten()) {
+            *to = match self.alternative(t.at, combo, order) {
+                // An alternative way to pay (`push_alt`) is not in the list.
+                Some(i) => t.taps.get(i).copied().unwrap_or(0),
+                None => t.least,
+            };
+        }
+        out
     }
 
     pub(super) fn contains(&self, idx: usize) -> bool {
@@ -264,14 +347,15 @@ impl Multi {
 }
 
 /// How good a chosen set is: the canonical rank, lower is better.
-struct Rank {
+#[derive(Clone, Copy)]
+pub(super) struct Rank {
     creatures: usize,
     n: usize,
     refs: [u32; MAX_CANDS],
 }
 
 impl Rank {
-    fn of(cands: &[PlanCand], chosen: &[bool]) -> Self {
+    pub(super) fn of(cands: &[PlanCand], chosen: &[bool]) -> Self {
         let mut r = Self {
             creatures: 0,
             n: 0,
@@ -290,14 +374,15 @@ impl Rank {
         r
     }
 
-    fn better_than(&self, o: &Self) -> bool {
+    pub(super) fn better_than(&self, o: &Self) -> bool {
         (self.creatures, self.n, &self.refs[..self.n]) < (o.creatures, o.n, &o.refs[..o.n])
     }
 }
 
 /// The canonical paying subset of `cands` over every combination of `multi`'s
 /// abilities: leaves the winning combination's candidates in `cands` and its
-/// set in `chosen`, and returns the set's size, as [`plan::best`] does.
+/// set in `chosen`, and returns the set's size, as [`plan::best`] does. No set
+/// taps a permanent twice (`canon_mana_tap_once.rs`).
 pub(super) fn best_over(
     pool: &[u32; unit::CELLS],
     pips: &[u8; 8],
@@ -306,7 +391,7 @@ pub(super) fn best_over(
     multi: &Multi,
     admit: u128,
 ) -> Option<usize> {
-    if multi.n == 0 {
+    if multi.n == 0 && multi.tappers[0].is_none() {
         return plan::best_admit(pool, pips, cands, admit, chosen);
     }
     // The multi sources by ascending ref: the first is the slowest digit.
@@ -316,7 +401,7 @@ pub(super) fn best_over(
     }
     order[..multi.n].sort_unstable_by_key(|&i| cands[multi.at[i]].key);
     let mut best: Option<(Rank, usize, [PlanCand; MAX_CANDS], [bool; MAX_CANDS])> = None;
-    let mut work = [false; MAX_CANDS];
+    let mut tries = tap_once::MAX_TRIES;
     for combo in 0..multi.combos {
         let mut rem = combo as usize;
         for &i in order[..multi.n].iter().rev() {
@@ -324,15 +409,19 @@ pub(super) fn best_over(
             cands[multi.at[i]] = multi.cand[i][rem % na];
             rem /= na;
         }
-        work[..cands.len()].fill(false);
-        let Some(k) = plan::best_admit(pool, pips, cands, admit, &mut work[..cands.len()]) else {
-            continue;
+        let mut search = TapOnce {
+            pay: (pool, pips, admit),
+            multi,
+            need: multi.needs(combo, &order[..multi.n]),
+            bound: best.as_ref().map(|b| b.0),
+            found: None,
+            tries: &mut tries,
         };
-        let rank = Rank::of(cands, &work);
-        if best.as_ref().is_none_or(|b| rank.better_than(&b.0)) {
+        search.run(cands);
+        if let Some((rank, k, set)) = search.found {
             let mut cs = [PlanCand::EMPTY; MAX_CANDS];
             cs[..cands.len()].copy_from_slice(cands);
-            best = Some((rank, k, cs, work));
+            best = Some((rank, k, cs, set));
         }
     }
     let (_, k, cs, set) = best?;
@@ -375,6 +464,7 @@ impl<P: Program> CanonSession<'_, P> {
             )?;
         }
         *out.get_mut(*n)? = cands[0];
+        multi.note_taps(*n, y);
         if y.n > 1 {
             if multi.n >= MAX_MULTI || multi.combos.saturating_mul(y.n as u32) > MAX_COMBOS {
                 multi.over = true;

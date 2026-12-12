@@ -116,6 +116,7 @@ impl super::Mutation {
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
+            Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
             _ => self.rule_wide_toggle(),
         }

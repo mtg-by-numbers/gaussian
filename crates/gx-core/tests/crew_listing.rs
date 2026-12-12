@@ -51,20 +51,25 @@ impl Buffer for Counting {
     }
 }
 
-struct Store(n4::Store);
+/// The store, counting how often it is borrowed.
+struct Store {
+    inner: n4::Store,
+    borrows: u32,
+}
 
 impl EmitStore for Store {
     type Derived = Counting;
     type Marks = <n4::Store as EmitStore>::Marks;
     const SLOTS: usize = n4::S;
     fn regions(&mut self) -> Regions<'_, Self::Marks> {
-        self.0.regions()
+        self.borrows += 1;
+        self.inner.regions()
     }
 }
 
 impl Source for Store {
     fn facts(&self) -> Facts<'_> {
-        self.0.facts()
+        self.inner.facts()
     }
 }
 
@@ -175,7 +180,10 @@ struct World {
 impl World {
     fn new() -> Self {
         let mut w = Self {
-            g: Box::new(Store(n4::Store::EMPTY)),
+            g: Box::new(Store {
+                inner: n4::Store::EMPTY,
+                borrows: 0,
+            }),
             d: Box::new(Counting::ZERO),
             x: Box::new(Scratch::ZERO),
         };
@@ -192,7 +200,7 @@ impl World {
     }
 
     fn put(&mut self, seat: u8, card: u16) -> ObjRef {
-        let free = &self.g.0.free;
+        let free = &self.g.inner.free;
         let slot = (0..n4::S).find(|&i| zone::bit(free, i)).unwrap() as u32;
         self.emit(
             &Event::new(K::ZoneMove, 0)
@@ -309,4 +317,22 @@ fn a_shared_walk_answers_each_vehicle_as_alone() {
             assert_eq!(list.len(), want, "board {k}, {hull_tapped}");
         }
     }
+}
+
+/// CR 602.2b: a permanent that cannot pay the cost is turned away by the walk
+/// alone; it borrows neither the store nor the view again.
+#[test]
+fn a_permanent_that_cannot_pay_borrows_nothing() {
+    let reads = |others: usize| {
+        let mut w = World::new();
+        w.put(0, HULL);
+        for _ in 0..others {
+            w.put(1, TWO);
+        }
+        w.with(|cx| cx.pull(ViewId::SbaCand).unwrap());
+        (w.g.borrows, w.d.views) = (0, Cell::new(0));
+        assert!(w.listed().0.is_empty());
+        (w.g.borrows, w.d.views.get())
+    };
+    assert_eq!(reads(4), reads(44), "forty more creatures of another seat");
 }

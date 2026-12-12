@@ -11,7 +11,7 @@ use gx_front::ir::ability::Ability;
 use gx_front::ir::cda::CdaChange;
 use gx_front::ir::change::Change;
 use gx_front::ir::enter::{Choose, Entry};
-use gx_front::ir::filter::Filter;
+use gx_front::ir::filter::{Colour, Filter};
 use gx_front::json::{self, Value};
 use gx_front::lower::{self, enter};
 use gx_front::ogram;
@@ -64,6 +64,85 @@ fn entry_choice_of_a_colour_lowers() {
         r#"[{"kind":"Term","args":{"family":"ChoosableColor","form":"AnyColor","operands":[]}}]"#;
     let e = lowered_entry(&entry_choice("Color", opts));
     assert_eq!(e.choose, Some(Choose::Colour));
+}
+
+/// The release's "choose a colour other than X" options: one `Other` term
+/// whose one operand is the vocabulary word `word`.
+fn other_than(word: &str) -> String {
+    format!(
+        r#"[{{"kind":"Term","args":{{"family":"ChoosableColor","form":"Other","operands":[{{"kind":"Vocabulary","args":{{"family":"Color","form":"{word}"}}}}]}}}}]"#
+    )
+}
+
+/// CR 614.1c, 105.1: "as this enters, choose a colour other than black".
+#[test]
+fn entry_choice_of_a_colour_other_than_lowers() {
+    for (word, c) in [
+        ("White", Colour::W),
+        ("Blue", Colour::U),
+        ("Black", Colour::B),
+        ("Red", Colour::R),
+        ("Green", Colour::G),
+    ] {
+        let e = lowered_entry(&entry_choice("Color", &other_than(word)));
+        assert_eq!(e.choose, Some(Choose::ColourExcept(c)), "{word}");
+    }
+}
+
+/// An exclusion that is not exactly one colour word stays refused.
+#[test]
+fn other_colour_exclusions_stay_refused() {
+    let none = r#"[{"kind":"Term","args":{"family":"ChoosableColor","form":"Other","operands":[]}}]"#;
+    let two = other_than("Black").replace(
+        r#"}}]}}]"#,
+        r#"}},{"kind":"Vocabulary","args":{"family":"Color","form":"Red"}}]}}]"#,
+    );
+    let word = other_than("Colorless");
+    let kind = entry_choice("CreatureType", &other_than("Black"));
+    for x in [
+        entry_choice("Color", none),
+        entry_choice("Color", &two),
+        entry_choice("Color", &word),
+        kind,
+    ] {
+        assert_eq!(enter::ability(&x), Some(Err("shape:enter choice".into())));
+    }
+}
+
+/// The ten pool cards that choose a colour other than a named one lower
+/// (by Oracle id, never by name).
+#[test]
+fn the_ten_other_colour_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("chosen_value: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const IDS: [&str; 10] = [
+        "15f1fe23-5af4-4fc4-8cde-2e0bf9f9be0c",
+        "1999b5ac-21fb-4d99-ad72-58bf507f9a59",
+        "69fc70b8-b143-4662-ac95-e2743037239d",
+        "91fceb34-0f2d-4392-be27-00dcd765637f",
+        "a8052556-8962-4130-86a8-6fb7b6a324f7",
+        "b574c540-9f8a-4fd4-8809-d02c9b099ddc",
+        "bff416bb-d193-4c45-b2c1-7c297dbfad08",
+        "d1946630-e224-40db-8f0d-388b09622288",
+        "dd6e67c0-66a1-49b7-8a86-3cf4b209fd07",
+        "dde6bce5-8bbe-4866-b5aa-2c05c7d37241",
+    ];
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if !IDS.contains(&f.oracle_id.as_str()) {
+            return;
+        }
+        seen += 1;
+        if let Err(r) = lower::judge(&schema, f) {
+            panic!("{} refuses: {r:?}", f.oracle_id);
+        }
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 10, "every id is one face");
 }
 
 /// A choice of another count, with exceptions, or of another kind stays refused.

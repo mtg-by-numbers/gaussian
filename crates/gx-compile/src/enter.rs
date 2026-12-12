@@ -110,7 +110,7 @@ impl Rows {
         }
         match self.choose {
             Some(Choose::CreatureType) => f |= flags::CHOOSE_TYPE,
-            Some(Choose::Colour) => f |= flags::CHOOSE_COLOUR,
+            Some(Choose::Colour | Choose::ColourExcept(_)) => f |= flags::CHOOSE_COLOUR,
             Some(Choose::Word(_)) => f |= flags::CHOOSE_WORD,
             Some(Choose::Riot | Choose::Unleash) | None => {}
         }
@@ -129,6 +129,15 @@ impl Rows {
             reveal: self.reveal.unwrap_or(Cond::NONE),
             unleash: self.choose == Some(Choose::Unleash),
             pair1_if: self.pair1_if.unwrap_or(Cond::NONE),
+            // CR 105.1: the colour it may not choose, as its index plus 1.
+            except: match self.choose {
+                Some(Choose::ColourExcept(c))
+                    if !crate::toggle::on("enter-excluded-colour-offered") =>
+                {
+                    c as u8 + 1
+                }
+                _ => 0,
+            },
         }
     }
 }

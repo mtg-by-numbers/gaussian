@@ -509,3 +509,28 @@ fn a_could_produce_production_elsewhere_refuses() {
         Some("shape:mana could produce".into())
     );
 }
+
+/// CR 607.2, 106.1: "add {B} or one mana of the chosen colour" is a choice of
+/// the fixed type and the colour the source chose, of equal amounts; the
+/// chosen colour is one member, once, never alone.
+#[test]
+fn a_fixed_colour_or_the_chosen_colour_lowers() {
+    let pair = |a: &str, b: &str| format!(r#"{{"ChooseOne":[{},{}]}}"#, amount(a, 1), amount(b, 1));
+    let lowered = lower(&pair("Black", "Chosen"), "null");
+    assert_eq!(
+        lowered,
+        Ok(Effect::AddManaChoice {
+            colours: vec![Mana::B, Mana::Chosen],
+            amount: 1,
+            identity: false,
+        })
+    );
+    let twice = pair("Chosen", "Chosen");
+    assert_eq!(lower(&twice, "null"), Err("shape:mana choice".into()));
+    let unequal = format!(
+        r#"{{"ChooseOne":[{},{}]}}"#,
+        amount("Black", 2),
+        amount("Chosen", 1)
+    );
+    assert_eq!(lower(&unequal, "null"), Err("shape:mana choice".into()));
+}
