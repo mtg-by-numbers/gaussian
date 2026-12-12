@@ -32,7 +32,7 @@ mod targets;
 mod turn_count;
 
 use gx_prog::filter::{self as pf, FilterCx, cmp};
-use gx_prog::spell::{Cond, cond, tally};
+use gx_prog::spell::{Cond, cond};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
