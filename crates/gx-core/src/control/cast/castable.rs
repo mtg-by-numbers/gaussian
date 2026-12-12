@@ -15,7 +15,7 @@ use gx_state::rng::ChanceSource;
 use super::super::{Ctx, GameStore, StepError, admit, commander};
 use super::{
     Listing, UNCASTABLE, candidates, convoke, costmods, flash_for, flex, fused_cost, legend,
-    list_help, locked_total, origin, required_cost, total, turn_bound,
+    list_help, locked_total, mode_cost, origin, required_cost, total, turn_bound,
 };
 
 /// [`castable_in`](super::castable_in) for a card already read: `at` is its
@@ -78,7 +78,8 @@ pub(super) fn castable_card<
     origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo)
 }
 
-/// Whether face `face` of `card` has casting records (CR 601.2b): one
+/// Whether face `face` of `card` has casting records (CR 601.2b) or modes with
+/// a cost of their own ([`mode_cost::face`]; CR 700.2h): one
 /// program read per card, so a face without them takes the listing's lean
 /// path (#2523). The record tests the full path asks (a turn bound, a
 /// flash-for surcharge, a required cost, an alternative cost) each read only
@@ -90,6 +91,7 @@ fn records<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     face: u8,
 ) -> bool {
     !cx.env.derive.prog.casting(card, face).is_empty()
+        || (cx.env.has_mode_costs && mode_cost::face(cx.env.derive.prog, card, face))
 }
 
 /// The printed cast's test for a card no earlier copy answered (CR 601.2,
@@ -149,13 +151,10 @@ fn printed<
     }
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
     // 305.9, 311.2..315.3, 118.6, 205.4e: no-cost, uncastable, or legendary spell without a legend.
-    if printed.no_cost {
-        return Ok(false);
-    }
-    if printed.types & UNCASTABLE != 0 {
-        return Ok(false);
-    }
-    if !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
+    if printed.no_cost
+        || printed.types & UNCASTABLE != 0
+        || !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)?
+    {
         return Ok(false);
     }
     // CR 601.3c: a card's own flash-for permission prices its surcharge in.
@@ -178,9 +177,13 @@ fn printed<
         return Ok(false);
     }
     let spell = own.as_ref().unwrap_or(spell);
+    let at = (slot, card, face);
+    let modal = CASTING && spell.modes != 0;
+    if modal && let Some(ok) = mode_cost::list(cx, memo, seat, at, spell, command)? {
+        return Ok(ok);
+    }
     // A program with hybrid or Phyrexian pips still pays first for a card
     // with none: its answer is the plain one (#3031).
-    let at = (slot, card, face);
     if !MODS
         && !command
         && (!FLEX || cx.env.derive.prog.flex_pips(card, face).is_empty())

@@ -56,6 +56,25 @@ fn spend_only_subtype(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `ban-spells-except "T"`: `{T}`: add `{C}`, which can't be spent to cast a spell that is not
+/// of card type `T` (CR 106.6, 118.12): the subtype slot holds `!T`, which the program's
+/// restricted-mana list reads as a prohibition (`run::engine::program::mana`).
+fn ban_spells_except(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let name = c.string("a card type name")?;
+    if !["Artifact", "Creature", "Planeswalker", "Land"].contains(&name.as_str()) {
+        return err(
+            line,
+            "ban-spells-except: Artifact, Creature, Planeswalker or Land",
+        );
+    }
+    if d.mana.subtype.is_some() {
+        return err(line, "ban-spells-except: one per def");
+    }
+    d.mana.subtype = Some(format!("!{name}"));
+    Ok(())
+}
+
 fn spend_only_subtype_any(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     spend_only_subtype(c, d)?;
     d.mana.subtype_any = true;
@@ -89,6 +108,11 @@ pub const WORDS: &[Word] = &[
         name: "spend-only-subtype-ability",
         parse: spend_only_subtype_ability,
         help: "spend-only-subtype-ability \"S\": tap for {W}, spend only on a spell of subtype S or an ability of a source of subtype S (CR 106.6)",
+    },
+    Word {
+        name: "ban-spells-except",
+        parse: ban_spells_except,
+        help: "ban-spells-except \"T\": tap for {C}, which can't be spent to cast a spell that is not of card type T (CR 106.6, 118.12)",
     },
     Word {
         name: "spend-only-subtype-any",

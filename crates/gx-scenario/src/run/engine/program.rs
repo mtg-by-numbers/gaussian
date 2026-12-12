@@ -276,14 +276,7 @@ impl ScenarioProgram {
         p.restricted = mana::restricted(&p, mutation);
         p.mana_subtypes = mana_subs
             .iter()
-            .map(|(n, a)| {
-                ids.id(n)
-                    | if *a {
-                        gx_prog::spell::MANA_SUB_ABILITY
-                    } else {
-                        0
-                    }
-            })
+            .map(|(n, a)| mana::entry_word(n, *a, &mut ids))
             .collect();
         p.ward_costs = ward::intern(&p.rows).map_err(|e| (0, e))?;
         p.ids = ids;
@@ -401,21 +394,20 @@ impl Program for ScenarioProgram {
             .then(|| self.ability_row(k / ABILITIES, k % ABILITIES))
             .flatten()
     }
-    fn has_triggers(&self) -> bool {
-        self.triggers
-    }
-    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
-        cr2_costs::mode_pick(self, routine)
-    }
+    #[rustfmt::skip]
+    fn has_triggers(&self) -> bool { self.triggers }
+    #[rustfmt::skip]
+    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { cr2_costs::mode_pick(self, routine) }
     fn mode_weights(&self, routine: u16) -> &[u8] {
         cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.0)
     }
     fn mode_costs(&self, routine: u16) -> &[Pips] {
         cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.1)
     }
-    fn mode_same(&self, routine: u16) -> u32 {
-        cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2)
-    }
+    #[rustfmt::skip]
+    fn mode_same(&self, routine: u16) -> u32 { cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2) }
+    #[rustfmt::skip]
+    fn has_mode_costs(&self) -> bool { self.rows.iter().any(|r| !r.mode_extra.1.is_empty()) }
     #[rustfmt::skip]
     fn has_flex_mana(&self) -> bool { self.flex }
     fn has_flex_pips(&self) -> bool {

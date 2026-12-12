@@ -25,7 +25,7 @@
 
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::card::Card;
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Effect, KeywordAct};
 use gx_ir::keyword::Keyword;
 use gx_ir::tokens::TokenFace;
 use gx_ir::value::Value;
@@ -96,7 +96,7 @@ fn makes_tokens(b: &Body) -> bool {
                 | Effect::CreateTokensAttached(..)
                 | Effect::CreateTokensAttacking(..)
                 | Effect::CreateEmblem(_)
-        )
+        ) || matches!(e, Effect::KeywordAct(a) if matches!(**a, KeywordAct::RingTempts(_)))
     })
 }
 
@@ -188,6 +188,41 @@ fn emblem(a: &Ability, st: &Subtypes) -> Result<Face, Refusal> {
     })
 }
 
+/// The Ring emblem's face (CR 701.54c, 114.3): a row with no abilities, no
+/// types and no name. Its four abilities are the engine's, read from the level
+/// of the seat it belongs to (`gx-core::trigger::inherent`), never from this
+/// card, so the face holds none: with any other card's id in its place the
+/// emblem would have that card's abilities.
+fn ring_emblem(st: &Subtypes) -> Result<Face, Refusal> {
+    let card = Card {
+        types: Vec::new(),
+        supertypes: Vec::new(),
+        subtypes: Vec::new(),
+        cost: None,
+        pt: None,
+        abilities: Vec::new(),
+    };
+    let row = layout::compile(&card, st).map_err(|_| "engine:emblem ability".to_owned())?;
+    let key = TokenFace {
+        types: Vec::new(),
+        supertypes: Vec::new(),
+        subtypes: Vec::new(),
+        colours: Vec::new(),
+        pt: None,
+        abilities: Vec::new(),
+        name: None,
+        back: None,
+    };
+    Ok(Face {
+        key,
+        tapped: false,
+        name: String::new(),
+        row: Box::new(row),
+        back: None,
+        emblem: true,
+    })
+}
+
 /// The faces one body's token-making effects create, in effect order,
 /// nested ones included ([`crate::walk::all`]; a count of 0 makes none and
 /// has no placeholder).
@@ -197,6 +232,11 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
         let (k, tapped) = match e {
             Effect::CreateEmblem(a) => {
                 out.push(emblem(a, st)?);
+                continue;
+            }
+            // CR 701.54c: the Ring's emblem, one face for the whole program.
+            Effect::KeywordAct(a) if matches!(**a, KeywordAct::RingTempts(_)) => {
+                out.push(ring_emblem(st)?);
                 continue;
             }
             Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => (k, false),

@@ -106,3 +106,24 @@ fn other_places_are_refused() {
     });
     assert!(compile(vec![spell]).is_err());
 }
+
+/// An action that begins with a payment is taken when the payment is made
+/// (CR 118.12, 603.2h): the mark follows the payment and a jump on its result
+/// skips it, so a player who says yes and cannot pay is asked again.
+#[test]
+fn a_payment_first_action_records_after_the_payment() {
+    let pay = gx_ir::pay::Pay {
+        cost: gx_ir::cost::Cost { parts: vec![gx_ir::cost::CostPart::PayLife(Value::Fixed(1))] },
+    };
+    let steps = vec![
+        Effect::PayMust(Box::new(pay)),
+        Effect::If { cond: gx_ir::flow::Cond::Paid(0), then: vec![draw()], otherwise: vec![] },
+    ];
+    let r = compile(vec![on(Zone::Battlefield, steps)]).expect("compiles");
+    let o = &r.triggers[0].ops;
+    assert_eq!(count(o, Opcode::OnceMark), 1);
+    let (ask, pay, mark) =
+        (first(o, Opcode::ChooseMay), first(o, Opcode::PayCost), first(o, Opcode::OnceMark));
+    assert!(ask < pay && pay < mark, "{ask} {pay} {mark}");
+    assert_eq!(o[mark - 1].opcode, Opcode::JumpIfNot as u8, "the record is skipped when unpaid");
+}

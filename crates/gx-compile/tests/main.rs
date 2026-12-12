@@ -301,6 +301,7 @@ files! {
     retrace = "retrace.rs",
     reveal_until_rest = "reveal_until_rest.rs",
     reveal_until_twice = "reveal_until_twice.rs",
+    ring_tempts_routine = "ring_tempts_routine.rs",
     routine_filter_operand = "routine_filter_operand.rs",
     routine_pay_legs = "routine_pay_legs.rs",
     rule_untap = "rule_untap.rs",

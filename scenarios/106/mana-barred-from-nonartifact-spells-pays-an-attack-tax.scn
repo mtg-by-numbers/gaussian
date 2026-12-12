@@ -1,0 +1,56 @@
+# Mana that can't be spent to cast a nonartifact spell pays a cost to attack,
+# which is no spell (CR 106.6, 508.1h, 508.1j). Mana to be spent only on a
+# spell of a subtype pays no such cost: it counts for no second attacker, and
+# made in the mana window it stays in the pool. Stand-in cards.
+scenario mana-barred-from-nonartifact-spells-pays-an-attack-tax
+cites 106.6 508.1h 508.1i 508.1j
+source cr-rule 106.6
+seats 2
+format duel
+tag combat mana
+def "Barred Spring" artifact ban-spells-except "Artifact"
+def "Halo Spring" artifact spend-only-subtype "Angel"
+def "Toll Boar" creature 3/3 attack-cost "{1}" self
+
+[setup]
+card p1 battlefield "Toll Boar" as @first
+card p1 battlefield "Toll Boar" as @second
+card p1 battlefield "Barred Spring" as @spring
+card p1 battlefield "Halo Spring" as @halo
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+offered attack @first p2
+offered attack @second p2
+
+[actions]
+p1 attack @first p2
+
+# No second attacker can be paid for, so the declaration ends by itself.
+[expect]
+decision p1 choose attackers
+offered activate @spring 0
+
+[actions]
+p1 activate @halo
+
+[expect]
+decision p1 choose attackers
+pool p1 1
+
+[actions]
+p1 activate @spring
+
+[expect]
+attacking @first
+tapped @first
+tapped @spring
+pool p1 1

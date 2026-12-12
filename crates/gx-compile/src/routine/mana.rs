@@ -21,7 +21,7 @@
 
 use super::{Compiled, Text};
 use crate::filter::{Refusal, RiderKey};
-use gx_ir::effect::Mana;
+use gx_ir::effect::{Effect, Mana};
 use gx_ir::mana::ManaMore;
 use gx_ir::value::Value;
 
@@ -96,6 +96,21 @@ fn zone_ok(x: &ManaMore) -> Result<(), Refusal> {
 /// place in the program's list (a subtype, or a pair of sources in any zone).
 fn class_of(x: &ManaMore, t: &mut Text<'_>) -> Result<u8, Refusal> {
     use gx_ir::mana::Use;
+    if x.prohibition {
+        let bad = x.ability != Use::Any
+            || x.spell == Use::Any
+            || x.spell == Use::None
+            || x.spell_subtype.is_some()
+            || x.ability_subtype.is_some()
+            || x.ability_any_zone;
+        if bad {
+            return Err("compile:mana prohibition".into());
+        }
+        if crate::toggle::on("mana-restriction-ignored") {
+            return Ok(0);
+        }
+        return t.st.mana_prohibit_class(x.spell.code());
+    }
     Ok(match &x.spell_subtype {
         _ if crate::toggle::on("mana-restriction-ignored") => 0,
         Some(name) => t.st.mana_class(
@@ -292,6 +307,24 @@ fn counted_pick(per: u8, count: &Value, c: &mut Compiled, t: &mut Text<'_>) -> R
     let end = t.pc();
     for at in ends {
         t.lines[at] = format!("JUMP #{end}");
+    }
+    Ok(())
+}
+
+/// Mana-producing effects (CR 106.1, 106.3, 106.6).
+pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::AddManaChoice { .. } => super::flow::mana_pick(e, c, t)?,
+        Effect::AddMana(list) => super::add_mana(list, c, t),
+        Effect::AddManaMore(x) => line(x, c, t)?,
+        Effect::AddManaRider(x) => haste(x, c, t)?,
+        Effect::AddManaWhenSpent(x) => when_spent(x, c, t)?,
+        Effect::AddManaCounted {
+            mana: m,
+            per,
+            count,
+        } => counted(*m, *per, count, c, t)?,
+        _ => return Err("compile:not a mana line".into()),
     }
     Ok(())
 }

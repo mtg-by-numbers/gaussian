@@ -50,6 +50,12 @@
 //!   that created the token (CR 111.2), whoever it enters under; a copy of a
 //!   permanent spell has another cause and counts nothing (CR 608.3f, 707.10f).
 //!
+//! - [`OPPONENTS_ATTACKED`] (20): a mask of seats, bit `s` once a creature of
+//!   the seat is declared against seat `s` (CR 508.6, 500.4), added once however
+//!   many creatures or combat phases; a creature declared against a planeswalker
+//!   or a battle sets none (CR 508.1b), nor one put onto the battlefield
+//!   attacking (CR 508.4). Read with `BIT_COUNT`.
+//!
 //! - Watches (#4400, `Program::history_watches`; ids `WATCH_FROM + k`): a
 //!   permanent that enters under a seat's control and passes watch `k`'s
 //!   filter, tested on the post-batch `chars` (CR 603.6a, 613), or a
@@ -69,6 +75,7 @@
 //! holds such a move, committed spell cast, or combat damage to a player; a
 //! land play is not one.
 
+mod attacked;
 mod created;
 mod descended;
 
@@ -114,11 +121,13 @@ pub(crate) const SACRIFICES: usize = gx_prog::spell::tally::SACRIFICES as usize;
 pub(crate) const DESCENDED: usize = gx_prog::spell::tally::DESCENDED as usize;
 /// The `gx_prog::spell::tally::TOKENS_CREATED` id, as an index.
 pub(crate) const TOKENS_CREATED: usize = gx_prog::spell::tally::TOKENS_CREATED as usize;
+/// The `gx_prog::spell::tally::OPPONENTS_ATTACKED` id, as an index.
+pub(crate) const OPPONENTS_ATTACKED: usize = gx_prog::spell::tally::OPPONENTS_ATTACKED as usize;
 
 // Watch `k` counts in id `WATCH_FROM + k`: the ids stay in the row's this-turn
 // range, which the `Tally` fold takes and a turn's start clears.
 const _: () = assert!(WATCH_FROM as usize + MAX_WATCHES <= tally::HISTORY_FROM);
-const _: () = assert!(WATCH_FROM as usize > gx_prog::spell::tally::TOKENS_CREATED as usize);
+const _: () = assert!(WATCH_FROM as usize > OPPONENTS_ATTACKED);
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT_FLAG: u8 = 1;
@@ -147,6 +156,7 @@ pub(super) struct Pre<'w> {
     sacrifices: [u16; SEATS],
     descended: [u16; SEATS],
     tokens_created: [u16; SEATS],
+    attacked: [u16; SEATS],
     /// The watches' deaths: made by the first one, so a program that watches
     /// nothing never fills the table.
     watch_died: &'w mut Option<WatchDied>,
@@ -168,6 +178,7 @@ impl<'w> Pre<'w> {
             sacrifices: [0; SEATS],
             descended: [0; SEATS],
             tokens_created: [0; SEATS],
+            attacked: [0; SEATS],
             watch_died,
             enter: [0; WORDS],
             any: false,
@@ -376,6 +387,7 @@ where
         let sacrifices = pre.sacrifices.get(s).copied().unwrap_or(0);
         let descended = pre.descended.get(s).copied().unwrap_or(0);
         let created = pre.tokens_created.get(s).copied().unwrap_or(0);
+        let attacked = pre.attacked.get(s).copied().unwrap_or(0);
         for (id, n) in [
             (tally::CREATURES_DIED, died),
             (CREATURE_DIED_CONTROLLED, died_ctl),
@@ -389,6 +401,7 @@ where
             (SACRIFICES, sacrifices),
             (DESCENDED, descended),
             (TOKENS_CREATED, created),
+            (OPPONENTS_ATTACKED, attacked),
         ] {
             if n == 0 {
                 continue;
@@ -637,7 +650,7 @@ where
             continue;
         }
         if k == Some(K::LinkSet) {
-            attack_mark(g, d, pcx, ev, &mut pulled, pre)?;
+            attacked::mark(g, d, pcx, ev, &mut pulled, pre)?;
             continue;
         }
         if k != Some(K::DamageDealt)
@@ -655,35 +668,6 @@ where
         tally_freerunning(g, d, pcx.prog, ev.a, pre);
     }
     Ok(moves)
-}
-
-/// #4402: the mark of a declared attacker (CR 508.1a) counts for the program's
-/// attack watches; a creature put onto the battlefield attacking never gets
-/// one (CR 508.4). `pulled` is whether `chars` is already fresh.
-#[cold]
-#[inline(never)]
-fn attack_mark<G: EmitStore + Source>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    ev: &Event,
-    pulled: &mut bool,
-    pre: &mut Pre<'_>,
-) -> Result<(), ActError>
-where
-    G::Derived: Buffer,
-{
-    if ev.b & 0xFFFF != u32::from(crate::marks::link::ATTACKS_TURN)
-        || pcx.prog.history_watches().is_empty()
-    {
-        return Ok(());
-    }
-    if !*pulled {
-        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        *pulled = true;
-    }
-    tally_watch_attack(g, d, pcx.prog, ev.a, pre);
-    Ok(())
 }
 
 /// CR 601.2i, 205.2a: counts a committed spell cast in its controller's

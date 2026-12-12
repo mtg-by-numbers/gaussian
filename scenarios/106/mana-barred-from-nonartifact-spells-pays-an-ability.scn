@@ -1,0 +1,39 @@
+# Mana that can't be spent to cast a nonartifact spell pays any ability, here a creature's
+# (CR 106.6, 602.2b): it bars spells, it does not restrict to them. Stand-in cards.
+scenario mana-barred-from-nonartifact-spells-pays-an-ability
+cites 106.6
+source cr-rule 106.6
+seats 2
+format duel
+tag cast mana
+def "Barred Spring" artifact ban-spells-except "Artifact"
+def "Stand-in Hound" creature 1/1 cost {1}
+def "Stand-in Healer" creature 1/1 activated {1} "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Stand-in Hound" as @hound
+card p1 battlefield "Stand-in Healer" as @healer
+card p1 battlefield "Stand-in Healer" as @healer2
+card p1 battlefield "Barred Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spring
+
+[expect]
+tapped @spring
+pool p1 1
+offered activate @healer 0
+offered activate @healer2 0
+not-castable @hound
+
+# The {C} pays the ability's {1}.
+[actions]
+p1 activate @healer
+
+[expect]
+pool p1 0
+not-offered activate @healer2 0

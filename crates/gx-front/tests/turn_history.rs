@@ -498,3 +498,55 @@ fn the_real_faces_read_the_count_and_the_triggers_refuse() {
         assert!(named || id == "a720f3d3", "{id}: {why:?}");
     }
 }
+
+/// The `CountPlayers` of the opponents `attacker` attacked in `window`
+/// (CR 508.6, 500.4), as the release prints it.
+fn attacked_by(attacker: &str, window: &str) -> String {
+    format!(
+        r#"{{"args":{{"args":{{"attacker":{attacker},"window":"{window}"}},"kind":"OpponentsAttackedBy"}},"kind":"CountPlayers"}}"#
+    )
+}
+
+/// CR 508.6, 500.4: the number of different opponents the controller attacked
+/// this turn lowers to `Expr::OpponentsAttacked`; another attacker, another
+/// window and the set read as players refuse by the grammar's name.
+#[test]
+fn opponents_attacked_lowers_for_the_controller_this_turn() {
+    let you = r#"{"kind":"AbilityController"}"#;
+    let lower = |s: &str| {
+        let v = json::parse(s.as_bytes()).expect("parses");
+        lower::filter::number(&v)
+    };
+    let n = lower(&attacked_by(you, "ThisTurn"));
+    let want = Num::Expr(Box::new(Expr::OpponentsAttacked(PlayerRef::You)));
+    assert_eq!(n.map_err(|_| ()), Ok(want));
+    for (who, window) in [
+        (r#"{"args":0,"kind":"Bound"}"#, "ThisTurn"),
+        (r#"{"kind":"EventSubject"}"#, "ThisTurn"),
+        (you, "LastTurn"),
+        (you, "ThisCombat"),
+    ] {
+        let raw = attacked_by(who, window);
+        let why = lower(&raw).expect_err(&raw);
+        assert!(why.contains("OpponentsAttackedBy"), "{raw}: {why}");
+    }
+}
+
+/// CR 508.6: the real faces that count the opponents the controller attacked
+/// lower to the count; the draw and life-loss pair is one of them.
+#[test]
+fn the_real_faces_count_the_opponents_attacked() {
+    for id in ["2a078705", "2f0bad22", "08c6ca45", "ad645324"] {
+        let Some(r) = real(id) else { return };
+        match r {
+            Ok(l) => {
+                let dbg = format!("{:?}", l.card.abilities);
+                assert!(dbg.contains("OpponentsAttacked"), "{id}: {dbg}");
+            }
+            Err(why) => assert!(
+                why.iter().all(|w| !w.contains("OpponentsAttackedBy")),
+                "{id}: {why:?}"
+            ),
+        }
+    }
+}

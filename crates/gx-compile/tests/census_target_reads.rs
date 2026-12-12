@@ -23,7 +23,6 @@
 //! target-read <kind> <bodies>`, and skips, saying so, when the release is absent.
 
 gx_alloc::install!();
-
 use gx_compile::filter::Subtypes;
 use gx_compile::routine;
 use gx_front::{lower, ogram};
@@ -239,7 +238,7 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) | Expr::PartySize(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::Performed(_)
@@ -570,11 +569,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 effects(v, seen);
             }
         }
-        Effect::ModalPick(p) => {
-            for (_, v) in &p.modal.modes {
-                effects(v, seen);
-            }
-        }
+        #[rustfmt::skip]
+        Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
+        #[rustfmt::skip]
+        Effect::ModalWeighted(p) => p.pick.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => {
             player_ref(p.payer, seen);
@@ -607,7 +605,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 obj_ref(*o, seen);
                 value(n, seen);
             }
-            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::ExtraTurn(p)
+            | gx_ir::effect::KeywordAct::RingTempts(p) => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {

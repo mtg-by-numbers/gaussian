@@ -13,7 +13,9 @@
 //! zone such as cycling in hand, CR 702.29a), except a
 //! cost-only frame (Ward, a `PAY_COST`, a turn-face-up), which pays a cost an
 //! instruction makes and is no activated ability (CR 116.2b, 118.12, 708.7):
-//! its mask is 0, so an ability-only restriction admits no unit for it.
+//! its mask holds only the prohibition classes (`MANA_SUB_PROHIBIT`: "can't be
+//! spent to cast a nonartifact spell" bars spells alone), so an ability-only
+//! restriction admits no unit for it.
 //! Classes 64
 //! to 127 are one spell subtype each, `64 + k` for the subtype id at index
 //! `k` of the program's `Program::mana_subtypes` list (CR 205.3): the mask
@@ -205,12 +207,65 @@ pub fn entry_any_zone(e: u16) -> bool {
 /// ability by the ability use, whose source is on the battlefield iff `on_bf`
 /// unless the entry is flagged any-zone (CR 106.6, 109.2, 602.2b).
 fn pair_admits(e: u16, spell: Option<u16>, ability: Option<u16>, on_bf: bool) -> bool {
+    if e & gx_prog::spell::MANA_SUB_PROHIBIT != 0 {
+        // A prohibition pays the spells its use names and every ability, in
+        // any zone (CR 106.6, 118.12).
+        return match (spell, ability) {
+            (Some(t), _) => {
+                group((e & 7) as u8, t) || gx_state::mutant::on("mana-prohibition-pays-any-spell")
+            }
+            (None, Some(_)) => !gx_state::mutant::on("mana-prohibition-ability-ignored"),
+            _ => false,
+        };
+    }
     let class = (e & 63) as u8;
     match (spell, ability) {
         (Some(t), _) => group(class >> 3, t),
         (None, Some(t)) => ability_group(class & 7, t, on_bf || entry_any_zone(e)),
         _ => false,
     }
+}
+
+/// The classes a cost-only frame admits (Ward, a `PAY_COST`, a turn-face-up;
+/// CR 116.2b, 118.12, 708.7): none of the "only" restrictions, but every
+/// prohibition, which bars only spells (CR 106.6).
+pub fn cost_only_mask(list: &[u16]) -> u128 {
+    let mut out = 0u128;
+    for (k, &e) in list.iter().take(64).enumerate() {
+        let both = gx_prog::spell::MANA_SUB_PAIR | gx_prog::spell::MANA_SUB_PROHIBIT;
+        if e & both == both && !gx_state::mutant::on("mana-prohibition-cost-ignored") {
+            out |= 1u128 << (64 + k as u32);
+        }
+    }
+    out
+}
+
+/// [`cost_only_mask`] of the running program, for a payment that is neither a
+/// spell nor an ability (CR 106.6): a cost-only frame's test, a turn-face-up
+/// (CR 116.2b) or a combat tax ([`combat_tax`]). 0 with no restricted mana.
+#[inline(always)]
+pub(super) fn cost_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> u128 {
+    if !cx.env.restricted_mana {
+        return 0;
+    }
+    cost_only_mask(cx.env.derive.prog.mana_subtypes())
+}
+
+/// The `admit` argument for a cost to attack or block (CR 508.1h, 509.1d),
+/// which is no spell and no ability: [`cost_only`].
+#[inline(always)]
+pub(super) fn combat_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> u128 {
+    if gx_state::mutant::on("mana-prohibition-tax-ignored") {
+        return 0;
+    }
+    if gx_state::mutant::on("mana-restriction-pays-a-tax") {
+        return u128::MAX;
+    }
+    cost_only(cx)
 }
 
 /// Whether a `Program::mana_subtypes` entry also pays an ability whose
@@ -358,7 +413,7 @@ fn admit_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // 116.2b, 708.7 and 118.12 make it no activated ability, so
             // ability-only restrictions never admit a unit for it.
             if cx.read(f.at as usize + FLAGS, 1) as u8 & super::activate::flag::COST_ONLY != 0 {
-                return Ok(0);
+                return Ok(cost_only_mask(cx.env.derive.prog.mana_subtypes()));
             }
             source_mask(cx, o.slot)
         }
@@ -587,5 +642,25 @@ mod tests {
                 assert_eq!(type_classes(spell, ability, on_bf), want, "{t:#x}");
             }
         }
+    }
+
+    /// A prohibition entry ("can't cast a nonartifact spell") admits an artifact spell, every
+    /// ability and every cost-only frame, and no other spell (CR 106.6, 118.12).
+    #[test]
+    fn a_prohibition_pays_what_it_does_not_bar() {
+        let list = [gx_prog::spell::MANA_SUB_PAIR | gx_prog::spell::MANA_SUB_PROHIBIT | 3];
+        let bit = 1u128 << 64;
+        assert_ne!(
+            mask(Some(ty::ARTIFACT | ty::CREATURE), None, &[], &list) & bit,
+            0
+        );
+        assert_eq!(mask(Some(ty::CREATURE), None, &[], &list) & bit, 0);
+        assert_eq!(mask(Some(ty::INSTANT), None, &[], &list) & bit, 0);
+        assert_ne!(mask(None, Some(ty::CREATURE), &[], &list) & bit, 0);
+        assert_ne!(mask_ability(ty::LAND, false, &[], &list) & bit, 0);
+        assert_eq!(cost_only_mask(&list), bit);
+        // An "only artifact spells" pair entry is no prohibition.
+        let only = [gx_prog::spell::MANA_SUB_PAIR | 3 << 3];
+        assert_eq!(cost_only_mask(&only), 0);
     }
 }
