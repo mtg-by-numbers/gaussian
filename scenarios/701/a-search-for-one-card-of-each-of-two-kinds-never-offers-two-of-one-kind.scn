@@ -1,0 +1,60 @@
+# Four seats. The same real land (Oracle id d9a10971-f32b-4978-952d-fed0a5bc9e36)
+# with two lands of the first type and one of the second in the library: once
+scenario a-search-for-one-card-of-each-of-two-kinds-never-offers-two-of-one-kind
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Verge" oracle d9a10971-f32b-4978-952d-fed0a5bc9e36
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Thicket Plot" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 battlefield "Stand-in Verge" as @verge
+card p1 library "Green Wood" as @wood1
+card p1 library "Thicket Plot" as @wood2
+card p1 library "White Meadow" as @meadow
+card p1 library "Filler Card" as @filler
+card p1 library "Filler Card" x 2
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @verge ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose @filler
+known @filler p1
+not-known @filler p2
+offered choose @wood1
+offered choose @wood2
+offered choose @meadow
+
+[actions]
+p1 choose @wood1
+
+[expect]
+decision p1 choose
+not-offered choose @wood2
+offered choose @meadow
+offered choose done
+
+[actions]
+p1 choose @meadow
+
+[expect]
+decision p1 priority main1
+zone @wood1 battlefield
+zone @meadow battlefield
+zone @wood2 library
+count p1 battlefield 2
+events Shuffle 1

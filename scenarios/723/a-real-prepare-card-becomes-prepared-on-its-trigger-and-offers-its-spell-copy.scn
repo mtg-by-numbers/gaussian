@@ -1,0 +1,50 @@
+# A real creature (Oracle id 84bb960c-c34e-4979-8c0f-893c85cee27d) has a prepare
+# spell as its second face. Its triggered ability makes it prepared the first
+# time its controller gains life each turn (CR 723.3a): the permanent is
+# prepared and a copy of the prepare spell waits in exile for its controller to
+# cast (CR 723.3c). A second life gain the same turn changes nothing.
+scenario a-real-prepare-card-becomes-prepared-on-its-trigger-and-offers-its-spell-copy
+cites 723.3a 723.3c
+source cr-rule 723.3a
+seats 4
+format commander
+tag designation trigger oracle cast
+def "Stand-in Collector" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Collector" as @collector
+card p1 battlefield "Stand-in Marsh"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-prepared @collector
+count p1 exile 0
+
+[actions]
+p1 op GAIN_LIFE p1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+prepared @collector
+count p1 exile 1
+castable-as @collector prepared
+
+[actions]
+p1 op GAIN_LIFE p1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+prepared @collector
+count p1 exile 1

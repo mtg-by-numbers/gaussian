@@ -60,14 +60,37 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         // The `Not` around that count is the "unless" lift of the static's own
         // attack and block restrictions (CR 508.1c, 509.1b).
         Some("Not") => {
-            let n = other_power(a).ok_or_else(refuse)?;
-            unless(s)?;
-            Ok(StaticCond::NoOtherPower(n))
+            if let Some(n) = other_power(a) {
+                unless(s)?;
+                return Ok(StaticCond::NoOtherPower(n));
+            }
+            negation(a, s).ok_or_else(refuse)
         }
         // A number comparison: a controller's count of one card type
         // (CR 611.3a) or their life total (CR 119.1).
         Some("Compare") => compare(c),
         _ => Err(refuse()),
+    }
+}
+
+/// The negation of the one condition `inner` lowers to (CR 611.3a, 508.1c,
+/// 509.1b): one level, over a count of the controller's permanents, their
+/// life, cards in their graveyard, their tally of the turn or a test of the
+/// source, the conditions the layer walk decides. A negated `Not`, union of
+/// conditions or test of another player's board is no reading: `None`.
+fn negation(inner: &Value, s: &StaticAbility) -> Option<StaticCond> {
+    if kind(inner) == Some("Not") {
+        return None;
+    }
+    match cond(inner, s).ok()? {
+        c @ (StaticCond::ControlsAtLeast(..)
+        | StaticCond::ControlsWhere { .. }
+        | StaticCond::LifeAtLeast(_)
+        | StaticCond::LifeOverStart(_)
+        | StaticCond::YardAtLeast { .. }
+        | StaticCond::TurnHistory(..)
+        | StaticCond::SourceMatches(_)) => Some(StaticCond::Not(Box::new(c))),
+        _ => None,
     }
 }
 
