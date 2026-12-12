@@ -175,6 +175,7 @@ files! {
     mana_any_zone = "mana_any_zone.rs",
     mana_bundles = "mana_bundles.rs",
     mana_counted = "mana_counted.rs",
+    mana_prohibition = "mana_prohibition.rs",
     mana_spent = "mana_spent.rs",
     manifest = "manifest.rs",
     mech_refusals = "mech_refusals.rs",

@@ -169,7 +169,7 @@ pub fn asked_admit<G: EmitStore>(
         }
         FrameKind::Activate => {
             if flags & super::super::activate::flag::COST_ONLY != 0 {
-                return 0;
+                return crate::control::admit::cost_only_mask(list);
             }
             let t = ch
                 .and_then(|v| gx_view::chars::get(v, usize::from(slot)))
