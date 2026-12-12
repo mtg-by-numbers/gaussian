@@ -21,6 +21,8 @@ mod choose_act;
 pub use choose_act::{ChooseAct, ChooseActKind};
 mod choose_cards;
 pub use choose_cards::ChooseCards;
+mod copy_spell;
+pub use copy_spell::CopySpell;
 mod recipient;
 pub use recipient::Recipient;
 mod target;
@@ -608,6 +610,9 @@ pub enum Effect {
     // #3500 modes with a cost of their own (D-LABEL append)
     /// A modal spell whose modes weigh, repeat or cost (CR 107.18, 700.2d-i, 702.172a).
     ModalWeighted(Box<crate::modal::ModalWeighted>),
+    // #89 (D-LABEL append)
+    /// A copy of a spell or ability on the stack, `times` over (CR 707.10, 707.10c).
+    CopySpell(Box<CopySpell>),
 }
 
 /// An ability's announced targets and its effects in order.

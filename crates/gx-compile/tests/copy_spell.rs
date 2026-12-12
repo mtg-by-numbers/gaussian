@@ -1,0 +1,122 @@
+//! `Effect::CopySpell` compiles (CR 707.10, 707.10c, 112.2): one
+//! `COPY_STACK_OBJECT` for each copy, the spell as the target's register or
+//! `ctx.self`, the seat the copy's controller; a loop's body refuses it.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_compile::routine::assemble_text;
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::effect::{CopySpell, Effect};
+use gx_ir::filter::{ObjRef, PlayerRef};
+use gx_ir::players::{ForEach, Seats};
+use gx_ir::value::Value as Num;
+
+fn face_rec(card_json: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Test".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json::parse(card_json.as_bytes()).expect("valid json"),
+    }
+}
+
+/// An instant with one spell target and one copy of it; the test replaces the effects.
+const SAMPLE: &str = r#"{"characteristics":{"card_types":["Instant"],"supertypes":[],"subtypes":[],
+    "mana_cost":[{"Generic":1}],"power_toughness":null},
+    "abilities":[{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[
+    {"chooser":null,"constraints":[],"count":{"Exactly":{"kind":"Constant","args":1}},
+    "distribute":null,"filter":{"kind":"Any"},"kind":{"Object":{"kind":"Spell","zones":["Stack"]}},
+    "players":null,"slot":0}]},
+    "body":{"instructions":[{"kind":"Effect","args":{"result":4294967295,"operation":
+    {"kind":"CopyOnStack","args":{"actor":{"kind":"One","args":{"kind":"AbilityController"}},
+    "card":null,"exceptions":[],"object":{"kind":"Target","args":{"slot":0,"index":0}},
+    "targets":"May","times":{"kind":"Constant","args":1}}}}}]}}}]}"#;
+
+fn card(effects: Vec<Effect>) -> Card {
+    let mut card = lower::lower(&face_rec(SAMPLE)).expect("the sample lowers");
+    let [Ability::Spell(body)] = card.abilities.as_mut_slice() else {
+        panic!("one spell");
+    };
+    body.effects = effects;
+    card
+}
+
+fn copy(spell: ObjRef, controller: PlayerRef, n: i32, retarget: bool) -> Effect {
+    Effect::CopySpell(Box::new(CopySpell {
+        spell,
+        controller,
+        times: Num::Fixed(n),
+        retarget,
+    }))
+}
+
+fn compile(effects: Vec<Effect>) -> Result<String, String> {
+    let row = layout::compile(&card(effects), &Subtypes::default())?;
+    Ok(format!("{:?}", row.ops))
+}
+
+fn want(text: &str) -> String {
+    format!("{:?}", assemble_text(text).expect("expected ops"))
+}
+
+/// CR 707.10: a copy of the target spell, controlled by the ability's controller.
+#[test]
+fn a_target_spell_is_copied() {
+    let got = compile(vec![copy(ObjRef::Target(0), PlayerRef::You, 1, true)]);
+    assert_eq!(got, Ok(want("COPY_STACK_OBJECT r1, r0, ctx.controller\nRET")));
+}
+
+/// CR 707.10, 112.2: the source itself, twice, each copy into its own register,
+/// controlled by the target's last controller (read once, before the copies).
+#[test]
+fn the_source_is_copied_for_another_player_twice() {
+    let got = compile(vec![copy(
+        ObjRef::Source,
+        PlayerRef::ControllerOf(ObjRef::Target(0)),
+        2,
+        true,
+    )]);
+    let ops = "GET r1, r0, #4\nCOPY_STACK_OBJECT r2, ctx.self, r1\n\
+               COPY_STACK_OBJECT r3, ctx.self, r1\nRET";
+    assert_eq!(got, Ok(want(ops)));
+}
+
+/// Each refusal names its reason: the op flushes and suspends, so a loop's
+/// body cannot hold it; the same targets and a count that is not a constant
+/// wait for the op's flag and for a loop.
+#[test]
+fn what_the_op_cannot_do_refuses_by_name() {
+    let one = || copy(ObjRef::Target(0), PlayerRef::You, 1, true);
+    let in_loop = Effect::ForEachPlayer(Box::new(ForEach {
+        binding: 0,
+        seats: Seats::Opponents,
+        body: vec![one()],
+    }));
+    let same = copy(ObjRef::Target(0), PlayerRef::You, 1, false);
+    let x = Effect::CopySpell(Box::new(CopySpell {
+        times: Num::X,
+        ..match one() {
+            Effect::CopySpell(c) => *c,
+            _ => unreachable!(),
+        }
+    }));
+    for (e, why) in [
+        (in_loop, "engine:copy spell in a loop"),
+        (same, "engine:copy spell same targets"),
+        (x, "engine:copy spell times"),
+        (copy(ObjRef::Target(0), PlayerRef::You, 4, true), "engine:copy spell times"),
+    ] {
+        assert_eq!(compile(vec![e]), Err(why.to_string()));
+    }
+}

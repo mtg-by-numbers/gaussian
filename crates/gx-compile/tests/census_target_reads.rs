@@ -643,6 +643,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         // CR 701.34a, 701.36a: proliferate and populate read no target; their
         // player is the ability's controller.
         Effect::Proliferate(_) | Effect::Populate(_) => {}
+        Effect::CopySpell(x) => {
+            obj_ref(x.spell, seen);
+            player_ref(x.controller, seen);
+        }
         Effect::AddCombatAfterThis
         | Effect::CreateEmblem(_)
         | Effect::LoseGame(_)

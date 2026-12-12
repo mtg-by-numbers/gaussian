@@ -36,7 +36,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 707.10 | Copying a spell or ability puts a copy on the stack; it is not cast or activated | `gx-core::exec` `COPY_STACK_OBJECT` | `op` | follows; gx partial (707.10 partial) |
 | 707.10a | Spell copies outside the stack, and card copies outside the stack or battlefield, cease to exist | `gx-core::control::sba` (704.5d) | `check` | follows; gx partial (707.10a partial) |
 | 707.10b | An ability copy has the original's source | `gx-core::exec` copy keeps the source ObjRef | `op` | follows; gx not-impl: no scenario cites it |
-| 707.10c | The copy's controller may choose new targets | `gx-core::control::choose` new-targets decision during the copying resolution; `gx-core::exec` `restart_copy` (`copy_stack.rs`) | `decision` | follows: a target no longer legal cannot be kept; gx follows |
+| 707.10c | The copy's controller may choose new targets | `gx-core::control::choose` new-targets decision during the copying resolution, posed to the copy's controller, who need not be the player resolving (`control::resolve::begin_cast`); `gx-core::exec` `restart_copy` (`copy_stack.rs`) | `decision` | follows: a target no longer legal cannot be kept; gx follows |
 | 707.10d | A copy for each player or object the original could target | `gx-core::exec` loop over `gx-core::target` legal candidates | `op` | partial; gx not-impl: no scenario cites it |
 | 707.10e | A copy with a specified new target | `gx-core::exec` copy with target operand | `op` | partial; gx not-impl: no scenario cites it |
 | 707.10f | A permanent spell copy becomes a token as it resolves | `gx-core::control::resolve` (608.3f) | `frame` | follows; gx partial (707.10f partial) |
@@ -58,7 +58,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 6 rows</summary>
+<summary>Full numbers: scenarios, 7 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -67,6 +67,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Copy with "except it isn't legendary" of a legendary creature with a CDA | 707.9b, 707.9d |
 | Copy a spell and choose new targets; the copy is not cast (no cast trigger) | 707.10, 707.10c |
 | Copy a permanent spell: resolves as a token | 707.10f |
+| A real card copies a target spell, or the spell it is, and its copy's controller (the card's, or another player it names) chooses the new target; the copy is not cast (`scenarios/707/a-real-spell-copy-*.scn`, `a-real-flashback-spell-copies-itself-once.scn`) | 707.10, 707.10c, 112.2 |
 | Token copy of a transformed permanent can transform back | 707.8, 707.8a |
 
 </details>
