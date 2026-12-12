@@ -11,6 +11,7 @@ use crate::derive::{self, Facts, Program, Refresh};
 use gx_state::event::emit::ce_scope;
 use gx_state::zone;
 
+mod history;
 mod reached;
 use reached::reached;
 
@@ -612,18 +613,7 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         // A counted size (CR 604.3, 613.4a) adds the battlefield and the
         // counting objects to R.
         if counted {
-            counted_reach(
-                ReachRead {
-                    facts: r.facts,
-                    prog: r.prog,
-                    chars: r.parts.chars,
-                },
-                r.parts.ce_orders,
-                r.parts.ce_entries,
-                set,
-                words,
-                &mut out,
-            );
+            history::counted(r.prog, (facts, &*r.parts), set, words, &mut out);
         }
         // A live removal of abilities (CR 613.1f): every slot an entry can
         // reach, which holds whatever a counted size reads but the graveyards
