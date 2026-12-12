@@ -508,7 +508,7 @@
           "end": "2026-12-12",
           "state": "planned",
           "from": "{m1.blocked} cards blocked",
-          "measure": "run on the four committed lists by hand; not on every merge yet",
+          "measure": "runs in CI on the four embedded M1 lists (pull requests touching gx-bench or its dependencies and main's full gate); m1_progress also prints the four embedded M3 lists",
           "after": [
             "M1-TAIL"
           ],

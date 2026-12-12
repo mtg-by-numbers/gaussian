@@ -704,19 +704,23 @@ stand-ins per deck, `commander` whether its commander was stood in, and
 deck order, Oracle ids only (`unresolved` for a line that named no card). A run
 with no stand-ins writes the stamp with zeros (digest `0000000000000000`), never omits it.
 
-**M1 verdict** (`crates/gx-bench/tests/m1_precons.rs`, `m1_verdict`, ignored by
-default): decides whether milestone M1 is met on four real preconstructed
-Commander lists without stand-ins. The four `.ids.tsv` lists are committed
-under `crates/gx-bench/tests/m1/` as Oracle ids only (owner rows D-M1 and
-D-M3), so `GX_DECKS_DIR` is no longer needed for the M1 command. It loads those
-lists and the pinned card release (an absent release or list is `M1: NOT MET`,
-never a pass), links every card into one program, checks one commander per list
-and the Commander deck rules (CR 903.5a, 903.5b, 903.5c), plays eight seeded
-four-seat games to completion within the turn cap with zero stalls and zero
-armed allocations (CR 104; a draw counts as ended), and replays the first seed
-to confirm determinism. Run
-`GX_ORACLE_REQUIRE=1 cargo test -p gx-bench --test tests m1_precons:: -- --ignored --nocapture 2>&1 | grep '^M1'`;
-the plain `m1_progress` test prints per-list compile progress and the link
+**M1 verdict** (`crates/gx-bench/tests/m1_precons.rs`, `m1_verdict`): decides
+whether milestone M1 is met on four real preconstructed Commander lists without
+stand-ins. The four `.ids.tsv` lists are committed under
+`crates/gx-bench/tests/m1/` as Oracle ids only (owner rows D-M1 and D-M3) and
+embedded at compile time with `include_str!`, so an absent list is impossible
+and `GX_DECKS_DIR` is not used. `m1_verdict` runs by default: a missing card
+release skips unless `GX_ORACLE_REQUIRE` is set (as in the other data tests),
+and under Bazel the pinned release is declared test data so the verdict runs on
+every pull request touching `gx-bench` or its dependencies and on the scheduled
+full gate on main. It links every card into one program, checks one commander
+per list and the Commander deck rules (CR 903.5a, 903.5b, 903.5c), plays eight
+seeded four-seat games to completion within the turn cap with zero stalls and
+zero armed allocations (CR 104; a draw counts as ended), and replays the first
+seed to confirm determinism. Run
+`GX_ORACLE_REQUIRE=1 cargo test -p gx-bench --test tests m1_precons:: -- --nocapture 2>&1 | grep '^M1'`;
+the `m1_progress` test prints per-list compile progress for the four M1 lists
+and the four committed M3 lists (`plus-093` to `plus-096`), plus the M1 link
 verdict.
 
 **Substituted lists** (`crates/gx-bench/tests/m1_precons.rs`, `m1_sub_verdict`,
