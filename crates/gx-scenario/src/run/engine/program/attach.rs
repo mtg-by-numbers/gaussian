@@ -6,7 +6,7 @@ use super::super::mutant::Mutation;
 use super::ability::{ABILITIES, AbilityRow};
 use super::{pips, regs_of, routine, statics::STATIC_ROUTINES};
 use crate::dsl::{AttachWords, EquipQuality};
-use gx_prog::filter::{Clause, Filter, sig};
+use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, sig};
 use gx_prog::spell::{Target, Timing};
 use gx_view::ce::part::{Face, Part, Static, zone_bit};
 
@@ -62,12 +62,24 @@ fn equip_row(
         Mutation::EquipReattaches => "UNATTACH ctx.self; ATTACH_TO ctx.self, r0; RET",
         _ => "ATTACH_TO ctx.self, r0; RET",
     };
+    let mut filter = equip_filter(quality);
+    if mutation == Mutation::Attach(crate::run::engine::mutant::attach::M::EquipExcludesSource) {
+        // Mutant: the source is not one of its own equip's targets.
+        filter.atoms[0] = Atom {
+            kind: atom::SOURCE,
+            cmp: cmp::NE,
+            value: 1,
+            clauses: 0,
+        };
+        filter.atoms_n = 1;
+        filter = filter.with_reads();
+    }
     Ok(AbilityRow {
         cost: pips(cost, false)?,
         targets: vec![Target {
             zones: zone_bit::BATTLEFIELD | Target::YOURS,
             types: 1 << 3,
-            filter: equip_filter(quality),
+            filter,
             ..Target::default()
         }],
         timing: if mutation == Mutation::EquipAnyTime {
