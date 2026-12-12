@@ -32,7 +32,7 @@ use gx_policy::Ctx as PolCtx;
 use gx_policy::Replay;
 
 use super::arm::{Arm, Pos};
-use super::game::{self, N, Played, St, Tables};
+use super::game::{self, Played, St, Tables};
 use super::stats;
 use super::train::Trainer;
 
@@ -43,7 +43,7 @@ pub fn cards() -> &'static str {
 
 /// One digest per deck: FNV-1a 64 over its commander and its library ids.
 pub fn decks(t: &Tables) -> Vec<u64> {
-    (0..N)
+    (0..t.seats)
         .map(|s| {
             let ids = core::iter::once(t.commanders[s]).chain(t.decks[s].iter().copied());
             rec::fnv64(&ids.flat_map(u16::to_le_bytes).collect::<Vec<u8>>())
@@ -52,7 +52,7 @@ pub fn decks(t: &Tables) -> Vec<u64> {
 }
 
 /// The run's identity: `arms` are the listed arms' labels.
-pub fn header(t: &Tables, commit: &str, arms: [String; N], cap: u64) -> Header {
+pub fn header(t: &Tables, commit: &str, arms: impl Into<Vec<String>>, cap: u64) -> Header {
     Header {
         commit: commit.to_owned(),
         cards: cards().to_owned(),
@@ -121,16 +121,25 @@ impl Tape {
     }
 
     /// The game's frame.
-    pub(crate) fn game(self, seed: u64, rotation: usize, r: &Result<Played, String>) -> Game {
+    pub(crate) fn game(
+        self,
+        seats: usize,
+        seed: u64,
+        rotation: usize,
+        r: &Result<Played, String>,
+    ) -> Game {
         let (end, winners, left, place2, stall) = match r {
             Ok(p) => (
                 if p.over { End::Over } else { End::Capped },
                 p.winners,
                 p.left,
-                stats::places(p).map(|x| (x * 2.0).round() as u8).into(),
+                stats::places(p)[..p.seats]
+                    .iter()
+                    .map(|&x| (x * 2.0).round() as u8)
+                    .collect(),
                 String::new(),
             ),
-            Err(e) => (End::Stalled, 0, 0, vec![0; N], e.clone()),
+            Err(e) => (End::Stalled, 0, 0, vec![0; seats], e.clone()),
         };
         Game {
             seed,
@@ -243,7 +252,7 @@ pub fn play(
     t: &Tables,
     seed: u64,
     rotation: usize,
-    arms: &mut [Box<dyn Arm + '_>; N],
+    arms: &mut [Box<dyn Arm + '_>],
     cap: u64,
     s: &mut Sinks,
 ) -> Result<Played, String> {
@@ -256,7 +265,7 @@ pub fn play_rotated(
     seed: u64,
     rotation: usize,
     deck_shift: usize,
-    arms: &mut [Box<dyn Arm + '_>; N],
+    arms: &mut [Box<dyn Arm + '_>],
     cap: u64,
     s: &mut Sinks,
 ) -> Result<Played, String> {
@@ -277,7 +286,7 @@ pub fn play_rotated(
         s.train.as_mut(),
     );
     if let (Some(w), Some(tape)) = (s.game.as_mut(), tape) {
-        w.write(&tape.game(seed, rotation, &r));
+        w.write(&tape.game(t.seats, seed, rotation, &r));
     }
     r
 }
@@ -306,10 +315,10 @@ pub fn check(h: &Header, t: &Tables, commit: &str) -> Result<(), rec::Refused> {
 /// identical-arm pod whose recorded opening hash matches `deck_shift` rather
 /// than `0`.
 pub(crate) fn replay_shift(t: &Tables, h: &Header, g: &Game) -> usize {
-    if h.arms.len() != N || !h.arms.iter().all(|a| *a == h.arms[0]) {
+    if h.arms.len() != t.seats || !h.arms.iter().all(|a| *a == h.arms[0]) {
         return 0;
     }
-    let cand = super::seats::deck_shift(g.seed, usize::from(g.rotation));
+    let cand = super::seats::deck_shift(g.seed, usize::from(g.rotation), t.seats);
     if cand == 0 {
         return 0;
     }
@@ -334,11 +343,12 @@ pub(crate) fn replay_shift(t: &Tables, h: &Header, g: &Game) -> usize {
 pub fn replay(t: &Tables, h: &Header, g: &Game) -> Result<(), String> {
     let shift = replay_shift(t, h, g);
     let r = Rc::new(RefCell::new(Replay::new(&g.choices)));
-    let mut arms: [Box<dyn Arm + '_>; N] =
-        core::array::from_fn(|_| Box::new(Replayed(Rc::clone(&r))) as Box<dyn Arm + '_>);
+    let mut arms: Vec<Box<dyn Arm + '_>> = (0..t.seats)
+        .map(|_| Box::new(Replayed(Rc::clone(&r))) as Box<dyn Arm + '_>)
+        .collect();
     let mut tape = Tape::default();
     let got = game::play_rotated(t, g.seed, shift, &mut arms, h.cap, Some(&mut tape), None);
-    let again = tape.game(g.seed, usize::from(g.rotation), &got);
+    let again = tape.game(t.seats, g.seed, usize::from(g.rotation), &got);
     let (used, out) = (r.borrow().used(), r.borrow().ran_out());
     agree(g, &again, used, out)
 }

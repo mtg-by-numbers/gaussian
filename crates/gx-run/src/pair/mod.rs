@@ -52,6 +52,8 @@ pub mod census_doc;
 pub mod clair_arm;
 mod cli;
 pub mod game;
+#[cfg(test)]
+mod game_seats_tests;
 mod json;
 mod par;
 pub mod record;
@@ -66,13 +68,9 @@ pub mod train;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use game::N;
 use gx_policy::Policies;
 use json::{Decks, Report, SeatRow};
 use stats::Estimate;
-
-/// Four rotations of a seed: one candidate seat each.
-const ROTATIONS: usize = N;
 
 use cli::parse;
 
@@ -97,7 +95,7 @@ struct Args {
     /// `--rule FILE`: the `[rule]` table that gave settings.
     rule: Option<seq::rule::Source>,
     /// `--seats W,X,Y,Z`: the four arms of a four-arm run, in listed order.
-    seats: Option<[String; N]>,
+    seats: Option<Vec<String>>,
     /// `--seats-self-check`: with `--seats X,X,X,X`, skip deck rotation and
     /// check the pairing as `--self-check` does.
     seats_self_check: bool,
@@ -120,8 +118,10 @@ struct Args {
     train_samples_per_seat: Option<u32>,
     /// `--jobs N`: parallel worker threads across seeds (1 = serial).
     jobs: usize,
-    /// `--rotations N`: rotations per seed (`1..=4`, default `4`).
+    /// `--rotations N`: rotations per seed (`1..=game_seats`, default `game_seats`).
     pub(crate) rotations: usize,
+    /// `--game-seats S`: seats in the game (`2..=4`, default `4`).
+    pub(crate) game_seats: usize,
 }
 
 impl Args {
@@ -153,7 +153,7 @@ impl Args {
     /// the listed arms' labels (the first is the one a training record
     /// samples); each `None` without its flag. A file is the result file's
     /// stem in its DIR.
-    fn recorder(&self, t: &game::Tables, arms: [String; N]) -> Result<record::Sinks, String> {
+    fn recorder(&self, t: &game::Tables, arms: Vec<String>) -> Result<record::Sinks, String> {
         if self.record.is_none() && self.train.is_none() {
             return Ok(record::Sinks::default());
         }
@@ -183,9 +183,10 @@ impl Args {
             } else {
                 0
             };
+            let (enc, com) = (&self.encoder, &self.commit);
+            let tr = train::Trainer::create(&path, enc, com, &label, digest, t.seats)?;
             sinks.train = Some(
-                train::Trainer::create(&path, &self.encoder, &self.commit, &label, digest)?
-                    .with_all_seats(self.train_all_seats)
+                tr.with_all_seats(self.train_all_seats)
                     .with_pol_min_sims(self.train_pol_min_sims)
                     .with_record_leaves(self.train_record_leaves)
                     .with_samples_per_seat(self.train_samples_per_seat),
@@ -257,8 +258,8 @@ fn series(rows: &[Row], a: &Args, score: impl Fn(&Row) -> f64) -> Vec<Option<f64
 }
 
 /// The candidate's win share at each seat, over the seeds.
-fn by_seat(rows: &[Row]) -> Vec<SeatRow> {
-    (0..ROTATIONS)
+fn by_seat(rows: &[Row], seats: usize) -> Vec<SeatRow> {
+    (0..seats)
         .map(|seat| {
             let games: Vec<f64> = rows
                 .iter()
@@ -276,9 +277,14 @@ fn by_seat(rows: &[Row]) -> Vec<SeatRow> {
 }
 
 fn table(a: &Args) -> Result<game::Tables, String> {
-    match &a.lists {
-        Some(dir) => game::lists(Path::new(dir), a.decks.as_deref(), a.standins),
-        None => game::fixed(),
+    let t = match &a.lists {
+        Some(dir) => game::lists_for(Path::new(dir), a.decks.as_deref(), a.game_seats, a.standins)?,
+        None => game::fixed()?,
+    };
+    if t.seats == a.game_seats {
+        Ok(t)
+    } else {
+        t.with_seats(a.game_seats)
     }
 }
 
@@ -296,17 +302,21 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     let field = arm::arm(policies, &a.field, &t.book, &t.facts)?
         .name()
         .to_owned();
-    let mut w = a.recorder(&t, [&candidate, &field, &field, &field].map(String::clone))?;
+    let listed: Vec<String> = (0..t.seats)
+        .map(|s| if s == 0 { &candidate } else { &field }.clone())
+        .collect();
+    let mut w = a.recorder(&t, listed)?;
     let rows = schedule(policies, a, &t, &mut w)?;
     let (win_seeds, place_seeds) = (series(&rows, a, |r| r.share), series(&rows, a, |r| r.place));
     let (win_blocks, place_blocks) = (stats::flat(&win_seeds), stats::flat(&place_seeds));
-    let win_share = stats::estimate(&win_blocks, 0.25);
-    let place = stats::estimate(&place_blocks, 2.5);
+    let (win_null, place_null) = stats::nulls(t.seats);
+    let win_share = stats::estimate(&win_blocks, win_null);
+    let place = stats::estimate(&place_blocks, place_null);
     let seq = a
         .seq
         .map(|d| seq::read(&win_seeds, &place_seeds, d, &a.bounds));
     let dropped = stats::dropped(rows.iter().filter(|r| r.played.is_none()).map(|r| r.seed));
-    let by_seat = by_seat(&rows);
+    let by_seat = by_seat(&rows, t.seats);
     let games = rows.len() as u64;
     let stalled = rows.iter().filter(|r| r.played.is_none()).count() as u64;
     let capped = rows
@@ -326,7 +336,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
         commit: &a.commit,
         command: argv,
         rule: a.rule.as_ref(),
-        seats: N,
+        seats: t.seats,
         decks,
         candidate: &candidate,
         field: &field,
@@ -454,10 +464,11 @@ fn self_check(rows: &[Row], a: &Args, win_share: Estimate, place: Estimate) -> R
     let name = a.self_check.as_deref().unwrap_or("?");
     for seed in a.seeds.0..=a.seeds.1 {
         let seed_rows: Vec<&Row> = rows.iter().filter(|r| r.seed == seed).collect();
-        if seed_rows.len() != ROTATIONS {
+        if seed_rows.len() != a.game_seats {
             return Err(format!(
-                "self-check {name}: seed {seed} played {} games, {ROTATIONS} needed",
-                seed_rows.len()
+                "self-check {name}: seed {seed} played {} games, {} needed",
+                seed_rows.len(),
+                a.game_seats
             ));
         }
         let first = seed_rows[0].played.as_ref().ok_or_else(|| {
@@ -500,15 +511,16 @@ fn self_check(rows: &[Row], a: &Args, win_share: Estimate, place: Estimate) -> R
                 .zip(e.hi)
                 .is_some_and(|(lo, hi)| (hi - lo).abs() < 1e-12)
     };
-    if !at_null(win_share, 0.25) {
+    let (win_null, place_null) = stats::nulls(a.game_seats);
+    if !at_null(win_share, win_null) {
         return Err(format!(
-            "self-check {name}: win share {} is not 0.25 with zero width",
+            "self-check {name}: win share {} is not {win_null} with zero width",
             span(win_share)
         ));
     }
-    if !at_null(place, 2.5) {
+    if !at_null(place, place_null) {
         return Err(format!(
-            "self-check {name}: place {} is not 2.5 with zero width",
+            "self-check {name}: place {} is not {place_null} with zero width",
             span(place)
         ));
     }

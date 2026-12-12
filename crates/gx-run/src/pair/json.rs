@@ -240,7 +240,7 @@ pub struct ArmRow {
     /// Its place over the seed blocks.
     pub place: Estimate,
     /// Its mean win share at each seat, `None` where it played no game.
-    pub by_seat: [Option<f64>; 4],
+    pub by_seat: Vec<Option<f64>>,
     /// Its sequential read, when `--seq` asked for one.
     pub seq: Option<Seq>,
     /// Its win-share block of every seed played, in seed order.
@@ -604,7 +604,7 @@ mod tests {
                 arm: (*name).to_owned(),
                 win_share: interval(&[0.0, 0.5], 0.25),
                 place: interval(&[2.0, 3.0], 2.5),
-                by_seat: [Some(0.5), None, Some(0.0), Some(0.25)],
+                by_seat: vec![Some(0.5), None, Some(0.0), Some(0.25)],
                 seq: None,
                 win_blocks: vec![0.0, 0.5],
                 place_blocks: vec![2.0, 3.0],
