@@ -28,7 +28,7 @@
 //! Cost: none when absent; present, one pass over the discarding hand, and a
 //! `Choose` frame when the player must pick.
 
-use gx_prog::op::{Ctx, Instr};
+use gx_prog::op::{Ctx, Instr, Opcode};
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -68,28 +68,7 @@ impl Exec<'_> {
             _ => return Ok(()),
         };
         if mode != 0 {
-            // Each player (1) or each opponent (2): every seat chooses in
-            // APNAP order from the active seat, then all discard at once
-            // (CR 101.4). A seat holding no more than `n` cards discards
-            // them all without a choice. `reg` tells the `Resolve` frame
-            // which: 1, or 2 plus the controller (who is left out).
-            if self.open {
-                return Err(ExecError::BatchNested(pc));
-            }
-            let k = u8::try_from(n.min(255)).map_err(|_| bad)?;
-            let reg = if mode == 1 {
-                1
-            } else {
-                2 + self.ctx_of(Ctx::Controller) as u8
-            };
-            return Err(ExecError::Choose {
-                pc: pc.wrapping_add(1),
-                kind: kind::HAND,
-                seat: self.ctx_of(Ctx::Active) as u8,
-                min: k,
-                max: k,
-                reg,
-            });
+            return self.discard_each(n, mode, pc, op);
         }
         let hand = zone::hand(usize::from(seat));
         let h = {
@@ -119,6 +98,46 @@ impl Exec<'_> {
                 reg: 0,
             });
         }
+        self.discard_hand(g, seat, h, pc)
+    }
+
+    /// `DISCARD` of each player (`mode` 1) or each opponent (2): the suspension
+    /// that asks every seat in turn.
+    fn discard_each(&mut self, n: usize, mode: u16, pc: u16, op: Opcode) -> Result<(), ExecError> {
+        let bad = ExecError::Operand { pc, op };
+        // Each player (1) or each opponent (2): every seat chooses in
+        // APNAP order from the active seat, then all discard at once
+        // (CR 101.4). A seat holding no more than `n` cards discards
+        // them all without a choice. `reg` tells the `Resolve` frame
+        // which: 1, or 2 plus the controller (who is left out).
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
+        let k = u8::try_from(n.min(255)).map_err(|_| bad)?;
+        let reg = if mode == 1 {
+            1
+        } else {
+            2 + self.ctx_of(Ctx::Controller) as u8
+        };
+        Err(ExecError::Choose {
+            pc: pc.wrapping_add(1),
+            kind: kind::HAND,
+            seat: self.ctx_of(Ctx::Active) as u8,
+            min: k,
+            max: k,
+            reg,
+        })
+    }
+
+    /// Every card of the seat's hand of `h` cards goes to its graveyard, in order.
+    fn discard_hand<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        seat: u8,
+        h: usize,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let hand = zone::hand(usize::from(seat));
         // Every card goes: no choice (CR 101.3).
         let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
         for i in 0..h {
