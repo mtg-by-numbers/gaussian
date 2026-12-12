@@ -124,6 +124,7 @@ impl super::Mutation {
             Self::EngCostFilter(m) => Some(super::eng_cost_filter::toggle(m)),
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
             Self::CastFromCond(m) => super::cast_from_cond::toggle(m),
+            Self::CastZoneEvent(m) => super::cast_zone_event::toggle(m),
             Self::ReplProgramFilter(m) => super::repl_program_filter::toggle(m),
             Self::CastMainPhase(m) => Some(super::cast_main_phase::toggle(m)),
             Self::NoteObjects(m) => Some(super::note_objects::toggle(m)),
