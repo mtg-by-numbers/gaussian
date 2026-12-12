@@ -327,6 +327,26 @@ pub trait Program {
         let _ = routine;
         gx_prog::spell::ModePick::ONE
     }
+    /// The weight of each mode of modal spell `routine` toward its
+    /// `ModePick::budget` (CR 107.18, 700.2i), by mode bit; empty (every
+    /// mode weighs 1) by default.
+    fn mode_weights(&self, routine: u16) -> &[u8] {
+        let _ = routine;
+        &[]
+    }
+    /// The cost each mode of modal spell `routine` adds to its total when
+    /// chosen (CR 700.2h, 702.172a), by mode bit; empty by default.
+    fn mode_costs(&self, routine: u16) -> &[gx_prog::spell::Pips] {
+        let _ = routine;
+        &[]
+    }
+    /// The modes of `routine` that are a repeat of the mode just before them
+    /// (CR 700.2d): bit `v` is set when mode `v` is chosen only once mode
+    /// `v - 1` is. 0 by default.
+    fn mode_same(&self, routine: u16) -> u32 {
+        let _ = routine;
+        0
+    }
     /// How long modal trigger `routine` remembers its source's chosen modes
     /// (`gx_prog::spell::mode_history`, `NONE` by default; CR 700.2b, 603.3c).
     fn mode_history(&self, routine: u16) -> u8 {

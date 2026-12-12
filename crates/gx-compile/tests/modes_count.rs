@@ -83,6 +83,7 @@ fn choose_two_pick_compiles_with_mode_pick_and_mask_tests() {
             min: 2,
             max: 2,
             surcharge: [0; 8],
+            budget: 0,
         }
     );
     let ops = opcodes(&row.ops);
@@ -135,6 +136,7 @@ fn escalate_surcharge_compiles_into_mode_pick_and_identity() {
             min: 1,
             max: 3,
             surcharge: [0, 0, 0, 0, 1, 0, 0, 0],
+            budget: 0,
         }
     );
     // Green bit (bit 4) is included in colour identity from the surcharge.

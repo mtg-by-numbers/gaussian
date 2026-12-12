@@ -300,6 +300,9 @@ impl Program for OracleBook {
         fn up_to_targets(&self, routine: u16) -> u16;
         fn target_counts(&self, routine: u16) -> u16;
         fn mode_pick(&self, routine: u16) -> ModePick;
+        fn mode_weights(&self, routine: u16) -> &[u8];
+        fn mode_costs(&self, routine: u16) -> &[gx_prog::spell::Pips];
+        fn mode_same(&self, routine: u16) -> u32;
         fn mode_history(&self, routine: u16) -> u8;
         fn trigger_cond_members(&self, routine: u16) -> [Cond; 2];
         fn has_hand_abilities(&self) -> bool;

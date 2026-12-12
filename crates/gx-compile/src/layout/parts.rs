@@ -256,6 +256,7 @@ pub(super) fn spell_modes(row: &mut super::Row, b: &gx_ir::effect::Body) -> Resu
                 min: p.min,
                 max: p.max,
                 surcharge,
+                budget: 0,
             };
         }
         _ if has_modal_pick(&b.effects) => return Err("engine:modes pick".into()),

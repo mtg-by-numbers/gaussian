@@ -404,6 +404,7 @@ fn real_book_serves_mode_pick_and_trigger_modes() {
             min: 1,
             max: 3,
             surcharge: [0, 0, 0, 0, 1, 0, 0, 0],
+            budget: 0,
         }
     );
 

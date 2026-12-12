@@ -333,6 +333,7 @@ const SAMPLE_PICK: gx_prog::spell::ModePick = gx_prog::spell::ModePick {
     min: 1,
     max: 3,
     surcharge: [0, 0, 0, 0, 1, 0, 0, 0],
+    budget: 0,
 };
 const SAMPLE_PART: Part = Part {
     ext: 0,

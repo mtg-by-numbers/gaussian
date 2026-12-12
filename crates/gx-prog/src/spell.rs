@@ -184,7 +184,7 @@ impl Spell<'_> {
 /// a "choose one" spell reads [`ModePick::ONE`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ModePick {
-    /// The fewest modes chosen (at least 1).
+    /// The fewest modes chosen (at least 1; 0 only with a `budget`, CR 700.2i).
     pub min: u8,
     /// The most modes chosen; a mode is chosen at most once (CR 700.2d).
     pub max: u8,
@@ -192,14 +192,29 @@ pub struct ModePick {
     /// 702.120a escalate, 601.2f); zero when there is none. Only with `min`
     /// 1: the cast listing's total holds no surcharge (one mode pays none).
     pub surcharge: Pips,
+    /// The most the chosen modes' weights (`Program::mode_weights`) may sum
+    /// to (CR 107.18, 700.2i); 0 when the spell has no budget.
+    pub budget: u8,
 }
 
 impl ModePick {
+    /// The fewest modes the stage must have before `DONE` (CR 700.2a): at
+    /// least 1, unless the spell has a budget (a pawprint spell may choose
+    /// none, CR 700.2i).
+    pub const fn least(&self) -> u8 {
+        if self.min == 0 && self.budget == 0 {
+            1
+        } else {
+            self.min
+        }
+    }
+
     /// "Choose one": exactly one mode, no surcharge (CR 700.2a).
     pub const ONE: ModePick = ModePick {
         min: 1,
         max: 1,
         surcharge: [0; 8],
+        budget: 0,
     };
 }
 
