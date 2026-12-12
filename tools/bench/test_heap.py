@@ -302,6 +302,42 @@ class MassifRssAndTypeSizesTests(unittest.TestCase):
             self.assertEqual(info["body_lines"], 3)
 
 
+class LoweredCacheVanishTests(unittest.TestCase):
+    def test_file_deleted_between_listing_and_stat_is_skipped(self):
+        base = hp.scratch_dir()
+        with tempfile.TemporaryDirectory(dir=base, prefix="test-heap-vanish-") as td:
+            for key, n in (("0000000000000001", 1), ("0000000000000002", 2)):
+                with open(os.path.join(td, f"lowered-{key}.jsonl"), "w", encoding="utf-8") as f:
+                    f.write("gx-cache 1 %d %s\n" % (n, "0" * 64) + '{"a":1}\n' * n)
+            real_listdir = os.listdir
+
+            def listdir_then_delete(path):
+                names = real_listdir(path)
+                # the cache's eviction (or another job) removes a listed file
+                os.remove(os.path.join(td, "lowered-0000000000000001.jsonl"))
+                return names
+
+            with unittest.mock.patch.object(hp.os, "listdir", side_effect=listdir_then_delete):
+                info = hp.detect_lowered_cache(None, None, 2, td)
+            self.assertEqual(info["file_name"], "lowered-0000000000000002.jsonl")
+
+    def test_all_files_deleted_gives_none(self):
+        base = hp.scratch_dir()
+        with tempfile.TemporaryDirectory(dir=base, prefix="test-heap-vanish-") as td:
+            p = os.path.join(td, "lowered-0000000000000001.jsonl")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("x\n")
+            real_listdir = os.listdir
+
+            def listdir_then_delete(path):
+                names = real_listdir(path)
+                os.remove(p)
+                return names
+
+            with unittest.mock.patch.object(hp.os, "listdir", side_effect=listdir_then_delete):
+                self.assertIsNone(hp.detect_lowered_cache(None, None, 2, td))
+
+
 class LoudSkipWithoutValgrindTests(unittest.TestCase):
     def test_loud_skip_when_valgrind_missing(self):
         base = hp.scratch_dir()
