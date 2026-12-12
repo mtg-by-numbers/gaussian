@@ -10,6 +10,12 @@
 //! AbilityController }, AnyOf([Compare Equal Constant k]*))))` when the k are
 //! exactly `1..=m`, `m >= 1`: `1 + m`.
 //!
+//! "Cast this spell only during the declare attackers step and only if you've
+//! been attacked this step" is the `Require` of exactly those two conditions,
+//! `AllOf([Window(DeclareAttackers), PlayerState(AbilityController,
+//! BeingAttacked)])` in either order: `Casting::OnlyWhenAttacked` (CR 601.3,
+//! 508.1).
+//!
 //! Refused by shape, each counted under its own name: `shape:cast require
 //! polarity` (a `Require` of the comparison itself, which requires those turns
 //! instead of refusing them) and `shape:cast require` (another player, number,
@@ -62,10 +68,14 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// `NumberTest::AnyOf` the lane parses itself is lowered only here, so it is
 /// exempted only inside this exact ability (CR 601.3, 117.1a).
 fn exempt(a: &Value, k: &str) -> bool {
+    let a = presented(a);
+    if matches!(k, "Condition::PlayerState" | "PlayerState::BeingAttacked") {
+        return kind(a) == Some("Casting")
+            && one(args(a)).is_some_and(|(r, c)| r == "Require" && when_attacked(c));
+    }
     if k != "NumberTest::AnyOf" {
         return false;
     }
-    let a = presented(a);
     if kind(a) != Some("Casting") {
         return false;
     }
@@ -73,6 +83,20 @@ fn exempt(a: &Value, k: &str) -> bool {
         return false;
     };
     kind(condition) == Some("Not") && kind(args(condition)) == Some("Compare")
+}
+
+/// Whether `c` is "during the declare attackers step and you've been attacked
+/// this step", nothing more and nothing less (CR 601.3, 508.1).
+fn when_attacked(c: &Value) -> bool {
+    let step = |v: &Value| kind(v) == Some("Window") && args(v).str() == Some("DeclareAttackers");
+    let attacked = |v: &Value| {
+        kind(v) == Some("PlayerState")
+            && field(args(v), "state").str() == Some("BeingAttacked")
+            && kind(field(args(v), "player")) == Some("AbilityController")
+    };
+    kind(c) == Some("AllOf")
+        && matches!(args(c).arr(), Some([a, b])
+            if (step(a) && attacked(b)) || (attacked(a) && step(b)))
 }
 
 /// One ability: this lane's turns-begun cast restriction, else `None`.
@@ -87,6 +111,9 @@ fn ability(a: &Value) -> Answer<Ability> {
         // Every other cast rule is the shared casting family's.
         return None;
     };
+    if when_attacked(condition) {
+        return Some(Ok(Ability::Casting(Box::new(Casting::OnlyWhenAttacked))));
+    }
     // `Not` is what makes it a refusal of those turns; a bare comparison
     // requires them, and any other condition is not this shape.
     match kind(condition) {

@@ -41,6 +41,7 @@ fn copy_of(of: ObjRef, count: i32) -> Effect {
         who: PlayerRef::You,
         of,
         except: CopyExcept::default(),
+        tapped: false,
     }))
 }
 

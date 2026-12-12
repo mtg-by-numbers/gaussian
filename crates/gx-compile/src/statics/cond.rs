@@ -69,3 +69,7 @@ pub const START_YOUR_ENGINES: u8 = 19;
 /// least `n` seat counters of kind `id` ([`super::StaticRow::arg`] `(id, n)`,
 /// CR 122.1f, 611.3a, 102.2, 800.4a).
 pub const OPPONENT_SEAT_COUNTERS: u8 = 20;
+/// Applies only while the static's own source passes the filter beside the
+/// row ([`super::StaticRow::cond_filter`], CR 611.3a, 122.1): decided in the
+/// layer walk against the source's walk entry, counters and status.
+pub const SOURCE_MATCHES: u8 = 21;

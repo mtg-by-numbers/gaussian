@@ -1,0 +1,53 @@
+# A copy exception that removes the legendary supertype is a copiable value
+# (CR 707.9b): a token copy of a legendary creature made "not legendary" is
+# subject to no legend rule (CR 704.5j) beside its original, and a copy of
+# that token is not legendary either (CR 707.2).
+scenario two-token-copies-that-are-not-legendary-both-stay
+cites 707.9b
+source cr-rule 707.9b
+seats 4
+format duel
+tag copy token sba
+def "Queen Ysolde of the Fen" legendary creature 3/3
+def "Plain Echo Rite" sorcery cost {B} target creature token-copy-except not-legendary
+def "Second Echo Rite" sorcery cost {U} target creature does "CREATE_TOKEN_COPY r1, r0, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Queen Ysolde of the Fen" as @orig
+card p1 hand "Plain Echo Rite" as @rite
+card p1 hand "Second Echo Rite" as @second
+mana p1 {B}{U}
+await-copy @tok @orig
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @orig
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# No choice is offered: the original and its copy both stay.
+[expect]
+zone @orig battlefield
+zone @tok battlefield
+tokens p1 1 creature
+decision p1 priority main1
+
+[actions]
+p1 cast @second target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @orig battlefield
+zone @tok battlefield
+tokens p1 2 creature
+decision p1 priority main1

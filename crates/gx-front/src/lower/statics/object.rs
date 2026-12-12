@@ -3,7 +3,9 @@
 //! as this is attacking", CR 506.4) and the characteristics of the object the
 //! source is attached to ("as long as enchanted creature is red", "as long as
 //! equipped creature is legendary", CR 303.4, 301.5), which lower to
-//! `StaticCond::HostMatches` over the host's filter.
+//! `StaticCond::HostMatches` over the host's filter; any other test of the
+//! source itself ("as long as this has four or more counters") lowers to
+//! `StaticCond::SourceMatches`.
 
 use super::super::filter::filter;
 use super::super::{Refusal, args, kind};
@@ -29,6 +31,10 @@ pub(super) fn matches(a: &Value) -> Result<Option<StaticCond>, Refusal> {
     // CR 303.4, 301.5: the host of the static's source.
     if kind(o) == Some("AttachedTo") && kind(args(o)) == Some("Source") {
         return Ok(Some(StaticCond::HostMatches(Box::new(filter(f)?))));
+    }
+    // CR 611.3a, 122.1: any other test of the static's own source.
+    if source {
+        return Ok(Some(StaticCond::SourceMatches(Box::new(filter(f)?))));
     }
     Ok(None)
 }

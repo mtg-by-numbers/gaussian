@@ -25,6 +25,17 @@ fn a_turn_bound_is_one_record() {
     assert_eq!(r.after_turn(), 4);
 }
 
+/// CR 601.3, 508.1: "only if you've been attacked this step" is one record
+/// that names no turn and no cost.
+#[test]
+fn a_cast_only_when_attacked_is_one_record() {
+    let rows = row(&Casting::OnlyWhenAttacked).unwrap();
+    assert_eq!(rows.records.len(), 1);
+    let r = rows.records[0];
+    assert!(r.when_attacked());
+    assert_eq!((r.after_turn(), r.pips, r.alt.kind), (0, [0; 8], 0));
+}
+
 /// One face names one turn bound: a second is refused.
 #[test]
 fn a_second_turn_bound_is_refused() {

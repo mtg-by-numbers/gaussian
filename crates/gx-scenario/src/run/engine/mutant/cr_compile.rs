@@ -116,6 +116,14 @@ impl super::Mutation {
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
+            _ => self.rule_wide_toggle(),
+        }
+    }
+
+    /// [`Self::compile_toggle`] for the rule-wide groups, whose wrong engine
+    /// breaks a real card's compile too, and for the lanes listed after them.
+    const fn rule_wide_toggle(self) -> Option<&'static str> {
+        match self {
             // The rule-wide "restricted mana carries no restriction" (CR 106.6)
             // breaks a real card's restricted unit the same way.
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
