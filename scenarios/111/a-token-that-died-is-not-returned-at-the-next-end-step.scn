@@ -1,7 +1,6 @@
-# A real enchantment (Oracle id f475b636-eb7f-4dd7-bc87-a1af07064ffe): "Whenever
-# a creature dies, if another creature is on the battlefield, return that card
-# to the battlefield under its owner's control at the beginning of the next end
-# step." Four seats. A token that dies ceases to exist in the graveyard (CR
+# A real enchantment (Oracle id f475b636-eb7f-4dd7-bc87-a1af07064ffe): when a
+# creature dies while another one is on the battlefield, the dead card comes back
+# to its owner as the next end step begins. Four seats. A token that dies ceases to exist in the graveyard (CR
 # 111.7, 704.5d), so the delayed trigger finds no card: the end step passes
 # with nothing returned and nothing on the stack (CR 603.7c, 400.7).
 scenario a-token-that-died-is-not-returned-at-the-next-end-step
