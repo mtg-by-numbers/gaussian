@@ -898,6 +898,19 @@ answering the window with those abilities in slot order, less the
   greedy loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R,
   G, C order before generic and `{S}`). The search covers flexible sources, so
   it runs first whether or not the program has any (D-XPAR1).
+- **Planned once.** After a tap the new plan is the old one without that
+  source, so the rest of the plan is followed and not searched for again
+  (`autopay::kept`; a flexible source's type is still assigned on the pool
+  found). Why nothing better can have appeared: a subset that pays after the tap
+  pays before it together with the tapped source, and adding one and the same
+  lowest slot keeps the order of two subsets under all three keys. This holds
+  while the store moved by that tap alone, which each opening tests: the same
+  question, the pool as the plan said, one tapped bit moved, no facet moved but
+  `TAPPED`, `POOL`, `ACT_LOG` and `CONTROL`, and no `chars` output. A board with
+  a source whose count or condition reads tapped bits keeps no plan. A mana
+  trigger, a permanent that entered or a source that became a creature fails the
+  test, and the rule plans again. The rest lives in the `Ctx`, starts empty with
+  each `step` and is never part of the game.
 - **A source that costs mana, last.** When no mechanical, life or sacrificing
   step pays and the supply holds a coupled entry (`activate::filter`), the rule
   finds a filter (a mana ability of the coupled shape that is ready and adds a

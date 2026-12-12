@@ -49,7 +49,9 @@
 //!    the ability, so the total stays payable at each step; else the rule does
 //!    not pay and the window is posed as without the option.
 //!
-//! The rule reads only the store, so the same state gives the same plan.
+//! The rule reads only the store, so the same state gives the same plan. After a
+//! tap that moved nothing else the rest of the plan is followed, not searched for
+//! again (`kept`).
 
 use gx_prog::spell::Ability;
 use gx_state::event::{mana as unit, verify};
