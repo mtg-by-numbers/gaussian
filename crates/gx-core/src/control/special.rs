@@ -394,11 +394,11 @@ pub(super) fn list_with_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     seat: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    let mut lands = if land::may_play_empty(cx, seat)? {
-        SlotWalk::hand(cx.g, seat)
-    } else {
-        SlotWalk::empty()
-    };
+    let mut lands = SlotWalk::empty();
+    if land::may_play_empty(cx, seat)? {
+        lands = SlotWalk::hand(cx.g, seat);
+        land::beyond_hand(cx, seat, &mut lands)?;
+    }
     let mut fd = face_down_walk(cx);
     let faced = cx.env.derive.prog.features().faces;
     let mut pot = None;
