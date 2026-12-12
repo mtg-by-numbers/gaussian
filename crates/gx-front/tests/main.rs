@@ -145,6 +145,7 @@ files! {
     lowered_cache = "lowered_cache.rs",
     lure_and_tap_or_untap = "lure_and_tap_or_untap.rs",
     main_phase_begins = "main_phase_begins.rs",
+    mana_bundles = "mana_bundles.rs",
     mana_counted = "mana_counted.rs",
     mana_spent = "mana_spent.rs",
     mech_refusals = "mech_refusals.rs",

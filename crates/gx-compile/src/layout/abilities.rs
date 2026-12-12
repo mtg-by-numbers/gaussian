@@ -208,8 +208,10 @@ pub(super) fn abilities<'a>(
                     eff.next().unwrap_or_default(),
                 );
                 let shared_once = split.is_some().then_some(0x8000u16 | (idx as u16));
-                let parts = split.iter().flatten().map(|(b, id)| (b, *id));
-                for (b, id) in parts.chain(split.is_none().then_some((body, 0))) {
+                let whole = split.is_none().then(|| (cost.clone(), body.clone(), 0));
+                let parts = split.iter().flatten().cloned();
+                for (cost, b, id) in parts.chain(whole) {
+                    let (cost, b) = (&cost, &b);
                     if row.abilities.len() == MAX_ABILITIES {
                         return Err("engine:ability count".into());
                     }

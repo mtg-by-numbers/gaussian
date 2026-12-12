@@ -118,8 +118,8 @@ pub(crate) fn grant_all(
                     let shared_once = 0x8100u16 | (base as u16 & 0x00FF);
                     split
                         .into_iter()
-                        .map(|(b, id)| {
-                            let mut r = ability_row(cost, limits, &b, st, id)?;
+                        .map(|(c, b, id)| {
+                            let mut r = ability_row(&c, limits, &b, st, id)?;
                             for l in &mut r.legs {
                                 if l.kind == gx_prog::spell::leg::ONCE_PER_TURN
                                     || l.kind == gx_prog::spell_legs::ONCE_EVER

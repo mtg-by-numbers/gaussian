@@ -112,6 +112,54 @@ fn any_colour(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
     Ok(Some(out))
 }
 
+/// Whether `e` is a choice among bundles of mana: every arm one `AddMana`
+/// (what the front lowers "two of A, one each of A and B, or two of B" to).
+fn bundle_arms(e: &Effect) -> Option<&[Vec<Effect>]> {
+    let Effect::ChooseAmong(arms) = e else {
+        return None;
+    };
+    let all = arms.len() > 1
+        && arms
+            .iter()
+            .all(|a| matches!(a.as_slice(), [Effect::AddMana(_)]));
+    all.then_some(arms.as_slice())
+}
+
+/// The bodies a top-level choice among bundles of mana splits into: one per
+/// arm in arm order, the choice replaced by that arm's `AddMana`, so the
+/// player chooses the bundle by choosing the ability (CR 106.1, 605.1a). None
+/// for a body with none.
+fn bundles(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
+    let mut at = b
+        .effects
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| bundle_arms(e).is_some());
+    let (Some((i, e)), None) = (at.next(), at.next()) else {
+        return Ok(None);
+    };
+    let arms = bundle_arms(e).unwrap_or_default();
+    if arms.len() > ABILITIES {
+        return Err("engine:ability count".into());
+    }
+    let n = if crate::toggle::on("mana-bundle-first-only") {
+        1
+    } else {
+        arms.len()
+    };
+    let mut out = Vec::with_capacity(n);
+    for arm in arms.iter().take(n) {
+        let mut one = b.clone();
+        if let Some(slot) = one.effects.get_mut(i)
+            && let [only] = arm.as_slice()
+        {
+            *slot = only.clone();
+        }
+        out.push((one, 0));
+    }
+    Ok(Some(out))
+}
+
 /// The bodies of the mana abilities a body with a choice of mana types
 /// compiles to (CR 106.1, 605.1a): one per type in W U B R G C order, each
 /// with the choice replaced by that type, so the player chooses the type
@@ -135,7 +183,10 @@ pub fn mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
         identity,
     }) = choices.first().copied()
     else {
-        return any_colour(b);
+        return match bundles(b)? {
+            Some(v) => Ok(Some(v)),
+            None => any_colour(b),
+        };
     };
     if choices.len() == 2
         && let Some(split) = if_branch_mana_choices(b)?
