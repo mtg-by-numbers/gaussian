@@ -90,7 +90,8 @@ fn patch(
 }
 
 /// Links the copy exceptions of `rows` and `backs` (every row, token and back
-/// face): one table, each routine's ops rewritten to it, the local lists emptied.
+/// face, so after [`super::tokens::link`]): one table, each routine's ops
+/// rewritten to it, the local lists emptied.
 pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<CopyExcepts, String> {
     let mut t = CopyExcepts::default();
     let mut seen = BTreeMap::new();

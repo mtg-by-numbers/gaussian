@@ -574,9 +574,9 @@ impl RealBook {
         let (mut compiled, cases) = case::compile_all(cards, &st)?;
         // The back faces of two-faced cards (CR 712.1) are rows after the tokens.
         let mut backs = faces::compile(cards, &mut compiled, &st)?;
-        // Token faces become rows past the cards (card id = index + 1).
-        let copy = copyex::link(&mut compiled, &mut backs)?;
+        // Token faces become rows past the cards (card id = index + 1), then every row gets its copy templates.
         let linked = tokens::link(&mut compiled, &mut backs)?;
+        let copy = copyex::link(&mut compiled, &mut backs)?;
         let (token_names, riders) = (linked.names, linked.riders);
         let mut dfc = faces::Faces::of(cards, &compiled, compiled.len());
         compiled.extend(backs);
