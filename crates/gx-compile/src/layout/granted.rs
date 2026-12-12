@@ -194,7 +194,7 @@ pub(crate) fn compile_held(
         return Err("engine:granted ability kind".into());
     };
     paid::none(body)?;
-    let row = Kind::Trigger(Box::new(trigger_row_with(event, body, st, true)?));
+    let row = Kind::Trigger(Box::new(trigger_row_with(event, body, st, (true, None))?));
     let k = u8::try_from(
         list.iter()
             .filter(|g| matches!(g.row, Kind::Trigger(_)))

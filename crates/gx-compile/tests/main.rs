@@ -245,6 +245,7 @@ files! {
     nth_each_turn = "nth_each_turn.rs",
     object_property = "object_property.rs",
     object_set_union = "object_set_union.rs",
+    once_action_each_turn = "once_action_each_turn.rs",
     once_each_turn = "once_each_turn.rs",
     once_ever = "once_ever.rs",
     opp_filter = "opp_filter.rs",
