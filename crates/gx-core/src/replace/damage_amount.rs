@@ -16,7 +16,7 @@
 //! Each is one early answer from the shared test it joins (`source_ok`,
 //! `affected_ok`, `qual_ok`); any other code answers `None`.
 
-use super::{Affected, affected, controller_of, slot_of, you_of};
+use super::{Affected, affected, controller_of, slot_of, source as source_mod, you_of};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit::DEALT_COMBAT};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone;
@@ -26,7 +26,14 @@ use gx_view::repl_index::{filter, qual, routine};
 
 /// Whether `obj` is a creature on the battlefield controlled by `you`.
 fn creature_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, obj: u32, you: Option<u8>) -> bool {
-    let (Some(si), Some(you)) = (slot_of(g, obj), you) else {
+    let Some(you) = you else {
+        return false;
+    };
+    if let Some(e) = source_mod::departed_chars(g, obj) {
+        return e.controller() == you
+            && chars::types(&e) & crate::control::combat::ty::CREATURE != 0;
+    }
+    let Some(si) = slot_of(g, obj) else {
         return false;
     };
     let r = g.regions();
@@ -66,6 +73,9 @@ fn red_source_of<G: EmitStore + ?Sized>(
     let matches_entry = |e: &gx_state::store::d06_layers::ChEntry| {
         chars::colours(e) & red != 0 && chars::types(e) & want_types != 0
     };
+    if let Some(e) = source_mod::departed_chars(g, src) {
+        return e.controller() == you && matches_entry(&e);
+    }
     if let Some(si) = slot_of(g, src) {
         let r = g.regions();
         let want_zone = if want_spell {

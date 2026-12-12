@@ -80,6 +80,9 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     if ignored() {
         return true;
     }
+    if let Some(c) = source_mod::departed_chars(g, src) {
+        return pf::test(f, &chars::candidate(prog, &c, src, f, None), &fx);
+    }
     if slot_of(g, src).is_none() {
         return source_mod::source_chars(g, ch, src)
             .is_some_and(|c| pf::test(f, &chars::candidate(prog, &c, src, f, None), &fx));
