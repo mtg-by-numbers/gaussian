@@ -10,10 +10,10 @@ use gx_compile::routine::assemble_text;
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::effect::{CopySpell, Effect};
-use gx_ir::filter::{ObjRef, PlayerRef};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value as Num;
 
@@ -119,4 +119,30 @@ fn what_the_op_cannot_do_refuses_by_name() {
     ] {
         assert_eq!(compile(vec![e]), Err(why.to_string()));
     }
+}
+
+/// CR 608.2h, 707.10: the spell may have left the stack when its own trigger
+/// resolves, and the op makes no copy of it then: refused. The resolving spell
+/// itself, and a trigger that copies its target, compile.
+#[test]
+fn a_trigger_that_copies_its_own_spell_refuses() {
+    let on = |spell| {
+        let one = copy(spell, PlayerRef::You, 1, true);
+        let mut c = card(vec![one.clone()]);
+        let [Ability::Spell(body)] = c.abilities.as_slice() else {
+            panic!("one spell");
+        };
+        let event = TriggerEvent::ZoneChange {
+            from: None,
+            to: Zone::Graveyard,
+            objects: Filter::SameObject(ObjRef::Source),
+        };
+        let body = body.clone();
+        c.abilities = vec![Ability::Triggered { event, body }];
+        let trigger = layout::compile(&c, &Subtypes::default()).map(|_| ());
+        (trigger, compile(vec![one]).map(|_| ()))
+    };
+    let why = "engine:copy spell from a trigger".to_string();
+    assert_eq!(on(ObjRef::Source), (Err(why), Ok(())));
+    assert_eq!(on(ObjRef::Target(0)), (Ok(()), Ok(())));
 }

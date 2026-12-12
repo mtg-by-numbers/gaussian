@@ -13,7 +13,9 @@
 //! copy is put on the stack, never cast, so the op counts no cast (CR 707.10).
 //!
 //! Refusals: `engine:copy spell in a mana ability`, `engine:copy spell in a
-//! batch` and `engine:copy spell in a loop` (the op flushes and suspends for
+//! batch`, `engine:copy spell from a trigger` (a trigger of the spell itself
+//! copies it as it last existed once it left the stack, CR 608.2h, 707.10; the
+//! op would make none) and `engine:copy spell in a loop` (the op flushes and suspends for
 //! a replacement choice and for the new targets, so it cannot sit in an open
 //! batch or a loop's body), `engine:copy spell same targets` (`retarget:
 //! false` waits for the op's flag), `engine:copy spell times` (not a constant)
@@ -23,7 +25,7 @@ use super::guards::resolve_obj;
 use super::{Compiled, Text, player};
 use crate::filter::Refusal;
 use gx_ir::effect::CopySpell;
-use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{ObjRef, PlayerRef};
 use gx_ir::value::Value;
 
 /// Compiles `Effect::CopySpell` into `t`.
@@ -39,6 +41,10 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     if !x.retarget {
         return Err("engine:copy spell same targets".into());
+    }
+    // An ordinary, granted, delayed or reflexive trigger: the spell may be gone.
+    if t.trigger && x.spell == ObjRef::Source {
+        return Err("engine:copy spell from a trigger".into());
     }
     let Value::Fixed(n @ 1..=3) = x.times else {
         return Err("engine:copy spell times".into());

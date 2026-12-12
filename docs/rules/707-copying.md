@@ -67,7 +67,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Copy with "except it isn't legendary" of a legendary creature with a CDA | 707.9b, 707.9d |
 | Copy a spell and choose new targets; the copy is not cast (no cast trigger) | 707.10, 707.10c |
 | Copy a permanent spell: resolves as a token | 707.10f |
-| A real card copies a target spell, or the spell it is, and its copy's controller (the card's, or another player it names) chooses the new target; the copy is not cast (`scenarios/707/a-real-spell-copy-*.scn`, `a-real-flashback-spell-copies-itself-once.scn`) | 707.10, 707.10c, 112.2 |
+| A real card copies a target spell, or the spell it is, and its copy's controller (the card's, or another player it names) chooses the new target; the copy is not cast (`scenarios/707/a-real-spell-copy-*.scn`) | 707.10, 707.10c, 112.2 |
 | Token copy of a transformed permanent can transform back | 707.8, 707.8a |
 
 </details>
