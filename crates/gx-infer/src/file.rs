@@ -203,13 +203,14 @@ impl Archs {
         }
     }
 
-    /// All built-in architectures (`uniform/1`, `mlp/1`, `attn/1`) pinned to
+    /// All built-in architectures (`uniform/1`, `mlp/1`, `mlp/2`, `attn/1`) pinned to
     /// `level`.
     pub fn for_level(level: gx_simd::Level) -> Archs {
         Archs {
             entries: vec![
                 Box::new(UniformArch),
                 Box::new(crate::mlp::MlpArch { level }),
+                Box::new(crate::mlp::Mlp2Arch { level }),
                 Box::new(crate::attn::AttnArch { level }),
             ],
         }
