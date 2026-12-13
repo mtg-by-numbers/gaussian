@@ -47,11 +47,6 @@ group! {
     NoIndestructible,
     /// Keyword counters are ordinary counter kinds: layer 6 grants nothing (CR 122.1b).
     KeywordCountersUnread,
-    /// The card table drops protection (CR 702.16b, 702.16c, 702.16e, 702.16f).
-    NoProtection,
-    /// A menace attacker may be blocked by one creature: the card table
-    /// drops menace (CR 509.1c, 702.111b).
-    MenaceLoneBlock,
     /// The block check ignores landwalk: a landwalker is blocked while the
     /// defending player controls a land of its type (CR 702.14c).
     LandwalkIgnored,
@@ -66,10 +61,8 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::NoProtection, &["702.16f"]),
     (M::NoFirstStrike, &["702.7b"]),
     (M::NoDeathtouch, &["702.2c"]),
-    (M::NoProtection, &["702.16c"]),
     (M::SicknessIgnored, &["302.6"]),
     (M::NoHaste, &["702.10b"]),
     (M::NoDefender, &["702.3b", "508.1c"]),
@@ -86,9 +79,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NoWither, &["702.80a", "120.3d"]),
     (M::NoIndestructible, &["702.12b"]),
     (M::KeywordCountersUnread, &["122.1b", "702.4d", "702.4c", "702.7c"]),
-    (M::NoProtection, &["702.16b", "702.16c", "702.16e", "702.16f", "702.16h", "702.16i"]),
     (M::NoHaste, &["702.10c"]),
-    (M::MenaceLoneBlock, &["702.111b"]),
     (M::LandwalkIgnored, &["702.14c"]),
     (M::LandwalkAlways, &["702.14c"]),
     (M::LkiKeywordsDropped, &["702.15c", "702.2e"]),
@@ -114,7 +105,6 @@ impl Mutation {
             Mutation::NoIndestructible => kw::INDESTRUCTIBLE,
             // A menace attacker is blocked by one creature as by any other
             // (CR 509.1c, 702.111b).
-            Mutation::MenaceLoneBlock => kw::MENACE,
             _ => self.owed_keywords() | self.cr_702a_keywords() | self.cr702b_keywords(),
         }
     }

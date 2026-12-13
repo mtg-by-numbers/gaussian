@@ -108,3 +108,48 @@ fn collect_merges_rows_by_name_and_keeps_a_failure() {
     assert_eq!(ws[0].ids, vec!["1", "2"]);
     assert_eq!(ws[0].ran["s/a"].as_deref(), Some("f"));
 }
+
+/// Two wrong engines alike on `s/a`, with `C` apart.
+fn trio() -> Vec<Wrong> {
+    vec![
+        wrong("A", &["1"], &[("s/a", Some("x=1"))]),
+        wrong("B", &["2"], &[("s/a", Some("x=1"))]),
+        wrong("C", &["3"], &[("s/a", Some("x=2"))]),
+    ]
+}
+
+#[test]
+fn the_list_silences_a_pair_in_either_order() {
+    let mut ws = trio();
+    let pairs = alike::pairs(&mut ws, |_, _| None);
+    assert_eq!(pairs.len(), 1);
+    let (open, stale) = alike::unlisted(&ws, &pairs, &[]);
+    assert_eq!((open.len(), stale.len()), (1, 0), "an unlisted pair is open");
+    for text in ["A B one adds, one clears\n", "B A the same, reversed\n"] {
+        let (listed, problems) = alike::parse_listed(text, "f");
+        assert!(problems.is_empty(), "{problems:?}");
+        let (open, stale) = alike::unlisted(&ws, &pairs, &listed);
+        assert!(open.is_empty() && stale.is_empty(), "{open:?} {stale:?}");
+    }
+}
+
+#[test]
+fn a_listed_line_whose_pair_is_gone_is_an_error() {
+    let mut ws = trio();
+    let pairs = alike::pairs(&mut ws, |_, _| None);
+    let (listed, _) = alike::parse_listed("A B kept\nA C now apart\nA Gone no such engine\n", "f");
+    let (open, stale) = alike::unlisted(&ws, &pairs, &listed);
+    assert!(open.is_empty());
+    assert_eq!(stale.len(), 2, "{stale:?}");
+    assert!(stale[0].starts_with("f:2:") && stale[0].contains("no longer alike"));
+    assert!(stale[1].starts_with("f:3:") && stale[1].contains("is gone"));
+}
+
+#[test]
+fn the_list_wants_two_names_and_a_reason_once() {
+    let text = "# c\n\nA B ok\nA\nA A why\nA B again\nC D\n";
+    let (listed, problems) = alike::parse_listed(text, "f");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(problems.len(), 4, "{problems:?}");
+    assert!(problems[2].contains("listed twice") && problems[2].starts_with("f:6:"));
+}
