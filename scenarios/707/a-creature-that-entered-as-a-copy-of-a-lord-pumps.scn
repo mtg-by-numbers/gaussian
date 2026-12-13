@@ -1,4 +1,4 @@
-# The same with a creature that copies a lord; the original leaves afterwards.
+# The same with a creature that copies a lord: it still pumps once the original has left.
 scenario a-creature-that-entered-as-a-copy-of-a-lord-pumps
 cites 707.5
 source cr-rule 707.2
@@ -25,5 +25,13 @@ p2 pass
 p1 choose @orig
 
 [expect]
+power @small 3
+toughness @small 3
+
+[actions]
+p1 op MOVE @orig graveyard
+
+[expect]
+zone @orig graveyard
 power @small 3
 toughness @small 3
