@@ -82,11 +82,9 @@ pub(super) fn ability_row(
     }
     let library = c.library || crate::toggle::on("mana-ability-on-stack");
     // CR 605.1a: a loyalty ability is never a mana ability, whatever it adds.
-    let loyalty = cost
-        .parts
-        .iter()
-        .any(|p| matches!(p, CostPart::Loyalty(_) | CostPart::LoyaltyX));
+    let loyalty = parts::loyalty(cost);
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), loyalty, library);
+    let c = paid::object_read(c, !mana && paid, (&mut legs, body, st))?;
     // CR 602.2, 605.3b: the listing offers other seats only a stack ability
     // (class `ACTIVATE`), so a mana ability that any player may activate is
     // refused by name, never offered to the controller alone.

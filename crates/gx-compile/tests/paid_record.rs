@@ -119,7 +119,8 @@ fn a_random_discards_mana_value_is_recorded() {
 fn a_tapped_creatures_power_is_recorded() {
     assert_eq!(
         recorded(vec![CostPart::Tap, tap()], Prop::Power).1,
-        record(leg::TAP_UNTAPPED, prop::POWER)
+        // CR 608.2h: the leg also carries the creature itself.
+        record(leg::TAP_UNTAPPED, prop::POWER | gx_prog::spell_legs::OBJECT)
     );
 }
 

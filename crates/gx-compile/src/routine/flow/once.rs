@@ -52,5 +52,5 @@ pub fn compile_trigger_once(
     became: gx_ir::filter::Zone,
     once: u8,
 ) -> Result<Compiled, Refusal> {
-    crate::routine::compile_tried(b, st, true, became, (false, Some(once)))
+    crate::routine::compile_tried(b, st, true, became, (false, Some(once), false))
 }

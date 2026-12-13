@@ -214,6 +214,9 @@ pub(crate) struct Text<'s> {
     /// The second property the body reads of the paid object: the engine
     /// wrote it into choice word 0, read as `ctx.event_a` (CR 400.7j, 602.2b).
     paid_second: Option<gx_ir::filter::Prop>,
+    /// The paid object itself rode in choice word 0 (`ctx.event_a`): its
+    /// property is read as the routine runs (CR 608.2h, 400.7j).
+    paid_object: bool,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
     /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
     /// deduplicated without clobbering target registers.
@@ -585,19 +588,26 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 /// Compiles a body's effects (its targets are the caller's); registers past
 /// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
-    compile_tried(b, st, false, Zone::Graveyard, (false, None))
+    compile_tried(b, st, false, Zone::Graveyard, (false, None, false))
+}
+
+/// [`compile`] for an activated ability whose cost leg wrote the tapped
+/// object into choice word 0: the paid object's power is read from it as the
+/// routine runs (CR 400.7j, 608.2h).
+pub fn compile_paid_object(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
+    compile_tried(b, st, false, Zone::Graveyard, (false, None, true))
 }
 
 /// Compiles a triggered ability's body: "that player" names the player the
 /// trigger event does, `ctx.event_a` (D-M5; CR 603.2, 603.7c), and the card
 /// the source became is found in `became` ([`became_in`]).
 pub fn compile_trigger(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
-    compile_tried(b, st, true, became, (false, None))
+    compile_tried(b, st, true, became, (false, None, false))
 }
 
 /// [`compile_trigger`] for a delayed trigger holding an object set (`ObjSet::Held`).
 pub fn compile_trigger_held(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
-    compile_tried(b, st, true, became, (true, None))
+    compile_tried(b, st, true, became, (true, None, false))
 }
 
 /// Compiles `b` into a routine: `trigger` marks a triggered ability's body.
@@ -608,12 +618,12 @@ fn compile_tried(
     st: &Subtypes,
     trigger: bool,
     became: Zone,
-    (held, once): (bool, Option<u8>),
+    held_once: (bool, Option<u8>, bool),
 ) -> Result<Compiled, Refusal> {
-    let first = compile_at(b, st, (trigger, became, held, once), None);
+    let first = compile_at(b, st, (trigger, became, held_once), None);
     match (&first, word::plan(b)) {
         (Err(e), Some(p)) if e == "compile:registers" => {
-            compile_at(b, st, (trigger, became, held, once), Some(&p)).or(first)
+            compile_at(b, st, (trigger, became, held_once), Some(&p)).or(first)
         }
         _ => first,
     }
@@ -622,7 +632,7 @@ fn compile_tried(
 fn compile_at(
     b: &Body,
     st: &Subtypes,
-    (trigger, became, held, once): (bool, Zone, bool, Option<u8>),
+    (trigger, became, held_once): (bool, Zone, (bool, Option<u8>, bool)),
     plan: Option<&word::Plan>,
 ) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
@@ -642,6 +652,7 @@ fn compile_at(
         became,
         reads_event_subject: false,
         paid_second: targets::paid_second(b),
+        paid_object: held_once.2,
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
@@ -659,8 +670,8 @@ fn compile_at(
         carry: None,
         found_live: false,
         chosen_pays: Vec::new(),
-        held,
-        once,
+        held: held_once.0,
+        once: held_once.1,
         words: plan.map(|p| p.words.clone()).unwrap_or_default(),
     };
     // CR 608.2h: take each read target's original reference before the first

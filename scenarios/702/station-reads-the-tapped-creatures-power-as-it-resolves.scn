@@ -1,0 +1,63 @@
+# Station's ability (CR 702.184a, 608.2h): the counters equal the power of the
+# creature tapped for it, read as the ability resolves. A pump in response
+# raises the number; a creature destroyed in response counts as it was
+# paid. Stand-in cards.
+scenario station-reads-the-tapped-creatures-power-as-it-resolves
+cites 702.184a 608.2h 400.7j
+source cr-rule 702.184a
+seats 4
+format commander
+tag activate cost counters
+def "Charge Frame" artifact 1/1 activated {0} "TEST r1, #0, ctx.event_a; JUMP_IF_NOT r1, #4; GET r0, ctx.event_a, #1; JUMP #5; LOAD r0, ctx.x; ADD_COUNTERS ctx.self, #12, r0; RET" filter "creature" as-sorcery cost tap 1 "creature" cost record-paid tap power-object
+def "Stout Mule" creature 3/3
+def "Sudden Vigor" instant cost {0} target creature effect pump +2/+2 target eot
+def "Break Bolt" instant cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 battlefield "Charge Frame" as @frame
+card p1 battlefield "Stout Mule" sick as @mule
+card p1 battlefield "Stout Mule" sick as @other
+card p1 hand "Sudden Vigor" as @vigor
+card p1 hand "Break Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Power 3 when tapped; pumped by 2 in response: five counters.
+[actions]
+p1 activate @frame
+p1 choose @mule
+p1 cast @vigor target @mule
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @frame charge 5
+tapped @mule
+
+# Destroyed in response, unchanged: the power recorded at payment, three, counts.
+# (Pumped and then removed is a later slice.)
+[actions]
+p1 activate @frame
+p1 choose @other
+p1 cast @bolt target @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @frame charge 8

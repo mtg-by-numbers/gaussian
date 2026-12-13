@@ -414,8 +414,9 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
 ///
 /// "Tap another untapped creature you control: put a number of charge counters
 /// on this permanent equal to the tapped creature's power. Activate only as a
-/// sorcery." Power is read as the cost is paid (CR 608.2h); a negative number
-/// puts none (CR 107.1b). `None` for a mechanic that carries a cost, a filter
+/// sorcery." The cost records the tapped creature, and its power is read as
+/// the ability resolves, else the number paid stands if it left (CR 608.2h); a
+/// negative number puts none (CR 107.1b). `None` for a mechanic that carries a cost, a filter
 /// or an amount.
 fn station(x: &Value) -> Option<Ability> {
     if !(null(x.get("cost")) && null(x.get("filter")) && null(x.get("amount"))) {
