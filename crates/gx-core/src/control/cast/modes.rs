@@ -558,7 +558,10 @@ pub(super) fn extra_of(
     let n = u8::try_from(word.count_ones().saturating_sub(1) + first).unwrap_or(u8::MAX);
     let mut sum = pick.surcharge.map(|p| p.saturating_mul(n));
     for (m, cost) in prog.mode_costs(routine).iter().enumerate() {
-        if word.checked_shr(m as u32).unwrap_or(0) & 1 != 0 {
+        // Engine point (CR 702.172a): a chosen spree mode's cost is not added.
+        if word.checked_shr(m as u32).unwrap_or(0) & 1 != 0
+            && !gx_state::mutant::on("spree-mode-cost-unpaid")
+        {
             for (s, c) in sum.iter_mut().zip(cost) {
                 *s = s.saturating_add(*c);
             }

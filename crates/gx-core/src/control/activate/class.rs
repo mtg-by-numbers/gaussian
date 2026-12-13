@@ -30,7 +30,8 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 .slots
                 .get(usize::from(slot))
                 .is_some_and(|s| is_solved(s.ctl_base));
-        if !solved {
+        // Engine point (CR 702.169d): an unsolved Case's solved ability works.
+        if !solved && !gx_state::mutant::on("case-solved-activated-ungated") {
             return false;
         }
     }

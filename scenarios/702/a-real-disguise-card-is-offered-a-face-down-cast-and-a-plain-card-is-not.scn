@@ -1,0 +1,29 @@
+# Four seats, {3} in the pool, two real creature cards in hand. The one with
+# disguise (Oracle id 07d830a7-f0a2-4d46-9a53-101dca681603) is offered a
+# face-down cast, which the disguise ability allows; the one without (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) has no ability that lets it be hidden,
+# so a card is not normally cast face down and it is not offered one (CR
+# 702.168c).
+scenario a-real-disguise-card-is-offered-a-face-down-cast-and-a-plain-card-is-not
+cites 702.168c
+source cr-rule 702.168c
+seats 4
+format commander
+tag faces cast oracle multiplayer
+def "Dusk Fang" oracle 07d830a7-f0a2-4d46-9a53-101dca681603
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Dusk Fang" as @fang
+card p1 hand "Plain Bear" as @plain
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @fang as face-down
+not-offered cast @plain as face-down

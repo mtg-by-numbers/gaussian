@@ -45,6 +45,18 @@ pub fn flag_prop(w: u64, p: u8) -> u32 {
     }
 }
 
+/// `GET #GIFTED` of a facts word (CR 702.174a): the chosen seat, or
+/// `SEAT_NONE` when no gift was promised, among `n` seats.
+pub fn gifted(w: u64, n: u32) -> u32 {
+    match get(w, gx_state::facts::REF_SEAT) {
+        0 => u32::from(gx_state::event::SEAT_NONE),
+        // Engine point (CR 702.174i): the gift goes to the seat after the
+        // chosen player.
+        s if gx_state::mutant::on("gifted-seat-is-next") => (s as u32) % n,
+        s => (s - 1) as u32,
+    }
+}
+
 /// `GET #RENOWNED` of a facts word (CR 702.112b): 1 when it carries the
 /// renowned designation. Engine point: the read is 0, so a re-test of "if it
 /// isn't renowned" on resolution always passes.
