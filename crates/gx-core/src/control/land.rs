@@ -161,7 +161,9 @@ pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     let main = cursor == step::id::MAIN1
         || cursor == step::id::MAIN2
         || gx_state::mutant::on("land-play-in-any-step");
-    if active != Some(seat) || !main {
+    // Engine point (CR 505.6b): a seat that is not the active seat may play a land.
+    let other_seat = active != Some(seat) && !gx_state::mutant::on("land-play-any-seat");
+    if other_seat || !main {
         return Ok(false);
     }
     let (played, limit) = (played(cx.g, seat), limit(cx, seat)?);
@@ -338,7 +340,12 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         incarnation: inc,
     };
     priority::after_action(cx, f)?;
-    let to = pack_dest(zone::battlefield(cx.layout_seats()), Pos::Bottom);
+    // Engine point (CR 405.6d): the land play is put on the stack.
+    let to = if gx_state::mutant::on("land-play-uses-stack") {
+        pack_dest(zone::stack(cx.layout_seats()), Pos::Top)
+    } else {
+        pack_dest(zone::battlefield(cx.layout_seats()), Pos::Bottom)
+    };
     // CR 712.9: it enters with the face it was played as (`b`, 0 the main face).
     let ev = Event::zone_move(0, o.to_u32(), to, Cause::Play)
         .with_seat(seat)

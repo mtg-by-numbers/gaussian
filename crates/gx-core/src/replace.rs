@@ -290,7 +290,13 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
         repl_index::remove(&mut m, i);
         let e = idx.entry(i);
         let shield_ok = shield_serves(g, &e, staged, ev);
+        // Engine point (CR 400.6): a move meets only the replacement effects
+        // of the moving object, not those that come from elsewhere.
+        let own_only = kind == K::ZoneMove
+            && gx_state::mutant::on("zone-move-own-replacements-only")
+            && !matches!(affected(ev), Affected::Obj(v) if v == e.source);
         if shield_ok
+            && !own_only
             && qual_ok(g, &e, ev)
             && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
                 .unwrap_or_else(|| affected_ok(g, prog, ch, &e, (ev, staged)))
