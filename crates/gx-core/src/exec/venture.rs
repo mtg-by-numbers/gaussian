@@ -92,7 +92,7 @@ impl Exec<'_> {
             }
         }
         // CR 309.2b, 701.49a: the card is in the command zone, the marker on room 1.
-        self.stage_create(g, card, seat, pc)?;
+        self.stage_create(g, card, seat, (pc, true))?;
         self.stage_fact(seat, id::DUNGEON, card + 1, pc)?;
         self.stage_fact(seat, id::ROOM, 0, pc)
     }

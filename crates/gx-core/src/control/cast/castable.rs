@@ -152,14 +152,14 @@ fn printed<
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
     // 305.9, 311.2..315.3, 118.6, 205.4e: no-cost, uncastable, or legendary spell without a legend.
     if printed.no_cost
-        || printed.types & UNCASTABLE != 0
+        || (printed.types & UNCASTABLE != 0 && !land_and_more(printed.types))
         || !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)?
     {
         return Ok(false);
     }
     // CR 601.3c: a card's own flash-for permission prices its surcharge in.
     let mut ff = None;
-    if spell.timing == Timing::Sorcery
+    if (spell.timing == Timing::Sorcery || kindred_is_sorcery(printed.types))
         && printed.keywords & gx_view::chars::kw::FLASH == 0
         && !memo.sorcery_ok(cx, seat, (card, face))?
         && !(CASTING && flash_for::listed(cx, (card, face), spell, &mut ff))
@@ -240,4 +240,20 @@ fn printed<
         return convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
     }
     list_help::pays_plain(cx, memo, seat, (card, face), &spell, &red)
+}
+
+/// Engine point `land-with-another-type-castable` (CR 300.2a): wrong, an
+/// object that is a land and another card type is cast as a spell.
+#[inline(always)]
+fn land_and_more(types: u16) -> bool {
+    gx_state::mutant::on("land-with-another-type-castable")
+        && types & (1 << 8) != 0
+        && types & !(1 << 8) != 0
+}
+
+/// Engine point `kindred-cast-as-sorcery` (CR 300.2b): wrong, a kindred card
+/// is cast at sorcery speed whatever its other card type.
+#[inline(always)]
+fn kindred_is_sorcery(types: u16) -> bool {
+    gx_state::mutant::on("kindred-cast-as-sorcery") && types & (1 << 7) != 0
 }

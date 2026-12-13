@@ -24,6 +24,7 @@ card p1 battlefield "Bronze Sentinel" as @sentinel
 card p2 battlefield "Iron Statue" as @statue
 card p2 battlefield "Sprout Token" as @sprout token
 card p2 battlefield "Woken Stones" as @stones
+mana p1 {2}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1

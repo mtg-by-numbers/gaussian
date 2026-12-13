@@ -171,7 +171,7 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let t = gx_view::chars::get(&cx.d.view(), si).map_or(0, |e| gx_view::chars::types(&e));
     let gy = zone::graveyard(owner as usize);
-    if t & PERMANENT == 0 {
+    if t & PERMANENT == 0 || enchantment_spell_dies(t) {
         return Ok((gy, None, false));
     }
     let is_battle = t & BATTLE != 0;
@@ -191,4 +191,14 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok((gy, None, false));
     }
     Ok((zone::battlefield(cx.layout_seats()), Some(()), is_battle))
+}
+
+/// Engine point `enchantment-spell-to-graveyard` (CR 303.2): wrong, a
+/// resolving enchantment spell that is no creature goes to the graveyard.
+#[inline(always)]
+fn enchantment_spell_dies(t: u16) -> bool {
+    use gx_view::sba_cand::ty::{CREATURE, ENCHANTMENT};
+    gx_state::mutant::on("enchantment-spell-to-graveyard")
+        && t & ENCHANTMENT != 0
+        && t & CREATURE == 0
 }
