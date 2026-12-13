@@ -87,7 +87,7 @@ fn clean_corpus() -> &'static (PathBuf, ledger::Inputs, Vec<run::RunResult>) {
 /// `deferred`; and no other id follows. The expected outcomes come from
 /// the scenarios themselves.
 #[test]
-fn the_corpus_runs_on_the_core_engine() {
+fn the_corpus_runs_on_the_core_engine_shard_a() {
     let (root, inputs, raw) = clean_corpus();
     for r in raw {
         assert!(

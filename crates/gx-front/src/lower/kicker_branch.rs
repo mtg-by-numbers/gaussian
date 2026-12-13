@@ -224,8 +224,12 @@ fn lower_alt(
     } else {
         paid_body
     };
-    let paid = program(paid_body)?;
+    let mut paid = program(paid_body)?;
     let unpaid = program(unpaid_body)?;
+    // Scoped wrong lowering (CR 702.148): the cleaved spell keeps its text.
+    if !overload && crate::toggle::on("cleave-keeps-text") {
+        paid = unpaid.clone();
+    }
     Ok(vec![
         Ability::Casting(Box::new(casting)),
         Ability::Spell(Body {
@@ -245,6 +249,10 @@ fn alt_pips(x: &Value, name: &str) -> Result<Pips, Refusal> {
     let c = cost(field(x, "cost"))?;
     match c.parts.as_slice() {
         [CostPart::Mana(m)] if m.x == 0 && m.flex.is_empty() && m.snow == 0 => {
+            // Scoped wrong lowering (CR 702.148a): the cleave cost is {0}.
+            if name == "cleave" && crate::toggle::on("cleave-cost-free") {
+                return Ok(mech::pips(&[0; 6], 0));
+            }
             Ok(mech::pips(&m.pips, m.generic))
         }
         _ => Err(shape(&format!("{name} cost"))),

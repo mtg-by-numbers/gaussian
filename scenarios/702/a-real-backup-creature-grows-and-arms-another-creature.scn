@@ -6,7 +6,7 @@
 # the counter and deathtouch, the backup creature neither; after the turn the
 # counter stays and the deathtouch is gone.
 scenario a-real-backup-creature-grows-and-arms-another-creature
-cites 702.165a
+cites 702.165 702.165a
 source cr-rule 702.165a
 seats 4
 format commander

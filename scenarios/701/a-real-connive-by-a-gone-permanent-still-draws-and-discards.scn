@@ -2,12 +2,12 @@
 # 4e60c38c-cbf5-4ff7-8fff-634f7e3086cc) has a trigger on its own entering that
 # makes it connive. With that trigger on the stack, p1 destroys the creature
 # with a real removal instant (Oracle id 03df6a57-37c9-46d3-83b3-4a6240100714).
-# The engine looks at who controlled it last (CR 701.50c): p1 still draws a real
+# The engine looks at who controlled it last (CR 701.50b): p1 still draws a real
 # basic land (Oracle id 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d) and throws away a
 # real vanilla creature card (Oracle id 0994d596-0b15-4156-8e94-5b566dcad6cd),
 # and the creature card in the graveyard gets no counter.
 scenario a-real-connive-by-a-gone-permanent-still-draws-and-discards
-cites 701.50c
+cites 701.50b 701.50c
 source cr-rule 701.50c
 seats 4
 format commander

@@ -6,7 +6,7 @@
 # creature; cast cleaved for {1}{U} it targets p2's creature instead, and once
 # p1 controls no nonland permanent the cleave cost is taken automatically.
 scenario a-real-cleave-spell-changes-its-target-filter-when-cleaved
-cites 702.148 702.148a
+cites 702.148a
 source cr-rule 702.148a
 seats 4
 format commander

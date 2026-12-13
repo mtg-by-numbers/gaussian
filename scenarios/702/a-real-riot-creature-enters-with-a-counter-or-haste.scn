@@ -4,7 +4,7 @@
 # is cast twice. As the first enters its controller takes the counter: a 3/3.
 # As the second enters they choose haste: a 2/2 with no counter, with haste.
 scenario a-real-riot-creature-enters-with-a-counter-or-haste
-cites 702.136a
+cites 702.136 702.136a
 source cr-rule 702.136a
 seats 4
 format commander

@@ -89,7 +89,12 @@ pub(in crate::control) fn cost_ability<
     let src = super::frame_source(cx, f);
     let si = gx_state::store::resolve(cx.g.regions().slots, src)?;
     let card = cx.g.regions().slots.get(usize::from(si))?.card;
-    cx.env.derive.prog.foretell_cost(card).map(|_| ABILITY)
+    // Engine point (CR 702.143): foretelling costs {1}, not {2}.
+    let mut a = ABILITY;
+    if gx_state::mutant::on("foretell-costs-one") {
+        a.cost = [0, 0, 0, 0, 0, 0, 0, 1];
+    }
+    cx.env.derive.prog.foretell_cost(card).map(|_| a)
 }
 
 /// Whether `seat` may foretell the card in `slot` now and can pay {2}

@@ -10,19 +10,88 @@ use gx_ir::card::Card;
 use gx_ir::keyword::Keyword;
 
 /// Whether a second equal instance of keyword `k` is redundant and dropped
-/// (CR 702.9b and the like). Not for ward, flanking or exalted, whose every
-/// instance triggers (CR 702.21a, 702.25b, 702.83b, 113.2c), nor toxic, whose
-/// instances add up (CR 702.164b).
+/// (CR 702.9b and the like). Not for ward, flanking, exalted, annihilator,
+/// dethrone or myriad, whose every instance triggers (CR 702.21a, 702.25b,
+/// 702.83b, 702.86b, 702.105b, 702.116b, 113.2c), nor toxic, whose instances
+/// add up (CR 702.164b).
 pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
-    !matches!(
-        k,
-        Keyword::Ward(_)
-            | Keyword::WardLife(_)
-            | Keyword::Toxic(_)
-            | Keyword::Exalted
-            | Keyword::Flanking
-            | Keyword::Annihilator(_)
-    )
+    // Wrong compile (`second_instance`): a second myriad is dropped.
+    if crate::toggle::on("second-myriad-dropped") && matches!(k, Keyword::Myriad) {
+        return true;
+    }
+    // No catch-all: a new keyword must be placed in one arm or the other.
+    match k {
+        // Every instance triggers on its own or adds up.
+        Keyword::Annihilator(_)
+        | Keyword::Dethrone
+        | Keyword::Exalted
+        | Keyword::Flanking
+        | Keyword::Myriad
+        | Keyword::Toxic(_)
+        | Keyword::Ward(_)
+        | Keyword::WardLife(_) => false,
+        // A second equal instance does nothing.
+        Keyword::Flying
+        | Keyword::Reach
+        | Keyword::FirstStrike
+        | Keyword::DoubleStrike
+        | Keyword::Deathtouch
+        | Keyword::Lifelink
+        | Keyword::Trample
+        | Keyword::Vigilance
+        | Keyword::Haste
+        | Keyword::Menace
+        | Keyword::Defender
+        | Keyword::Indestructible
+        | Keyword::Infect
+        | Keyword::Wither
+        | Keyword::Fear
+        | Keyword::Intimidate
+        | Keyword::Shadow
+        | Keyword::Horsemanship
+        | Keyword::Skulk
+        | Keyword::Decayed
+        | Keyword::Flash
+        | Keyword::Hexproof
+        | Keyword::Shroud
+        | Keyword::Protection(_)
+        | Keyword::Landwalk(_)
+        | Keyword::Enchant(_)
+        | Keyword::Equip(_)
+        | Keyword::Fortify(_)
+        | Keyword::Devoid
+        | Keyword::TrampleOverPlaneswalkers
+        | Keyword::Morph(_)
+        | Keyword::Disguise(_)
+        | Keyword::Gift
+        | Keyword::ProtectionFrom(_)
+        | Keyword::ReadAhead
+        | Keyword::Fuse
+        | Keyword::Aftermath
+        | Keyword::Daybound
+        | Keyword::Nightbound
+        | Keyword::Mutate(_)
+        | Keyword::Unearth(_)
+        | Keyword::EnchantWhere(_)
+        | Keyword::HexproofFrom(_)
+        | Keyword::Changeling
+        | Keyword::Partner
+        | Keyword::PartnerText(_)
+        | Keyword::ChooseBackground
+        | Keyword::DoctorsCompanion
+        | Keyword::Madness(_)
+        | Keyword::Rebound
+        | Keyword::Suspend(..)
+        | Keyword::Bestow(_)
+        | Keyword::Foretell(_)
+        | Keyword::Plot(_)
+        | Keyword::Phasing
+        | Keyword::SplitSecond
+        | Keyword::Megamorph(_)
+        | Keyword::StartYourEngines
+        | Keyword::Encore(_)
+        | Keyword::EquipWhere { .. } => true,
+    }
 }
 
 /// The abilities one printed ability `a` lowers to when it is one of the
