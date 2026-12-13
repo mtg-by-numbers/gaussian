@@ -234,8 +234,8 @@ impl Walk<'_, '_> {
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return false;
         };
-        let face = crate::chars::printed_face(self.prog, slot.card, slot.face);
-        let (mask, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
+        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
+        let (mask, n) = crate::ce::cond::arg(self.prog, card, face, (e.reserve >> 8) as u8);
         // Engine points: every seat's graveyard counts, not only the
         // controller's own (CR 404.1); a card of any type counts (CR 205.2a).
         let rel = if gx_state::mutant::on("static-yard-count-any-owner") {
@@ -262,8 +262,8 @@ impl Walk<'_, '_> {
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return false;
         };
-        let face = crate::chars::printed_face(self.prog, slot.card, slot.face);
-        let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
+        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
+        let (_, n) = crate::ce::cond::arg(self.prog, card, face, (e.reserve >> 8) as u8);
         // Engine point: counts the cards, not the types among them.
         if gx_state::mutant::on("card-types-counts-cards") {
             return self.count_yards(0, 1, ctl, 0) >= i32::from(n);
@@ -285,8 +285,8 @@ impl Walk<'_, '_> {
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return false;
         };
-        let face = crate::chars::printed_face(self.prog, slot.card, slot.face);
-        let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
+        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
+        let (_, n) = crate::ce::cond::arg(self.prog, card, face, (e.reserve >> 8) as u8);
         let have = zone::header_of(self.f.index, zone::hand(usize::from(ctl)))
             .and_then(|h| self.f.zones.get(h))
             .map_or(0, |z| i32::from(z.len));

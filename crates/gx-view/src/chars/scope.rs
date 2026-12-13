@@ -515,10 +515,10 @@ impl Walk<'_, '_> {
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
                 };
-                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
                 let idx = (e.reserve >> 8) as u8;
-                let (mask, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
-                let gate = self.prog.static_cond_filter(slot.card, face, idx);
+                let (mask, n) = crate::ce::cond::arg(self.prog, card, face, idx);
+                let gate = self.prog.static_cond_filter(card, face, idx);
                 n == 0 || self.count_gate(e, mask, ctl, gate) >= i32::from(n)
             }
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
@@ -532,9 +532,9 @@ impl Walk<'_, '_> {
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
                 };
-                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
                 let idx = (e.reserve >> 8) as u8;
-                let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
+                let (_, n) = crate::ce::cond::arg(self.prog, card, face, idx);
                 self.f
                     .seats
                     .get(usize::from(ctl))
@@ -551,9 +551,9 @@ impl Walk<'_, '_> {
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
                 };
-                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
                 let idx = (e.reserve >> 8) as u8;
-                let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
+                let (_, n) = crate::ce::cond::arg(self.prog, card, face, idx);
                 // The seat's life total over the one it started at (CR 119.1,
                 // 103.4): `i32`, so a total below the start is negative and
                 // fails every `n` of one or more, never a wrapped positive.
@@ -577,8 +577,8 @@ impl Walk<'_, '_> {
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return false;
         };
-        let face = super::printed_face(self.prog, slot.card, slot.face);
-        let (id, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
+        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
+        let (id, n) = crate::ce::cond::arg(self.prog, card, face, (e.reserve >> 8) as u8);
         gx_prog::spell::tally::assert_read(self.prog.tally_reads(), id);
         let tally = |s: usize| {
             self.f
@@ -610,8 +610,8 @@ impl Walk<'_, '_> {
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return false;
         };
-        let face = super::printed_face(self.prog, slot.card, slot.face);
-        let (id, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
+        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
+        let (id, n) = crate::ce::cond::arg(self.prog, card, face, (e.reserve >> 8) as u8);
         let need = u16::from(n);
         let kind = id as u8;
         (0..self.f.n_seats.min(8)).any(|s| {
@@ -666,9 +666,9 @@ impl Walk<'_, '_> {
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
                 };
-                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
                 let idx = (e.reserve >> 8) as u8;
-                let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
+                let (_, n) = crate::ce::cond::arg(self.prog, card, face, idx);
                 self.f
                     .seats
                     .get(usize::from(ctl))
@@ -685,9 +685,9 @@ impl Walk<'_, '_> {
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
                 };
-                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
                 let idx = (e.reserve >> 8) as u8;
-                let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
+                let (_, n) = crate::ce::cond::arg(self.prog, card, face, idx);
                 self.f
                     .seats
                     .get(usize::from(ctl))
@@ -714,9 +714,9 @@ impl Walk<'_, '_> {
         }
         let slot = self.f.slots.get(e.src as u16 as usize)?;
         let ctl = effect_controller(self.f, self.walk, e);
-        let face = super::printed_face(self.prog, slot.card, slot.face);
+        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
         let idx = (e.reserve >> 8) as u8;
-        let (mask, n) = crate::ce::cond::arg(self.prog, slot.card, face, idx);
+        let (mask, n) = crate::ce::cond::arg(self.prog, card, face, idx);
         let have = if n == 0 {
             0
         } else {

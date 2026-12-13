@@ -107,18 +107,18 @@ pub(super) fn cond_reserve(
     f: &Facts<'_>,
     prog: &dyn Program,
     (si, slot): (usize, &Slot),
-    (face, idx): (u8, u8),
+    (card, face, idx): (u16, u8, u8),
     monarch: bool,
     dyn_codes: &mut u16,
 ) -> Option<u16> {
-    let code = prog.static_cond(slot.card, face, idx);
+    let code = prog.static_cond(card, face, idx);
     *dyn_codes |= head::dyn_code::bit(code);
     let walk = cond::walk_reserve(code, idx);
     if walk != 0 {
         return Some(walk);
     }
     if code >= part::static_cond::DYNAMIC {
-        let arg = prog.static_cond_arg(slot.card, face, idx);
+        let arg = prog.static_cond_arg(card, face, idx);
         return cond::dynamic_holds(f, si, slot, code, arg).then_some(0);
     }
     part::static_cond::active(code, monarch, true).then_some(0)
@@ -249,6 +249,9 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     // flag test, not one `statics` lookup per dirty slot
     // (`Program::has_statics`).
     let statics_on = r.prog.has_statics();
+    // No record came or went since the last build (tested first), so its
+    // header tells whether an entry copy can be live (CR 707.2).
+    let copying = sp & head::special::COPY != 0;
     // CR 702.136a: a slot that entered with riot's haste since the last build.
     let riot_on = crate::ce::riot::possible(r.facts, r.prog);
     // One pass over the dirty summary: a slot dirty in `COUNTERS` is loud
@@ -269,7 +272,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
         d & watch != 0
             && ((reached && d & facet::ATTACH != 0)
                 || locked
-                || (statics_on && functions(r.facts, r.prog, si))
+                || (statics_on && functions(r.facts, r.prog, si, copying))
                 || (riot_on && crate::ce::riot::here(r.facts, si))
                 || ctl_base_moves(r, si, ctl, entry))
     })
@@ -307,7 +310,7 @@ fn ctl_base_moves(r: &Refresh<'_, '_, '_>, si: usize, ctl: bool, entry: bool) ->
 /// not phased out or face down, with a static that functions in its zone
 /// (CR 604.5, 604.6; the same tests as [`add_statics`]).
 #[inline(never)]
-fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
+fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize, copying: bool) -> bool {
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let Some(slot) = f.slots.get(si) else {
         return false;
@@ -319,8 +322,8 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     if here == 0 {
         return false;
     }
-    let face = crate::chars::printed_face(prog, slot.card, slot.face);
-    let statics = prog.statics(slot.card, face);
+    let (card, face) = super::statics::face_for(f, prog, (si, slot), copying);
+    let statics = prog.statics(card, face);
     if statics.is_empty() {
         return false;
     }
@@ -334,10 +337,10 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     let conds = prog.has_static_conds();
     let monarch = conds && any_monarch(f);
     statics.iter().enumerate().any(|(idx, st)| {
-        if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
+        if level != 0 && level < prog.static_min_level(card, face, idx as u8) {
             return false;
         }
-        if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
+        if cases && !solved && prog.static_requires_solved(card, face, idx as u8) {
             return false;
         }
         if crate::emblem::static_zones(st.zones, slot, prog, f.n) & here == 0 {
@@ -345,7 +348,14 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
         }
         if conds {
             let mut dc = 0u16;
-            let kept = cond_reserve(f, prog, (si, slot), (face, idx as u8), monarch, &mut dc);
+            let kept = cond_reserve(
+                f,
+                prog,
+                (si, slot),
+                (card, face, idx as u8),
+                monarch,
+                &mut dc,
+            );
             // A live-zone dynamic static (even if currently false, e.g. a
             // tapped `SOURCE_UNTAPPED` source) must rebuild `ce` so
             // `DYN_CODES` and `DYN` stay accurate.

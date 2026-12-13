@@ -65,8 +65,8 @@ pub(crate) fn entry_holds(f: &Facts<'_>, prog: &dyn Program, src: u32, idx: u8) 
     let Some(slot) = f.slots.get(src as u16 as usize) else {
         return false;
     };
-    let face = printed_face(prog, slot.card, slot.face);
-    let (_, link) = prog.static_cond_arg(slot.card, face, idx);
+    let (card, face) = super::statics::source_face(f, prog, slot, src as u16 as usize);
+    let (_, link) = prog.static_cond_arg(card, face, idx);
     members(f, src, link).any(|(si, _)| creature_card(f, prog, si))
 }
 
