@@ -24,6 +24,11 @@ pub struct ManaWords {
     /// `mana chosen`: `{T}`: add one mana of the colour the permanent chose as
     /// it entered (CR 607.2, 106.1). One per def.
     pub chosen: bool,
+    /// `mana chosen-type` (1) or `mana chosen-type-ability` (2): `{T}`: add
+    /// `{C}`, spent only on a creature spell of the creature type the permanent
+    /// chose as it entered, and for 2 on an ability of a creature of it too
+    /// (CR 106.6, 607.2d, 205.3m). One per def.
+    pub chosen_type: u8,
 }
 
 fn choice(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -33,7 +38,15 @@ fn choice(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn chosen(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
-    if c.word("chosen")? != "chosen" {
+    let kind = c.word("chosen")?;
+    if kind.starts_with("chosen-type") {
+        if d.mana.chosen_type != 0 {
+            return err(line, "mana chosen-type: one per def");
+        }
+        d.mana.chosen_type = 1 + u8::from(kind == "chosen-type-ability");
+        return Ok(());
+    }
+    if kind != "chosen" {
         return err(line, "mana chosen");
     }
     if d.mana.chosen {
@@ -53,6 +66,25 @@ fn spend_only_subtype(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, "spend-only-subtype: one per def");
     }
     d.mana.subtype = Some(name);
+    Ok(())
+}
+
+/// `ban-spells-except "T"`: `{T}`: add `{C}`, which can't be spent to cast a spell that is not
+/// of card type `T` (CR 106.6, 118.12): the subtype slot holds `!T`, which the program's
+/// restricted-mana list reads as a prohibition (`run::engine::program::mana`).
+fn ban_spells_except(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let name = c.string("a card type name")?;
+    if !["Artifact", "Creature", "Planeswalker", "Land"].contains(&name.as_str()) {
+        return err(
+            line,
+            "ban-spells-except: Artifact, Creature, Planeswalker or Land",
+        );
+    }
+    if d.mana.subtype.is_some() {
+        return err(line, "ban-spells-except: one per def");
+    }
+    d.mana.subtype = Some(format!("!{name}"));
     Ok(())
 }
 
@@ -78,7 +110,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "mana",
         parse: chosen,
-        help: "mana chosen: tap for one mana of the chosen colour (CR 607.2)",
+        help: "mana chosen | chosen-type | chosen-type-ability: tap for one mana of the chosen colour (CR 607.2), or {C} for creature spells of the chosen type (CR 106.6)",
     },
     Word {
         name: "spend-only-subtype",
@@ -89,6 +121,11 @@ pub const WORDS: &[Word] = &[
         name: "spend-only-subtype-ability",
         parse: spend_only_subtype_ability,
         help: "spend-only-subtype-ability \"S\": tap for {W}, spend only on a spell of subtype S or an ability of a source of subtype S (CR 106.6)",
+    },
+    Word {
+        name: "ban-spells-except",
+        parse: ban_spells_except,
+        help: "ban-spells-except \"T\": tap for {C}, which can't be spent to cast a spell that is not of card type T (CR 106.6, 118.12)",
     },
     Word {
         name: "spend-only-subtype-any",

@@ -3,7 +3,9 @@
 //! | Operation | Lowers to |
 //! |---|---|
 //! | `Search` of one choice of up to or exactly N constant cards from your library, searched by you | `Library::Search` (`UpTo(n)`: `max n`, not exact; `Exactly(n)`: exact; `AnyNumber`: `max 255`, not exact, CR 701.23a, 701.23b) |
+//! | `Search` of one choice of up to a counted number of cards (X, or a count of objects), searched by you | `Library::SearchUpTo` (CR 107.3, 701.23a); an exact counted number keeps `shape:search count` |
 //! | `Search` of two to five choices, each up to one card | `Library::SearchPair` ([`pair`], CR 701.23b) |
+//! | `Search` of one choice of up to 2 basic land cards that share a land type | `Library::SearchPair` (`Pair::SharedLandType`, CR 205.3i, 305.6, 701.23b) |
 //! | `Shuffle` of players, excluding none | `Library::Shuffle` |
 //! | `Scry` or `Surveil` of a constant 0 to 6 for you | `Library::Scry`, `Library::Surveil` |
 //! | `Move` of `Selected(r)`, `r` the search most recently walked, onto the battlefield (tapped or not, under any supported player or owner), or to your hand or graveyard | `Library::Put` |
@@ -30,7 +32,7 @@
 //! searches`).
 //!
 //! Refused by name: a search with more choices than [`pair`] takes, `either`, `outside`,
-//! a `top` or `also` (`shape:search <field>`); a quality constraint
+//! a `top` or `also` (`shape:search <field>`); any other quality constraint
 //! (`shape:search constraint`); a count that is not a constant "up to" or
 //! "exactly" or "any number" (an "any number" elsewhere in the ability, a
 //! target's count, keeps `Count::AnyNumber`); a searcher who is not the library's owner; another
@@ -68,10 +70,14 @@ pub const KINDS: &[&str] = &[
     // Inside a search only: a target's "up to" stays refused
     // (`ability::count_one`, `shape:cost count`).
     "Count::UpTo",
+    // Inside a search of up to two basic land cards only ([`pair`]): any other
+    // choice that has a constraint keeps `shape:search constraint`.
+    "SelectionConstraint::CommonProperty",
+    "DistinctProperty::LandTypes",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/9";
+pub const VERSION: &str = "library/11";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -263,9 +269,13 @@ fn search(a: &Value) -> Result<Library, Refusal> {
         return search_pair(a, choices);
     };
     if !empty(choice.get("constraints")) {
-        return Err(shape("search constraint"));
+        return shared_land_type(a, choice);
     }
-    let (max, exact) = count(field(choice, "count"))?;
+    let c = field(choice, "count");
+    if let Some(n) = c.get("UpTo").filter(|n| kind(n) != Some("Constant")) {
+        return search_up_to(a, choice, n);
+    }
+    let (max, exact) = count(c)?;
     let (searcher, owner) = seats(a)?;
     Ok(Library::Search {
         searcher,
@@ -277,9 +287,36 @@ fn search(a: &Value) -> Result<Library, Refusal> {
     })
 }
 
+/// A search for up to a counted number of cards (CR 107.3, 701.23a): "up to"
+/// only; an exact counted number keeps `shape:search count`. The number is the
+/// shared number lowering's, so one it does not know keeps its own refusal.
+fn search_up_to(a: &Value, choice: &Value, n: &Value) -> Result<Library, Refusal> {
+    let (searcher, owner) = seats(a)?;
+    Ok(Library::SearchUpTo {
+        searcher,
+        owner,
+        filter: filter(field(choice, "filter"))?,
+        max: number(n)?,
+        into: 0,
+    })
+}
+
 /// A search for cards that fit together (CR 701.23b): [`pair`].
 fn search_pair(a: &Value, choices: &[Value]) -> Result<Library, Refusal> {
     let pair = pair::pair(choices)?;
+    let (searcher, owner) = seats(a)?;
+    Ok(Library::SearchPair {
+        searcher,
+        owner,
+        pair,
+        into: 0,
+    })
+}
+
+/// A search for up to two basic land cards that share a land type
+/// (CR 701.23b): [`pair::shared_land_type`].
+fn shared_land_type(a: &Value, choice: &Value) -> Result<Library, Refusal> {
+    let pair = pair::shared_land_type(choice)?;
     let (searcher, owner) = seats(a)?;
     Ok(Library::SearchPair {
         searcher,

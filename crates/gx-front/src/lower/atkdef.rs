@@ -31,7 +31,7 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 pub const KINDS: &[&str] = &["EventSpec::Attack"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "atkdef/2";
+pub const VERSION: &str = "atkdef/3";
 
 /// The keys an `Attack` event reads; any other non-inert key refuses
 /// (`shape:attack key`).
@@ -77,6 +77,22 @@ pub fn reads_event_subject() -> bool {
 /// today's `EventSpec::Attack` refusal (`super::ability::trigger_event`).
 pub fn event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
     Some(attack(v.get("Attack")?))
+}
+
+/// The source's own attack at "a player with the most life" (CR 702.105a,
+/// 508.1): `Attacks(this)`; the caller adds dethrone's leading test of the
+/// defender when the attack is declared (`flow::Cond::DefenderHasMostLife`).
+/// `None` for any other event, including that player set around any other
+/// attackers or a test on the attacking player.
+pub fn most_life(v: &Value) -> Option<TriggerEvent> {
+    let a = v.get("Attack")?;
+    let ok = super::null(a.get("by"))
+        && matches!(field(a, "defenders").obj(), Some([(k, s)]) if k == "Players" && super::mostlife::is_most_life(s))
+        && filter(field(a, "attackers")).ok()?
+            == gx_ir::filter::Filter::SameObject(gx_ir::filter::ObjRef::Source);
+    ok.then_some(TriggerEvent::Attacks(gx_ir::filter::Filter::SameObject(
+        gx_ir::filter::ObjRef::Source,
+    )))
 }
 
 /// One `Attack` event (CR 508.3a): `attackers`, `by: null` and defenders

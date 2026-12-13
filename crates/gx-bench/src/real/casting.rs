@@ -31,6 +31,8 @@ pub struct Castings {
     /// The required additional mana cost of each card (`Spell::additional`).
     additional: Vec<Pips>,
     any: bool,
+    /// Some record holds its cast to the step its caster was attacked in (CR 601.3, 508.1).
+    any_when_attacked: bool,
     /// The madness cost of each card (CR 702.35a, 702.35b).
     madness: Vec<Option<Pips>>,
     /// Some card has madness.
@@ -45,6 +47,7 @@ impl Castings {
     pub fn of(rows: &[Row]) -> Self {
         let by_card: Vec<Vec<Casting>> = rows.iter().map(|r| r.casting.records.clone()).collect();
         let any = by_card.iter().any(|v| !v.is_empty());
+        let any_when_attacked = by_card.iter().flatten().any(Casting::when_attacked);
         let additional = by_card
             .iter()
             .map(|v| {
@@ -73,6 +76,7 @@ impl Castings {
             by_card,
             additional,
             any,
+            any_when_attacked,
             madness: rows.iter().map(|r| r.madness).collect(),
             any_madness: rows.iter().any(|r| r.madness.is_some()),
             riders: (
@@ -80,6 +84,12 @@ impl Castings {
                 rows.iter().any(|r| r.casting.rider != 0),
             ),
         }
+    }
+
+    /// Whether some card is cast only if its caster was attacked this step
+    /// (`Program::has_when_attacked`).
+    pub fn any_when_attacked(&self) -> bool {
+        self.any_when_attacked
     }
 
     /// Whether some card has foretell (`Program::has_foretell`).

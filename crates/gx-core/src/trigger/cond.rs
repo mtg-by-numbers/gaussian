@@ -26,11 +26,13 @@
 
 mod arms;
 mod compare;
+mod nth;
+mod some_player;
 mod targets;
 mod turn_count;
 
 use gx_prog::filter::{self as pf, FilterCx, cmp};
-use gx_prog::spell::{Cond, cond, tally};
+use gx_prog::spell::{Cond, cond};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
@@ -333,6 +335,10 @@ fn tally<G: EmitStore + ?Sized>(
         .to_u32();
         let mut c = chars::candidate(prog, &e, o, f, Some(s));
         crate::facts::fill_turn_history(&mut c, f, &r, si);
+        // CR 508.1b, 506.4c: whom the creature attacks, for a filter that asks.
+        if f.reads_defender() && f.reads_combat_defender() {
+            c.defender = crate::control::combat::defender_code(&r, v, si, cx.controller, f);
+        }
         if pf::test(f, &c, cx) {
             n += if power {
                 i32::from(chars::power(v, si).unwrap_or(0))
@@ -485,88 +491,6 @@ fn life<G: EmitStore + ?Sized>(
         .is_some_and(|s| compare(s.life, c.cmp, c.value))
 }
 
-/// Whether the seat's this-turn tally of `c`'s kind equals its value (CR
-/// 603.2): a draw is one card (121.2), and life gained is the event's points
-/// (119.9), so a first gain (n = 1) holds when the tally is this gain's own
-/// amount.
-fn tally_nth<G: EmitStore + ?Sized>(
-    g: &mut G,
-    v: &gx_view::derive::View<'_>,
-    ctl: u8,
-    c: &Cond,
-    seen: Option<(&Event, &[Event])>,
-) -> bool {
-    let ev = seen.map(|(e, _)| e);
-    let later = seen.map_or(&[][..], |(_, l)| l);
-    let Some(raw) = c.tally_id() else {
-        return false;
-    };
-    // CR 102.1, 603.2: "during each of your turns" also asks whose turn it is.
-    // Engine point: the flag ignored, any turn counts.
-    if raw & tally::YOUR_TURN != 0
-        && g.regions().turn_plan.active != ctl
-        && !gx_state::mutant::on("your-turn-flag-ignored")
-    {
-        return false;
-    }
-    let id = usize::from(raw & !tally::YOUR_TURN);
-    let seat = if id as u16 == tally::CASTS {
-        let Some(s) = event_seat(g, v, ev) else {
-            return false;
-        };
-        s
-    } else {
-        ctl
-    };
-    let counted = g
-        .regions()
-        .history
-        .get(usize::from(seat))
-        .and_then(|row| row.get(id))
-        .copied();
-    let Some(counted) = counted else { return false };
-    match id as u16 {
-        tally::DRAWS | tally::CASTS => i32::from(counted) == i32::from(c.value),
-        tally::LIFE_GAINED => ev.is_some_and(|e| {
-            // CR 119.9: a gain of 0 is no gain event, so it is never "the
-            // first time" either. CR 603.2, 120.3f: gains of one batch (two
-            // sources with lifelink dealing damage together) are all folded
-            // before any is observed, so the gains after this one are not
-            // part of what came before it.
-            let after: u32 = later
-                .iter()
-                .filter(|l| l.event_kind() == Some(K::GainLife) && l.seat() == e.seat())
-                .fold(0, |n, l| n.saturating_add(l.b));
-            e.event_kind() == Some(K::GainLife)
-                && e.b != 0
-                && i64::from(counted) - i64::from(after) == i64::from(e.b.min(i32::MAX as u32))
-        }),
-        _ => false,
-    }
-}
-
-/// Whether tally `id` compares as `c` says (CR 603.4, 500.4): the
-/// controller's, every seat's sum, or with [`tally::ANY_OPPONENT`] some
-/// opponent's still in the game (CR 102.2, 800.4a); the same read
-/// `GET_TALLY` makes as the ability resolves.
-fn turn_history<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, id: u16) -> bool {
-    let test = |n: u32| compare(n.min(i32::MAX as u32) as i32, c.cmp, c.value);
-    if id & tally::ANY_OPPONENT == 0 {
-        return crate::exec::tally::read(g, usize::from(ctl), id).is_some_and(test);
-    }
-    let id = id & !tally::ANY_OPPONENT;
-    // Engine point: the controller's own tally read in place of each opponent's.
-    if gx_state::mutant::on("opponent-history-reads-controller") {
-        return crate::exec::tally::read(g, usize::from(ctl), id).is_some_and(test);
-    }
-    let n = crate::exec::seats(g).min(8) as u8;
-    (0..n).any(|s| {
-        s != ctl
-            && !crate::exec::each::left(g, s)
-            && crate::exec::tally::read(g, usize::from(s), id).is_some_and(test)
-    })
-}
-
 /// Whether the object `source` chose the word `value` as it entered
 /// (CR 607.2f, 607.2m): its own mark, one index per word of its face's choice.
 /// A source whose slot now holds another object reads no word (CR 400.7), and
@@ -648,6 +572,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             compare(tally(g, &v, prog, &c.filter, &cx, true), c.cmp, c.value)
         }
         cond::LIFE | cond::EVENT_LIFE => life(g, &v, c, ctl, ev),
+        cond::LOWEST_LIFE => some_player::lowest_life(g, c),
         // CR 603.4: "that player" is the filter's "you".
         cond::EVENT_COUNT => event_seat(g, &v, ev).is_some_and(|s| {
             let cx = FilterCx {
@@ -684,6 +609,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::ALT_PAID => alt_paid(g, source),
         // CR 601.2a, 603.4: "if you cast it (from your hand)".
         cond::CAST_FROM => cast_from(g, source, c.value),
+        // CR 601.2a, 603.2: the cast zone `CastCommitted` carries.
+        cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(e, c.value)),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),
@@ -701,7 +628,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // gained is the event's points (119.9), so a first gain (n = 1) holds
         // when nothing was gained before it, i.e. when the tally is this
         // gain's own amount.
-        cond::TALLY_NTH => tally_nth(g, &v, ctl, c, seen),
+        cond::TALLY_NTH => nth::tally_nth(g, &v, ctl, c, seen),
         // CR 603.2: per-object this-turn count under the link id in the filter slot.
         cond::OBJ_TURN_NTH => turn_count::obj_turn_nth(g, c, seen),
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which
@@ -722,7 +649,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // read `GET_TALLY` makes as the ability resolves.
         cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
             gx_prog::spell::tally::assert_read(prog.tally_reads(), id);
-            turn_history(g, c, ctl, id)
+            some_player::turn_history(g, c, ctl, id)
         }),
         // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
         // "if you didn't" (value 0), when the event occurs.
@@ -732,6 +659,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             let n = super::attack::count_on_player(g, d, prog, &c.filter, &cx, e);
             compare(n, c.cmp, c.value)
         }),
+        // CR 506.5: the only attacker the declaration made.
+        cond::ATTACKS_ALONE => ev.is_some_and(|e| super::attack::declared_alone(g, e)),
+        // CR 603.2h: the action, not the trigger, is limited; declining uses nothing up.
+        cond::ONCE_NOT_TAKEN => !crate::marks::once_taken(g, source, c.value as u8),
         cond::ACTIVE => active_holds(g, &v, c, ctl, ev),
         // CR 702.179e, 603.4: max speed (`speed >= 4`) on the tested seat.
         cond::MAX_SPEED => max_speed_holds(g, &v, c, ctl, ev),

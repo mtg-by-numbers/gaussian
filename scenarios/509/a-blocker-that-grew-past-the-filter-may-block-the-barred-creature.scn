@@ -1,0 +1,60 @@
+# The blockers of "can't be blocked by creatures with power 2 or less this
+# turn" (a real legendary 4/3, Oracle id f74888ee-5086-49a6-ae74-fd9894f46332,
+# targeting itself as it attacks) are read at the declaration of blockers, not
+# when the effect began (CR 509.1b, 611.2c): a 2/2 (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) its controller pumps by 2 power (Oracle id 0140cf53-71ef-4d37-9197-48aab35ca4a2) before
+# blocks may block the barred creature. Four seats.
+scenario a-blocker-that-grew-past-the-filter-may-block-the-barred-creature
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Dawn Fox" oracle f74888ee-5086-49a6-ae74-fd9894f46332
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Rage" oracle 0140cf53-71ef-4d37-9197-48aab35ca4a2
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Dawn Fox" as @fox
+card p2 battlefield "Moss Bear" as @small
+card p2 hand "Quick Rage" as @trick
+card p1 library "Filler Card" x 5
+card p2 battlefield "Stand-in Mountain" as @land
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @fox p2
+p1 choose @fox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority attackers
+
+[actions]
+p1 pass
+p2 cast @trick target @small pay @land
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @small 4
+decision p2 blockers blockers
+offered block @small @fox

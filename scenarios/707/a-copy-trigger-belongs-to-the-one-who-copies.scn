@@ -1,0 +1,85 @@
+# Two real creatures (CR 707.10, 112.2, 603.2). One (Oracle id
+# 696f554d-0485-48a5-9273-3f6fb7d16a5d) makes each opponent of its controller
+# lose 1 life whenever its controller casts or copies an instant or sorcery
+# spell. The other (Oracle id e3d2df4d-8c79-4391-bc4e-69325958a5be) makes an
+# opponent who casts or copies a spell lose 1 life. p2 casts an instant and p3
+# copies it with an instant (Oracle id a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca).
+# The copy is p3's: p3's drainer hears p3's cast and copy (p1, p2 and p4 lose 2),
+# p1's drainer hears neither, and p1's watcher hears both of p3's (p3 loses 2).
+scenario a-copy-trigger-belongs-to-the-one-who-copies
+cites 707.10 112.2
+source cr-rule 707.10
+seats 4
+format commander
+tag copy stack trigger oracle multiplayer
+def "Drain Apprentice" oracle 696f554d-0485-48a5-9273-3f6fb7d16a5d
+def "Spell Warden" oracle e3d2df4d-8c79-4391-bc4e-69325958a5be
+def "Healing Rite" oracle 1f493e26-a556-4ca0-bb44-5408800ccf82
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 battlefield "Drain Apprentice" as @d1
+card p1 battlefield "Spell Warden" as @w1
+card p3 battlefield "Drain Apprentice" as @d3
+card p3 hand "Echo Charm" as @echo
+mana p3 {R}{R}
+card p2 hand "Healing Rite" as @rite
+mana p2 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @rite target p3
+p2 pass
+p3 cast @echo target @rite
+
+[expect]
+events TriggerPend 3
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+events TriggerPend 5
+life p1 39
+life p1 39
+life p2 39
+life p4 39
+decision p3 choose
+
+[actions]
+p3 choose 3
+
+[expect]
+decision p2 priority main1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 38
+life p2 38
+life p3 40
+life p4 38

@@ -45,6 +45,10 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         | Effect::Untap(s)
         | Effect::Move(s, _) => Some(s),
         Effect::AddCounters { on, .. } => Some(on),
+        Effect::KeywordAct(a) => match &mut **a {
+            gx_ir::effect::KeywordAct::PhaseOut(s) => Some(s),
+            _ => None,
+        },
         _ => None,
     }
 }

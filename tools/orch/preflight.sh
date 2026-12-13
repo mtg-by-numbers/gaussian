@@ -29,12 +29,16 @@
 #               `owner-ok` label (send SIGN to the root). GX_PROTECTED_OK=<reason> is the root's alone; when
 #               set, the step WARNs with an OVERRIDE line, repeated in the summary (seats never set it)
 #   gen-tests   python3 -m unittest tools/gen/test_gen.py, when the diff touches docs/hld/spec/*.toml,
-#               docs/hld/layouts/**, docs/hld/spec/layouts.lock or tools/gen/**; SKIP otherwise
+#               docs/hld/layouts/**, docs/hld/spec/layouts.lock or tools/gen/**; also tools/spike/test_freeze_check.py
+#               (layout vs lock) for the spec TOMLs, layouts and the lock; SKIP otherwise
 #   registry    cargo test -p gx-core --test tests marks_registry:: (nice -n 10, job budget), plus
 #               gx-state's event_catalogue and gx-bench's replay_kinds (every folded kind has a replay
 #               test) or gx-prog's op_catalogue, when the diff touches the link-id registry
 #               (gx-core/src/marks), event kinds (spec/events.toml, gx-state/src/event) or the op table
-#               (gx-prog/src/op); SKIP otherwise
+#               (gx-prog/src/op); gx-bench's stall_repro (the stored state blobs) when the diff touches
+#               docs/hld/layouts/ or gx-blob/src/schema.rs; SKIP otherwise
+#   id-clash    WARN id clash: <space> <id> also in #N, for an id the branch adds to a hand-numbered space that
+#               another open pull request adds (tools/orch/id_clash.py, gh; silent offline; never a failure)
 #   downstream  WARN listing the crates that depend on touched gx-ir/front/compile/core/view/prog/state
 #               src (tools/ci/scope.py, as `tools/gate.sh --group test --pr` picks them); prints only
 #
@@ -550,11 +554,26 @@ if ! grep -qE '^(docs/hld/spec/[^/]*\.toml$|docs/hld/spec/layouts\.lock$|docs/hl
 elif [ ! -f tools/gen/test_gen.py ]; then
 	report gen-tests SKIP $((SECONDS - t0)) "tools/gen/test_gen.py absent"
 elif gen_out=$(python3 -m unittest tools/gen/test_gen.py 2>&1); then
-	report gen-tests PASS $((SECONDS - t0)) "python3 -m unittest tools/gen/test_gen.py ok"
+	gen_ok="python3 -m unittest tools/gen/test_gen.py ok"
 else
-	bad=$(printf '%s\n' "$gen_out" | grep -E '^(FAIL|ERROR):' | head -3 | paste -sd '; ' -)
-	[ -n "$bad" ] || bad=$(printf '%s\n' "$gen_out" | tail -2 | paste -sd '; ' -)
-	report gen-tests FAIL $((SECONDS - t0)) "$bad"
+	gen_bad=$(printf '%s\n' "$gen_out" | grep -E '^(FAIL|ERROR):' | head -3 | paste -sd '; ' -)
+	[ -n "$gen_bad" ] || gen_bad=$(printf '%s\n' "$gen_out" | tail -2 | paste -sd '; ' -)
+fi
+# check.py accepts a carve that is not in the layout lock yet; only this test compares the two (#4648). 0.3 s.
+if [ -f tools/spike/test_freeze_check.py ] &&
+	grep -qE '^(docs/hld/spec/[^/]*\.toml$|docs/hld/spec/layouts\.lock$|docs/hld/layouts/)' "$changed_file"; then
+	if fz_out=$(python3 -m unittest tools/spike/test_freeze_check.py 2>&1); then
+		gen_ok="${gen_ok:+$gen_ok, }test_freeze_check ok"
+	else
+		fz=$(printf '%s\n' "$fz_out" | grep -E '^(FAIL|ERROR):' | head -3 | paste -sd '; ' -)
+		[ -n "$fz" ] || fz=$(printf '%s\n' "$fz_out" | tail -2 | paste -sd '; ' -)
+		gen_bad="${gen_bad:+$gen_bad; }test_freeze_check: $fz (repair: python3 tools/spike/freeze_check.py --write)"
+	fi
+fi
+if [ -n "${gen_bad:-}" ]; then
+	report gen-tests FAIL $((SECONDS - t0)) "$gen_bad"
+elif [ -n "${gen_ok:-}" ]; then
+	report gen-tests PASS $((SECONDS - t0)) "$gen_ok"
 fi
 
 # 11c. registry: a new link id, event kind or op must pass the registries' tests, which main may
@@ -562,6 +581,8 @@ fi
 # newly folded event kind needs a replay test (#4604 went red on replay_kinds in CI).
 t0=$SECONDS
 reg=()
+# A layout or schema change moves the stored state blobs (#4648; ~45 s with the dependencies built).
+grep -qE '^(docs/hld/layouts/|crates/gx-blob/src/schema\.rs$)' "$changed_file" && reg+=(gx-bench:stall_repro)
 if grep -qE '^(crates/gx-core/src/marks(\.rs$|/)|docs/hld/spec/events\.toml$|crates/gx-state/src/event(\.rs$|/)|crates/gx-prog/src/op(\.rs$|/))' "$changed_file"; then
 	reg+=(gx-core:marks_registry)
 fi
@@ -577,6 +598,11 @@ else
 		reg_ran+=("$c/$t")
 		if ! reg_out=$(nice -n 10 env CARGO_BUILD_JOBS="$JOBS" cargo test -q -p "$c" --test tests "$t::" 2>&1); then
 			first=$(printf '%s\n' "$reg_out" | grep -m1 -E "panicked at|^error" || printf '%s\n' "$reg_out" | tail -1)
+			if [ "$t" = stall_repro ]; then
+				fix="re-migrate the blobs with tools/bench/stall_repro_migrate.py"
+				grep -q -- '--write' tools/bench/stall_repro_migrate.py 2>/dev/null && fix="repair: python3 tools/bench/stall_repro_migrate.py --write"
+				first="$first ($fix)"
+			fi
 			reg_bad+=("$c/$t: $first")
 		fi
 	done
@@ -626,6 +652,17 @@ print(f"{', '.join(touched)} touched; crates that depend on them: {listed}")
 PY
 	)
 	report downstream WARN $((SECONDS - t0)) "$down; run tools/gate.sh --group test --pr before calling the work clean"
+fi
+
+# 11e. id-clash: an id this branch adds to a hand-numbered space (tally, atom kind, needs bit,
+# counted kind, act kind, link id) that another open pull request adds too (#4589). Advisory:
+# never a failure, silent without a network (tools/orch/id_clash.py).
+t0=$SECONDS
+if grep -qE '^crates/gx-(prog/src/(spell/tally|filter/atom|filter/needs|enter)|state/src/event/emit/act_kind|core/src/marks)\.rs$' "$changed_file"; then
+	clash=$(python3 "$HERE/id_clash.py" --base "$mb" --head "$wt_commit" --self "$branch" 2>/dev/null || true)
+	if [ -n "$clash" ]; then
+		report id-clash WARN $((SECONDS - t0)) "$(printf '%s\n' "$clash" | paste -sd ';' -)"
+	fi
 fi
 
 # 12. compile (--compile, or when the diff touches crates/gx-ir/src or adds a field to a pub struct)

@@ -47,6 +47,19 @@ fn source_card(
     if card { s.card } else { 0 }
 }
 
+/// Whether the source of stack ability `obj` is no longer the object it was.
+#[cold]
+#[inline(never)]
+fn source_gone(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    obj: &gx_state::store::d01_store_identity_zones::Slot,
+) -> bool {
+    let r = ObjRef::from_u32(obj.stack_source);
+    slots
+        .get(r.slot as usize)
+        .is_none_or(|s| s.incarnation != r.incarnation)
+}
+
 /// The intervening "if" of the triggered ability on the stack at slot `si`,
 /// checked again at resolution (CR 603.4): its source's card definition
 /// ([`source_card`]) and its controller.
@@ -60,6 +73,11 @@ pub fn still_holds<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, si: usi
             .seats
             .get(usize::from(obj.controller()))
             .is_some_and(|s| s.speed < 4);
+    }
+    // Engine point (CR 715.2a, 603.3): a triggered ability needs its source
+    // to be the same object when it resolves. Debug builds only.
+    if gx_state::mutant::on("triggered-needs-its-source") && source_gone(f.slots, obj) {
+        return false;
     }
     if obj.stack_ability & ABILITY_RECORD != 0 || inherent::is_inherent(obj.stack_ability) {
         return true;

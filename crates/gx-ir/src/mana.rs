@@ -82,6 +82,40 @@ pub struct ManaMore {
     /// `Program::mana_subtypes` list (`gx_prog::spell::MANA_SUB_ABILITY`), so
     /// the class is still `64 + k`.
     pub ability_subtype: Option<String>,
+    /// The abilities it may pay for (`ability`, or `ability_subtype`'s sources)
+    /// are those of sources in any zone, not only permanents on the battlefield
+    /// (CR 109.2c, 113.7, 602.2b: a cycling ability is activated from a hand,
+    /// CR 702.29a). False, the default, is the battlefield only. Meaningful
+    /// only with a card-type or subtype ability use; the compile refuses it
+    /// beside `Use::None` or `Use::Any` (which already admit every zone).
+    /// Appended at IR 3538 (D-LABEL append).
+    pub ability_any_zone: bool,
+    /// The restriction is a prohibition (CR 106.6, 118.12): the mana may not
+    /// be spent to cast a spell that `spell` does not admit, and pays anything
+    /// else, every ability and every cost an instruction makes. `spell` is the
+    /// one use it still pays ("can't cast a nonartifact spell" is
+    /// [`Use::Artifact`]); `ability` is [`Use::Any`], and no subtype or zone
+    /// flag is set (the compile refuses `compile:mana prohibition` otherwise).
+    /// False, the default, is a spending restriction ("only"). Appended at
+    /// IR 2366 (D-LABEL append).
+    pub prohibition: bool,
+    /// The mana pays only creature spells of the creature type its source chose
+    /// as it entered (CR 607.2d, 106.6, 205.3m), and with
+    /// [`ChosenUse::SpellOrAbility`] abilities of creatures of that type too.
+    /// With it `spell` is [`Use::Creature`] and `ability` is [`Use::None`], or
+    /// [`Use::Creature`] for the second; no subtype, zone or prohibition flag
+    /// is set (the compile refuses `compile:mana chosen type` otherwise). None,
+    /// the default, is no such limit. Appended at IR 2366 (D-LABEL append).
+    pub of_chosen: Option<ChosenUse>,
+}
+
+/// What mana limited to the creature type its source chose may pay (CR 106.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ChosenUse {
+    /// Creature spells of the chosen type.
+    Spell,
+    /// Creature spells of the chosen type, and abilities of creatures of it.
+    SpellOrAbility,
 }
 
 impl ManaMore {
@@ -148,6 +182,10 @@ pub struct ManaWhenSpent {
     pub spells: SpentOn,
     /// What the trigger does: effects that read only its controller (refused otherwise at lowering).
     pub body: crate::effect::Body,
+    /// The mana is one of the colours in its controller's commander's colour
+    /// identity (CR 106.1, 903.4f): `mana` is `[(Mana::Any, 1)]`, which the
+    /// compile splits into one ability per colour of the identity.
+    pub identity: bool,
 }
 
 #[cfg(test)]
@@ -163,6 +201,9 @@ mod tests {
             ability,
             spell_subtype: None,
             ability_subtype: None,
+            ability_any_zone: false,
+            prohibition: false,
+            of_chosen: None,
         };
         assert_eq!(m(Use::Creature, Use::None).class(), 0b010_000);
         assert_eq!(m(Use::Artifact, Use::Artifact).class(), 0b011_011);

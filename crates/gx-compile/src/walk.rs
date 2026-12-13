@@ -35,7 +35,9 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
                     push(then, out);
                 }
             }
-            Effect::May(steps) | Effect::MayBy(_, steps) => push(steps, out),
+            Effect::May(steps) | Effect::MayBy(_, steps) | Effect::MayOnceEachTurn(steps) => {
+                push(steps, out)
+            }
             Effect::ChooseOne(arms) => arms.iter().for_each(|a| push(a, out)),
             Effect::ChooseAmong(lists) => lists.iter().for_each(|a| push(a, out)),
             // A for-each-player instruction's body, run once per seat.
@@ -48,6 +50,11 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             }
             Effect::ModalPick(p) => {
                 for (_, effects) in &p.modal.modes {
+                    push(effects, out);
+                }
+            }
+            Effect::ModalWeighted(p) => {
+                for (_, effects) in &p.pick.modal.modes {
                     push(effects, out);
                 }
             }

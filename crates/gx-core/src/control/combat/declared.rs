@@ -38,6 +38,19 @@ pub(super) fn designation(obj: u32, target: u32) -> Option<Event> {
     })
 }
 
+/// The row of the declaration's memory for `obj`, declared against `target`
+/// in the step whose turn plan counter is `step` (CR 508.1, 508.6;
+/// [`crate::marks::link::ATTACKED_SEATS`]), or `None` when `target` is not a
+/// player. The owner is the attacker, live as it is declared.
+pub(super) fn memory(obj: u32, target: u32, step: u8) -> Option<Event> {
+    (target < crate::exec::SEAT_LIMIT.min(8)).then(|| {
+        let value = (1u32 << target) | u32::from(step) << 8;
+        Event::new(K::LinkSet, 0)
+            .with_a(obj)
+            .with_b(u32::from(crate::marks::link::ATTACKED_SEATS) | value << 16)
+    })
+}
+
 /// The seat plus 1 `attacker` was declared against, 0 for none, as the
 /// facts word of slot `si` holds it while a combat phase runs (CR 511.3);
 /// the filter candidate's high nibble ([`gx_prog::filter::defender::declared`]).

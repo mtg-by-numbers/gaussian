@@ -30,6 +30,8 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d10_combat::{Combatant, FrameDamage};
+use gx_view::chars;
+use gx_view::derive::Buffer;
 
 use super::assign::Walk;
 use super::{Unit, kw};
@@ -194,6 +196,29 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Walk::Done(k))
 }
 
+/// The combat damage `u` deals (CR 510.1a): its power, or its toughness when
+/// a rule says so (CR 510.1c, 609.4), never below 0. A game whose program has
+/// no rule reads the power and nothing else.
+#[inline]
+pub(super) fn dealt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> u32 {
+    let rule = cx.env.derive.prog.has_rules()
+        && (by_toughness(cx, u) || gx_state::mutant::on("toughness-damage-sticks"));
+    chars::combat_damage(i32::from(u.power), i32::from(u.toughness), rule)
+}
+
+/// Whether a rule makes `u` assign combat damage by its toughness.
+#[cold]
+#[inline(never)]
+fn by_toughness<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    chars::toughness_damage(&cx.d.view(), usize::from(u.obj.slot))
+}
+
 pub(super) fn unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     obj: u32,
@@ -255,7 +280,11 @@ fn blocker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(u) = unit_of(cx, b.obj) else {
         return Ok(k);
     };
-    let power = u.power.max(0) as u32;
+    let power = if gx_state::mutant::on("toughness-damage-blocker-by-power") {
+        u.power.max(0) as u32
+    } else {
+        dealt(cx, &u)
+    };
     if power == 0 || !deals(&b, &u, step) {
         return Ok(k);
     }

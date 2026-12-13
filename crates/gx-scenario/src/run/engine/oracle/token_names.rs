@@ -12,6 +12,10 @@ pub(super) fn add(
     f: &gx_compile::tokens::Face,
     out: &mut BTreeMap<u32, String>,
 ) {
+    // An emblem has no name (CR 114.3); it takes a row's number all the same.
+    if f.emblem {
+        return;
+    }
     let faces = std::iter::once(&f.name).chain(f.back.iter().map(|b| &b.name));
     for (face, name) in faces.enumerate() {
         out.entry(book.face(id, face as u8).name)

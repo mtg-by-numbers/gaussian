@@ -32,12 +32,16 @@ use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::keyword::Keyword;
+use gx_ir::rule::Rule;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 9] = [
+pub const KINDS: [&str; 10] = [
     "Operation::CreateContinuousEffect",
     "Duration::EndOfTurn",
     "Duration::Indefinite",
+    // `UntilNextTurn` of the ability's controller (CR 611.2a, 500.1); of another
+    // player it stays refused.
+    "Duration::UntilNextTurn",
     // `super::untap_next` (CR 502.3).
     "Duration::DuringControllersNextUntapStep",
     "Duration::DuringNextUntapStep",
@@ -203,7 +207,7 @@ fn designated(objs: &Value) -> bool {
 }
 
 /// The recipient of one designated set.
-fn recipient(s: ObjSet) -> Recipient {
+pub(crate) fn recipient(s: ObjSet) -> Recipient {
     match s {
         // Wrong on purpose under a mutant: the effect lands on its source.
         ObjSet::One(ObjRef::Target(_)) if crate::toggle::on("targets-effect-on-source") => {
@@ -245,7 +249,7 @@ fn live_rules(a: &Value) -> bool {
 
 /// `on` read under the effect's evaluation: a rules-only live set is
 /// [`Recipient::Live`], every other recipient is as [`on`] gives.
-fn read_as(a: &Value, on: Recipient) -> Recipient {
+pub(crate) fn read_as(a: &Value, on: Recipient) -> Recipient {
     match on {
         Recipient::Objects(s)
             if a.get("evaluation").and_then(Value::str) == Some("LiveObjects")
@@ -258,6 +262,15 @@ fn read_as(a: &Value, on: Recipient) -> Recipient {
     }
 }
 
+/// Whether `d` is `UntilNextTurn` of the ability's controller, with no
+/// argument beyond that (CR 611.2a, 500.1). Another player's turn is not.
+fn your_next_turn(d: &Value) -> bool {
+    d.obj().is_some_and(|o| o.len() == 1)
+        && d.get("UntilNextTurn").is_some_and(|p| {
+            kind(p) == Some("AbilityController") && p.get("args").is_none_or(Value::is_null)
+        })
+}
+
 /// The parts of one `CreateContinuousEffect` that every change shares: an
 /// until-end-of-turn duration (CR 611.2a), its evaluation, and its source.
 pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
@@ -266,6 +279,7 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         Some("EndOfTurn") => Duration::EndOfTurn,
         // CR 611.2a: no stated end; the effect lasts as long as the game does.
         Some("Indefinite") => Duration::Indefinite,
+        _ if your_next_turn(d) => Duration::UntilYourNextTurn,
         _ => return Err(format!("Duration::{}", tag(d))),
     };
     evaluation(a)?;
@@ -324,6 +338,15 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if changes.is_empty() {
         return Err(shape("effect with no change"));
     }
+    // A wrong lowering for a scenario's wrong engine: "may attack although it
+    // has defender" lasts as long as the game does, not until end of turn.
+    let duration = if crate::toggle::on("ignore-defender-never-ends")
+        && changes.contains(&Change::Rule(Box::new(Rule::IgnoreDefender)))
+    {
+        Duration::Indefinite
+    } else {
+        duration
+    };
     Ok(Effect::Continuous(Continuous {
         duration,
         changes,

@@ -31,6 +31,9 @@ fn numbering(p: &PendingChoice) -> Numbering {
         Numbering::OneBased
     } else if p.ckind == Some(WORD) && p.choices == [0, 1] {
         Numbering::Counters
+    } else if p.ckind == Some(WORD) {
+        // A read-ahead Saga's starting chapter, counted from 1 (CR 702.155).
+        Numbering::OneBased
     } else {
         Numbering::Verbatim
     }
@@ -74,9 +77,13 @@ impl Driver<'_> {
     /// `choose for $x choice 0 = N` (CR 105.1, 616.1, 700.2a, 702.136a).
     pub(super) fn choose_number(&mut self, by: usize, n: i64) -> Result<(), Refusal> {
         let Some(p) = self.pending_choice()? else {
+            if self.regen_shield_number(by, n)? {
+                return Ok(());
+            }
             return self.apply(by, Verb::Choose, vec![Arg::Int(n)]);
         };
         match numbering(&p) {
+            Numbering::OneBased if n < 1 => Err(Refusal::illegal("a number counts from 1")),
             Numbering::OneBased => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
             Numbering::Verbatim => self.apply(by, Verb::Choose, vec![Arg::Int(n)]),
             Numbering::Counters => self.riot_counters(by, n),
@@ -201,6 +208,8 @@ pub(super) struct AutoChoiceSnap {
     explicit_slots: Vec<usize>,
     empty_consumed: u8,
     apnap_consumed: u8,
+    /// The regeneration shields before the last action that is not an answer.
+    pub(super) shields: super::answers::ShieldSnap,
 }
 
 impl AutoChoiceSnap {
@@ -249,6 +258,7 @@ impl Driver<'_> {
             explicit_slots: Vec::new(),
             empty_consumed: 0,
             apnap_consumed: 0,
+            shields: std::mem::take(&mut self.auto_choice.shields),
         };
         Ok(())
     }
@@ -530,7 +540,8 @@ impl Driver<'_> {
 impl Driver<'_> {
     /// Before an action that is not an answer, or at a case's end, answers
     /// what the fixture left unscripted: the first option of a replacement
-    /// order or a commander's return (CR 616.1, 903.9a), and a mandatory pick
+    /// order or a commander's return (CR 616.1, 903.9a), an announcement with
+    /// one legal value (CR 107.3b), and a mandatory pick
     /// of permanents with no more candidates than picks, which has no choice
     /// in it (CR 101.3, 701.17a).
     pub(super) fn answer_unscripted(&mut self) -> Result<(), Refusal> {
@@ -549,7 +560,8 @@ impl Driver<'_> {
                     .all(|&c| self.picked.contains(&(c as usize)));
             let rule = order
                 || p.topic == "replacement"
-                || (p.topic == "statebased" && p.choices == [0, 1]);
+                || (p.topic == "statebased" && p.choices == [0, 1])
+                || (p.topic == "announce" && !p.mode && !p.done && p.choices.len() == 1);
             let forced = p.topic == "permanent"
                 && !p.done
                 && p.required > 0
@@ -630,6 +642,14 @@ impl Driver<'_> {
         match picks {
             PickList::Targets(targets) => {
                 if self.already_auto_chosen(by, targets)? {
+                    return Ok(());
+                }
+                if let [one] = targets.as_slice()
+                    && self.answer_opponent(by, one)?
+                {
+                    return Ok(());
+                }
+                if targets.is_empty() && self.close_target_stage(by)? {
                     return Ok(());
                 }
                 if self.answer_state_based(by, targets.len())? {

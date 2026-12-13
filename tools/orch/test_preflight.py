@@ -475,6 +475,38 @@ class PreflightTests(unittest.TestCase):
         self.assertIn("gx-bench/replay_kinds", r.stdout)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
+    # #4648: a layout change runs the layout-vs-lock test and gx-bench's stored state blobs.
+    def test_layout_change_runs_freeze_test_and_stall_repro(self):
+        write_file(os.path.join(self.wt, "tools", "spike", "test_freeze_check.py"),
+                   "import unittest\n\nclass T(unittest.TestCase):\n    def test_lock(self):\n"
+                   "        self.fail('layouts.lock is behind')\n")
+        write_file(os.path.join(self.wt, "docs", "hld", "layouts", "11-patch.toml"), "# moved\n")
+        r = self.run_preflight()
+        self.assertRegex(r.stdout, r"preflight: gen-tests +FAIL.*test_lock.*freeze_check\.py --write")
+        self.assertRegex(r.stdout, r"preflight: registry +SKIP")  # no gx-bench in the synthetic repo
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_schema_change_runs_stall_repro(self):
+        self.add_registry_workspace()
+        for rel, text in {
+            "Cargo.toml": '[workspace]\nmembers = ["crates/gx-core", "crates/gx-bench"]\nresolver = "2"\n',
+            "crates/gx-bench/Cargo.toml": ('[package]\nname = "gx-bench"\nversion = "0.0.0"\nedition = "2021"\n'
+                                           'autotests = false\n\n[[test]]\nname = "tests"\npath = "tests/main.rs"\n'),
+            "crates/gx-bench/src/lib.rs": "",
+            "crates/gx-bench/tests/main.rs": "mod stall_repro;\n",
+            "crates/gx-bench/tests/stall_repro.rs": "#[test]\nfn blobs_read() {\n    panic!(\"old schema\");\n}\n",
+            "tools/bench/stall_repro_migrate.py": "# --write\n",
+        }.items():
+            write_file(os.path.join(self.seed, rel), text)
+        self.git(self.seed, "add", "-A")
+        self.git(self.seed, "commit", "-q", "-m", "stall repro")
+        self.git(self.seed, "push", "-q", "origin", "main")
+        self.git(self.wt, "pull", "-q", "--ff-only", "origin", "main")
+        write_file(os.path.join(self.wt, "crates", "gx-blob", "src", "schema.rs"), "// moved\n")
+        r = self.run_preflight()
+        self.assertRegex(r.stdout, r"preflight: registry +FAIL.*gx-bench/stall_repro.*stall_repro_migrate\.py --write")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
     # R62: an engine crate change names the crates downstream of it and the --pr test set.
     def test_engine_change_lists_downstream_crates(self):
         self.add_workspace()

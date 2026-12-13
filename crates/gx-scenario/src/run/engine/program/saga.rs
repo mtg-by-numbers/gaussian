@@ -89,10 +89,13 @@ pub(super) fn final_chapter(p: &ScenarioProgram, card: u16, face: u8) -> u8 {
         .face_at(card, face)
         .and_then(|r| r.saga.chapters.iter().max().copied())
         .unwrap_or(0);
-    if p.mutation == Mutation::FinalChapterIsThree {
-        n.min(3)
-    } else {
-        n
+    match p.mutation {
+        Mutation::FinalChapterIsThree => n.min(3),
+        // CR 715.2e: the count of chapter abilities, not the greatest number.
+        Mutation::FinalChapterIsChapterCount => p.face_at(card, face).map_or(0, |r| {
+            r.saga.chapters.iter().filter(|&&c| c != 0).count() as u8
+        }),
+        _ => n,
     }
 }
 

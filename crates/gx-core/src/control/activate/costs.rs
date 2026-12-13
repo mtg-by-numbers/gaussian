@@ -97,7 +97,10 @@ pub(super) fn records_x(ab: &Ability<'_>) -> bool {
     ab.costs.iter().any(|l| {
         matches!(
             l.kind,
-            leg::X_MANA | spell_legs::LOYALTY_REMOVE_X | spell_legs::RECORD_PAID
+            leg::X_MANA
+                | spell_legs::LOYALTY_REMOVE_X
+                | spell_legs::TAP_UNTAPPED_X
+                | spell_legs::RECORD_PAID
         ) || power_x::records(l.kind).is_some()
     })
 }
@@ -210,7 +213,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             {
                 return false;
             }
-            spell_legs::DISCARD_HAND => {}
+            spell_legs::DISCARD_HAND | spell_legs::TAP_UNTAPPED_X => {}
             // CR 118.13: its options are tested together by `flex::pays`.
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
@@ -225,7 +228,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
             // CR 602.5b, 201.2: as REQUIRES_CONTROL, `n` of one name; or
             // (CR 106.7) a permanent passing the filter could make type `n`.
-            leg::REQUIRES_SAME_NAME | spell_legs::COULD_PRODUCE => {
+            k if requires::is_other(k) => {
                 if !requires::other(cx, seat, slot, l) {
                     return false;
                 }
@@ -398,6 +401,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h). The
         // reduction is not a part either: it lowered the total when that was
         // locked (CR 601.2f, 118.7).
+        // Read as a `leg::TAP_UNTAPPED` of the announced X (`xcost::at_costs`).
+        spell_legs::TAP_UNTAPPED_X => return Ok(Paid::Fail),
         leg::INSTANT_ONLY
         | leg::REDUCE_EACH
         | leg::REDUCE_IF

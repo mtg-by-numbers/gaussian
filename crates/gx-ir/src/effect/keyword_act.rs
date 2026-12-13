@@ -2,7 +2,7 @@
 //! (CR 701): keyword actions the engine performs as one action. Later actions
 //! append a variant here.
 
-use crate::filter::{ObjRef, PlayerRef};
+use crate::filter::{ObjRef, ObjSet, PlayerRef};
 use crate::value::Value;
 
 /// One keyword action (CR 701).
@@ -26,4 +26,37 @@ pub enum KeywordAct {
     /// (CR 701.37b); a monstrous or gone source does nothing at all
     /// (CR 701.37a, 608.2b).
     Monstrosity(Value),
+    /// The objects of the set phase out together as one batch, with what is
+    /// attached to them (CR 702.26g). A set that names none does nothing, and
+    /// a member that is gone is skipped.
+    PhaseOut(ObjSet),
+    /// The player manifests, cloaks or manifests dread (`kind`) the top of
+    /// their own library, `count` times, one card at a time (CR 701.40a,
+    /// 701.40e, 701.58a, 701.58e, 701.62a). The player is also the controller
+    /// of each new permanent; `count` is read once (CR 608.2h).
+    Manifest {
+        /// The acting player, whose library is used.
+        who: PlayerRef,
+        /// Which of the three actions.
+        kind: ManifestKind,
+        /// How many times; a number below one does nothing.
+        count: Value,
+    },
+    /// The Ring tempts the player (CR 701.54a): their Ring emblem is made on
+    /// the first tempt and its level rises by one (CR 701.54c); they choose a
+    /// creature they control as their Ring-bearer, when they control one; and
+    /// the event happens even with none (CR 701.54d). A seat that has left the
+    /// game is not tempted (CR 800.4a).
+    RingTempts(PlayerRef),
+}
+
+/// The three face-down actions of [`KeywordAct::Manifest`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ManifestKind {
+    /// Manifest (CR 701.40a).
+    Manifest,
+    /// Cloak (CR 701.58a).
+    Cloak,
+    /// Manifest dread (CR 701.62a).
+    Dread,
 }

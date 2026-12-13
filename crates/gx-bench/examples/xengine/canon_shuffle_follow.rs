@@ -13,8 +13,10 @@
 //! `Tape` shuffle row instead, before any decision sees it, and the result is
 //! the library the partner's record ends in, card for card ([`Origins`]), also
 //! when cards went into the library before the shuffle or on top after it. A
-//! shuffle with no record keeps gaussian's own draw. Bottom orders (`R … b`,
-//! CR 401.4) are not followed. This lives in the driver only.
+//! shuffle with no record keeps gaussian's own draw. Cards put on the bottom
+//! in a random order (`R … b`, CR 401.4) are followed the same way: the cards
+//! at the bottom take the partner's order ([`bottom_order`]). This lives in the
+//! driver only.
 //!
 //! The file is read once per run and kept per thread ([`install`]); a game
 //! arms its own follower after the deal ([`armed`]).
@@ -36,20 +38,27 @@ pub struct Supplied {
 #[derive(Debug, Default)]
 pub struct ShuffleScript {
     rows: Vec<((u32, u8, u32), Supplied)>,
+    /// The bottom orders, kept the same way.
+    bottoms: Vec<((u32, u8, u32), Supplied)>,
+    /// The cards that went from a hand to a graveyard (`R … c`), the same way.
+    discards: Vec<((u32, u8, u32), Supplied)>,
 }
 
 impl ShuffleScript {
-    /// Reads every shuffle record of a trace; other lines, and bottom orders,
-    /// are skipped. A malformed `R` line is an error.
+    /// Reads every shuffle, bottom and discard record of a trace; other lines are
+    /// skipped. A malformed `R` line is an error.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let mut rows = Vec::new();
+        let (mut rows, mut bottoms, mut discards) = (Vec::new(), Vec::new(), Vec::new());
         for (n, line) in text.lines().enumerate() {
             let f: Vec<&str> = line.split('\t').collect();
-            if f.first() != Some(&"R") || f.len() == 8 {
+            if f.first() != Some(&"R") {
                 continue;
             }
             let bad = || format!("line {}: bad shuffle record", n + 1);
-            if !(6..=7).contains(&f.len()) {
+            // `b`: cards put on the bottom; `c`: cards discarded.
+            let mark = (f.len() == 8).then(|| f[7]);
+            let marked = matches!(mark, Some("b" | "c"));
+            if !marked && !(6..=7).contains(&f.len()) {
                 return Err(bad());
             }
             let num = |w: &str| w.parse::<u32>().map_err(|_| bad());
@@ -73,13 +82,25 @@ impl ShuffleScript {
             if !is_perm
                 || perm.len() != len as usize
                 || !(refs.is_empty() || refs.len() == perm.len())
+                || (marked && refs.is_empty())
             {
                 return Err(bad());
             }
-            rows.push(((game, seat, k), Supplied { perm, refs }));
+            let to = match mark {
+                Some("c") => &mut discards,
+                Some(_) => &mut bottoms,
+                None => &mut rows,
+            };
+            to.push(((game, seat, k), Supplied { perm, refs }));
         }
         rows.sort_by_key(|r| r.0);
-        Ok(Self { rows })
+        bottoms.sort_by_key(|r| r.0);
+        discards.sort_by_key(|r| r.0);
+        Ok(Self {
+            rows,
+            bottoms,
+            discards,
+        })
     }
 
     /// The `nth` record for `seat`'s shuffle before decision `k` of `game`.
@@ -88,6 +109,28 @@ impl ShuffleScript {
         let at = self.rows.partition_point(|r| r.0 < key);
         self.rows.get(at + nth).filter(|r| r.0 == key).map(|r| &r.1)
     }
+
+    /// The bottom record of exactly the cards `refs` that `seat` put there
+    /// before decision `k` of `game`: the last, after which nothing moved them.
+    fn bottom(&self, game: u32, seat: u8, k: u32, refs: &[u16]) -> Option<&Supplied> {
+        let same =
+            |s: &Supplied| s.refs.len() == refs.len() && refs.iter().all(|r| s.refs.contains(r));
+        of_key(&self.bottoms, (game, seat, k))
+            .filter(|s| same(s))
+            .last()
+    }
+}
+
+/// The records of `key` in `rows`.
+fn of_key(
+    rows: &[((u32, u8, u32), Supplied)],
+    key: (u32, u8, u32),
+) -> impl Iterator<Item = &Supplied> {
+    let at = rows.partition_point(|r| r.0 < key);
+    rows[at..]
+        .iter()
+        .take_while(move |r| r.0 == key)
+        .map(|r| &r.1)
 }
 
 thread_local! {
@@ -137,6 +180,53 @@ impl ShuffleFollow {
         };
         self.script.get(self.game, seat, k, nth).cloned()
     }
+
+    /// Every shuffle record of `seat` before decision `k`; none is taken.
+    pub fn shuffles(&self, seat: u8, k: u32) -> Vec<Supplied> {
+        of_key(&self.script.rows, (self.game, seat, k))
+            .cloned()
+            .collect()
+    }
+
+    /// The cards of `seat` that went from hand to graveyard before decision `k`,
+    /// the first put there first.
+    pub fn discards(&self, seat: u8, k: u32) -> Vec<u16> {
+        of_key(&self.script.discards, (self.game, seat, k))
+            .flat_map(|s| s.refs.iter().copied())
+            .collect()
+    }
+
+    /// Whether a shuffle or a discard of any seat is on record before decision `k`.
+    pub fn any(&self, k: u32) -> bool {
+        (0..8).any(|s| {
+            let key = (self.game, s, k);
+            of_key(&self.script.rows, key).next().is_some()
+                || of_key(&self.script.discards, key).next().is_some()
+        })
+    }
+
+    /// The partner's order of the cards `refs` that `seat` put on the bottom
+    /// before decision `k`, when the script has one.
+    pub fn bottom(&self, seat: u8, k: u32, refs: &[u16]) -> Option<&Supplied> {
+        self.script.bottom(self.game, seat, k, refs)
+    }
+}
+
+/// The re-order that puts the bottom cards of a library in the partner's order
+/// `theirs`: `library` is the library by ref, top first, as it stands, and entry
+/// `j` of the result the current position of the card that goes to `j`. `None`
+/// when the record's cards are not the ones at the bottom.
+pub fn bottom_order(library: &[u16], theirs: &Supplied) -> Option<Vec<u16>> {
+    let top = library.len().checked_sub(theirs.perm.len())?;
+    let moved = theirs.perm.iter().map(|&p| {
+        let r = theirs.refs.get(usize::from(p))?;
+        let i = library[top..].iter().position(|c| c == r)?;
+        u16::try_from(top + i).ok()
+    });
+    (0..top)
+        .map(|i| u16::try_from(i).ok())
+        .chain(moved)
+        .collect()
 }
 
 /// Where the cards of a step's shuffles came from. The `Shuffle` fold moves card contents between slots, so
@@ -250,7 +340,8 @@ mod tests {
     const TRACE: &str = "D\t7\t2\t0\t1\t0\t0\t0\t0\n\
                          R\t7\t3\t1\t3\t2,0,1\t16,17,18\n\
                          R\t7\t3\t1\t3\t1,2,0\n\
-                         R\t7\t3\t0\t2\t1,0\t1,2\tb\n";
+                         R\t7\t3\t0\t2\t1,0\t1,2\tb\n\
+                         R\t7\t5\t1\t2\t0,1\t21,19\tc\n";
 
     #[test]
     fn records_are_taken_by_game_seat_and_decision() {
@@ -259,12 +350,32 @@ mod tests {
         assert_eq!(f.take(1, 3).unwrap().perm, [2, 0, 1]);
         assert_eq!(f.take(1, 3).unwrap().perm, [1, 2, 0]);
         assert_eq!(f.take(1, 3), None);
-        // A bottom order is not followed; nor is another decision or game.
+        // A bottom order is no shuffle; another decision or game has neither.
         assert_eq!(f.take(0, 3), None);
+        assert_eq!(f.bottom(0, 3, &[2, 1]).unwrap().perm, [1, 0]);
+        assert_eq!(f.bottom(0, 3, &[1, 5]), None);
+        assert_eq!(f.bottom(0, 4, &[1, 2]), None);
         assert_eq!(f.take(1, 4), None);
         assert_eq!(armed(8).unwrap().take(1, 3), None);
+        // Discarded cards come in the order they were discarded.
+        assert_eq!(f.discards(1, 5), [21, 19]);
+        assert_eq!((f.discards(0, 5), f.discards(1, 3)), (vec![], vec![]));
+        assert_eq!(f.take(1, 5), None);
+        assert_eq!(f.shuffles(1, 3).len(), 2);
+        assert_eq!([f.any(3), f.any(4), f.any(5)], [true, false, true]);
         install(None);
         assert!(armed(7).is_none());
+    }
+
+    /// Cards put on the bottom take the partner's order; the rest stays.
+    #[test]
+    fn the_bottom_cards_take_the_partner_order() {
+        let theirs = supplied(&[2, 0, 1], &[18, 19, 20]);
+        let end = |library: &[u16]| bottom_order(library, &theirs);
+        assert_eq!(end(&[16, 17, 18, 19, 20]).unwrap(), [0, 1, 4, 2, 3]);
+        assert_eq!(end(&[16, 17, 20, 18, 19]).unwrap(), [0, 1, 2, 3, 4]);
+        assert_eq!(end(&[18, 16, 17, 19, 20]), None, "not at the bottom");
+        assert_eq!(end(&[19, 20]), None, "too few cards");
     }
 
     fn supplied(perm: &[u16], refs: &[u16]) -> Supplied {

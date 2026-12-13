@@ -71,12 +71,11 @@
 //! manifest, cloak, or a face-down stack spell enters legally under CR 701.40a,
 //! 701.58a, 708.2).
 //!
-//! Cost: a conditional entry adds one battlefield count (two for "A or B") to
-//! its permanent's entry. [`any`] reads `has_entries()` once per batch and scans
-//! the batch once for own entries (when `has_entries()` is true) and dropped
-//! moves (stranded tokens, CR 111.8, and face-up instant/sorcery moves onto the
-//! battlefield, CR 400.4a); [`stage`] skips its per-row drop check when [`any`]
-//! saw none, and [`apply`] runs only when [`any`] found an entry.
+//! Cost: a conditional entry adds one battlefield count (two for "A or B") to its permanent's
+//! entry. [`any`] reads `has_entries()` once per batch and scans the batch once for own entries
+//! (when `has_entries()` is true) and dropped moves (stranded tokens, CR 111.8, and face-up
+//! instant/sorcery moves onto the battlefield, CR 400.4a); [`stage`] skips its per-row drop check
+//! when [`any`] saw none, and [`apply`] runs only when [`any`] found an entry.
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::Cond;
@@ -94,10 +93,11 @@ use crate::replace::{ReplError, Rows};
 pub(crate) mod aura;
 pub(crate) mod chapter;
 pub(crate) mod chosen;
+pub(crate) mod copying;
 mod gate;
 pub(crate) mod grant;
 pub(crate) mod meld;
-mod own;
+pub(super) mod own;
 mod prepared;
 mod remove_all;
 mod spell_fact;

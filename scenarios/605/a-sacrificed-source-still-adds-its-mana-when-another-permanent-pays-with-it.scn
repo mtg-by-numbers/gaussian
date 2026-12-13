@@ -1,0 +1,28 @@
+# The permanent with the row is itself sacrificed to pay another permanent's mana
+# ability. It looks back (CR 603.10a) and hears its own sacrifice, and its
+# mana is added at once (CR 605.4a), with nothing on the stack.
+scenario a-sacrificed-source-still-adds-its-mana-when-another-permanent-pays-with-it
+cites 605.1b 605.4a
+source cr-rule 603.10a
+seats 2
+format duel
+tag mana trigger sacrifice
+def "Stand-in Engine" artifact triggered you-sacrifice-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Spark Husk" creature 1/1 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice 1 "artifact"
+
+[setup]
+card p1 battlefield "Stand-in Engine" as @engine
+card p1 battlefield "Spark Husk" as @husk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @husk sacrifice @engine
+
+[expect]
+zone @engine graveyard
+zone @husk battlefield
+pool p1 2
+count p1 stack 0

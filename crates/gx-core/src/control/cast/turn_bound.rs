@@ -25,21 +25,33 @@ fn bounds(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> (u8, bool
 }
 
 /// Whether a creature was declared as an attacker against `seat` in the
-/// declare attackers step that runs now (CR 508.1, 508.6): read from what each
-/// permanent was declared to attack, so a reselected attacker and one removed
-/// from combat still count, and one put onto the battlefield attacking (CR
-/// 508.4) or attacking a planeswalker or a battle does not.
+/// declare attackers step that runs now (CR 508.1, 508.6): read from the
+/// declaration's memory ([`crate::marks::link::ATTACKED_SEATS`]), which does
+/// not ask the attacker, so one that left the battlefield or the combat still
+/// counts (CR 400.7, 506.4); one put onto the battlefield attacking (CR 508.4)
+/// and an attack on a planeswalker or a battle write none.
 #[cold]
 #[inline(never)]
 fn attacked_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
     let r = g.regions();
-    if r.turn_plan.cursor != id::ATTACKERS && !gx_state::mutant::on("cast-when-attacked-any-step") {
+    let any_step = gx_state::mutant::on("cast-when-attacked-any-step");
+    if r.turn_plan.cursor != id::ATTACKERS && !any_step {
         return false;
     }
-    gx_state::mutant::on("cast-when-attacked-any-seat")
-        || r.facts
+    if gx_state::mutant::on("cast-when-attacked-any-seat") {
+        return true;
+    }
+    // Wrong on purpose under a mutant: only the attackers still on the
+    // battlefield are asked.
+    if gx_state::mutant::on("cast-when-attacked-permanents-only") {
+        return r
+            .facts
             .iter()
-            .any(|&w| facts::get(w, facts::ATTACKED_SEAT) == u64::from(seat) + 1)
+            .any(|&w| facts::get(w, facts::ATTACKED_SEAT) == u64::from(seat) + 1);
+    }
+    // Wrong on purpose under a mutant: the step of the declaration is not asked.
+    let step = (!any_step).then_some(r.turn_plan.step_no);
+    crate::marks::attacked_in_step(g, seat, step)
 }
 
 /// Whether `seat` may cast the card in `slot` now, by the face's cast

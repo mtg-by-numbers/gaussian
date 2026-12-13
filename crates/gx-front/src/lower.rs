@@ -23,6 +23,7 @@ mod census;
 pub mod census_out;
 pub mod class;
 pub mod dedup;
+pub mod dungeon;
 pub mod effects;
 pub mod evict;
 pub mod faces;
@@ -37,6 +38,7 @@ pub mod proto;
 pub mod saga;
 pub mod selfhit;
 pub mod split;
+mod spree;
 pub mod stages;
 pub mod statics;
 pub mod tokens;
@@ -60,7 +62,9 @@ pub mod grant;
 pub mod kicker_branch;
 pub mod lanes;
 pub mod library;
+pub mod lossactive;
 pub mod modal;
+pub mod mostlife;
 // Wave 11.
 pub mod casting;
 pub mod cda;
@@ -175,7 +179,30 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<
             other => return Err(format!("PrintedPowerToughness::{other}")),
         }
     }
+    // CR 903.3, 721.2: a Spacecraft has no size until its station bands give one;
+    // the box its face prints is the one its counter stages state, and a face that
+    // prints none (`printed_pt` not `Known`) has none.
+    if card.subtypes.iter().any(|s| s == "Spacecraft")
+        && printed_pt == "Known"
+        && !crate::toggle::on("vehicle-size-dropped")
+    {
+        card.pt = station_box(c);
+    }
     Ok(card)
+}
+
+/// The power and toughness a Spacecraft's counter stages print: the first
+/// stage that states a size (CR 721.2).
+fn station_box(c: &Value) -> Option<(i16, i16)> {
+    let n = |x: &Value| x.int().and_then(|x| i16::try_from(x).ok());
+    c.get("abilities")?.arr()?.iter().find_map(|a| {
+        a.get("args")?.get("stages")?.arr()?.iter().find_map(|st| {
+            match st.get("power_toughness")?.arr()? {
+                [p, t] => Some((n(p)?, n(t)?)),
+                _ => None,
+            }
+        })
+    })
 }
 
 /// CR 305.6: each basic land type grants `{T}: Add` its colour, emitted in
@@ -495,6 +522,8 @@ pub(crate) fn judge_as(
                 && !((grant_ok || replace_ok) && k == "ReplacementActive::Battlefield")
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
+                && !lossactive::exempt(a, k)
+                && !mech::kw3::cascade_given::exempt(a, k)
             {
                 missing_set.insert(k.clone());
             }

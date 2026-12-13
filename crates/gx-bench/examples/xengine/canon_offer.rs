@@ -24,6 +24,8 @@
 //! type the cost can use, so the set is never short of a source it really
 //! offers.
 
+use core::fmt::Write as _;
+
 use gx_core::control::Decision;
 use gx_core::legal::operand::{Action, decode};
 use gx_state::event::mana as unit;
@@ -68,10 +70,19 @@ pub(crate) fn usable(pips: Option<[u8; 8]>) -> u8 {
 /// The set as the `offer` trailer spells it: `RRRR:t,…` sorted, `-` when
 /// empty. The caller passes an already sorted, deduplicated slice.
 pub(crate) fn set_text(set: &[Offer]) -> String {
+    let mut out = String::with_capacity(set.len() * 7 + 1);
+    set_text_into(set, &mut out);
+    out
+}
+
+/// [`set_text`] written into `out` (cleared first), so a caller that keeps the
+/// string pays no allocation once it has grown.
+pub(crate) fn set_text_into(set: &[Offer], out: &mut String) {
+    out.clear();
     if set.is_empty() {
-        return "-".to_owned();
+        out.push('-');
+        return;
     }
-    let mut out = String::with_capacity(set.len() * 7);
     for (i, o) in set.iter().enumerate() {
         if i > 0 {
             out.push(',');
@@ -79,9 +90,8 @@ pub(crate) fn set_text(set: &[Offer]) -> String {
         let ty = LETTERS
             .get(usize::from(o.ty))
             .map_or('?', |&b| char::from(b));
-        out.push_str(&format!("{:04x}:{ty}", o.obj));
+        let _ = write!(out, "{:04x}:{ty}", o.obj);
     }
-    out
 }
 
 /// Parses an `offer` value the trace grammar already accepted. An entry the
@@ -133,12 +143,12 @@ impl<P: Program> CanonSession<'_, P> {
     /// types the locked cost can use (CR 106.6). Every offered `Action::Mana`
     /// is one source: a source the engine withheld (summoning sickness, CR
     /// 302.6; a tapped permanent) is not in `codes` and so not in the set.
-    pub(super) fn offer_set(&mut self, d: &Decision, codes: &[u32]) -> Vec<Offer> {
+    pub(super) fn offer_fill(&mut self, d: &Decision, codes: &[u32], out: &mut Vec<Offer>) {
+        out.clear();
         let usable = usable(self.locked_pips(d));
         if usable == 0 {
-            return Vec::new();
+            return;
         }
-        let mut out = Vec::new();
         for &c in codes {
             let Action::Mana { slot, ability } = decode(c) else {
                 continue;
@@ -167,12 +177,19 @@ impl<P: Program> CanonSession<'_, P> {
         }
         out.sort_unstable();
         out.dedup();
-        out
     }
 
-    /// The window's set as the `offer` trailer spells it.
-    pub(super) fn offer_text(&mut self, d: &Decision, codes: &[u32]) -> String {
-        set_text(&self.offer_set(d, codes))
+    /// The window's set as the `offer` trailer spells it, into `text`, with
+    /// `set` as the scratch the set is built in (both are the pay log's own).
+    pub(super) fn offer_text_into(
+        &mut self,
+        d: &Decision,
+        codes: &[u32],
+        set: &mut Vec<Offer>,
+        text: &mut String,
+    ) {
+        self.offer_fill(d, codes, set);
+        set_text_into(set, text);
     }
 }
 

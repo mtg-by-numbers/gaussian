@@ -308,26 +308,10 @@ pub(super) fn literal(
         Filter::Token => st(status::TOKEN),
         Filter::Attacking => st(status::ATTACKING),
         Filter::Blocking => st(status::BLOCKING),
-        // CR 508.1b: the seat the attacker's combat-table row names, which the
-        // candidate carries (`Candidate::defender`).
-        Filter::AttackingPlayer(r) => {
-            let code = match r {
-                Relation::You => defender::YOU,
-                Relation::Opponent => defender::OTHER,
-                // A target player's seat is not a code the atom has.
-                Relation::TargetPlayer(_)
-                | Relation::DefendingPlayerOfSource
-                | Relation::EventSubject
-                | Relation::OpponentSeat(_) => {
-                    return Err("engine:attacking player relation".into());
-                }
-            };
-            Lit::Atom(
-                atom::ATTACKING_SEAT,
-                if neg { cmp::NE } else { cmp::EQ },
-                i16::from(code),
-            )
-        }
+        // CR 508.1b, 506.4c: the seat the attacker's combat-table row names, or
+        // a planeswalker of that player's (`Candidate::defender`).
+        Filter::AttackingPlayer(r) => attacking(atom::ATTACKING_SEAT, *r, neg)?,
+        Filter::AttackingPlayerOrWalker(r) => attacking(atom::ATTACKING_SEAT_OR_WALKER, *r, neg)?,
         // CR 122.1: a count of counters, read where the engine fills it.
         Filter::Counters { kind, cmp, value } => counters::compile(*kind, *cmp, value, neg)?,
         Filter::DealtDamageToControllerBySource => Lit::Atom(
@@ -413,6 +397,21 @@ pub(super) fn literal(
             return Err("compile:filter literal".into());
         }
     })
+}
+
+/// The atom of "attacking" a seat (`atom::ATTACKING_SEAT`: [`defender::YOU`] or
+/// [`defender::OTHER`]) or of "attacking you or a planeswalker you control"
+/// (`atom::ATTACKING_SEAT_OR_WALKER`: `You` only; CR 508.1b, 506.4c).
+fn attacking(kind: u8, r: Relation, neg: bool) -> Result<Lit, Refusal> {
+    let code = match (r, kind) {
+        (Relation::You, _) => defender::YOU,
+        (Relation::Opponent, atom::ATTACKING_SEAT) => defender::OTHER,
+        // A target player's seat is not a code the atom has.
+        (_, atom::ATTACKING_SEAT) => return Err("engine:attacking player relation".into()),
+        _ => return Err("engine:attacking player or planeswalker relation".into()),
+    };
+    let op = if neg { cmp::NE } else { cmp::EQ };
+    Ok(Lit::Atom(kind, op, i16::from(code)))
 }
 
 /// Compiles one filter for `site`, numbering subtypes in `st`, at a site

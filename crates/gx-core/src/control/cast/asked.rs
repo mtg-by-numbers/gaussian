@@ -154,6 +154,9 @@ pub fn asked_admit<G: EmitStore>(
                 Some(e) => e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
                 None => face.keywords & gx_view::chars::kw::CHANGELING != 0,
             };
+            // A printed face has at most four types: never a stall.
+            m |= crate::control::admit::typed_bits(prog, face.types, &subs, changeling, false)
+                .unwrap_or(0);
             if changeling {
                 for (k, &e) in list.iter().take(64).enumerate() {
                     let id = crate::control::admit::entry_id(e);
@@ -169,15 +172,14 @@ pub fn asked_admit<G: EmitStore>(
         }
         FrameKind::Activate => {
             if flags & super::super::activate::flag::COST_ONLY != 0 {
-                return 0;
+                return crate::control::admit::cost_only_mask(list);
             }
-            let t = ch
-                .and_then(|v| gx_view::chars::get(v, usize::from(slot)))
-                .map_or_else(
-                    || prog.face(s.card, s.face).types,
-                    |e| gx_view::chars::types(&e),
-                );
-            crate::control::admit::mask_ability(t, on_bf, &[], list)
+            let e = ch.and_then(|v| gx_view::chars::get(v, usize::from(slot)));
+            let t = e
+                .as_ref()
+                .map_or_else(|| prog.face(s.card, s.face).types, gx_view::chars::types);
+            let typed = crate::control::admit::typed_ability(prog, e.as_ref(), on_bf);
+            typed | crate::control::admit::mask_ability(t, on_bf, &[], list)
         }
         _ => 0,
     }

@@ -14,8 +14,6 @@
 //! Prints what was made and refused. Report-only: a gated bench row would be
 //! a change to the protected bench (`gx-bench`).
 
-gx_alloc::install!();
-
 #[allow(dead_code)]
 #[path = "../tests/fair/roots.rs"]
 mod roots;

@@ -57,6 +57,9 @@ fn more(mana: &[(Mana, u8)], spell: Use, ability: Use) -> Effect {
         ability,
         spell_subtype: None,
         ability_subtype: None,
+        ability_any_zone: false,
+        prohibition: false,
+        of_chosen: None,
     }))
 }
 
@@ -69,6 +72,9 @@ fn more_sub(mana: &[(Mana, u8)], subtype: &str) -> Effect {
         ability: Use::None,
         spell_subtype: Some(subtype.to_owned()),
         ability_subtype: None,
+        ability_any_zone: false,
+        prohibition: false,
+        of_chosen: None,
     }))
 }
 
@@ -96,6 +102,7 @@ fn mana_registers_its_kinds() {
             "ManaUse::Either",
             "ManaUse::WhenSpent",
             "ManaUse::SpentOn",
+            "ManaUse::Not",
             "ObjectFilter::SharesWithAny",
             "ObjectSet::AnyZone",
             "DistinctProperty::CreatureTypes",
@@ -143,6 +150,9 @@ fn a_choice_for_each_unit_lowers_or_refuses() {
             ability: Use::Any,
             spell_subtype: None,
             ability_subtype: None,
+            ability_any_zone: false,
+            prohibition: false,
+            of_chosen: None,
         })))
     );
     let two = r#"{"ChooseOne":[{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"White"}},{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"Blue"}}]}"#;
@@ -313,6 +323,9 @@ fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
         ability: Use::None,
         spell_subtype: Some("Dragon".to_owned()),
         ability_subtype: None,
+        ability_any_zone: false,
+        prohibition: false,
+        of_chosen: None,
     }));
     assert_eq!(lower(&any_colour(), &cast(&creature_dragon)), Ok(want));
     // The order of the two conditions is not read.
@@ -328,16 +341,16 @@ fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
     );
 }
 
-/// The creature type its source chose (CR 607.2a) and a rider on spending
-/// (CR 106.6a) refuse by their own names.
+/// A rider on spending (CR 106.6a) refuses by its own name; the creature type its source
+/// chose has its own file (`mana_chosen_type`), and as a rider's spell it still refuses.
 #[test]
-fn a_chosen_type_and_a_spend_rider_refuse_by_name() {
+fn a_chosen_type_rider_and_a_spend_rider_refuse_by_name() {
     let chosen = format!(
         r#"{{"kind":"AllOf","args":[{CREATURE},{}]}}"#,
         r#"{"kind":"Chosen","args":"CreatureType"}"#
     );
     assert_eq!(
-        lower(&any_colour(), &cast(&chosen)),
+        spent_on("Red", 1, r#"[{"kind":"GrantKeyword","args":{"kind":"Haste"}}]"#, &chosen, "EndOfTurn"),
         Err("shape:mana restriction chosen type".into())
     );
     // A change that is not haste is no rider this family knows (CR 106.6).
@@ -621,7 +634,7 @@ fn mana_that_makes_a_trigger_when_spent_lowers() {
     let Ok(Effect::AddManaWhenSpent(w)) = got else {
         panic!("expected a rider, got {got:?}")
     };
-    let ManaWhenSpent { mana, spells, body } = *w;
+    let ManaWhenSpent { mana, spells, body, .. } = *w;
     assert_eq!((mana, spells), (vec![(Mana::G, 1)], SpentOn::CreatureSubtype("Dragon".into())));
     assert!(matches!(body.effects.as_slice(), [Effect::GainLife(..)]));
 }
@@ -667,4 +680,65 @@ fn a_rider_for_a_type_shared_with_your_commander_lowers_or_refuses() {
     ] {
         assert_eq!(rider(&bad), Err(by.into()), "{bad}");
     }
+}
+
+/// CR 106.1, 106.6, 903.4f (Oracle id b473e293-59e3-4e04-acf2-622604aeb25f): one mana of
+/// the commander's identity with a rider lowers to one unit of any colour, flagged.
+#[test]
+fn identity_mana_with_a_rider_lowers_flagged() {
+    let id = r#""CommanderIdentity""#;
+    let got = lower(id, &spent(false, &gain(2, YOU), &dragon()));
+    let Ok(Effect::AddManaWhenSpent(w)) = got else {
+        panic!("expected a rider, got {got:?}")
+    };
+    assert_eq!((w.mana, w.identity), (vec![(Mana::Any, 1)], true));
+    // Any colour of its own is still refused, and fixed mana is no identity.
+    let by = Err("shape:mana rider colour".to_owned());
+    assert_eq!(lower(&any_colour(), &spent(false, &gain(2, YOU), &dragon())), by);
+    let fixed = lower(&amount("Green", 1), &spent(false, &gain(2, YOU), &dragon()));
+    assert!(matches!(fixed, Ok(Effect::AddManaWhenSpent(w)) if !w.identity));
+}
+
+fn counters_on_source() -> &'static str {
+    r#"{"kind":"CountCounters","args":{"information":"CurrentOrLastKnown","kind":{"Named":"ChargeCounter"},"recipients":{"kind":"Objects","args":{"kind":"One","args":{"kind":"Source"}}}}}"#
+}
+
+fn property_of_source(property: &str) -> String {
+    format!(
+        r#"{{"kind":"ObjectProperty","args":{{"information":"CurrentOrLastKnown","property":"{property}","object":{{"kind":"Source"}}}}}}"#
+    )
+}
+
+/// CR 106.4, 122.1, 208.1: an amount read from the source's counters, its
+/// power or the greatest power of a set is a counted amount, read when the
+/// ability resolves.
+#[test]
+fn an_amount_read_from_the_source_or_a_set_lowers() {
+    use gx_ir::arith::Expr;
+    use gx_ir::effect::Counter;
+    use gx_ir::filter::{ObjRef, Prop};
+    use gx_ir::value::Value as Num;
+    let counted = |n: Num| Effect::AddManaCounted { mana: Mana::C, per: 1, count: n };
+    let m = repeat("Once", counters_on_source(), &amount("Colorless", 1));
+    assert_eq!(
+        lower(&m, "null"),
+        Ok(counted(Num::Expr(Box::new(Expr::CountersOn(Some(Counter::Charge), ObjRef::Source)))))
+    );
+    let m = repeat("Once", &property_of_source("Power"), &amount("Colorless", 1));
+    assert_eq!(
+        lower(&m, "null"),
+        Ok(counted(Num::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source)))))
+    );
+}
+
+/// A property that is no counted read stays refused by name: toughness of the
+/// source, and a colour for each unit.
+#[test]
+fn an_amount_that_is_not_a_board_read_still_refuses() {
+    let m = repeat("Once", &property_of_source("Toughness"), &amount("Colorless", 1));
+    assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
+    let m = repeat("Once", &property_of_source("ManaValue"), &amount("Colorless", 1));
+    assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
+    let m = repeat("EachUnit", counters_on_source(), &any_colour());
+    assert_eq!(lower(&m, "null"), Err("shape:mana counted choice".into()));
 }

@@ -55,6 +55,14 @@ group! {
     /// opponent controls three or more creatures") counts every permanent
     /// (CR 601.2f, 118.7a). Engine point `filtered-count-ignores-filter`.
     FilteredCountIgnoresFilter,
+    /// A spell whose every mode has a cost of its own is listed with the
+    /// printed cost alone, though no mode can be paid (CR 601.3, 700.2h,
+    /// 702.172a). Engine point `spree-listed-unpayable`.
+    SpreeListedUnpayable,
+    /// The listing of a commander's spell whose modes cost extra leaves out the
+    /// commander's tax (CR 903.8, 700.2h, 601.2f). Engine point
+    /// `mode-listing-no-tax`.
+    ModeListingNoTax,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -81,6 +89,8 @@ pub const POINTS: &[(M, &str)] = &[
         M::FilteredCountIgnoresFilter,
         "filtered-count-ignores-filter",
     ),
+    (M::SpreeListedUnpayable, "spree-listed-unpayable"),
+    (M::ModeListingNoTax, "mode-listing-no-tax"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -181,6 +191,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-costs-less-for-each-attacking-creature",
         ],
     ),
+    (
+        M::SpreeListedUnpayable,
+        &["702.172a"],
+        &["a-spell-whose-every-mode-costs-more-is-listed-only-if-one-can-be-paid"],
+    ),
+    (
+        M::ModeListingNoTax,
+        &["903.8"],
+        &["a-commander-with-costly-modes-is-not-listed-when-the-tax-cannot-be-paid"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -213,6 +233,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::origin",
     ),
     (M::FilteredCountIgnoresFilter, "gx-core::control::cast::affinity"),
+    (M::SpreeListedUnpayable, "gx-core::control::cast::mode_cost"),
+    (M::ModeListingNoTax, "gx-core::control::cast::mode_cost"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

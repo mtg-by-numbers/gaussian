@@ -1,0 +1,75 @@
+# Real creature whose attack puts a Role Aura on another creature of its
+# controller's and which draws when an enchanted creature its controller
+# controls deals combat damage to a player (Oracle id
+# 97f9b82f-b3cf-44ff-9abc-2d92d7cbaa27; CR 303.4, 510.2, 603.2, 704.3).
+# The Role goes on one of three unblocked attackers in the declare-attackers
+# step; at the damage step that creature and a bare one both hit p2, and the
+# trigger is matched as the damage is dealt with the Aura still there: one
+# trigger, one card, for the enchanted creature alone.
+scenario an-enchanted-creature-you-control-drawing-on-combat-damage-counts-only-the-hit-that-wears-the-aura
+cites 700.9
+source cr-rule 700.9
+seats 4
+format commander
+tag combat damage trigger oracle aura
+def "Court Warden" oracle 97f9b82f-b3cf-44ff-9abc-2d92d7cbaa27
+def "Stand-in AA" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Court Warden" as @warden
+card p1 battlefield "Stand-in AA" as @bear1
+card p1 battlefield "Stand-in AA" as @bear2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+
+[actions]
+p1 attack @warden p2
+p1 attack @bear1 p2
+p1 attack @bear2 p2
+
+[expect]
+events TriggerPend 1
+decision p1 choose
+
+[actions]
+p1 choose @bear1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 enchantment
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 31
+count p1 hand 1

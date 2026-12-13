@@ -22,7 +22,11 @@ use crate::ce::part::{
 use crate::chars::{ChEntry, Walk, field, has_subtype, keyword, sig, sig_of};
 use crate::derive;
 use crate::derive::Facts;
-use gx_prog::count::EXT_SUPERTYPES;
+use crate::sba_cand::counter;
+use gx_prog::count::{
+    EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_FLAGS, EXT_SUPERTYPES,
+    EXT_TOKEN,
+};
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone;
@@ -141,7 +145,15 @@ impl Walk<'_, '_> {
             stride: self.stride,
             chosen: &self.chosen_memo,
         };
-        self.count_if(types_any, 1, ctl, |w, si| {
+        // The gate filter names the controller (`gx-compile::statics::gate`).
+        let rel = if gx_state::mutant::on("static-gate-counts-only-yours") {
+            1
+        } else if gx_state::mutant::on("static-gate-counts-only-opponents") {
+            2
+        } else {
+            0
+        };
+        self.count_if(types_any, rel, ctl, |w, si| {
             cx.program_filter(g, e, w, ctl, si)
         })
     }
@@ -205,14 +217,20 @@ impl Walk<'_, '_> {
         })
     }
 
-    /// Whether the `YARD_AT_LEAST` condition of entry `e` holds for its
-    /// controller `ctl`: at least `n` cards of the condition's type mask (`0`:
+    /// Whether the `YARD_AT_LEAST` condition (or the types or hand gate that
+    /// shares it, below) of entry `e` holds for its controller `ctl`: at least `n` cards of the condition's type mask (`0`:
     /// any card) in `ctl`'s own graveyard ("your graveyard", CR 611.3a,
     /// 404.1), counted over the graveyard segments as the walk stands. A
     /// source slot that is gone holds nothing.
     #[cold]
     #[inline(never)]
     pub(super) fn yard_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+        use crate::ce::part::static_cond;
+        match e.reserve as u8 {
+            static_cond::YARD_TYPES_AT_LEAST => return self.yard_types_holds(e, ctl),
+            static_cond::HAND_AT_LEAST => return self.hand_holds(e, ctl),
+            _ => {}
+        }
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return false;
         };
@@ -231,6 +249,48 @@ impl Walk<'_, '_> {
             mask
         };
         self.count_yards(mask, rel, ctl, 0) >= i32::from(n)
+    }
+
+    /// Whether the `YARD_TYPES_AT_LEAST` condition of entry `e` holds for its
+    /// controller `ctl`: the cards in `ctl`'s own graveyard have at least `n`
+    /// different card types among them (CR 611.3a, 205.2a, 404.1, 709.4), the
+    /// types folded as a resolving `COUNT_DISTINCT` folds them
+    /// ([`sig::type_bits`]). A source slot that is gone holds nothing.
+    #[cold]
+    #[inline(never)]
+    fn yard_types_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+            return false;
+        };
+        let face = crate::chars::printed_face(self.prog, slot.card, slot.face);
+        let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
+        // Engine point: counts the cards, not the types among them.
+        if gx_state::mutant::on("card-types-counts-cards") {
+            return self.count_yards(0, 1, ctl, 0) >= i32::from(n);
+        }
+        let types = core::cell::Cell::new(0u32);
+        self.count_yards_if(0, 1, ctl, |w, _| {
+            types.set(types.get() | sig::type_bits(sig_of(w)));
+            false
+        });
+        types.get().count_ones() >= u32::from(n)
+    }
+
+    /// Whether the `HAND_AT_LEAST` condition of entry `e` holds for its
+    /// controller `ctl`: at least `n` cards in `ctl`'s hand (CR 611.3a, 402.1).
+    /// A source slot that is gone holds nothing.
+    #[cold]
+    #[inline(never)]
+    fn hand_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+            return false;
+        };
+        let face = crate::chars::printed_face(self.prog, slot.card, slot.face);
+        let (_, n) = crate::ce::cond::arg(self.prog, slot.card, face, (e.reserve >> 8) as u8);
+        let have = zone::header_of(self.f.index, zone::hand(usize::from(ctl)))
+            .and_then(|h| self.f.zones.get(h))
+            .map_or(0, |z| i32::from(z.len));
+        have >= i32::from(n)
     }
 
     /// [`Self::count_yards`] with `pass` deciding each typed candidate.
@@ -379,7 +439,7 @@ impl Walk<'_, '_> {
                 None if e.layer >= layer::L7A => self.count_plain(types_any, rel, ctl, subtype),
                 None => self.count(types_any, rel, ctl, subtype),
                 Some(x) => self.count_if(types_any, rel, ctl, |w, o| {
-                    x.passes(w, o) && (!check_sub || has_subtype(prog, w, subtype))
+                    x.passes(self.f, w, o) && (!check_sub || has_subtype(prog, w, subtype))
                 }),
             }
         };
@@ -387,11 +447,27 @@ impl Walk<'_, '_> {
             n += match &extra {
                 None => self.count_yards(types_any, rel, ctl, subtype),
                 Some(x) => self.count_yards_if(types_any, rel, ctl, |w, o| {
-                    x.passes(w, o) && (!check_sub || has_subtype(prog, w, subtype))
+                    x.passes(self.f, w, o) && (!check_sub || has_subtype(prog, w, subtype))
                 }),
             };
         }
         n
+    }
+
+    /// The counters of kind `id` on `e`'s source (CR 122.1, 604.3), 0 when it
+    /// is gone: "for each charge counter on it". The slot's counters change
+    /// through `facet::COUNTERS`, which re-walks a counted entry.
+    #[cold]
+    fn source_counters(&self, id: u8, e: &CeEntry) -> i32 {
+        let mut src = self.f.resolve(e.src);
+        // Mutant: the counters of the object the source is attached to.
+        if gx_state::mutant::on("count-counters-of-host") {
+            src = src
+                .and_then(|s| self.f.slots.get(s))
+                .and_then(|x| self.f.resolve(x.attached));
+        }
+        src.and_then(|s| self.f.slots.get(s))
+            .map_or(0, |s| counter::counters_of(self.f, s, id) as i32)
     }
 
     /// The walked controller of the object `e`'s source is attached to
@@ -470,7 +546,11 @@ impl Walk<'_, '_> {
     /// Computed `(dp, dt)` for a counted P/T part (`Op::ModPtCount` or
     /// `Op::SetPtCount`).
     pub(in crate::chars) fn pt_count_delta(&self, p: &Part, ctl: u8, e: &CeEntry) -> (i16, i16) {
-        let n = self.pt_count(p, ctl, e);
+        let n = if p.ext & EXT_FLAGS != 0 && p.ext & EXT_COUNTERS != 0 {
+            self.source_counters(p.arg as u8, e)
+        } else {
+            self.pt_count(p, ctl, e)
+        };
         let (sp, st) = if p.op == Op::ModPtCount {
             gx_prog::count::unpack_scale(p.ext, p.p, p.t)
         } else {
@@ -529,6 +609,14 @@ struct Extra {
     /// The one slot the count skips: the effect's source or its host
     /// ([`COUNT_OTHER_SOURCE`], [`COUNT_OTHER_ATTACHED`]).
     skip: Option<usize>,
+    /// The colour bits the counted object has any of (0 none; `ext` under
+    /// `EXT_FLAGS`, CR 105.2).
+    colours: u8,
+    /// The counted object must be a token (CR 111.1).
+    token: bool,
+    /// The counted object must be attached to the effect's source (CR 301.5);
+    /// the source's slot, `None` when it is gone.
+    attached: Option<Option<usize>>,
 }
 
 impl Extra {
@@ -551,22 +639,60 @@ impl Extra {
         } else {
             None
         };
-        let any = not_types != 0 || supers != 0 || keyword != 0 || untapped || skip.is_some();
+        let (colours, token, attached) = if ext & EXT_FLAGS != 0 {
+            (
+                if gx_state::mutant::on("count-colour-test-ignored") {
+                    0
+                } else {
+                    ((ext & EXT_COLOURS) >> EXT_COLOURS_SHIFT) as u8
+                },
+                ext & EXT_TOKEN != 0,
+                (ext & EXT_ATTACHED_SOURCE != 0
+                    && !gx_state::mutant::on("count-attached-test-ignored"))
+                .then(|| f.resolve(e.src)),
+            )
+        } else {
+            (0, false, None)
+        };
+        let any = not_types != 0
+            || supers != 0
+            || keyword != 0
+            || untapped
+            || skip.is_some()
+            || colours != 0
+            || token
+            || attached.is_some();
         any.then_some(Self {
             not_types,
             supers,
             untapped,
             keyword,
             skip,
+            colours,
+            token,
+            attached,
         })
     }
 
     /// Whether slot `o`'s walked entry `w` passes these tests (CR 611.3a).
-    fn passes(&self, w: &ChEntry, o: usize) -> bool {
+    fn passes(&self, f: &Facts<'_>, w: &ChEntry, o: usize) -> bool {
         if self.skip == Some(o) {
             return false;
         }
         let s = sig_of(w);
+        // The walked colours: layer 5 is done when a layer-7 count reads them
+        // (CR 613.1e), and a face-down permanent has none (CR 708.2).
+        if self.colours != 0 && field(s, sig::COLOURS, 8) as u8 & self.colours == 0 {
+            return false;
+        }
+        if self.token && field(s, sig::STATUS, 16) & (1 << pf::status::TOKEN) == 0 {
+            return false;
+        }
+        if let Some(src) = self.attached
+            && (src.is_none() || f.slots.get(o).and_then(|x| f.resolve(x.attached)) != src)
+        {
+            return false;
+        }
         if self.not_types != 0 && field(s, sig::TYPES, 16) as u16 & self.not_types != 0 {
             return false;
         }

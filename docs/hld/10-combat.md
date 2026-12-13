@@ -385,8 +385,10 @@ Myriad (702.116a, 702.116b) is one `On::Attacks` row per instance
 (`gx-compile::mech::myriad`): the controller's `CHOOSE_MAY` for each opponent
 but the defending player in turn order, then one batch of
 `CREATE_TOKEN_COPY_TAPPED`, each token `ENTER_ATTACKING` its seat (never
-declared, 508.4), and a once-only delayed record of the engine routine
-`MYRIAD_EXILE` at the end of combat step (603.7a), one per token. The token
+declared, 508.4), then, if any token was made, one once-only delayed record of
+the engine routine `MYRIAD_EXILE` at the end of combat step (603.7a) holding all
+of that resolution's tokens: one delayed trigger, whose resolution exiles them
+together (702.116a). Two instances (702.116b) make two. The token
 attacks the player; a planeswalker the opponent controls is not offered.
 
 A defined token that enters attacking (`Effect::CreateTokensAttacking`,

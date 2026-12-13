@@ -227,7 +227,14 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
             .modes
             .iter()
             .any(|(_, v)| effects_have_sacrifice_one(v)),
+        Effect::ModalWeighted(p) => p
+            .pick
+            .modal
+            .modes
+            .iter()
+            .any(|(_, v)| effects_have_sacrifice_one(v)),
         Effect::CreateTokens(k) => k.face.abilities.iter().any(ability_has_sacrifice_one),
+        Effect::CreateEmblem(a) => ability_has_sacrifice_one(a),
         Effect::DelayedTrigger(d) => effects_have_sacrifice_one(&d.body.effects),
         _ => false,
     })

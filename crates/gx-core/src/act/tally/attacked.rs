@@ -1,0 +1,114 @@
+//! `gx-core::act::tally::attacked`: the opponents-attacked tally (CR 508.6,
+//! 500.4; `OPPONENTS_ATTACKED`, id 20), written for a program that reads it.
+
+use super::{ActError, Pre};
+use crate::replace::ReplError;
+use gx_state::event::emit::combat_role;
+use gx_state::event::{EmitStore, Event};
+use gx_state::store::ObjRef;
+use gx_view::chars;
+use gx_view::derive::{Buffer, PullCx, Source, ViewId};
+
+/// CR 508.6, 508.1b: the declared attacker `obj` (the `ATTACKS_TURN` mark of
+/// its declaration; one put onto the battlefield attacking never gets one, CR
+/// 508.4) that was declared against a player sets the bit of that player in
+/// its controller's mask, once: a bit the tally or the batch already holds
+/// adds nothing (a second creature, a second combat). A creature declared
+/// against a planeswalker or a battle attacked no player. `d` holds fresh
+/// `chars`.
+#[cold]
+#[inline(never)]
+pub(super) fn tally<G: EmitStore>(g: &mut G, d: &G::Derived, obj: u32, pre: &mut Pre<'_>)
+where
+    G::Derived: Buffer,
+{
+    let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(obj)) else {
+        return;
+    };
+    let Some(e) = chars::get(&d.view(), usize::from(si)) else {
+        return;
+    };
+    let by = usize::from(e.controller());
+    let r = g.regions();
+    let n = crate::control::combat::rows(r.combat).min(r.combatants.len());
+    let Some(row) = r.combatants.get(..n).and_then(|cs| {
+        cs.iter()
+            .find(|c| c.obj == obj && c.flags & combat_role::MASK == combat_role::ATTACKER)
+    }) else {
+        return;
+    };
+    let target = row.declared_target;
+    let seat = if target < crate::exec::SEAT_LIMIT {
+        Some(target)
+    } else if gx_state::mutant::on("opponents-attacked-counts-walkers") {
+        // Engine point: a creature declared against a planeswalker or a
+        // battle counts for the player that controls it (or protects it).
+        let w = crate::control::combat::defended::defending_of_source(g, &d.view(), obj);
+        (w != gx_prog::filter::NO_DEFENDING).then_some(u32::from(w))
+    } else {
+        None
+    };
+    let Some(s) = seat.filter(|&s| s < 8 && s as usize != by) else {
+        return;
+    };
+    let bit = 1u16 << s;
+    let stored = g
+        .regions()
+        .history
+        .get(by)
+        .and_then(|h| h.get(usize::from(gx_prog::spell::tally::OPPONENTS_ATTACKED)))
+        .copied()
+        .unwrap_or(0);
+    // Engine point: once the seat has attacked a player, a later combat
+    // tallies nothing (the first combat's opponents are all that count).
+    if stored != 0 && gx_state::mutant::on("opponents-attacked-forgets-later-combat") {
+        return;
+    }
+    // Engine point: every attacker adds its seat's bit, a bit already held
+    // too (it carries into the next seat's), so the number is of creatures.
+    let again = gx_state::mutant::on("opponents-attacked-counts-creatures")
+        || gx_state::mutant::on("impulse-counts-attackers");
+    if let Some(c) = pre.attacked.get_mut(by)
+        && (again || (stored | *c) & bit == 0)
+    {
+        *c = c.saturating_add(bit);
+        pre.any = true;
+    }
+}
+
+/// #4402: the mark of a declared attacker (CR 508.1a) counts for the program's
+/// attack watches; a creature put onto the battlefield attacking never gets
+/// one (CR 508.4). `pulled` is whether `chars` is already fresh.
+#[cold]
+#[inline(never)]
+pub(super) fn mark<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+    pulled: &mut bool,
+    pre: &mut Pre<'_>,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    if ev.b & 0xFFFF != u32::from(crate::marks::link::ATTACKS_TURN) {
+        return Ok(());
+    }
+    let watched = !pcx.prog.history_watches().is_empty();
+    let read = pcx.prog.tally_reads() & (1 << gx_prog::spell::tally::OPPONENTS_ATTACKED) != 0;
+    if !watched && !read {
+        return Ok(());
+    }
+    if !*pulled {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        *pulled = true;
+    }
+    if watched {
+        super::tally_watch_attack(g, d, pcx.prog, ev.a, pre);
+    }
+    if read {
+        tally(g, d, ev.a, pre);
+    }
+    Ok(())
+}

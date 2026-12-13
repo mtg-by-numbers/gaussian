@@ -12,9 +12,9 @@ use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
-use gx_ir::arith::Expr;
+use gx_ir::arith::{Expr, WatchEdge};
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::library::{HeldUntil, Library, PlayUntil};
 use gx_ir::players::Seats;
@@ -269,6 +269,49 @@ fn a_counted_exile() {
     assert_eq!(*until, PlayUntil::YourNextEndStep);
 }
 
+const SOURCE_POWER: &str = r#"{"kind":"ObjectProperty","args":{"information":"CurrentOrLastKnown","property":"Power","object":{"kind":"Source"}}}"#;
+const ATTACKED: &str = r#"{"args":{"args":{"attacker":{"kind":"AbilityController"},"window":"ThisTurn"},"kind":"OpponentsAttackedBy"},"kind":"CountPlayers"}"#;
+
+/// The permission pair of a count `count` until the next turn's end.
+fn counted_pair(count: &str) -> Result<Vec<Effect>, String> {
+    effects(&[
+        exile_counting(count),
+        permit("Either", IN_SET, "Exile", NEXT_TURN),
+    ])
+}
+
+/// CR 107.1b, 608.2h: "exile as many as ..." with a number the shared lowering
+/// reads as the instruction runs: the opponents attacked this turn (a7fcdbab),
+/// a sum with one more (10dda10f), the source's power (6677cd5a), X (f4aa0f64).
+#[test]
+fn a_computed_number_is_read_as_the_instruction_runs() {
+    let sum = format!(r#"{{"kind":"Add","args":[{SOURCE_POWER},{{"kind":"Constant","args":1}}]}}"#);
+    for count in [ATTACKED, SOURCE_POWER, r#"{"kind":"AnnouncedX"}"#, &sum] {
+        let got = counted_pair(count).unwrap_or_else(|e| panic!("{count}: {e}"));
+        let [Effect::Library(l)] = &got[..] else {
+            panic!("one library effect: {got:?}");
+        };
+        let Library::ExilePlayable { n, until, .. } = &**l else {
+            panic!("an impulse exile: {l:?}");
+        };
+        assert!(matches!(n, Num::Expr(_) | Num::X), "{count}: {n:?}");
+        assert_eq!(*until, PlayUntil::EndOfYourNextTurn);
+    }
+}
+
+/// Any other kind of number, one that reads the exile's own result and a
+/// negative constant refuse by name.
+#[test]
+fn another_number_refuses() {
+    let own = r#"{"kind":"CountObjects","args":{"kind":"Transition","args":{"result":0,"edge":"After"}}}"#;
+    let all = r#"{"args":{"kind":"All"},"kind":"CountPlayers"}"#;
+    let negative = r#"{"kind":"Constant","args":-1}"#;
+    for count in [own, all, negative, r#"{"kind":"EventAmount"}"#] {
+        let got = counted_pair(count);
+        assert!(got.is_err(), "{count}: {got:?}");
+    }
+}
+
 fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any: (bool, bool)) -> Vec<Effect> {
     vec![Effect::Library(Box::new(Library::ExileHeld {
         owner,
@@ -279,7 +322,91 @@ fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any: (bool,
         any_mana: any.0,
         any_colour: any.1,
         face_down: false,
+        condition: None,
     }))]
+}
+
+/// "During any turn you attacked with `objects`": this turn's `Attacks` of
+/// them, compared as `cmp` with `n`, within `window` and measured as `measure`.
+fn attacked(objects: &str, (cmp, n): (&str, i64), window: &str, measure: &str) -> String {
+    format!(
+        r#"{{"kind": "Compare", "args": {{
+            "left": {{"kind": "EventHistory", "args": {{
+                "event": {{"Object": {{"event": "Attacks", "objects": {objects}}}}},
+                "measure": "{measure}", "window": "{window}"}}}},
+            "test": {{"kind": "Compare", "args": {{"comparison": "{cmp}",
+                "value": {{"kind": "Constant", "args": {n}}}}}}}}}}}"#
+    )
+}
+
+/// Objects you control that are tokens.
+const YOUR_TOKEN: &str = r#"{"kind": "AllOf", "args": [
+    {"kind": "ControlledBy", "args": {"kind": "One", "args": {"kind": "AbilityController"}}},
+    {"kind": "Token"}]}"#;
+/// Objects you control that are Goblins.
+const YOUR_GOBLIN: &str = r#"{"kind": "AllOf", "args": [
+    {"kind": "ControlledBy", "args": {"kind": "One", "args": {"kind": "AbilityController"}}},
+    {"kind": "Subtype", "args": "Goblin"}]}"#;
+
+/// The terms of a permission with the `condition` node.
+fn with_condition(c: &str) -> String {
+    terms("null").replace("\"condition\": null", &format!("\"condition\": {c}"))
+}
+
+/// CR 508.1a, 611.2a: "for as long as it remains exiled, during any turn you
+/// attacked with a token, you may play that card": the held form with the
+/// watched attack, the condition kept in the IR.
+#[test]
+fn a_held_permission_during_a_turn_you_attacked() {
+    for (objects, filter) in [
+        (YOUR_TOKEN, Filter::Token),
+        (YOUR_GOBLIN, Filter::Subtype("Goblin".into())),
+    ] {
+        let c = with_condition(&attacked(objects, ("GreaterOrEqual", 1), "ThisTurn", "Occurrences"));
+        let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &c)]);
+        let mut want = held(PlayerRef::You, 1, HeldUntil::WhileExiled, false, (false, false));
+        let [Effect::Library(l)] = &mut want[..] else { unreachable!() };
+        let Library::ExileHeld { condition, .. } = &mut **l else { unreachable!() };
+        *condition = Some(Cond::Compare(
+            Num::Expr(Box::new(Expr::Watched {
+                edge: WatchEdge::Attacked,
+                filter: Box::new(filter),
+            })),
+            Cmp::Ge,
+            Num::Fixed(1),
+        ));
+        assert_eq!(got, Ok(want), "{objects}");
+    }
+}
+
+/// Each variation keeps `shape:impulse permission`: a number above 1, another
+/// comparison, window, measure or event, objects that are not only yours, or a
+/// filter that reads more than characteristics, and any condition with a window
+/// that ends on time (its mark has no bit for one).
+#[test]
+fn every_other_condition_refuses() {
+    let ge = |n| ("GreaterOrEqual", n);
+    let theirs = r#"{"kind": "AllOf", "args": [{"kind": "Token"}]}"#;
+    let named = r#"{"kind": "AllOf", "args": [
+        {"kind": "ControlledBy", "args": {"kind": "One", "args": {"kind": "AbilityController"}}},
+        {"kind": "Name", "args": "Test"}]}"#;
+    let conds = [
+        attacked(YOUR_TOKEN, ge(2), "ThisTurn", "Occurrences"),
+        attacked(YOUR_TOKEN, ("Equal", 1), "ThisTurn", "Occurrences"),
+        attacked(YOUR_TOKEN, ge(1), "ThisCombat", "Occurrences"),
+        attacked(YOUR_TOKEN, ge(1), "ThisTurn", "TotalAmount"),
+        attacked(theirs, ge(1), "ThisTurn", "Occurrences"),
+        attacked(named, ge(1), "ThisTurn", "Occurrences"),
+        attacked(YOUR_TOKEN, ge(1), "ThisTurn", "Occurrences").replace("Attacks", "Blocks"),
+    ];
+    for c in conds {
+        let t = with_condition(&c);
+        let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
+        assert_eq!(got.err().as_deref(), Some("shape:impulse permission"), "{c}");
+    }
+    let t = with_condition(&attacked(YOUR_TOKEN, ge(1), "ThisTurn", "Occurrences"));
+    let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", THIS_TURN, &t)]);
+    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
 }
 
 /// CR 611.2a, 400.7: "for as long as it remains exiled" of the controller's own
@@ -404,6 +531,7 @@ fn hidden(owner: PlayerRef, n: i32) -> Effect {
         any_mana: false,
         any_colour: true,
         face_down: true,
+        condition: None,
     }))
 }
 

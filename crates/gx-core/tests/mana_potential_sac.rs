@@ -3,6 +3,7 @@
 
 gx_alloc::install!();
 
+use core::cell::Cell;
 use gx_compile::layout::types as ty;
 use gx_core::control::{
     Ctx, DecisionKind, Env, Outcome, StoreRng, activate::operand, apply, game, step,
@@ -60,7 +61,9 @@ const LEGS: [Leg; 5] = [
     leg_of(leg::SACRIFICE, 0, ty::CREATURE),
 ];
 
-struct Book([Op; 2], Pips, bool);
+/// The routine, the spell's cost, `flex_mana`, and how often a filter read a
+/// card's subtypes.
+struct Book([Op; 2], Pips, bool, Cell<u32>);
 impl Book {
     fn mana(&self, r: u16, tap: bool, col: usize, costs: &'static [Leg]) -> Option<Ability<'_>> {
         let mut a = Ability::default();
@@ -82,6 +85,7 @@ impl Program for Book {
         f
     }
     fn subtypes(&self, c: u16, _: u8) -> Subtypes {
+        self.3.set(self.3.get() + 1);
         [[0; 4], [SUB_KIN, 0, 0, 0]][usize::from((2..=7).contains(&c))]
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
@@ -117,11 +121,16 @@ impl Program for Book {
 }
 
 type St = n4::Store;
-fn check(cards: &[u16], [w, u, r, gr]: [u8; 4], flex: bool, act: bool) -> bool {
+fn check(cards: &[u16], pips: [u8; 4], flex: bool, act: bool) -> bool {
+    listed(cards, pips, flex, act).0
+}
+
+/// [`check`], and how often the decision and its list read a card's subtypes.
+fn listed(cards: &[u16], [w, u, r, gr]: [u8; 4], flex: bool, act: bool) -> (bool, u32) {
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
     let (mut x, mut add) = (Box::new(Scratch::ZERO), [Op::ZERO; 2]);
     assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
-    let book = Book(add, [w, u, 0, r, gr, 0, 0, 0], flex);
+    let book = Book(add, [w, u, 0, r, gr, 0, 0, 0], flex, Cell::new(0));
     let decks = [&[SPELL; 20][..]; 4];
     g.set_rng(&Xoshiro256::from_seed(5));
     let (mut src, mut log) = (StoreRng, ());
@@ -137,7 +146,7 @@ fn check(cards: &[u16], [w, u, r, gr]: [u8; 4], flex: bool, act: bool) -> bool {
         let bf = pack_dest(zone::battlefield(4), Pos::Bottom);
         for s in 0..4u32 {
             for (k, &raw) in cards.iter().enumerate() {
-                let (b, id) = (cx.batch().unwrap(), 300 + 8 * s + k as u32);
+                let (b, id) = (cx.batch().unwrap(), 300 + 32 * s + k as u32);
                 let ev = Event::zone_move(b, id, bf, Cause::Create).with_b(u32::from(raw & !SICK));
                 let sl = &mut cx.g.slots[cx.emit_with(&ev, &[]).unwrap().slot as usize];
                 sl.set_controller(s as u8);
@@ -145,6 +154,7 @@ fn check(cards: &[u16], [w, u, r, gr]: [u8; 4], flex: bool, act: bool) -> bool {
             }
         }
     }
+    book.3.set(0);
     let armed = gx_alloc::check::arm();
     let mut o = step::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env).unwrap();
     let dec = loop {
@@ -158,13 +168,13 @@ fn check(cards: &[u16], [w, u, r, gr]: [u8; 4], flex: bool, act: bool) -> bool {
     };
     let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
     let (f, k) = (cx.frame(dec.frame).unwrap(), dec.kind);
-    let want = code(class::ACTIVATE, operand(300 + 8 * u16::from(dec.seat), 1));
+    let want = code(class::ACTIVATE, operand(300 + 32 * u16::from(dec.seat), 1));
     let hit = (0..dec.count).any(|i| {
         let c = legal::nth(&mut cx, f, k, i.into()).unwrap();
         (act && c == want) || (!act && class_of(c) == class::CAST)
     });
     assert_eq!(armed.disarm(), 0);
-    hit
+    (hit, book.3.get())
 }
 
 #[test]
@@ -194,4 +204,21 @@ fn chosen_sacrifice_potential_rules() {
     ] {
         assert_eq!(check(cs, pips, flex, act), want, "{cs:?} {pips:?}");
     }
+}
+
+/// CR 118.10: whether one of five colours can be paid for with a creature is
+/// known at the first creature that fits. Only the source's one claim looks at
+/// them all, so a creature more costs 8 reads over the decision and its list, not
+/// the 48 of a search for each colour.
+#[test]
+fn a_colour_asks_for_one_creature_not_for_all() {
+    let asked = |bodies: usize| {
+        let mut cards = vec![TAP_ANY];
+        cards.resize(1 + bodies, BODY);
+        let (hit, n) = listed(&cards, [0, 1, 0, 0], false, false);
+        assert!(hit, "{bodies} creatures");
+        n
+    };
+    let (few, many) = (asked(4), asked(24));
+    assert!(many - few <= 10 * 20, "{few} with 4 creatures, {many} with 24");
 }

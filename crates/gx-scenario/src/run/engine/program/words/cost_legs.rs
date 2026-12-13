@@ -90,7 +90,9 @@ fn dropped(l: &LegWord, m: Mutation) -> bool {
                 | Mutation::OncePerTurnDropped
         ),
         LegWord::OncePerTurn | LegWord::OnceEver => m == Mutation::OncePerTurnDropped,
-        LegWord::RequiresControl(..) => m == Mutation::RestrictionDropped,
+        LegWord::RequiresControl(..) | LegWord::RequiresTotal(..) => {
+            m == Mutation::RestrictionDropped
+        }
         // CR 601.2h: the chosen leg no longer counts toward the hand check.
         LegWord::Discard(..) => m == Mutation::DiscardLegsSeparate,
         _ => false,
@@ -125,6 +127,7 @@ pub(in super::super) fn legs(
             }
             LegWord::SacrificeAsX(k, fw) => object_leg(m.recording_leg(*k), 1, fw, ids, m),
             LegWord::Tap(n, fw) => object_leg(leg::TAP_UNTAPPED, *n, fw, ids, m),
+            LegWord::TapX(fw) => object_leg(spell_legs::TAP_UNTAPPED_X, 1, fw, ids, m),
             LegWord::TapPower(n, fw) => object_leg(leg::TAP_POWER, *n, fw, ids, m),
             LegWord::MoveToHand(n, fw) | LegWord::MoveToExile(n, fw) => {
                 move_leg(matches!(l, LegWord::MoveToHand(..)), *n, fw, ids, m)
@@ -168,6 +171,7 @@ pub(in super::super) fn legs(
             LegWord::OnceEver => Ok(plain_leg(gx_prog::spell_legs::ONCE_EVER, 1)),
             LegWord::RequiresControl(n, fw) => cr2_costs::requires(false, *n, fw, ids, m),
             LegWord::RequiresSameName(n, fw) => cr2_costs::requires(true, *n, fw, ids, m),
+            LegWord::RequiresTotal(kind, n, fw) => cr2_costs::requires_total(*kind, *n, fw, ids, m),
             LegWord::ReduceEach(per, fw) => cr2_costs::reduce_each(*per, fw, ids, m),
             LegWord::ReduceIf(n, k, fw) => cr2_costs::reduce_if(*n, *k, fw, ids, m),
         })

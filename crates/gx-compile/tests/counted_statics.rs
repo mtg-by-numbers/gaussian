@@ -465,3 +465,146 @@ fn scaled_counted_pump_packs_multipliers_and_host_yard_uses_rel_host() {
     .expect("asymmetric scaled pump compiles");
     assert_eq!(unpack_scale(p2.ext, 1, 1), (2, 0));
 }
+
+/// The `ext` of a count that carries `bits` beside [`EXT_FLAGS`].
+fn flagged(bits: u16) -> u16 {
+    gx_prog::count::EXT_FLAGS | bits
+}
+
+#[test]
+fn a_pump_per_aura_attached_to_the_source_compiles() {
+    // CR 301.5, 303.4: "this gets +1/+1 for each Aura attached to it".
+    let set = battlefield(Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Type(CardType::Enchantment),
+        Filter::Subtype("Aura".into()),
+        Filter::AttachedTo(ObjRef::Source),
+    ]));
+    let p = part(IrScope::This, counted_pump(set)).expect("the pump compiles");
+    assert_eq!(
+        p.op,
+        Op::ModPtCount(u64::from(ENCHANTMENT) | (u64::from(subtype("Aura")) << 32))
+    );
+    assert_eq!(p.ext, flagged(gx_prog::count::EXT_ATTACHED_SOURCE));
+}
+
+#[test]
+fn a_pump_per_token_you_control_compiles() {
+    // CR 111.1: "each token you control".
+    let set = battlefield(Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Token,
+        Filter::Controller(Relation::You),
+    ]));
+    let p = part(IrScope::This, counted_pump(set)).expect("the pump compiles");
+    assert_eq!(p.op, Op::ModPtCount(REL_YOU));
+    assert_eq!(p.ext, flagged(gx_prog::count::EXT_TOKEN));
+}
+
+#[test]
+fn a_pump_per_permanent_of_a_colour_compiles() {
+    // CR 105.2: "each red permanent you control"; the colour is a bit of `ext`.
+    let set = battlefield(Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Colour(gx_ir::filter::Colour::R),
+        Filter::Controller(Relation::You),
+    ]));
+    let p = part(IrScope::This, counted_pump(set)).expect("the pump compiles");
+    assert_eq!(p.op, Op::ModPtCount(REL_YOU));
+    assert_eq!(p.ext, flagged(1 << (gx_prog::count::EXT_COLOURS_SHIFT + 3)));
+}
+
+#[test]
+fn a_chosen_colour_a_second_colour_and_a_scaled_flag_keep_their_refusals() {
+    use gx_ir::filter::Colour;
+    let one = |f: Filter| battlefield(Filter::AllOf(vec![Filter::Permanent, f]));
+    // The chosen colour is no code.
+    assert_eq!(
+        part(IrScope::This, counted_pump(one(Filter::ChosenColour))),
+        Err("engine:static amount".to_owned())
+    );
+    // Two colours at once ("white and blue") are one mask's "or", not its "and".
+    let both = one(Filter::AllOf(vec![
+        Filter::Colour(Colour::W),
+        Filter::Colour(Colour::U),
+    ]));
+    assert_eq!(
+        part(IrScope::This, counted_pump(both)),
+        Err("engine:static amount".to_owned())
+    );
+    // A multiplier shares `ext`'s high byte with the flags.
+    let doubled = Value::Expr(Box::new(Expr::Mul(
+        Value::Fixed(2),
+        Value::Count(Box::new(one(Filter::Token))),
+    )));
+    let c = Change::PumpExpr {
+        power: doubled.clone(),
+        toughness: doubled,
+    };
+    assert_eq!(
+        part(IrScope::This, c),
+        Err("engine:static amount".to_owned())
+    );
+}
+
+#[test]
+fn a_flagged_ext_keeps_the_default_multipliers() {
+    // The flag tests share `ext`'s high byte with the multipliers: with
+    // `EXT_FLAGS` set the byte is not a scale (CR 613.4c).
+    use gx_prog::count::{EXT_ATTACHED_SOURCE, EXT_COLOURS, unpack_scale};
+    let ext = flagged(EXT_ATTACHED_SOURCE | EXT_COLOURS);
+    assert_eq!(unpack_scale(ext, 1, 1), (1, 1));
+    assert_eq!(unpack_scale(ext, 2, -1), (2, -1));
+}
+
+/// A pump of the counters of `kind` on the source, `n` times on each side.
+fn counters_pump(kind: Option<gx_ir::effect::Counter>, of: ObjRef, n: i32) -> Change {
+    let c = Value::Expr(Box::new(Expr::CountersOn(kind, of)));
+    let side = if n == 1 {
+        c
+    } else {
+        Value::Expr(Box::new(Expr::Mul(Value::Fixed(n), c)))
+    };
+    Change::PumpExpr {
+        power: side.clone(),
+        toughness: side,
+    }
+}
+
+#[test]
+fn a_pump_per_counter_on_the_source_compiles_to_the_counters_form() {
+    // CR 122.1, 604.3: the kind's id in `arg`, `EXT_COUNTERS` in `ext`.
+    use gx_ir::effect::Counter;
+    let id = u64::from(gx_compile::routine::counter::of(Counter::Charge).expect("an id"));
+    let p = part(
+        IrScope::Attached,
+        counters_pump(Some(Counter::Charge), ObjRef::Source, 1),
+    )
+    .expect("the pump compiles");
+    assert_eq!(p.op, Op::ModPtCount(id));
+    assert_eq!(p.ext, flagged(gx_prog::count::EXT_COUNTERS));
+}
+
+#[test]
+fn a_pump_per_counter_on_the_source_with_a_multiplier_keeps_its_refusal() {
+    // The multipliers and the flag tests share `ext`'s high byte.
+    use gx_ir::effect::Counter;
+    let e = part(
+        IrScope::This,
+        counters_pump(Some(Counter::Charge), ObjRef::Source, 2),
+    )
+    .expect_err("refused");
+    assert_eq!(e, "engine:static amount");
+}
+
+#[test]
+fn a_count_of_every_kind_or_of_another_object_keeps_its_refusal() {
+    use gx_ir::effect::Counter;
+    for c in [
+        counters_pump(None, ObjRef::Source, 1),
+        counters_pump(Some(Counter::Charge), ObjRef::AttachedToSource, 1),
+    ] {
+        let e = part(IrScope::This, c).expect_err("refused");
+        assert_eq!(e, "engine:static amount");
+    }
+}

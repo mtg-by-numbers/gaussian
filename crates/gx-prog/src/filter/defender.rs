@@ -17,11 +17,25 @@ pub const NONE: u8 = 0;
 pub const YOU: u8 = 1;
 /// It attacks another seat (an opponent, CR 102.3).
 pub const OTHER: u8 = 2;
-/// Mask of the seat code bits (`NONE`, `YOU`, `OTHER`) in [`Candidate::defender`](super::Candidate::defender).
+/// It attacks a planeswalker the ability's controller controls now (CR 508.1b,
+/// 506.4c). Filled only for a filter with an
+/// [`ATTACKING_SEAT_OR_WALKER`](super::atom::ATTACKING_SEAT_OR_WALKER) atom;
+/// [`ATTACKING_SEAT`](super::atom::ATTACKING_SEAT) compares `EQ` to [`YOU`] or
+/// [`OTHER`] only (what the compiler emits), so it reads the value 3 as neither:
+/// the creature attacks no player (CR 508.1b).
+pub const YOUR_WALKER: u8 = 3;
+/// Mask of the seat code bits (`NONE`, `YOU`, `OTHER`, `YOUR_WALKER`) in [`Candidate::defender`](super::Candidate::defender).
 pub const SEAT_MASK: u8 = 0x03;
 /// Bit in [`Candidate::defender`](super::Candidate::defender) set when the
 /// candidate is an unblocked attacking creature (CR 509.1h, 702.49c).
 pub const UNBLOCKED: u8 = 1 << 2;
+
+/// 1 when `word` attacks the controller or a planeswalker the controller
+/// controls, else 0 (CR 508.1b, 506.4c).
+pub const fn seat_or_walker(word: u8) -> i16 {
+    let s = word & SEAT_MASK;
+    (s == YOU || s == YOUR_WALKER) as i16
+}
 
 /// Whether `word` marks an unblocked attacking creature (CR 509.1h).
 pub const fn is_unblocked(word: u8) -> bool {
@@ -58,6 +72,21 @@ impl super::Filter {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::UNBLOCKED)
     }
 
+    /// Whether an atom tests [`YOUR_WALKER`] (CR 506.4c): only such a filter
+    /// pays for the controller of the planeswalker attacked.
+    pub fn reads_walker(&self) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == super::atom::ATTACKING_SEAT_OR_WALKER)
+    }
+
+    /// A constant-time hint that [`reads_walker`](Self::reads_walker) may be
+    /// true: the filter reads the defender word and a controller (no other
+    /// defender atom reads one), so the common filter skips the atom scan.
+    pub const fn may_read_walker(&self) -> bool {
+        self.needs & super::needs::DEFENDER != 0
+            && self.chars_reads & crate::op::spec::chars_field::CHARS_CONTROLLER != 0
+    }
+
     /// Whether an atom tests a combat-defender fact (`UNBLOCKED`,
     /// `ATTACKING_SEAT` or `ATTACKED_CONTROLLER_THIS_COMBAT`; CR 508.1b,
     /// 508.7a, 509.1h): shares [`needs::DEFENDER`](super::needs::DEFENDER)
@@ -68,6 +97,7 @@ impl super::Filter {
                 a.kind,
                 super::atom::UNBLOCKED
                     | super::atom::ATTACKING_SEAT
+                    | super::atom::ATTACKING_SEAT_OR_WALKER
                     | super::atom::ATTACKED_CONTROLLER_THIS_COMBAT
             )
         })

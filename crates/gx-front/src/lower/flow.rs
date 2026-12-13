@@ -17,12 +17,13 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Step, TriggerEvent};
+use gx_ir::arith::Expr;
 use gx_ir::casting::Pips;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -43,10 +44,13 @@ pub const KINDS: &[&str] = &[
     "CastCost::Spectacle",
     "ObjectFilter::KickedWith",
     "ObjectFilter::Cast",
+    // CR 702.105a, 508.1: the attacked player has the most life (`mostlife`).
+    "ObjectFilter::AttackingDefender",
+    "Expr::AmongPlayers",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/11";
+pub const VERSION: &str = "flow/12";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -202,12 +206,109 @@ pub fn filtered(ev: &Value) -> Option<Result<(&Value, Effect), Refusal>> {
     }))
 }
 
+thread_local! {
+    /// Whether the m1_z13 lane is lowering a body whose source tests it turns
+    /// into the event subject's: [`check_event`] is asked again once it has.
+    static SUBJECT_TESTS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Restores [`SUBJECT_TESTS`] when dropped.
+pub struct SubjectTests(bool);
+
+impl Drop for SubjectTests {
+    fn drop(&mut self) {
+        SUBJECT_TESTS.with(|c| c.set(self.0));
+    }
+}
+
+/// Defers [`check_event`] for the rest of the caller's scope (CR 603.10a: the
+/// lane's `EventSubjectIs` is read from the object as the event names it).
+pub fn defer_event_check() -> SubjectTests {
+    SubjectTests(SUBJECT_TESTS.with(|c| c.replace(true)))
+}
+
+/// A cast trigger event `ev` (`{"Spell": {"event": "Cast", ..}}`) whose spell
+/// filter holds `ObjectFilter::Cast` (CR 601.2a, 603.2): the event with that
+/// member taken out, and the leading condition of the event it left (`None`
+/// for "was cast" at all, which every cast event is). The caster is the
+/// event's `players`, so `by` must be absent; a copy is not cast (CR 707.10),
+/// so no cast event names one. `None` for any other event.
+pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), Refusal>> {
+    let p = ev
+        .get("Spell")
+        .filter(|p| field(p, "event").str() == Some("Cast"))?;
+    let spells = field(p, "spells");
+    let is_cast = |x: &Value| kind(x) == Some("Cast");
+    let rest = if is_cast(spells) {
+        Vec::new()
+    } else if kind(spells) == Some("AllOf") {
+        let all = args(spells).arr()?;
+        if !all.iter().any(is_cast) {
+            return None;
+        }
+        all.iter().filter(|x| !is_cast(x)).cloned().collect()
+    } else {
+        return None;
+    };
+    let casts: Vec<&Value> = if is_cast(spells) {
+        vec![spells]
+    } else {
+        args(spells).arr()?.iter().filter(|x| is_cast(x)).collect()
+    };
+    let [one] = casts.as_slice() else {
+        return Some(Err(shape("two cast tests")));
+    };
+    let a = args(one);
+    if !matches!(field(a, "by"), Value::Null) {
+        return Some(Err(shape("cast by in a cast trigger")));
+    }
+    // "From your graveyard": the cast event carries the zone, not whose it is
+    // (CR 400.1), and a card in another player's zone can be cast by you.
+    let from = field(a, "from");
+    if let Some(p) = from.get("Players")
+        && kind(field(p, "players")) != Some("All")
+    {
+        return Some(Err(shape("cast from one player's zone in a cast trigger")));
+    }
+    let zone = match cast_zone(from) {
+        Ok(z) => z,
+        Err(r) => return Some(Err(r)),
+    };
+    let left = match rest.len() {
+        0 => Value::Obj(vec![("kind".into(), Value::Str("Any".into()))]),
+        1 => rest[0].clone(),
+        _ => Value::Obj(vec![
+            ("args".into(), Value::Arr(rest)),
+            ("kind".into(), Value::Str("AllOf".into())),
+        ]),
+    };
+    let Value::Obj(members) = p else {
+        return None;
+    };
+    let members = members
+        .iter()
+        .map(|(k, v)| {
+            if k == "spells" {
+                (k.clone(), left.clone())
+            } else {
+                (k.clone(), v.clone())
+            }
+        })
+        .collect();
+    let inner = Value::Obj(vec![("Spell".into(), Value::Obj(members))]);
+    let lead = zone.map(|z| Effect::Intervening(Cond::OnEvent(Box::new(Cond::SpellCastFrom(z)))));
+    Some(Ok((inner, lead)))
+}
+
 /// Refuses a condition that tests the source on a trigger whose event
 /// moves its subject off the battlefield (CR 603.10a): the source may be
 /// gone when the ability resolves, and an object test on a gone object
 /// fails (608.2b), where the card means the object as it last existed
 /// (608.2h). `effects` is the lowered body, the leading effect included.
 pub fn check_event(event: &TriggerEvent, effects: &[Effect]) -> Result<(), Refusal> {
+    if SUBJECT_TESTS.with(Cell::get) {
+        return Ok(());
+    }
     let back = match event {
         // To the graveyard compiles to `On::ToGraveyard`, a look-back too.
         TriggerEvent::ZoneChange { from, to, .. } => {
@@ -232,7 +333,8 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::Compare(..)
             | Cond::GiftPromised
             | Cond::AltCostPaid
-            | Cond::SourceCast(_) => false,
+            | Cond::SourceCast(_)
+            | Cond::SpellCastFrom(_) => false,
             // Tested only when the event occurs, while the source exists.
             Cond::OnEvent(_) => false,
             Cond::Paid(_) => false,
@@ -264,12 +366,20 @@ fn tests_source(e: &Effect) -> bool {
             then,
             otherwise,
         } => cond(c) || then.iter().chain(otherwise).any(tests_source),
-        Effect::May(v) | Effect::MayBy(_, v) => v.iter().any(tests_source),
+        Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => {
+            v.iter().any(tests_source)
+        }
         Effect::ChooseOne(a) => a.iter().flatten().any(tests_source),
         Effect::ChooseAmong(a) => a.iter().flatten().any(tests_source),
         Effect::Intervening(c) => cond(c),
         Effect::Modal(m) => m.modes.iter().any(|(_, v)| v.iter().any(tests_source)),
         Effect::ModalPick(p) => p
+            .modal
+            .modes
+            .iter()
+            .any(|(_, v)| v.iter().any(tests_source)),
+        Effect::ModalWeighted(p) => p
+            .pick
             .modal
             .modes
             .iter()
@@ -340,7 +450,8 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     }
     Ok(match kind(c) {
         Some("Compare") => compare_cond(a)?,
-        Some("ObjectMatches") => object_matches(a)?,
+        Some("ObjectMatches") => colours_of_result(field(a, "object"), field(a, "filter"))
+            .unwrap_or_else(|| object_matches(a))?,
         Some("Not") => Cond::Not(Box::new(condition(a)?)),
         Some("AllOf") => Cond::All(all(a)?),
         Some("AnyOf") => Cond::Any(all(a)?),
@@ -428,6 +539,10 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     if super::lanes::m1_l22::had_counters(a) {
         return Ok(Cond::SubjectHadCounters);
     }
+    // CR 702.105a, 508.1: "if it's attacking a player with the most life".
+    if kind(o) == Some("Source") && super::mostlife::is_defender_filter(f) {
+        return Ok(Cond::DefenderHasMostLife);
+    }
     if kind(o) == Some("Source") {
         if kind(f) == Some("State") {
             if args(f).str() == Some("Kicked") {
@@ -507,6 +622,30 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     Ok(Cond::Is(obj_ref(o)?, filter(f)?))
 }
 
+/// CR 105.2, 608.2c: "if it had N colours" of the card an earlier move took,
+/// as it was before the move: the number of colours of that object compared as
+/// stated (no colour-count filter atom names every N). `None` for any other
+/// object or test.
+fn colours_of_result(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
+    if kind(o) != Some("Result") || kind(f) != Some("Property") {
+        return None;
+    }
+    let p = args(f);
+    let t = field(p, "test");
+    if p.get("property").and_then(Value::str) != Some("ColorCount") || kind(t) != Some("Compare") {
+        return None;
+    }
+    Some((|| {
+        let n = Num::Expr(Box::new(Expr::Of(Prop::ColorCount, obj_ref(o)?)));
+        let ta = args(t);
+        Ok(Cond::Compare(
+            n,
+            comparison(field(ta, "comparison"))?,
+            number(field(ta, "value"))?,
+        ))
+    })())
+}
+
 /// "If you cast this spell during your main phase": it was cast, the active
 /// player is its controller, and the phase is a main phase. No cast-time
 /// fact is kept, because a phase cannot end while the stack holds an object
@@ -543,7 +682,12 @@ fn cast_from(f: &Value) -> Result<Option<Zone>, Refusal> {
         by if kind(by) == Some("One") && kind(args(by)) == Some("AbilityController") => {}
         _ => return Err(shape("cast by another player")),
     }
-    let from = field(a, "from");
+    cast_zone(field(a, "from"))
+}
+
+/// The zone a `Cast` filter's `from` member names (CR 601.2a): none for null,
+/// else exile, or a hand or graveyard of the caster or of every player.
+fn cast_zone(from: &Value) -> Result<Option<Zone>, Refusal> {
     if matches!(from, Value::Null) {
         return Ok(None);
     }

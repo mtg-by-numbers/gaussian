@@ -71,12 +71,12 @@ pub const HOOKS: Hooks = Hooks {
 };
 
 /// The member `k` of object `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
+pub(super) fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
 /// Whether member `k` of `v` is the string `want`, else the refusal `why`.
-fn is(v: &Value, k: &str, want: &str, why: &str) -> Result<(), Refusal> {
+pub(super) fn is(v: &Value, k: &str, want: &str, why: &str) -> Result<(), Refusal> {
     if at(v, k).str() == Some(want) {
         Ok(())
     } else {
@@ -135,8 +135,26 @@ pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> 
     }
     is(h, "measure", "TotalAmount", "history measure")?;
     is(h, "window", "ThisTurn", "history window")?;
+    // CR 119.3: the points of life the bound player lost, one tally with
+    // damage and life paid (CR 119.4, 120.3a).
+    if at(h, "event").get("Player").is_some() {
+        lost_points(h, b)?;
+        return opponent_cmp(History::LifeLost, t);
+    }
     damage(at(h, "event"), b)?;
     opponent_cmp(History::DamageTaken, t)
+}
+
+/// The event of `h` is a loss of life of the bound player `b`, with no object
+/// filter (CR 119.3); any other event or player refuses by shape.
+fn lost_points(h: &Value, b: i64) -> Result<(), Refusal> {
+    let p = at(h, "event")
+        .get("Player")
+        .ok_or_else(|| shape("history event"))?;
+    is(p, "event", "LosesLife", "history event")?;
+    (bound_player(at(p, "players"), b) && at(p, "objects").is_null())
+        .then_some(())
+        .ok_or_else(|| shape("history recipient"))
 }
 
 /// Compares opponent tally `hist` against the constant in `Compare` test `t`.
@@ -195,6 +213,12 @@ fn lost_life(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
         (gx_ir::value::Cmp::Ge, n @ Num::Fixed(1)) => {
             Ok(Cond::OpponentHistory(History::LifeLost, op, n))
         }
+        // No loss is of 0 life: more than none is at least one.
+        (gx_ir::value::Cmp::Gt, Num::Fixed(0)) => Ok(Cond::OpponentHistory(
+            History::LifeLost,
+            gx_ir::value::Cmp::Ge,
+            Num::Fixed(1),
+        )),
         _ => Err(shape("history count")),
     }
 }
@@ -215,6 +239,9 @@ fn history(v: &Value) -> Answer<Num> {
         }
         if at(p, "event").str() == Some("Sacrifices") {
             return Some(sacrifices(h, p, true).map(|e| Num::Expr(Box::new(e))));
+        }
+        if at(p, "event").str() == Some("CreatesToken") {
+            return Some(super::m1p_tokens::tokens_created(h, p).map(|e| Num::Expr(Box::new(e))));
         }
         return None;
     }
@@ -311,13 +338,11 @@ pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
                     if op == cmp { v } else { 1 },
                 )
             })
-        } else if at(p, "event").str() == Some("Sacrifices") {
-            sacrifices(h, p, false).and_then(|e| match e {
-                Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
-                _ => Err(shape("history sacrifice")),
-            })
         } else {
-            return None;
+            counted_event(h, p)?.and_then(|e| match e {
+                Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
+                _ => Err(shape("history count")),
+            })
         }
     } else if let Some(s) = at(h, "event").get("Spell") {
         if at(s, "event").str() != Some("Cast") {
@@ -348,6 +373,15 @@ pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
     }))
 }
 
+/// The count of a sacrifice or a token created, for an activation condition.
+fn counted_event(h: &Value, p: &Value) -> Option<Result<Expr, Refusal>> {
+    match at(p, "event").str() {
+        Some("Sacrifices") => Some(sacrifices(h, p, false)),
+        Some("CreatesToken") => Some(super::m1p_tokens::tokens_created(h, p)),
+        _ => None,
+    }
+}
+
 /// The tally an activation condition reads ([`activation`]).
 pub struct ActHistory {
     /// Whose tally.
@@ -361,12 +395,12 @@ pub struct ActHistory {
 }
 
 /// `v` is an unrestricted object filter (`null` or `Any`).
-fn any_object(v: &Value) -> bool {
+pub(super) fn any_object(v: &Value) -> bool {
     v.is_null() || kind(v) == Some("Any")
 }
 
 /// The players a spell-cast or sacrifice turn tally covers: `All` or `One(r)`.
-fn history_players(v: &Value) -> Result<PlayerSet, Refusal> {
+pub(super) fn history_players(v: &Value) -> Result<PlayerSet, Refusal> {
     match kind(v) {
         Some("All") => Ok(PlayerSet::All),
         Some("One") => player_ref(args(v)).map(PlayerSet::One),
@@ -561,6 +595,35 @@ fn watched(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
     })
 }
 
+/// The condition of a held play permission's terms (#4402, CR 611.2a, 508.1a):
+/// "during any turn you attacked with a [filter]", the count of this turn's
+/// `Attacks` of objects you control that pass the filter (as in [`watched`]),
+/// at least 1. Any other event, window, measure, comparison or number refuses
+/// by shape `impulse permission`.
+pub fn held_condition(c: &Value) -> Result<Cond, Refusal> {
+    let deny = || shape("impulse permission");
+    let (l, t) = (at(args(c), "left"), at(args(c), "test"));
+    if kind(c) != Some("Compare") || kind(l) != Some("EventHistory") || kind(t) != Some("Compare")
+    {
+        return Err(deny());
+    }
+    let h = args(l);
+    let attacks = at(h, "event")
+        .get("Object")
+        .filter(|o| at(o, "event").str() == Some("Attacks"))
+        .ok_or_else(deny)?;
+    if at(h, "measure").str() != Some("Occurrences") || at(h, "window").str() != Some("ThisTurn") {
+        return Err(deny());
+    }
+    let one = comparison(at(args(t), "comparison")).is_ok_and(|op| op == Cmp::Ge)
+        && matches!(number(at(args(t), "value")), Ok(Num::Fixed(1)));
+    if !one {
+        return Err(deny());
+    }
+    let e = watched(WatchEdge::Attacked, at(attacks, "objects")).map_err(|_| deny())?;
+    Ok(Cond::Compare(Num::Expr(Box::new(e)), Cmp::Ge, Num::Fixed(1)))
+}
+
 /// `PlayerIsActive` of player `p` (CR 102.1): "during your turn".
 pub fn active(p: &Value) -> Result<Cond, Refusal> {
     player_ref(p).map(Cond::ActivePlayerIs)
@@ -660,6 +723,9 @@ fn tally_player_did(v: &Value, n: &mut [u32; 3]) {
 /// `PlayerDid` in `a` (and every `ThisCombat` for the window kind) is the
 /// exact shape [`player_did`] lowers.
 fn exempt(a: &Value, k: &str) -> bool {
+    if k == "PlayerEvent::CreatesToken" {
+        return super::m1p_tokens::exempt(a);
+    }
     if !matches!(
         k,
         "Condition::PlayerDid"

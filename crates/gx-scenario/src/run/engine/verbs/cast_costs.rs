@@ -19,6 +19,7 @@ use gx_view::derive::Program;
 
 const OBJ: usize = core::mem::offset_of!(CastFrame, obj);
 const FLAGS: usize = core::mem::offset_of!(CastFrame, flags);
+const CURSOR: usize = core::mem::offset_of!(CastFrame, cursor);
 const ADDL_AT: usize = core::mem::offset_of!(CastFrame, plan) + 18;
 const SEAT_FLAGS: usize = core::mem::offset_of!(SeatHeader, flags);
 const CHOICE_ASKED: u16 = 1 << 14;
@@ -87,7 +88,51 @@ impl CoreEngine {
     }
 }
 
+impl CoreEngine {
+    /// The word of the open target place of a cast: a run of places an "up to"
+    /// group continues is one word, so a word ends where the next place starts
+    /// another (CR 601.2c). `None` outside a cast's target stage.
+    pub fn target_word(&mut self) -> Option<Result<Option<usize>, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.target_word()),
+            Some(Either::N4(g)) => Some(g.target_word()),
+            Some(Either::N8(g)) => Some(g.target_word()),
+            None => None,
+        }
+    }
+}
+
 impl<G: Layout> Game<G> {
+    fn target_word(&mut self) -> Result<Option<usize>, Refusal> {
+        let Some(dec) = self.pending()?.filter(|d| d.kind == DecisionKind::Choose) else {
+            return Ok(None);
+        };
+        let r = self.g.regions();
+        let Some(f) = frame_at(r.frames, r.control.used, dec.frame)
+            .filter(|f| f.kind == FrameKind::Cast && f.pc == cast::stage::TARGETS)
+        else {
+            return Ok(None);
+        };
+        let at = usize::from(f.at);
+        let (Some(ob), Some(&cur)) = (
+            r.frames.get(at + OBJ..at + OBJ + 4),
+            r.frames.get(at + CURSOR),
+        ) else {
+            return Ok(None);
+        };
+        let o = ObjRef::from_u32(u32::from_le_bytes([ob[0], ob[1], ob[2], ob[3]]));
+        let Some(s) = r.slots.get(usize::from(o.slot)) else {
+            return Ok(None);
+        };
+        let (card, face) = (s.card, s.face);
+        let Some(sp) = self.prog.spell(card, face) else {
+            return Ok(None);
+        };
+        let mask = self.prog.up_to_targets(sp.routine);
+        let starts = (0..=usize::from(cur)).filter(|&i| i >= 8 || mask >> (8 + i) & 1 == 0);
+        Ok(Some(starts.count().saturating_sub(1)))
+    }
+
     fn open_stage(&mut self) -> Result<(bool, bool), Refusal> {
         // A hybrid or Phyrexian symbol still to announce is the adapter's to answer
         // (CR 107.4e), not a spell left incomplete.

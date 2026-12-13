@@ -36,6 +36,11 @@ pub(super) fn row(
                 costmod::flag::INCREASE
             } else {
                 0
+            }
+            | if x.coloured_only {
+                costmod::flag::COLOURED_ONLY
+            } else {
+                0
             };
         let filter = match &x.filter {
             Some(fw) => words::words_filter(fw, 0, ids, mutation)?,
@@ -374,6 +379,22 @@ pub(super) fn requires(
         } else {
             leg::REQUIRES_CONTROL
         },
+        n,
+        filter: words::words_filter(fw, 0, ids, m)?,
+    })
+}
+
+/// One total test (CR 602.5b): leg kind `kind` of
+/// `gx_prog::spell_legs::REQUIRES_*`, `n`, and the filter, never paid.
+pub(super) fn requires_total(
+    kind: u8,
+    n: u16,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    Ok(Leg {
+        kind,
         n,
         filter: words::words_filter(fw, 0, ids, m)?,
     })

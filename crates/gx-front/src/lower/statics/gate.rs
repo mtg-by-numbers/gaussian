@@ -7,12 +7,13 @@
 //! `gx-compile::statics::gate`.
 
 use super::super::filter::{and, filter};
-use super::super::lanes::m1p_history;
+use super::super::lanes::{m1p_history, sb_draws};
 use super::super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
 use gx_ir::statics::StaticCond;
-use gx_ir::value::Cmp;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The gate over the permanents its controller controls that pass `f`, at
 /// least `n` of them (CR 611.3a, 109.4).
@@ -27,6 +28,53 @@ pub(super) fn controls_where(f: &Value, n: u8) -> Result<StaticCond, Refusal> {
     })
 }
 
+/// "As long as an opponent (or any player) controls a [filter]" (CR 611.3a,
+/// 109.4, 102.1): an `ExistsPlayer` over all players or the controller's
+/// opponents whose bound player controls at least one permanent of a filter
+/// becomes one `StaticCond::ControlsWhere` over the battlefield, with an
+/// opponent controller part for opponents and either controller for all
+/// players. `None` when `c` is no such reading (the caller keeps its own
+/// refusal). At least two must share one controller, which one count cannot
+/// say, so only one is read; a filter that names a controller of its own is
+/// refused too.
+pub(super) fn exists_controls(c: &Value) -> Option<StaticCond> {
+    let a = args(c);
+    let players = a.get("players")?;
+    let opponents = match kind(players) {
+        Some("All") => false,
+        Some("OpponentsOf") if kind(args(players)) == Some("AbilityController") => true,
+        _ => return None,
+    };
+    let b = a.get("binding")?.int()?;
+    let v = crate::lower::flow::controls(a.get("condition")?)?;
+    if kind(v.player) != Some("Bound") || args(v.player).int() != Some(b) || v.minimum != 1 {
+        return None;
+    }
+    let f = filter(v.filter).ok().filter(|f| !names_controller(f))?;
+    let who = if opponents {
+        Filter::Controller(Relation::Opponent)
+    } else {
+        Filter::AnyOf(vec![
+            Filter::Controller(Relation::You),
+            Filter::Controller(Relation::Opponent),
+        ])
+    };
+    Some(StaticCond::ControlsWhere {
+        filter: Box::new(and(and(Filter::Permanent, f), who)),
+        n: 1,
+    })
+}
+
+/// Whether `f` names a controller or an owner anywhere.
+fn names_controller(f: &Filter) -> bool {
+    match f {
+        Filter::Controller(_) | Filter::Owner(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(names_controller),
+        Filter::Not(x) => names_controller(x),
+        _ => false,
+    }
+}
+
 /// "As long as `n` or more [things] happened this turn" (CR 611.3a, 500.4): an
 /// `EventHistory` count compared with a constant lowers, through the tally the
 /// activation condition reads (`lanes::m1p_history::activation`), to
@@ -34,6 +82,20 @@ pub(super) fn controls_where(f: &Value, n: u8) -> Result<StaticCond, Refusal> {
 /// is no event history; a tally of another player, a comparison other than
 /// "at least" or another measure, window or object filter refuses.
 pub(super) fn turn_history(left: &Value, n: u8) -> Option<Result<StaticCond, Refusal>> {
+    // CR 121.2: "you have drawn two or more cards this turn", the seat's own
+    // draw tally (`lanes::sb_draws`); the other tallies it reads are not a
+    // static's.
+    if let Some(r) = sb_draws::number(left) {
+        return Some(r.and_then(|v| match v {
+            Num::Expr(e) => match *e {
+                Expr::TurnHistory(PlayerSet::One(PlayerRef::You), h @ History::Draws) => {
+                    Ok(StaticCond::TurnHistory(h, n))
+                }
+                _ => Err(shape("static turn history players")),
+            },
+            _ => Err(shape("static turn history players")),
+        }));
+    }
     let tally = m1p_history::activation(left, Cmp::Ge, i32::from(n))?;
     Some(tally.and_then(|t| match t.who {
         PlayerSet::One(PlayerRef::You) => Ok(StaticCond::TurnHistory(t.history, t.n)),
@@ -69,4 +131,55 @@ pub(super) fn yard_at_least(v: &Value, n: u8) -> Option<Result<StaticCond, Refus
         filter: Box::new(filter),
         n,
     }))
+}
+
+/// Whether `set` is every card of the ability controller's own `zone`
+/// (CR 404.1, 402.1): `None` for another zone or set, `Some(false)` for this
+/// zone narrowed by a filter, another player's or with a key not read.
+fn own_cards(set: &Value, zone: &str) -> Option<bool> {
+    let a = args(set);
+    let scope = a.get("scope")?.get("Players")?;
+    if kind(set) != Some("Zone") || scope.get("zone").and_then(Value::str) != Some(zone) {
+        return None;
+    }
+    let players = scope.get("players").unwrap_or(&Value::Null);
+    let yours = kind(players) == Some("One") && kind(args(players)) == Some("AbilityController");
+    let any = kind(a.get("filter").unwrap_or(&Value::Null)) == Some("Any");
+    Some(
+        yours
+            && any
+            && super::keys_are(a, &["filter", "kind", "scope"])
+            && super::keys_are(scope, &["players", "zone"])
+            && a.get("kind").and_then(Value::str) == Some("Card"),
+    )
+}
+
+/// "As long as there are `n` or more card types among cards in your
+/// graveyard" (CR 611.3a, 205.2a, 709.4): a `CountDistinct` of `CardTypes`
+/// over every card of the ability controller's own graveyard becomes
+/// `StaticCond::YardTypesAtLeast`. `None` for any other count (the caller
+/// keeps its refusal); a graveyard narrowed by a filter, or another player's,
+/// refuses `shape:static card types`.
+pub(super) fn yard_types_at_least(v: &Value, n: u8) -> Option<Result<StaticCond, Refusal>> {
+    let a = args(v);
+    if a.get("property").and_then(Value::str) != Some("CardTypes")
+        || !super::keys_are(a, &["objects", "property"])
+    {
+        return None;
+    }
+    match own_cards(a.get("objects").unwrap_or(&Value::Null), "Graveyard")? {
+        true => Some(Ok(StaticCond::YardTypesAtLeast(n))),
+        false => Some(Err(shape("static card types"))),
+    }
+}
+
+/// "You have `n` or more cards in hand" (CR 611.3a, 402.1): a `CountObjects`
+/// of every card of the ability controller's own hand becomes
+/// `StaticCond::HandAtLeast`. `None` when `v` counts any other set; a hand
+/// narrowed by a filter, or another player's, refuses `shape:static count`.
+pub(super) fn hand_at_least(v: &Value, n: u8) -> Option<Result<StaticCond, Refusal>> {
+    match own_cards(args(v), "Hand")? {
+        true => Some(Ok(StaticCond::HandAtLeast(n))),
+        false => Some(Err(shape("static count"))),
+    }
 }

@@ -713,6 +713,8 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             })
         }
         Some("EventGroup") => Ok(ObjSet::EventGroup),
+        // CR 510.2, 608.2c: the sources of a damage trigger's recipient group.
+        Some("Damage") => super::dmgtrig::members(a).map_or_else(|| refuse("ObjectSet", v), Ok),
         // CR 111.1, 608.2c: the objects the instruction numbered `args` created.
         Some("Created") => a
             .int()

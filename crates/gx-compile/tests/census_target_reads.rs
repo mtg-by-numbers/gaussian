@@ -1,29 +1,23 @@
-//! The target-information census (TLKI-e; CR 608.2b, 608.2h), printed: over
-//! every body of the pinned release's pool that `gx_compile::routine`
-//! compiles, count the bodies that announce two or
-//! more targets (CR 601.2c) and read information about a target: an
-//! `Expr::Of(_, Target(i))` (power, toughness or mana value), a
-//! `PlayerRef::ControllerOf(Target(i))` or a `PlayerRef::OwnerOf(Target(i))`
-//! — the three reads `routine::targets::info_mask` names, walked here over
-//! the `gx_ir` body itself because that mask is private, `Modal`, `May`,
-//! `If`, `ChooseOne`, `Reflexive` and `ForEachPlayer` included.
+//! The target-information census (TLKI-e; CR 608.2b, 608.2h), printed: over every body of the
+//! pinned release's pool that `gx_compile::routine` compiles, count the bodies that announce two or
+//! more targets (CR 601.2c) and read information about a target: an `Expr::Of(_, Target(i))`
+//! (power, toughness or mana value), a `PlayerRef::ControllerOf(Target(i))` or a
+//! `PlayerRef::OwnerOf(Target(i))` — the three reads `routine::targets::info_mask` names, walked
+//! here over the `gx_ir` body itself because that mask is private, `Modal`, `May`, `If`,
+//! `ChooseOne`, `Reflexive` and `ForEachPlayer` included.
 //!
-//! A target that left before its spell resolved is illegal at resolution
-//! (CR 608.2b): the spell still resolves for its other targets, the illegal
-//! one is not affected, but the effect may still need information about it.
-//! Option A (D-LKI1) captures a target's last known information only when it
-//! leaves *during* its resolution, because the `Resolve` frame does not exist
-//! before. So any body counted here would need option B of
-//! `design-target-lki-1202.md` (a stack-lifetime capture held by the stack
-//! object).
+//! A target that left before its spell resolved is illegal at resolution (CR 608.2b): the spell
+//! still resolves for its other targets, the illegal one is not affected, but the effect may still
+//! need information about it. Option A (D-LKI1) captures a target's last known information only
+//! when it leaves *during* its resolution, because the `Resolve` frame does not exist before. So
+//! any body counted here would need option B of `design-target-lki-1202.md` (a stack-lifetime
+//! capture held by the stack object).
 //!
-//! The count is above zero, so the census prints and does not assert the rule: a
-//! body counted is a rule this engine lacks, and the fix is an owner decision
-//! (D-LKI2). It asserts only that it still counts something. It prints `census:
-//! target-read <kind> <bodies>`, and skips, saying so, when the release is absent.
+//! The count is above zero, so the census prints and does not assert the rule: a body counted is a
+//! rule this engine lacks, and the fix is an owner decision (D-LKI2). It asserts only that it still
+//! counts something. It prints `census: target-read <kind> <bodies>`; without the release it skips.
 
 gx_alloc::install!();
-
 use gx_compile::filter::Subtypes;
 use gx_compile::routine;
 use gx_front::{lower, ogram};
@@ -187,7 +181,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::Not(x) => filter(x, seen),
         Filter::SameObject(o) | Filter::AttachedTo(o) => obj_ref(*o, seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
-        Filter::Controller(r) | Filter::Owner(r) | Filter::AttackingPlayer(r) => relation(*r, seen),
+        Filter::Controller(r)
+        | Filter::Owner(r)
+        | Filter::AttackingPlayer(r)
+        | Filter::AttackingPlayerOrWalker(r) => relation(*r, seen),
         Filter::Any
         | Filter::Type(_)
         | Filter::Subtype(_)
@@ -239,12 +236,13 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) | Expr::PartySize(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::Performed(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated
+            | Expr::LowestLife
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. } => {}
             Expr::StartingLife(p) => player_ref(*p, seen),
@@ -291,7 +289,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::Renowned | Cond::DefenderHasMostLife => {}
+        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::Renowned | Cond::DefenderHasMostLife => {}
     }
 }
 
@@ -317,6 +315,7 @@ fn cost(c: &Cost, seen: &mut Seen) {
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
+            | CostPart::TapX { set }
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }
@@ -348,10 +347,22 @@ fn library(l: &Library, seen: &mut Seen) {
             player_ref(*owner, seen);
             filter(f, seen);
         }
-        Library::SearchPair {
-            pair: Pair::OfEach(fs),
+        Library::SearchPair { pair, .. } => match pair {
+            Pair::OfEach(fs) => fs.iter().for_each(|f| filter(f, seen)),
+            Pair::SharedLandType { filter: f, .. } => filter(f, seen),
+        },
+        Library::SearchUpTo {
+            searcher,
+            owner,
+            filter: f,
+            max,
             ..
-        } => fs.iter().for_each(|f| filter(f, seen)),
+        } => {
+            player_ref(*searcher, seen);
+            player_ref(*owner, seen);
+            filter(f, seen);
+            value(max, seen);
+        }
         Library::Shuffle(p) => player_set(p, seen),
         Library::Put {
             from, controller, ..
@@ -378,7 +389,7 @@ fn library(l: &Library, seen: &mut Seen) {
             player_ref(*player, seen);
             filter(f, seen);
         }
-        Library::RevealFound(_) | Library::Hideaway { .. } => {}
+        Library::RevealFound(_) | Library::Hideaway { .. } | Library::RevealTop { .. } => {}
         Library::ExilePlayable { player, n, .. } | Library::ExileTop { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
@@ -540,7 +551,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             effects(then, seen);
             effects(otherwise, seen);
         }
-        Effect::May(v) => effects(v, seen),
+        Effect::May(v) | Effect::MayOnceEachTurn(v) => effects(v, seen),
         Effect::MayBy(p, v) => {
             player_ref(*p, seen);
             effects(v, seen);
@@ -552,16 +563,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::ChooseAmong(lists) => lists.iter().for_each(|v| effects(v, seen)),
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
-        Effect::Modal(m) => {
-            for (_, v) in &m.modes {
-                effects(v, seen);
-            }
-        }
-        Effect::ModalPick(p) => {
-            for (_, v) in &p.modal.modes {
-                effects(v, seen);
-            }
-        }
+        Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| effects(v, seen)),
+        #[rustfmt::skip]
+        Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
+        #[rustfmt::skip]
+        Effect::ModalWeighted(p) => p.pick.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => {
             player_ref(p.payer, seen);
@@ -586,7 +592,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 filter(f, seen);
             }
         },
-        Effect::Reveal(s) => obj_set(s, seen),
+        Effect::Reveal(s) | Effect::AddCountersEach { on: s, .. } => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
         Effect::KeywordAct(a) => match &**a {
@@ -594,12 +600,17 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 obj_ref(*o, seen);
                 value(n, seen);
             }
-            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::ExtraTurn(p)
+            | gx_ir::effect::KeywordAct::RingTempts(p) => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
+            gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
+            gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
+                player_ref(*who, seen);
+                value(count, seen);
+            }
         },
-        Effect::BecomeMonarch(p) | Effect::LookAtRandomInHand { player: p, .. } => {
-            player_ref(*p, seen)
-        }
+        Effect::BecomeMonarch(p) | Effect::Venture(p) => player_ref(*p, seen),
+        Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
         Effect::Sacrifice { players, set, .. }
         | Effect::SacrificeN { players, set, .. }
         | Effect::SacrificeAny { players, set } => {
@@ -608,6 +619,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        Effect::TurnRule(_) => {}
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {
                 obj_ref(ObjRef::Target(i), seen);
@@ -624,9 +636,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(objects, seen);
             obj_ref(*until, seen);
         }
-        // CR 701.34a: proliferate reads no target; its player is the
-        // ability's controller.
-        Effect::Proliferate(_) => {}
+        // CR 701.34a, 701.36a: proliferate and populate read no target; their
+        // player is the ability's controller.
+        Effect::Proliferate(_) | Effect::Populate(_) => {}
+        Effect::CopySpell(x) => {
+            obj_ref(x.spell, seen);
+            player_ref(x.controller, seen);
+        }
         Effect::AddCombatAfterThis
         | Effect::CreateEmblem(_)
         | Effect::LoseGame(_)

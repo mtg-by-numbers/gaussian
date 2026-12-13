@@ -77,17 +77,18 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
+| 2026-12-12 | `b717f8b` | 1,299 of 3,329 (39.0%) | 10 of 16 (62.5%) | not yet measured | 17,733 compiled | -0.10% worst, 0 of 15 over 2%, measured at `f66c99f` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-11 | `db8d220` | 1,224 of 3,329 (36.8%) | 10 of 19 (52.6%) | not yet measured | 17,713 compiled | +0.81% worst, 0 of 15 over 2%, measured at `6fcca7e` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-10 | `f90a825` | 1,211 of 3,329 (36.4%) | not yet measured | not yet measured | 16,636 compiled | -0.01% worst, 0 of 15 over 2%, measured at `ab770c4` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-09 | `d5f5fea` | 1,208 of 3,329 (36.3%) | 9 of 16 (56.2%) | not yet measured | 16,617 compiled | -1.82% worst, 0 of 15 over 2%, measured at `fa63720` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-08 | `a734e70` | 1,206 of 3,329 (36.2%) | 22 of 30 (73.3%) | not yet measured | 16,501 compiled | -2.31% worst, 0 of 15 over 2%, measured at `4d46a6f` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-07 | `2ea9d84` | 1,548 of 3,329 (46.5%) | 16 of 18 (88.9%) | not yet measured | 15,701 compiled | +1.36% worst, 0 of 15 over 2%, measured at `6eae72b` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 
 <details>
-<summary>Every day: 6 rows</summary>
+<summary>Every day: 7 rows</summary>
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
+| 2026-12-12 | `b717f8b` | 1,299 of 3,329 (39.0%) | 10 of 16 (62.5%) | not yet measured | 17,733 compiled | -0.10% worst, 0 of 15 over 2%, measured at `f66c99f` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-11 | `db8d220` | 1,224 of 3,329 (36.8%) | 10 of 19 (52.6%) | not yet measured | 17,713 compiled | +0.81% worst, 0 of 15 over 2%, measured at `6fcca7e` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-10 | `f90a825` | 1,211 of 3,329 (36.4%) | not yet measured | not yet measured | 16,636 compiled | -0.01% worst, 0 of 15 over 2%, measured at `ab770c4` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-09 | `d5f5fea` | 1,208 of 3,329 (36.3%) | 9 of 16 (56.2%) | not yet measured | 16,617 compiled | -1.82% worst, 0 of 15 over 2%, measured at `fa63720` | 1,600 of 1,600 no stall (100.0%); 0 capped |
@@ -99,28 +100,28 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 ### Bench drift by gated row
 
-The newest row's gated rows, baseline `6fcca7e` against the baseline at `ab770c4`.
+The newest row's gated rows, baseline `f66c99f` against the baseline at `6fcca7e`.
 
 <details>
 <summary>Drift per gated row: 15 rows</summary>
 
 | Gated row | Drift |
 |---|---|
-| `blob@4` | +0.00%, measured at `6fcca7e` |
-| `cast_resolve@4` | +0.37%, measured at `6fcca7e` |
-| `derive_dirty1@4` | +0.09%, measured at `6fcca7e` |
-| `derive_dirty1@8` | +0.09%, measured at `6fcca7e` |
-| `fork@4` | +0.00%, measured at `6fcca7e` |
-| `legal@4` | -0.14%, measured at `6fcca7e` |
-| `legal@8` | +0.14%, measured at `6fcca7e` |
-| `real_cmdr_game@4` | +0.81%, measured at `6fcca7e` |
-| `replace_choice@4` | -0.67%, measured at `6fcca7e` |
-| `search_mark@4` | +0.37%, measured at `6fcca7e` |
-| `search_mark@8` | +0.35%, measured at `6fcca7e` |
-| `transition@4` | +0.42%, measured at `6fcca7e` |
-| `transition@8` | +0.18%, measured at `6fcca7e` |
-| `trigger_wipe@4` | +0.20%, measured at `6fcca7e` |
-| `undo_1@4` | -0.20%, measured at `6fcca7e` |
+| `blob@4` | +0.00%, measured at `f66c99f` |
+| `cast_resolve@4` | -0.02%, measured at `f66c99f` |
+| `derive_dirty1@4` | +0.00%, measured at `f66c99f` |
+| `derive_dirty1@8` | +0.00%, measured at `f66c99f` |
+| `fork@4` | +0.00%, measured at `f66c99f` |
+| `legal@4` | -0.05%, measured at `f66c99f` |
+| `legal@8` | -0.10%, measured at `f66c99f` |
+| `real_cmdr_game@4` | -0.06%, measured at `f66c99f` |
+| `replace_choice@4` | +0.00%, measured at `f66c99f` |
+| `search_mark@4` | -0.01%, measured at `f66c99f` |
+| `search_mark@8` | -0.01%, measured at `f66c99f` |
+| `transition@4` | -0.03%, measured at `f66c99f` |
+| `transition@8` | -0.03%, measured at `f66c99f` |
+| `trigger_wipe@4` | +0.01%, measured at `f66c99f` |
+| `undo_1@4` | +0.00%, measured at `f66c99f` |
 
 </details>
 
@@ -172,8 +173,8 @@ An outside corpus of expected outcomes (Apache-2.0; each case a starting state, 
 and the facts that must hold after them) runs against gaussian through
 `gx-vizier`, an adapter that speaks the corpus's adapter protocol, version 2. The corpus is pinned
 below and never vendored. It runs on the project's own machines, from a checkout outside this
-repository (owner decision, 2026-12-11; before that, on a throwaway box). Its results and its case
-names are private: no tracked file, issue or pull request names a case.
+repository (owner decision, 2026-12-11; before that, on a throwaway box). The corpus is a public
+project, so an issue or a pull request may name a case and give our results.
 
 ![One corpus case through the adapter: the case file, pinned outside the repository, is read by gx-oracle, built as a game by gx-scenario, driven to the profile's resting points and read whole into an observation for the corpus runner; a case or fact gaussian cannot state is refused as unsupported under a kind](img/compliance-corpus-adapter.svg)
 

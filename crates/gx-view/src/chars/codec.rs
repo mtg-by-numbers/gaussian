@@ -15,6 +15,8 @@ pub struct ViewFields {
     pub power: i16,
     pub toughness: i16,
     pub mana_value: u8,
+    /// A rule makes it assign combat damage by its toughness (CR 510.1c).
+    pub by_toughness: bool,
 }
 
 /// Slot `slot`'s view-relevant fields from `v.chars` alone, without decoding
@@ -40,6 +42,7 @@ pub fn view_fields(v: &View<'_>, slot: usize) -> Option<ViewFields> {
         power: i16::from_le_bytes([x[24], x[25]]),
         toughness: i16::from_le_bytes([x[26], x[27]]),
         mana_value: x[50],
+        by_toughness: super::rules::toughness_bit(sig),
     })
 }
 

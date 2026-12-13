@@ -21,6 +21,7 @@ pub const LOWERED: &[&str] = &[
     "Ability::Prototype",
     // Backup N (CR 702.165a), `lower::backup`.
     "Ability::Backup",
+    "Ability::Spree",
     // Trigger events (CR 603.1, 603.6, 500.1).
     "EventSpec::ZoneChange",
     "EventSpec::Turn",
@@ -50,6 +51,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::BecomesBlocked",
     // "Attacks and isn't blocked" (CR 508.3f), `TriggerEvent::AttacksUnblocked`.
     "ObjectEvent::AttacksAndIsNotBlocked",
+    // "Attacks alone" (CR 506.5), `TriggerEvent::AttacksAlone`.
+    "ObjectEvent::AttacksAlone",
     "ObjectEvent::BecomesTapped",
     "ObjectEvent::LeavesBattlefield",
     // "Whenever a card leaves your graveyard" (CR 603.10a), `TriggerEvent::LeavesGraveyard`.
@@ -75,6 +78,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::Draws",
     "PlayerEvent::EntersUnderControl",
     "SpellEvent::Cast",
+    // "Whenever you copy a spell" (CR 707.10), `TriggerEvent::Copies`.
+    "SpellEvent::Copy",
     "Keyword::WithReminder",
     "Keyword::Flying",
     "Keyword::Reach",
@@ -229,12 +234,19 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Investigate",
     "KeywordAction::Incubate",
     "KeywordAction::BecomeMonarch",
+    "KeywordAction::Venture",
     "KeywordAction::Explore",
     "KeywordAction::Connive",
     "KeywordAction::TakeExtraTurn",
     "KeywordAction::Monstrosity",
+    "ObjectKeywordAction::PhaseOut",
+    "Operation::KeywordEach",
     "KeywordAction::Amass",
     "KeywordAction::TapOrUntap",
+    "Operation::Manifest",
+    "ManifestSource::TopOfLibrary",
+    "KeywordAction::ManifestDread",
+    "KeywordAction::RingTempts",
     "ActivatedKeyword::Exhaust",
     "ActivatedKeyword::Boast",
     "ManaProduction::Amount",
@@ -245,6 +257,7 @@ pub const LOWERED: &[&str] = &[
     "MovementDestination::OwnersGraveyard",
     "MovementDestination::Exile",
     "MovementDestination::Library",
+    "LibraryChooser::Owners",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

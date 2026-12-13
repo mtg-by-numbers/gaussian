@@ -189,6 +189,20 @@ pub mod static_cond {
     /// `FULL_WALK` and decided by `chars::Walk::cond_holds` against the
     /// source's walk entry, counters and status as they stand.
     pub const SOURCE_MATCHES: u8 = 21;
+    /// Applies only while the cards in the source's controller's own
+    /// graveyard have at least `n` different card types among them
+    /// (`Program::static_cond_arg` `(0, n)`, CR 611.3a, 205.2a, 404.1, 709.4):
+    /// kept with `FULL_WALK` and decided by `chars::Walk::cond_holds` over the
+    /// graveyard segment, the types folded as a resolving `COUNT_DISTINCT`
+    /// folds them (`chars::sig::type_bits`). Shares the `dyn_code` bit of
+    /// [`YARD_AT_LEAST`]: it reads the same things.
+    pub const YARD_TYPES_AT_LEAST: u8 = 22;
+    /// Applies only while the source's controller has at least `n` cards in
+    /// their hand (`Program::static_cond_arg` `(0, n)`, CR 611.3a, 402.1):
+    /// kept with `FULL_WALK` and decided by `chars::Walk::cond_holds` from the
+    /// hand zone's length. Shares the `dyn_code` bit of [`YARD_AT_LEAST`]: a
+    /// card moving to or from a hand moves its slot's `ZONE`.
+    pub const HAND_AT_LEAST: u8 = 23;
     /// The flag of a negated gate: the top bit of the count byte of
     /// `Program::static_cond_arg` (CR 611.3a, 508.1c, 509.1b). The gate keeps
     /// its code, its reader and its `dyn_code` bit; its answer is turned
@@ -200,6 +214,40 @@ pub mod static_cond {
     /// [`START_YOUR_ENGINES`] are above it but are not dynamic: neither changes
     /// entries during a layer build.
     pub const DYNAMIC: u8 = SOURCE_UNTAPPED;
+
+    /// The zones ([`super::zone_bit`]) whose cards condition `code` reads, beside
+    /// the battlefield and exile, which every condition is taken to read (CR
+    /// 611.3a). A card that moves between two other zones decides no condition
+    /// and is walked alone (`chars::seed::unread`), so a zone missing here keeps
+    /// a wrong answer. A code with no arm reads every zone: right, and dearer.
+    /// The test `every_condition_follows_a_card_through_every_zone` takes a card
+    /// through the zones beside every code there can be.
+    pub const fn zones(code: u8) -> u8 {
+        use super::zone_bit;
+        match code {
+            // Their own source or its host, the permanents, a seat, or the
+            // cards a source exiled.
+            SOURCE_UNTAPPED
+            | SOURCE_ATTACKING
+            | SOURCE_MATCHES
+            | HOST_MATCHES
+            | HOST_CONTROLLER_MONARCH
+            | HOST_CONTROLLER_NOT_MONARCH
+            | CONTROLS_AT_LEAST
+            | CONTROLS_COMMANDER
+            | LIFE_AT_LEAST
+            | LIFE_OVER_START
+            | DURING_YOUR_TURN
+            | MAX_SPEED
+            | OPPONENT_SEAT_COUNTERS
+            | LINKED_CREATURE_CARD => 0,
+            YARD_AT_LEAST | YARD_TYPES_AT_LEAST => zone_bit::GRAVEYARD,
+            HAND_AT_LEAST => zone_bit::HAND,
+            // Its bit also says that a scope reads an object's own history.
+            TURN_HISTORY => zone_bit::ALL & !zone_bit::STACK,
+            _ => zone_bit::ALL,
+        }
+    }
 
     /// Whether a static with condition `code` applies given `monarch` and
     /// whether its controller holds the city's blessing.

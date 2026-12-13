@@ -201,6 +201,11 @@ where
     G::Derived: Buffer,
 {
     let create = ev.cause == Cause::Create as u8;
+    // CR 614.1c, 616.1c, 707.2: "may enter as a copy" is asked first and the rest of its entry is
+    // staged once the answer is known (`copying::restage`).
+    if e.copies().is_some() && !create {
+        return Ok((super::copying::stage_mark(rows, at, (ev.batch, me))?, true));
+    }
     // CR 614.1c, 614.12, 701.20a, 118.12: a reveal land with a card to reveal
     // asks its controller (the mark below) and is tapped when they decline;
     // with none it enters tapped and nothing is asked.

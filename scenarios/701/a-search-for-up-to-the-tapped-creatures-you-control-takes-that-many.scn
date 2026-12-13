@@ -1,0 +1,68 @@
+# A real sorcery (Oracle id ec6d52f9-1c8f-48da-951c-be8d7813c7be) searches the
+# controller's library for up to as many basic lands as they control tapped
+# creatures, puts them onto the battlefield tapped, then shuffles. The count
+# is read before the search (CR 107.3, 701.23a): two tapped creatures and one
+# untapped, so at most two of the three basic lands in the library are
+# found; the search ends once two are picked, with the third left in it.
+scenario a-search-for-up-to-the-tapped-creatures-you-control-takes-that-many
+cites 701.23a
+source cr-rule 701.23a
+seats 2
+format duel
+tag decision oracle
+def "Stand-in Harvest" oracle ec6d52f9-1c8f-48da-951c-be8d7813c7be
+def "Stand-in Isle" oracle 5b2460a5-6ae5-4cad-ba94-1a9e98e6e4c0
+def "Stand-in Glade" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Rally Goblin" oracle 10849bbb-50ca-4194-a7cb-fa872272b29b
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 hand "Stand-in Harvest" as @harvest
+card p1 battlefield "Field Hound" as @t1 tapped
+card p1 battlefield "Field Hound" as @t2 tapped
+card p1 battlefield "Field Hound" as @up
+card p1 library "Stand-in Isle" as @isle
+card p1 library "Stand-in Glade" as @cub
+card p1 library "Stand-in Glade" as @cub2
+card p1 library "Rally Goblin" as @hound
+card p1 library "Filler Card" x 2
+card p2 library "Filler Card" x 5
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @harvest
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @isle
+offered choose @cub
+offered choose @cub2
+not-offered choose @hound
+offered choose done
+known @hound p1
+not-known @hound p2
+
+[actions]
+p1 choose @isle
+
+[expect]
+decision p1 choose
+offered choose @cub
+offered choose @cub2
+
+[actions]
+p1 choose @cub
+
+[expect]
+zone @isle battlefield
+zone @cub battlefield
+tapped @isle
+tapped @cub
+count p1 library 4
+count p1 battlefield 5
+events Shuffle 1

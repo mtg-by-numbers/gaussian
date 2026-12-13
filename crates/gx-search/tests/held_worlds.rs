@@ -549,3 +549,64 @@ fn worlds_from_the_keys_arm_the_cache() {
     assert_eq!(result(&one), result(&two));
     assert_eq!(tree_rows(&a), tree_rows(&b));
 }
+
+/// 1,024 slots, an 8-slot pool at 400 simulations (debug builds check every
+/// refusal the per-world bound answers against the full scan) and a pool
+/// raised past the old cap: the same tree as without resume.
+#[test]
+fn a_larger_pool_and_the_victim_bound_stay_exact() {
+    gx_alloc::alone!();
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = fixture() else {
+        return;
+    };
+    let make = || Searcher::new(fx.program());
+    let mut resumed = 0;
+    for (worlds, cap, sims) in [(4, 1024, SIMS), (4, 8, 400), (2, 8, 400), (1, 4096, SIMS)] {
+        let cfg = Config {
+            sims,
+            stop_early: false,
+            ..held(Config::DEFAULT, worlds, cap)
+        };
+        resumed += same_with_resume(fx, &make, cfg, &format!("worlds {worlds}, cache {cap}"));
+    }
+    assert!(resumed > 0, "no simulation resumed");
+}
+
+/// The default is 256 slots up to 5,000 simulations and 1,024 above; a
+/// written 256 is the default's value; any other written count stands.
+#[test]
+fn the_pool_is_sized_by_the_budget() {
+    let d = Config::DEFAULT;
+    assert_eq!((d.snap_slots(5000), d.snap_slots(5001)), (256, 1024));
+    let w = Config { node_cache: 256, ..d };
+    assert_eq!((w.snap_slots(5000), w.snap_slots(5001)), (256, 1024));
+    let s = Config { node_cache: 64, ..d };
+    assert_eq!((s.snap_slots(5000), s.snap_slots(90_000)), (64, 64));
+    let b = Config { node_cache: 4096, ..d };
+    assert_eq!(b.snap_slots(90_000), 4096);
+}
+
+/// A second search at the same budget, with the pool past the old cap,
+/// allocates nothing.
+#[test]
+fn a_second_search_with_a_large_pool_allocates_nothing() {
+    gx_alloc::alone!();
+    let _g = GATE.write().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = fixture() else {
+        return;
+    };
+    let fork = lookup("search.fork");
+    let cfg = held(Config::DEFAULT, 4, 1024);
+    let r = &fx.roots[0];
+    let root = Root::new(&r.g, &r.d, fx.program(), r.dec, &r.codes);
+    let cx = SearchCtx { seed: SEED };
+    let mut s = Searcher::new(fx.program());
+    let first = s.run(&root, &cx, &cfg, &mut Never);
+    let fork1 = check::counters(fork);
+    let armed = check::arm();
+    let second = s.run(&root, &cx, &cfg, &mut Never);
+    assert_eq!(armed.disarm(), 0, "the second run allocated outside a scope");
+    assert_eq!(check::counters(fork), fork1, "the second run grew the pool");
+    assert_eq!(first, second);
+}

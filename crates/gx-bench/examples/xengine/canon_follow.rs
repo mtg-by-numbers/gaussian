@@ -79,6 +79,13 @@ pub(crate) struct PayLog {
     /// as the `offer` trailer spells it (`canon_offer.rs`). Report-only data the
     /// follower compares its own set with.
     offer: String,
+    /// Scratch for the offered set and its text, kept so a window costs no
+    /// allocation once warm (`warm`).
+    offer_set: Vec<super::offer::Offer>,
+    offer_buf: String,
+    /// The `M` record's text fields and line, kept between windows: `close`
+    /// takes them, `recycle` gives the line back.
+    rec_buf: [String; 4],
     len: u8,
     steps: [Step; MAX_PAY_STEPS],
     /// Whether some part of this payment could not be named.
@@ -96,8 +103,8 @@ pub(crate) struct PayLog {
 }
 
 impl PayLog {
-    pub(super) const fn new(on: bool) -> Self {
-        Self {
+    pub(super) fn new(on: bool) -> Self {
+        let mut log = Self {
             on,
             open: false,
             frame: u16::MAX,
@@ -105,6 +112,9 @@ impl PayLog {
             seat: 0,
             cost: [0; 8],
             offer: String::new(),
+            offer_set: Vec::new(),
+            offer_buf: String::new(),
+            rec_buf: [const { String::new() }; 4],
             len: 0,
             steps: [Step::EMPTY; MAX_PAY_STEPS],
             unnamed: false,
@@ -114,7 +124,29 @@ impl PayLog {
             act_purpose: 0,
             written: 0,
             unknown: 0,
+        };
+        log.warm();
+        log
+    }
+
+    /// Grows the offer scratch to what a window needs, once, at construction,
+    /// so a window never allocates (the payment and follow modes both use it).
+    pub(super) fn warm(&mut self) {
+        self.offer.reserve(128);
+        self.offer_buf.reserve(128);
+        self.offer_set.reserve(64);
+        for b in &mut self.rec_buf {
+            b.reserve(192);
         }
+    }
+
+    /// The offer scratch, taken out for a caller that needs `self` too.
+    pub(super) fn take_offer_set(&mut self) -> Vec<super::offer::Offer> {
+        core::mem::take(&mut self.offer_set)
+    }
+
+    pub(super) fn put_offer_set(&mut self, set: Vec<super::offer::Offer>) {
+        self.offer_set = set;
     }
 
     pub(super) const fn on(&self) -> bool {
@@ -357,8 +389,8 @@ pub(super) fn fits(made: &[u8; TYPES], seen: &[u8; TYPES]) -> bool {
 impl PayLog {
     /// The `steps` field: the mana steps and the non-mana parts in activation
     /// order, `-` when the window paid nothing from a source.
-    fn steps_field(&self) -> String {
-        let mut out = String::new();
+    fn steps_field(&self, out: &mut String) {
+        out.clear();
         for (i, s) in self.steps[..usize::from(self.len)].iter().enumerate() {
             if i > 0 {
                 out.push(',');
@@ -366,7 +398,7 @@ impl PayLog {
             match s.kind {
                 STEP_MANA => {
                     let _ = write!(out, "{:04x}/", s.arg);
-                    push_counts(&mut out, &s.mana);
+                    push_counts(out, &s.mana);
                 }
                 STEP_TAP => {
                     let _ = write!(out, "~tap:{:04x}", s.arg);
@@ -386,18 +418,21 @@ impl PayLog {
         if out.is_empty() {
             out.push('-');
         }
-        out
     }
 
     /// The `cost` field: the locked cost after the hybrid and Phyrexian
     /// announcement, `GG/WUBRGC`.
-    fn cost_field(&self) -> String {
-        let mut out = String::new();
+    fn cost_field(&self, out: &mut String) {
+        out.clear();
         let _ = write!(out, "{:02x}/", self.cost[7]);
         let mut counts = [0u8; TYPES];
         counts.copy_from_slice(&self.cost[..TYPES]);
-        push_counts(&mut out, &counts);
-        out
+        push_counts(out, &counts);
+    }
+
+    /// Gives back the line [`Self::close`] answered, so the next one reuses it.
+    pub(super) fn recycle(&mut self, line: String) {
+        self.rec_buf[3] = line;
     }
 
     /// Closes the open window and answers its `M` line (no trailing newline),
@@ -406,14 +441,16 @@ impl PayLog {
         if !self.open {
             return None;
         }
-        let steps = self.steps_field();
-        let cost = self.cost_field();
+        let mut buf = core::mem::take(&mut self.rec_buf);
+        let [steps, cost, pool_field, line] = &mut buf;
+        self.steps_field(steps);
+        self.cost_field(cost);
         let (free, held) = pool_counts(pool);
-        let mut pool_field = String::new();
-        push_counts(&mut pool_field, &free);
+        pool_field.clear();
+        push_counts(pool_field, &free);
         if held.iter().any(|&n| n != 0) {
             pool_field.push_str(",r");
-            push_counts(&mut pool_field, &held);
+            push_counts(pool_field, &held);
         }
         if self.n_k != self.k {
             self.n_k = self.k;
@@ -425,21 +462,23 @@ impl PayLog {
             seat: self.seat,
             purpose: self.purpose_at(self.frame),
             n: self.n,
-            steps: &steps,
-            cost: &cost,
-            pool: &pool_field,
+            steps,
+            cost,
+            pool: pool_field,
             // XPAY5: always written by this driver, so a follower can always
             // compare; a record from an older leader simply has no trailer.
             offer: Some(&self.offer),
         };
-        let mut line = String::new();
-        let _ = write_pay(&rec, &mut line);
+        line.clear();
+        let _ = write_pay(&rec, line);
         self.n = self.n.saturating_add(1);
         self.written += 1;
         if self.unnamed {
             self.unknown += 1;
         }
         self.clear_steps();
+        let line = core::mem::take(line);
+        self.rec_buf = buf;
         Some(line)
     }
 }
@@ -458,9 +497,13 @@ impl<P: Program> CanonSession<'_, P> {
             self.pay_close();
         }
         let cost = self.locked_pips(d);
-        let offer = self.offer_text(d, codes);
-
-        self.pay.begin(d.frame, self.k, d.seat, cost, &offer);
+        let (mut set, mut text) = (
+            core::mem::take(&mut self.pay.offer_set),
+            core::mem::take(&mut self.pay.offer_buf),
+        );
+        self.offer_text_into(d, codes, &mut set, &mut text);
+        self.pay.begin(d.frame, self.k, d.seat, cost, &text);
+        (self.pay.offer_set, self.pay.offer_buf) = (set, text);
     }
 
     /// Closes the open window when the answer just applied took the frame out
@@ -548,6 +591,7 @@ impl<P: Program> CanonSession<'_, P> {
         let pool = gx_core::mana::pool(self.g, self.pay.seat);
         if let Some(line) = self.pay.close(self.out.game_idx, &pool) {
             self.out.pay_line(&line);
+            self.pay.recycle(line);
         }
     }
 

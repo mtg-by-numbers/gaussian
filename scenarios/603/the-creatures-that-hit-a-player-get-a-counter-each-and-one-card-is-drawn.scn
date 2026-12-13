@@ -1,0 +1,67 @@
+# The captain (Oracle id 9f2f12cc-0adb-482d-bbce-05e4ce8850c4) puts a +1/+1
+# counter on each creature of its kinds that dealt combat damage to a player,
+# and draws a card, for each player damaged (CR 510.2, 603.2c, 608.2c). At four
+# seats p1 attacks p3 with a rogue and a wall that deals no damage, and p2 with
+# the captain, a turtle and a creature of another kind: two triggers. p2's
+# group is the captain and the turtle, p3's is the rogue alone; the other kind
+# and the wall (CR 120.8) get no counter, and p1 draws two cards.
+scenario the-creatures-that-hit-a-player-get-a-counter-each-and-one-card-is-drawn
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag combat damage trigger multiplayer oracle
+def "Shell Captain" oracle 9f2f12cc-0adb-482d-bbce-05e4ce8850c4
+def "Shell Scout" oracle 7a4ae76b-6241-4fa8-b239-5ec941a0e7df
+def "Shell Rogue" oracle 94190aaf-db91-4a3c-a2a7-e90868e856ff
+def "Shell Wall" oracle 51a886f2-9b0a-4964-9d59-99dc1a68a97c
+def "Moss Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Shell Rogue" as @rogue
+card p1 battlefield "Shell Wall" as @wall
+card p1 battlefield "Shell Captain" as @captain
+card p1 battlefield "Shell Scout" as @scout
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rogue p3
+p1 attack @wall p3
+p1 attack @captain p2
+p1 attack @scout p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+life p2 32
+life p3 35
+power @captain 6
+power @scout 2
+power @rogue 6
+power @bear 2
+power @wall 0
+count p1 hand 2
+events TriggerPend 2

@@ -118,3 +118,64 @@ fn every_test_binary_installs_the_checking_allocator() {
         "these test or bench files do not start with `{INSTALL}` (`{INSTALL_ROOT}` in tests/main.rs): {bad:?}"
     );
 }
+
+/// Programs (`src/bin/*.rs`, `src/main.rs`, `examples/*.rs`, `examples/*/main.rs`) of every crate.
+fn programs(crates: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(crates)
+        .expect("crates dir")
+        .map(|e| e.expect("entry").path())
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    for d in dirs {
+        out.push(d.join("src/main.rs"));
+        for sub in ["src/bin", "examples"] {
+            let Ok(rd) = std::fs::read_dir(d.join(sub)) else {
+                continue;
+            };
+            for p in rd.map(|e| e.expect("entry").path()) {
+                if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                } else if p.is_dir() {
+                    out.push(p.join("main.rs"));
+                }
+            }
+        }
+    }
+    out.retain(|p| p.is_file());
+    out.sort();
+    out
+}
+
+/// Programs that still have the empty form, with the issue that will fix them: `gx-bench`
+/// prints `allocs=` on every row, so it needs `install!(root)`; its file is protected and
+/// comes in a pull request of its own.
+const EMPTY_FORM_KNOWN: &[(&str, &str)] = &[("gx-bench/src/bin/gx-bench.rs", "#4178")];
+
+/// The empty form `install!();` declares nothing, so a program with it runs under the system
+/// allocator and every allocation check it arms or reports reads 0 (#4178). A program that
+/// arms or reports a count has `install!(root);`; one that does not has no line.
+#[test]
+fn no_program_has_the_empty_form() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    if !crates.join("gx-alloc/Cargo.toml").is_file() {
+        assert!(std::env::var_os("TEST_SRCDIR").is_some());
+        return;
+    }
+    let progs = programs(&crates);
+    assert!(progs.iter().any(|p| p.ends_with("gx-train/src/bin/gx-train.rs")));
+    let bad: Vec<String> = progs
+        .iter()
+        .filter(|p| {
+            let text = std::fs::read_to_string(p).expect("read");
+            text.lines().any(|l| l.trim() == INSTALL)
+                && !EMPTY_FORM_KNOWN.iter().any(|(k, _)| p.ends_with(k))
+        })
+        .map(|p| p.display().to_string())
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "programs with `{INSTALL}`; use `{INSTALL_ROOT}` where the program arms the check or prints a count, else no line: {bad:?}"
+    );
+}

@@ -75,8 +75,18 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Scale::PerSourceCounter(Counter::MinusOne) => counter::MINUS_ONE,
         Scale::PerSourceCounter(_) => return Err("engine:cost modifier counter".into()),
     };
+    // A coloured-only mark on an increase has no meaning: refused.
+    if m.coloured_only && (m.increase || pips[GENERIC] != 0) {
+        return Err("engine:cost modifier coloured only".into());
+    }
     rows.mods.push(costmod::CostMod {
-        flags: who | if m.increase { flag::INCREASE } else { 0 },
+        flags: who
+            | if m.increase { flag::INCREASE } else { 0 }
+            | if m.coloured_only {
+                flag::COLOURED_ONLY
+            } else {
+                0
+            },
         per_counter,
         pips,
         filter,

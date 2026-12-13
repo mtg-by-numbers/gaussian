@@ -22,7 +22,42 @@ use crate::control::activate::walk::decode_overflow_slot;
 use crate::control::activate::{SLOT_WORDS, bits, costs, pay, plain, try_ready};
 use crate::mana::Supply;
 
-/// Object-safe view of [`super::SkipSlots`] carried by [`Budget`].
+/// A set of slots a supply walk leaves out.
+///
+/// The two-slot array is the common case (a reserved `{T}` source and the
+/// source a cost leg is about to sacrifice); a slot bitmask names any number
+/// of them, for the attackers whose tap (CR 508.1f) removes them from the
+/// supply an attack cost must be paid from (CR 508.1g-508.1h).
+pub(crate) trait SkipSlots: Copy {
+    /// Whether `slot` is left out of the walk.
+    fn skipped(&self, slot: u16) -> bool;
+}
+
+impl SkipSlots for [Option<u16>; 2] {
+    #[inline]
+    fn skipped(&self, slot: u16) -> bool {
+        self.contains(&Some(slot))
+    }
+}
+
+/// Up to four slots: the permanents an alternative cost taps together (CR
+/// 601.2h) leave the supply the mana window is paid from.
+impl SkipSlots for [Option<u16>; 4] {
+    #[inline]
+    fn skipped(&self, slot: u16) -> bool {
+        self.contains(&Some(slot))
+    }
+}
+
+impl SkipSlots for [u32; SLOT_WORDS] {
+    #[inline]
+    fn skipped(&self, slot: u16) -> bool {
+        self.get(usize::from(slot) / 32)
+            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+    }
+}
+
+/// Object-safe view of [`SkipSlots`] carried by [`Budget`].
 pub(super) trait SkipCheck {
     fn skipped(&self, slot: u16) -> bool;
 }
@@ -31,9 +66,9 @@ impl SkipCheck for Option<u16> {
         *self == Some(slot)
     }
 }
-impl<T: super::SkipSlots> SkipCheck for T {
+impl<T: SkipSlots> SkipCheck for T {
     fn skipped(&self, slot: u16) -> bool {
-        super::SkipSlots::skipped(self, slot)
+        SkipSlots::skipped(self, slot)
     }
 }
 type Skip<'a> = Option<&'a dyn SkipCheck>;
@@ -57,6 +92,13 @@ pub(super) fn is_free_leg(kind: u8) -> bool {
         || [leg::SACRIFICE_SELF, leg::LIFE].contains(&kind)
         || (kind != leg::REQUIRES_SAME_NAME && is_per_ab_leg(kind))
 }
+/// Whether `ab` takes something from what the seat's sources share: an object
+/// another leg may take (CR 118.10), or life (CR 119.4).
+pub(crate) fn shares(ab: &Ability<'_>) -> bool {
+    ab.costs
+        .iter()
+        .any(|l| is_pool_leg(l.kind) || l.kind == leg::LIFE)
+}
 /// Whether `ab` carries any pool-budgeted cost leg.
 #[inline]
 pub(super) fn has_pool_leg(ab: &Ability<'_>) -> bool {
@@ -76,6 +118,12 @@ pub(super) fn has_pool_or_ctr(ab: &Ability<'_>) -> bool {
 pub(super) fn is_per_ab_leg(kind: u8) -> bool {
     [leg::REQUIRES_CONTROL, leg::REQUIRES_SAME_NAME].contains(&kind)
         || kind == spell_legs::COULD_PRODUCE
+        || [
+            spell_legs::REQUIRES_POWER_SUM,
+            spell_legs::REQUIRES_POWERS,
+            spell_legs::REQUIRES_YARD,
+        ]
+        .contains(&kind)
         || kind == leg::ONCE_PER_TURN
         || kind == spell_legs::ONCE_EVER
 }
@@ -84,6 +132,51 @@ pub(super) fn uncacheable_leg(ab: &Ability<'_>) -> bool {
     ab.costs
         .iter()
         .any(|l| is_per_ab_leg(l.kind) || l.kind == leg::REMOVE_COUNTERS_SELF)
+}
+
+/// What a potential walk read besides the seat's mana sources, so that a caller
+/// knows whether the walk less some slots would be another one
+/// (`afford::less`).
+pub(crate) struct Met {
+    /// The permanents and cards some cost leg of a mana ability looked at as
+    /// something to pay with (CR 118.10); `None` when no leg asked.
+    seen: Option<[u32; SLOT_WORDS]>,
+    /// Whether the walk read more than this says: a source changed for another
+    /// ([`convert`]), or "tapped for mana" triggers (`manatrig::bonus`).
+    more: bool,
+}
+impl Met {
+    /// Nothing walked yet. No constant: a constant's unused set would be copied.
+    #[inline]
+    pub(crate) const fn new() -> Self {
+        Self {
+            seen: None,
+            more: true,
+        }
+    }
+    /// Notes a walk over sources with no cost leg at all.
+    #[inline]
+    pub(crate) fn note_plain(&mut self) {
+        self.more = false;
+        self.seen = None;
+    }
+    /// Notes what the walk with `budget` met. In place: the set is copied only
+    /// when a leg asked, and most walks have no such leg.
+    #[inline]
+    pub(super) fn note(met: Option<&mut Self>, budget: &Budget<'_>, triggers: bool) {
+        let Some(m) = met else { return };
+        m.more = triggers || budget.n_starved != 0;
+        match &budget.pools {
+            Some(p) => m.seen = Some(p.seen),
+            None => m.seen = None,
+        }
+    }
+    /// Whether some slot of `set` was looked at as something to pay with, or may
+    /// have been.
+    pub(crate) fn saw(&self, set: &[u32; SLOT_WORDS]) -> bool {
+        let hit = |s: &[u32; SLOT_WORDS]| s.iter().zip(set).any(|(a, b)| a & b != 0);
+        self.more || self.seen.as_ref().is_some_and(hit)
+    }
 }
 
 /// Per-walk budget combining life and lazily initialized consumption pools
@@ -277,12 +370,15 @@ impl<'a> Budget<'a> {
         let mut it = ab.costs.iter().filter(|l| is_pool_leg(l.kind));
         let Some(first) = it.next() else { return Ok(0) };
         let reps = if it.next().is_none() {
-            claim_leg(cx, who, (ab, first, skip, lost), cap, p)?
+            claim_leg(cx, who, (ab, first, skip, lost), (cap, commit), p)?
         } else {
             claim_multi(cx, who, (ab, skip, lost), cap, p)?
         };
         if commit && reps > 0 && self_sac && !ab.tap {
             set_bit(&mut p.sac, slot);
+        }
+        if !commit {
+            self.pools.get_or_insert(Pools::EMPTY).seen = trial.seen;
         }
         Ok(reps)
     }
@@ -299,7 +395,8 @@ fn claim_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while n < cap {
         let mut t = *p;
         for l in ab.costs.iter().filter(|l| is_pool_leg(l.kind)) {
-            if claim_leg(cx, who, (ab, l, skip, lost), 1, &mut t)? == 0 {
+            if claim_leg(cx, who, (ab, l, skip, lost), (1, true), &mut t)? == 0 {
+                p.seen = t.seen;
                 return Ok(n);
             }
         }
@@ -315,6 +412,9 @@ struct Pools {
     sac_sources: [u32; SLOT_WORDS],
     tapped: [u32; SLOT_WORDS],
     yard: [u32; SLOT_WORDS],
+    /// Every candidate a leg looked at, also one it could not take, and also in
+    /// a dry run ([`Met::saw`]).
+    seen: [u32; SLOT_WORDS],
 }
 impl Pools {
     const EMPTY: Self = Self {
@@ -322,6 +422,7 @@ impl Pools {
         sac_sources: [0; SLOT_WORDS],
         tapped: [0; SLOT_WORDS],
         yard: [0; SLOT_WORDS],
+        seen: [0; SLOT_WORDS],
     };
     fn excluded(&self, lost: Option<&Lost>, skip: Skip<'_>, kind: u8, slot: u16, c: u16) -> bool {
         let skipped = skip.is_some_and(|s| s.skipped(c));
@@ -425,9 +526,9 @@ pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                     crate::mana::slot_is_snow(&*cx.d, slot),
                 );
                 if n == 2 {
-                    alt.note(cx, seat, &ab0, src);
+                    alt.note(cx, seat, Some(slot), &ab0, src);
                 }
-                alt.note(cx, seat, &ab, src);
+                alt.note(cx, seat, Some(slot), &ab, src);
             }
         }
         let (mut cap, lc) = pool_cap(cx, seat, &ab0, &mut budget.life);
@@ -580,7 +681,7 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     (ab, l, skip, lost): (&Ability<'_>, &Leg, Skip<'_>, Option<&Lost>),
-    cap: u16,
+    (cap, keep): (u16, bool),
     pools: &mut Pools,
 ) -> Result<u16, StepError> {
     let who: costs::Who = (
@@ -591,12 +692,20 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ab.tap.then_some(slot),
     );
     let (mut cands, mut total) = ([0u32; SLOT_WORDS], 0u16);
+    // A dry run asks only how often the leg can be paid, so `cap` times is
+    // enough. A tapped source may be struck off below: there all are read.
+    let enough = if keep || l.kind == leg::TAP_UNTAPPED {
+        u16::MAX
+    } else {
+        cap.saturating_mul(l.n)
+    };
     costs::each_unordered(cx, l, who, |cand| {
+        set_bit(&mut pools.seen, cand);
         if !pools.excluded(lost, skip, l.kind, slot, cand) {
             set_bit(&mut cands, cand);
             total = total.saturating_add(1);
         }
-        true
+        total < enough
     });
     if l.kind == leg::TAP_UNTAPPED && total != 0 {
         let raw = cands;
@@ -608,6 +717,9 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     let reps = total.checked_div(l.n).unwrap_or(0).min(cap);
+    if !keep {
+        return Ok(reps);
+    }
     let (v, mut rem) = (&cx.d.view(), reps.saturating_mul(l.n));
     let all = rem >= total;
     for pass in 0..3u8 {

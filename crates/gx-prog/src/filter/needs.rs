@@ -51,6 +51,26 @@ pub const EVENT_PLAYER: u16 = 1 << 14;
 /// printed ability kinds (CR 702.29b).
 pub const PRINTED: u16 = 1 << 15;
 
+/// Every needs bit, with its name: the registry `tests/id_registry.rs` checks (one bit each, every bit listed).
+pub const ALL: &[(u16, &str)] = &[
+    (EVENT_GROUP, "EVENT_GROUP"),
+    (COMMANDER, "COMMANDER"),
+    (DEFENDER, "DEFENDER"),
+    (SUBTYPES, "SUBTYPES"),
+    (CHOSEN, "CHOSEN"),
+    (ATTACHED, "ATTACHED"),
+    (SOURCE_CARD, "SOURCE_CARD"),
+    (PROTECTOR, "PROTECTOR"),
+    (X, "X"),
+    (OPERANDS, "OPERANDS"),
+    (TARGETS, "TARGETS"),
+    (MARK, "MARK"),
+    (DEFENDING, "DEFENDING"),
+    (COUNTERS, "COUNTERS"),
+    (EVENT_PLAYER, "EVENT_PLAYER"),
+    (PRINTED, "PRINTED"),
+];
+
 /// The needs of one atom kind; the operands an atom's comparison code
 /// selects are added by the filter ([`Filter::with_reads`](super::Filter::with_reads)).
 pub(super) const fn of_atom(kind: u8) -> u16 {
@@ -65,6 +85,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::PROTECTOR => PROTECTOR,
         atom::COMMANDER => COMMANDER,
         atom::ATTACKING_SEAT
+        | atom::ATTACKING_SEAT_OR_WALKER
         | atom::ATTACKED_CONTROLLER_THIS_COMBAT
         | atom::UNBLOCKED
         | atom::ENTERED_THIS_TURN
@@ -100,6 +121,8 @@ pub(super) const fn extra_reads(
     match kind {
         atom::ATTACHED_TO_SOURCE => (0, f::ATTACH, f::ZONE),
         atom::ATTACHED_TO_TARGET => (0, f::ATTACH, 0),
+        // CR 506.4c: the combat row's target and its planeswalker's controller.
+        atom::ATTACKING_SEAT_OR_WALKER => (cf::CHARS_CONTROLLER, f::COMBAT, 0),
         atom::ENTERED_THIS_TURN
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN

@@ -15,7 +15,7 @@
 //! only inside a triggered ability whose body holds the condition; an
 //! activated ability keeps the census refusal.
 
-use super::super::{args, evsubj, kind, shape};
+use super::super::{args, evsubj, flow, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::triggered as shared_triggered;
@@ -177,7 +177,7 @@ fn convert(es: &mut [Effect]) -> usize {
                 then,
                 otherwise,
             } => convert_cond(cond) + convert(then) + convert(otherwise),
-            Effect::May(v) | Effect::MayBy(_, v) => convert(v),
+            Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => convert(v),
             Effect::ChooseOne(b) => b.iter_mut().map(|v| convert(v)).sum(),
             Effect::ChooseAmong(b) => b.iter_mut().map(|v| convert(v)).sum(),
             _ => 0,
@@ -224,11 +224,16 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
         return Some(Err(shape("event subject beside a source test")));
     }
     let x2 = map_members(x, |k, v| if k == "body" { as_source(v) } else { v.clone() });
-    Some(shared_triggered(&x2, ev).and_then(|a| match a {
+    let lowered = {
+        let _deferred = flow::defer_event_check();
+        shared_triggered(&x2, ev)
+    };
+    Some(lowered.and_then(|a| match a {
         Ability::Triggered { event, mut body } if evsubj::names_one_object(&event) => {
             if convert(&mut body.effects) != subject {
                 return Err(shape("event subject condition"));
             }
+            flow::check_event(&event, &body.effects)?;
             Ok(Ability::Triggered { event, body })
         }
         _ => Err(shape("event subject outside a trigger")),

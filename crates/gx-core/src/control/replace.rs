@@ -47,7 +47,7 @@ pub(super) use entry::ahead_chapters;
 pub(super) use entry::answer as entry_answer;
 use entry::entry_run;
 pub(super) use entry::excluded_colour;
-pub(super) use entry::{host_choice, hosts};
+pub(super) use entry::{copy_choice, copy_options, host_choice, hosts};
 use legal::check_entry;
 pub use legal::{choices, enumerate};
 pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};
@@ -586,7 +586,7 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     return Ok(act::Acted::Suspended { frame, batch });
                 }
                 let env = &mut *cx.env;
-                act::commit_done::<J, L, G>(
+                let done = act::commit_done::<J, L, G>(
                     cx.g,
                     cx.d,
                     cx.log,
@@ -597,7 +597,17 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                         &*env.staging,
                         Some(&crate::act::shuffle::Via::new(&mut *env.chance)),
                     ),
-                )
+                )?;
+                if cfg!(debug_assertions) {
+                    crate::act::entering::copying::wrong_records::<J, L, G>(
+                        cx.g,
+                        cx.d,
+                        cx.log,
+                        &mut env.derive,
+                        rows,
+                    )?;
+                }
+                Ok(done)
             }
         }
     })

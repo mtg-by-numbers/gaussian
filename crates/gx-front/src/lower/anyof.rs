@@ -17,7 +17,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/5";
+pub const VERSION: &str = "anyof/7";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -244,7 +244,7 @@ fn class(e: &TriggerEvent) -> Class {
             Class::Moves
         }
         T::Step { step, .. } => Class::Step(*step as u8),
-        T::Attacks(_) => Class::Other(0),
+        T::Attacks(_) | T::AttacksAlone(_) => Class::Other(0),
         // The same engine event as a plain attack, so an alternative pair of
         // the two is never provably disjoint (CR 508.3a, 603.2c).
         T::AttacksDefender { .. } => Class::Other(0),
@@ -284,6 +284,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Mutates(_) => Class::Other(16),
         // CR 701.6a: a countered spell is its own occurrence (CORE-5).
         T::Countered { .. } => Class::Other(17),
+        // CR 707.10: a copy is never cast, so it is its own occurrence.
+        T::Copies { .. } => Class::Other(26),
         // CR 708.8: turning face up is its own occurrence.
         T::TurnedFaceUp(_) => Class::Other(19),
         // CR 603.9, 603.10b: each its own occurrence.
@@ -293,6 +295,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::BecomesTarget { .. } => Class::Other(22),
         // CR 700.13: a crime is its own occurrence.
         T::CommitsCrime(_) => Class::Other(24),
+        // CR 309.4: a room's ability is its own occurrence.
+        T::Room { .. } => Class::Other(25),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),
@@ -306,6 +310,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         T::ZoneChange { objects, .. } => Some(objects),
         T::Leaves(f)
         | T::Attacks(f)
+        | T::AttacksAlone(f)
         | T::Blocks(f)
         | T::BecomesTapped(f)
         | T::BecomesBlocked(f)

@@ -95,7 +95,7 @@ fn noise_is_bit_exact_when_zero_deterministic_diverse_and_zero_alloc() {
     let Some(fx) = roots::build() else {
         return;
     };
-    let mut tree = Searcher::new(fx.program());
+    let mut tree = Searcher::new(fx.program()).with_eval(super::no_base_prior());
     let r = multi_visit_root(&fx, &mut tree, 24);
 
     // noise = 0 is 100% bit-identical to default and leaves root_prior zero.

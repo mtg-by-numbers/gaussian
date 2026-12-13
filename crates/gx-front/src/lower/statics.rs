@@ -44,7 +44,7 @@ use cond::cond;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
@@ -192,8 +192,9 @@ fn amount(v: &Value) -> Result<Amount, Refusal> {
 
 /// A pump whose sides read one count with signed integer multipliers in
 /// `-8..=7` (CR 613.4c, 107.1a), including `0` on one side ("gets -1/+0 for
-/// each ..."): lowers to `Change::PumpExpr`. `None` for any other pair, which
-/// keeps its own refusal.
+/// each ..."): lowers to `Change::PumpExpr`. The count is a set of objects or
+/// the counters of one kind on the static's own source (CR 122.1, 604.3).
+/// `None` for any other pair, which keeps its own refusal.
 fn counted_pump(power: &Value, toughness: &Value) -> Option<Result<Change, Refusal>> {
     let (sp, p_set) = scaled_count(power)?;
     let (st, t_set) = scaled_count(toughness)?;
@@ -202,13 +203,10 @@ fn counted_pump(power: &Value, toughness: &Value) -> Option<Result<Change, Refus
         (Some(a), None) | (None, Some(a)) => a,
         _ => return None,
     };
-    let side = |k: i8, s: ObjSet| match k {
+    let side = |k: i8, s: Num| match k {
         0 => Num::Fixed(0),
-        1 => Num::Count(Box::new(s)),
-        k => Num::Expr(Box::new(Expr::Mul(
-            Num::Fixed(i32::from(k)),
-            Num::Count(Box::new(s)),
-        ))),
+        1 => s,
+        k => Num::Expr(Box::new(Expr::Mul(Num::Fixed(i32::from(k)), s))),
     };
     Some(Ok(Change::PumpExpr {
         power: side(sp, set.clone()),
@@ -216,21 +214,34 @@ fn counted_pump(power: &Value, toughness: &Value) -> Option<Result<Change, Refus
     }))
 }
 
-/// `(multiplier, Some(set))` when `v` is a `CountObjects` or a signed constant
-/// (`-8..=7`) times one, or `(0, None)` for constant `0` or `0 * count`.
-fn scaled_count(v: &Value) -> Option<(i8, Option<ObjSet>)> {
-    match super::filter::number(v).ok()? {
+/// Whether `n` is a count a static pump reads: a set of objects, or the
+/// counters of one kind on the source (CR 122.1; a count of every kind, or of
+/// another object, keeps its refusal).
+fn countable(n: &Num) -> bool {
+    match n {
+        Num::Count(_) => true,
+        Num::Expr(e) => matches!(**e, Expr::CountersOn(Some(_), ObjRef::Source)),
+        _ => false,
+    }
+}
+
+/// `(multiplier, Some(count))` when `v` is a count ([`countable`]) or a signed
+/// constant (`-8..=7`) times one, or `(0, None)` for constant `0` or `0 * count`.
+fn scaled_count(v: &Value) -> Option<(i8, Option<Num>)> {
+    let n = super::filter::number(v).ok()?;
+    if countable(&n) {
+        return Some((1, Some(n)));
+    }
+    match n {
         Num::Fixed(0) => Some((0, None)),
-        Num::Count(set) => Some((1, Some(*set))),
         Num::Expr(e) => match *e {
-            Expr::Mul(Num::Fixed(k), Num::Count(set))
-            | Expr::Mul(Num::Count(set), Num::Fixed(k))
-                if (-8..=7).contains(&k) =>
+            Expr::Mul(Num::Fixed(k), c) | Expr::Mul(c, Num::Fixed(k))
+                if (-8..=7).contains(&k) && countable(&c) =>
             {
                 if k == 0 {
                     Some((0, None))
                 } else {
-                    Some((k as i8, Some(*set)))
+                    Some((k as i8, Some(c)))
                 }
             }
             _ => None,

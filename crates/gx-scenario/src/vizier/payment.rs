@@ -297,8 +297,11 @@ impl Driver<'_> {
         Ok(())
     }
 
-    fn scan_payment(&self, at: usize, by: usize) -> (bool, bool, bool, Pool) {
+    /// What `by`'s `payment` lines after `at` hold: an activation, a spend, an
+    /// `auto` first, the units spent, and an `auto` that ends the list.
+    fn scan_payment(&self, at: usize, by: usize) -> (bool, bool, bool, Pool, bool) {
         let (mut act, mut sp, mut auto0, mut first, mut pl) = (false, false, false, true, [0; 6]);
+        let mut tail = false;
         for a in self.case.actions.get(at + 1..).unwrap_or(&[]) {
             match a {
                 Act::Checkpoint | Act::AssertReplay => continue,
@@ -312,6 +315,7 @@ impl Driver<'_> {
                             }
                         }
                         Payment::Auto if first => auto0 = true,
+                        Payment::Auto => tail = true,
                         _ => {}
                     }
                     first = false;
@@ -322,11 +326,11 @@ impl Driver<'_> {
                 _ => break,
             }
         }
-        (act, sp, auto0, pl)
+        (act, sp, auto0, pl, tail)
     }
 
     pub(super) fn begin_pay(&mut self, at: usize, by: usize) -> Result<Option<Prep>, Refusal> {
-        let (has_act, has_spend, first_auto, planned) = self.scan_payment(at, by);
+        let (has_act, has_spend, first_auto, planned, tail_auto) = self.scan_payment(at, by);
         if !has_act && !has_spend && !first_auto {
             return Ok(None);
         }
@@ -336,7 +340,9 @@ impl Driver<'_> {
         }
         // A lone `payment auto` follows: the window stays open for the adapter's
         // own ordering (`pay_window_auto`), not the engine's (CR 605.3b).
-        let paused = has_act || !has_spend;
+        // Units named and then `auto`: the named units pay first and the rest
+        // is paid from the pool and the sources, so the window stays open too.
+        let paused = has_act || !has_spend || tail_auto;
         if paused {
             self.eng.set_autopay(false);
         }
@@ -527,7 +533,7 @@ impl Driver<'_> {
                 self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
             }
             (Payment::Auto, PaymentPending::Window { seat, .. }) if usize::from(seat) == by => {
-                self.pay_auto(at, by)?;
+                self.named_then_auto(at, by, (&explicit, &produced))?;
             }
             (Payment::Cancel, PaymentPending::Ask(s)) if usize::from(s) == by => {
                 self.auto_declined = false;
@@ -579,6 +585,40 @@ impl Driver<'_> {
         }
         done?;
         check_spent(&diff(&b, &self.pool_of(by)?), explicit, produced)
+    }
+
+    /// Spends the units named so far (CR 601.2h) from an open window, then pays
+    /// the rest of the cost from the pool and then the sources.
+    fn named_then_auto(
+        &mut self,
+        at: usize,
+        by: usize,
+        (explicit, produced): (&Pool, &Pool),
+    ) -> Result<(), Refusal> {
+        let named: Pool = core::array::from_fn(|i| explicit[i] + produced[i]);
+        if named != [0; 6] {
+            self.commit_named(by, &named)?;
+        }
+        if self.mana_window_for(by)? {
+            self.pay_auto(at, by)?;
+        }
+        Ok(())
+    }
+
+    fn commit_named(&mut self, by: usize, named: &Pool) -> Result<(), Refusal> {
+        let held = self.hold_unnamed(by, named)?;
+        let done = self.pay_done(by, false);
+        if let Some(held) = held {
+            self.put_back(by, held)?;
+        }
+        // A window the named units cannot close stays open for the rest.
+        done.or_else(|e| {
+            if self.mana_window_for(by)? {
+                Ok(())
+            } else {
+                Err(e)
+            }
+        })
     }
 
     /// Commits a `kind::PAY` ask, declining leg 0 of a `CostPart::OneOf` when

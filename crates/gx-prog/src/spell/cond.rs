@@ -159,3 +159,76 @@ pub const CAST_FROM: u8 = 38;
 /// event that attacks a permanent: "whenever one or more creatures you
 /// control attack a player".
 pub const ATTACKERS_ON_PLAYER: u8 = 39;
+/// The event's attacker is the only creature declared as an attacker in its
+/// declaration (CR 506.5, 508.4; one that entered attacking was never
+/// declared): "whenever a creature you control attacks alone".
+pub const ATTACKS_ALONE: u8 = 40;
+/// The action of "you may do it, but only once each turn" was not taken this
+/// turn by the source (CR 603.2h, 400.7), when the event occurs: [`super::Cond::value`]
+/// is the ability index of the face (0 to 7), the mark `marks::link::ONCE_TAKEN`
+/// plus that index holding the source's tag. The routine tests it again as the
+/// ability resolves (`ONCE_TAKEN`), for two such abilities may be on the stack.
+/// Not the row's `once` flag, which limits the triggering.
+pub const ONCE_NOT_TAKEN: u8 = 41;
+
+/// How many abilities of one face may carry the once-each-turn action
+/// ([`ONCE_NOT_TAKEN`]): the value is the face's ability index below this, and
+/// `gx_core::marks::link::ONCE_TAKEN` has one id for each.
+pub const ONCE_TAKEN_N: u8 = 8;
+/// The spell the event names was cast from the zone whose code + 1 is
+/// `value` (CR 601.2a, 603.2): the `CastCommitted` event's cast zone. It fails
+/// on any other event.
+pub const EVENT_CAST_FROM: u8 = 42;
+/// The lowest life total among the seats still in the game (CR 119.1, 800.4a)
+/// compared by `cmp` with `value`: "a player has N or less life". A seat that
+/// has left the game has no life total and is skipped.
+pub const LOWEST_LIFE: u8 = 43;
+
+/// Every kind with its name: a new kind takes its line here and the next unused
+/// number (`tests/id_registry.rs`).
+pub const ALL: &[(u8, &str)] = &[
+    (NONE, "NONE"),
+    (COUNT, "COUNT"),
+    (SOURCE, "SOURCE"),
+    (RING_BEARER, "RING_BEARER"),
+    (ATTACHED, "ATTACHED"),
+    (ECHO, "ECHO"),
+    (KICKED, "KICKED"),
+    (GIFT_PROMISED, "GIFT_PROMISED"),
+    (OPP_MORE_LIFE, "OPP_MORE_LIFE"),
+    (OPP_MORE_COUNT, "OPP_MORE_COUNT"),
+    (HIGHEST_OF, "HIGHEST_OF"),
+    (SUM_POWER_AT_LEAST, "SUM_POWER_AT_LEAST"),
+    (TALLY_NTH, "TALLY_NTH"),
+    (SUBJECT_HAD_COUNTERS, "SUBJECT_HAD_COUNTERS"),
+    (LIFE, "LIFE"),
+    (EVENT_LIFE, "EVENT_LIFE"),
+    (OPPONENTS, "OPPONENTS"),
+    (EVENT_COUNT, "EVENT_COUNT"),
+    (CHOSEN_WORD, "CHOSEN_WORD"),
+    (EVENT_N, "EVENT_N"),
+    (STEP, "STEP"),
+    (MONARCH, "MONARCH"),
+    (TURN_HISTORY, "TURN_HISTORY"),
+    (ATTACKED_THIS_TURN, "ATTACKED_THIS_TURN"),
+    (ACTIVE, "ACTIVE"),
+    (SPELL_TARGETS, "SPELL_TARGETS"),
+    (SUBJECT_COUNTERS, "SUBJECT_COUNTERS"),
+    (ALT_PAID, "ALT_PAID"),
+    (ANY_OF, "ANY_OF"),
+    (ALL_OF, "ALL_OF"),
+    (RENOWNED, "RENOWNED"),
+    (COUNT_VS_EVENT, "COUNT_VS_EVENT"),
+    (COUNT_VS_DEFENDING, "COUNT_VS_DEFENDING"),
+    (COUNT_VS_COUNTERS, "COUNT_VS_COUNTERS"),
+    (DEFENDER_MOST_LIFE, "DEFENDER_MOST_LIFE"),
+    (OBJ_TURN_NTH, "OBJ_TURN_NTH"),
+    (MANA_SPENT, "MANA_SPENT"),
+    (MAX_SPEED, "MAX_SPEED"),
+    (CAST_FROM, "CAST_FROM"),
+    (ATTACKERS_ON_PLAYER, "ATTACKERS_ON_PLAYER"),
+    (ATTACKS_ALONE, "ATTACKS_ALONE"),
+    (ONCE_NOT_TAKEN, "ONCE_NOT_TAKEN"),
+    (EVENT_CAST_FROM, "EVENT_CAST_FROM"),
+    (LOWEST_LIFE, "LOWEST_LIFE"),
+];

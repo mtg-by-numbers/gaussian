@@ -72,6 +72,9 @@ pub struct Rows {
     pub echo: bool,
     /// It enters prepared (CR 723.3a, 614.1c; `Ability::EntersPrepared`).
     pub prepared: bool,
+    /// It may enter as a copy of a permanent that passes this test
+    /// ([`gx_prog::enter::Entry::copy`]; CR 614.1c, 707.2).
+    pub copy: Option<Cond>,
 }
 
 /// Whether a triggered ability's body is an echo trigger (its leading
@@ -131,6 +134,7 @@ impl Rows {
             reveal: self.reveal.unwrap_or(Cond::NONE),
             unleash: self.choose == Some(Choose::Unleash),
             prepared: self.prepared, // CR 723.3a
+            copy: self.copy.unwrap_or(Cond::NONE),
             pair1_if: self.pair1_if.unwrap_or(Cond::NONE),
             // CR 105.1: the colour it may not choose, as its index plus 1.
             except: match self.choose {
@@ -143,6 +147,24 @@ impl Rows {
             },
         }
     }
+}
+
+/// CR 614.1c, 707.5: the "may enter as a copy" choice compiles to one filter row, once per card.
+fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    if rows.copy.is_some() {
+        return Err("engine:enter copy twice".into());
+    }
+    let filter = crate::filter::compile(&c.filter, Site::Other, st)?;
+    if filter.reads_attached() || filter.reads_chosen() {
+        return Err("engine:enter copy filter".into());
+    }
+    rows.copy = Some(Cond {
+        kind: cond::COUNT,
+        filter,
+        value: i16::from(c.tapped),
+        ..Cond::NONE
+    });
+    Ok(())
 }
 
 /// Compiles the entry `e` into `rows`.
@@ -158,6 +180,9 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             return Err("engine:enter choices".into());
         }
         rows.choose = Some(c);
+    }
+    if let Some(c) = &e.copy {
+        copy_row(c, st, rows)?;
     }
     if let Some(c) = &e.reveal {
         let [k, rest] = tests(c, st)?;

@@ -45,6 +45,13 @@ pub mod counted {
     /// Times the entering permanent's spell was kicked (CR 702.33d, 614.1c,
     /// 122.6): "for each time it was kicked". A permanent not cast reads 0.
     pub const KICKS: u8 = 3;
+    /// Every counted-amount kind, with its name: the registry `tests/id_registry.rs` checks.
+    pub const ALL: &[(u8, &str)] = &[
+        (COUNT, "COUNT"),
+        (MAX_POWER, "MAX_POWER"),
+        (MANA_SPENT, "MANA_SPENT"),
+        (KICKS, "KICKS"),
+    ];
 }
 
 /// The bits of [`Entry::flags`].
@@ -128,6 +135,10 @@ pub struct Entry {
     /// prepare spell (`gx_core::exec::prepare`'s rows), so there is no moment
     /// in which it is not. Every flag bit is taken, so it is a field of its own.
     pub prepared: bool,
+    /// It may enter as a copy (CR 614.1c, 707.2): a [`cond::COUNT`] row whose filter names the
+    /// permanents it may copy and whose `value` is 1 when it enters tapped (CR 614.1d); else
+    /// [`cond::NONE`]. Every flag bit is taken, so it is a field of its own.
+    pub copy: Cond,
 }
 
 impl Default for Entry {
@@ -149,6 +160,7 @@ impl Entry {
         reveal: Cond::NONE,
         except: 0,
         prepared: false,
+        copy: Cond::NONE,
     };
 
     /// Whether anything changes as it enters.
@@ -163,6 +175,16 @@ impl Entry {
             || self.reveal.kind != cond::NONE
             || self.unleash
             || self.prepared
+            || self.copy.kind != cond::NONE
+    }
+
+    /// The permanents it may copy as it enters, and whether it enters tapped; `None` if none.
+    pub const fn copies(&self) -> Option<(&Cond, bool)> {
+        if self.copy.kind == cond::NONE {
+            None
+        } else {
+            Some((&self.copy, self.copy.value != 0))
+        }
     }
 
     /// The test counter pair 0's amount counts (CR 122.6, 614.1c): the

@@ -42,8 +42,11 @@ struct Seen {
     /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))`
     /// (CR 400.7j).
     paid: u8,
-    /// The one property `p` those reads name.
+    /// The first property `p` those reads name (the ability's X).
     paid_prop: Option<Prop>,
+    /// A second, different property of the same object (the choice run's
+    /// word 0, CR 602.2b).
+    paid_second: Option<Prop>,
     /// A `Paid` reference in any other position: no engine form (CR 400.7j).
     paid_other: bool,
     /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
@@ -191,6 +194,14 @@ pub(crate) fn paid_prop(b: &Body) -> Option<Prop> {
     seen.paid_prop
 }
 
+/// The second property the body reads of a paid object ([`paid_prop`] is the
+/// first): it travels in the ability's choice run, not X (CR 400.7j, 602.2b).
+pub(crate) fn paid_second(b: &Body) -> Option<Prop> {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.paid_second
+}
+
 /// Whether the body names a paid object anywhere but a power read: such a
 /// body has no engine form (CR 400.7j).
 pub(crate) fn paid_other(b: &Body) -> bool {
@@ -333,7 +344,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::Not(x) => filter(x, seen),
         Filter::SameObject(o) | Filter::AttachedTo(o) => obj_ref(*o, seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
-        Filter::Controller(r) | Filter::Owner(r) | Filter::AttackingPlayer(r) => relation(*r, seen),
+        Filter::Controller(r)
+        | Filter::Owner(r)
+        | Filter::AttackingPlayer(r)
+        | Filter::AttackingPlayerOrWalker(r) => relation(*r, seen),
         Filter::Any
         | Filter::Type(_)
         | Filter::Subtype(_)
@@ -392,12 +406,13 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) | Expr::PartySize(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
             Expr::EventAmount
             | Expr::Devotion(_)
             | Expr::TimesMutated
+            | Expr::LowestLife
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. } => {}
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
@@ -426,9 +441,15 @@ fn value(v: &Value, seen: &mut Seen) {
                 // CR 400.7j, 608.2h: the power, toughness or mana value of
                 // the object a cost paid; two different ones have no form.
                 ObjRef::Paid(k) => {
-                    if k < 8 && seen.paid_prop.is_none_or(|q| q == *p) {
+                    let known = |q: Option<Prop>| q == Some(*p);
+                    if k >= 8 {
+                        seen.paid_other = true;
+                    } else if seen.paid_prop.is_none() || known(seen.paid_prop) {
                         seen.paid |= 1 << k;
                         seen.paid_prop = Some(*p);
+                    } else if seen.paid_second.is_none() || known(seen.paid_second) {
+                        seen.paid |= 1 << k;
+                        seen.paid_second = Some(*p);
                     } else {
                         seen.paid_other = true;
                     }
@@ -463,7 +484,11 @@ fn cond(c: &Cond, seen: &mut Seen) {
                 cond(x, seen);
             }
         }
-        Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
+        Cond::Paid(_)
+        | Cond::Kicked
+        | Cond::KickedWith(_)
+        | Cond::GiftPromised
+        | Cond::SpellCastFrom(_) => {}
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
@@ -562,6 +587,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             note_moved(s, seen);
             obj_set(s, seen);
         }
+        Effect::AddCountersEach { on, .. } => obj_set(on, seen),
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)
@@ -609,7 +635,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             then,
             otherwise,
         } => branches(c, then, otherwise, seen),
-        Effect::May(v) => effects(v, seen),
+        Effect::May(v) | Effect::MayOnceEachTurn(v) => effects(v, seen),
         Effect::MayBy(p, v) => may_by(*p, v, seen),
         // CR 608.2d: one of the two lists happens, as a modal spell's mode does.
         Effect::ChooseOne(arms) => exclusive_lists(&arms[..], seen),
@@ -618,6 +644,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => exclusive_modes(&m.modes, seen),
         Effect::ModalPick(p) => modal_pick(p, seen),
+        Effect::ModalWeighted(p) => modal_pick(&p.pick, seen),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => paid_by::reads(p, seen),
         Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
@@ -629,8 +656,15 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
                 obj_ref(*o, seen);
                 value(n, seen);
             }
-            gx_ir::effect::KeywordAct::ExtraTurn(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::ExtraTurn(p) | gx_ir::effect::KeywordAct::RingTempts(p) => {
+                player_ref(*p, seen)
+            }
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
+            gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
+            gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
+                player_ref(*who, seen);
+                value(count, seen);
+            }
         },
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`

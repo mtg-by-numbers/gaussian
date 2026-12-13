@@ -26,6 +26,7 @@ use gx_core::legal::{self, Sink, class, code};
 use gx_core::marks::link;
 use gx_prog::filter::{SUBTYPE_CELLS, Subtypes};
 use gx_prog::op::assemble;
+use gx_prog::spell::impulse_bits::window as win_bits;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::event::{Event, EventKind as K, mana};
@@ -713,5 +714,37 @@ fn thirty_two_held_cards_fit_the_pool() {
     assert_eq!(w.rows_of(link::EXILE_HELD), 32);
 }
 
+/// Held window operand: watch `k` of the program plus one, in the watch field
+/// (bits 8 to 12, #4402).
+const fn watch(k: u16) -> u16 {
+    win_bits::WATCH.put(k + 1)
+}
+
+/// #4402, CR 611.2a, 508.1a: a held permission that names a watch is offered
+/// only while the seat's own tally of it is at least 1, not once a later turn
+/// has cleared it; a card with no condition is offered throughout.
+#[test]
+fn a_held_condition_asks_the_seats_tally() {
+    let mut w = World::new();
+    let (turn, _, _) = w.main1();
+    let (bound, free) = (w.on_top(3, FLASH), w.on_top(3, FLASH));
+    for x in [HELD, HELD | watch(0)] { w.held(1, 3, 1, x); }
+    let (bound, free) = (w.now(bound), w.now(free));
+    let from = usize::from(gx_prog::spell::tally::WATCH_FROM);
+    w.pool(1);
+    assert_eq!(w.casts(1), [exile_cast(free)], "no attack yet: the unconditioned card only");
+    w.g.history[2][from] = 3;
+    w.g.history[1][from + 1] = 1;
+    assert_eq!(w.casts(1), [exile_cast(free)], "not its seat's or its watch's");
+    w.g.history[1][from] = 1;
+    assert!(w.casts(1).contains(&exile_cast(bound)), "its seat's tally of its watch");
+    w.go(|(n, _, s)| n > turn && s == gx_core::control::step::id::MAIN1);
+    w.pool(1);
+    assert_eq!(w.casts(1).len(), 1, "a later turn with no attack");
+    assert_eq!(w.rows_of(link::EXILE_HELD), 2, "the mark itself lasts");
+}
+
 #[path = "impulse/face_down.rs"]
 mod face_down;
+#[path = "impulse/number.rs"]
+mod number;

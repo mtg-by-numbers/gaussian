@@ -1,0 +1,76 @@
+# A real creature (Oracle id ec1e69b1-f664-494b-8da2-c7199872b08b) puts, at
+# the start of its controller's upkeep, +1/+1 counters on each other creature
+# that player controls, each getting as many as its own toughness (CR 122.1,
+# 608.2c, 608.2f). A 1/4 and a 2/2 get four and two; the source and another
+# player's creature get none; every number is read before any counter is put.
+# The next upkeep reads the new toughness: the 1/4 now has toughness 8 and gets
+# eight, the 2/2 now has toughness 4 and gets four. Four seats.
+scenario each-other-creature-you-control-gets-counters-as-many-as-its-toughness
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag counters oracle trigger multiplayer
+def "Canopy Stand-in" oracle ec1e69b1-f664-494b-8da2-c7199872b08b
+def "Tall Guard" oracle 249b722e-2f4c-4884-bebb-e967f4fd3238
+def "Short Guard" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Far Guard" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+card p1 battlefield "Canopy Stand-in" as @source
+card p1 battlefield "Tall Guard" as @tall
+card p1 battlefield "Short Guard" as @short
+card p3 battlefield "Far Guard" as @far
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @tall +1/+1 4
+counter @short +1/+1 2
+counter @source +1/+1 0
+counter @far +1/+1 0
+toughness @tall 8
+toughness @short 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 end
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @tall +1/+1 12
+counter @short +1/+1 6
+counter @source +1/+1 0
+counter @far +1/+1 0

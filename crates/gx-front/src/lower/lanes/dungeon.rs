@@ -1,0 +1,57 @@
+//! `gx-front::lower::lanes::dungeon`: a dungeon card's rooms (CR 309.2, 309.4).
+//!
+//! | Parser shape | IR | CR |
+//! |---|---|---|
+//! | `DungeonRoom { name, leads_to, body }`, `body` a spell ability | `Ability::Triggered` of `TriggerEvent::Room { name, leads_to }` with that body | 309.4 |
+//!
+//! A room is lowered in the order the face lists it, which `gx-compile` reads as
+//! top down. Any other key, or a body that is not one spell ability, refuses by
+//! its shape. "Venture into the dungeon" is `lower::tokens::keyword_actions`'.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), "Dungeons".
+
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::{args, kind, shape};
+use gx_ir::ability::{Ability, TriggerEvent};
+
+/// The parser kinds this lane lowers (joined to `lower::lowered`).
+pub const KINDS: &[&str] = &["Ability::DungeonRoom"];
+
+/// This lane's hooks: the room ability.
+pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
+    ..Hooks::NONE
+};
+
+/// One `DungeonRoom` ability.
+fn ability(a: &Value) -> Answer<Ability> {
+    (kind(a) == Some("DungeonRoom")).then(|| room(args(a)))
+}
+
+fn room(x: &Value) -> Result<Ability, crate::lower::Refusal> {
+    let keys = x.obj().is_some_and(|m| {
+        m.len() == 3
+            && m.iter()
+                .all(|(k, _)| matches!(k.as_str(), "name" | "leads_to" | "body"))
+    });
+    let name = x.get("name").and_then(Value::str);
+    let leads = x.get("leads_to").and_then(Value::arr);
+    let (true, Some(name), Some(leads), Some(body)) = (keys, name, leads, x.get("body")) else {
+        return Err(shape("dungeon room"));
+    };
+    let leads_to = leads
+        .iter()
+        .map(|v| v.str().map(str::to_owned).ok_or_else(|| shape("room arrow")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let Ability::Spell(body) = crate::lower::ability::ability(body)? else {
+        return Err(shape("dungeon room body"));
+    };
+    Ok(Ability::Triggered {
+        event: TriggerEvent::Room {
+            name: name.to_owned(),
+            leads_to,
+        },
+        body,
+    })
+}

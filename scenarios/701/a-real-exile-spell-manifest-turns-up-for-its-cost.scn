@@ -1,0 +1,52 @@
+# Four seats. A real instant (Oracle id 70dc830e-d05b-4fc7-88dd-879e140b3fbf)
+# exiles a target creature and the creature's controller manifests. Here p2
+# casts it on their own creature: the top card of p2's library is a creature
+# card, so p2, who controls the face-down 2/2, turns it up for its mana cost
+# as a special action (CR 701.40a, 701.40b, 116.2b). The others never saw it
+# until it is up (CR 708.5, 708.9).
+scenario a-real-exile-spell-manifest-turns-up-for-its-cost
+cites 701.40a 701.40b
+source cr-rule 701.40b
+seats 4
+format commander
+tag token faces special oracle multiplayer
+def "Swap Shard" oracle 70dc830e-d05b-4fc7-88dd-879e140b3fbf
+def "Borrowed Bear" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Hidden Drake" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p2 battlefield "Borrowed Bear" as @bear
+card p2 hand "Swap Shard" as @shard
+mana p2 {3}{U}
+card p2 library "Hidden Drake" as @top
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @shard target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear exile
+zone @top battlefield
+face-down @top
+stats @top 2 2
+hidden-from @top p1
+count p2 battlefield 1
+playable @top up
+
+[actions]
+p2 play @top up
+
+[expect]
+face-up @top
+stats @top 2 1
+known-to @top p1
+count p2 battlefield 1

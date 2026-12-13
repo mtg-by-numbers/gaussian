@@ -1,0 +1,457 @@
+//! `gx-core::act::entering::copying`: "you may have it enter as a copy of a permanent on the
+//! battlefield" (CR 614.1c, 614.12, 614.12a, 616.1c, 707.2, 707.5, 707.6).
+//!
+//! A face whose [`Entry::copies`](gx_prog::enter::Entry::copies) is set stages one
+//! [`ENTRY_COPY_LINK`](crate::chosen::ENTRY_COPY_LINK) mark row after its move and nothing else of
+//! its own entry: the question comes first, in the `Replace` frame's read-ahead stage, before any
+//! other replacement runs (CR 616.1c). The chosen permanent is a choice, not a target. Only a
+//! permanent already on the battlefield passes: neither the entering object nor one that enters
+//! in the same batch.
+//!
+//! The answer is the chosen permanent's slot plus 1, or 0 for none. [`restage`] then takes the mark
+//! out of the batch and stages the entry as the permanent would have it: the entry of the card and
+//! face the chosen permanent's copiable values name (what that card does as it enters happens now,
+//! and the printed card's entry does not; CR 614.12, 707.6), or the printed entry for none. With a
+//! permanent chosen it also stages one layer-1a record in the same batch (`CeAdd` of
+//! [`BUILTIN_ENTRY_COPY_ROUTINE`]), scoped to the object the move makes and lasting while it is on
+//! the battlefield, so whatever watches the entry already sees the copied card (CR 603.6a, 614.12).
+//! A copied card that itself may enter as a copy is asked again with a fresh mark (CR 707.5): the
+//! answers so far are a [`Chain`], which bounds the asks; only the last one's record is emitted.
+//! The copiable values are the chosen permanent's `chars` entry's `copy`: an earlier copy and its
+//! exceptions are in it, counters, size effects and its choices are not (CR 707.2, 707.9b).
+//!
+//! Cost: nothing unless the program has an entry that may copy and a move enters with it.
+
+use gx_prog::enter::{Entry, flags};
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_from_words, record_to_words};
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::store::d06_layers::CeRecord;
+use gx_state::zone::{self, status};
+use gx_view::ce::BUILTIN_ENTRY_COPY_ROUTINE;
+use gx_view::ce::part::{copy_val, layer};
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
+
+use super::{chosen, grant, insert, own};
+use crate::chosen::ENTRY_COPY_LINK;
+use crate::replace::{ReplError, Rows};
+
+/// The staged mark of a move that may enter as a copy: asked before anything else.
+pub(super) fn stage_mark(
+    rows: &mut Rows<'_>,
+    at: usize,
+    (batch, me): (u16, u32),
+) -> Result<usize, ReplError> {
+    insert(rows, at, chosen::mark_row(batch, me, ENTRY_COPY_LINK))?;
+    Ok(at + 1)
+}
+
+/// Wrong engine `entry-copy-after-the-triggers` is on (debug builds only).
+fn late_record() -> bool {
+    gx_state::mutant::on("entry-copy-after-the-triggers")
+}
+
+/// Wrong engine `entry-copy-takes-the-pump` is on (debug builds only).
+fn pumped() -> bool {
+    gx_state::mutant::on("entry-copy-takes-the-pump")
+}
+
+/// The bit of a mark's answer that says its entry is staged (only a wrong engine keeps the mark).
+const STAGED: u16 = 0x8000;
+
+/// Whether `ev` is a mark of this kind that its controller has answered and that is not staged.
+fn answered(ev: &Event) -> bool {
+    chosen::link_of(ev) == Some(ENTRY_COPY_LINK)
+        && !chosen::pending(ev)
+        && (ev.b >> 16) as u16 & STAGED == 0
+}
+
+/// The entry `e` of the card and face a copy value names, as it enters when it enters as that
+/// card: its own entry, with its own "may enter as a copy" kept. That is a different ability from
+/// the one just applied, so it is asked once more with a fresh mark (CR 614.5, 616.2, 707.5, 614.12).
+pub(crate) fn copied_entry(prog: &dyn Program, v: u32) -> Entry {
+    let face = copy_val::face(v);
+    let mut e = own::active_entry(prog, copy_val::card(v), face).unwrap_or(Entry::NONE);
+    if wrong_asks_once() {
+        e.copy = gx_prog::spell::Cond::NONE;
+    }
+    e
+}
+
+/// Wrong engine `entry-copy-asks-once` is on (debug builds only): the copied card's own copy
+/// condition is dropped, so what it copied is never asked again (CR 707.5).
+fn wrong_asks_once() -> bool {
+    gx_state::mutant::on("entry-copy-asks-once")
+}
+
+/// The most answers in a row one entry holds: a frame's payload words over a record's. One more is
+/// a counted capacity stall (it takes as many different copiers that copied nothing).
+const MAX_CHAIN: usize = crate::control::replace::MAX_PAY / RECORD_WORDS;
+
+/// The permanents an entering object was told to copy so far, in order: each but the last is a card
+/// that may itself enter as a copy, so it was asked again (CR 707.5, 614.5). The state of the entry
+/// after an answer is the copied value and whether some ability that asked said "enters tapped";
+/// nothing else is added by an answer, and tapped never goes away.
+///
+/// [`Chain::had`] names the states the entry was already in. An answer that leads back to one is not
+/// offered: it would be a lap of an optional loop, which a player may run any number of times and
+/// then must leave by another choice (CR 733.2), and that other choice is offered now. So a chain has
+/// at most two answers for each different value on the battlefield, and it ends whatever is picked.
+pub(crate) struct Chain {
+    vals: [u32; MAX_CHAIN],
+    n: usize,
+    /// Whether the printed card's own ability says "enters tapped".
+    tapped: bool,
+}
+
+impl Chain {
+    /// No answer yet, for an object with the printed entry `printed`.
+    pub(crate) fn new(printed: &Entry) -> Self {
+        Self {
+            vals: [0; MAX_CHAIN],
+            n: 0,
+            tapped: tapped(printed),
+        }
+    }
+
+    /// Takes the staged record `words` when it is an answer for `me`; whether it is one.
+    pub(crate) fn take(&mut self, me: u32, words: &[u16]) -> bool {
+        record_from_words(words).is_some_and(|rec| {
+            rec.scope == me
+                && rec.routine == BUILTIN_ENTRY_COPY_ROUTINE
+                && self.push(copy_val::from_regs(rec.regs)).is_some()
+        })
+    }
+
+    /// Takes the answers for `me` at the head of `rows`, their words in `staging`; how many.
+    fn read(&mut self, me: u32, rows: &[Event], staging: &[u16]) -> usize {
+        rows.iter()
+            .take_while(|r| {
+                r.event_kind() == Some(K::CeAdd)
+                    && staging
+                        .get(r.a as usize..)
+                        .is_some_and(|w| self.take(me, w))
+            })
+            .count()
+    }
+
+    fn push(&mut self, v: u32) -> Option<()> {
+        *self.vals.get_mut(self.n)? = v;
+        self.n += 1;
+        Some(())
+    }
+
+    /// The value the entry has now, `None` for the printed one.
+    pub(crate) fn last(&self) -> Option<u32> {
+        self.vals.get(self.n.checked_sub(1)?).copied()
+    }
+
+    /// The entry as it is now, with nothing left to copy: the last copied card's, else `printed`.
+    fn entry(&self, prog: &dyn Program, printed: Entry) -> Entry {
+        let mut e = self.last().map_or(printed, |v| copied_entry(prog, v));
+        e.copy = gx_prog::spell::Cond::NONE;
+        e
+    }
+
+    /// Whether the entry is tapped after its first `n` answers: the ability that asked for each of
+    /// them is the printed card's, then that of the card copied before.
+    fn tapped_after(&self, prog: &dyn Program, n: usize) -> bool {
+        let mut asked = self.vals.iter().take(n.saturating_sub(1));
+        n > 0 && (self.tapped || asked.any(|&v| tapped(&copied_entry(prog, v))))
+    }
+
+    /// Whether copying the value `v` next gives a state the entry was already in.
+    pub(crate) fn had(&self, prog: &dyn Program, v: u32) -> bool {
+        if gx_state::mutant::on("entry-copy-offers-had-states") {
+            return false;
+        }
+        let next = self.tapped_after(prog, self.n + 1);
+        let blind = gx_state::mutant::on("entry-copy-chain-blind-to-tapped");
+        (1..=self.n).any(|k| {
+            self.vals.get(k - 1) == Some(&v) && (blind || self.tapped_after(prog, k) == next)
+        })
+    }
+}
+
+/// Whether the "may enter as a copy" of `e` says "enters tapped".
+fn tapped(e: &Entry) -> bool {
+    e.copies().is_some_and(|(_, t)| t)
+}
+
+/// Stages the entry of every move whose "enter as a copy" mark is answered (the answers made at
+/// the read-ahead stage, before phase 1), and the record of each copy. `pay` is the batch's
+/// payload staging and the words of it in use. Nothing happens for a batch with no such mark.
+pub(crate) fn restage<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    pay: (&mut [u16], usize),
+) -> Result<(), ReplError>
+where
+    G::Derived: Buffer,
+{
+    let (staging, mut used) = pay;
+    let mut i = 0;
+    while i < rows.n {
+        let mark = *rows.ev.get(i).ok_or(ReplError::Staging)?;
+        if !answered(&mark) {
+            i += 1;
+            continue;
+        }
+        // Wrong engine `entry-copy-after-the-triggers`: the mark stays for the late record.
+        let late = late_record() || pumped();
+        if late {
+            let b = mark.b | u32::from(STAGED) << 16;
+            *rows.ev.get_mut(i).ok_or(ReplError::Staging)? = Event { b, ..mark };
+        } else {
+            rows.remove(i);
+        }
+        let Some(mi) = (0..i).rev().find(|&j| {
+            rows.ev.get(j).is_some_and(|m| {
+                m.event_kind() == Some(K::ZoneMove) && super::made_ref(m) == mark.a
+            })
+        }) else {
+            continue;
+        };
+        let value = (mark.b >> 16) as u16;
+        used = one(g, d, pcx, rows, mi, (value, staging, used))?;
+        i = mi + 1;
+    }
+    Ok(())
+}
+
+/// A free record index no staged `CeAdd` row of `rows` already claims.
+fn free_record<G: EmitStore + ?Sized>(g: &mut G, staged: &[Event]) -> Option<usize> {
+    let r = g.regions();
+    (0..r.ce.len()).find(|&k| {
+        r.ce_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) != 0)
+            && !staged
+                .iter()
+                .any(|e| e.event_kind() == Some(K::CeAdd) && e.c() as usize == k)
+    })
+}
+
+/// The slot of the permanent a mark's answer `value` names, if it is still a phased-in permanent
+/// on the battlefield.
+fn chosen_slot<G: EmitStore + ?Sized>(g: &mut G, value: u16) -> Option<usize> {
+    let si = usize::from(value.checked_sub(1)?);
+    let r = g.regions();
+    let s = r.slots.get(si)?;
+    (s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT == 0).then_some(si)
+}
+
+/// The record of an object `me` that is a copy: scoped to it, lasting while it is on the battlefield.
+fn record(me: u32, ctl: u8, regs: [i16; 3], (routine, layer): (u16, u8)) -> CeRecord {
+    let mut rec = CeRecord {
+        src: me,
+        until: me,
+        scope: me,
+        routine,
+        part: 0,
+        layer,
+        dur_kind: dur::WHILE_ON_BATTLEFIELD,
+        regs,
+        ..CeRecord::ZERO
+    };
+    rec.set_controller(ctl);
+    rec.set_flags(ce_flag::LOCKED);
+    rec
+}
+
+/// Stages at `at` the record that makes `me` a copy with the value `v`, its words at `used` of
+/// `staging`; whether it did (no one to choose, or the late wrong engine, stages none). No free
+/// record or no room is a counted capacity stall.
+fn stage_record<G: EmitStore + Source>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    (me, batch, v): (u32, u16, u32),
+    (staging, used): (&mut [u16], usize),
+) -> Result<bool, ReplError> {
+    let chooser = chosen::chooser_in(g, rows.rows(), at, me);
+    let Some(ctl) = chooser.filter(|_| !late_record()) else {
+        return Ok(false);
+    };
+    let k = free_record(g, rows.rows()).ok_or(ReplError::Staging)?;
+    let rec = record(
+        me,
+        ctl,
+        copy_val::to_regs(v),
+        (BUILTIN_ENTRY_COPY_ROUTINE, layer::L1A),
+    );
+    let words = staging
+        .get_mut(used..used + RECORD_WORDS)
+        .ok_or(ReplError::Staging)?;
+    record_to_words(&rec, words);
+    let ev = Event::new(K::CeAdd, batch)
+        .with_a(used as u32)
+        .with_c(k as u32);
+    insert(rows, at, ev)?;
+    Ok(true)
+}
+
+/// Wrong engines `entry-copy-after-the-triggers` and `entry-copy-takes-the-pump` (debug builds
+/// only): the copy's record is written by a batch of its own after the entering batch, so what
+/// watched the entry saw the printed card (CR 603.6a); or the copy also takes the size the copied
+/// permanent has now above its printed one (CR 707.2).
+#[cold]
+#[inline(never)]
+pub(crate) fn wrong_records<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &Rows<'_>,
+) -> Result<(), crate::act::ActError>
+where
+    G::Derived: Buffer,
+{
+    let (late, pump) = (late_record(), pumped());
+    if !late && !pump {
+        return Ok(());
+    }
+    for (i, mark) in rows.rows().iter().enumerate() {
+        if chosen::link_of(mark) != Some(ENTRY_COPY_LINK) {
+            continue;
+        }
+        let value = (mark.b >> 16) as u16 & !STAGED;
+        let Some(h) = chosen_slot(g, value) else {
+            continue;
+        };
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        let v = d.view();
+        let Some(c) = chars::get(&v, h) else {
+            continue;
+        };
+        let (power, copy) = (chars::power(&v, h).unwrap_or(0), c.copy);
+        let printed = chars::face_of(pcx.prog, copy).power;
+        let Some(ctl) = chosen::chooser_in(g, rows.rows(), i, mark.a) else {
+            continue;
+        };
+        let mut recs = [None, None];
+        if late {
+            recs[0] = Some(record(
+                mark.a,
+                ctl,
+                copy_val::to_regs(copy),
+                (BUILTIN_ENTRY_COPY_ROUTINE, layer::L1A),
+            ));
+        }
+        if pump {
+            let delta = power - printed;
+            recs[1] = Some(record(
+                mark.a,
+                ctl,
+                [delta, delta, 0],
+                (gx_view::ce::BUILTIN_MOD_PT_ROUTINE, layer::L7C),
+            ));
+        }
+        for rec in recs.into_iter().flatten() {
+            let Some(k) = free_record(g, &[]) else {
+                continue;
+            };
+            let mut words = [0u16; RECORD_WORDS];
+            record_to_words(&rec, &mut words);
+            let ev = Event::new(K::CeAdd, 0).with_c(k as u32);
+            crate::act::act::<J, L, G>(g, d, log, pcx, &[ev], &[], &words)?;
+        }
+    }
+    Ok(())
+}
+
+/// Stages move `mi`'s entry for the answer `value`; returns the payload words in use after it.
+#[inline(never)]
+fn one<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    mi: usize,
+    (value, staging, mut used): (u16, &mut [u16], usize),
+) -> Result<usize, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let mv = *rows.ev.get(mi).ok_or(ReplError::Staging)?;
+    let Some((si, Some(printed))) = own::entering_move(g, pcx.prog, rows.rows(), &mv, true, false)
+    else {
+        return Ok(used);
+    };
+    let mut chain = Chain::new(&printed);
+    let me = super::made_ref_of(g, &mv, si);
+    let mut at = mi + 1;
+    while rows
+        .ev
+        .get(at)
+        .is_some_and(|r| at < rows.n && super::meld::is_child_after_move(r) && r.a == me)
+    {
+        at += 1;
+    }
+    // The records of the answers before this one, oldest first.
+    let first = at;
+    at += chain.read(me, rows.rows().get(at..).unwrap_or(&[]), staging);
+    let mut e = chain.entry(pcx.prog, printed);
+    let mut value_copied = None;
+    if let Some(h) = chosen_slot(g, value) {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        value_copied = chars::get(&d.view(), h).map(|c| c.copy);
+    }
+    if let Some(v) = value_copied {
+        if !gx_state::mutant::on("entry-copy-keeps-printed-entry") {
+            e = copied_entry(pcx.prog, v);
+        }
+        let staged = stage_record(g, rows, at, (me, mv.batch, v), (staging, used))?;
+        if staged {
+            used += RECORD_WORDS;
+            at += 1;
+        }
+        chain.push(v).ok_or(ReplError::Staging)?;
+        // The copied card may itself enter as a copy: ask again (CR 707.5, 614.5). The records stay
+        // until the last answer, for the [`Chain`] the next question reads.
+        if staged && e.copies().is_some() {
+            insert(rows, at, chosen::mark_row(mv.batch, me, ENTRY_COPY_LINK))?;
+            return Ok(used);
+        }
+        e.copy = gx_prog::spell::Cond::NONE;
+    }
+    let lost = value_copied.is_none() && gx_state::mutant::on("entry-copy-declined-loses-tapped");
+    if chain.tapped_after(pcx.prog, chain.n) && !lost {
+        e.flags |= flags::TAPPED;
+    }
+    // Only the last answer is what the object is: the earlier records go.
+    while at > first + 1 {
+        rows.remove(first);
+        at -= 1;
+    }
+    if super::remove_all::check(g, d, pcx, (si, super::meld::face(rows.rows(), &mv)), &mv)? {
+        return Ok(used);
+    }
+    let seat = super::entry_seat(g, pcx.prog, si, &mv);
+    let mut acc: grant::Counters = [(0, 0); grant::KINDS];
+    (at, _) = own::apply_own(g, d, pcx, rows, &mut acc, (mi, at, si, me, &mv, &e))?;
+    if let Some(c) = e.counted() {
+        let n = super::counted_amount(g, d, pcx, c, (si, &mv))?;
+        grant::add_counter(&mut acc, e.counters[0].0, n)?;
+    }
+    for (id, n) in acc {
+        if n == 0 {
+            break;
+        }
+        super::insert_counter(rows, at, mv.batch, me, seat, (id, n))?;
+        at += 1;
+    }
+    if e.flags & flags::ECHO != 0
+        && let Some(seat) = chosen::chooser_in(g, rows.rows(), at, me)
+    {
+        insert(rows, at, super::echo::seat_row(me, seat, mv.batch))?;
+        at += 1;
+    }
+    if e.prepared {
+        super::prepared::rows(g, pcx.prog, rows, (at, si, me, &mv))?;
+    }
+    Ok(used)
+}

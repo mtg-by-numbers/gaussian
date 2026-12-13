@@ -44,28 +44,83 @@ pub(super) fn held_back(pool: &Pool, cost: &[u8; 8], later: &Pool) -> Option<Poo
     (held != [0; 6]).then_some(held)
 }
 
+/// The units of `pool` that paying `cost` takes: each coloured and colourless
+/// pip from its own type, each generic pip from colourless, else the lowest
+/// colour with a unit left (the engine's order). `None` when `pool` cannot pay.
+pub(super) fn spent_pool(pool: &Pool, cost: &[u8; 8]) -> Option<Pool> {
+    let mut spend: Pool = core::array::from_fn(|t| u32::from(cost[t]));
+    if (0..6).any(|t| spend[t] > pool[t]) {
+        return None;
+    }
+    for _ in 0..cost[7] {
+        let t = [5, 0, 1, 2, 3, 4]
+            .into_iter()
+            .find(|&t| pool[t] > spend[t])?;
+        spend[t] += 1;
+    }
+    Some(spend)
+}
+
 impl Driver<'_> {
-    /// The coloured pips of the casts `by` makes after action `at`.
+    /// Takes the units a mana ability's own cost spends out of `by`'s sticky
+    /// mana first, before it runs: a unit that never expires and is spent is
+    /// gone, so what the ability adds does not inherit the mark (CR 106.4).
+    pub(super) fn sticky_pays_ability(&mut self, by: usize, source: &str, index: u8) {
+        if self.sticky_mana.get(by).is_none_or(|s| *s == [0; 6]) {
+            return;
+        }
+        let Ok(crate::dsl::Arg::Handle(h)) = self.handle(source) else {
+            return;
+        };
+        let Some(Some(cost)) = self.eng.printed_ability_pips(&h, index) else {
+            return;
+        };
+        let Ok(pool) = self.pool_of(by) else {
+            return;
+        };
+        if let Some(spent) = spent_pool(&pool, &cost) {
+            let row = &mut self.sticky_mana[by];
+            (0..6).for_each(|t| row[t] -= row[t].min(spent[t]));
+        }
+    }
+
+    /// The coloured pips of the casts and the activations `by` makes after
+    /// action `at` (CR 601.2h, 602.2b).
     pub(super) fn later_pips(&mut self, at: usize, by: usize) -> Pool {
         let mut later = [0u32; 6];
-        let casts: Vec<_> = self
+        let acts: Vec<_> = self
             .case
             .actions
             .get(at + 1..)
             .unwrap_or(&[])
             .iter()
             .collect();
-        for a in casts {
-            let Act::Cast { by: b, card, x, .. } = a else {
-                continue;
+        for a in acts {
+            let pips = match a {
+                Act::Cast { by: b, card, x, .. } if *b == by => {
+                    let Ok(crate::dsl::Arg::Handle(h)) = self.handle(card) else {
+                        continue;
+                    };
+                    self.eng.printed_pips(&h, 0, *x).flatten()
+                }
+                Act::Activate {
+                    by: b,
+                    source,
+                    ability,
+                    producing,
+                    ..
+                } if *b == by => {
+                    let Ok(crate::dsl::Arg::Handle(h)) = self.handle(source) else {
+                        continue;
+                    };
+                    let Ok(index) = self.printed(source, *ability, producing.as_deref()) else {
+                        continue;
+                    };
+                    self.eng.printed_ability_pips(&h, index).flatten()
+                }
+                _ => None,
             };
-            let Ok(crate::dsl::Arg::Handle(h)) = self.handle(card) else {
-                continue;
-            };
-            if let Some(Some(p)) = (*b == by)
-                .then(|| self.eng.printed_pips(&h, 0, *x))
-                .flatten()
-            {
+            if let Some(p) = pips {
                 (0..6).for_each(|t| later[t] += u32::from(p[t]));
             }
         }
@@ -140,6 +195,10 @@ impl Driver<'_> {
         match prep {
             Some(p) if !p.2 => Ok((self.hold_unnamed(by, &p.3)?, true)),
             None if !mana => Ok((self.hold_back_ability((at, by), (source, index))?, false)),
+            None if mana => {
+                self.sticky_pays_ability(by, source, index);
+                Ok((None, false))
+            }
             _ => Ok((None, false)),
         }
     }
@@ -212,5 +271,25 @@ impl Driver<'_> {
             *row = core::array::from_fn(|t| saved[t].min(pool[t]));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spent_pool_takes_generic_from_colourless_then_the_lowest_colour() {
+        // {1}{G}: the green pip, then the generic one from colourless.
+        let cost = [0, 0, 0, 0, 1, 0, 0, 1];
+        assert_eq!(
+            spent_pool(&[0, 1, 0, 0, 1, 1], &cost),
+            Some([0, 0, 0, 0, 1, 1])
+        );
+        assert_eq!(
+            spent_pool(&[0, 1, 0, 0, 1, 0], &cost),
+            Some([0, 1, 0, 0, 1, 0])
+        );
+        assert_eq!(spent_pool(&[0, 0, 0, 0, 1, 0], &cost), None);
     }
 }

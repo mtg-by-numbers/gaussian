@@ -38,7 +38,7 @@
 use gx_encode::view::SeatFacts;
 use gx_encode::{Pending, SeatView};
 use gx_state::zone::status;
-use gx_view::chars::kw;
+use gx_view::chars::{self, kw};
 
 use super::Memory;
 use super::board::{Board, Creature};
@@ -59,9 +59,10 @@ pub(super) fn has_any(c: &Creature, mask: u64) -> bool {
     c.keywords & mask != 0
 }
 
-/// The damage a creature deals: its power, never below zero (CR 510.1a).
+/// The damage a creature deals: its power, or its toughness when a rule says
+/// so, never below zero (CR 510.1a, 510.1c). The engine's own read.
 pub(super) fn power(c: &Creature) -> i32 {
-    i32::from(c.power).max(0)
+    chars::combat_damage(i32::from(c.power), i32::from(c.toughness), c.by_toughness) as i32
 }
 
 /// How much more damage `c` can take: its toughness less marked damage
@@ -362,7 +363,7 @@ pub(super) fn choose(
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMANDER_LOSS, block_combat, kills, rem_tough, trample_overflow};
+    use super::{COMMANDER_LOSS, block_combat, kills, power, rem_tough, trample_overflow};
     use crate::hbot::board::Creature;
     use gx_view::chars::kw;
 
@@ -374,6 +375,19 @@ mod tests {
             keywords,
             ..Creature::default()
         }
+    }
+
+    /// CR 510.1c: a 0/5 under the rule deals 5, and kills a 3/5 blocker.
+    #[test]
+    fn a_toughness_creature_deals_its_toughness() {
+        let a = Creature {
+            by_toughness: true,
+            ..cre(0, 5, 0)
+        };
+        assert_eq!(power(&a), 5, "a 0/5 under the rule deals 5 (CR 510.1c)");
+        assert_eq!(power(&cre(0, 5, 0)), 0, "a 0/5 without it deals 0");
+        let (dead, _) = block_combat(&cre(1, 5, 0), core::slice::from_ref(&a));
+        assert!(dead, "5 damage kills a 1/5 attacker (CR 510.1c)");
     }
 
     /// CR 510.1a: negative power deals no damage, so a 0/5 blocker is unhurt

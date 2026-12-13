@@ -90,11 +90,19 @@ group! {
     /// for abilities only pays no mana ability's cost (wrong, CR 106.6,
     /// 601.2g, 605.1a).
     CoupledCostSkipsAbilityMana,
+    /// A source that costs mana and adds a count from the board is listed as
+    /// adding one (wrong, CR 605.3b, 608.2h).
+    CoupledCountedAddsOne,
     /// Potential omits zero-mana counter-removing mana abilities (wrong, CR 122.6, 605.3a).
     CounterManaPotentialIgnored,
     /// A permanent tapped for another source's cost still pays its own mana
     /// (wrong, CR 118.10, 605.1a, 601.2g).
     TapCostSourceKeepsMana,
+    /// Mana restricted to abilities of sources in any zone is read as the
+    /// battlefield's, so it pays no cycling ability from a hand (wrong, CR
+    /// 106.6, 109.2c, 602.2b, 702.29a). Engine point `mana-any-zone-ignored`
+    /// in `gx-core::control::admit`.
+    AnyZoneFlagIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -144,11 +152,13 @@ pub const POINTS: &[(M, &str)] = &[
         M::CoupledCostSkipsAbilityMana,
         "coupled-cost-skips-ability-mana",
     ),
+    (M::CoupledCountedAddsOne, "coupled-counted-adds-one"),
     (
         M::CounterManaPotentialIgnored,
         "counter-mana-potential-ignored",
     ),
     (M::TapCostSourceKeepsMana, "tap-cost-source-keeps-mana"),
+    (M::AnyZoneFlagIgnored, "mana-any-zone-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -238,6 +248,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["artifact-ability-mana-rejects-cycling-an-artifact-card-in-hand"],
     ),
     (
+        M::AnyZoneFlagIgnored,
+        &["106.6"],
+        &["artifact-ability-mana-of-any-source-pays-cycling-an-artifact-card-in-hand"],
+    ),
+    (
         M::CoupledFilterTapOnly,
         &["605.3a", "601.2g"],
         &["paid-and-repeatable-mana-filters-pay-a-cast"],
@@ -274,6 +289,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CoupledCostSkipsAbilityMana,
         &["106.6", "601.2g"],
         &["mana-for-abilities-only-pays-a-mana-abilitys-cost"],
+    ),
+    (
+        M::CoupledCountedAddsOne,
+        &["605.3b", "601.2g"],
+        &["a-paid-source-that-adds-one-for-each-land-pays-a-cast"],
     ),
     (
         M::CounterManaPotentialIgnored,
@@ -315,6 +335,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs",
     ),
     (M::AbilityRestrictionIgnoresZone, "gx-core::control::admit"),
+    (M::AnyZoneFlagIgnored, "gx-core::control::admit"),
     (
         M::CoupledFilterTapOnly,
         "gx-core::control::activate::potential::coupled",
@@ -342,6 +363,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::CoupledCostSkipsAbilityMana,
         "gx-core::mana::coupled",
+    ),
+    (
+        M::CoupledCountedAddsOne,
+        "gx-core::control::activate::potential::coupled",
     ),
     (
         M::CounterManaPotentialIgnored,
@@ -377,8 +402,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledCostSkipsMulti
         | M::CoupledCostSkipsAbilityMana
         | M::CoupledBundlesFirstOnly
+        | M::CoupledCountedAddsOne
         | M::CounterManaPotentialIgnored
-        | M::TapCostSourceKeepsMana => None,
+        | M::TapCostSourceKeepsMana
+        | M::AnyZoneFlagIgnored => None,
     }
 }
 

@@ -117,17 +117,8 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if least == 0 {
         return true;
     }
-    let one = Ability {
-        cost: super::xcost::with_x(ab, least),
-        ..*ab
-    };
     let mut af = super::afford::Afford::new();
-    if super::flex::any(&one) {
-        super::flex::pays(cx, seat, slot, &one, &mut af)
-    } else {
-        super::afford::pays(cx, seat, slot, &one, &mut af)
-    }
-    .unwrap_or(false)
+    super::xcost::pays_at(cx, (seat, slot), ab, least, &mut af).unwrap_or(false)
 }
 
 /// The frame's ability stack object.

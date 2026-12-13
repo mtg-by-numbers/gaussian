@@ -47,6 +47,8 @@ pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
         Some("CreateTokens") => super::super::tokens::effects(args(op)),
         Some("DealDamage") if !empty(args(op).get("additional")) => deal_damage_parts(args(op)),
         Some("Keyword") => super::super::tokens::keyword_actions(args(op)),
+        // Phase out of a union of sets: one act per set, in one batch (CR 702.26a, 608.2f).
+        Some("KeywordEach") => super::super::keyword_act::keyword_each(args(op)).map(unions::batch),
         _ => unions::expand(op),
     }
 }

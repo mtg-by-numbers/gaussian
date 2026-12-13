@@ -589,9 +589,9 @@ static_ci() {
 	# pull requests themselves: on a pull request its own, in a merge group every entry of the group.
 	step owner-ok policy python3 tools/ci/owner_ok.py --base "$BASE"
 	step owner-ok-tests python3 -m unittest tools/ci/test_owner_ok.py
-	# A pull request that touches what the gated bench rows read (tools/ci/benched.py) needs the label
-	# benched=true, read live. Pull request set only: the merge group and main's full gate run the bench.
-	[ "$PR" != 1 ] || step benched policy python3 tools/ci/benched.py --base "$BASE"
+	# Says when a pull request touches what the gated bench rows read and opsd has not measured it yet. It
+	# only reports: opsd holds that merge (#3457). Pull request set only: main's full gate runs the bench.
+	[ "$PR" != 1 ] || TIER=report step benched policy python3 tools/ci/benched.py --base "$BASE"
 	step benched-tests python3 -m unittest tools/ci/test_benched.py
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
@@ -610,12 +610,10 @@ static_ci() {
 static_ci_more() {
 	# A pipeline change lands alone in its merge group (the plan job of gate.yml), on a fake API.
 	step solo-tests python3 -m unittest tools/ci/test_solo.py tools/ci/test_group_base.py
-	# Python suites that had no step (#1576). Same-named files (test_lab, test_workflows) get separate steps:
+	# Python suites that had no step (#1576). Same-named files (test_workflows) get separate steps:
 	# unittest loads each by its file name, so two in one run would shadow each other.
 	# tools/ci/test_workflows.py runs in workflows-tests, and tools/orch/test_preflight.py inside the
 	# stamped orch-tests step (test_orch.py runs it), so neither has a step of its own here.
-	step lab-tests python3 -m unittest tools/ci/test_lab.py
-	step labkit-tests python3 -m unittest tools/ci/labkit/test_lab.py
 	step ci-more-tests python3 -m unittest tools/ci/test_queue.py tools/ci/test_queue_stats.py tools/ci/test_redfirst.py
 	step static-workflows-tests python3 -m unittest tools/static/test_workflows.py
 }

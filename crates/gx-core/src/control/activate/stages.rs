@@ -166,6 +166,9 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let produced = earlier | mana_trigger::produced(cx.g, seat, &pool);
         mana_trigger::tap_for_mana(cx, seat, src, produced)?;
     }
+    // CR 605.1b, 605.4a: the sacrifice rows the ability's own sacrifices pended
+    // run now, after the mana it made was read for "tapped for mana" above.
+    mana_trigger::sacrificed_for_mana(cx, seat)?;
     // Every part is paid and the mana is added: the activation stands (CR
     // 605.3b), so a marked mana ability's mark closes.
     if marked(cx, f) {

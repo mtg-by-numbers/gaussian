@@ -108,6 +108,31 @@ pub mod link {
     /// sweep frees it when the next turn begins, and CR 514.2 ends the effect
     /// in the cleanup step, after which nothing reads it.
     pub const TURN_RULE: u16 = 0x7E08;
+    /// The first of eight ids, one for each ability index of a face (the id is
+    /// `ONCE_TAKEN + index`): the action "you may do it, but only once each
+    /// turn" of a triggered ability was taken this turn (CR 603.2h, 400.7).
+    /// The value is the tag of the ability's source (`trigger::link::tag`), so
+    /// a new object is a new source, a copy of the card has its own limit, and
+    /// the row is the object's, not its controller's. The owner is the ability
+    /// on the stack as the action is taken (live then, as a `LinkSet` needs;
+    /// the source may be gone as it resolves), one row for each (owner, id,
+    /// value) (`LINK_BY_VALUE`); readers match id and value and never ask the
+    /// owner, so the row outlives the ability that wrote it. Per-turn: the
+    /// sweep frees it when the next turn begins. Tag-valued, so the canonical
+    /// order rewrites the slot (`gx-blob::canon`).
+    pub const ONCE_TAKEN: u16 = 0x7E10;
+    /// How many ability indexes [`ONCE_TAKEN`] has an id for.
+    pub const ONCE_TAKEN_N: u8 = gx_prog::spell::cond::ONCE_TAKEN_N;
+    /// Id on a declared attacker holding the seats it was declared against as a
+    /// player (bits 0 to 7, one bit a seat) and the turn plan's `step_no` of the
+    /// declare attackers step that declared it (bits 8 to 15), so a second combat
+    /// phase does not count the first (CR 508.1, 508.6, 601.3). Written with the
+    /// declaration, on one attacker of each seat, and only in a program with a face cast only if its caster was attacked; an attack on a
+    /// planeswalker or a battle (CR 508.1b) and a creature put onto the battlefield
+    /// attacking (CR 508.4) write none. The reader matches id and value and
+    /// never asks the owner, so the row stays when the attacker leaves
+    /// the battlefield (CR 400.7); the turn sweep frees it. Per-turn.
+    pub const ATTACKED_SEATS: u16 = 0x7E09;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -220,11 +245,15 @@ pub mod link {
     /// high byte, one mark for each row (`LINK_BY_VALUE`), read as the spell becomes
     /// cast (`mana::rider::triggers`). An object-lifetime mark (CR 400.7).
     pub const MANA_WHEN_SPENT: u16 = 0x7F71;
+    /// Id of a staged "may enter as a copy" choice (CR 614.1c, 707.2): `value` is the chosen
+    /// permanent's slot plus 1, or 0 for none. The entry stage takes it out; it is never written.
+    pub const ENTRY_COPY: u16 = 0x7F72;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
         (PREPARED_COPY, "PREPARED_COPY"),
         (MANA_WHEN_SPENT, "MANA_WHEN_SPENT"),
+        (ENTRY_COPY, "ENTRY_COPY"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -240,6 +269,15 @@ pub mod link {
         (EXILE_HELD, "EXILE_HELD"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
+        (ONCE_TAKEN, "ONCE_TAKEN_0"),
+        (ONCE_TAKEN + 1, "ONCE_TAKEN_1"),
+        (ONCE_TAKEN + 2, "ONCE_TAKEN_2"),
+        (ONCE_TAKEN + 3, "ONCE_TAKEN_3"),
+        (ONCE_TAKEN + 4, "ONCE_TAKEN_4"),
+        (ONCE_TAKEN + 5, "ONCE_TAKEN_5"),
+        (ONCE_TAKEN + 6, "ONCE_TAKEN_6"),
+        (ONCE_TAKEN + 7, "ONCE_TAKEN_7"),
+        (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
@@ -268,7 +306,11 @@ pub mod link {
     /// [`CARD`]. `gx-blob::canon` mirrors this predicate (pinned equal by
     /// `crates/gx-scenario/tests/blob_link_tag.rs`) and rewrites `value`'s
     /// slot during canonical order.
-    pub const TAG_VALUED: &[(u16, u16)] = &[CARD, (PREPARED_COPY, PREPARED_COPY)];
+    pub const TAG_VALUED: &[(u16, u16)] = &[
+        CARD,
+        (PREPARED_COPY, PREPARED_COPY),
+        (ONCE_TAKEN, ONCE_TAKEN + ONCE_TAKEN_N as u16 - 1),
+    ];
 
     /// Every named link id in [`ALL`] whose `value` is not an object tag
     /// (seat masks, choice indices, counters, modes, permits, delayed row
@@ -277,6 +319,7 @@ pub mod link {
     pub const NON_TAG_VALUED: &[u16] = &[
         EXERT,
         MANA_WHEN_SPENT,
+        ENTRY_COPY,
         UNEARTHED,
         ECHO,
         CHOSEN_TYPE,
@@ -291,6 +334,7 @@ pub mod link {
         EXILE_HELD,
         PERMIT_TYPES,
         TURN_RULE,
+        ATTACKED_SEATS,
         MODES_GAME,
         MODES_TURN,
         ATTACKS_TURN,
@@ -489,6 +533,29 @@ pub fn damage_seats<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u
     0
 }
 
+/// Whether `seat` was declared as a player against by an attacker of the step
+/// whose turn plan `step_no` is `step` (any step for `None`; CR 508.1, 508.6), from the rows of
+/// [`link::ATTACKED_SEATS`]: matched by id and value, never by owner, so an
+/// attacker that has left the battlefield still counts. One bitmap test when
+/// the pool holds no row.
+pub fn attacked_in_step<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    seat: u8,
+    step: Option<u8>,
+) -> bool {
+    let r = g.regions();
+    if seat > 7 || crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
+    used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|rec| {
+            rec.link == link::ATTACKED_SEATS
+                && step.is_none_or(|t| rec.value >> 8 == u16::from(t))
+                && rec.value & (1 << seat) != 0
+        })
+}
+
 /// The rules a resolving effect gave a seat until end of turn (CR 611.2a), the
 /// rows of [`link::TURN_RULE`].
 pub mod turn_rule {
@@ -531,6 +598,31 @@ pub const fn modes_link(hist: u8) -> Option<u16> {
         h::THIS_GAME => Some(link::MODES_GAME),
         _ => None,
     }
+}
+
+/// Whether the action "you may do it, but only once each turn" of the ability
+/// at index `idx` of the face of `source` was taken this turn (CR 603.2h): a
+/// live row of `ONCE_TAKEN + idx` holding the tag of `source`. The owner is not
+/// asked (it was the ability on the stack, long gone), so a source that left and
+/// came back is another object with no row (CR 400.7). One bitmap test when the
+/// pool holds no row at all, else one pass over the used rows.
+pub fn once_taken<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u32, idx: u8) -> bool {
+    if idx >= link::ONCE_TAKEN_N {
+        return false;
+    }
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
+    let (id, want) = (
+        link::ONCE_TAKEN + u16::from(idx),
+        crate::trigger::link::tag(source),
+    );
+    // Wrong on purpose under a mutant: every copy of the card shares one limit.
+    let any = gx_state::mutant::on("do-once-shared-by-copies");
+    used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|rec| rec.link == id && (any || rec.value == want))
 }
 
 /// The value of `source`'s live link row `id`, zero when it has none (one

@@ -51,13 +51,11 @@ pub trait Program {
     }
     /// The card types subtype id `id` belongs to, as 02-signature type bits
     /// (CR 205.3g to 205.3q; a creature type is also kindred); 0 by default.
-    fn subtype_types(&self, id: u16) -> u16 {
-        let _ = id;
+    fn subtype_types(&self, _id: u16) -> u16 {
         0
     }
     /// The printed name of subtype id `id` (CR 205.3); `None` by default.
-    fn subtype_name(&self, id: u16) -> Option<&str> {
-        let _ = id;
+    fn subtype_name(&self, _id: u16) -> Option<&str> {
         None
     }
     /// The static abilities of that face, in printed order. Empty by default.
@@ -66,8 +64,7 @@ pub trait Program {
         &[]
     }
     /// The card's [`layout`] (02-card-def `layout`); a program without one has only normal cards.
-    fn layout(&self, card: u16) -> u8 {
-        let _ = card;
+    fn layout(&self, _card: u16) -> u8 {
         layout::NORMAL
     }
     /// The meld partner card id and combined melded card id of meld card `card`
@@ -113,8 +110,7 @@ pub trait Program {
         None
     }
     /// The spell whose effect routine is `routine` (`Resolve`). None by default.
-    fn spell_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
-        let _ = routine;
+    fn spell_by_routine(&self, _routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
         None
     }
     /// Activated ability `i` of face `face` of card `card`, in printed order
@@ -142,9 +138,8 @@ pub trait Program {
     }
     /// The cards with a static ability, on any face, that works in a library, a
     /// hand or a graveyard (CR 113.6b, 604.3): bit `card % 64` of word `card /
-    /// 64`, a card past the end has none. `ce`'s build asks
-    /// [`statics`](Self::statics) for no other card in those zones, where most
-    /// cards of a game are. `None`, the default, knows nothing: ask them all.
+    /// 64`, a card past the end has none. `ce`'s build asks [`statics`](Self::statics)
+    /// for no other card in those zones. `None`, the default: ask them all.
     fn statics_off_field(&self) -> Option<&[u64]> {
         None
     }
@@ -188,11 +183,10 @@ pub trait Program {
     fn role_subtype(&self) -> u16 {
         0
     }
-    /// The program's subtype ids (02 "Subtypes in faces and filters") of
-    /// `Equipment` and `Aura` (CR 301.5, 303.4, 700.9), in that order; `0` for
-    /// one the program never names. Read only for a host that has an
-    /// attachment, by an attachment-state filter. The default finds them by name
-    /// (one walk of the subtype list); a program that has them to hand overrides it.
+    /// The subtype ids (02 "Subtypes in faces and filters") of `Equipment` and
+    /// `Aura` (CR 301.5, 303.4, 700.9), in that order; `0` for one never named.
+    /// Read only for a host with an attachment. The default finds them by name;
+    /// a program that has them to hand overrides it.
     fn attachment_subtypes(&self) -> [u16; 2] {
         let mut out = [0; 2];
         for id in 1..self.subtype_id_end() {
@@ -439,6 +433,10 @@ pub trait Program {
     fn has_casting(&self) -> bool {
         false
     }
+    /// Whether some spell has a mode with a cost of its own (CR 700.2h). False by default.
+    fn has_mode_costs(&self) -> bool {
+        false
+    }
     /// Whether some card has suspend (CR 702.62a), so the special action's
     /// listing, the upkeep and the counter watch look. False by default.
     fn has_suspend(&self) -> bool {
@@ -506,9 +504,9 @@ pub trait Program {
     }
     /// Whether some card has a "commits a crime" trigger, or a condition or
     /// count that reads the crime tally (CR 700.13, 500.4): a fact of the
-    /// program, so a spell or ability with its targets chosen looks for a
-    /// crime only when it is true, and a card that only asks whether a crime
-    /// was committed this turn finds it counted. False by default.
+    /// program, so a spell or ability looks for a crime only when it is true,
+    /// and a card that asks if one was committed this turn finds it counted.
+    /// False by default.
     fn has_crimes(&self) -> bool {
         false
     }
@@ -564,12 +562,9 @@ pub trait Program {
     fn has_restricted_mana(&self) -> bool {
         false
     }
-    /// The program's restricted-mana spell subtypes (CR 106.6, 205.3), in
-    /// class order: a unit of class `64 + k` may pay only a spell whose
-    /// printed face has subtype `mana_subtypes()[k]` (`gx-core`
-    /// `control::admit`'s mask). At most 64 ids, each the subtype of one
-    /// class; empty by default, so a program whose restricted mana names
-    /// only card types pays nothing more.
+    /// The restricted-mana spell subtypes (CR 106.6, 205.3), at most 64: a unit
+    /// of class `64 + k` pays only a spell with subtype `mana_subtypes()[k]`
+    /// (`gx-core::control::admit`). Empty by default.
     fn mana_subtypes(&self) -> &[u16] {
         &[]
     }
@@ -641,6 +636,15 @@ pub trait Program {
         let _ = (card, face);
         false
     }
+    /// The place, from 1, of creature subtype `id` among the program's at most 127
+    /// creature types, 0 for none: the class byte of `mana::OF_TYPE` mana (CR 106.6).
+    fn creature_rank(&self, _id: u16) -> u8 {
+        0
+    }
+    /// Whether any mana is limited to the type its source chose (`mana::OF_TYPE`).
+    fn chosen_type_mana(&self) -> bool {
+        false
+    }
     /// Whether subtype `id` is a creature type for changeling and
     /// `ALL_CREATURE_TYPES` (CR 205.3m, 702.73a). Consults [`Self::subtype_types`]
     /// when non-zero; falls back to excluding basic land subtypes otherwise.
@@ -664,11 +668,10 @@ pub trait Program {
         let _ = (card, face, i);
         static_cond::NONE
     }
-    /// Whether any face carries a dynamic static condition (a
-    /// [`static_cond`] code at or above [`static_cond::DYNAMIC`] other than
+    /// Whether any face carries a dynamic static condition (a [`static_cond`]
+    /// code at or above [`static_cond::DYNAMIC`] other than
     /// [`static_cond::UNLESS_OTHER_POWER`], CR 611.3a): then `ce` rebuilds
-    /// whenever any slot is dirty, and is refreshed on every pull that
-    /// refreshes `chars`. Implies [`Self::has_static_conds`].
+    /// whenever any slot is dirty. Implies [`Self::has_static_conds`].
     fn has_dynamic_static_conds(&self) -> bool {
         false
     }

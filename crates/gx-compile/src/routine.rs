@@ -35,6 +35,7 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
 
 use crate::filter::{self, Refusal, Site, Subtypes};
+pub use flow::once::compile_trigger_once;
 
 mod counter_test;
 mod guards;
@@ -53,6 +54,8 @@ mod choose_act;
 mod choose_among;
 mod choose_type;
 mod chosen;
+mod copy_spell;
+mod counters_each;
 mod counters_on;
 pub(crate) mod created;
 mod damage;
@@ -60,10 +63,12 @@ mod dest;
 mod discard;
 mod discard_this_way;
 mod each_obj;
+mod emblem;
 mod evmember;
 mod fight;
 mod flow;
 mod follow;
+mod turn_rule;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
@@ -71,9 +76,10 @@ pub mod keyword_act;
 mod library;
 pub(crate) mod linked;
 pub(crate) mod m1p;
-mod mana;
+pub(crate) mod mana;
 mod members;
 mod mill_this_way;
+mod reveal_top;
 use members::{one_obj, one_obj_ops};
 mod delayed_trigger;
 pub(crate) mod m1z_10;
@@ -85,6 +91,7 @@ pub mod pay;
 mod pay_any;
 mod pay_chosen;
 pub(in crate::routine) mod players;
+mod populate;
 pub mod prepared;
 mod proliferate;
 pub mod put_counter;
@@ -205,6 +212,12 @@ pub(crate) struct Text<'s> {
     became: Zone,
     /// It read `PlayerRef::EventSubject` ([`Compiled::reads_event_subject`]).
     reads_event_subject: bool,
+    /// The second property the body reads of the paid object: the engine
+    /// wrote it into choice word 0, read as `ctx.event_a` (CR 400.7j, 602.2b).
+    paid_second: Option<gx_ir::filter::Prop>,
+    /// The paid object itself rode in choice word 0 (`ctx.event_a`): its
+    /// property is read as the routine runs (CR 608.2h, 400.7j).
+    paid_object: bool,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
     /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
     /// deduplicated without clobbering target registers.
@@ -260,6 +273,8 @@ pub(crate) struct Text<'s> {
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
     pub(super) held: bool,
+    /// The face index of the ability's once-each-turn action ([`flow::once`]).
+    pub(super) once: Option<u8>,
     /// The target words gathered into set registers ([`word`]).
     words: Vec<Vec<u8>>,
 }
@@ -362,7 +377,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
         | Effect::AddManaWhenSpent(_)
-        | Effect::AddManaCounted { .. } => mana_line(e, c, t)?,
+        | Effect::AddManaCounted { .. } => mana::line_of(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
         Effect::Continuous(x) => crate::effects::line(x, c, t)?,
@@ -378,7 +393,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Modal(x) => modal::line(x, c, t)?,
         Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
         Effect::Pay(_) | Effect::PayMust(_) | Effect::PayBy(_) | Effect::PayPerCounter(..) => {
-            pay_line(e, c, t)?
+            pay::dispatch(e, c, t)?
         }
         Effect::ChooseAmong(lists) => choose_among::line(lists, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
@@ -393,6 +408,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
         Effect::MayCastThisTurn(_)
+        | Effect::TurnRule(_)
         | Effect::CreateShield(_)
         | Effect::PreventNext { .. }
         | Effect::PreventNextFromChosenSource { .. }
@@ -400,9 +416,11 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }
         | Effect::Proliferate(_)
+        | Effect::Populate(_)
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
         | Effect::BecomeMonarch(_)
+        | Effect::Venture(_)
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. }
@@ -419,13 +437,18 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 /// M1P and later effects dispatched out of [`line`].
 fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
+        Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
         Effect::AddCombatAfterThis
         | Effect::PutAttacking { .. }
         | Effect::PutSelfAttacking { .. } => m1p::combat::line(e, c, t)?,
         Effect::Fight { .. } | Effect::LoseGame(_) | Effect::ModesUnchosen { .. } => {
             m1p::fight::line(e, c, t)?
         }
-        Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
+        Effect::AddCountersEach { on, counter, count } => {
+            counters_each::line(on, *counter, *count, false, c, t)?
+        }
+        Effect::CreateEmblem(_) => emblem::line(t)?,
+        Effect::CopySpell(x) => copy_spell::line(x, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
@@ -439,35 +462,6 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
         _ => m1p::created::line(e, c, t)?,
-    }
-    Ok(())
-}
-
-/// Payment effects (CR 118.3, 118.12).
-fn pay_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    match e {
-        Effect::Pay(x) => pay::line(x, c, t),
-        Effect::PayMust(x) => pay::line_must(x, c, t),
-        Effect::PayBy(x) => pay::line_by(x, c, t),
-        Effect::PayPerCounter(x, k) => pay::line_per(x, *k, c, t),
-        _ => Err("compile:not a pay line".into()),
-    }
-}
-
-/// Mana-producing effects (CR 106.1, 106.3, 106.6).
-fn mana_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    match e {
-        Effect::AddManaChoice { .. } => flow::mana_pick(e, c, t)?,
-        Effect::AddMana(list) => add_mana(list, c, t),
-        Effect::AddManaMore(x) => mana::line(x, c, t)?,
-        Effect::AddManaRider(x) => mana::haste(x, c, t)?,
-        Effect::AddManaWhenSpent(x) => mana::when_spent(x, c, t)?,
-        Effect::AddManaCounted {
-            mana: m,
-            per,
-            count,
-        } => mana::counted(*m, *per, count, c, t)?,
-        _ => return Err("compile:not a mana line".into()),
     }
     Ok(())
 }
@@ -595,19 +589,26 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 /// Compiles a body's effects (its targets are the caller's); registers past
 /// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
-    compile_tried(b, st, false, Zone::Graveyard, false)
+    compile_tried(b, st, false, Zone::Graveyard, (false, None, false))
+}
+
+/// [`compile`] for an activated ability whose cost leg wrote the tapped
+/// object into choice word 0: the paid object's power is read from it as the
+/// routine runs (CR 400.7j, 608.2h).
+pub fn compile_paid_object(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
+    compile_tried(b, st, false, Zone::Graveyard, (false, None, true))
 }
 
 /// Compiles a triggered ability's body: "that player" names the player the
 /// trigger event does, `ctx.event_a` (D-M5; CR 603.2, 603.7c), and the card
 /// the source became is found in `became` ([`became_in`]).
 pub fn compile_trigger(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
-    compile_tried(b, st, true, became, false)
+    compile_tried(b, st, true, became, (false, None, false))
 }
 
 /// [`compile_trigger`] for a delayed trigger holding an object set (`ObjSet::Held`).
 pub fn compile_trigger_held(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
-    compile_tried(b, st, true, became, true)
+    compile_tried(b, st, true, became, (true, None, false))
 }
 
 /// Compiles `b` into a routine: `trigger` marks a triggered ability's body.
@@ -618,12 +619,12 @@ fn compile_tried(
     st: &Subtypes,
     trigger: bool,
     became: Zone,
-    held: bool,
+    held_once: (bool, Option<u8>, bool),
 ) -> Result<Compiled, Refusal> {
-    let first = compile_at(b, st, (trigger, became, held), None);
+    let first = compile_at(b, st, (trigger, became, held_once), None);
     match (&first, word::plan(b)) {
         (Err(e), Some(p)) if e == "compile:registers" => {
-            compile_at(b, st, (trigger, became, held), Some(&p)).or(first)
+            compile_at(b, st, (trigger, became, held_once), Some(&p)).or(first)
         }
         _ => first,
     }
@@ -632,7 +633,7 @@ fn compile_tried(
 fn compile_at(
     b: &Body,
     st: &Subtypes,
-    (trigger, became, held): (bool, Zone, bool),
+    (trigger, became, held_once): (bool, Zone, (bool, Option<u8>, bool)),
     plan: Option<&word::Plan>,
 ) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
@@ -651,6 +652,8 @@ fn compile_at(
         trigger,
         became,
         reads_event_subject: false,
+        paid_second: targets::paid_second(b),
+        paid_object: held_once.2,
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
@@ -668,7 +671,8 @@ fn compile_at(
         carry: None,
         found_live: false,
         chosen_pays: Vec::new(),
-        held,
+        held: held_once.0,
+        once: held_once.1,
         words: plan.map(|p| p.words.clone()).unwrap_or_default(),
     };
     // CR 608.2h: take each read target's original reference before the first

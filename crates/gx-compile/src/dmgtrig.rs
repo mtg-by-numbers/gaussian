@@ -79,14 +79,16 @@ pub fn this_bits(x: &DamageEvent) -> u8 {
 }
 
 /// Whether a damage row can read its event group, "that creature" (CR 603.2, 120.3):
-/// one occurrence names one object, the source or the recipient. Damage grouped by
-/// recipient with the source side has several sources in one record, and damage
-/// grouped by source with the recipient side has several recipients in one record;
-/// no group of objects is built for either, so both are refused by the caller.
+/// one occurrence names one object, the source or the recipient, and damage grouped
+/// by recipient names the sources that hit it, one member each (CR 510.2, 608.2c).
+/// Damage grouped by source with the recipient side has several recipients in one
+/// record; no group of objects is built for it, so the caller refuses it.
 pub fn groups(x: &DamageEvent) -> bool {
     match (x.per, row(x)) {
         (Per::SourceRecipient, _) => true,
-        (Per::Recipient, Ok((_, seat, _))) => seat & bits::ON_RECIPIENT != 0,
+        // The source side's group is the batch's sources that hit this recipient
+        // (`gx-core::trigger::dmgtrig::member`); the recipient side names one object.
+        (Per::Recipient, Ok(_)) => true,
         (Per::Source, Ok((_, seat, _))) => seat & bits::ON_RECIPIENT == 0,
         (Per::Recipient | Per::Source, Err(_)) => false,
     }

@@ -1,0 +1,119 @@
+//! `gx-scenario::vizier::answers`: the corpus's answers the engine takes in
+//! another shape: a named opponent at a question asked once for each of them
+//! (CR 702.116a), an empty list at an optional target stage (CR 115.6,
+//! 603.3d), a lone legal announcement (CR 107.3b), and a regeneration shield
+//! named by number (CR 701.19a, 616.1).
+
+use super::Driver;
+use crate::dsl::{Arg, Verb};
+use crate::run::engine::ShieldGroup;
+use gx_oracle::vizier::Refusal;
+use gx_oracle::vizier::case::Target;
+
+/// What the driver remembers of the regeneration shields before an action.
+#[derive(Default)]
+pub(super) struct ShieldSnap {
+    /// Shields standing, by recipient.
+    before: Vec<ShieldGroup>,
+    /// `ShieldUse` events kept so far.
+    uses: u32,
+    /// A number was taken for this action's regeneration.
+    used: bool,
+}
+
+impl Driver<'_> {
+    /// A named player at a yes/no question asked for one opponent: the
+    /// opponent it is about is yes, any other player is not a legal answer.
+    /// A planeswalker named for the copy to attack is unsupported: the copy
+    /// attacks the player (CR 508.4, 702.116a). `Ok(false)` when no such
+    /// question is open or the answer is any other object.
+    pub(super) fn answer_opponent(&mut self, by: usize, who: &Target) -> Result<bool, Refusal> {
+        let Some(asked) = self.pending_choice()?.and_then(|c| c.seat) else {
+            return Ok(false);
+        };
+        let named = match who {
+            Target::Player(p) => *p,
+            // The player asked answers for themselves, with an object of
+            // their own: not a myriad copy's defender.
+            Target::Object(_) if usize::from(asked) == by => return Ok(false),
+            Target::Object(_) => {
+                let slots = self.object_slots(std::slice::from_ref(who));
+                let read = self.read()?;
+                let walker = read
+                    .zones
+                    .iter()
+                    .filter(|z| z.0 == crate::dsl::Zone::Battlefield)
+                    .flat_map(|z| &z.2)
+                    .any(|o| slots.contains(&o.slot) && o.types & (1 << 11) != 0);
+                return if walker {
+                    Err(Refusal::unsupported(
+                        "answer:myriad-planeswalker",
+                        "the copy attacks the player, not a planeswalker",
+                    ))
+                } else {
+                    Ok(false)
+                };
+            }
+        };
+        if named != usize::from(asked) {
+            return Err(Refusal::illegal("not the opponent the question is about"));
+        }
+        self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+        Ok(true)
+    }
+
+    /// An empty list at an open target stage that offers `DONE`: it leaves
+    /// that target and the rest of its word unchosen, and the stage goes on
+    /// at the next word (CR 115.6, 601.2c, 603.3d).
+    pub(super) fn close_target_stage(&mut self, by: usize) -> Result<bool, Refusal> {
+        let Some(p) = self.pending_choice()? else {
+            return Ok(false);
+        };
+        if p.topic != "target" || !p.done {
+            return Ok(false);
+        }
+        self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])?;
+        Ok(true)
+    }
+
+    /// Records the shields before an action that may regenerate (CR 701.19a).
+    pub(super) fn snapshot_shields(&mut self) {
+        self.auto_choice.shields = ShieldSnap {
+            before: self.eng.regen_shields().unwrap_or_default(),
+            uses: self.eng.shield_uses().unwrap_or(0),
+            used: false,
+        };
+    }
+
+    /// A number at priority naming one of a permanent's `n` regeneration shields: the
+    /// engine used one when the action just made regenerated a permanent that
+    /// had two or more, so no question was asked (CR 616.1). Taken when the
+    /// number is 1 to `n`, the chooser controls the permanent, and not twice.
+    pub(super) fn regen_shield_number(&mut self, by: usize, n: i64) -> Result<bool, Refusal> {
+        if self.auto_choice.shields.used
+            || !self.at_priority()?
+            || self.eng.shield_uses().unwrap_or(0) <= self.auto_choice.shields.uses
+        {
+            return Ok(false);
+        }
+        let now = self.eng.regen_shields().unwrap_or_default();
+        let read = self.read()?;
+        let battlefield = read
+            .zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Battlefield);
+        let taken = self.auto_choice.shields.before.iter().any(|&(who, had)| {
+            let left = now.iter().find(|g| g.0 == who).map_or(0, |g| g.1);
+            let slot = usize::from(gx_state::store::ObjRef::from_u32(who).slot);
+            had >= 2
+                && left + 1 == had
+                && (1..=i64::from(had)).contains(&n)
+                && battlefield.is_some_and(|z| {
+                    z.2.iter()
+                        .any(|o| o.slot == slot && usize::from(o.controller) == by)
+                })
+        });
+        self.auto_choice.shields.used |= taken;
+        Ok(taken)
+    }
+}

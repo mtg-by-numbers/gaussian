@@ -41,7 +41,7 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, LAND};
 /// Layered runs also add 10 a counted pump (creatures you control get +1/+1
 /// for each land you control, CR 604.3, 613.4c: a count input moving in one
 /// batch with a non-member's status change, or a member leaving) and 11 the
-/// land it counts. Routine 100 is a resolution pump from regs (611.2d).
+/// land it counts, and +1/+1 on itself per loyalty counter (kind 3, which random events put and remove; CR 122.1, 604.3). Routine 100 is a resolution pump from regs (611.2d).
 struct Prog;
 
 const LORD: [Static; 1] = [Static {
@@ -76,7 +76,7 @@ const CTL_AURA: [Static; 1] = [Static {
 }];
 const COUNT_LORD: [Static; 1] = [Static {
     routine: 10,
-    parts: 1,
+    parts: 2,
     zones: 0,
 }];
 const CDA: [Static; 1] = [Static {
@@ -219,6 +219,11 @@ impl Program for Prog {
                         ..CREATURES
                     },
                 )
+            },
+            (10, 1) => Part {
+                arg: 3,
+                ext: gx_prog::count::EXT_FLAGS | gx_prog::count::EXT_COUNTERS,
+                ..part(layer::L7C, Op::ModPtCount, 1, 1, Filter::SELF)
             },
             (101, 0) => Part {
                 arg: Part::EFFECT_CONTROLLER,

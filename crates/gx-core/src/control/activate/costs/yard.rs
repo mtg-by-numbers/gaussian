@@ -17,7 +17,9 @@ use gx_state::zone;
 pub(super) const fn class(k: u8) -> u8 {
     match k {
         leg::DISCARD | spell_legs::EXILE_FROM_HAND => 1,
-        spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::RETURN_FROM_GRAVEYARD => 2,
+        spell_legs::EXILE_FROM_GRAVEYARD
+        | spell_legs::RETURN_FROM_GRAVEYARD
+        | spell_legs::REQUIRES_YARD => 2,
         spell_legs::BEHOLD => 3,
         _ => 0,
     }

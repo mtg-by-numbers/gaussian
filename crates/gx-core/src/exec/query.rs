@@ -241,7 +241,8 @@ impl Exec<'_> {
         // CR 508.1b: whom the creature attacks, from the combat table.
         let r = g.regions();
         if f.reads_defender() {
-            c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
+            let v = d.view();
+            c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
             c.turn_history = crate::facts::turn_history_of(&r, si);
         }
         // CR 122.1: the count of counters on the object.
@@ -385,7 +386,7 @@ impl Exec<'_> {
                     }
                 }
                 // CR 205.2a: the card types it has.
-                2 => mask |= (sig >> pf::sig::TYPES) as u32 & 0xFFFF,
+                2 => mask |= gx_view::chars::sig::type_bits(sig),
                 // CR 105.2: WUBRG; colourless is no colour.
                 3 => mask |= (sig >> pf::sig::COLOURS) as u32 & 0x1F,
                 // CR 201.2: the names; none (id 0) counts for nothing.

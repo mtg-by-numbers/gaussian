@@ -5,7 +5,7 @@
 //! every face of a two-faced card (CR 712.9, 903.4).
 
 use gx_compile::filter::{Refusal, Subtypes};
-use gx_compile::layout::{Row, compile, types};
+use gx_compile::layout::{Row, compile};
 use gx_front::lower;
 
 use super::{case, legality_of};
@@ -55,11 +55,11 @@ pub(crate) fn deck_facts(
     rows: &[Row],
     legal: &std::collections::BTreeMap<String, [u8; 7]>,
 ) -> Vec<gx_prog::card::DeckFacts> {
-    use gx_prog::card::{DeckFacts, Kinds};
+    use gx_prog::card::DeckFacts;
     use gx_prog::table::NameId;
     let mut first = std::collections::BTreeMap::new();
     let mut v = vec![DeckFacts::new(NameId(0))];
-    for (i, (l, r)) in cards.iter().zip(rows).enumerate() {
+    for (i, (l, _)) in cards.iter().zip(rows).enumerate() {
         let name = *first.entry(l.name.as_str()).or_insert(i as u32 + 1);
         // Every face counts: identity, producible colours and land types
         // (CR 903.4, 712.9: a modal back-face land is a land the deck can play).
@@ -67,17 +67,6 @@ pub(crate) fn deck_facts(
             core::iter::once(&l.card).chain(l.faces.iter()).collect();
         let mut f = gx_compile::layout::deck_facts(NameId(name), &faces);
         f.legality = legality_of(legal.get(&l.oracle_id));
-        let mut k = 0;
-        if r.supertypes & 2 != 0 {
-            k |= Kinds::LEGENDARY.0;
-        }
-        if r.supertypes & 1 != 0 {
-            k |= Kinds::BASIC.0;
-        }
-        if r.types & types::CREATURE != 0 {
-            k |= Kinds::CREATURE.0;
-        }
-        f.kinds = Kinds(k);
         v.push(f);
     }
     v
@@ -117,6 +106,8 @@ pub(crate) struct Rare {
     pub(crate) crimes: bool,
     /// `Program::has_turn_rules` ([`turn_rules`]).
     pub(crate) turn_rules: bool,
+    /// `Program::has_mana_spent`: some row reads the mana spent on a spell (CR 601.2h).
+    pub(crate) mana_spent: bool,
 }
 
 impl Rare {
@@ -125,6 +116,7 @@ impl Rare {
         Self {
             crimes: crimes(rows),
             turn_rules: turn_rules(rows),
+            mana_spent: rows.iter().any(Row::reads_mana_spent),
         }
     }
 }
@@ -137,6 +129,9 @@ macro_rules! rare_methods {
         }
         fn has_turn_rules(&$s) -> bool {
             $s.rare.turn_rules
+        }
+        fn has_mana_spent(&$s) -> bool {
+            $s.rare.mana_spent
         }
     };
 }

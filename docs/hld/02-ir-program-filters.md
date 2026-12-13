@@ -310,8 +310,12 @@ compare. Three readings of the design above:
   shares `needs::COUNTERS` (so `Filter` keeps its size): the sites that fill
   counters fill it too (`fills::TARGET`, `ROUTINE`, `TRIGGER`, `STATE`), and any
   other refuses `engine:counter filter site`. A static's scope refuses
-  `engine:attachment state in a static scope` and a damage row's subject
-  `engine:attachment state of a gone object`.
+  `engine:attachment state in a static scope`. A damage row's subject refuses
+  `engine:attachment state of a gone object` unless the row is combat damage
+  that tests its source: a creature deals combat damage only while it is on the
+  battlefield and in combat (CR 506.4, 510.2) and the row is matched as the
+  batch is dealt, before state-based actions (CR 704.3), so the source is read
+  live with its attachments and counters (`gx-core::trigger::dmgtrig`).
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is
   `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered
@@ -1337,6 +1341,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `PLOT` | 0xAF | `obj` | - | - | `ZONE`, `TURN` | `ZoneMove`, `LinkSet` | [702](../rules/702-b-zones.md) | new |
 | `VENTURE` | 0xB0 | `obj` seat | `index` quality | - | `ZONE`, `DESIGNATION` | `ZoneMove`, `Designate`, `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
 | `GRANT_RULE` | 0xB1 | `index` kind | `index` n | - | `LINK` | `LinkSet` | [611](../rules/611-612-continuous-and-text.md) | new |
+| `ONCE_TAKEN` | 0xB2 | `dst` | `index` ability index | - | `LINK` | none | [603](../rules/603-triggered-abilities.md) | new |
+| `ONCE_MARK` | 0xB3 | `index` ability index | - | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 
 </details>
 
@@ -1345,10 +1351,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 30
-  bar [13, 16, 16, 10, 30, 12, 14, 16, 13, 16]
+  bar [13, 16, 16, 10, 30, 12, 14, 16, 13, 18]
 ```
 
-156 ops, against the 120 target of the vocabulary chart below. Every op that
+158 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1807,8 +1813,21 @@ triggered ability with the dungeon object as its source (`gx-core::trigger::room
 where the dungeon functions (`gx-view::emblem::functions`, the command zone). A dungeon
 on its bottom room with no ability of it pending or stacked is removed by 704.5t
 (`gx-core::control::sba`, [09](09-sba.md)); a venture from the bottom room completes it as
-well. Both add one to the seat fact `DUNGEONS_DONE`. Real dungeon cards, named ventures, the
-initiative and the completed-dungeon conditions are later parts of #3495.
+well. Both add one to the seat fact `DUNGEONS_DONE`.
+
+Real dungeon cards (`gx-front::lower::dungeon`, `gx-compile::dungeon`): a dungeon has no legality
+in any tracked format, so the census pool never holds one; `lower::dungeon::cards` reads the
+release's Dungeon faces and judges each as a face is judged. A dungeon whose room does not lower
+is left out whole, named in `Dungeons::left_out` with the kinds that refused it. A room is a
+`Triggered` ability of `TriggerEvent::Room { name, leads_to }` (a lane, `lanes/dungeon.rs`); the
+compile gives the face one trigger row per room, in order, of `On::Room` (an inert row: the
+engine pends a room's ability itself, above) and `Row::dungeon`, the mask of each room's arrows,
+by room name. A face holds at most eight rooms (`spell::MAX_TRIGGERS`, one trigger each) and
+every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
+name. `RealBook::dungeons` lists the rows that hold a graph, the card id the row's. "Venture into
+the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`; naming a dungeon (CR
+701.49d) is not in the release's data and is not lowered. The initiative and the
+completed-dungeon conditions are later parts of #3495.
 
 ### Read-sets and write-sets
 

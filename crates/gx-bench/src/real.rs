@@ -123,6 +123,8 @@ pub struct RealBook {
     tally: gx_prog::spell::tally::Clamp,
     /// What only some programs count or read (`Program::has_crimes`, `has_turn_rules`).
     rare: rows::Rare,
+    /// The dungeon faces' room graphs, by row (`Program::dungeons`; CR 309.2).
+    dungeons: Vec<gx_prog::dungeon::Dungeon>,
 }
 
 /// The decks and the program they are built from.
@@ -182,6 +184,8 @@ impl Program for RealBook {
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
     #[rustfmt::skip]
     fn siege_subtype(&self) -> u16 { self.dfc.siege }
+    #[rustfmt::skip]
+    fn role_subtype(&self) -> u16 { self.dfc.role }
     #[rustfmt::skip]
     fn subtype_types(&self, id: u16) -> u16 { self.mech.subtype_types(id) }
     #[rustfmt::skip]
@@ -384,9 +388,9 @@ impl Program for RealBook {
     fn mode_targets(&self, routine: u16) -> &[u8] {
         self.modes.of_routine(routine)
     }
-    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
-        self.modes.pick_of_routine(routine)
-    }
+    #[rustfmt::skip]
+    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { self.modes.pick_of_routine(routine) }
+    modal::mode_methods!(self);
     fn up_to_targets(&self, routine: u16) -> u16 {
         upto::of(&self.rows, routine)
     }
@@ -475,6 +479,9 @@ impl Program for RealBook {
     fn has_casting(&self) -> bool {
         self.casting.any()
     }
+    fn has_when_attacked(&self) -> bool {
+        self.casting.any_when_attacked()
+    }
     fn casting(&self, card: u16, f: u8) -> &[gx_prog::casting::Casting] {
         self.casting.of_card(self.dfc.row_of(card, f))
     }
@@ -499,6 +506,7 @@ impl Program for RealBook {
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         self.mana.riders()
     }
+    mana::typed_methods!(self);
     rule::again_methods!(self);
     fn has_rules(&self) -> bool {
         self.rules.any()
@@ -527,6 +535,9 @@ impl Program for RealBook {
     fn repl_routine_at(&self, routine: u16, index: u16) -> Option<gx_view::repl_index::ReplDef> {
         self.replace.created_at(routine, index)
     }
+    fn effect_block(&self, routine: u16, part: u8) -> Option<&gx_prog::combat::Check> {
+        effects::block(&self.rows, routine, part)
+    }
     fn combat_checks(&self, card: u16, f: u8) -> &[gx_prog::combat::Check] {
         self.row(self.dfc.row_of(card, f))
             .map_or(&[], |r| &r.combat)
@@ -552,6 +563,8 @@ impl Program for RealBook {
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { self.watches.all() }
     #[rustfmt::skip]
     fn name_count(&self) -> u32 { self.len() as u32 }
+    #[rustfmt::skip]
+    fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] { &self.dungeons }
 }
 
 /// Why the real-card program is not available.
@@ -584,6 +597,7 @@ impl RealBook {
         let mut dfc = faces::Faces::of(cards, &compiled, compiled.len(), &linked.has_back);
         compiled.extend(backs);
         dfc.siege = faces::siege(&compiled, &st)?;
+        dfc.role = st.lookup("Role");
         // A row's id is its spell routine (the card id): every row must stay
         // below the statics' window, which is where a routine id stops being a
         // spell (D-1459-29).
@@ -614,27 +628,12 @@ impl RealBook {
         let replace = replace::Replaces::of(&rows, riders)?;
         let faces = mech::faces(&rows, &token_names, cards.len());
         let mech = mech::Facts::of(&rows, &st)?;
-        let free = |a: &&gx_compile::layout::AbilityRow| {
-            a.mana
-                && a.cost == [0; 8]
-                && a.legs
-                    .iter()
-                    .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
-        };
-        // A granted one joins the abilities of whatever it is granted to
-        // (CR 113.10a, 605.1a), so it makes the program flexible on its own.
-        let flex = rows.iter().any(|r| {
-            let own = r
-                .abilities
-                .len()
-                .saturating_sub(usize::from(r.granted_abilities));
-            r.abilities.iter().filter(free).count() >= 2
-                || r.abilities
-                    .get(own..)
-                    .is_some_and(|g| g.iter().any(|a| free(&a)))
-        });
+        let flex = rows_of::flex(&rows);
         let flex_pips = rows.iter().any(|r| !r.flex.is_empty());
+        let dungeons = rows_of::dungeons(&rows);
         Ok(Self {
+            dungeons,
+            mana: mana.typed(&rows, &mech)?,
             rare: rows::Rare::of(&rows),
             mana_trigger: rows_of::mana_trigger(&rows),
             any_player: rows_of::any_player(&rows),
@@ -664,7 +663,6 @@ impl RealBook {
             cda,
             pay,
             casting,
-            mana,
             rules,
             combat,
             players,

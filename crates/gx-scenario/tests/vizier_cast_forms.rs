@@ -339,3 +339,83 @@ fn play_back_face_land_and_direct_cast_without_alias_drive() {
         "B.life = 16",
     );
 }
+
+const OFFSPRING: &str = "74868bc0-6081-4f46-a2c6-9521cd5465aa";
+
+#[test]
+fn an_optional_cost_named_as_a_mode_of_a_spell_with_no_modes_drives() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let rich = c(OFFSPRING, "hand", "green: 3, colorless: 6");
+    let plain = ok(&rich, m1(), "$s.zone = battlefield");
+    assert!(!plain.contains("$created_token_1"), "{plain}");
+    ok(&rich, m2(), "$created_token_1.zone = battlefield");
+    // A `choice` beside the mode wins when they agree and is illegal when not.
+    let agree = "A cast $s choosing { mode_group 1 = [mode 2]; choice 0 = true; };";
+    ok(&rich, agree, "$created_token_1.zone = battlefield");
+    let (code, out) = once(&rich, "A cast $s choosing { mode_group 1 = [mode 2]; choice 0 = false; };");
+    assert_eq!(code, Code::Illegal, "{out}");
+    // A third mode does not exist, and the cost needs its mana.
+    let (code, out) = once(&rich, "A cast $s choosing { mode_group 1 = [mode 3]; };");
+    assert_eq!(code, Code::Illegal, "{out}");
+    let poor = c(OFFSPRING, "hand", "green: 1, colorless: 2");
+    ok(&poor, m1(), "$s.zone = battlefield");
+    let (code, out) = once(&poor, m2());
+    assert_eq!(code, Code::Illegal, "{out}");
+}
+
+fn m1() -> &'static str {
+    "A cast $s choosing { mode_group 1 = [mode 1]; };"
+}
+
+fn m2() -> &'static str {
+    "A cast $s choosing { mode_group 1 = [mode 2]; };"
+}
+
+#[test]
+fn an_entwine_cost_is_paid_when_every_mode_is_listed_and_no_choice_is() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let ent_mana = "98c44298-7b6a-4f98-bcb7-1a63a4c29f87";
+    let flier = "ee05fc58-1356-4b2f-b9ce-bda8cc716aee";
+    let bf = |id, a, o| format!("card oracle \"{id}\" as ${a} {{ owner = {o}; controller = {o}; zone = battlefield; }} ");
+    let st = c(ent_mana, "hand", "green: 2, colorless: 3") + &bf(flier, "f", "B") + &bf(VAN, "a", "A");
+    let both = "A cast $s choosing { mode_group 1 = [mode 1, mode 2]; target_group 1 = [$f]; target_group 2 = [$a]; };";
+    let out = ok(&st, both, "$f.zone = B.graveyard");
+    assert!(out.contains("$a.power = 5;\n"), "{out}");
+    let rev = "A cast $s choosing { mode_group 1 = [mode 2, mode 1]; target_group 1 = [$f]; target_group 2 = [$a]; };";
+    ok(&st, rev, "$f.zone = B.graveyard");
+    // `choice 0 = false` still declines the cost; then both modes cannot be chosen.
+    let no = "A cast $s choosing { choice 0 = false; mode_group 1 = [mode 1, mode 2]; target_group 1 = [$f]; target_group 2 = [$a]; };";
+    assert_eq!(once(&st, no).0, Code::Illegal);
+    // Without the mana for the cost, listing every mode is refused.
+    let low = c(ent_mana, "hand", "green: 1, colorless: 1") + &bf(flier, "f", "B") + &bf(VAN, "a", "A");
+    assert_eq!(once(&low, both).0, Code::Illegal);
+}
+
+#[test]
+fn every_mode_of_a_spell_with_no_entwine_cost_is_not_a_paid_cost() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = c(MODAL_BLAST, "hand", "blue: 3, colorless: 3")
+        + &card(RED_CREATURE, "a", "B", "battlefield");
+    let act = "A cast $s choosing { mode_group 1 = [mode 1, mode 2]; target_group 1 = [$a]; };";
+    let (code, out) = once(&st, act);
+    assert_eq!(code, Code::Illegal, "{out}");
+}
+
+const SUPPORT: &str = "a729a684-9171-4ca9-83ad-1d199afad7bb";
+
+#[test]
+fn an_empty_first_target_group_is_closed_before_the_next_group() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = c(SUPPORT, "hand", "colorless: 8, white: 3, blue: 3, black: 3, red: 3, green: 3")
+        + &card(VAN, "v", "B", "battlefield");
+    let skipped = "A cast $s choosing { target_group 1 = []; target_group 2 = [$v]; };";
+    ok(&st, skipped, "$s.zone = A.graveyard");
+}

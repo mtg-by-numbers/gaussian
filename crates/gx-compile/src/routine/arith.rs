@@ -14,6 +14,7 @@
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
 //! | `PartySize(p)` | `GET v, seat, #PARTY`: the most creatures filling distinct roles among Cleric, Rogue, Warrior and Wizard, 0 to 4 | 700.8a, 700.8b, 700.8c |
+//! | `LowestLife` | `GET acc, ctx.controller, #LIFE`, `FOR_EACH_SEAT s, #all, #end`, `GET v, s, #LIFE`, `MIN acc, acc, v`, `NEXT` (a seat that left is not visited) | 119.1, 800.4a |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
 //! | `OpponentsWithFewer(m)` | the same loop with the comparison turned round: adding 1 for each with fewer | 603.4 |
 //! | `Sum(p, Moved(k))` | the register effect `k`'s sacrifice read `p` into before its move (`routine::sacrifice`) | 608.2c, 608.2h |
@@ -32,7 +33,8 @@
 
 use super::{
     Compiled, Text, amount as operand, emit_guards, eval_guards, event_group_filter_ref,
-    filter_ref, owner_needs_live_guard, patch_guards, player, set_filter_owner, targets,
+    filter_ref, filter_ref_regs, owner_needs_live_guard, patch_guards, player, set_filter_owner,
+    targets,
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{DistinctProp, Expr, Round};
@@ -73,6 +75,12 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Life(p) => life(p, t),
         // CR 400.7j, 608.2h: the power (toughness, mana value) of the object
         // a cost moved is the number the activation leg wrote into X.
+        // The second number of the same object is choice word 0 (CR 602.2b).
+        // CR 608.2h: the tapped creature itself rides in choice word 0; its
+        // power is read as it is now while it is on the battlefield, else the
+        // number the payment wrote into X stands (a gone object tests 0).
+        Expr::Of(p, ObjRef::Paid(_)) if t.paid_object => paid_live(*p, c, t),
+        Expr::Of(p, ObjRef::Paid(_)) if t.paid_second == Some(*p) => Ok("ctx.event_a".into()),
         Expr::Of(_, ObjRef::Paid(_)) => {
             c.x = true;
             Ok("ctx.x".into())
@@ -91,7 +99,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // activation condition reads it in the engine instead.
         Expr::StartingLife(_) => Err("engine:starting life not built".into()),
         // CR 500.4: a this-turn tally (the history lane; "attacked" is raid's).
-        Expr::TurnHistory(p, h) => super::m1p::history::turn(p, *h, t),
+        Expr::TurnHistory(p, h) => super::m1p::history::turn(p, *h, c, t),
         // #4400: the controller's tally of a watched filter.
         Expr::Watched { edge, filter } => super::m1p::history::watched(*edge, filter, c, t),
         Expr::Performed(i) => performed(*i, t),
@@ -116,6 +124,9 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
         Expr::Distinct(s, p) => distinct(*p, s, c, t),
         Expr::PartySize(p) => seat_read(p, prop::PARTY, t),
+        // CR 508.6, 500.4: the opponents the player attacked this turn.
+        Expr::OpponentsAttacked(p) => super::m1p::history::opponents_attacked(p, c, t),
+        Expr::LowestLife => lowest_life(t),
     }
 }
 
@@ -205,7 +216,7 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
 }
 
 /// The `GET` property code of `p`.
-fn prop_code(p: Prop) -> u16 {
+pub(super) fn prop_code(p: Prop) -> u16 {
     u16::from(match p {
         Prop::Power => prop::POWER,
         Prop::Toughness => prop::TOUGHNESS,
@@ -396,6 +407,28 @@ fn life(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     seat_read(p, prop::LIFE, t)
 }
 
+/// The lowest life total among the seats still in the game (CR 119.1, 800.4a):
+/// the controller's own, then `MIN` over the loop of every seat that has not
+/// left (`seats::ALL` skips one that has).
+fn lowest_life(t: &mut Text<'_>) -> Result<String, Refusal> {
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (s, v) = (t.reg()?, t.reg()?);
+    t.lines
+        .push(format!("GET r{acc}, ctx.controller, #{}", prop::LIFE));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("GET r{v}, r{s}, #{}", prop::LIFE));
+    t.lines.push(format!("MIN r{acc}, r{acc}, r{v}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_SEAT r{s}, #{}, #{end}", seats::ALL);
+    }
+    t.next = mark;
+    Ok(format!("r{acc}"))
+}
+
 /// `GET` of seat property `code` for the seat `p` names: a life total (CR
 /// 119.1) or the size of a party (CR 700.8).
 fn seat_read(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
@@ -559,4 +592,27 @@ fn performed(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
         .find(|d| d.0 == usize::from(i))
         .map(|d| format!("r{}", d.1))
         .ok_or_else(|| "compile:performed amount".into())
+}
+
+/// `GET` of the paid object's `p` while it is on the battlefield, else the
+/// number recorded at payment: `TEST rT, #battlefield, ctx.event_a`;
+/// `JUMP_IF_NOT rT, #rec`; `GET rD, ctx.event_a, #p`; `JUMP #end`;
+/// `rec: LOAD rD, ctx.x` (CR 608.2h, 400.7j).
+fn paid_live(p: Prop, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let f = filter_ref_regs(c, &Filter::Zone(Zone::Battlefield), t)?;
+    let (live, d) = (t.reg()?, t.reg()?);
+    c.x = true;
+    t.lines.push(format!("TEST r{live}, {f}, ctx.event_a"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("GET r{d}, ctx.event_a, #{}", prop_code(p)));
+    let jump = t.pc();
+    t.lines.push(String::new());
+    let rec = t.pc();
+    t.lines.push(format!("LOAD r{d}, ctx.x"));
+    let end = t.pc();
+    super::flow::fill(t, skip, format!("JUMP_IF_NOT r{live}, #{rec}"));
+    super::flow::fill(t, jump, format!("JUMP #{end}"));
+    Ok(format!("r{d}"))
 }

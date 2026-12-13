@@ -7,7 +7,8 @@
 //!
 //! - `ObjectFilter::AttackingDefender { Players: One(You) }` is "attacking
 //!   you" (CR 508.1b): the creature is attacking the ability's controller,
-//!   not merely attacking, and not a planeswalker that seat controls. Any
+//!   not merely attacking, and not a planeswalker that seat controls. The key
+//!   `PlayersAndPlaneswalkers` adds those planeswalkers (CR 506.4c). Any
 //!   other defender set keeps today's refusal, by shape.
 //! - `Operation::CreateReplacement` whose event is a damage event to
 //!   `recipients` `Any` — either `source_kind` `Permanent` with any lowered
@@ -149,14 +150,25 @@ fn defender(v: &Value) -> Answer<Filter> {
     if kind(v) != Some("AttackingDefender") {
         return None;
     }
-    Some(attacking(args(v).get("Players").unwrap_or(&Value::Null)))
+    let a = args(v);
+    // CR 508.1b, 506.4c: the wider key adds the planeswalkers the set controls.
+    Some(match (a.get("Players"), a.get("PlayersAndPlaneswalkers")) {
+        (Some(p), None) => attacking(p, false),
+        (None, Some(p)) => attacking(p, true),
+        _ => attacking(&Value::Null, false),
+    })
 }
 
 /// The player set of an `AttackingDefender`. CR 508.1b: a creature attacks
 /// one player, planeswalker or battle, so "attacking you" is that seat and
-/// not a planeswalker the seat controls; every other defender set refuses.
-fn attacking(players: &Value) -> Result<Filter, Refusal> {
+/// not a planeswalker the seat controls (`walkers` false); with `walkers` it
+/// is that seat or a planeswalker its controller has (CR 506.4c). Every other
+/// defender set refuses.
+fn attacking(players: &Value, walkers: bool) -> Result<Filter, Refusal> {
     match filter::player_set(players)? {
+        PlayerSet::One(PlayerRef::You) if walkers => {
+            Ok(Filter::AttackingPlayerOrWalker(Relation::You))
+        }
         PlayerSet::One(PlayerRef::You) => Ok(Filter::AttackingPlayer(Relation::You)),
         _ => Err(shape("attacking defender")),
     }

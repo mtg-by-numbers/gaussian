@@ -1,0 +1,110 @@
+//! `gx-core::trigger::cond::nth`: "the Nth time this turn" (CR 603.2): the
+//! [`cond::TALLY_NTH`] row, a this-turn tally read when the event is
+//! observed.
+//!
+//! The tally read is the event's player's row for a draw, a spell cast and a
+//! loss of life ("whenever an opponent draws their second card", "whenever a
+//! player casts their first noncreature spell"), and the controller's for a life gain,
+//! which only the controller's own can trigger. The events of one batch are
+//! folded before any is observed, so a count that rises within the batch is
+//! read back to what it was at this event (a draw's later draws, a gain's
+//! later gains and losses).
+//!
+//! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+
+use super::event_seat;
+use gx_prog::spell::{Cond, tally};
+use gx_state::event::{EmitStore, Event, EventKind as K};
+
+/// Whether the this-turn tally of `c`'s kind equals its value (CR 603.2): a
+/// draw is one card (121.2), a cast one spell (601.2i), and life gained or
+/// lost is the event's points (119.9, 119.3), so a first one (n = 1) holds
+/// when the tally is this event's own amount, no earlier one's.
+pub(super) fn tally_nth<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    ctl: u8,
+    c: &Cond,
+    seen: Option<(&Event, &[Event])>,
+) -> bool {
+    let ev = seen.map(|(e, _)| e);
+    let later = seen.map_or(&[][..], |(_, l)| l);
+    let Some(raw) = c.tally_id() else {
+        return false;
+    };
+    let active = g.regions().turn_plan.active;
+    // CR 102.1, 603.2: "during each of your turns" also asks whose turn it is;
+    // "during each of their turns" asks it of the event's player. Engine
+    // point: the flag ignored, any turn counts.
+    if raw & tally::YOUR_TURN != 0
+        && active != ctl
+        && !gx_state::mutant::on("your-turn-flag-ignored")
+    {
+        return false;
+    }
+    // Engine point: "their own turn" asks nothing of the event's player.
+    if raw & tally::EVENT_TURN != 0
+        && !gx_state::mutant::on("first-life-loss-any-turn")
+        && event_seat(g, v, ev) != Some(active)
+    {
+        return false;
+    }
+    let mut id = usize::from(raw & !(tally::YOUR_TURN | tally::EVENT_TURN));
+    // Engine point: "noncreature spells" read the all-spells tally.
+    if id as u16 == tally::NONCREATURE_SPELLS_CAST
+        && gx_state::mutant::on("nth-cast-counts-creatures")
+    {
+        id = usize::from(tally::CASTS);
+    }
+    let seat =
+        if id as u16 == tally::LIFE_GAINED || gx_state::mutant::on("nth-draw-reads-controller") {
+            ctl
+        } else {
+            let Some(s) = event_seat(g, v, ev) else {
+                return false;
+            };
+            s
+        };
+    let counted = g
+        .regions()
+        .history
+        .get(usize::from(seat))
+        .and_then(|row| row.get(id))
+        .copied();
+    let Some(counted) = counted else { return false };
+    match id as u16 {
+        // CR 121.2: cards are drawn one at a time, but a batch of draws is
+        // folded before any is observed: the draws after this one are not
+        // part of what came before it.
+        tally::DRAWS => {
+            let after = later
+                .iter()
+                .filter(|l| l.event_kind() == Some(K::Draw) && l.seat() == seat)
+                .count();
+            i64::from(counted) - after as i64 == i64::from(c.value)
+        }
+        tally::CASTS | tally::NONCREATURE_SPELLS_CAST | tally::INSTANT_SORCERY_SPELLS_CAST => {
+            i32::from(counted) == i32::from(c.value)
+        }
+        tally::LIFE_GAINED => first_of_batch(ev, later, K::GainLife, counted),
+        tally::LIFE_LOST => first_of_batch(ev, later, K::LoseLife, counted),
+        _ => false,
+    }
+}
+
+/// Whether `e` is the first life gain or loss (`kind`) of its player this
+/// turn (CR 119.9, 119.3): a change of 0 is none, and the tally less the
+/// changes after this one in its batch (two sources with lifelink dealing
+/// damage together, CR 603.2, 120.3f; several losses at once, 120.3a) is this
+/// event's own amount.
+fn first_of_batch(ev: Option<&Event>, later: &[Event], kind: K, counted: u16) -> bool {
+    ev.is_some_and(|e| {
+        let after: u32 = later
+            .iter()
+            .filter(|l| l.event_kind() == Some(kind) && l.seat() == e.seat())
+            .fold(0, |n, l| n.saturating_add(l.b));
+        e.event_kind() == Some(kind)
+            && e.b != 0
+            && i64::from(counted) - i64::from(after) == i64::from(e.b.min(i32::MAX as u32))
+    })
+}

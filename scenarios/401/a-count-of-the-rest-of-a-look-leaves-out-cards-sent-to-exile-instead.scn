@@ -1,0 +1,60 @@
+# A look at four cards, all shown: legendary ones may be taken, the others go to
+# the graveyard, and the spell then pays out once for each card that got there
+# (CR 701.20a, 401.4, 608.2c). The stand-in pays in life where a real card makes
+# tokens; the number is the same.
+# Here another permanent exiles instants and sorceries that would reach a
+# graveyard (CR 614.1a, 614.6). Of the four, one legendary card is taken, two are
+# exiled, and only the artifact arrives: one life, not three (CR 400.7j).
+scenario a-count-of-the-rest-of-a-look-leaves-out-cards-sent-to-exile-instead
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag multiplayer decision
+def "Count Dig" sorcery cost {0} filter "legendary in-library" does "TAKE_TOP s1, ctx.controller, #4; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; MOVE_SET s0, #1, #0; MOVE_SET s1, #3, #0; COUNT_SET r2, s1, #0; GAIN_LIFE ctx.controller, r2; RET"
+def "Quiet Vault" enchantment replacement spell-cards-to-exile-instead
+def "Old King Marrow" legendary creature 3/3
+def "Idle Rite" sorcery
+def "Quick Charm" instant
+def "Stone Idol" artifact
+
+[setup]
+card p2 battlefield "Quiet Vault" as @warden
+card p1 hand "Count Dig" as @g1
+card p1 library "Old King Marrow" as @k1
+card p1 library "Idle Rite" as @c2
+card p1 library "Quick Charm" as @c3
+card p1 library "Stone Idol" as @c4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @k1
+not-offered choose @c2
+not-offered choose @c3
+not-offered choose @c4
+events Reveal 4
+life p1 40
+
+[actions]
+p1 choose @k1
+
+[expect]
+decision p1 priority main1
+zone @k1 hand
+zone @c2 exile
+zone @c3 exile
+zone @c4 graveyard
+life p1 41

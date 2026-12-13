@@ -10,7 +10,7 @@
 //!
 //! 1. A **filter** is a mana ability of the coupled shape (a mana cost,
 //!    optional `{T}`, a self sacrifice, counter removal or a limit) that is
-//!    ready, adds constant mana and, for a `{T}` one, whose source can pay it.
+//!    ready, adds constant mana (or one counted amount) and, for a `{T}` one, whose source can pay it.
 //! 2. A filter whose cost the pool pays now is activated when the pool the
 //!    payment leaves, its yield and what every other source could add still pay
 //!    the locked total.
@@ -124,7 +124,7 @@ pub(crate) fn try_first_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         bar: &bar,
         plains: [(0, 0); CANDS],
         n_plains: 0,
-        apart: !cx.env.derive.prog.has_mana_trigger(),
+        apart: !super::potential::manatrig::in_play(cx)?,
     };
     let mut filters = [(0u16, 0u8, 0u8); CANDS];
     let Some(n_filters) = candidates(cx, &mut p, &mut filters)? else {
@@ -257,7 +257,7 @@ fn refuted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         kept.s = Supply::of([0; unit::CELLS]);
         let skip = skipped(p, (slot, cap), &[]);
         let lost = p.bar.lost.as_ref();
-        try_potential_into_without_life(cx, p.seat, (skip, lost), of.2, &mut kept.s)?;
+        try_potential_into_without_life(cx, p.seat, (skip, lost), of.2, (&mut kept.s, None))?;
         kept.whole = approx == cx.env.mana_approx;
         kept.of = Some(of);
     }
@@ -267,7 +267,7 @@ fn refuted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut added = [0; unit::CELLS];
     let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-    merge_all(cx, &mut added, &ab, p.seat, src);
+    merge_all(cx, &mut added, &ab, p.seat, Some(slot), src);
     let cells = |c: &[u32; unit::CELLS]| c.iter().filter(|&&w| unit::count(w) > 0).count();
     let others = usize::from(s.coupled.len);
     if cells(&s.cells) + cells(&added) + mana::COUPLED_WORDS * others >= unit::CELLS
@@ -335,7 +335,7 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let mut next = pool;
         let src = (chosen_ty(cx, x.0), mana::slot_is_snow(&*cx.d, x.0));
-        merge_all(cx, &mut next, &xab, p.seat, src);
+        merge_all(cx, &mut next, &xab, p.seat, Some(x.0), src);
         if let Some(w) = floated.get_mut(n) {
             *w = x;
         }
@@ -373,16 +373,16 @@ impl After {
             added: [0; unit::CELLS],
         };
         let without = (skipped(p, (slot, cap), floated), p.bar.lost.as_ref());
-        try_potential_into_without_life(cx, p.seat, without, life_cost(ab), &mut to.s)?;
+        try_potential_into_without_life(cx, p.seat, without, life_cost(ab), (&mut to.s, None))?;
         let prog = cx.env.derive.prog;
         for &(fs, fi) in floated {
             if let Some(xab) = ability_of(cx.g, &*cx.d, prog, fs, fi) {
                 let src = (chosen_ty(cx, fs), mana::slot_is_snow(&*cx.d, fs));
-                merge_all(cx, &mut to.s.cells, &xab, p.seat, src);
+                merge_all(cx, &mut to.s.cells, &xab, p.seat, Some(fs), src);
             }
         }
         let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-        merge_all(cx, &mut to.added, ab, p.seat, src);
+        merge_all(cx, &mut to.added, ab, p.seat, Some(slot), src);
         Ok(to)
     }
 

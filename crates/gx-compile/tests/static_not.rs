@@ -78,3 +78,13 @@ fn the_rest_refuse() {
         Err("engine:static not condition".to_owned())
     );
 }
+
+/// CR 205.2a, 709.4, 402.1, 611.3a: the types among a graveyard and a hand's
+/// size are gates of their own codes, flagged when negated.
+#[test]
+fn the_threshold_gates_have_their_own_codes() {
+    let r = compile(StaticCond::YardTypesAtLeast(4)).expect("compiles");
+    assert_eq!((r.cond, r.arg), (cond::YARD_TYPES_AT_LEAST, (0, 4 | cond::NOT)));
+    let r = compile(StaticCond::HandAtLeast(2)).expect("compiles");
+    assert_eq!((r.cond, r.arg), (cond::HAND_AT_LEAST, (0, 2 | cond::NOT)));
+}

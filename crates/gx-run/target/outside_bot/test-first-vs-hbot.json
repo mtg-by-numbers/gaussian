@@ -3,7 +3,7 @@
   "commit": "test",
   "command": ["--candidate", "test-first", "--field", "hbot", "--seeds", "1..1", "--commit", "test", "--out", "target/outside_bot/test-first-vs-hbot.json"],
   "seats": 4,
-  "decks": {"source": "fixed", "standins": {"picker": 1, "per_deck": [0, 0, 0, 0], "commander": [false, false, false, false], "digest": "0000000000000000"}},
+  "decks": {"source": "fixed", "standins": {"picker": 2, "per_deck": [0, 0, 0, 0], "commander": [false, false, false, false], "digest": "0000000000000000"}},
   "candidate": "test-first",
   "field": "hbot",
   "seeds": [1, 1],

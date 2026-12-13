@@ -1,0 +1,44 @@
+# Four seats. Two real planeswalkers (Oracle ids
+# 51eae7ff-fed9-4afe-8053-7690379449dd and eab0d8b9-c66f-402f-b259-f46f15cefd78),
+# one with 4 loyalty and one with 8, each give p1 an emblem in the same turn
+# (a different planeswalker each, so the legend rule does not apply, CR 606.3);
+# the two emblems are two objects in the command zone and a second one does
+# not replace the first: the first one's pump still applies (CR 114.1).
+scenario a-second-real-emblem-stacks-with-the-first
+cites 606.4
+source cr-rule 606.4
+seats 4
+format duel
+tag activate loyalty token layer oracle
+def "Banner Warden" oracle 51eae7ff-fed9-4afe-8053-7690379449dd
+def "Ward Keeper" oracle eab0d8b9-c66f-402f-b259-f46f15cefd78
+def "Plain Bear" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
+
+[setup]
+card p1 battlefield "Banner Warden" as @a counter loyalty 4
+card p1 battlefield "Ward Keeper" as @b counter loyalty 8
+card p1 battlefield "Plain Bear" as @mine
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @b ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+count p1 command 2
+stats @mine 4 3

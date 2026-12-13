@@ -1,7 +1,7 @@
 //! Keyword mechanics that expand into a triggered ability the compiler
 //! already takes (02 "Keyword expansion"): For Mirrodin! (CR 702.163a), job
 //! select (702.182a), fabricate (702.123a), mentor (702.134a) and, in
-//! [`cascade`], cascade (702.85a). Each wrong-compile branch sits behind `gx_front::toggle` for
+//! [`cascade`], cascade (702.85a) and, in [`mobilize`], mobilize (702.181a). Each wrong-compile branch sits behind `gx_front::toggle` for
 //! the scenario mutants (`cr_compile_kw3`).
 
 use super::{Refusal, args, kind, null};
@@ -18,9 +18,11 @@ use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
 pub mod cascade;
+pub mod cascade_given;
 pub mod cumulative;
 pub mod embalm;
 pub mod kw4;
+pub mod mobilize;
 pub mod scavenge;
 pub mod unearth;
 
@@ -83,6 +85,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         _ => {
             return kw4::mechanic(name, x)
                 .or_else(|| unearth::mechanic(name, x))
+                .or_else(|| mobilize::mechanic(name, x))
                 .or_else(|| unleash::mechanic(name, x))
                 .or_else(|| bestow::mechanic(name, x))
                 .or_else(|| cumulative::mechanic(name, x))
@@ -97,6 +100,7 @@ pub fn lowers(m: &str) -> bool {
     MECHANICS.contains(&m)
         || kw4::MECHANICS.contains(&m)
         || unearth::MECHANICS.contains(&m)
+        || mobilize::MECHANICS.contains(&m)
         || unleash::MECHANICS.contains(&m)
         || bestow::MECHANICS.contains(&m)
         || cumulative::MECHANICS.contains(&m)

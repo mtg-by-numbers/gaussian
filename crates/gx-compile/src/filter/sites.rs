@@ -113,7 +113,9 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::COUNTERS => "counters",
             atom::WORN => "attachment state",
             atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_TO_TARGET => "an attachment",
-            atom::ATTACKING_SEAT | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
+            atom::ATTACKING_SEAT
+            | atom::ATTACKING_SEAT_OR_WALKER
+            | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
             atom::UNBLOCKED => "unblocked attackers",
             atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
             atom::DEALT_TO_CONTROLLER => "damage by the source",
@@ -204,6 +206,14 @@ pub const SITES: &[Row] = &[
         site: Site::Static,
         fills: fills::SCOPE,
         facts: &[Counters],
+    },
+    // A damage source that has left is read from its last-known characteristics,
+    // which hold no counters (`ProgFilters::source`).
+    Row {
+        name: "replacement source",
+        site: Site::Other,
+        fills: 0,
+        facts: &[],
     },
     Row {
         name: "activation",

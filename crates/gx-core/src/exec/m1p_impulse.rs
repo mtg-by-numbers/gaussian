@@ -15,8 +15,11 @@
 //! `until` 3 holds the permission while the card stays in exile, in its own mark
 //! `marks::link::EXILE_HELD` (CR 611.2a, 400.7); bit 3 cast only, bit 4 mana of
 //! any type (CR 609.4b), bit 5 the controller plays, not the library's owner
-//! (CR 108.3), bit 6 any colour (not with 4). Bits 3, 4, 6 and 7 with another
-//! window, or any bit above 7, fail.
+//! (CR 108.3), bit 6 any colour (not with 4), bit 7 face down, bits 8 to 12 the
+//! program's watch plus one the permission is conditional on (0 none, #4402). The
+//! positions are `gx_prog::spell::impulse_bits::window`. Bits 3, 4, 6, 7 and 8 to
+//! 12 with another window, a watch past the most a program holds, or any bit
+//! above 12, fail.
 //!
 //! Bit 7 exiles the card face down, and the player who may play it is the one
 //! seat that may look at it (CR 406.3): `TurnFaceDown` leaves the card known to
@@ -35,6 +38,7 @@
 
 use gx_prog::op::{Ctx, Opcode};
 use gx_prog::spell::impulse_bits::{WINDOW_END, window as w};
+use gx_prog::spell::tally::MAX_WATCHES;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -63,13 +67,20 @@ impl Exec<'_> {
         ) else {
             return Ok(());
         };
-        let n = n as usize;
+        // CR 107.1b: a count below zero (a power of -1) is zero cards, never
+        // the register's bits read as a huge unsigned number.
+        let n = if gx_state::mutant::on("impulse-negative-takes-all") {
+            // Engine point: the register read as unsigned, a power of -1 all of the library.
+            n as usize
+        } else {
+            (n as i32).max(0) as usize
+        };
         let seat = Self::seat(g, who, pc, op)?;
         let window = Self::imm(c);
         let until = w::UNTIL.get(window) as u8;
         let held = until == 3;
         let down = w::FACE_DOWN.get(window) != 0;
-        if unknown(window) {
+        if unknown(window) || usize::from(w::WATCH.get(window)) > MAX_WATCHES {
             return Err(bad);
         }
         // The wrong engine (`held-permit-for-the-owner`) gives it to the owner.
@@ -137,15 +148,23 @@ impl Exec<'_> {
 /// The held mark's value for `player` under window operand `win`.
 fn held_of(win: u16, player: u8) -> u16 {
     let spend = Spend::of(w::ANY_TYPE.get(win) != 0, w::ANY_COLOUR.get(win) != 0);
-    exile_permit::held_value(player, w::CAST_ONLY.get(win) != 0, spend)
+    exile_permit::held_value(
+        player,
+        w::CAST_ONLY.get(win) != 0,
+        spend,
+        w::WATCH.get(win) as u8,
+    )
 }
 
 /// Whether the op has no meaning for window operand `win`: choose one, a bit above
-/// 7, any type with any colour, or a held window's flag on another window.
+/// 12, any type with any colour, or a held window's flag on another window.
 fn unknown(win: u16) -> bool {
     let held = w::UNTIL.get(win) == 3;
-    let only_held =
-        w::CAST_ONLY.mask() | w::ANY_TYPE.mask() | w::ANY_COLOUR.mask() | w::FACE_DOWN.mask();
+    let only_held = w::CAST_ONLY.mask()
+        | w::ANY_TYPE.mask()
+        | w::ANY_COLOUR.mask()
+        | w::FACE_DOWN.mask()
+        | w::WATCH.mask();
     w::CHOOSE.get(win) != 0
         || win >> WINDOW_END != 0
         || (w::ANY_TYPE.get(win) != 0 && w::ANY_COLOUR.get(win) != 0)

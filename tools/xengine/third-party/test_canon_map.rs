@@ -675,6 +675,11 @@ fn a_cost_names_the_card_it_takes() {
     assert_eq!(cost_card("{2}, {T}, Discard a card at random: Regenerate target creature.", 0), Some(CostCard::Hand));
     assert_eq!(cost_card("{1}: Draw a card.\n{T}, Exile a card from your graveyard: Scry 1.", 1), Some(CostCard::Graveyard));
     assert_eq!(cost_card("{T}: Draw a card, then discard a card.", 0), None);
+    assert_eq!(cost_card("{G}, Discard a creature card: Seven Goats gain 9 life.", 0), Some(CostCard::HandCreature));
+    assert_eq!(cost_life("{T}: Add {B}.\n{B}, Pay 7 life: Seven Goats untap.", 0), Some(7));
+    assert!(taps_untapped("Tap seven untapped Goats you control: Add {U}{R}."));
+    assert!(!taps_untapped("Sacrifice seven Goats: Untap five Goats."));
+    assert_eq!(cost_life("{B}: You may pay 7 life. If you do, seven Goats untap.", 0), None);
 }
 
 /// A yield is read off the text only where one amount is printed (CR 106.1).
@@ -1358,6 +1363,104 @@ fn unless_ways_come_in_printed_order() {
     let other = "loses 5 life unless that player discards two cards or sacrifices a creature.";
     assert!(at(other, "discard") < at(other, "sacrifice"));
     assert!(at(other, "sacrifice") < unless_way_at(other, None));
+}
+
+/// Cards put on the bottom are written with the order they ended in (CR 401.4); one card, or none, is no order.
+#[test]
+fn a_bottom_order_is_written_for_the_other_side_to_follow() {
+    let line = |before: &[u16], after: &[u16]| observed_bottom(7, 3, 1, before, after);
+    // The top three looked at, one taken, two put on the bottom.
+    assert_eq!(line(&[16, 17, 18, 19, 20], &[19, 20, 18, 16]).unwrap(), "R\t7\t3\t1\t2\t1,0\t16,18\tb");
+    // A card from elsewhere goes there too.
+    assert_eq!(line(&[16, 17, 18], &[17, 18, 40, 16]).unwrap(), "R\t7\t3\t1\t2\t1,0\t16,40\tb");
+    assert_eq!(line(&[16, 17, 18], &[17, 18, 16]), None, "one card");
+    // Or all three, in an order that looks like it: the whole library is written as well.
+    assert_eq!(observed_whole(7, 3, 1, &[17, 18, 16]).unwrap(), "R\t7\t3\t1\t3\t1,2,0\t16,17,18\tb");
+    assert_eq!(observed_whole(7, 3, 1, &[17]), None);
+    assert_eq!(observed_whole(7, 3, 1, &[1; 13]), None);
+    assert_eq!(line(&[16, 17, 18], &[17, 18]), None, "a draw");
+    assert_eq!(line(&[16, 17, 18], &[16, 17, 18]), None);
+}
+
+/// The set that pays, with permanents that have several ways, pay more than once or tap each other.
+#[test]
+fn the_paying_set_counts_each_permanent_once_and_one_way_of_it() {
+    let way = |units: &[usize]| PayWay { units: units.to_vec(), taps: true, ..PayWay::default() };
+    let perm = |source, creature, ways: Vec<PayWay>| PayPermanent { source, creature, used: false, ways };
+    let need = |n: usize| move |u: &[usize]| u.len() >= n;
+    // Its own one mana, or two by an ability another object grants: two mana take the second way, one the first.
+    let land = |r| perm(r, false, vec![way(&[0]), way(&[1, 2])]);
+    assert_eq!(best_units(&[land(16), perm(17, false, vec![way(&[3])])], &need(2)).unwrap(), [1, 2]);
+    assert_eq!(best_units(&[land(16)], &need(1)).unwrap(), [0]);
+    // The second printed way costs no life.
+    let pain = PayWay { pain: 1, ..way(&[0]) };
+    assert_eq!(best_units(&[perm(16, false, vec![pain, way(&[1])])], &need(1)).unwrap(), [1]);
+    // A cost that taps two other creatures: three times with six creatures, and cheaper than a second land once
+    // it has been activated.
+    let tapper = |used| {
+        let tapping = Some(((20..26).collect(), 2, 1));
+        PayPermanent { used, ..perm(20, true, vec![PayWay { units: vec![4, 5, 6], tapping, ..PayWay::default() }]) }
+    };
+    let lands = || vec![perm(16, false, vec![way(&[0])]), perm(17, false, vec![way(&[1])])];
+    let with = |t| [lands(), vec![t]].concat();
+    assert_eq!(best_units(&with(tapper(false)), &need(1)).unwrap(), [0]);
+    assert_eq!(best_units(&with(tapper(false)), &need(4)).unwrap(), [0, 4, 5, 6]);
+    assert_eq!(best_units(&with(tapper(true)), &need(1)).unwrap(), [4, 5, 6]);
+    // A creature that taps for mana is not there to be tapped: five mana need both, and only two pairs are left.
+    let elf = |r, u| perm(r, true, vec![way(&[u])]);
+    assert_eq!(best_units(&[tapper(false), elf(21, 7), elf(22, 8)], &need(4)).unwrap(), [4, 5, 7, 8]);
+    assert_eq!(best_units(&[tapper(false), elf(21, 7), elf(22, 8)], &need(5)), None);
+}
+
+/// Of two ways of one permanent that cost the same life, the one without a sacrifice pays, then the first printed.
+#[test]
+fn the_ways_of_a_permanent_are_taken_without_a_sacrifice_first() {
+    let way = |unit, sacrifice, index| PayWay { units: vec![unit], taps: true, order: (sacrifice, index), ..PayWay::default() };
+    let paid = |ways: Vec<PayWay>| {
+        let mut perms = [PayPermanent { source: 16, ways, ..PayPermanent::default() }];
+        in_order(&mut perms);
+        best_units(&perms, &|u: &[usize]| !u.is_empty()).unwrap()
+    };
+    assert_eq!(paid(vec![way(0, true, 0), way(1, false, 1)]), [1]);
+    assert_eq!(paid(vec![way(0, false, 128), way(1, false, 1), way(2, true, 0)]), [1]);
+    let pain = PayWay { pain: 1, ..way(0, false, 0) };
+    assert_eq!(paid(vec![pain, way(1, true, 1)]), [1], "the least life comes first");
+}
+
+/// With more permanents than every set of can be tried, the smallest set that pays is found all the same.
+#[test]
+fn a_large_board_pays_by_the_same_rule() {
+    let perm = |i: usize, creature, units: Vec<usize>| PayPermanent { source: 16 + i as u16, creature, ways: vec![PayWay { units, taps: true, ..PayWay::default() }], used: false };
+    let mut board: Vec<PayPermanent> = (0..18).map(|i| perm(i, i % 2 == 0, vec![i])).collect();
+    let pays = |n: usize| move |u: &[usize]| u.len() >= n;
+    assert_eq!(best_units(&board, &pays(3)).unwrap(), [1, 3, 5]);
+    // All are creatures, and the last makes two: it is the smaller set.
+    for p in &mut board {
+        p.creature = true;
+    }
+    board[17].ways[0].units = vec![17, 18];
+    assert_eq!(best_units(&board, &pays(2)).unwrap(), [17, 18]);
+    assert_eq!(best_units(&board, &pays(3)).unwrap(), [0, 17, 18]);
+    // One already activated costs nothing more.
+    board[5].used = true;
+    assert_eq!(best_units(&board, &pays(1)).unwrap(), [5]);
+}
+
+/// The cards discarded are written in the order they went to the graveyard (CR 701.9a).
+#[test]
+fn discarded_cards_are_written_for_the_other_side_to_follow() {
+    let line = |hand: &[u16], yard: &[u16]| observed_discard(7, 3, 1, hand, yard);
+    assert_eq!(line(&[16, 17, 18], &[30, 18, 16]).unwrap(), "R\t7\t3\t1\t2\t0,1\t18,16\tc");
+    assert_eq!(line(&[16, 17, 18], &[30, u16::MAX]), None);
+}
+
+/// A play left out as unpayable is written with what a copy of the game found.
+#[test]
+fn a_play_left_out_is_written_with_what_the_copy_found() {
+    let rec = OptRec { kind: act::CAST, source: 16, ability: 2, kicked: true, ..OptRec::default() };
+    assert_eq!(left_out_line(7, 3, 9, 1, &rec, true), format!("N\t7\t3\t9\t1\t{}\t16\t2\t1\t1", act::CAST));
+    let plain = OptRec { kicked: false, ..rec };
+    assert!(left_out_line(7, 3, 9, 1, &plain, false).ends_with("\t16\t2\t0\t0"));
 }
 
 /// A crew cost asks nothing while every creature that helps is needed, and none that does not help is listed.

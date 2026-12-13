@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `Cond::OpponentHistory(h, op, n)` | the number `n`, then `FOR_EACH_SEAT` over the opponents: `GET_TALLY` of `h` for the seat, the comparison with `n`, `MAX` into the result (1 when some opponent passes, else 0) |
 //! | `Expr::TurnHistory(One(p), h)` | `GET_TALLY` of `h` for the seat `p` names |
+//! | `Expr::OpponentsAttacked(p)` | `GET_TALLY` of the seat `p` names with `tally::BIT_COUNT` on `tally::OPPONENTS_ATTACKED`: the number of bits of the mask of seats it attacked this turn (CR 508.6) |
 //! | `Expr::TurnHistory(All, h)` | `GET_TALLY` of `h` with `tally::EVERY_SEAT`: the sum over every seat, a seat that left included (CR 700.4, 800.4a) |
 //! | `Compare(TurnHistory(..), op, n)` as a trigger's intervening if | the row `cond::TURN_HISTORY` of the same tally, tested when the event occurs (CR 603.4); the routine tests the read again on resolution |
 //! | `Expr::Watched { edge, filter }` | `GET_TALLY` of the controller's watch tally: the routine lists the watch (`Compiled::watches`) and the op names it by its routine-local id (`tally::watch_local`); the program's link gives it the program's id |
@@ -51,6 +52,7 @@ pub(crate) fn id(h: History) -> Result<u16, Refusal> {
         History::Sacrifices => Ok(tally::SACRIFICES),
         History::Crimes => Ok(tally::CRIMES),
         History::Descended => Ok(tally::DESCENDED),
+        History::TokensCreated => Ok(tally::TOKENS_CREATED),
         History::Attacked => super::raid::not_built(),
     }
 }
@@ -61,6 +63,10 @@ pub(crate) fn id(h: History) -> Result<u16, Refusal> {
 /// opponents' sum is not built.
 fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> {
     let tally = id(h)?;
+    // A mask of seats is no count: only `opponents_attacked` reads one.
+    if !spell::tally::readable(tally) {
+        return Err("engine:tally of a mask of seats read as a number".into());
+    }
     match p {
         PlayerSet::All => Ok((tally | tally::EVERY_SEAT, None)),
         PlayerSet::One(_) if h == History::CreaturesDied => {
@@ -114,6 +120,7 @@ pub(crate) fn watch(
         edge: match edge {
             WatchEdge::Entered => watch_tally::edge::ENTERED,
             WatchEdge::Died => watch_tally::edge::DIED,
+            WatchEdge::Attacked => watch_tally::edge::ATTACKED,
         },
         filter: crate::filter::compile(f, crate::filter::Site::Other, t.st)?,
     };
@@ -157,15 +164,40 @@ pub(crate) fn activation_tally(p: &PlayerSet, h: History) -> Result<u16, Refusal
 pub(in crate::routine) fn turn(
     p: &PlayerSet,
     h: History,
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     let (tally, seat) = read(p, h)?;
+    // A gated tally `act` writes only for a program that reads it
+    // (`Program::tally_reads`): a read as an amount, compared with nothing,
+    // still sets its bit (a cap of at least 1; a comparison keeps its own).
+    if tally::GATED & (1 << (tally & 0xFF)) != 0 {
+        c.tally.compares(tally, 0);
+    }
     let seat = match seat {
         Some(r) => super::super::player(&r, t)?,
         None => "ctx.controller".to_owned(),
     };
     let d = t.reg()?;
     t.lines.push(format!("GET_TALLY r{d}, {seat}, #{tally}"));
+    Ok(format!("r{d}"))
+}
+
+/// The register holding the number of different opponents the player `p`
+/// attacked this turn (CR 508.6, 500.4): `GET_TALLY` of the mask of seats
+/// with `tally::BIT_COUNT`, which counts its bits. The tally is gated, so the
+/// read sets its bit; its value is kept whole in the loop fingerprint, as a
+/// mask is no threshold.
+pub(in crate::routine) fn opponents_attacked(
+    p: &PlayerRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let id = tally::OPPONENTS_ATTACKED | tally::BIT_COUNT;
+    c.tally.unbounded(id);
+    let seat = super::super::player(p, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!("GET_TALLY r{d}, {seat}, #{id}"));
     Ok(format!("r{d}"))
 }
 

@@ -5,7 +5,9 @@
 //! |---|---|---|
 //! | `KeywordAct::Connive(o, Fixed(n))`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `DRAW rW, #n`; `ADD rK, rW, #(n << 8)`; `CHOOSE_HAND rN, #any, rK`; `MOVE_SET sN, #GRAVEYARD, #DISCARD`; `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `TEST rY, #nonland, rO`; `ADD rA, rA, rY`; `NEXT`; `JUMP_IF_NOT rA, #done`; `ADD_COUNTERS o, #PLUS_ONE, rA` | 701.50a, 701.50e |
 //! | `KeywordAct::ExtraTurn(p)` | `ADD_TURN p` | 500.7 |
+//! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
+//! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
 //! +1/+1 counter for each nonland card of the set the discard collected (the
@@ -28,8 +30,8 @@
 use super::sacrifice::free_set;
 use super::{Compiled, Text, counter::PLUS_ONE, filter_ref, guards::resolve_obj};
 use crate::filter::Refusal;
-use gx_ir::effect::KeywordAct;
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, Zone};
+use gx_ir::effect::{KeywordAct, ManifestKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
 
@@ -46,7 +48,114 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Connive(o, n) => connive(*o, n, c, t),
         KeywordAct::ExtraTurn(p) => extra_turn(p, t),
         KeywordAct::Monstrosity(n) => monstrosity(n, c, t),
+        KeywordAct::PhaseOut(s) => phase_out(s, c, t),
+        KeywordAct::Manifest { who, kind, count } => manifest(who, *kind, count, c, t),
+        KeywordAct::RingTempts(p) => ring_tempts(p, c, t),
     }
+}
+
+/// `DESIGNATE seat, RING_TEMPT_STEP, emblem`: the seat's Ring level rises by
+/// one, and its emblem is made on the first (`gx_core::control::combat::require`,
+/// held equal by the scenario crate's `ring_ids_are_the_engine_ones` test).
+pub const RING_TEMPT_STEP: u8 = 12;
+/// `DESIGNATE seat, RING_TEMPT_ACT, #0`: the event "the Ring tempts you".
+pub const RING_TEMPT_ACT: u8 = 13;
+/// `ADD_EFFECT`'s duration code "for as long as the controller stays": the
+/// Ring-bearer designation ends when its controller changes (CR 701.54a).
+const WHILE_CONTROLLED: u16 = 4;
+
+/// The Ring tempts the player `p` (CR 701.54a, 701.54c, 701.54d): the level
+/// rises (the emblem is made on the first tempt); the player chooses a
+/// creature they control, which becomes their Ring-bearer for as long as they
+/// control it, when there is one; and the event happens even with none. The
+/// emblem's face is the routine's next one (`CREATE_EMBLEM`'s numbering),
+/// linked into operand 2 of the first `DESIGNATE`.
+fn ring_tempts(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:ring tempts in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:ring tempts in a batch".into());
+    }
+    let seat = super::player(p, t)?;
+    let face = super::tokens::made(t);
+    let set = free_set(t, "ring tempts")?;
+    t.lines
+        .push(format!("DESIGNATE {seat}, #{RING_TEMPT_STEP}, #{face}"));
+    let mine = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]);
+    let mark = t.next;
+    let f = super::filter_ref_regs(c, &mine, t)?;
+    t.lines.push(format!("CHOOSE_OBJ r{set}, {f}, {seat}"));
+    t.next = mark;
+    let part = crate::effects::next_part(t)?;
+    let o = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("ADD_EFFECT #{part}, r{o}, #{WHILE_CONTROLLED}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
+    }
+    t.lines
+        .push(format!("DESIGNATE {seat}, #{RING_TEMPT_ACT}, #0"));
+    Ok(())
+}
+
+/// The player `who` manifests, cloaks or manifests dread from the top of their
+/// own library, `count` times, one card at a time: each is its own batch
+/// (CR 701.40a, 701.40e, 701.58a, 701.58e, 701.62a). The count is read once
+/// (CR 608.2h) and a count under one does nothing.
+fn manifest(
+    who: &PlayerRef,
+    kind: ManifestKind,
+    count: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("engine:manifest in a batch".into());
+    }
+    // Scoped wrong compile (CR 701.40a): the ability's controller manifests,
+    // whoever the card names.
+    let seat = if crate::toggle::on("manifest-by-the-caster") {
+        "ctx.controller".to_owned()
+    } else {
+        super::player(who, t)?
+    };
+    let code = match kind {
+        ManifestKind::Manifest => 0,
+        ManifestKind::Cloak => 1,
+        ManifestKind::Dread => 2,
+    };
+    let dst = t.reg()?;
+    let one = format!("MANIFEST r{dst}, {seat}, #{code}");
+    // Scoped wrong compile (CR 608.2h): a count is ignored; one card each time.
+    if crate::toggle::on("manifest-count-ignored") || matches!(count, Value::Fixed(1)) {
+        t.lines.push(one);
+        return Ok(());
+    }
+    if matches!(count, Value::Fixed(n) if *n < 1) {
+        return Ok(());
+    }
+    let n = super::amount(count, c, t)?;
+    let left = t.reg()?;
+    t.lines.push(format!("ADD r{left}, {n}, #0"));
+    t.lines.push(format!("MAX r{left}, r{left}, #0"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(one);
+    t.lines.push(format!("SUB r{left}, r{left}, #1"));
+    t.lines.push(format!("JUMP #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("JUMP_IF_NOT r{left}, #{end}");
+    }
+    Ok(())
 }
 
 /// `DESIGNATE`'s object id of the monstrous designation:
@@ -65,6 +174,19 @@ fn extra_turn(p: &PlayerRef, t: &mut Text<'_>) -> Result<(), Refusal> {
     };
     t.lines.push(format!("ADD_TURN {seat}"));
     Ok(())
+}
+
+/// The permanents of `s` phase out in one batch, and what is attached to each
+/// goes with it (CR 702.26a, 702.26g: the op).
+fn phase_out(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Scoped wrong engine (CR 702.26a): one at a time, so only the first
+    // chosen target phases out and the others stay.
+    if crate::toggle::on("phase-out-one-by-one")
+        && matches!(s, ObjSet::One(ObjRef::Target(i)) if *i > 0)
+    {
+        return Ok(());
+    }
+    super::each_obj(s, t.batched, false, t, c, |o| format!("PHASE_OUT {o}"))
 }
 
 /// The source becomes monstrous with `n` +1/+1 counters, unless it is

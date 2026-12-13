@@ -3,6 +3,7 @@
 
 use super::*;
 use gx_view::ce::part::linked as link_code;
+use gx_view::ce::part::{COUNT_HAND, COUNT_YARD};
 
 /// A 2/2 creature: a host.
 pub const HOST: u16 = 1;
@@ -50,6 +51,15 @@ pub const KEEPER: u16 = 43;
 /// A 1/1 that, while a creature card is exiled with it, has that card's base size (a
 /// linked part, CR 607.2a, 613.4b).
 pub const LINKER: u16 = 44;
+/// A 1/1 with "+2/+2 to this" while a card type is in its controller's graveyard.
+pub const DELIRIOUS: u16 = 45;
+/// A 1/1 with "+2/+2 to this" unless its controller has a card in hand
+/// (CR 402.1): the negated hand gate.
+pub const EMPTY_HANDED: u16 = 46;
+/// A 1/1 with "creatures get +1/+1 for each card in your hand" (CR 604.3).
+pub const HOARDER: u16 = 47;
+/// The same for each creature card in your graveyard.
+pub const MOURNER: u16 = 48;
 /// A 1/1 with "+2/+2 to this" under a condition code nothing classifies.
 pub const ODD: u16 = 40;
 
@@ -73,6 +83,8 @@ pub const S_LIFER: [Static; 1] = one(34);
 pub const S_TURNER: [Static; 1] = one(35);
 pub const S_HISTORIAN: [Static; 1] = one(36);
 pub const S_VETERAN: [Static; 1] = one(37);
+pub const S_HOARDER: [Static; 1] = one(47);
+pub const S_MOURNER: [Static; 1] = one(48);
 pub const S_MEDIC: [Static; 1] = one(38);
 pub const S_ODD: [Static; 1] = one(40);
 pub const S_LEGION: [Static; 1] = one(39);
@@ -84,6 +96,8 @@ pub const S_SWARM: [Static; 1] = [Static {
 }];
 pub const S_KEEPER: [Static; 1] = one(43);
 pub const S_LINKER: [Static; 1] = one(44);
+pub const S_DELIRIOUS: [Static; 1] = one(45);
+pub const S_EMPTY_HANDED: [Static; 1] = one(46);
 
 /// Passes an object with history flag `kind` set this turn.
 pub fn flagged(kind: u8) -> ProgFilter {
@@ -158,17 +172,21 @@ impl Program for Prog {
             (ODD, _) => &S_ODD,
             (KEEPER, _) => &S_KEEPER,
             (LINKER, _) => &S_LINKER,
+            (DELIRIOUS, _) => &S_DELIRIOUS,
+            (EMPTY_HANDED, _) => &S_EMPTY_HANDED,
             (LEGION, _) => &S_LEGION,
             (BANNER, _) => &S_BANNER,
             (SWARM, _) => &S_SWARM,
+            (HOARDER, _) => &S_HOARDER,
+            (MOURNER, _) => &S_MOURNER,
             _ => &[],
         }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let filter = match routine {
             20 | 21 => Filter::ATTACHED,
-            30..=36 | 40 | 42..=44 => Filter::SELF,
-            37..=39 | 41 => Filter {
+            30..=36 | 40 | 42..=46 => Filter::SELF,
+            37..=39 | 41 | 47 | 48 => Filter {
                 types_any: CREATURE,
                 ..Filter::default()
             },
@@ -194,6 +212,14 @@ impl Program for Prog {
         };
         (i == 0).then_some(match routine {
             33 | 39 => counted,
+            47 => Part {
+                arg: COUNT_HAND,
+                ..counted
+            },
+            48 => Part {
+                arg: counted.arg | COUNT_YARD,
+                ..counted
+            },
             44 => Part {
                 layer: layer::L7B,
                 op: Op::SetPt,
@@ -236,6 +262,8 @@ impl Program for Prog {
             (HISTORIAN, _) => static_cond::TURN_HISTORY,
             (BANNER, _) => static_cond::CONTROLS_AT_LEAST,
             (KEEPER | LINKER, _) => static_cond::LINKED_CREATURE_CARD,
+            (DELIRIOUS, _) => static_cond::YARD_TYPES_AT_LEAST,
+            (EMPTY_HANDED, _) => static_cond::HAND_AT_LEAST,
             (ODD, _) => UNKNOWN_COND,
             _ => static_cond::NONE,
         }
@@ -246,6 +274,8 @@ impl Program for Prog {
             LIFER => (0, 5),
             BANNER => (CREATURE, 3),
             KEEPER | LINKER => (0, 1),
+            DELIRIOUS => (0, 1),
+            EMPTY_HANDED => (0, 1 | static_cond::NOT),
             HISTORIAN => (tally::LIFE_GAINED as u16, 3),
             _ => (0, 0),
         }

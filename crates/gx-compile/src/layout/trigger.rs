@@ -5,7 +5,7 @@
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Body;
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::spell::{On, seat, this};
 
 use super::parts::{self, seat_of, step_id, step_seat_of, this_of, zone_change};
@@ -24,15 +24,83 @@ use crate::routine;
 /// trigger whose routine adds mana is an ordinary triggered ability (CR
 /// 605.5). Stray event-group reads are refused.
 pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<TriggerRow, Refusal> {
-    trigger_row_with(ev, body, st, false)
+    trigger_row_with(ev, body, st, (false, None))
+}
+
+/// [`trigger_row`] for the ability at index `once` of its face: its body may be
+/// "you may do it, but only once each turn" (`Effect::MayOnceEachTurn`, CR
+/// 603.2h), whose mark the index picks (`marks::link::ONCE_TAKEN`). The row
+/// then tests `cond::ONCE_NOT_TAKEN` when the event occurs.
+pub fn trigger_row_at(
+    ev: &TriggerEvent,
+    body: &Body,
+    st: &Subtypes,
+    once: u8,
+) -> Result<TriggerRow, Refusal> {
+    trigger_row_with(ev, body, st, (false, Some(once)))
+}
+
+/// Whether the body is "you may do it, but only once each turn": the whole
+/// body of the trigger, with no other step (CR 603.2h).
+fn once_body(body: &Body) -> Result<bool, Refusal> {
+    use gx_ir::effect::Effect;
+    let any = crate::walk::all(&body.effects)
+        .iter()
+        .any(|e| matches!(e, Effect::MayOnceEachTurn(_)));
+    match (any, body.effects.as_slice()) {
+        (false, _) => Ok(false),
+        (true, [Effect::MayOnceEachTurn(_)]) => Ok(true),
+        _ => Err("engine:once each turn beside other steps".into()),
+    }
+}
+
+/// The trigger's routine: a held delayed trigger's, one whose whole body is
+/// limited to once each turn under mark `once_ix` (CR 603.2h), or a plain one.
+fn routine_of(
+    ev: &TriggerEvent,
+    body: &Body,
+    st: &Subtypes,
+    (held, once_ix): (bool, Option<u8>),
+) -> Result<routine::Compiled, Refusal> {
+    let became = routine::became_in(ev);
+    match once_ix {
+        _ if held => routine::compile_trigger_held(body, st, became),
+        Some(ix) => routine::compile_trigger_once(body, st, became, ix),
+        None => routine::compile_trigger(body, st, became),
+    }
+}
+
+/// The row's condition: `cond`, or for a body limited to once each turn under
+/// mark `once_ix` the test that it was not taken this turn. The action is
+/// limited, not the trigger (CR 603.2h). A row with a condition of its own is
+/// the pair form's (not built here).
+fn once_cond(
+    cond: gx_prog::spell::Cond,
+    once_ix: Option<u8>,
+) -> Result<gx_prog::spell::Cond, Refusal> {
+    match once_ix {
+        Some(_) if cond.kind != gx_prog::spell::cond::NONE => {
+            Err("engine:once each turn with a row condition".into())
+        }
+        Some(ix) => Ok(gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::ONCE_NOT_TAKEN,
+            value: i16::from(ix),
+            ..gx_prog::spell::Cond::NONE
+        }),
+        None => Ok(cond),
+    }
 }
 
 pub(super) fn trigger_row_with(
     ev: &TriggerEvent,
     body: &Body,
     st: &Subtypes,
-    held: bool,
+    (held, once_ix): (bool, Option<u8>),
 ) -> Result<TriggerRow, Refusal> {
+    let limited = once_body(body)?;
+    if limited && (held || once_ix.is_none_or(|i| i >= gx_prog::spell::cond::ONCE_TAKEN_N)) {
+        return Err("engine:once each turn outside a face's trigger".into());
+    }
     let (ev, batch, nth, once) = peel_event(ev)?;
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
@@ -55,11 +123,8 @@ pub(super) fn trigger_row_with(
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     worn_subject(&filter, ev)?;
     let mode_history = routine::m1p::fight::mode_history(body)?;
-    let c = if held {
-        routine::compile_trigger_held(body, st, routine::became_in(ev))?
-    } else {
-        routine::compile_trigger(body, st, routine::became_in(ev))?
-    };
+    let once_ix = once_ix.filter(|_| limited);
+    let c = routine_of(ev, body, st, (held, once_ix))?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
@@ -70,9 +135,21 @@ pub(super) fn trigger_row_with(
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
     // not a batch of the event's objects: its row carries no `GROUP` mark.
     this |= event_bits(ev, batch, nth, c.reads_group && !held);
-    let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
+    // CR 508.1: the source's own attack counts its declared attacks.
+    let own_attack = matches!(
+        ev,
+        TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))
+    );
+    let first_attack = own_attack && nth == Some(1) && !once;
+    let got = atkwith::cond(
+        ev,
+        nth::cond((on, ev), nth, once, counters, own_attack, body, st)?,
+        this,
+        st,
+    )?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
+    let cond = once_cond(cond, once_ix)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
     let mut tally = Box::new(c.tally);
     tally.row(&cond);
@@ -88,7 +165,7 @@ pub(super) fn trigger_row_with(
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
         cond,
-        members: routine::trigger_members(body, on, cond, st)?,
+        members: nth::members(on, first_attack, body, cond, st)?,
         batch,
         modes,
         mode_targets,
@@ -120,7 +197,8 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
         T::OnceEachTurn(inner) => (inner.as_ref(), Some(1), true),
         other => (other, None, false),
     };
-    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if *spells != Filter::Any) {
+    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if !nth::counted_cast(spells))
+    {
         return Err("engine:nth each turn".into());
     }
     Ok((ev, batch, nth, once))
@@ -184,6 +262,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::Leaves(f) => (On::Leave, seat::ANY, f),
         T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &ANY),
         T::Attacks(f) => (On::Attacks, seat::ANY, f),
+        // CR 506.5: the plain attack row; `atkwith::cond` adds the alone test.
+        T::AttacksAlone(f) => (On::Attacks, seat::ANY, f),
         // CR 508.3a: the row's defender bits say whom the creature must
         // attack; `gx-core::trigger::attack` tests them against the event's
         // target.
@@ -206,6 +286,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::CastTargeting { .. } | T::TurnedFaceUp(_) => targeting::parts(ev)?,
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),
+        // CR 707.10: the copy's controller, tested on the copy on the stack.
+        T::Copies { players, spells } => (On::CopiesSpell, seat_of(players)?, spells),
         // CR 701.6a, 603.10e: the spell's caster, tested as it was on the stack.
         T::Countered { players, spells } => (On::Countered, seat_of(players)?, spells),
         T::Draws(p) => (On::Draw, seat_of(p)?, &ANY),
@@ -226,6 +308,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),
         // CR 700.13: the criminal is the `Act` row's seat; no object.
         T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
+        // CR 309.4: an inert row; the engine pends a room's ability itself.
+        T::Room { .. } => (On::Room, seat::ANY, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
@@ -282,19 +366,32 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
 /// of a departed one: opening the trigger site to both must not let the row
 /// answer no.
 fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(), Refusal> {
-    if !matches!(ev, TriggerEvent::Damage(_)) {
+    let TriggerEvent::Damage(x) = ev else {
         return Ok(());
-    }
-    if filter.reads_worn() {
+    };
+    if filter.reads_worn() && !live_source(x) {
         return Err("engine:attachment state of a gone object".into());
     }
     if filter.reads_family() {
         return Err("engine:keyword family of a gone object".into());
     }
-    if filter.reads_counters() {
+    // "Modified" counts counters as part of the attachment test (CR 700.9).
+    if filter.reads_counters() && !(filter.reads_worn() && live_source(x)) {
         return Err("engine:counter filter site".into());
     }
     Ok(())
+}
+
+/// CR 506.4, 510.1, 510.2, 704.3: combat damage is dealt by a creature on the
+/// battlefield and in combat, and the row is matched as the batch is dealt, before
+/// state-based actions remove anything; a row that tests the source reads its
+/// attachments and counters live. Damage that is not combat damage, and a row
+/// that tests the recipient, are not read that way.
+fn live_source(x: &gx_ir::dmgtrig::DamageEvent) -> bool {
+    x.combat_only
+        && x.subject == gx_ir::dmgtrig::Subject::Source
+        && crate::dmgtrig::row(x)
+            .is_ok_and(|(_, seat, _)| seat & crate::dmgtrig::bits::ON_RECIPIENT == 0)
 }
 
 #[cfg(test)]
@@ -331,10 +428,19 @@ mod tests {
         };
         let worn = Filter::AllOf(vec![creature.clone(), Filter::Modified]);
         assert_eq!(worn_subject(&site(&creature), &damage()), Ok(()));
-        assert_eq!(
-            worn_subject(&site(&worn), &damage()),
-            Err("engine:attachment state of a gone object".to_owned())
-        );
+        // Combat damage tested on its source: read live (CR 510.2, 704.3).
+        assert_eq!(worn_subject(&site(&worn), &damage()), Ok(()));
+        let refused = Err("engine:attachment state of a gone object".to_owned());
+        let mut noncombat = damage();
+        if let TriggerEvent::Damage(n) = &mut noncombat {
+            n.combat_only = false;
+        }
+        assert_eq!(worn_subject(&site(&worn), &noncombat), refused);
+        let mut on_recipient = damage();
+        if let TriggerEvent::Damage(r) = &mut on_recipient {
+            r.recipients = Recipients::Objects(creature.clone());
+        }
+        assert_eq!(worn_subject(&site(&worn), &on_recipient), refused);
         assert_eq!(
             worn_subject(&site(&counted), &damage()),
             Err("engine:counter filter site".to_owned())

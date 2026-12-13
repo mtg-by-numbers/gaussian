@@ -277,8 +277,9 @@ snow pip accepts any unit with `snow`.
   A haste row (`grant`: until end of turn, or with no end) marks the spell once however many
   units paid it; the permanent it becomes has the haste once (CR 400.7, 611.2c, 702.10).
   A row may name the spells by a creature subtype or by a creature type shared with a commander
-  the caster owns, in any zone (`SpentOn::SharesCommanderType`; CR 903.3, 205.3m); the compile
-  refuses the second by name (`engine:mana rider commander type`) until the engine reads it.
+  the caster owns, in any zone (`SpentOn::SharesCommanderType`; CR 903.3, 205.3m), tested by
+  `mana_rider::SHARES_COMMANDER_TYPE`. A rider over one mana of the commander's identity
+  (`ManaWhenSpent::identity`) compiles to one ability per colour of it (CR 106.1, 903.4f).
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.
@@ -924,7 +925,10 @@ answering the window with those abilities in slot order, less the
 - **A source that costs mana, last.** When no mechanical, life or sacrificing
   step pays and the supply holds a coupled entry (`activate::filter`), the rule
   finds a filter (a mana ability of the coupled shape that is ready and adds a
-  constant) whose activation leaves a state the potential still pays: the
+  constant, or one amount counted from the board: one `ADD_MANA` with no branch
+  and no self sacrifice, read as the cost-free walks read it, as the ability
+  resolves, CR 605.3b, 608.2h; a count of none lists no entry, and any other
+  amount keeps the answer without the option) whose activation leaves a state the potential still pays: the
   filter itself when the pool pays its cost and the pool the payment leaves, its
   yield and every other source pay the locked total, else the lowest-slot plain
   mechanical source whose mana, floated, leads to that within two units of the

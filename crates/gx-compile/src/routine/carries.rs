@@ -25,6 +25,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::Blocks
         | On::Tapped
         | On::Cast
+        | On::CopiesSpell
         | On::Discard
         | On::Transforms
         | On::TurnedFaceUp
@@ -43,6 +44,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::ManifestDread
         | On::RingTempts
         | On::CommitsCrime
+        | On::Room
         | On::Unblocked
         | On::ClassLevel
         | On::PlayerLoses

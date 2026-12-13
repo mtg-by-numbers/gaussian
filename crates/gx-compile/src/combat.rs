@@ -245,6 +245,27 @@ pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, R
     })
 }
 
+/// The check of a `Change::BlockedBy` `by` a resolving effect makes
+/// (CR 509.1b, 611.2a): the effect's record names the one attacker, so the
+/// check names none (`who` any); `by` is read at each declaration of
+/// blockers on their current characteristics, with the effect's controller
+/// as "you".
+pub fn blocked_by_effect(by: &IrFilter, st: &Subtypes) -> Result<Check, Refusal> {
+    let by = crate::filter::compile_with(by, Site::Combat, st, crate::filter::fills::COMBAT)?;
+    // An effect has no source permanent to read a value or an attachment from.
+    if by.needs & (gx_prog::filter::needs::OPERANDS | gx_prog::filter::needs::ATTACHED) != 0 {
+        return Err("engine:blocked by effect source".to_owned());
+    }
+    Ok(Check {
+        kind: Kind::CantBeBlockedBy,
+        scope: CheckScope::SelfOnly,
+        flags: 0,
+        pips: [0; 8],
+        who: Filter::ANY,
+        by,
+    })
+}
+
 /// The check a `Change::CantBlock` `what` over the static scope `sc` (the
 /// blockers) compiles to (CR 509.1b): "`sc` can't block `what`" is "`what`
 /// can't be blocked by `sc`", so the attacker side is `what` and the blocker

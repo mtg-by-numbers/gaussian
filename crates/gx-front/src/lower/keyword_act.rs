@@ -1,10 +1,10 @@
 //! `gx-front::lower::keyword_act`: `KeywordAction`s that lower to
 //! [`Effect::KeywordAct`] (CR 701). Design: `docs/hld/02-ir-program-filters.md`.
 
-use super::filter::{number, obj_ref, player_set};
+use super::filter::{number, obj_ref, player_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::effect::{Effect, KeywordAct};
+use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
 use gx_ir::filter::PlayerSet;
 
 /// The member `k` of an object, or null.
@@ -45,8 +45,8 @@ fn is_you(actor: &Value) -> bool {
     kind(actor) == Some("One") && kind(args(actor)) == Some("AbilityController")
 }
 
-/// `KeywordAction::TakeExtraTurn` and `Monstrosity` (CR 500.7, 701.37a): `None`
-/// for any other action.
+/// `KeywordAction::TakeExtraTurn`, `Monstrosity` and a single object's
+/// `PhaseOut` (CR 500.7, 701.37a, 702.26a): `None` for any other action.
 pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     let actor = field(a, "actor");
     if let Some(x) = act.get("TakeExtraTurn") {
@@ -55,7 +55,8 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
     if let Some(x) = act.get("Monstrosity") {
         return Some(monstrosity(actor, x));
     }
-    None
+    let x = act.get("PhaseOut").filter(|x| x.get("object").is_some())?;
+    Some(phase_out(actor, x))
 }
 
 /// "Take an extra turn": the actor is one player ("you" or a target); a count
@@ -88,4 +89,137 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::Monstrosity(
         n,
     )))])
+}
+
+/// "Become the monarch" (CR 726.2) and "venture into the dungeon" (CR 701.49a; naming a
+/// dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
+pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let k @ ("BecomeMonarch" | "Venture") = act.str()? else {
+        return None;
+    };
+    Some(match (player_set(field(a, "actor")), k) {
+        (Err(e), _) => Err(e),
+        (Ok(PlayerSet::One(p)), "Venture") => Ok(vec![Effect::Venture(p)]),
+        (Ok(PlayerSet::One(p)), _) => Ok(vec![Effect::BecomeMonarch(p)]),
+        (Ok(_), "Venture") => Err(super::shape("venture actor")),
+        (Ok(_), _) => Err(super::shape("monarch actor")),
+    })
+}
+
+/// "[Object] phases out": one object by reference, for its controller.
+fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["object"]).map_err(|_| shape("phase out"))?;
+    if !is_you(actor) {
+        return Err(shape("phase out actor"));
+    }
+    let o = obj_ref(field(x, "object"))?;
+    let s = gx_ir::filter::ObjSet::One(o);
+    Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)))])
+}
+
+/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a) or of `Goad`: one `PhaseOut` per set
+/// of the objects (a union of targets is several sets), for the caller to
+/// join in one batch (CR 608.2f). A phase-out "until" an event refuses by its
+/// shape.
+pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    // A goad of a set (CR 701.15a) is one effect (`lanes::goad`).
+    if field(field(a, "action"), "Goad").obj().is_some() {
+        return super::lanes::goad::each(a).map(|e| vec![e]);
+    }
+    let phase = field(field(a, "action"), "PhaseOut");
+    if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {
+        return Err(shape("phase out each"));
+    }
+    if super::statics::check_keys(a, &["action", "actor", "objects"]).is_err() {
+        return Err(shape("keyword each"));
+    }
+    // A word of five or more targets stays one set (`lanes::m1_t4::big_word`).
+    let objects = field(a, "objects");
+    let mut sets = Vec::new();
+    if super::lanes::m1_t4::big_word(objects) {
+        sets.push(set(objects)?);
+    } else {
+        set_list(objects, &mut sets)?;
+    }
+    let phase = |s| Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)));
+    Ok(sets.into_iter().map(phase).collect())
+}
+
+/// `Operation::Manifest` from the top of the actor's own library, and
+/// `KeywordAction::ManifestDread` (CR 701.40a, 701.58a, 701.62a): one
+/// `KeywordAct::Manifest`. The actor is one player, who is also the library's
+/// player; a new permanent that enters with anything but the default, a
+/// library of another player, a pile or hand of cards and a dread with a
+/// count refuse by their shapes.
+pub(super) fn manifest(a: &Value) -> Result<Effect, Refusal> {
+    super::statics::check_keys(a, &["actor", "cloak", "entry", "source"])
+        .map_err(|_| shape("manifest"))?;
+    let entry = field(a, "entry");
+    let inert = matches!(field(entry, "controller"), Value::Null)
+        && field(entry, "counters")
+            .arr()
+            .is_some_and(<[Value]>::is_empty)
+        && field(entry, "states")
+            .arr()
+            .is_some_and(<[Value]>::is_empty)
+        && matches!(field(entry, "tapped"), Value::Bool(false));
+    if !inert {
+        return Err(shape("manifest entry"));
+    }
+    let Some(top) = field(a, "source").get("TopOfLibrary") else {
+        return Err(shape("manifest source"));
+    };
+    let PlayerSet::One(who) = player_set(field(a, "actor"))? else {
+        return Err(shape("manifest actor"));
+    };
+    if player_ref(field(top, "player"))? != who {
+        return Err(shape("manifest library"));
+    }
+    let kind = match field(a, "cloak") {
+        Value::Bool(true) => ManifestKind::Cloak,
+        _ => ManifestKind::Manifest,
+    };
+    let count = number(field(top, "count"))?;
+    Ok(Effect::KeywordAct(Box::new(KeywordAct::Manifest {
+        who,
+        kind,
+        count,
+    })))
+}
+
+/// `KeywordAction::ManifestDread` and `KeywordAction::RingTempts` (CR 701.62a,
+/// 701.54a); `None` for any other action.
+pub(super) fn dread_or_ring(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    manifest_dread(a, act).or_else(|| ring_tempts(a, act))
+}
+
+/// "Manifest dread": once, by the actor (CR 701.62a); `None` for any other action.
+pub(super) fn manifest_dread(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let x = act.get("ManifestDread")?;
+    if !matches!(x.get("times"), None | Some(Value::Null)) {
+        return Some(Err(shape("manifest dread times")));
+    }
+    Some(match player_set(field(a, "actor")) {
+        Ok(PlayerSet::One(who)) => Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::Manifest {
+            who,
+            kind: ManifestKind::Dread,
+            count: gx_ir::value::Value::Fixed(1),
+        }))]),
+        Ok(_) => Err(shape("manifest dread actor")),
+        Err(e) => Err(e),
+    })
+}
+
+/// `KeywordAction::RingTempts` (CR 701.54a): the Ring tempts the ability's
+/// controller; `None` for any other action. Any other actor refuses by its
+/// shape.
+pub(super) fn ring_tempts(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    act.str().filter(|s| *s == "RingTempts")?;
+    Some(if is_you(field(a, "actor")) {
+        Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::RingTempts(
+            gx_ir::filter::PlayerRef::You,
+        )))])
+    } else {
+        Err(shape("ring tempts actor"))
+    })
 }

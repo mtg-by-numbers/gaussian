@@ -15,8 +15,10 @@
 //! `ce_orders` holds this view's header: the entry count, a changed flag
 //! that `chars` consumes (the entry set differs from the one `chars` last
 //! walked), and a checksum of what the entries' record hashes do not cover
-//! ([`sum`]; the entries are compared one by one). The `ReadIndex`, member sets,
-//! dependency candidates and clusters (613.8) are not built.
+//! ([`sum`]; the entries are compared one by one). The `ReadIndex` and member
+//! sets are not built. The dependency candidates (613.8a) are five bits of the
+//! header's `special` word (`head::special`, set in `delta`): `chars::dep`
+//! orders a layer by trial application only when its bit is set.
 
 mod apart;
 mod build;
@@ -26,9 +28,10 @@ pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
 mod delta;
 pub(crate) mod head;
 pub use builtin::{
-    BUILTIN_CONTROL_ROUTINE, BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_ROUTINE,
-    BUILTIN_RIOT_HASTE_ROUTINE, part_of,
+    BUILTIN_CONTROL_ROUTINE, BUILTIN_ENTRY_COPY_ROUTINE, BUILTIN_HONE_ROUTINE,
+    BUILTIN_MOD_PT_ROUTINE, BUILTIN_RIOT_HASTE_ROUTINE, part_of,
 };
+pub(crate) use head::{set_walked_active, set_walked_left, walked_active, walked_left};
 mod history;
 pub(crate) use history::history_scoped;
 mod hone;
@@ -300,19 +303,6 @@ fn monarch_seats(orders: &[u8]) -> u8 {
     (u32_at(orders, head::DYN_CODES) >> head::MONARCH_SEATS_SHIFT) as u8
 }
 
-/// The active player `chars` last walked with, plus one; 0 for none
-/// ([`head::ACTIVE_SHIFT`]).
-pub(crate) fn walked_active(orders: &[u8]) -> u8 {
-    (u32_at(orders, head::DYN_CODES) >> head::ACTIVE_SHIFT) as u8
-}
-
-/// Records that `chars` walked with active player `seat` ([`walked_active`]).
-pub(crate) fn set_walked_active(orders: &mut [u8], seat: u8) {
-    let word = u32_at(orders, head::DYN_CODES) & !(0xff << head::ACTIVE_SHIFT);
-    let seat = u32::from(seat) + 1;
-    set_u32(orders, head::DYN_CODES, word | (seat << head::ACTIVE_SHIFT));
-}
-
 /// Whether some entry changes control, or some slot's store controller is
 /// still away from its base (CR 613.1b), from a current `ce` (pull first):
 /// the one header read that gates the store's follow of layer 2
@@ -533,7 +523,7 @@ fn push_static_parts(
             | part::static_cond::OPPONENT_SEAT_COUNTERS
     ) || (reserve as u8 == part::static_cond::TURN_HISTORY
         && !gx_state::mutant::on("static-turn-history-not-rewalked"))
-        || (reserve as u8 == part::static_cond::YARD_AT_LEAST
+        || (cond::is_yard(reserve as u8)
             && !gx_state::mutant::on("static-yard-count-not-rewalked"));
     for i in 0..st.parts {
         let Some(p) = part_of(prog, st.routine, i) else {
@@ -743,7 +733,7 @@ mod durations;
 pub use durations::{Point, Watch, next_turn_seats, reads_chars, records_unseen, watch};
 
 /// Whether any entry needs a layer the walk does not build (1b, 3,
-/// player effects; 613.8 dependencies are not built either).
+/// player effects).
 pub fn needs_unbuilt(v: &View<'_>) -> bool {
     entries(v).any(|e| !layer::built(e.layer))
 }

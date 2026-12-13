@@ -153,7 +153,7 @@ pub(super) enum SourceKind {
     Fixed { ab_idx: u8, single_sac: bool },
 }
 
-pub(super) type Scanned<'e> = (Ability<'e>, u8, u8, Alts, Option<u8>);
+pub(super) type Scanned<'e> = (Ability<'e>, u8, u8, Alts, Option<u16>);
 type ScanOut<'e> = (Option<Scanned<'e>>, u64, Option<(u16, u8)>);
 
 /// Scans `slot`'s ready cost-free mana abilities, separating tap/non-pool
@@ -231,15 +231,15 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                     *chosen.get_or_insert_with(|| chosen_ty(cx, slot)),
                     mana::slot_is_snow(&*cx.d, slot),
                 );
-                alt.note(cx, seat, &f, src);
-                alt.note(cx, seat, &ab, src);
+                alt.note(cx, seat, Some(slot), &f, src);
+                alt.note(cx, seat, Some(slot), &ab, src);
             }
             _ => {
                 let src = (
                     *chosen.get_or_insert_with(|| chosen_ty(cx, slot)),
                     mana::slot_is_snow(&*cx.d, slot),
                 );
-                alt.note(cx, seat, &ab, src);
+                alt.note(cx, seat, Some(slot), &ab, src);
             }
         }
     }
@@ -392,7 +392,7 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     }
     let chosen = chosen.unwrap_or_else(|| chosen_ty(cx, slot));
     let snow = mana::slot_is_snow(&*cx.d, slot);
-    merge_all(cx, &mut s.cells, &ab, seat, (chosen, snow));
+    merge_all(cx, &mut s.cells, &ab, seat, Some(slot), (chosen, snow));
     Ok(SourceKind::Fixed {
         ab_idx: first_idx,
         single_sac: n == 1 && costs::sacrifices_self(&ab),
@@ -403,7 +403,7 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 pub(super) fn emit_pool_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
-    (ab, n, alt, chosen): (&Ability<'_>, u8, &Alts, Option<u8>),
+    (ab, n, alt, chosen): (&Ability<'_>, u8, &Alts, Option<u16>),
     s: &mut Supply,
 ) {
     let mut bk = [(0u16, 0u8); unit::TYPES];
@@ -437,7 +437,7 @@ pub(super) fn emit_pool_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     }
     let ch = chosen.unwrap_or_else(|| chosen_ty(cx, slot));
     let snow = mana::slot_is_snow(&*cx.d, slot);
-    merge_all(cx, &mut s.cells, ab, seat, (ch, snow));
+    merge_all(cx, &mut s.cells, ab, seat, Some(slot), (ch, snow));
 }
 
 /// What admitted constant mana `slot` contributed to `potential_into` under
@@ -587,7 +587,7 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     let mut cells = [0u32; unit::CELLS];
     let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-    merge_all(cx, &mut cells, &ab, seat, src);
+    merge_all(cx, &mut cells, &ab, seat, Some(slot), src);
     let (mut total, mut single_key, mut keys) = (0u32, 0u16, 0u8);
     for &c in &cells {
         let cnt = u32::from(unit::count(c));

@@ -172,13 +172,13 @@ fn eval_keys_resolve_and_refuse() {
 /// weighs `mana` instead.
 #[test]
 fn mana_is_the_default_and_an_arm() {
-    assert_eq!(Spec::DEFAULT.resolve().hash(), 0xeff5_d0c0_f92a_a25d);
+    assert_eq!(Spec::DEFAULT.resolve().hash(), 0x68fd_0ad0_ba8b_4f04);
     let mut six = Spec::DEFAULT;
     six.set_signals(&Signal::ALL[..6]).unwrap();
-    assert_eq!(six.resolve().hash(), 0x0a4b_615a_fc66_d99f);
+    assert_eq!(six.resolve().hash(), 0x25c4_9f92_0915_434e);
     let mut two = Spec::DEFAULT;
     two.set_signals(&[Signal::Life, Signal::Hand]).unwrap();
-    assert_eq!(two.resolve().hash(), 0x055f_d143_b4d1_c340);
+    assert_eq!(two.resolve().hash(), 0x6969_2e21_fee0_7309);
     assert_eq!(Weights::PLAYED.mana, 3);
     let mut s = Settings::DEFAULT;
     set(&mut s, Search, "leaf_mana", &Value::Int(3)).unwrap();
@@ -206,7 +206,7 @@ fn mana_is_the_default_and_an_arm() {
     let six = word("life,hand,permanents,stats,commander,stack");
     set(&mut m, Eval, "signals", &six).unwrap();
     let l = label("search", &m);
-    assert_eq!(l, "search[leaf=mix;eval=0a4b615afc66d99f]");
+    assert_eq!(l, "search[leaf=mix;eval=25c49f920915434e]");
 }
 
 #[test]
@@ -375,16 +375,23 @@ fn worlds_arms_the_node_cache_and_keeps_one_label() {
 #[test]
 fn base_prior_keys_validate_label_and_hash() {
     let mut s = Settings::DEFAULT;
-    set(&mut s, Eval, "base_prior_own", &Value::Decimal(0.0)).unwrap();
-    set(&mut s, Eval, "base_prior_opp", &Value::Decimal(0.0)).unwrap();
+    assert_eq!(s.eval.prior_base(), 45_875);
     check(&s).unwrap();
     let default_hash = Spec::DEFAULT.resolve().hash();
+    assert_eq!(label("search", &s), "search");
+    // Written as the default's own value, it is the default.
+    set(&mut s, Eval, "base_prior_own", &Value::Decimal(0.7)).unwrap();
     assert_eq!(
         (s, label("search", &s).as_str()),
         (Settings::DEFAULT, "search")
     );
-    assert_eq!(default_hash, 0xeff5_d0c0_f92a_a25d);
-    assert_eq!(s.eval.resolve().hash(), default_hash);
+    // Off is labelled, and its hash is not the default's.
+    set(&mut s, Eval, "base_prior_own", &Value::Decimal(0.0)).unwrap();
+    set(&mut s, Eval, "base_prior_opp", &Value::Decimal(0.0)).unwrap();
+    check(&s).unwrap();
+    assert_eq!(label("search", &s), "search[base_prior_own_q16=0]");
+    assert_ne!(s.eval.resolve().hash(), default_hash);
+    let off_hash = s.eval.resolve().hash();
     for k in ["base_prior_own", "base_prior_opp"] {
         for bad in [
             Value::Decimal(-0.1),
@@ -395,27 +402,27 @@ fn base_prior_keys_validate_label_and_hash() {
             assert!(set(&mut s, Eval, k, &bad).is_err(), "{k}={bad}");
         }
     }
-    set(&mut s, Eval, "base_prior_own", &Value::Decimal(0.7)).unwrap();
+    set(&mut s, Eval, "base_prior_own", &Value::Decimal(0.5)).unwrap();
     check(&s).unwrap();
-    assert_eq!((s.eval.prior_base(), s.eval.prior_base_opp()), (45_875, 0));
-    assert_eq!(label("search", &s), "search[base_prior_own_q16=45875]");
+    assert_eq!((s.eval.prior_base(), s.eval.prior_base_opp()), (32_768, 0));
+    assert_eq!(label("search", &s), "search[base_prior_own_q16=32768]");
     let own_hash = s.eval.resolve().hash();
-    assert_ne!(own_hash, default_hash);
+    assert!(own_hash != default_hash && own_hash != off_hash);
     let mut opp = Settings::DEFAULT;
     set(&mut opp, Eval, "base_prior_opp", &Value::Decimal(0.7)).unwrap();
     check(&opp).unwrap();
     assert_eq!(
         (opp.eval.prior_base(), opp.eval.prior_base_opp()),
-        (0, 45_875)
+        (45_875, 45_875)
     );
     assert_eq!(label("search", &opp), "search[base_prior_opp_q16=45875]");
     let opp_hash = opp.eval.resolve().hash();
     assert!(opp_hash != default_hash && opp_hash != own_hash);
-    set(&mut s, Eval, "base_prior_opp", &Value::Decimal(0.5)).unwrap();
+    set(&mut s, Eval, "base_prior_opp", &Value::Decimal(0.25)).unwrap();
     check(&s).unwrap();
     assert_eq!(
         label("search", &s),
-        "search[base_prior_own_q16=45875;base_prior_opp_q16=32768]"
+        "search[base_prior_own_q16=32768;base_prior_opp_q16=16384]"
     );
     let both_hash = s.eval.resolve().hash();
     assert!(both_hash != own_hash && both_hash != opp_hash);
@@ -426,5 +433,8 @@ fn base_prior_keys_validate_label_and_hash() {
     assert_eq!(s.eval.prior_base(), ONE as u32);
     set(&mut s, Eval, "base_prior_own", &Value::Int(0)).unwrap();
     set(&mut s, Eval, "base_prior_opp", &Value::Int(0)).unwrap();
-    assert_eq!(s.eval.resolve().hash(), default_hash);
+    assert_eq!(s.eval.resolve().hash(), off_hash);
+    // The played leaf is `mix` at the default evaluator, and no hash of the
+    // earlier default (share 0, not folded) is reused for the new one.
+    assert_ne!(default_hash, 0xeff5_d0c0_f92a_a25d);
 }

@@ -282,6 +282,35 @@ pub enum TriggerEvent {
     /// A player of the set commits a crime (CR 700.13, 603.2): "whenever you
     /// commit a crime". One occurrence however many targets qualify.
     CommitsCrime(PlayerSet),
+    // #3495 (D-LABEL, appended)
+    /// A dungeon room's ability (CR 309.4): it triggers as its venturer's marker
+    /// moves into the room, and is no event of the game's own. `leads_to` names
+    /// the rooms its arrows reach (CR 309.2a); a dungeon face lists its rooms
+    /// top down, each as a `Triggered` ability with this event.
+    Room {
+        /// The room's name, which `leads_to` of the rooms above it uses.
+        name: String,
+        /// The rooms its arrows lead to, by name.
+        leads_to: Vec<String>,
+    },
+    // #4584 (D-LABEL, appended)
+    /// A creature passing the filter attacks alone (CR 506.5, 603.2): it is the
+    /// only creature declared as an attacker in that declaration. A creature
+    /// put onto the battlefield attacking was never declared (CR 508.4): it
+    /// neither ends "alone" nor is alone. Tested once, as attackers are
+    /// declared; one that leaves afterwards undoes nothing.
+    AttacksAlone(Filter),
+    // #4768 (D-LABEL, appended)
+    /// A player of a set puts a copy of a spell on the stack (CR 707.10, 603.2):
+    /// the set is who controls the copy, the filter what the copy must be. A copy
+    /// is never cast, so a cast event does not hear it; a copied ability is no
+    /// spell and is not heard. Each copy is its own occurrence (CR 603.2c).
+    Copies {
+        /// Who controls the copy.
+        players: PlayerSet,
+        /// What the copied spell must be.
+        spells: Filter,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
@@ -368,6 +397,34 @@ pub enum ActCond {
     /// The compiler gives one ability per type, the type being the one mana
     /// the body adds.
     CouldProduce(Filter),
+    // #2729 (D-LABEL append)
+    /// The activator's creatures (or other permanents) passing `filter` have a
+    /// total power of at least `n`, each power as it is, a negative one
+    /// lowering the total (CR 602.5b, 208.1, 107.1b). `filter` names neither a
+    /// controller nor a zone.
+    TotalPower {
+        /// The total power wanted.
+        n: u16,
+        /// What each summed permanent must be.
+        filter: Filter,
+    },
+    /// The activator controls permanents passing `filter` that show at least
+    /// `n` different power values (CR 602.5b, 208.1). `filter` names neither
+    /// a controller nor a zone.
+    DifferentPowers {
+        /// How many different powers.
+        n: u8,
+        /// What each counted permanent must be.
+        filter: Filter,
+    },
+    /// The activator's graveyard holds at least `n` cards passing `filter`
+    /// (CR 602.5b, 404.1). `filter` names neither an owner nor a zone.
+    YardWhere {
+        /// How many cards.
+        n: u8,
+        /// What each counted card must be.
+        filter: Filter,
+    },
 }
 
 /// Timing limits of an activated ability (CR 602.5).

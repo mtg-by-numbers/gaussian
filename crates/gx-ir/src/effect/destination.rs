@@ -24,4 +24,9 @@ pub enum Destination {
     /// gone (CR 701.24a, 701.24c); moving a set shuffles each library once,
     /// even when the set is empty (CR 701.24d).
     LibraryShuffled,
+    // #2368 (D-LABEL append)
+    /// Its owner's library, on top or on the bottom as that owner chooses on
+    /// resolution (CR 401.4, 400.3). One object only; the compiler refuses a
+    /// set.
+    LibraryTopOrBottom,
 }

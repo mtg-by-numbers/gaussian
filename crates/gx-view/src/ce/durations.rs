@@ -42,6 +42,12 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
     match (rec.dur_kind, at) {
         (dur::END_OF_TURN, Point::Cleanup) | (dur::END_OF_COMBAT, Point::EndOfCombat) => true,
         (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code,
+        // Engine points (`gx_scenario` wrong engines; constant false in a release build).
+        (dur::UNTIL_YOUR_NEXT_TURN, Point::Cleanup)
+            if gx_state::mutant::on("until-next-turn-ends-at-cleanup") =>
+        {
+            true
+        }
         (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => rec.controller() == s,
         (dur::WHILE_ON_BATTLEFIELD, _) => on_bf(rec.until).is_none(),
         // The controller is layer 2's, from `chars` (D12, 611.2b).

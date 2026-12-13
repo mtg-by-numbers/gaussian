@@ -101,7 +101,7 @@ scores bit for bit as `leaf = "played"`.
 A net's heads join as signals: a spec names a net (`net = PATH`) and lists a head as `"net:<head>"`,
 which takes one of four net slots at weight 0 unless a weight is written. `prior = "net"` reads the
 policy head as the tree's prior, softened by `prior_temp` and mixed with the uniform prior by `prior_mix`.
-Without a net prior (`prior = "uniform"`), `base_prior_own` and `base_prior_opp` (default `0.0`, off)
+Without a net prior (`prior = "uniform"`), `base_prior_own` (default `0.7`, D31; `0.0` is off) and `base_prior_opp` (default `0.0`, off)
 give the base policy's answer (candidate 0) a fixed share of the prior at the searching seat's own points
 and at opponents' points respectively, splitting the remainder evenly over the other candidates; they
 have no effect while `prior = "net"` is on.
@@ -133,6 +133,114 @@ few learned latents with multi-head attention, then a trunk and the value, polic
 heads; its sizes (`k_latents`, `d_model`, `n_heads`, `d_seat`, `h_trunk`, `d_opt`, `d_pol`) are
 checked at load. The file says whether the net was trained on card facts (front end 3) or without
 them (5, a fit without `--cards`), and one trained without reads none in play. Neither has been shown to make the bot stronger; see H5 in [what we want to test](#what-we-want-to-test-and-why).
+
+### Training from zero
+
+A training loop needs games before it has a net worth playing with. This section says what our loop
+starts from, what that costs, and which other starts exist. Whether another start is better is open (H17 below).
+
+![Five ways to start a training loop, side by side: from zero, a nudge, one lesson, beat the teacher and side by side, with more hand-written knowledge in each.](img/search-bot-starts.svg)
+
+The dots are our judgement of how much hand-written knowledge each start uses, not a measurement.
+
+**What ours does.** Generation 0 is a net with random weights. It plays itself at 8 simulations, with root noise
+on one seat, and the next net is fit on those games. The leaf is the net's value alone, the tree's prior is
+even, and `base_prior_own` is 0: the rule bot's 0.7 share of the prior is in no game of these loops, from the
+first generation to the last. They ran on a build where 0 was the default. It is 0.7 now ([D31](hld/00-decisions.md)), so a loop from zero
+has to write `base_prior_own=0`.
+
+**It is not free of hand-written knowledge.** `hbot` plays every decision between two searched points, and its
+answer is always one of the six candidates. "From zero" is true of the net, not of the whole seat.
+
+**Why the start is weak.** The first games are judged by noise, so their visit counts teach little. The result of
+a game is the one true signal, and each game gives one.
+
+**How long that lasts.** Against `hbot` a random net won 0.376 of its games in one early loop and 0.007 in another:
+how bad noise plays depends on the noise. One generation later the same two loops won 0.653 and 0.583. We then
+measured four loop designs, two loops each. Strength rose until about generation 5. At generation 10 no design was more
+than 0.01 above its own generation 5, and three of the four were 0.03 below it on lists no net had seen. A better start
+can save those first generations. Nothing here says that it would lift the level where the loops stop.
+
+<details>
+<summary>Full numbers: strength by generation against `hbot`, 8 rows</summary>
+
+Share of games won at two seats and 100 simulations, where 0.5 is even, measured at `bb15fc544`. Each number pools two loops, 1,792 seed blocks
+on the eight real lists and 1,919 or 1,920 on the 16 unseen ones. Every 95% interval is at most 0.014 wide on each
+side; it holds the luck of the deals, not the spread between loops. The two loops behind a number differ by up to 0.06.
+Later generations use more simulations and fewer games (8,000 games at 8 simulations first, 2,500 at 100 last).
+
+| Design | Lists | 1 | 2 | 3 | 5 | 7 | 10 |
+|---|---|---|---|---|---|---|---|
+| Trained on eight lists | the same eight | 0.624 | 0.652 | 0.681 | 0.701 | 0.699 | 0.691 |
+| Trained on eight lists | unseen | 0.656 | 0.672 | 0.681 | 0.696 | 0.684 | 0.662 |
+| Trained on 57 lists | the eight | 0.583 | 0.639 | 0.651 | 0.673 | 0.676 | 0.666 |
+| Trained on 57 lists | unseen | 0.628 | 0.655 | 0.694 | 0.719 | 0.700 | 0.689 |
+| 57 lists and a gate | the eight | 0.583 | 0.623 | 0.656 | 0.678 | 0.679 | 0.683 |
+| 57 lists and a gate | unseen | 0.628 | 0.643 | 0.697 | 0.721 | 0.712 | 0.691 |
+| 57 lists and the net's own prior | the eight | 0.558 | 0.637 | 0.658 | 0.687 | 0.702 | 0.688 |
+| 57 lists and the net's own prior | unseen | 0.626 | 0.679 | 0.704 | 0.715 | 0.733 | 0.707 |
+
+</details>
+
+**What an earlier engine's loop did.** It began with a search, not with a net, and made a net earn its place.
+Its games, decks and simulations differ from ours, so this compares methods and not strength. Against its heuristic
+bot the search without a net won 0.610, the first net that passed 0.565 and the last one 0.675. Each is 200 games,
+good to about 0.07, so the first step is within luck.
+
+<details>
+<summary>Full numbers: the two loops side by side, 9 rows</summary>
+
+| | Our loop | The earlier engine's loop |
+|---|---|---|
+| First games | a random net against itself | a search without a net, hand-written leaf, against the heuristic bot |
+| Prior in those games | even | even |
+| Simulations | 8, then 24, 50 and 100 | 50 without a net, 25 with one |
+| The first "best" | the random net, so any net replaces it | the search without a net |
+| When a net makes games | from generation 1 | once it scores 0.52 over 200 games: iteration 2 passed, and iteration 3 was the first that a net played |
+| Policy target | visit counts | completed-Q values |
+| Value target | the result of the game | half the result, half the search's value |
+| Window | the last 3 generations | the last 4 iterations |
+| A bad new net | makes the next games all the same | is refused, the best net goes on |
+
+</details>
+
+A gate of 200 games is coarse. Two bots of equal strength differ by up to about 0.07 in 200 games by luck alone,
+so a net that is no better passes 0.52 often. We have tried a gate on later generations, not at the start.
+
+**The ways to start, and their price.** A net that learns from hand-written play can also learn its blind spots.
+The price column says what we give up.
+
+| Start | What it buys | Price in independence |
+|---|---|---|
+| From zero: a random net, an even prior | the net's taste is its own | none in the net; the first generations are weak |
+| A nudge: a random net, the 0.7 prior in self-play | sensible visits from the first game | the rule bot's answer colours every policy target |
+| One lesson: the hand-written search makes generation 1 | games worth learning from at once | one generation, gone from the window after three |
+| Beat the teacher: the search plays until a net beats it | few weak nets ever make games | all games are the teacher's until then, perhaps for long |
+| Side by side: hand signals and a net in one leaf | never worse than its parts, if the weights are right | the leaf never lets go of the hand-written part |
+
+<details>
+<summary>Full numbers: what we have measured about the start, 6 rows</summary>
+
+All at two seats and 100 simulations, with 95% intervals over seed blocks, where 0.5 is even. The intervals hold
+the luck of the deals, not the spread between training runs.
+
+| Question | Result | Where it comes from |
+|---|---|---|
+| How good is a random net? | 0.376 [0.350, 0.401] in one loop, 0.007 [0.002, 0.012] in another, against `hbot` | 448 blocks each, eight real lists, one set of random weights each, `3d6e1e9b5` |
+| How good is the hand-written search against the same bot? | 0.653 [0.630, 0.677] with an even prior, 0.693 [0.669, 0.717] with the 0.7 prior | 448 blocks each, the same eight lists, `3d6e1e9b5` |
+| Is the 0.7 prior worth having in play? | yes: 0.549 [0.538, 0.560] for the hand-written leaf with it against the same without it | 1,792 blocks, eight real lists, `bb15fc544` |
+| Does a hand start without a loop reach the teacher? | no: 0.472 [0.458, 0.486] against the hand-written leaf, the 0.7 prior on both, equal simulations | three nets fit on 62,656 games that search had made at 8 simulations; 1,439 blocks on 16 lists no net had seen, `bb15fc544` |
+| Does a gate on later generations help? | 0.529 [0.518, 0.540] on the old eight lists, 0.510 [0.499, 0.523] on 16 unseen ones, against the same loop without it (99.4% intervals) | two loops of 10 generations; by loop 0.530 and 0.528, and 0.527 and 0.494; `bb15fc544` |
+| Does the net's own prior help? | 0.525 [0.514, 0.537] and 0.532 [0.519, 0.544], against an even prior (99.4% intervals) | two loops; by loop 0.525 and 0.525, and 0.540 and 0.523; `bb15fc544` |
+
+</details>
+
+Two loops are too few to call the last two proven; two more of each are queued.
+
+**What is open.** Nobody has shown that a loop started by hand ends higher, or only gets there sooner. The
+hand-written games leave the window after three generations, so the lead may fade. The experiment is row 17 of
+[the list](#the-experiments-by-expected-value). Until a richer start wins at the last generation, the loop from
+zero stays: being ahead early is not a reason to change.
 
 ### How to run it
 
@@ -219,7 +327,7 @@ at the observed variance: **supported** (interval clear of no effect, on fresh s
 | H3 | Held worlds with resume (`worlds`, `node_cache`) play as well, for less | half the seat's time was replaying from the search root | exact by test and by hash; no loss over 1,200 games at 25 and 100 simulations; one pre-registered 100-simulation arm missed the 0.23 bar | supported for cost, non-inferiority only |
 | H4 | Scoring the leaf a turn or two further out (`turns<N>`) beats more simulations | the search sees about one turn ahead whatever the budget | 2 turns: +0.048 [+0.003, +0.092] on 400 games; head to head 0.298 [0.280, 0.316] after seeds were added to an inconclusive run | suggestive |
 | H5 | A net prior from `rows/3` and `attn/1` | the `rows/2` prior was card-blind and cost about 5 points | +6 points on 100 games, comparing different nets, encoders and data; ±13.5 for the difference | none |
-| H6 | A net value signal (`net:value`) beats the hand-made leaf | a learned value should see more than seven counts | the best weight read -0.028 [-0.082, +0.027]; five self-play generations read 0.257 to 0.267 against the same field, all crossing 0.25 | none, possibly against |
+| H6 | A net value signal (`net:value`) beats the hand-made leaf | a learned value should see more than seven counts | the best weight read -0.028 [-0.082, +0.027]; five self-play generations read 0.257 to 0.267 against the same field, all crossing 0.25; at two seats, three nets without hand-written signals read 0.472 [0.458, 0.486] against the hand-made leaf at equal simulations (even 0.5, 1,439 blocks) | against for a net fit once on hand-made games; a loop's net at equal CPU is being measured; open for a net beside the hand-made signals |
 | H7 | Value targets (placement, TD(λ), a discount for fast wins) beat the final result | the result is one noisy number per game | seven targets within ±13 points of each other on 100 games, one training run each | none |
 | H8 | Gating policy targets on deep searches (`--train-pol-min-sims`) and auxiliary heads improve the net | a target from a 25-simulation search is mostly the prior | +9 points from auxiliary heads on one net, -8 on another; gating compared across different corpora | none |
 | H9 | More varied self-play (`--rotations`, `temp`, `noise`, `sims_pool`) improves training | mirror pods replayed four rotations identically: 1,024 games were 256 deals | the duplication is a fact; no strength effect measured | none (the fix is sound) |
@@ -230,6 +338,7 @@ at the observed variance: **supported** (interval clear of no effect, on fresh s
 | H14 | Widening (`prior_top_k`) or fewer candidates loses nothing | most of the best moves are the first or second candidate | 21 of 30 roots agree with a 1,600-simulation reference, against 24 of 30 for the full tree | none |
 | H15 | 25 to 50 simulations play as well as 100 | a 2 to 5 times cheaper seat | 0.233 for each of 50, 35 and 25 against three seats at 100 (1,200 games an arm, intervals ±0.017); none cleared the 0.23 bar | against, narrowly |
 | H16 | Knowing hidden cards would help (`clair-` arms) | a ceiling for any belief model | -0.016 to +0.019 over 800 games an arm | against: belief is not where it loses |
+| H17 | A loop that starts from the hand-written search ends stronger than one [from zero](#training-from-zero) | the first generations of a random net are weak | no comparison of starts has been run; a net fit once on its games stays below it (H6) | none |
 
 ## Next steps to prove or disprove
 
@@ -253,7 +362,7 @@ at the observed variance: **supported** (interval clear of no effect, on fresh s
 ### The experiments, by expected value
 
 <details>
-<summary>Full numbers: one experiment per hypothesis, 16 rows</summary>
+<summary>Full numbers: one experiment per hypothesis, 17 rows</summary>
 
 | Order | Hypothesis | Experiment | Size | Decision rule |
 |---|---|---|---|---|
@@ -273,6 +382,7 @@ at the observed variance: **supported** (interval clear of no effect, on fresh s
 | 14 | H12 | `tt=true` hit rate on 100 roots at 400 simulations, then a game run if over 5% | 196 blocks | the stop rule of the cache: build under 2% never |
 | 15 | H13 | count plan disagreements over 100 games first; play `payment_plans=3` only if over 5% | 545 blocks | adopt if the difference clears 0 |
 | 16 | H16 | none: the ceiling shows hidden cards are not the bottleneck | | closed |
+| 17 | H17 | three starts: zero; the 0.7 prior in all self-play; that and the hand-written search in generation 1; equal self-play CPU, 10 generations | four loops each, two seats, 1,792 and 1,920 blocks a loop on two deck sets | a richer start replaces its simpler neighbour only if it wins at the last generation |
 
 </details>
 

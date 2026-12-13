@@ -1,0 +1,60 @@
+# Four seats. A real creature (Oracle id ac4d5a97-6177-4eac-b0f2-cf10531ad879)
+# that discovers for its own toughness when it dies. It is destroyed with four -1/-1
+# counters on it, so its last toughness is below zero; a number below zero is
+# zero (CR 107.1b), so the discover finds a card of mana value 0, not nothing
+# (CR 701.57a, 608.2h). The cards below the found one stay in the library.
+scenario a-real-dies-discover-below-zero-toughness-finds-mana-value-zero
+cites 701.57a
+source cr-rule 701.57a
+seats 4
+format commander
+tag trigger zone oracle multiplayer
+def "Stand-in Egg" oracle ac4d5a97-6177-4eac-b0f2-cf10531ad879
+def "Tall Elk" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Free Imp" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "Quick Fox" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Stand-in Egg" as @egg counter -1/-1 4
+card p1 library "Tall Elk" as @heavy
+card p1 library "Free Imp" as @free
+card p1 library "Quick Fox" as @under1
+card p1 library "Tall Elk" as @under2
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @egg
+
+[expect]
+zone @egg graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @heavy exile
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @free hand
+library p1 @under1 @under2 @heavy
+count p1 library 3

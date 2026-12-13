@@ -1,0 +1,53 @@
+# What a permanent may copy is read as it is now, and the copy takes its copiable values
+# (CR 707.2, 614.1c, 707.5): a land that is a creature this turn is a permanent it may copy, and
+# the copy is a land that is no creature, since the effect that made it one is no copiable value.
+# The same replacement has it enter tapped (CR 614.1d).
+scenario a-land-that-enters-as-a-copy-of-a-land-creature-is-a-land-and-no-creature
+cites 707.5 614.1c
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry oracle
+def "Stand-in Mimic Land" oracle 4001b868-ada1-43f4-92e2-27ab0e80c913
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Awakening" oracle 09a1ab1b-d9f0-4a2a-a448-3190f85006e4
+
+[setup]
+card p3 battlefield "Stand-in Grove" as @grove
+card p1 hand "Stand-in Awakening" as @awaken
+card p1 hand "Stand-in Mimic Land" as @land
+mana p1 {G}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @awaken
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @grove creature
+has-type @grove land
+
+[actions]
+p1 play @land
+
+[expect]
+decision p1 choose
+offered choose @grove
+
+[actions]
+p1 choose @grove
+
+[expect]
+zone @land battlefield
+new-object @land
+has-type @land land
+not-type @land creature
+tapped @land

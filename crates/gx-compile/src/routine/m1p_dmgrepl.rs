@@ -26,13 +26,34 @@
 //! Any other shape refuses by a precise `engine:` name.
 
 use crate::filter::Refusal;
-use crate::replace::{ReplDef, class, filter, flags, kind, qual, routine};
+use crate::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual, routine};
 use gx_ir::ability::{DamageClass, Repl};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 /// The M1P-8a lane's compile path for `r`, pushing its definitions onto
-/// `out`; any other variant refuses.
-pub(crate) fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
+/// `out`: the fixed codes first, and where every one of them refuses, the
+/// general arm over program filters ([`super::dmgrepl_any`]); any other variant
+/// refuses.
+pub(crate) fn row(
+    r: &Repl,
+    out: &mut Vec<ReplDef>,
+    pf: &mut ProgFilters<'_>,
+) -> Result<(), Refusal> {
+    let n = out.len();
+    match fixed(r, out) {
+        Err(e) => {
+            out.truncate(n);
+            super::dmgrepl_any::row(r, out, pf).map_err(|g| if g == LEFT_SHAPE { e } else { g })
+        }
+        done => done,
+    }
+}
+
+/// The refusal the general arm answers for a shape the fixed rows own.
+pub(super) const LEFT_SHAPE: &str = "engine:damage fixed shape";
+
+/// The fixed codes of the lane's four variants.
+fn fixed(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
     match r {
         Repl::DamageMultiply {
             sources,
@@ -174,7 +195,7 @@ fn plus(sources: &Filter, objects: &Filter, players: &PlayerSet) -> Result<(u16,
 }
 
 /// Qualifier code of a damage class (CR 120.2, 510.2).
-const fn qual_of(dk: DamageClass) -> u8 {
+pub(super) const fn qual_of(dk: DamageClass) -> u8 {
     match dk {
         DamageClass::Any => qual::ANY,
         DamageClass::Combat => qual::COMBAT,
@@ -347,7 +368,7 @@ mod tests {
 
     fn compile(r: Repl) -> Result<Vec<(u8, u16, u16, u8)>, Refusal> {
         let mut out = Vec::new();
-        row(&r, &mut out)?;
+        fixed(&r, &mut out)?;
         Ok(out
             .into_iter()
             .map(|d| (d.qualifier, d.affected, d.source, d.flags))
@@ -437,7 +458,7 @@ mod tests {
             Filter::Controller(Relation::You),
         ]);
         let mut out = Vec::new();
-        row(
+        fixed(
             &Repl::DamagePlus {
                 sources: red_spell.clone(),
                 objects: Filter::Any,
@@ -448,7 +469,7 @@ mod tests {
             &mut out,
         )
         .expect("red spell compiles");
-        row(
+        fixed(
             &Repl::DamagePlus {
                 sources: red_pw,
                 objects: Filter::Any,

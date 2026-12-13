@@ -1,0 +1,83 @@
+# Four seats. A real creature (Oracle id 44594004-52e7-4ce6-8eb0-61f72fd9c73b):
+# when a small creature enters under its controller, they may discard a card
+# and, if they do, draw, but only once each turn. The action is taken when the
+# payment is made (CR 118.12, 603.2h): yes with an empty hand uses nothing up
+# and the next token asks again; yes with a card pays and draws; a third token
+# triggers nothing.
+scenario a-once-each-turn-action-with-a-payment-is-taken-when-the-payment-is-made
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger multiplayer oracle
+def "Card Swapper" oracle 44594004-52e7-4ce6-8eb0-61f72fd9c73b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Swapper" as @swapper
+card p1 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p1 library "Ash Bear" as @spare
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @bear p1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 hand 0
+count p1 graveyard 0
+
+[actions]
+p1 op CREATE_TOKEN_COPY @bear p1
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 op MOVE @spare hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @spare
+
+[actions]
+p1 choose @spare
+
+[expect]
+zone @spare graveyard
+count p1 hand 1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @bear p1
+
+[expect]
+events TriggerPend 2

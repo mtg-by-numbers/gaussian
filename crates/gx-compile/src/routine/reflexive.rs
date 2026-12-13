@@ -32,6 +32,8 @@
 //! | `Damage { to: Players(One(p)), .. }` | `GET LIFE` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 120.3a |
 //! | `RemoveCounters(One(o), k, n)` | `COUNT_COUNTERS` before and after; `SUB`; `MAX min_need, n, #1`; `LE`; the guard; `REFLEX` | 122.1, 608.2d |
 //! | `Tap(One(o))` | `TEST` untapped before, `TAP`, `TEST` tapped after, `MUL`; the guard; `REFLEX` | 701.26a |
+//! | `May` of `ChooseAct { You, Tap, n > 1 }` or `ChooseCards { You, your graveyard, Exile, n > 1, not "up to" }` | the optional payment it stands for ([`chosen_payment`]): `TapUntapped { n }` or `Move { n, Exile }`, then as a payment; offered only if it can be paid in full, so N or nothing | 118.12, 608.2d |
+//! | `May` of `ChooseMove { You }` or `ChooseCards { You, n: 1 }` | the pick list of at most one (`flow::try_may_pick`); `COUNT_SET` of the moved set; the guard; `REFLEX` | 608.2d |
 //!
 //! A step that a reflexive trigger follows compiles through [`step`], which
 //! leaves the register that says it was done in `Text::done`. Every other kind
@@ -54,10 +56,12 @@ use super::{Compiled, Text, targets};
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
+use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
-use gx_ir::effect::{Body, Counter, Destination, Effect, Recipient};
+use gx_ir::effect::{Body, ChooseActKind, Counter, Destination, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::Library;
+use gx_ir::pay::Pay;
 use gx_ir::value::Value;
 use gx_prog::delayed::PART;
 use gx_prog::filter::prop;
@@ -110,7 +114,9 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
             Effect::If {
                 then, otherwise, ..
             } => checked(otherwise)? + checked(then)?,
-            Effect::May(steps) | Effect::MayBy(_, steps) => checked(steps)?,
+            Effect::May(steps) | Effect::MayBy(_, steps) | Effect::MayOnceEachTurn(steps) => {
+                checked(steps)?
+            }
             Effect::ChooseOne(arms) => checked(&arms[0])? + checked(&arms[1])?,
             Effect::ChooseAmong(lists) => lists.iter().map(|l| checked(l)).sum::<Result<_, _>>()?,
             Effect::ForEachPlayer(x) => checked(&x.body)?,
@@ -125,15 +131,114 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 .iter()
                 .map(|(_, l)| checked(l))
                 .sum::<Result<_, _>>()?,
+            Effect::ModalWeighted(p) => p
+                .pick
+                .modal
+                .modes
+                .iter()
+                .map(|(_, l)| checked(l))
+                .sum::<Result<_, _>>()?,
             _ => 0,
         };
     }
     Ok(n)
 }
 
+/// The optional payment a choice of several of your own things stands for when
+/// "when you do" follows it (CR 118.12, 603.12, 608.2d): N untapped permanents
+/// tapped or N cards of your graveyard exiled, N or nothing, never fewer.
+pub(super) fn chosen_payment(e: &Effect) -> Option<Pay> {
+    let part = match e {
+        Effect::ChooseAct(x)
+            if x.player == PlayerRef::You
+                && x.n > 1
+                && x.act == ChooseActKind::Tap
+                && matches!(
+                    x.set,
+                    ObjSet::Zone {
+                        zone: Zone::Battlefield,
+                        players: None,
+                        ..
+                    }
+                ) =>
+        {
+            // Test-only wrong compile: one fewer than the text asks (CR 608.2d).
+            let count = x.n - u8::from(crate::toggle::on("tap-fewer-than-asked"));
+            CostPart::TapUntapped {
+                count,
+                set: x.set.clone(),
+            }
+        }
+        Effect::ChooseCards(x)
+            if x.player == PlayerRef::You
+                && x.n > 1
+                && !x.upto
+                && x.to == Some(Destination::Exile)
+                && matches!(
+                    x.set,
+                    ObjSet::Zone {
+                        zone: Zone::Graveyard,
+                        players: Some(PlayerSet::One(PlayerRef::You)),
+                        ..
+                    }
+                ) =>
+        {
+            CostPart::Move {
+                set: x.set.clone(),
+                count: x.n,
+                to: Destination::Exile,
+            }
+        }
+        _ => return None,
+    };
+    // Test-only wrong compile: the trigger comes with nothing paid (CR 118.12).
+    let parts = if crate::toggle::on("when-you-do-without-the-tap") {
+        vec![]
+    } else {
+        vec![part]
+    };
+    Some(Pay {
+        cost: Cost { parts },
+    })
+}
+
+/// The steps "you may <choice of N>. When you do, ..." compiles as: the
+/// payment `pay`, then the trigger `refl`.
+pub(super) fn folded(pay: Pay, refl: &Effect) -> Vec<Effect> {
+    // Test-only wrong compile: the trigger is put at once and the payment is
+    // made as it resolves, after its target was chosen (CR 603.12, 603.3d).
+    if let (true, Effect::Reflexive { after, body }) =
+        (crate::toggle::on("when-you-do-target-too-early"), refl)
+    {
+        let mut body = body.clone();
+        body.effects.insert(0, Effect::Pay(Box::new(pay)));
+        let free = Effect::Pay(Box::new(Pay {
+            cost: Cost::default(),
+        }));
+        return vec![
+            free,
+            Effect::Reflexive {
+                after: *after,
+                body,
+            },
+        ];
+    }
+    vec![Effect::Pay(Box::new(pay)), refl.clone()]
+}
+
 /// Refuses instruction `e` when its performance is not one this module reads.
 fn performed(e: &Effect) -> Result<(), Refusal> {
     match e {
+        // CR 118.12: a choice of several, read as the payment it stands for;
+        // one object, as the pick list of at most one it is (flow `try_may_pick`).
+        _ if chosen_payment(e).is_some() => Ok(()),
+        Effect::ChooseMove {
+            player: PlayerRef::You,
+            ..
+        } => Ok(()),
+        Effect::ChooseCards(x) if x.player == PlayerRef::You && x.n == 1 && x.to.is_some() => {
+            Ok(())
+        }
         Effect::Pay(_) | Effect::PayMust(_) | Effect::PayPerCounter(..) => Ok(()),
         Effect::Sacrifice {
             players: PlayerSet::One(PlayerRef::You),
@@ -324,6 +429,11 @@ pub(super) fn step(
     let follows = matches!(list.get(i + 1), Some(Effect::Reflexive { after, .. }) if usize::from(*after) == i);
     if !follows || t.batched || performed(e).is_err() {
         return super::line(e, c, t);
+    }
+    // Several things chosen and acted on outside an optional payment: fewer
+    // than asked would still do something (CR 609.3), so no "when you do".
+    if chosen_payment(e).is_some() {
+        return Err("engine:reflexive after choice of several".into());
     }
     match e {
         Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x) => {

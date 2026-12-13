@@ -9,9 +9,16 @@ use super::*;
 /// "`{1}`, `{T}`: any colour": the colours before green come first and cannot
 /// pay. The payment is the lowest basin, then the prism.
 fn reads(basins: usize) -> u32 {
+    reads_with(basins, false)
+}
+
+/// [`reads`] in a game with, or without, a card that has a "tapped for mana"
+/// trigger. None is on the battlefield.
+fn reads_with(basins: usize, mana_trigger: bool) -> u32 {
     let mut cards = vec![BASIN; basins];
     cards.push(TAP_PRISM);
     let mut w = World::prisms(cost_of(0, 0, 0, 1, 0), &cards);
+    w.book.mana_trigger.set(mana_trigger);
     let d = w.offered().expect("offered");
     let at = w.find(&d, class::CAST).unwrap();
     w.book.reads.set(0);
@@ -67,4 +74,11 @@ fn autopay_pays_two_colours_and_the_listing_stops_at_a_use() {
     assert!(w.committed(&next, seat));
     let mut w = World::prisms(cost_of(0, 0, 0, 2, 0), &[BASIN, BASIN, ONCE_PRISM]);
     assert!(w.offered().is_none());
+}
+
+/// CR 106.12a, 605.1b: a card with a "tapped for mana" trigger that is not in
+/// play adds nothing, so no source is read a second time for it.
+#[test]
+fn a_mana_trigger_out_of_play_costs_no_second_walk() {
+    assert_eq!(reads_with(12, true), reads_with(12, false));
 }

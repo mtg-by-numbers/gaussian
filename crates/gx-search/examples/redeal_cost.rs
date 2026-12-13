@@ -6,8 +6,6 @@
 //! two `N`, release profile): the roots do not depend on `N`, so the difference
 //! is the worlds alone. Prints the worlds made, the refusals and the cards moved.
 
-gx_alloc::install!();
-
 #[allow(dead_code)]
 #[path = "../tests/fair/roots.rs"]
 mod roots;

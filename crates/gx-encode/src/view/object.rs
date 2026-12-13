@@ -139,6 +139,7 @@ impl SeatView<'_> {
             power: ch.filter(|_| on_bf).map_or(0, |e| e.power),
             toughness: ch.filter(|_| on_bf).map_or(0, |e| e.toughness),
             mana_value: ch.map_or(0, |e| e.mana_value),
+            by_toughness: on_bf && ch.is_some_and(|e| e.by_toughness),
         }
     }
 

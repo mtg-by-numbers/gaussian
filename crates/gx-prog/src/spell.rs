@@ -32,6 +32,27 @@ pub const MANA_SUB_CREATURE: u16 = 0x8000;
 /// `0x4000`.
 pub const MANA_SUB_ABILITY: u16 = 0x4000;
 
+/// The flag on an entry of `Program::mana_subtypes` whose class pays an ability
+/// of a source in any zone, not only a permanent on the battlefield (CR 109.2c,
+/// 113.7, 602.2b: "an ability of an artifact" read as any source, so cycling
+/// from a hand is paid, CR 702.29a). Without it the class needs the source on
+/// the battlefield (CR 109.2).
+pub const MANA_SUB_ANY_ZONE: u16 = 0x2000;
+
+/// The flag on an entry of `Program::mana_subtypes` that is no subtype: its low
+/// six bits are a card-type restriction's pair class (`gx_ir::mana::ManaMore::class`,
+/// 1 to 63), which needs an entry of its own only to carry [`MANA_SUB_ANY_ZONE`]
+/// (CR 106.6). A subtype id is below this flag.
+pub const MANA_SUB_PAIR: u16 = 0x1000;
+
+/// The flag, with [`MANA_SUB_PAIR`], on an entry of `Program::mana_subtypes` whose
+/// class is a prohibition (CR 106.6, 118.12: "can't be spent to cast a
+/// nonartifact spell"): its low three bits are the `gx_ir::mana::Use` code of
+/// the spells it still pays. It pays those spells, every ability of any
+/// source and every cost an instruction makes (Ward, a `PAY_COST`), which a
+/// plain "only" restriction does not.
+pub const MANA_SUB_PROHIBIT: u16 = 0x0800;
+
 mod flex;
 
 pub use flex::{FlexKind, FlexPip};
@@ -329,6 +350,13 @@ pub enum On {
     /// A player commits a crime (CR 700.13): an `Act` of action `CRIME`, `seat`
     /// the criminal. Appended.
     CommitsCrime,
+    /// A dungeon room's ability (CR 309.4): never heard from the event stream; the
+    /// engine pends it as the venture marker moves into the room
+    /// (`gx-core::trigger::room`). Appended.
+    Room,
+    /// A copy of a spell is put on the stack (CR 707.10): a `CopyStack` row of
+    /// a spell, never of an ability; `seat` is the copy's controller. Appended.
+    CopiesSpell,
 }
 
 impl On {
@@ -366,7 +394,7 @@ pub mod seat;
 pub mod this;
 
 mod cond_row;
-pub use cond_row::{Cond, mana_spent, obj_turn_nth, tally_nth, turn_history};
+pub use cond_row::{ATTACKS_TURN, Cond, mana_spent, obj_turn_nth, tally_nth, turn_history};
 
 pub mod tally;
 

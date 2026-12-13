@@ -17,6 +17,13 @@
 //! relation and tapper relation are the program row's own; the intervening
 //! "if" a triggered mana ability may not have is refused at compile time.
 //!
+//! A "sacrifice" row marked [`this::FOR_MANA`] is the same kind of ability for
+//! a sacrifice made while a mana ability's frame is on top, as a cost or as
+//! its effect resolves (CR 605.1b). The ordinary pend takes it, flagged
+//! `ONE_SHOT` (`trigger::group::MANA_NOW`), and [`sacrificed_for_mana`] runs
+//! each such row right after the ability, in pending order (CR 605.4a); a
+//! sacrifice outside a mana ability puts it on the stack (CR 603.3).
+//!
 //! Every row that hears the tap runs, in index order (CR 603.2); the potential
 //! counts the same rows through [`hears`].
 //!
@@ -26,12 +33,13 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{On, Trigger, seat, this};
+use gx_state::event::emit::{pflag, trig_put};
 use gx_state::event::mana as unit;
-use gx_state::event::{EmitStore, EventKind as K, bucket};
+use gx_state::event::{EmitStore, Event, EventKind as K, bucket, emit_control};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::store::d08_triggers::TrigEntry;
+use gx_state::store::d08_triggers::{Pending, TrigEntry};
 use gx_state::zone::ZoneClass;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, ViewId, Work as Walk};
@@ -90,13 +98,102 @@ pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     cx.pull(ViewId::TrigIndex)?;
     cx.pull(ViewId::Chars)?;
-    let mut heard = [(0u16, 0u8, 0u32); MAX_FOR_MANA];
-    let n = hearing(cx, seat, src, produced, &mut heard)?;
+    let mut heard = [(0u16, 0u8, 0u32); MAX_RUN];
+    let total = hearing(cx, seat, src, produced, &mut heard)?;
+    // A row the table cannot hold is a stall by name, never a row left out.
+    if total > MAX_RUN {
+        return Err(too_many(total));
+    }
     // CR 603.2, 605.4a: every row that hears the tap runs, in index order.
-    for &(routine, ctl, source) in heard.get(..n).unwrap_or(&[]) {
+    for &(routine, ctl, source) in heard.get(..total).unwrap_or(&[]) {
         run_row(cx, seat, routine, ctl, source)?;
     }
     Ok(())
+}
+
+/// The stall for a tap that more "tapped for mana" rows hear than [`MAX_RUN`]
+/// hold: counted in `env.stalls`, never a trigger lost.
+#[cold]
+fn too_many(need: usize) -> StepError {
+    StepError::Stall(gx_state::journal::CapacityExceeded {
+        what: gx_state::journal::Capacity::Staging,
+        need: need as u32,
+        free: MAX_RUN as u32,
+    })
+}
+
+/// Whether the top frame is a mana ability's `Activate` frame (CR 605.3b): a
+/// sacrifice emitted now is a cost or an effect of it, so a sacrifice row marked
+/// [`this::FOR_MANA`] is flagged to run from [`sacrificed_for_mana`]
+/// (`trigger::observe::mana_now`).
+pub(crate) fn paying_mana_ability<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    let r = g.regions();
+    if r.control.depth == 0 {
+        return false;
+    }
+    let Some(f) = crate::control::frame_at(r.frames, r.control.used, r.control.top) else {
+        return false;
+    };
+    f.kind == crate::control::FrameKind::Activate
+        && r.frames
+            .get(usize::from(f.at) + super::FLAGS)
+            .is_some_and(|b| b & super::flag::NO_STACK != 0)
+}
+
+/// Runs the waiting "sacrifice" rows marked [`this::FOR_MANA`] that the
+/// mana ability just finished pended (CR 605.1b, 605.4a): each resolves at
+/// once, right after the ability that triggered it, in pending order, and its
+/// row leaves unplaced. The ordinary pend took them, so the look-back, the
+/// filter on the sacrificed object and every row are as for any sacrifice; a
+/// row that cannot run stalls by name, it is never dropped. A sacrifice that
+/// paid no mana ability pended an ordinary row, which keeps its stack place.
+pub(super) fn sacrificed_for_mana<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    if !cx.env.derive.prog.has_mana_trigger() {
+        return Ok(());
+    }
+    let mut at = 0;
+    // A row run may pend another (its own sacrifice), so the scan goes on to
+    // the end of the area each time, from the row after the last one run.
+    while let Some((i, p)) = waiting(cx, at) {
+        at = i + 1;
+        let drop = cx.batch()?;
+        let ev = Event::new(K::TriggerPut, drop)
+            .with_c(i as u32)
+            .with_cause(trig_put::DROP);
+        emit_control::<J, L, G>(cx.g, cx.d, cx.log, &ev, &[])?;
+        run_row(cx, seat, p.ability, p.controller, p.source)?;
+    }
+    Ok(())
+}
+
+/// The first pending row at or after `from` that is a "sacrifice" mana
+/// ability waiting for its activation to end: its index and the row.
+fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    from: usize,
+) -> Option<(usize, Pending)> {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    (from..r.pending.len()).find_map(|i| {
+        let p = *r.pending.get(i)?;
+        let free = r
+            .pending_free
+            .get(i / 32)
+            .is_none_or(|w| w & (1 << (i % 32)) != 0);
+        let mana = p.flags & pflag::ONE_SHOT != 0
+            && prog
+                .trigger_by_routine(p.ability)
+                .is_some_and(|t| t.on == On::Sacrifice && t.this & this::FOR_MANA != 0);
+        (!free && mana).then_some((i, p))
+    })
 }
 
 /// The row's routine, at once and with no stack (CR 605.4a): its controller
@@ -152,13 +249,13 @@ fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The rows that hear this activation, into `out` in index order (slot then
 /// ability order, canonical): `(routine, controller, source)` each (CR 106.12a).
-/// Returns how many; rows past [`MAX_FOR_MANA`] are not run.
+/// Returns how many hear it; rows past [`MAX_RUN`] are counted, not stored.
 fn hearing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     src: ObjRef,
     produced: u8,
-    out: &mut [(u16, u8, u32); MAX_FOR_MANA],
+    out: &mut [(u16, u8, u32); MAX_RUN],
 ) -> Result<usize, StepError> {
     let prog = cx.env.derive.prog;
     let g = &mut *cx.g;
@@ -174,18 +271,20 @@ fn hearing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(h) = hears(g, d, prog, &e, seat, src, produced) else {
             continue;
         };
-        let Some(slot) = out.get_mut(n) else {
-            break;
-        };
-        *slot = h;
+        if let Some(slot) = out.get_mut(n) {
+            *slot = h;
+        }
         n += 1;
     }
     Ok(n)
 }
 
-/// The most "tapped for mana" rows one activation or one potential walk
-/// handles (CR 106.12a); a seat with more is under-counted, never over-.
+/// The most "tapped for mana" rows one potential walk handles (CR 106.12a); a
+/// seat with more is under-counted, never over-.
 pub(crate) const MAX_FOR_MANA: usize = 8;
+
+/// The most rows one activation runs; a tap heard by more stalls by name.
+const MAX_RUN: usize = 64;
 
 /// Whether the `Tap`-bucket entry `e` hears `seat` tapping `src` for the mana types
 /// `produced` (CR 106.12a): `(routine, controller, source)`. The one test the

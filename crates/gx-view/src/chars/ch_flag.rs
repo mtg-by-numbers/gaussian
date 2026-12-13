@@ -38,6 +38,10 @@ pub mod spare {
     pub const BE_BLOCKED: u8 = 4;
     /// The block requirements an effect sets on an attacker (CR 509.1c).
     pub const BLOCK_REQS: u8 = BLOCKED_BY_ALL | BE_BLOCKED;
+    /// The object may attack although it has defender (CR 702.3b, 508.1a).
+    pub const IGNORE_DEFENDER: u8 = 8;
+    /// The object assigns combat damage by its toughness (CR 510.1c).
+    pub const TOUGHNESS_DAMAGE: u8 = 16;
     /// The bits an [`crate::chars::Op::Rule`] part may set.
-    pub const ALL: u8 = CANT_UNTAP | BLOCK_REQS;
+    pub const ALL: u8 = CANT_UNTAP | BLOCK_REQS | IGNORE_DEFENDER | TOUGHNESS_DAMAGE;
 }

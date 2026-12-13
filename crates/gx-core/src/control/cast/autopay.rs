@@ -150,7 +150,8 @@ fn is_steady(ab: &Ability<'_>) -> bool {
     };
     !rule_one_shape(ab)
         || (ab.costs.iter().all(|l| steady(&l.filter))
-            && (ab.effect.ops.iter()).all(|op| !op.is(Opcode::Count) || counts(op)))
+            && (ab.effect.ops.iter())
+                .all(|op| !(op.is(Opcode::Count) || op.is(Opcode::ForEachObj)) || counts(op)))
 }
 
 /// [`mechanical_admit`], and also an ability whose `ADD_MANA` amount is
@@ -162,6 +163,7 @@ fn mechanical_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
+    slot: u16,
     admit: u128,
 ) -> u8 {
     use gx_prog::op::{Instr, Opcode};
@@ -170,11 +172,12 @@ fn mechanical_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return pure;
     }
     let (ops, consts) = (ab.effect.ops, ab.effect.consts);
-    let mut types = 0u8;
-    for (pc, &op) in ops.iter().enumerate() {
+    let (mut types, mut pc) = (0u8, 0usize);
+    while let Some(&op) = ops.get(pc) {
         let Ok(ins) = Instr::decode(op) else {
             return 0;
         };
+        pc += 1;
         let w = match ins.op {
             Opcode::Ret
             | Opcode::Load
@@ -183,9 +186,20 @@ fn mechanical_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             | Opcode::Sub
             | Opcode::Mul
             | Opcode::Min
-            | Opcode::Max => continue,
+            | Opcode::Max
+            | Opcode::CountCounters
+            | Opcode::Get => continue,
+            // A pure fold loop (a greatest or a total over a set) adds no
+            // mana itself; the walk reads what it leaves (CR 106.4, 208.1).
+            Opcode::ForEachObj => match act_::fold_end(ops, pc - 1) {
+                Some(end) => {
+                    pc = end;
+                    continue;
+                }
+                None => return 0,
+            },
             Opcode::AddMana => act_::yield_of(op, consts)
-                .or_else(|| act_::counted_yield(cx, ops, consts, seat, pc)),
+                .or_else(|| act_::counted_yield(cx, ops, consts, seat, Some(slot), pc - 1)),
             _ => None,
         };
         let Some(w) = w else {
@@ -284,7 +298,7 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
                 break;
             };
-            let m = mechanical_now(cx, &ab, seat, admit);
+            let m = mechanical_now(cx, &ab, seat, slot, admit);
             if m == 0 || !act_::try_ready(cx, seat, slot, &ab, true)? {
                 continue;
             }
@@ -430,7 +444,8 @@ fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             break;
         };
         m.steady &= is_steady(&ab);
-        if mechanical_now(cx, &ab, seat, admit) == 0 || !act_::try_ready(cx, seat, slot, &ab, true)?
+        if mechanical_now(cx, &ab, seat, slot, admit) == 0
+            || !act_::try_ready(cx, seat, slot, &ab, true)?
         {
             continue;
         }

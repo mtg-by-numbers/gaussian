@@ -337,6 +337,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             // targets, X and costs exist; a rolled-back proposal or a copy put
             // on the stack (707.10) emits none.
             On::Cast => (EventKind::CastCommitted, 0),
+            // CR 707.10: the copy is not cast; its own event is `CopyStack`.
+            On::CopiesSpell => (EventKind::CopyStack, 0),
             On::Draw => (EventKind::Draw, 0),
             On::GainLife => (EventKind::GainLife, 0),
             On::LoseLife => (EventKind::LoseLife, 0),
@@ -366,6 +368,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::ManifestDread
             | On::RingTempts
             | On::CommitsCrime
+            | On::Room
             | On::Unblocked
             | On::BlockersDeclared
             | On::BecomesTarget => (EventKind::Act, 0),

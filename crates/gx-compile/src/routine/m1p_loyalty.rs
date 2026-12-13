@@ -7,8 +7,8 @@
 //! negative cost (CR 606.6) in `gx-core::control::activate::costs::loyalty`.
 //! `-X` is a `spell_legs::LOYALTY_REMOVE_X` leg: X is announced as the
 //! activation begins, at most the loyalty counters, removed as the cost and
-//! read by the effect (CR 606.4, 107.3a, 602.2b). An emblem (CR 114) refuses
-//! by name.
+//! read by the effect (CR 606.4, 107.3a, 602.2b). An emblem (CR 114) is
+//! `routine::emblem`.
 
 use crate::filter::Refusal;
 use gx_ir::cost::CostPart;
@@ -51,11 +51,6 @@ pub(crate) fn cost_leg(p: &CostPart) -> Result<Leg, Refusal> {
         n,
         filter: gx_prog::filter::Filter::ANY,
     })
-}
-
-/// An emblem (CR 114.1): not built (the lane's seam refusal).
-pub(crate) fn not_built<T>() -> Result<T, Refusal> {
-    Err("engine:m1p loyalty not built".into())
 }
 
 #[cfg(test)]

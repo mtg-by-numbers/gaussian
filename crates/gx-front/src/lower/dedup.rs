@@ -59,6 +59,12 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         card.abilities.extend(abs?);
         return Ok(());
     }
+    // Cascade given to the spells a player casts: one cast trigger for each
+    // instance (CR 702.85a, 702.85c).
+    if let Some(abs) = mech::kw3::cascade_given::abilities(a) {
+        card.abilities.extend(abs?);
+        return Ok(());
+    }
     // Graft: entry counters and an enters trigger (CR 702.58a).
     if let Some(abs) = mech::kw3::graft::abilities(a) {
         card.abilities.extend(abs?);

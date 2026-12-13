@@ -1,0 +1,37 @@
+# The same real sorcery (Oracle id ec6d52f9-1c8f-48da-951c-be8d7813c7be) with
+# no tapped creature to count: the number of cards to find is 0, so the
+# searcher is asked nothing and finds nothing, and the library is still
+# shuffled (CR 107.3, 701.23a, 701.24a).
+scenario a-search-for-up-to-nothing-poses-no-choice-and-still-shuffles
+cites 701.24a
+source cr-rule 701.24a
+seats 2
+format duel
+tag decision oracle
+def "Stand-in Harvest" oracle ec6d52f9-1c8f-48da-951c-be8d7813c7be
+def "Stand-in Isle" oracle 5b2460a5-6ae5-4cad-ba94-1a9e98e6e4c0
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 3 2 1
+card p1 hand "Stand-in Harvest" as @harvest
+card p1 battlefield "Field Hound" as @up
+card p1 library "Stand-in Isle" as @isle
+card p1 library "Filler Card" x 2
+card p2 library "Filler Card" x 5
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @harvest
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+zone @harvest graveyard
+zone @isle library
+count p1 battlefield 1
+count p1 library 3
+events Shuffle 1

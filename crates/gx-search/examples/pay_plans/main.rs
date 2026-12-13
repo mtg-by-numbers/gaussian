@@ -28,8 +28,6 @@
 //! face-down cast is its rule's {3} (708.4). Restricted mana (106.6) is 0 and
 //! hand costs are read on face 0. The numbers carry `GX_COMMIT` when set.
 
-gx_alloc::install!();
-
 use std::process::ExitCode;
 
 use gx_bench::real::Missing;

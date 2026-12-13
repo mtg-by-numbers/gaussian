@@ -24,6 +24,10 @@ use super::{
 use crate::act::entering::chapter::READ_AHEAD_LINK;
 use crate::replace::{self as repl, Rows};
 
+mod copy;
+pub(in crate::control) use copy::{copy_choice, copy_options};
+use copy::{copy_none, copy_staged};
+
 /// Reads staged event row `i` from `Replace` frame `f`.
 fn frame_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -150,7 +154,10 @@ pub(in crate::control) fn excluded_colour<
 const fn mark_kind(link: u16) -> u8 {
     // CR 303.4f: a host choice is posed in the type kind's frame, which reads
     // its host list from this frame (`choose::chosen`).
-    if link == crate::chosen::CHOSEN_TYPE_LINK || link == crate::act::entering::aura::HOST_TAG {
+    if link == crate::chosen::CHOSEN_TYPE_LINK
+        || link == crate::act::entering::aura::HOST_TAG
+        || link == crate::chosen::ENTRY_COPY_LINK
+    {
         choose::kind::TYPE
     } else if link == crate::chosen::CHOSEN_WORD_LINK
         || link == crate::chosen::CHOSEN_SIZE_LINK
@@ -188,10 +195,15 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             // unattached and the state-based check puts it into its owner's
             // graveyard (704.5m).
             seat.is_some_and(|s| hosts(cx, f, (row, s), |_| false).is_some_and(|n| n > 0))
+        } else if link == crate::chosen::ENTRY_COPY_LINK {
+            seat.is_some_and(|s| copy_options(cx, f, (row, s), |_| false).is_some_and(|n| n > 0))
         } else {
             choose::any_candidate(cx.env.derive.prog, link)
         };
     let Some(seat) = seat.filter(|_| askable) else {
+        if link == crate::chosen::ENTRY_COPY_LINK {
+            return copy_none(cx, f, row).map(|()| Flow::Continue);
+        }
         return entry_drop(cx, f, row);
     };
     let spec = choose::Spec {
@@ -245,6 +257,13 @@ fn ahead_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rows: &mut Rows<'_>,
 ) -> Result<act::Acted, StepError> {
     let (batch, _cursor) = load(cx, f, rows)?;
+    if rows
+        .rows()
+        .iter()
+        .any(|e| crate::act::entering::chosen::link_of(e) == Some(crate::chosen::ENTRY_COPY_LINK))
+    {
+        return copy_staged(cx, f, rows, batch);
+    }
     let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut cx.env.derive, rows, 0, None)
         .map_err(|e| step_error(act::ActError::Replace(e), f))?;
     super::carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
@@ -260,7 +279,7 @@ fn entry_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     under_mark(cx, |cx| {
         cx.pop().map_err(act::ActError::Frame)?;
         let env = &mut *cx.env;
-        act::commit_done::<J, L, G>(
+        let done = act::commit_done::<J, L, G>(
             cx.g,
             cx.d,
             cx.log,
@@ -271,7 +290,17 @@ fn entry_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 &*env.staging,
                 Some(&crate::act::shuffle::Via::new(&mut *env.chance)),
             ),
-        )
+        )?;
+        if cfg!(debug_assertions) {
+            crate::act::entering::copying::wrong_records::<J, L, G>(
+                cx.g,
+                cx.d,
+                cx.log,
+                &mut env.derive,
+                rows,
+            )?;
+        }
+        Ok(done)
     })
     .map_err(|e| step_error(e, f))
 }
@@ -350,6 +379,9 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         return Ok(());
     };
     let Some(value) = value else {
+        if link == crate::chosen::ENTRY_COPY_LINK {
+            return copy_none(cx, f, row);
+        }
         entry_drop(cx, f, row)?;
         return Ok(());
     };

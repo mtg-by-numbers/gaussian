@@ -31,7 +31,9 @@ pub struct Rules {
 
 /// Whether `t` has a rule part.
 fn table(t: &Table) -> bool {
-    t.iter().flatten().any(|p| matches!(p.op, Op::Rule(_)))
+    t.iter()
+        .flatten()
+        .any(|p| matches!(p.op, Op::Rule(_) | Op::RingBearer(_)))
 }
 
 /// Whether `row` has a rule part.
@@ -82,7 +84,9 @@ impl Combat {
     /// The combat-check fact of `rows`.
     pub fn of(rows: &[Row]) -> Self {
         Self {
-            any: rows.iter().any(|r| !r.combat.is_empty()),
+            any: rows
+                .iter()
+                .any(|r| !r.combat.is_empty() || r.effects.any_block()),
         }
     }
 

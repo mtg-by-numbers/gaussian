@@ -241,7 +241,7 @@ fn rule_card<'a>(
     pool: &'a [Lowered],
     id: &str,
     creature: bool,
-    bits: u8,
+    bits: u16,
     ok: impl Fn(&gx_compile::statics::Scope) -> bool,
 ) -> &'a Lowered {
     let l = by_id(pool, id);
@@ -263,15 +263,17 @@ fn rule_card<'a>(
 #[test]
 fn the_compiles_rule_bits_are_the_views() {
     let s = ch_flag::RULE_SHIFT;
-    assert_eq!(CANT_ATTACK, ch_flag::CANT_ATTACK >> s);
-    assert_eq!(CANT_BLOCK, ch_flag::CANT_BLOCK >> s);
-    assert_eq!(CANT_BE_BLOCKED, ch_flag::CANT_BE_BLOCKED >> s);
-    assert_eq!(MUST_ATTACK, ch_flag::MUST_ATTACK >> s);
+    assert_eq!(CANT_ATTACK, u16::from(ch_flag::CANT_ATTACK) >> s);
+    assert_eq!(CANT_BLOCK, u16::from(ch_flag::CANT_BLOCK) >> s);
+    assert_eq!(CANT_BE_BLOCKED, u16::from(ch_flag::CANT_BE_BLOCKED) >> s);
+    assert_eq!(MUST_ATTACK, u16::from(ch_flag::MUST_ATTACK) >> s);
     let spare = ch_flag::RULE_SPARE_SHIFT;
-    assert_eq!(CANT_UNTAP >> spare, ch_flag::spare::CANT_UNTAP);
-    use gx_compile::rule::{BE_BLOCKED, BLOCKED_BY_ALL};
-    assert_eq!(BLOCKED_BY_ALL >> spare, ch_flag::spare::BLOCKED_BY_ALL);
-    assert_eq!(BE_BLOCKED >> spare, ch_flag::spare::BE_BLOCKED);
+    assert_eq!(CANT_UNTAP >> spare, u16::from(ch_flag::spare::CANT_UNTAP));
+    use gx_compile::rule::{BE_BLOCKED, BLOCKED_BY_ALL, IGNORE_DEFENDER, TOUGHNESS_DAMAGE};
+    assert_eq!(BLOCKED_BY_ALL >> spare, u16::from(ch_flag::spare::BLOCKED_BY_ALL));
+    assert_eq!(BE_BLOCKED >> spare, u16::from(ch_flag::spare::BE_BLOCKED));
+    assert_eq!(IGNORE_DEFENDER >> spare, u16::from(ch_flag::spare::IGNORE_DEFENDER));
+    assert_eq!(TOUGHNESS_DAMAGE >> spare, u16::from(ch_flag::spare::TOUGHNESS_DAMAGE));
 }
 
 /// CR 508.1d, 613.11: a printed "attacks each combat if able" static compiles
@@ -428,4 +430,93 @@ fn a_real_unblockable_attacker_is_never_blocked() {
     assert_eq!(armed.disarm(), 0);
     assert!(none);
     println!("real_rule: cant-be-blocked static proved");
+}
+
+/// CR 701.15a, 701.15b: a goad an effect makes compiles to a rule part with
+/// `MUST_ATTACK` and `p == GOAD`, the marker the attack check reads to name
+/// the goader (an effect's record holds its controller).
+#[test]
+fn a_goad_effect_part_writes_the_goad_marker() {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::card::Card;
+    use gx_front::ir::change::Change;
+    use gx_front::ir::continuous::{Continuous, Duration};
+    use gx_front::ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
+    use gx_front::ir::filter::{Filter, Zone};
+    use gx_front::ir::rule::Rule;
+    let card = Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Spell(Body {
+            targets: vec![Target {
+                kind: TargetKind::Object(Zone::Battlefield),
+                filter: Filter::Type(CardType::Creature),
+                players: Players::All,
+            }],
+            effects: vec![Effect::Continuous(Continuous {
+                duration: Duration::UntilYourNextTurn,
+                changes: vec![Change::Rule(Box::new(Rule::Goad))],
+                on: Recipient::Target(0),
+            })],
+            ..Default::default()
+        })],
+        ..Card::default()
+    };
+    let l = Lowered {
+        oracle_id: String::new(),
+        name: String::new(),
+        kinds: Default::default(),
+        card,
+        ..Default::default()
+    };
+    let book = RealBook::of(&[&l]).expect("the card compiles");
+    let part = book.part(1, 0).expect("the effect's rule part");
+    assert_eq!(part.op, gx_view::ce::part::Op::Rule);
+    assert_eq!(part.arg, u64::from(MUST_ATTACK));
+    assert_eq!(part.p, gx_core::control::combat::require::GOAD);
+}
+
+/// CR 701.54a, 701.54c: an effect that tempts compiles to the Ring-bearer's
+/// two parts (legendary, then the rules mark), each carrying the Ring-bearer
+/// marker the replacement and the block check read, and gives the program the
+/// rule fact, so the block check does not return early (`Program::has_rules`).
+#[test]
+fn a_ring_tempt_writes_the_bearer_parts_and_the_rule_fact() {
+    use gx_front::ir::ability::{Ability, TriggerEvent};
+    use gx_front::ir::card::Card;
+    use gx_front::ir::effect::{Body, Effect, KeywordAct};
+    use gx_front::ir::filter::{PlayerRef, Zone};
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        abilities: vec![Ability::Triggered {
+            event: TriggerEvent::ZoneChange {
+                from: None,
+                to: Zone::Battlefield,
+                objects: gx_front::ir::filter::Filter::Any,
+            },
+            body: Body {
+                effects: vec![Effect::KeywordAct(Box::new(KeywordAct::RingTempts(
+                    PlayerRef::You,
+                )))],
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    };
+    let l = Lowered {
+        oracle_id: String::new(),
+        name: String::new(),
+        kinds: Default::default(),
+        card,
+        ..Default::default()
+    };
+    let book = RealBook::of(&[&l]).expect("the card compiles");
+    assert!(book.has_rules(), "the Ring's rules part counts as a rule");
+    let routine = gx_bench::real::TRIGGERS + 8;
+    let marker = gx_core::control::combat::require::RING_BEARER;
+    let types = book.part(routine, 0).expect("the legendary part");
+    assert_eq!(types.op, gx_view::ce::part::Op::AddTypes);
+    assert_eq!(types.p, marker);
+    assert_eq!(types.arg, u64::from(gx_view::sba_cand::ty::LEGENDARY) << 16);
+    let rule = book.part(routine, 1).expect("the rules part");
+    assert_eq!((rule.op, rule.p), (gx_view::ce::part::Op::Rule, marker));
 }

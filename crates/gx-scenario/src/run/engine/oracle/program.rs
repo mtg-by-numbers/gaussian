@@ -157,6 +157,27 @@ impl Program for OracleBook {
             .map(|t| self.mutate_trigger(t))
     }
 
+    /// `RepeatedModeRunsOnce` (CR 700.2d): a spell with a mode written as copies
+    /// chooses one mode at most, so no copy is chosen after the one before it.
+    fn mode_pick(&self, routine: u16) -> ModePick {
+        let mut pick = self.book.mode_pick(routine);
+        let wrong = Mutation::Cr2Costs(mutant::cr2_costs::M::RepeatedModeRunsOnce);
+        if self.mutation == wrong && self.book.mode_same(routine) != 0 {
+            pick.max = 1;
+        }
+        pick
+    }
+
+    /// `ModeBudgetIgnored` (CR 107.18, 700.2i): no mode has a weight, so each
+    /// weighs one pawprint and the budget admits more than it should.
+    fn mode_weights(&self, routine: u16) -> &[u8] {
+        if self.mutation == Mutation::Cr2Costs(mutant::cr2_costs::M::ModeBudgetIgnored) {
+            &[]
+        } else {
+            self.book.mode_weights(routine)
+        }
+    }
+
     fn trigger_cond(&self, routine: u16) -> Cond {
         let c = self.book.trigger_cond(routine);
         // CR 603.8 (`StateTriggersIgnored`): a state row's condition never holds.
@@ -245,10 +266,6 @@ impl Program for OracleBook {
         Some(p)
     }
 
-    fn has_mana_spent(&self) -> bool {
-        self.mana_spent
-    }
-
     fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck] {
         let checks = self.book.combat_checks(card, face);
         if self.mutation == Mutation::Cr2Combat(mutant::cr2_combat::M::BlockReqDropped)
@@ -288,6 +305,7 @@ impl Program for OracleBook {
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_faces(&self) -> bool;
+        fn has_mana_spent(&self) -> bool;
         fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>>;
         fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_triggers(&self) -> bool;
@@ -316,8 +334,6 @@ impl Program for OracleBook {
         fn mode_targets(&self, routine: u16) -> &[u8];
         fn up_to_targets(&self, routine: u16) -> u16;
         fn target_counts(&self, routine: u16) -> u16;
-        fn mode_pick(&self, routine: u16) -> ModePick;
-        fn mode_weights(&self, routine: u16) -> &[u8];
         fn mode_costs(&self, routine: u16) -> &[gx_prog::spell::Pips];
         fn mode_same(&self, routine: u16) -> u32;
         fn mode_history(&self, routine: u16) -> u8;
@@ -334,6 +350,7 @@ impl Program for OracleBook {
         fn cda(&self, card: u16, face: u8) -> &[Cda];
         fn cost_ability(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_casting(&self) -> bool;
+        fn has_when_attacked(&self) -> bool;
         fn has_suspend(&self) -> bool;
         fn suspend(&self, card: u16) -> Option<(u8, Pips)>;
         fn has_foretell(&self) -> bool;
@@ -361,6 +378,7 @@ impl Program for OracleBook {
         fn has_rules(&self) -> bool;
         fn has_unless_rules(&self) -> bool;
         fn has_combat_checks(&self) -> bool;
+        fn effect_block(&self, routine: u16, part: u8) -> Option<&CombatCheck>;
         fn has_player_rules(&self) -> bool;
         fn has_turn_rules(&self) -> bool;
         fn has_play_permits(&self) -> bool;
@@ -377,6 +395,8 @@ impl Program for OracleBook {
         fn trigger_case_gate(&self, card: u16, face: u8, i: u8) -> u8;
         fn trigger_solves_by_routine(&self, routine: u16) -> bool;
         fn record_min_level(&self, card: u16, face: u8, source: u8, i: u8) -> u8;
+        fn creature_rank(&self, id: u16) -> u8;
+        fn chosen_type_mana(&self) -> bool;
         fn is_creature_subtype(&self, id: u16) -> bool;
         fn ward_costs(&self) -> &[Pips];
         fn ward_cost(&self, card: u16, face: u8) -> Pips;

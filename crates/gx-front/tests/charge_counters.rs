@@ -77,22 +77,20 @@ fn a_put_charge_counter_ability_lowers() {
 }
 
 /// The card that enters with a charge counter per kick: the entry amount
-/// (CR 702.33d) now lowers; its next reason is the mana ability's repeat
-/// amount, by name and never dropped.
+/// (CR 702.33d) lowers, and so does the mana ability's amount, the charge
+/// counters on its source (CR 106.4, 122.1).
 #[test]
-fn a_kicked_count_entry_amount_lowers_and_the_mana_repeat_is_the_next_reason() {
+fn a_kicked_count_entry_amount_and_the_counted_mana_lower() {
     let Some(r) = judge(KICKED) else {
         return;
     };
-    let why = r.expect_err("the counted mana amount still refuses");
-    assert!(
-        why.iter().all(|w| !w.contains("enter counter amount")),
-        "{why:?}"
-    );
-    assert!(
-        why.iter().any(|w| w.contains("shape:mana repeat amount")),
-        "{why:?}"
-    );
+    if let Err(why) = r {
+        assert!(
+            why.iter().all(|w| !w.contains("enter counter amount")
+                && !w.contains("shape:mana repeat amount")),
+            "{why:?}"
+        );
+    }
 }
 
 /// A name the lane does not map still refuses by name (never dropped).

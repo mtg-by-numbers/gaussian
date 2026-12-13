@@ -155,3 +155,37 @@ fn a_routine_reading_the_group_compiles_with_a_group_row() {
     assert_eq!(row.cond.kind, cond::COUNT);
     assert_eq!(row.cond.value, 2);
 }
+
+/// CR 508.1a, 603.4: "whenever an opponent attacks with creatures, if two or
+/// more of them attack you or a planeswalker you control": the intervening
+/// "if" stands in the row's count when the attackers are any creature (only
+/// creatures attack), so the row compiles with that one condition, once for the
+/// declaration (`this::BATCH`).
+#[test]
+fn an_intervening_if_stands_in_for_the_count_of_creature_attackers() {
+    let st = Subtypes::default();
+    let creature = Filter::Type(CardType::Creature);
+    let row = layout::trigger_row(
+        &with(PlayerSet::Opponents(PlayerRef::You), creature.clone(), 1),
+        &body(vec![
+            Effect::Intervening(Cond::Compare(
+                Value::Count(Box::new(ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter: Filter::AllOf(vec![
+                        Filter::Attacking,
+                        Filter::AttackingPlayerOrWalker(gx_ir::filter::Relation::You),
+                    ]),
+                })),
+                Cmp::Ge,
+                Value::Fixed(2),
+            )),
+            draw(PlayerRef::You),
+        ]),
+        &st,
+    )
+    .expect("the row compiles");
+    assert_eq!((row.cond.kind, row.cond.cmp, row.cond.value), (cond::COUNT, cmp::GE, 2));
+    assert_ne!(row.this & gx_prog::spell::this::BATCH, 0);
+    assert_eq!(row.seat, seat::OPPONENT);
+}

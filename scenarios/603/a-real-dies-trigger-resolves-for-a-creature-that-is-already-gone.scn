@@ -1,0 +1,52 @@
+# A leaves-the-battlefield ability looks back to the battlefield (CR 603.6c,
+# 603.10a): a creature that dies has its own "when this creature dies" ability
+# trigger and resolve after it is in the graveyard, and a watcher's "whenever a
+# creature dies" ability triggers for it; the same creature exiled is no death,
+# so neither ability triggers.
+# Real Oracle cards:
+# - Gain Beast (0e0d40a6-e0a4-4fb2-be72-314f7d66b7eb): a 2/1 that gains its
+#   controller 2 life when it dies.
+# - Grinner Imp (419f4648-2ace-4bd4-9ae4-8d456688c089): a 3/3 that gets
+#   +2/+2 until end of turn whenever a creature dies.
+scenario a-real-dies-trigger-resolves-for-a-creature-that-is-already-gone
+cites 603.6c
+source cr-rule 603.6c
+seats 2
+format duel
+tag trigger zone oracle look-back
+def "Gain Beast" oracle 0e0d40a6-e0a4-4fb2-be72-314f7d66b7eb
+def "Grinner Imp" oracle 419f4648-2ace-4bd4-9ae4-8d456688c089
+
+[setup]
+card p1 battlefield "Gain Beast" as @gone
+card p1 battlefield "Gain Beast" as @dying
+card p2 battlefield "Grinner Imp" as @imp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @gone
+
+[expect]
+zone @gone exile
+events TriggerPend 0
+life p1 20
+
+[actions]
+p1 op DESTROY @dying
+
+[expect]
+zone @dying graveyard
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+power @imp 5
+life p1 22

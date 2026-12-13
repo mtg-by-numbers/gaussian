@@ -46,6 +46,15 @@
 //!   front is tested, so a token, a copy, an instant and a sorcery do not
 //!   count; the destination is the move's own, so a replaced move counts
 //!   where it went.
+//! - [`TOKENS_CREATED`] (19): each `Cause::Create` row counts once for the seat
+//!   that created the token (CR 111.2), whoever it enters under; a copy of a
+//!   permanent spell has another cause and counts nothing (CR 608.3f, 707.10f).
+//!
+//! - [`OPPONENTS_ATTACKED`] (20): a mask of seats, bit `s` once a creature of
+//!   the seat is declared against seat `s` (CR 508.6, 500.4), added once however
+//!   many creatures or combat phases; a creature declared against a planeswalker
+//!   or a battle sets none (CR 508.1b), nor one put onto the battlefield
+//!   attacking (CR 508.4). Read with `BIT_COUNT`.
 //!
 //! - Watches (#4400, `Program::history_watches`; ids `WATCH_FROM + k`): a
 //!   permanent that enters under a seat's control and passes watch `k`'s
@@ -55,6 +64,10 @@
 //!   token included, counts once for the seat that controls it there (CR
 //!   110.2a). A land play is tested too once the program watches anything.
 //!
+//!   A watch of edge `ATTACKED` (#4402) counts a declared attacker (the
+//!   `ATTACKS_TURN` mark of the declaration batch) that passes the filter, for
+//!   the seat that controls it, as it is then (CR 508.1a, 608.2h).
+//!
 //! Cost: a program that watches nothing pays one length test a batch that holds
 //! an enter or a die. A batch with no `ZoneMove`, `CastCommitted`, or combat `DamageDealt`
 //! to a player pays one kind test per row; a batch whose moves neither die nor
@@ -62,11 +75,13 @@
 //! holds such a move, committed spell cast, or combat damage to a player; a
 //! land play is not one.
 
+mod attacked;
+mod created;
+mod descended;
+
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge};
-use gx_prog::subtype_kinds::ty::{
-    ARTIFACT, BATTLE, CREATURE, ENCHANTMENT, INSTANT, LAND, PLANESWALKER, SORCERY,
-};
+use gx_prog::subtype_kinds::ty::{CREATURE, INSTANT, LAND, SORCERY};
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, tally};
 use gx_state::journal::{FullLog, Journal};
@@ -78,75 +93,41 @@ use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 use super::ActError;
 use crate::replace::{MAX_ROWS, ReplError};
 
-/// Permanents a seat controlled that left the battlefield this turn: the
-/// row's first open id (`gx_prog::spell::tally::LEFT_BATTLEFIELD`).
-pub(crate) const LEFT_BATTLEFIELD: usize = tally::FIRST;
-const _: () = assert!(LEFT_BATTLEFIELD == gx_prog::spell::tally::LEFT_BATTLEFIELD as usize);
+// The ids below are `gx_prog::spell::tally`'s, the one place that numbers them.
+// The open ids start at `tally::FIRST` and run on without a gap.
+const _: () = assert!(gx_prog::spell::tally::LEFT_BATTLEFIELD as usize == tally::FIRST);
 
-/// Creatures a seat controlled that left the battlefield this turn: the
-/// row's second open id (`gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD`).
-pub(crate) const CREATURE_LEFT_BATTLEFIELD: usize = tally::FIRST + 1;
-const _: () =
-    assert!(CREATURE_LEFT_BATTLEFIELD == gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD as usize);
-
-/// Creatures that died under a seat's control this turn: the row's third open
-/// id (`gx_prog::spell::tally::CREATURE_DIED_CONTROLLED`).
-pub(crate) const CREATURE_DIED_CONTROLLED: usize = tally::FIRST + 2;
-const _: () =
-    assert!(CREATURE_DIED_CONTROLLED == gx_prog::spell::tally::CREATURE_DIED_CONTROLLED as usize);
-
-/// Creatures that entered under a seat's control this turn: the row's fourth
-/// open id (`gx_prog::spell::tally::CREATURE_ENTERED`).
-pub(crate) const CREATURE_ENTERED: usize = tally::FIRST + 3;
-const _: () = assert!(CREATURE_ENTERED == gx_prog::spell::tally::CREATURE_ENTERED as usize);
-
-/// Combat damage dealt to a player this turn by an Assassin or a commander a
-/// seat controlled: the row's fifth open id
-/// (`gx_prog::spell::tally::FREERUNNING_DAMAGE`).
-pub(crate) const FREERUNNING_DAMAGE: usize = tally::FIRST + 4;
-const _: () = assert!(FREERUNNING_DAMAGE == gx_prog::spell::tally::FREERUNNING_DAMAGE as usize);
-
-/// Whether the seat's CR 702.179d inherent speed-up trigger has already
-/// triggered this turn: the row's sixth open id
-/// (`gx_prog::spell::tally::SPEED_TRIGGERED`).
-pub(crate) const SPEED_TRIGGERED: usize = tally::FIRST + 5;
-const _: () = assert!(SPEED_TRIGGERED == gx_prog::spell::tally::SPEED_TRIGGERED as usize);
-
-/// Noncreature spells a seat cast this turn: the row's seventh open id
-/// (`gx_prog::spell::tally::NONCREATURE_SPELLS_CAST`).
-pub(crate) const NONCREATURE_SPELLS_CAST: usize = tally::FIRST + 6;
-const _: () =
-    assert!(NONCREATURE_SPELLS_CAST == gx_prog::spell::tally::NONCREATURE_SPELLS_CAST as usize);
-
-/// Instant and sorcery spells a seat cast this turn: the row's eighth open id
-/// (`gx_prog::spell::tally::INSTANT_SORCERY_SPELLS_CAST`).
-pub(crate) const INSTANT_SORCERY_SPELLS_CAST: usize = tally::FIRST + 7;
-const _: () = assert!(
-    INSTANT_SORCERY_SPELLS_CAST == gx_prog::spell::tally::INSTANT_SORCERY_SPELLS_CAST as usize
-);
-
-/// Permanents a seat sacrificed this turn: the row's ninth open id
-/// (`gx_prog::spell::tally::SACRIFICES`).
-pub(crate) const SACRIFICES: usize = tally::FIRST + 8;
-const _: () = assert!(SACRIFICES == gx_prog::spell::tally::SACRIFICES as usize);
-
-/// Crimes a seat committed this turn: the row's tenth open id
-/// (`gx_prog::spell::tally::CRIMES`), written by `trigger::crime`.
-pub(crate) const CRIMES: usize = tally::FIRST + 9;
-const _: () = assert!(CRIMES == gx_prog::spell::tally::CRIMES as usize);
-
-/// Permanent cards a seat owned that were put into its graveyard this turn:
-/// the row's eleventh open id (`gx_prog::spell::tally::DESCENDED`).
-pub(crate) const DESCENDED: usize = tally::FIRST + 10;
-const _: () = assert!(DESCENDED == gx_prog::spell::tally::DESCENDED as usize);
-
-/// Card types a permanent card has on its printed front (CR 110.4, 700.11).
-const PERMANENT_TYPES: u16 = ARTIFACT | BATTLE | CREATURE | ENCHANTMENT | LAND | PLANESWALKER;
+/// The `gx_prog::spell::tally::LEFT_BATTLEFIELD` id, as an index.
+pub(crate) const LEFT_BATTLEFIELD: usize = gx_prog::spell::tally::LEFT_BATTLEFIELD as usize;
+/// The `gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD` id, as an index.
+pub(crate) const CREATURE_LEFT_BATTLEFIELD: usize =
+    gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD as usize;
+/// The `gx_prog::spell::tally::CREATURE_DIED_CONTROLLED` id, as an index.
+pub(crate) const CREATURE_DIED_CONTROLLED: usize =
+    gx_prog::spell::tally::CREATURE_DIED_CONTROLLED as usize;
+/// The `gx_prog::spell::tally::CREATURE_ENTERED` id, as an index.
+pub(crate) const CREATURE_ENTERED: usize = gx_prog::spell::tally::CREATURE_ENTERED as usize;
+/// The `gx_prog::spell::tally::FREERUNNING_DAMAGE` id, as an index.
+pub(crate) const FREERUNNING_DAMAGE: usize = gx_prog::spell::tally::FREERUNNING_DAMAGE as usize;
+/// The `gx_prog::spell::tally::NONCREATURE_SPELLS_CAST` id, as an index.
+pub(crate) const NONCREATURE_SPELLS_CAST: usize =
+    gx_prog::spell::tally::NONCREATURE_SPELLS_CAST as usize;
+/// The `gx_prog::spell::tally::INSTANT_SORCERY_SPELLS_CAST` id, as an index.
+pub(crate) const INSTANT_SORCERY_SPELLS_CAST: usize =
+    gx_prog::spell::tally::INSTANT_SORCERY_SPELLS_CAST as usize;
+/// The `gx_prog::spell::tally::SACRIFICES` id, as an index.
+pub(crate) const SACRIFICES: usize = gx_prog::spell::tally::SACRIFICES as usize;
+/// The `gx_prog::spell::tally::DESCENDED` id, as an index.
+pub(crate) const DESCENDED: usize = gx_prog::spell::tally::DESCENDED as usize;
+/// The `gx_prog::spell::tally::TOKENS_CREATED` id, as an index.
+pub(crate) const TOKENS_CREATED: usize = gx_prog::spell::tally::TOKENS_CREATED as usize;
+/// The `gx_prog::spell::tally::OPPONENTS_ATTACKED` id, as an index.
+pub(crate) const OPPONENTS_ATTACKED: usize = gx_prog::spell::tally::OPPONENTS_ATTACKED as usize;
 
 // Watch `k` counts in id `WATCH_FROM + k`: the ids stay in the row's this-turn
 // range, which the `Tally` fold takes and a turn's start clears.
 const _: () = assert!(WATCH_FROM as usize + MAX_WATCHES <= tally::HISTORY_FROM);
-const _: () = assert!(WATCH_FROM as usize > gx_prog::spell::tally::DESCENDED as usize);
+const _: () = assert!(WATCH_FROM as usize > OPPONENTS_ATTACKED);
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT_FLAG: u8 = 1;
@@ -174,6 +155,8 @@ pub(super) struct Pre<'w> {
     instant_sorcery_cast: [u16; SEATS],
     sacrifices: [u16; SEATS],
     descended: [u16; SEATS],
+    tokens_created: [u16; SEATS],
+    attacked: [u16; SEATS],
     /// The watches' deaths: made by the first one, so a program that watches
     /// nothing never fills the table.
     watch_died: &'w mut Option<WatchDied>,
@@ -194,6 +177,8 @@ impl<'w> Pre<'w> {
             instant_sorcery_cast: [0; SEATS],
             sacrifices: [0; SEATS],
             descended: [0; SEATS],
+            tokens_created: [0; SEATS],
+            attacked: [0; SEATS],
             watch_died,
             enter: [0; WORDS],
             any: false,
@@ -226,12 +211,17 @@ where
     let mut pulled = false;
     let watches = pcx.prog.history_watches();
     // A tally no routine reads is not counted (`Program::tally_reads`).
-    let descended_read = pcx.prog.tally_reads() & gx_prog::spell::tally::GATED != 0;
+    let reads = pcx.prog.tally_reads();
+    let descended_read = reads & (1 << gx_prog::spell::tally::DESCENDED) != 0;
+    let created_read = reads & (1 << gx_prog::spell::tally::TOKENS_CREATED) != 0;
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         if kind_of(ev.kind) != Some(K::ZoneMove) {
             continue;
         }
         let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(ev.a));
+        if created_read {
+            created::tally(g, ev, si, pre);
+        }
         let (from, owner) = si
             .and_then(|si| g.regions().slots.get(usize::from(si)))
             .map_or((zone::NONE, 0), |s| (s.zone, s.owner()));
@@ -243,7 +233,7 @@ where
             tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
         }
         if descended_read && let Some(si) = si {
-            tally_descended(g, pcx.prog, (usize::from(si), from, to), pre);
+            descended::tally(g, pcx.prog, (usize::from(si), from, to), pre);
         }
         match zone::zone_class(ev.cause, from, to, n) {
             // A played land enters as a land (CR 305.1, 712.9: its played
@@ -289,39 +279,6 @@ where
         }
     }
     Ok(())
-}
-
-/// CR 700.11: a card whose printed front is a permanent card, put into a
-/// graveyard from another zone, counts for the graveyard's owner. A token or
-/// a copy is no card (CR 111.7, 707.10).
-fn tally_descended<G: EmitStore>(
-    g: &mut G,
-    prog: &dyn gx_view::derive::Program,
-    (si, from, to): (usize, u8, u8),
-    pre: &mut Pre<'_>,
-) {
-    let n = g.regions().n;
-    if to == from || zone::kind(to, n) != zone::ZoneKind::Graveyard {
-        return;
-    }
-    // Engine point: only a death (battlefield to graveyard) is counted.
-    if gx_state::mutant::on("descended-only-from-battlefield") && from != zone::battlefield(n) {
-        return;
-    }
-    let Some(s) = g.regions().slots.get(si) else {
-        return;
-    };
-    // Engine point: a token is counted as a card.
-    let not_card = s.status & (zone::status::TOKEN | zone::status::COPY) != 0
-        && !gx_state::mutant::on("descended-counts-tokens");
-    if not_card || prog.face(s.card, 0).types & PERMANENT_TYPES == 0 {
-        return;
-    }
-    // A graveyard zone `3 * seat + 2` is its owner's (CR 404.1).
-    if let Some(c) = pre.descended.get_mut(usize::from(to) / 3) {
-        *c = c.saturating_add(1);
-        pre.any = true;
-    }
 }
 
 /// CR 400.7, 701.21a: tallies a permanent leaving the battlefield (`LEFT_BATTLEFIELD`,
@@ -429,6 +386,8 @@ where
         let instant_sorcery_cast = pre.instant_sorcery_cast.get(s).copied().unwrap_or(0);
         let sacrifices = pre.sacrifices.get(s).copied().unwrap_or(0);
         let descended = pre.descended.get(s).copied().unwrap_or(0);
+        let created = pre.tokens_created.get(s).copied().unwrap_or(0);
+        let attacked = pre.attacked.get(s).copied().unwrap_or(0);
         for (id, n) in [
             (tally::CREATURES_DIED, died),
             (CREATURE_DIED_CONTROLLED, died_ctl),
@@ -441,6 +400,8 @@ where
             (INSTANT_SORCERY_SPELLS_CAST, instant_sorcery_cast),
             (SACRIFICES, sacrifices),
             (DESCENDED, descended),
+            (TOKENS_CREATED, created),
+            (OPPONENTS_ATTACKED, attacked),
         ] {
             if n == 0 {
                 continue;
@@ -504,6 +465,55 @@ fn tally_watch_die(
                 pre.any = true;
             }
         },
+    );
+}
+
+/// Counts the declared attacker `obj`, as it is now (CR 508.1a, 608.2h), for
+/// each watch of the program it passes, for its controller.
+fn tally_watch_attack<G: EmitStore + Source>(
+    g: &mut G,
+    d: &G::Derived,
+    prog: &dyn gx_view::derive::Program,
+    obj: u32,
+    pre: &mut Pre<'_>,
+) where
+    G::Derived: Buffer,
+{
+    let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(obj)) else {
+        return;
+    };
+    let Some(e) = chars::get(&d.view(), usize::from(si)) else {
+        return;
+    };
+    let by = e.controller();
+    let slot = g.regions().slots.get(usize::from(si));
+    let mut count = |k: usize| {
+        if let Some(c) = pre
+            .watch_died
+            .get_or_insert(NO_WATCH_DIED)
+            .get_mut(usize::from(by))
+            .and_then(|r| r.get_mut(k))
+        {
+            *c = c.saturating_add(1);
+            pre.any = true;
+        }
+    };
+    // Engine point: every declared attacker counts, whatever the filter.
+    if gx_state::mutant::on("attack-watch-counts-any-attacker") {
+        for (k, w) in prog.history_watches().iter().enumerate().take(MAX_WATCHES) {
+            if w.edge == edge::ATTACKED {
+                count(k);
+            }
+        }
+        return;
+    }
+    watch_hits(
+        prog,
+        prog.history_watches(),
+        edge::ATTACKED,
+        (&e, obj, slot),
+        by,
+        count,
     );
 }
 
@@ -637,6 +647,10 @@ where
                 pulled = true;
             }
             tally_cast(d, usize::from(si), pre);
+            continue;
+        }
+        if k == Some(K::LinkSet) {
+            attacked::mark(g, d, pcx, ev, &mut pulled, pre)?;
             continue;
         }
         if k != Some(K::DamageDealt)

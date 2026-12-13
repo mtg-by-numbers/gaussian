@@ -1,6 +1,6 @@
 //! `gx-scenario::dsl::words::ability::legs`: the cost words of an activated
-//! ability (`cost sacrifice | discard | discard-random | pay life | tap | tap-power |
-//! add-counter | remove-counter | move-to-hand | move-to-exile |
+//! ability (`cost sacrifice | discard | discard-random | pay life | tap | tap-x |
+//! tap-power | add-counter | remove-counter | move-to-hand | move-to-exile |
 //! move-this-to-hand | move-this-to-exile`), parsed into [`LegWord`]s.
 
 use super::{FilterWords, LegWord, MAX_COST, filter_words};
@@ -37,7 +37,7 @@ fn sacrifice_as_x(c: &mut Cur<'_>, line: u32) -> Result<LegWord, Problem> {
 
 /// `cost sacrifice this | sacrifice N "F" | sacrifice-another-as-x "F" |
 /// sacrifice-as-x WHAT "F" |
-/// discard N ["F"] | discard-random N | pay life N | tap N "F" | tap-power N "F" |
+/// discard N ["F"] | discard-random N | pay life N | tap N "F" | tap-x "F" | tap-power N "F" |
 /// move-to-hand N "F" | move-to-exile N "F" | move-this-to-hand |
 /// move-this-to-exile | untap-this | discard-hand | add-counter
 /// KIND N | remove-counter KIND N`.
@@ -77,6 +77,8 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             let n = count(c, "a tap count")?;
             LegWord::Tap(n, filter_words(line, &c.string("a filter")?)?)
         }
+        // CR 107.3a, 602.2b: as many untapped permanents as the announced X.
+        "tap-x" => LegWord::TapX(filter_words(line, &c.string("a filter")?)?),
         // CR 702.122a: any number of creatures, their total power at least N
         // (up to any power a creature can have).
         "tap-power" => {
@@ -135,14 +137,15 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             return err(
                 line,
                 format!(
-                    "cost {w:?}: sacrifice, discard, pay life, tap, tap-power, move-to-hand, move-to-exile, exile-from-graveyard, move-this-to-hand, move-this-to-exile or a counter"
+                    "cost {w:?}: sacrifice, discard, pay life, tap, tap-x, tap-power, move-to-hand, move-to-exile, exile-from-graveyard, move-this-to-hand, move-this-to-exile or a counter"
                 ),
             );
         }
     })
 }
 
-/// `record-paid discard|discard-random|tap|exile-from-graveyard power|mana-value`.
+/// `record-paid discard|discard-random|tap|exile-from-graveyard power|mana-value`,
+/// or `tap power-object` (the creature itself, read as the ability resolves).
 fn record_paid(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
     use gx_prog::{filter::prop, spell::leg, spell_legs};
     let line = c.line;
@@ -153,9 +156,10 @@ fn record_paid(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
         "exile-from-graveyard" => spell_legs::EXILE_FROM_GRAVEYARD,
         w => return err(line, format!("record-paid {w:?}")),
     };
-    let p = match c.word("power or mana-value")? {
+    let p = match c.word("power, mana-value or power-object")? {
         "power" => prop::POWER,
         "mana-value" => prop::MANA_VALUE,
+        "power-object" => prop::POWER | spell_legs::OBJECT,
         w => return err(line, format!("record-paid {w:?}")),
     };
     Ok(LegWord::RecordPaid(k, p))

@@ -45,6 +45,12 @@
 //! the controller only when one is, shows the card to every player when they
 //! reveal and taps the land when they decline or hold none.
 //!
+//! A body of one `Optional` of its controller whose instructions are `ModifyEvent` of the entry
+//! change `CopyOf` (no exceptions, a permanent on the battlefield, no duration), and then maybe
+//! `SetTapped`, lowers to [`Entry::copy`]: it may enter as a copy of a permanent that passes the
+//! filter (CR 614.1c, 614.12, 707.2). Exceptions, another zone and a duration refuse
+//! `shape:enter copy exceptions`, `shape:enter copy zone` and `shape:enter copy until`.
+//!
 //! Refused by name: a condition of another shape (`shape:enter condition`), a payment
 //! (`shape:enter payment`), a choice of another shape (`shape:enter choice`), any other
 //! counter amount (`shape:enter counter amount`) and any other grant shape
@@ -57,7 +63,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
-use gx_ir::enter::{Choose, Entry, Grant};
+use gx_ir::enter::{Choose, CopyEntry, Entry, Grant};
 use gx_ir::filter::{Colour, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
@@ -74,6 +80,9 @@ pub const KINDS: &[&str] = &[
     // "Enters prepared" (CR 723.3a, 614.1c).
     "EventChange::Entry",
     "BattlefieldState::Prepared",
+    // "You may have it enter as a copy of a permanent" (CR 614.1c, 707.2).
+    "BattlefieldState::CopyOf",
+    "Instruction::Optional",
     // The X of the spell the permanent was (CR 107.3m); elsewhere still
     // refused by `filter::number` as `Expr::CastX`.
     "Expr::CastX",
@@ -90,7 +99,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/11";
+pub const VERSION: &str = "enter/12";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -290,9 +299,71 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
     if let Some(r) = reveal_land(ins) {
         return r;
     }
+    if let [i] = ins
+        && kind(i) == Some("Optional")
+    {
+        return copy_entry(args(i));
+    }
     let mut e = Entry::default();
     body(ins, &mut e)?;
     Ok(e)
+}
+
+/// "You may have it enter as a copy of a permanent" (CR 614.1c, 707.2): the `Optional` arguments
+/// `a`, decided by its controller, with a `CopyOf` change of one battlefield set and maybe
+/// `SetTapped` (CR 614.1d), as [`CopyEntry`].
+fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
+    let by_you = a
+        .get("decider")
+        .is_some_and(|d| kind(d) == Some("AbilityController"));
+    let ins = a
+        .get("body")
+        .and_then(|b| b.get("instructions"))
+        .and_then(Value::arr)
+        .unwrap_or(&[]);
+    fn change_of(i: &Value) -> Option<&Value> {
+        let op = args(i).get("operation")?;
+        (kind(i) == Some("Effect") && kind(op) == Some("ModifyEvent"))
+            .then(|| args(op).get("change"))
+            .flatten()
+    }
+    let (first, rest) = ins.split_first().ok_or_else(|| shape("enter copy"))?;
+    let copy = change_of(first)
+        .and_then(|c| c.get("Entry"))
+        .and_then(|c| c.get("CopyOf"))
+        .ok_or_else(|| shape("enter copy"))?;
+    let tapped = match rest {
+        [] => false,
+        [t] if change_of(t).is_some_and(|c| c.get("SetTapped") == Some(&Value::Bool(true))) => true,
+        _ => return Err(shape("enter copy")),
+    };
+    if !by_you {
+        return Err(shape("enter copy"));
+    }
+    if copy
+        .get("exceptions")
+        .and_then(Value::arr)
+        .is_none_or(|x| !x.is_empty())
+    {
+        return Err(shape("enter copy exceptions"));
+    }
+    if copy.get("until").is_some_and(|u| !matches!(u, Value::Null)) {
+        return Err(shape("enter copy until"));
+    }
+    let objects = copy.get("objects").ok_or_else(|| shape("enter copy"))?;
+    let set = filter::set(objects)?;
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = set
+    else {
+        return Err(shape("enter copy zone"));
+    };
+    Ok(Entry {
+        copy: Some(CopyEntry { filter, tapped }),
+        ..Entry::default()
+    })
 }
 
 /// "Enters tapped unless ...": the `If` arguments `a` with a condition, a

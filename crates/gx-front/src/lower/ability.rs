@@ -15,6 +15,7 @@ use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, TriggerEvent};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
+use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 
 mod costs;
@@ -173,6 +174,7 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         "OwnersHand" => Destination::Hand,
         "OwnersGraveyard" => Destination::Graveyard,
         "Exile" if field(a, "visibility").str() == Some("FaceUp") => Destination::Exile,
+        "Library" if top_or_bottom(a) => Destination::LibraryTopOrBottom,
         "Library" => match field(a, "position").str() {
             Some("Top") => Destination::LibraryTop,
             Some("Bottom") => Destination::LibraryBottom,
@@ -187,6 +189,15 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         return Err(shape("arrival"));
     }
     Ok(dest)
+}
+
+/// A library destination whose owner chooses top or bottom, arriving plain in
+/// the default order (CR 401.4: the owner decides; 400.3).
+fn top_or_bottom(a: &Value) -> bool {
+    field(a, "position")
+        .get("TopOrBottom")
+        .is_some_and(|p| field(p, "chooser").str() == Some("Owners"))
+        && field(a, "order").str() == Some("DestinationDefault")
 }
 
 fn counter(k: &Value) -> Result<Counter, Refusal> {
@@ -305,6 +316,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("AddMana") => super::mana::add_mana(a)?,
         Some("CreateTokens") => super::tokens::effect(a)?,
         Some("Keyword") => super::tokens::keyword_action(a)?,
+        Some("Manifest") => super::keyword_act::manifest(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
         Some("PlayCards") => super::play::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
@@ -380,6 +392,12 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
             i += used;
             continue;
         }
+        // A noted set and the uses that read it again (`super::lanes::note_objects`).
+        if let Some((used, res)) = super::lanes::note_objects::run(ins, i) {
+            out.extend(res?);
+            i += used;
+            continue;
+        }
         let inst = &ins[i];
         super::library::look::note_search(inst, &mut searched);
         super::library::note_live(inst);
@@ -426,6 +444,24 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     })
 }
 
+/// The event `ev` without its test of the zone the spell was cast from, and
+/// the leading effect: `lead`, or that test, made as the spell is cast (CR
+/// 601.2a, 603.2). Both at once refuse.
+fn cast_lead(
+    ev: &Value,
+    lead: Option<Effect>,
+) -> Result<(std::borrow::Cow<'_, Value>, Option<Effect>), Refusal> {
+    use std::borrow::Cow;
+    let Some(r) = super::flow::cast_zone_of_event(ev) else {
+        return Ok((Cow::Borrowed(ev), lead));
+    };
+    let (inner, test) = r?;
+    if lead.is_some() && test.is_some() {
+        return Err(shape("cast zone with an intervening if"));
+    }
+    Ok((Cow::Owned(inner), lead.or(test)))
+}
+
 /// A triggered ability's arguments `x` with the event `ev` (its own
 /// `event`, or one event of several for `super::anyof`), checked in today's
 /// order: the intervening "if" (the flow family's leading effect, else
@@ -457,7 +493,20 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
             (inner, Some(e))
         }
     };
-    let event = trigger_event(ev)?;
+    let (ev, lead) = cast_lead(ev, lead)?;
+    let ev = &*ev;
+    // CR 702.105a, 508.1: "attacks a player with the most life" is the
+    // source's attack with dethrone's test of the defender at the declaration.
+    let (event, lead) = match super::atkdef::most_life(ev) {
+        Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
+        Some(e) => (
+            e,
+            Some(Effect::Intervening(Cond::OnEvent(Box::new(
+                Cond::DefenderHasMostLife,
+            )))),
+        ),
+        None => super::lossactive::event(ev, lead)?,
+    };
     // A trigger on the source's own move to a public zone holds that zone
     // while the announcement and the body lower, so "not the card this became"
     // there names the source's card (CR 400.2, 400.7e, 406.2, 603.6). Moves to
@@ -617,6 +666,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("TriggerRule") => super::again::ability(x),
         Some("Prototype") => super::proto::ability(x),
         Some("Backup") => super::backup::ability(x),
+        Some("Spree") => super::spree::ability(x),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
     }
 }

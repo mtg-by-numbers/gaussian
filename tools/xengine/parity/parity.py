@@ -33,12 +33,13 @@ in a pair where either trace is a follower is reported with the field suffix ` a
 For `policy` when both sides have O and U at k, `detail.repro` carries the inputs of the missing
 heuristic.tsv row (the seed comes from game g's start line, which parity.py does not read).
 
-An `R` record (`R game k seat len perm [refs [b]]`: one library shuffle the leader made after the deal,
+An `R` record (`R game k seat len perm [refs [b|c]]`: one library shuffle the leader made after the deal,
 `perm` the comma-separated old positions of the cards now at 0..len-1, empty for an empty library;
 `refs`, when the leader knows its library as the shuffle found it, the canonical ref of the card at
 each old position, so the follower applies `perm` to that order; a trailing `b` marks a bottom
 order, cards put on the bottom of a library in a random order (CR 401.4), where `refs` are the
-cards in the order the effect began with and `perm[j]` is the place there of the card now `j`th)
+cards in the order the effect began with and `perm[j]` is the place there of the card now `j`th;
+a trailing `c` marks cards that went from the seat's hand to its graveyard, `refs` in that order)
 is side data like `M`: read into the ordered list `game["R"]`, never part of the pair stream, so it
 changes no class and no rolling digest. The follower replays the shuffles and bottom orders it lists
 (the answer script), so a game whose only random results are those is no longer excluded as
@@ -48,6 +49,11 @@ A `G` record (`G game k seat source object`: an object the mana ability of `sour
 a payment, chosen by the contract's rule and posed to nobody, `canon.rs` grain rule 2) is side data too.
 A pair's result carries `silent`, the number of them on each side, when there are any: in such a game agreement says that
 the states after the pick agreed, not that the choice was put to the policy and compared.
+
+An `N` record (`N game k turn seat act source x kicked found`) is a play the engine's adapter left out of the option
+list at decision `k` because the payment rule finds no plan for it; `found` is 1 where a copy of the engine's game
+found a payment (`left-out-payable`), else 0: not shown, which is no proof that it cannot be paid. A pair's result
+carries `left_out`, for each side the plays left out (each once a turn) and those found payable.
 
 A game is excluded from a pair (never a pass) when an X record of class chance, stall,
 unencodable, error or panic sits at or before the divergence (or anywhere in an identical game)
@@ -261,14 +267,21 @@ def _shuffle(f):
         raise ValueError("invalid shuffle record")
     if len(f) == 6:
         return head + (refs,)
-    if f[6] != "b":
+    # "b": cards put on the bottom; "c": cards that went from the hand to the graveyard.
+    if f[6] not in ("b", "c"):
         raise ValueError("invalid shuffle record")
-    return head + (refs, "b")
+    return head + (refs, f[6])
 
 
 def _given(f):
     return ("G", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), _int(f[2], 0, 255),
             _int(f[3], 0, 65535), _int(f[4], 0, 65535))
+
+
+def _left_out(f):
+    flags = tuple(_int(w, 0, 1) for w in f[7:])
+    return ("N", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), _int(f[2], 0, 65535), _int(f[3], 0, 255),
+            _int(f[4], 0, 255), _int(f[5], 0, 65535), _int(f[6], 0, 65535)) + flags
 
 
 # tag -> (field counts after the tag, constructor). A tag whose count is a one
@@ -277,7 +290,7 @@ def _given(f):
 RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _exception),
            "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes),
            "M": ((8, 9), _pay), "R": ((5, 6, 7), _shuffle),
-           "G": (5, _given)}
+           "G": (5, _given), "N": (9, _left_out)}
 
 
 def parse_line(line):
@@ -334,14 +347,15 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
-            "M": {}, "R": [], "G": [],
+            "M": {}, "R": [], "G": [], "N": [],
         })
         if rec[0] == "M":
             # Side data like O, P and U: the payment a leader made, never part of the pair stream.
             game["M"][(rec[2], rec[5])] = rec
             continue
-        if rec[0] in ("R", "G"):
-            # Side data too: a shuffle the leader made after the deal, or an object a payment gave up, in order.
+        if rec[0] in ("R", "G", "N"):
+            # Side data too: a shuffle the leader made after the deal, an object a payment gave up, or a play left
+            # out of an option list, in order.
             game[rec[0]].append(rec)
             continue
         pend, tag = pending.setdefault(rec[1], {}), rec[0]
@@ -592,7 +606,19 @@ def compare_game(ga, gb):
     res = _compare(ga, gb)
     if ga.get("G") or gb.get("G"):
         res["silent"] = [len(ga["G"]), len(gb["G"])]
+    if ga.get("N") or gb.get("N"):
+        res["left_out"] = [_plays_left_out(ga), _plays_left_out(gb)]
     return res
+
+
+def _plays_left_out(game):
+    """The plays a side left out of its lists as unpayable, each once a turn, and how many of them a copy of its game
+    could pay (class `left-out-payable`). The others are not shown to be payable, which is no proof that they are not."""
+    found = {}
+    for rec in game.get("N", ()):
+        play = rec[3:9]
+        found[play] = found.get(play, 0) or rec[9]
+    return [len(found), sum(found.values())]
 
 
 def _compare(ga, gb):
@@ -723,6 +749,7 @@ def _stats(values):
 
 def engine_stats(trace):
     ends = [r for g in trace["games"].values() for r in g["stream"] if r[0] == "E"]
+    left = [_plays_left_out(g) for g in trace["games"].values()]
     return {
         "header": trace["header"],
         "games": len(trace["games"]),
@@ -730,6 +757,8 @@ def engine_stats(trace):
         "canonical_per_game": _stats([r[4] for r in ends]),
         "native_per_game": _stats([r[5] for r in ends]),
         "elided_per_game": _stats([r[6] for r in ends]),
+        "left_out": sum(n for n, _ in left),
+        "left_out_payable": sum(n for _, n in left),
     }
 
 
@@ -840,6 +869,12 @@ def report(doc):
     for w in doc.get("warnings", []):
         out.append(f"- Warning: {w}")
     if doc.get("warnings"):
+        out.append("")
+    left = [(name, e) for name, e in sorted(doc["per_engine"].items()) if e.get("left_out")]
+    for name, e in left:
+        out.append(f"- {name} left {e['left_out']} plays out of its lists as unpayable (each counted once a turn); a copy "
+                   f"of its game could pay {e['left_out_payable']} of them (`left-out-payable`), the rest are not shown.")
+    if left:
         out.append("")
     classes = list(CLASSES)
     rows = [("all engines", a)] + sorted(doc["pairs"].items())

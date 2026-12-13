@@ -619,7 +619,7 @@ fn main() -> ExitCode {
 }
 
 #[cfg(test)]
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 #[cfg(test)]
 mod tests {

@@ -1,0 +1,51 @@
+// group: RevealTop + HOMES + SCOPED
+//! `gx-scenario::run::engine::mutant::reveal_top`: wrong lowerings and compiles of
+//! "reveal the top card of a library, then act on it" (CR 701.20a, 608.2c, 608.2h),
+//! behind `toggle::on("name")` ([`toggle`] names it).
+
+group! {
+    RevealTop;
+    /// The type test of the revealed card passes every card (wrong, CR 608.2c).
+    TestOfTopCardIgnored,
+    /// The reveal is of the controller's library, not the named player's (wrong, CR 701.20a).
+    TopCardOfTheController,
+    /// The card revealed is the second from the top (wrong, CR 701.20a).
+    SecondCardIsRevealed,
+}
+
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::TestOfTopCardIgnored,
+        &["401.5"],
+        &["a-revealed-land-goes-onto-the-battlefield-and-another-card-to-the-hand"],
+    ),
+    (
+        M::TopCardOfTheController,
+        &["508.5"],
+        &["a-defending-seats-revealed-land-goes-to-its-owners-hand"],
+    ),
+    (
+        M::SecondCardIsRevealed,
+        &["608.2h"],
+        &["you-lose-life-equal-to-the-mana-value-of-the-card-now-in-your-hand"],
+    ),
+];
+
+/// The module each mutation breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::TestOfTopCardIgnored, "gx-front::lower::lanes::reveal_top"),
+    (M::TopCardOfTheController, "gx-compile::routine::reveal_top"),
+    (M::SecondCardIsRevealed, "gx-compile::routine::reveal_top"),
+];
+
+/// The toggle name a wrong lowering or compile turns on.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::TestOfTopCardIgnored => "reveal-top-test-ignored",
+        M::TopCardOfTheController => "reveal-top-of-the-controller",
+        M::SecondCardIsRevealed => "reveal-top-reads-the-next-card",
+    }
+}

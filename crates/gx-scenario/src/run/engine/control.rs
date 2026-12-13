@@ -499,6 +499,12 @@ impl<G: Layout> Game<G> {
 
     /// Whether the pending decision lists `want` (`castable`, 16).
     pub(super) fn listed(&mut self, want: u32) -> Result<bool, Refusal> {
+        let found = self.listed_by_legal(want)?;
+        Ok(self.ext_listed(want, found))
+    }
+
+    /// Whether the legal listing holds `want`, before any wrong engine's read.
+    fn listed_by_legal(&mut self, want: u32) -> Result<bool, Refusal> {
         let Some(dec) = self.pending()? else {
             return Ok(false);
         };
@@ -631,7 +637,22 @@ fn find_code<G: Layout>(
             }
         }
     }
-    hit
+    hit.or_else(|| scan_code(cx, posing, dec, [Some(want), alt]))
+}
+
+/// The entry of `want` (or `alt`) when the list is not in ascending order: an
+/// "up to" target stage offers `DONE` before its targets (CR 601.2c, 603.3d),
+/// which a binary search over the list cannot find.
+#[cold]
+#[inline(never)]
+fn scan_code<G: Layout>(
+    cx: &mut Ctx<'_, '_, Full, Counts, G, ScenarioTape>,
+    posing: ctl::FrameRef,
+    dec: ctl::Decision,
+    wanted: [Option<u32>; 2],
+) -> Option<u32> {
+    (0..u32::from(dec.count))
+        .find(|&i| legal::nth(cx, posing, dec.kind, i).is_some_and(|c| wanted.contains(&Some(c))))
 }
 
 /// The candidate entry of the open `Replace` frame `f` whose source is the

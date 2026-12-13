@@ -13,7 +13,9 @@
 //! zone such as cycling in hand, CR 702.29a), except a
 //! cost-only frame (Ward, a `PAY_COST`, a turn-face-up), which pays a cost an
 //! instruction makes and is no activated ability (CR 116.2b, 118.12, 708.7):
-//! its mask is 0, so an ability-only restriction admits no unit for it.
+//! its mask holds only the prohibition classes (`MANA_SUB_PROHIBIT`: "can't be
+//! spent to cast a nonartifact spell" bars spells alone), so an ability-only
+//! restriction admits no unit for it.
 //! Classes 64
 //! to 127 are one spell subtype each, `64 + k` for the subtype id at index
 //! `k` of the program's `Program::mana_subtypes` list (CR 205.3): the mask
@@ -153,6 +155,8 @@ fn mask_with(
     prog: Option<&dyn Program>,
 ) -> u128 {
     let mut out = u128::from(type_classes(spell, ability, on_bf));
+    // The pair entries (card-type restrictions on sources of any zone) and the
+    // subtype entries share the list.
     // A subtype restriction admits a spell whose face has the subtype (or
     // every creature type via changeling), and an ability only when its entry
     // is flagged `MANA_SUB_ABILITY` and the source is a permanent on the
@@ -160,12 +164,18 @@ fn mask_with(
     // the source's.
     if spell.is_some() || ability.is_some() {
         for (k, &e) in list.iter().take(64).enumerate() {
+            if e & gx_prog::spell::MANA_SUB_PAIR != 0 {
+                if pair_admits(e, spell, ability, on_bf) {
+                    out |= 1u128 << (64 + k as u32);
+                }
+                continue;
+            }
             let id = entry_id(e);
             let creature_all = all_creature && prog.is_some_and(|p| p.is_creature_subtype(id));
             let has = id != 0 && (subs.contains(&id) || creature_all);
             let ok = match spell {
                 Some(types) => has && entry_admits(e, types),
-                None => on_bf && has && entry_pays_ability(e),
+                None => (on_bf || entry_any_zone(e)) && has && entry_pays_ability(e),
             };
             if ok {
                 out |= 1u128 << (64 + k as u32);
@@ -175,9 +185,87 @@ fn mask_with(
     out
 }
 
-/// The subtype id of a `Program::mana_subtypes` entry, its flag cleared.
+/// The subtype id of a `Program::mana_subtypes` entry, its flags cleared; 0 for
+/// a pair entry, which names no subtype.
 pub const fn entry_id(e: u16) -> u16 {
-    e & !(gx_prog::spell::MANA_SUB_CREATURE | gx_prog::spell::MANA_SUB_ABILITY)
+    if e & gx_prog::spell::MANA_SUB_PAIR != 0 {
+        return 0;
+    }
+    e & !(gx_prog::spell::MANA_SUB_CREATURE
+        | gx_prog::spell::MANA_SUB_ABILITY
+        | gx_prog::spell::MANA_SUB_ANY_ZONE)
+}
+
+/// Whether a `Program::mana_subtypes` entry pays an ability whose source is in
+/// any zone: flagged `MANA_SUB_ANY_ZONE` (CR 109.2c, 113.7, 602.2b).
+pub fn entry_any_zone(e: u16) -> bool {
+    e & gx_prog::spell::MANA_SUB_ANY_ZONE != 0 && !gx_state::mutant::on("mana-any-zone-ignored")
+}
+
+/// Whether a pair entry of `Program::mana_subtypes` (`MANA_SUB_PAIR`, its low six
+/// bits a pair class) admits the payment: a spell by the spell use, or an
+/// ability by the ability use, whose source is on the battlefield iff `on_bf`
+/// unless the entry is flagged any-zone (CR 106.6, 109.2, 602.2b).
+fn pair_admits(e: u16, spell: Option<u16>, ability: Option<u16>, on_bf: bool) -> bool {
+    if e & gx_prog::spell::MANA_SUB_PROHIBIT != 0 {
+        // A prohibition pays the spells its use names and every ability, in
+        // any zone (CR 106.6, 118.12).
+        return match (spell, ability) {
+            (Some(t), _) => {
+                group((e & 7) as u8, t) || gx_state::mutant::on("mana-prohibition-pays-any-spell")
+            }
+            (None, Some(_)) => !gx_state::mutant::on("mana-prohibition-ability-ignored"),
+            _ => false,
+        };
+    }
+    let class = (e & 63) as u8;
+    match (spell, ability) {
+        (Some(t), _) => group(class >> 3, t),
+        (None, Some(t)) => ability_group(class & 7, t, on_bf || entry_any_zone(e)),
+        _ => false,
+    }
+}
+
+/// The classes a cost-only frame admits (Ward, a `PAY_COST`, a turn-face-up;
+/// CR 116.2b, 118.12, 708.7): none of the "only" restrictions, but every
+/// prohibition, which bars only spells (CR 106.6).
+pub fn cost_only_mask(list: &[u16]) -> u128 {
+    let mut out = 0u128;
+    for (k, &e) in list.iter().take(64).enumerate() {
+        let both = gx_prog::spell::MANA_SUB_PAIR | gx_prog::spell::MANA_SUB_PROHIBIT;
+        if e & both == both && !gx_state::mutant::on("mana-prohibition-cost-ignored") {
+            out |= 1u128 << (64 + k as u32);
+        }
+    }
+    out
+}
+
+/// [`cost_only_mask`] of the running program, for a payment that is neither a
+/// spell nor an ability (CR 106.6): a cost-only frame's test, a turn-face-up
+/// (CR 116.2b) or a combat tax ([`combat_tax`]). 0 with no restricted mana.
+#[inline(always)]
+pub(super) fn cost_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> u128 {
+    if !cx.env.restricted_mana {
+        return 0;
+    }
+    cost_only_mask(cx.env.derive.prog.mana_subtypes())
+}
+
+/// The `admit` argument for a cost to attack or block (CR 508.1h, 509.1d),
+/// which is no spell and no ability: [`cost_only`].
+#[inline(always)]
+pub(super) fn combat_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> u128 {
+    if gx_state::mutant::on("mana-prohibition-tax-ignored") {
+        return 0;
+    }
+    if gx_state::mutant::on("mana-restriction-pays-a-tax") {
+        return u128::MAX;
+    }
+    cost_only(cx)
 }
 
 /// Whether a `Program::mana_subtypes` entry also pays an ability whose
@@ -194,6 +282,50 @@ pub fn entry_admits(e: u16, types: u16) -> bool {
     e & gx_prog::spell::MANA_SUB_CREATURE == 0
         || types & ty::CREATURE != 0
         || gx_state::mutant::on("mana-subtype-creature-ignored")
+}
+
+/// The mask bits of mana limited to creature spells of the type its source
+/// chose (`crate::mana::typed`; CR 106.6, 205.3m, 702.73a) for a creature spell
+/// (or, with `ability`, an ability of a creature) of printed or current
+/// subtypes `subs`, every creature type when `all`: 0 for a program without such
+/// mana or an object that is no creature (a Kindred spell is no creature
+/// spell). More than five creature types is a capacity stall.
+pub fn typed_bits(
+    prog: &dyn Program,
+    types: u16,
+    subs: &[u16],
+    all: bool,
+    ability: bool,
+) -> Result<u128, StepError> {
+    // The wrong engine takes a Kindred spell of a creature type for a creature spell.
+    let creature = types & ty::CREATURE != 0 || gx_state::mutant::on("chosen-mana-pays-kindred");
+    if !prog.chosen_type_mana() || !creature {
+        return Ok(0);
+    }
+    let ranks = subs.iter().map(|&id| prog.creature_rank(id));
+    crate::mana::typed::bits(ranks, all, ability).ok_or_else(|| {
+        StepError::Stall(gx_state::journal::CapacityExceeded {
+            what: gx_state::journal::Capacity::Record,
+            need: crate::mana::typed::PLACES as u32 + 1,
+            free: crate::mana::typed::PLACES as u32,
+        })
+    })
+}
+
+/// [`typed_bits`] of an ability of the creature whose `chars` entry is `e`, for a
+/// readout: 0 off the battlefield, with no entry or on a stall.
+pub fn typed_ability(
+    prog: &dyn Program,
+    e: Option<&gx_state::store::d06_layers::ChEntry>,
+    on_bf: bool,
+) -> u128 {
+    let Some(e) = e.filter(|_| on_bf) else {
+        return 0;
+    };
+    let all = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
+    let subs = gx_view::chars::subtypes(prog, e);
+    let types = gx_view::chars::types(e);
+    typed_bits(prog, types, &subs, all, true).unwrap_or(0)
 }
 
 /// The mask the ability of the object in `slot` pays: its zone (battlefield
@@ -219,15 +351,22 @@ fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let all_creature = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
     let subs = gx_view::chars::subtypes(prog, &e);
-    Ok(mask_with(
-        None,
-        Some(gx_view::chars::types(&e)),
-        on_bf,
-        &subs,
-        prog.mana_subtypes(),
-        all_creature,
-        Some(prog),
-    ))
+    let types = gx_view::chars::types(&e);
+    let typed = if on_bf {
+        typed_bits(prog, types, &subs, all_creature, true)?
+    } else {
+        0
+    };
+    Ok(typed
+        | mask_with(
+            None,
+            Some(types),
+            on_bf,
+            &subs,
+            prog.mana_subtypes(),
+            all_creature,
+            Some(prog),
+        ))
 }
 
 /// The mask `slot`'s spell pays on the stack: respects face-down status
@@ -259,13 +398,8 @@ fn cast_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         printed.keywords & gx_view::chars::kw::CHANGELING != 0
     };
-    Ok(mask_for(
-        Some(printed.types),
-        None,
-        &subs,
-        all_creature,
-        prog,
-    ))
+    Ok(typed_bits(prog, printed.types, &subs, all_creature, false)?
+        | mask_for(Some(printed.types), None, &subs, all_creature, prog))
 }
 
 /// The `admit` argument for a cast listing candidate `(card, face)` (or
@@ -291,7 +425,9 @@ fn listing_spell_slow(prog: &dyn Program, (card, face): (u16, u8), face_down: Op
     let f = prog.face(card, face);
     let subs = prog.subtypes(card, face);
     let all_creature = f.keywords & gx_view::chars::kw::CHANGELING != 0;
-    mask_for(Some(f.types), None, &subs, all_creature, prog)
+    // A printed face has at most four types: never a stall.
+    let typed = typed_bits(prog, f.types, &subs, all_creature, false).unwrap_or(0);
+    typed | mask_for(Some(f.types), None, &subs, all_creature, prog)
 }
 
 /// The `admit` argument for the payment the `Cast` or `Activate` frame `f`
@@ -325,7 +461,7 @@ fn admit_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // 116.2b, 708.7 and 118.12 make it no activated ability, so
             // ability-only restrictions never admit a unit for it.
             if cx.read(f.at as usize + FLAGS, 1) as u8 & super::activate::flag::COST_ONLY != 0 {
-                return Ok(0);
+                return Ok(cost_only_mask(cx.env.derive.prog.mana_subtypes()));
             }
             source_mask(cx, o.slot)
         }
@@ -483,6 +619,57 @@ mod tests {
         assert_ne!(on & (1u128 << 64), 0, "subtype permanent on battlefield");
     }
 
+    /// CR 109.2c, 113.7, 602.2b: a subtype entry flagged `MANA_SUB_ANY_ZONE`
+    /// admits an ability whose source is off the battlefield; one without the
+    /// flag does not, and the flag adds nothing else (the subtype is still read).
+    #[test]
+    fn an_any_zone_subtype_entry_skips_only_the_zone_test() {
+        use gx_prog::spell::{MANA_SUB_ABILITY, MANA_SUB_ANY_ZONE};
+        let list = [
+            9u16 | MANA_SUB_ABILITY | MANA_SUB_ANY_ZONE,
+            9 | MANA_SUB_ABILITY,
+        ];
+        let off = mask_ability(ty::ARTIFACT, false, &[9], &list);
+        assert_ne!(off & 1u128 << 64, 0, "flagged: any zone");
+        assert_eq!(off & 1u128 << 65, 0, "unflagged: the battlefield only");
+        let other = mask_ability(ty::ARTIFACT, false, &[7], &list);
+        assert_eq!(other & 1u128 << 64, 0, "a source of another subtype");
+        let on = mask_ability(ty::ARTIFACT, true, &[9], &list);
+        assert_ne!(on & 1u128 << 64, 0);
+        assert_ne!(on & 1u128 << 65, 0);
+        assert_eq!(entry_id(list[0]), 9);
+    }
+
+    /// CR 109.2c, 113.7, 602.2b, 106.6: a pair entry (artifact spell, artifact
+    /// ability) flagged any-zone admits an artifact card's ability from a hand
+    /// and an artifact spell, and no other type; without the flag it is the
+    /// battlefield's. It names no subtype.
+    #[test]
+    fn an_any_zone_pair_entry_admits_the_pair_in_any_zone() {
+        use gx_prog::spell::{MANA_SUB_ANY_ZONE, MANA_SUB_PAIR};
+        let pair = 0b011_011u16;
+        let list = [
+            pair | MANA_SUB_PAIR | MANA_SUB_ANY_ZONE,
+            pair | MANA_SUB_PAIR,
+        ];
+        assert_eq!(entry_id(list[0]), 0);
+        let hand = mask_ability(ty::ARTIFACT, false, &[], &list);
+        assert_ne!(hand & 1u128 << 64, 0, "an artifact card in a hand");
+        assert_eq!(hand & 1u128 << 65, 0, "no flag: the battlefield only");
+        assert_eq!(
+            mask_ability(ty::LAND, false, &[], &list) & 1u128 << 64,
+            0,
+            "not an artifact"
+        );
+        let on = mask_ability(ty::ARTIFACT, true, &[], &list);
+        assert_ne!(on & 1u128 << 64, 0);
+        assert_ne!(on & 1u128 << 65, 0);
+        let spell = mask(Some(ty::ARTIFACT), None, &[], &list);
+        assert_ne!(spell & 1u128 << 64, 0);
+        assert_ne!(spell & 1u128 << 65, 0);
+        assert_eq!(mask(Some(ty::LAND), None, &[], &list) & 3u128 << 64, 0);
+    }
+
     /// Rows and columns give what one test for each class gives (CR 106.6).
     #[test]
     fn type_classes_are_each_class_tested() {
@@ -503,5 +690,25 @@ mod tests {
                 assert_eq!(type_classes(spell, ability, on_bf), want, "{t:#x}");
             }
         }
+    }
+
+    /// A prohibition entry ("can't cast a nonartifact spell") admits an artifact spell, every
+    /// ability and every cost-only frame, and no other spell (CR 106.6, 118.12).
+    #[test]
+    fn a_prohibition_pays_what_it_does_not_bar() {
+        let list = [gx_prog::spell::MANA_SUB_PAIR | gx_prog::spell::MANA_SUB_PROHIBIT | 3];
+        let bit = 1u128 << 64;
+        assert_ne!(
+            mask(Some(ty::ARTIFACT | ty::CREATURE), None, &[], &list) & bit,
+            0
+        );
+        assert_eq!(mask(Some(ty::CREATURE), None, &[], &list) & bit, 0);
+        assert_eq!(mask(Some(ty::INSTANT), None, &[], &list) & bit, 0);
+        assert_ne!(mask(None, Some(ty::CREATURE), &[], &list) & bit, 0);
+        assert_ne!(mask_ability(ty::LAND, false, &[], &list) & bit, 0);
+        assert_eq!(cost_only_mask(&list), bit);
+        // An "only artifact spells" pair entry is no prohibition.
+        let only = [gx_prog::spell::MANA_SUB_PAIR | 3 << 3];
+        assert_eq!(cost_only_mask(&only), 0);
     }
 }

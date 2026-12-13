@@ -41,9 +41,12 @@ use crate::sim::{CODES, SEATS};
 use crate::tree::key::Cands;
 use crate::tree::pay::Plans;
 
-/// The most snapshots one search keeps: 256 store plus `derived` blocks,
-/// about 58 MB at four seats.
-pub const MAX_SNAPS: u32 = 256;
+/// The most snapshots one search keeps: 4,096 store plus `derived` blocks
+/// (about 900 MB at four seats); [`Config::snap_slots`] picks the count, 256
+/// by default and 1,024 above 5,000 simulations.
+///
+/// [`Config::snap_slots`]: crate::sim::Config::snap_slots
+pub const MAX_SNAPS: u32 = 4096;
 
 /// A world's root: its held deal, the policies freshly reset.
 pub(super) const ROOT: u16 = u16::MAX;
@@ -82,30 +85,39 @@ pub(super) struct Snap<P> {
     d: Box<Dv>,
 }
 
-/// Open-addressed index size for O(1) snapshot lookup (2x `MAX_SNAPS`).
-const HASH_CAP: usize = 512;
-const HASH_MASK: usize = HASH_CAP - 1;
+/// Index size for `cap` slots: `2 x cap` rounded up to a power of two.
+fn index_len(cap: u16) -> usize {
+    (usize::from(cap) * 2).next_power_of_two().max(2)
+}
 
 #[inline(always)]
-fn snap_hash(world: u32, parent: u16, edge: u32) -> usize {
+fn snap_hash(world: u32, parent: u16, edge: u32, mask: usize) -> usize {
     let mut h = (u64::from(world) << 48) ^ (u64::from(parent) << 32) ^ u64::from(edge);
     h ^= h >> 33;
     h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
     h ^= h >> 33;
-    (h as usize) & HASH_MASK
+    (h as usize) & mask
 }
 
 /// A search's snapshots: slots grown once, the first `used` in use, and each
 /// held world's count (worlds past [`MAX_HELD`] never resume).
 pub(super) struct Snaps<P> {
     slots: Vec<Snap<P>>,
-    /// Compact open-addressed hash table (`slot index` or `NO_SNAP`) in L1.
-    index: [u16; HASH_CAP],
+    /// Open-addressed hash table (`slot index` or `NO_SNAP`), `2 x cap`
+    /// rounded up to a power of two long, grown only; `mask` is the length in
+    /// use, less one.
+    index: Box<[u16]>,
+    mask: usize,
     used: u16,
     cap: u16,
     /// Slots one held world may hold: `cap / worlds`, at least one.
     quota: u16,
     per: [u16; MAX_HELD as usize],
+    /// A world's lower bound on the visits of its least-visited childless
+    /// slot's edge, from its last scan (edge visits only grow); `0` after a
+    /// save or a slot turning childless. A save with no more visits than the
+    /// bound has no victim, without a scan.
+    lo: [u32; MAX_HELD as usize],
 }
 
 impl<P: Clone + gx_policy::Policy> Snaps<P> {
@@ -113,11 +125,13 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
     pub(super) fn new() -> Self {
         Self {
             slots: Vec::new(),
-            index: [NO_SNAP; HASH_CAP],
+            index: Box::new([]),
+            mask: 0,
             used: 0,
             cap: 0,
             quota: 0,
             per: [0; MAX_HELD as usize],
+            lo: [0; MAX_HELD as usize],
         }
     }
 
@@ -148,11 +162,18 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
                 });
             }
         }
+        let need = index_len(cap);
+        if self.index.len() < need {
+            gx_alloc::alloc_scope!(search.fork);
+            self.index = vec![NO_SNAP; need].into_boxed_slice();
+        }
+        self.mask = need - 1;
         self.used = 0;
         self.cap = cap;
         self.quota = quota.max(1);
         self.per = [0; MAX_HELD as usize];
-        self.index.fill(NO_SNAP);
+        self.lo = [0; MAX_HELD as usize];
+        self.index[..need].fill(NO_SNAP);
     }
 
     /// The snapshot played from `parent` by edge `edge` in world `world`.
@@ -161,7 +182,7 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
         if parent == NO_SNAP || self.used == 0 {
             return None;
         }
-        let mut h = snap_hash(world, parent, edge);
+        let mut h = snap_hash(world, parent, edge, self.mask);
         loop {
             let slot = self.index[h];
             if slot == NO_SNAP {
@@ -171,7 +192,7 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
             if s.edge == edge && s.parent == parent && s.world == world {
                 return Some(slot);
             }
-            h = (h + 1) & HASH_MASK;
+            h = (h + 1) & self.mask;
         }
     }
 
@@ -203,7 +224,15 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
             self.used += 1;
             self.used - 1
         } else {
-            let v = self.victim(key.0, key.1, visits(key.2), &visits)?;
+            let mine = visits(key.2);
+            if mine <= self.lo[wi] {
+                debug_assert!(self.victim(key.0, key.1, mine, &visits).0.is_none());
+                return None;
+            }
+            let (v, low) = self.victim(key.0, key.1, mine, &visits);
+            self.lo[wi] = low;
+            let v = v?;
+            self.remove(v);
             let old = self.slots[usize::from(v)].parent;
             if old < NO_SNAP {
                 self.slots[usize::from(old)].kids -= 1;
@@ -227,50 +256,70 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
         if key.1 < NO_SNAP {
             self.slots[usize::from(key.1)].kids += 1;
         }
-        if fresh {
-            self.insert(i);
-        } else {
-            // A reused slot's old key leaves the index: rebuild it.
-            self.index.fill(NO_SNAP);
-            for j in 0..self.used {
-                self.insert(j);
-            }
-        }
+        self.lo[wi] = 0;
+        self.insert(i);
         Some((i, !fresh))
     }
 
     /// Enters slot `i` under its key.
     fn insert(&mut self, i: u16) {
         let s = &self.slots[usize::from(i)];
-        let mut h = snap_hash(s.world, s.parent, s.edge);
+        let mut h = snap_hash(s.world, s.parent, s.edge, self.mask);
         while self.index[h] != NO_SNAP {
-            h = (h + 1) & HASH_MASK;
+            h = (h + 1) & self.mask;
         }
         self.index[h] = i;
     }
 
+    /// Takes slot `i` out of the index (backward-shift delete: no tombstone).
+    fn remove(&mut self, i: u16) {
+        let m = self.mask;
+        let home = |s: &Snap<P>| snap_hash(s.world, s.parent, s.edge, m);
+        let mut hole = home(&self.slots[usize::from(i)]);
+        while self.index[hole] != i {
+            hole = (hole + 1) & m;
+        }
+        let mut j = hole;
+        loop {
+            j = (j + 1) & m;
+            let t = self.index[j];
+            if t == NO_SNAP {
+                break;
+            }
+            let k = home(&self.slots[usize::from(t)]);
+            if (j.wrapping_sub(k) & m) >= (j.wrapping_sub(hole) & m) {
+                self.index[hole] = t;
+                hole = j;
+            }
+        }
+        self.index[hole] = NO_SNAP;
+    }
+
     /// The slot a save in `world` from `parent` with `mine` visits replaces:
     /// the world's childless snapshot (never `parent`) with the fewest edge
-    /// visits, if fewer than `mine`.
+    /// visits, if fewer than `mine`; and the fewest visits over the world's
+    /// childless snapshots, `parent` too (the new lower bound).
     fn victim(
         &self,
         world: u32,
         parent: u16,
         mine: u32,
         visits: &impl Fn(u32) -> u32,
-    ) -> Option<u16> {
+    ) -> (Option<u16>, u32) {
         let mut best: Option<(u32, u16)> = None;
+        let mut low = u32::MAX;
         for j in 0..self.used {
             let s = &self.slots[usize::from(j)];
-            if s.world != world || s.kids > 0 || j == parent {
+            if s.world != world || s.kids > 0 {
                 continue;
             }
             let v = visits(s.edge);
-            if best.is_none_or(|(bv, _)| v < bv) {
+            low = low.min(v);
+            if j != parent && best.is_none_or(|(bv, _)| v < bv) {
                 best = Some((v, j));
             }
         }
-        best.filter(|&(v, _)| v < mine).map(|(_, j)| j)
+        (best.filter(|&(v, _)| v < mine).map(|(_, j)| j), low)
     }
 
     /// Puts snapshot `i` back into the world buffers and the policies: the

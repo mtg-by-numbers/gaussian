@@ -8,8 +8,6 @@
 //! more than four lists goes through them four at a time, in file-name order; each table is
 //! named in the output (`table K: stems`) before its faults and counts.
 
-gx_alloc::install!();
-
 use std::fmt::Write as _;
 use std::path::Path;
 use std::process::ExitCode;

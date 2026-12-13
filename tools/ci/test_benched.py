@@ -1,4 +1,4 @@
-"""Tests for the benched-label check (tools/ci/benched.py): the derived path list against the gated
+"""Tests for the benched report (tools/ci/benched.py): the derived path list against the gated
 rows and the crate graph, the decision, and the script in a git repository.
 
     python3 -m unittest tools/ci/test_benched.py
@@ -85,15 +85,38 @@ class Decision(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("benched: ok", out)
 
-    def test_a_benched_path_without_the_label_fails_with_the_steps(self):
-        rc, out = run(["crates/gx-state/src/x.rs"], "--head-ref", "x", "--labels", "lane:cr")
-        self.assertEqual(rc, 1, out)
-        self.assertIn("benched: crates/gx-state/src/x.rs", out)
-        self.assertIn("tools/gate.sh --group bench", out)
-        self.assertIn("all <= +0.1%", out)
-        self.assertIn("add the label benched=true", out)
-        self.assertIn("re-run the failed job", out)
-        self.assertIn("benched: FAIL", out)
+    def test_a_benched_path_without_the_label_is_reported_and_passes(self):
+        for labels in (["--labels", "lane:cr"], ["--labels", ""]):
+            rc, out = run(["crates/gx-state/src/x.rs"], "--head-ref", "x", *labels)
+            self.assertEqual(rc, 0, out)
+            self.assertIn("benched: crates/gx-state/src/x.rs", out)
+            self.assertIn("not measured yet: let opsd merge this", out)
+            self.assertNotIn("FAIL", out)  # a `gate: FAIL` reader, opsd's or a person's, must not see one
+
+    def test_the_report_asks_the_author_for_nothing(self):
+        # opsd measures and labels; the old text told the author to run the bench and to add the label
+        _, out = run(["crates/gx-state/src/x.rs"], "--head-ref", "x", "--labels", "")
+        for old in ("--group bench", "add the label", "re-run", "paste"):
+            self.assertNotIn(old, out)
+
+    def test_the_event_without_the_label_is_reported_and_passes(self):
+        rc, out = run(["crates/gx-prog/src/x.rs"], "--head-ref", "x", env={"GX_PR_LABELS": '["lane:cr"]'})
+        self.assertEqual(rc, 0, out)
+        self.assertIn("not measured yet", out)
+
+    def test_a_diff_it_cannot_read_still_fails(self):
+        # a broken checkout, not a finding
+        with tempfile.TemporaryDirectory() as d:
+            git(d, "init", "-q", "-b", "main")
+            git(d, "commit", "-q", "--allow-empty", "-m", "base")
+            here = os.getcwd()
+            os.chdir(d)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = benched.main(["--base", "0" * 40, "--head-ref", "x", "--labels", ""], {})
+            finally:
+                os.chdir(here)
+        self.assertEqual(rc, 1)
 
     def test_the_label_passes(self):
         rc, out = run(["crates/gx-view/src/x.rs"], "--head-ref", "x", "--labels", "benched=true,other")
@@ -112,6 +135,13 @@ class Decision(unittest.TestCase):
     def test_the_event_labels_count(self):
         rc, out = run(["crates/gx-prog/src/x.rs"], "--head-ref", "x", env={"GX_PR_LABELS": '["benched=true"]'})
         self.assertEqual(rc, 0, out)
+
+
+class Step(unittest.TestCase):
+    def test_the_gate_runs_it_as_a_report(self):
+        with open(os.path.join(ROOT, "tools", "gate.sh"), encoding="utf-8") as fh:
+            lines = [l.strip() for l in fh if "tools/ci/benched.py --base" in l]
+        self.assertEqual(lines, ['[ "$PR" != 1 ] || TIER=report step benched policy python3 tools/ci/benched.py --base "$BASE"'])
 
 
 if __name__ == "__main__":

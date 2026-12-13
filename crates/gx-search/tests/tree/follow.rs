@@ -50,7 +50,7 @@ fn a_chosen_plan_is_in_the_outcome_shard_f() {
         candidates: CANDIDATES,
         ..Config::DEFAULT
     };
-    let mut s = Searcher::new(fx.program());
+    let mut s = Searcher::new(fx.program()).with_eval(super::no_base_prior());
     let built = played_on(&fx);
     let (mut chose, mut listed) = (0, 0);
     for (i, r) in fx.all().chain(built.iter()).enumerate() {
@@ -118,7 +118,7 @@ fn following_a_plan_taps_its_sources_then_casts() {
         payment_plans: 3,
         ..Config::DEFAULT
     };
-    let mut s = Searcher::new(fx.program());
+    let mut s = Searcher::new(fx.program()).with_eval(super::no_base_prior());
     let base = outcome(&mut s, &r, fx.program(), SEED, &cfg).base;
     let plans = plans_at(&r, &fx, base, 3);
     let plan = *plans.as_slice().first().expect("a plan");
@@ -209,7 +209,7 @@ fn another_decision_drops_the_plan() {
         payment_plans: 3,
         ..Config::DEFAULT
     };
-    let mut s = Searcher::new(fx.program());
+    let mut s = Searcher::new(fx.program()).with_eval(super::no_base_prior());
     let base = outcome(&mut s, &r, fx.program(), SEED, &cfg).base;
     let plan = *plans_at(&r, &fx, base, 3)
         .as_slice()
@@ -267,7 +267,7 @@ fn no_plan_without_the_knob() {
         payment_plans: 1,
         ..Config::DEFAULT
     };
-    let mut s = Searcher::new(fx.program());
+    let mut s = Searcher::new(fx.program()).with_eval(super::no_base_prior());
     let built = played_on(&fx);
     for (i, r) in fx.all().chain(built.iter()).enumerate() {
         for seed in SEED..SEED + 4 {

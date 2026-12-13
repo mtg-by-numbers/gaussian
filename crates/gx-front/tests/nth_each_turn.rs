@@ -6,8 +6,10 @@
 
 gx_alloc::install!();
 
-use gx_front::ir::ability::TriggerEvent;
-use gx_front::ir::filter::{PlayerRef, PlayerSet};
+use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::effect::Effect;
+use gx_front::ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_front::ir::flow::Cond;
 use gx_front::json::parse;
 use gx_front::lower::ability::trigger_event;
 
@@ -94,20 +96,66 @@ fn cast_nth_each_turn_lowers_unfiltered_and_refuses_filtered_or_other() {
         ev(&nth(cast_creature, "Equal", "2")),
         Err("shape:nth each turn".to_owned())
     );
-    let attacks = r#"{"Object":{"event":"Attacks","objects":{"args":{"kind":"Source"},"kind":"SameObject"}}}"#;
+    // Another creature's attack has no per-object count: it refuses by name.
+    let others = r#"{"Object":{"event":"Attacks","objects":{"kind":"Any"}}}"#;
     assert_eq!(
-        ev(&format!(r#"{{"FirstEachTurn":{attacks}}}"#)),
+        ev(&format!(r#"{{"FirstEachTurn":{others}}}"#)),
         Err("shape:nth each turn".to_owned())
     );
 }
 
-/// CR 603.2: the tally is the ability controller's, so another player's draw
-/// is not "the second card you draw".
+/// CR 603.2, 121.2: "whenever an opponent draws their second card each turn"
+/// and the same for any player lower: the tally read is the drawing player's.
+/// A gain by another player has no such tally and still refuses.
 #[test]
-fn another_players_event_refuses() {
-    let every = r#"{"Player":{"event":"Draws","objects":null,"players":{"kind":"All"}}}"#;
+fn another_players_draw_lowers_and_their_life_gain_refuses() {
+    let draws = |p: &str| {
+        format!(r#"{{"Player":{{"event":"Draws","objects":null,"players":{p}}}}}"#)
+    };
+    let opp = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
     assert_eq!(
-        ev(&nth(every, "Equal", "2")),
+        ev(&nth(&draws(opp), "Equal", "2")),
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Draws(PlayerSet::Opponents(PlayerRef::You))),
+            2
+        ))
+    );
+    assert_eq!(
+        ev(&nth(&draws(r#"{"kind":"All"}"#), "Equal", "2")),
+        Ok(TriggerEvent::NthEachTurn(Box::new(TriggerEvent::Draws(PlayerSet::All)), 2))
+    );
+    let gains = r#"{"Player":{"event":"GainsLife","objects":null,"players":{"kind":"All"}}}"#;
+    assert_eq!(ev(&nth(gains, "Equal", "1")), Err("shape:nth each turn".to_owned()));
+}
+
+/// CR 601.2i, 205.2a: "the first noncreature spell each turn" (and "the
+/// fourth") by one player or any lowers to a cast of "not a creature"; an
+/// enchantment spell has no tally and refuses.
+#[test]
+fn noncreature_spells_lower_and_enchantment_spells_refuse() {
+    let cast = |p: &str, f: &str| {
+        format!(r#"{{"Spell":{{"event":"Cast","players":{p},"spells":{f}}}}}"#)
+    };
+    let you = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    let opp = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let noncreature = r#"{"args":{"args":"Creature","kind":"CardType"},"kind":"Not"}"#;
+    for (p, who, n) in [(you, PlayerSet::One(PlayerRef::You), 4u8), (opp, PlayerSet::Opponents(PlayerRef::You), 1)] {
+        assert_eq!(
+            ev(&nth(&cast(p, noncreature), "Equal", &n.to_string())),
+            Ok(TriggerEvent::NthEachTurn(
+                Box::new(TriggerEvent::Cast {
+                    players: who,
+                    spells: Filter::Not(Box::new(Filter::Type(
+                        gx_front::ir::filter::CardType::Creature
+                    ))),
+                }),
+                n
+            ))
+        );
+    }
+    let ench = r#"{"args":"Enchantment","kind":"CardType"}"#;
+    assert_eq!(
+        ev(&nth(&cast(you, ench), "Equal", "1")),
         Err("shape:nth each turn".to_owned())
     );
 }
@@ -124,4 +172,150 @@ fn a_non_equal_test_refuses() {
         ev(&nth(DRAWS_YOU, "Equal", "0")),
         Err("shape:nth each turn count".to_owned())
     );
+}
+
+/// The source's own attack, as the release writes "this creature attacks".
+const ATTACKS_SELF: &str = r#"{"Object":{"event":"Attacks","objects":{"args":{"kind":"Source"},"kind":"SameObject"}}}"#;
+
+/// CR 603.2, 508.1: "whenever this creature attacks for the first time each
+/// turn" is the source's attack with a count of one; a second time has no
+/// per-object count in the lowering and refuses.
+#[test]
+fn a_first_attack_each_turn_lowers_and_a_second_refuses() {
+    assert_eq!(
+        ev(&format!(r#"{{"FirstEachTurn":{ATTACKS_SELF}}}"#)),
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))),
+            1
+        ))
+    );
+    assert_eq!(
+        ev(&nth(ATTACKS_SELF, "Equal", "2")),
+        Err("shape:nth each turn".to_owned())
+    );
+}
+
+/// The release's "a player with life equal to the greatest among all players".
+const MOST_LIFE: &str = r#"{"args":{"binding":0,"condition":{"args":{"left":{"args":{"number":"Life",
+    "player":{"args":0,"kind":"Bound"}},"kind":"PlayerNumber"},"test":{"args":{"comparison":"Equal",
+    "value":{"args":{"aggregation":"Maximum","number":"Life","players":{"kind":"All"}},
+    "kind":"AmongPlayers"}},"kind":"Compare"}},"kind":"Compare"}},"kind":"Matching"}"#;
+
+/// A triggered ability with event `event`, intervening "if" `iff` and one
+/// untap-all body instruction.
+fn triggered(event: &str, iff: &str) -> gx_front::json::Value {
+    parse(
+        format!(
+            r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{{"args":{{"operation":{{"args":{{"objects":{{"args":{{"filter":
+            {{"kind":"Attacking"}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}},
+            "tapped":false}},"kind":"SetTapped"}},"result":4294967295}},"kind":"Effect"}}]}},
+            "event":{event},"intervening_if":{iff},"limits":{{"per_turn":null,"total":null}}}}}}"#
+        )
+        .as_bytes(),
+    )
+    .expect("sample JSON parses")
+}
+
+fn lowered(a: &gx_front::json::Value) -> Result<(TriggerEvent, Vec<Effect>), String> {
+    match gx_front::lower::ability::ability(a)? {
+        Ability::Triggered { event, body } => Ok((event, body.effects)),
+        other => panic!("not a trigger: {other:?}"),
+    }
+}
+
+/// CR 702.105a, 603.4: "if it is attacking a player with the most life" is
+/// dethrone's `DefenderHasMostLife`, the intervening "if" read again as the
+/// ability resolves; the first-time event keeps its count.
+#[test]
+fn an_attack_at_the_leader_is_the_defender_most_life_test() {
+    let iff = format!(
+        r#"{{"args":{{"filter":{{"args":{{"Players":{MOST_LIFE}}},"kind":"AttackingDefender"}},
+            "object":{{"kind":"Source"}}}},"kind":"ObjectMatches"}}"#
+    );
+    let ev = format!(r#"{{"FirstEachTurn":{ATTACKS_SELF}}}"#);
+    let (event, effects) = lowered(&triggered(&ev, &iff)).expect("lowers");
+    assert_eq!(
+        event,
+        TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))),
+            1
+        )
+    );
+    assert_eq!(effects.first(), Some(&Effect::Intervening(Cond::DefenderHasMostLife)));
+}
+
+/// CR 702.105a, 508.1: the same player set in the attack event is tested once,
+/// when the attack is declared (dethrone's own shape); on any attackers but
+/// the source, or any other player set, it refuses.
+#[test]
+fn an_attack_event_at_the_leader_is_tested_at_the_declaration() {
+    let event = |attackers: &str, defenders: &str| {
+        format!(r#"{{"Attack":{{"attackers":{attackers},"by":null,"defenders":{defenders}}}}}"#)
+    };
+    let me = r#"{"args":{"kind":"Source"},"kind":"SameObject"}"#;
+    let leader = format!(r#"{{"Players":{MOST_LIFE}}}"#);
+    let (event_ok, effects) = lowered(&triggered(&event(me, &leader), "null")).expect("lowers");
+    assert_eq!(event_ok, TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)));
+    assert_eq!(
+        effects.first(),
+        Some(&Effect::Intervening(Cond::OnEvent(Box::new(
+            Cond::DefenderHasMostLife
+        ))))
+    );
+    let any = r#"{"args":"Creature","kind":"CardType"}"#;
+    assert!(lowered(&triggered(&event(any, &leader), "null")).is_err());
+    let least = leader.replace("Maximum", "Minimum");
+    assert!(lowered(&triggered(&event(me, &least), "null")).is_err());
+}
+
+/// CR 603.2, 119.3, 102.1: "whenever you lose life for the first time each
+/// turn" lowers; a second time has no tally and refuses.
+#[test]
+fn a_first_life_loss_each_turn_lowers() {
+    let loses = r#"{"Player":{"event":"LosesLife","objects":null,
+        "players":{"args":{"kind":"AbilityController"},"kind":"One"}}}"#;
+    assert_eq!(
+        ev(&format!(r#"{{"FirstEachTurn":{loses}}}"#)),
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::LosesLife(PlayerSet::One(PlayerRef::You))),
+            1
+        ))
+    );
+    assert_eq!(ev(&nth(loses, "Equal", "2")), Err("shape:nth each turn".to_owned()));
+}
+
+/// "An opponent loses life for the first time during each of their turns"
+/// (CR 102.1, 119.3): the opponents who are also the active player. The event
+/// is the opponents' first loss and the ability's leading test is that the
+/// event's player is the active player; the pair outside a first-time loss
+/// refuses.
+#[test]
+fn an_opponents_first_loss_in_their_turn_adds_the_active_test() {
+    let set = r#"{"args":[{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},
+        {"args":{"kind":"Active"},"kind":"One"}],"kind":"Intersection"}"#;
+    let loses =
+        format!(r#"{{"Player":{{"event":"LosesLife","objects":null,"players":{set}}}}}"#);
+    let (event, effects) =
+        lowered(&triggered(&format!(r#"{{"FirstEachTurn":{loses}}}"#), "null")).expect("lowers");
+    assert_eq!(
+        event,
+        TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::LosesLife(PlayerSet::Opponents(PlayerRef::You))),
+            1
+        )
+    );
+    assert_eq!(
+        effects.first(),
+        Some(&Effect::Intervening(Cond::OnEvent(Box::new(
+            Cond::ActivePlayerIs(PlayerRef::EventSubject)
+        ))))
+    );
+    // Not first-time, not a loss of life, or with an intervening "if" of its own.
+    assert!(lowered(&triggered(&loses, "null")).is_err());
+    assert!(lowered(&triggered(&nth(&loses, "Equal", "2"), "null")).is_err());
+    let draws = loses.replace("LosesLife", "Draws");
+    assert!(lowered(&triggered(&format!(r#"{{"FirstEachTurn":{draws}}}"#), "null")).is_err());
+    let iff = r#"{"args":{"kind":"AbilityController"},"kind":"PlayerIsActive"}"#;
+    assert!(lowered(&triggered(&format!(r#"{{"FirstEachTurn":{loses}}}"#), iff)).is_err());
 }

@@ -145,7 +145,7 @@ fn another_event_each_turn_refuses() {
             2,
         ))
         .err(),
-        Some("engine:nth each turn".to_owned())
+        Some("engine:nth life loss".to_owned())
     );
     assert_eq!(
         row_of(TriggerEvent::NthEachTurn(
@@ -173,12 +173,6 @@ fn a_once_each_turn_trigger_carries_the_mark() {
     assert_eq!(row.cond.kind, cond::NONE);
     let plain = row_of(dies()).expect("compiles");
     assert_eq!(plain.this & this::ONCE_EACH_TURN, 0);
-    let row = row_of(TriggerEvent::NthEachTurn(
-        Box::new(TriggerEvent::LosesLife(PlayerSet::One(PlayerRef::You))),
-        1,
-    ))
-    .expect("compiles");
-    assert_eq!(row.this & this::ONCE_EACH_TURN, this::ONCE_EACH_TURN);
 }
 
 /// CR 603.2h: "whenever you gain life, ... This ability triggers only once
@@ -246,4 +240,231 @@ fn the_compiled_once_each_turn_gain_and_draw_cards_carry_the_mark() {
     })
     .expect("faces decode");
     assert_eq!(seen, 2, "both cards are in the release");
+}
+
+/// `Attacks(this)` as the release writes "this creature attacks".
+fn attacks_self() -> TriggerEvent {
+    TriggerEvent::Attacks(gx_ir::filter::Filter::SameObject(gx_ir::filter::ObjRef::Source))
+}
+
+/// The row of a card whose one trigger is `event` with body `body`.
+fn row_with(event: TriggerEvent, body: Body) -> Result<gx_compile::layout::TriggerRow, String> {
+    let card = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Triggered { event, body }],
+        ..Card::default()
+    };
+    layout::compile(&card, &Subtypes::default()).map(|r| r.triggers[0].clone())
+}
+
+/// CR 603.2, 508.1, 508.4, 603.2h: "whenever this creature attacks for the
+/// first time each turn" is the attack row with the count of the object's own
+/// declared attacks equal to one (`cond::OBJ_TURN_NTH` on the link id), never
+/// the once-each-turn mark: an attack before the source arrived still counts.
+#[test]
+fn a_first_attack_each_turn_counts_the_objects_own_attacks() {
+    let row = row_of(TriggerEvent::NthEachTurn(Box::new(attacks_self()), 1)).expect("compiles");
+    assert_eq!(row.on, On::Attacks);
+    assert_eq!(row.cond.kind, cond::OBJ_TURN_NTH);
+    assert_eq!(row.cond.link_id(), Some(gx_prog::spell::ATTACKS_TURN));
+    assert_eq!(row.cond.tally_id(), None);
+    assert_eq!(row.cond.value, 1);
+    assert_eq!(row.this & this::ONCE_EACH_TURN, 0);
+    // The other form, "this triggers only once each turn", keeps its mark.
+    let once = row_of(TriggerEvent::OnceEachTurn(Box::new(attacks_self()))).expect("compiles");
+    assert_eq!(once.this & this::ONCE_EACH_TURN, this::ONCE_EACH_TURN);
+    assert_eq!(once.cond.kind, cond::NONE);
+}
+
+/// CR 603.2, 603.4, 702.105a: with the attacked player's most life as the
+/// body's intervening "if", the row is both tests, the attack count and the
+/// defender's life, tested when the attack is declared; the routine tests
+/// the second again as it resolves.
+#[test]
+fn a_first_attack_at_the_leader_is_two_members() {
+    use gx_ir::flow::Cond;
+    let body = Body {
+        effects: vec![
+            Effect::Intervening(Cond::DefenderHasMostLife),
+            Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
+        ],
+        ..Body::default()
+    };
+    let row = row_with(TriggerEvent::NthEachTurn(Box::new(attacks_self()), 1), body.clone())
+        .expect("compiles");
+    assert_eq!(row.cond.kind, cond::ALL_OF);
+    let [count, leader] = row.members;
+    assert_eq!(count.kind, cond::OBJ_TURN_NTH);
+    assert_eq!(count.link_id(), Some(gx_prog::spell::ATTACKS_TURN));
+    assert_eq!(leader.kind, cond::DEFENDER_MOST_LIFE);
+    assert!(!row.ops.is_empty(), "the routine re-tests the condition");
+    // Dethrone's own event-time test stays one condition.
+    let at_event = Body {
+        effects: vec![
+            Effect::Intervening(Cond::OnEvent(Box::new(Cond::DefenderHasMostLife))),
+            body.effects[1].clone(),
+        ],
+        ..Body::default()
+    };
+    let row = row_with(attacks_self(), at_event).expect("compiles");
+    assert_eq!(row.cond.kind, cond::DEFENDER_MOST_LIFE);
+}
+
+/// A second attack of the turn, or another creature's attack, has no count.
+#[test]
+fn a_second_attack_each_turn_refuses() {
+    assert_eq!(
+        row_of(TriggerEvent::NthEachTurn(Box::new(attacks_self()), 2)).err(),
+        Some("engine:nth each turn".to_owned())
+    );
+}
+
+/// CR 601.2i, 205.2a: "the first noncreature spell" and "the first instant or
+/// sorcery" each read their own seat tally; any other kind refuses.
+#[test]
+fn a_first_noncreature_spell_reads_its_own_tally() {
+    use gx_ir::filter::Filter;
+    let cast = |spells: Filter, players: PlayerSet| {
+        row_of(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Cast { players, spells }),
+            1,
+        ))
+    };
+    let not_creature = Filter::Not(Box::new(Filter::Type(CardType::Creature)));
+    let row = cast(not_creature, PlayerSet::Opponents(PlayerRef::You)).expect("compiles");
+    assert_eq!(row.on, On::Cast);
+    assert_eq!(row.cond.tally_id(), Some(tally::NONCREATURE_SPELLS_CAST));
+    assert_eq!(row.cond.value, 1);
+    let spells = Filter::AnyOf(vec![
+        Filter::Type(CardType::Instant),
+        Filter::Type(CardType::Sorcery),
+    ]);
+    let row = cast(spells, PlayerSet::All).expect("compiles");
+    assert_eq!(row.cond.tally_id(), Some(tally::INSTANT_SORCERY_SPELLS_CAST));
+    assert_eq!(
+        cast(Filter::Type(CardType::Enchantment), PlayerSet::All).err(),
+        Some("engine:nth each turn".to_owned())
+    );
+}
+
+/// CR 121.2: an opponent's second draw counts the drawing seat's tally (the
+/// row's seat is "an opponent").
+#[test]
+fn an_opponents_second_draw_compiles() {
+    let opp = PlayerSet::Opponents(PlayerRef::You);
+    let row = row_of(TriggerEvent::NthEachTurn(
+        Box::new(TriggerEvent::Draws(opp)),
+        2,
+    ))
+    .expect("compiles");
+    assert_eq!(row.seat, seat::OPPONENT);
+    assert_eq!(row.cond.tally_id(), Some(tally::DRAWS));
+}
+
+/// The real cards with "the Nth time each turn" on another player's draw, a
+/// noncreature spell and a first loss of life (Oracle ids below) lower and
+/// compile (a card of a prepare layout stays refused by that layout, not
+/// by the count); the card of enchantment spells has no tally and stays refused
+/// (CR 603.2, 121.2, 601.2i, 119.3).
+#[test]
+fn the_real_nth_event_cards_compile_and_the_enchantment_one_stays_refused() {
+    use gx_front::census::Schema;
+    use gx_front::{lower, ogram};
+    let Some(dir) = ogram::default_dir() else {
+        println!("nth_each_turn: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const OK: [&str; 12] = [
+        "a984db23-40ea-428d-829f-e944267280f8",
+        "df7abfb0-21df-4359-be81-0f3c09e1425e",
+        "27c366cf-00d7-47d4-9577-736bfc4a3b81",
+        "c5a1516a-5e01-48c5-88c7-2178f4b2ad24",
+        "c01aeaa5-1d3b-4493-9575-30175dcd780d",
+        "fe00278d-4385-4e3f-919c-12a794fd86f5",
+        "6d3469dd-d39e-463b-9b41-2f6215a41feb",
+        "89931cf0-f20b-49b5-88c6-2a92aee8c50c",
+        "9b0abb58-4e2c-45dc-99b1-61a4cb79354b",
+        "7b175a33-a05c-49fa-802a-36f7013c892a",
+        "5401439c-4068-4490-8d53-8ffd0026dd7d",
+        "be3dd4f6-794d-4bce-b71e-4b3477d5d388",
+    ];
+    const NO: &str = "12712419-a2a9-483d-a65a-2b727ae404ae";
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let st = Subtypes::default();
+    let (mut ok, mut no, mut compiled) = (0, 0, 0);
+    rel.faces(|f, _| {
+        let id = f.oracle_id.as_str();
+        if id == NO {
+            no += 1;
+            let r = lower::judge(&schema, f);
+            assert!(r.is_err(), "{id}: enchantment spells have no tally");
+        } else if OK.contains(&id) {
+            ok += 1;
+            // A prepare or a modal layout refuses by its own layout, never by
+            // the count.
+            match lower::judge(&schema, f) {
+                Ok(l) => {
+                    layout::compile(&l.card, &st).unwrap_or_else(|e| panic!("{id}: {e}"));
+                    compiled += 1;
+                }
+                Err(r) => assert!(r.iter().all(|k| k.starts_with("Layout::")), "{id}: {r:?}"),
+            }
+        }
+    })
+    .expect("faces decode");
+    assert!(ok >= OK.len() && no == 1, "every card is in the release");
+    assert!(compiled >= 8, "{compiled} of {} compile", OK.len());
+}
+
+/// CR 119.3, 603.2: a first loss of life counts the life-lost tally of the
+/// event's player, never the once-each-turn mark; a second loss has no count.
+#[test]
+fn a_first_life_loss_compiles_to_the_loss_tally_and_a_second_refuses() {
+    let opp = PlayerSet::Opponents(PlayerRef::You);
+    let row = row_of(TriggerEvent::NthEachTurn(
+        Box::new(TriggerEvent::LosesLife(opp)),
+        1,
+    ))
+    .expect("compiles");
+    assert_eq!(row.on, On::LoseLife);
+    assert_eq!(row.this & this::ONCE_EACH_TURN, 0);
+    assert_eq!(row.cond.tally_id(), Some(tally::LIFE_LOST));
+    assert_eq!(
+        row_of(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::LosesLife(opp)),
+            2,
+        ))
+        .err(),
+        Some("engine:nth life loss".to_owned())
+    );
+}
+
+/// CR 102.1, 119.3: a first loss of life whose body leads with "the event's
+/// player is the active player" carries the event-turn flag on the tally id.
+#[test]
+fn a_first_loss_in_their_turn_carries_the_event_turn_flag() {
+    use gx_ir::flow::Cond;
+    let event = TriggerEvent::NthEachTurn(
+        Box::new(TriggerEvent::LosesLife(PlayerSet::Opponents(PlayerRef::You))),
+        1,
+    );
+    let mut body = you_gain_one();
+    body.effects.insert(
+        0,
+        Effect::Intervening(Cond::OnEvent(Box::new(Cond::ActivePlayerIs(
+            PlayerRef::EventSubject,
+        )))),
+    );
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        abilities: vec![Ability::Triggered { event, body }],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles").triggers[0].clone();
+    assert_eq!(row.cond.kind, cond::TALLY_NTH);
+    assert_eq!(
+        row.cond.tally_id(),
+        Some(tally::LIFE_LOST | tally::EVENT_TURN)
+    );
 }

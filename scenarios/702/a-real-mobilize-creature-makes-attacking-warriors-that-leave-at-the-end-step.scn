@@ -1,0 +1,78 @@
+# Four seats. A real 4/4 with mobilize 2 (Oracle id
+# 449db6bf-d766-4d09-a7bd-9c45b3d4c4c3) attacks p2 beside nothing else: its
+# attack trigger makes two tapped Warrior tokens that enter attacking, each
+# aimed by p1 at its own player (p3 and p4), with no attack trigger of their
+# own (CR 702.181a, 508.4, 508.4a). At the next end step only those two
+# tokens are sacrificed; an older token of the same kind stays (CR 701.21a).
+scenario a-real-mobilize-creature-makes-attacking-warriors-that-leave-at-the-end-step
+cites 702.181a
+source cr-rule 702.181a
+seats 4
+format commander
+tag keyword trigger combat token oracle multiplayer
+def "Warband Chief" oracle 449db6bf-d766-4d09-a7bd-9c45b3d4c4c3
+def "Old Warrior" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Warband Chief" as @chief
+card p1 battlefield "Old Warrior" token as @old
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @chief p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+count p1 battlefield 4
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 priority attackers
+count p1 battlefield 4
+events DeclareAttacker 3
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 36
+life p3 39
+life p4 39
+count p1 battlefield 4
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+zone @chief battlefield
+zone @old battlefield

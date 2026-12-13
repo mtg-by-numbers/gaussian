@@ -83,15 +83,20 @@ impl<P: Program> CanonSession<'_, P> {
     /// which sources a window offers is the engines' policy surface, and the
     /// lane reports it for a week before it can become a class.
     fn follow_offer_diff(&mut self, d: &Decision, codes: &[u32]) {
-        let Some(theirs) = self.follow.row().and_then(|r| r.offer.clone()) else {
+        if self.follow.row().is_none_or(|r| r.offer.is_none()) {
             // A record from before the field existed: nothing to compare.
             return;
-        };
-        let ours = self.offer_set(d, codes);
-        if ours == theirs {
+        }
+        let mut ours = self.pay.take_offer_set();
+        self.offer_fill(d, codes, &mut ours);
+        let theirs = self.follow.row().and_then(|r| r.offer.as_deref());
+        if theirs == Some(&ours[..]) {
+            self.pay.put_offer_set(ours);
             return;
         }
+        let theirs = theirs.map(<[_]>::to_vec).unwrap_or_default();
         let (only_leader, only_follower) = diff(&ours, &theirs);
+        self.pay.put_offer_set(ours);
         let (game, k, seat) = (self.game_idx(), self.k, d.seat);
         self.follow
             .note_offer_diff(game, k, seat, &only_leader, &only_follower);

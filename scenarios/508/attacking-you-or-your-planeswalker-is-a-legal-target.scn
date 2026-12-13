@@ -1,0 +1,69 @@
+# A real enchantment (Oracle id 52bd4331-67b6-4eb8-9566-e00359889fc6: pay {W}
+# and sacrifice it to exile a target creature that attacks its controller or a
+# planeswalker its controller controls) is used in a four-seat combat. Four
+# creatures of p2 attack: one p1, one a planeswalker p1 controls, one p3 and one
+# a planeswalker p3 controls. Only the first two are legal targets (CR 508.1b,
+# 506.4c, 115.1a); a creature attacking another player's planeswalker is not
+# attacking p1 or anything p1 controls. The creature at p1's planeswalker is
+# exiled.
+scenario attacking-you-or-your-planeswalker-is-a-legal-target
+cites 508.1b
+source cr-rule 508.1b
+seats 4
+format commander
+tag combat activate target oracle multiplayer
+def "Snare Charm" oracle 52bd4331-67b6-4eb8-9566-e00359889fc6
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+def "Pale Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Ash Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Snare Charm" as @snare
+card p1 battlefield "Ash Seer" as @mine counter loyalty 9
+card p3 battlefield "Ash Seer" as @theirs counter loyalty 9
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @c
+card p2 battlefield "Ash Bear" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+card p1 battlefield "Pale Plain" as @plain
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b @mine
+p2 attack @c p3
+p2 attack @d @theirs
+p2 pass
+p3 pass
+p4 pass
+p1 activate @snare
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+not-offered target @c
+not-offered target @d
+
+[actions]
+p1 choose target @b
+p1 activate @plain
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+zone @a battlefield
+zone @c battlefield
+zone @d battlefield

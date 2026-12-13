@@ -120,8 +120,6 @@ pub const ALL: &[(M, &[&str])] = &[
     // goader the one player left a goaded creature has no one to avoid, so
     // 701.15b's scenarios fall to `GoadRequiresNothing` alone.
     (M::GoadAvoidsNoOne, &["701.15c"]),
-    (M::GoadNeverEnds, &["701.15", "701.15a"]),
-    (M::GoadRequiresNothing, &["701.15b"]),
     (M::RepeatGoadAddsRequirement, &["701.15d"]),
     (M::BlockReqDropped, &["509.1c"]),
     (M::AttackCostDropped, &["508.1g", "508.1h", "508.1i", "508.1j"]),
@@ -138,6 +136,25 @@ pub const ALL: &[(M, &[&str])] = &[
 /// golden rule with homes outside combat (a can't-lose effect, #1338), so
 /// its combat face is proven on the combat scenario alone.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The two goad wrong engines below break the scenario word's program, which
+    // a goad of a real card (`goad_real`'s scenario) does not use, so they claim
+    // only the scenarios written with that word.
+    (
+        M::GoadNeverEnds,
+        &["701.15", "701.15a"],
+        &[
+            "a-goad-lasts-until-its-goaders-next-turn",
+            "a-goaded-creature-may-attack-its-goader-when-none-else-is-left",
+        ],
+    ),
+    (
+        M::GoadRequiresNothing,
+        &["701.15b"],
+        &[
+            "a-goaded-creature-attacks-each-combat-and-avoids-its-goader",
+            "a-goaded-creature-may-attack-its-goader-when-none-else-is-left",
+        ],
+    ),
     (
         M::CantYieldsToRequirement,
         &["101.2"],

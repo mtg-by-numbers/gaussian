@@ -82,6 +82,12 @@ macro_rules! ext_groups {
                 ext_match!(m, Mutation { $($var),* }, regs, |h| h.regs(self, code, regs))
             }
 
+            /// Whether the legal listing holds `want`, as the active group reads it.
+            pub(in crate::run::engine) fn ext_listed(&mut self, want: u32, found: bool) -> bool {
+                let m = self.mutation;
+                ext_match!(m, Mutation { $($var),* }, found, |h| h.listed(self, want, found))
+            }
+
             /// An `op` the active group answers itself.
             pub(in crate::run::engine) fn ext_op(&mut self, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
                 let m = self.mutation;
@@ -248,7 +254,11 @@ ext_groups! {
     rules_scn_vz_c::RulesScnVzC,
     r6_mid::R6Mid,
     follows_edges_a::FollowsEdgesA,
+    follows_edges_b::FollowsEdgesB,
     look_take::LookTake,
+    until_next_turn::UntilNextTurn,
+    goad_real::GoadReal,
+    look_rest::LookRest,
 }
 
 #[cfg(test)]

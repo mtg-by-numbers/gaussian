@@ -25,6 +25,9 @@ pub struct RestrictedMana {
     subtypes: Vec<u16>,
     /// The program's mana riders (`Program::mana_riders`, CR 106.6, 603.7a).
     riders: Vec<gx_prog::mana_rider::Row>,
+    /// The rank, from 1, of each creature subtype id, empty when no card adds mana of the
+    /// type its source chose (`Program::creature_rank`, `chosen_type_mana`; CR 106.6).
+    ranks: Vec<u8>,
 }
 
 /// Whether a routine's `ops` add a unit of a restriction class: an
@@ -87,7 +90,76 @@ impl RestrictedMana {
             any,
             subtypes,
             riders,
+            ranks: Vec::new(),
         }
+    }
+
+    /// Ranks the creature types the program names when some card adds mana of the type its source
+    /// chose (CR 106.6, 205.3m): from 1 to 126, in id order. The types no card or filter
+    /// names share the last rank ([`mana::MAX_RANK`]): a player may choose one, and then only an
+    /// object of every creature type is of it (CR 702.73a). A program of more than 126 named types
+    /// (the whole pool, no game's program) leaves the rest unranked, and their mana is a capacity
+    /// stall. At most 26 restricted-mana subtypes beside them, else
+    /// `compile:chosen mana types`. `mech` names each subtype id's card types and the basic lands.
+    pub fn typed(mut self, rows: &[Row], mech: &super::mech::Facts) -> Result<Self, String> {
+        let typed = |ops: &[Op], adds: usize, words: &[u32]| {
+            ops.iter().any(|&op| {
+                let ins = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana);
+                matches!(ins.as_ref().and_then(|i| i.args.get(1)), Some(Arg::Const(k))
+                    if usize::from(*k).checked_sub(adds).and_then(|i| words.get(i))
+                        .is_some_and(|w| mana::attr(mana::key_of(*w)) & mana::OF_TYPE != 0))
+            })
+        };
+        let on = rows.iter().any(|r| {
+            typed(&r.ops, r.adds.len(), &r.words)
+                || r.abilities
+                    .iter()
+                    .any(|a| typed(&a.ops, a.adds.len(), &a.words))
+                || r.triggers
+                    .iter()
+                    .any(|t| typed(&t.ops, t.adds.len(), &t.words))
+        });
+        if !on {
+            return Ok(self);
+        }
+        if self.subtypes.len() > gx_core::mana::typed::FIXED_MAX {
+            return Err("compile:chosen mana types: more than 26 restricted subtypes".into());
+        }
+        self.ranks = vec![0; usize::from(mech.subtype_id_end())];
+        let basics = mech.basics();
+        let mut n = 0u8;
+        for id in 1..mech.subtype_id_end() {
+            // The default test of `Program::is_creature_subtype`.
+            let kind = mech.subtype_types(id);
+            let creature = if kind != 0 {
+                kind & (gx_prog::subtype_kinds::ty::CREATURE | gx_prog::subtype_kinds::ty::KINDRED)
+                    != 0
+            } else {
+                !basics.contains(&id)
+            };
+            let rank = match creature {
+                true if id >= mech.named_end() => mana::MAX_RANK,
+                true if n < mana::MAX_RANK - 1 => {
+                    n += 1;
+                    n
+                }
+                _ => 0,
+            };
+            if let Some(r) = self.ranks.get_mut(usize::from(id)) {
+                *r = rank;
+            }
+        }
+        Ok(self)
+    }
+
+    /// The rank of creature subtype `id`, 0 for none (`Program::creature_rank`).
+    pub fn rank(&self, id: u16) -> u8 {
+        self.ranks.get(usize::from(id)).copied().unwrap_or(0)
+    }
+
+    /// Whether some card adds mana of the type its source chose (`Program::chosen_type_mana`).
+    pub fn chosen_type(&self) -> bool {
+        !self.ranks.is_empty()
     }
 
     /// Whether some card has one (`Program::has_restricted_mana`).
@@ -106,3 +178,17 @@ impl RestrictedMana {
         &self.subtypes
     }
 }
+
+/// The two `Program` methods of mana limited to the creature type its source chose (CR 106.6),
+/// read from `$s.mana`.
+macro_rules! typed_methods {
+    ($s:ident) => {
+        fn creature_rank(&$s, id: u16) -> u8 {
+            $s.mana.rank(id)
+        }
+        fn chosen_type_mana(&$s) -> bool {
+            $s.mana.chosen_type()
+        }
+    };
+}
+pub(crate) use typed_methods;

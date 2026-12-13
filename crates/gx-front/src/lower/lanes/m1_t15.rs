@@ -422,8 +422,9 @@ fn untap_chosen(n: u8, objects: &Value) -> Result<Effect, Refusal> {
 /// The effect the pair at `ins[at]` lowers to and the instructions it uses,
 /// or `None` for any other instruction (CR 608.2d).
 pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
-    // "Untap them" after an effect on a set (`super::sb_affected`).
-    if let Some(r) = super::sb_affected::untap(ins, at) {
+    // "Untap them", or another effect on "those creatures", after an effect on
+    // a set (`super::sb_affected`).
+    if let Some(r) = super::sb_affected::again(ins, at) {
         return Some(r);
     }
     // "That land's controller attaches this to a land of their choice."

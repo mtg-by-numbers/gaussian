@@ -1,6 +1,8 @@
 //! Header bytes of `ce_orders` owned by `gx-view::ce` (06 "Incremental
 //! behaviour", "Header bits").
 
+use super::{set_u16, set_u32, u16_at, u32_at};
+
 pub const COUNT: usize = 0;
 pub const FLAGS: usize = 2;
 pub const SUM: usize = 4;
@@ -102,7 +104,7 @@ pub const ACTIVE_SHIFT: u32 = 24;
 /// when one of those reads moved. Sixteen bits: the header word is a u32, and
 /// a ninth class did not fit the byte the first eight filled.
 pub mod dyn_code {
-    use super::super::part::static_cond;
+    use super::super::part::{static_cond, zone_bit};
 
     /// `static_cond::SOURCE_UNTAPPED`: reads slot facet `TAPPED` of its own
     /// source.
@@ -134,9 +136,11 @@ pub mod dyn_code {
     /// quiet test reads the seats from [`super::MONARCH_SEATS_SHIFT`]. One bit
     /// for both codes: they read the same things.
     pub const HOST_MONARCH: u16 = 1 << 8;
-    /// `static_cond::YARD_AT_LEAST`: reads which cards are in which graveyard
-    /// (slot `ZONE`, `INCARNATION`), their printed types (`CHARS_BASE`) and the
-    /// source's controller (`CONTROLLER`).
+    /// `static_cond::YARD_AT_LEAST`, `YARD_TYPES_AT_LEAST` and `HAND_AT_LEAST`:
+    /// read which cards are in which graveyard or hand (slot `ZONE`,
+    /// `INCARNATION`), their printed types (`CHARS_BASE`) and the source's
+    /// controller (`CONTROLLER`). One bit for the three: they read the same
+    /// things.
     pub const YARD_AT_LEAST: u16 = 1 << 9;
     /// `static_cond::LINKED_CREATURE_CARD`: reads which cards are in exile
     /// (slot `ZONE`, `INCARNATION`) and their printed types (`CHARS_BASE`);
@@ -184,7 +188,9 @@ pub mod dyn_code {
             static_cond::HOST_CONTROLLER_MONARCH | static_cond::HOST_CONTROLLER_NOT_MONARCH => {
                 HOST_MONARCH
             }
-            static_cond::YARD_AT_LEAST => YARD_AT_LEAST,
+            static_cond::YARD_AT_LEAST
+            | static_cond::YARD_TYPES_AT_LEAST
+            | static_cond::HAND_AT_LEAST => YARD_AT_LEAST,
             static_cond::LINKED_CREATURE_CARD => LINKED_CREATURE_CARD,
             static_cond::TURN_HISTORY => TURN_HISTORY,
             static_cond::HOST_MATCHES => HOST_CHARS,
@@ -195,6 +201,46 @@ pub mod dyn_code {
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,
         }
+    }
+
+    /// The bits a code that reads cards in `zone` ([`static_cond::zones`]) sets:
+    /// codes that share a bit read the zones of all of them.
+    const fn readers(zone: u8) -> u16 {
+        let (mut bits, mut code) = (0, u8::MAX);
+        while code > 0 {
+            if static_cond::zones(code) & zone != 0 {
+                bits |= bit(code);
+            }
+            code -= 1;
+        }
+        bits
+    }
+
+    /// The zones the recorded codes `codes` read cards in, beside the
+    /// battlefield and exile ([`static_cond::zones`], CR 611.3a).
+    pub const fn zones(codes: u16) -> u8 {
+        const LIBRARY: u16 = readers(zone_bit::LIBRARY);
+        const HAND: u16 = readers(zone_bit::HAND);
+        const GRAVEYARD: u16 = readers(zone_bit::GRAVEYARD);
+        const STACK: u16 = readers(zone_bit::STACK);
+        const COMMAND: u16 = readers(zone_bit::COMMAND);
+        let mut z = 0;
+        if codes & LIBRARY != 0 {
+            z |= zone_bit::LIBRARY;
+        }
+        if codes & HAND != 0 {
+            z |= zone_bit::HAND;
+        }
+        if codes & GRAVEYARD != 0 {
+            z |= zone_bit::GRAVEYARD;
+        }
+        if codes & STACK != 0 {
+            z |= zone_bit::STACK;
+        }
+        if codes & COMMAND != 0 {
+            z |= zone_bit::COMMAND;
+        }
+        z
     }
 }
 
@@ -209,6 +255,10 @@ pub const WIDE: u16 = 2;
 /// says what the old entries reached and `chars` walks every slot. Cleared with
 /// `CHANGED`.
 pub const UNKNOWN: u16 = 4;
+/// First bit of the departed seats (CR 800.4a) `chars` last walked with beside an
+/// entry that may widen its walk, eight bits (`derive::dynamic::take_read` writes
+/// them, `chars::seed` compares). `take_changed` keeps them.
+pub const LEFT_SHIFT: u32 = 8;
 /// What consuming a change clears.
 pub const ALL_FLAGS: u16 = CHANGED | WIDE | UNKNOWN;
 /// First byte of the delta set: S bits, the slots the entries added or
@@ -220,4 +270,28 @@ pub const DELTA: usize = 16;
 /// `flags & flag::CDA == 0`. Preserved by `take_changed`.
 pub const fn reach_src_at(s: usize) -> usize {
     DELTA + s / 4
+}
+
+/// The active player `chars` last walked with, plus one; 0 for none
+/// ([`ACTIVE_SHIFT`]).
+pub(crate) fn walked_active(orders: &[u8]) -> u8 {
+    (u32_at(orders, DYN_CODES) >> ACTIVE_SHIFT) as u8
+}
+
+/// The departed seats `chars` last walked with ([`LEFT_SHIFT`]).
+pub(crate) fn walked_left(orders: &[u8]) -> u8 {
+    (u16_at(orders, FLAGS) >> LEFT_SHIFT) as u8
+}
+
+/// Records that `chars` walks with the departed seats `left` ([`walked_left`]).
+pub(crate) fn set_walked_left(orders: &mut [u8], left: u8) {
+    let flags = u16_at(orders, FLAGS) & ((1 << LEFT_SHIFT) - 1);
+    set_u16(orders, FLAGS, flags | (u16::from(left) << LEFT_SHIFT));
+}
+
+/// Records that `chars` walked with active player `seat` ([`walked_active`]).
+pub(crate) fn set_walked_active(orders: &mut [u8], seat: u8) {
+    let word = u32_at(orders, DYN_CODES) & !(0xff << ACTIVE_SHIFT);
+    let seat = u32::from(seat) + 1;
+    set_u32(orders, DYN_CODES, word | (seat << ACTIVE_SHIFT));
 }

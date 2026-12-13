@@ -8,19 +8,55 @@ group! {
     ManaRiderTrigger;
     /// A rider's trigger is made for a spell of any kind (wrong, CR 106.6, 603.7a).
     RiderAnySpellTriggers,
+    /// A rider that reads the seat's commanders reads only one on the battlefield (wrong, CR 903.3).
+    RiderCommanderOnBattlefieldOnly,
+    /// A rider that reads the seat's commanders reads only the first (wrong, CR 903.3).
+    RiderFirstCommanderOnly,
+    /// A mana ability limited to the commander's identity makes any colour (wrong, CR 903.4f).
+    IdentityManaLimitIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::RiderAnySpellTriggers, "mana-rider-any-spell-triggers")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::RiderAnySpellTriggers, "mana-rider-any-spell-triggers"),
+    (M::RiderCommanderOnBattlefieldOnly, "mana-rider-reads-battlefield-commander-only"),
+    (M::RiderFirstCommanderOnly, "mana-rider-reads-first-commander-only"),
+    (M::IdentityManaLimitIgnored, "mana-identity-limit-ignored"),
+];
 
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::RiderAnySpellTriggers,
-    &["106.6"],
-    &["mana-spent-on-a-spell-that-shares-nothing-makes-no-trigger"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::RiderAnySpellTriggers,
+        &["106.6"],
+        &[
+            "mana-spent-on-a-spell-that-shares-nothing-makes-no-trigger",
+            "mana-spent-on-a-spell-sharing-no-type-with-your-commander-makes-no-trigger",
+        ],
+    ),
+    (
+        M::RiderCommanderOnBattlefieldOnly,
+        &["106.6"],
+        &["mana-spent-on-a-spell-sharing-a-type-with-your-commander-makes-a-trigger"],
+    ),
+    (
+        M::RiderFirstCommanderOnly,
+        &["106.6"],
+        &["mana-spent-on-a-spell-sharing-a-type-with-the-second-commander-makes-a-trigger"],
+    ),
+    (
+        M::IdentityManaLimitIgnored,
+        &["106.6"],
+        &["a-real-land-adds-only-a-colour-of-its-commanders-identity"],
+    ),
+];
 
-pub const HOMES: &[(M, &str)] = &[(M::RiderAnySpellTriggers, "gx-core::mana::rider")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::RiderAnySpellTriggers, "gx-core::mana::rider"),
+    (M::RiderCommanderOnBattlefieldOnly, "gx-core::mana::rider"),
+    (M::RiderFirstCommanderOnly, "gx-core::mana::rider"),
+    (M::IdentityManaLimitIgnored, "gx-core::control::activate::identity"),
+];

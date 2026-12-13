@@ -1,0 +1,57 @@
+# Four seats. A real planeswalker (Oracle id 1f1f1ae7-dd00-4825-832e-3a049cf8ce73)
+# with 6 loyalty pays all of it to give its controller an emblem whose
+# ability triggers at each opponent's upkeep and makes that player sacrifice
+# a creature (CR 114.1, 114.4). The planeswalker is gone, yet p1's own upkeep
+# does not trigger it and p2's does, from the command zone (CR 113.6p).
+scenario a-real-planeswalkers-triggered-emblem-outlives-its-maker
+cites 606.4
+source cr-rule 606.4
+seats 4
+format duel
+tag activate loyalty token trigger oracle
+def "Dusk Sentry" oracle 1f1f1ae7-dd00-4825-832e-3a049cf8ce73
+def "Plain Bear" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
+
+[setup]
+card p1 battlefield "Dusk Sentry" as @pw counter loyalty 6
+card p2 battlefield "Plain Bear" as @theirs
+card p3 battlefield "Plain Bear" as @third
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pw ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pw graveyard
+count p1 command 1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @theirs
+
+[expect]
+zone @theirs graveyard
+zone @third battlefield

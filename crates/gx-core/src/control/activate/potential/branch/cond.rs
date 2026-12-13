@@ -29,7 +29,7 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::{Arg, Instr, Opcode, Slot as OpSlot};
+use gx_prog::op::{Arg, Ctx as OpCtx, Instr, Opcode, Slot as OpSlot};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -48,7 +48,7 @@ const WALK: u8 = 8;
 
 /// The most operands one predicate nests (`LE r0, #1, r0` over `COUNT r0` is
 /// two; `All(..)` adds a `MIN` per part).
-const DEPTH: u8 = 6;
+const DEPTH: u8 = 8;
 
 /// Whether the `then` arm of the `if / else` at `jump_pc` runs: `Some(true)`
 /// for the `then` arm, `Some(false)` for the `else` arm, `None` when the
@@ -73,26 +73,29 @@ pub(super) fn taken_arm<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Arg::Reg(r) = *ins.args.first()? else {
         return None;
     };
-    Some(reg_value(cx, ops, consts, seat, r, jump_pc, DEPTH)? != 0)
+    Some(reg_value(cx, ops, consts, (seat, None), r, jump_pc, DEPTH)? != 0)
 }
 
 /// The word the `ADD_MANA` at `at` adds when its amount register is computed
 /// from the board alone: a count of objects times a constant, as
 /// `gx-compile::routine::mana::counted` emits it for "add {G} for each Elf
 /// you control" (CR 106.4, 605.3b), with the arithmetic `crate::exec` runs.
-/// `None` for a constant amount or a register this walk cannot read.
+/// `me` is the ability's source slot, when the caller has it: a count of its
+/// counters or its power is read from it (CR 122.1, 208.1). `None` for a
+/// constant amount or a register this walk cannot read.
 pub(super) fn counted_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ops: &[Op],
     consts: &[u32],
     seat: u8,
+    me: Option<u16>,
     at: usize,
 ) -> Option<u32> {
     let ins = Instr::decode(*ops.get(at)?).ok()?;
     let (Opcode::AddMana, Some(&Arg::Reg(r))) = (ins.op, ins.args.get(1)) else {
         return None;
     };
-    reg_value(cx, ops, consts, seat, r, at, DEPTH)
+    reg_value(cx, ops, consts, (seat, me), r, at, DEPTH)
 }
 
 /// The value register `r` holds when the op at `at` reads it: the nearest
@@ -102,11 +105,12 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ops: &[Op],
     consts: &[u32],
-    seat: u8,
+    who: (u8, Option<u16>),
     r: u8,
     at: usize,
     depth: u8,
 ) -> Option<u32> {
+    let (seat, me) = who;
     if depth == 0 {
         return None;
     }
@@ -134,7 +138,7 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         let ins = Instr::decode(op).ok()?;
         if ins.op.info().has(OpSlot::Dst) && ins.args.first() == Some(&Arg::Reg(r)) {
-            return op_value(cx, ops, consts, seat, ins, pc, depth - 1);
+            return op_value(cx, ops, consts, (seat, me), ins, pc, depth - 1);
         }
     }
     None
@@ -247,15 +251,16 @@ fn arg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ops: &[Op],
     consts: &[u32],
-    seat: u8,
+    who: (u8, Option<u16>),
     a: Arg,
     at: usize,
     depth: u8,
 ) -> Option<u32> {
+    let (seat, me) = who;
     match a {
         Arg::Imm(v) => Some(u32::from(v)),
         Arg::Const(k) => consts.get(usize::from(k)).copied(),
-        Arg::Reg(r) => reg_value(cx, ops, consts, seat, r, at, depth),
+        Arg::Reg(r) => reg_value(cx, ops, consts, (seat, me), r, at, depth),
         Arg::None | Arg::Ctx(_) => None,
     }
 }
@@ -265,13 +270,19 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ops: &[Op],
     consts: &[u32],
-    seat: u8,
+    who: (u8, Option<u16>),
     ins: Instr,
     at: usize,
     depth: u8,
 ) -> Option<u32> {
+    let (seat, me) = who;
+    if gx_state::mutant::on("mana-amount-potential-blind")
+        && matches!(ins.op, Opcode::CountCounters | Opcode::Get)
+    {
+        return None;
+    }
     match ins.op {
-        Opcode::Load => arg_value(cx, ops, consts, seat, ins.args[1], at, depth),
+        Opcode::Load => arg_value(cx, ops, consts, (seat, me), ins.args[1], at, depth),
         Opcode::Count => {
             let Arg::Imm(k) = ins.args[1] else {
                 return None;
@@ -287,12 +298,79 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         | Opcode::Ne
         | Opcode::Lt
         | Opcode::Le => {
-            let x = arg_value(cx, ops, consts, seat, ins.args[1], at, depth)?;
-            let y = arg_value(cx, ops, consts, seat, ins.args[2], at, depth)?;
+            let x = arg_value(cx, ops, consts, (seat, me), ins.args[1], at, depth)?;
+            let y = arg_value(cx, ops, consts, (seat, me), ins.args[2], at, depth)?;
             Some(arith(ins.op, x, y))
+        }
+        Opcode::CountCounters => {
+            let (Arg::Ctx(OpCtx::Source), Arg::Imm(k)) = (ins.args[1], ins.args[2]) else {
+                return None;
+            };
+            let si = usize::from(source_read(ops, me?, at)?);
+            // CR 122.1: kind 0 is every kind, as the op counts it.
+            Some(crate::exec::counters::counters_on(
+                cx.g,
+                si,
+                u8::try_from(k).ok()?,
+            ))
+        }
+        // CR 500.4, 508.6: the controller's this-turn tally (the opponents
+        // it attacked), read as the ability resolves.
+        Opcode::GetTally => {
+            let (Arg::Ctx(OpCtx::Controller), Arg::Imm(id)) = (ins.args[1], ins.args[2]) else {
+                return None;
+            };
+            gx_prog::spell::tally::assert_read(cx.env.derive.prog.tally_reads(), id);
+            crate::exec::tally::read(cx.g, usize::from(seat), id)
+        }
+        Opcode::Get => {
+            let (Arg::Ctx(OpCtx::Source), Arg::Imm(k)) = (ins.args[1], ins.args[2]) else {
+                return None;
+            };
+            if k != u16::from(pf::prop::POWER) {
+                return None;
+            }
+            let si = usize::from(source_read(ops, me?, at)?);
+            cx.pull(ViewId::Chars).ok()?;
+            let e = chars::get(&cx.d.view(), si)?;
+            Some(e.power as i32 as u32)
         }
         _ => None,
     }
+}
+
+/// The source slot `me` when no op of `ops` before the reader at `at` can
+/// change what the reader reads: only arithmetic, readers and `ADD_MANA`
+/// (which touches the pool alone) stand ahead of it. A counter put on the
+/// source, a move or a sacrifice first leaves the live number short of what
+/// the ability reads when it resolves (CR 608.2b), so the walk answers none.
+fn source_read(ops: &[Op], me: u16, at: usize) -> Option<u16> {
+    let pure = |op: &Op| {
+        [
+            Opcode::Load,
+            Opcode::Add,
+            Opcode::Sub,
+            Opcode::Mul,
+            Opcode::Div,
+            Opcode::DivUp,
+            Opcode::Min,
+            Opcode::Max,
+            Opcode::Eq,
+            Opcode::Ne,
+            Opcode::Lt,
+            Opcode::Le,
+            Opcode::Count,
+            Opcode::CountCounters,
+            Opcode::Get,
+            Opcode::GetTally,
+            Opcode::ForEachObj,
+            Opcode::Next,
+            Opcode::AddMana,
+        ]
+        .iter()
+        .any(|&o| op.is(o))
+    };
+    ops.get(..at)?.iter().all(pure).then_some(me)
 }
 
 /// `op` over `x` and `y`, as `crate::exec::arith` computes it: wrapping for

@@ -264,7 +264,7 @@ apart.
 | `RING_BEARER` | the source is on the battlefield under the ability's controller and is the Ring-bearer (CR 701.54e) |
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
 | `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
-| `TALLY_NTH` | the controller's this-turn tally whose id its filter slot carries, counted after the event, equals its value: the cards drawn this turn (CR 121.2, one per card, so the card that makes the count fires it) or the life gained this turn (CR 119.9, its points, so `1` — "the first time" — holds when the tally is the gain's own amount); "the Nth time each turn", built by `spell::tally_nth` |
+| `TALLY_NTH` | the this-turn tally whose id its filter slot carries, counted after the event, equals its value, read in the event's player's row (the controller's for a life gain): the cards drawn this turn (CR 121.2, one per card, the later draws of one batch taken off, so the card that makes the count fires it), the spells cast (CR 601.2i; all, noncreature, or instant and sorcery, each its own tally) and the life gained or lost this turn (CR 119.9, 119.3, points, so `1` — "the first time" — holds when the tally is the event's own amount, the later ones of its batch taken off); `tally::YOUR_TURN` asks that the controller is the active player and `tally::EVENT_TURN` that the event's player is (CR 102.1); "the Nth time each turn", built by `spell::tally_nth` |
 | `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth` |
 | `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
 
@@ -287,6 +287,17 @@ declaration's batch (`control::combat::attack_count`, skipping put-attacking
 entries and reselects). A `cond::OBJ_TURN_NTH` row carries the link id in
 its filter slot (`spell::obj_turn_nth`) and compares the event object's
 count (0 when absent) against `value` (`trigger::cond::turn_count`).
+`gx-compile` has no `gx-core` edge, so the id is restated as
+`gx_prog::spell::ATTACKS_TURN`, which the `marks_registry` test pins to
+`marks::link::ATTACKS_TURN`; a link id is read by `Cond::link_id`, never `Cond::tally_id`, whose
+ids a program link may rewrite as a watch's (a link id carries those bits).
+"The first time this creature attacks each turn" (`NthEachTurn(Attacks(this), 1)`)
+compiles to this row, never to the once-each-turn mark (CR 603.2h: an attack
+before the source arrived, or one that did not trigger, still counts); with
+the intervening "if" the attacked player has the most life
+(`Cond::DefenderHasMostLife`, CR 702.105a) the trigger row is `ALL_OF` of the
+two tests when the attack is declared, and the routine tests the "if" again as
+it resolves (CR 603.4).
 
 Cost: one condition lookup and one kind compare per program entry whose
 subject passed; a count reads every slot once.
@@ -383,7 +394,12 @@ several sources at once) sets `this::PER_RECIPIENT` on the row's `this` byte (th
 `seat` byte has no free bit): a later matching row of the batch to a recipient
 that already has a leader match is a continuation match (`Match.ctl` bit 7, no
 `TriggerPend`), and the leader's pending `amount` is the sum of its group (CR
-603.2, 510.2, 120.3).
+603.2, 510.2, 120.3). A row about the source that reads its group ("those
+creatures", `ObjSet::EventGroup`) also records each later source as a continuation
+member of its recipient's leader (`trigger::dmgtrig::member`; one member for a
+source seen twice, up to 32), and `group::collect_members` gives a leader only the
+continuations of its own recipient: one batch of combat damage to two players is
+two triggers with their own creatures (CR 510.2, 603.2c, 608.2c).
 
 The amount reaches the effect as the pending row's `amount`
 (`trigger::record`), copied by `TriggerPut` to the ability object (the event words

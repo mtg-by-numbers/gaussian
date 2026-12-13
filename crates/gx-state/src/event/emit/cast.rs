@@ -28,6 +28,19 @@ pub mod mana {
     /// Attribute bit: the unit may pay generic pips (clear for mana that
     /// "can't be spent to pay generic mana costs", CR 106.6).
     pub const GENERIC: u8 = 2;
+    /// Attribute bit: the class byte is the rank, 1 to 127, of a creature type
+    /// among the program's creature types (`Program::creature_rank`), not a
+    /// restriction class: the unit pays only a creature spell of that type
+    /// (CR 106.6, 205.3m). In a mana word of a program's constants the class
+    /// byte 1 is a placeholder `ADD_MANA` replaces with the rank of the type
+    /// the source chose as it entered (CR 607.2d); a source with no choice
+    /// adds nothing (CR 106.5).
+    pub const OF_TYPE: u8 = 4;
+    /// Attribute bit, with [`OF_TYPE`]: the unit also pays an ability of a
+    /// creature of that type (CR 106.6, 602.2b).
+    pub const OF_TYPE_ABILITY: u8 = 8;
+    /// The most creature types a program with [`OF_TYPE`] mana may have.
+    pub const MAX_RANK: u8 = 127;
 
     /// A unit key from its restriction class, type and attributes.
     pub const fn key(class: u8, ty: u8, attr: u8) -> u16 {

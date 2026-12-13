@@ -19,6 +19,8 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::Not(x) | Cond::OnEvent(x) => cond_mentions_kick(x),
         Cond::All(v) | Cond::Any(v) => v.iter().any(cond_mentions_kick),
         Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
+        // CR 601.2a, 603.2: the zone the event's spell was cast from.
+        Cond::SpellCastFrom(_) => false,
         // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
         Cond::OpponentHasMore(_)
         | Cond::Monarch(_)
@@ -81,7 +83,9 @@ fn walk_kicked_targets(
                     walk_kicked_targets(otherwise, false, kicked, uncond);
                 }
             }
-            Effect::May(v) => walk_kicked_targets(v, in_kicked, kicked, uncond),
+            Effect::May(v) | Effect::MayOnceEachTurn(v) => {
+                walk_kicked_targets(v, in_kicked, kicked, uncond)
+            }
             Effect::MayBy(p, v) => {
                 let m = routine::targets::player_mask(*p);
                 if in_kicked {
@@ -110,6 +114,11 @@ fn walk_kicked_targets(
             }
             Effect::ModalPick(p) => {
                 for (_, v) in &p.modal.modes {
+                    walk_kicked_targets(v, in_kicked, kicked, uncond);
+                }
+            }
+            Effect::ModalWeighted(p) => {
+                for (_, v) in &p.pick.modal.modes {
                     walk_kicked_targets(v, in_kicked, kicked, uncond);
                 }
             }
@@ -176,7 +185,7 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
                 walk_only(then, inner, outside, with);
                 walk_only(otherwise, ctx, outside, with);
             }
-            Effect::May(v) => walk_only(v, ctx, outside, with),
+            Effect::May(v) | Effect::MayOnceEachTurn(v) => walk_only(v, ctx, outside, with),
             Effect::MayBy(p, v) => {
                 put(ctx, outside, with, routine::targets::player_mask(*p));
                 walk_only(v, ctx, outside, with);
@@ -202,6 +211,11 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
                     walk_only(v, ctx, outside, with);
                 }
             }
+            Effect::ModalWeighted(p) => {
+                for (_, v) in &p.pick.modal.modes {
+                    walk_only(v, ctx, outside, with);
+                }
+            }
             other => put(
                 ctx,
                 outside,
@@ -215,11 +229,11 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
 /// Whether any effect at any depth of `list` is a modal choice.
 fn has_modes(list: &[Effect]) -> bool {
     list.iter().any(|e| match e {
-        Effect::Modal(_) | Effect::ModalPick(_) => true,
+        Effect::Modal(_) | Effect::ModalPick(_) | Effect::ModalWeighted(_) => true,
         Effect::If {
             then, otherwise, ..
         } => has_modes(then) || has_modes(otherwise),
-        Effect::May(v) | Effect::MayBy(_, v) => has_modes(v),
+        Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => has_modes(v),
         Effect::ChooseOne(arms) => arms.iter().any(|v| has_modes(v)),
         Effect::ChooseAmong(lists) => lists.iter().any(|v| has_modes(v)),
         Effect::ForEachPlayer(x) => has_modes(&x.body),

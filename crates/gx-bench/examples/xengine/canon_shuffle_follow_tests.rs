@@ -5,14 +5,14 @@
 use gx_bench::transition::n4::St;
 use gx_core::control::{DecisionKind, Outcome};
 use gx_core::legal::operand::{Action, decode};
-use gx_state::event::{EmitStore, Event, SourceFlag, emit};
+use gx_state::event::{EmitStore, Event, Purpose, SourceFlag, emit};
 use gx_state::journal::Full;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos};
 
 use super::CanonKind;
 use super::arrange_tests::{library, with_session};
-use crate::canon_chance::ChanceLog;
+use crate::canon_chance::{BottomRec, ChanceLog};
 use crate::canon_shuffle_follow::{ShuffleScript, armed, install};
 
 /// Seat 1's library by card, top first, before and after gaussian shuffles it
@@ -254,5 +254,108 @@ fn a_list_that_no_longer_holds_is_posed_again() {
         let gone = |&c: &u32| !matches!(decode(c), Action::PlayLand { slot: s, .. } | Action::Cast { slot: s, .. } if s == slot);
         assert!(buf[..n].iter().all(gone));
         sess.apply_native(&now, 0).expect("the new list answers");
+    });
+}
+
+/// CR 401.4: all three cards left in a library went to its bottom at random.
+/// They take the order of the partner's record; without one the partner saw no
+/// change, so they lie as before; with no partner gaussian's draw stands.
+#[test]
+fn a_whole_library_put_on_the_bottom_takes_the_partner_order() {
+    with_session(CanonKind::Fixed, 7, |sess, _o| {
+        let lib = library(sess, 1);
+        for &slot in &lib[3..] {
+            let incarnation = EmitStore::regions(sess.g).slots[usize::from(slot)].incarnation;
+            let obj = ObjRef { slot, incarnation }.to_u32();
+            let to = zone::pack_dest(zone::exile(4), Pos::Bottom);
+            let mv = Event::zone_move(0, obj, to, Cause::Effect);
+            emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &mv, &[])
+                .expect("exile");
+        }
+        let s = &lib[..3];
+        let refs = |sess: &mut super::CanonSession<'_, _>| -> Vec<u16> {
+            let now = library(sess, 1);
+            let of = |&x: &u16| sess.refs.ref_of(sess.g, x).expect("ref");
+            now.iter().map(of).collect()
+        };
+        let rec = BottomRec {
+            seat: 1,
+            order: s.to_vec(),
+            before: vec![s[2], s[0], s[1]],
+        };
+        let own = refs(sess);
+        sess.out.chance.follow = None;
+        assert!(sess.follow_bottom(&rec).is_none());
+        assert_eq!(refs(sess), own);
+        let mut named = own.clone();
+        named.sort_unstable();
+        let list = |v: &[u16]| v.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
+        let line = format!("R\t0\t{}\t1\t3\t1,2,0\t{}\tb", sess.k, list(&named));
+        install(Some(ShuffleScript::parse(&line).expect("script")));
+        sess.out.chance.follow = armed(0);
+        assert!(sess.follow_bottom(&rec).is_some());
+        assert_eq!(refs(sess), [named[1], named[2], named[0]]);
+        install(Some(ShuffleScript::default()));
+        sess.out.chance.follow = armed(0);
+        let was = refs(sess);
+        assert!(sess.follow_bottom(&rec).is_some());
+        assert_eq!(refs(sess), [was[2], was[0], was[1]], "as it lay before");
+        install(None);
+    });
+}
+
+/// A pick among one card moves the generator and excludes nothing; a later move
+/// with no row of its own still does.
+#[test]
+fn a_move_with_no_row_is_seen_after_a_pick_among_one() {
+    with_session(CanonKind::Fixed, 7, |sess, _o| {
+        sess.out.chance.clear();
+        sess.out.chance.share = true;
+        sess.rng_seen = EmitStore::regions(sess.g).header.rng;
+        let one = Event::chance(0, Purpose::Pick, 1, 0, SourceFlag::Rng);
+        emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &one, &[]).expect("pick");
+        sess.check_chance();
+        assert!(!sess.chance_noted, "{}", sess.out.trace);
+        sess.check_chance();
+        assert!(!sess.chance_noted, "{}", sess.out.trace);
+        // The session's log does not see this one.
+        let ev = Event::shuffle(0, 1, 0, SourceFlag::Rng);
+        emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut ChanceLog::default(), &ev, &[])
+            .expect("shuffle");
+        sess.check_chance();
+        assert!(sess.chance_noted);
+        assert!(
+            sess.out.trace.contains("random state moved"),
+            "{}",
+            sess.out.trace
+        );
+    });
+}
+
+/// A step that drew from the library it shuffled took the partner's result
+/// itself (`canon_chance_step.rs`): the check after it writes that result's line
+/// and does not hold the partner's shorter library against this one.
+#[test]
+fn a_shuffle_the_step_settled_is_not_followed_again() {
+    with_session(CanonKind::Fixed, 7, |sess, _o| {
+        sess.out.chance.clear();
+        sess.out.chance.share = true;
+        let libs = sess.library_slots();
+        sess.out.chance.set_baseline(libs);
+        let line = format!("R\t0\t{}\t1\t2\t1,0\t16,17", sess.k);
+        install(Some(ShuffleScript::parse(&line).expect("script")));
+        sess.out.chance.follow = armed(0);
+        let ev = Event::shuffle(0, 1, 0, SourceFlag::Rng);
+        emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &ev, &[])
+            .expect("shuffle");
+        let settled = "R\tsettled in the step".to_string();
+        sess.out.chance.settled.push((1, settled.clone()));
+        let before = library(sess, 1);
+        sess.check_chance();
+        install(None);
+        assert!(!sess.chance_noted, "{}", sess.out.trace);
+        assert_eq!(library(sess, 1), before);
+        assert!(sess.out.chance.settled.is_empty());
+        assert!(sess.out.trace.lines().any(|l| l == settled));
     });
 }

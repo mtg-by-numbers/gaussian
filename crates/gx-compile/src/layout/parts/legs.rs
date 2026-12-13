@@ -253,16 +253,9 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         },
         // CR 602.2b: a tap of other permanents the activator controls, and
         // CR 702.122a: crew's any-number tap whose power sums to `n`.
-        CostPart::TapUntapped { count, set } => spell::Leg {
-            kind: leg::TAP_UNTAPPED,
-            n: u16::from(*count),
-            filter: tap_set(set, false, st)?,
-        },
-        CostPart::TapPower { power, set } => spell::Leg {
-            kind: leg::TAP_POWER,
-            n: u16::from(*power),
-            filter: tap_set(set, true, st)?,
-        },
+        CostPart::TapUntapped { .. } | CostPart::TapX { .. } | CostPart::TapPower { .. } => {
+            tap_leg(part, st)?
+        }
         // CR 601.2f, 118.7: not paid, but lowers the mana cost's generic part
         // by `per` for each counted permanent (`gx-core::control::activate::
         // costs::reduce`).
@@ -308,6 +301,23 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
         CostPart::OneOf(_) | CostPart::Behold(_) => return routine::m1p::addcost::not_built(),
         other => return Err(part_reason(other).into()),
+    })
+}
+
+/// A tap leg; the X one takes the announced X, no mana symbol showing it (CR 107.3a).
+fn tap_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let (kind, n, set, another) = match part {
+        CostPart::TapUntapped { count, set } => {
+            (spell::leg::TAP_UNTAPPED, u16::from(*count), set, false)
+        }
+        CostPart::TapPower { power, set } => (spell::leg::TAP_POWER, u16::from(*power), set, true),
+        CostPart::TapX { set } => (gx_prog::spell_legs::TAP_UNTAPPED_X, 1, set, false),
+        _ => return Err("engine:cost part other".into()),
+    };
+    Ok(spell::Leg {
+        kind,
+        n,
+        filter: tap_set(set, another, st)?,
     })
 }
 
@@ -422,7 +432,15 @@ pub(crate) fn check_announced(legs: &[spell::Leg], mana: bool, paid: bool) -> Re
     if (mana && flex > 0) || flex > MAX_FLEX {
         return Err("engine:flex pip in ability cost".into());
     }
-    if legs.iter().any(|l| l.kind == spell::leg::X_MANA) && (mana || paid) {
+    super::super::paid::second_off_stack(legs, mana)?;
+    // CR 107.3a: a tap of X announces too, so neither has one.
+    let announces = |l: &spell::Leg| {
+        matches!(
+            l.kind,
+            spell::leg::X_MANA | gx_prog::spell_legs::TAP_UNTAPPED_X
+        )
+    };
+    if legs.iter().any(announces) && (mana || paid) {
         return Err("engine:activated X".into());
     }
     Ok(())

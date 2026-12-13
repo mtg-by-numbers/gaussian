@@ -8,8 +8,12 @@
 //! or land) for the cards of that result (`One(Result { index 0, After, r })`,
 //! `Transition { After, r }`, or the cards of exile in `InSet(Transition {
 //! After, r })`) from exile, `filter` `Any`. The count is a constant or a
-//! number the shared lowering reads (a count of objects: "the top X cards,
-//! where X is the number of ..."), read as the instruction runs.
+//! number the shared lowering reads, read as the instruction runs (CR 608.2h)
+//! and never below zero (CR 107.1b). The kinds taken: a count of objects ("the
+//! top X cards, where X is the number of ..."), the opponents you attacked this
+//! turn, a property of one object (power, mana value), X as announced, and a sum,
+//! difference or product of those. The number may not read the result of this
+//! same exile; any other kind refuses by name.
 //!
 //! | `duration` | `PlayUntil` | CR |
 //! |---|---|---|
@@ -25,8 +29,11 @@
 //! `WhileExiled` or `WhileAnyExiled` of the exile's result (a mark per card
 //! that ends only when the card leaves exile, so the two are one rule). Cast
 //! only and any type lower only with that duration; another library lowers
-//! with the three windows above and `Either`. Any other term (a condition, a
-//! limit, an added cost, a granted effect, flash, a look) keeps
+//! with the three windows above and `Either`. The held form also takes the
+//! terms' `condition` "during any turn you attacked with a [filter]" (#4402,
+//! CR 508.1a): this turn's `Attacks` of objects you control that pass a filter
+//! of the watched kind (`m1p_history::held_condition`), at least 1. Any other
+//! term (another condition, a limit, an added cost, a granted effect, flash, a look) keeps
 //! `shape:impulse permission`.
 //!
 //! A face-down exile (CR 406.3) lowers only when the same effect also lets the
@@ -117,11 +124,20 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         Some("held") => HeldUntil::WhileExiled,
         _ => return Some(Err(shape("impulse permission"))),
     };
+    let condition = match a.get("condition").filter(|c| !c.is_null()) {
+        Some(c) => match super::m1p_history::held_condition(c) {
+            Ok(c) => Some(c),
+            Err(e) => return Some(Err(e)),
+        },
+        None => None,
+    };
     if until != HeldUntil::WhileExiled && face_down {
         return Some(Err(shape("impulse face down")));
     }
-    // Cast only and mana of any type need the permission's own mark.
-    if until != HeldUntil::WhileExiled && (cast_only || any_mana || any_colour) || any_mana && any_colour {
+    // Cast only, mana of any type or colour and a condition need the permission's own mark.
+    if until != HeldUntil::WhileExiled && (cast_only || any_mana || any_colour || condition.is_some())
+        || any_mana && any_colour
+    {
         return Some(Err(shape("impulse permission")));
     }
     let owner = match a.get("owner").map(crate::lower::filter::player_ref) {
@@ -154,6 +170,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             until,
             cast_only,
             any_mana,
+            condition,
             any_colour,
             face_down,
         },
@@ -328,12 +345,8 @@ fn take(inst: &Value) -> Option<Top<'_>> {
         return None;
     }
     let count = t.get("count")?;
-    match kind(count) {
-        Some("Constant") => {
-            args(count).int().filter(|n| *n >= 0)?;
-        }
-        Some("CountObjects") => {}
-        _ => return None,
+    if !counted(count) || mentions(count, r) {
+        return None;
     }
     let zone = t.get("objects")?;
     let z = args(zone);
@@ -350,6 +363,22 @@ fn take(inst: &Value) -> Option<Top<'_>> {
         result: r,
         face_down,
     })
+}
+
+/// Whether `count` is a kind of number this lane takes (the shared lowering
+/// then reads it as the instruction runs, CR 608.2h): a constant, a count of
+/// objects, the opponents you attacked, a property of one object, X and a sum,
+/// difference or product of those. Any other kind refuses by its own name.
+fn counted(count: &Value) -> bool {
+    match kind(count) {
+        Some("Constant") => args(count).int().is_some_and(|n| n >= 0),
+        Some("CountObjects" | "ObjectProperty" | "AnnouncedX") => true,
+        Some("CountPlayers") => kind(args(count)) == Some("OpponentsAttackedBy"),
+        Some("Add" | "Subtract" | "Multiply") => args(count)
+            .arr()
+            .is_some_and(|xs| xs.iter().all(counted)),
+        _ => false,
+    }
 }
 
 /// Whether an arrival changes nothing about how the card enters.
@@ -450,17 +479,25 @@ struct Window {
     cast_only: bool,
     any: bool,
     colour: bool,
+    /// The condition node of the terms, only with a held window.
+    condition: Option<Value>,
 }
 
-/// The permission's terms: `Some((any_type, any_colour))` when they hold only a
-/// normal cost and a `spend_as` of any colour or type (CR 609.4b: the two are
-/// not alike, {C} is no colour), `None` for any other term (a condition, a
-/// limit, an added cost, an effect, flash, a look).
-fn terms_of(p: &Value) -> Option<(bool, bool)> {
+/// What a permission's terms hold: mana of any type or of any colour (CR
+/// 609.4b: the two are not alike, {C} is no colour), and the node of a
+/// condition on the turn.
+type Spend = (bool, bool);
+type Terms<'a> = (Spend, Option<&'a Value>);
+
+/// The permission's terms: `Some` when they hold only a normal cost, a
+/// `spend_as` of any colour or type and a condition, `None` for any other term
+/// (a limit, an added cost, an effect, flash, a look).
+fn terms_of(p: &Value) -> Option<Terms<'_>> {
     let Some(terms) = p.get("terms").filter(|t| !t.is_null()) else {
-        return Some((false, false));
+        return Some(((false, false), None));
     };
     let mut any = (false, false);
+    let mut condition = None;
     for (k, v) in terms.obj()? {
         let inert = v.is_null()
             || matches!(v, Value::Bool(false))
@@ -470,19 +507,23 @@ fn terms_of(p: &Value) -> Option<(bool, bool)> {
             ("cost", Some("Normal")) => {}
             ("spend_as", Some("AnyColor")) => any = (false, true),
             ("spend_as", Some("AnyType")) => any = (true, false),
+            ("condition", _) => condition = Some(v),
             _ => return None,
         }
     }
-    Some(any)
+    Some((any, condition))
 }
 
+/// What a permission's shape holds: the mana flags, cast only and the condition.
+type Shape<'a> = (Spend, bool, Option<&'a Value>);
+
 /// The permission's own shape: its terms, cards, origin and action. Returns the
-/// any-type and any-colour flags and the cast-only flag (CR 601.2, 305.1).
-fn permission_shape(p: &Value) -> Result<((bool, bool), bool), Refusal> {
+/// any-type and any-colour flags, the cast-only flag (CR 601.2, 305.1) and the condition.
+fn permission_shape(p: &Value) -> Result<Shape<'_>, Refusal> {
     let deny = || shape("impulse permission");
     crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins", "terms"])
         .map_err(|_| deny())?;
-    let any = terms_of(p).ok_or_else(deny)?;
+    let (any, condition) = terms_of(p).ok_or_else(deny)?;
     let cards = p.get("cards").ok_or_else(deny)?;
     let node = cards_node(cards);
     // One card is `Result` index 0 after the move; many are a `Transition`.
@@ -499,7 +540,7 @@ fn permission_shape(p: &Value) -> Result<((bool, bool), bool), Refusal> {
     if kind(p.get("filter").ok_or_else(deny)?) != Some("Any") || !origin || !phase || !index {
         return Err(deny());
     }
-    Ok((any, cast_only))
+    Ok((any, cast_only, condition))
 }
 
 /// The window the pair's permission names, or the shape refusal when any part
@@ -510,7 +551,7 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
     let op = args(inst).get("operation").ok_or_else(deny)?;
     let a = args(op);
     let p = permission_of(inst).ok_or_else(deny)?;
-    let ((any, colour), cast_only) = permission_shape(p)?;
+    let ((any, colour), cast_only, condition) = permission_shape(p)?;
     let who = |v: &Value| kind(v) == Some("AbilityController");
     let affected = a
         .get("affected")
@@ -529,6 +570,7 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
         cast_only,
         any,
         colour,
+        condition: condition.cloned(),
     };
     let held = d.get("WhileExiled").or_else(|| d.get("WhileAnyExiled"));
     if let Some(n) = held {
@@ -541,7 +583,7 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
     }
     // The windows that end on time hold no cast only and no any type: the
     // mark that carries them has no bit for either.
-    if cast_only || any || colour {
+    if cast_only || any || colour || condition.is_some() {
         return Err(deny());
     }
     if d.str() == Some("EndOfTurn") {
@@ -601,6 +643,7 @@ fn instruction(top: &Top<'_>, window: &Window) -> Value {
                                 ("any", Value::Bool(window.any)),
                                 ("colour", Value::Bool(window.colour)),
                                 ("face_down", Value::Bool(top.face_down)),
+                                ("condition", window.condition.clone().unwrap_or(Value::Null)),
                             ]),
                         ),
                     ]),

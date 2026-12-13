@@ -5,7 +5,8 @@ decision and is not proposed again. A change lands in three steps, and each step
 owner.
 
 1. **The pull request check.** `pr` runs `static`, `lint` and the tests of the crates the
-   diff touches, on a non-draft pull request to main from this repository.
+   diff touches and of every crate that depends on them, on a non-draft pull request to main
+   from this repository.
 2. **The sweeper.** A sweeper merges every non-draft pull request whose own `pr` check is
    green, every 60 seconds. It updates a pull request's branch only when GitHub reports it
    `CONFLICTING`. It is operator tooling that runs outside this repository; nothing in
@@ -22,7 +23,7 @@ Open pull requests are capped at 15. Terms: [glossary](../glossary.md#landing). 
 
 | When | Status | Runs |
 |---|---|---|
-| Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches |
+| Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
 | Every 2 hours on main (cron `41 */2 * * *`), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts), every crate, empty base |
 | Push to main | none; no gate runs | `pins.yml` (only when the push touches `crates/**`, `Cargo.lock`, `tools/cards/**`, `tools/gen/**`, `tools/bench/**`, `tools/coverage/**`, `scenarios/**`, `alloc/**` or the toolchain files), `pages.yml` (publishes the docs site), `autorebase.yml` (acts on labelled pull requests only), `image.yml` (only when `deploy/docker/**` changes) |
 
@@ -64,7 +65,7 @@ Nothing below is how a change lands now.
 | `.github/workflows/culprit.yml` | the report on a failed merge-group run | has no merge group to read |
 | `.github/workflows/autorebase.yml`, `autorebase-event.yml` | re-arming auto-merge and labelling a pull request the queue removed | acts on queue events that no longer happen |
 | `.mergify.yml` | the batched queue's rules, scoped to the lab branch `queue-lab` | never widened to main |
-| `ops/queue/`, `tools/ci/queue.sh`, `lab.sh`, `queue_stats.py`, `solo.py`, `group_base.py` | the rulesets, runbook tools and measures | kept for the record |
+| `ops/queue/`, `tools/ci/queue.sh`, `queue_stats.py`, `solo.py`, `group_base.py` | the rulesets, runbook tools and measures | kept for the record |
 | ruleset `queue-lab` | active on the lab branch only | |
 
 </details>
@@ -84,13 +85,16 @@ the shards of a group are disjoint and cover it.
 |---|---|---|
 | `static` | toolchain, spike and layout checks, every Python test, shell, deny, web client | all |
 | `lint` | clippy, fmt, no-std, doctests, ratchet, fixtures | all |
-| `test` | `bazel test`, sharded by crate | changed crates only |
+| `test` | `bazel test`, sharded by crate | changed crates and their dependents |
 | `bench` | the gated rows in `tools/bench/gate-rows.json`, `Ir` only | not run |
 
 Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. A
 group is split (more shards) when its 95th-percentile time passes 6 minutes. The `pr`
-check does not run the bench, so its `benched` step (`tools/ci/benched.py`) fails a pull
-request that touches a benchmarked path unless it carries the label `benched=true`, which only opsd adds, after it measures the head.
+check does not run the bench. Its `benched` step (`tools/ci/benched.py`) reports a pull
+request that touches a benchmarked path and is not measured yet; it fails nothing. opsd, the
+sweeper, is the guard: it measures the head, adds the label `benched=true`, and merges only a
+head it measured itself. A merge by hand skips that guard, so a benched pull request is never
+merged by hand.
 
 Pools and shard counts are repository variables (`GX_PR_RUNS_ON`, `GX_BATCH_RUNS_ON`,
 `GX_TEST_SHARDS`, `GX_PR_TEST_SHARDS`, `GX_BENCH_SHARDS`); a change is a setting, never a
@@ -152,7 +156,7 @@ rename, a removal, a reorder, a changed type or attribute, an edited comment, a 
 line of code (a new match arm included), an added, removed or renamed file or a read that fails,
 needs the label; the step prints `exempt` or `not exempt` with the reason for every IR file. An
 append changes `IR_VERSION` (a hash of the sources, computed at build time) and needs no derived
-re-pin; it still needs the `benched=true` label (added by opsd), since `crates/gx-ir/` is a benched path.
+re-pin; opsd still measures its head before the merge, since `crates/gx-ir/` is a benched path.
 
 **`test-times`** (`tools/static/test_times.py`): timed-out tests, then tests over half their
 Bazel timeout, from the run's build events; over 60% fails the `pr` check and is a report in a
@@ -221,7 +225,7 @@ they sit beside the lead decisions D1 to D24, which they never override.
 | L8 | **A timeout is not a red test.** A job that timed out or lost its runner is re-run once, alone; the status stays pending meanwhile. A failed check is never re-run. The queue's own whole-batch retry is off. | Retrying whole batches doubles the cost of every real failure. Not retrying sends a lost runner into a split that ejects the batch's last member unheard. |
 | L9 | **Two runner pools, named by repository variables.** `GX_BATCH_RUNS_ON` and `GX_PR_RUNS_ON` hold the label lists the batch jobs and the `pr` jobs run on; changing a pool is a settings change, never a pull request. A low-priority runner on a shared machine serves `pr` only. Each runner states its core budget, `GX_JOBS`, and every build obeys it. | One pool let draft and stacked pull requests hold the queue's runners, and let a starved runner time out batches. |
 | L10 | **Hotfix.** A `hotfix/*` branch goes to the front of the next batch. Only the label `hotfix` interrupts a running batch, and only when main is red. | If every hotfix branch interrupts, a run of small fixes cancels more batches than it lands. |
-| L11 | **Bench: every gated row, in the batch.** `Ir` only, rows across the `bench` shards, skipped when the batch's diff touches no benchmarked path. The five-row `queue` list and the after-merge run go away. The pull request check does not run the bench, so its `benched` step (`tools/ci/benched.py`) fails a pull request that touches a benchmarked path unless it carries the label `benched=true`, which opsd adds after it measures the head (a new head is measured again); an author never adds it. | Five rows in the queue and the rest after the merge finds a regression only once it is on main. |
+| L11 | **Bench: every gated row, in the batch.** `Ir` only, rows across the `bench` shards, skipped when the batch's diff touches no benchmarked path. The five-row `queue` list and the after-merge run go away. The pull request check does not run the bench: its `benched` step (`tools/ci/benched.py`) only reports, and opsd merges a pull request that touches a benchmarked path only after it measured the head itself (a new head is measured again). It then adds the label `benched=true`; an author never adds it. | Five rows in the queue and the rest after the merge finds a regression only once it is on main. |
 | L12 | **Squash, one commit per pull request, in batch order.** After a batch merges, main's tree must equal the gated tree; the monitor checks it. | One merge commit per batch keeps the tested commit itself but loses the one-commit-per-change history. |
 | L13 | **Never fix forward on the queue.** A queued pull request is not pushed to. A culprit leaves, is fixed and checked on its own, and is queued again; one that leaves twice stops for a person. | Pushing to a queued pull request restarts every batch that holds it. |
 | L14 | **Tuning, cutover and rollback are settings, not code.** Pools and shard counts are repository variables ([below](#settings)). One variable picks which status a pull request needs, and one ruleset edit swaps the queues ([Migration](#migration-and-rollback)). The gate workflow serves both queues at all times. | A cutover that needs a workflow change cannot be undone inside one batch's time. |
@@ -262,7 +266,7 @@ that for any count the shards of a group are disjoint and cover it.
 |---|---|---|---|
 | `static` | toolchain, spike and layout checks, every Python test, shell, deny, web client | about 60 s | all |
 | `lint` | clippy (two builds), fmt, install check, no-std, doctests, ratchet, fixtures | about 60 s warm | all |
-| `test` | `bazel test`, 288 tests | 138 s to 243 s | changed crates only |
+| `test` | `bazel test`, 288 tests | 138 s to 243 s | changed crates and their dependents |
 | `bench` | 10 gated rows in `tools/bench/gate-rows.json` (`b0efcfb2f`), `Ir` only | 223 s, measured when the list held 17 rows | not run |
 
 `test` shards by crate, so one crate compiles in one job. With one shard each, four jobs
@@ -271,13 +275,13 @@ up, never by a longer timeout.
 
 ### The pull request check
 
-`pr` runs `static`, `lint` and the tests of the crates the diff touches, on
-`gaussian-pr` runners, for non-draft pull requests to main from this repository. A
+`pr` runs `static`, `lint` and the tests of the crates the diff touches and of those that
+depend on them, on `gaussian-pr` runners, for non-draft pull requests to main from this repository. A
 draft, a stacked pull request (its base is not main) and a fork run nothing here. The
 target is under five minutes; a new push cancels the run before it.
 
 The check keeps a red change out of a batch, where it would cost a split. It is not the
-gate: it tests an older main and only the changed crates.
+gate: it tests an older main, and only the changed crates and their dependents.
 
 ### When a batch is red
 
@@ -422,7 +426,7 @@ Commands for each of these are in the [Runbook](#runbook).
 <summary>Commands: queue a pull request, read a batch, a red batch, hold, runners, cutover</summary>
 
 The commands work from the migration step each heading names; until the cutover (step 3) main
-lands through the native queue. `tools/ci/queue.sh` and `tools/ci/lab.sh` run against `queue-lab`.
+lands through the native queue. `tools/ci/queue.sh` runs against `queue-lab`.
 
 #### Queue a pull request (from step 3)
 

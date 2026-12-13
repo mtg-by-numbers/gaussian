@@ -4,10 +4,16 @@
 //! Nothing here is tracked and nothing feeds the ledger: a case is text, judged once on a
 //! fresh real engine, and written out as an ordinary `.scn` only when it fails.
 
+pub mod block;
+pub mod expand;
+pub mod face;
+pub mod pool;
 pub mod relate;
+pub mod sacrifice;
 
 use crate::dsl;
 use crate::ledger::Pin;
+use crate::run::engine::Mutation;
 use crate::run::{self, CoreEngine, Failure, Outcome};
 use std::path::{Path, PathBuf};
 
@@ -79,4 +85,80 @@ pub fn write_failure(dir: &Path, case: &Case) -> std::io::Result<PathBuf> {
     let path = folder.join(format!("{name}.scn"));
     std::fs::write(&path, &case.text)?;
     Ok(path)
+}
+
+impl Case {
+    /// The case that fills `tpl` with `b`; a template and its expander that disagree are a bug of
+    /// this crate, so it panics (a test names the template).
+    pub fn new(template: &str, b: &expand::Bindings, tpl: &str) -> Case {
+        let text = expand::fill(tpl, b).unwrap_or_else(|e| panic!("template {template}: {e}"));
+        Case {
+            template: template.to_string(),
+            name: b["name"].clone(),
+            text,
+        }
+    }
+}
+
+/// The scenario name of a generated case: template, the head of the Oracle id and a form.
+pub fn case_name(template: &str, f: &face::Face, form: &str) -> String {
+    let head = f.oracle_id.get(..8).unwrap_or(&f.oracle_id);
+    let form = if form.is_empty() {
+        String::new()
+    } else {
+        format!("-{form}")
+    };
+    format!("tpl-{template}-{head}{form}")
+}
+
+/// Every seat passes once, starting with seat `c` (four seats).
+pub fn pass_round(c: usize) -> String {
+    (0..4)
+        .map(|k| format!("p{} pass", (c - 1 + k) % 4 + 1))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// What an expander made: the cases, and the cards it met that cannot be played yet.
+#[derive(Default)]
+pub struct Expansion {
+    pub cases: Vec<Case>,
+    pub unsupported: usize,
+}
+
+/// A template: its name, its expander and the wrong engines it must fail under.
+pub struct Spec {
+    pub name: &'static str,
+    pub expand: fn(&face::Corpus) -> Expansion,
+    pub wrong: &'static [Mutation],
+}
+
+/// The templates, in the order `gx-template --all` runs them.
+pub const SPECS: &[Spec] = &[
+    Spec {
+        name: "block-matrix",
+        expand: block::expand,
+        wrong: &[Mutation::NoFlying],
+    },
+    Spec {
+        name: "short-pool",
+        expand: pool::expand,
+        wrong: &[Mutation::RealFlexPipsUnread],
+    },
+    Spec {
+        name: "sacrifice-cost",
+        expand: sacrifice::expand,
+        wrong: &[
+            Mutation::OriginAdditionalCostUnchecked,
+            Mutation::AdditionalCostUnchecked,
+        ],
+    },
+];
+
+/// Judges each case on a fresh engine with `wrong` on (`Mutation::None` for the real one).
+pub fn run_cases(cases: &[Case], pin: &Pin, wrong: Mutation) -> Vec<Verdict> {
+    cases
+        .iter()
+        .map(|c| judge(c, pin, &mut CoreEngine::mutant(wrong)))
+        .collect()
 }

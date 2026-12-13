@@ -60,6 +60,10 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
                 gx_ir::effect::Effect::PayPerCounter(p, _) => parts_colours(&p.cost.parts),
                 gx_ir::effect::Effect::PayBy(p) => parts_colours(&p.pay.cost.parts),
                 gx_ir::effect::Effect::ModalPick(p) => cost_colours(&p.surcharge),
+                gx_ir::effect::Effect::ModalWeighted(w) => w
+                    .costs
+                    .iter()
+                    .fold(cost_colours(&w.pick.surcharge), |m, c| m | cost_colours(c)),
                 gx_ir::effect::Effect::Continuous(x) => granted_colours(&x.changes),
                 _ => 0,
             };
@@ -69,6 +73,13 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
     match a {
         Ability::Activated { cost, body, .. } => parts_colours(&cost.parts) | pay(body),
         Ability::Spell(body) | Ability::Triggered { body, .. } => pay(body),
+        // CR 903.4: the coloured symbols a cost change prints count.
+        Ability::CostMod(m) => m
+            .pips
+            .iter()
+            .filter_map(|(c, _)| *c)
+            .filter(|c| (*c as u8) < 5)
+            .fold(0, |b, c| b | 1u8 << (c as u8)),
         Ability::Enter(e) => {
             let mut bits = 0u8;
             for (_, v) in &e.counters {

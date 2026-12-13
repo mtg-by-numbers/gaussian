@@ -88,6 +88,9 @@ pub enum LegWord {
     /// `cost tap N "FILTER"`: tap N untapped permanents its controller
     /// controls that pass the filter, the source too if it does (CR 602.2b).
     Tap(u16, FilterWords),
+    /// `cost tap-x "FILTER"`: tap as many such permanents as the announced X
+    /// (CR 107.3a, 602.2b).
+    TapX(FilterWords),
     /// `cost tap-power N "FILTER"`: tap any number of untapped creatures
     /// other than the source whose total power is at least N (CR 702.122a).
     TapPower(u16, FilterWords),
@@ -145,6 +148,9 @@ pub enum LegWord {
     RequiresControl(u16, FilterWords),
     /// `requires-same-name "FILTER" N` (CR 602.5b, 201.2): never paid.
     RequiresSameName(u16, FilterWords),
+    /// `activate-only-if-total power|powers|yard N "FILTER"` (CR 602.5b): the
+    /// leg kind, the count and the filter; never paid.
+    RequiresTotal(u8, u16, FilterWords),
     /// `reduce-each "FILTER" N`: N generic less per permanent (CR 601.2f, 118.7).
     ReduceEach(u8, FilterWords),
     /// `reduce-if "FILTER" K N`: N generic less while one opponent has K such.
@@ -539,13 +545,15 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             | LegWord::Discard(_, f)
             | LegWord::DiscardRandom(_, f)
             | LegWord::Tap(_, f)
+            | LegWord::TapX(f)
             | LegWord::TapPower(_, f)
             | LegWord::MoveToHand(_, f)
             | LegWord::MoveToExile(_, f)
             | LegWord::ExileFromGraveyard(_, f)
             | LegWord::ReturnFromGraveyard(_, f)
             | LegWord::RequiresControl(_, f)
-            | LegWord::RequiresSameName(_, f) => Some(f),
+            | LegWord::RequiresSameName(_, f)
+            | LegWord::RequiresTotal(_, _, f) => Some(f),
             _ => None,
         });
     let aims = d

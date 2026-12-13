@@ -9,7 +9,8 @@
 //! The set's `ControlledBy(One(p))` conjunct is taken out: the choice offers only
 //! the chooser's own permanents. A set that does not say `p` controls them
 //! refuses `shape:choose another player's permanents`; a later read of either
-//! result, a move onto the battlefield and a count that is not a constant keep
+//! result (but for a "when you do" that names the act's result, which the
+//! compiler decides, CR 603.12), a move onto the battlefield and a count that is not a constant keep
 //! their refusals.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
@@ -97,20 +98,22 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
 }
 
 /// Whether a node of `v` names result `r`: a selection, a transition or a
-/// reflexive "when you do" of it.
-fn reads(v: &Value, r: i64) -> bool {
+/// reflexive "when you do" of it. With `trigger_ok`, a reflexive trigger's own
+/// `performed` does not count (CR 603.12: it reads that the act was done, the
+/// compiler decides whether it was); what its body reads still does.
+fn reads(v: &Value, r: i64, trigger_ok: bool) -> bool {
     if r == UNUSED {
         return false;
     }
     let hit = match kind(v) {
         Some("Selected") => args(v).int() == Some(r),
         Some("Transition" | "Result") => field(args(v), "result").int() == Some(r),
-        Some("ReflexiveTrigger") => field(args(v), "performed").int() == Some(r),
+        Some("ReflexiveTrigger") => !trigger_ok && field(args(v), "performed").int() == Some(r),
         _ => false,
     };
     hit || match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| reads(x, r)),
-        Value::Arr(xs) => xs.iter().any(|x| reads(x, r)),
+        Value::Obj(m) => m.iter().any(|(_, x)| reads(x, r, trigger_ok)),
+        Value::Arr(xs) => xs.iter().any(|x| reads(x, r, trigger_ok)),
         _ => false,
     }
 }
@@ -161,7 +164,7 @@ fn has_control(v: &Value) -> bool {
 }
 
 fn lower(p: &Pair<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
-    if tail.iter().any(|x| reads(x, p.results.0) || reads(x, p.results.1)) {
+    if tail.iter().any(|x| reads(x, p.results.0, true) || reads(x, p.results.1, false)) {
         return Err(shape("choose act result read"));
     }
     let player = player_ref(p.player)?;

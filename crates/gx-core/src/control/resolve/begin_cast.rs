@@ -97,7 +97,18 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if flags & cast_flag::SUSPEND != 0 {
         cast::suspend::begin_resolving(cx, ctl, (card, free), (face, mode))?;
     } else if flags & cast_flag::NEW_TARGETS != 0 {
-        cast::begin_new_targets(cx, ctl, card)?;
+        // CR 707.10c, 112.2: for a copy (`mode` 1, `exec::faces`) its
+        // controller chooses, who need not be the player whose ability
+        // resolves; a changed target (CR 115.7a) is the resolving player's.
+        let by = if mode == 1 {
+            cx.g.regions()
+                .slots
+                .get(usize::from(card.slot))
+                .map_or(ctl, |s| s.controller())
+        } else {
+            ctl
+        };
+        cast::begin_new_targets(cx, by, card)?;
     } else if flags & cast_flag::TRANSFORMED != 0 {
         cast::begin_resolving_transformed(cx, ctl, card, free)?;
     } else if flags & cast_flag::MADNESS != 0 {

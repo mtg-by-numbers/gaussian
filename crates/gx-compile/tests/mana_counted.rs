@@ -192,3 +192,81 @@ fn a_counted_choice_of_colour_in_a_spell_is_chosen_on_resolution() {
         assert!(row.words.contains(&base(ty)), "type {ty}: {:?}", row.words);
     }
 }
+
+/// CR 106.4, 107.1b, 122.1, 208.1: an amount read from the source's power or
+/// its counters is a `GET` or `COUNT_COUNTERS` of `ctx.self` ahead of the
+/// computed word, and a number below 0 is clamped to 0 before the word is built.
+#[test]
+fn an_amount_read_from_the_source_is_clamped_at_zero() {
+    use gx_ir::arith::Expr;
+    use gx_ir::effect::Counter;
+    use gx_ir::filter::{ObjRef, Prop};
+    use gx_ir::value::Value;
+    for (expr, read) in [
+        (Expr::Of(Prop::Power, ObjRef::Source), Opcode::Get),
+        (Expr::CountersOn(Some(Counter::Charge), ObjRef::Source), Opcode::CountCounters),
+    ] {
+        let card = Card {
+            types: vec![CardType::Creature],
+            abilities: vec![tap_body(Effect::AddManaCounted {
+                mana: gx_ir::effect::Mana::C,
+                per: 1,
+                count: Value::Expr(Box::new(expr)),
+            })],
+            ..Card::default()
+        };
+        let row = compile(&card, &Subtypes::default()).expect("the amount compiles");
+        let a = &row.abilities[0];
+        assert!(a.mana, "605.1a: a mana ability");
+        let ins = decoded(&a.ops);
+        let at = |o: Opcode| ins.iter().position(|i| i.op == o);
+        let (r, mx, mn) = (at(read), at(Opcode::Max), at(Opcode::Min));
+        assert!(r < mx && mx < mn, "read, clamp at 0, cap: {ins:?}");
+        assert_eq!(adds_from_register(&a.ops), 1);
+    }
+}
+
+/// CR 608.2h, 605.3b: a mana ability that sacrifices its source and reads the
+/// source's counters or power would read it after it left, with no last-known
+/// row held for a mana ability: refused by name, never a wrong number.
+#[test]
+fn a_sacrificed_source_read_after_it_left_refuses() {
+    use gx_ir::arith::Expr;
+    use gx_ir::effect::Counter;
+    use gx_ir::filter::{ObjRef, ObjSet, Prop};
+    use gx_ir::value::Value;
+    for expr in [
+        Expr::Of(Prop::Power, ObjRef::Source),
+        Expr::CountersOn(Some(Counter::Charge), ObjRef::Source),
+    ] {
+        let card = Card {
+            types: vec![CardType::Artifact],
+            abilities: vec![Ability::Activated {
+                cost: Cost {
+                    parts: vec![
+                        CostPart::Tap,
+                        CostPart::Sacrifice {
+                            set: ObjSet::One(ObjRef::Source),
+                            count: 1,
+                        },
+                    ],
+                },
+                limits: Limits::default(),
+                body: Body {
+                    targets: Vec::new(),
+                    effects: vec![Effect::AddManaCounted {
+                        mana: gx_ir::effect::Mana::C,
+                        per: 1,
+                        count: Value::Expr(Box::new(expr)),
+                    }],
+                    ..Default::default()
+                },
+            }],
+            ..Card::default()
+        };
+        assert_eq!(
+            compile(&card, &Subtypes::default()).err().as_deref(),
+            Some("engine:counters as it last existed")
+        );
+    }
+}

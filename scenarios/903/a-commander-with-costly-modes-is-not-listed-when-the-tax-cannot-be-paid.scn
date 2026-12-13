@@ -1,0 +1,46 @@
+# Four seats: a commander whose modes each cost extra is cast once ({1} and the
+# cheapest mode's {1}), returns to the command zone, and is listed again only
+# when its printed cost, the {2} tax and the cheapest mode together can be paid
+# (CR 903.8, 700.2h, 601.2f). Five mana pays the first cast and leaves three: one short.
+scenario a-commander-with-costly-modes-is-not-listed-when-the-tax-cannot-be-paid
+cites 903.8 700.2h 601.2f
+source cr-rule 700.2h
+seats 4
+format commander
+tag cast modes cost commander multiplayer
+def "Levy Regent" instant cost {1} modes 2 modes-pick 1 1 mode-costs {1},{2} does "RET"
+
+[setup]
+commander p1 "Levy Regent" as @regent
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {C}{C}{C}{C}{C}
+
+[actions]
+p1 cast @regent mode 0
+
+[expect]
+pool p1 3
+zone @regent stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @regent graveyard
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @regent command
+decision p1 priority main1
+not-castable @regent

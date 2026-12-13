@@ -66,9 +66,59 @@ pub const CRIMES: u16 = 17;
 /// (CR 700.11), from any zone: the row's eleventh open id, written beside
 /// `ZoneMove` rows in `gx-core::act::tally`.
 pub const DESCENDED: u16 = 18;
+/// Tokens the seat created this turn (CR 111.2), whoever they enter under:
+/// the row's twelfth open id, written beside `Cause::Create` `ZoneMove` rows in
+/// `gx-core::act::tally`.
+pub const TOKENS_CREATED: u16 = 19;
+/// The opponents the seat attacked this turn (CR 508.6, 500.4), a mask: bit
+/// `s` is set once a creature the seat controls is declared as an attacker of
+/// seat `s` (the row's thirteenth open id, written beside `DeclareAttacker`
+/// rows in `gx-core::act::tally`). A planeswalker or a battle attacked sets
+/// none (CR 508.1b); a creature put onto the battlefield attacking did not
+/// attack (CR 508.4). The number is not a count: a read carries
+/// [`BIT_COUNT`], which `GET_TALLY` answers with the bits set.
+pub const OPPONENTS_ATTACKED: u16 = 20;
+/// Every this-turn tally id above, with its name: the registry the id
+/// test reads (no id twice, every constant listed, every id under
+/// [`WATCH_FROM`]). A new tally is a line here.
+pub const ALL: &[(u16, &str)] = &[
+    (LIFE_GAINED, "LIFE_GAINED"),
+    (DRAWS, "DRAWS"),
+    (CASTS, "CASTS"),
+    (DAMAGE_TAKEN, "DAMAGE_TAKEN"),
+    (LIFE_LOST, "LIFE_LOST"),
+    (CREATURES_DIED, "CREATURES_DIED"),
+    (NONLAND_ENTERED, "NONLAND_ENTERED"),
+    (LEFT_BATTLEFIELD, "LEFT_BATTLEFIELD"),
+    (CREATURE_LEFT_BATTLEFIELD, "CREATURE_LEFT_BATTLEFIELD"),
+    (CREATURE_DIED_CONTROLLED, "CREATURE_DIED_CONTROLLED"),
+    (CREATURE_ENTERED, "CREATURE_ENTERED"),
+    (FREERUNNING_DAMAGE, "FREERUNNING_DAMAGE"),
+    (SPEED_TRIGGERED, "SPEED_TRIGGERED"),
+    (NONCREATURE_SPELLS_CAST, "NONCREATURE_SPELLS_CAST"),
+    (INSTANT_SORCERY_SPELLS_CAST, "INSTANT_SORCERY_SPELLS_CAST"),
+    (SACRIFICES, "SACRIFICES"),
+    (CRIMES, "CRIMES"),
+    (DESCENDED, "DESCENDED"),
+    (TOKENS_CREATED, "TOKENS_CREATED"),
+    (OPPONENTS_ATTACKED, "OPPONENTS_ATTACKED"),
+];
+
 /// The tallies `act` writes only for a program that reads them
-/// (`Program::tally_reads`), a mask by id: [`DESCENDED`].
-pub const GATED: u64 = 1 << DESCENDED;
+/// (`Program::tally_reads`), a mask by id: [`DESCENDED`], [`TOKENS_CREATED`],
+/// [`OPPONENTS_ATTACKED`].
+pub const GATED: u64 = 1 << DESCENDED | 1 << TOKENS_CREATED | 1 << OPPONENTS_ATTACKED;
+
+/// The ids whose stored number is a mask of seats, not a count: a read must
+/// carry [`BIT_COUNT`] (a read without it is a compile error).
+pub const MASKS: u64 = 1 << OPPONENTS_ATTACKED;
+
+/// Whether a read of tally `id` is one the id allows: a mask of seats
+/// ([`MASKS`]) is read only with [`BIT_COUNT`], and no other id carries it.
+pub fn readable(id: u16) -> bool {
+    let mask = MASKS & (1u64 << (id & 0xFF).min(63)) != 0;
+    mask == (id & BIT_COUNT != 0)
+}
 
 /// The guard against a silent zero: an engine read of tally `id` (flags
 /// ignored) whose id is gated asserts the program's `reads` mask holds it, so
@@ -79,10 +129,14 @@ pub fn assert_read(reads: u64, id: u16) {
         GATED & (1 << (id & 0xFF).min(63)) == 0 || reads & (1 << (id & 0xFF)) != 0,
         "tally {id} is read but not in Program::tally_reads"
     );
+    debug_assert!(
+        MASKS & (1 << (id & 0xFF).min(63)) == 0 || id & BIT_COUNT != 0,
+        "tally {id} is a mask of seats and is read without BIT_COUNT"
+    );
 }
 
 /// The first id of the watched filters (#4400): watch `k` of the program counts
-/// in id `WATCH_FROM + k`. Ids 19 to 23 stay free; ids from
+/// in id `WATCH_FROM + k`. Ids 21 to 23 stay free; ids from
 /// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
 /// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
 /// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).
@@ -107,6 +161,10 @@ pub mod edge {
     /// A permanent put into a graveyard from the battlefield (CR 700.4): read
     /// as it last was there (CR 608.2h).
     pub const DIED: u8 = 1;
+    /// A creature declared as an attacker (CR 508.1a): counted as the
+    /// declaration is made, as it was then; not one put onto the battlefield
+    /// attacking (CR 508.4).
+    pub const ATTACKED: u8 = 2;
 }
 
 /// One watched filter: the permanents that cross `edge` under a seat's control
@@ -114,7 +172,7 @@ pub mod edge {
 /// filter holds no controller test.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Watch {
-    /// [`edge::ENTERED`] or [`edge::DIED`].
+    /// [`edge::ENTERED`], [`edge::DIED`] or [`edge::ATTACKED`].
     pub edge: u8,
     /// What the permanent must be.
     pub filter: crate::filter::Filter,
@@ -124,6 +182,10 @@ pub struct Watch {
 /// the tally summed over every seat of the game, a seat that left included,
 /// in place of the named seat's ("a creature died this turn", CR 700.4).
 pub const EVERY_SEAT: u16 = 0x100;
+/// A flag on an id `GET_TALLY` reads: the number of bits set in the stored
+/// mask, not the number (`OPPONENTS_ATTACKED`, CR 508.6). The id must carry it
+/// when it is in [`MASKS`].
+pub const BIT_COUNT: u16 = 0x1000;
 /// A flag on a [`super::cond::TURN_HISTORY`] row's id: the row holds when
 /// some opponent of the controller still in the game has a tally that
 /// compares as the row says ("if an opponent lost life this turn", CR 102.2,
@@ -133,6 +195,10 @@ pub const ANY_OPPONENT: u16 = 0x400;
 /// while the controller is the active player ("the first time during each of
 /// your turns", CR 102.1, 603.2).
 pub const YOUR_TURN: u16 = 0x200;
+/// A flag on a [`super::cond::TALLY_NTH`] row's id: the count holds only
+/// while the event's player is the active player ("the first time during each
+/// of their turns", CR 102.1, 603.2).
+pub const EVENT_TURN: u16 = 0x2000;
 
 /// Set in the `n` of a [`super::leg::REQUIRES_CONTROL`] leg that compares a
 /// this-turn tally with a constant instead of counting permanents (CR 602.5b,

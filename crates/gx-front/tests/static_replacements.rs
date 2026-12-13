@@ -115,24 +115,18 @@ fn every_other_shape_keeps_the_refusal() {
         }))
     );
 
-    // The recipient must be the source, not any permanent.
+    // Combat damage to any creature is no M1 shape: the general arm of the
+    // M1P-8a lane lowers it over objects only (issue 2726).
     let other = r#"{"Objects":{"kind":"CardType","args":"Creature"}}"#;
     let a = replacement(
         "Battlefield",
         &damage_event("Combat", other, ANY),
         &[effect(4294967295, &modify(r#"{"PreventDamage":"All"}"#))],
     );
-    assert_eq!(refusal(&a), Some("Ability::Replacement".to_owned()));
-
-    // A test on the source ("creatures it blocks") is another rule.
-    let blocking = r#"{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},
-        {"kind":"SameObject","args":{"kind":"Source"}}]}"#;
-    let a = replacement(
-        "Battlefield",
-        &damage_event("Combat", SELF, blocking),
-        &[effect(4294967295, &modify(r#"{"PreventDamage":"All"}"#))],
-    );
-    assert_eq!(refusal(&a), Some("Ability::Replacement".to_owned()));
+    assert!(matches!(
+        ability::ability(&a),
+        Ok(Ability::Replacement(Repl::PreventDamage { players: None, .. }))
+    ));
 
     // The prevention body must be the whole body.
     let a = replacement(

@@ -1,0 +1,44 @@
+# A land that may enter tapped as a copy of a land copies another one of itself that
+# copied nothing. The copied ability is asked too (CR 707.5, 614.5); declining it keeps
+# the entry as the first answer left it: that card, tapped (CR 614.12, 616.1).
+scenario a-tapped-copy-stays-tapped-when-the-copied-cards-own-copy-is-declined
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag copy entry oracle
+def "Stand-in Mire" oracle 4001b868-ada1-43f4-92e2-27ab0e80c913
+def "Stand-in Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p3 battlefield "Stand-in Mire" as @first
+card p2 battlefield "Stand-in Field" as @field
+card p1 hand "Stand-in Mire" as @second
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @second
+
+[expect]
+decision p1 choose
+offered choose @first
+
+[actions]
+p1 choose @first
+
+[expect]
+decision p1 choose
+not-offered choose @first
+offered choose @field
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @second battlefield
+tapped @second

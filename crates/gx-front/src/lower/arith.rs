@@ -7,6 +7,7 @@
 //! | `Aggregate` of `Maximum` or `Sum` | `Expr::Most`, `Sum` over a set of a power, toughness or mana value | 208.1, 202.3 |
 //! | `CountPlayers` of all players or the opponents of you | `Expr::Players` | 102.1 |
 //! | `PlayerNumber` `Life` of a player the lowering names | `Expr::Life` | 119.1 |
+//! | `CountPlayers` of `OpponentsAttackedBy` the ability's controller, `ThisTurn` | `Expr::OpponentsAttacked` | 508.6, 500.4 |
 //! | `PartySize` of a player | `Expr::PartySize` | 700.8a, 700.8b |
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
@@ -50,6 +51,7 @@ pub const KINDS: &[&str] = &[
     "Aggregation::Maximum",
     "Aggregation::Sum",
     "Expr::CountPlayers",
+    "PlayerSet::OpponentsAttackedBy",
     "Expr::PlayerNumber",
     "PlayerNumber::Life",
     "PlayerNumber::CommanderColorIdentity",
@@ -77,7 +79,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/15";
+pub const VERSION: &str = "arith/17";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -120,6 +122,9 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),
         "Divide" => divide(args(v)),
         "Aggregate" => aggregate(args(v))?,
+        "CountPlayers" if kind(args(v)) == Some("OpponentsAttackedBy") => {
+            opponents_attacked(args(args(v)))
+        }
         "CountPlayers" => match player_set(args(v)) {
             Ok(p @ (PlayerSet::All | PlayerSet::Opponents(gx_ir::filter::PlayerRef::You))) => {
                 Ok(Expr::Players(p))
@@ -159,6 +164,18 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             Ok(n)
         }
     }))
+}
+
+/// CR 508.6, 500.4: `OpponentsAttackedBy` of the ability's controller this
+/// turn is the number of different opponents it attacked. Another attacker or
+/// another window refuses by the set's name, as does the set used as players
+/// (`player_set`).
+fn opponents_attacked(a: &Value) -> Result<Expr, Refusal> {
+    let by = player_ref(a.get("attacker").unwrap_or(&Value::Null));
+    match (by, a.get("window").and_then(Value::str)) {
+        (Ok(PlayerRef::You), Some("ThisTurn")) => Ok(Expr::OpponentsAttacked(PlayerRef::You)),
+        _ => Err("PlayerSet::OpponentsAttackedBy".to_owned()),
+    }
 }
 
 /// `Multiply`, `Add` or `Subtract` of two numbers.
@@ -343,14 +360,15 @@ fn player_counters(a: &Value) -> Result<Expr, Refusal> {
 }
 
 /// `Moved(i)` when `v` is `Query { index: 0, objects: Transition }` whose
-/// `Transition` the `m1_thisway` lane resolved to effect `i`; `None` for any
+/// `Transition` the `m1_thisway` lane resolved to effect `i` (or an `Observed`
+/// the `reveal_top` lane marked); `None` for any
 /// other object or an unresolved reference (its kind keeps the refusal).
 fn moved_one(v: &Value) -> Option<ObjSet> {
     let a = args(v);
     let objects = a.get("objects")?;
     if kind(v) != Some("Query")
         || a.get("index").and_then(Value::int) != Some(0)
-        || kind(objects) != Some("Transition")
+        || !matches!(kind(objects), Some("Transition" | "Observed"))
     {
         return None;
     }

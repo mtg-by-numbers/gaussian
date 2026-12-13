@@ -77,7 +77,7 @@ fn a_face_down_held_card_is_turned_up_to_be_cast() {
 }
 
 /// CR 121.6a: an empty library exiles nothing. Face down needs the held window,
-/// and a bit above it is refused by name.
+/// and a bit above the watch field (bit 13) is refused by name.
 #[test]
 fn the_face_down_bit_is_the_held_windows() {
     let mut w = World::new();
@@ -85,7 +85,7 @@ fn the_face_down_bit_is_the_held_windows() {
     let exiled = w.g.zones[usize::from(zone::exile(4))].len;
     w.held(1, 3, 1, HELD | DOWN);
     assert_eq!(w.g.zones[usize::from(zone::exile(4))].len, exiled);
-    for window in [NEXT_TURN | DOWN, HELD | 1 << 8] {
+    for window in [NEXT_TURN | DOWN, HELD | 1 << 13] {
         let r = w.try_impulse(1, 1, window);
         assert!(matches!(r, Err(ExecError::Operand { .. })), "{window}");
     }

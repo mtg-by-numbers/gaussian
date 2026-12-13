@@ -3,6 +3,7 @@
 //!
 //! | Parser kind | IR | CR |
 //! |---|---|---|
+//! | `TransitionWhere { Before, result: r, from: Library, to: Graveyard }` over the rest of a look | `ObjSet::Moved(i)`, `i` the look's effect index (`library::look_read::rest_mark`) | 608.2c, 401.4, 400.7j, 701.20a |
 //! | `One(Result { phase: After, result: r, index: 0 })` over a `Move` of `Selected` (a search's found card) to the battlefield, a hand or a graveyard | `ObjSet::Moved(i)`, `i` the move's effect index | 400.7, 608.2c |
 //!
 //! The release names the move by its `result` id; the node is resolved like
@@ -18,20 +19,25 @@
 use super::lanes::m1_thisway::{EFFECT, Swap, with};
 use crate::json::Value;
 use crate::lower::ability::instructions;
+use crate::lower::library::look_read;
 use crate::lower::{args, kind, shape};
 
 /// The zones a found card is put into whose new object a later read finds.
 const ZONES: &[&str] = &["Battlefield", "OwnersHand", "OwnersGraveyard"];
 
-/// Whether `n` is `One(Result { After, index 0 })`: a node [`resolve`] may mark.
+/// Whether `n` is `One(Result { After, index 0 })` or the count of a look's
+/// rest: a node [`resolve`] may mark.
 pub(in crate::lower) fn is_read(n: &Value) -> bool {
-    kind(n) == Some("One") && kind(args(n)) == Some("Result")
+    (kind(n) == Some("One") && kind(args(n)) == Some("Result")) || look_read::is_rest(n)
 }
 
 /// `n` as a marked `Transition` of the earlier `Move` of found cards in
 /// `ins[..j]` that it names, with that move's effect index; `Ok(None)` for any
 /// other node, left for its own hook.
 pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    if look_read::is_rest(n) {
+        return look_read::rest_mark(ins, j, n);
+    }
     if !is_read(n) {
         return Ok(None);
     }

@@ -251,6 +251,10 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
                 }
             }
             (M::FrontCostDropped, 2) => r.face.mana_value = 0,
+            (M::FlipShowsBottomHalf, 2) => {
+                r.face.power = face.power;
+                r.face.toughness = face.toughness;
+            }
             (M::ModalAsNormal, 4) => r.layout = 0,
             (M::MdfcBackLandUnplayable, 4) if face.types & LAND != 0 => r.layout = 0,
             (M::PutTransformedIgnoresLayout, l) if l != 3 && l != 4 => r.layout = 3,

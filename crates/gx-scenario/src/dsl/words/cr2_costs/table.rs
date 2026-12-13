@@ -31,6 +31,11 @@ pub const WORDS: &[Word] = &[
         help: "cost-reduce-where \"{1}\" you|opponents|all \"FILTER\": spells that pass the filter cost less (CR 601.2f, 118.7)",
     },
     Word {
+        name: "cost-reduce-coloured-only",
+        parse: cost_reduce_coloured_only,
+        help: "cost-reduce-coloured-only \"{W}{U}\" you|opponents|all \"FILTER\": spells that pass the filter cost less coloured mana only, never generic (CR 601.2f, 118.7)",
+    },
+    Word {
         name: "cost-increase",
         parse: cost_increase,
         help: "cost-increase \"{1}\" you|opponents|all [\"TYPES\"]: spells cost more (CR 118.7)",
@@ -99,6 +104,11 @@ pub const WORDS: &[Word] = &[
         name: "requires-same-name",
         parse: requires_same_name,
         help: "requires-same-name \"FILTER\" N: the last activated ability only while you control N permanents passing FILTER that share one name (CR 602.5b, 201.2)",
+    },
+    Word {
+        name: "activate-only-if-total",
+        parse: activate_only_if_total,
+        help: "activate-only-if-total power|powers|yard N \"FILTER\": the last activated ability only while the total power of, or the different powers among, the permanents you control passing FILTER reach N, or N cards of your graveyard pass FILTER (CR 602.5b, 208.1, 404.1)",
     },
     Word {
         name: "reduce-each",

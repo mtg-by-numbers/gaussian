@@ -9,19 +9,22 @@ mod cells;
 pub(super) mod coupled;
 mod each;
 mod legs;
-mod manatrig;
+pub(super) mod manatrig;
 pub mod proved;
 mod slot;
+mod word;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
 use legs::Budget;
-pub(crate) use legs::{claimed_pools, has_tap_pool};
-pub(crate) use slot::{SlotMana, life_cost, slot_mana, unmerge_unit};
+pub(crate) use legs::{Met, SkipSlots, claimed_pools, has_tap_pool, shares};
+pub(crate) use slot::{MultiShape, SlotMana, life_cost, slot_mana, unmerge_unit};
 use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
 };
+pub(crate) use word::yield_of;
+pub(super) use word::{chosen_ty, yield_chosen};
 
-pub(crate) use branch::counted_yield;
+pub(crate) use branch::{counted_yield, fold_end};
 use branch::{
     has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, unmerge_branched,
     unmerge_units,
@@ -35,40 +38,6 @@ use gx_state::rng::ChanceSource;
 use super::{Ctx, GameStore, StepError, ability_of, each, mana_mask, try_ready, walk};
 use crate::mana::{self, Supply};
 
-/// The mana word an `ADD_MANA` op adds when its amount is a constant or an
-/// immediate (a register amount is not known before the ability runs).
-pub(crate) fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
-    use gx_prog::op::{Arg, Instr, Opcode};
-    if !op.is(Opcode::AddMana) {
-        return None;
-    }
-    let ins = Instr::decode(op).ok()?;
-    match ins.args.get(1)? {
-        Arg::Const(k) => consts.get(*k as usize).copied(),
-        Arg::Imm(v) => Some(u32::from(*v)),
-        _ => None,
-    }
-}
-
-/// `yield_of` with `chosen` and Snow supertype applied (CR 607.2, 106.1,
-/// 107.4h, 205.4g): unresolved `CHOSEN` returns `None` (CR 106.5).
-#[inline]
-pub(super) fn yield_chosen(op: Op, consts: &[u32], (chosen, snow): (u8, bool)) -> Option<u32> {
-    let w = yield_of(op, consts)?;
-    let w = mana::resolved(w, (chosen < unit::TYPES as u8).then_some(chosen))?;
-    Some(mana::with_snow(w, snow))
-}
-
-/// The colour index the permanent in `slot` chose as it entered, as the mana
-/// type nibble a `mana::CHOSEN` word resolves to (CR 607.2), or
-/// [`unit::NO_TYPE`] when it chose none (CR 106.5).
-pub(super) fn chosen_ty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-) -> u8 {
-    crate::chosen::chosen_colour(cx.g, usize::from(slot)).unwrap_or(unit::NO_TYPE)
-}
-
 /// Classification of one op for mana-potential scans (single opcode check;
 /// decodes only `ADD_MANA`).
 enum ManaOp {
@@ -78,7 +47,7 @@ enum ManaOp {
 }
 
 #[inline]
-fn classify_op(op: Op, consts: &[u32], src: (u8, bool)) -> ManaOp {
+fn classify_op(op: Op, consts: &[u32], src: (u16, bool)) -> ManaOp {
     if let Some(w) = yield_chosen(op, consts, src) {
         ManaOp::Add(w)
     } else if is_flow_op(&op) {
@@ -103,7 +72,7 @@ pub(super) enum SingleAdd {
 /// Reads an ability as a single unbranched constant `ADD_MANA` word in one
 /// pass over its ops (used by [`alts::Alts::note`] for sources with `>= 2`
 /// ready cost-free mana abilities).
-pub(super) fn single_add(ab: &Ability<'_>, src: (u8, bool)) -> SingleAdd {
+pub(super) fn single_add(ab: &Ability<'_>, src: (u16, bool)) -> SingleAdd {
     use gx_prog::op::Opcode;
     let mut out = None;
     for &op in ab.effect.ops {
@@ -149,7 +118,8 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
-    src: (u8, bool),
+    me: Option<u16>,
+    src: (u16, bool),
 ) {
     let (mut first, mut counted) = (None, false);
     for &op in ab.effect.ops {
@@ -174,7 +144,7 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         mana::merge(cells, w);
     }
     if counted {
-        merge_counted(cx, cells, ab, seat, src.1);
+        merge_counted(cx, cells, ab, seat, me, src.1);
     }
 }
 
@@ -187,7 +157,7 @@ fn unmerge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
-    src: (u8, bool),
+    src: (u16, bool),
 ) -> bool {
     if cells.iter().any(|&c| unit::count(c) == 0xffff) || cells.iter().all(|&c| unit::count(c) > 0)
     {
@@ -298,8 +268,7 @@ impl SlotPot {
         self.fixed_sac_len = 0;
         self.contributed = [0; super::SLOT_WORDS];
         self.flex_contributed = [0; super::SLOT_WORDS];
-        // CR 106.12a: mana triggers prevent O(1) removal; `without_slot` recomputes.
-        self.overflowed = cx.env.derive.prog.has_mana_trigger();
+        self.overflowed = false;
         let skip = bar.reserved();
         let lost = bar.lost.as_ref();
         let has_flex = cx.env.derive.prog.features().flex_mana;
@@ -327,7 +296,7 @@ impl SlotPot {
                     if each::fixed(cx, slot, want, &ab) {
                         self.mark_contributed(slot);
                         let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-                        merge_all(cx, &mut self.full.cells, &ab, seat, src);
+                        merge_all(cx, &mut self.full.cells, &ab, seat, Some(slot), src);
                     } else {
                         self.add_source(cx, seat, slot, lost, &mut budget)?;
                     }
@@ -351,7 +320,9 @@ impl SlotPot {
             self.overflowed |= self.full.coupled.len != 0;
         }
         if cx.env.derive.prog.has_mana_trigger() {
-            manatrig::bonus(cx, seat, [skip, None], lost, 0, &mut self.full.cells)?;
+            // CR 106.12a: a trigger in play prevents O(1) removal; `without_slot` recomputes.
+            let cells = &mut self.full.cells;
+            self.overflowed |= manatrig::bonus(cx, seat, [skip, None], lost, 0, cells)?;
         }
         Ok(())
     }
@@ -438,7 +409,7 @@ pub(crate) fn one_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     snow: bool,
 ) -> Option<u16> {
     let mut out = None;
-    let src = (unit::NO_TYPE, snow);
+    let src = (u16::from(unit::NO_TYPE), snow);
     for &op in ab.effect.ops {
         match classify_op(op, ab.effect.consts, src) {
             ManaOp::Add(w) => {
@@ -593,41 +564,6 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let _ = try_potential_into_without(cx, seat, (skip, lost), s);
 }
 
-/// A set of slots a supply walk leaves out.
-///
-/// The two-slot array is the common case (a reserved `{T}` source and the
-/// source a cost leg is about to sacrifice); a slot bitmask names any number
-/// of them, for the attackers whose tap (CR 508.1f) removes them from the
-/// supply an attack cost must be paid from (CR 508.1g-508.1h).
-pub(crate) trait SkipSlots: Copy {
-    /// Whether `slot` is left out of the walk.
-    fn skipped(&self, slot: u16) -> bool;
-}
-
-impl SkipSlots for [Option<u16>; 2] {
-    #[inline]
-    fn skipped(&self, slot: u16) -> bool {
-        self.contains(&Some(slot))
-    }
-}
-
-/// Up to four slots: the permanents an alternative cost taps together (CR
-/// 601.2h) leave the supply the mana window is paid from.
-impl SkipSlots for [Option<u16>; 4] {
-    #[inline]
-    fn skipped(&self, slot: u16) -> bool {
-        self.contains(&Some(slot))
-    }
-}
-
-impl SkipSlots for [u32; super::SLOT_WORDS] {
-    #[inline]
-    fn skipped(&self, slot: u16) -> bool {
-        self.get(usize::from(slot) / 32)
-            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
-    }
-}
-
 /// Fallible [`potential_into_without`]: propagates view-pool capacity stalls (D5).
 #[inline]
 pub(crate) fn try_potential_into_without<
@@ -642,10 +578,21 @@ pub(crate) fn try_potential_into_without<
     without: (S, Option<&super::bar::Lost>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    try_potential_into_without_life(cx, seat, without, 0, s)
+    try_potential_into_without_life(cx, seat, without, 0, (s, None))
 }
 
-/// [`try_potential_into_without`] with `extra_life` already committed (CR 119.4).
+/// [`try_potential_into`], and into `met` what the walk met.
+pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    s: &mut Supply,
+    met: &mut Met,
+) -> Result<(), StepError> {
+    try_potential_into_without_life(cx, seat, ([None, None], None), 0, (s, Some(met)))
+}
+
+/// [`try_potential_into_without`] with `extra_life` already committed (CR 119.4),
+/// and what the walk met into `met`, if the caller asks.
 #[inline]
 pub(crate) fn try_potential_into_without_life<
     J: Journal,
@@ -658,7 +605,7 @@ pub(crate) fn try_potential_into_without_life<
     seat: u8,
     (skip, lost): (S, Option<&super::bar::Lost>),
     extra_life: u32,
-    s: &mut Supply,
+    (s, met): (&mut Supply, Option<&mut Met>),
 ) -> Result<(), StepError> {
     s.cells = mana::pool(cx.g, seat);
     (s.flex.len, s.multi.len, s.coupled.len) = (0, 0, 0);
@@ -694,7 +641,7 @@ pub(crate) fn try_potential_into_without_life<
                         coupled::note(cx, slot, saw);
                         if each::fixed(cx, slot, want, &ab) {
                             let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-                            merge_all(cx, &mut s.cells, &ab, seat, src);
+                            merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
                         } else {
                             // A sacrifice/restriction leg on this source: the flag may
                             // not count it, so read all alternatives, never just first.
@@ -742,8 +689,8 @@ pub(crate) fn try_potential_into_without_life<
     // CR 106.12a: each untapped source that taps for a type a "tapped for
     // mana" trigger of `seat` hears adds that row's mana again. Gated on the
     // program's flag, so a game with no such card pays one test.
-    if cx.env.derive.prog.has_mana_trigger() {
-        manatrig::bonus(cx, seat, skip, lost, extra_life, &mut s.cells)?;
-    }
+    let triggers = cx.env.derive.prog.has_mana_trigger()
+        && manatrig::bonus(cx, seat, skip, lost, extra_life, &mut s.cells)?;
+    Met::note(met, &budget, triggers);
     Ok(())
 }

@@ -88,6 +88,7 @@ fn enters_tapped_lowers() {
             grants: vec![],
             choose: None,
             reveal: None,
+            copy: None,
         }
     );
 }

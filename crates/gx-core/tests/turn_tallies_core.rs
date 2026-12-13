@@ -10,11 +10,12 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::{ARTIFACT, CREATURE, INSTANT, LAND, SORCERY};
+use gx_compile::layout::types::{ARTIFACT, CREATURE, INSTANT, LAND, PLANESWALKER, SORCERY};
 use gx_core::act::{self, Acted};
 use gx_prog::filter::Subtypes;
 use gx_prog::spell::tally::{
-    DESCENDED, FREERUNNING_DAMAGE, INSTANT_SORCERY_SPELLS_CAST, NONCREATURE_SPELLS_CAST, SACRIFICES,
+    DESCENDED, FREERUNNING_DAMAGE, INSTANT_SORCERY_SPELLS_CAST, NONCREATURE_SPELLS_CAST,
+    OPPONENTS_ATTACKED, SACRIFICES, TOKENS_CREATED,
 };
 use gx_state::event::tally::{CASTS, CREATURES_DIED, NONLAND_ENTERED};
 use gx_state::event::{
@@ -39,12 +40,15 @@ const CHANGELING: u16 = 506;
 const BOLT: u16 = 507;
 const RITUAL: u16 = 508;
 const GOLEM: u16 = 509;
+const WALKER: u16 = 510;
 const SUB_ASSASSIN: u16 = 1;
 const FREE: usize = FREERUNNING_DAMAGE as usize;
 const NONCREATURE_CAST: usize = NONCREATURE_SPELLS_CAST as usize;
 const INSTANT_SORCERY_CAST: usize = INSTANT_SORCERY_SPELLS_CAST as usize;
 const SACRIFICE_COUNT: usize = SACRIFICES as usize;
 const DESCENDED_COUNT: usize = DESCENDED as usize;
+const CREATED_COUNT: usize = TOKENS_CREATED as usize;
+const ATTACKED_MASK: usize = OPPONENTS_ATTACKED as usize;
 
 struct Book;
 
@@ -59,7 +63,7 @@ impl Program for Quiet {
 
 impl Program for Book {
     fn tally_reads(&self) -> u64 {
-        1 << DESCENDED
+        1 << DESCENDED | 1 << TOKENS_CREATED | 1 << OPPONENTS_ATTACKED
     }
     fn face(&self, card: u16, _face: u8) -> Face {
         let types = match card {
@@ -68,6 +72,7 @@ impl Program for Book {
             BOLT => INSTANT,
             RITUAL => SORCERY,
             GOLEM => ARTIFACT | CREATURE,
+            WALKER => PLANESWALKER,
             _ => CREATURE,
         };
         Face {
@@ -486,4 +491,116 @@ fn an_unread_descended_tally_is_not_written() {
     let ev = Event::zone_move(0, milled.to_u32(), to(zone::graveyard(1)), Cause::Mill);
     run_with(&Quiet, &mut g, &mut d, &mut x, &[ev]);
     assert_eq!(g.history[1][DESCENDED_COUNT], 0);
+}
+
+/// CR 111.2, 500.4: each token created counts once for the seat that created
+/// it (two make two), another seat's creation does not count for
+/// it, and the tally starts over next turn.
+#[test]
+fn each_token_created_counts_once_for_its_creator() {
+    let (mut g, mut d, mut x) = world();
+    for seat in [1, 1, 2] {
+        let (make, _) = token(&mut g, seat);
+        run(&mut g, &mut d, &mut x, &[make]);
+    }
+    assert_eq!(g.history[1][CREATED_COUNT], 2);
+    assert_eq!(g.history[2][CREATED_COUNT], 1);
+    for s in [0, 3] {
+        assert_eq!(g.history[s][CREATED_COUNT], 0);
+    }
+    let tb = Event::new(K::TurnBegin, 0).with_seat(0);
+    gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &tb, &[]).expect("turn");
+    for s in 0..4 {
+        assert_eq!(g.history[s][CREATED_COUNT], 0);
+    }
+}
+
+/// A program that reads no tally pays for none: a token created writes no
+/// `TOKENS_CREATED` row (`Program::tally_reads`).
+#[test]
+fn an_unread_tokens_created_tally_is_not_written() {
+    let (mut g, mut d, mut x) = world();
+    let (a, _) = token(&mut g, 1);
+    run_with(&Quiet, &mut g, &mut d, &mut x, &[a]);
+    assert_eq!(g.history[1][CREATED_COUNT], 0);
+}
+
+/// A program that reads only one gated tally does not pay for the other: a
+/// token created is not counted when only `DESCENDED` is read.
+#[test]
+fn a_program_reading_descended_alone_does_not_count_tokens() {
+    struct OnlyDescended;
+    impl Program for OnlyDescended {
+        fn tally_reads(&self) -> u64 {
+            1 << DESCENDED
+        }
+        fn face(&self, card: u16, face: u8) -> Face {
+            Book.face(card, face)
+        }
+    }
+    let (mut g, mut d, mut x) = world();
+    let (a, _) = token(&mut g, 1);
+    run_with(&OnlyDescended, &mut g, &mut d, &mut x, &[a]);
+    assert_eq!(g.history[1][CREATED_COUNT], 0);
+}
+
+/// Declares `atk` (a creature of seat `by`) against `target` (a seat index or
+/// the planeswalker's object word, defended by seat `def`), then runs the
+/// declaration's mark through `act` as the attack step does (CR 508.1).
+fn attack(
+    (g, d, x): (&mut St, &mut Dv, &mut Scratch),
+    prog: &dyn Program,
+    (by, atk): (u8, ObjRef),
+    (target, def): (u32, u8),
+) {
+    let ev = Event::new(K::DeclareAttacker, 0)
+        .with_a(atk.to_u32())
+        .with_b(target)
+        .with_seat(by)
+        .with_c(u32::from(def) + 1);
+    gx_state::event::emit::<Full, _, St>(g, d, &mut NoLog, &ev, &[]).expect("declare");
+    let mark = Event::new(K::LinkSet, 0)
+        .with_a(atk.to_u32())
+        .with_b(u32::from(gx_core::marks::link::ATTACKS_TURN) | 1 << 16);
+    run_with(prog, g, d, x, &[mark]);
+}
+
+/// CR 508.6, 500.4: each different opponent a seat declares an attacker
+/// against sets its bit once, however many creatures and combats; a creature
+/// declared against a planeswalker sets none (CR 508.1b), and the number of
+/// bits is the opponents attacked.
+#[test]
+fn each_opponent_attacked_sets_its_bit_once() {
+    let (mut g, mut d, x) = world();
+    let bf = zone::battlefield(4);
+    let bears: Vec<ObjRef> = (0..4).map(|_| put(&mut g, &mut d, 0, bf, BEAR)).collect();
+    let walker = put(&mut g, &mut d, 3, bf, WALKER);
+    let at = |s: &mut (Box<St>, Box<Dv>, Box<Scratch>), i: usize, t: (u32, u8)| {
+        attack((&mut s.0, &mut s.1, &mut s.2), &Book, (0, bears[i]), t);
+    };
+    let mut w = (g, d, x);
+    at(&mut w, 0, (1, 1));
+    at(&mut w, 1, (1, 1));
+    assert_eq!(w.0.history[0][ATTACKED_MASK], 0b10);
+    at(&mut w, 2, (walker.to_u32(), 3));
+    assert_eq!(w.0.history[0][ATTACKED_MASK], 0b10, "a walker is no player");
+    at(&mut w, 3, (2, 2));
+    assert_eq!(w.0.history[0][ATTACKED_MASK], 0b110);
+    for s in [1, 2, 3] {
+        assert_eq!(w.0.history[s][ATTACKED_MASK], 0);
+    }
+    let tb = Event::new(K::TurnBegin, 0).with_seat(1);
+    gx_state::event::emit::<Full, _, St>(&mut w.0, &mut w.1, &mut NoLog, &tb, &[]).expect("turn");
+    assert_eq!(w.0.history[0][ATTACKED_MASK], 0, "the next turn starts at 0");
+}
+
+/// A creature put onto the battlefield attacking never gets the declaration's
+/// mark (CR 508.4), so it tallies nothing; and a program that reads no
+/// tally pays for none (`Program::tally_reads`).
+#[test]
+fn an_unread_opponents_attacked_tally_is_not_written() {
+    let (mut g, mut d, mut x) = world();
+    let bear = put(&mut g, &mut d, 0, zone::battlefield(4), BEAR);
+    attack((&mut g, &mut d, &mut x), &Quiet, (0, bear), (1, 1));
+    assert_eq!(g.history[0][ATTACKED_MASK], 0);
 }

@@ -12,7 +12,21 @@ use gx_ir::effect::{Effect, TargetBase, TargetKind};
 /// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
 /// skipped (CR 608.2d).
 pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if let Some(res) = try_may_pick(steps, c, t) {
+    line_once(steps, None, c, t)
+}
+
+/// [`line`] for "you may do it, but only once each turn" (`once`, the ability
+/// index; CR 603.2h): always the plain yes or no, and the mark of the action
+/// is written as the answer is yes, before the steps (`flow::once`).
+pub(super) fn line_once(
+    steps: &[Effect],
+    once: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if once.is_none()
+        && let Some(res) = try_may_pick(steps, c, t)
+    {
         return res;
     }
     // A mana ability refuses a `May` in `layout` (CR 605.1a).
@@ -53,8 +67,33 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
     t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
     let jump = hole(t);
     t.release(mark, c);
+    // CR 118.12, 603.2h: an action that begins with a payment is taken when the
+    // payment is made, so the mark follows it and reads whether it was.
+    let paid_first = match (once, steps) {
+        (Some(_), [Effect::Pay(_) | Effect::PayMust(_), ..]) => true,
+        (Some(idx), _) => {
+            t.lines.push(format!("ONCE_MARK #{idx}"));
+            false
+        }
+        _ => false,
+    };
     let found_before = t.found_live;
     match steps {
+        [first, rest @ ..] if paid_first => {
+            let n = u8::try_from(crate::routine::pay::ordinal(t))
+                .map_err(|_| Refusal::from("compile:payment number"))?;
+            crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
+            let m = t.next;
+            let paid = crate::routine::pay::cond(n, c, t)?;
+            let skip = hole(t);
+            t.release(m, c);
+            if let Some(idx) = once {
+                t.lines.push(format!("ONCE_MARK #{idx}"));
+            }
+            let at = t.pc();
+            fill(t, skip, format!("JUMP_IF_NOT {paid}, #{at}"));
+            crate::routine::created::lines(rest, c, t)?;
+        }
         // CR 608.2c: "discard [cards], then draw that many": the later steps
         // read what the discard moved, and none of them is read itself.
         [first @ Effect::Discard(_), rest @ ..] if !rest.is_empty() && t.this_way.read() => {

@@ -220,7 +220,7 @@ impl OpGroup {
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
-pub const FREE: (u8, u8) = (0xB2, 0xFF);
+pub const FREE: (u8, u8) = (0xB4, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -560,6 +560,11 @@ ops! {
         emits [ZoneMove Designate ChoiceMade];
     // `kind` is a `player_rule::kind` and `n` its number (CR 611.2a, 305.2).
     GrantRule = 0xB1 "GRANT_RULE" Overflow [Index Index None] reads [LINK] chars [] emits [LinkSet];
+    // `idx` is the ability index of its face (0 to 7): `dst` is 1 when the action of
+    // "you may do it, but only once each turn" was taken this turn (CR 603.2h).
+    OnceTaken = 0xB2 "ONCE_TAKEN" Overflow [Dst Index None] reads [LINK] chars [] emits [];
+    // The action was taken: record it for the source's tag (CR 603.2h, 400.7).
+    OnceMark = 0xB3 "ONCE_MARK" Overflow [Index None None] reads [LINK] chars [] emits [LinkSet];
 }
 
 const NO_ROW: u8 = 0xFF;

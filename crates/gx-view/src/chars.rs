@@ -126,7 +126,7 @@ mod patch;
 mod protect;
 pub use protect::{face_entry, protected_from};
 mod rules;
-pub use rules::{block_reqs, cant_untap};
+pub use rules::{block_reqs, cant_untap, combat_damage, ignore_defender, toughness_damage};
 mod scope;
 #[cfg(debug_assertions)]
 #[doc(hidden)]

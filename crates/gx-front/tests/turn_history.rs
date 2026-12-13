@@ -426,3 +426,127 @@ fn the_real_faces_lose_the_zone_change_refusal() {
         }
     }
 }
+
+/// The `EventHistory` of the tokens a player created this turn (CR 111.2).
+fn created(players: &str, objects: &str, measure: &str, window: &str) -> String {
+    format!(
+        r#"{{"args":{{"event":{{"Player":{{"event":"CreatesToken","objects":{objects},"players":{players}}}}},"measure":"{measure}","window":"{window}"}},"kind":"EventHistory"}}"#
+    )
+}
+
+/// CR 111.2, 500.4: the controller's tokens created this turn, of any kind or
+/// of tokens, lowers to the tally; every other player set, object kind,
+/// measure or window refuses by name.
+#[test]
+fn tokens_created_lowers_for_the_controller_only() {
+    let you = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    let expect = Ok(Num::Expr(Box::new(Expr::TurnHistory(
+        PlayerSet::One(PlayerRef::You),
+        History::TokensCreated,
+    ))));
+    let lower = |s: &str| {
+        let v = json::parse(s.as_bytes()).expect("parses");
+        lower::filter::number(&v)
+    };
+    for objects in [r#"{"kind":"Any"}"#, "null", r#"{"kind":"Token"}"#] {
+        let n = lower(&created(you, objects, "Occurrences", "ThisTurn"));
+        assert_eq!(n.map_err(|_| ()), expect, "{objects}");
+    }
+    let creature = r#"{"args":"Creature","kind":"CardType"}"#;
+    let blood = r#"{"args":"Blood","kind":"Subtype"}"#;
+    let any = r#"{"kind":"Any"}"#;
+    for (players, objects, measure, window) in [
+        (you, creature, "Occurrences", "ThisTurn"),
+        (you, blood, "Occurrences", "ThisTurn"),
+        (you, any, "TotalAmount", "ThisTurn"),
+        (you, any, "Occurrences", "LastTurn"),
+        (r#"{"kind":"All"}"#, any, "Occurrences", "ThisTurn"),
+        (
+            r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#,
+            any,
+            "Occurrences",
+            "ThisTurn",
+        ),
+    ] {
+        let raw = created(players, objects, measure, window);
+        assert!(lower(&raw).is_err(), "{raw}");
+    }
+}
+
+/// CR 602.5b, 603.4, 608.2h: the three faces that ask for the count lower (an
+/// activation condition, an end step "if", an amount read at resolution); the
+/// fourth (ca5ecc26) no longer refuses the event but keeps its refusal of a
+/// computed number of cards looked at; the four that trigger on creating a
+/// token keep the refusal by name.
+#[test]
+fn the_real_faces_read_the_count_and_the_triggers_refuse() {
+    if let Some(r) = real("ca5ecc26") {
+        let why = r.expect_err("ca5ecc26");
+        assert!(why.iter().all(|w| !w.contains("CreatesToken")), "{why:?}");
+    }
+    for id in ["c232d974", "17bd7ef7", "77cf4fb1"] {
+        let Some(r) = real(id) else { return };
+        let l = r.unwrap_or_else(|why| panic!("{id}: {why:?}"));
+        let dbg = format!("{:?}", l.card.abilities);
+        assert!(dbg.contains("TokensCreated"), "{id}: {dbg}");
+    }
+    for id in ["168d5711", "0636b6c3", "2a20530b", "a720f3d3"] {
+        let Some(r) = real(id) else { return };
+        let why = r.expect_err(id);
+        // a720f3d3 is also a transforming card: it refuses for that too.
+        let named = why.iter().any(|w| w.contains("PlayerEvent::CreatesToken"));
+        assert!(named || id == "a720f3d3", "{id}: {why:?}");
+    }
+}
+
+/// The `CountPlayers` of the opponents `attacker` attacked in `window`
+/// (CR 508.6, 500.4), as the release prints it.
+fn attacked_by(attacker: &str, window: &str) -> String {
+    format!(
+        r#"{{"args":{{"args":{{"attacker":{attacker},"window":"{window}"}},"kind":"OpponentsAttackedBy"}},"kind":"CountPlayers"}}"#
+    )
+}
+
+/// CR 508.6, 500.4: the number of different opponents the controller attacked
+/// this turn lowers to `Expr::OpponentsAttacked`; another attacker, another
+/// window and the set read as players refuse by the grammar's name.
+#[test]
+fn opponents_attacked_lowers_for_the_controller_this_turn() {
+    let you = r#"{"kind":"AbilityController"}"#;
+    let lower = |s: &str| {
+        let v = json::parse(s.as_bytes()).expect("parses");
+        lower::filter::number(&v)
+    };
+    let n = lower(&attacked_by(you, "ThisTurn"));
+    let want = Num::Expr(Box::new(Expr::OpponentsAttacked(PlayerRef::You)));
+    assert_eq!(n.map_err(|_| ()), Ok(want));
+    for (who, window) in [
+        (r#"{"args":0,"kind":"Bound"}"#, "ThisTurn"),
+        (r#"{"kind":"EventSubject"}"#, "ThisTurn"),
+        (you, "LastTurn"),
+        (you, "ThisCombat"),
+    ] {
+        let raw = attacked_by(who, window);
+        let why = lower(&raw).expect_err(&raw);
+        assert!(why.contains("OpponentsAttackedBy"), "{raw}: {why}");
+    }
+}
+
+/// CR 508.6: the real faces that count the opponents the controller attacked
+/// lower to the count; the draw and life-loss pair is one of them.
+#[test]
+fn the_real_faces_count_the_opponents_attacked() {
+    for id in ["2a078705", "2f0bad22", "08c6ca45", "ad645324"] {
+        let Some(r) = real(id) else { return };
+        match r {
+            Ok(l) => {
+                let dbg = format!("{:?}", l.card.abilities);
+                assert!(dbg.contains("OpponentsAttacked"), "{id}: {dbg}");
+            }
+            Err(why) => assert!(
+                why.iter().all(|w| !w.contains("OpponentsAttackedBy")),
+                "{id}: {why:?}"
+            ),
+        }
+    }
+}

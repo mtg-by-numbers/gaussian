@@ -376,6 +376,22 @@ with its own mark row.
 Cost: an entry without the flags pays one flag test in the entry rewrite,
 and a batch with no staged mark never sees the entry stage.
 
+**Entering as a copy** (CR 614.1c, 614.12, 616.1c, 707.2, 707.5, 707.6): "you may have it enter as
+a copy of a permanent" is an entry (`Entry::copy`: the permanents it may copy, and whether it
+enters tapped) asked first, at the read-ahead stage. Staging inserts one `ENTRY_COPY_LINK` mark
+after the move and none of the rest of its entry. The answer is a permanent on the battlefield now
+that passes the filter as `chars` reads it (a choice, so hexproof does not matter), or none (kind
+`TYPE`, as an Aura's host choice: `CHOOSE | 0` is none); with nothing to copy nothing is asked.
+Once the answers are in, `act::entering::copying::restage` stages the entry the chosen permanent's
+copiable values name (`ChEntry::copy`), else the printed one, and for a permanent one `CeAdd` of the
+built-in layer-1a routine `BUILTIN_ENTRY_COPY_ROUTINE`, in the entering batch, lasting while it is on
+the battlefield (CR 603.6a). A copied card's own "may enter as a copy" is asked again, the records staged so far say what the entry is now (CR 707.5, 614.5, 616.2; declining keeps that card as printed). A permanent that only leads back to a
+state the entry already had (the same copied values, tapped or not as it is now) is not offered: that
+is a lap of an optional loop (CR 733.2), so the asking ends whoever answers (`copying::Chain`). Cost: the
+read-ahead path of a batch whose move has such an entry; the grant gate (`act::entering::gate`)
+opens for a battlefield move while a layer-1a record lives, and for this record only when
+the card it copied carries entry grants.
+
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is
 created by `ShieldAdd` (kind 86): a prevention effect is a continuous

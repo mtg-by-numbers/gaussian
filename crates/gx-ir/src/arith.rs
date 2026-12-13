@@ -79,6 +79,9 @@ pub enum History {
     /// Permanent cards put into the player's graveyard this turn, one each,
     /// from any zone (CR 700.11, 500.4).
     Descended,
+    // #4658 (D-LABEL append)
+    /// Tokens the player created this turn, one each (CR 111.2, 500.4).
+    TokensCreated,
 }
 
 /// A number computed from other numbers (CR 107.1).
@@ -185,6 +188,18 @@ pub enum Expr {
     /// the player controls that fill distinct roles among Cleric, Rogue,
     /// Warrior and Wizard. A full party is `Compare(PartySize(p), Ge, 4)`.
     PartySize(PlayerRef),
+    // #4666 (D-LABEL append)
+    /// The number of different opponents the player attacked this turn, each
+    /// once however many creatures or combat phases (CR 508.6, 500.4): a
+    /// creature that attacked a planeswalker or a battle attacked no player
+    /// (CR 508.1b), one put onto the battlefield attacking did not attack (CR
+    /// 508.4). A player who left the game since still counts.
+    OpponentsAttacked(PlayerRef),
+    // #4684 (D-LABEL append)
+    /// The lowest life total among the players still in the game (CR 119.1,
+    /// 800.4a): a player who has left has none and is skipped. "A player has
+    /// N or less life" is `Compare(LowestLife, Le, N)`.
+    LowestLife,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.
@@ -194,6 +209,12 @@ pub enum WatchEdge {
     Entered,
     /// A permanent put into a graveyard from the battlefield (CR 700.4).
     Died,
+    // #4402 (D-LABEL append)
+    /// A creature declared as an attacker (CR 508.1a, "you attacked with a
+    /// token this turn"): counted as the attackers are declared, as it was
+    /// then (CR 608.2h); one put onto the battlefield attacking was not
+    /// declared (CR 508.4) and never counts.
+    Attacked,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

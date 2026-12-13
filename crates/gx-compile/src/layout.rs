@@ -45,7 +45,7 @@ use colours::ability_colours;
 pub use faces::{compile_card, compile_lowered};
 mod identity;
 use identity::cost_colours;
-pub use identity::{deck_facts, identity, identity_of};
+pub use identity::{deck_facts, identity, identity_of, kinds_of};
 mod alt_targets;
 mod atkwith;
 mod blocked;
@@ -64,7 +64,7 @@ mod statetrig;
 mod targeting;
 mod trigger;
 pub use split::mana_split;
-pub use trigger::trigger_row;
+pub use trigger::{trigger_row, trigger_row_at};
 pub(crate) mod parts;
 use parts::{leg, spell_routine};
 pub mod counters;
@@ -285,6 +285,9 @@ pub struct Row {
     /// How many of `triggers` the face prints: those from this index on were
     /// granted by its statics (CR 113.10) and are served by routine only.
     pub own_triggers: u8,
+    /// A dungeon face's room graph: per room, the mask of the rooms its arrows lead
+    /// to (CR 309.2a); its trigger `i` is room `i`'s ability. Empty for any other face.
+    pub dungeon: Vec<u16>,
     /// How many of `abilities`, at its end, its statics and effects grant
     /// (CR 113.10, 113.10a): served by routine only, never as the face's own.
     pub granted_abilities: u8,
@@ -340,6 +343,9 @@ pub struct Row {
     /// How many modes its spell chooses and its per-extra-mode surcharge
     /// (CR 700.2, 700.2d, 702.120a; `Program::mode_pick`).
     pub mode_pick: spell::ModePick,
+    /// Its spell's mode weights, own costs and repeat marks (CR 107.18,
+    /// 700.2d, 700.2h; `Program::mode_weights`, `mode_costs`, `mode_same`).
+    pub mode_extra: (Vec<u8>, Vec<spell::Pips>, u32),
     /// Prototype inset characteristics (CR 719.2, 719.5; [`crate::proto`]).
     pub proto: Option<crate::proto::Proto>,
     /// Class enchantment per-ability minimum levels and level-up bars (CR 717.2a, 717.3; [`crate::class`]).
@@ -600,6 +606,7 @@ fn compile_rows(
     // CR 607.2a: the exiles of a face that reads a link write it.
     let _link = routine::linked::face(c);
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
+    row.dungeon = crate::dungeon::graph(c)?;
     // Routine ids leave room for four checks; a face holds no more
     // (CR 508.1g, `gx_prog::combat::MAX_PER_FACE`).
     if row.combat.len() > gx_prog::combat::MAX_PER_FACE {
@@ -618,6 +625,8 @@ fn compile_rows(
     crate::casting::finish(&row)?;
     granted::finish(&mut row, granted)?;
     riders::finish(st, &mut row)?;
+    riders::chosen_type(&row)?;
     row.mech.cast_from = row.reads_cast_from();
+    crate::dungeon::refuse_free_venture(&row)?;
     Ok(row)
 }

@@ -215,7 +215,7 @@ fn passes<M>(
         gx_view::chars::fill_counters(&mut c, &l.filter, r.counter_spill, Some(s));
     }
     if l.filter.reads_defender() {
-        c.defender = crate::control::combat::defender_code(r, si, seat, &l.filter);
+        c.defender = crate::control::combat::defender_code(r, v, si, seat, &l.filter);
         c.turn_history = crate::facts::turn_history_of(r, si);
     }
     pf::test(&l.filter, &c, &fcx.fx)

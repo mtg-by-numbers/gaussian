@@ -105,7 +105,7 @@ impl World {
         apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i).unwrap()
     }
     /// The posing frame's legal list.
-    fn list(&mut self, d: &Decision) -> List {
+    pub(crate) fn list(&mut self, d: &Decision) -> List {
         let mut out = [0u32; 256];
         let n = self.with(|cx| {
             let f = cx.frame(d.frame).unwrap();

@@ -20,10 +20,10 @@ use super::{Mutation, ScenarioProgram, not_impl, refused};
 use crate::dsl::{Lined, Setup};
 use crate::run::Refusal;
 use gx_bench::real::RealBook;
-use gx_front::ir::filter::{CardType, Supertype};
+use gx_front::ir::filter::CardType;
 use gx_front::lower::{Lowered, Verdicts, index::Index};
 use gx_front::ogram::{self, Release};
-use gx_prog::card::{DeckFacts, Kinds};
+use gx_prog::card::DeckFacts;
 use gx_prog::table::NameId;
 use gx_view::ce::part::Program;
 use std::collections::{BTreeMap, BTreeSet};
@@ -71,8 +71,6 @@ pub struct OracleBook {
     /// each printed ability compiles to (`gx_compile::layout::ability_rows`);
     /// `None` when the face does not compile alone.
     printed: Vec<Vec<Option<Vec<lines::Line>>>>,
-    /// Whether any def reads mana spent to cast a spell (`Program::has_mana_spent`).
-    mana_spent: bool,
 }
 
 /// What the printed ability at a position of a face is.
@@ -525,7 +523,6 @@ pub(super) fn build(
                     .collect()
             })
             .collect();
-        let mana_spent = reads_mana_spent(&refs);
         let subtypes = program_subtypes(&book);
         let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();
         let vehicle_subtype = subtypes.get("Vehicle").copied();
@@ -547,7 +544,6 @@ pub(super) fn build(
             mutation,
             rows: rows as u16,
             subtypes,
-            mana_spent,
             face_names,
             printed_loyalty,
         })
@@ -594,11 +590,11 @@ fn face_names(
             _ => {}
         }
     }
-    let mut seen: BTreeMap<(gx_front::ir::tokens::TokenFace, bool), u16> = BTreeMap::new();
+    let mut seen: BTreeMap<(gx_front::ir::tokens::TokenFace, bool, bool), u16> = BTreeMap::new();
     let mut next = cards.len() as u16;
     let mut record = |faces: &[gx_compile::tokens::Face]| {
         for f in faces {
-            let key = (f.key.clone(), f.tapped);
+            let key = (f.key.clone(), f.tapped, f.emblem);
             if let std::collections::btree_map::Entry::Vacant(e) = seen.entry(key) {
                 next += 1;
                 e.insert(next);
@@ -633,13 +629,6 @@ fn program_subtypes(book: &RealBook) -> BTreeMap<String, u16> {
         .collect()
 }
 
-/// Whether any compiled row of `cards` reads mana spent (`Program::has_mana_spent`).
-fn reads_mana_spent(cards: &[&Lowered]) -> bool {
-    let st = gx_compile::filter::Subtypes::default();
-    gx_bench::real::case::compile_all(cards, &st)
-        .is_ok_and(|(rows, _)| rows.iter().any(gx_compile::layout::Row::reads_mana_spent))
-}
-
 /// The deck check's facts of def `i`: identity, produced colours and land
 /// types from the compiler (CR 903.4), kinds from the card's types.
 fn facts_of(i: usize, l: &Lowered) -> DeckFacts {
@@ -647,30 +636,6 @@ fn facts_of(i: usize, l: &Lowered) -> DeckFacts {
     let faces: Vec<&gx_front::ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
     let mut f = gx_compile::layout::deck_facts(NameId(i as u32), &faces);
     f.legality = gx_prog::format::Legality::ALL_LEGAL;
-    let has = |s: Supertype| l.card.supertypes.contains(&s);
-    let mut k = 0;
-    if has(Supertype::Legendary) {
-        k |= Kinds::LEGENDARY.0;
-    }
-    if has(Supertype::Basic) {
-        k |= Kinds::BASIC.0;
-    }
-    if l.card.types.contains(&CardType::Creature) {
-        k |= Kinds::CREATURE.0;
-    }
-    if l.card.types.contains(&CardType::Planeswalker) {
-        k |= Kinds::PLANESWALKER.0;
-    }
-    if l.card.pt.is_some() {
-        if l.card.subtypes.iter().any(|s| s == "Vehicle") {
-            k |= Kinds::VEHICLE.0;
-        }
-        if l.card.subtypes.iter().any(|s| s == "Spacecraft") {
-            k |= Kinds::SPACECRAFT_PT.0;
-        }
-    }
-    // The compiler's pairing kinds (CR 702.124k, 702.124m) join the type kinds.
-    f.kinds = f.kinds.or(Kinds(k));
     f
 }
 

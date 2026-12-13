@@ -15,7 +15,7 @@
 //! AnyOf(..)])` over the graveyards): the cards that are one of the named
 //! objects, a target that left the graveyard being no member either.
 
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, KeywordAct};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 
@@ -89,6 +89,12 @@ pub(super) fn as_batch(e: &Effect) -> Option<Effect> {
         Effect::Tap(s) => (s, &Effect::Tap),
         Effect::Untap(s) => (s, &Effect::Untap),
         Effect::Move(s, d) => (s, &|x| Effect::Move(x, *d)),
+        Effect::KeywordAct(a) => match &**a {
+            KeywordAct::PhaseOut(s) => (s, &|x| {
+                Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(x)))
+            }),
+            _ => return None,
+        },
         Effect::AddCounters { on, counter, count } => {
             let then = target_union(on)?.into_iter().map(|o| Effect::AddCounters {
                 on: ObjSet::One(o),

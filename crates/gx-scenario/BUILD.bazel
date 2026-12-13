@@ -3,6 +3,12 @@ load("//tools/build:card_data.bzl", "CENSUS_FILES", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 load("//tools/gen:gen.bzl", "gx_mutant_groups")
 
+# The wrapper program, read by `gx-bench`'s `real_program_defaults` test.
+exports_files(
+    ["src/run/engine/oracle/program.rs"],
+    visibility = ["//crates/gx-bench:__pkg__"],
+)
+
 # mutant.rs's group list from run/engine/mutant/ and its ORDER (tools/gen/mutant_groups.py).
 GROUPS = gx_mutant_groups(
     name = "mutant_groups_list",
@@ -14,7 +20,7 @@ GROUPS = gx_mutant_groups(
 rust_library(
     name = "gx_scenario",
     srcs = glob(["src/**/*.rs"]),
-    compile_data = GROUPS.compile_data + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    compile_data = GROUPS.compile_data + glob(["templates/**"]) + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     rustc_env = GROUPS.rustc_env,
     deps = [
         "//crates/gx-blob:gx_blob",
@@ -105,10 +111,15 @@ gx_tests(
     card_data = [
         "adventures_mutants",
         "aftermath_mutants",
+        "attacking_walker_mutants",
         "cite_homes",
+        "colour_only_mutants",
         "coloured_mana_mutants",
         "corpus",
+        "emblem_mutants",
+        "entry_copy_chain",
         "follows_edges_a",
+        "follows_edges_b",
         "fuse_mutants",
         "ledger",
         "no_quoted_text",
@@ -122,6 +133,7 @@ gx_tests(
         "template",
         "vizier",
         "vizier_aliases",
+        "vizier_answers",
         "vizier_assign",
         "vizier_autopay_helpers",
         "vizier_cast_forms",
@@ -133,6 +145,7 @@ gx_tests(
         "vizier_payment",
         "vizier_pick_lists",
         "vizier_picks",
+        "vizier_pool",
         "vizier_producing",
         "vizier_rng",
         "vizier_settle",
@@ -143,10 +156,15 @@ gx_tests(
     census_data = [
         "adventures_mutants",
         "aftermath_mutants",
+        "attacking_walker_mutants",
         "cite_homes",
+        "colour_only_mutants",
         "coloured_mana_mutants",
         "corpus",
+        "emblem_mutants",
+        "entry_copy_chain",
         "follows_edges_a",
+        "follows_edges_b",
         "fuse_mutants",
         "ledger",
         "no_quoted_text",
@@ -160,6 +178,7 @@ gx_tests(
         "template",
         "vizier",
         "vizier_aliases",
+        "vizier_answers",
         "vizier_assign",
         "vizier_autopay_helpers",
         "vizier_cast_forms",
@@ -171,6 +190,7 @@ gx_tests(
         "vizier_payment",
         "vizier_pick_lists",
         "vizier_picks",
+        "vizier_pool",
         "vizier_producing",
         "vizier_rng",
         "vizier_settle",
@@ -182,6 +202,7 @@ gx_tests(
     data = {
         "adventures_mutants": LEDGER_DATA,
         "aftermath_mutants": LEDGER_DATA,
+        "attacking_walker_mutants": LEDGER_DATA,
         "choosable_names": LEDGER_DATA,
         # Every scenario parses and passes the dry run; the ledger builds.
         "corpus": LEDGER_DATA,
@@ -196,13 +217,16 @@ gx_tests(
         # changes that add one word conflict in git (docs/hld/16-scenarios.md, "Word groups").
         "word_claims": glob(["claims/**"]),
         "coloured_mana_mutants": LEDGER_DATA,
+        "emblem_mutants": LEDGER_DATA,
         "core_copy_mutants": LEDGER_DATA,
         "optional_discard_pick": LEDGER_DATA,
         "core_link_mutants": LEDGER_DATA,
         "core_word_mutants": LEDGER_DATA,
+        "colour_only_mutants": LEDGER_DATA,
         "cost_mod_chosen_mutant": LEDGER_DATA,
         "engine_core": LEDGER_DATA,
         "follows_edges_a": LEDGER_DATA,
+        "follows_edges_b": LEDGER_DATA,
         "fuse_mutants": LEDGER_DATA,
         "ledger": LEDGER_DATA,
         "m1_t8_mutants": LEDGER_DATA,

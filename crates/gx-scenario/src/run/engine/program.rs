@@ -153,14 +153,12 @@ pub struct ScenarioProgram {
     /// The program's restricted-mana spell subtypes in class order
     /// (`Program::mana_subtypes`): class `64 + k` is `mana_subtypes[k]`.
     mana_subtypes: Vec<u16>,
-    /// Whether any row has a triggered ability (`Program::has_triggers`),
-    /// set once when the table is built.
+    typed: mana::Typed, // `Program::chosen_type_mana`
+    /// Whether any row has a triggered ability (`Program::has_triggers`).
     triggers: bool,
-    /// Whether any row has landwalk (`Program::has_landwalk`), set once when
-    /// the table is built.
+    /// Whether any row has landwalk (`Program::has_landwalk`).
     landwalk: bool,
-    /// Subtype ids for Plains, Island, Swamp, Mountain, Forest
-    /// (`Program::basic_land_subtypes`), set once when the table is built.
+    /// Subtype ids of the basic land types (`Program::basic_land_subtypes`).
     basic_lands: [u16; 5],
     /// Trigger-time conditions of `intervening` words, by trigger routine
     /// (`Program::trigger_cond`, `program::flow`).
@@ -276,17 +274,11 @@ impl ScenarioProgram {
         p.restricted = mana::restricted(&p, mutation);
         p.mana_subtypes = mana_subs
             .iter()
-            .map(|(n, a)| {
-                ids.id(n)
-                    | if *a {
-                        gx_prog::spell::MANA_SUB_ABILITY
-                    } else {
-                        0
-                    }
-            })
+            .map(|(n, a)| mana::entry_word(n, *a, &mut ids))
             .collect();
         p.ward_costs = ward::intern(&p.rows).map_err(|e| (0, e))?;
         p.ids = ids;
+        p.typed = mana::Typed::build(&p).map_err(|e| (0, e))?;
         p.facts();
         // After `facts`, which rebuilds the set. CR 106.12a.
         p.has.mana_trigger = manatrig::flag(defs, mutation);
@@ -401,21 +393,20 @@ impl Program for ScenarioProgram {
             .then(|| self.ability_row(k / ABILITIES, k % ABILITIES))
             .flatten()
     }
-    fn has_triggers(&self) -> bool {
-        self.triggers
-    }
-    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
-        cr2_costs::mode_pick(self, routine)
-    }
+    #[rustfmt::skip]
+    fn has_triggers(&self) -> bool { self.triggers }
+    #[rustfmt::skip]
+    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { cr2_costs::mode_pick(self, routine) }
     fn mode_weights(&self, routine: u16) -> &[u8] {
         cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.0)
     }
     fn mode_costs(&self, routine: u16) -> &[Pips] {
         cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.1)
     }
-    fn mode_same(&self, routine: u16) -> u32 {
-        cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2)
-    }
+    #[rustfmt::skip]
+    fn mode_same(&self, routine: u16) -> u32 { cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2) }
+    #[rustfmt::skip]
+    fn has_mode_costs(&self) -> bool { self.rows.iter().any(|r| !r.mode_extra.1.is_empty()) }
     #[rustfmt::skip]
     fn has_flex_mana(&self) -> bool { self.flex }
     fn has_flex_pips(&self) -> bool {
@@ -433,16 +424,14 @@ impl Program for ScenarioProgram {
     fn mana_subtypes(&self) -> &[u16] {
         &self.mana_subtypes
     }
-    /// Row 0: the haste rider of `mana-spent-on-a-creature-spell-gives-it-haste`.
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
-        use gx_prog::mana_rider::{ANY_CREATURE, HASTE_EOT, Row};
-        const R: Row = Row {
-            test: ANY_CREATURE,
-            arg: 0,
-            grant: HASTE_EOT,
-            routine: 0,
-        };
-        std::slice::from_ref(&R)
+        mana::riders()
+    }
+    fn creature_rank(&self, id: u16) -> u8 {
+        self.typed.rank(id)
+    }
+    fn chosen_type_mana(&self) -> bool {
+        self.typed.on()
     }
     fn has_landwalk(&self) -> bool {
         self.landwalk
