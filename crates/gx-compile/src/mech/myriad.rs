@@ -92,7 +92,12 @@ fn text() -> String {
     l.push(String::new());
     pop(&mut l);
     l.push("SUB r7, r7, #1".into());
-    l.push("ENTER_ATTACKING r5, r7".into());
+    // Scoped wrong compile (CR 702.116a): every token attacks the defending player.
+    if crate::toggle::on("myriad-tokens-attack-defender") {
+        l.push("ENTER_ATTACKING r5, r0".into());
+    } else {
+        l.push("ENTER_ATTACKING r5, r7".into());
+    }
     // Scoped wrong compile (CR 702.116a, 603.7a): a delayed exile per token.
     let each = crate::toggle::on("myriad-exile-per-token");
     // Scoped wrong compile (CR 702.116a): the tokens are never exiled.

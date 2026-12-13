@@ -301,7 +301,12 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     slot: u16,
     seat: u8,
 ) -> Result<bool, StepError> {
-    feasible_loop::<_, _, _, _, false>(cx, spell, slot, seat, 0)
+    // Engine point `castable-targets-unchecked` (CR 601.2e, wrong): a proposed
+    // spell with no legal target is judged legal.
+    Ok(
+        feasible_loop::<_, _, _, _, false>(cx, spell, slot, seat, 0)?
+            || gx_state::mutant::on("castable-targets-unchecked"),
+    )
 }
 
 /// [`targets_feasible`] skipping alt-branch targets in `skip` (CR 118.9, 702.96a, 702.148a).
