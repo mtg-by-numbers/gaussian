@@ -16,10 +16,11 @@ use gx_ir::keyword::Keyword;
 /// The mechanics whose granted form is proved: each lowers to a trigger whose
 /// look-back (CR 603.10a) or intervening "if" (CR 603.4) reads the grantee, in
 /// `scenarios/702/` (persist and undying, evolve, afterlife) or has neither
-/// (annihilator, battle cry). Cumulative upkeep, living weapon and
+/// (annihilator, battle cry, myriad: its trigger reads only the attacker). Cumulative upkeep, living weapon and
 /// soulshift are refused until their own proofs land.
-const GRANTABLE: [&str; 6] = [
+const GRANTABLE: [&str; 7] = [
     "Annihilator",
+    "Myriad",
     "Persist",
     "Undying",
     "Evolve",
@@ -74,7 +75,8 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
         // any other is refused by name (`shape:granted <mechanic>`).
         Some("Mechanic" | "WithPresentation") => match super::mech::ability(a) {
             Some(Ok(
-                ab @ (Ability::Triggered { .. } | Ability::Keyword(Keyword::Annihilator(_))),
+                ab @ (Ability::Triggered { .. }
+                | Ability::Keyword(Keyword::Annihilator(_) | Keyword::Myriad)),
             )) => match mechanic_name(a) {
                 Some(n) if GRANTABLE.contains(&n) => Ok(Change::GrantAbility(Box::new(
                     if crate::toggle::on("granted-mechanic-body-dropped") {
