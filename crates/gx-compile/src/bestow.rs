@@ -56,8 +56,12 @@ pub fn face(row: &Row, st: &Subtypes) -> Result<Option<Row>, Refusal> {
     };
     let mut face = row.clone();
     face.bestow = None;
-    face.cost = b.cost;
-    face.flex = b.flex.clone();
+    // CR 702.103a: the bestow cost is paid rather than the mana cost; the wrong
+    // compile (toggle `bestow-face-printed-cost`) keeps the printed one.
+    if !crate::toggle::on("bestow-face-printed-cost") {
+        face.cost = b.cost;
+        face.flex = b.flex.clone();
+    }
     face.x = 0;
     face.no_cost = false;
     // CR 702.103b, 205.1b: an Aura enchantment, not a creature. The wrong

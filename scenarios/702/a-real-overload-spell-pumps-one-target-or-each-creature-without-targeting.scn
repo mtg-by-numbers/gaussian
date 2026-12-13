@@ -6,7 +6,7 @@
 # {R} it asks for one target and pumps only that creature; cast overloaded for
 # {2}{R} it asks for no target and pumps every creature its controller controls.
 scenario a-real-overload-spell-pumps-one-target-or-each-creature-without-targeting
-cites 702.96 702.96a
+cites 702.96 702.96a 702.96b 702.96c
 source cr-rule 702.96a
 seats 4
 format commander
@@ -58,6 +58,12 @@ decision p1 choose
 
 [actions]
 p1 choose yes
+
+[expect]
+decision p1 priority
+count p1 stack 1
+
+[actions]
 p1 pass
 p2 pass
 p3 pass

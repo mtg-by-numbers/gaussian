@@ -4,7 +4,7 @@
 # the first enters its controller takes the counter: a 6/4. As the second
 # enters they decline: a 5/3 with no counter.
 scenario a-real-unleash-creature-enters-with-a-counter-or-not
-cites 702.98a
+cites 702.98 702.98a
 source cr-rule 702.98a
 seats 2
 format duel

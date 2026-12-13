@@ -93,7 +93,8 @@ fn evolve() -> Ability {
     let counter = Effect::AddCounters {
         on: ObjSet::One(ObjRef::Source),
         counter: Counter::PlusOne,
-        count: Num::Fixed(1),
+        // The wrong compile puts two counters (CR 702.100a).
+        count: Num::Fixed(1 + i32::from(toggle::on("evolve-two-counters"))),
     };
     let no_if = toggle::on("evolve-if-dropped");
     let effect = if no_if || toggle::on("evolve-no-resolution-test") {

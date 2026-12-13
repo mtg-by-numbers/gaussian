@@ -483,8 +483,12 @@ fn answer_counter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         if value == crate::chosen::RIOT_HASTE && !gx_state::mutant::on("riot-haste-keeps-counter") {
             return lower_riot(cx, f, row);
         }
-    } else if value == crate::chosen::UNLEASH_DECLINED
-        && !gx_state::mutant::on("unleash-decline-keeps-counter")
+    } else if (value == crate::chosen::UNLEASH_DECLINED
+        && !gx_state::mutant::on("unleash-decline-keeps-counter"))
+        // Engine point (CR 702.98a): the creature that took unleash enters with
+        // no counter either.
+        || (value != crate::chosen::UNLEASH_DECLINED
+            && gx_state::mutant::on("unleash-accept-adds-none"))
     {
         // CR 702.98a: "You may have this permanent enter with an additional
         // +1/+1 counter": declining adds none.

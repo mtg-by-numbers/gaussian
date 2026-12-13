@@ -154,6 +154,12 @@ fn add_granted(
     (si, src): (usize, u32),
     (head, count): (u16, u8),
 ) -> Result<(), DeriveError> {
+    // Engine point (CR 113.10, 702.100d), cold: a triggered ability a layer 6
+    // effect granted is not listed, so it is no second instance beside the
+    // object's own.
+    if gx_state::mutant::on("granted-instance-unlisted") {
+        return Ok(());
+    }
     let mut cell = usize::from(head);
     let mut left = usize::from(count);
     // A link outside the pool or an empty entry ends the chain: the walk
