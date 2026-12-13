@@ -157,6 +157,7 @@ impl super::Mutation {
             Self::Cr1xxA(m) => super::cr_1xx_a::toggle(m),
             Self::CrLeftC(m) => super::cr_left_c::toggle(m),
             Self::CrLeftB(m) => super::cr_left_b::toggle(m),
+            Self::Cr702RealB(m) => super::cr_702_real_b::toggle(m),
             _ => self.rule_wide_toggle(),
         }
     }
