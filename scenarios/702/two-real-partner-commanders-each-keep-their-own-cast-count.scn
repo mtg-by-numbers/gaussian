@@ -1,0 +1,77 @@
+# Four seats. Two real legendary creatures with partner (Oracle ids
+# 584cee10-f18c-4633-95cc-f2e7a11841ac, mana cost {0}, and
+# 963834c8-42df-4ee6-9b45-b9de88ce2eac, mana cost {W}) are p1's two
+# commanders (CR 702.124). Except for the colour identity, the two function
+# independently (CR 702.124d): when p1 casts one commander, how many times the
+# other has been cast is ignored. The first commander is cast, bounced to the
+# command zone and cast again for the {2} tax of its own one earlier cast; the
+# second commander, never cast, then costs its plain {W}, no tax.
+scenario two-real-partner-commanders-each-keep-their-own-cast-count
+cites 702.124d
+source cr-rule 702.124d
+seats 4
+format commander
+tag commander cast cost oracle
+def "Stand-in Ember" oracle 584cee10-f18c-4633-95cc-f2e7a11841ac
+def "Stand-in Loyal" oracle 963834c8-42df-4ee6-9b45-b9de88ce2eac
+
+[setup]
+commander p1 "Stand-in Ember" as @ember
+commander p1 "Stand-in Loyal" as @loyal
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {2}{W}
+
+[actions]
+p1 cast @ember
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ember battlefield
+pool p1 3
+
+[actions]
+p1 op MOVE @ember graveyard
+
+[expect]
+zone @ember graveyard
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @ember command
+offered cast @ember
+offered cast @loyal
+
+[actions]
+p1 cast @ember
+
+[expect]
+zone @ember stack
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ember battlefield
+offered cast @loyal
+
+[actions]
+p1 cast @loyal
+
+[expect]
+zone @loyal stack
+pool p1 0

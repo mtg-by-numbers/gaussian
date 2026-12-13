@@ -59,9 +59,16 @@ pub fn tax<G: EmitStore>(g: &mut G, slot: u16) -> u8 {
     let Some(k) = cmdr::index_of(s.cmdr) else {
         return 0;
     };
-    r.seats
-        .get(s.owner() as usize)
-        .map_or(0, |x| cmdr::casts(x, k).saturating_mul(TAX_PER_CAST))
+    r.seats.get(s.owner() as usize).map_or(0, |x| {
+        // Engine point `partner-tax-pooled` (wrong, CR 702.124d): the casts of
+        // both commanders count toward each one's tax.
+        let n = if gx_state::mutant::on("partner-tax-pooled") {
+            u8::try_from(cmdr::total_casts(x)).unwrap_or(u8::MAX)
+        } else {
+            cmdr::casts(x, k)
+        };
+        n.saturating_mul(TAX_PER_CAST)
+    })
 }
 
 /// The times `seat` cast a commander of its own from the command zone this

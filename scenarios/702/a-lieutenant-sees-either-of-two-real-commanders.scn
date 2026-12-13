@@ -1,0 +1,50 @@
+# Four seats. With two commanders (CR 702.124), an effect that refers to
+# "your commander" refers to either one (CR 702.124e). p1's commanders are
+# two real legendary creatures with partner (Oracle ids
+# 584cee10-f18c-4633-95cc-f2e7a11841ac and
+# 963834c8-42df-4ee6-9b45-b9de88ce2eac). A real 5/5 Kraken (Oracle id
+# 72bdc7ba-2906-436d-8405-6a8a3335fdae) gets +2/+2 as long as its controller
+# controls their commander: nothing while both are in the command zone, and the
+# bonus whether the first or the second commander is the one on the
+# battlefield.
+scenario a-lieutenant-sees-either-of-two-real-commanders
+cites 702.124e
+source cr-rule 702.124e
+seats 4
+format commander
+tag commander layers oracle
+def "Stand-in Ember" oracle 584cee10-f18c-4633-95cc-f2e7a11841ac
+def "Stand-in Loyal" oracle 963834c8-42df-4ee6-9b45-b9de88ce2eac
+def "Stand-in Kraken" oracle 72bdc7ba-2906-436d-8405-6a8a3335fdae
+
+[setup]
+commander p1 "Stand-in Ember" as @first
+commander p1 "Stand-in Loyal" as @second
+card p1 battlefield "Stand-in Kraken" as @kraken
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @first command
+zone @second command
+power @kraken 5
+
+[actions]
+p1 op MOVE @second battlefield
+
+[expect]
+power @kraken 7
+toughness @kraken 7
+
+[actions]
+p1 op MOVE @second graveyard
+p1 choose 1
+p1 op MOVE @first battlefield
+
+[expect]
+zone @second command
+power @kraken 7
