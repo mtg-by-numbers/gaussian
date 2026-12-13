@@ -203,7 +203,16 @@ gx_tests(
         "vizier_tokens",
     ],
     # One run of every wrong engine over the corpus: a target of its own.
-    solo = ["alike_check"],
+    # Each of the four slow census files gets a target of its own (23 to 28 s of test time each on a
+    # busy machine; they filled one 85 s bundle together with the corpus run), and the corpus file's
+    # first mutation shard (29 s) and its corpus run (42 s) one each.
+    solo = [
+        "alike_check",
+        "cite_homes",
+        "real",
+        "template",
+    ],
+    shards = {"corpus": ["0", "a"]},
     oracle = ORACLE,
     data = {
         "adventures_mutants": LEDGER_DATA,
