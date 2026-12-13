@@ -458,7 +458,7 @@ impl Exec<'_> {
                     a,
                     r.map(|(p, q)| {
                         let named = p != 0 && q != 0;
-                        named && ((p == q) == (op == Opcode::NameShares))
+                        named && (names_equal(p, q) == (op == Opcode::NameShares))
                     }),
                 );
             }
@@ -549,4 +549,10 @@ fn note_distinct<T: Copy + PartialEq>(
     *cell = v;
     *n += 1;
     Ok(())
+}
+
+/// Whether two name ids are one name (CR 201.2a); the test-only wrong engine
+/// `name-shares-any-named` reads any two as sharing.
+fn names_equal(p: u32, q: u32) -> bool {
+    p == q || gx_state::mutant::on("name-shares-any-named")
 }
