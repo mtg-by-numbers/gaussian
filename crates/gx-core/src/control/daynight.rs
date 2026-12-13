@@ -112,6 +112,16 @@ const fn shows(now: u8, keyword: u8) -> bool {
         || (now == day_night::NIGHT && keyword == kw::NIGHT)
 }
 
+/// Whether daybound or nightbound turns a permanent showing `face`: daybound
+/// one with its front face up (702.145c), nightbound one with its back face up
+/// (702.145f). A copy that already shows the other face is left, or it would be
+/// turned back at once for ever. Engine point: the test the wrong way round
+/// (the right one, removed, never settles, so no scenario can run it).
+fn turns(face: u8, keyword: u8) -> bool {
+    ((keyword == kw::DAY && face == 0) || (keyword == kw::NIGHT && face == 1))
+        != gx_state::mutant::on("bound-turns-the-wrong-face")
+}
+
 /// CR 702.145c, 702.145f: the immediate check, run before the state-based
 /// check of every priority loop. Each face-up, phased-in permanent showing
 /// the face the designation does not call for is turned over, all in one batch
@@ -170,6 +180,7 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             seen |= k;
             let wrong = now != day_night::NEITHER
                 && k != kw::NONE
+                && turns(s.face, k)
                 && !shows(now, k)
                 && !(skip_night && k == kw::NIGHT)
                 && !(skip_day && k == kw::DAY);

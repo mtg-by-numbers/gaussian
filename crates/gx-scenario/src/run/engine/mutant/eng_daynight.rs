@@ -33,6 +33,8 @@ group! {
     NightboundAloneMakesDay,
     /// The first day or night is heard as day becoming night or the reverse (CR 732.1, 603.2).
     DayNightHearsTheFirst,
+    /// The check turns a daybound permanent with its back face up and a nightbound one with its front face up, not the reverse (CR 702.145c, 702.145f).
+    BoundTurnsTheWrongFace,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -50,6 +52,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NeitherScanSkipped, "neither-scan-skipped"),
     (M::NightboundAloneMakesDay, "nightbound-alone-makes-day"),
     (M::DayNightHearsTheFirst, "day-night-hears-the-first"),
+    (M::BoundTurnsTheWrongFace, "bound-turns-the-wrong-face"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -128,6 +131,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["732.1"],
         &["a-real-creature-entering-a-game-with-neither-hears-no-change"],
     ),
+    (
+        M::BoundTurnsTheWrongFace,
+        &["702.145c"],
+        &["a-copy-of-a-daybound-permanent-is-not-turned-back-and-forth-at-night"],
+    ),
+    (
+        M::BoundTurnsTheWrongFace,
+        &["702.145f"],
+        &["a-copy-of-a-nightbound-permanent-is-not-turned-back-and-forth-at-day"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -145,4 +158,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NeitherScanSkipped, "gx-core::control::daynight"),
     (M::NightboundAloneMakesDay, "gx-core::control::daynight"),
     (M::DayNightHearsTheFirst, "gx-core::trigger::program"),
+    (M::BoundTurnsTheWrongFace, "gx-core::control::daynight"),
 ];
