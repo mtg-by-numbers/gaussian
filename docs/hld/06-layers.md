@@ -175,9 +175,11 @@ source, so that object's controller controls the trigger (CR 603.3a). The
 its chain in the pool, and the rewrite moves that chain inside the pool
 (chains that move down first, in ascending order, then chains that move up, in
 descending order, then the chains of R from the walk's records), so a game's
-grants are bounded by the pool and a walk's by the table. More grants in one
-walk than the table holds (a full walk records every slot's), or more chain
-entries than the pool holds, is a counted capacity stall.
+grants and a walk's are bounded by the pool alone: the table has a word for
+each item the pool holds, so a full walk, which records every slot's grants,
+fits. Writing the records to the pool in pieces would destroy the committed
+lists the walk is compared with. More chain entries than the pool holds is a
+counted capacity stall.
 
 A layer-6 `AddKeywords` part that grants protection from a quality a colours
 mask cannot hold (CR 702.16a, 613.1f) carries the id of its filter in `arg`
@@ -234,7 +236,7 @@ with a granted cost-free mana ability has flexible sources
 | `ChEntry` | derived (`chars`) | exactly S | 48 B |
 | `ChSpill` | derived (`chars`) | ledger in 01; S/2 to start, entry 0 the header | 16 B; the granted-trigger kind holds six routines |
 | LKI spill pool | store | S/8 entries after an 8-byte header ([01](01-store-identity-zones.md#byte-ledger) gives the bytes) | 16 B |
-| walk work copies, started bits per effect id, walk-made entries, walk member sets, grant records, can't-have masks | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk; S/2 grant records (word 0 the count) | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect; 4 B per grant |
+| walk work copies, started bits per effect id, walk-made entries, walk member sets, grant records, can't-have masks | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk; 6 (S/2 - 1) grant records, the pool's items (word 0 the count) | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect; 4 B per grant |
 
 </details>
 

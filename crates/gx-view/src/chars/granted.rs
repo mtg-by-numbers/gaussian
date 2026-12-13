@@ -99,8 +99,8 @@ pub(super) fn len(table: &[u32]) -> usize {
     table.first().copied().unwrap_or(0) as usize
 }
 
-/// The words of the key array [`sort`] orders: the largest layout's grant table
-/// (`Scratch.grants`, S/2 words, word 0 the count).
+/// The words of the key array [`sort`] orders: half of the largest layout's
+/// slots. A walk with more records is ordered in place by `insertion_sort`.
 const KEYS: usize = gx_state::scratch::n8::S / 2;
 const _: () = assert!(gx_state::scratch::n4::S <= gx_state::scratch::n8::S);
 
@@ -124,7 +124,10 @@ fn sort(table: &mut [u32]) -> Result<(), DeriveError> {
     }
     let mut keyed = [0u64; KEYS];
     let Some(keys) = keyed.get_mut(..n) else {
-        return Err(DeriveError::Capacity(ID));
+        // More records than the key array holds (only a walk of a crowded
+        // board): a stable in-place insertion, no extra memory.
+        insertion_sort(recs);
+        return Ok(());
     };
     for (i, (k, &x)) in keys.iter_mut().zip(recs.iter()).enumerate() {
         *k = u64::from(slot_of(x)) << 48 | (i as u64) << 32 | u64::from(x);
@@ -136,6 +139,22 @@ fn sort(table: &mut [u32]) -> Result<(), DeriveError> {
     #[cfg(debug_assertions)]
     RECORDS_READ.fetch_add(n, core::sync::atomic::Ordering::Relaxed);
     Ok(())
+}
+
+/// Orders `recs` by slot, each slot's own records kept in their order.
+fn insertion_sort(recs: &mut [u32]) {
+    for i in 1..recs.len() {
+        let Some(&x) = recs.get(i) else { break };
+        let key = x & SLOT_MASK;
+        let mut j = i;
+        while j > 0 && recs.get(j - 1).is_some_and(|&y| y & SLOT_MASK > key) {
+            recs.copy_within(j - 1..j, j);
+            j -= 1;
+        }
+        if let Some(d) = recs.get_mut(j) {
+            *d = x;
+        }
+    }
 }
 
 /// The records of `slot` in a table sorted by slot, from record `at` on; moves

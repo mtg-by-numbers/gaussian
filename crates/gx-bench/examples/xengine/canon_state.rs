@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use gx_bench::transition::n4::St;
+use gx_bench::transition::n4::{Dv, St};
 use gx_core::control::step::id as stepid;
 use gx_oracle::canon::{
     CREATED_BASE, MAX_DECK_CARDS, MAX_SEATS, REF_NONE, ROLLING_INIT, StartGame, StartSeat,
@@ -17,8 +17,46 @@ use gx_oracle::trace::{
 use gx_state::event::emit::commander as cmdr;
 use gx_state::event::{EmitStore, Purpose, SourceFlag};
 use gx_state::rng::{ChanceError, ChanceSource, Rng, Xoshiro256};
+use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, status};
+
+/// A copy of the store, `derived` and `Scratch`, on the heap.
+///
+/// Each buffer is copied by a function of its own, so a debug build keeps one buffer-sized
+/// temporary on the stack at a time and none in the caller's frame: copying the three as one
+/// tuple put about 1.2 MB in the caller's frame and overflowed a 2 MiB test thread.
+pub struct Saved {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+}
+
+#[inline(never)]
+fn boxed<T: Copy>(t: &T) -> Box<T> {
+    Box::new(*t)
+}
+
+#[inline(never)]
+fn put_back<T: Copy>(to: &mut T, from: &T) {
+    *to = *from;
+}
+
+impl Saved {
+    pub fn take(g: &St, d: &Dv, x: &Scratch) -> Self {
+        Self {
+            g: boxed(g),
+            d: boxed(d),
+            x: boxed(x),
+        }
+    }
+
+    pub fn restore(&self, g: &mut St, d: &mut Dv, x: &mut Scratch) {
+        put_back(g, &self.g);
+        put_back(d, &self.d);
+        put_back(x, &self.x);
+    }
+}
 
 /// Chance source wrapping `Rng` that counts every random draw or shuffle.
 #[derive(Clone)]
