@@ -417,6 +417,11 @@ fn may_pay(steps: &[Effect]) -> Option<Vec<Effect>> {
             Effect::PayMust(p) | Effect::Pay(p),
             refl @ Effect::Reflexive { after: 0, .. },
         ] => Some(vec![Effect::Pay(p.clone()), refl.clone()]),
+        // CR 118.12, 608.2d: "you may tap (or exile) N things. When you do": N
+        // or nothing, so a payment the controller may refuse.
+        [first, refl @ Effect::Reflexive { after: 0, .. }] => {
+            super::reflexive::chosen_payment(first).map(|p| super::reflexive::folded(p, refl))
+        }
         _ => None,
     }
 }

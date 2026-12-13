@@ -134,3 +134,81 @@ fn every_other_shape_keeps_its_refusal() {
         assert!(got.is_err(), "{label}: {got:?}");
     }
 }
+
+// "You may choose N of your things and act on them. When you do, ..." (CR 118.12,
+// 603.12, 608.2d): the choice and its act lower as a pair inside an `Optional`,
+// and the reflexive trigger names the act's result.
+
+const UNTAPPED: &str = r#"{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}},{"kind":"Not","args":{"kind":"Tapped"}}]}"#;
+
+fn mill_trigger(performed: u32) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"ReflexiveTrigger","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Mill","args":{{"amount":{{"kind":"Constant","args":3}},"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}}}}}}]}},"condition":null,"performed":{performed}}}}}}}}}"#
+    )
+}
+
+/// The effects of "you may <ins>" as a triggered ability's body.
+fn optional(ins: &[String]) -> Result<Vec<Effect>, String> {
+    let a = json(&format!(
+        r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{{"kind":"Optional","args":{{"body":{{"instructions":[{}]}},"decider":{{"kind":"AbilityController"}}}}}}]}},"event":{{"ZoneChange":{{"from":null,"objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}},"to":"Battlefield"}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}}}}"#,
+        ins.join(",")
+    ));
+    match ability::ability(&a)? {
+        gx_front::ir::ability::Ability::Triggered { body, .. } => Ok(body.effects),
+        other => panic!("a trigger, got {other:?}"),
+    }
+}
+
+fn yard(n: u32) -> String {
+    let scope = format!(r#"{{"Players":{{"players":{{"kind":"One","args":{YOU}}},"zone":"Graveyard"}}}}"#);
+    let objects = format!(r#"{{"kind":"Zone","args":{{"kind":"Card","filter":{{"kind":"Any"}},"scope":{scope}}}}}"#);
+    format!(
+        r#"{{"kind":"Effect","args":{{"result":0,"operation":{{"kind":"ChooseObjects","args":{{"player":{YOU},"objects":{objects},"count":{},"constraints":[]}}}}}}}}"#,
+        n_of(n)
+    )
+}
+
+/// An act whose result the trigger names (result 1).
+fn named(act: String) -> String {
+    act.replace(r#""result":4294967295"#, r#""result":1"#)
+}
+
+/// "You may tap two untapped creatures you control. When you do, ..." was refused.
+#[test]
+fn a_tap_of_two_then_when_you_do_lowers_as_the_pair_with_its_trigger() {
+    let tap = act("SetTapped", &format!(r#"{{"objects":{SEL},"tapped":true}}"#));
+    let got = optional(&[choose(YOU, UNTAPPED, &n_of(2)), named(tap), mill_trigger(1)]);
+    let Ok(effects) = got else { panic!("lowers: {got:?}") };
+    let [Effect::May(steps)] = effects.as_slice() else {
+        panic!("one May, got {effects:?}");
+    };
+    let [Effect::ChooseAct(x), Effect::Reflexive { after: 0, .. }] = steps.as_slice() else {
+        panic!("pair then trigger, got {steps:?}");
+    };
+    assert_eq!((x.player, x.n, x.act), (PlayerRef::You, 2, ChooseActKind::Tap));
+}
+
+/// Two cards of the graveyard exiled, or one land to the hand: the same pair, then the trigger.
+#[test]
+fn an_exile_or_a_land_to_the_hand_then_when_you_do_lowers_with_its_trigger() {
+    let exile = to(r#"{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}}"#);
+    let land = r#"{"kind":"AllOf","args":[{"kind":"CardType","args":"Land"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}"#;
+    let hand = to(r#"{"OwnersHand":{"counters":[],"states":[]}}"#);
+    for (ins, want) in [
+        ([yard(2), named(exile)], "May([ChooseCards("),
+        ([choose(YOU, land, &n_of(1)), named(hand)], "May([ChooseMove {"),
+    ] {
+        let got = optional(&[ins[0].clone(), ins[1].clone(), mill_trigger(1)]);
+        let s = format!("{:?}", got.expect("lowers"));
+        assert!(s.contains(want) && s.contains("Reflexive { after: 0"), "{s}");
+    }
+}
+
+/// A later reader of what the act chose (not just that it was done) refuses.
+#[test]
+fn a_later_reader_of_the_chosen_objects_keeps_its_refusal() {
+    let tap = act("SetTapped", &format!(r#"{{"objects":{SEL},"tapped":true}}"#));
+    let reads = act("Destroy", &format!(r#"{{"objects":{SEL},"regeneration":true}}"#));
+    let got = optional(&[choose(YOU, UNTAPPED, &n_of(2)), named(tap), reads, mill_trigger(1)]);
+    assert_eq!(got.err().as_deref(), Some("shape:choose act result read"));
+}
