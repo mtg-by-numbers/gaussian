@@ -194,7 +194,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FaceDownReplacesPrinted, &["702.37"]),
     (M::BackCostOwn, &["202.3b"]),
     (M::NameListsCombinedFaces, &["709.4a", "710.5", "712.16", "716.5"]),
-    (M::NameDropsBackFace, &["709.4a", "710.5", "712.16", "716.5"]),
+    (M::NameDropsBackFace, &["709.4a", "710.5", "712.16", "716.5", "721.5", "723.5"]),
     (M::TransformedCastShowsFront, &["712.6b", "712.8a"]),
     (M::PrototypeNotCopiable, &["719.2a"]),
     (M::NameUniverseCapped, &["201.4"]),

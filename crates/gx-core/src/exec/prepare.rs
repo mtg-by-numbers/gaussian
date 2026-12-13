@@ -61,7 +61,8 @@ impl Exec<'_> {
         };
         let des = u32::from(designation::PREPARED);
         if !on {
-            if was {
+            // Engine point (CR 723.3b): becoming unprepared changes nothing.
+            if was && !gx_state::mutant::on("unprepare-keeps-designation") {
                 self.stage(
                     Event::new(K::Undesignate, 0)
                         .with_a(target.to_u32())

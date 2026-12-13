@@ -1,0 +1,39 @@
+# An omen card cast as its Omen is judged and shown by the Omen's own values
+# only (CR 721.2, 721.3a, 721.3b): with one mana in the pool the card, a
+# three-cost creature, cannot be cast, but its instant inset can. On the stack
+# it is an instant with the inset's mana value and no creature type; the card
+# is a creature in hand.
+scenario an-omen-spell-has-only-the-omen-characteristics
+cites 721.2 721.3a 721.3b
+source cr-rule 721.2
+seats 4
+format commander
+tag faces cast
+def "Dusk Drake" creature 3/3 cost {2}{B} back "Gust Call" layout omen
+def "Gust Call" instant cost {1} does "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 hand "Dusk Drake" as @dd
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+has-type @dd creature
+not-type @dd instant
+mana-value @dd 3
+not-castable-face @dd 0
+castable-face @dd 1 inset
+
+[actions]
+p1 cast @dd face 1 as inset
+
+[expect]
+zone @dd stack
+has-type @dd instant
+not-type @dd creature
+mana-value @dd 1

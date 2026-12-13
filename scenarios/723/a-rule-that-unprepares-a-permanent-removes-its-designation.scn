@@ -1,0 +1,39 @@
+# A rule or effect may make a prepared permanent unprepared, which removes the
+# designation from it (CR 723.3b): it is no longer prepared, the permanent stays
+# on the battlefield, and it can become prepared again afterwards.
+scenario a-rule-that-unprepares-a-permanent-removes-its-designation
+cites 723.3b
+source cr-rule 723.3b
+seats 4
+format commander
+tag designation
+def "Dusk Lanternkeep" creature 2/2 cost {1}{W} back "Lanternkeep Rite" layout prepare
+def "Lanternkeep Rite" sorcery cost {W} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 battlefield "Dusk Lanternkeep" as @warden
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @warden prepared 0
+
+[expect]
+prepared @warden
+
+[actions]
+p1 op UNDESIGNATE @warden prepared
+
+[expect]
+not-prepared @warden
+zone @warden battlefield
+
+[actions]
+p1 op DESIGNATE @warden prepared 0
+
+[expect]
+prepared @warden
