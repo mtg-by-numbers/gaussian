@@ -4,7 +4,7 @@
 # (721.4: it has its normal characteristics anywhere but the stack). The
 # shuffle draws its order from the scenario's tape.
 scenario an-omen-resolves-into-the-library-and-shuffles
-cites 721.3 721.3d
+cites 721.3 721.3d 721.1
 source cr-rule 721.3d
 seats 4
 format commander
