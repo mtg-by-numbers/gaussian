@@ -154,6 +154,7 @@ impl super::Mutation {
             Self::ChooseWhenYouDo(m) => Some(super::choose_when_you_do::toggle(m)),
             Self::RevealTop(m) => Some(super::reveal_top::toggle(m)),
             Self::Cr1xxA(m) => super::cr_1xx_a::toggle(m),
+            Self::CrLeftC(m) => super::cr_left_c::toggle(m),
             Self::CrLeftB(m) => super::cr_left_b::toggle(m),
             _ => self.rule_wide_toggle(),
         }

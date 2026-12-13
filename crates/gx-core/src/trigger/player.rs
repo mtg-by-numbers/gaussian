@@ -38,7 +38,12 @@ pub(super) fn subject_byte(e: &TrigEntry, ev: &Event, x: &Match, obj_ctl: u8) ->
 fn subject_byte_slow(ev: &Event, obj_ctl: u8) -> u16 {
     match ev.event_kind() {
         Some(K::Draw | K::GainLife | K::LoseLife | K::StepBegin | K::Act) => seat_byte(ev.seat()),
-        Some(K::DamageDealt) if ev.b < SEAT_LIMIT => {
+        // Engine point `damage-event-player-is-source` (CR 702.115a, 603.2;
+        // wrong): "that player" is the damage source's controller, not the
+        // player dealt the damage.
+        Some(K::DamageDealt)
+            if ev.b < SEAT_LIMIT && !gx_state::mutant::on("damage-event-player-is-source") =>
+        {
             seat_byte(u8::try_from(ev.b).unwrap_or(SEAT_NONE))
         }
         // An object event: the player the event named is its controller then.

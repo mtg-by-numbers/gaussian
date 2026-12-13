@@ -54,7 +54,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
             "Rebel",
             vec![Colour::R],
             (2, 2),
-            "for-mirrodin-attach-dropped",
+            ("for-mirrodin-attach-dropped", "for-mirrodin-on-attack"),
         )),
         // CR 702.182a: "When this Equipment enters, create a 1/1 colorless
         // Hero creature token, then attach this Equipment to it."
@@ -62,7 +62,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
             "Hero",
             Vec::new(),
             (1, 1),
-            "job-select-attach-dropped",
+            ("job-select-attach-dropped", "job-select-on-attack"),
         )),
         // CR 702.45a: two triggered abilities, which `bushido::abilities`
         // makes (`dedup::push_ability`); never one.
@@ -156,7 +156,7 @@ fn equip_token(
     subtype: &str,
     colours: Vec<Colour>,
     pt: (i16, i16),
-    wrong: &'static str,
+    (wrong, wrong_when): (&'static str, &'static str),
 ) -> Ability {
     let tokens = Box::new(CreateTokens {
         count: Num::Fixed(1),
@@ -177,8 +177,14 @@ fn equip_token(
     } else {
         Effect::CreateTokenAndAttach(tokens)
     };
+    // The wrong compile `wrong_when` waits for the Equipment's attack, not its entry.
+    let event = if toggle::on(wrong_when) {
+        attacks()
+    } else {
+        enters()
+    };
     Ability::Triggered {
-        event: enters(),
+        event,
         body: Body {
             targets: Vec::new(),
             effects: vec![effect],
