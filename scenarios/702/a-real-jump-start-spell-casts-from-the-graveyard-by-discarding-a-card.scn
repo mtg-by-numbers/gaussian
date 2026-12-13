@@ -1,0 +1,64 @@
+# Four seats. A card with jump-start may be cast from its owner's graveyard
+# when its spell is an instant or sorcery, at the cost of discarding one card
+# from hand (CR 702.133a). A real {1}{U} instant that draws a card and has
+# jump-start (Oracle id fd51dce2-8e8a-4686-910e-1bbc2825d190) is offered from
+# p1's graveyard while p1 has a card in hand, but a copy in p2's graveyard is
+# not offered to p1. Casting it asks p1 which hand card to discard (a real
+# nonland creature card, Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0, or a
+# real basic land, Oracle id b2c6aa39-2d2a-459c-a555-fb48ba993373), moves the
+# chosen one to the graveyard and puts the spell on the stack. Once it has
+# resolved, its card is in exile.
+scenario a-real-jump-start-spell-casts-from-the-graveyard-by-discarding-a-card
+cites 702.133
+source cr-rule 702.133
+seats 4
+format commander
+tag keyword jump-start oracle multiplayer
+def "Quick Idea" oracle fd51dce2-8e8a-4686-910e-1bbc2825d190
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Quick Idea" as @idea
+card p2 graveyard "Quick Idea" as @foreign
+card p1 hand "Tide Flat" as @land
+card p1 hand "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{U}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @idea jump-start
+not-castable-as @foreign jump-start
+
+[actions]
+p1 cast @idea as jump-start
+
+[expect]
+decision p1 choose
+offered choose @land
+offered choose @bear
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @bear graveyard
+zone @land hand
+zone @idea stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+zone @land hand
+zone @idea exile

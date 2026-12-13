@@ -9,6 +9,7 @@ use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::Expr;
+use gx_ir::casting::Casting;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Body, Counter, Effect, Players, Recipient, Target, TargetKind};
@@ -29,7 +30,7 @@ pub mod scavenge;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 13] = [
+pub const MECHANICS: [&str; 14] = [
     "BattleCry",
     "ForMirrodin",
     "JobSelect",
@@ -42,6 +43,7 @@ pub const MECHANICS: [&str; 13] = [
     "Bloodthirst",
     "Casualty",
     "BloodthirstX",
+    "JumpStart",
     "Fading",
 ];
 
@@ -86,6 +88,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Bloodthirst" | "BloodthirstX" => return bloodthirst::mechanic(name, x),
         "Fabricate" if plain => amount(x).map(fabricate).ok_or_else(refused),
         "Mentor" if unit => Ok(mentor()),
+        // CR 702.133a: a graveyard cast permission with a discard cost.
+        "JumpStart" if unit => Ok(Ability::Casting(Box::new(Casting::JumpStart))),
+        "JumpStart" => Err(refused()),
         // CR 702.91a: each instance is its own triggered ability (702.91b).
         "BattleCry" if unit => Ok(battle_cry()),
         // CR 702.85a: the spell's own cast trigger.

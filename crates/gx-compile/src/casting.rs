@@ -293,6 +293,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         | Casting::Improvise
         | Casting::Delve
         | Casting::Retrace
+        | Casting::JumpStart
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
@@ -357,6 +358,7 @@ fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
             },
         ),
         Casting::Retrace => retrace(rows),
+        Casting::JumpStart => jump_start(rows),
         _ => rider(x, rows),
     }
 }
@@ -380,6 +382,29 @@ fn retrace(rows: &mut Rows) -> Result<(), Refusal> {
         rows,
         prog::Casting {
             flags: flag::RETRACE,
+            ..Default::default()
+        },
+    )
+}
+
+/// CR 702.133a: jump-start grants a graveyard cast permission with a required
+/// discard-a-card additional cost, like retrace's; refused beside an
+/// alternative cost or another leg, and a second instance is redundant.
+fn jump_start(rows: &mut Rows) -> Result<(), Refusal> {
+    if rows
+        .records
+        .iter()
+        .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace())
+    {
+        return Err("engine:jump-start cost".into());
+    }
+    if crate::toggle::on("jump-start-not-compiled") {
+        return Ok(());
+    }
+    push_unique(
+        rows,
+        prog::Casting {
+            flags: flag::JUMP_START,
             ..Default::default()
         },
     )
@@ -421,7 +446,7 @@ fn only_alternative(
     if rows
         .records
         .iter()
-        .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace())
+        .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace() || r.jump_start())
     {
         return Err("engine:alternative cost".into());
     }
@@ -507,7 +532,7 @@ fn additional_cost(
     if rows
         .records
         .iter()
-        .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace())
+        .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace() || r.jump_start())
     {
         return Err("engine:additional cost count".into());
     }
@@ -647,7 +672,10 @@ fn kick(x: &Casting, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusa
             // cost's own leg.
             if rows.records.iter().filter(|r| r.kicker()).count() >= 2
                 || rows.records.iter().any(prog::Casting::multikicker)
-                || rows.records.iter().any(|r| r.alt.kind != 0 || r.retrace())
+                || rows
+                    .records
+                    .iter()
+                    .any(|r| r.alt.kind != 0 || r.retrace() || r.jump_start())
             {
                 return Err("engine:kicker count".into());
             }
@@ -696,7 +724,7 @@ fn entwine(c: &gx_ir::cost::Cost, st: &Subtypes, rows: &Rows) -> Result<prog::Ca
         && rows
             .records
             .iter()
-            .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace())
+            .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace() || r.jump_start())
     {
         return Err("engine:entwine".into());
     }

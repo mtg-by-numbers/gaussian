@@ -130,11 +130,19 @@ pub const TOP_GRANT: u8 = 20;
 /// land card from hand, and is not exiled when it leaves the stack.
 pub const RETRACE: u8 = 21;
 
+/// The cast-as mode of a spell cast from its owner's graveyard with
+/// jump-start (CR 702.133a, [`jumpstart`]): the operand's mode is [`YARD`]
+/// with face nibble [`jumpstart::FACE`], rewritten by `cast::begin` like
+/// [`RETRACE`]. The spell costs its own mana cost plus discarding a card from
+/// hand, and is exiled when it leaves the stack.
+pub const JUMP_START: u8 = 24;
+
 mod aftermath;
 mod alt_ask;
 pub(super) mod alt_cast;
 pub(crate) mod exile_permit;
 pub(crate) mod foretell;
+pub(in crate::control::cast) mod jumpstart;
 pub(super) mod madness;
 #[cfg(test)]
 mod modes;
@@ -326,7 +334,7 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             x.status & (status::TOKEN | status::COPY) == 0
                 && ((casting
                     && chars::casting_active(prog, x.card, 0)
-                        .any(|c| c.flashback() || c.yard() || c.retrace()))
+                        .any(|c| c.flashback() || c.yard() || c.retrace() || c.jump_start()))
                     || (after && aftermath::has(prog, x.card)))
         });
         if record {
@@ -364,7 +372,12 @@ fn record_codes<
     }
     // CR 702.81a: retrace from the owner's graveyard (face nibble 1 under YARD).
     let retr = retrace::castable(cx, seat, (slot, card), memo).unwrap_or(false);
-    !retr || sink.push(code(class::CAST, operand(slot, retrace::FACE, YARD)))
+    if retr && !sink.push(code(class::CAST, operand(slot, retrace::FACE, YARD))) {
+        return false;
+    }
+    // CR 702.133a: jump-start from the owner's graveyard (face nibble 2).
+    let jump = jumpstart::castable(cx, seat, (slot, card), memo).unwrap_or(false);
+    !jump || sink.push(code(class::CAST, operand(slot, jumpstart::FACE, YARD)))
 }
 
 /// Whether `seat` may cast the card `(slot, card)` of its graveyard with
@@ -691,7 +704,7 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     // CR 601.3, 118.6, 702.81a: a yard permission, a this-turn one, and
     // retrace cost the card's own mana cost, so a face with none is unpayable.
-    if as_ == YARD || as_ == TURN || as_ == RETRACE {
+    if as_ == YARD || as_ == TURN || as_ == RETRACE || as_ == JUMP_START {
         return (!no_cost).then_some(spell.cost);
     }
     (!no_cost).then(|| super::fused_cost::paid(prog, card, as_, spell.cost))
@@ -710,7 +723,10 @@ pub(crate) fn leave_to_slot(
     // The wrong engine (scoped point `MadnessSpellExiled`) exiles a spell cast
     // for its madness cost as it leaves the stack (CR 702.35c).
     let mad = s.cast_as == MADNESS && gx_state::mutant::on("madness-spell-exiled");
-    ((s.cast_as == FLASHBACK || s.cast_as == AFTERMATH || mad)
+    // The wrong engine (point `jump-start-spell-not-exiled`) lets a jump-start
+    // spell go to the graveyard like any other (CR 702.133a).
+    let jump = s.cast_as == JUMP_START && !gx_state::mutant::on("jump-start-spell-not-exiled");
+    ((s.cast_as == FLASHBACK || s.cast_as == AFTERMATH || jump || mad)
         && s.status & (status::TOKEN | status::COPY) == 0)
         .then(|| zone::exile(n))
 }

@@ -130,7 +130,8 @@ fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return super::kick_cost::leg(cx.g, prog, o.slot, addl)
             .or_else(|| flashback_leg(cx.g, prog, o.slot))
             .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl))
-            .or_else(|| super::origin::retrace::leg(cx.g, o.slot));
+            .or_else(|| super::origin::retrace::leg(cx.g, o.slot))
+            .or_else(|| super::origin::jumpstart::leg(cx.g, o.slot));
     }
     alt_leg(cx.g, prog, o.slot)
 }
@@ -722,6 +723,7 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                 && (super::required_cost::of_slot(cx.g, prog, o.slot, addl)
                     .is_some_and(|l| l.kind != leg::TAP_UNTAPPED)
                     || super::origin::retrace::leg(cx.g, o.slot).is_some()
+                    || super::origin::jumpstart::leg(cx.g, o.slot).is_some()
                     || flashback_leg(cx.g, prog, o.slot).is_some()))
     };
     // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits

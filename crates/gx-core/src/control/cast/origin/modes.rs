@@ -31,6 +31,7 @@ pub(super) const ALL: &[(u8, &str)] = &[
     (plot::CAST_AS, "plot::CAST_AS"),
     (super::TOP_GRANT, "TOP_GRANT"),
     (super::RETRACE, "RETRACE"),
+    (super::JUMP_START, "JUMP_START"),
     (exile_permit::HELD_CAST_AS, "HELD_CAST_AS"),
     (exile_permit::HELD_CAST_AS_COLOUR, "HELD_CAST_AS_COLOUR"),
 ];

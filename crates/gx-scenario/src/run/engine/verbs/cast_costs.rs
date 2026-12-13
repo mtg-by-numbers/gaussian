@@ -26,6 +26,8 @@ const CHOICE_ASKED: u16 = 1 << 14;
 const CHOICE_MANA: u16 = 1 << 15;
 /// `gx_core::control::cast::origin::RETRACE` (CR 702.81a).
 const RETRACE_CAST_AS: u8 = 21;
+/// `gx_core::control::cast::origin::JUMP_START` (CR 702.133a).
+const JUMP_START_CAST_AS: u8 = 24;
 type CostPick<'a> = (&'a str, u32);
 type PendingCast = (u16, u8, u8, u8, u16);
 
@@ -325,7 +327,7 @@ impl<G: Layout> Game<G> {
         else {
             return Ok(None);
         };
-        if cast_as == RETRACE_CAST_AS {
+        if cast_as == RETRACE_CAST_AS || cast_as == JUMP_START_CAST_AS {
             return Ok(Some(leg::DISCARD));
         }
         let recs = self.prog.casting(card, face);

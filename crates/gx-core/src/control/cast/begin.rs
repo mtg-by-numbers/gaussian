@@ -69,6 +69,8 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (face, cast_as) = super::origin::prepared::begin(face, cast_as);
     // CR 702.81a: a retrace cast (face nibble 1 under the yard mode).
     let (face, cast_as) = super::origin::retrace::begin(face, cast_as);
+    // CR 702.133a: a jump-start cast (face nibble 2 under the yard mode).
+    let (face, cast_as) = super::origin::jumpstart::begin(face, cast_as);
     let r = cx.g.regions();
     let s = r.slots.get(slot as usize).ok_or(StepError::OutOfRange)?;
     let from = target::code_of(s.zone, r.n).unwrap_or(crate::exec::zone_code::HAND);

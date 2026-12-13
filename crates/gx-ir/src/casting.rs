@@ -147,4 +147,8 @@ pub enum Casting {
     /// CR 601.3, 508.1: cast only during the declare attackers step, and only
     /// if a creature was declared as an attacker against the caster in it.
     OnlyWhenAttacked,
+    /// Jump-start (CR 702.133a): a graveyard cast for the card's own cost plus
+    /// one discard of any card; wherever the spell would go from the stack, it
+    /// goes to exile.
+    JumpStart,
 }
