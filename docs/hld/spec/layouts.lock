@@ -1009,3 +1009,4 @@ F 05-seat-supply reserve off=2896 bits=48 kind=reserve
 E event_kind ReselectAttack 94
 E facet_bit SEAT_MARKS 46
 E event_kind PatchAdd 128
+E event_kind PatchRef 129

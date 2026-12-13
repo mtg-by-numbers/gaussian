@@ -232,6 +232,41 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
+    /// The internal patch kinds' folds, one dispatch arm in `fold_kind`.
+    pub(super) fn fold_patch(
+        &mut self,
+        kind: K,
+        ev: &Event,
+        payload: &[u16],
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        match kind {
+            K::PatchRef => self.fold_patch_ref(ev),
+            _ => self.fold_patch_add(ev, payload),
+        }
+    }
+
+    /// `PatchRef` (ordinal 129, internal; CR 608.2h, 603.10a, 800.4a): `+1`
+    /// (cause 0) or `-1` (cause 1) on live patch `c`. A batch that ceases a
+    /// token or copy holds the patch its base names before the ceasing row
+    /// folds, so the batch's `TriggerPend` rows can hold it through their
+    /// last-known images, and releases it after them (11 "Patch lifetime").
+    pub(super) fn fold_patch_ref(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let bad = EmitError::BadOperand(K::PatchRef);
+        let id = u8::try_from(ev.c()).ok().filter(|&x| x != 0).ok_or(bad)?;
+        match ev.cause {
+            0 => {
+                self.patch_hold_save(id, K::PatchRef, ev.batch)?;
+                self.patch_hold_put(id);
+            }
+            1 => {
+                self.patch_drop_save(id, K::PatchRef, ev.batch)?;
+                self.patch_drop_put(id);
+            }
+            _ => return Err(bad),
+        }
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+
     /// Validates and journals `+1` on patch `id` (`0` no-op).
     #[inline(always)]
     pub(super) fn patch_hold_save(&mut self, id: u8, k: K, ev: u16) -> Result<(), EmitError> {

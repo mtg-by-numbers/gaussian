@@ -128,6 +128,14 @@ patch is therefore never reused while an LKI record still names it. The fold
 that drops `refs` to zero frees the patch in the same event and subtracts one
 from its parent, so undo restores both together.
 
+**A token that ceases with a trigger to look back at.** A `ZoneMove` of cause `Cease`
+from the battlefield (a seat's departure ceases the objects it owns, CR 800.4a) takes
+the base's reference away in its own fold, and the `TriggerPend` that follows holds the
+patch again through its last-known image (CR 603.10a, 608.2h). The patch would be
+freed in between, so a batch with such a row first emits `PatchRef` (internal, 129;
+cause 0) for each distinct patch the ceasing rows name, and `PatchRef` (cause 1) after
+its triggers are pended: a patch an image held stays, any other is freed by the release.
+
 ### Algorithms
 
 **Layer-0 values: which face is up.** One lookup per object in R; no branch per

@@ -12,7 +12,9 @@ use gx_view::derive::{Buffer, PullCx, Source};
 
 use super::quiet::{blockers_fell, emit_rows, empty_batch, leave_combat, quiet};
 use super::shuffle::Pay;
-use super::{ActError, Run, combat_skip, listen, lki, observe, resolved, take_batch, tally};
+use super::{
+    ActError, Run, combat_skip, listen, lki, observe, patch_hold, resolved, take_batch, tally,
+};
 
 /// Phases 2 to 4 over the final rows, each stamped with `batch` (D4, 08
 /// "Flow"). Phase 2 matches the look-back entries of the pre-batch
@@ -206,10 +208,18 @@ where
             take_batch(g, batch)?;
             lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch)?;
         }
+        // A ceased token's patch outlives its row for the batch's triggers.
+        let held = patch_hold::Held::take(g, rows)?;
+        if !held.is_empty() {
+            take_batch(g, batch)?;
+            held.emit::<J, L, G>((g, d, log), batch, false)?;
+        }
         emit_rows::<J, L, G>(g, d, log, rows, batch, pay)?;
         tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
-            crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
+            if held.is_empty() || !gx_state::mutant::on("ceased-token-trigger-lost") {
+                crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
+            }
             // Phase 4 with no pull when only the rows were written since
             // phase 2's pull and no refresh could hear them (`after_unheard`).
             let unheard = snaps.is_empty()
@@ -246,6 +256,9 @@ where
             Ok(())
         })();
         tri.map_err(ActError::Trigger)?;
+        if !held.is_empty() {
+            held.emit::<J, L, G>((g, d, log), batch, true)?;
+        }
         if combat {
             leave_combat::<J, L, G>(g, d, log, pcx, (batch, pay), matches)?;
             blockers_fell::<J, L, G>((g, d, log, pcx), (rows, batch, pay), (&counts, matches))?;
