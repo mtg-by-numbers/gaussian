@@ -52,7 +52,10 @@ pub(super) fn sorcery_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
         .unwrap_or(u8::MAX);
     let c = r.turn_plan.cursor;
     let main = c == super::super::step::id::MAIN1 || c == super::super::step::id::MAIN2;
-    let empty = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty();
+    // CR 702.87a wrong engine: a sorcery-speed ability (level up) is offered
+    // with objects on the stack.
+    let empty = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
+        || gx_state::mutant::on("sorcery-ability-ignores-the-stack");
     active == seat && main && empty
 }
 

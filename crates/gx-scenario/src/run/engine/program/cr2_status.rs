@@ -190,6 +190,7 @@ fn has_dynamic(d: &Def) -> bool {
         && w.host_monarch_statics.is_empty()
         && w.host_colour_statics.is_empty()
         && w.source_counter_statics.is_empty()
+        && w.level_band_statics.is_empty()
         && w.linked_statics.is_empty())
 }
 
@@ -279,6 +280,7 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
     });
     host_colours(d, off, row);
     source_counters(d, off, row);
+    level_bands(d, off, row);
     // CR 607.2a: the link number is the condition's argument.
     let linked = w
         .linked_statics
@@ -328,7 +330,7 @@ fn host_colours(d: &Def, off: usize, row: &mut Row) {
 /// signature has `n` or more counters of any kind" beside it (CR 611.3a, 122.1).
 fn source_counters(d: &Def, off: usize, row: &mut Row) {
     let w = &d.cr2_status;
-    if w.source_counter_statics.is_empty() {
+    if w.source_counter_statics.is_empty() && w.level_band_statics.is_empty() {
         return;
     }
     row.static_filters.resize(row.static_conds.len(), None);
@@ -343,6 +345,35 @@ fn source_counters(d: &Def, off: usize, row: &mut Row) {
                 clauses: 0,
             };
             f.atoms_n = 1;
+        }
+        if let (Some(cell), Some(slot)) = (
+            row.static_conds.get_mut(off + idx),
+            row.static_filters.get_mut(off + idx),
+        ) {
+            *cell = static_cond::SOURCE_MATCHES;
+            *slot = Some(f.with_reads());
+        }
+    }
+}
+
+/// `while-source-level LO [HI]`: the same gate over the level counters alone,
+/// with an upper end when HI is given (CR 711.2a, 711.2b): two counters atoms of
+/// one kind, both of which must hold.
+fn level_bands(d: &Def, off: usize, row: &mut Row) {
+    row.static_filters.resize(row.static_conds.len(), None);
+    for &(idx, lo, hi) in &d.cr2_status.level_band_statics {
+        let mut f = gx_prog::filter::Filter::ANY;
+        let atom = |cmp, n: u8| gx_prog::filter::Atom {
+            kind: gx_prog::filter::atom::COUNTERS,
+            cmp,
+            value: (i16::from(n) << 8) | i16::from(gx_view::sba_cand::counter::LEVEL),
+            clauses: 0,
+        };
+        f.atoms[0] = atom(cmp::GE, lo);
+        f.atoms_n = 1;
+        if hi != 0 {
+            f.atoms[1] = atom(cmp::LE, hi);
+            f.atoms_n = 2;
         }
         if let (Some(cell), Some(slot)) = (
             row.static_conds.get_mut(off + idx),

@@ -1,0 +1,84 @@
+# A leveler's size and abilities follow its level counters (CR 711.2, 711.2a,
+# 711.2b, 711.5): on a made-up 1/1 with a "LEVEL 2-3: 3/3, flying" band and a
+# "LEVEL 4+: 5/5, first strike" band, no level counters and one level counter
+# both show the printed 1/1 (the uppermost box). Two counters turn the first band on;
+# the fourth swaps it for the second; an open band keeps going well past four; taking counters off walks it back.
+# Made-up card: no real leveler compiles in the pinned release.
+scenario a-leveler-band-applies-only-within-its-level-counter-range
+cites 711.2a 711.2b 711.5
+source cr-rule 711.2a
+seats 4
+format commander
+tag static layers counters
+def "Stand-in Leveler" creature 1/1 static set-pt 3/3 this while-source-level 2 3 static grant flying this while-source-level 2 3 static set-pt 5/5 this while-source-level 4 static grant first-strike this while-source-level 4
+def "Plain Fox" creature 2/2
+
+[setup]
+card p1 battlefield "Stand-in Leveler" as @lv
+card p2 battlefield "Plain Fox" as @fox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @lv 1
+toughness @lv 1
+not-keyword @lv flying
+
+# One level counter is still below the first band.
+[actions]
+p1 op ADD_COUNTERS @lv level 1
+
+[expect]
+power @lv 1
+not-keyword @lv flying
+
+# Two: the first band.
+[actions]
+p1 op ADD_COUNTERS @lv level 1
+
+[expect]
+power @lv 3
+toughness @lv 3
+has-keyword @lv flying
+not-keyword @lv first-strike
+
+# Three: still inside it.
+[actions]
+p1 op ADD_COUNTERS @lv level 1
+
+[expect]
+power @lv 3
+has-keyword @lv flying
+
+# Four: the second band takes over and the first one's flying is gone.
+[actions]
+p1 op ADD_COUNTERS @lv level 1
+
+[expect]
+power @lv 5
+toughness @lv 5
+not-keyword @lv flying
+has-keyword @lv first-strike
+
+# Seven: the open-ended band has no upper end.
+[actions]
+p1 op ADD_COUNTERS @lv level 3
+
+[expect]
+power @lv 5
+has-keyword @lv first-strike
+
+# Level counters on another permanent change nothing here; back to three.
+[actions]
+p1 op ADD_COUNTERS @fox level 3
+p1 op REMOVE_COUNTERS @lv level 4
+
+[expect]
+power @lv 3
+has-keyword @lv flying
+not-keyword @lv first-strike
+power @fox 2

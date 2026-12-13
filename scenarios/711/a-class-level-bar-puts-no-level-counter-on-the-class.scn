@@ -1,0 +1,33 @@
+# A Class's levels are not a leveler's level counters (CR 711.7): raising a
+# made-up Class to level 2 with its bar leaves it with no level counter, so a
+# static of a leveler band on the same permanent stays off.
+scenario a-class-level-bar-puts-no-level-counter-on-the-class
+cites 711.7
+source cr-rule 711.7
+seats 2
+format duel
+tag faces layouts counters
+def "Stand-in Class" enchantment cost {1}{R} layout class static pump +1/+1 your-creatures level 2 level-up {1}{R} static pump +2/+0 your-creatures
+def "Plain Squire" creature 1/1
+
+[setup]
+card p1 battlefield "Stand-in Class" as @cls
+card p1 battlefield "Plain Squire" as @squire
+mana p1 {1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @squire 2 2
+counter @cls level 0
+
+[actions]
+p1 activate @cls ability 0
+p1 pass
+p2 pass
+
+[expect]
+stats @squire 4 2
+counter @cls level 0

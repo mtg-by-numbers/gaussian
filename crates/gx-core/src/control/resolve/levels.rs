@@ -33,6 +33,14 @@ pub(super) fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C
             .with_c(u32::from(up_to))
             .with_cause(gx_state::event::emit::face_change::CLASS_LEVEL);
         crate::control::step::propose_one(cx, at, ev)?;
+        // CR 711.7 wrong engine: a Class's own level bar also puts a level
+        // counter on it, as a leveler's does.
+        if gx_state::mutant::on("class-bar-adds-level-counter") {
+            let counter = Event::new(K::AddCounters, 0)
+                .with_a(source)
+                .with_c(1 << 8 | 11);
+            crate::control::step::propose_one(cx, at, counter)?;
+        }
     }
     Ok(())
 }
