@@ -1,0 +1,68 @@
+# CR 702.156a, 107.3m, 113.7a: the source returns to hand while its trigger waits, the trigger still reads 5 and draws, and the second cast for X = 2 draws nothing.
+# CR 702.156a, 107.3m: a real creature with ravenous (Oracle id
+# 560e6fd6-c061-44ba-b5c5-814d6a14e469) cast with X = 5 enters with five +1/+1
+# counters and its enters trigger, whose X is the one it was cast with, draws
+# its controller a card. Four seats sit at the table.
+scenario a-real-ravenous-creature-bounced-and-cast-smaller-first-trigger-keeps-five
+cites 702.156 702.156a
+source cr-rule 702.156a
+seats 4
+format commander
+tag keyword counter trigger entry oracle multiplayer
+def "Ravenous Guard" oracle 560e6fd6-c061-44ba-b5c5-814d6a14e469
+
+[setup]
+card p1 hand "Ravenous Guard" as @g
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g x 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g battlefield
+new-object @g
+new-object @g
+counter @g +1/+1 5
+
+[actions]
+p1 op MOVE @g hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g hand
+new-object @g
+count p1 hand 2
+
+[actions]
+p1 cast @g x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g battlefield
+new-object @g
+counter @g +1/+1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

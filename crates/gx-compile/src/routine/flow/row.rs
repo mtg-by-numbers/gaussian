@@ -71,6 +71,9 @@ pub(super) enum Fold {
     /// Seat `0` (controller), `1` (event seat) or `2` (active) has max speed
     /// (`speed >= 4`, CR 702.179e, 603.4); negated when the bool is set.
     MaxSpeed(u8, bool),
+    /// The X the source's spell was cast with, compared with a number
+    /// (CR 107.3m, 603.4).
+    CastX(Cmp, i32),
 }
 
 /// The resolution re-test of a source-state condition: echo due (CR 702.30a),
@@ -97,6 +100,9 @@ fn source_row(k: &C) -> Cond {
 /// A number the trigger row can read when its event occurs, compared with a
 /// fixed number `n` by `op` (CR 603.4): a life total or a total power.
 pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
+    if matches!(v, Value::X) {
+        return Some(Fold::CastX(op, n));
+    }
     let Value::Expr(e) = v else {
         return None;
     };
@@ -163,6 +169,7 @@ fn fold_not(x: &C, k: &C) -> Result<Fold, Refusal> {
         Fold::Renowned(on) => Fold::Renowned(!on),
         Fold::MaxSpeed(s, neg) => Fold::MaxSpeed(s, !neg),
         Fold::ManaSpent(ev, arg, op, n) => Fold::ManaSpent(ev, arg, negate(op), n),
+        Fold::CastX(op, n) => Fold::CastX(negate(op), n),
         Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
         Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
         Fold::CountVsCounters(s, op, c) => Fold::CountVsCounters(s, negate(op), c),
@@ -240,6 +247,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::HadCounters
                         | Fold::Renowned(_)
                         | Fold::ManaSpent(..)
+                        | Fold::CastX(..)
                         | Fold::MaxSpeed(..),
                     )
                     | Err(_) => refuse(k),
@@ -423,19 +431,13 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             value: i16::from(id),
             ..Cond::NONE
         },
-        Fold::ManaSpent(ev, arg, op, n) => {
-            let id = u16::from(arg)
-                | if ev {
-                    gx_prog::filter::mana_spent::EVENT_SUBJECT
-                } else {
-                    0
-                };
-            gx_prog::spell::mana_spent(
-                id,
-                code(op),
-                i16::try_from(n).map_err(|_| "compile:intervening if count")?,
-            )
-        }
+        Fold::ManaSpent(ev, arg, op, n) => mana_spent_row(ev, arg, op, n)?,
+        Fold::CastX(op, n) => Cond {
+            kind: cond::CAST_X,
+            cmp: code(op),
+            value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+            ..Cond::NONE
+        },
         Fold::MaxSpeed(seat, neg) => Cond {
             kind: cond::MAX_SPEED,
             cmp: u8::from(neg),
@@ -443,6 +445,22 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             ..Cond::NONE
         },
     })
+}
+
+/// The row of mana spent to cast the source or the event's subject (`ev`),
+/// query byte `arg`, compared by `op` with `n` (CR 601.2h, 603.4).
+fn mana_spent_row(ev: bool, arg: u8, op: Cmp, n: i32) -> Result<Cond, Refusal> {
+    let id = u16::from(arg)
+        | if ev {
+            gx_prog::filter::mana_spent::EVENT_SUBJECT
+        } else {
+            0
+        };
+    Ok(gx_prog::spell::mana_spent(
+        id,
+        code(op),
+        i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+    ))
 }
 
 /// The kick test of kick mask `mask` (0 for any kick), negated when `not`;

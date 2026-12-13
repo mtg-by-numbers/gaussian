@@ -43,6 +43,18 @@ pub(super) fn mana_spent_holds<G: EmitStore + ?Sized>(
     })
 }
 
+/// The X the live object `source` was cast with (CR 107.3m), 0 when it is gone
+/// (read by `CAST_X` and by the resolving enters trigger's `ctx.x`).
+pub(crate) fn source_cast_x<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> i32 {
+    if gx_state::mutant::on("trigger-cast-x-reads-zero") {
+        return 0;
+    }
+    let r = g.regions();
+    gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .map_or(0, |s| i32::from(s.cast_x))
+}
+
 /// `EVENT_N` (CR 509.3e, 603.2): the declared blocker count compares with the
 /// value; a blocker change (`BLOCKERS_CHANGED`, count before in `b`) holds
 /// only when the change makes it true, so a held one does not fire again.

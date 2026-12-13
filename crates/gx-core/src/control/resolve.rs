@@ -210,6 +210,22 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// `ctx.x` of a resolving object: a spell's or an activated ability's own
+/// announced X (CR 107.3a); for a triggered ability the X its source was cast
+/// with, kept in its amount as it triggered (CR 107.3m, 113.7a), which the
+/// compiler lets only the source's own enters trigger read.
+fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, u16), amount: u32, triggered: bool) -> u32 {
+    if !triggered {
+        return u32::from(slot.1);
+    }
+    // Wrong engine: X read from the live source as the ability resolves.
+    if gx_state::mutant::on("trigger-cast-x-read-live") {
+        let n = crate::trigger::cond::source_cast_x(g, slot.0);
+        return u32::try_from(n).unwrap_or(0);
+    }
+    amount
+}
+
 /// Execution context for a resolving spell or ability: seats, `ctx.source`
 /// (CR 113.7a, 608.2h) and `ctx.x` (CR 107.3a, D17).
 #[inline]
@@ -244,12 +260,17 @@ fn resolve_ctx<G: GameStore>(
     // subject's LKI row (D17) never an X: 0.
     let triggered =
         ability && slot_info.is_none_or(|(src, _, fl, _)| src == 0 || fl & ACTIVATED == 0);
+    let amount = si
+        .and_then(|i| g.regions().slots.get(i))
+        .map_or(0, |x| x.counters_1 & 0xFFFF);
+    let x = ctx_x(
+        g,
+        slot_info.map_or((0, 0), |(src, cx, _, _)| (src, cx)),
+        amount,
+        triggered,
+    );
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
-        *s = if triggered {
-            0
-        } else {
-            u32::from(slot_info.map_or(0, |(_, cx, _, _)| cx))
-        };
+        *s = x;
     }
     // CR 610.3, 610.4: a delayed trigger's object rides in `ctx.event_a`;
     // otherwise a player-event trigger's seat rides there (D-M5, CR 603.2).
