@@ -428,6 +428,18 @@ def ledger_row():
     return rows[-1]
 
 
+def with_stale_note(body):
+    """The compliance page says so under its title when the newest evidence row is over 3 days old (#4807)."""
+    spec = importlib.util.spec_from_file_location("evidence", os.path.join(ROOT, "tools", "analytics", "evidence.py"))
+    ev = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ev)
+    rows = ev.series(ev.load(os.path.join(ROOT, ev.DATA_REL))["rows"], ev.load_seeds(os.path.join(ROOT, ev.SEEDS_REL)))
+    note = ev.stale_note([{"date": d} for d, _ in rows], date.today().isoformat())
+    if not note:
+        return body
+    return body.replace("</h1>", f'</h1>\n<p class="asof"><strong>Out of date.</strong> {html.escape(note.split("** ", 1)[1])}</p>', 1)
+
+
 def stat(q, v, u, href):
     return (f'<a class="stat" href="{href}"><span class="stat-q">{html.escape(q)}</span>'
             f'<span class="stat-v">{html.escape(v)}</span><span class="stat-u">{html.escape(u)}</span></a>')
@@ -768,6 +780,7 @@ class Site:
         if rel == "roadmap.md" and self.live_roadmap():
             body = body.replace(f"<p>{ROADMAP_SVG_MARK}</p>", live_roadmap_figure(self.live_roadmap()))
         if rel == "compliance.md":
+            body = with_stale_note(body)
             row = ledger_row()
             body = body.replace(COMPLIANCE_TILES, compliance_tiles(row, out_path("analytics.md")))
             body = body.replace(COMPLIANCE_CHART, f'<figure class="chart scroll" tabindex="0" role="region" '
