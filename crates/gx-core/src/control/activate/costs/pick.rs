@@ -382,6 +382,20 @@ pub(super) const fn needs_candidates(k: u8) -> bool {
     chosen(k) || tap::taps(k)
 }
 
+/// Whether some slot of `set` may pay leg `l` ([`fits`]), the first found.
+pub(super) fn any_fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    who: Who,
+    set: &SlotSet,
+) -> bool {
+    if set.iter().all(|&w| w == 0) {
+        return false;
+    }
+    let fcx = fit_ctx(cx, l, who);
+    members(set, 0).any(|si| fits_in(cx, l, who, &fcx, si))
+}
+
 /// The slots that may pay leg `l`, as a set.
 pub(super) fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

@@ -40,7 +40,7 @@ use super::super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore,
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
-mod could;
+pub(crate) mod could;
 mod counters;
 mod discard_hand;
 pub(super) use counters::remove_reps;
