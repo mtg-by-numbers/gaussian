@@ -28,4 +28,8 @@ pub(super) fn is_spell_entry(
     prog.face(card, face).types & crate::exec::faces::SPELL_TYPES != 0
         && !(s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n))
         && !turned_face_down(events, ev)
+        // Engine point (CR 400.4a): the stop reads the origin, so a card that
+        // is not in a hand enters.
+        && !(gx_state::mutant::on("spell-entry-hand-only")
+            && zone::kind(s.zone, n) != zone::ZoneKind::Hand)
 }

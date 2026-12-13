@@ -72,7 +72,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 live(ev.a) || (ev.cause == faces::face_change::MELD && self.makes(prev, ev.a))
             }
             K::Designate | K::Undesignate => ev.seat() != SEAT_NONE || live(ev.a),
-            K::AddCounters | K::RemoveCounters => ev.a == 0 || live(ev.a),
+            K::AddCounters | K::RemoveCounters | K::CombatSnap => ev.a == 0 || live(ev.a),
             K::MarkDamage => live(ev.a) && source(ev.b),
             K::DamageDealt => source(ev.a),
             K::Attach => live(ev.b) && (live(ev.a) || self.makes(prev, ev.a)),
@@ -81,7 +81,6 @@ impl<B: MarkOps> Regions<'_, B> {
                 live(ev.a) && ((ev.b as usize) < self.n || live(ev.b))
             }
             K::DeclareBlocker => live(ev.a) && live(ev.b),
-            K::CombatSnap => ev.a == 0 || live(ev.a),
             K::CopyStack => self.copy_resolves(ev),
             K::CeEnd => used_row(self.ce.len(), self.ce_free, ev),
             K::ShieldAdd => free_row(self.shields.len(), self.shields_free, ev),
@@ -116,12 +115,12 @@ impl<B: MarkOps> Regions<'_, B> {
             // - `CeAdd`: `rec.src` is read as LKI (CR 611.2a: the effect
             //   outlives its source) and its locked set holds slot bits, not
             //   `ObjRef`s; a `Replace` frame does not carry its payload.
-            // - `PatchAdd`: internal kind (D5), carries no `ObjRef` and is never
-            //   staged in a `Replace` frame.
+            // - `PatchAdd`: internal (D5), no `ObjRef`, never staged in a `Replace` frame.
             K::PushAbility | K::TriggerPend | K::DelayedAdd | K::CeAdd | K::PatchAdd => true,
             // No object or pool operand: nothing to resolve. Listed by name so
             // a new kind does not compile until it is classified above or here.
             K::Draw
+            | K::PatchRef
             | K::Shuffle
             | K::LibraryOrder
             | K::LibraryRandomBottom

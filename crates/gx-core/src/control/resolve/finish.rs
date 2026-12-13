@@ -47,7 +47,7 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let dead = cx.read(f.at as usize + DEAD, 1) as u8;
     let (mut dest, host, is_battle) = match si.filter(|_| !ability && !removed) {
         Some(si) => destination(cx, si, owner, n, dead)?,
-        None => (zone::graveyard(owner as usize), None, false),
+        None => (removed_zone(cx, (removed, ability), owner), None, false),
     };
     let protector = match (
         si,
@@ -191,6 +191,20 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok((gy, None, false));
     }
     Ok((zone::battlefield(cx.layout_seats()), Some(()), is_battle))
+}
+
+/// Where a spell removed without resolving goes: its owner's graveyard
+/// (CR 608.3b). Engine point `removed-spell-exiled`: wrong, exile.
+#[cold]
+fn removed_zone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (removed, ability): (bool, bool),
+    owner: u8,
+) -> u8 {
+    if removed && !ability && gx_state::mutant::on("removed-spell-exiled") {
+        return zone::exile(cx.layout_seats());
+    }
+    zone::graveyard(owner as usize)
 }
 
 /// Engine point `enchantment-spell-to-graveyard` (CR 303.2): wrong, a

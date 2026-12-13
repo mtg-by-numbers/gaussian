@@ -23,7 +23,7 @@
 //! and `super::super` is `exec`.
 //!
 //! Cost: none until a hideaway or hidden play runs; then one scan of the
-//! links pool (at most 128 eight-byte records) and one batch.
+//! links pool (every used eight-byte record) and one batch.
 
 use core::mem::offset_of;
 

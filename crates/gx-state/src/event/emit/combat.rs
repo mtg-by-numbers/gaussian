@@ -485,6 +485,14 @@ impl<B: MarkOps> Regions<'_, B> {
         if attacked && i >= self.combatants.len() {
             return Err(full(i));
         }
+        // Engine point (CR 508.7a): a reselected attacker is taken out of combat.
+        if crate::mutant::on("reselect-removes-attacker") {
+            self.leave_save(si, row, ev.batch)?;
+            self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+            self.leave_put(row);
+            self.set_status(si, 0, status::ATTACKING | status::BLOCKING);
+            return Ok((ObjRef::NONE, Touched::default()));
+        }
         self.save_combat_header(ev.batch)?;
         self.save_combatant(row, ev.batch)?;
         if attacked {

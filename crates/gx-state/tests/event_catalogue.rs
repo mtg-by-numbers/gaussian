@@ -12,7 +12,7 @@ use gx_state::event::{
 
 /// Every ordinal and name, written out from 03's catalogue. Renumbering,
 /// renaming or inserting a kind fails here (03 "Kind numbering").
-const GOLDEN: [(u8, &str); 92] = [
+const GOLDEN: [(u8, &str); 93] = [
     (0, "ZoneMove"),
     (1, "Draw"),
     (2, "Shuffle"),
@@ -105,6 +105,7 @@ const GOLDEN: [(u8, &str); 92] = [
     (102, "MarkerPass"),
     (103, "MarkerDrop"),
     (128, "PatchAdd"),
+    (129, "PatchRef"),
 ];
 
 /// Every ordinal names the kind 03 gives it, and nothing else is defined.
@@ -279,8 +280,8 @@ fn internal_kinds_follow_the_write_set_rules() {
     );
     // PatchAdd (128) is the first internal kind: empty mask, writes CHARS_BASE, no bucket.
     assert_eq!(EventKind::INTERNAL_FROM, 128);
-    assert_eq!(EventKind::INTERNAL_COUNT, 1);
-    assert_eq!(INTERNAL_USED, 1);
+    assert_eq!(EventKind::INTERNAL_COUNT, 2);
+    assert_eq!(INTERNAL_USED, 3);
     assert!(EventKind::PatchAdd.is_internal());
     assert_eq!(EventKind::PatchAdd.mask(), 0);
     assert_eq!(EventKind::PatchAdd.writes(), facet::CHARS_BASE);

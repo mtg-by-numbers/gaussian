@@ -13,12 +13,17 @@ group! {
     /// A token copy drops the patch the original's size lives in, so the copy
     /// has the face's printed size, not the original's (CR 707.2, 111.3).
     TokenSizeNotCopied,
+    /// A batch that ceases a token or copy with a patch (a seat's departure
+    /// does) pends none of its triggers, so a leaves-the-battlefield trigger
+    /// of the ceased token is lost (CR 603.10a, 608.2h).
+    CeasedTokenTriggerLost,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::TokenSizeReadLate, "token-size-read-late"),
     (M::TokenSizeNotCopied, "token-size-not-copied"),
+    (M::CeasedTokenTriggerLost, "ceased-token-trigger-lost"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -38,10 +43,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.2"],
         &["a-copy-of-a-sized-token-has-the-same-size"],
     ),
+    (
+        M::CeasedTokenTriggerLost,
+        &["608.2h"],
+        &["a-sized-token-leaving-with-its-owner-is-looked-back-at"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::TokenSizeReadLate, "gx-core::exec::faces"),
     (M::TokenSizeNotCopied, "gx-core::exec::faces"),
+    (M::CeasedTokenTriggerLost, "gx-core::act::commit"),
 ];

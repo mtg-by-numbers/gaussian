@@ -1,0 +1,30 @@
+# An Aura (Oracle id 32249228-e300-4865-b977-5e1f285d02f2) took every ability
+# from the same real card on the battlefield. In the graveyard it is a new
+# object with its printed abilities, so its own trigger is still heard; it is
+# not a leaves-the-battlefield ability that would look back (CR 603.6c).
+scenario a-card-with-a-from-anywhere-trigger-that-lost-its-abilities-still-hears-its-own-move
+cites 603.6c
+source cr-rule 603.6c
+seats 2
+format duel
+def "Card A" oracle 7b8528b0-71eb-4c9e-bed9-aa2d2e84038f
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 32249228-e300-4865-b977-5e1f285d02f2
+
+[setup]
+card p1 battlefield "Card A" as @big
+card p1 battlefield "Card C" attached @big as @charm
+card p1 graveyard "Card B" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @big graveyard
+
+[expect]
+zone @big graveyard
+events TriggerPend 1
+decision p1 priority main1
+count p1 stack 1

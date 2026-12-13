@@ -202,7 +202,8 @@ fn real_riot_entries_compile() {
 /// CR 702.54a: every lowered card naming bloodthirst N carries its own entry
 /// with a conditional +1/+1 amount, which compiles to counter pair 1 under the
 /// "an opponent was dealt damage this turn" test (`cond::TURN_HISTORY` with the
-/// any-opponent flag on the damage tally); bloodthirst X (702.54b) refuses.
+/// any-opponent flag on the damage tally); bloodthirst X (702.54b) compiles to
+/// a counted entry that reads the damage dealt to the opponents.
 #[test]
 fn real_bloodthirst_entries_compile() {
     use gx_ir::ability::Ability;
@@ -213,10 +214,12 @@ fn real_bloodthirst_entries_compile() {
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let cards = lower::cached(&rel).expect("the faces decode");
     let st = Subtypes::default();
-    let mut seen = 0;
+    let (mut seen, mut seen_x) = (0, 0);
     for l in cards
         .iter()
-        .filter(|l| l.kinds.contains("Mechanic::Bloodthirst"))
+        .filter(|l| {
+            l.kinds.contains("Mechanic::Bloodthirst") || l.kinds.contains("Mechanic::BloodthirstX")
+        })
     {
         let mut only = l.card.clone();
         only.abilities
@@ -227,6 +230,11 @@ fn real_bloodthirst_entries_compile() {
         seen += 1;
         let rows = compile_card(&[&only], l.layout, &st)
             .unwrap_or_else(|e| panic!("{} bloodthirst entry compiles: {e}", l.oracle_id));
+        if let Some(c) = rows.first().expect("one face").enter.counted {
+            assert_eq!(c.cmp, gx_prog::enter::counted::OPP_DAMAGE, "{}", l.oracle_id);
+            seen_x += 1;
+            continue;
+        }
         let e = rows.first().expect("one face").enter.entry();
         assert_eq!(e.pair1_if.kind, cond::TURN_HISTORY, "{}", l.oracle_id);
         assert_eq!(
@@ -237,7 +245,8 @@ fn real_bloodthirst_entries_compile() {
         );
         assert!(e.counters[1].1 > 0, "{} has its N", l.oracle_id);
     }
-    assert!(seen > 0, "a lowered card prints bloodthirst N");
+    assert!(seen > seen_x, "a lowered card prints bloodthirst N");
+    assert!(seen_x > 0, "a lowered card prints bloodthirst X");
 }
 
 /// The scavenge scenario card by Oracle id (a 2/1 with swampwalk and scavenge

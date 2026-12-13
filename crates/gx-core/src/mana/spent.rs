@@ -236,3 +236,27 @@ pub(crate) fn spend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     Ok((cells, take))
 }
+
+/// Engine point `pay-takes-whole-cell` (CR 118.3a): wrong, a payment takes the
+/// whole cell it draws from, so the excess is not left in the pool.
+#[cold]
+pub(crate) fn whole_cells(
+    mut take: [u16; mana::CELLS],
+    cells: &[u32; mana::CELLS],
+) -> [u16; mana::CELLS] {
+    if gx_state::mutant::on("pay-takes-whole-cell") {
+        for (t, c) in take.iter_mut().zip(cells) {
+            if *t > 0 {
+                *t = mana::count(*c);
+            }
+        }
+    }
+    take
+}
+
+/// Engine point `generic-cost-unpaid` (CR 118.3): wrong, the generic part of a
+/// cost need not be covered.
+#[cold]
+pub(crate) fn generic_waived() -> bool {
+    gx_state::mutant::on("generic-cost-unpaid")
+}

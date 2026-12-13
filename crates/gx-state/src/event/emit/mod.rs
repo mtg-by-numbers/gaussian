@@ -495,7 +495,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::Reveal | K::LookAt | K::Conceal => self.fold_known(kind, ev),
             K::LinkSet => self.fold_link_set(ev),
             K::LinkClear => self.fold_link_clear(ev),
-            K::PatchAdd => self.fold_patch_add(ev, payload),
+            K::PatchAdd | K::PatchRef => self.fold_patch(kind, ev, payload),
             // 03 `EmptyBatch` (#486): the row names an id already taken.
             K::EmptyBatch => Ok((ObjRef::NONE, Touched::default())),
             // 03 `Act`: notification with no store state of its own (CR 701.62b).

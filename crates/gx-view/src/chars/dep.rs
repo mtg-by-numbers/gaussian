@@ -16,7 +16,9 @@ mod colours;
 mod control;
 mod keywords;
 mod pt;
+pub mod refmode;
 pub(super) mod trial;
+mod twins;
 mod types;
 
 use super::{ID, Walk};
@@ -31,36 +33,6 @@ pub(crate) use pt::{reads as reads_pt, writes as writes_pt};
 #[cfg(debug_assertions)]
 pub use trial::count as trial_count;
 pub(crate) use types::{reads as reads_types, writes as writes_types};
-
-/// A debug-only switch for the tests: with it on, every round fills every row
-/// (the order as the rule is written) and counts the rounds; with it off, the
-/// early pick runs. Release builds have neither.
-pub mod refmode {
-    #[cfg(debug_assertions)]
-    mod imp {
-        use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-        pub static ON: AtomicBool = AtomicBool::new(false);
-        pub static ROUNDS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-        pub fn on() -> bool {
-            ON.load(Relaxed)
-        }
-        pub fn round(wide: bool, later: bool) {
-            if let Some(c) = ROUNDS.get(usize::from(wide) * 2 + usize::from(later)) {
-                c.fetch_add(1, Relaxed);
-            }
-        }
-    }
-    #[cfg(debug_assertions)]
-    pub use imp::{ON, ROUNDS};
-    #[cfg(debug_assertions)]
-    pub(super) use imp::{on, round};
-    #[cfg(not(debug_assertions))]
-    pub(super) const fn on() -> bool {
-        false
-    }
-    #[cfg(not(debug_assertions))]
-    pub(super) const fn round(_wide: bool, _later: bool) {}
-}
 
 /// Most entries one hot-path layer run orders by dependency, and most scratch
 /// copies one trial holds on the stack.
@@ -309,6 +281,9 @@ pub(super) fn layer(
         (1u32 << ng) - 1
     };
     let gate = Gate::of(w.prog, entries);
+    let tw = twins::of(w, ng, |g| {
+        twins::picked(entries, groups.get(g).copied().unwrap_or(0))
+    });
     let mut applied = 0u32;
     let mut first: Option<[u32; MAX]> = None;
     while applied != all {
@@ -322,18 +297,18 @@ pub(super) fn layer(
             entries,
             &groups,
             (ng, applied),
-            (provider, &gate),
+            (provider, &gate, &tw),
             (earliest, &mut waits),
         )?;
         if refmode::on() || waits_once() || waits.get(earliest).is_some_and(|&m| m != 0) {
             for gx in (earliest + 1)..ng {
-                if applied & (1 << gx) == 0 {
+                if twins::leads(&tw, gx, earliest, u64::from(applied)) {
                     fill_waits(
                         w,
                         entries,
                         &groups,
                         (ng, applied),
-                        (provider, &gate),
+                        (provider, &gate, &tw),
                         (gx, &mut waits),
                     )?;
                 }
@@ -393,27 +368,34 @@ impl Gate {
 }
 
 /// Decides which unapplied groups group `gx` waits for, for the hot `u32`
-/// layer pass: row `gx` of `waits`.
+/// layer pass: row `gx` of `waits`, and the same row for its open twins. One
+/// test serves each open twin set of the providers.
 fn fill_waits(
     w: &Walk<'_, '_>,
     entries: &[Entry],
     groups: &[u32; MAX],
     (ng, applied): (usize, u32),
-    (provider, gate): (Provider, &Gate),
+    (provider, gate, tw): (Provider, &Gate, &[u64; MAX_GROUPS]),
     (gx, waits): (usize, &mut [u32; MAX]),
 ) -> Result<(), DeriveError> {
     let x_mask = groups.get(gx).copied().unwrap_or(0);
-    for gy in 0..ng {
-        if gy != gx
-            && applied & (1 << gy) == 0
-            && let Some(&y_mask) = groups.get(gy)
+    let applied = u64::from(applied);
+    let mut todo = twins::candidates(ng, applied, gx);
+    let mut row = 0u64;
+    while todo != 0 {
+        let (gy, same) = twins::take(tw, &mut todo);
+        if let Some(&y_mask) = groups.get(gy)
             && gate.may(y_mask, x_mask)
             && provider(w, entries, y_mask, x_mask)?
-            && let Some(wx) = waits.get_mut(gx)
         {
-            *wx |= 1 << gy;
+            row |= same;
         }
     }
+    twins::spread(tw, (gx, applied), row, |g, m| {
+        if let Some(wx) = waits.get_mut(g) {
+            *wx = m as u32;
+        }
+    });
     Ok(())
 }
 
@@ -574,27 +556,33 @@ fn pick_wide(waits: &[u64; MAX_GROUPS], applied: u64, n: usize) -> usize {
         .unwrap_or_else(|| open.trailing_zeros() as usize)
 }
 
-/// Fills the row of group `gx` over `0..ng` for the cold wide `u64` layer pass.
+/// Fills the row of group `gx` over `0..ng` (and that of its open twins) for
+/// the cold wide `u64` layer pass; one test serves each open twin set.
 #[cold]
 fn fill_waits_wide(
     w: &Walk<'_, '_>,
     entries: &[Entry],
     groups: &[(u16, u16); MAX_GROUPS],
     (ng, applied): (usize, u64),
-    provider: Provider,
+    (provider, tw): (Provider, &[u64; MAX_GROUPS]),
     (gx, waits): (usize, &mut [u64; MAX_GROUPS]),
 ) -> Result<(), DeriveError> {
     let xr = groups.get(gx).copied().unwrap_or((0, 0));
-    for gy in 0..ng {
-        if gy != gx
-            && applied & (1u64 << gy) == 0
-            && let Some(&yr) = groups.get(gy)
+    let mut todo = twins::candidates(ng, applied, gx);
+    let mut row = 0u64;
+    while todo != 0 {
+        let (gy, same) = twins::take(tw, &mut todo);
+        if let Some(&yr) = groups.get(gy)
             && pair_provides(w, entries, yr, xr, provider)?
-            && let Some(wx) = waits.get_mut(gx)
         {
-            *wx |= 1u64 << gy;
+            row |= same;
         }
     }
+    twins::spread(tw, (gx, applied), row, |g, m| {
+        if let Some(wx) = waits.get_mut(g) {
+            *wx = m;
+        }
+    });
     Ok(())
 }
 
@@ -630,6 +618,13 @@ fn layer_wide(
     } else {
         (1u64 << ng) - 1
     };
+    let tw = twins::of(w, ng, |g| {
+        let (lo, hi) = groups.get(g).copied().unwrap_or((0, 0));
+        entries
+            .get(usize::from(lo)..usize::from(hi))
+            .unwrap_or(&[])
+            .iter()
+    });
     let mut applied = 0u64;
     let mut first: Option<[u64; MAX_GROUPS]> = None;
     while applied != all {
@@ -638,11 +633,12 @@ fn layer_wide(
         let earliest = (!applied).trailing_zeros() as usize;
         let mut waits = [0u64; MAX_GROUPS];
         let args = (ng, applied);
-        fill_waits_wide(w, entries, &groups, args, provider, (earliest, &mut waits))?;
+        let by = (provider, &tw);
+        fill_waits_wide(w, entries, &groups, args, by, (earliest, &mut waits))?;
         if refmode::on() || waits_once() || waits.get(earliest).is_some_and(|&m| m != 0) {
             for gx in (earliest + 1)..ng {
-                if applied & (1u64 << gx) == 0 {
-                    fill_waits_wide(w, entries, &groups, args, provider, (gx, &mut waits))?;
+                if twins::leads(&tw, gx, earliest, applied) {
+                    fill_waits_wide(w, entries, &groups, args, by, (gx, &mut waits))?;
                 }
             }
         }

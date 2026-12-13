@@ -221,27 +221,9 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             counted(rows, id, set, st, gx_prog::enter::counted::MAX_POWER)?;
             continue;
         }
-        // CR 702.33d, 614.1c: one counter for each time it was kicked.
-        if matches!(n, Value::Kicks) {
-            counted_mode(rows, id, gx_prog::enter::counted::KICKS, 0)?;
+        if let Some((mode, arg)) = spell_fact(n) {
+            counted_mode(rows, id, mode, arg)?;
             continue;
-        }
-        // CR 601.2h, 614.1c, 702.44a: counters equal to mana or colours spent.
-        if let Value::Expr(x) = n {
-            let arg = match &**x {
-                gx_ir::arith::Expr::ManaSpent(ObjRef::Source, mask) => Some(*mask),
-                gx_ir::arith::Expr::ManaSpentColours(ObjRef::Source) => {
-                    Some(gx_prog::filter::mana_spent::COLOURS)
-                }
-                gx_ir::arith::Expr::ManaSpentMaxColour(ObjRef::Source) => {
-                    Some(gx_prog::filter::mana_spent::MAX_COLOUR)
-                }
-                _ => None,
-            };
-            if let Some(arg) = arg {
-                counted_mode(rows, id, gx_prog::enter::counted::MANA_SPENT, arg)?;
-                continue;
-            }
         }
         let (n, x) = match n {
             Value::Fixed(n) => (
@@ -305,6 +287,30 @@ fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes, mode: u8) -> Re
         ..Cond::NONE
     });
     Ok(())
+}
+
+/// The counted mode and mana query byte of an amount that reads a fact of the
+/// entering permanent's spell or of the turn: times kicked (CR 702.33d), the
+/// damage dealt to the opponents (CR 702.54b), or mana and colours spent
+/// (CR 601.2h, 702.44a).
+fn spell_fact(n: &Value) -> Option<(u8, u8)> {
+    use gx_ir::arith::{Expr, History};
+    use gx_prog::enter::counted;
+    use gx_prog::filter::mana_spent;
+    let Value::Expr(x) = n else {
+        return matches!(n, Value::Kicks).then_some((counted::KICKS, 0));
+    };
+    match &**x {
+        Expr::TurnHistory(PlayerSet::Opponents(PlayerRef::You), History::DamageTaken) => {
+            Some((counted::OPP_DAMAGE, 0))
+        }
+        Expr::ManaSpent(ObjRef::Source, mask) => Some((counted::MANA_SPENT, *mask)),
+        Expr::ManaSpentColours(ObjRef::Source) => Some((counted::MANA_SPENT, mana_spent::COLOURS)),
+        Expr::ManaSpentMaxColour(ObjRef::Source) => {
+            Some((counted::MANA_SPENT, mana_spent::MAX_COLOUR))
+        }
+        _ => None,
+    }
 }
 
 /// Counter pair 0 of `rows` reads a fact of the entering permanent's spell:

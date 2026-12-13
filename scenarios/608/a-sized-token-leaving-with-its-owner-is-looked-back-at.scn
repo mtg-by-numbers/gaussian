@@ -1,0 +1,61 @@
+# A token whose size is a number holds that size in a patch (CR 111.3, 707.2).
+# When its owner leaves the game it ceases to exist with the owner (CR 111.7,
+# 800.4a), which is the token leaving the battlefield: the "until this leaves
+# the battlefield" ability it carries triggers and looks back at the token
+# (CR 603.10a), whose last-known information still names the patch that holds
+# its size (CR 608.2h). The departure goes through and the game goes on.
+scenario a-sized-token-leaving-with-its-owner-is-looked-back-at
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag effect delayed multiplayer token size leave
+def "Gate Swarm" creature 1/1 triggered enters this "RET" target creature where opponent-controls until leaves exile
+def "Swarm Rite" sorcery cost {G} token own "Gate Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Field Hound" creature 2/2 keywords defender
+def "Marsh Vole" creature 2/2 subtype Vole
+
+[setup]
+card p1 battlefield "Marsh Vole" as @vole
+card p1 battlefield "Marsh Vole" as @vole2
+card p1 hand "Swarm Rite" as @rite
+mana p1 {G}
+card p2 battlefield "Field Hound" as @hound
+await @swarm "Gate Swarm"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hound exile
+zone @swarm battlefield
+stats @swarm 2 2
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+alive p2
+events TriggerPend 2
+count p1 battlefield 0
