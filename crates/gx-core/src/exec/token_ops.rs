@@ -128,6 +128,10 @@ impl Exec<'_> {
                 let seat = Self::seat(g, who, pc, op)?;
                 match kind {
                     0 => self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::PLAIN), pc),
+                    // Engine point `cloak-has-no-ward` (CR 701.58a).
+                    1 if gx_state::mutant::on("cloak-has-no-ward") => {
+                        self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::PLAIN), pc)
+                    }
                     1 => self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::CLOAK), pc),
                     _ => self.manifest_dread::<J, L, G>(g, d, log, a, seat, pc),
                 }

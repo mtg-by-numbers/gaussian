@@ -307,7 +307,9 @@ impl Exec<'_> {
         let ordered = buf
             .get(..k)
             .is_some_and(|o| o.windows(2).all(|w| w.first() < w.get(1)));
-        if !ordered {
+        // Engine point `surveil-ignores-top-order` (CR 701.25a): the kept
+        // cards stay in the order they were looked at.
+        if !ordered && !gx_state::mutant::on("surveil-ignores-top-order") {
             self.order_row(seat, false, buf.get(..k).unwrap_or(&[]), top, pc)?;
         }
         if surveil {
