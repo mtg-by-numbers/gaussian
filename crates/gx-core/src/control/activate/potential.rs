@@ -16,8 +16,8 @@ mod word;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
 use legs::Budget;
-pub(crate) use legs::{claimed_pools, has_tap_pool};
-pub(crate) use slot::{SlotMana, life_cost, slot_mana, unmerge_unit};
+pub(crate) use legs::{Met, SkipSlots, claimed_pools, has_tap_pool, shares};
+pub(crate) use slot::{MultiShape, SlotMana, life_cost, slot_mana, unmerge_unit};
 use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
 };
@@ -564,41 +564,6 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let _ = try_potential_into_without(cx, seat, (skip, lost), s);
 }
 
-/// A set of slots a supply walk leaves out.
-///
-/// The two-slot array is the common case (a reserved `{T}` source and the
-/// source a cost leg is about to sacrifice); a slot bitmask names any number
-/// of them, for the attackers whose tap (CR 508.1f) removes them from the
-/// supply an attack cost must be paid from (CR 508.1g-508.1h).
-pub(crate) trait SkipSlots: Copy {
-    /// Whether `slot` is left out of the walk.
-    fn skipped(&self, slot: u16) -> bool;
-}
-
-impl SkipSlots for [Option<u16>; 2] {
-    #[inline]
-    fn skipped(&self, slot: u16) -> bool {
-        self.contains(&Some(slot))
-    }
-}
-
-/// Up to four slots: the permanents an alternative cost taps together (CR
-/// 601.2h) leave the supply the mana window is paid from.
-impl SkipSlots for [Option<u16>; 4] {
-    #[inline]
-    fn skipped(&self, slot: u16) -> bool {
-        self.contains(&Some(slot))
-    }
-}
-
-impl SkipSlots for [u32; super::SLOT_WORDS] {
-    #[inline]
-    fn skipped(&self, slot: u16) -> bool {
-        self.get(usize::from(slot) / 32)
-            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
-    }
-}
-
 /// Fallible [`potential_into_without`]: propagates view-pool capacity stalls (D5).
 #[inline]
 pub(crate) fn try_potential_into_without<
@@ -613,10 +578,21 @@ pub(crate) fn try_potential_into_without<
     without: (S, Option<&super::bar::Lost>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    try_potential_into_without_life(cx, seat, without, 0, s)
+    try_potential_into_without_life(cx, seat, without, 0, (s, None))
 }
 
-/// [`try_potential_into_without`] with `extra_life` already committed (CR 119.4).
+/// [`try_potential_into`], and into `met` what the walk met.
+pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    s: &mut Supply,
+    met: &mut Met,
+) -> Result<(), StepError> {
+    try_potential_into_without_life(cx, seat, ([None, None], None), 0, (s, Some(met)))
+}
+
+/// [`try_potential_into_without`] with `extra_life` already committed (CR 119.4),
+/// and what the walk met into `met`, if the caller asks.
 #[inline]
 pub(crate) fn try_potential_into_without_life<
     J: Journal,
@@ -629,7 +605,7 @@ pub(crate) fn try_potential_into_without_life<
     seat: u8,
     (skip, lost): (S, Option<&super::bar::Lost>),
     extra_life: u32,
-    s: &mut Supply,
+    (s, met): (&mut Supply, Option<&mut Met>),
 ) -> Result<(), StepError> {
     s.cells = mana::pool(cx.g, seat);
     (s.flex.len, s.multi.len, s.coupled.len) = (0, 0, 0);
@@ -713,8 +689,8 @@ pub(crate) fn try_potential_into_without_life<
     // CR 106.12a: each untapped source that taps for a type a "tapped for
     // mana" trigger of `seat` hears adds that row's mana again. Gated on the
     // program's flag, so a game with no such card pays one test.
-    if cx.env.derive.prog.has_mana_trigger() {
-        manatrig::bonus(cx, seat, skip, lost, extra_life, &mut s.cells)?;
-    }
+    let triggers = cx.env.derive.prog.has_mana_trigger()
+        && manatrig::bonus(cx, seat, skip, lost, extra_life, &mut s.cells)?;
+    Met::note(met, &budget, triggers);
     Ok(())
 }

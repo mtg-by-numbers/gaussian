@@ -18,7 +18,7 @@ use gx_prog::spell::{Ability, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{Ctx, GameStore, StepError, costs, try_potential_into};
+use super::{Ctx, GameStore, Met, StepError, costs, try_potential_met};
 use crate::mana::{self, Supply};
 use gx_state::zone::{self, status};
 use gx_view::act_sets;
@@ -30,6 +30,8 @@ mod less;
 /// callers whose abilities need no potential never zero `Supply::flex`.
 pub(super) struct Afford {
     pot: Option<Supply>,
+    /// What the walk that filled `pot` met.
+    met: Met,
     /// Whether `pot` is the whole potential with nothing dropped by a declared
     /// limit (see [`is_exact`]).
     exact: bool,
@@ -50,6 +52,7 @@ impl Afford {
     pub(super) const fn new() -> Self {
         Self {
             pot: None,
+            met: Met::new(),
             exact: true,
             barrable: None,
             tried: false,
@@ -194,6 +197,7 @@ pub(super) fn ruled_out_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     let approx = cx.env.mana_approx;
     let pot = af.pot.insert(Supply::of(cells));
+    af.met.note_plain();
     af.exact = is_exact(pot, approx, approx);
     ruled_out_cached(cx.env.restricted_mana, ab, af)
 }
@@ -270,7 +274,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         None => {
             let approx = cx.env.mana_approx;
             let pot = af.pot.insert(Supply::of([0; gx_state::event::mana::CELLS]));
-            try_potential_into(cx, seat, pot)?;
+            try_potential_met(cx, seat, pot, &mut af.met)?;
             af.exact = is_exact(pot, approx, cx.env.mana_approx);
             pot
         }
@@ -285,6 +289,15 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         && (is_source(cx, seat, slot)? || Afford::has_tap_pool(&mut af.tap_pool, cx, seat)?))
     .then_some(slot);
     if reserved.is_some() || lost.is_some() {
+        // An exact `pot` pays: is there another supply without these sources?
+        if af.exact
+            && let Some(ok) =
+                less::known(cx, seat, (reserved, lost.as_ref()), (pot, &af.met), |s| {
+                    mana::pays(s, &t, admit)
+                })?
+        {
+            return Ok(ok);
+        }
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
         less::walk_less(cx, seat, [reserved, None], lost.as_ref(), &mut s)?;
         return Ok(mana::pays(&s, &t, admit));
