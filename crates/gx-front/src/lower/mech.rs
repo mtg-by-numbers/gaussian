@@ -58,7 +58,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 34] = [
+pub const MECHANICS: [&str; 35] = [
     renown::NAME,
     "Annihilator",
     "StartYourEngines",
@@ -92,6 +92,7 @@ pub const MECHANICS: [&str; 34] = [
     "SplitSecond",
     "UmbraArmor",
     "Ninjutsu",
+    "CommanderNinjutsu",
     "Station",
 ];
 
@@ -567,7 +568,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // CR 702.49a, 702.49c: "[Cost], Return an unblocked attacker you
         // control to hand: Put this card onto the battlefield from your hand
         // tapped and attacking."
-        "Ninjutsu" => ninjutsu(x, &refused, &c),
+        // 702.49d: the commander form also works from the command zone.
+        "Ninjutsu" | "CommanderNinjutsu" => ninjutsu(x, &refused, &c, name == "CommanderNinjutsu"),
         // CR 702.135a: "When this permanent is put into a graveyard from the
         // battlefield, create N 1/1 white and black Spirit creature tokens
         // with flying."

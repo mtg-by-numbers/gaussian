@@ -78,12 +78,27 @@ impl Exec<'_> {
             incarnation: inc,
         };
         if ability {
+            let shown = g
+                .regions()
+                .slots
+                .get(si)
+                .map(|s| ObjRef::from_u32(s.stack_source))
+                .and_then(|src| crate::control::activate::hand_conceal(g, src));
             self.stage(
                 Event::new(K::PopStack, 0)
                     .with_a(obj.to_u32())
                     .with_cause(Cause::Counter as u8),
                 pc,
             )?;
+            // CR 702.49b: a card the ability showed is hidden again.
+            if let Some((src, others)) = shown {
+                self.stage(
+                    Event::new(K::Conceal, 0)
+                        .with_a(src.to_u32())
+                        .with_b(others),
+                    pc,
+                )?;
+            }
         } else {
             self.stage(
                 Event::zone_move(0, obj.to_u32(), pack_dest(dest, Pos::Top), Cause::Counter),
