@@ -1,7 +1,6 @@
-# If a prepare spell is copied, the copy is also a prepare spell with its
-# alternative characteristics, not the card's normal ones (CR 723.3d): the
-# copy of the cast prepare spell resolves as that spell does, gaining life a
-# second time, and does not enter the battlefield as a creature.
+# Copying a prepare spell gives a second prepare spell, not the creature on the
+# card's main face (CR 723.3d): the copy resolves as the spell does, gaining
+# life a second time, and does not enter the battlefield.
 scenario a-copy-of-a-prepare-spell-is-a-prepare-spell
 cites 723.3d
 source cr-rule 723.3d

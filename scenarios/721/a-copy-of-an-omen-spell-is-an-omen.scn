@@ -1,7 +1,6 @@
-# If an Omen spell is copied, the copy is also an Omen with the spell's
-# alternative characteristics and not the card's normal characteristics
-# (CR 721.3c): on the stack both the spell and its copy count as sorceries and
-# neither as a creature.
+# Copying a spell that was cast as an Omen gives a second Omen, not the
+# creature on the card's main face (CR 721.3c): on the stack both the spell and
+# its copy count as sorceries and neither as a creature.
 scenario a-copy-of-an-omen-spell-is-an-omen
 cites 721.3c
 source cr-rule 721.3c
