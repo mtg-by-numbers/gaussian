@@ -609,7 +609,11 @@ fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         ..FilterCx::default()
     };
     // CR 607.2: the protected permanent's own entry choice.
-    if chars::protection(prot) & chars::PROTECTION_CHOSEN != 0 {
+    // Engine point `back-face-reads-no-choice` (debug builds only, CR 607.1b):
+    // the choice is read on the front face alone.
+    let back_blind = gx_state::mutant::on("back-face-reads-no-choice")
+        && cx.g.regions().slots.get(slot).is_some_and(|s| s.face != 0);
+    if chars::protection(prot) & chars::PROTECTION_CHOSEN != 0 && !back_blind {
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
     Ok(chars::protected_from(

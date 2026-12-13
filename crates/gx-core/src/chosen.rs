@@ -223,12 +223,26 @@ pub fn marks<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Marks {
 pub fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> Marks {
     let ty = mark(links, links_free, obj, CHOSEN_TYPE_LINK)
         .filter(|&v| v < MARK_NONE && v != 0)
-        .unwrap_or(0);
+        .unwrap_or_else(|| another_objects_type(links, links_free));
     let col = mark(links, links_free, obj, CHOSEN_COLOUR_LINK)
         .filter(|&v| v < MARK_NONE)
         .and_then(|v| u8::try_from(v).ok())
         .filter(|&v| v < colour::COUNT);
     Marks { ty, col }
+}
+
+/// Engine point `choice-borrowed-from-another` (a debug build only): an
+/// object with no choice of its own reads the type some other live object
+/// chose. 0 (no choice) otherwise, which is every normal build (CR 607.5a).
+#[inline(always)]
+fn another_objects_type(links: &[LinkedAbilityRecord], links_free: &[u32]) -> u16 {
+    if !gx_state::mutant::on("choice-borrowed-from-another") {
+        return 0;
+    }
+    crate::marks::used_rows(links_free, links.len())
+        .filter_map(|i| links.get(i))
+        .find(|rec| rec.link == CHOSEN_TYPE_LINK && rec.value < MARK_NONE && rec.value != 0)
+        .map_or(0, |rec| rec.value)
 }
 
 /// What a filter context reads of a source's choice (CR 607.2): the creature

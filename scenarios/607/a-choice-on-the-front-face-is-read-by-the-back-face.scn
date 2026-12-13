@@ -1,0 +1,77 @@
+# The two faces of a double-faced permanent are one object for linking: the
+# creature type chosen as the front face entered is read by an ability printed
+# on the back face once it is turned over (CR 607.1b, 712.8). The front chose
+# Goblin; the back has protection from the chosen type, so a Goblin's ability
+# cannot target it after the turn and a Merfolk's can.
+scenario a-choice-on-the-front-face-is-read-by-the-back-face
+cites 607.1b
+source cr-rule 607.1b
+seats 4
+format commander
+tag faces choice linked multiplayer
+def "Dawn Form" creature 2/2 cost {0} enters-choose-type back "Dusk Form" layout transforming
+def "Dusk Form" creature 3/3 protection-from "chosen-type"
+def "Cinder Recruit" creature 2/2 subtype Goblin activated {0} "GAIN_LIFE ctx.controller, #1; RET" target creature
+def "Tide Recruit" creature 2/2 subtype Merfolk activated {0} "GAIN_LIFE ctx.controller, #1; RET" target creature
+def "Moon Rite" sorcery cost {0} target creature does "SET_FACE r0, #1, #0; RET"
+
+[setup]
+card p1 battlefield "Cinder Recruit" as @goblin
+card p1 battlefield "Tide Recruit" as @merfolk
+card p1 hand "Dawn Form" as @form
+card p1 hand "Moon Rite" as @moon
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @form
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+
+[expect]
+chosen-type @form Goblin
+front-face-up @form
+
+[actions]
+p1 cast @moon target @form
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+back-face-up @form
+chosen-type @form Goblin
+
+[actions]
+p1 activate @goblin
+
+[expect]
+not-offered target @form
+offered target @merfolk
+
+[actions]
+p1 choose target @merfolk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @merfolk
+
+[expect]
+offered target @form
+offered target @goblin
+
+[actions]
+p1 choose target @form
+p1 pass
+p2 pass
+p3 pass
+p4 pass
