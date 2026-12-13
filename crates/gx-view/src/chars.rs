@@ -121,7 +121,7 @@ mod members;
 use members::{counter_pt_pass, seed_walk};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
-pub use {granted::pool_writes, members::words_visited};
+pub use {granted::pool_writes, granted::records_read, members::words_visited};
 mod patch;
 mod protect;
 pub use protect::{face_entry, protected_from};
