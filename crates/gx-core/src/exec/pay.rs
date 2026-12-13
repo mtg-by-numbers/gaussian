@@ -503,6 +503,11 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(gx_view::derive::ViewId::Chars)?;
     // Payable amounts only shrink as the count grows: bisect the most.
     let (mut lo, mut hi) = (0, ANY_MOST);
+    // CR 107.14: an energy unit is paid out of the count held, which the mana
+    // bisect below does not see.
+    if let Some(m) = activate::cost_only::energy_most(cx, seat, &ab) {
+        hi = hi.min(m);
+    }
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
         let ok = match scaled(ab, mid) {

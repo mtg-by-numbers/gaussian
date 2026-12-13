@@ -220,7 +220,12 @@ fn paid(ins: &[Value], j: usize, r: i64) -> bool {
     ins[..j]
         .iter()
         .find(|x| kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r))
-        .is_some_and(|x| kind(args(x).get("operation").unwrap_or(&Value::Null)) == Some("PayCost"))
+        .is_some_and(|x| {
+            matches!(
+                kind(args(x).get("operation").unwrap_or(&Value::Null)),
+                Some("PayCost" | "PayAnyAmount")
+            )
+        })
 }
 
 /// `v` with each `Performed` node naming result `r` marked [`CARRIED`].

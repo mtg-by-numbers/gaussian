@@ -256,6 +256,10 @@ pub enum CostPart {
     /// Pay this many energy: the payer removes that many energy counters from
     /// themselves, and cannot pay with fewer (CR 107.14, 118.3).
     PayEnergy(u8),
+    /// Pay one energy for each unit of a number the payer picks as the
+    /// payment is made, from none up to what they hold ("pay any amount of
+    /// {E}", CR 107.14, 107.1b, 118.12).
+    PayEnergyAnyAmount,
 }
 
 /// A cost: its parts in printed order.

@@ -1,8 +1,9 @@
-//! Energy paid as an instruction resolves (CR 107.14, 118.12, 118.3; D6): the
-//! ask and pay ops of `gx-compile`'s `routine::pay` over a `PAY_ENERGY` leg, as
-//! the engine runs them (`exec::pay`, `activate::costs::energy`). Invented cards
-//! only: "Stub Toll" (`{0}`: you may pay two energy; if you do, draw two cards),
-//! "Stub Pair" (the same, its payment also `{2}`) and "Stub Field" (`{T}`: add
+//! Energy paid as an instruction resolves (CR 107.14, 118.12, 118.3, 107.1b; D6):
+//! the ask and pay ops of `gx-compile`'s `routine::pay` and `routine::pay_any`
+//! over `PAY_ENERGY` legs, as the engine runs them (`exec::pay`,
+//! `activate::costs::energy`). Invented cards only: "Stub Toll" (`{0}`: you may
+//! pay two energy; if you do, draw two cards), "Stub Scale" (`{0}`: you may pay
+//! any amount of energy; draw that many cards) and "Stub Field" (`{T}`: add
 //! `{C}`). Four seats; every engine call is armed with zero allocations.
 
 gx_alloc::install!();
@@ -31,6 +32,7 @@ type Dv = n4::Derived;
 type J = Undo;
 
 const TOLL: u16 = 2;
+const SCALE: u16 = 3;
 const FIELD: u16 = 4;
 const PAIR: u16 = 5;
 const ROUTINES: u16 = 100;
@@ -38,6 +40,11 @@ const COLOURLESS: [u32; 1] = [mana::word(mana::key(0, 5, mana::GENERIC), 1)];
 const ENERGY_TWO: [Leg; 1] = [Leg {
     kind: spell_legs::PAY_ENERGY,
     n: 2,
+    filter: Filter::ANY,
+}];
+const ENERGY_ONE: [Leg; 1] = [Leg {
+    kind: spell_legs::PAY_ENERGY,
+    n: 1,
     filter: Filter::ANY,
 }];
 
@@ -55,6 +62,7 @@ const fn routine(card: u16) -> u16 {
 struct Book {
     add: [Op; 3],
     toll: [Op; 8],
+    scale: [Op; 8],
     ret: [Op; 2],
 }
 
@@ -75,7 +83,15 @@ impl Book {
             "PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nJUMP_IF_NOT r0, #4\n\
              DRAW ctx.controller, #2\nRET",
         );
-        Self { add, toll, ret }
+        // The any-amount ask (any | scale | count in r1), the "paid at all"
+        // test, the pay, the amount (the count times 1 or 0), then the draw.
+        let ask = 4096 | 8192 | 1 << 8;
+        let pay = 16 | 8192 | 1 << 8;
+        let scale = text(&format!(
+            "PAY_COST r0, #{ask}, #0\nLE r0, #1, r1\nPAY_COST r0, #{pay}, #0\n\
+             MUL r2, r1, r0\nDRAW ctx.controller, r2\nRET"
+        ));
+        Self { add, toll, scale, ret }
     }
     fn ability_of(&self, card: u16, i: u8) -> Option<Ability<'_>> {
         match (card, i) {
@@ -94,15 +110,15 @@ impl Book {
                 identity: 0,
                 zone: 0,
             }),
-            (TOLL | PAIR, 0) => Some(Ability {
+            (TOLL | SCALE | PAIR, 0) => Some(Ability {
                 any_player: false,
                 cost: [0; 8],
                 tap: false,
                 mana: false,
                 effect: Spell {
-                    ops: &self.toll,
+                    ops: if card == SCALE { &self.scale } else { &self.toll },
                     timing: Timing::Instant,
-                    regs: 1,
+                    regs: 3,
                     routine: routine(card),
                     ..Spell::EMPTY
                 },
@@ -136,6 +152,7 @@ impl Program for Book {
     fn cost_ability(&self, key: u16) -> Option<Ability<'_>> {
         let (cost, costs): (Pips, &'static [Leg]) = match key {
             k if k == routine(TOLL) => ([0; 8], &ENERGY_TWO),
+            k if k == routine(SCALE) => ([0; 8], &ENERGY_ONE),
             // Energy and two generic mana: the window can be abandoned.
             k if k == routine(PAIR) => (generic(2), &ENERGY_TWO),
             _ => return None,
@@ -329,6 +346,58 @@ fn an_optional_energy_payment_takes_its_counters_and_is_not_asked_short() {
     let after = w.activate_and_pass(&d, 0);
     assert_eq!(after.kind, DecisionKind::Priority, "no question: one is short");
     assert_eq!((w.energy(seat), w.hand(seat)), (1, hand));
+}
+
+/// CR 107.14, 107.1b, 608.2c: "pay any amount of energy; draw that many": one
+/// pick of a number from 0 up to the count held (never a row of yes or no),
+/// the counters of that number leave, and the draw is that many.
+#[test]
+fn a_payment_of_any_amount_of_energy_is_one_bounded_pick() {
+    let mut w = World::new(&[SCALE], 3);
+    let armed = gx_alloc::check::arm();
+    let d = w.priority();
+    let seat = d.seat;
+    let hand = w.hand(seat);
+    let q = w.activate_and_pass(&d, 0);
+    assert_eq!((q.kind, q.seat), (DecisionKind::Choose, seat));
+    assert_eq!(q.count, 4, "0, 1, 2 or 3: no more than the three held");
+    let mut d = decision(w.apply(&q, 2));
+    for _ in 0..20 {
+        if d.kind == DecisionKind::Priority && w.stack_len() == 0 {
+            break;
+        }
+        d = decision(w.apply(&d, 0));
+    }
+    assert_eq!(w.energy(seat), 1, "two counters left, one remains");
+    assert_eq!(w.hand(seat), hand + 2, "that many cards");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 107.14, 107.1b: a pick of 0 pays nothing and nothing follows; a payer
+/// with no energy is not asked.
+#[test]
+fn paying_zero_or_holding_none_changes_nothing() {
+    let mut w = World::new(&[SCALE], 3);
+    let d = w.priority();
+    let seat = d.seat;
+    let hand = w.hand(seat);
+    let q = w.activate_and_pass(&d, 0);
+    let mut d = decision(w.apply(&q, 0));
+    for _ in 0..20 {
+        if d.kind == DecisionKind::Priority && w.stack_len() == 0 {
+            break;
+        }
+        d = decision(w.apply(&d, 0));
+    }
+    assert_eq!((w.energy(seat), w.hand(seat)), (3, hand));
+
+    let mut w = World::new(&[SCALE], 0);
+    let d = w.priority();
+    let seat = d.seat;
+    let hand = w.hand(seat);
+    let after = w.activate_and_pass(&d, 0);
+    assert_eq!(after.kind, DecisionKind::Priority, "no question without energy");
+    assert_eq!((w.energy(seat), w.hand(seat)), (0, hand));
 }
 
 /// CR 107.14, 118.3, 601.2h, D6 (undo): a payment of energy and mana whose

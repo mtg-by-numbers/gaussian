@@ -204,7 +204,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PayAnyOffersNone,
         &["107.1c"],
-        &["a-real-payment-of-any-amount-feeds-its-reflexive-trigger"],
+        &[
+            "a-real-payment-of-any-amount-feeds-its-reflexive-trigger",
+            "a-real-payment-of-any-amount-of-energy-feeds-its-reflexive-trigger",
+        ],
     ),
     (
         M::PayXIgnored,

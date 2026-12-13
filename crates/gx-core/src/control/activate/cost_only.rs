@@ -36,6 +36,16 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     super::afford::pays_with_admit(cx, seat, slot, ab, &mut super::afford::Afford::new(), admit)
 }
 
+/// The most times `ab`'s energy legs can be paid by `seat`, or `None` when it
+/// has none: the bound of an any-amount pick (CR 107.14, 107.1b).
+pub(crate) fn energy_most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    ab: &Ability<'_>,
+) -> Option<u32> {
+    super::costs::energy_most(cx, seat, ab.costs)
+}
+
 /// [`ready`] for a cost with hybrid or Phyrexian symbols: some assignment of
 /// them pays (CR 107.4e, 602.2b, 118.3).
 pub(crate) fn ready_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
