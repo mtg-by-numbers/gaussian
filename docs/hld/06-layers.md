@@ -574,9 +574,15 @@ object is skipped ("each other creature", 611.3a, 109.2; "other than the enchant
 creature", 301.5f, 303.4m), bits 26 to 31 a keyword bit index + 1 the counted objects must
 have (702, "each creature you control with flying"), and bits 48 to 63 card types they must
 have none of (205.2, "each noncreature, nonland card"). `arg` is full, so a second word,
-`Part.ext: u16` (and `Operand.ext` in a filter; both sit in existing padding), holds further tests: bits 0 to 7 the
+`Part.ext: u16` (and `Operand.ext` in a filter; both sit in existing padding), holds further tests: bits 0 to 4 the
 supertypes the counted object must have (the signature's super byte as a mask: "basic", "snow"),
-bits 8 to 15 free. A walk tests `ext` only when it is not zero. The bit table is one module,
+bit 7 (`EXT_FLAGS`) says bits 8 to 14 are tests and not a pump's signed multipliers (a count with
+both keeps its refusal): bits 8 to 12 the colour the counted object has (any of the mask, read
+from the walked signature after layer 5, 105.2, 613.1e: "each white permanent you control"),
+bit 13 `EXT_ATTACHED_SOURCE` the counted object is attached to the effect's source (301.5,
+303.4: "each Aura attached to it"; a phased-out object is not counted, and an attach or detach
+dirties the `ATTACH` facet, which the walk reads), bit 14 `EXT_TOKEN` the counted object is a
+token (111.1). Bits 5, 6 and 15 are free. A walk tests `ext` only when it is not zero. The bit table is one module,
 `gx_prog::count`; bit 22 stays where it is. A count of untapped objects reads a
 status bit, so `ce` sets `head::special::STATUS_SCOPE` for it and a tap alone re-walks the
 board rather than patching the slot's status (611.3a, 110.5). Phased-out permanents are not counted

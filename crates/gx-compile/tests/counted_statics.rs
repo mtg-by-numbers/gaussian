@@ -465,3 +465,94 @@ fn scaled_counted_pump_packs_multipliers_and_host_yard_uses_rel_host() {
     .expect("asymmetric scaled pump compiles");
     assert_eq!(unpack_scale(p2.ext, 1, 1), (2, 0));
 }
+
+/// The `ext` of a count that carries `bits` beside [`EXT_FLAGS`].
+fn flagged(bits: u16) -> u16 {
+    gx_prog::count::EXT_FLAGS | bits
+}
+
+#[test]
+fn a_pump_per_aura_attached_to_the_source_compiles() {
+    // CR 301.5, 303.4: "this gets +1/+1 for each Aura attached to it".
+    let set = battlefield(Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Type(CardType::Enchantment),
+        Filter::Subtype("Aura".into()),
+        Filter::AttachedTo(ObjRef::Source),
+    ]));
+    let p = part(IrScope::This, counted_pump(set)).expect("the pump compiles");
+    assert_eq!(
+        p.op,
+        Op::ModPtCount(u64::from(ENCHANTMENT) | (u64::from(subtype("Aura")) << 32))
+    );
+    assert_eq!(p.ext, flagged(gx_prog::count::EXT_ATTACHED_SOURCE));
+}
+
+#[test]
+fn a_pump_per_token_you_control_compiles() {
+    // CR 111.1: "each token you control".
+    let set = battlefield(Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Token,
+        Filter::Controller(Relation::You),
+    ]));
+    let p = part(IrScope::This, counted_pump(set)).expect("the pump compiles");
+    assert_eq!(p.op, Op::ModPtCount(REL_YOU));
+    assert_eq!(p.ext, flagged(gx_prog::count::EXT_TOKEN));
+}
+
+#[test]
+fn a_pump_per_permanent_of_a_colour_compiles() {
+    // CR 105.2: "each red permanent you control"; the colour is a bit of `ext`.
+    let set = battlefield(Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Colour(gx_ir::filter::Colour::R),
+        Filter::Controller(Relation::You),
+    ]));
+    let p = part(IrScope::This, counted_pump(set)).expect("the pump compiles");
+    assert_eq!(p.op, Op::ModPtCount(REL_YOU));
+    assert_eq!(p.ext, flagged(1 << (gx_prog::count::EXT_COLOURS_SHIFT + 3)));
+}
+
+#[test]
+fn a_chosen_colour_a_second_colour_and_a_scaled_flag_keep_their_refusals() {
+    use gx_ir::filter::Colour;
+    let one = |f: Filter| battlefield(Filter::AllOf(vec![Filter::Permanent, f]));
+    // The chosen colour is no code.
+    assert_eq!(
+        part(IrScope::This, counted_pump(one(Filter::ChosenColour))),
+        Err("engine:static amount".to_owned())
+    );
+    // Two colours at once ("white and blue") are one mask's "or", not its "and".
+    let both = one(Filter::AllOf(vec![
+        Filter::Colour(Colour::W),
+        Filter::Colour(Colour::U),
+    ]));
+    assert_eq!(
+        part(IrScope::This, counted_pump(both)),
+        Err("engine:static amount".to_owned())
+    );
+    // A multiplier shares `ext`'s high byte with the flags.
+    let doubled = Value::Expr(Box::new(Expr::Mul(
+        Value::Fixed(2),
+        Value::Count(Box::new(one(Filter::Token))),
+    )));
+    let c = Change::PumpExpr {
+        power: doubled.clone(),
+        toughness: doubled,
+    };
+    assert_eq!(
+        part(IrScope::This, c),
+        Err("engine:static amount".to_owned())
+    );
+}
+
+#[test]
+fn a_flagged_ext_keeps_the_default_multipliers() {
+    // The flag tests share `ext`'s high byte with the multipliers: with
+    // `EXT_FLAGS` set the byte is not a scale (CR 613.4c).
+    use gx_prog::count::{EXT_ATTACHED_SOURCE, EXT_COLOURS, unpack_scale};
+    let ext = flagged(EXT_ATTACHED_SOURCE | EXT_COLOURS);
+    assert_eq!(unpack_scale(ext, 1, 1), (1, 1));
+    assert_eq!(unpack_scale(ext, 2, -1), (2, -1));
+}

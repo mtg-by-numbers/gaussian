@@ -46,19 +46,28 @@ fn battlefield(filter: Filter) -> ObjSet {
     }
 }
 
-/// CR 604.3a: "the number of red permanents you control" counts a colour, which
-/// no count code carries; it refuses by the colour it reads.
+/// CR 604.3a: a count of a colour shape the count's `ext` word cannot carry
+/// ("multicoloured", two colours at once; one colour is a bit of it) refuses by
+/// the colour it reads.
 #[test]
 fn a_colour_count_refuses_by_name() {
-    let red_you = Filter::AllOf(vec![
+    let multi_you = Filter::AllOf(vec![
         Filter::Permanent,
         Filter::AllOf(vec![
-            Filter::Colour(Colour::R),
+            Filter::Multicoloured,
             Filter::Controller(Relation::You),
         ]),
     ]);
     assert_eq!(
-        refusal(&counted(battlefield(red_you))),
+        refusal(&counted(battlefield(multi_you))),
+        "engine:cda count colour"
+    );
+    let white_blue = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::AllOf(vec![Filter::Colour(Colour::W), Filter::Colour(Colour::U)]),
+    ]);
+    assert_eq!(
+        refusal(&counted(battlefield(white_blue))),
         "engine:cda count colour"
     );
     let chosen = Filter::AllOf(vec![

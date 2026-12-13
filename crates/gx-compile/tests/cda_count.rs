@@ -170,3 +170,32 @@ fn a_static_cda_also_refuses_its_part() {
         Err("engine:cda size".to_owned())
     );
 }
+
+#[test]
+fn a_count_of_the_white_permanents_you_control_packs_a_colour_bit() {
+    // CR 604.3a, 105.2: "power and toughness each equal to the number of
+    // white permanents you control".
+    let set = battlefield(you_control(Filter::Colour(gx_ir::filter::Colour::W)));
+    let row = cda::part(&cda_of(set), &self_scope(), &Subtypes::default()).expect("compiles");
+    assert_eq!(row.op, Op::SetPtCount(1 << 16));
+    assert_eq!(row.ext, gx_prog::count::EXT_FLAGS | (1 << gx_prog::count::EXT_COLOURS_SHIFT));
+}
+
+#[test]
+fn a_count_of_a_chosen_colour_or_every_hand_keeps_its_named_refusal() {
+    let st = Subtypes::default();
+    let chosen = battlefield(you_control(Filter::ChosenColour));
+    assert_eq!(
+        cda::part(&cda_of(chosen), &self_scope(), &st),
+        Err("engine:cda count chosen colour".to_owned())
+    );
+    let hands = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::All),
+        filter: Filter::Card,
+    };
+    assert_eq!(
+        cda::part(&cda_of(hands), &self_scope(), &st),
+        Err("engine:cda count all hands".to_owned())
+    );
+}
