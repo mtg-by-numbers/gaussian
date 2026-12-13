@@ -92,7 +92,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 .or_else(|| cumulative::mechanic(name, x))
                 .or_else(|| scavenge::mechanic(name, x))
                 .or_else(|| embalm::mechanic(name, x))
-                .or_else(|| encore::mechanic(name, x));
+                .or_else(|| encore::mechanic(name, x))
+                .or_else(|| trig::mechanic(name, x));
         }
     })
 }
@@ -109,6 +110,7 @@ pub fn lowers(m: &str) -> bool {
         || scavenge::MECHANICS.contains(&m)
         || embalm::MECHANICS.contains(&m)
         || encore::MECHANICS.contains(&m)
+        || trig::MECHANICS.contains(&m)
 }
 
 /// A positive constant `amount`.
@@ -319,4 +321,5 @@ pub mod bloodthirst;
 pub mod bushido;
 pub mod graft;
 pub mod riot;
+pub mod trig;
 pub mod unleash;

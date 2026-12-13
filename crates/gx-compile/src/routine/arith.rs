@@ -509,6 +509,8 @@ fn measure(e: &Effect) -> Result<bool, Refusal> {
             Ok(false)
         }
         Effect::Unpreventable(inner) => measure(inner),
+        // A condition around one such effect: the sums show what it did.
+        Effect::If { then, .. } if then.len() == 1 => measure(&then[0]),
         _ => Err("compile:performed amount".into()),
     }
 }
