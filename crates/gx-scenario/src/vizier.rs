@@ -15,6 +15,7 @@ mod assign;
 mod cast;
 mod choice;
 mod drive;
+mod library;
 mod observe;
 mod payment;
 mod reserve;
@@ -338,6 +339,8 @@ struct Driver<'a> {
     /// The objects the case's `choose` actions named since its last other
     /// action; a library decision that offers only them orders them.
     picked: Vec<usize>,
+    /// What cards put back into a library keep between answers.
+    library: library::State,
 }
 
 impl<'a> Driver<'a> {
@@ -387,7 +390,6 @@ impl<'a> Driver<'a> {
             .iter()
             .map(|(a, h)| (h.clone(), a.clone()))
             .collect::<BTreeMap<_, _>>();
-        let next_handle = case.cards.len();
         let n = case.labels.len();
         let mut sticky_mana = vec![[0u32; 6]; n];
         for (p, units) in &case.mana {
@@ -404,7 +406,7 @@ impl<'a> Driver<'a> {
             eng,
             handles,
             primary,
-            next_handle,
+            next_handle: case.cards.len(),
             next_token: 0,
             auto_tokens: Vec::new(),
             attacks: vec![0; n],
@@ -422,6 +424,7 @@ impl<'a> Driver<'a> {
             salt,
             auto_choice: choice::AutoChoiceSnap::default(),
             picked: Vec::new(),
+            library: library::State::default(),
         })
     }
 

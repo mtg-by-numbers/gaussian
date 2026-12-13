@@ -58,7 +58,7 @@ impl<G: Layout> Game<G> {
             g: G::fresh(),
             d: G::fresh_derived(),
             walk: G::fresh_walk(),
-            log: Counts::default(),
+            log: Counts::with_seats(sc.seats),
             tape: ScenarioTape::default(),
             seats: sc.seats,
             handles: BTreeMap::new(),

@@ -81,6 +81,7 @@ files! {
     vizier_costs = "vizier_costs.rs",
     vizier_discards = "vizier_discards.rs",
     vizier_drive = "vizier_drive.rs",
+    vizier_library = "vizier_library.rs",
     vizier_observe = "vizier_observe.rs",
     vizier_payment = "vizier_payment.rs",
     vizier_pick_lists = "vizier_pick_lists.rs",
