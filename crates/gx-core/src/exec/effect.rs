@@ -417,6 +417,46 @@ impl Exec<'_> {
         Ok(Some([0; 3]))
     }
 
+    /// Whether `v` names the object an open batch's staged move onto the
+    /// battlefield makes: the slot's next incarnation, with the move of its
+    /// current one staged (CR 400.7, 611.2e). Outside a batch no object is
+    /// pending, so the move has been applied and `v` is live or stale.
+    fn entering_in_batch<G: EmitStore + ?Sized>(&self, g: &mut G, v: u32) -> bool {
+        if !self.open || v < SEAT_LIMIT || gx_state::mutant::on("entry-effect-after-entry") {
+            return false;
+        }
+        let new = ObjRef::from_u32(v);
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        let Some(s) = r.slots.get(usize::from(new.slot)) else {
+            return false;
+        };
+        if zone::next_incarnation(s.incarnation) != new.incarnation {
+            return false;
+        }
+        let old = ObjRef {
+            slot: new.slot,
+            incarnation: s.incarnation,
+        };
+        self.work.staged.iter().take(self.staged).any(|ev| {
+            ev.event_kind() == Some(K::ZoneMove)
+                && ev.a == old.to_u32()
+                && zone::unpack_dest(ev.c()).0 == bf
+        })
+    }
+
+    /// The scope of an effect on the object `v` names: the live object, or the
+    /// one a move staged in the open batch makes (CR 611.2e: the effect
+    /// applies as the permanent enters, its record staged after the move).
+    fn scope_of<G: EmitStore + ?Sized>(&self, g: &mut G, v: u32) -> Option<u32> {
+        let Some(si) = live_existing(g, v) else {
+            return self.entering_in_batch(g, v).then_some(v);
+        };
+        let incarnation = g.regions().slots.get(si).map_or(0, |s| s.incarnation);
+        let slot = si as u16;
+        Some(ObjRef { slot, incarnation }.to_u32())
+    }
+
     /// Runs `ADD_EFFECT` (CR 611.2).
     fn add_effect_step<G: EmitStore + ?Sized>(
         &mut self,
@@ -443,23 +483,16 @@ impl Exec<'_> {
             ) => d,
             _ => return Err(bad),
         };
-        let scope = if live_scope {
+        let scope = if live_scope || set != 0 {
             0
-        } else if set == 0 {
-            let Some(si) = self
-                .val(routine, b, pc, op)?
-                .and_then(|v| live_existing(g, v))
-            else {
+        } else {
+            let Some(v) = self.val(routine, b, pc, op)? else {
                 return Ok(());
             };
-            let inc = g.regions().slots.get(si).map_or(0, |s| s.incarnation);
-            ObjRef {
-                slot: si as u16,
-                incarnation: inc,
-            }
-            .to_u32()
-        } else {
-            0
+            let Some(scope) = self.scope_of(g, v) else {
+                return Ok(());
+            };
+            scope
         };
         let rid = self.routine_id(g);
         let prog = self.work.derive.prog;

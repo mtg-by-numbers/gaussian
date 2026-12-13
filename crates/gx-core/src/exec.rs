@@ -42,6 +42,7 @@ mod damage;
 mod discard;
 pub mod each;
 mod effect;
+mod entry_mutant;
 mod error;
 pub(crate) mod faces;
 mod follow;
@@ -200,6 +201,8 @@ impl<'w> Exec<'w> {
         // The batches the first op already emitted (a restart); every later
         // op starts at none.
         let mut resume = self.iter;
+        // The pc of the `ADD_EFFECT` that ends a batch the wrong engine opened.
+        let mut auto_close = None;
         loop {
             if steps >= budget {
                 return Err(ExecError::Budget);
@@ -210,6 +213,9 @@ impl<'w> Exec<'w> {
             let ins = Instr::decode(op).map_err(|err| ExecError::Decode { pc, err })?;
             self.pc = pc.wrapping_add(1);
             self.iter = core::mem::take(&mut resume);
+            if self.becomes_opens(routine, ins.op, pc) {
+                auto_close = Some(pc.wrapping_add(1));
+            }
             // `DRAW`, `MANIFEST` and the turn enders resume as themselves (`route`).
             let r = if self.iter == 0 || route::resumes_itself(ins.op) {
                 self.step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)
@@ -223,9 +229,18 @@ impl<'w> Exec<'w> {
             } else {
                 self.restart(g, chance, routine, &ins, pc)
             };
+            let closing = auto_close == Some(pc) && r.is_ok();
+            if closing {
+                auto_close = None;
+                self.open = false;
+                self.unmade_watch(g);
+            }
             let r = r.and_then(|done| {
                 if done.is_none() && !self.open {
                     self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
+                    if closing {
+                        self.unmade_settle(g);
+                    }
                 }
                 Ok(done)
             });

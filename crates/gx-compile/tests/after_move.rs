@@ -522,3 +522,40 @@ fn owner_of_source_became_compiles_for_dies_trigger() {
         .expect_err("ControllerOf(SourceBecame) stays refused");
     assert_eq!(why, "engine:object after a move not built: operand source");
 }
+
+/// CR 611.2e: the IR holds no word of an effect's text, only what it changes,
+/// so an effect after a put is not told from one that says the permanent
+/// "is" something; none is made part of the entry, and each stays a step after
+/// it (the last sentence of the rule: "becomes" and "gains" apply later).
+#[test]
+fn an_effect_after_a_put_stays_a_step_of_its_own() {
+    let put = Effect::Library(Box::new(Library::Put {
+        from: Chosen::Set(one(ObjRef::Target(0))),
+        to: Dest::Battlefield,
+        tapped: false,
+        controller: PlayerRef::You,
+    }));
+    let on_it = |change| {
+        Effect::Continuous(Continuous {
+            on: Recipient::Objects(one(ObjRef::TargetBecame(0))),
+            changes: vec![change],
+            duration: Duration::EndOfTurn,
+        })
+    };
+    let c = compile(vec![
+        put,
+        on_it(Change::GrantKeyword(Keyword::Haste)),
+        on_it(Change::LoseKeyword(Keyword::Haste)),
+    ])
+    .expect("compiles");
+    let k = codes(&c);
+    let op = |o: Opcode| o as u16;
+    assert_eq!(
+        k[..k.len() - 2],
+        [
+            op(Opcode::PutOntoBattlefield),
+            op(Opcode::AddEffect),
+            op(Opcode::AddEffect)
+        ]
+    );
+}
