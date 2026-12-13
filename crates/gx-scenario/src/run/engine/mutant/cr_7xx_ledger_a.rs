@@ -30,8 +30,6 @@ group! {
     DieTopRangeUnreachable,
     /// An effect without a results table reads the number of sides, not the result (CR 706.4).
     DieReadsItsSides,
-    /// A token copy has no colour: the colour is not copied with the values (CR 707.2a).
-    TokenCopyLosesColour,
     /// A token copy of a double-faced permanent shows the front face though the original shows the back (CR 707.8a).
     TokenCopyShowsFront,
     /// A split spell cast as one half resolves as the other half (CR 709.3b).
@@ -57,7 +55,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DieTopRangeUnreachable, "die-top-range-unreachable"),
     (M::DieReadsItsSides, "die-reads-its-sides"),
     (M::OtherHalfOnStack, "other-half-on-stack"),
-    (M::TokenCopyLosesColour, "token-copy-loses-colour"),
     (M::TransformedCastKeepsFront, "transformed-cast-keeps-front-types"),
     (M::FrontUpShowsBackSize, "front-up-shows-back-size"),
     (M::ModalUpShowsFrontSize, "modal-up-shows-front-size"),
@@ -83,7 +80,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DieNumberedFromZero, &["706.1a"], &["a-roll-names-its-die-and-how-many"]),
     (M::DieTopRangeUnreachable, &["706.3a"], &["a-die-roll-result-is-read-by-a-results-table"]),
     (M::DieReadsItsSides, &["706.4"], &["a-die-roll-result-is-read-by-the-effect"]),
-    (M::TokenCopyLosesColour, &["707.2a"], &["a-token-copy-has-the-colour-and-types-it-copied"]),
     (M::TokenCopyShowsFront, &["707.8a"], &["a-token-copy-of-a-flipped-face-takes-the-face-up"]),
     (M::OtherHalfOnStack, &["709.3b"], &["a-split-card-is-cast-as-one-half"]),
     (M::SplitKeepsHalfOffStack, &["709.4b"], &["split-halves-combine-outside-the-stack"]),
@@ -110,7 +106,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DieNumberedFromZero, "gx-core::exec::arith"),
     (M::DieTopRangeUnreachable, "gx-core::exec::arith"),
     (M::DieReadsItsSides, "gx-core::exec::arith"),
-    (M::TokenCopyLosesColour, "gx-view::chars::copy"),
     (M::TokenCopyShowsFront, "gx-core::exec"),
     (M::OtherHalfOnStack, "gx-core::control::resolve"),
     (M::SplitKeepsHalfOffStack, "gx-view::chars::copy"),

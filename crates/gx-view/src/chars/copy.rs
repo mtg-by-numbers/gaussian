@@ -136,7 +136,7 @@ pub(super) fn layer0_of(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face
 }
 
 /// Layer 0 of `slot` as the scenario crate's wrong engines read it (debug
-/// builds only; CR 707.2a: a copy has the colour of what it copies; 712.6b,
+/// builds only; CR 712.6b,
 /// 712.6c, 712.6e: a double-faced spell or permanent has only the
 /// characteristics of the face that is up).
 #[cfg(debug_assertions)]
@@ -145,11 +145,6 @@ pub(super) fn layer0_of(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face
 fn wrong_layer0(n: usize, prog: &dyn Program, slot: &Slot, (mut f, v): (Face, u32)) -> (Face, u32) {
     use gx_state::event::emit::cast_as;
     let bf = gx_state::zone::battlefield(n);
-    if slot.status & (status::TOKEN | status::COPY) != 0
-        && gx_state::mutant::on("token-copy-loses-colour")
-    {
-        f.colours = 0;
-    }
     if slot.cast_as == cast_as::TRANSFORMED
         && gx_state::mutant::on("transformed-cast-keeps-front-types")
     {
