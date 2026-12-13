@@ -1,11 +1,11 @@
 # A real creature (Oracle id 1962d9b3-f057-4d2c-9c5b-386d9a66148a) has an
 # activated "choose one" ability: damage to a creature, or destroy a colourless
 # nonland permanent. With only coloured creatures on the table the second mode
-# has no legal target, so only the first is offered (CR 700.2f), and its target
+# has no legal target, so only the first is offered (CR 700.2a), and its target
 # is chosen from the creatures alone. Four seats.
 scenario an-activated-mode-with-no-target-is-not-offered
-cites 700.2f
-source cr-rule 700.2f
+cites 700.2a
+source cr-rule 700.2a
 seats 4
 format commander
 tag activate modes oracle multiplayer

@@ -2,10 +2,10 @@
 # activated ability whose cost is {1} and sacrificing it, then "choose one":
 # two damage to a creature, or destroy a colourless nonland permanent. The
 # mode is chosen as the ability is activated, before it is on the stack
-# (CR 602.2b, 700.2b), and only the chosen mode's target is chosen (CR 700.2c);
+# (CR 602.2b, 700.2a), and only the chosen mode's target is chosen (CR 700.2c);
 # the sacrifice is paid either way. Four seats.
 scenario a-modal-ability-is-chosen-as-it-is-activated
-cites 700.2b 700.2c
+cites 700.2a 700.2c
 source cr-rule 602.2b
 seats 4
 format commander

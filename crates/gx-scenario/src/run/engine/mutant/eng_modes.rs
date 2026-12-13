@@ -16,10 +16,10 @@ group! {
     /// candidate (CR 700.2f).
     ModeIgnoresOwnTargets,
     /// A modal activated ability skips its mode stage: it goes on the stack
-    /// with no mode chosen (CR 602.2b, 700.2b).
+    /// with no mode chosen (CR 602.2b, 700.2a).
     ActivateSkipsModeStage,
     /// An activated ability lists a mode none of whose targets has a legal
-    /// candidate (CR 700.2f).
+    /// candidate (CR 700.2a).
     ActivateModeListedWithoutTarget,
 }
 
@@ -55,12 +55,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::ActivateSkipsModeStage,
-        &["700.2b"],
+        &["700.2a"],
         &["a-modal-ability-is-chosen-as-it-is-activated"],
     ),
     (
         M::ActivateModeListedWithoutTarget,
-        &["700.2f"],
+        &["700.2a"],
         &["an-activated-mode-with-no-target-is-not-offered"],
     ),
 ];

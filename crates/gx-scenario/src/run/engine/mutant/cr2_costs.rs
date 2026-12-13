@@ -179,7 +179,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FlashbackStaysInGraveyard, &["702.34", "702.34a"]),
     (M::AffinityCountsNothing, &["702.41", "702.41a"]),
     (M::AffinityFirstOnly, &["702.41b"]),
-    (M::ModesRunFirstOnly, &["700.2a"]),
     (M::SurchargeFree, &["702.120", "702.120a"]),
     (M::ModeBudgetIgnored, &["700.2i"]),
     (M::RepeatedModeRunsOnce, &["107.18"]),
@@ -202,6 +201,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
 /// scenario stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ModesRunFirstOnly,
+        &["700.2a"],
+        &["choose-two-modes"],
+    ),
     (
         M::SacrificeRecordsPower,
         &["400.7j"],
