@@ -18,6 +18,7 @@ use gx_ir::flow::Cond;
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
+pub mod bargain;
 pub mod cascade;
 pub mod cascade_given;
 pub mod cumulative;
@@ -30,7 +31,7 @@ pub mod scavenge;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 14] = [
+pub const MECHANICS: [&str; 15] = [
     "BattleCry",
     "ForMirrodin",
     "JobSelect",
@@ -42,6 +43,7 @@ pub const MECHANICS: [&str; 14] = [
     "Cascade",
     "Bloodthirst",
     "Casualty",
+    "Bargain",
     "BloodthirstX",
     "JumpStart",
     "Fading",
@@ -82,6 +84,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.153a: the optional cost and the cast trigger, which
         // `casualty::abilities` makes; never one.
         "Casualty" => Err(refused()),
+        // CR 702.166a: the optional cost, which `bargain::abilities` makes.
+        "Bargain" => Err(refused()),
         // CR 702.136a: the face's own entry with the riot choice.
         "Riot" => return riot::mechanic(name, x),
         // CR 702.54a: the face's own entry with a conditional counter amount.
@@ -118,6 +122,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
 pub fn cost_and_triggers(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     bushido::abilities(a)
         .or_else(|| casualty::abilities(a))
+        .or_else(|| bargain::abilities(a))
         .or_else(|| ent_counters::abilities(a))
 }
 

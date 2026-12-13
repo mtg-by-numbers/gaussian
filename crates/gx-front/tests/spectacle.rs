@@ -86,7 +86,7 @@ fn spectacle_cost_paid_condition_lowers_to_alt_cost_paid() {
     );
     // Another cast cost keeps refusing.
     let other = json(
-        r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"State","args":{"CostPaid":"Surge"}}}}"#,
+        r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"State","args":{"CostPaid":"Prowl"}}}}"#,
     );
     assert!(flow::condition(&other).is_err());
     let _ = ability::ability;
