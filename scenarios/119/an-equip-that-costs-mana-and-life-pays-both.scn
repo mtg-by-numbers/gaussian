@@ -1,0 +1,40 @@
+# Oracle id 2e728381-6db0-4c66-883d-82d718fef833 is an Equipment whose equip
+# ability costs two generic mana and two life. Both are paid as the ability is
+# activated (CR 602.2b, 601.2h, 119.4) and the Equipment is attached to the
+# creature chosen as it resolves (CR 702.6a).
+scenario an-equip-that-costs-mana-and-life-pays-both
+cites 119.4a
+source cr-rule 119.4a
+seats 4
+format commander
+tag attach keyword oracle cost
+def "Toll Blade" oracle 2e728381-6db0-4c66-883d-82d718fef833
+def "Field Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Toll Blade" as @blade
+card p1 battlefield "Field Bear" as @bear
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @blade 0
+life p1 40
+
+[actions]
+p1 activate @blade ability 0
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @blade @bear
+pool p1 0
+life p1 38

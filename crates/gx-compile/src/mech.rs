@@ -24,7 +24,10 @@
 //!   mana cost, sorcery timing, one target "creature (land) you control",
 //!   `ATTACH_TO` the source to it; the face is Equipment (Fortification).
 //!   A face without that subtype refuses `engine:equip variant` (equip) or
-//!   `engine:fortify variant` (fortify).
+//!   `engine:fortify variant` (fortify). `Keyword::EquipWhere` (a cost past
+//!   plain mana, or a limit on the target; 702.6c) is the same row built by
+//!   `layout::ability_row`: the cost's legs, and the limit beside "creature you
+//!   control" on the one target. An `{X}` in its cost refuses `engine:equip variant`.
 //! - Devoid (702.114a): a characteristic-defining ability, so the face's
 //!   colours are none in every zone (604.3, 613.3); its bit is set for
 //!   filters that ask.
@@ -266,6 +269,81 @@ fn attach_row(
         legs,
         ..AbilityRow::default()
     })
+}
+
+/// CR 702.6a, 702.6c: equip whose cost has more than mana, or whose target has
+/// a limit. It is the row of any activated ability "attach this to target X",
+/// at sorcery speed: the cost legs are the ones an activated ability has, the
+/// target filter is tested as it is activated and as it resolves (CR 608.2b),
+/// and the attaching does nothing when the target is gone, as a creature
+/// sacrificed to pay the cost (CR 601.2c, 602.2b). An `{X}` refuses.
+fn equip_where(
+    cost: &gx_ir::cost::Cost,
+    target: &Filter,
+    (c, row): (&Card, &mut Row),
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    use gx_ir::cost::CostPart;
+    use gx_ir::effect::{Body, Effect, Target as IrTarget, TargetKind};
+    if !subtype(c, "Equipment") {
+        return Err("engine:equip variant".into());
+    }
+    if cost
+        .parts
+        .iter()
+        .any(|p| matches!(p, CostPart::Mana(m) if m.x > 0))
+    {
+        return Err("engine:equip variant".into());
+    }
+    // CR 702.6a: "creature you control" holds beside every limit.
+    let mut parts = vec![
+        Filter::Type(gx_ir::filter::CardType::Creature),
+        Filter::Controller(Relation::You),
+    ];
+    // Wrong (CR 702.6c): the limit on the target is dropped.
+    if !crate::toggle::on("equip-limit-ignored") {
+        parts.push(target.clone());
+    }
+    let yours = Filter::AllOf(parts);
+    let body = Body {
+        targets: vec![IrTarget {
+            kind: TargetKind::Object(Zone::Battlefield),
+            filter: yours,
+            players: Default::default(),
+        }],
+        effects: vec![Effect::Attach {
+            what: ObjRef::Source,
+            to: ObjRef::Target(0),
+        }],
+        ..Body::default()
+    };
+    let limits = gx_ir::ability::Limits {
+        sorcery: true,
+        ..Default::default()
+    };
+    let r = crate::layout::ability_row(cost, &limits, &body, st, 0)?;
+    mark_equipment(row);
+    if crate::toggle::on("equip-falls-off-without-the-quality") {
+        // Wrong (CR 702.6c): the limit is the attachment's own, tested every
+        // time state-based actions are checked.
+        row.mech.attach = attach::AURA;
+        row.mech.enchant = types::CREATURE;
+        row.enchant_filter = r.targets.first().map(|t| t.filter);
+        row.targets = r.targets.clone();
+    }
+    if row.abilities.len() == MAX_ABILITIES {
+        return Err("engine:ability count".into());
+    }
+    row.abilities.push(r);
+    Ok(())
+}
+
+/// The face is an Equipment (CR 301.5), unless a wrong compile of an earlier
+/// equip ability made it another kind.
+fn mark_equipment(row: &mut Row) {
+    if row.mech.attach != attach::AURA {
+        row.mech.attach = attach::EQUIPMENT;
+    }
 }
 
 /// CR 702.83b, 702.25b: each instance of exalted or flanking triggers
@@ -514,7 +592,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         }
         Keyword::Enchant(h) => return enchant(h, c, row, st),
         Keyword::Equip(m) if subtype(c, "Equipment") => {
-            row.mech.attach = attach::EQUIPMENT;
+            mark_equipment(row);
             attach_row(m, types::CREATURE, false, st)?
         }
         Keyword::Fortify(m) if subtype(c, "Fortification") => {
@@ -522,6 +600,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             attach_row(m, types::LAND, true, st)?
         }
         Keyword::Equip(_) => return Err("engine:equip variant".into()),
+        Keyword::EquipWhere { cost, target } => return equip_where(cost, target, (c, row), st),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
         Keyword::Morph(m) | Keyword::Megamorph(m) | Keyword::Disguise(m) => {
             if !c.is(gx_ir::filter::CardType::Creature) || m.x > 0 || row.mech.morph.is_some() {

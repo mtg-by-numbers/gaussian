@@ -89,6 +89,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Landwalk(_) => None,   // 702.14a: the basic land types walked
         K::Enchant(_) => None,    // 702.5a: the hosts the Aura may enchant
         K::Equip(_) => None,      // 702.6a: the equip mana cost
+        K::EquipWhere { .. } => None, // 702.6a, 702.6c: the cost and the target filter
         K::Fortify(_) => None,    // 702.67a: the fortify mana cost
         K::Morph(_) => None,      // 702.37a: the turn-face-up mana cost
         K::Disguise(_) => None,   // 702.168a: the turn-face-up mana cost

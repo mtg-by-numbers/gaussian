@@ -196,3 +196,61 @@ fn enchant_tapped_creature_lowers_to_the_enchant_filter() {
             if matches!(*f, Filter::AllOf(ref v) if v.contains(&Filter::Tapped))
     ));
 }
+
+fn equip_with(cost: &str, filter: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Activated","args":{{"origin":"Equip",
+            "cost":{{"parts":[{cost}]}},
+            "limits":{SORCERY_ONLY_LIMITS},
+            "announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],
+                "count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},"distribute":null,
+                "filter":{filter},
+                "kind":{{"Object":{{"kind":"Permanent","zones":["Battlefield"]}}}},
+                "players":null,"slot":0}}]}},
+            "body":{{"instructions":[{ATTACH_EFFECT}]}}}}}}"#
+    ))
+}
+
+const MANA_3: &str = r#"{"Mana":[{"Generic":3}]}"#;
+const YOURS: &str = r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+const CREATURE: &str = r#"{"kind":"CardType","args":"Creature"}"#;
+
+/// CR 702.6a, 702.6c: a limit on the target keeps the whole filter, which
+/// holds "creature you control" beside it.
+#[test]
+fn an_equip_with_a_limit_on_its_target_lowers_to_equip_where() {
+    let f = format!(
+        r#"{{"kind":"AllOf","args":[{CREATURE},{{"kind":"Subtype","args":"Hero"}},{YOURS}]}}"#
+    );
+    match lower(&equip_with(MANA_3, &f)) {
+        Ok(Ability::Keyword(Keyword::EquipWhere { cost, target })) => {
+            assert_eq!(cost.parts.len(), 1);
+            let Filter::AllOf(parts) = *target else {
+                panic!("an AllOf");
+            };
+            assert!(parts.contains(&Filter::Subtype("Hero".into())));
+        }
+        other => panic!("expected EquipWhere, got {other:?}"),
+    }
+}
+
+/// CR 702.6a, 119.4: a cost that is not plain mana is `EquipWhere` too.
+#[test]
+fn an_equip_that_costs_life_lowers_to_equip_where() {
+    let f = format!(r#"{{"kind":"AllOf","args":[{CREATURE},{YOURS}]}}"#);
+    let life = r#"{"Life":{"args":3,"kind":"Constant"}}"#;
+    assert!(matches!(
+        lower(&equip_with(life, &f)),
+        Ok(Ability::Keyword(Keyword::EquipWhere { .. }))
+    ));
+}
+
+/// CR 702.6a: a limit that drops "you control" is not the target of an equip.
+#[test]
+fn an_equip_limit_without_you_control_refuses() {
+    let f = format!(r#"{{"kind":"AllOf","args":[{CREATURE},{{"kind":"Subtype","args":"Hero"}}]}}"#);
+    assert_eq!(
+        lower(&equip_with(MANA_3, &f)),
+        Err("engine:equip variant".to_owned())
+    );
+}

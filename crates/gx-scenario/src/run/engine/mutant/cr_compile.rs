@@ -126,6 +126,7 @@ impl super::Mutation {
             Self::EngAgainCompile(m) => Some(super::eng_again_compile::toggle(m)),
             Self::EngGrantedMechanic(m) => Some(super::eng_granted_mechanic::toggle(m)),
             Self::EngGrantedRowShared(m) => Some(super::eng_granted_row_shared::toggle(m)),
+            Self::EquipVariants(m) => Some(super::equip_variants::toggle(m)),
             Self::EngCostFilter(m) => Some(super::eng_cost_filter::toggle(m)),
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
             Self::CastFromCond(m) => super::cast_from_cond::toggle(m),

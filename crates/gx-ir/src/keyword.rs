@@ -203,6 +203,18 @@ pub enum Keyword {
     /// 702.179a: start your engines! (if you have no speed, it becomes 1 as a
     /// state-based action while you control a permanent with this ability).
     StartYourEngines,
+    // #4792 equip variants (D-LABEL append)
+    /// 702.6a, 702.6c: equip with a cost that is not plain mana, or with a
+    /// limit on its target. `target` is the whole filter the one target must
+    /// pass (a creature its controller controls, and the limit beside it); it
+    /// is tested as the ability is activated and as it resolves (608.2b), and
+    /// the Equipment stays attached when the creature stops passing it.
+    EquipWhere {
+        /// What the activation costs.
+        cost: crate::cost::Cost,
+        /// What the target must be.
+        target: Box<crate::filter::Filter>,
+    },
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

@@ -28,7 +28,12 @@ fn yard_trigger(a: &Ability) -> bool {
 fn rows_of(a: &Ability) -> usize {
     match a {
         a if yard_trigger(a) => 0,
-        Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_) | Keyword::Unearth(_))
+        Ability::Keyword(
+            Keyword::Equip(_)
+            | Keyword::EquipWhere { .. }
+            | Keyword::Fortify(_)
+            | Keyword::Unearth(_),
+        )
         | Ability::Scoped(_) => 1,
         Ability::Activated { cost, limits, body } => {
             gx_compile::layout::mana_split(cost, limits, body, &Subtypes::default())
@@ -113,7 +118,14 @@ fn every_row_carries_its_own_ability_tables() {
     for l in &cards {
         let mut bare = l.card.clone();
         bare.abilities
-            .retain(|a| !matches!(a, Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_))));
+            .retain(|a| {
+            !matches!(
+                a,
+                Ability::Keyword(
+                    Keyword::Equip(_) | Keyword::EquipWhere { .. } | Keyword::Fortify(_)
+                )
+            )
+        });
         moved += usize::from(identity(&bare) != identity(&l.card));
         match compile(&l.card, &st) {
             Err(k) => choice += usize::from(k == "engine:mana choice outside an ability"),
