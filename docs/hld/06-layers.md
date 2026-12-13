@@ -419,6 +419,16 @@ are re-tried (613.8c). The earliest open entry is tried first, alone: when it
 waits for nothing it is the pick whatever the later ones wait for, so their
 pairs are not tried for that pick.
 
+"Output changed" means that what the part does changed, not that its result
+differs on the object as it stands. A subtype part tried against B's card
+types is compared from equal starting subtypes, so only the card types may
+make the difference (a creature type cannot be added to an object that is no
+creature, 205.3d). A part that finds its work already done, such as a second
+making of the same until-end-of-turn effect, still adds the same types to the
+same object (613.8a): it has not changed, so it does not wait for a later
+effect that takes the card type away, and the number of makings never changes
+the answer (613.7).
+
 The candidate test reads only the program (write-set of B's routine part, the
 read-sets of A's filter and value, A's ability id) plus the layer. `ce` keeps
 the list of candidate pairs per layer, rebuilt when a layer's live entries
