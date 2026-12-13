@@ -523,6 +523,13 @@ pub fn end_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if c.obj == 0 || live.is_none() {
             continue;
         }
+        // Engine point (CR 509.1g): a blocking creature stays one past the end
+        // of the combat phase.
+        if gx_state::mutant::on("blockers-outlast-the-combat-phase")
+            && is(cx.g, &c, combat_role::BLOCKER)
+        {
+            continue;
+        }
         let ev = gx_state::event::Event::new(gx_state::event::EventKind::RemoveFromCombat, 0)
             .with_a(c.obj);
         super::step::stage(cx, from + k, ev)?;

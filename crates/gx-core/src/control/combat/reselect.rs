@@ -89,7 +89,13 @@ pub(crate) fn defenders<G: EmitStore, D: Buffer>(
             && s < n
             && left & (1u8 << (s & 7)) == 0
     };
-    for s in (0..n).filter(|&s| opponent(s)) {
+    // Engine point (CR 508.7c): the seats are listed from the last to the
+    // first, so a choice index names another defender.
+    let last_first = gx_state::mutant::on("reselect-lists-seats-last-first");
+    for s in (0..n)
+        .map(|k| if last_first { n - 1 - k } else { k })
+        .filter(|&s| opponent(s))
+    {
         take(
             Defender {
                 target: s as u32,
