@@ -3,7 +3,7 @@
  "rows": [
   {"date": "2026-11-29", "ledger": {"not_impl": 2573, "partial": 0}},
   {"date": "2026-12-01", "ledger": {"not_impl": 2055, "partial": 90, "proven": 600}},
-  {"date": "2026-12-13", "ledger": {"not_impl": 795, "partial": 400, "proven": 1330}}
+  {"date": "2026-12-13", "ledger": {"deferred": 331, "ids": 3329, "na": 473, "not_impl": 795, "partial": 400, "proven": 1330, "sections": {"1": {"deferred": 43, "na": 89, "not_impl": 61, "partial": 77, "proven": 260}, "2": {"deferred": 1, "na": 61, "not_impl": 12, "partial": 22, "proven": 38}, "3": {"deferred": 1, "na": 59, "not_impl": 15, "partial": 23, "proven": 82}, "4": {"deferred": 6, "na": 21, "not_impl": 10, "partial": 12, "proven": 38}, "5": {"deferred": 3, "na": 20, "not_impl": 14, "partial": 31, "proven": 97}, "6": {"deferred": 0, "na": 29, "not_impl": 62, "partial": 48, "proven": 196}, "7": {"deferred": 39, "na": 179, "not_impl": 614, "partial": 178, "proven": 567}, "8": {"deferred": 145, "na": 8, "not_impl": 2, "partial": 7, "proven": 21}, "9": {"deferred": 93, "na": 7, "not_impl": 5, "partial": 2, "proven": 31}}, "shared": 236}}
  ],
  "schema": 1
 }

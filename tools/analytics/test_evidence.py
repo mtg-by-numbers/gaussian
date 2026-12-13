@@ -340,6 +340,8 @@ class Burndown(unittest.TestCase):
     def test_table_by_section_has_the_five_columns(self):
         sec = {"7": {"proven": 5, "partial": 2, "not_impl": 3, "na": 1, "deferred": 4}}
         text = e.render({"rows": [lrow("2026-12-12", 8, 2, 3, sections=sec)]}, [])
+        # An open table of over five rows fails the docs check, so the section table is folded.
+        self.assertIn(f"<summary>By CR section: {len(sec)} rows</summary>\n\n| Section |", text)
         self.assertIn("| Section | Proven | Partial | Not-impl | N/a | Deferred |", text)
         self.assertIn("| 7xx Additional rules | 5 | 2 | 3 | 1 | 4 |", text)
 

@@ -400,9 +400,11 @@ def where_it_stands(ser):
             f"\"{UNMEASURED}\".", ""]
     secs = led.get("sections")
     if secs:
-        out += ["| Section | Proven | Partial | Not-impl | N/a | Deferred |", "|---|---|---|---|---|---|"]
-        out += [f"| {k}xx {analytics.SECTIONS.get(k, '')} | " + " | ".join(f"{secs[k].get(n, 0):,}" for n in FIVE) + " |"
-                for k in sorted(secs)]
+        # Nine rows: folded, or the docs check refuses the page (docs/README.md "Folds").
+        out += fold(f"By CR section: {len(secs)} rows",
+                    ["| Section | Proven | Partial | Not-impl | N/a | Deferred |", "|---|---|---|---|---|---|"]
+                    + [f"| {k}xx {analytics.SECTIONS.get(k, '')} | "
+                       + " | ".join(f"{secs[k].get(n, 0):,}" for n in FIVE) + " |" for k in sorted(secs)])
     else:
         out.append(f"By section: {UNMEASURED}.")
     out += ["", "![Open rule ids by day: partial and not-impl stacked, with the proven line]"
