@@ -338,7 +338,7 @@ fn group_lki_resolves_for_pending_row_or_live_stack_ability() {
     w.cease(ab);
     assert!(!w.ok(&stk, None), "ceased stack ability");
 
-    let bad_cause = row(K::GroupLki).with_cause(4).with_c(0);
+    let bad_cause = row(K::GroupLki).with_cause(8).with_c(0);
     assert!(!w.ok(&bad_cause, None), "invalid cause");
     // The facts bit rides beside a valid cause (D-ARCH1).
     let with_facts = row(K::GroupLki)
@@ -347,6 +347,13 @@ fn group_lki_resolves_for_pending_row_or_live_stack_ability() {
     assert!(
         w.ok(&with_facts, None),
         "facts bit does not change the holder"
+    );
+    let with_spell = row(K::GroupLki)
+        .with_cause(group_lki_cause::PENDING | group_lki_cause::SPELL)
+        .with_c(0);
+    assert!(
+        w.ok(&with_spell, None),
+        "spell bit does not change the holder"
     );
 }
 

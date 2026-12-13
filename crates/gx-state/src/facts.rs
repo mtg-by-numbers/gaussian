@@ -70,6 +70,14 @@ pub mod lki_spill_kind {
     /// slot's own form, low u16 first. Chained after a `FACTS` entry; kind 1
     /// belongs to the derived pool's `GRANTED_TRIGGER`.
     pub const COUNTERS: u8 = 2;
+    /// A spell that left the stack, as an ability that copies it needs it
+    /// (CR 608.2h, 707.10): `count` words (at most 3) of a run in `items`, two
+    /// u16 each, low first. The run is word 0 `X 16 | cast flags 16`, word 1
+    /// `routine 16 | cast-as 6 | targets 5 | choices 5`, then the choice words, then the
+    /// target words, as the spell last held them. Chained after the other
+    /// entries, at most 8 of them. Kind 3 belongs to the derived pool's
+    /// `GRANTED_PROTECTION` and 4 to `GRANTED_LANDWALK`.
+    pub const SPELL: u8 = 5;
 }
 
 /// Kinds of the derived `chars` spill pool (`layouts/06-ch-spill.toml`, 06
@@ -522,7 +530,11 @@ mod tests {
             chars_spill_kind::GRANTED_PROTECTION,
             chars_spill_kind::GRANTED_LANDWALK,
         ];
-        let lki = [lki_spill_kind::FACTS, lki_spill_kind::COUNTERS];
+        let lki = [
+            lki_spill_kind::FACTS,
+            lki_spill_kind::COUNTERS,
+            lki_spill_kind::SPELL,
+        ];
         assert!(
             chars.iter().all(|c| !lki.contains(c)),
             "{chars:?} and {lki:?} collide"

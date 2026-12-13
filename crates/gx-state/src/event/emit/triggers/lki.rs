@@ -82,9 +82,10 @@ impl<B: MarkOps> Regions<'_, B> {
         facts: Option<u64>,
         ev: u16,
     ) -> Result<(), EmitError> {
-        if plan.is_some_and(|(_, fresh)| fresh) && (s.ncells != 0 || facts.is_some_and(|w| w != 0))
+        if plan.is_some_and(|(_, fresh)| fresh)
+            && (s.ncells != 0 || s.nspell != 0 || facts.is_some_and(|w| w != 0))
         {
-            self.spill_reserve(s, super::spill::entries_for(facts, s.ncells), ev)?;
+            self.spill_reserve(s, super::spill::entries_for(facts, s.ncells, s.nspell), ev)?;
         }
         Ok(())
     }
@@ -120,6 +121,11 @@ impl<B: MarkOps> Regions<'_, B> {
             id
         } else {
             self.lki_spill_take_cells(s, id)
+        };
+        let id = if s.nspell == 0 {
+            id
+        } else {
+            self.lki_spill_take_spell(s, id)
         };
         let head = if id == END { 0 } else { id + 1 };
         if let Some(dst) = rec.chars_copy.get_mut(at..at + 2) {

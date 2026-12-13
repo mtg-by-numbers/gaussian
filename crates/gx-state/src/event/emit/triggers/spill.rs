@@ -9,7 +9,13 @@
 //! derived spill chain uses `END` for the end). The row is shared by every
 //! holder of one departed object, so the word is stored once; the fold that
 //! frees the row (its reference count reaches zero) returns its chain to the
-//! header's free list.
+//! header's free list. A spell that left the stack under an ability that
+//! copies it also keeps its image (CR 608.2h, 707.10), in at most eight
+//! [`lki_spill_kind::SPELL`] entries chained after the others: X, cast flags,
+//! routine, cast-as mode, choices and targets as it last held them, written by
+//! the `GroupLki` fold ([`lki_row_spell`] reads them back). More than
+//! [`MAX_SPELL_WORDS`] words is a capacity stall, as more counter kinds than
+//! fit are.
 //!
 //! Journal (all or nothing, as every fold here): the pool header's 8 bytes at
 //! offset 0 and each entry's 16 bytes at `16 x id`, under
@@ -59,6 +65,11 @@ pub(in crate::event::emit) struct Spills {
     obj: u32,
     /// Cells it has.
     pub(super) ncells: u8,
+    /// The departing spell whose image a fresh row keeps, set by
+    /// [`Regions::spills_spell`]; read again when the row is written.
+    spell: u32,
+    /// `SPELL` entries its image takes (0 none).
+    pub(super) nspell: u8,
 }
 
 impl Spills {
@@ -71,6 +82,8 @@ impl Spills {
         header: false,
         obj: 0,
         ncells: 0,
+        spell: 0,
+        nspell: 0,
     };
 }
 
@@ -177,11 +190,135 @@ pub fn lki_row_counter(l: &Lki, spill: &[LkiSpill], id: u8) -> u32 {
     total
 }
 
-/// Spill entries a fresh row needs for facts word `facts` and `ncells`
-/// counter cells.
+/// Spill entries a fresh row needs for facts word `facts`, the `ncells`
+/// counter cells and the `nspell` entries of a spell's image.
 #[inline(always)]
-pub(super) fn entries_for(facts: Option<u64>, ncells: u8) -> usize {
-    usize::from(facts.is_some_and(|w| w != 0)) + usize::from(ncells).div_ceil(CELLS_PER_ENTRY)
+pub(super) fn entries_for(facts: Option<u64>, ncells: u8, nspell: u8) -> usize {
+    usize::from(facts.is_some_and(|w| w != 0))
+        + usize::from(ncells).div_ceil(CELLS_PER_ENTRY)
+        + usize::from(nspell)
+}
+
+/// Most words a spell's image takes: 8 entries of three, X and the flags, the
+/// counts, then 22 words of choices and targets. More is a capacity stall.
+pub const MAX_SPELL_WORDS: usize = 24;
+// Word 1 counts the choices and the targets in five bits each.
+const _: () = assert!(MAX_SPELL_WORDS - 2 <= 0x1f);
+
+/// Words one `SPELL` entry holds.
+const WORDS_PER_ENTRY: usize = 3;
+
+/// A spell as it last was on the stack, read from an LKI row's `SPELL`
+/// entries (CR 608.2h, 707.10).
+#[derive(Clone, Copy, Debug)]
+pub struct SpellImage {
+    /// X (CR 107.3).
+    pub cast_x: u16,
+    /// The slot's cast flags: the kick bits and the way it was cast.
+    pub cast_flags: u16,
+    /// The slot's cast-as mode.
+    pub cast_as: u8,
+    /// The slot's routine id: the spell's routine, as `PushSpell` named it.
+    pub routine: u16,
+    nt: u8,
+    nc: u8,
+    words: [u32; MAX_SPELL_WORDS],
+}
+
+impl SpellImage {
+    /// The choice words it held.
+    pub fn choices(&self) -> &[u32] {
+        let at = 2;
+        self.words.get(at..at + usize::from(self.nc)).unwrap_or(&[])
+    }
+
+    /// The targets it held last, as `ObjRef` words (a player is a small
+    /// number).
+    pub fn targets(&self) -> &[u32] {
+        let at = 2 + usize::from(self.nc);
+        self.words.get(at..at + usize::from(self.nt)).unwrap_or(&[])
+    }
+}
+
+/// The `SPELL` entry ids of row `l`'s chain, in order, and how many.
+fn spell_chain(l: &Lki, spill: &[LkiSpill]) -> ([u16; 8], usize) {
+    let mut ids = [END; 8];
+    let (mut at, mut n, mut steps) = (chain_head(l), 0usize, 0usize);
+    while let Some(e) = spill.get(usize::from(at)).filter(|_| steps <= spill.len()) {
+        if e.kind == lki_spill_kind::SPELL {
+            let Some(dst) = ids.get_mut(n) else {
+                return (ids, 0);
+            };
+            *dst = at;
+            n += 1;
+        }
+        at = e.next;
+        steps += 1;
+    }
+    (ids, n)
+}
+
+/// The image of the spell LKI row `l` holds in the store's `spill` pool, or
+/// none when it holds no `SPELL` entry.
+pub fn lki_row_spell(l: &Lki, spill: &[LkiSpill]) -> Option<SpellImage> {
+    let (ids, n) = spell_chain(l, spill);
+    let mut words = [0u32; MAX_SPELL_WORDS];
+    let mut w = 0usize;
+    for &id in ids.iter().take(n) {
+        let e = spill.get(usize::from(id))?;
+        for pair in e.items.as_chunks::<2>().0.iter().take(usize::from(e.count)) {
+            *words.get_mut(w)? = u32::from(pair[0]) | u32::from(pair[1]) << 16;
+            w += 1;
+        }
+    }
+    let head = *words.first()?;
+    let counts = *words.get(1)?;
+    let (nt, nc) = (((counts >> 22) & 0x1f) as u8, ((counts >> 27) & 0x1f) as u8);
+    (n != 0 && w == 2 + usize::from(nt) + usize::from(nc)).then_some(SpellImage {
+        cast_x: head as u16,
+        cast_flags: (head >> 16) as u16,
+        cast_as: ((counts >> 16) & 0x3f) as u8,
+        routine: counts as u16,
+        nt,
+        nc,
+        words,
+    })
+}
+
+/// Rewrites each target word of the spell image row `l` holds with `f`, in
+/// place: the canonical form renumbers object references (`gx-blob`). A
+/// player is a small number and `f` leaves it.
+pub fn lki_row_spell_retarget(l: &Lki, spill: &mut [LkiSpill], f: impl Fn(u32) -> u32) {
+    let (ids, n) = spell_chain(l, spill);
+    let Some(counts) = ids
+        .first()
+        .and_then(|&id| spill.get(usize::from(id)))
+        .and_then(|e| e.items.get(2..4))
+        .and_then(|p| match p {
+            [lo, hi] => Some(u32::from(*lo) | u32::from(*hi) << 16),
+            _ => None,
+        })
+    else {
+        return;
+    };
+    let (nt, nc) = (
+        ((counts >> 22) & 0x1f) as usize,
+        ((counts >> 27) & 0x1f) as usize,
+    );
+    for w in 2 + nc..2 + nc + nt {
+        let Some(e) = ids
+            .get(w / WORDS_PER_ENTRY)
+            .filter(|_| w / WORDS_PER_ENTRY < n)
+            .and_then(|&id| spill.get_mut(usize::from(id)))
+        else {
+            return;
+        };
+        let at = 2 * (w % WORDS_PER_ENTRY);
+        if let Some([lo, hi]) = e.items.get_mut(at..at + 2) {
+            let v = f(u32::from(*lo) | u32::from(*hi) << 16);
+            (*lo, *hi) = (v as u16, (v >> 16) as u16);
+        }
+    }
 }
 
 /// The nonzero counter cells of slot `s`: its inline cells, then its chain in
@@ -254,6 +391,120 @@ impl<B: MarkOps> Regions<'_, B> {
         let slot = crate::store::resolve(self.slots, ObjRef::from_u32(obj))
             .and_then(|si| self.slots.get(usize::from(si)))?;
         slot_cells(slot, self.counter_spill)
+    }
+
+    /// Records that departing spell `obj` keeps its image for the fresh row
+    /// the fold is about to hold (CR 608.2h, 707.10): the fold runs before the
+    /// batch's `ZoneMove`, so its X, flags, choices and targets are still
+    /// there. Nothing but a spell on the stack has one; an image past
+    /// [`MAX_SPELL_WORDS`] is a pool capacity stall, never a shortened list.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::event::emit) fn spills_spell(
+        &mut self,
+        s: &mut Spills,
+        obj: u32,
+    ) -> Result<(), EmitError> {
+        let Some(slot) = crate::store::resolve(self.slots, ObjRef::from_u32(obj))
+            .and_then(|si| self.slots.get(usize::from(si)))
+            .filter(|x| x.stack_source == 0 && x.zone == zone::stack(self.n))
+        else {
+            return Ok(());
+        };
+        let nt = stack_word::run(slot.targets_at).map_or(0, |(_, n)| n);
+        let nc = stack_word::run(slot.choice_at).map_or(0, |(_, n)| n);
+        let words = 2 + nt + nc;
+        if words > MAX_SPELL_WORDS || slot.cast_as > 0x3f {
+            return Err(pool_full());
+        }
+        s.spell = obj;
+        s.nspell = words.div_ceil(WORDS_PER_ENTRY) as u8;
+        Ok(())
+    }
+
+    /// The words of spell `obj`'s image and how many.
+    fn spell_words(&self, obj: u32) -> ([u32; MAX_SPELL_WORDS], usize) {
+        let mut w = [0u32; MAX_SPELL_WORDS];
+        let Some(slot) = crate::store::resolve(self.slots, ObjRef::from_u32(obj))
+            .and_then(|si| self.slots.get(usize::from(si)))
+        else {
+            return (w, 0);
+        };
+        let (tf, nt) = stack_word::run(slot.targets_at).unwrap_or((0, 0));
+        let (cf, nc) = stack_word::run(slot.choice_at).unwrap_or((0, 0));
+        let n = 2 + nt + nc;
+        if n > MAX_SPELL_WORDS {
+            return (w, 0);
+        }
+        let mut put = |i: usize, v: u32| {
+            if let Some(d) = w.get_mut(i) {
+                *d = v;
+            }
+        };
+        put(0, u32::from(slot.cast_x) | u32::from(slot.cast_flags) << 16);
+        put(
+            1,
+            u32::from(slot.stack_ability)
+                | u32::from(slot.cast_as & 0x3f) << 16
+                | (nt as u32) << 22
+                | (nc as u32) << 27,
+        );
+        for i in 0..nc {
+            put(2 + i, self.choices.get(cf + i).copied().unwrap_or(0));
+        }
+        for i in 0..nt {
+            put(
+                2 + nc + i,
+                self.targets.get(tf + i).map_or(0, |t| t.to_u32()),
+            );
+        }
+        (w, n)
+    }
+
+    /// Takes the fold's spell image into `SPELL` entries chained after `head`
+    /// (the entry the row has so far, or `END`); returns the chain's head.
+    /// They were planned beside the others.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::event::emit) fn lki_spill_take_spell(
+        &mut self,
+        s: &mut Spills,
+        head: u16,
+    ) -> u16 {
+        let (words, total) = self.spell_words(s.spell);
+        s.nspell = 0;
+        let (mut first, mut prev) = (head, head);
+        let mut steps = 0usize;
+        while let Some(e) = self
+            .lki_spill
+            .get(usize::from(prev))
+            .filter(|e| prev != END && e.next != END && steps < MAX_SPILL)
+        {
+            prev = e.next;
+            steps += 1;
+        }
+        for chunk in words.get(..total).unwrap_or(&[]).chunks(WORDS_PER_ENTRY) {
+            let id = self.spill_pop(s);
+            let mut items = [0u16; 6];
+            for (pair, w) in items.as_chunks_mut::<2>().0.iter_mut().zip(chunk) {
+                *pair = [*w as u16, (*w >> 16) as u16];
+            }
+            if let Some(e) = self.lki_spill.get_mut(usize::from(id)) {
+                *e = LkiSpill {
+                    next: END,
+                    kind: lki_spill_kind::SPELL,
+                    count: chunk.len() as u8,
+                    items,
+                };
+            }
+            if prev == END {
+                first = id;
+            } else if let Some(e) = self.lki_spill.get_mut(usize::from(prev)) {
+                e.next = id;
+            }
+            prev = id;
+        }
+        first
     }
 
     /// Plans `need more spill entries for the fold's [`Spills`], journaling

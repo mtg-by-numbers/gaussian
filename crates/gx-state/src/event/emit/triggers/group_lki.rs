@@ -15,6 +15,10 @@ pub mod group_lki_cause {
     /// The image is followed by the departing member's facts word, 4 u16
     /// words (D-ARCH1); a payload without it reads as today.
     pub const FACTS: u8 = 2;
+    /// The departing member is a spell that an ability of the holder's
+    /// program copies: the row also keeps the spell's X, flags, choices and
+    /// targets as they last were (CR 608.2h, 707.10), in `SPELL` entries.
+    pub const SPELL: u8 = 4;
 }
 
 /// The LKI write one `GroupLki` makes: the row it holds, whether that row is
@@ -38,7 +42,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// run for `GroupLki`.
     fn group_lki_holder(&self, ev: &Event) -> Result<(GroupHolder, usize, usize), EmitError> {
         let bad = EmitError::BadOperand(K::GroupLki);
-        match ev.cause & !group_lki_cause::FACTS {
+        match ev.cause & !(group_lki_cause::FACTS | group_lki_cause::SPELL) {
             group_lki_cause::PENDING => {
                 if ev.b != 0 {
                     return Err(bad);
@@ -244,6 +248,9 @@ impl<B: MarkOps> Regions<'_, B> {
             facts,
             spills: Spills::EMPTY,
         };
+        if fresh && ev.cause & group_lki_cause::SPELL != 0 {
+            self.spills_spell(&mut hold.spills, target_obj.to_u32())?;
+        }
         let positions = match_pos.get(..hits).unwrap_or(&[]);
         self.group_lki_save(&mut hold, &img, positions, ev.batch, holder)?;
         self.group_lki_write(holder, &img, positions, &mut hold);

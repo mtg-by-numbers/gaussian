@@ -3,9 +3,10 @@
 //! "Algorithms": the order hook), over the copy `canon` writes.
 
 use super::{Parts, PartsMut, W, item, until_is_obj, used};
-use gx_state::event::emit::ce_scope;
+use gx_state::event::emit::{ce_scope, lki_row_spell_retarget};
 use gx_state::facts;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::LkiSpill;
 use gx_state::zone::{self, END};
 
 /// Highest CR 607 card-ability link id (`gx_core::marks::link::CARD`,
@@ -157,6 +158,7 @@ macro_rules! rw {
 pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     let inv = &*w.inv;
     rw!(o.lki, inv: old, new_ref, attached);
+    rewrite_held_spells(p, inv, o.lki_spill);
     rw!(o.pending, inv: source, subject);
     rw!(o.delayed, inv: source, named);
     rw!(o.trig, inv: source);
@@ -180,6 +182,16 @@ pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
         *t = ObjRef::from_u32(re(t.to_u32(), inv));
     }
     rewrite_activated_choices(p.slots, inv, o.choices);
+}
+
+/// Rewrites the targets of every spell an LKI row holds, as it last was on
+/// the stack (CR 608.2h); a player is a small number and stays.
+fn rewrite_held_spells(p: &Parts<'_>, inv: &[u16], spill: &mut [LkiSpill]) {
+    for (i, l) in p.lki.0.iter().enumerate() {
+        if used(p.lki.1, i) {
+            lki_row_spell_retarget(l, spill, |v| re(v, inv));
+        }
+    }
 }
 
 /// Rewrites any bound `ObjRef` held in an activated ability's `choices` run
