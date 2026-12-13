@@ -88,6 +88,8 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         // CR 122.1: a charge counter has no rules meaning of its own; a
         // Spacecraft's station counters are the same kind (CR 722.2).
         "ChargeCounter" => Ok(Counter::Charge),
+        // CR 711.1, 122.1: a leveler's level counter (`lower::stages` reads its bands).
+        "LevelCounter" => Ok(Counter::Level),
         // CR 306.5b, 122.1: the loyalty lane (`lanes::m1p_loyalty`) owns the kind.
         "LoyaltyCounter" => Ok(Counter::Loyalty),
         // CR 310.4c, 122.1: the loyalty lane's `intrinsic_defense` writes the entry.
