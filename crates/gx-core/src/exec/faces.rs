@@ -17,6 +17,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, copy_val, layout};
 use gx_view::derive::{Buffer, Source};
 
+mod door;
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
 
 /// Card types that cannot enter the battlefield face up or be turned to by a
@@ -555,6 +556,9 @@ impl Exec<'_> {
         }
         let r = g.regions();
         let s = r.slots.get(si)?;
+        if code == face_change::UNLOCK {
+            return door::target(self.work.derive.prog.layout(s.card), si, s, r.facts, want);
+        }
         let face = match code {
             // CR 712.12a, 713.1c: face-down permanents, meld cards and piled
             // permanents cannot transform or convert.
