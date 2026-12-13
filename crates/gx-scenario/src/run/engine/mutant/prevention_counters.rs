@@ -19,6 +19,8 @@ group! {
     UnpreventableSkipped,
     /// Each simultaneous source takes its own counter (wrong, CR 615.5).
     OneChangePerSource,
+    /// Each simultaneous source takes its own shield counter (wrong, CR 122.1c, 615.13).
+    ShieldPerSource,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -37,6 +39,7 @@ pub const POINTS: &[(M, &str)] = &[
         "prevention-rider-skipped-when-unpreventable",
     ),
     (M::OneChangePerSource, "prevention-rider-per-source"),
+    (M::ShieldPerSource, "shield-counter-per-source"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -75,6 +78,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.5"],
         &["a-real-self-prevention-takes-one-counter-from-two-simultaneous-sources"],
     ),
+    (
+        M::ShieldPerSource,
+        &["122.1c"],
+        &["a-shield-counter-takes-one-counter-from-two-simultaneous-sources"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -84,4 +92,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PutOnePerEvent, "gx-core::replace"),
     (M::UnpreventableSkipped, "gx-core::replace"),
     (M::OneChangePerSource, "gx-core::replace"),
+    (M::ShieldPerSource, "gx-core::replace"),
 ];
