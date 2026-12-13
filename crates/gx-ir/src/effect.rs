@@ -628,6 +628,15 @@ pub enum Effect {
     // #89 (D-LABEL append)
     /// A copy of a spell or ability on the stack, `times` over (CR 707.10, 707.10c).
     CopySpell(Box<CopySpell>),
+    /// The player chooses a number from 0 to `n` and draws that many cards,
+    /// one at a time (CR 121.2, 608.2d); 0 is no draw. One choice with `n + 1`
+    /// answers, asked of `player`, who may be another than the controller.
+    DrawUpTo {
+        /// Who chooses and draws.
+        player: crate::filter::PlayerRef,
+        /// The most they may draw.
+        n: Value,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

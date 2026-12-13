@@ -1,0 +1,66 @@
+//! `gx-compile::routine::draw_up_to`: "a player draws up to N cards" as the
+//! ability resolves (CR 121.2, 608.2d; `Effect::DrawUpTo`).
+//!
+//! | Effect | Ops | CR |
+//! |---|---|---|
+//! | `DrawUpTo { player, n }` | `CHOOSE_VALUE rD, #(OPTION_BASE + n + 1), <player>`, `DRAW <player>, rD` | 121.2, 608.2d, 800.4a |
+//!
+//! One decision with the answers 0 to `n`, asked of the player who draws (not
+//! the controller unless they are the same seat); `rD` is the answer, so the
+//! draw is as many cards as chosen, one at a time. A player who left delivers
+//! no answer, so `rD` stays 0 and the `DRAW` of a departed seat does nothing
+//! (CR 800.4a). An answer of 0 draws nothing: no `Draw` event is made.
+//! Refused: a count that is not a fixed number from 1 to `OPTION_MAX - 1`, and
+//! a position inside a union batch (the choice would split it).
+
+use gx_ir::filter::PlayerRef;
+use gx_ir::value::Value;
+
+use super::{Compiled, Text, value};
+use crate::filter::Refusal;
+
+/// Emits the choice and the draw (module docs).
+pub(super) fn line(
+    player: &PlayerRef,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Value::Fixed(n) = *n else {
+        return Err("engine:draw up to a computed number".into());
+    };
+    let answers = u16::try_from(n).ok().and_then(|n| n.checked_add(1));
+    let Some(answers) = answers.filter(|a| (2..=gx_prog::op::OPTION_MAX).contains(a)) else {
+        return Err("engine:draw up to this many".into());
+    };
+    if t.batched {
+        return Err("engine:draw up to inside a batch".into());
+    }
+    c.library = true;
+    let seat = value::player(player, t)?;
+    let d = t.reg()?;
+    // Wrong compile (`mutant::draw_up_to`): the controller is asked, not the
+    // player who draws.
+    let asked = if crate::toggle::on("draw-up-to-asks-the-controller") {
+        "ctx.controller"
+    } else {
+        &seat
+    };
+    if crate::toggle::on("split-found-choice-skipped") {
+        // Wrong compile (rule-wide `MayForced`, CR 608.2d): never asked, so the
+        // most is taken.
+        t.lines.push(format!("LOAD r{d}, #{}", answers - 1));
+    } else {
+        t.lines.push(format!(
+            "CHOOSE_VALUE r{d}, #{}, {asked}",
+            gx_prog::op::OPTION_BASE + answers
+        ));
+    }
+    // Wrong compile (`mutant::draw_up_to`): the answer is ignored, all N are drawn.
+    if crate::toggle::on("draw-up-to-draws-all") {
+        t.lines.push(format!("DRAW {seat}, #{}", answers - 1));
+    } else {
+        t.lines.push(format!("DRAW {seat}, r{d}"));
+    }
+    Ok(())
+}

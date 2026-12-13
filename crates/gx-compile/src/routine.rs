@@ -62,6 +62,7 @@ mod damage;
 mod dest;
 mod discard;
 mod discard_this_way;
+mod draw_up_to;
 mod each_obj;
 mod emblem;
 mod evmember;
@@ -367,9 +368,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::RemoveCounters(..)
         | Effect::MoveCounters { .. }
         | Effect::PutPlayerCounters { .. } => counters_on::line(e, alone, c, t)?,
-        Effect::Draw(..) | Effect::Mill(..) | Effect::GainLife(..) | Effect::LoseLife(..) => {
-            seat_line(e, alone, c, t)?
-        }
+        e if seats::is_seat_line(e) => seat_line(e, alone, c, t)?,
+        Effect::DrawUpTo { player, n } => draw_up_to::line(player, n, c, t)?,
         // A mana ability splits into one ability per type first
         // ([`mana_choices`]); anywhere else the type is chosen on resolution.
         Effect::AddManaChoice { .. }
