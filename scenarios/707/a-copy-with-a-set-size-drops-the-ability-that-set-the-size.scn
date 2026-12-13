@@ -1,0 +1,51 @@
+# A copy effect that gives a value for a characteristic does not copy an
+# ability that defines that characteristic (CR 707.9d, 604.3): a token copy of a
+# 0/0 whose own ability makes it 2/3, made "except it is 4/4", is 4/4 and has no
+# size ability, so a copy of that token is 4/4 too.
+scenario a-copy-with-a-set-size-drops-the-ability-that-set-the-size
+cites 707.9d 707.9a
+source cr-rule 707.9d
+seats 4
+format commander
+tag copy token cda
+def "Star Hound" creature 0/0 cda-set-pt 2/3
+def "Sized Echo Rite" sorcery cost {B} target creature token-copy-except pt 4/4
+def "Plain Echo Rite" sorcery cost {U} target creature does "CREATE_TOKEN_COPY r1, r0, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Star Hound" as @orig
+card p1 hand "Sized Echo Rite" as @sized
+card p1 hand "Plain Echo Rite" as @plain
+mana p1 {B}{U}
+await-copy @first @orig
+await-copy @second @orig
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sized target @orig
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stats @orig 2 3
+stats @first 4 4
+
+[actions]
+p1 cast @plain target @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+stats @first 4 4
+stats @second 4 4

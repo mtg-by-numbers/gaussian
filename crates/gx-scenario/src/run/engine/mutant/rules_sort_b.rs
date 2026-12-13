@@ -18,6 +18,9 @@ group! {
     /// whatever the copy chose: the link to the choice is gone on the copy
     /// (wrong, CR 707.7).
     CopyAnchoredAbilityUnlinked,
+    /// A copy exception that sets the size leaves the copied ability that
+    /// defines it, which then overrides the set value (wrong, CR 707.9d).
+    CopyExceptionKeepsSizeAbility,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyKeywordLostOnRecopy, "copy-exception-keyword-lost-on-recopy"),
     (M::CopiedAbilitySourceDropped, "copied-ability-source-dropped"),
     (M::CopyAnchoredAbilityUnlinked, "copy-anchored-ability-unlinked"),
+    (M::CopyExceptionKeepsSizeAbility, "copy-exception-keeps-defining-ability"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -48,6 +52,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.7"],
         &["a-copy-of-a-linked-ability-stays-linked-on-the-copy"],
     ),
+    (
+        M::CopyExceptionKeepsSizeAbility,
+        &["707.9d"],
+        &["a-copy-with-a-set-size-drops-the-ability-that-set-the-size"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -55,4 +64,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyKeywordLostOnRecopy, "gx-view::chars"),
     (M::CopiedAbilitySourceDropped, "gx-state::event"),
     (M::CopyAnchoredAbilityUnlinked, "gx-core::trigger"),
+    (M::CopyExceptionKeepsSizeAbility, "gx-view::ce"),
 ];

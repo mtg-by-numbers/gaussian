@@ -9,9 +9,9 @@
 
 use super::build::Builder;
 use super::builtin::BUILTIN_ENTRY_COPY_ROUTINE;
-use super::part::copy_val;
+use super::part::{self, copy_val, layer};
 use super::quiet::{cond_reserve, cond_state};
-use super::{ID, head, hone, push_static_parts, zone_bit_of};
+use super::{ID, head, hone, part_of, push_static_parts, zone_bit_of};
 use crate::derive::{DeriveError, Facts, Program};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -123,6 +123,48 @@ fn entry_copy(f: &Facts<'_>, slot: &Slot, si: usize) -> Option<u32> {
     (copy_val::face(v) & copy_val::PROFILE == 0).then_some(v)
 }
 
+/// The characteristics (`chars::SETS_*`) a copy exception gives a value for
+/// on the object in slot `si`: its entry copy record's patch when `copying`
+/// finds one, else a token's or copy's own (CR 707.2, 707.10); `0` for none.
+#[inline]
+fn exception_sets(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (si, slot): (usize, &Slot),
+    copying: bool,
+) -> u8 {
+    let entry = if copying {
+        entry_copy(f, slot, si)
+    } else {
+        None
+    };
+    let patch = match entry {
+        Some(v) => copy_val::patch(v),
+        None if slot.status & (status::TOKEN | status::COPY) != 0 => copy_val::patch(slot.base),
+        None => 0,
+    };
+    if patch == 0 {
+        return 0;
+    }
+    crate::chars::defines(prog, f.patches, copy_val::pack(0, 0, patch))
+}
+
+/// Whether a part of `st` defines a characteristic that `sets` names (CR 604.3,
+/// 707.9d): the copy does not have that ability.
+fn defines_set(prog: &dyn Program, st: &part::Static, sets: u8) -> bool {
+    use crate::chars::{SETS_COLOUR, SETS_SIZE};
+    if gx_state::mutant::on("copy-exception-keeps-defining-ability") {
+        return false;
+    }
+    (0..st.parts)
+        .filter_map(|i| part_of(prog, st.routine, i))
+        .any(|p| {
+            p.cda
+                && ((p.layer == layer::L5 && sets & SETS_COLOUR != 0)
+                    || (p.layer == layer::L7A && sets & SETS_SIZE != 0))
+        })
+}
+
 /// [`source_face`] when a copy effect exists (CR 707.2: a copy has the statics of the card it
 /// copies, not its own), else the printed face with no record read.
 #[inline(always)]
@@ -140,6 +182,24 @@ pub(super) fn face_for(
             crate::chars::printed_face(prog, slot.card, slot.face),
         )
     }
+}
+
+/// [`push_static_parts`], recording the static's conditions (`codes` is the
+/// set before them) only when it made an entry: the walk reads no condition
+/// for a static with no layer part.
+fn push_kept(
+    prog: &dyn Program,
+    b: &mut Builder<'_>,
+    st: &part::Static,
+    at: (u32, u32, u8),
+    (effect, reserve, codes): (u16, u16, u16),
+) -> Result<(), DeriveError> {
+    let before = b.n;
+    push_static_parts(prog, b, st, at, (effect, reserve))?;
+    if b.n == before {
+        b.dyn_codes = codes;
+    }
+    Ok(())
 }
 
 #[inline(never)]
@@ -199,9 +259,13 @@ pub(super) fn add(
             incarnation: slot.incarnation,
         };
         let level = class_level(prog, slot.ctl_base);
+        let sets = exception_sets(f, prog, (si, slot), b.special & head::special::COPY != 0);
         let cases = prog.has_cases();
         let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
         for (idx, st) in statics.iter().enumerate() {
+            if sets != 0 && defines_set(prog, st, sets) {
+                continue;
+            }
             let gates = (level, cases && !solved);
             let Some(zones) = zones_now(
                 f,
@@ -228,19 +292,13 @@ pub(super) fn add(
             if effect >= effects {
                 return Err(DeriveError::Capacity(ID));
             }
-            let before = b.n;
-            push_static_parts(
+            push_kept(
                 prog,
                 b,
                 st,
                 (src.to_u32(), slot.timestamp, zones),
-                (effect as u16, reserve),
+                (effect as u16, reserve, codes),
             )?;
-            // A static with no layer part is in no entry: the walk reads no
-            // condition for it, so none is recorded.
-            if b.n == before {
-                b.dyn_codes = codes;
-            }
             effect += 1;
         }
     }

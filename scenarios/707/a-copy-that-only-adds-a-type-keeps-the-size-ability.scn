@@ -1,0 +1,35 @@
+# A copy exception that adds a card type in addition to the others sets no
+# size, so the copied ability that defines the size stays (CR 707.9d, 707.9b):
+# a token copy of a 0/0 whose own ability makes it 2/3, made an artifact too,
+# is still 2/3.
+scenario a-copy-that-only-adds-a-type-keeps-the-size-ability
+cites 707.9d 707.9b
+source cr-rule 707.9d
+seats 4
+format commander
+tag copy token cda
+def "Star Hound" creature 0/0 cda-set-pt 2/3
+def "Gilded Echo Rite" sorcery cost {B} target creature token-copy-except add-type artifact
+
+[setup]
+card p1 battlefield "Star Hound" as @orig
+card p1 hand "Gilded Echo Rite" as @rite
+mana p1 {B}
+await-copy @tok @orig
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @orig
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stats @tok 2 3
