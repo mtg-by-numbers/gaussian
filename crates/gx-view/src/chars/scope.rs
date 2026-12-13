@@ -134,12 +134,12 @@ impl Cx<'_, '_> {
     /// to the objects on the battlefield before its source; an object that
     /// came later is outside it.
     fn locked_out(&self, e: &CeEntry, o: usize) -> bool {
-        let name = if e.record != NO_RECORD {
-            "live-effect-locked"
+        let wrong = if e.record != NO_RECORD {
+            gx_state::mutant::on("live-effect-locked")
         } else {
-            "static-locked-at-entry"
+            gx_state::mutant::on("static-locked-at-entry")
         };
-        gx_state::mutant::on(name) && self.f.slots.get(o).is_some_and(|x| x.timestamp > e.ts)
+        wrong && self.f.slots.get(o).is_some_and(|x| x.timestamp > e.ts)
     }
 
     /// Whether slot `o`'s entry `w` passes `e`'s program filter `f`, as

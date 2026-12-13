@@ -1,8 +1,7 @@
-# A static ability's effect applies at all times its source is on the
-# battlefield (CR 611.3b), not to the objects that were there when it entered:
-# a creature that arrives later is pumped at once, and one that arrives under
-# another seat's control is not. The anthem is older than both arrivals, and
-# the pump is gone from all of them once it leaves.
+# An anthem is no snapshot: what it pumps is asked again all the time, so a
+# creature that comes after it is pumped at once (CR 611.3b), and one that comes
+# under another seat's control is not. The anthem is older than both. Once it is
+# gone, so is the pump.
 scenario a-static-effect-reaches-objects-that-arrive-later
 cites 611.3b
 source cr-rule 611.3b
