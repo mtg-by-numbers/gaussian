@@ -404,7 +404,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
-        Effect::ChooseAct(_) | Effect::ChooseRest(_) => choose_act::line(e, c, t)?,
+        e if choose_act::takes(e) => choose_act::line(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => reveal_top::play(x, c, t)?,
         Effect::MayCastThisTurn(_)

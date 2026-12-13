@@ -191,6 +191,8 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     };
     let mut fcx = FilterCx {
         controller: ctl,
+        // CR 115.1c: the seats in the game, read by a per-seat control test.
+        seats: cx.seats() as u8,
         source,
         attached,
         source_card: if f.reads_source_card() {

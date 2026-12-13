@@ -15,11 +15,11 @@
 use super as choose_act;
 use super::super::{Compiled, Text, chosen, filter_ref_regs, mill_this_way, player, sacrifice};
 use crate::filter::Refusal;
-use gx_ir::effect::{ChooseRest, RestChooser};
+use gx_ir::effect::{ChooseActKind, ChooseRest, RestChooser};
 use gx_ir::filter::{ChosenUpTo, ObjSet, PlayerRef, Zone};
 
 /// The seat operand of "every live seat" (`gx-core::control::choose::ALL_SEATS`).
-const ALL_SEATS: u32 = 255;
+pub(super) const ALL_SEATS: u32 = 255;
 
 /// The "up to" bit of the count word above the seat byte.
 const UP_TO: u32 = sacrifice::CHOOSE_OBJ_UPTO;
@@ -87,12 +87,26 @@ pub(super) fn line(x: &ChooseRest, c: &mut Compiled, t: &mut Text<'_>) -> Result
             reg
         }
     };
+    finish(picks, &x.rest, x.act, moved, mark, c, t)
+}
+
+/// Takes `picks` (set register) out of the permanents of `rest` and acts on
+/// what is left: one `MOVE_SET` (`moved`) or one batch of `act`.
+pub(super) fn finish(
+    picks: u8,
+    rest: &ObjSet,
+    act: ChooseActKind,
+    moved: Option<(u16, u8)>,
+    mark: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let all = (0..6u8)
         .find(|&i| i != picks && !sacrifice::names_set(t, i))
         .ok_or("engine:choose rest beside a set register")?;
     t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
     let inner = t.next;
-    mill_this_way::collect_into(&x.rest, all, c, t)?;
+    mill_this_way::collect_into(rest, all, c, t)?;
     c.regs = c.regs.max(t.next);
     t.next = inner;
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): the
@@ -105,7 +119,7 @@ pub(super) fn line(x: &ChooseRest, c: &mut Compiled, t: &mut Text<'_>) -> Result
         t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}"));
         return Ok(());
     }
-    choose_act::act_on(x.act, all, t)?;
+    choose_act::act_on(act, all, t)?;
     t.next = mark;
     Ok(())
 }

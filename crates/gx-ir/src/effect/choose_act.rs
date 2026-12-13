@@ -17,6 +17,8 @@ pub enum ChooseActKind {
     Tap,
     /// They untap (CR 701.26b).
     Untap,
+    /// Their controllers sacrifice them (CR 701.21a).
+    Sacrifice,
 }
 
 /// The choice [`super::Effect::ChooseAct`] poses and what it does.
