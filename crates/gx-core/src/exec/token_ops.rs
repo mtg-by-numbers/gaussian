@@ -97,7 +97,6 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let _ = chance;
         let (ins, pc) = (at.ins, at.pc);
         let op = ins.op;
         let [a, b, c] = ins.args;
@@ -142,7 +141,7 @@ impl Exec<'_> {
                         self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::MANIFEST), pc)
                     }
                     1 => self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::CLOAK), pc),
-                    _ => self.manifest_dread::<J, L, G>(g, d, log, a, seat, pc),
+                    _ => self.manifest_dread::<J, L, G, C>(g, d, log, chance, (a, seat), pc),
                 }
             }
             _ => Err(ExecError::Unsupported(op)),
@@ -350,13 +349,13 @@ impl Exec<'_> {
     /// two cards of `seat`'s library, manifest one of them (plain 2/2), put
     /// the other into its owner's graveyard, then emit `Act(MANIFEST_DREAD)`
     /// even if some or all actions were impossible.
-    fn manifest_dread<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    fn manifest_dread<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        a: Arg,
-        seat: u8,
+        chance: &mut C,
+        (a, seat): (Arg, u8),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -368,11 +367,11 @@ impl Exec<'_> {
         self.iter = 0;
         match dread::phase(self.aux) {
             dread::START => self.dread_start::<J, L, G>(g, d, log, a, seat, pc),
-            dread::CHOSEN => self.dread_chosen::<J, L, G>(g, d, log, a, seat, pc),
+            dread::CHOSEN => self.dread_chosen::<J, L, G, C>(g, d, log, chance, (a, seat), pc),
             dread::GRAVEYARD => {
                 let other = dread::other(self.aux);
                 self.follow_dread(g, a);
-                self.dread_graveyard::<J, L, G>(g, d, log, seat, other, pc)?;
+                self.dread_graveyard::<J, L, G, C>(g, d, log, chance, (seat, other), pc)?;
                 self.dread_notify::<J, L, G>(g, d, log, seat, pc)
             }
             dread::NOTIFY => {
@@ -475,13 +474,13 @@ impl Exec<'_> {
 
     /// Phase 1 of manifest dread: manifest the chosen card, then put the other
     /// into its owner's graveyard and notify.
-    fn dread_chosen<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    fn dread_chosen<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        a: Arg,
-        seat: u8,
+        chance: &mut C,
+        (a, seat): (Arg, u8),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -508,19 +507,19 @@ impl Exec<'_> {
         if !matches!(a, Arg::Reg(_)) {
             self.flush::<J, L, G>(g, d, log, pc)?;
         }
-        self.dread_graveyard::<J, L, G>(g, d, log, seat, other, pc)?;
+        self.dread_graveyard::<J, L, G, C>(g, d, log, chance, (seat, other), pc)?;
         self.dread_notify::<J, L, G>(g, d, log, seat, pc)
     }
 
     /// Phase 2 of manifest dread: put the looked-at card that was not
     /// manifested into its owner's graveyard (CR 701.62a).
-    fn dread_graveyard<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    fn dread_graveyard<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        seat: u8,
-        other: u16,
+        chance: &mut C,
+        (seat, other): (u8, u16),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -549,7 +548,8 @@ impl Exec<'_> {
             Event::zone_move(0, o.to_u32(), pack_dest(gy, Pos::Top), Cause::Effect),
             pc,
         )?;
-        self.flush::<J, L, G>(g, d, log, pc)
+        // A replacement that shuffles the milled card away draws from `chance` (CR 614.6, 701.24a).
+        self.flush_via::<J, L, G, C>(g, d, log, chance, pc)
     }
 
     /// Phase 3 of manifest dread: stage and flush the completion event so
