@@ -188,6 +188,23 @@ fn a_masked_clair_arm_plays_the_search_arms_game() {
     panic!("the peek arm answered as the masked arm at seeds {SEEDS:?}");
 }
 
+/// A clairvoyant arm takes the keys of the `search-tree` arm it is made from:
+/// `-masked` with a block plays the plain arm with that block, answer for answer.
+#[test]
+fn a_masked_clair_arm_with_eval_keys_plays_the_search_arms_game() {
+    let t = tables();
+    let block = "[leaf=mix;signals=life,hand,permanents;weights=1.2.3]";
+    let search = play(&t, SEED, &format!("search-tree-{SIMS}{block}"), true, false);
+    let masked = play(
+        &t,
+        SEED,
+        &format!("clair-tree-{SIMS}{block}-masked"),
+        true,
+        false,
+    );
+    assert_eq!(search, masked, "the keys did not reach the clairvoyant arm");
+}
+
 /// `pair` over `args` with `--commit test`, the result at `out`; its text.
 fn run_to(args: &[&str], out: &str) -> String {
     let mut argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();

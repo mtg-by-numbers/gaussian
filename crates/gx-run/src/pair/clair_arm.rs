@@ -14,6 +14,11 @@
 //!   walk) or `h` (`heuristic`), so a pair rotation keeps it right; the arm's
 //!   own seat walks `hbot`. Only the tree's `hbot` walk takes it.
 //!
+//! The base arm may carry the block a `search-` arm takes
+//! (`clair-tree-25[leaf=mix;net=PATH;signals=...]-peek`): the same keys, the
+//! same label parts. The network reads what the seat to act may see; only
+//! the redeal of the hidden cards is left out.
+//!
 //! At least one token: `clair-tree-25-peek`, `clair-tree-25-oracle4`,
 //! `clair-tree-25-peek-oracle4`, `clair-tree-25-model.hhh`. The name says
 //! `clair` in every output that names the arm. The run file and the hosted
@@ -63,6 +68,11 @@ pub struct ClairSpec {
     pub clair: Clair,
     /// The walk's policy at the seats after the arm's own (`None`: `hbot`).
     pub model: Option<[Model; 3]>,
+    /// The evaluator the arm's `[...]` block writes (else the default).
+    pub eval: Spec,
+    /// The name results are compared by: `clair-`, the base arm's label
+    /// without `search-`, then the tokens.
+    pub label: String,
 }
 
 /// The settings behind `name`: `None` when it is not a `clair-` name,
@@ -70,7 +80,9 @@ pub struct ClairSpec {
 pub fn spec(name: &str) -> Option<Result<ClairSpec, String>> {
     let rest = name.strip_prefix("clair-")?;
     let bad = || format!("no clairvoyant arm called {name:?}; the accepted forms are {FORMS}");
-    let toks: Vec<&str> = rest.split('-').collect();
+    let Some(toks) = tokens(rest) else {
+        return Some(Err(bad()));
+    };
     // The clairvoyant tokens, read from the end; each ranks below the one after it.
     let mut clair = Clair::MASKED;
     let mut model = None;
@@ -117,22 +129,42 @@ pub fn spec(name: &str) -> Option<Result<ClairSpec, String>> {
         return Some(Err(bad()));
     }
     let base = format!("search-{}", toks[..end].join("-"));
+    let suffix = toks[end..].iter().fold(String::new(), |s, t| s + "-" + t);
     Some(match search_arm::named(&base) {
-        Some(Ok(n)) if n.eval != Spec::DEFAULT => Err(format!(
-            "{name:?}: a clairvoyant arm reads no `[seat.eval]` key but `leaf`"
-        )),
         Some(Ok(search_arm::Named {
             kind: Kind::Tree,
             cfg,
             walk: Walk::Hbot,
-            ..
-        })) => Ok(ClairSpec { cfg, clair, model }),
+            eval,
+            label,
+        })) => Ok(ClairSpec {
+            cfg,
+            clair,
+            model,
+            eval,
+            label: format!(
+                "clair-{}{suffix}",
+                label.strip_prefix("search-").unwrap_or(&label)
+            ),
+        }),
         Some(Ok(_)) => Err(format!(
             "{name:?}: a clairvoyant arm is a tree with the hbot walk"
         )),
         Some(Err(e)) => Err(format!("{name:?}: {e}")),
         None => Err(bad()),
     })
+}
+
+/// `rest` split at its `-`s, except a `[key=value;...]` block (a path may hold
+/// a `-`), which stays whole in the base arm's last token; `None` when text
+/// follows the block's `]` with no `-`.
+fn tokens(rest: &str) -> Option<Vec<&str>> {
+    let Some(i) = rest.find(']') else {
+        return Some(rest.split('-').collect());
+    };
+    let (head, tail) = rest.split_at(i + 1);
+    let tail = tail.strip_prefix('-')?;
+    Some(std::iter::once(head).chain(tail.split('-')).collect())
 }
 
 /// `abc`, three letters `b` or `h`.
@@ -233,7 +265,11 @@ pub fn searcher<'p>(
     program: &'p dyn Program,
     facts: &'p CardFacts,
 ) -> tree::Searcher<'p, ClairPol<'p>> {
-    let mut t = tree::Searcher::with_policy(program, ClairPol::new(facts, s.model));
+    let eval = s
+        .eval
+        .resolve()
+        .with_facts(std::sync::Arc::new(facts.clone()));
+    let mut t = tree::Searcher::with_policy(program, ClairPol::new(facts, s.model)).with_eval(eval);
     if s.cfg.tt {
         t.tt_reserve(search_arm::TT_ENTRIES);
     }
@@ -250,7 +286,7 @@ pub fn of<'p>(
 ) -> Option<Result<Box<dyn Arm + 'p>, String>> {
     Some(spec(name)?.map(|s| {
         let base = Bot::of(policies, "hbot").expect("the registry has hbot");
-        search_arm::clair(name, s.cfg, base, searcher(&s, program, facts))
+        search_arm::clair(&s.label, s.cfg, base, searcher(&s, program, facts))
     }))
 }
 
@@ -297,6 +333,27 @@ mod tests {
         ] {
             assert!(spec(bad).unwrap().is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_clair_name_takes_the_base_arms_block() {
+        let b = "[leaf=mix;signals=life,hand,permanents;weights=1.2.3]";
+        let s = spec(&format!("clair-tree-25{b}-peek-oracle4")).unwrap();
+        let s = s.unwrap();
+        assert_eq!(s.clair.sight, Sight::Peek);
+        assert_ne!(s.eval, Spec::DEFAULT);
+        assert_eq!(
+            s.eval,
+            search_arm::named(&format!("search-tree-25{b}"))
+                .unwrap()
+                .unwrap()
+                .eval
+        );
+        assert!(s.label.starts_with("clair-tree-25[") && s.label.ends_with("-peek-oracle4"));
+        assert!(spec("clair-tree-25[leaf=mix]").unwrap().is_err());
+        assert!(spec("clair-tree-25[leaf=mix]peek").unwrap().is_err());
+        assert!(spec("clair-tree-25[bogus=1]-peek").unwrap().is_err());
+        assert!(spec("clair-flat-25[leaf=mix]-peek").unwrap().is_err());
     }
 
     #[test]
