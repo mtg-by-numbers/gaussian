@@ -697,13 +697,18 @@ pub(super) fn state_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     c.kind != cond::NONE && super::cond::holds(g, d, prog, &c, ctl, e.source, None)
 }
 
+/// Whether the wrong hold test of `StateRepends` is on (its one site).
+pub(crate) fn repends() -> bool {
+    gx_state::mutant::on("state-trigger-repends")
+}
+
 /// Whether state entry `e` waits for its ability to leave the stack (CR 603.8).
 /// Engine point: a second copy may join one already on the stack.
 pub(super) fn state_held<G: EmitStore + Source + ?Sized>(g: &mut G, e: &TrigEntry) -> bool {
     if !super::on_stack(g, e.source, e.ability) {
         return false;
     }
-    if !gx_state::mutant::on("state-trigger-repends") {
+    if !repends() {
         return true;
     }
     let f = g.facts();

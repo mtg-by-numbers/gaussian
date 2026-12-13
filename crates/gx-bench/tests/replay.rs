@@ -282,14 +282,15 @@ macro_rules! drive {
                 let prog = super::Faceless;
                 let slot = 0u32;
                 let to = pack_dest(zone::battlefield(N), Pos::Bottom);
+                let mut rec = record_from(&mut w, 0x8001);
                 let create = Event::zone_move(0, slot, to, Cause::Create)
                     .with_b(u32::from(tstub::NO_CREATURES));
                 {
                     let mut pcx = PullCx::new(&prog, &mut *w.x);
-                    act::act::<NoJournal, (), St>(
+                    act::act::<Full, Rec, St>(
                         &mut w.g,
                         &mut w.d,
-                        &mut (),
+                        &mut *rec,
                         &mut pcx,
                         &[create],
                         &[],
@@ -301,7 +302,6 @@ macro_rules! drive {
                     slot: 0,
                     incarnation: w.g.slots[0].incarnation,
                 };
-                let mut rec = record_from(&mut w, 0x8001);
                 let mut steps = 0u32;
                 let mut ok = |w: &World, rec: &Rec, at: &'static str| {
                     steps += 1;
@@ -322,13 +322,6 @@ macro_rules! drive {
                 gx_core::trigger::reflexive::<Full, Rec, St>(g, d, &mut *rec, src.to_u32(), 0, 0)
                     .expect("reflexive");
                 ok(&w, &rec, "reflexive")?;
-                let pended = {
-                    let mut pcx = PullCx::new(&prog, &mut *w.x);
-                    let (g, d) = (&mut w.g, &mut w.d);
-                    gx_core::trigger::check_state::<Full, Rec, St>(g, d, &mut *rec, &mut pcx)
-                        .expect("state trigger")
-                };
-                assert!(pended > 0, "the state trigger pends");
                 ok(&w, &rec, "state trigger")?;
                 full(&mut w, &mut rec, &|cx| {
                     let b = cx.batch()?;

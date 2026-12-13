@@ -45,6 +45,17 @@ struct World {
     g: Box<St>,
     d: Box<Dv>,
     x: Box<Scratch>,
+    /// Rows the batch-end state checks of `act` pended since the last `check`.
+    carry: u16,
+}
+
+/// Used pending rows.
+fn pending_rows(g: &St) -> u16 {
+    g.pending_free
+        .iter()
+        .map(|w| w.count_zeros() as u16)
+        .sum::<u16>()
+        .saturating_sub((g.pending_free.len() * 32 - g.pending.len()) as u16)
 }
 
 fn world() -> World {
@@ -57,6 +68,7 @@ fn world() -> World {
         g,
         d: Box::new(Dv::ZERO),
         x: Box::new(Scratch::ZERO),
+        carry: 0,
     }
 }
 
@@ -79,9 +91,12 @@ impl World {
         }
     }
     fn act(&mut self, evs: &[Event]) {
+        let before = pending_rows(&self.g);
         let mut pcx = PullCx::new(&PROG, &mut *self.x);
         act::act::<NoJournal, (), St>(&mut self.g, &mut self.d, &mut (), &mut pcx, evs, &[], &[])
             .expect("act");
+        // CR 603.8: the batch's own state check pends too.
+        self.carry += pending_rows(&self.g) - before;
     }
     /// One armed `check_state`: how many it pended.
     fn check(&mut self) -> u16 {
@@ -91,10 +106,11 @@ impl World {
             trigger::check_state::<NoJournal, (), St>(&mut self.g, &mut self.d, &mut (), &mut pcx)
                 .expect("check_state");
         assert_eq!(armed.disarm(), 0, "check_state allocates nothing");
-        n
+        n + core::mem::take(&mut self.carry)
     }
     /// The trigger hook (check, then place), then `step`.
     fn place(&mut self) {
+        self.carry = 0;
         let (mut src, mut log) = (StoreRng, ());
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         {
@@ -165,8 +181,8 @@ fn destroy(obj: ObjRef, owner: u8) -> Event {
 #[test]
 fn an_unchanged_board_does_not_rerun_the_condition() {
     let mut w = world();
-    w.create(0, stub::NO_CREATURES);
     let c = w.create(0, stub::VANILLA);
+    w.create(0, stub::NO_CREATURES);
     assert_eq!(w.check(), 0, "a creature is controlled");
     w.g.slots[c.slot as usize].status |= zone::status::PHASED_OUT;
     assert_eq!(w.check(), 0, "the stamp held: the condition did not run");
@@ -176,8 +192,8 @@ fn an_unchanged_board_does_not_rerun_the_condition() {
 #[test]
 fn a_real_change_runs_it_once() {
     let mut w = world();
-    w.create(0, stub::NO_CREATURES);
     let c = w.create(0, stub::VANILLA);
+    w.create(0, stub::NO_CREATURES);
     assert_eq!(w.check(), 0);
     w.act(&[destroy(c, 0)]);
     assert_eq!(w.check(), 1, "the last creature left");
@@ -194,10 +210,13 @@ fn it_pends_again_after_leaving_the_stack_while_still_true() {
     assert_eq!(w.stack().len(), 1);
     assert_eq!(w.check(), 0, "on the stack");
     let top = w.top();
+    let before = pending_rows(&w.g);
     let mut pcx = PullCx::new(&PROG, &mut *w.x);
     let _ = trigger::resolve::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx, top);
     assert!(w.stack().is_empty());
-    assert_eq!(w.check(), 1, "still true, off the stack: it pends");
+    // The batch that pops the ability checks the state itself (CR 603.8).
+    let pended = pending_rows(&w.g) - before + w.check();
+    assert_eq!(pended, 1, "still true, off the stack: it pends");
     assert_eq!(w.check(), 0);
 }
 
@@ -208,8 +227,8 @@ fn it_pends_again_after_leaving_the_stack_while_still_true() {
 fn a_life_condition_reads_life() {
     assert_eq!(condition::read_set(condition::LIFE_10), Some(facet::LIFE));
     let mut w = world();
-    w.create(0, stub::NO_CREATURES);
     let c = w.create(0, stub::VANILLA);
+    w.create(0, stub::NO_CREATURES);
     let _ = w.check();
     let reads = condition::read_set(condition::LIFE_10).unwrap();
     let before = state_seen::now(&*w.d, reads);
@@ -263,14 +282,15 @@ fn a_pending_only_change_reruns_the_condition() {
 #[test]
 fn a_zeroed_derived_reruns_without_changing_the_answer() {
     let mut w = world();
-    w.create(0, stub::NO_CREATURES);
     let c = w.create(0, stub::VANILLA);
+    w.create(0, stub::NO_CREATURES);
     assert_eq!(w.check(), 0);
     w.act(&[destroy(c, 0)]);
     let mut fork = World {
         g: Box::new(*w.g),
         d: Box::new(*w.d),
         x: Box::new(Scratch::ZERO),
+        carry: w.carry,
     };
     assert_eq!(w.check(), 1);
     assert_eq!(fork.check(), 1, "a fork gives the parent's answer");
@@ -278,6 +298,7 @@ fn a_zeroed_derived_reruns_without_changing_the_answer() {
         g: Box::new(*fork.g),
         d: Box::new(Dv::ZERO),
         x: Box::new(Scratch::ZERO),
+        carry: fork.carry,
     };
     assert_eq!(cold.check(), 0, "its record is pending: the same answer");
 }

@@ -462,6 +462,12 @@ fn last_turn<G: EmitStore + ?Sized>(g: &mut G, source: u32, ability: u16) -> Opt
     })
 }
 
+/// Whether the `trig_index` as last built holds a live state entry: one word,
+/// no pull. A view not built yet reads as none.
+pub fn state_live<D: Buffer + ?Sized>(d: &D) -> bool {
+    trig_index::read(d).is_ok_and(|i| i.state_count() != 0)
+}
+
 /// State triggers (CR 603.8), when the `Sba` frame is idle: each live state
 /// entry whose record has `on_stack` clear and whose condition holds pends
 /// once. Returns how many pended. Skipped while no facet a condition reads
