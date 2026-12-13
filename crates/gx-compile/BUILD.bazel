@@ -81,6 +81,7 @@ gx_tests(
         "split_second",
         "support_rows",
         "umbra_armor",
+        "sacrifice_mana_trigger",
         "warp",
     ],
     census_data = [
@@ -125,6 +126,7 @@ gx_tests(
         "retrace",
         "support_rows",
         "umbra_armor",
+        "sacrifice_mana_trigger",
         "warp",
     ],
     oracle = ORACLE,

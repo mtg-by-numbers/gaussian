@@ -314,6 +314,7 @@ files! {
     rule_untap = "rule_untap.rs",
     sacrifice_effect = "sacrifice_effect.rs",
     sacrifice_legs = "sacrifice_legs.rs",
+    sacrifice_mana_trigger = "sacrifice_mana_trigger.rs",
     sacrifice_opponents = "sacrifice_opponents.rs",
     sacrifice_players = "sacrifice_players.rs",
     sacrifice_trigger = "sacrifice_trigger.rs",

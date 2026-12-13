@@ -14,13 +14,14 @@ pub(super) fn any_player(rows: &[gx_compile::layout::Row]) -> bool {
         .any(|r| r.abilities.iter().any(|a| a.any_player))
 }
 
-/// Whether some row has a "tapped for mana" trigger (`Program::has_mana_trigger`;
-/// moved out of [`super::RealBook::of`] unchanged, the file-length cap).
+/// Whether some row has a "tapped for mana" trigger, or a "sacrifice" one that
+/// is a mana ability (`Program::has_mana_trigger`; CR 106.12a, 605.1b).
 pub(super) fn mana_trigger(rows: &[gx_compile::layout::Row]) -> bool {
+    use gx_prog::spell::{On, this};
     rows.iter().any(|r| {
-        r.triggers.iter().any(|t| {
-            t.on == gx_prog::spell::On::Tapped && t.this & gx_prog::spell::this::FOR_MANA != 0
-        })
+        r.triggers
+            .iter()
+            .any(|t| matches!(t.on, On::Tapped | On::Sacrifice) && t.this & this::FOR_MANA != 0)
     })
 }
 

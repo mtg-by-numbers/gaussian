@@ -63,3 +63,53 @@ pub(super) fn finish(this: u8, cond: gx_prog::spell::Cond, for_mana: bool) -> Re
     }
     Ok(this | gx_prog::spell::this::FOR_MANA)
 }
+
+/// Whether a "sacrifice" row is a triggered mana ability (CR 605.1b): the
+/// engine then runs it at once, with no stack, when the sacrifice is a cost or
+/// the effect of a mana ability (CR 605.4a), and from the stack for any other
+/// sacrifice (CR 603.3). A row that is not one is no refusal: it is an
+/// ordinary trigger on the stack as before.
+///
+/// It must be one a mana ability could be: no target, no limit or intervening
+/// "if", no batch, a routine with straight-line `ADD_MANA` of constant amounts
+/// that reads neither the event's object nor its group, makes no shield, and
+/// counts nothing (the potential adds those constants, CR 601.2g). The
+/// sacrificed object's own filter stays the row's (CR 603.10a).
+pub(super) fn sacrifice_bit(
+    ev: &TriggerEvent,
+    (batch, nth, held): (bool, Option<u8>, bool),
+    c: &crate::routine::Compiled,
+    (this, cond, targets): (u8, gx_prog::spell::Cond, usize),
+) -> u8 {
+    use gx_prog::op::Opcode;
+    let branchy = |o: &gx_prog::op::d02_ir_program_filters::Op| {
+        [
+            Opcode::Jump,
+            Opcode::JumpIf,
+            Opcode::JumpIfNot,
+            Opcode::ForEachObj,
+            Opcode::ForEachSeat,
+            Opcode::ForEachIn,
+            Opcode::Next,
+        ]
+        .into_iter()
+        .any(|k| o.is(k))
+    };
+    let fits = matches!(ev, TriggerEvent::Sacrifices { .. })
+        && !held
+        && !batch
+        && nth.is_none()
+        && targets == 0
+        && cond.kind == gx_prog::spell::cond::NONE
+        && this & !gx_prog::spell::this::RELATION_MASK == 0
+        && !c.adds.is_empty()
+        && c.created.is_empty()
+        && !(c.x || c.library || c.reads_group || c.reads_event_subject)
+        && !c.reads_counters_lki
+        && !c.ops.iter().any(branchy);
+    if fits {
+        gx_prog::spell::this::FOR_MANA
+    } else {
+        0
+    }
+}

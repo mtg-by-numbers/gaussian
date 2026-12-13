@@ -159,11 +159,20 @@ pub(super) fn sacrificed_for_mana<
     if !cx.env.derive.prog.has_mana_trigger() {
         return Ok(());
     }
-    let mut at = 0;
-    // A row run may pend another (its own sacrifice), so the scan goes on to
-    // the end of the area each time, from the row after the last one run.
-    while let Some((i, p)) = waiting(cx, at) {
-        at = i + 1;
+    // A row run may pend another (its own sacrifice), and that row may take
+    // the place the one run just freed, below the rows scanned so far: each
+    // scan starts at the first row. A row that ran is free, so the scan ends
+    // once none is left; a chain that never ends stalls by name.
+    let (mut ran, mut from) = (0, 0);
+    while let Some((i, p)) = waiting(cx, from) {
+        ran += 1;
+        // Engine point (CR 605.4a): the scan goes on from the row after the last.
+        if gx_state::mutant::on("sacrifice-mana-scan-from-last") {
+            from = i + 1;
+        }
+        if ran > MAX_RUN {
+            return Err(too_many(ran));
+        }
         let drop = cx.batch()?;
         let ev = Event::new(K::TriggerPut, drop)
             .with_c(i as u32)
@@ -316,6 +325,31 @@ pub(crate) fn hears<G: EmitStore, D: Buffer + ?Sized>(
         return None;
     }
     Some((ability, ctl, entry_source))
+}
+
+/// Whether the "sacrifice" entry `e` hears `seat` sacrificing `src` (CR 605.1b,
+/// 603.10a): `(routine, controller, source)`, the same test of seat, "this"
+/// relation and filter on the object as it is the runtime's pend makes, read
+/// before the sacrifice. The mana potential counts exactly these rows.
+pub(crate) fn hears_sacrifice<G: EmitStore, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    (seat, src): (u8, ObjRef),
+) -> Option<(u16, u8, u32)> {
+    if e.subject_filter & pfilter::PROGRAM == 0 {
+        return None;
+    }
+    let t = prog.trigger_by_routine(e.ability)?;
+    if t.on != On::Sacrifice || t.this & this::FOR_MANA == 0 {
+        return None;
+    }
+    let ctl = controller_of(g, d, e.source)?;
+    if !seat_ok(t.seat, seat, ctl) || !subject_ok(g, d, prog, &t, e.source, src, ctl) {
+        return None;
+    }
+    Some((e.ability, ctl, e.source))
 }
 
 /// An E-bit set's indices, ascending, one step per set bit.

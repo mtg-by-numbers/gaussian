@@ -131,6 +131,12 @@ impl SacCache {
             Some(slot),
             (chosen, snow),
         );
+        // CR 605.1b: the sacrifice runs the "sacrifice" mana triggers that
+        // hear it, and their mana is in the pool before the payment goes on.
+        if super::costs::sacrifices_self(ab) {
+            let into = if paid { &mut added } else { &mut s.cells };
+            super::potential::manatrig::sacrifice_units(cx, seat, slot, into)?;
+        }
         let ok = |s: &Supply, t: &crate::cost::WidePips| {
             if paid {
                 mana::coupled::pays_after(s, (&ab.cost, &added), t, self.admit)

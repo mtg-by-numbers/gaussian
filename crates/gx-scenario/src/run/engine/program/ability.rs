@@ -272,7 +272,15 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         filter,
         ops: routine(Some(&words::text(&t.does, mutation)))?,
         regs: regs_of(Some(&t.does)),
-        consts: words::pool(Vec::new(), &t.aim.filters, ids, mutation)?,
+        consts: words::pool(
+            t.adds
+                .iter()
+                .map(|m| mana_word(m))
+                .collect::<Result<_, _>>()?,
+            &t.aim.filters,
+            ids,
+            mutation,
+        )?,
         targets,
     })
 }

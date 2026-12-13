@@ -15,12 +15,14 @@ use super::{
 };
 use crate::mana;
 use gx_prog::spell::On;
+use gx_state::event::EventKind as K;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::zone::ZoneClass;
 use gx_view::trig_index::{self, filter as pfilter};
 
-use crate::control::activate::mana_trigger::{MAX_FOR_MANA, hears};
+use crate::control::activate::mana_trigger::{MAX_FOR_MANA, hears, hears_sacrifice};
 use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::TrigEntry;
 
@@ -29,6 +31,8 @@ use gx_state::store::d08_triggers::TrigEntry;
 /// lowers a routine that adds exactly that one unit).
 #[derive(Clone, Copy)]
 struct ForMana {
+    /// A "sacrifice" row (CR 605.1b), whose mana is its routine's own constants.
+    sac: bool,
     ty: u8,
     snow: bool,
     entry: TrigEntry,
@@ -56,6 +60,7 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     seat: Option<u8>,
 ) -> Result<([ForMana; MAX_FOR_MANA], usize), StepError> {
     let mut rows = [ForMana {
+        sac: false,
         ty: 0,
         snow: false,
         entry: TrigEntry::ZERO,
@@ -70,42 +75,133 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let g = &mut *cx.g;
     let d = &*cx.d;
     let idx = trig_index::read(d).map_err(crate::control::derive_error)?;
-    if idx.kinds() & gx_state::event::EventKind::Tap.mask() == 0 {
-        return Ok((rows, n));
-    }
-    let set = idx.bucket(gx_state::event::bucket::id(
-        gx_state::event::EventKind::Tap,
-        gx_state::zone::ZoneClass::Enter,
-    ));
-    for i in set_bits(&set) {
-        if n == MAX_FOR_MANA {
-            break;
-        }
-        let e = idx.entry(i);
-        if e.subject_filter & pfilter::PROGRAM == 0 {
+    for (kind, class, sac) in [
+        (K::Tap, ZoneClass::Enter, false),
+        (K::ZoneMove, ZoneClass::Die, true),
+    ] {
+        if idx.kinds() & kind.mask() == 0 {
             continue;
         }
-        let Some(t) = prog.trigger_by_routine(e.ability) else {
-            continue;
-        };
-        if t.on != On::Tapped || t.this & gx_prog::spell::this::FOR_MANA == 0 {
-            continue;
+        let set = idx.bucket(gx_state::event::bucket::id(kind, class));
+        for i in set_bits(&set) {
+            if n == MAX_FOR_MANA {
+                break;
+            }
+            let e = idx.entry(i);
+            if !counted(g, d, prog, &e, (sac, seat)) {
+                continue;
+            }
+            let Some(slot) = rows.get_mut(n) else {
+                break;
+            };
+            *slot = ForMana {
+                sac,
+                ty: e.qualifier,
+                snow: mana::slot_is_snow(d, ObjRef::from_u32(e.source).slot),
+                entry: e,
+            };
+            n += 1;
         }
-        let ctl = crate::control::activate::mana_trigger::controller_of(g, d, e.source);
-        if ctl.is_none() || seat.is_some() && ctl != seat {
-            continue;
-        }
-        let Some(slot) = rows.get_mut(n) else {
-            break;
-        };
-        *slot = ForMana {
-            ty: e.qualifier,
-            snow: mana::slot_is_snow(d, ObjRef::from_u32(e.source).slot),
-            entry: e,
-        };
-        n += 1;
     }
     Ok((rows, n))
+}
+
+/// Adds to `gain` the mana the rows that hear `src` add: its tap (`made` the
+/// mana types it makes, CR 106.12a) and its sacrifice of itself (CR 605.1b),
+/// each by the runtime's own test of seat, subject and filter.
+fn heard<G: gx_state::event::EmitStore, D: gx_view::derive::Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn gx_view::derive::Program,
+    rows: &[ForMana],
+    (seat, src): (u8, ObjRef),
+    (tap, self_sac, made): (bool, bool, u16),
+    gain: &mut [u32; unit::CELLS],
+) {
+    for row in rows {
+        if row.sac {
+            if self_sac && hears_sacrifice(g, d, prog, &row.entry, (seat, src)).is_some() {
+                sac_units(prog, row, gain);
+            }
+        } else if tap
+            && made & (1 << row.ty) != 0
+            && hears(g, d, prog, &row.entry, seat, src, 1 << row.ty).is_some()
+        {
+            mana::merge(gain, mana::with_snow(unit_word(row.ty), row.snow));
+        }
+    }
+}
+
+/// Adds to `into` the mana the "sacrifice" rows of `seat` add when the
+/// permanent in `slot` sacrifices itself (CR 605.1b, 601.2g): what its
+/// ability gives besides its own mana, so the payment window and the listing
+/// count the same units the runtime adds. Nothing unless the program has such
+/// a row.
+pub(in crate::control::activate) fn sacrifice_units<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    into: &mut [u32; unit::CELLS],
+) -> Result<(), StepError> {
+    if !cx.env.derive.prog.has_mana_trigger() {
+        return Ok(());
+    }
+    let (rows, n) = for_mana_rows(cx, Some(seat))?;
+    let Some(src) = cx.g.regions().slots.get(usize::from(slot)).map(|s| ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    }) else {
+        return Ok(());
+    };
+    let prog = cx.env.derive.prog;
+    for row in rows.get(..n).unwrap_or(&[]) {
+        if row.sac && hears_sacrifice(cx.g, &*cx.d, prog, &row.entry, (seat, src)).is_some() {
+            sac_units(prog, row, into);
+        }
+    }
+    Ok(())
+}
+
+/// Adds the mana a "sacrifice" row's routine adds to `gain` (CR 605.1b): each
+/// `ADD_MANA` of a constant word. A routine with an amount the walk cannot
+/// read adds nothing here, so the listing under-counts and never over-counts.
+fn sac_units(prog: &dyn gx_view::derive::Program, row: &ForMana, gain: &mut [u32; unit::CELLS]) {
+    let Some(t) = prog.trigger_by_routine(row.entry.ability) else {
+        return;
+    };
+    for &op in t.effect.ops {
+        if let Some(w) = yield_of(op, t.effect.consts) {
+            mana::merge(gain, mana::with_snow(w, row.snow));
+        }
+    }
+}
+
+/// Whether the `Tap` (or, for `sac`, `Sacrifice`) entry `e` is a program row
+/// marked [`gx_prog::spell::this::FOR_MANA`] of `seat` (of any seat for `None`).
+fn counted<G: gx_state::event::EmitStore, D: gx_view::derive::Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn gx_view::derive::Program,
+    e: &TrigEntry,
+    (sac, seat): (bool, Option<u8>),
+) -> bool {
+    if e.subject_filter & pfilter::PROGRAM == 0 {
+        return false;
+    }
+    let Some(t) = prog.trigger_by_routine(e.ability) else {
+        return false;
+    };
+    let want = if sac { On::Sacrifice } else { On::Tapped };
+    if t.on != want || t.this & gx_prog::spell::this::FOR_MANA == 0 {
+        return false;
+    }
+    let ctl = crate::control::activate::mana_trigger::controller_of(g, d, e.source);
+    ctl.is_some() && (seat.is_none() || ctl == seat)
 }
 
 /// An E-bit set's indices, ascending, one step per set bit.
@@ -165,8 +261,10 @@ pub(super) fn bonus<
             let life = super::life_cost(&ab);
             let pooled = super::legs::has_pool_leg(&ab);
             let self_sac = crate::control::activate::costs::sacrifices_self(&ab);
+            // CR 605.1b: the tap, or the source sacrificing itself, is what a
+            // row hears; any other sacrifice is a choice the walk does not make.
             if !free(&ab)
-                || !ab.tap
+                || !(ab.tap || self_sac)
                 || lost_ab(lost, slot, &ab)
                 || !try_ready(cx, seat, slot, &ab, true)?
                 || !budget.tap_fits(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)?
@@ -187,14 +285,17 @@ pub(super) fn bonus<
                 break;
             };
             let prog = cx.env.derive.prog;
-            for row in rows.get(..n).unwrap_or(&[]) {
-                // The runtime's own test (CR 106.12a): seat, subject, type.
-                if made & (1 << row.ty) != 0
-                    && hears(cx.g, &*cx.d, prog, &row.entry, seat, src, 1 << row.ty).is_some()
-                {
-                    mana::merge(&mut gain, mana::with_snow(unit_word(row.ty), row.snow));
-                }
-            }
+            let cause = (ab.tap, self_sac, made);
+            let (g, d) = (&mut *cx.g, &*cx.d);
+            heard(
+                g,
+                d,
+                prog,
+                rows.get(..n).unwrap_or(&[]),
+                (seat, src),
+                cause,
+                &mut gain,
+            );
             break;
         }
         Ok(true)
