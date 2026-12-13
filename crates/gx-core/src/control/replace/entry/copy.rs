@@ -50,7 +50,18 @@ pub(in crate::control) fn copy_options<
         m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
             && gx_state::store::ObjRef::from_u32(m.a).slot == slot
     })?;
-    let (card, face) = crate::act::entering::chapter::move_face(cx.g, prog, &mv)?;
+    let (mut card, mut face) = crate::act::entering::chapter::move_face(cx.g, prog, &mv)?;
+    // An ask that follows an answer holds the copied value the entry has so far: the ability asking
+    // is that card's (CR 707.5, 614.12).
+    let held = frame_row(cx, f, &o, row).c();
+    if held != 0 {
+        let v = held.wrapping_sub(1);
+        let cv = gx_view::ce::part::copy_val::face;
+        (card, face) = (
+            gx_view::ce::part::copy_val::card(v),
+            gx_view::chars::printed_face(prog, gx_view::ce::part::copy_val::card(v), cv(v)),
+        );
+    }
     let entry = prog.entry(card, face);
     let (c, _) = entry.copies()?;
     cx.pull(gx_view::derive::ViewId::Chars).ok()?;

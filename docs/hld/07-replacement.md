@@ -385,7 +385,9 @@ that passes the filter as `chars` reads it (a choice, so hexproof does not matte
 Once the answers are in, `act::entering::copying::restage` stages the entry the chosen permanent's
 copiable values name (`ChEntry::copy`), else the printed one, and for a permanent one `CeAdd` of the
 built-in layer-1a routine `BUILTIN_ENTRY_COPY_ROUTINE`, in the entering batch, lasting while it is on
-the battlefield (CR 603.6a). A copied card's own "may enter as a copy" is not asked again. Cost: the
+the battlefield (CR 603.6a). A copied card's own "may enter as a copy" is asked again, a fresh mark holding the value the entry
+has so far (CR 707.5, 614.5, 616.2; declining keeps that card as printed); each ask stages one more
+record, so a bot that always picks the same permanent ends in a counted staging stall. Cost: the
 read-ahead path of a batch whose move has such an entry; the grant gate (`act::entering::gate`)
 opens for a battlefield move while a layer-1a record lives, and for this record only when
 the card it copied carries entry grants.

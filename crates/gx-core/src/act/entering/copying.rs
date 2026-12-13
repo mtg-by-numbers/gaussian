@@ -15,6 +15,7 @@
 //! permanent chosen it also stages one layer-1a record in the same batch (`CeAdd` of
 //! [`BUILTIN_ENTRY_COPY_ROUTINE`]), scoped to the object the move makes and lasting while it is on
 //! the battlefield, so whatever watches the entry already sees the copied card (CR 603.6a, 614.12).
+//! A copied card that itself may enter as a copy is asked again with a fresh mark (CR 707.5).
 //! The copiable values are the chosen permanent's `chars` entry's `copy`: an earlier copy and its
 //! exceptions are in it, counters, size effects and its choices are not (CR 707.2, 707.9b).
 //!
@@ -66,12 +67,43 @@ fn answered(ev: &Event) -> bool {
 }
 
 /// The entry `e` of the card and face a copy value names, as it enters when it enters as that
-/// card: its own entry, which never asks to copy again (CR 614.12, 707.6).
+/// card: its own entry, with its own "may enter as a copy" kept. That is a different ability from
+/// the one just applied, so it is asked once more with a fresh mark (CR 614.5, 616.2, 707.5, 614.12).
 fn copied_entry(prog: &dyn Program, v: u32) -> Entry {
     let face = copy_val::face(v);
     let mut e = own::active_entry(prog, copy_val::card(v), face).unwrap_or(Entry::NONE);
-    e.copy = gx_prog::spell::Cond::NONE;
+    if wrong_asks_once() {
+        e.copy = gx_prog::spell::Cond::NONE;
+    }
     e
+}
+
+/// Wrong engine `entry-copy-asks-once` is on (debug builds only): the copied card's own copy
+/// condition is dropped, so what it copied is never asked again (CR 707.5).
+fn wrong_asks_once() -> bool {
+    gx_state::mutant::on("entry-copy-asks-once")
+}
+
+/// The entry a mark's answer starts from, without its copy condition, and whether it enters
+/// tapped: the printed one, or, for a mark that asks again, the copied card's (CR 614.12, 707.5).
+fn base_entry(prog: &dyn Program, printed: Entry, held: u32) -> (Entry, bool) {
+    let mut e = match held {
+        0 => printed,
+        h => copied_entry(prog, h.wrapping_sub(1)),
+    };
+    let tapped = e.copies().is_some_and(|(_, t)| t);
+    e.copy = gx_prog::spell::Cond::NONE;
+    (e, tapped)
+}
+
+/// The fresh mark that asks again, holding the copied value `v` the entry has so far.
+fn again_row(batch: u16, me: u32, v: u32) -> Event {
+    chosen::mark_row(batch, me, ENTRY_COPY_LINK).with_c(carried(v))
+}
+
+/// The word a fresh mark carries for the value `v` the entry has so far (0: the printed entry).
+const fn carried(v: u32) -> u32 {
+    v.wrapping_add(1)
 }
 
 /// Stages the entry of every move whose "enter as a copy" mark is answered (the answers made at
@@ -111,7 +143,7 @@ where
             continue;
         };
         let value = (mark.b >> 16) as u16;
-        used = one(g, d, pcx, rows, mi, (value, staging, used))?;
+        used = one(g, d, pcx, rows, mi, (value, mark.c(), staging, used))?;
         i = mi + 1;
     }
     Ok(())
@@ -234,7 +266,7 @@ fn one<G: EmitStore + Source>(
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
     mi: usize,
-    (value, staging, mut used): (u16, &mut [u16], usize),
+    (value, held, staging, mut used): (u16, u32, &mut [u16], usize),
 ) -> Result<usize, ReplError>
 where
     G::Derived: Buffer,
@@ -244,9 +276,7 @@ where
     else {
         return Ok(used);
     };
-    let tapped = printed.copies().is_some_and(|(_, t)| t);
-    let mut e = printed;
-    e.copy = gx_prog::spell::Cond::NONE;
+    let (mut e, tapped) = base_entry(pcx.prog, printed, held);
     let me = super::made_ref_of(g, &mv, si);
     let mut at = mi + 1;
     while rows
@@ -286,6 +316,13 @@ where
             used += RECORD_WORDS;
             insert(rows, at, ev)?;
             at += 1;
+        }
+        // The copied card may itself enter as a copy: ask again, the mark holding what the entry
+        // is now. Each ask stages one more record, so the staging words bound a bot that always
+        // picks the same permanent: a counted capacity stall (`ReplError::Staging`), not a loop.
+        if e.copies().is_some() {
+            insert(rows, at, again_row(mv.batch, me, v))?;
+            return Ok(used);
         }
     }
     if super::remove_all::check(g, d, pcx, (si, super::meld::face(rows.rows(), &mv)), &mv)? {
