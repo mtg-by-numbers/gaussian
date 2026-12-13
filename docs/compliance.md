@@ -190,6 +190,18 @@ two-seat deck pairs, 8 seeds each). Excluded games count against the number.
 No independent engine has agreed with gaussian on a game yet. The protocol, the classes, the phases
 and what each phase must measure are in [Cross-engine parity](hld/12-state-blob.md#cross-engine-parity).
 
+## Known results
+
+Short scenarios with a known result exist outside this repository (cases that cite CR ids,
+translated tests of other engines, states another engine reached). `gx-known CASES.jsonl`
+(`gx-scenario::known`) reads such cases as data, one JSON object a line: cards by Oracle id, a
+setup, steps (`cast`, `activate`, `pass`, `resolve`, `choose`, `attack`) and expectations
+(`zone`, `life`, `pool`). Each becomes a scenario run on `CoreEngine` and gets one verdict:
+`passed`, `different`, `not-compiled` (a card or part is not built) or `not-expressible` (the
+runner cannot say it as a scenario). The last line is `X of Y supported passed, Z unsupported`.
+No case text, card name or source name enters the repository; the tests use invented cases
+(#4864). A cause of a difference is settled from the CR and filed as its own bug.
+
 ## The engine-neutral compliance suite
 
 An outside corpus of expected outcomes (Apache-2.0; each case a starting state, a few actions
