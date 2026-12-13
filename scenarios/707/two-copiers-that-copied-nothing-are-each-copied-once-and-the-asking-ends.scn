@@ -1,0 +1,51 @@
+# Two different cards that may enter as a copy live as printed. A third one may be the first,
+# then, asked by the copied ability (CR 707.5, 614.5), the second. A choice that only leads
+# back to what the entry already was is not offered: the same lap may be taken any number of
+# times and changes nothing (CR 733.2). So the asking ends by itself.
+scenario two-copiers-that-copied-nothing-are-each-copied-once-and-the-asking-ends
+cites 707.5
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry oracle
+def "Stand-in Echo" oracle 87bc0b1f-49ef-4c06-9049-2c148b467882
+def "Stand-in Mirror" oracle 79a71fe5-38ce-4bb5-aea0-c9b9a856d397
+
+[setup]
+card p2 battlefield "Stand-in Echo" as @echo
+card p3 battlefield "Stand-in Mirror" as @mirror
+card p1 hand "Stand-in Echo" as @new
+mana p1 {U}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @echo
+offered choose @mirror
+
+[actions]
+p1 choose @echo
+
+[expect]
+decision p1 choose
+not-offered choose @echo
+offered choose @mirror
+
+[actions]
+p1 choose @mirror
+
+[expect]
+decision p1 priority main1
+zone @new battlefield
