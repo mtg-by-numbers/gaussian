@@ -11,6 +11,7 @@ const FOUR: &str = "a-four-chapter-saga-with-three-lore-counters-stays";
 const CHOOSES_THREE: &str = "read-ahead-choosing-chapter-3-triggers-only-chapter-iii-that-turn";
 const LATER_COUNTER: &str = "read-ahead-a-lore-counter-later-that-turn-triggers-the-next-chapter";
 const OFFERS: &str = "read-ahead-the-choice-offers-1-to-the-final-chapter-number";
+const GAPPED: &str = "the-final-chapter-is-the-greatest-number-not-the-count-of-chapters";
 const OTHER_TRIGGER: &str = "a-sagas-non-chapter-trigger-on-the-stack-does-not-keep-it";
 
 /// Each mutant with the scenarios it must fail; every other Saga scenario
@@ -34,11 +35,12 @@ fn each_saga_mutant_kills_only_its_scenario() {
     }
     files.sort();
     assert!(files.len() >= 14, "{} Saga scenarios", files.len());
-    let cases: [(&str, &[&str]); 4] = [
+    let cases: [(&str, &[&str]); 5] = [
         ("SagaNoEntryCounter", &[ENTERS]),
         ("FinalChapterIsThree", &[FOUR, CHOOSES_THREE, LATER_COUNTER]),
         ("SagaHeldByAnyTrigger", &[OTHER_TRIGGER]),
         ("ReadAheadIgnored", &[CHOOSES_THREE, LATER_COUNTER, OFFERS]),
+        ("FinalChapterIsChapterCount", &[GAPPED]),
     ];
     for (name, killed) in cases {
         let m = Mutation::by_name(name).unwrap_or_else(|| panic!("no mutation {name}"));

@@ -5,6 +5,7 @@ use gx_state::event::emit::{class_level, is_solved};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
+use gx_view::derive::Buffer;
 
 use super::super::{Ctx, GameStore};
 
@@ -45,7 +46,10 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let Some(s) = cx.g.regions().slots.get(usize::from(slot)).copied() else {
         return false;
     };
-    let lvl = class_level(s.ctl_base);
+    let mut lvl = class_level(s.ctl_base);
+    if gx_state::mutant::on("class-level-ends-with-its-type") && no_longer_enchantment(cx, slot) {
+        lvl = 1;
+    }
     if up_to >= 2 {
         // A level bar levels up a permanent (CR 717.2a), so only on the battlefield.
         s.zone == zone::battlefield(cx.g.regions().n)
@@ -54,4 +58,17 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         lvl >= min && !(lapses && min <= 1 && lvl > 1)
     }
+}
+
+/// Engine point (CR 717.2b): a permanent that is no longer an enchantment is
+/// read as level 1. Debug builds only, behind `gx_state::mutant::on`.
+#[cold]
+#[inline(never)]
+fn no_longer_enchantment<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let v = cx.d.view();
+    gx_view::chars::get(&v, usize::from(slot))
+        .is_some_and(|e| gx_view::chars::types(&e) & gx_prog::subtype_kinds::ty::ENCHANTMENT == 0)
 }

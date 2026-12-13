@@ -1,0 +1,46 @@
+# A chapter ability is a triggered ability (CR 715.2a): it triggers, goes on
+# the stack, and resolves on its own once triggered. Chapter I triggers as the
+# lore counter is put on, then its Saga leaves the battlefield with the
+# ability still on the stack; the ability resolves anyway.
+scenario a-chapter-ability-is-a-triggered-ability-that-outlives-its-saga
+cites 715.2a
+source cr-rule 715.2a
+seats 2
+format duel
+tag layouts saga
+def "Drift Chronicle" enchantment subtype Saga cost {1}{U} chapter 1 "GAIN_LIFE ctx.controller, #3; RET" chapter 2 "GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 battlefield "Drift Chronicle" as @saga
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+
+[expect]
+events TriggerPend 1
+life p1 20
+
+[actions]
+p1 pass
+
+[expect]
+count p1 stack 1
+zone @saga battlefield
+
+[actions]
+p1 op MOVE @saga graveyard
+
+[expect]
+count p1 stack 1
+zone @saga graveyard
+
+[actions]
+p2 pass
+
+[expect]
+life p1 23
+count p1 stack 0
