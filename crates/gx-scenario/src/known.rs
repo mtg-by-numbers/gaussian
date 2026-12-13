@@ -23,9 +23,10 @@
 //! Seats count from 0. A card is named by its name, its second copy by
 //! `Name#2`. The words (setup, steps, expectations) are the tables
 //! `SEAT_KEYS`, `STEP_KEYS` and `EXPECT_KEYS`; a key none of them knows
-//! refuses the case. [`regressions`] compares two reports.
+//! refuses the case (the expectation words are in `known/expect.rs`). [`regressions`] compares two reports.
 
 mod compare;
+mod expect;
 pub use compare::{Regression, regressions, render};
 
 use crate::dsl::{self, Zone};
@@ -105,7 +106,8 @@ const SEAT_KEYS: [&str; 10] = [
     "counters",
     "tokens",
 ];
-const STEP_KEYS: [(&str, &[&str]); 9] = [
+const STEP_KEYS: [(&str, &[&str]); 10] = [
+    ("move", &["seat", "card", "to"]),
     ("cast", &["seat", "card", "targets", "x", "kicks", "modes"]),
     ("activate", &["seat", "card", "targets", "ability"]),
     ("pass", &["seat"]),
@@ -116,8 +118,10 @@ const STEP_KEYS: [(&str, &[&str]); 9] = [
     ("play", &["seat", "card"]),
     ("pass-to", &["seat", "active", "step"]),
 ];
-const EXPECT_KEYS: [(&str, &[&str]); 11] = [
-    ("count", &["zone", "is"]),
+const EXPECT_KEYS: [(&str, &[&str]); 13] = [
+    ("count", &["zone", "named", "is"]),
+    ("keywords", &["has", "lacks"]),
+    ("types", &["has", "lacks"]),
     ("zone", &["is"]),
     ("life", &["is"]),
     ("pool", &["is"]),
@@ -132,7 +136,7 @@ const EXPECT_KEYS: [(&str, &[&str]); 11] = [
 
 /// The handles of a case's cards (a name, or `Name#2` for the second copy)
 /// and the number of seats.
-struct Handles(BTreeMap<String, String>, u8);
+struct Handles(BTreeMap<String, String>, u8, Vec<String>);
 
 impl Handles {
     fn get(&self, r: &str) -> Res<String> {
@@ -198,9 +202,19 @@ pub fn translate(case: &Value) -> Res<String> {
     }
     t.push_str("[expect]\n");
     for e in case.get("expect").and_then(Value::arr).unwrap_or(&[]) {
-        expect_line(e, &handles, &mut t)?;
+        expect::line(e, &handles, &mut t)?;
     }
     Ok(t)
+}
+
+/// The names a case's `cards` and `defs` give: the cards a count by name may name.
+fn defs_of(case: &Value) -> Vec<String> {
+    ["cards", "defs"]
+        .iter()
+        .filter_map(|k| case.get(k).and_then(Value::obj))
+        .flatten()
+        .map(|(n, _)| n.clone())
+        .collect()
 }
 
 /// A card name the scenario text can carry.
@@ -289,7 +303,7 @@ fn mana_lines(mana: &str, p: u8, t: &mut String) -> Res<()> {
 /// The `[setup]` block and the handles of its cards.
 fn setup_block(case: &Value, seats: u8, t: &mut String) -> Res<Handles> {
     t.push_str("[setup]\n");
-    let mut handles = Handles(BTreeMap::new(), seats);
+    let mut handles = Handles(BTreeMap::new(), seats, defs_of(case));
     let empty = Value::Obj(Vec::new());
     let all = case.get("setup").unwrap_or(&empty);
     let known: Vec<String> = (0..seats).map(|p| format!("p{p}")).collect();
@@ -411,6 +425,23 @@ fn step_line(step: &Value, h: &Handles, t: &mut String) -> Res<()> {
             card("blocks")?
         )
         .unwrap(),
+        "move" => {
+            let to = Zone::parse(str_of(step, "to")).ok_or("`to` is not a zone")?;
+            if !matches!(
+                to,
+                Zone::Graveyard | Zone::Exile | Zone::Hand | Zone::Battlefield
+            ) {
+                return Err(format!("a move to {to:?} is not a word of this runner"));
+            }
+            let to = format!("{to:?}").to_lowercase();
+            writeln!(
+                t,
+                "{} op MOVE {} {to}",
+                h.seat(step, "seat")?,
+                card("card")?
+            )
+            .unwrap();
+        }
         "pass-to" => {
             let to = str_of(step, "step");
             if !dsl::STEPS.contains(&to) {
@@ -433,60 +464,6 @@ fn step_line(step: &Value, h: &Handles, t: &mut String) -> Res<()> {
             let a = if word { a.to_string() } else { h.get(a)? };
             writeln!(t, "{} choose {a}", h.seat(step, "seat")?).unwrap();
         }
-    }
-    Ok(())
-}
-
-fn expect_line(e: &Value, h: &Handles, t: &mut String) -> Res<()> {
-    let Some((key, extra)) = EXPECT_KEYS.iter().find(|(k, _)| e.get(k).is_some()) else {
-        let first = e.obj().and_then(|o| o.first());
-        return Err(
-            first.map_or("an expectation names no fact".into(), |(k, _)| {
-                format!("unknown key `{k}` in an expectation")
-            }),
-        );
-    };
-    let mut ok = vec![*key];
-    ok.extend_from_slice(extra);
-    only_keys(e, &ok, &format!("a `{key}` expectation"))?;
-    let n = || {
-        e.get("is")
-            .and_then(Value::int)
-            .ok_or("`is` is not a number")
-    };
-    let name = || h.get(str_of(e, key));
-    match *key {
-        "zone" => {
-            let z = Zone::parse(str_of(e, "is")).ok_or("`is` is not a zone")?;
-            writeln!(t, "zone {} {}", name()?, format!("{z:?}").to_lowercase()).unwrap();
-        }
-        "count" => {
-            let z = Zone::parse(str_of(e, "zone")).ok_or("`zone` is not a zone")?;
-            let z = format!("{z:?}").to_lowercase();
-            writeln!(t, "count {} {z} {}", h.seat(e, "count")?, n()?).unwrap();
-        }
-        "life" | "pool" => writeln!(t, "{key} {} {}", h.seat(e, key)?, n()?).unwrap(),
-        "power" | "toughness" | "damage" => writeln!(t, "{key} {} {}", name()?, n()?).unwrap(),
-        "pt" => {
-            let pt = e.get("is").and_then(Value::arr).unwrap_or(&[]);
-            let [p, q] = [0, 1].map(|i| pt.get(i).and_then(Value::int));
-            let (Some(p), Some(q), 2) = (p, q, pt.len()) else {
-                return Err("`is` is not a power and a toughness".into());
-            };
-            writeln!(t, "power {0} {p}\ntoughness {0} {q}", name()?).unwrap();
-        }
-        "counter" => {
-            let kind = str_of(e, "kind");
-            if kind.is_empty()
-                || !kind
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || "+-/".contains(c))
-            {
-                return Err("`kind` is not a counter kind".into());
-            }
-            writeln!(t, "counter {} {kind} {}", name()?, n()?).unwrap();
-        }
-        _ => writeln!(t, "{key} {}", name()?).unwrap(),
     }
     Ok(())
 }

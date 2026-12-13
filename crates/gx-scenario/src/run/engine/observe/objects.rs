@@ -83,6 +83,21 @@ impl<G: Layout> Game<G> {
     }
 
     pub(super) fn count(&mut self, seat: u8, z: Zone, v: u32) -> Observed {
+        match self.counted(seat, z, None) {
+            Ok(c) => check(c == v as usize, format!("count {c}")),
+            Err(o) => o,
+        }
+    }
+
+    /// The cards in the seat's zone (CR 108.4, 110.2 as above), only those
+    /// of the printed name id `named` when given (CR 201.2): a permanent or
+    /// spell is read after layer 1, any other card by its face.
+    pub(in crate::run::engine) fn counted(
+        &mut self,
+        seat: u8,
+        z: Zone,
+        named: Option<u32>,
+    ) -> Result<usize, Observed> {
         use gx_view::derive::Buffer;
         let zn = self.zone_number(z, seat as usize);
         let seg: Vec<u16> = {
@@ -90,7 +105,19 @@ impl<G: Layout> Game<G> {
             zone::segment(r.order, r.zones, r.index, zn).to_vec()
         };
         let c = match z {
-            Zone::Library | Zone::Hand | Zone::Graveyard => seg.len(),
+            Zone::Library | Zone::Hand | Zone::Graveyard => {
+                let r = self.g.regions();
+                seg.iter()
+                    .filter(|&&sl| {
+                        named.is_none_or(|n| {
+                            r.slots.get(usize::from(sl)).is_some_and(|s| {
+                                gx_view::ce::part::Program::face(&self.prog, s.card, s.face).name
+                                    == n
+                            })
+                        })
+                    })
+                    .count()
+            }
             // CR 108.4, 110.2: the battlefield and the stack count what the
             // seat controls after layer 2 (D12); exile and
             // the command zone, where nothing has a controller, what it owns
@@ -99,24 +126,34 @@ impl<G: Layout> Game<G> {
                 if let Err(e) =
                     gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk)
                 {
-                    return Observed::Broken(format!("count: chars pull failed: {e:?}"));
+                    return Err(Observed::Broken(format!("count: chars pull failed: {e:?}")));
                 }
                 let v = self.d.view();
                 seg.iter()
                     .filter(|&&sl| {
-                        gx_view::chars::get(&v, usize::from(sl))
-                            .is_some_and(|e| e.controller() == seat)
+                        gx_view::chars::get(&v, usize::from(sl)).is_some_and(|e| {
+                            e.controller() == seat && named.is_none_or(|n| e.name == n)
+                        })
                     })
                     .count()
             }
             _ => {
                 let r = self.g.regions();
                 seg.iter()
-                    .filter(|&&sl| r.slots.get(sl as usize).is_some_and(|s| s.owner() == seat))
+                    .filter(|&&sl| {
+                        r.slots.get(sl as usize).is_some_and(|s| {
+                            s.owner() == seat
+                                && named.is_none_or(|n| {
+                                    gx_view::ce::part::Program::face(&self.prog, s.card, s.face)
+                                        .name
+                                        == n
+                                })
+                        })
+                    })
                     .count()
             }
         };
-        check(c == v as usize, format!("count {c}"))
+        Ok(c)
     }
 
     /// The zone of the card a handle named, wherever it went: the card is
