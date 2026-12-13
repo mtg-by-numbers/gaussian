@@ -164,3 +164,13 @@ fn record_with_parallel_jobs_is_refused_by_name() {
     let e = run_pair(&a).expect_err("a bad out path");
     assert!(!e.contains("--jobs"), "{e}");
 }
+
+#[test]
+fn decks_without_lists_is_refused() {
+    let e = run_pair(&[
+        "--candidate", "hbot", "--field", "hbot", "--seeds", "1..2", "--commit", "c", "--decks",
+        "001,002,003,004",
+    ])
+    .expect_err("--decks without --lists");
+    assert!(e.contains("--decks names four lists of --lists DIR"), "{e}");
+}

@@ -347,6 +347,9 @@ fn refuse_parallel_record(raw: &RawFlags, parallel: bool) -> Result<(), String> 
 }
 
 fn validate_raw(raw: &RawFlags, self_check: bool, seats: Option<&[String]>) -> Result<(), String> {
+    if raw.decks.is_some() && raw.lists.is_none() {
+        return Err("--decks names four lists of --lists DIR".to_owned());
+    }
     if raw.train.is_none() {
         if raw.encoder.is_some() {
             return Err("--train-encoder names the encoder of --train-record DIR".to_owned());
