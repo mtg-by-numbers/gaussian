@@ -165,6 +165,13 @@ fn made_ref(ev: &Event) -> u32 {
     .to_u32()
 }
 
+/// Engine point `face-down-keeps-front-entry` (CR 708.3): wrong, a card put in
+/// face down still meets the entry of its hidden front face.
+#[cold]
+fn face_down_entry_kept() -> bool {
+    gx_state::mutant::on("face-down-keeps-front-entry")
+}
+
 /// The face-down profile of a `TurnFaceDown` in `rows` naming the object
 /// `ZoneMove` `ev` makes (CR 701.40a, 701.58a, 708.2, 614.12), if any: a card
 /// put onto the battlefield face down skips its hidden front face's own entry
@@ -341,7 +348,9 @@ fn scan_move<G: EmitStore + ?Sized>(
     if seen & Scan::ENTRIES == 0
         && prog.has_entries()
         && own::entry_for(prog, events, ev, s, r.n).is_some()
-        && !turned_face_down(events, ev)
+        // Engine point (CR 708.3): a card put in face down still meets the
+        // entry of its hidden front face.
+        && (!turned_face_down(events, ev) || face_down_entry_kept())
     {
         return Scan::ENTRIES;
     }
@@ -612,7 +621,7 @@ where
             .then(|| face_down_profile(rows.rows(), &ev))
             .flatten();
         let mf = meld::face(rows.rows(), &ev);
-        let own_entry = match own_entry.filter(|_| down.is_none()) {
+        let own_entry = match own_entry.filter(|_| down.is_none() || face_down_entry_kept()) {
             Some(e) if !remove_all::check(g, d, pcx, (si, mf), &ev)? => Some(e),
             _ => None,
         };

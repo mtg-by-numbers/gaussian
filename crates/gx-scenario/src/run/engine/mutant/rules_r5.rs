@@ -44,6 +44,10 @@ group! {
     /// A layer's dependency waits are decided once, before its first
     /// application, and never reevaluated (CR 613.8c).
     DependencyWaitsOnce,
+    /// A subtype part's wait on a type change compares what it does from the
+    /// object's own subtypes before and after the trial, so a second making
+    /// of the same effect waits for a later type change (CR 613.8a, 205.3d).
+    DependencyComparesOwnSubtypes,
     /// A linked reader of the cards an ability exiled takes only the first
     /// of them (CR 607.3).
     LinkedFirstOnly,
@@ -68,6 +72,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PreventAmountWhole, "prevent-amount-whole"),
     (M::ContainedLossOffered, "contained-loss-offered"),
     (M::DependencyWaitsOnce, "dependency-waits-once"),
+    (M::DependencyComparesOwnSubtypes, "dependency-compares-own-subtypes"),
     (M::LinkedFirstOnly, "linked-first-only"),
     (M::SourceQualityIgnored, "source-quality-ignored"),
     (M::HostReadsAnyObject, "prevention-host-any"),
@@ -138,6 +143,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-dependency-is-reevaluated-after-each-application"],
     ),
     (
+        M::DependencyComparesOwnSubtypes,
+        &["613.8a"],
+        &["an-animation-made-twice-does-not-wait-for-a-later-type-change"],
+    ),
+    (
         M::LinkedFirstOnly,
         &["607.3"],
         &["a-reader-of-the-exiled-card-acts-on-each-card-exiled"],
@@ -170,6 +180,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PreventAmountWhole, "gx-core::replace"),
     (M::ContainedLossOffered, "gx-core::replace"),
     (M::DependencyWaitsOnce, "gx-view::chars::dep"),
+    (M::DependencyComparesOwnSubtypes, "gx-view::chars::dep"),
     (M::LinkedFirstOnly, "gx-core::exec::linked"),
     (M::SourceQualityIgnored, "gx-core::replace::source"),
     (M::HostReadsAnyObject, "gx-core::replace::damage_amount"),

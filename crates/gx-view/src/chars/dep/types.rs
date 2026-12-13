@@ -242,16 +242,26 @@ fn subtype_delta_for(
     )
 }
 
-/// Whether applying subtype part `p` produces a different subtype delta on
-/// `after` (with card types `t_after`) than on `before` (with `t_before`)
-/// (CR 613.8a "what it does to any of the things it applies to").
+/// Whether trying the other effect changes what subtype part `p` does
+/// (CR 613.8a "what it does to any of the things it applies to"): both card
+/// type masks are tried on each starting subtype state, so only the card
+/// types may make the difference (a creature type cannot be added to an
+/// object that is no creature, CR 205.3d). A part that finds its work already
+/// done, like a second making of the same effect, still adds the same types
+/// to the same object: its starting subtypes are not part of the answer.
 fn output_differs(
     prog: &dyn Program,
     p: &Part,
     before: (&SubState, u16),
     after: (&SubState, u16),
 ) -> bool {
-    subtype_delta_for(prog, before.0, p, before.1) != subtype_delta_for(prog, after.0, p, after.1)
+    if gx_state::mutant::on("dependency-compares-own-subtypes") {
+        return subtype_delta_for(prog, before.0, p, before.1)
+            != subtype_delta_for(prog, after.0, p, after.1);
+    }
+    subtype_delta_for(prog, before.0, p, before.1) != subtype_delta_for(prog, before.0, p, after.1)
+        || subtype_delta_for(prog, after.0, p, before.1)
+            != subtype_delta_for(prog, after.0, p, after.1)
 }
 
 fn step_types(op: Op, arg: u64, t: u16) -> u16 {
