@@ -1,0 +1,39 @@
+# Manifest dread puts the card not chosen into its owner's graveyard; a card that
+# would be put into a graveyard from anywhere and shuffles itself into its
+# owner's library instead is shuffled away on a taped game (CR 614.6, 701.62a,
+# 701.24a).
+scenario a-manifest-dread-that-mills-a-card-that-shuffles-itself-away
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag token faces replace oracle
+def "Dread Rodent" oracle 114725ef-ac81-4d13-9153-0a303c3ce9c4
+def "Stand-in Colossus" oracle 1b09d0cf-403c-4a15-aeee-602a1bdaf0c1
+def "Hidden Drake" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Dread Rodent" as @rat
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 library "Stand-in Colossus" as @first
+card p1 library "Hidden Drake" as @second
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @rat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @second
+
+[expect]
+zone @second battlefield
+count p1 graveyard 1
+count p1 library 9

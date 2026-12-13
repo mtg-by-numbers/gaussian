@@ -65,6 +65,7 @@ files! {
     cast_one_from_set = "cast_one_from_set.rs",
     cast_resolve = "cast_resolve.rs",
     cda_costmods = "cda_costmods.rs",
+    chance_every_move = "chance_every_move.rs",
     changeling_chosen_type_trigger = "changeling_chosen_type_trigger.rs",
     choose_collect = "choose_collect.rs",
     choose_host = "choose_host.rs",
