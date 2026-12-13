@@ -1,7 +1,6 @@
-# When all players pass in succession, the top (last-added) object of the
-# stack resolves; with the stack empty, the step or phase ends instead
-# (CR 405.5). At four seats: two spells resolve last in, first out, and then
-# three passes leave the main phase open and the fourth ends it.
+# Four seats. Two spells go on the stack and come off newest first, each after
+# a full round of passes. Then nothing is left: three passes leave the main
+# phase open, and the fourth closes it (CR 405.5).
 scenario an-empty-stack-ends-the-step-only-when-all-four-pass
 cites 405.5
 source cr-rule 405.5

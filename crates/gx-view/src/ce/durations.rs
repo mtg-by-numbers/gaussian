@@ -48,7 +48,7 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
         {
             true
         }
-        // Engine point (CR 701.10a, 611.2a): an effect with no stated duration ends at
+        // Engine point (CR 611.2a): an effect with no stated duration ends at
         // cleanup.
         (dur::INDEFINITE, Point::Cleanup)
             if gx_state::mutant::on("indefinite-effect-ends-at-cleanup") =>

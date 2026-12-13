@@ -1,9 +1,9 @@
-# Doubling creates a continuous effect with no stated duration, so it lasts
-# beyond the turn (CR 701.10a, 611.2a): a 2/3 pumped to 4/5 and doubled
-# is 8/10, and once the pump wears off at cleanup the doubling's +4/+5 stays: 6/8. Four seats.
-scenario a-doubled-creature-stays-doubled-past-the-turn
-cites 701.10a
-source cr-rule 701.10a
+# Four seats. A 2/3 gets +2/+2 for the turn and is then doubled by a spell that
+# names no end: 8/10. The next turn the +2/+2 is gone and the +4/+5 of the
+# doubling is still there: 6/8 (CR 611.2a).
+scenario an-effect-with-no-duration-outlasts-the-turn
+cites 611.2a
+source cr-rule 611.2a
 seats 4
 format commander
 tag layers

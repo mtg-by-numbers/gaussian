@@ -1,7 +1,7 @@
 // group: CrLeftD + HOMES + SCOPED + POINTS + PLAN
 //! `gx-scenario::run::engine::mutant::cr_left_d`: a wrong engine of its own
 //! for ids the earlier #4806 batches left (CR 404.2, 405.5,
-//! 505.1, 701.10a). Each variant breaks one thing the rule says and nothing
+//! 505.1, 611.2a). Each variant breaks one thing the rule says and nothing
 //! else the scenario cites. Engine points sit in `gx-core` and `gx-view`
 //! behind `gx_state::mutant::on("name")` (debug builds only); the graveyard
 //! break runs in the `after` hook.
@@ -20,16 +20,16 @@ group! {
     EmptyStackEndsEarly,
     /// A turn in which a creature attacked has no second main phase (wrong,
     /// CR 505.1).
-    NoMain2WithoutAttack,
-    /// An effect with no stated duration ends at cleanup (wrong, CR 701.10a).
-    DoubleEndsAtCleanup,
+    NoMain2AfterAttack,
+    /// An effect with no stated duration ends at cleanup (wrong, CR 611.2a).
+    UntimedEffectEndsAtCleanup,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::EmptyStackEndsEarly, "empty-stack-ends-before-last-pass"),
-    (M::NoMain2WithoutAttack, "main2-dropped-without-attack"),
-    (M::DoubleEndsAtCleanup, "indefinite-effect-ends-at-cleanup"),
+    (M::NoMain2AfterAttack, "main2-dropped-after-attack"),
+    (M::UntimedEffectEndsAtCleanup, "indefinite-effect-ends-at-cleanup"),
 ];
 
 /// No row is rule-wide: each is claim-scoped to its scenarios.
@@ -39,16 +39,20 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::PileReversedOnEntry, &["404.2"], &["a-graveyard-keeps-its-order"]),
     (M::EmptyStackEndsEarly, &["405.5"], &["an-empty-stack-ends-the-step-only-when-all-four-pass"]),
-    (M::NoMain2WithoutAttack, &["505.1"], &["a-second-main-phase-follows-an-attack"]),
-    (M::DoubleEndsAtCleanup, &["701.10a"], &["a-doubled-creature-stays-doubled-past-the-turn"]),
+    (M::NoMain2AfterAttack, &["505.1"], &["a-second-main-phase-follows-an-attack"]),
+    (
+        M::UntimedEffectEndsAtCleanup,
+        &["611.2a"],
+        &["an-effect-with-no-duration-outlasts-the-turn"],
+    ),
 ];
 
 /// The module each wrong engine breaks (the rule-map Home column).
 pub const HOMES: &[(M, &str)] = &[
     (M::PileReversedOnEntry, "gx-view::seat_view"),
     (M::EmptyStackEndsEarly, "gx-core::control::priority"),
-    (M::NoMain2WithoutAttack, "gx-core::control::turn"),
-    (M::DoubleEndsAtCleanup, "gx-view::ce"),
+    (M::NoMain2AfterAttack, "gx-core::control::turn"),
+    (M::UntimedEffectEndsAtCleanup, "gx-view::ce"),
 ];
 
 /// The `after` hook reads the slots as they were.

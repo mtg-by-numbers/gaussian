@@ -1,5 +1,5 @@
-# Each turn has two main phases separated by the combat phase (CR 505.1): a
-# turn in which a creature attacked still has its second main phase. Four seats.
+# Four seats. p1 attacks p2; combat over, p1 still gets the second main phase
+# before the end step (CR 505.1).
 scenario a-second-main-phase-follows-an-attack
 cites 505.1
 source cr-rule 505.1
