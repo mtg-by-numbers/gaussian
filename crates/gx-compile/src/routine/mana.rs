@@ -36,7 +36,7 @@ const OF_TYPE_ABILITY: u16 = 8;
 
 /// Whether a constant `word` is mana of the type its source chose (CR 106.6, 607.2d).
 pub(crate) fn of_chosen_type(word: u32) -> bool {
-    (word >> 12) as u16 & OF_TYPE != 0
+    (word >> 12) as u16 & (OF_TYPE | OF_TYPE_ABILITY) != 0
 }
 
 /// Compiles mana limited to creature spells of the type its source chose (CR 106.6,
@@ -54,7 +54,7 @@ fn chosen_line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         || x.ability != ability
         || x.spell_subtype.is_some()
         || x.ability_subtype.is_some()
-        || x.ability_any_zone
+        || (x.ability_any_zone && of != ChosenUse::SpellOrAbility)
         || x.prohibition
         || x.mana
             .iter()
@@ -62,12 +62,13 @@ fn chosen_line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
     {
         return Err("compile:mana chosen type".into());
     }
+    // An ability in any zone is `OF_TYPE_ABILITY` alone; on the battlefield it
+    // goes with `OF_TYPE`.
     let attr = GENERIC
-        | OF_TYPE
-        | if of == ChosenUse::SpellOrAbility {
-            OF_TYPE_ABILITY
-        } else {
-            0
+        | match (of, x.ability_any_zone) {
+            (ChosenUse::Spell, _) => OF_TYPE,
+            (ChosenUse::SpellOrAbility, false) => OF_TYPE | OF_TYPE_ABILITY,
+            (ChosenUse::SpellOrAbility, true) => OF_TYPE_ABILITY,
         };
     for &(m, n) in &x.mana {
         let ty = m as u8;

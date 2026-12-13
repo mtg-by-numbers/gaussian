@@ -1,0 +1,34 @@
+# A real land (Oracle id 79ba18fd-f184-43c1-86df-56ee18ce806c): one mana of any
+# colour that pays a creature spell of the creature type it chose as it
+# entered, or an ability of a creature source of that type. The source is read in
+# any zone, so the mana pays to cycle a creature card of the type in a hand
+# (CR 106.6, 109.2c, 113.7, 602.2b, 702.29a). Dinosaur chosen: its cycling is
+# offered. The twin below it, with another type chosen, is not.
+scenario mana-of-a-chosen-type-pays-cycling-a-creature-card-of-it-in-hand
+cites 106.6 205.3m
+source cr-rule 106.6
+seats 4
+format commander
+tag mana activate cycling oracle
+def "Stand-in Yard" oracle 79ba18fd-f184-43c1-86df-56ee18ce806c
+def "Stand-in Dinosaur" oracle a0d5fce0-a439-496a-9fcf-9271503f3ce8
+
+[setup]
+card p1 hand "Stand-in Yard" as @yard
+card p1 hand "Stand-in Dinosaur" as @dino
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @yard
+p1 choose Dinosaur
+p1 activate @yard ability 3
+
+[expect]
+tapped @yard
+pool p1 1
+offered activate @dino 0

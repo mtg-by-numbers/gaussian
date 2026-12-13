@@ -39,6 +39,13 @@ pub mod mana {
     /// Attribute bit, with [`OF_TYPE`]: the unit also pays an ability of a
     /// creature of that type (CR 106.6, 602.2b).
     pub const OF_TYPE_ABILITY: u8 = 8;
+    /// Whether attribute nibble `attr` marks mana limited to a creature type its
+    /// source chose: [`OF_TYPE`], or [`OF_TYPE_ABILITY`] alone, the unit that
+    /// pays a creature spell of the type and an ability of a creature source of
+    /// it in any zone (CR 106.6, 109.2c, 602.2b).
+    pub const fn of_type(attr: u8) -> bool {
+        attr & (OF_TYPE | OF_TYPE_ABILITY) != 0
+    }
     /// The most creature types a program with [`OF_TYPE`] mana may have.
     pub const MAX_RANK: u8 = 127;
 

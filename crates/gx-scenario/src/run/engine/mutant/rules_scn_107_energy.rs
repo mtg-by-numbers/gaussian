@@ -11,12 +11,16 @@ group! {
     /// An energy cost removes one counter, whatever its amount (wrong,
     /// CR 107.14).
     EnergyCostTakesOne,
+    /// Two mana abilities that each cost energy are each judged against the
+    /// whole count, not the one count they share (wrong, CR 118.10, 107.14).
+    ManaEnergyBudgetIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::EnergyCostOfferedShort, "energy-cost-offered-short"),
     (M::EnergyCostTakesOne, "energy-cost-takes-one"),
+    (M::ManaEnergyBudgetIgnored, "energy-budget-ignored"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -40,10 +44,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-energy-cost-takes-the-energy-it-names",
         ],
     ),
+    (
+        M::ManaEnergyBudgetIgnored,
+        &["118.10", "107.14"],
+        &["two-energy-lands-with-one-energy-make-one-mana"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::EnergyCostOfferedShort, "gx-core::control::activate"),
     (M::EnergyCostTakesOne, "gx-core::control::activate"),
+    (M::ManaEnergyBudgetIgnored, "gx-core::control::activate"),
 ];

@@ -690,7 +690,10 @@ fn activated(x: &Value) -> Result<Ability, Refusal> {
     let mut limits = limits(x.get("limits"))?;
     let cost = cost(field(x, "cost"))?;
     let scope = super::mana::could_scope();
-    let body = body(x.get("body"), announcement(x.get("announcement"))?)?;
+    let body = match super::modal::trigger(x) {
+        Some(modal) => modal?,
+        None => body(x.get("body"), announcement(x.get("announcement"))?)?,
+    };
     if let Some(f) = scope.take() {
         if limits.cond.is_some() {
             return Err(shape("mana could produce"));

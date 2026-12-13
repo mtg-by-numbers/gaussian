@@ -265,6 +265,8 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         identity,
         zone,
         up_to,
+        modes,
+        mode_targets,
         counts,
         any_player,
         tally,
@@ -280,6 +282,8 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && *identity == 0
         && *zone == 0
         && *up_to == 0
+        && *modes == 0
+        && mode_targets.is_empty()
         && *counts == 0
         && created.is_empty()
         && copy_excepts.is_empty()
@@ -299,6 +303,8 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && own.identity == *identity
         && own.zone == *zone
         && own.up_to == *up_to
+        && own.modes == 0
+        && own.mode_targets.is_empty()
         && own.counts == *counts
         && own.any_player == *any_player
         && own.tally == *tally

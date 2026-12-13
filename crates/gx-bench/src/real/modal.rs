@@ -12,7 +12,7 @@
 //! Cost: built once with the program; a read is one vector index, made
 //! only for a modal spell's or trigger's mode and target stages.
 
-use super::{TRIGGERS, statics};
+use super::{ABILITIES, TRIGGERS, statics};
 use gx_compile::layout::Row;
 use gx_prog::spell::ModePick;
 
@@ -25,6 +25,8 @@ pub struct Modes {
     extra: Vec<(Vec<u8>, Vec<gx_prog::spell::Pips>, u32)>,
     costs: bool,
     by_trigger: Vec<Vec<Vec<u8>>>,
+    /// Each card's activated abilities' offsets (CR 602.2b, 700.2c).
+    by_ability: Vec<Vec<Vec<u8>>>,
     /// Each card's triggers' `TriggerRow::mode_history`.
     history: Vec<Vec<u8>>,
 }
@@ -41,6 +43,10 @@ impl Modes {
                 .iter()
                 .map(|r| r.triggers.iter().map(|t| t.mode_targets.clone()).collect())
                 .collect(),
+            by_ability: rows
+                .iter()
+                .map(|r| r.abilities.iter().map(|a| a.mode_targets.clone()).collect())
+                .collect(),
             history: rows
                 .iter()
                 .map(|r| r.triggers.iter().map(|t| t.mode_history).collect())
@@ -55,6 +61,12 @@ impl Modes {
             return usize::from(k / 8)
                 .checked_sub(1)
                 .and_then(|c| self.by_trigger.get(c)?.get(usize::from(k % 8)))
+                .map_or(&[], Vec::as_slice);
+        }
+        if let Some(k) = routine.checked_sub(ABILITIES) {
+            return usize::from(k / 8)
+                .checked_sub(1)
+                .and_then(|c| self.by_ability.get(c)?.get(usize::from(k % 8)))
                 .map_or(&[], Vec::as_slice);
         }
         (routine < statics::BASE)

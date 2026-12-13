@@ -14,12 +14,21 @@ group! {
     /// cannot be cast with it (wrong, CR 106.6, 702.73a). Engine point
     /// `chosen-mana-unnamed-type-lost`.
     UnnamedTypeLost,
+    /// An ability of a creature card in a hand is read as one of a permanent: mana of the type
+    /// that pays an ability on the battlefield only pays to cycle a card (wrong, CR 109.2,
+    /// 602.2b). Engine point `chosen-mana-ability-zone-ignored`.
+    AbilityZoneIgnored,
+    /// The mana of an ability in any zone pays no ability of a card off the battlefield (wrong,
+    /// CR 109.2c, 113.7). Engine point `chosen-mana-any-zone-lost`.
+    AnyZoneLost,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::AbilityClauseDropped, "chosen-mana-ability-clause-dropped"),
     (M::UnnamedTypeLost, "chosen-mana-unnamed-type-lost"),
+    (M::AbilityZoneIgnored, "chosen-mana-ability-zone-ignored"),
+    (M::AnyZoneLost, "chosen-mana-any-zone-lost"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -37,10 +46,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["106.6"],
         &["mana-of-a-chosen-type-no-card-names-pays-a-changeling"],
     ),
+    (
+        M::AbilityZoneIgnored,
+        &["106.6"],
+        &["mana-of-a-chosen-type-on-the-battlefield-rejects-cycling-a-creature-card-in-hand"],
+    ),
+    (
+        M::AnyZoneLost,
+        &["106.6"],
+        &["mana-of-a-chosen-type-pays-cycling-a-creature-card-of-it-in-hand"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AbilityClauseDropped, "gx-core::mana::typed"),
     (M::UnnamedTypeLost, "gx-core::mana::typed"),
+    (M::AbilityZoneIgnored, "gx-core::control::admit"),
+    (M::AnyZoneLost, "gx-core::control::admit"),
 ];

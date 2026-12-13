@@ -47,10 +47,20 @@ pub const FIXED_MAX: usize = 26;
 #[inline(never)]
 pub fn admits(admit: u128, key: u16) -> bool {
     let rank = u128::from(mana::class(key));
-    let creature = admit >> SPELL & 1 != 0
-        || (mana::attr(key) & mana::OF_TYPE_ABILITY != 0
-            && admit >> ABILITY & 1 != 0
-            && !gx_state::mutant::on("chosen-mana-ability-clause-dropped"));
+    let (spell, ability) = (admit >> SPELL & 1 != 0, admit >> ABILITY & 1 != 0);
+    let a = mana::attr(key);
+    // Both bits: an ability of a creature not on the battlefield (`admit::typed_source`),
+    // paid only by the unit that pays an ability in any zone (`OF_TYPE_ABILITY`
+    // alone). One bit: a spell, or an ability of a permanent.
+    let creature = match (spell, ability) {
+        (true, true) => a & mana::OF_TYPE == 0,
+        (true, false) => true,
+        (false, true) => {
+            a & mana::OF_TYPE_ABILITY != 0
+                && !gx_state::mutant::on("chosen-mana-ability-clause-dropped")
+        }
+        (false, false) => false,
+    };
     if !creature || rank == 0 {
         return false;
     }
@@ -92,7 +102,7 @@ pub fn bits(ranks: impl IntoIterator<Item = u8>, all: bool, ability: bool) -> Op
 /// The class byte of `key`, or 255 for a unit of `OF_TYPE`, whose class byte is a
 /// rank and no restriction class.
 pub fn class_or_max(key: u16) -> u8 {
-    if mana::attr(key) & mana::OF_TYPE != 0 {
+    if mana::of_type(mana::attr(key)) {
         u8::MAX
     } else {
         mana::class(key)
@@ -105,7 +115,7 @@ pub fn class_or_max(key: u16) -> u8 {
 /// 0): the source adds nothing (CR 106.5).
 pub fn resolved(w: u32, rank: u8) -> Option<u32> {
     let key = mana::key_of(w);
-    if mana::attr(key) & mana::OF_TYPE == 0 {
+    if !mana::of_type(mana::attr(key)) {
         return Some(w);
     }
     let unnamed = rank == mana::MAX_RANK && gx_state::mutant::on("chosen-mana-unnamed-type-lost");
@@ -152,6 +162,29 @@ mod tests {
         assert!(admits(ability, key(7, mana::OF_TYPE_ABILITY)));
         assert!(!admits(0, key(7, mana::OF_TYPE_ABILITY)));
         assert!(!admits(7u128 << FIRST, key(7, 0)), "no creature bit");
+    }
+
+    /// CR 109.2c, 602.2b: a unit of an ability in any zone (`OF_TYPE_ABILITY` alone) pays a spell,
+    /// a permanent's ability and a card's ability off the battlefield (both kind bits); the unit
+    /// of an ability on the battlefield only (`OF_TYPE` with it) and the spell unit pay no card's.
+    #[test]
+    fn an_any_zone_unit_alone_pays_an_ability_off_the_battlefield() {
+        let any_zone = mana::key(7, 5, mana::OF_TYPE_ABILITY);
+        let battlefield = key(7, mana::OF_TYPE_ABILITY);
+        let spell_only = key(7, 0);
+        let spell = bits([7], false, false).unwrap();
+        let ability = bits([7], false, true).unwrap();
+        let off = ability | 1u128 << SPELL;
+        assert!(mana::of_type(mana::attr(any_zone)));
+        for m in [spell, ability, off] {
+            assert!(admits(m, any_zone));
+        }
+        assert!(admits(spell, battlefield) && admits(ability, battlefield));
+        assert!(!admits(off, battlefield) && !admits(off, spell_only));
+        assert!(
+            !admits(off, mana::key(8, 5, mana::OF_TYPE_ABILITY)),
+            "another type"
+        );
     }
 
     /// CR 702.73a: every creature type admits a unit of any rank; an empty mask

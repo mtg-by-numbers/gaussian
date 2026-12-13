@@ -1,0 +1,61 @@
+# A real creature (Oracle id 1962d9b3-f057-4d2c-9c5b-386d9a66148a) has an
+# activated ability whose cost is {1} and sacrificing it, then "choose one":
+# two damage to a creature, or destroy a colourless nonland permanent. The
+# mode is chosen as the ability is activated, before it is on the stack
+# (CR 602.2b, 700.2a), and only the chosen mode's target is chosen (CR 700.2c);
+# the sacrifice is paid either way. Four seats.
+scenario a-modal-ability-is-chosen-as-it-is-activated
+cites 700.2a 700.2c
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate modes cost oracle multiplayer
+def "Stand-in Trapper" oracle 1962d9b3-f057-4d2c-9c5b-386d9a66148a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Gear Wing" oracle 062c8e40-dea7-4df7-bcaa-f1d696fe61c3
+
+[setup]
+card p2 battlefield "Stand-in Gear Wing" as @wing
+card p3 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Trapper" as @trap
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @trap
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+zone @trap battlefield
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered target @wing
+not-offered target @bear
+
+[actions]
+p1 choose target @wing
+
+[expect]
+zone @trap graveyard
+zone @wing battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wing graveyard
+zone @bear battlefield

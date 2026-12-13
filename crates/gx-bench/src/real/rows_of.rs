@@ -80,6 +80,7 @@ impl RealBook {
                     Timing::Instant
                 },
                 routine: ABILITIES + card * 8 + u16::from(i),
+                modes: a.modes,
                 ..Spell::EMPTY
             },
             costs: &a.legs,

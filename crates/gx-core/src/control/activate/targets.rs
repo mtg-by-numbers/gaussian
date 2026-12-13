@@ -74,6 +74,17 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if ab.effect.targets.is_empty() {
         return true;
     }
+    // CR 700.2a: a modal ability needs some mode whose targets all have a candidate.
+    if ab.effect.modes > 0 {
+        let src = cx.g.regions().slots.get(usize::from(slot)).map_or(0, |s| {
+            ObjRef {
+                slot,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        });
+        return super::modes::any_viable(cx, (seat, src), ab);
+    }
     // The ability is not on the stack yet: only "another" bars the source.
     let src = cx.g.regions().slots.get(usize::from(slot)).map_or(0, |s| {
         ObjRef {
@@ -254,7 +265,13 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_b(v)
         .with_c(stack_word::c(stack_word::TARGETS, i, n));
     cx.emit_with(&ev, &[])?;
-    cx.set(at + CURSOR, 1, u64::from(i) + 1)
+    // CR 700.2c: a modal ability's cursor skips the targets of modes not chosen.
+    let next = if ab.effect.modes > 0 {
+        super::modes::next(cx, &ab, o, usize::from(i) + 1).unwrap_or(usize::from(n))
+    } else {
+        usize::from(i) + 1
+    };
+    cx.set(at + CURSOR, 1, next as u64)
 }
 
 /// CR 702.21a: pends ward triggers for any opponent-controlled ward permanent

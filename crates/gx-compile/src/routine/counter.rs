@@ -115,7 +115,7 @@ fn keyword(i: u8) -> Result<u8, crate::filter::Refusal> {
 pub const SEAT_POISON: u8 = 1;
 /// Rad (CR 122.1i), a seat counter.
 pub const SEAT_RAD: u8 = 2;
-/// Energy (CR 122.1g), a seat counter.
+/// Energy (CR 122.1), a seat counter.
 pub const SEAT_ENERGY: u8 = 3;
 
 /// Counters of kind `k` off each object of `on` (CR 122.1, 122.8): at most

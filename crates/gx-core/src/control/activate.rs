@@ -70,6 +70,7 @@ mod hand;
 mod identity;
 mod listing;
 mod mana_trigger;
+mod modes;
 mod others;
 mod pay;
 mod plain;
@@ -370,7 +371,13 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if f.pc == stage::MANA && kind == super::DecisionKind::Choose {
         return super::pay::window(cx, f, sink);
     }
-    if f.pc == stage::ANNOUNCE {
+    if f.pc == stage::MODE {
+        if kind == super::DecisionKind::Choose
+            && let Some(ab) = frame_ability(cx, f)
+        {
+            return modes::enumerate(cx, f, &ab, sink);
+        }
+    } else if f.pc == stage::ANNOUNCE {
         if kind == super::DecisionKind::Choose
             && let Some(ab) = frame_ability(cx, f)
         {
@@ -399,6 +406,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     if f.pc == stage::MANA {
         return super::pay::answer(cx, f, action);
+    }
+    if f.pc == stage::MODE {
+        let ab = frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
+        return modes::resume(cx, f, &ab, action);
     }
     if f.pc != stage::COSTS && f.pc != stage::ANNOUNCE {
         return targets::resume(cx, f, action);
@@ -614,12 +625,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 601.2b: the symbols are announced before the targets; an
             // announced frame moves on to `TARGETS`, which passes a frame
             // with none to `TOTAL`.
-            let first = if flex::any(&ab) || xcost::announces(&ab) {
-                stage::ANNOUNCE
-            } else {
-                stage::TARGETS
-            };
-            if n == 0 && !costs::records_x(&ab) {
+            let first = modes::first_stage(&ab);
+            if n == 0 && !costs::records_x(&ab) && first != stage::MODE {
                 let next = if first == stage::ANNOUNCE {
                     first
                 } else {
@@ -638,6 +645,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 kind: super::DecisionKind::Choose,
             }))
         }
+        // CR 602.2b: the mode, a decision of the activator.
+        stage::MODE => Ok(Flow::Decide(super::Ask {
+            seat,
+            answerer: seat,
+            kind: super::DecisionKind::Choose,
+        })),
         stage::ANNOUNCE => cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue),
         stage::TARGETS if targets::pending(cx, f) => Ok(Flow::Decide(super::Ask {
             seat,

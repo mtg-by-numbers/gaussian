@@ -83,17 +83,30 @@ fn an_ability_of_a_creature_of_the_type_beside_the_spells_lowers() {
     assert_eq!(lower(&any_colour(), &both), Ok(want));
 }
 
-/// An ability alone, a source in any zone, a repeat of a clause, a chosen colour and a lone
+/// An ability of a creature source of the chosen type in any zone (`permanents_only` false), beside
+/// the spells, sets `ability_any_zone`; the same card lowered it as battlefield-only before.
+#[test]
+fn an_ability_of_a_creature_source_in_any_zone_beside_the_spells_lowers() {
+    let both = either(&cast(&pair()), &activate(&pair(), false));
+    let Ok(Effect::AddManaMore(m)) = lower(&any_colour(), &both) else {
+        panic!("lowers");
+    };
+    assert!(m.ability_any_zone && m.ability == Use::Creature);
+    assert_eq!(m.of_chosen, Some(ChosenUse::SpellOrAbility));
+    // An ability alone in any zone is still no shape.
+    assert_eq!(
+        lower(&any_colour(), &activate(&pair(), false)),
+        Err("shape:mana restriction chosen type".into())
+    );
+}
+
+/// An ability alone, a repeat of a clause, a chosen colour and a lone
 /// chosen type (no creature) are each refused by name; never a dropped clause.
 #[test]
 fn every_other_shape_with_the_chosen_type_refuses() {
     let name = "shape:mana restriction chosen type";
     let refused = |r: &str| lower(&any_colour(), r);
     assert_eq!(refused(&activate(&pair(), true)), Err(name.into()));
-    assert_eq!(
-        refused(&either(&cast(&pair()), &activate(&pair(), false))),
-        Err("shape:mana restriction chosen type zone".into())
-    );
     assert_eq!(refused(&either(&cast(&pair()), &cast(&pair()))), Err(name.into()));
     let colour = of_chosen(&format!(r#"{CREATURE},{{"kind":"Chosen","args":"Color"}}"#));
     assert_eq!(refused(&cast(&colour)), Err(name.into()));

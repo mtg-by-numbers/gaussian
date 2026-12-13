@@ -18,7 +18,7 @@ pub(crate) use legs::{
     is_half_life, leg, move_leg, move_set_reason, part_reason, random_discard, self_leaving_last,
     yard_leg,
 };
-pub(super) use xtarget::{ability_targets, announces_x, modal_check, trigger_targets};
+pub(super) use xtarget::{ability_modal_targets, announces_x, modal_check, trigger_targets};
 
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};
