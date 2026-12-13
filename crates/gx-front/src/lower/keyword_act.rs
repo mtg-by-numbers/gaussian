@@ -117,11 +117,15 @@ fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)))])
 }
 
-/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a): one `PhaseOut` per set
+/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a) or of `Goad`: one `PhaseOut` per set
 /// of the objects (a union of targets is several sets), for the caller to
 /// join in one batch (CR 608.2f). A phase-out "until" an event refuses by its
 /// shape.
 pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    // A goad of a set (CR 701.15a) is one effect (`lanes::goad`).
+    if field(field(a, "action"), "Goad").obj().is_some() {
+        return super::lanes::goad::each(a).map(|e| vec![e]);
+    }
     let phase = field(field(a, "action"), "PhaseOut");
     if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {
         return Err(shape("phase out each"));

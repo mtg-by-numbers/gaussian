@@ -1,0 +1,63 @@
+# A real sorcery (Oracle id 9b084cd4-cc21-4f3a-9ac5-1e1160a31aa6) goads each
+# creature its caster's opponents control (CR 701.15a), a set fixed as it
+# resolves (CR 611.2c). On p2's turn its Field Hound must attack, p3 or p4 and not
+# p1 its goader (CR 701.15b); a flash creature p2 cast after it is outside the
+# set, so the declaration may end once the hound has attacked. Four seats.
+scenario a-real-goad-of-a-set-binds-only-the-creatures-then-there
+cites 701.15a 701.15b
+source cr-rule 701.15b
+seats 4
+format duel
+tag combat designation multiplayer oracle
+def "Stand-in Provoke All" oracle 9b084cd4-cc21-4f3a-9ac5-1e1160a31aa6
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Late Hound" oracle 1d5e32b1-1a2d-4b3d-80f2-f8c688b90587
+
+[setup]
+card p1 hand "Stand-in Provoke All" as @provoke
+mana p1 {2}{R}{R}
+mana p2 {2}{G}
+card p2 battlefield "Field Hound" as @first
+card p2 hand "Late Hound" as @late
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @provoke
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @late
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @late battlefield
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+offered attack @first p3
+offered attack @first p4
+not-offered attack @first p1
+
+[actions]
+p2 attack @first p3
+
+# The flash creature is outside the set: nothing requires it to attack, so the
+# declaration may end.
+[expect]
+decision p2 attackers attackers
+done-offered
