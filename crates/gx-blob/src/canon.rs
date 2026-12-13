@@ -51,8 +51,8 @@ mod rewrite;
 use key::{key0, mark_seat_facts, positions};
 use parts::{Parts, PartsMut};
 pub use parts::{n2, n4, n8};
-use rewrite::{decode_link_tag, rewrite_pools, rewrite_rest, rewrite_slots};
-pub use rewrite::{is_tag_valued_link, link_tag};
+use rewrite::{TS_MASK, decode_link_tag, rewrite_pools, rewrite_rest, rewrite_slots};
+pub use rewrite::{is_tag_valued_link, is_ts_valued_link, link_tag};
 
 /// Why a store has no canonical form here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -125,6 +125,10 @@ impl Item {
 
     fn idx(self) -> usize {
         (self.0 & 0xffff) as usize
+    }
+
+    fn ts(self) -> u32 {
+        (self.0 >> 96) as u32
     }
 }
 
@@ -470,6 +474,13 @@ fn link_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
                     w.push_edge(x, y, kind::LINK)?;
                 }
             }
+        } else if is_ts_valued_link(r.link) {
+            // The timestamp bits are raw: the rank carries them (CR 613.7).
+            w.mark(
+                sl,
+                r.owner,
+                digest(r, |x| (x.owner, x.value) = (0, x.value & !TS_MASK)),
+            );
         } else {
             w.mark(sl, r.owner, digest(r, |x| x.owner = 0));
         }

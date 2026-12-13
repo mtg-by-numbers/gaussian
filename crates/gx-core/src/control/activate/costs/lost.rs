@@ -280,7 +280,7 @@ fn each_asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while left != 0 {
         let s = Some((i * 32) as u16 + left.trailing_zeros() as u16);
         let without = if half == 0 { (s, None) } else { (None, s) };
-        if !payable_without(cx, seat, slot, ab, without) {
+        if !payable_without(cx, seat, slot, ab, without, 0) {
             lost |= left.isolate_lowest_one();
         }
         left &= left - 1;
@@ -312,7 +312,7 @@ fn mark_tap_helpers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let mut any = false;
     for c in bits(&cands) {
-        if !payable_without(cx, seat, slot, ab, (None, Some(c)))
+        if !payable_without(cx, seat, slot, ab, (None, Some(c)), 0)
             && let Some(w) = out.get_mut(SLOT_WORDS + usize::from(c) / 32)
         {
             *w |= 1 << (c % 32);

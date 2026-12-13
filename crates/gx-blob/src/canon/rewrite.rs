@@ -2,7 +2,7 @@
 //! every stored reference to CIx and every timestamp to its rank (12
 //! "Algorithms": the order hook), over the copy `canon` writes.
 
-use super::{Parts, PartsMut, W, item, until_is_obj, used};
+use super::{Item, Parts, PartsMut, W, item, until_is_obj, used};
 use gx_state::event::emit::{ce_scope, lki_row_spell_retarget};
 use gx_state::facts;
 use gx_state::store::ObjRef;
@@ -30,6 +30,33 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
     link <= CARD_LINK_MAX
         || link == PREPARED_COPY_LINK
         || (link >= ONCE_TAKEN_LINKS.0 && link <= ONCE_TAKEN_LINKS.1)
+}
+
+/// `gx_core::marks::link::ACT_ONCE_GRANT`: the mark of a granted "activate only
+/// once" ability, `value` a place in its top three bits and a timestamp in the
+/// low 13 (CR 602.5c, 613.7).
+const ACT_ONCE_GRANT_LINK: u16 = 0x7F73;
+
+/// The timestamp bits of an [`ACT_ONCE_GRANT_LINK`] row's `value`.
+pub(super) const TS_MASK: u16 = 0x1FFF;
+
+/// Whether a link row with id `link` holds a timestamp in `value`'s low 13 bits
+/// (mirror of `gx_core::marks::link::is_ts_valued`, pinned equal by
+/// `crates/gx-scenario/tests/blob_link_tag.rs`).
+#[inline]
+pub const fn is_ts_valued_link(link: u16) -> bool {
+    link == ACT_ONCE_GRANT_LINK
+}
+
+/// A ts-valued `value` with its timestamp bits replaced by the rank of the
+/// effect or object that has them (the oldest, if a wrap gives two); a row no
+/// item matches names a grant that ended, which no timestamp is reused for, so
+/// its bits are cleared.
+fn re_ts(v: u16, items: &[Item]) -> u16 {
+    let at = items.iter().position(|it| {
+        matches!(it.tag(), item::CE | item::SLOT) && it.ts() as u16 & TS_MASK == v & TS_MASK
+    });
+    (v & !TS_MASK) | at.map_or(0, |r| (r as u16 + 1) & TS_MASK)
 }
 
 /// Packs an `ObjRef` into the 16-bit link tag held in `LinkedAbilityRecord.value`:
@@ -243,6 +270,11 @@ pub(super) fn rewrite_rest(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
             item::STICKER => o.stickers.get_mut(i).map(|x| x.ts = rank),
             _ => None,
         };
+    }
+    for (i, r) in o.links.iter_mut().enumerate() {
+        if used(p.links.1, i) && is_ts_valued_link(r.link) {
+            r.value = re_ts(r.value, items);
+        }
     }
     o.header.next_ts = w.n_items as u32 + 1;
 }

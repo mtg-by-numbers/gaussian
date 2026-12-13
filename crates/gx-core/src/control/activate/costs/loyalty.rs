@@ -27,7 +27,7 @@ use gx_view::sba_cand::{counter, counters_in};
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PART, Paid};
-use crate::marks::link::ACT_ONCE;
+use crate::marks::link::{ACT_ONCE, ACT_ONCE_GRANT};
 
 /// Bit 15 of `LinkedAbilityRecord.link`: marks a per-turn activation record,
 /// disjoint from card `LINK` ops (`0..=255`); from the engine mark registry
@@ -42,9 +42,10 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// program that reads them, so they must not outlive the spell and the
 /// permanent it became; a delayed trigger that names the object may still read
 /// them (see `delayed_reads`).
-pub const OBJECT_MARKS: [u16; 7] = [
+pub const OBJECT_MARKS: [u16; 8] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
+    crate::marks::link::ACT_ONCE_GRANT,
     crate::marks::link::SPENT_WU,
     crate::marks::link::SPENT_BR,
     crate::marks::link::SPENT_GC,
@@ -146,7 +147,7 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // An "only once" mark is one row for each ability (the value is its
     // routine), so a second ability's use leaves the first one's spent
     // (CR 602.5b, 702.177).
-    let ev = if link == ACT_ONCE {
+    let ev = if link == ACT_ONCE || link == ACT_ONCE_GRANT {
         ev.with_cause(gx_state::event::emit::LINK_BY_VALUE)
     } else {
         ev
@@ -207,8 +208,10 @@ pub(super) fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 
 /// Whether `slot`'s object has activated the ability `routine` once already,
 /// "activate only once" (CR 602.5b): a live [`ACT_ONCE`] row on that object
-/// (its `ObjRef` names the incarnation, so a new object has none, CR 400.7).
-pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16) -> bool {
+/// (its `ObjRef` names the incarnation, so a new object has none, CR 400.7), or,
+/// for an ability an effect granted (`grant` not 0), the [`ACT_ONCE_GRANT`] row of
+/// that grant (CR 602.5c).
+pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16) -> bool {
     let r = g.regions();
     let Some(s) = r.slots.get(usize::from(slot)) else {
         return false;
@@ -224,24 +227,33 @@ pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16) -> bool {
     }
     crate::marks::used_rows(r.links_free, r.links.len())
         .filter_map(|i| r.links.get(i))
-        .any(|rec| rec.owner == owner && rec.link == ACT_ONCE && rec.value == routine)
+        .any(|rec| {
+            rec.owner == owner
+                && match grant {
+                    0 => rec.link == ACT_ONCE && rec.value == routine,
+                    _ => rec.link == ACT_ONCE_GRANT && rec.value == grant,
+                }
+        })
 }
 
 /// Pays an "activate only once" restriction leg on `src` (CR 602.5b): writes
-/// the object-lifetime mark for the ability `routine`.
+/// the object-lifetime mark for the ability `routine`, or for its grant.
 pub(super) fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,
-    routine: u16,
+    (routine, grant): (u16, u16),
     next: u8,
 ) -> Result<Paid, StepError> {
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
-    if !live || spent(cx.g, src.slot, routine) {
+    if !live || spent(cx.g, src.slot, routine, grant) {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(next))?;
-    mark(cx, src, ACT_ONCE, Some(routine))?;
+    match grant {
+        0 => mark(cx, src, ACT_ONCE, Some(routine))?,
+        g => mark(cx, src, ACT_ONCE_GRANT, Some(g))?,
+    }
     Ok(Paid::On(Flow::Continue))
 }
 

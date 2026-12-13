@@ -9,27 +9,50 @@ group! {
     /// The offer test never finds the object's "only once" mark, so the
     /// ability stays available after it was activated (CR 602.5b).
     OnceEverMarkIgnored,
+    /// An ability an effect granted keeps its "only once" mark under its
+    /// routine, so two grants of one ability share a mark and a later grant
+    /// meets an earlier one's use (CR 602.5c).
+    OnceEverGrantKeyIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::OnceEverMarkIgnored, "once-ever-mark-ignored")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::OnceEverMarkIgnored, "once-ever-mark-ignored"),
+    (M::OnceEverGrantKeyIgnored, "once-ever-grant-key-ignored"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::OnceEverMarkIgnored,
-    &["602.5b"],
-    &[
-        "an-only-once-ability-is-not-offered-again-on-a-later-turn",
-        "an-only-once-ability-stays-spent-across-control-change",
-    ],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::OnceEverMarkIgnored,
+        &["602.5b"],
+        &[
+            "an-only-once-ability-is-not-offered-again-on-a-later-turn",
+            "an-only-once-ability-stays-spent-across-control-change",
+        ],
+    ),
+    (
+        M::OnceEverGrantKeyIgnored,
+        &["602.5c"],
+        &[
+            "two-grants-of-an-only-once-ability-each-keep-their-own-use",
+            "a-grant-on-a-later-turn-is-a-new-only-once-ability",
+        ],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::OnceEverMarkIgnored,
-    "gx-core::control::activate::costs::loyalty",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::OnceEverMarkIgnored,
+        "gx-core::control::activate::costs::loyalty",
+    ),
+    (
+        M::OnceEverGrantKeyIgnored,
+        "gx-core::control::activate::costs::grant",
+    ),
+];

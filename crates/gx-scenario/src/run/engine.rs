@@ -98,6 +98,12 @@ pub trait Layout:
     /// Clears any open undo marks (for comparing `redact` and `seat_view`,
     /// since `seat_view` redacts slots and links only).
     fn clear_marks(&mut self);
+    /// The canonical blob into `out`, with no frame on the stack (`reimport`).
+    fn canon_bytes(&self, out: &mut [u8]) -> Result<usize, String>;
+    /// [`canon_bytes`](Self::canon_bytes), imported back, control kept.
+    fn reimport(&mut self, out: &mut [u8]) -> Result<usize, String>;
+    /// Adds `by` to every raw timestamp (`reimport`).
+    fn restamp(&mut self, by: u32);
 }
 
 macro_rules! layout {
@@ -117,6 +123,27 @@ macro_rules! layout {
             }
             fn clear_marks(&mut self) {
                 gx_blob::codec::empty_marks(&mut self.mark_buffer);
+            }
+            fn canon_bytes(&self, out: &mut [u8]) -> Result<usize, String> {
+                let mut w = Box::new(gx_blob::canon::$m::Work::ZERO);
+                let mut o = Box::new($m::Store::EMPTY);
+                let mut bare = Box::new(*self);
+                bare.control.depth = 0;
+                gx_blob::canon::$m::canon(&bare, &mut w, &mut o)
+                    .map_err(|e| format!("canon: {e:?}"))?
+                    .encode(out)
+                    .map_err(|e| format!("encode: {e:?}"))
+            }
+            fn reimport(&mut self, out: &mut [u8]) -> Result<usize, String> {
+                let n = self.canon_bytes(out)?;
+                let (control, frames) = (self.control, self.frames);
+                gx_blob::StoreCodec::decode(self, &out[..n])
+                    .map_err(|e| format!("import: {e:?}"))?;
+                (self.control, self.frames) = (control, frames);
+                Ok(n)
+            }
+            fn restamp(&mut self, by: u32) {
+                reimport::shift!(self, by);
             }
         }
     };
@@ -620,6 +647,7 @@ macro_rules! each {
 }
 
 mod core_engine;
+mod reimport;
 
 impl CoreEngine {
     /// An engine with no game yet.
