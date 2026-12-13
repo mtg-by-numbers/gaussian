@@ -54,15 +54,27 @@ fn set_size(f: &mut Face, size: Option<(i16, i16)>) {
 /// Types and keywords added, supertypes removed (CR 707.9b), before the
 /// subtypes are tested against `f.types`.
 fn add_values(ex: &gx_prog::copy::CopyExcept, f: &mut Face, shared: bool) {
+    use gx_prog::subtype_kinds::ty::CREATURE;
+    let before = f.types & CREATURE != 0;
     if !gx_state::mutant::on("copy-exception-type-dropped") {
         f.types |= ex.add_types;
     }
     if !gx_state::mutant::on("copy-exception-legend-kept") {
         f.supertypes &= !ex.remove_supertypes;
     }
+    // CR 707.9f: a condition is judged on the copy with the other changes of
+    // this effect applied, never on the copied permanent's present state.
+    let creature = if gx_state::mutant::on("copy-exception-condition-before-types") {
+        before
+    } else {
+        f.types & CREATURE != 0
+    };
+    let held = ex.flags & copy_flag::IF_CREATURE == 0
+        || creature
+        || gx_state::mutant::on("copy-exception-condition-ignored");
     // Engine point: an ability a copy effect gave stays on the first copy but
     // is lost when the patch has gone on to a second holder (CR 707.9a).
-    if !(shared && gx_state::mutant::on("copy-exception-keyword-lost-on-recopy")) {
+    if held && !(shared && gx_state::mutant::on("copy-exception-keyword-lost-on-recopy")) {
         f.keywords |= ex.add_keywords;
     }
     if ex.name != 0 && !gx_state::mutant::on("copy-exception-name-dropped") {
@@ -101,6 +113,8 @@ pub(super) fn apply_patch_face(
     x: Option<&mut ChEntry>,
 ) {
     let (chain, len) = patch_chain(patches, copy_val::patch(v));
+    // Engine point: the whole chain is left out (CR 707.9).
+    let len = len * usize::from(!gx_state::mutant::on("copy-exceptions-not-applied"));
     if len == 0 {
         return;
     }
