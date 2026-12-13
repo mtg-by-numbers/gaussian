@@ -400,3 +400,25 @@ fn chains_outside_the_walk_move_with_the_pool() {
     }
     assert!(b.same_as_rebuild(), "shrunk");
 }
+
+/// CR 113.10, 613.1f: one walk may record as many grants as the pool holds. A
+/// banner of six parts gives each of `n` creatures six routines: 600 records at
+/// 100 creatures, more than the old table's 319, and 720 at 120, more than the
+/// key array of the sort. Each creature's six stay in order.
+#[test]
+fn a_full_walk_records_as_many_grants_as_the_pool_holds() {
+    for n in [100u32, 120] {
+        let mut b = four::Board::new();
+        b.create(0, CARD_BANNER_SIX);
+        for k in 0..n {
+            b.create(1 + k, CARD_BEAR);
+        }
+        // The `chars` view alone: the trigger index holds S/2 entries, its own bound.
+        chars::pull(&*b.g, &mut *b.d, &Prog, &mut *b.w)
+            .unwrap_or_else(|e| panic!("a walk of {} records: {e:?}", 6 * n));
+        let want = [R_TRIG, R_TRIG, R_TRIG, R_TRIG, R_TRIG_B, R_TRIG_B];
+        for slot in 1..=n as usize {
+            assert_eq!(b.routines(slot), want, "slot {slot}");
+        }
+    }
+}

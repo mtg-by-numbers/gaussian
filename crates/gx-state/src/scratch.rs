@@ -24,6 +24,11 @@ macro_rules! scratch {
         #[doc = concat!("`Scratch` at S=", stringify!($s), " (01 ledger, \"Scratch\").")]
         pub mod $m {
             use super::{REPL_ROWS, REPL_SET_WORDS};
+
+            /// Words of the grant table: the count, then as many records as the
+            /// grant pool holds items (S/2 entries of six, less the header),
+            /// and one spare word so the next region stays 8-aligned.
+            pub const GRANT_WORDS: usize = 6 * (S / 2 - 1) + 2;
             use crate::store::d03_events_journal::Event;
             use crate::store::d06_layers::{CeEntry, ChEntry};
             use crate::store::d10_combat::{FlowArc, FlowNode};
@@ -44,10 +49,11 @@ macro_rules! scratch {
                 /// Walk member sets (06): S bits x 64.
                 pub walk_members: [[u32; S / 32]; 64],
                 /// Granted trigger routines a `chars` walk records in layer 6
-                /// (06 "Granted abilities"): 4 B x S/2. Word 0 is the count;
-                /// each of the rest is one grant, `kind << 27 | slot << 16 |
-                /// routine`, in walk order.
-                pub grants: [u32; S / 2],
+                /// (06 "Granted abilities"): 4 B x (6 (S/2 - 1) + 2), one word
+                /// for each item the grant pool can hold, the count and a spare. Word 0
+                /// is the count; each of the rest is one grant, `kind << 27 |
+                /// slot << 16 | routine`, in walk order.
+                pub grants: [u32; GRANT_WORDS],
                 /// Can't-have masks per object in R (06): 16 B x S.
                 pub cant_have: [[u32; 4]; S],
                 /// Combat solver nodes (10): 12 B x S.
@@ -91,7 +97,7 @@ macro_rules! scratch {
                     walk_started: [0; S / 64],
                     walk_made: [CeEntry::ZERO; 64],
                     walk_members: [[0; S / 32]; 64],
-                    grants: [0; S / 2],
+                    grants: [0; GRANT_WORDS],
                     cant_have: [[0; 4]; S],
                     nodes: [FlowNode::ZERO; S],
                     arcs: [FlowArc::ZERO; 8 * S],

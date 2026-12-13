@@ -171,7 +171,7 @@ fn fork_bytes_match_the_ledger() {
     );
 }
 
-/// `Scratch`: 166,424 B at four seats, 304,544 B at eight (D2; 14 "Scratch";
+/// `Scratch`: 172,808 B at four seats, 317,328 B at eight (D2; 14 "Scratch";
 /// the layer-6 grant table is the derived pool's builder).
 #[test]
 fn scratch_rows_match_the_ledger() {
@@ -179,7 +179,7 @@ fn scratch_rows_match_the_ledger() {
         ("walk", 35_880, 71_760),
         ("walk_made", 2_048, 2_048),
         ("walk_members", 5_120, 10_240),
-        ("grants", 1_280, 2_560),
+        ("grants", 7_664, 15_344),
         ("cant_have", 10_240, 20_480),
         ("nodes", 7_680, 15_360),
         ("arcs", 61_440, 122_880),
@@ -204,8 +204,8 @@ fn scratch_rows_match_the_ledger() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Scratch<4, 640>>(), 166_424);
-    assert_eq!(size_of::<Scratch<8, 1280>>(), 304_544);
+    assert_eq!(size_of::<Scratch<4, 640>>(), 172_808);
+    assert_eq!(size_of::<Scratch<8, 1280>>(), 317_328);
 }
 
 /// The store is 64-aligned and a whole number of lines; `derived` is
