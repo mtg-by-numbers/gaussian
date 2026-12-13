@@ -20,6 +20,14 @@ sys.path.insert(0, HERE)
 import evidence as e  # noqa: E402
 
 LEDGER = "cr\tstatus\n100.1\tfollows\n100.2\tpartial\n100.3\tnot-impl\n100.4\tfollows\n"
+WIDE = ("cr\tstatus\thome\tmechanism\tpass\tfail\tdry\tfour_seat\tcert\tscenarios\tcredit\n"
+        "100.1\tfollows\th\tm\t1\t0\t0\t-\t-\ts\t-\n"
+        "100.2\tpartial\th\tm\t0\t0\t0\t-\t-\ts\tshared mutant\n"
+        "100.3\tnot-impl\th\tm\t0\t0\t0\t-\t-\ts\t-\n"
+        "700.1\tfollows\th\tm\t1\t0\t0\t-\t-\ts\tswitch-off only\n"
+        "700.2\tpartial\th\tm\t1\t1\t0\t-\t-\ts\t-\n"
+        "700.3\tn/a\th\tm\t0\t0\t0\t-\t-\ts\t-\n"
+        "700.4\tdeferred\th\tm\t0\t0\t0\t-\t-\ts\t-\n")
 BASELINE = {"commit": "a" * 40, "gate": {"mode": "enforce", "tolerance_pct": 2.0, "rows": ["t@4", "l@4"]},
             "results": [{"bench": "t", "seats": 4, "instructions": 100.0},
                         {"bench": "l", "seats": 4, "instructions": 50.0},
@@ -48,7 +56,18 @@ def tree(root, baseline=BASELINE, gate_rows=None):
 
 class Readers(unittest.TestCase):
     def test_ledger_counts_follows_over_all_ids(self):
-        self.assertEqual(e.ledger(LEDGER), {"proven": 2, "ids": 4})
+        got = e.ledger(LEDGER)
+        self.assertEqual((got["proven"], got["ids"]), (2, 4))
+
+    def test_ledger_keeps_every_status_and_the_shared_partials(self):
+        got = e.ledger(WIDE)
+        self.assertEqual({k: got[k] for k in ("proven", "partial", "shared", "not_impl", "na", "deferred", "ids")},
+                         {"proven": 2, "partial": 2, "shared": 1, "not_impl": 1, "na": 1, "deferred": 1, "ids": 7})
+
+    def test_ledger_splits_the_five_by_cr_section(self):
+        self.assertEqual(e.ledger(WIDE)["sections"], {
+            "1": {"proven": 1, "partial": 1, "not_impl": 1, "na": 0, "deferred": 0},
+            "7": {"proven": 1, "partial": 1, "not_impl": 0, "na": 1, "deferred": 1}})
 
     def test_ledger_absent_or_foreign_is_unmeasured(self):
         self.assertIsNone(e.ledger(None))
@@ -203,7 +222,7 @@ class Verbs(unittest.TestCase):
         with open(os.path.join(self.root, e.DATA_REL)) as f:
             doc = json.load(f)
         r = doc["rows"][0]
-        self.assertEqual(r["ledger"], {"proven": 2, "ids": 4})
+        self.assertEqual((r["ledger"]["proven"], r["ledger"]["ids"], r["ledger"]["partial"]), (2, 4, 1))
         self.assertEqual(r["census"], {"cards": 300, "compiled": 150})
         self.assertIsNone(r["mutants"])
         self.assertEqual(sorted(r["bench"]["rows"]), ["l@4", "t@4", "x@4"])
@@ -280,3 +299,90 @@ class Verbs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def lrow(date, proven=None, partial=None, not_impl=None, **more):
+    led = {"proven": proven, "ids": 3329, "partial": partial, "not_impl": not_impl, **more}
+    return {"commit": "c" * 40, "date": date + "T10:00:00Z", "ledger": {k: v for k, v in led.items() if v is not None}}
+
+
+class Burndown(unittest.TestCase):
+    SEEDS = [lrow("2026-11-29", partial=0, not_impl=2573), lrow("2026-12-01", 600, 90, 2055),
+             lrow("2026-12-13", 1330, 400, 795)]
+
+    def test_the_committed_seed_rows_are_the_three_of_the_issue(self):
+        got = [(r["date"][:10], r["ledger"].get("partial"), r["ledger"].get("not_impl"))
+               for r in e.load_seeds(os.path.join(ROOT, e.SEEDS_REL))]
+        self.assertEqual(got, [("2026-11-29", 0, 2573), ("2026-12-01", 90, 2055), ("2026-12-13", 400, 795)])
+
+    def test_series_merges_seeds_under_the_days_real_row(self):
+        real = [lrow("2026-12-01", 611, 91, 2000), lrow("2026-12-12", 1299)]
+        got = e.series(real, self.SEEDS)
+        self.assertEqual([d for d, _ in got], ["2026-11-29", "2026-12-01", "2026-12-12", "2026-12-13"])
+        self.assertEqual(got[1][1]["partial"], 91)
+
+    def test_an_older_row_is_not_measured_not_zero(self):
+        got = dict(e.series([lrow("2026-12-12", 1299)], []))
+        self.assertIsNone(e.open_ids(got["2026-12-12"]))
+        self.assertEqual(e.open_ids({"partial": 400, "not_impl": 795}), (400, 795))
+
+    def test_newest_numbers_come_from_the_newest_row_that_has_them(self):
+        text = e.render({"rows": [lrow("2026-12-12", 1299)]}, self.SEEDS)
+        self.assertIn("1,330 proven", text)
+        self.assertIn("400 partial", text)
+        self.assertIn("795 not-impl", text)
+        self.assertIn("On 2026-12-13:", text)
+
+    def test_shared_partials_are_named_beside_partial(self):
+        text = e.render({"rows": [lrow("2026-12-12", 1330, 400, 795, shared=60)]}, [])
+        self.assertIn("400 partial (60 on a shared wrong engine)", text)
+
+    def test_table_by_section_has_the_five_columns(self):
+        sec = {"7": {"proven": 5, "partial": 2, "not_impl": 3, "na": 1, "deferred": 4}}
+        text = e.render({"rows": [lrow("2026-12-12", 8, 2, 3, sections=sec)]}, [])
+        self.assertIn("| Section | Proven | Partial | Not-impl | N/a | Deferred |", text)
+        self.assertIn("| 7xx Additional rules | 5 | 2 | 3 | 1 | 4 |", text)
+
+    def test_no_section_split_says_not_measured(self):
+        text = e.render({"rows": [lrow("2026-12-12", 8, 2, 3)]}, [])
+        self.assertIn(f"By section: {e.UNMEASURED}", text)
+
+    def test_figure_is_colour_svg_with_light_and_dark_and_the_mark(self):
+        svg = e.burndown_svg(e.series([lrow("2026-12-12", 1299)], self.SEEDS))
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn("prefers-color-scheme: dark", svg)
+        self.assertNotIn("monospace", svg)
+        self.assertIn("2026-12-08", svg)
+        self.assertIn("one kill began to count for one id", svg)
+        self.assertIn("<polygon", svg)  # stacked areas
+        self.assertIn("not-impl: 2,573", svg)  # a figure title carries the number it draws
+
+    def test_figure_numbers_are_the_rows(self):
+        svg = e.burndown_svg(e.series([], self.SEEDS))
+        for n in ("600", "1,330", "400", "795", "2,055"):
+            self.assertIn(n, svg)
+        self.assertNotIn("1,299", svg)
+
+    def test_stale_note_after_three_days(self):
+        rows = [lrow("2026-12-12", 1)]
+        self.assertEqual(e.stale_note(rows, "2026-12-15"), "")
+        note = e.stale_note(rows, "2026-12-16")
+        self.assertIn("4 days old", note)
+        self.assertIn("2026-12-12", note)
+        self.assertEqual(e.stale_note([], "2026-12-16"), "")
+
+    def test_append_writes_the_figure_and_check_covers_it(self):
+        root = scratch()
+        try:
+            tree(root, gate_rows=["x@4"])
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(e.main(["append", "--commit", "c" * 40, "--date", "2026-12-06T10:00:00Z"], root=root), 0)
+                self.assertEqual(e.main(["--check"], root=root), 0)
+            fig = os.path.join(root, e.FIGURE_REL)
+            self.assertTrue(os.path.exists(fig))
+            with open(fig, "w") as f:
+                f.write("stale")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(e.main(["--check"], root=root), 1)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)

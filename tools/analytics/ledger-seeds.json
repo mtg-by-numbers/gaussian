@@ -1,0 +1,9 @@
+{
+ "doc": "tools/analytics/evidence.py: the days before the ledger split was kept; a real row of the same day replaces its seed",
+ "rows": [
+  {"date": "2026-11-29", "ledger": {"not_impl": 2573, "partial": 0}},
+  {"date": "2026-12-01", "ledger": {"not_impl": 2055, "partial": 90, "proven": 600}},
+  {"date": "2026-12-13", "ledger": {"not_impl": 795, "partial": 400, "proven": 1330}}
+ ],
+ "schema": 1
+}

@@ -29,7 +29,13 @@ no cheap source stays "not yet measured", never a zero. Each number names the mi
   python3 -I tools/analytics/evidence.py sum-mutants FILE...
         print one mutants summary adding the `status=ok` ones (the pins workflow sums the day's report runs)
   python3 -I tools/analytics/evidence.py page     write that section from the history
-  python3 -I tools/analytics/evidence.py --check  exit 1 when that section is stale
+  python3 -I tools/analytics/evidence.py --check  exit 1 when that section or the figure is stale
+
+The ledger number is the whole split: proven, partial (and how many of those are on a shared wrong
+engine), not-impl, n/a and deferred, in all and by CR section. Rows before the split keep only proven
+and read "not measured" for the rest; the three seed rows (tools/analytics/ledger-seeds.json) stand in
+for the days before it and give way to a real row of the same day. The section holds the newest numbers,
+the table by section and the burndown figure (docs/img/analytics-burndown.svg, tools/analytics/burndown.py).
 
 The section sits between BEGIN and END in docs/compliance.md; nothing else on that page is touched.
 
@@ -42,12 +48,14 @@ import json
 import os
 import subprocess
 import sys
+from datetime import date
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
-import analytics  # noqa: E402  (the ledger reader)
+import analytics  # noqa: E402  (the section names)
+import burndown  # noqa: E402  (the figure)
 import regress  # noqa: E402  (the gated rows)
 
 DATA_REL = os.path.join("docs", "hld", "spec", "evidence.json")
@@ -60,8 +68,13 @@ CENSUS_REL = os.path.join("crates", "gx-compile", "tests", "census.counts")
 BASELINE_REL = os.path.join("docs", "hld", "spec", "bench-baseline.json")
 PARITY_REL = os.path.join("docs", "hld", "spec", "parity-latest.json")
 GATE_ROWS_REL =os.path.join("tools", "bench", "gate-rows.json")
+FIGURE_REL = os.path.join("docs", "img", "analytics-burndown.svg")
+SEEDS_REL = os.path.join("tools", "analytics", "ledger-seeds.json")
+MARK = ("2026-12-08", "one kill began to count for one id only (#3507)")
+STALE_DAYS = 3
 SCHEMA = 1
 UNMEASURED = "not yet measured"
+FIVE = ("proven", "partial", "not_impl", "na", "deferred")
 MILESTONES = {
     "ledger": "Cross-engine proof and ledger",
     "mutants": "Cross-engine proof and ledger",
@@ -109,11 +122,27 @@ def read_json(path):
 
 
 def ledger(text):
-    """{"proven", "ids"} from gx-ledger's TSV (the analytics reader), or None."""
-    got = analytics.ledger_from_tsv(text) if text else None
-    if not got or not got.get("ids"):
+    """The ledger split from gx-ledger's TSV, or None: {"proven", "ids", "partial", "shared" (partial on a
+    shared wrong engine), "not_impl", "na", "deferred", "sections"} with the same five by CR section."""
+    lines = (text or "").strip().split("\n")
+    head = lines[0].split("\t")
+    if head[:2] != ["cr", "status"] or len(lines) < 2:
         return None
-    return {"proven": got["follows"], "ids": got["ids"]}
+    credit = head.index("credit") if "credit" in head else None
+    key = {"follows": "proven", "partial": "partial", "not-impl": "not_impl", "n/a": "na", "deferred": "deferred"}
+    out = {"proven": 0, "ids": 0, "partial": 0, "shared": 0, "not_impl": 0, "na": 0, "deferred": 0, "sections": {}}
+    for line in lines[1:]:
+        c = line.split("\t")
+        if len(c) < 2 or c[1] not in key:
+            continue
+        k = key[c[1]]
+        out["ids"] += 1
+        out[k] += 1
+        sec = out["sections"].setdefault(c[0][:1], dict.fromkeys(FIVE, 0))
+        sec[k] += 1
+        if k == "partial" and credit is not None and len(c) > credit and c[credit] == "shared mutant":
+            out["shared"] += 1
+    return out if out["ids"] else None
 
 
 def mutants(text):
@@ -265,6 +294,44 @@ def put(doc, new, fallback=None):
     return doc
 
 
+def load_seeds(path):
+    """The seed rows: the days before the split was kept (a list of rows with a date and a ledger)."""
+    doc = read_json(path)
+    rows = (doc or {}).get("rows") if isinstance(doc, dict) else None
+    return [r for r in rows or [] if isinstance(r, dict) and r.get("date") and isinstance(r.get("ledger"), dict)]
+
+
+def series(rows, seeds):
+    """[(day, ledger)] oldest first: the real rows with a ledger, and a seed row for each day with no real row."""
+    by = {(r.get("date") or "")[:10]: r.get("ledger") for r in seeds}
+    by.update({(r.get("date") or "")[:10]: r["ledger"] for r in rows if r.get("ledger")})
+    return sorted((d, led) for d, led in by.items() if d)
+
+
+def open_ids(led):
+    """(partial, not-impl) of a ledger number, or None for a row from before the split (not measured)."""
+    if not led or led.get("partial") is None or led.get("not_impl") is None:
+        return None
+    return led["partial"], led["not_impl"]
+
+
+def burndown_svg(points):
+    return burndown.svg([(d, {"proven": led.get("proven"), "partial": led.get("partial"), "not_impl": led.get("not_impl")})
+                         for d, led in points], MARK)
+
+
+def stale_note(rows, today):
+    """A line for the top of the page when the newest row is over STALE_DAYS days older than `today`, else ""."""
+    days = [(r.get("date") or "")[:10] for r in rows if r.get("date")]
+    if not days:
+        return ""
+    age = (date.fromisoformat(today[:10]) - date.fromisoformat(max(days))).days
+    if age <= STALE_DAYS:
+        return ""
+    return (f"> **Out of date.** The newest row of the evidence history is {age} days old ({max(days)}); the "
+            "numbers on this page are not today's.")
+
+
 def dump(doc):
     return json.dumps(doc, indent=1, sort_keys=True) + "\n"
 
@@ -318,9 +385,35 @@ def trend(rows):
                    + " | ".join(cell(n, r) for n in ORDER) + " |" for r in reversed(rows)]
 
 
-def render(doc):
+def where_it_stands(ser):
+    """The newest ledger numbers, the table by CR section and the burndown figure (the lines of "Burndown")."""
+    out = []
+    now = next(((d, led) for d, led in reversed(ser) if open_ids(led)), None)
+    if not now:
+        return out + [f"Partial and not-impl: {UNMEASURED}.", ""]
+    day, led = now
+    shared = f" ({led['shared']:,} on a shared wrong engine)" if led.get("shared") else ""
+    proven = f"{led['proven']:,} proven, " if led.get("proven") is not None else ""
+    rest = "".join(f", {led[k]:,} {w}" for k, w in (("na", "n/a"), ("deferred", "deferred")) if led.get(k) is not None)
+    out += [f"On {day}: {proven}{led['partial']:,} partial{shared}, {led['not_impl']:,} not-impl{rest}. "
+            "A row from before the split keeps only its proven count; its partial and not-impl read "
+            f"\"{UNMEASURED}\".", ""]
+    secs = led.get("sections")
+    if secs:
+        out += ["| Section | Proven | Partial | Not-impl | N/a | Deferred |", "|---|---|---|---|---|---|"]
+        out += [f"| {k}xx {analytics.SECTIONS.get(k, '')} | " + " | ".join(f"{secs[k].get(n, 0):,}" for n in FIVE) + " |"
+                for k in sorted(secs)]
+    else:
+        out.append(f"By section: {UNMEASURED}.")
+    out += ["", "![Open rule ids by day: partial and not-impl stacked, with the proven line]"
+            "(img/analytics-burndown.svg)", "",
+            f"The dashed mark is {MARK[0]}, when {MARK[1]}.", ""]
+    return out
+
+
+def render(doc, seeds=()):
     rows = doc["rows"]
-    out = [
+    out = where_it_stands(series(rows, seeds)) + [
         "## Evidence over time",
         "",
         "How much each milestone is proven, as numbers, one row per day. Each number is read from the tool",
@@ -383,9 +476,18 @@ def write(path, text):
 def main(argv=None, root=ROOT):
     argv = sys.argv[1:] if argv is None else argv
     data, page = os.path.join(root, DATA_REL), os.path.join(root, PAGE_REL)
+    figure = os.path.join(root, FIGURE_REL)
+    seeds = load_seeds(os.path.join(root, SEEDS_REL))
+
+    def figure_text(doc):
+        return burndown_svg(series(doc["rows"], seeds))
     if argv == ["--check"]:
-        if read(page) != splice(read(page), render(load(data))):
+        doc = load(data)
+        if read(page) != splice(read(page), render(doc, seeds)):
             print(f"evidence: {PAGE_REL} is stale (or lacks its markers): python3 -I tools/analytics/evidence.py page")
+            return 1
+        if read(figure) != figure_text(doc):
+            print(f"evidence: {FIGURE_REL} is stale: python3 -I tools/analytics/evidence.py page")
             return 1
         return 0
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -403,14 +505,19 @@ def main(argv=None, root=ROOT):
         sys.stdout.write(sum_mutants([read(p) for p in a.files]))
         return 0
     if a.verb == "page":
-        return 0 if write_section(page, render(load(data))) else 1
+        doc = load(data)
+        if not write_section(page, render(doc, seeds)):
+            return 1
+        write(figure, figure_text(doc))
+        return 0
     new = row(root, a.commit, a.date, a.ledger, a.mutants, a.parity, a.bench, a.nostall)
     if a.verb == "row":
         print(json.dumps(new, sort_keys=True))
         return 0
     doc = put(load(data), new, lambda: earlier_baseline(root))
-    if not write_section(page, render(doc)):
+    if not write_section(page, render(doc, seeds)):
         return 1
+    write(figure, figure_text(doc))
     write(data, dump(doc))
     print(f"evidence: {(new['commit'] or '')[:12]} {(new['date'] or '')[:10]}: {len(doc['rows'])} rows")
     return 0

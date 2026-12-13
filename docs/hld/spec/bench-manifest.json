@@ -101,7 +101,7 @@
     ["card-reach", "156", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.8", "8", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["card-reach", "151", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.9", "9", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["card-reach", "153", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.0", "0", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["card-reach", "138", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.follows", "follows", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
+    ["card-reach", "138", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.1", "1", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["card-reach", "126", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.2", "2", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["card-reach", "109", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.3", "3", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["every-reason-a-card-does-not-compile", "1,708", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.0", "0", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
@@ -219,7 +219,7 @@
     ["every-reason-a-card-does-not-compile", "205", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.100", "100", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["every-reason-a-card-does-not-compile", "205", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.100", "100", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["every-reason-a-card-does-not-compile", "205", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.100", "100", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["every-reason-a-card-does-not-compile", "204", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.not-impl", "not-impl", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
+    ["every-reason-a-card-does-not-compile", "204", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.103", "103", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["every-reason-a-card-does-not-compile", "197", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.104", "104", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["every-reason-a-card-does-not-compile", "197", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.104", "104", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["every-reason-a-card-does-not-compile", "197", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.104", "104", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
@@ -289,7 +289,7 @@
     ["every-reason-a-card-does-not-compile", "100", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.16", "16", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["every-reason-a-card-does-not-compile", "100", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.16", "16", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["every-reason-a-card-does-not-compile", "153", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.0", "0", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["every-reason-a-card-does-not-compile", "138", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.follows", "follows", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
+    ["every-reason-a-card-does-not-compile", "138", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.1", "1", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["every-reason-a-card-does-not-compile", "126", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.2", "2", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["every-reason-a-card-does-not-compile", "109", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.3", "3", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"]
    ]
@@ -303,22 +303,6 @@
    "tools": "counts from gx-ledger, the card census test and the review reports at that commit; instruction counts copied from the bench baseline measured at `921ff6e8f4`",
    "whole_page": true,
    "rows": [
-    ["rule-ledger", "1x", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.deferred", "deferred", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "138", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.follows", "follows", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "292", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.not-impl", "not-impl", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "2x", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.partial", "partial", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "3x", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.deferred", "deferred", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "113", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.not-impl", "not-impl", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "4x", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.n/a", "n/a", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "5x", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.209", "209", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "6x", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.deferred", "deferred", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "204", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.not-impl", "not-impl", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "7x", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.n/a", "n/a", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "196", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.follows", "follows", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "1,215", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.not-impl", "not-impl", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "8x", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.154", "154", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "145", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.deferred", "deferred", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
-    ["rule-ledger", "9x", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.134", "134", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"]
    ]
   },
   "docs/bench/README.md": {

@@ -683,15 +683,16 @@ def page_texts(data):
     def head(title, what):
         return [f"# {title}", "", f"{what} Part of [analytics](../analytics.md); the newest row is {stamp}.", ""]
 
+    # one source (#4807): the ledger's numbers, by status and CR section, and their burndown live on the
+    # compliance page, written from the evidence row (tools/analytics/evidence.py); this page only points there
     ledger = ["# Analytics: the rule ledger", "",
-        "A rule id follows only when a passing scenario cites it and a deliberately wrong engine fails",
-        "that scenario ([16](../hld/16-scenarios.md)). The table splits today's row by CR section; the trend is on",
-        f"[analytics](../analytics.md#trends); the newest row is {stamp}.", ""]
-    ledger += ["## Rule ledger", ""]
-    if led.get("sections"):
-        ledger += fold("Full numbers: rule ids by CR section", ["Section"] + STATUSES,
-                       [[f"{k}xx {SECTIONS.get(k, '')}"] + [num(led["sections"][k].get(st, 0)) for st in STATUSES]
-                        for k in sorted(led["sections"])])
+              "A rule id follows only when a passing scenario cites it and a deliberately wrong engine fails",
+              "that scenario ([16](../hld/16-scenarios.md)). The trend of the ids that follow is on",
+              "[analytics](../analytics.md#trends).", "",
+              "## Rule ledger", "",
+              "The rule ids by status and CR section, and the burndown of the open ids (partial and not-impl) by day,",
+              "are on [Where the ledger stands](../compliance.md#where-the-ledger-stands): one page, one source, so",
+              "that two pages never show different numbers.", ""]
     reach_ = ["# Analytics: card reach", ""]
     body = reach(cen)
     body = [l.replace("](hld/", "](../hld/") for l in body]

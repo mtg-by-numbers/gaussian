@@ -290,6 +290,11 @@ class Page(unittest.TestCase):
         self.assertIn("## Card reach", texts["card-reach"])
         self.assertIn("## Rule ledger", texts["rule-ledger"])
 
+    def test_the_rule_ledger_page_is_a_link_to_the_one_source_with_no_numbers_of_its_own(self):
+        text = a.page_texts({"rows": [_row("a", 10, 20)]})["rule-ledger"]
+        self.assertIn("(../compliance.md#where-the-ledger-stands)", text)
+        self.assertFalse(re.search(r"\d[\d,]{2,}", re.sub(r"\]\([^)]*\)", "]", text.replace("[16]", ""))), text)
+
     def test_every_tile_links_a_section_that_exists(self):
         texts = a.page_texts({"rows": [_row("a", 10, 20)]})
         for href, frag in re.findall(r'class="stat" href="([^#"]+)\.html#([^"]+)"', texts["summary"]):
