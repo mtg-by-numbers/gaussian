@@ -3,13 +3,12 @@
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
-//! | `Discard::Cards { One(p), Fixed(n), random: false }` effect `i` that a later `Moved(i)` or `MovedWhere(i, f)` reads | `ADD rK, seat, #(n << 8)`; `CHOOSE_HAND sN, #0, rK`; `MOVE_SET sN, #3, #4`: the discarding player picks exactly `n` cards (every card when the hand holds fewer, CR 609.3) as one pick list, and one batch with cause discard puts them into their owners' graveyards, as `DISCARD` does; `sN` then holds the cards that reached the graveyard | 701.9a, 701.9b, 101.3 |
+//! | `Discard::Cards { One(p), Fixed(n), random: false }` effect `i` that a later `Moved(i)` or `MovedWhere(i, f)` reads | `ADD rK, seat, #(n << 8)`; `CHOOSE_HAND sN, #0, rK`; `MOVE_SET sN, #3, #4`: the discarding player picks exactly `n` cards (every card when the hand holds fewer, CR 609.3) as one pick list, and one batch with cause discard puts them into their owners' graveyards, as `DISCARD` does; `sN` then holds the cards discarded, wherever a replacement sent them (CR 702.35a) | 701.9a, 701.9b, 101.3 |
 //! | `Discard::Cards { One(p), Count(p's hand) }` ("discard your hand") | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ ...; SET_ADD sN, r, #0; NEXT`; `MOVE_SET sN, #3, #4`: every card, no choice | 701.9a, 101.3 |
 //!
-//! The reads are those of a mill (`routine::mill_this_way`): a discarded card
-//! is in the graveyard, so a count, a sum or a move over the set tests the
-//! cards there, and a card a replacement sent elsewhere is not in the set
-//! (CR 614.1a). A discard by several players, a count that is neither a
+//! A card a replacement sent elsewhere (madness exiles it) was still
+//! discarded, so it stays in the set (CR 702.35a); a count, a sum or a move
+//! over the set tests the cards where they now are. A discard by several players, a count that is neither a
 //! constant of 1 to 31 nor the hand, one in a batch (the choice suspends the
 //! routine) or at random refuse by name.
 //!
