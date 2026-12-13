@@ -61,6 +61,18 @@ fn a_chosen_type_unit_has_the_of_type_attribute_and_the_placeholder_class() {
     assert_eq!(words(&compile(&both, &st).expect("compiles")), [(1, 5, 2 | 4 | 8)]);
 }
 
+/// An ability in any zone is `OF_TYPE_ABILITY` alone, without `OF_TYPE`: the wrong shape is a unit
+/// of an ability on the battlefield only.
+#[test]
+fn an_ability_in_any_zone_is_the_ability_attribute_alone() {
+    let mut c = land(Mana::C, ChosenUse::SpellOrAbility, Some(Choose::CreatureType));
+    let Ability::Activated { body, .. } = &mut c.abilities[0] else { unreachable!() };
+    let Effect::AddManaMore(m) = &mut body.effects[0] else { unreachable!() };
+    m.ability_any_zone = true;
+    let row = compile(&c, &Subtypes::default()).expect("compiles");
+    assert_eq!(words(&row), [(1, 5, 2 | 8)]);
+}
+
 /// One mana of any colour is split into five abilities (CR 605.1a), each keeping the limit.
 #[test]
 fn any_colour_splits_into_five_abilities_that_keep_the_limit() {

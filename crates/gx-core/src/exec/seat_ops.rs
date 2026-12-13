@@ -186,7 +186,7 @@ impl Exec<'_> {
         // CR 607.2d, 106.6: mana limited to creature spells of the chosen type
         // takes the rank of the creature type the source chose; none adds
         // nothing (CR 106.5).
-        let rank = if mana::attr(mana::key_of(w)) & mana::OF_TYPE != 0 {
+        let rank = if mana::of_type(mana::attr(mana::key_of(w))) {
             let ty = crate::chosen::marks(g, self.ctx_of(Ctx::Source)).ty;
             let rank = self.work.derive.prog.creature_rank(ty);
             // A chosen type the program gave no rank (more named types than

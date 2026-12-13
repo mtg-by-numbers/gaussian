@@ -180,7 +180,7 @@ fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Option<u8> {
     let w = potential::yield_raw(op, consts)?;
     let key = unit::key_of(w);
-    let w = if unit::ty(key) == unit::CHOSEN || unit::attr(key) & unit::OF_TYPE != 0 {
+    let w = if unit::ty(key) == unit::CHOSEN || unit::of_type(unit::attr(key)) {
         let c = *chosen.get_or_insert_with(|| potential::chosen_ty(cx, si));
         potential::yield_chosen(op, consts, (c, false))?
     } else {

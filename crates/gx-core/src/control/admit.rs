@@ -312,20 +312,46 @@ pub fn typed_bits(
     })
 }
 
-/// [`typed_bits`] of an ability of the creature whose `chars` entry is `e`, for a
-/// readout: 0 off the battlefield, with no entry or on a stall.
+/// The mask bits of the ability of a creature of card types `types` and creature
+/// types `subs` (`all`: every one): on the battlefield [`typed_bits`] of an
+/// ability, elsewhere the same ranks with both kind bits, which only mana that
+/// pays an ability in any zone takes (CR 109.2c, 113.7, 602.2b). 0 for a
+/// non-creature, and on a stall for more than five types.
+pub fn typed_source(
+    prog: &dyn Program,
+    types: u16,
+    subs: &[u16],
+    all: bool,
+    on_bf: bool,
+) -> Result<u128, StepError> {
+    // The wrong engine reads an ability in any zone as one of a permanent.
+    if !on_bf && gx_state::mutant::on("chosen-mana-any-zone-lost") {
+        return Ok(0);
+    }
+    let m = typed_bits(prog, types, subs, all, true)?;
+    // The wrong engine treats a card in a hand like a permanent.
+    let off = !on_bf && !gx_state::mutant::on("chosen-mana-ability-zone-ignored");
+    Ok(if off && m != 0 {
+        m | 1u128 << crate::mana::typed::SPELL
+    } else {
+        m
+    })
+}
+
+/// [`typed_source`] of the creature whose `chars` entry is `e`, for a readout: 0
+/// with no entry or on a stall.
 pub fn typed_ability(
     prog: &dyn Program,
     e: Option<&gx_state::store::d06_layers::ChEntry>,
     on_bf: bool,
 ) -> u128 {
-    let Some(e) = e.filter(|_| on_bf) else {
+    let Some(e) = e else {
         return 0;
     };
     let all = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
     let subs = gx_view::chars::subtypes(prog, e);
     let types = gx_view::chars::types(e);
-    typed_bits(prog, types, &subs, all, true).unwrap_or(0)
+    typed_source(prog, types, &subs, all, on_bf).unwrap_or(0)
 }
 
 /// The mask the ability of the object in `slot` pays: its zone (battlefield
@@ -352,11 +378,7 @@ fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let all_creature = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
     let subs = gx_view::chars::subtypes(prog, &e);
     let types = gx_view::chars::types(&e);
-    let typed = if on_bf {
-        typed_bits(prog, types, &subs, all_creature, true)?
-    } else {
-        0
-    };
+    let typed = typed_source(prog, types, &subs, all_creature, on_bf)?;
     Ok(typed
         | mask_with(
             None,
