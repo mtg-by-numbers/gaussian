@@ -63,6 +63,10 @@ group! {
     /// commander's tax (CR 903.8, 700.2h, 601.2f). Engine point
     /// `mode-listing-no-tax`.
     ModeListingNoTax,
+    /// A cast from exile under a permission is listed with the printed cost
+    /// alone, though no costly mode can be paid (CR 601.3, 700.2h, 702.172a).
+    /// Engine point `origin-mode-cost-unchecked`.
+    OriginModeCostUnchecked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -91,6 +95,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::SpreeListedUnpayable, "spree-listed-unpayable"),
     (M::ModeListingNoTax, "mode-listing-no-tax"),
+    (M::OriginModeCostUnchecked, "origin-mode-cost-unchecked"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -201,6 +206,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["903.8"],
         &["a-commander-with-costly-modes-is-not-listed-when-the-tax-cannot-be-paid"],
     ),
+    (
+        M::OriginModeCostUnchecked,
+        &["702.172a"],
+        &["a-spell-with-costly-modes-cast-from-exile-needs-one-payable-mode"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -235,6 +245,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FilteredCountIgnoresFilter, "gx-core::control::cast::affinity"),
     (M::SpreeListedUnpayable, "gx-core::control::cast::mode_cost"),
     (M::ModeListingNoTax, "gx-core::control::cast::mode_cost"),
+    (M::OriginModeCostUnchecked, "gx-core::control::cast::origin"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
