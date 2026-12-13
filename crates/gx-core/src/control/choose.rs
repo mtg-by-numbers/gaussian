@@ -389,12 +389,16 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         super::cast::convoke::Ops(cx).deliver(f, cast_f)?;
         return Ok(Flow::Continue);
     }
+    let dest = cx.read(at + DEST, 2) as u16;
     let n = deliver_all(cx, f)?;
     cx.pop()?;
     // The object picks are one batch through `act`, after the pop, so a
     // batch that waits in a `Replace` frame sits above the destination
     // (CR 514.1, 101.4; D4, W4-2).
-    step::propose(cx, f.at, n)?;
+    let done = step::propose(cx, f.at, n)?;
+    if ck & kind::GRAVE_ZONE != 0 && n > 0 {
+        super::cast::cost_link::delve(cx, dest, n, done)?;
+    }
     Ok(Flow::Continue)
 }
 
