@@ -81,6 +81,18 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     legal_from(cx, spec, v, (by, source), colours, source)
 }
 
+/// Engine point (CR 109.2): a type word with no zone also names the graveyards.
+#[inline]
+pub(crate) fn widened(zones: u8) -> u8 {
+    if zones & !Target::YOURS == 1 << zone_code::BATTLEFIELD
+        && gx_state::mutant::on("type-word-names-graveyard")
+    {
+        zones | 1 << zone_code::GRAVEYARD
+    } else {
+        zones
+    }
+}
+
 /// Resolves `v` to `(slot_index, zone, controller, layout_seats)` when it is a
 /// live, phased-in object in a zone `spec` names.
 #[inline]
@@ -102,7 +114,7 @@ fn resolve_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return None;
     }
     let code = code_of(z, n)?;
-    if spec.zones & (1 << code) == 0 {
+    if widened(spec.zones) & (1 << code) == 0 {
         return None;
     }
     Some((si, z, ctl, n))

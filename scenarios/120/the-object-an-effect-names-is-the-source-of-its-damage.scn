@@ -1,0 +1,31 @@
+# A spell or ability names the object that deals its damage (CR 120.2b): an
+# artifact the effect names is the source, so a creature with protection from
+# artifacts takes none of it, while one without takes it.
+scenario the-object-an-effect-names-is-the-source-of-its-damage
+cites 120.2b
+source cr-rule 120.2b
+seats 4
+format commander
+tag damage protection
+def "Brass Urn" artifact
+def "Veiled Bear" creature 2/4 protection-from "artifact"
+def "Stone Bear" creature 2/4
+
+[setup]
+card p1 battlefield "Brass Urn" as @urn
+card p2 battlefield "Veiled Bear" as @veiled
+card p3 battlefield "Stone Bear" as @bare
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @urn @veiled 2
+p1 op DEAL_DAMAGE @urn @bare 2
+
+[expect]
+damage @veiled 0
+damage @bare 2

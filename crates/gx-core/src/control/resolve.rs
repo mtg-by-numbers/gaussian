@@ -286,6 +286,30 @@ fn resolve_ctx<G: GameStore>(
     (ctx, source, triggered)
 }
 
+/// CR 709.3b: a wrong engine resolves the half of a split spell that was not
+/// cast (debug builds only).
+#[cfg(debug_assertions)]
+fn other_half<'p>(
+    prog: &'p dyn gx_view::derive::Program,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+) -> Option<gx_prog::spell::Spell<'p>> {
+    let half = s.cast_as == gx_state::event::emit::cast_as::HALF && matches!(s.face, 1 | 2);
+    if half && gx_state::mutant::on("other-half-on-stack") {
+        return prog.spell(s.card, 3 - s.face);
+    }
+    None
+}
+
+/// No wrong engine outside debug builds.
+#[cfg(not(debug_assertions))]
+#[inline(always)]
+fn other_half<'p>(
+    _: &'p dyn gx_view::derive::Program,
+    _: &gx_state::store::d01_store_identity_zones::Slot,
+) -> Option<gx_prog::spell::Spell<'p>> {
+    None
+}
+
 /// The routine a stack object resolves with, chosen by the object's kind
 /// so a routine id never reaches another kind's table (CR 608.2): a spell (no source) its spell
 /// routine, an
@@ -300,7 +324,7 @@ pub fn effect_of<'p>(
     use gx_state::event::push_ability::{ACTIVATED, PROGRAM};
     let r = s.stack_ability;
     if s.stack_source == 0 {
-        prog.spell_by_routine(r)
+        other_half(prog, s).or_else(|| prog.spell_by_routine(r))
     } else if s.stack_source == gx_state::event::emit::SOURCELESS
         && r == crate::trigger::inherent::RING_ATTACK_LOOT
     {

@@ -46,6 +46,17 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
     false
 }
 
+/// The seat whose graveyard a from-graveyard choice of `seat` reads: its own.
+/// Engine point (CR 702.66a): the next seat's, so delve exiles from the wrong
+/// player's graveyard. Debug builds only.
+#[inline(always)]
+fn yard_seat<G: EmitStore>(g: &mut G, seat: u8) -> usize {
+    if gx_state::mutant::on("delve-from-next-graveyard") {
+        return (usize::from(seat) + 1) % g.regions().n.max(1);
+    }
+    usize::from(seat)
+}
+
 /// The own zone of a from-hand or from-graveyard choice at `at`
 /// ([`kind::HAND_ZONE`], [`kind::GRAVE_ZONE`]) for `seat`: its candidates are
 /// cards there, not the permanents it controls. `None` for a permanent choice.
@@ -53,7 +64,7 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
 fn own_zone<G: EmitStore>(g: &mut G, at: usize, seat: u8) -> Option<u8> {
     let ck = byte(g, at + CKIND);
     if ck & super::kind::GRAVE_ZONE != 0 {
-        Some(zone::graveyard(usize::from(seat)))
+        Some(zone::graveyard(yard_seat(g, seat)))
     } else if ck & super::kind::HAND_ZONE != 0 {
         Some(zone::hand(usize::from(seat)))
     } else {
@@ -164,7 +175,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // A from-hand or from-graveyard choice (`own`, the frame's zone bit)
     // marks the chooser's own cards there (CR 608.2d, 400.3).
     let field = if own & super::kind::GRAVE_ZONE != 0 {
-        zone::graveyard(usize::from(seat))
+        zone::graveyard(yard_seat(cx.g, seat))
     } else if own & super::kind::HAND_ZONE != 0 {
         zone::hand(usize::from(seat))
     } else {

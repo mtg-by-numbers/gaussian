@@ -1,0 +1,63 @@
+# Four seats. CR 702.179d: the inherent speed-up triggers when one or more
+# opponents lose life during the player's turn, so the player's own life loss
+# does not raise their speed. A real Start your engines! permanent (Oracle id
+# 791b8ac8-8db8-44b4-8c85-fcc9017c17ef) gives +1/+2 only at speed 4. p1 loses
+# 1 life each turn, then an opponent does: speed rises 1 -> 2 -> 3, and the
+# third turn's own loss leaves it at 3 (power 2) until an opponent's loss
+# makes it 4 (power 3).
+scenario a-players-own-life-loss-does-not-raise-their-speed
+cites 702.179d
+source cr-rule 702.179d
+seats 4
+format commander
+tag keyword trigger continuous oracle multiplayer
+def "Engine Runner" oracle 791b8ac8-8db8-44b4-8c85-fcc9017c17ef
+
+[setup]
+card p1 battlefield "Engine Runner" as @runner
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+
+[expect]
+power @runner 2
+
+[actions]
+p1 op LOSE_LIFE p1 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @runner p3
+p1 pass-to p1 main2
+p1 pass-to p1 main1
+p1 op LOSE_LIFE p1 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @runner p4
+p1 pass-to p1 main2
+p1 pass-to p1 main1
+p1 op LOSE_LIFE p1 1
+p1 pass-to p1 begin-combat
+
+[expect]
+power @runner 2
+toughness @runner 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @runner p2
+p1 pass-to p1 main2
+
+[expect]
+power @runner 3
+toughness @runner 3

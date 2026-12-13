@@ -166,6 +166,13 @@ impl Exec<'_> {
                 op: Opcode::DealDamage,
             });
         }
+        // Engine point (CR 120.2b): the damage is dealt by the object it hits,
+        // not by the one the spell or ability names.
+        let src = if to >= SEAT_LIMIT && gx_state::mutant::on("damage-source-is-recipient") {
+            to
+        } else {
+            src
+        };
         if to < SEAT_LIMIT {
             Self::seat(g, to, pc, Opcode::DealDamage)?;
         } else if live(g, to).is_none() {

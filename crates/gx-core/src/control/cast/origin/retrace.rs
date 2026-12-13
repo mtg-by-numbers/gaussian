@@ -63,6 +63,18 @@ pub(in crate::control::cast) const DISCARD_LAND: Leg = Leg {
     filter: LAND_FILTER,
 };
 
+/// The discard leg: a land card; the engine point (CR 702.81a) discards any
+/// card. Debug builds only.
+fn land_leg() -> Leg {
+    if gx_state::mutant::on("retrace-discards-any-card") {
+        return Leg {
+            filter: Filter::ANY,
+            ..DISCARD_LAND
+        };
+    }
+    DISCARD_LAND
+}
+
 /// Rewrites `(FACE, YARD)` into printed face `0` with cast-as mode [`RETRACE`];
 /// leaves every other `(face, cast_as)` unchanged.
 pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8) {
@@ -80,7 +92,7 @@ pub(in crate::control::cast) fn leg<G: EmitStore>(g: &mut G, slot: u16) -> Optio
         .slots
         .get(usize::from(slot))
         .is_some_and(|s| s.cast_as == RETRACE)
-        .then_some(DISCARD_LAND)
+        .then(land_leg)
 }
 
 /// Whether `seat` may cast the graveyard card `(slot, card)` with retrace now
@@ -114,7 +126,7 @@ pub(super) fn castable<
         slot,
         incarnation: inc,
     };
-    if costs::count(cx, o, seat, &DISCARD_LAND)? < 1 {
+    if costs::count(cx, o, seat, &land_leg())? < 1 {
         return Ok(false);
     }
     printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)

@@ -464,6 +464,11 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 untap::untap(cx, f.at, a)?;
             }
         }
+        // Engine point (CR 110.5c): a permanent loses its tapped status at the
+        // start of combat, though nothing changed it.
+        id::BEGIN_COMBAT if here && gx_state::mutant::on("status-lost-at-step-change") => {
+            untap::untap(cx, f.at, a)?;
+        }
         id::DRAW if here => draw(cx, f.at, a)?,
         // CR 503.1, 702.62a: suspend's upkeep trigger, for each suspended card.
         id::UPKEEP if here => super::special::suspend::upkeep(cx, a as u8)?,

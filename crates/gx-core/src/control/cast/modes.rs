@@ -552,7 +552,10 @@ pub(super) fn extra_of(
     pick: gx_prog::spell::ModePick,
     word: u32,
 ) -> gx_prog::spell::Pips {
-    let n = u8::try_from(word.count_ones().saturating_sub(1)).unwrap_or(u8::MAX);
+    // Engine point (CR 702.120a): the escalate cost is paid for the first
+    // mode as well, not only for each mode beyond it.
+    let first = u32::from(gx_state::mutant::on("escalate-first-mode-pays"));
+    let n = u8::try_from(word.count_ones().saturating_sub(1) + first).unwrap_or(u8::MAX);
     let mut sum = pick.surcharge.map(|p| p.saturating_mul(n));
     for (m, cost) in prog.mode_costs(routine).iter().enumerate() {
         if word.checked_shr(m as u32).unwrap_or(0) & 1 != 0 {

@@ -190,6 +190,13 @@ where
     if n == 0 {
         return Ok(None);
     }
+    // Engine point (CR 702.164c): the poison goes to the toxic creature's
+    // controller, not to the player the damage was dealt to.
+    let to = if gx_state::mutant::on("toxic-poison-to-controller") {
+        e.controller()
+    } else {
+        to
+    };
     Ok(Some(
         Event::new(K::AddCounters, ev.batch)
             .with_seat(to)

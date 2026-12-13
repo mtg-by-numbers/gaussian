@@ -219,3 +219,55 @@ fn real_cards_with_a_set_goad_lower() {
 }
 
 use gx_front::ir::filter::{ObjSet, Zone};
+
+// A static "is goaded" (CR 701.15b): a rule of a static, the controller of its
+// source the goader; in an effect or for another goader it keeps its refusal.
+
+const GOADED_BY: &str = r#"{"kind":"Rule","args":{"GoadedBy":{"kind":"AbilityController"}}}"#;
+
+/// A static's change `GoadedBy` of the ability's controller is the goad rule.
+#[test]
+fn a_static_is_goaded_by_the_controller_lowers_to_the_goad_rule() {
+    let c = json(GOADED_BY.to_owned());
+    assert_eq!(
+        gx_front::lower::rule::change(&c),
+        Some(Ok(Change::Rule(Box::new(Rule::Goad))))
+    );
+    let other = json(GOADED_BY.replace("AbilityController", "TargetPlayer"));
+    assert_eq!(
+        gx_front::lower::rule::change(&other),
+        Some(Err("RuleChange::GoadedBy".to_owned()))
+    );
+}
+
+/// "Is goaded for the rest of the game" in an effect keeps the refusal by name.
+#[test]
+fn an_effect_that_makes_a_creature_goaded_keeps_its_refusal() {
+    let a = pair_effect(&[GOADED_BY.to_owned()], r#""Indefinite""#);
+    assert_eq!(
+        lower_effect("CreateContinuousEffect", &a),
+        Err("RuleChange::GoadedBy".to_owned())
+    );
+}
+
+/// Two cards whose static goads the enchanted creature lower to the rule; a
+/// card whose static also needs something else keeps its other refusal.
+#[test]
+fn real_cards_with_a_static_goad_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("goad: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let all = lower::cached(&rel).expect("census");
+    for id in [
+        "aae76e5c-f5e0-4d18-b465-e6a829be908a",
+        "b2747459-05ec-42a6-81be-e97e182bc778",
+    ] {
+        let c = all
+            .iter()
+            .find(|l| l.oracle_id == id)
+            .unwrap_or_else(|| panic!("{id} lowers"));
+        assert!(format!("{:?}", c.card.abilities).contains("Goad"), "{id}");
+    }
+}

@@ -111,14 +111,28 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let admit = super::admit::admit(cx, f)?;
     let tap_pay = super::cast::convoke::tap_pay_face(cx, f);
     activate::try_list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), sink)?;
+    let abilities = sink.count();
     super::cast::convoke::list(cx, f, seat, sink)?;
     super::cast::delve::list(cx, f, seat, sink)?;
-    if pool_pays(cx, f, seat)? {
+    if pool_pays(cx, f, seat)? && !withheld(abilities != 0, t.generic == 0 && t.typed == [0; 7]) {
         sink.push(code(class::DONE, 0));
     } else if stuck(cx, f, seat, &bar)? {
         sink.push(code(class::DONE, ABANDON));
     }
     Ok(())
+}
+
+/// Engine points, cold: the wrong engines that withhold `DONE` from a window
+/// that could offer it. `any_source`: a mana ability is listed; `zero`: the
+/// locked total is {0}.
+#[inline]
+fn withheld(any_source: bool, zero: bool) -> bool {
+    // CR 118.3c: activating mana abilities is never mandatory, so `DONE` is
+    // offered with a source untapped; the wrong engine insists on it.
+    (any_source && gx_state::mutant::on("pay-window-sources-mandatory"))
+        // CR 118.5: a {0} cost is paid by acknowledging it (`DONE`); the wrong
+        // engine offers no acknowledgment, so the cost is never paid.
+        || (zero && gx_state::mutant::on("pay-window-zero-no-ack"))
 }
 
 /// Whether neither `seat`'s pool nor the mana abilities it could still

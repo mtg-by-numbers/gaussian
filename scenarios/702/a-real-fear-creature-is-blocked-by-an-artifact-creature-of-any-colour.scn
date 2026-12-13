@@ -1,0 +1,33 @@
+# Two kinds of creature get past fear: black ones, and artifacts whatever their
+# colour (CR 702.36a, 702.36b). A real black creature with fear attacks. The
+# defender has a real colourless artifact creature, which is offered as a
+# blocker, and a real green creature that is no artifact, which is not.
+scenario a-real-fear-creature-is-blocked-by-an-artifact-creature-of-any-colour
+cites 702.36a 702.36b
+source cr-rule 702.36b
+seats 2
+format duel
+tag combat keyword oracle
+def "Dread Stand-in" oracle 2c526c61-6cdb-440c-b4c8-b6d1503cef73
+def "Glass Stand-in" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dread Stand-in" as @a
+card p2 battlefield "Glass Stand-in" as @golem
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @golem @a
+not-offered block @bear @a

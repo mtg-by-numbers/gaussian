@@ -113,6 +113,22 @@ fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Wrong engine (CR 734.2): priority goes to the seat after `seat` once its
+/// reversed action is undone.
+#[cold]
+pub(super) fn pass_after_reversal<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    let (live, n) = (cx.live_mask(), cx.seats());
+    give(cx, next_live(seat, live, n))
+}
+
 /// CR 117.5, run before each priority: SBAs (704.3), then triggered
 /// abilities put on the stack (603.3), repeated until neither happens. A
 /// hook that has work pushes its frame and returns `Some(flow)`; the
@@ -622,6 +638,19 @@ fn stack_has_split_second<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         })
 }
 
+/// Engine points (CR 702.61a, 702.61b): split second also withholds mana
+/// abilities, or withholds casts only. Debug builds only.
+#[cold]
+fn split_second_mana_point() -> bool {
+    gx_state::mutant::on("split-second-withholds-mana")
+}
+
+/// See [`split_second_mana_point`].
+#[cold]
+fn split_second_acts_point() -> bool {
+    gx_state::mutant::on("split-second-casts-only")
+}
+
 /// The priority decision's legal list in canonical order (04): pass, which
 /// is always entry 0 (CR 117.3d), then playing a land (116.2a), mana
 /// abilities, casts and other activated abilities. While a split-second spell
@@ -664,14 +693,15 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             }
         } else {
             super::special::suspend::list(cx, h, false, sink)?;
-            if has_mana {
+            let ss = stack_has_split_second(cx);
+            if has_mana && !(ss && split_second_mana_point()) {
                 super::activate::try_list(cx, h, class::MANA, sink)?;
             }
-            if !stack_has_split_second(cx) {
+            if !ss {
                 super::cast::list(cx, h, sink);
-                if has_act {
-                    super::activate::try_list(cx, h, class::ACTIVATE, sink)?;
-                }
+            }
+            if has_act && (!ss || split_second_acts_point()) {
+                super::activate::try_list(cx, h, class::ACTIVATE, sink)?;
             }
         }
     }

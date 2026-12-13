@@ -345,6 +345,11 @@ pub fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    // Engine point (CR 734.2): the seat whose cast was reversed loses priority.
+    if gx_state::mutant::on("reversal-passes-priority") {
+        let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+        super::priority::pass_after_reversal(cx, seat)?;
+    }
     Ok(Flow::Continue)
 }
 
@@ -524,7 +529,13 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
-    if fl & flag::COMMITTED == 0 {
+    // Engine point (CR 118.5a): a spell whose total is {0} is put on the stack
+    // but never finishes being cast: no `CastCommitted`.
+    let uncast = fl & flag::COMMITTED == 0 && gx_state::mutant::on("zero-cost-spell-not-cast") && {
+        let t = cx.read_plan(at);
+        t.generic == 0 && t.typed == [0; 7]
+    };
+    if fl & flag::COMMITTED == 0 && !uncast {
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
         // carry mask when it resolves into a permanent.

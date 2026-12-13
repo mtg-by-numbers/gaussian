@@ -100,6 +100,11 @@ fn next_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     done: u8,
 ) -> Option<u8> {
+    // Engine point (CR 802.2): only one opponent is a defending player; the
+    // seats after the first to declare never block.
+    if done != 0 && gx_state::mutant::on("one-defending-player") {
+        return None;
+    }
     let def = super::defending(cx.g) & cx.live_mask() & !done;
     let a = crate::control::step::active(cx.g);
     let n = cx.seats();
@@ -348,7 +353,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize + DECLARED;
     let k = cx.read(at, 2);
     cx.set(at, 2, k.saturating_add(1))?;
-    let flanking_ctl = (!u.any(kw::FLANKING))
+    let flanking_ctl = (!u.any(kw::FLANKING) || flanking_point())
         .then(|| super::unit(cx, gx_state::store::ObjRef::from_u32(c.obj).slot as usize))
         .flatten()
         .filter(|a| a.any(kw::FLANKING))
@@ -375,4 +380,11 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(())
+}
+
+/// Engine point (CR 702.25a): a blocker with flanking is weakened too.
+/// Debug builds only.
+#[cold]
+fn flanking_point() -> bool {
+    gx_state::mutant::on("flanking-blocker-flanking-ignored")
 }

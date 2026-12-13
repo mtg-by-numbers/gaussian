@@ -125,11 +125,48 @@ pub(super) fn apply_patch_face(
 /// Layer 0 and 1b of `slot`: dispatches piled permanents to `pile_layer0`.
 #[inline(always)]
 pub(super) fn layer0_of(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
-    if slot.pile != 0 {
+    let r = if slot.pile != 0 {
         pile_layer0(f, prog, slot)
     } else {
         layer0(prog, slot)
+    };
+    #[cfg(debug_assertions)]
+    let r = wrong_layer0(f.n, prog, slot, r);
+    r
+}
+
+/// Layer 0 of `slot` as the scenario crate's wrong engines read it (debug
+/// builds only; CR 712.6b,
+/// 712.6c, 712.6e: a double-faced spell or permanent has only the
+/// characteristics of the face that is up).
+#[cfg(debug_assertions)]
+#[cold]
+#[inline(never)]
+fn wrong_layer0(n: usize, prog: &dyn Program, slot: &Slot, (mut f, v): (Face, u32)) -> (Face, u32) {
+    use gx_state::event::emit::cast_as;
+    let bf = gx_state::zone::battlefield(n);
+    if slot.cast_as == cast_as::TRANSFORMED
+        && gx_state::mutant::on("transformed-cast-keeps-front-types")
+    {
+        f.types |= prog.face(slot.card, 0).types;
     }
+    let front = prog.face(slot.card, 0);
+    let back = prog.face(slot.card, 1);
+    if slot.zone == bf
+        && slot.face == 0
+        && gx_state::mutant::on("front-up-shows-back-size")
+        && prog.layout(slot.card) == layout::TRANSFORMING
+    {
+        (f.power, f.toughness) = (back.power, back.toughness);
+    }
+    if slot.zone == bf
+        && slot.face != 0
+        && gx_state::mutant::on("modal-up-shows-front-size")
+        && prog.layout(slot.card) == layout::MODAL
+    {
+        (f.power, f.toughness) = (front.power, front.toughness);
+    }
+    (f, v)
 }
 
 /// Layer 0 and 1b of `slot`: the face values and the copy value. A token or
@@ -145,7 +182,7 @@ pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     } else {
         0
     };
-    let v = copy_val::pack(slot.card, slot.face, patch);
+    let v = copy_val::pack(slot.card, face_mutants(prog, slot), patch);
     let mut f = face_of(prog, v);
     // CR 712.6d, 710.1c: a transformed or flipped permanent's mana value
     // comes from its front face's mana cost (a copy has its own values).
@@ -156,6 +193,28 @@ pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
         f.mana_value = prog.face(slot.card, 0).mana_value;
     }
     (f, v)
+}
+
+/// The face slot `slot` shows at layer 0: its own, but for two wrong engines.
+/// CR 716.2: a spell cast as an Adventure keeps the card's own characteristics.
+/// CR 723.4: a preparation card shows its prepare spell's characteristics.
+#[inline(always)]
+fn face_mutants(prog: &dyn Program, slot: &Slot) -> u8 {
+    if !gx_state::mutant::LIVE {
+        return slot.face;
+    }
+    if slot.cast_as == gx_state::event::emit::cast_as::INSET
+        && gx_state::mutant::on("inset-spell-keeps-the-card-face")
+    {
+        0
+    } else if slot.face == 0
+        && gx_state::mutant::on("prepare-card-shows-spell-face")
+        && prog.layout(slot.card) == layout::PREPARE
+    {
+        1
+    } else {
+        slot.face
+    }
 }
 
 /// Layer 0 for a piled permanent (CR 713.5c melded, CR 731.2a merged).
