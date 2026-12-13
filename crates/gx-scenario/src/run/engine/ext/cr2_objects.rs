@@ -85,6 +85,7 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
             g.handles.insert(h.clone(), Bound { obj, card: b.card });
             Observed::Holds
         }
+        ("stack-source", [Arg::Int(n), Arg::Handle(h)]) => g.stack_source(*n as usize, h),
         ("now-counter", [Arg::Handle(h), Arg::Word(k), Arg::Int(n)]) => {
             let (k, n) = (k.clone(), u32::try_from(*n).unwrap_or(u32::MAX));
             g.now(h, |g, t| g.observe(&Expect::Counter(t, k, n)))
@@ -102,6 +103,28 @@ fn verdict(ok: bool, got: String) -> Observed {
 }
 
 impl<G: Layout> Game<G> {
+    /// `stack-source`: the stack object `depth` below the top is an ability
+    /// whose source is the object the handle's card is now (CR 113.7, 603.7e).
+    fn stack_source(&mut self, depth: usize, h: &str) -> Observed {
+        let Some(want) = self.follow(h) else {
+            return Observed::Differs("the card is in no zone".into());
+        };
+        let r = self.g.regions();
+        let seg = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+        let Some(&top) = seg.get(depth) else {
+            return Observed::Differs("the stack is not that deep".into());
+        };
+        let src = r.slots[usize::from(top)].stack_source;
+        if src == 0 {
+            return Observed::Differs("a spell, not an ability".into());
+        }
+        if src == gx_state::event::emit::SOURCELESS {
+            return Observed::Differs("an ability with no source".into());
+        }
+        let got = usize::from(ObjRef::from_u32(src).slot);
+        verdict(got == want, format!("source slot {got}, wanted {want}"))
+    }
+
     /// `playable` or `not-playable`: whether the pending decision lists
     /// playing the handle's card from hand as a land with `face` up (CR 305.1,
     /// 712.9). Under [`Mutation::PlayableAnyTime`] the list is the wrong

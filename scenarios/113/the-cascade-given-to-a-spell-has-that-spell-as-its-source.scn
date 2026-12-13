@@ -1,0 +1,41 @@
+# CR 113.7, 702.85a: the real legendary creature that gives cascade to the
+# colourless spells its controller casts from hand with mana value 7 or more
+# (Oracle id ec726c54-987b-48ed-8ffa-ec73a5e35333) is on the battlefield. The
+# real colourless mana value 7 creature (Oracle id
+# a8b9e29d-e757-4758-8c5e-7013853e2e92) is cast: the cascade is an ability of
+# the spell, so each of the two triggers on the stack names the spell as its
+# source, not the permanent that gave it. Four seats.
+scenario the-cascade-given-to-a-spell-has-that-spell-as-its-source
+cites 113.7
+source cr-rule 113.7
+seats 4
+format commander
+tag keyword trigger stack oracle multiplayer
+def "Void Granter" oracle ec726c54-987b-48ed-8ffa-ec73a5e35333
+def "Big Drifter" oracle a8b9e29d-e757-4758-8c5e-7013853e2e92
+
+[setup]
+card p1 battlefield "Void Granter" as @granter
+card p1 hand "Big Drifter" as @big
+mana p1 {7}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @big
+
+[expect]
+zone @big stack
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 3
+stack-source 0 @big
+stack-source 1 @big

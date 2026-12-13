@@ -73,6 +73,8 @@ pub enum TriggerEvent {
         /// What the spell must be.
         spells: Filter,
     },
+    /// [`Self::Cast`] of an ability a permanent gives to spells: the spell is its source.
+    CastGiven { players: PlayerSet, spells: Filter },
     /// A player of a set draws a card (CR 121.1).
     Draws(PlayerSet),
     /// A player of a set gains life (CR 119.3).

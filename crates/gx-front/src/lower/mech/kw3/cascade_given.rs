@@ -8,8 +8,9 @@
 //! ability given to spells, a count of casts each turn, or another shape
 //! returns `None` and keeps today's refusal.
 //!
-//! Wrong lowerings (scenario mutants): one ability for a list of two; the
-//! granting permanent's mana value read in place of the spell's.
+//! The row is a [`TriggerEvent::CastGiven`]: the ability is the spell's own,
+//! so the spell is its source (CR 113.7). Wrong lowering (scenario mutant): one
+//! ability for a list of two.
 
 use super::cascade;
 use crate::json::Value;
@@ -87,11 +88,7 @@ fn lower(rule: &Value, n: usize) -> Result<Vec<Ability>, Refusal> {
         },
     };
     let spells = crate::lower::filter::filter(rule.get("spells").unwrap_or(&Value::Null))?;
-    let of = if toggle::on("cascade-given-reads-the-granter") {
-        ObjRef::Source
-    } else {
-        ObjRef::EventSubject
-    };
+    let of = ObjRef::EventSubject;
     let n = if toggle::on("cascade-given-once") {
         1
     } else {
@@ -105,7 +102,7 @@ fn lower(rule: &Value, n: usize) -> Result<Vec<Ability>, Refusal> {
                 body.effects.insert(0, at);
             }
             Ability::Triggered {
-                event: TriggerEvent::Cast {
+                event: TriggerEvent::CastGiven {
                     players: PlayerSet::One(PlayerRef::You),
                     spells: spells.clone(),
                 },

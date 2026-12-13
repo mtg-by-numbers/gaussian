@@ -116,6 +116,7 @@ pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Ref
         TriggerEvent::Step { .. }
         | TriggerEvent::Chapter(_)
         | TriggerEvent::Cast { .. }
+        | TriggerEvent::CastGiven { .. }
         | TriggerEvent::Damage(_)
         | TriggerEvent::AttacksWith { .. }
         | TriggerEvent::AttacksPlayer { .. }
