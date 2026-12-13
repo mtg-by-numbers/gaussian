@@ -66,8 +66,23 @@ fn routine_of(
     match once_ix {
         _ if held => routine::compile_trigger_held(body, st, became),
         Some(ix) => routine::compile_trigger_once(body, st, became, ix),
+        None if is_own_cast(ev) => {
+            routine::copy_spell::own_cast(|| routine::compile_trigger(body, st, became))
+        }
         None => routine::compile_trigger(body, st, became),
     }
+}
+
+/// Whether `ev` is the cast of the ability's own spell (CR 702.40a).
+fn is_own_cast(ev: &TriggerEvent) -> bool {
+    use gx_ir::filter::{Filter, ObjRef};
+    matches!(
+        ev,
+        TriggerEvent::Cast {
+            spells: Filter::SameObject(ObjRef::Source),
+            ..
+        }
+    )
 }
 
 /// The row's condition: `cond`, or for a body limited to once each turn under

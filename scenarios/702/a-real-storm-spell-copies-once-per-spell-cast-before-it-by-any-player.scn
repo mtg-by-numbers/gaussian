@@ -1,0 +1,70 @@
+# CR 702.40a: storm makes a copy of the spell for each spell cast before it
+# this turn, by any player. The real sorcery with storm that makes a 1/1
+# token (Oracle id 7e6c7b57-bd6a-4ac8-bcab-c3a879f479c2) is cast after p1 and
+# p2 each cast one spell: two copies go on the stack, so three tokens come in
+# all, and the copies are not cast, so no further spell is counted. Four seats.
+scenario a-real-storm-spell-copies-once-per-spell-cast-before-it-by-any-player
+cites 702.40a
+source cr-rule 702.40a
+seats 4
+format commander
+tag keyword trigger copy oracle multiplayer
+def "Swarm Sorcery" oracle 7e6c7b57-bd6a-4ac8-bcab-c3a879f479c2
+def "Quiet Charm" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
+
+[setup]
+card p1 hand "Quiet Charm" as @c1
+card p2 hand "Quiet Charm" as @c2
+card p1 hand "Swarm Sorcery" as @storm
+mana p1 {1}{R}{1}{G}
+mana p2 {1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @c2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @storm
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+count p1 stack 0

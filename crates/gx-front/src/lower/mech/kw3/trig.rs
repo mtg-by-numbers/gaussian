@@ -9,16 +9,16 @@ use super::super::{Refusal, null};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::arith::Expr;
+use gx_ir::arith::{Expr, History};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, CopySpell, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::pay::Pay;
 use gx_ir::value::Value as Num;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 2] = ["Extort", "Afflict"];
+pub const MECHANICS: [&str; 3] = ["Extort", "Afflict", "Storm"];
 
 /// The lowering of mechanic `name`, or `None` when this module has no such one.
 pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
@@ -28,7 +28,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
     Some(match name {
         "Extort" if unit => Ok(extort()),
         "Afflict" if plain => super::amount(x).map(afflict).ok_or_else(refused),
-        "Extort" | "Afflict" => Err(refused()),
+        "Storm" if unit => Ok(storm()),
+        "Extort" | "Afflict" | "Storm" => Err(refused()),
         _ => return None,
     })
 }
@@ -102,5 +103,35 @@ fn afflict(n: i32) -> Ability {
             PlayerSet::One(PlayerRef::DefendingPlayerOf(ObjRef::Source)),
             Num::Fixed(n),
         )]),
+    }
+}
+
+/// CR 702.40a: a cast trigger of the spell itself that copies it once for each
+/// other spell cast before it this turn, by any player. The tally already
+/// holds this spell, so one is taken off; copies are never cast (CR 707.10),
+/// so they add to no later count.
+fn storm() -> Ability {
+    let players = if toggle::on("storm-counts-own-spells") {
+        PlayerSet::One(PlayerRef::You)
+    } else {
+        PlayerSet::All
+    };
+    let all = Num::Expr(Box::new(Expr::TurnHistory(players, History::SpellsCast)));
+    let before = if toggle::on("storm-counts-itself") {
+        all
+    } else {
+        Num::Expr(Box::new(Expr::Sub(all, Num::Fixed(1))))
+    };
+    Ability::Triggered {
+        event: TriggerEvent::Cast {
+            players: PlayerSet::One(PlayerRef::You),
+            spells: Filter::SameObject(ObjRef::Source),
+        },
+        body: body(vec![Effect::CopySpell(Box::new(CopySpell {
+            spell: ObjRef::Source,
+            controller: PlayerRef::You,
+            times: before,
+            retarget: true,
+        }))]),
     }
 }

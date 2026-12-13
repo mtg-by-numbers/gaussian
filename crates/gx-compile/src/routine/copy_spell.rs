@@ -18,7 +18,7 @@
 //! op would make none) and `engine:copy spell in a loop` (the op flushes and suspends for
 //! a replacement choice and for the new targets, so it cannot sit in an open
 //! batch or a loop's body), `engine:copy spell same targets` (`retarget:
-//! false` waits for the op's flag), `engine:copy spell times` (not a constant)
+//! false` waits for the op's flag), `engine:copy spell times` (neither a constant of 1 to 3 nor a count)
 //! and `compile:registers`.
 
 use super::guards::resolve_obj;
@@ -27,6 +27,20 @@ use crate::filter::Refusal;
 use gx_ir::effect::CopySpell;
 use gx_ir::filter::{ObjRef, PlayerRef};
 use gx_ir::value::Value;
+
+thread_local! {
+    /// Set while the cast trigger of the spell itself compiles (CR 702.40a).
+    static OWN_CAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f`, a compile of the cast trigger of the spell itself: its source is
+/// still on the stack under the trigger, so a copy of it is made.
+pub(crate) fn own_cast<T>(f: impl FnOnce() -> T) -> T {
+    OWN_CAST.set(true);
+    let r = f();
+    OWN_CAST.set(false);
+    r
+}
 
 /// Compiles `Effect::CopySpell` into `t`.
 pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -43,11 +57,15 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         return Err("engine:copy spell same targets".into());
     }
     // An ordinary, granted, delayed or reflexive trigger: the spell may be gone.
-    if t.trigger && x.spell == ObjRef::Source {
+    // Only the spell's own cast trigger copies it: it is under the trigger.
+    if t.trigger && !OWN_CAST.get() && x.spell == ObjRef::Source {
         return Err("engine:copy spell from a trigger".into());
     }
-    let Value::Fixed(n @ 1..=3) = x.times else {
-        return Err("engine:copy spell times".into());
+    let n = match x.times {
+        Value::Fixed(n @ 1..=3) => Some(n),
+        // A count read as the ability resolves (storm): a loop below.
+        Value::Expr(_) => None,
+        _ => return Err("engine:copy spell times".into()),
     };
     // Scoped wrong compile (CR 707.10): the copy is never made.
     if crate::toggle::on("spell-copy-lost") {
@@ -61,10 +79,41 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     } else {
         player(&x.controller, t)?
     };
+    let Some(n) = n else {
+        return counted(x, &spell, &who, c, t);
+    };
     for _ in 0..n {
         let d = t.reg()?;
         t.lines
             .push(format!("COPY_STACK_OBJECT r{d}, {spell}, {who}"));
+    }
+    Ok(())
+}
+
+/// The copies of a count read at resolution (CR 702.40a): the count is held in
+/// a register and one copy is made per step until it is spent; a count below
+/// zero makes none.
+fn counted(
+    x: &CopySpell,
+    spell: &str,
+    who: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let n = super::amount(&x.times, c, t)?;
+    let left = t.reg()?;
+    t.lines.push(format!("ADD r{left}, {n}, #0"));
+    t.lines.push(format!("MAX r{left}, r{left}, #0"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    let d = t.reg()?;
+    t.lines
+        .push(format!("COPY_STACK_OBJECT r{d}, {spell}, {who}"));
+    t.lines.push(format!("SUB r{left}, r{left}, #1"));
+    t.lines.push(format!("JUMP #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("JUMP_IF_NOT r{left}, #{end}");
     }
     Ok(())
 }

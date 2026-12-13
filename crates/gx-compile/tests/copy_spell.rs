@@ -146,3 +146,39 @@ fn a_trigger_that_copies_its_own_spell_refuses() {
     assert_eq!(on(ObjRef::Source), (Err(why), Ok(())));
     assert_eq!(on(ObjRef::Target(0)), (Ok(()), Ok(())));
 }
+
+/// CR 702.40a: the cast trigger of the spell itself copies it as many times
+/// as a count it reads, in a counted loop, while any other trigger of the
+/// spell still refuses.
+#[test]
+fn the_own_cast_trigger_copies_its_spell_by_a_count() {
+    use gx_ir::arith::{Expr, History};
+    use gx_ir::filter::PlayerSet;
+    let counted = Num::Expr(Box::new(Expr::TurnHistory(
+        PlayerSet::All,
+        History::SpellsCast,
+    )));
+    let on = |spells| {
+        let mut c = card(vec![Effect::CopySpell(Box::new(CopySpell {
+            spell: ObjRef::Source,
+            controller: PlayerRef::You,
+            times: counted.clone(),
+            retarget: true,
+        }))]);
+        let [Ability::Spell(body)] = c.abilities.as_slice() else {
+            panic!("one spell");
+        };
+        let event = TriggerEvent::Cast {
+            players: PlayerSet::One(PlayerRef::You),
+            spells,
+        };
+        let body = body.clone();
+        c.abilities = vec![Ability::Triggered { event, body }];
+        layout::compile(&c, &Subtypes::default()).map(|_| ())
+    };
+    assert_eq!(on(Filter::SameObject(ObjRef::Source)), Ok(()));
+    assert_eq!(
+        on(Filter::Any),
+        Err("engine:copy spell from a trigger".to_string())
+    );
+}

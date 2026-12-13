@@ -28,7 +28,7 @@ pub mod scavenge;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 10] = [
+pub const MECHANICS: [&str; 11] = [
     "BattleCry",
     "ForMirrodin",
     "JobSelect",
@@ -39,6 +39,7 @@ pub const MECHANICS: [&str; 10] = [
     "Riot",
     "Cascade",
     "Bloodthirst",
+    "Casualty",
 ];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
@@ -70,6 +71,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.58a: entry counters and an enters trigger, which
         // `graft::abilities` makes (`dedup::push_ability`); never one.
         "Graft" => Err(refused()),
+        // CR 702.153a: the optional cost and the cast trigger, which
+        // `casualty::abilities` makes; never one.
+        "Casualty" => Err(refused()),
         // CR 702.136a: the face's own entry with the riot choice.
         "Riot" => return riot::mechanic(name, x),
         // CR 702.54a: the face's own entry with a conditional counter amount.
@@ -96,6 +100,12 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 .or_else(|| trig::mechanic(name, x));
         }
     })
+}
+
+/// The abilities of a printed bushido or casualty ability `a`, which lower to
+/// several (`dedup::push_ability`), or `None` when `a` is neither.
+pub fn cost_and_triggers(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    bushido::abilities(a).or_else(|| casualty::abilities(a))
 }
 
 /// Whether this module or its child lowers mechanic `m`.
@@ -319,6 +329,7 @@ fn on_battlefield() -> Cond {
 pub mod bestow;
 pub mod bloodthirst;
 pub mod bushido;
+pub mod casualty;
 pub mod graft;
 pub mod riot;
 pub mod trig;
