@@ -467,6 +467,8 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match step {
         id::UNTAP => {
             super::phasing::untap(cx)?;
+            // CR 703.4b, 732.2: day and night, after phasing and before untapping.
+            super::daynight::untap(cx, f.at)?;
             if here {
                 untap::untap(cx, f.at, a)?;
             }

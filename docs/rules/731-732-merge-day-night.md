@@ -4,7 +4,7 @@ A merged permanent is one object plus a pile record of its components in the
 `PILE` facet, written by `SetFace` with the merge code (D5); the `chars` walk
 takes its `CHARS_BASE` input from the top component, and leaving the
 battlefield moves every component. Day and night is a game designation in the
-`DESIGNATION` facet, changed by `Designate` from a turn-based check in the
+`DESIGNATION` facet, changed by `SetFace{day-night}` from a turn-based check in the
 untap step that reads the previous turn's `CAST_TALLY`. Mechanism:
 [copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
 [glossary](../glossary.md).
@@ -35,12 +35,12 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 731.3d | Replacements on the move apply to all components | `gx-core::replace` once for the pile | `index` | partial; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
 | 731.3e | "Card" replacements apply to card components only | `gx-core::replace` per component card or token | `index` | partial; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
 | 732 | Group title | none | `definition` | none |
-| 732.1 | Day and night are game designations; the game starts with neither | `gx-state::store` game `DESIGNATION` (day or night) | `table` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
-| 732.1a | "Day becomes night" means losing one and gaining the other | `gx-state::event` `Designate` (day or night) | `event` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
-| 732.2 | Checked as the second part of the untap step | `gx-core::control::step` untap turn-based action (502.2) | `frame` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
-| 732.2a | Day to night when the previous active player cast no spells | `gx-core::control::step` reads the previous turn's `CAST_TALLY` | `frame` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
-| 732.2b | Night to day when the previous active player cast two or more | `gx-core::control::step` | `frame` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
-| 732.2c | Neither: no check | `gx-core::control::step` | `frame` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
+| 732.1 | Day and night are game designations; the game starts with neither | `gx-state::store` game `DESIGNATION` (day or night) | `table` | follows; gx follows (made-up spell: no real card is needed; scenario `neither-day-nor-night-is-left-alone-by-the-untap-step`, engine point `neither-turns-night`); the designation is the header byte `day_night`, set by `SetFace{day-night}` |
+| 732.1a | "Day becomes night" means losing one and gaining the other | `gx-state::event` `SetFace{day-night}` | `event` | follows; gx follows (scenario `day-becomes-night-when-the-previous-active-seat-cast-no-spell`, engine point `night-written-as-day`) |
+| 732.2 | Checked as the second part of the untap step | `gx-core::control::step` untap turn-based action (502.2) | `frame` | follows; gx follows (scenario `night-becomes-day-when-the-previous-active-seat-cast-two-spells`, engine point `night-ignores-previous-turn`); `TurnBegin` keeps the spells the turn's active seat cast in `spells_prev_active`, the untap step reads it |
+| 732.2a | Day to night when the previous active player cast no spells | `gx-core::control::step` reads the previous turn's `CAST_TALLY` | `frame` | follows; gx follows (scenario `day-stays-day-when-the-previous-active-seat-cast-one-spell`, engine point `day-turns-at-one-spell`) |
+| 732.2b | Night to day when the previous active player cast two or more | `gx-core::control::step` | `frame` | follows; gx follows (scenarios `night-becomes-day-when-the-previous-active-seat-cast-two-spells` and `night-stays-night-when-two-seats-cast-one-spell-each`, engine point `night-ignores-previous-turn`) |
+| 732.2c | Neither: no check | `gx-core::control::step` | `frame` | follows; gx follows (same scenario as 732.1, engine point `neither-turns-night`) |
 
 ## How the reference engines do it
 

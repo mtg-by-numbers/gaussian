@@ -4,7 +4,7 @@
 //!
 //! Expectations: `phased-out @h`, `phased-in @h`, `monarch SEAT`,
 //! `designated SEAT NAME`, `not-designated SEAT NAME`, `monstrous @h`,
-//! `not-monstrous @h`, `renowned @h`, `not-renowned @h`. Setup: `monarch SEAT`, `designate SEAT NAME`. NAME is
+//! `not-monstrous @h`, `renowned @h`, `not-renowned @h`. Setup: `monarch SEAT`, `designate SEAT NAME`, `day-night WORD`. NAME is
 //! `monarch`, `initiative` or `citys-blessing`.
 
 use super::ExtWord;
@@ -30,6 +30,19 @@ fn seat_name(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
         return err(line, format!("designation {n:?}: one of {NAMES:?}"));
     }
     Ok(vec![Arg::Seat(s), Arg::Word(n.to_string())])
+}
+
+/// The values of the game's day and night designation (CR 732.1).
+pub const DAY_NIGHT: &[&str] = &["neither", "day", "night"];
+
+/// `neither`, `day` or `night`.
+fn day_night(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let line = c.line;
+    let n = c.word("neither, day or night")?;
+    if !DAY_NIGHT.contains(&n) {
+        return err(line, format!("day-night {n:?}: one of {DAY_NIGHT:?}"));
+    }
+    Ok(vec![Arg::Word(n.to_string())])
 }
 
 /// `SEAT N`.
@@ -126,6 +139,11 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         help: "not-ring-bearer @h: the permanent does not have the Ring-bearer designation (CR 701.54b)",
     },
     ExtWord {
+        name: "day-night",
+        parse: day_night,
+        help: "day-night neither|day|night: the game's day and night designation (CR 732.1)",
+    },
+    ExtWord {
         name: "venture-room",
         parse: seat_num,
         help: "venture-room SEAT N: the seat's venture marker is on room N, top down from 1; 0 is no dungeon (CR 701.49a)",
@@ -168,5 +186,10 @@ pub(super) const SETUPS: &[ExtWord] = &[
         name: "designate",
         parse: seat_name,
         help: "designate SEAT NAME: the seat starts with the designation",
+    },
+    ExtWord {
+        name: "day-night",
+        parse: day_night,
+        help: "day-night day|night: the game starts as day or night (CR 732.1)",
     },
 ];

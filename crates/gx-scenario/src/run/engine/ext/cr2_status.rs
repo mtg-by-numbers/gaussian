@@ -29,6 +29,17 @@ fn id_of(name: &str) -> Option<u8> {
     })
 }
 
+/// The header byte of a day and night word the DSL accepted.
+fn day_night_of(w: &str) -> Option<u8> {
+    use gx_state::event::emit::face_change::day_night as dn;
+    match w {
+        "neither" => Some(dn::NEITHER),
+        "day" => Some(dn::DAY),
+        "night" => Some(dn::NIGHT),
+        _ => None,
+    }
+}
+
 fn check(ok: bool, got: String) -> Observed {
     if ok {
         Observed::Holds
@@ -151,6 +162,13 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 check(leg, format!("legendary {leg}"))
             }
         },
+        ("day-night", [Arg::Word(w)]) => {
+            let got = g.g.regions().header.day_night;
+            check(
+                day_night_of(w) == Some(got),
+                format!("day-night {}", ["neither", "day", "night"].get(usize::from(got)).unwrap_or(&"?")),
+            )
+        }
         ("monarch", [Arg::Seat(s)]) => {
             let has = holds(g, s.0, designation::MONARCH);
             check(has, format!("monarch {has}"))
@@ -168,6 +186,15 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
 
 /// `status`'s setup word `f`, applied to the game.
 pub(in crate::run::engine) fn setup<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Result<(), Refusal> {
+    if let ("day-night", [Arg::Word(w)]) = (f.word, f.args.as_slice()) {
+        let Some(v) = day_night_of(w) else {
+            return Err(refused(format!("no day-night value {w:?}")));
+        };
+        let ev = Event::new(EventKind::SetFace, 0)
+            .with_c(u32::from(v))
+            .with_cause(gx_state::event::emit::face_change::DAY_NIGHT);
+        return g.emit(ev).map(|_| ());
+    }
     let (seat, id) = match (f.word, f.args.as_slice()) {
         ("monarch", [Arg::Seat(s)]) => (s.0, designation::MONARCH),
         ("designate", [Arg::Seat(s), Arg::Word(n)]) => match id_of(n) {

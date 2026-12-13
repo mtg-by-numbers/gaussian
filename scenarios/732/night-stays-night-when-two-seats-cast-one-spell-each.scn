@@ -1,0 +1,38 @@
+# Night stays night when two spells were cast in the previous turn by two seats: the active seat cast one and p3 cast one, and only the active seat's own count is read (CR 732.2b).
+scenario night-stays-night-when-two-seats-cast-one-spell-each
+cites 732.2b
+source cr-rule 732.2b
+seats 4
+format commander
+tag turn step designation
+def "Quiet Charm" instant cost {0} does "RET"
+
+[setup]
+day-night night
+card p4 hand "Quiet Charm" as @a
+card p3 hand "Quiet Charm" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 upkeep
+priority p4
+
+[actions]
+p4 cast @a
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 cast @b
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p4 pass-to p1 upkeep
+
+[expect]
+day-night night

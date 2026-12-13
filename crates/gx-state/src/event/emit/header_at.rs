@@ -9,6 +9,10 @@ pub const FLAGS: usize = 7;
 pub const RNG: usize = 8;
 pub const NEXT_TS: usize = 40;
 pub const BATCH_NEXT: usize = 44;
+/// Spells the previous turn's active seat cast (CR 732.2).
+pub const SPELLS_PREV_ACTIVE: usize = 46;
+/// The day and night designation (CR 732.1).
+pub const DAY_NIGHT: usize = 48;
 pub const SLOT_HIGH: usize = 56;
 /// Live `ce` records that end only at a named point (06 "Durations").
 pub const CE_CLOCK: usize = 58;
