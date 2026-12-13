@@ -22,8 +22,10 @@ use crate::ce::part::{
 use crate::chars::{ChEntry, Walk, field, has_subtype, keyword, sig, sig_of};
 use crate::derive;
 use crate::derive::Facts;
+use crate::sba_cand::counter;
 use gx_prog::count::{
-    EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_FLAGS, EXT_SUPERTYPES, EXT_TOKEN,
+    EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_FLAGS, EXT_SUPERTYPES,
+    EXT_TOKEN,
 };
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
@@ -452,6 +454,22 @@ impl Walk<'_, '_> {
         n
     }
 
+    /// The counters of kind `id` on `e`'s source (CR 122.1, 604.3), 0 when it
+    /// is gone: "for each charge counter on it". The slot's counters change
+    /// through `facet::COUNTERS`, which re-walks a counted entry.
+    #[cold]
+    fn source_counters(&self, id: u8, e: &CeEntry) -> i32 {
+        let mut src = self.f.resolve(e.src);
+        // Mutant: the counters of the object the source is attached to.
+        if gx_state::mutant::on("count-counters-of-host") {
+            src = src
+                .and_then(|s| self.f.slots.get(s))
+                .and_then(|x| self.f.resolve(x.attached));
+        }
+        src.and_then(|s| self.f.slots.get(s))
+            .map_or(0, |s| counter::counters_of(self.f, s, id) as i32)
+    }
+
     /// The walked controller of the object `e`'s source is attached to
     /// (CR 301.5f, 303.4m), or `None` while there is none: the "you" of a
     /// counted hand on an Aura is its host's controller's (CR 613.1b).
@@ -528,7 +546,11 @@ impl Walk<'_, '_> {
     /// Computed `(dp, dt)` for a counted P/T part (`Op::ModPtCount` or
     /// `Op::SetPtCount`).
     pub(in crate::chars) fn pt_count_delta(&self, p: &Part, ctl: u8, e: &CeEntry) -> (i16, i16) {
-        let n = self.pt_count(p, ctl, e);
+        let n = if p.ext & EXT_FLAGS != 0 && p.ext & EXT_COUNTERS != 0 {
+            self.source_counters(p.arg as u8, e)
+        } else {
+            self.pt_count(p, ctl, e)
+        };
         let (sp, st) = if p.op == Op::ModPtCount {
             gx_prog::count::unpack_scale(p.ext, p.p, p.t)
         } else {

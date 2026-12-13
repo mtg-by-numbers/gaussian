@@ -7,9 +7,9 @@
 //! types counted, 16..18 the relation, then the flags below, 32..48 a subtype id
 //! and 48..64 the types counted objects must not have. `ext` is the second word,
 //! which costs no bytes (it sits in the padding of `Part` and `Operand`):
-//! bits 0..5 are [`EXT_SUPERTYPES`], bit 7 is [`EXT_FLAGS`] (set, bits 8..15 are
-//! the colour, token and attachment tests below; clear, bits 8..16 are the
-//! `ModPtCount` multipliers of [`pack_scale`]), bits 5, 6 and 15 are free. A
+//! bits 0..5 are [`EXT_SUPERTYPES`], bit 7 is [`EXT_FLAGS`] (set, bits 8..16 are
+//! the colour, token, attachment and counters tests below; clear, bits 8..16 are the
+//! `ModPtCount` multipliers of [`pack_scale`]), bits 5 and 6 are free. A
 //! reader tests `ext` only when it is not zero.
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -88,7 +88,7 @@ pub const COUNT_YARDS: u64 = COUNT_YARD | COUNT_PLUS_YARD;
 /// set here. 0 none.
 pub const EXT_SUPERTYPES: u16 = 0x001F;
 
-/// Bit 7 of a count `ext`: bits 8..15 hold the tests below, not the signed
+/// Bit 7 of a count `ext`: bits 8..16 hold the tests below, not the signed
 /// multipliers of [`pack_scale`] (a count with a non-default multiplier and one
 /// of these tests is not one `ext` can carry).
 pub const EXT_FLAGS: u16 = 1 << 7;
@@ -110,8 +110,13 @@ pub const EXT_ATTACHED_SOURCE: u16 = 1 << 13;
 /// (CR 111.1).
 pub const EXT_TOKEN: u16 = 1 << 14;
 
-/// The `ext` bits no count uses: bits 5 and 6, and bit 15.
-pub const FREE_EXT: u16 = 0x8060;
+/// Bit 15 of a count `ext` under [`EXT_FLAGS`]: the count is the number of
+/// counters of the kind in `arg` bits 0..8 on the effect's source (CR 122.1,
+/// 604.3; "for each charge counter on it"). No other `arg` bit is read.
+pub const EXT_COUNTERS: u16 = 1 << 15;
+
+/// The `ext` bits no count uses: bits 5 and 6.
+pub const FREE_EXT: u16 = 0x0060;
 
 /// The `ext` bits that hold [`pack_scale`]'s multipliers when [`EXT_FLAGS`] is
 /// clear.

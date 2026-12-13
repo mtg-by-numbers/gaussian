@@ -12,12 +12,16 @@ group! {
     /// A count of permanents "of a colour" ignores the colour: every
     /// permanent counts (CR 105.2, 604.3a).
     CountColourIgnored,
+    /// A count of "the counters on it" reads the object the source is
+    /// attached to, not the source (CR 122.1, 604.3).
+    CountersOnItReadHost,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CountAttachedIgnored, "count-attached-test-ignored"),
     (M::CountColourIgnored, "count-colour-test-ignored"),
+    (M::CountersOnItReadHost, "count-counters-of-host"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -35,10 +39,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["613.1e"],
         &["a-real-cda-counts-the-permanents-of-a-colour-you-control"],
     ),
+    (
+        M::CountersOnItReadHost,
+        &["613.4c"],
+        &["a-real-pump-counts-the-counters-on-its-source"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CountAttachedIgnored, "gx-view::derive"),
     (M::CountColourIgnored, "gx-view::derive"),
+    (M::CountersOnItReadHost, "gx-view::derive"),
 ];

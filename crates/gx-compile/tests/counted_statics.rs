@@ -556,3 +556,55 @@ fn a_flagged_ext_keeps_the_default_multipliers() {
     assert_eq!(unpack_scale(ext, 1, 1), (1, 1));
     assert_eq!(unpack_scale(ext, 2, -1), (2, -1));
 }
+
+/// A pump of the counters of `kind` on the source, `n` times on each side.
+fn counters_pump(kind: Option<gx_ir::effect::Counter>, of: ObjRef, n: i32) -> Change {
+    let c = Value::Expr(Box::new(Expr::CountersOn(kind, of)));
+    let side = if n == 1 {
+        c
+    } else {
+        Value::Expr(Box::new(Expr::Mul(Value::Fixed(n), c)))
+    };
+    Change::PumpExpr {
+        power: side.clone(),
+        toughness: side,
+    }
+}
+
+#[test]
+fn a_pump_per_counter_on_the_source_compiles_to_the_counters_form() {
+    // CR 122.1, 604.3: the kind's id in `arg`, `EXT_COUNTERS` in `ext`.
+    use gx_ir::effect::Counter;
+    let id = u64::from(gx_compile::routine::counter::of(Counter::Charge).expect("an id"));
+    let p = part(
+        IrScope::Attached,
+        counters_pump(Some(Counter::Charge), ObjRef::Source, 1),
+    )
+    .expect("the pump compiles");
+    assert_eq!(p.op, Op::ModPtCount(id));
+    assert_eq!(p.ext, flagged(gx_prog::count::EXT_COUNTERS));
+}
+
+#[test]
+fn a_pump_per_counter_on_the_source_with_a_multiplier_keeps_its_refusal() {
+    // The multipliers and the flag tests share `ext`'s high byte.
+    use gx_ir::effect::Counter;
+    let e = part(
+        IrScope::This,
+        counters_pump(Some(Counter::Charge), ObjRef::Source, 2),
+    )
+    .expect_err("refused");
+    assert_eq!(e, "engine:static amount");
+}
+
+#[test]
+fn a_count_of_every_kind_or_of_another_object_keeps_its_refusal() {
+    use gx_ir::effect::Counter;
+    for c in [
+        counters_pump(None, ObjRef::Source, 1),
+        counters_pump(Some(Counter::Charge), ObjRef::AttachedToSource, 1),
+    ] {
+        let e = part(IrScope::This, c).expect_err("refused");
+        assert_eq!(e, "engine:static amount");
+    }
+}
