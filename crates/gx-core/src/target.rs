@@ -476,6 +476,13 @@ pub(crate) fn stack_x(
     }
 }
 
+/// Engine point (CR 702.16b): wrong, protection reads no colours for an
+/// ability, so it stops spells only. Debug builds only.
+#[inline(always)]
+fn spells_only() -> bool {
+    gx_state::mutant::on("protection-spells-only")
+}
+
 /// The colours protection reads for stack object `o` (CR 702.16b, 608.2b): a spell's own
 /// ([`source_colours`]); an
 /// ability's its source's (CR 113.7a, the stack object itself has none),
@@ -496,6 +503,11 @@ pub fn stack_colours<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let Some((si, src)) = found else {
         return source_colours(cx, o);
     };
+    // Engine point (CR 702.16b): wrong, an ability's source colours are not
+    // read, so protection stops spells only.
+    if spells_only() {
+        return Ok(0);
+    }
     if store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)).is_some() {
         return source_colours(cx, src);
     }
@@ -522,6 +534,9 @@ pub(crate) fn stack_colours_pulled<
     let Some((si, src)) = found else {
         return source_colours_pulled(cx, o);
     };
+    if spells_only() {
+        return 0;
+    }
     if store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)).is_some() {
         return source_colours_pulled(cx, src);
     }

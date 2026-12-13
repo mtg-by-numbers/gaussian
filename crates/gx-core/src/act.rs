@@ -89,6 +89,7 @@ pub mod echo;
 pub(crate) mod entering;
 mod listen;
 pub(crate) mod lki;
+mod points;
 mod quiet;
 pub mod shuffle;
 mod tally;
@@ -477,6 +478,7 @@ where
         live.or_else(|| (src != 0).then(|| held_lki(g, None, src)).flatten())
     };
     let (kw, src_ctl) = src_ch.map_or((0, None), |e| (chars::keywords(&e), Some(e.controller())));
+    let kw = points::read_keywords(g, src_slot, kw);
     if to < SEAT_LIMIT {
         return toxic::seat_results(g, d, pcx, ev, src_ch.as_ref(), kw, out);
     }
@@ -510,8 +512,11 @@ where
     let minus = kw & (chars::kw::INFECT | chars::kw::WITHER) != 0
         || (t & ty::CREATURE != 0 && gx_state::mutant::on("damage-dealt-as-counters"));
     if t & ty::CREATURE != 0 && minus {
-        let c = u32::from(counter::MINUS_ONE) | n.min(0xFFFF) << 8;
+        let c = u32::from(counter::MINUS_ONE) | points::minus_counters(kw, n).min(0xFFFF) << 8;
         put(Event::new(K::AddCounters, ev.batch).with_a(to).with_c(c));
+        if let Some(e) = points::wither_mark(kw, ev) {
+            put(e);
+        }
         // Deathtouch still counts when the damage is dealt as counters (CR
         // 702.2b, 704.5h): a zero-damage mark that only flags it.
         if kw & chars::kw::DEATHTOUCH != 0 {

@@ -48,8 +48,6 @@ group! {
     HorsemanshipInstancesDropped,
     /// The card table drops skulk (CR 702.118a, 702.118c).
     SkulkInstancesDropped,
-    /// The card table drops menace (CR 702.111a, 702.111c).
-    MenaceInstancesDropped,
     /// The card table drops toxic (CR 702.164, 702.164a, 702.164b, 702.164c, 120.3g).
     ToxicInstancesDropped,
     /// Noncombat damage from a toxic source also gives poison equal to its
@@ -110,10 +108,6 @@ pub const ALL: &[(M, &[&str])] = &[
         M::SkulkInstancesDropped,
         &["702.118", "702.118a", "702.118c"],
     ),
-    (
-        M::MenaceInstancesDropped,
-        &["702.111", "702.111a", "702.111c"],
-    ),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -170,7 +164,6 @@ impl Mutation {
             Mutation::ShadowInstancesDropped => kw::SHADOW,
             Mutation::HorsemanshipInstancesDropped => kw::HORSEMANSHIP,
             Mutation::SkulkInstancesDropped => kw::SKULK,
-            Mutation::MenaceInstancesDropped => kw::MENACE,
             Mutation::ToxicInstancesDropped => kw::TOXIC,
             _ => 0,
         }
