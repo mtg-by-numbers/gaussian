@@ -418,7 +418,11 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         return answer_counter(cx, f, row, at, link, value);
     }
     if link != READ_AHEAD_LINK {
-        return cx.set(at, 4, u64::from(link) | u64::from(value) << 16);
+        cx.set(at, 4, u64::from(link) | u64::from(value) << 16)?;
+        if link == crate::chosen::CHOSEN_TYPE_LINK {
+            return regather(cx, f, (row, value));
+        }
+        return Ok(());
     }
     // CR 702.155b: the answer's index i is chapter i + 1 (never 0), and the
     // Saga enters with that many lore counters.
@@ -432,6 +436,52 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     };
     cx.set(at, 4, u64::from(link) | u64::from(n) << 16)?;
     raise_lore(cx, f, row, n)
+}
+
+/// Gathers the entry grants again for the object whose type mark `row` was just
+/// answered with `ty` (CR 614.12, 616.1f): a type it takes as it enters can
+/// switch on a grant it did not meet before. The batch goes back into its entry
+/// stage when a row was added; no question is asked again.
+fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (row, ty): (usize, u16),
+) -> Result<(), StepError> {
+    if !cx.env.derive.prog.has_entry_grants() {
+        return Ok(());
+    }
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)
+        .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
+    let out = regather_with(cx, f, (row, ty), &mut rows);
+    cx.env.derive.work.put_repl(rows.into_buf());
+    out
+}
+
+fn regather_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (row, ty): (usize, u16),
+    rows: &mut Rows<'_>,
+) -> Result<(), StepError> {
+    let (batch, _cursor) = load(cx, f, rows)?;
+    let changed = crate::act::entering::retype::after_type(
+        &mut *cx.g,
+        &mut *cx.d,
+        &mut cx.env.derive,
+        rows,
+        (row, ty),
+    )
+    .map_err(|e| step_error(act::ActError::Replace(e), f))?;
+    if !changed {
+        return Ok(());
+    }
+    under_mark(cx, |cx| {
+        cx.pop().map_err(act::ActError::Frame)?;
+        suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
+            .map_err(act::ActError::Frame)?;
+        Ok(())
+    })
+    .map_err(|e| step_error(e, f))
 }
 
 /// Raises the lore `AddCounters` row after staged mark `row` of `f` (the
