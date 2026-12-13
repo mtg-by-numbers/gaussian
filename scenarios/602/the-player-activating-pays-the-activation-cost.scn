@@ -1,0 +1,37 @@
+# An activation cost is paid by the player who activates the ability: with
+# four seats, the third player activates their own {1} ability on the first
+# player's turn and spends their own mana, while the first player's mana stays
+# in the pool (CR 602.1a).
+scenario the-player-activating-pays-the-activation-cost
+cites 602.1a
+source cr-rule 602.1a
+seats 4
+format duel
+tag activate cost multiplayer
+def "Cheap Rod" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p3 battlefield "Cheap Rod" as @rod
+mana p1 {1}
+mana p3 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered activate @rod
+
+[actions]
+p3 activate @rod
+
+[expect]
+pool p3 0
+pool p1 1
+count p3 stack 1

@@ -59,6 +59,11 @@ pub(super) fn controller_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             .get(e.row as usize)
             .map_or(0, |d| d.controller);
     }
+    // Engine point (CR 603.3a): the ability is the active player's, whoever
+    // controlled its source when it triggered.
+    if gx_state::mutant::on("trigger-controller-active") {
+        return g.regions().turn_plan.active;
+    }
     let Some(si) = slot_of(g, e.source) else {
         return 0;
     };
