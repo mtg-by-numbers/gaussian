@@ -139,7 +139,12 @@ pub(super) fn abilities(
         .iter()
         .take(first(m == Mutation::FortifyFirstOnly))
     {
-        out.push(fortify_row(c, m)?);
+        let cost = if m == Mutation::FortifySharedCost {
+            a.fortify.first().unwrap_or(c)
+        } else {
+            c
+        };
+        out.push(fortify_row(cost, m)?);
     }
     Ok(())
 }
