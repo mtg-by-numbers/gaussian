@@ -34,3 +34,12 @@ p4 pass
 [expect]
 zone @src battlefield
 decision p1 choose
+offered choose @theirs
+
+[actions]
+p1 choose @theirs
+
+[expect]
+zone @src battlefield
+zone @theirs hand
+count p3 hand 1
