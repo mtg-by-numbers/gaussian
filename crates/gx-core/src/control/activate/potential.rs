@@ -6,10 +6,10 @@
 mod alts;
 mod branch;
 mod cells;
-pub(super) mod coupled;
+pub(in crate::control::activate) mod coupled;
 mod each;
 mod legs;
-pub(super) mod manatrig;
+pub(in crate::control::activate) mod manatrig;
 mod met;
 pub mod proved;
 mod slot;

@@ -313,3 +313,25 @@ pub(super) fn bonus<
     }
     Ok(Some(budget.seen()))
 }
+
+/// What the "tapped for mana" rows of `seat` add for the permanent in `slot`
+/// alone (CR 106.12a): [`bonus`] with every other slot left out. Empty when it
+/// is no source or no row hears it.
+pub(in crate::control::activate) fn alone<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Result<[u32; unit::CELLS], StepError> {
+    let mut skip = [u32::MAX; SLOT_WORDS];
+    if let Some(w) = skip.get_mut(usize::from(slot) / 32) {
+        *w &= !(1 << (slot % 32));
+    }
+    let mut gain = [0u32; unit::CELLS];
+    bonus(cx, seat, skip, None, 0, &mut gain)?;
+    Ok(gain)
+}

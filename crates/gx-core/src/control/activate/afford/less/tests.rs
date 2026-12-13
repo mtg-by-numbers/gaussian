@@ -6,7 +6,7 @@ use core::cell::Cell;
 use gx_prog::filter::{self as pf, Filter};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Leg, On, Spell, Trigger, leg, mana_bit, seat, this};
+use gx_prog::spell::{Ability, GENERIC, Leg, On, Spell, Trigger, leg, mana_bit, seat, this};
 use gx_state::event::{Event, mana as unit};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -59,11 +59,23 @@ const ECHO: u16 = 13;
 const SHARD: u16 = 14;
 /// "`{T}`, tap an untapped creature: add `{C}`."
 const TOTEM_C: u16 = 15;
+/// "`{1}`, `{T}`: add `{G}{G}`": a mana ability that costs mana.
+const COUPLED: u16 = 16;
+/// A snow permanent with "`{T}`: add `{C}`" and "Whenever you tap a permanent for
+/// `{C}`, add `{C}`."
+const SNOW_ECHO: u16 = 17;
+/// "`{T}`, sacrifice this: add `{C}`" and "Whenever you sacrifice a permanent for
+/// mana, add `{C}`."
+const SAC_ECHO: u16 = 18;
+const SNOW: u8 = 1 << 3;
 /// The cards of the boards with a trigger.
-const ECHOES: [u16; 6] = [ECHO, SHARD, TOTEM_C, BODY, LAND, RELIC];
-const CARDS: [u16; 11] = [
-    LAND, PRISM, ROCK, COIN, ALTAR, TOTEM, THORN, BODY, ELF, CHOICE, RELIC,
+const ECHOES: [u16; 10] = [
+    ECHO, SNOW_ECHO, SAC_ECHO, SHARD, TOTEM_C, COIN, BODY, LAND, COUPLED, RELIC,
 ];
+const CARDS: [u16; 12] = [
+    LAND, PRISM, ROCK, COIN, ALTAR, TOTEM, THORN, BODY, ELF, CHOICE, RELIC, COUPLED,
+];
+const HEARS: [u16; 3] = [ECHO, SNOW_ECHO, SAC_ECHO];
 
 const BASE_SLOT: u16 = 160;
 const ROUTINES: u16 = 100;
@@ -123,15 +135,22 @@ impl Book {
             ROCK => (true, only(&GG)?, &[]),
             COIN => (true, any?, &LEGS[0..1]),
             ALTAR => (false, any?, &LEGS[1..2]),
-            SHARD => (true, only(&C)?, &[]),
+            SHARD | SNOW_ECHO => (true, only(&C)?, &[]),
+            SAC_ECHO => (true, only(&C)?, &LEGS[0..1]),
             TOTEM_C => (true, only(&C)?, &LEGS[2..3]),
             TOTEM => (true, only(&ONE[3])?, &LEGS[2..3]),
             THORN => (true, only(&ONE[2])?, &LEGS[3..4]),
             CHOICE => (true, [&ONE[4], &RR].get(usize::from(i)).copied()?, &[]),
+            COUPLED => (true, only(&GG)?, &[]),
             TINT..=32 => (true, only(TINTED.get(usize::from(card - TINT))?)?, &[]),
             _ => return None,
         };
+        let mut cost = [0u8; 8];
+        if card == COUPLED {
+            cost[GENERIC] = 1;
+        }
         Some(Ability {
+            cost,
             tap,
             mana: mana_bit(false, true, false, false),
             effect: Spell {
@@ -154,6 +173,7 @@ impl Program for Book {
             } else {
                 0
             },
+            supertypes: if card == SNOW_ECHO { SNOW } else { 0 },
             power: 1,
             toughness: 1,
             ..Face::default()
@@ -173,23 +193,25 @@ impl Program for Book {
         self.ability_of(k / 8, (k % 8) as u8)
     }
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
-        (card == ECHO && i == 0).then_some(Trigger {
-            on: On::Tapped,
+        (HEARS.contains(&card) && i == 0).then_some(Trigger {
+            on: if card == SAC_ECHO {
+                On::Sacrifice
+            } else {
+                On::Tapped
+            },
             seat: seat::YOU,
             this: this::FOR_MANA,
             filter: Filter::ANY,
             effect: Spell {
                 ops: &self.add,
                 consts: &C,
-                routine: ECHO_ROUTINE,
+                routine: ECHO_ROUTINE + card,
                 ..Spell::EMPTY
             },
         })
     }
     fn trigger_by_routine(&self, r: u16) -> Option<Trigger<'_>> {
-        (r == ECHO_ROUTINE)
-            .then(|| self.trigger(ECHO, 0, 0))
-            .flatten()
+        self.trigger(r.checked_sub(ECHO_ROUTINE)?, 0, 0)
     }
     fn has_mana_trigger(&self) -> bool {
         self.echo
@@ -224,7 +246,7 @@ fn board(cards: &[u16], flex: bool) -> [u32; 3] {
     let book = Book {
         add,
         flex,
-        echo: cards.contains(&ECHO),
+        echo: cards.iter().any(|c| HEARS.contains(c)),
     };
     g.set_rng(&Xoshiro256::from_seed(7));
     let (mut src, mut log) = (StoreRng, ());
@@ -339,13 +361,94 @@ fn a_potential_built_short_is_asked_again_not_walked() {
 fn a_leg_of_a_trigger_walk_still_counts() {
     let [asked, told, short] = board(&[ECHO, TOTEM_C, BODY], false);
     assert_eq!((asked, told, short), (9, 3, 0));
-    for a in 0..ECHOES.len() {
-        for b in a..ECHOES.len() {
-            for c in b..ECHOES.len() {
-                for cards in [[a, b, c], [c, b, a]] {
-                    board(&cards.map(|i| ECHOES[i]), false);
+    every_board(&ECHOES);
+}
+
+/// [`board`] on every board of up to three of `cards`, with and without flexible
+/// sources.
+fn every_board(cards: &[u16]) -> [u32; 2] {
+    let [mut asked, mut told] = [0, 0];
+    for flex in [false, true] {
+        for a in 0..cards.len() {
+            for b in a..cards.len() {
+                for c in b..cards.len() {
+                    for at in [[a, b, c], [c, b, a]] {
+                        let n = board(&at.map(|i| cards[i]), flex);
+                        (asked, told) = (asked + n[0], told + n[1]);
+                    }
                 }
             }
         }
     }
+    [asked, told]
+}
+
+/// CR 601.2h, 605.3a: with a source whose ability costs mana in the potential, a
+/// plain source is told off the potential and the coupled one is walked.
+#[test]
+fn a_source_is_taken_out_beside_one_whose_ability_costs_mana() {
+    for flex in [false, true] {
+        let [asked, told, _] = board(&[LAND, COUPLED, RELIC], flex);
+        assert_eq!(asked, 9);
+        // The relic answers all three of its questions, the plain source the two
+        // that name it as a `{T}` source (a lost source alone is walked), the
+        // coupled source none.
+        assert_eq!(told, 5, "flex {flex}");
+    }
+    every_board(&[LAND, COUPLED, ROCK, PRISM, RELIC]);
+}
+
+/// CR 106.12a, 605.1b: a source goes with what the "tapped for mana" rows add for
+/// it: rows that hear one type, two rows on it, a row that hears a sacrifice and a
+/// snow row.
+#[test]
+fn a_source_is_taken_out_with_what_its_trigger_adds() {
+    let sources = [SHARD, COIN, LAND, RELIC];
+    for hear in [
+        [ECHO, ECHO],
+        [ECHO, SNOW_ECHO],
+        [SAC_ECHO, ECHO],
+        [SNOW_ECHO, SAC_ECHO],
+    ] {
+        for flex in [false, true] {
+            for src in sources {
+                let [asked, told, _] = board(&[hear[0], hear[1], src], flex);
+                assert_eq!(asked, 9);
+                // The two rows and a relic are told whole; a source answers the two
+                // questions that name it as a `{T}` source.
+                // Without flexible sources a source with a choice of five is walked;
+                // a hearer that is a source itself adds its own two questions.
+                if hear == [ECHO, ECHO] {
+                    let want = match src {
+                        RELIC => 9,
+                        COIN if !flex => 6,
+                        _ => 8,
+                    };
+                    assert_eq!(told, want, "{hear:?} {src} {flex}");
+                }
+            }
+        }
+    }
+    let [asked, told] = every_board(&ECHOES);
+    assert!(2 * told > asked, "{told} of {asked}");
+}
+
+/// CR 106.12a, 118.10: the permanent with the trigger is itself the mana source,
+/// tapped or sacrificed for the cost.
+#[test]
+fn the_triggers_own_source_is_left_out() {
+    for flex in [false, true] {
+        for own in [
+            [SNOW_ECHO, RELIC, RELIC],
+            [SAC_ECHO, RELIC, RELIC],
+            [SNOW_ECHO, SAC_ECHO, ECHO],
+        ] {
+            let [asked, told, _] = board(&own, flex);
+            // Each trigger source is told for the two questions that name it as a
+            // `{T}` source; its own mana and what the rows add for it go together.
+            assert_eq!(asked, 9);
+            assert!(told >= 6, "{own:?} {flex} {told}");
+        }
+    }
+    every_board(&[SNOW_ECHO, SAC_ECHO, SHARD, TOTEM_C]);
 }
