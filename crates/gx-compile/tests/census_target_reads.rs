@@ -289,7 +289,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::Renowned | Cond::DefenderHasMostLife => {}
+        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::Renowned | Cond::DefenderHasMostLife | Cond::OpponentCount(..) => {}
     }
 }
 
@@ -389,7 +389,7 @@ fn library(l: &Library, seen: &mut Seen) {
             player_ref(*player, seen);
             filter(f, seen);
         }
-        Library::RevealFound(_) | Library::Hideaway { .. } => {}
+        Library::RevealFound(_) | Library::Hideaway { .. } | Library::RevealTop { .. } => {}
         Library::ExilePlayable { player, n, .. } | Library::ExileTop { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
@@ -563,11 +563,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::ChooseAmong(lists) => lists.iter().for_each(|v| effects(v, seen)),
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
-        Effect::Modal(m) => {
-            for (_, v) in &m.modes {
-                effects(v, seen);
-            }
-        }
+        Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| effects(v, seen)),
         #[rustfmt::skip]
         Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         #[rustfmt::skip]
@@ -643,6 +639,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         // CR 701.34a, 701.36a: proliferate and populate read no target; their
         // player is the ability's controller.
         Effect::Proliferate(_) | Effect::Populate(_) => {}
+        Effect::CopySpell(x) => {
+            obj_ref(x.spell, seen);
+            player_ref(x.controller, seen);
+        }
         Effect::AddCombatAfterThis
         | Effect::CreateEmblem(_)
         | Effect::LoseGame(_)

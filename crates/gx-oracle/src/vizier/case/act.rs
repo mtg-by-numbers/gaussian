@@ -12,12 +12,25 @@ struct Tail {
     creating: Option<String>,
     targets: Vec<super::Target>,
     group_targets: Vec<super::Target>,
+    groups: Vec<usize>,
     modes: Vec<u32>,
     choices: Vec<(u32, CastChoice)>,
     x: Option<u32>,
     costs: Vec<(&'static str, String)>,
     producing: Option<String>,
     hold: bool,
+}
+
+impl Tail {
+    /// The groups' targets become the spell's targets; without any, the group
+    /// sizes mean nothing.
+    fn close_groups(&mut self) {
+        if self.group_targets.is_empty() {
+            self.groups.clear();
+        } else {
+            self.targets = core::mem::take(&mut self.group_targets);
+        }
+    }
 }
 
 fn small(n: i64, what: &str) -> Result<u32, Refusal> {
@@ -312,6 +325,7 @@ impl Reader<'_> {
             card,
             alias: t.as_alias,
             targets: t.targets,
+            groups: t.groups,
             modes: t.modes,
             choices: t.choices,
             costs: t.costs,
@@ -460,16 +474,14 @@ impl Reader<'_> {
         for c in statements(block.unwrap_or(&[]))? {
             self.choosing(&c, &mut out)?;
         }
-        if !out.group_targets.is_empty() {
-            out.targets = out.group_targets;
-            out.group_targets = Vec::new();
-        }
+        out.close_groups();
         Ok(out)
     }
 
     fn choosing(&self, c: &Stmt, out: &mut Tail) -> Result<(), Refusal> {
         match (c.word(0), c.atoms.get(1..).unwrap_or(&[])) {
             (Some("target_group"), [Tok::Int(_), Tok::Sym("="), Tok::Group('[', l)]) => {
+                out.groups.push(items(l).len());
                 for it in items(l) {
                     out.group_targets.push(self.target(it)?);
                 }

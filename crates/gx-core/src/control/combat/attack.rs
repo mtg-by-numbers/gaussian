@@ -299,7 +299,7 @@ fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return false;
     }
     let must = super::require::must_attack(cx, u);
-    if !must && !scan.active.has_attack_reqs() {
+    if !must && !scan.active.has_attack_reqs() && !super::require::attack_player(cx, u) {
         return false;
     }
     // CR 508.1c, 508.1d: a creature with no defender it may attack is not owed.
@@ -407,7 +407,7 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = cx.live_mask();
     let n = cx.seats();
     // CR 508.1d, 701.15b: a required attacker goes where it obeys the most.
-    let pref = (super::require::must_attack(cx, u) || scan.active.has_attack_reqs())
+    let pref = (super::require::required(cx, u) || scan.active.has_attack_reqs())
         .then(|| super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active));
     let ok = |t: u32| pref.as_ref().is_none_or(|p| p.allows(t));
     for s in 0..n as u8 {
@@ -481,7 +481,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if required(cx, &field, from, &scan, &mut unless).is_some_and(|o| slot as usize > o) {
         return Ok(false);
     }
-    if (super::require::must_attack(cx, &u) || scan.active.has_attack_reqs())
+    if (super::require::required(cx, &u) || scan.active.has_attack_reqs())
         && !super::require::pref(cx, &u, seat, &scan.walkers, &scan.active).allows(t)
     {
         return Ok(false);

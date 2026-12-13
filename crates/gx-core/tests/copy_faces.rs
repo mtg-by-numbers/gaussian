@@ -530,7 +530,7 @@ impl Game {
 /// Red-first on origin/main: plain `CREATE_TOKEN_COPY` keeps the source's patch (CR 707.9b, 707.3).
 #[test]
 fn token_copy_preserves_patch_chain() {
-    let (mut t, mut pay, mut out) = (Game::new(), [0u16; 4], [ObjRef::NONE; 2]);
+    let (mut t, mut pay, mut out) = (Game::new(), [0u16; 8], [ObjRef::NONE; 2]);
     assert!(patch_to_words(0, 1, &mut pay));
     let mut rows = [
         Event::new(K::PatchAdd, 1).with_a(0).with_c(1),
@@ -627,4 +627,116 @@ fn type_supertype_and_keyword_exceptions_are_copiable_values() {
     // A copy of the token keeps the exceptions; its own come on top.
     t.check_patched(chain, (4, 4, 0, COLOURLESS), &[ZOMBIE]);
     assert_eq!(t.kinds(chain), (1 | CREATURE, 0, HASTE));
+}
+
+/// CR 111.3, 208.2, 707.2, 608.2h, 107.1b: a token made with a size reads it
+/// from the register once; two sizes of one face are two patches, a repeat of
+/// a size holds one row (not one per token), a copy of the token has the size,
+/// and a negative number is a size of 0.
+#[test]
+fn sized_tokens_hold_their_size_in_a_shared_patch() {
+    let mut t = Game::new();
+    t.next = 4;
+    let sz = |dst, reg| copy_ex::pack_sized(dst, reg);
+    let text = format!(
+        "LOAD r7, #3\nCREATE_TOKEN_SIZED #{}, #8, ctx.controller\n\
+         LOAD r7, #5\nCREATE_TOKEN_SIZED #{}, #8, ctx.controller\n\
+         LOAD r7, #3\nCREATE_TOKEN_SIZED #{}, #8, ctx.controller\nRET",
+        sz(1, 7),
+        sz(2, 7),
+        sz(3, 7),
+    );
+    let (_, r) = t.run(&text, &[]).unwrap();
+    let toks = [1, 2, 3].map(|i| ObjRef::from_u32(r[i]));
+    assert_eq!(toks.map(|o| t.chars(o).0), [3, 5, 3], "the face's 4 is overruled");
+    assert_eq!(toks.map(|o| t.chars(o).1), [3, 5, 3]);
+    assert_eq!(t.g.patches.iter().filter(|p| p.refs != 0).count(), 2);
+    assert_eq!(t.g.patches[0].refs, 2, "two tokens of one size hold one row");
+    assert_eq!(t.g.check_patches(), Ok(()));
+    // The value is read when made: a later change of the register is not seen.
+    let (_, r) = t
+        .run("CREATE_TOKEN_COPY r1, r0, ctx.controller\nRET", &[toks[1].to_u32()])
+        .unwrap();
+    let copy = ObjRef::from_u32(r[1]);
+    assert_eq!((t.chars(copy).0, t.chars(copy).1), (5, 5), "707.2: a copy has the size");
+    // 107.1b: a negative number is 0.
+    let neg = format!("CREATE_TOKEN_SIZED #{}, #8, ctx.controller\nRET", sz(0, 1));
+    let (_, r) = t.run(&neg, &[0, (-2i32) as u32]).unwrap();
+    assert_eq!(t.chars(ObjRef::from_u32(r[0])).0, 0);
+    assert_eq!(t.g.check_patches(), Ok(()));
+}
+
+/// A size dies with its last token: the pool row is freed and zero, and an
+/// undone creation returns the pool as it was.
+#[test]
+fn a_sized_token_ceasing_frees_its_row() {
+    let mut t = Game::new();
+    t.next = 4;
+    let text = format!(
+        "LOAD r2, #6\nCREATE_TOKEN_SIZED #{}, #8, ctx.controller\nRET",
+        copy_ex::pack_sized(1, 2)
+    );
+    let (_, r) = t.run(&text, &[]).unwrap();
+    let tok = ObjRef::from_u32(r[1]);
+    assert_eq!((t.g.patches[0].power, t.g.patches[0].flags), (6, 1));
+    let cease = Event::zone_move(0, tok.to_u32(), pack_dest(zone::NONE, Pos::Top), Cause::Cease);
+    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &cease, &[]).unwrap();
+    assert_eq!(t.g.patches[0], gx_state::store::d11_copy_faces::Patch::ZERO);
+    assert_eq!(t.g.check_patches(), Ok(()));
+}
+
+/// CR 707.9b, 111.3: a size in a patch is applied in chain order, root to
+/// leaf, with the colours of its neighbours: a size under a colour keeps both;
+/// a template that sets a size on top of a sized patch wins.
+#[test]
+fn a_size_patch_and_a_colour_patch_apply_in_chain_order() {
+    use gx_state::event::emit::patch::{PatchBody, patch_body_to_words};
+    for (root, leaf, want) in [
+        // The root is a colour with no size, the leaf only a size.
+        ((2, None), (0, Some((7, 7))), (7, 7, 0, WHITE)),
+        // The root is a size, the leaf a template that sets colour and size.
+        ((0, Some((7, 7))), (1, None), (4, 4, 0, BLACK)),
+        // The root is a template that sets colour and size, the leaf only a size.
+        ((1, None), (0, Some((6, 6))), (6, 6, 0, BLACK)),
+    ] {
+        let mut t = Game::new();
+        t.card_id = 13;
+        let mut pay = [0u16; 2 * gx_state::event::emit::PATCH_WORDS];
+        let n = gx_state::event::emit::PATCH_WORDS;
+        let mk = |parent, (template, size), out: &mut [u16]| {
+            assert!(patch_body_to_words(&PatchBody { parent, template, size }, out));
+        };
+        mk(0, root, &mut pay[..n]);
+        mk(1, leaf, &mut pay[n..]);
+        let mut rows = [
+            Event::new(K::PatchAdd, 1).with_a(0).with_c(1),
+            Event::new(K::PatchAdd, 1).with_a(n as u32).with_c(2),
+            Event::zone_move(1, 1 | (13u32 << 16), pack_dest(zone::battlefield(4), Pos::Top), Cause::Create)
+                .with_b(13 | (2 << 24)).with_seat(0).with_flags(CREATE_TOKEN | CREATE_PATCH),
+        ];
+        let mut out = [ObjRef::NONE; 3];
+        emit_batch::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &mut rows, &pay, &mut out).unwrap();
+        t.check_patched(out[2], want, &[]);
+    }
+}
+
+/// CR 111.3: tokens of ten sizes hold ten rows; once every row of the pool
+/// holds another size, the next new size is the counted capacity stall
+/// (`ExecError::Staging`), not a silent stop, and a size already held still fits.
+#[test]
+fn a_full_patch_pool_is_a_counted_stall() {
+    let mut t = Game::new();
+    t.next = 4;
+    let rows = t.g.patches.len();
+    let text = format!(
+        "LOAD r7, #1\nCREATE_TOKEN_SIZED #{}, #8, ctx.controller\nADD r7, r7, #1\nJUMP #1\nRET",
+        copy_ex::pack_sized(1, 7)
+    );
+    assert!(matches!(t.run(&text, &[]), Err(ExecError::Staging(_))));
+    let held = t.g.patches.iter().filter(|p| p.refs != 0).count();
+    assert_eq!(held, rows, "every row holds one size");
+    assert_eq!(t.g.check_patches(), Ok(()));
+    let again = format!("LOAD r7, #3\nCREATE_TOKEN_SIZED #{}, #8, ctx.controller\nRET", copy_ex::pack_sized(1, 7));
+    assert!(t.run(&again, &[]).is_ok(), "a size already held reuses its row");
+    assert_eq!(t.g.patches[2].refs, 2);
 }

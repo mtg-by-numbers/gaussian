@@ -530,9 +530,11 @@ fn adds_more_than_it_costs(a: &ActivatedDef) -> bool {
 }
 
 /// What a mana ability that costs mana, and besides at most its own tap or sacrifice, costs and makes; `None` for any
-/// other, one with a hybrid or Phyrexian cost or a yield that is not constant included.
-fn costed_parts(q: &ActionOption, a: &ActivatedDef) -> Option<(Owed, Vec<u8>)> {
-    if a.cost.permanents.is_some() || mana_spent(a) == 0 || mana_added(a) == 0 {
+/// other, one with a hybrid or Phyrexian cost or a yield that is neither constant nor a count of the board ("Add {G}
+/// for each land you control", read as `counted_yield` reads it now, CR 605.3b, 608.2h; a count of none adds none)
+/// included.
+fn costed_parts(game: &Game, q: &ActionOption, a: &ActivatedDef) -> Option<(Owed, Vec<u8>)> {
+    if a.cost.permanents.is_some() || mana_spent(a) == 0 {
         return None;
     }
     let (cost, flex) = owed(&a.cost.mana, Some(0))?;
@@ -542,11 +544,17 @@ fn costed_parts(q: &ActionOption, a: &ActivatedDef) -> Option<(Owed, Vec<u8>)> {
     let mut yields: Vec<u8> = a.adds.0.iter().enumerate().flat_map(|(i, &n)| std::iter::repeat_n(bit(i), n as usize)).collect();
     let any = if q.color_choices.is_empty() { 0b1_1111 } else { q.color_choices.iter().fold(0, |m, c| m | bit(c as usize)) };
     yields.extend(std::iter::repeat_n(any, usize::from(a.adds_any)));
-    Some((cost, yields))
+    if mana_added(a) == 0 {
+        let s = q.source.filter(|_| a.mana.is_some())?;
+        let me = game.state.obj(s).controller;
+        let (n, made) = counted_yield(game, me, game.cards.get(game.state.obj(s).card).text)?;
+        yields.extend(std::iter::repeat_n(made, n as usize));
+    }
+    (!yields.is_empty()).then_some((cost, yields))
 }
 
 fn is_costed(game: &Game, q: &ActionOption) -> bool {
-    mana_ability(game, q).is_some_and(|a| costed_parts(q, a).is_some())
+    mana_ability(game, q).is_some_and(|a| costed_parts(game, q, a).is_some())
 }
 
 /// The life each source's ability takes from `me` (a life cost, or damage it deals them), read off a copy of the game
@@ -1285,7 +1293,7 @@ impl Canon {
     fn costed_sources(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], purpose: PayFor, sacrificing: bool) -> Vec<CostedSource> {
         let mut out = Vec::new();
         for q in options {
-            let Some((a, (cost, yields))) = mana_ability(game, q).and_then(|a| Some((a, costed_parts(q, a)?))) else { continue };
+            let Some((a, (cost, yields))) = mana_ability(game, q).and_then(|a| Some((a, costed_parts(game, q, a)?))) else { continue };
             let Some(s) = q.source else { continue };
             if (a.cost.sacrifice_self && !sacrificing) || summoning_sick_tap(game, s, a) || !condition_holds(game, me, q.source, a) || !restriction_admits(game, q, purpose) {
                 continue;

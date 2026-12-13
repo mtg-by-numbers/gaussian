@@ -252,10 +252,11 @@ fn an_ability_index_past_a_byte_is_refused() {
 /// word it is refused.
 #[test]
 fn adds_follows_the_open_ability() {
-    let m = refused(
-        "def \"Ore Idol\" artifact activated {T} \"ADD_MANA ctx.controller, k0; RET\" triggered upkeep \"RET\" adds {R}",
+    let m = refused("def \"Ore Idol\" artifact adds {R}");
+    assert!(
+        m.contains("adds follows an activated or triggered ability"),
+        "{m}"
     );
-    assert!(m.contains("adds follows an activated ability"), "{m}");
 }
 
 /// CR 702.1d: `with KEYWORD` compiles to a signature keyword literal (no

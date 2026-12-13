@@ -148,6 +148,9 @@ pub enum LegWord {
     RequiresControl(u16, FilterWords),
     /// `requires-same-name "FILTER" N` (CR 602.5b, 201.2): never paid.
     RequiresSameName(u16, FilterWords),
+    /// `activate-only-if-total power|powers|yard N "FILTER"` (CR 602.5b): the
+    /// leg kind, the count and the filter; never paid.
+    RequiresTotal(u8, u16, FilterWords),
     /// `reduce-each "FILTER" N`: N generic less per permanent (CR 601.2f, 118.7).
     ReduceEach(u8, FilterWords),
     /// `reduce-if "FILTER" K N`: N generic less while one opponent has K such.
@@ -182,6 +185,9 @@ pub struct Triggered {
     pub does: String,
     /// Its targets, `where` words and filters (CR 115.1d).
     pub aim: Aim,
+    /// The constant pool of a mana trigger: one mana word per `adds`
+    /// (CR 605.1b); a pool the mana potential reads (CR 601.2g).
+    pub adds: Vec<String>,
 }
 
 /// The event words of `triggered`.
@@ -341,6 +347,7 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         filter,
         does,
         aim: Aim::default(),
+        adds: Vec::new(),
     });
     d.last = Owner::Triggered(d.triggered.len() - 1);
     Ok(())
@@ -368,13 +375,15 @@ fn adds(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, format!("bad mana word {m:?}"));
     }
     // The open routine's, as `cost` and `target`.
-    let Some(a) = (match d.last {
-        Owner::Activated(i) => d.activated.get_mut(i),
-        _ => None,
-    }) else {
-        return err(line, "adds follows an activated ability");
+    let adds = match d.last {
+        Owner::Activated(i) => d.activated.get_mut(i).map(|a| &mut a.adds),
+        Owner::Triggered(i) => d.triggered.get_mut(i).map(|t| &mut t.adds),
+        Owner::Spell => None,
     };
-    a.adds.push(m.to_string());
+    let Some(adds) = adds else {
+        return err(line, "adds follows an activated or triggered ability");
+    };
+    adds.push(m.to_string());
     Ok(())
 }
 
@@ -549,7 +558,8 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             | LegWord::ExileFromGraveyard(_, f)
             | LegWord::ReturnFromGraveyard(_, f)
             | LegWord::RequiresControl(_, f)
-            | LegWord::RequiresSameName(_, f) => Some(f),
+            | LegWord::RequiresSameName(_, f)
+            | LegWord::RequiresTotal(_, _, f) => Some(f),
             _ => None,
         });
     let aims = d
@@ -578,7 +588,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "adds",
         parse: adds,
-        help: "adds MANA: a constant of the last activated ability",
+        help: "adds MANA: a constant of the last activated or triggered ability",
     },
     Word {
         name: "triggered",

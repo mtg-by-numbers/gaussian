@@ -1,0 +1,27 @@
+# A mana ability whose effect sacrifices its source as it resolves (CR 605.1b
+# "activation or resolution"): the row hears that sacrifice and runs right
+# after the ability (CR 605.4a), not on the stack.
+scenario a-mana-ability-that-sacrifices-as-it-resolves-runs-the-trigger-at-once
+cites 605.1b 605.4a
+source cr-rule 605.1b
+seats 2
+format duel
+tag mana trigger sacrifice
+def "Stand-in Engine" enchantment triggered you-sacrifice-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Spark Husk" artifact activated {0} "ADD_MANA ctx.controller, k0; SACRIFICE ctx.self; RET" adds {R}
+
+[setup]
+card p1 battlefield "Stand-in Engine"
+card p1 battlefield "Spark Husk" as @husk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @husk
+
+[expect]
+zone @husk graveyard
+pool p1 2
+count p1 stack 0

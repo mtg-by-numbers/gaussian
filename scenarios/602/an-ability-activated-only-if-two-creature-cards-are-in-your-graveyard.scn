@@ -1,0 +1,43 @@
+# "Activate only if two or more creature cards are in your graveyard": only
+# the activator's own graveyard counts, and only cards passing the filter, so
+# an artifact card and another player's creature card add nothing
+# (CR 404.1, 602.5b).
+scenario an-ability-activated-only-if-two-creature-cards-are-in-your-graveyard
+cites 602.5 404.1
+source cr-rule 602.5
+seats 2
+format duel
+tag activate restriction
+def "Sounding Well" artifact activated {T} "DRAW ctx.controller, #1; RET" activate-only-if-total yard 2 "creature"
+def "Husk Walker" creature 2/2
+def "Cracked Urn" artifact
+def "Break Bolt" instant cost {0} target permanent does "DESTROY r0; RET"
+
+[setup]
+card p1 battlefield "Sounding Well" as @well
+card p1 battlefield "Husk Walker" as @live
+card p1 graveyard "Husk Walker" as @husk
+card p1 graveyard "Cracked Urn" as @urn1
+card p1 graveyard "Cracked Urn" as @urn2
+card p2 graveyard "Husk Walker" as @theirs1
+card p2 graveyard "Husk Walker" as @theirs2
+card p1 hand "Break Bolt" as @bolt
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# One creature card of its own: four cards, but only one passes.
+[expect]
+not-offered activate @well
+
+# The creature on the battlefield dies: two creature cards of its own.
+[actions]
+p1 cast @bolt target @live
+p1 pass
+p2 pass
+
+[expect]
+zone @live graveyard
+zone @bolt graveyard
+offered activate @well

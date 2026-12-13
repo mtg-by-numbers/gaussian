@@ -925,7 +925,10 @@ answering the window with those abilities in slot order, less the
 - **A source that costs mana, last.** When no mechanical, life or sacrificing
   step pays and the supply holds a coupled entry (`activate::filter`), the rule
   finds a filter (a mana ability of the coupled shape that is ready and adds a
-  constant) whose activation leaves a state the potential still pays: the
+  constant, or one amount counted from the board: one `ADD_MANA` with no branch
+  and no self sacrifice, read as the cost-free walks read it, as the ability
+  resolves, CR 605.3b, 608.2h; a count of none lists no entry, and any other
+  amount keeps the answer without the option) whose activation leaves a state the potential still pays: the
   filter itself when the pool pays its cost and the pool the payment leaves, its
   yield and every other source pay the locked total, else the lowest-slot plain
   mechanical source whose mana, floated, leads to that within two units of the

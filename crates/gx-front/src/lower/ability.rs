@@ -505,7 +505,7 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
                 Cond::DefenderHasMostLife,
             )))),
         ),
-        None => (trigger_event(ev)?, lead),
+        None => super::lossactive::event(ev, lead)?,
     };
     // A trigger on the source's own move to a public zone holds that zone
     // while the announcement and the body lower, so "not the card this became"

@@ -18,23 +18,16 @@
 //! Subtype S]` is a creature spell of that subtype (`spell` `Creature`, both
 //! conditions: CR 106.6, 205.3). One mana of any colour is `Mana::Any`,
 //! which the compile splits into one ability per colour (CR 106.1, 605.1a).
-//! A card-type restriction outside that set, riders on spending (`shape:mana
-//! when spent`), mana that lasts past its step (`shape:mana persists`), the
-//! creature type its source chose (`shape:mana restriction chosen type`) and a
-//! choice of other than the five colours are each refused by their own name;
-//! the colour its source chose is one member of a choice beside fixed types
-//! (CR 607.2: "add {B} or one mana of the chosen colour"), once; a fixed colour lowers with any restriction,
-//! since the colour identity reads the production (`gx-compile`
-//! `layout::produced`).
+//! A card-type restriction outside that set, riders on spending (`shape:mana when spent`), mana that
+//! lasts past its step (`shape:mana persists`) and a choice of other than the five colours are each
+//! refused by their own name; the creature type its source chose is `ManaMore::of_chosen`
+//! (`chosen`); the colour its source chose is one member of a choice beside fixed types (CR 607.2:
+//! "add {B} or one mana of the chosen colour"), once; a fixed colour lowers with any restriction,
+//! since the colour identity reads the production (`gx-compile` `layout::produced`).
 //!
-//! [`could_produce`] lowers "one mana of any colour (or type) that a permanent
-//! could produce" (CR 106.7) to a choice of types whose activated ability is
-//! gated by `ActCond::CouldProduce` of the permanents read; only an activated
-//! ability of one such mana body lowers ([`CouldGuard`]), any other place
-//! refuses `shape:mana could produce`.
-//!
-//! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
-//! `super::families::key`).
+//! [`could_produce`] lowers "one mana of any colour (or type) that a permanent could produce"
+//! (CR 106.7) to a choice of types whose activated ability is gated by `ActCond::CouldProduce` of
+//! the permanents read; only an activated ability of one such mana body lowers ([`CouldGuard`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -48,6 +41,7 @@ use gx_ir::keyword::Keyword;
 use gx_ir::mana::{ManaMore, ManaRider, ManaWhenSpent, RiderUntil, SpentOn, Use};
 use gx_ir::value::Value as Num;
 
+mod chosen;
 mod commander;
 mod prohibit;
 
@@ -70,7 +64,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/17";
+pub const VERSION: &str = "mana/18";
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -358,6 +352,7 @@ pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
             ability_subtype: None,
             ability_any_zone: false,
             prohibition: false,
+            of_chosen: None,
         })),
         Prod::Counted(mana, per, count) => Effect::AddManaCounted { mana, per, count },
     }))
@@ -606,6 +601,9 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
     if r.get("Not").is_some() {
         return Some(prohibit::lower(a, r));
     }
+    if let Some(e) = chosen::lower(a, r) {
+        return Some(e);
+    }
     if let Some(w) = r.get("WhenSpent") {
         return Some(when_spent(a, w));
     }
@@ -675,6 +673,7 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
                 ability_subtype: ability_sub,
                 ability_any_zone: any_zone == Some(true),
                 prohibition: false,
+                of_chosen: None,
             })))
         });
     Some(lowered)

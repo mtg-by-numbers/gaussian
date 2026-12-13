@@ -139,7 +139,9 @@ fn cards_in_a_zone_lower() {
     );
     let creature = r#"{"kind":"CardType","args":"Creature"}"#;
     for c in [
-        cards("Graveyard", creature, "GreaterOrEqual", 2),
+        cards("Hand", creature, "GreaterOrEqual", 2),
+        cards("Graveyard", creature, "Equal", 2),
+        cards("Graveyard", creature, "GreaterOrEqual", 0),
         cards("Graveyard", any, "Less", 3),
         cards("Hand", any, "GreaterOrEqual", 0),
     ] {
@@ -425,4 +427,79 @@ fn a_real_upkeep_limited_ability_lowers() {
     assert!(l.card.abilities.iter().any(
         |a| matches!(a, Ability::Activated { limits, .. } if limits.cond == Some(ActCond::YourUpkeep))
     ));
+}
+
+/// "Activate only if a card of one kind is in your graveyard" (CR 602.5b,
+/// 404.1): a filtered count of the graveyard, at least one.
+#[test]
+fn a_filtered_graveyard_count_lowers() {
+    let elf = r#"{"kind":"Subtype","args":"Elf"}"#;
+    assert_eq!(
+        limits(&cards("Graveyard", elf, "GreaterOrEqual", 1)).cond,
+        Some(ActCond::YardWhere {
+            n: 1,
+            filter: Filter::Subtype("Elf".into())
+        })
+    );
+}
+
+/// A creature set the activator controls, as the release writes it.
+const YOUR_CREATURES: &str = r#"{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}"#;
+
+fn compare(left: &str, cmp: &str, n: i64) -> String {
+    format!(
+        r#"{{"kind":"Compare","args":{{"left":{left},"test":{{"args":{{"comparison":"{cmp}","value":{{"args":{n},"kind":"Constant"}}}},"kind":"Compare"}}}}}}"#
+    )
+}
+
+fn sum_power(set: &str) -> String {
+    format!(r#"{{"args":{{"aggregation":"Sum","objects":{set},"property":"Power"}},"kind":"Aggregate"}}"#)
+}
+
+fn powers(set: &str) -> String {
+    format!(r#"{{"args":{{"objects":{set},"property":"Powers"}},"kind":"CountDistinct"}}"#)
+}
+
+/// "Activate only if the total power of creatures you control is N or more"
+/// and "N creatures with different powers" (CR 602.5b, 208.1): the leaf for
+/// the controller is the leg's own, so the filter keeps the creature type.
+#[test]
+fn a_total_power_and_distinct_powers_lower() {
+    assert_eq!(
+        limits(&compare(&sum_power(YOUR_CREATURES), "GreaterOrEqual", 8)).cond,
+        Some(ActCond::TotalPower {
+            n: 8,
+            filter: Filter::Type(CardType::Creature)
+        })
+    );
+    assert_eq!(
+        limits(&compare(&powers(YOUR_CREATURES), "GreaterOrEqual", 3)).cond,
+        Some(ActCond::DifferentPowers {
+            n: 3,
+            filter: Filter::Type(CardType::Creature)
+        })
+    );
+}
+
+/// A total over every player's creatures, another comparison, a zero count
+/// and a property other than power refuse.
+#[test]
+fn a_total_of_another_set_or_comparison_refuses() {
+    let anyone = YOUR_CREATURES.replace(
+        r#"{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}"#,
+        r#"{"args":"Creature","kind":"CardType"}"#,
+    );
+    for c in [
+        compare(&sum_power(&anyone), "GreaterOrEqual", 8),
+        compare(&sum_power(YOUR_CREATURES), "LessOrEqual", 8),
+        compare(&sum_power(YOUR_CREATURES), "GreaterOrEqual", 0),
+        compare(&powers(&anyone), "GreaterOrEqual", 3),
+        compare(&powers(YOUR_CREATURES), "Equal", 3),
+    ] {
+        assert_eq!(
+            lower(&c).err().as_deref(),
+            Some("shape:activation limits"),
+            "{c}"
+        );
+    }
 }

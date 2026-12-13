@@ -1,0 +1,51 @@
+# A permanent that adds mana whenever its controller sacrifices a permanent: when
+# the sacrifice is a cost of a mana ability (CR 605.1b), the trigger is itself a
+# mana ability and resolves at once, with nothing on the stack (CR 605.4a), so
+# its mana is in the pool before the player has priority again. The same trigger
+# from a sacrifice that is no mana ability's cost waits on the stack (CR 603.3).
+scenario a-sacrifice-trigger-that-adds-mana-resolves-at-once-for-a-mana-ability
+cites 605.1b 605.4a 603.3
+source cr-rule 605.4a
+seats 2
+format duel
+tag mana trigger sacrifice
+def "Stand-in Engine" enchantment triggered you-sacrifice-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Spark Husk" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice this
+def "Field Hound" creature cost {0} 2/2
+
+[setup]
+card p1 battlefield "Stand-in Engine"
+card p1 battlefield "Spark Husk" as @husk
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The husk is sacrificed to pay its own mana ability: its {R} and the engine's {C}
+# are in the pool at once and the stack is empty.
+[actions]
+p1 activate @husk
+
+[expect]
+zone @husk graveyard
+pool p1 2
+count p1 stack 0
+decision p1 priority main1
+
+# A sacrifice that is no cost of a mana ability: the trigger waits on the stack,
+# so the pool is as it was until both players pass and it resolves.
+[actions]
+p1 op SACRIFICE @hound
+
+[expect]
+zone @hound graveyard
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+pool p1 3
+count p1 stack 0

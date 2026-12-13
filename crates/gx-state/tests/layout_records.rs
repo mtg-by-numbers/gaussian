@@ -58,7 +58,10 @@ fn lki_event_counter_and_zone_records_are_pinned() {
     assert_eq!(offset_of!(Patch, parent), 0);
     assert_eq!(offset_of!(Patch, refs), 1);
     assert_eq!(offset_of!(Patch, template), 2);
-    assert_eq!(offset_of!(Patch, reserve), 4);
+    assert_eq!(offset_of!(Patch, power), 4);
+    assert_eq!(offset_of!(Patch, toughness), 6);
+    assert_eq!(offset_of!(Patch, flags), 8);
+    assert_eq!(offset_of!(Patch, reserve), 9);
 }
 
 /// An ObjRef is 4 bytes, slot then incarnation, the same bytes as its u32

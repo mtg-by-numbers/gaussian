@@ -1,0 +1,53 @@
+# The harrower (Oracle id 5401439c-4068-4490-8d53-8ffd0026dd7d) triggers when an
+# opponent loses life for the first time in a turn that is their own (CR 603.2,
+# 119.3, 102.1). An opponent's loss in another player's turn is no first loss
+# of that player's own turn and triggers nothing; two losses in one own turn
+# trigger once; each opponent has their own first.
+scenario an-opponents-first-life-loss-in-their-own-turn-triggers-once
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger life multiplayer oracle
+def "Harrower" oracle 5401439c-4068-4490-8d53-8ffd0026dd7d
+
+[setup]
+card p1 battlefield "Harrower"
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p2 main1
+priority p2
+
+# p3 loses life in p2's turn: not p3's turn, nothing.
+[actions]
+p1 op LOSE_LIFE p3 1
+
+[expect]
+events TriggerPend 0
+
+# p2 loses life twice in its own turn: one trigger.
+[actions]
+p1 op LOSE_LIFE p2 1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op LOSE_LIFE p2 1
+
+[expect]
+events TriggerPend 1
+
+# The trigger resolves; the next opponent's own turn has its own first loss.
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 main1
+p1 op LOSE_LIFE p3 1
+
+[expect]
+events TriggerPend 2

@@ -1,0 +1,59 @@
+# Four seats. A real creature (Oracle id 69fd4ddf-9ed8-4c56-bef3-9944daf05e4f): on
+# entering, reveal the top card of your library; a land goes onto the battlefield,
+# any other card to the hand. Two are cast: the first finds a real basic land (Oracle
+# id 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d) on top and puts it onto the battlefield,
+# the second a real creature card (Oracle id ec3911c0-686f-4c78-838d-a683eed6c01c)
+# and puts it into the hand.
+scenario a-revealed-land-goes-onto-the-battlefield-and-another-card-to-the-hand
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag trigger zone oracle multiplayer
+def "Pool Seer" oracle 69fd4ddf-9ed8-4c56-bef3-9944daf05e4f
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Trail Scout" oracle ec3911c0-686f-4c78-838d-a683eed6c01c
+
+[setup]
+card p1 hand "Pool Seer" as @a
+card p1 hand "Pool Seer" as @b
+card p1 library "Plain Forest" as @land
+card p1 library "Trail Scout" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}{U}{G}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land battlefield
+count p1 hand 1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top hand
+count p1 hand 1
+count p1 library 5

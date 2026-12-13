@@ -151,6 +151,9 @@ pub(super) fn trigger_row_with(
     let (cond, once) = targeting::cond(ev, got, st)?;
     let cond = once_cond(cond, once_ix)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
+    // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
+    let this =
+        this | manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
     let mut tally = Box::new(c.tally);
     tally.row(&cond);
     Ok(TriggerRow {
@@ -286,6 +289,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::CastTargeting { .. } | T::TurnedFaceUp(_) => targeting::parts(ev)?,
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),
+        // CR 707.10: the copy's controller, tested on the copy on the stack.
+        T::Copies { players, spells } => (On::CopiesSpell, seat_of(players)?, spells),
         // CR 701.6a, 603.10e: the spell's caster, tested as it was on the stack.
         T::Countered { players, spells } => (On::Countered, seat_of(players)?, spells),
         T::Draws(p) => (On::Draw, seat_of(p)?, &ANY),

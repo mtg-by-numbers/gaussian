@@ -33,7 +33,8 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::DuringStep(_)
         | Cond::ActivePlayerIs(_)
         | Cond::OpponentHistory(..)
-        | Cond::OpponentCounters(..) => false,
+        | Cond::OpponentCounters(..)
+        | Cond::OpponentCount(..) => false,
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost read no kick.
         Cond::EchoDue
         | Cond::AltCostPaid

@@ -21,7 +21,13 @@
 //!
 //! A second word `ext` (`Part.ext`, `Operand.ext`; [`packed`] returns it beside
 //! the `arg`) holds bits 0..8, the supertypes the counted object must have
-//! (CR 205.4, "each basic land"; the signature's supertype byte as a mask).
+//! (CR 205.4, "each basic land"; the signature's supertype byte as a mask);
+//! bit 7 (`EXT_FLAGS`) says bits 8..16 hold more tests: the colour the counted
+//! object has (`EXT_COLOURS`, CR 105.2), "attached to the effect's source"
+//! (`EXT_ATTACHED_SOURCE`, CR 301.5), "is a token" (`EXT_TOKEN`, CR 111.1) and,
+//! instead of a set of objects, the counters of one kind on the source (`EXT_COUNTERS`,
+//! CR 122.1; `arg` is then that kind's id, a static pump's alone).
+//! Without that bit bits 8..16 are a pump's signed multipliers.
 //!
 //! The relation is the counted object's controller's relation to the effect's
 //! controller on the battlefield (CR 109.5), and its owner's when the count
@@ -44,7 +50,10 @@ pub use gx_prog::count::{
     COUNT_OTHER_SOURCE, COUNT_PLUS_YARD, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD,
     REL_HOST, REL_OPPONENT, REL_YOU,
 };
-use gx_prog::count::{SCALE_MAX, SCALE_MIN, pack_scale};
+use gx_prog::count::{
+    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_FLAGS, EXT_TOKEN, SCALE_EXT,
+    SCALE_MAX, SCALE_MIN, pack_scale,
+};
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
 /// attached to, in [`ZoneCount::other`].
@@ -62,6 +71,11 @@ struct ZoneCount {
     keyword: u8,
     /// The signature's supertype bits the counted object must have (`ext`).
     supers: u8,
+    /// The colour bits (W, U, B, R, G) the counted object has any of.
+    colours: u8,
+    token: bool,
+    /// Attached to the effect's source.
+    attached: bool,
     untapped: bool,
     /// 0 none, 1 the source, 2 the object the source is attached to.
     other: u8,
@@ -97,7 +111,8 @@ pub fn packed(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
 
 /// The refusal of a count [`arg`] cannot pack: the shape the count reads that
 /// no count code carries, by name, else the general `engine:cda count`. A
-/// colour is not a code (CR 105.1, 604.3a), nor is the colour a permanent
+/// pair of colours, "colourless" and "multicoloured" are not codes (CR 105.1,
+/// 604.3a), nor is the colour a permanent
 /// chose as it entered (CR 607.2), nor is every player's hand (CR 402.1).
 pub fn refusal(v: &Value) -> Refusal {
     let mut sets = Vec::new();
@@ -178,12 +193,33 @@ pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16
         (Some(a), None) | (None, Some(a)) => a,
         _ => return None,
     };
-    let (arg, ext) = packed(base, st).or_else(|| {
-        (sp == 1 && sm == 1)
-            .then(|| commander_mv(base).map(|a| (a, 0)))
-            .flatten()
-    })?;
-    Some((arg, ext | pack_scale(sp, sm)))
+    let (arg, ext) = packed(base, st)
+        .or_else(|| counters_on_source(base))
+        .or_else(|| {
+            (sp == 1 && sm == 1)
+                .then(|| commander_mv(base).map(|a| (a, 0)))
+                .flatten()
+        })?;
+    let scale = pack_scale(sp, sm);
+    // The multipliers and the flag tests share `ext`'s high byte.
+    if ext & EXT_FLAGS != 0 && scale & SCALE_EXT != 0 {
+        return None;
+    }
+    Some((arg, ext | scale))
+}
+
+/// The `(arg, ext)` of "the counters of one kind on the source" (CR 122.1,
+/// 604.3): the kind's counter id in `arg` and `EXT_COUNTERS`. A count of every
+/// kind, or of another object, is `None`.
+fn counters_on_source(v: &Value) -> Option<(u64, u16)> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    let Expr::CountersOn(Some(k), ObjRef::Source) = &**e else {
+        return None;
+    };
+    let id = crate::routine::counter::of(*k).ok()?;
+    Some((u64::from(id), EXT_FLAGS | EXT_COUNTERS))
 }
 
 /// The layer-7c part of a static pump `power`/`toughness` over one count
@@ -303,7 +339,7 @@ fn single(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
         };
         return (matches!(filter, Filter::Any | Filter::Card)).then_some((COUNT_HAND | whose, 0));
     }
-    zone_of(set, st).map(|c| (pack(c), u16::from(c.supers)))
+    zone_of(set, st).map(|c| (pack(c), ext_of(c)))
 }
 
 /// The zone, types, relation and subtype of one counted set.
@@ -352,9 +388,12 @@ fn sum(a: ZoneCount, b: ZoneCount) -> Option<(u64, u16)> {
         && field.not_types == yard.not_types
         && field.keyword == yard.keyword
         && field.supers == yard.supers
+        && field.colours == yard.colours
+        && field.token == yard.token
+        && field.attached == yard.attached
         && field.untapped == yard.untapped
         && field.other == yard.other;
-    same.then(|| (pack(field) | COUNT_PLUS_YARD, u16::from(field.supers)))
+    same.then(|| (pack(field) | COUNT_PLUS_YARD, ext_of(field)))
 }
 
 /// The relation bits of a graveyard set's players clause (CR 102.3, 404.1).
@@ -366,6 +405,15 @@ fn owner_rel(players: &Option<PlayerSet>) -> Option<u64> {
         Some(PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource))) => Some(REL_HOST),
         _ => None,
     }
+}
+
+/// The `ext` word of one zone count: the supertypes, and the tests under
+/// `EXT_FLAGS` when it makes one.
+fn ext_of(c: ZoneCount) -> u16 {
+    let flags = (u16::from(c.colours) << EXT_COLOURS_SHIFT)
+        | if c.token { EXT_TOKEN } else { 0 }
+        | if c.attached { EXT_ATTACHED_SOURCE } else { 0 };
+    u16::from(c.supers) | if flags != 0 { flags | EXT_FLAGS } else { 0 }
 }
 
 /// One zone count packed into the `arg`.
@@ -416,6 +464,7 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
             c.supers |= 1u8 << (*s as u8);
             Ok(())
         }
+        Filter::Colour(_) | Filter::Token | Filter::AttachedTo(_) => walk_ext(f, c),
         Filter::Subtype(name) => {
             let id = st.id(name)?;
             if c.subtype != 0 && c.subtype != id {
@@ -479,6 +528,29 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
         },
         _ => Err(ATOM.into()),
     }
+}
+
+/// The tests a count's `ext` word carries: a colour, "token", and "attached to
+/// the effect's source" (`EXT_COLOURS`, `EXT_TOKEN`, `EXT_ATTACHED_SOURCE`).
+fn walk_ext(f: &Filter, c: &mut ZoneCount) -> Result<(), Refusal> {
+    match f {
+        // CR 105.2: one colour; two at once ("white and blue") are an "and"
+        // the mask (any of) cannot carry.
+        Filter::Colour(k) => {
+            let bit = 1u8 << (*k as u8);
+            if c.colours != 0 && c.colours != bit {
+                return Err(ATOM.into());
+            }
+            c.colours = bit;
+        }
+        // CR 111.1: "each token".
+        Filter::Token => c.token = true,
+        // CR 301.5, 303.4: "each Aura attached to it"; what is attached to
+        // another object is not read.
+        Filter::AttachedTo(ObjRef::Source) => c.attached = true,
+        _ => return Err(ATOM.into()),
+    }
+    Ok(())
 }
 
 /// A set of card types under `AnyOf`: a counted object matches any of them,

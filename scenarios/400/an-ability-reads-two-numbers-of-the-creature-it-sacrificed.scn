@@ -1,0 +1,52 @@
+# A real commander's activated ability sacrifices another creature, draws as
+# many cards as its toughness, then discards as many as its power (CR 602.2b,
+# 400.7j, 608.2h, 107.1b). Both numbers are the creature's as it was
+# sacrificed: a 1/4 draws four and discards one, from the new hand. Neither
+# number is the other one and they are not swapped.
+scenario an-ability-reads-two-numbers-of-the-creature-it-sacrificed
+cites 400.7j 608.2h
+source cr-rule 400.7j
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Steadfast Stand-in" oracle 2b3f791a-d672-46fb-a03a-96e19f2c3121
+def "Moat Wall" oracle 06424141-2c26-4ee8-83c2-dac62e3d3540
+
+[setup]
+card p1 battlefield "Steadfast Stand-in" as @lead
+card p1 battlefield "Moat Wall" as @wall
+card p1 library "Filler Card" as @a1
+card p1 library "Filler Card" as @a2
+card p1 library "Filler Card" as @a3
+card p1 library "Filler Card" as @a4
+card p1 library "Filler Card" x 17
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}
+turn p1 main1
+priority p1
+
+# The 1/4 Moat Wall: draw four, then discard one of the four in hand.
+[actions]
+p1 activate @lead
+p1 choose @wall
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+count p1 hand 4
+
+[actions]
+p1 choose @a1
+
+[expect]
+zone @wall graveyard
+zone @a1 graveyard
+zone @a2 hand
+zone @a4 hand
+count p1 hand 3
+count p1 library 17

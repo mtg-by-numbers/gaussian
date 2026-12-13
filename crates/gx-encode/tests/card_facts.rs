@@ -249,6 +249,7 @@ fn hidden_hand_card() -> Object {
         power: 0,
         toughness: 0,
         mana_value: 0,
+        by_toughness: false,
     }
 }
 

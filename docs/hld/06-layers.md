@@ -1,6 +1,6 @@
 # Continuous effects and layers
 
-`chars` is refreshed, never rebuilt: only the re-derive set is walked through the CR 613 layers (target: dependency order; see [Approximations](#approximations)). A transition that writes nothing a layer reads costs one AND.
+`chars` is refreshed, never rebuilt: only the re-derive set is walked through the CR 613 layers (dependency order for layers 2, 4, 5, 6 and 7; see [Approximations](#approximations)). A transition that writes nothing a layer reads costs one AND.
 
 <div class="stats"><div class="stat"><span class="stat-q">Cost when nothing moved</span><span class="stat-v">1</span><span class="stat-u">64-bit AND</span></div><div class="stat"><span class="stat-q">Entries</span><span class="stat-v">1</span><span class="stat-u">per slot, with a signature</span></div><div class="stat"><span class="stat-q">Refresh order</span><span class="stat-v">3</span><span class="stat-u">ce, then chars, then indexes</span></div><div class="stat"><span class="stat-q">Dependency graph</span><span class="stat-v">613.8</span><span class="stat-u">target: per layer</span></div></div>
 
@@ -574,9 +574,19 @@ object is skipped ("each other creature", 611.3a, 109.2; "other than the enchant
 creature", 301.5f, 303.4m), bits 26 to 31 a keyword bit index + 1 the counted objects must
 have (702, "each creature you control with flying"), and bits 48 to 63 card types they must
 have none of (205.2, "each noncreature, nonland card"). `arg` is full, so a second word,
-`Part.ext: u16` (and `Operand.ext` in a filter; both sit in existing padding), holds further tests: bits 0 to 7 the
+`Part.ext: u16` (and `Operand.ext` in a filter; both sit in existing padding), holds further tests: bits 0 to 4 the
 supertypes the counted object must have (the signature's super byte as a mask: "basic", "snow"),
-bits 8 to 15 free. A walk tests `ext` only when it is not zero. The bit table is one module,
+bit 7 (`EXT_FLAGS`) says bits 8 to 15 are tests and not a pump's signed multipliers (a count with
+both keeps its refusal): bits 8 to 12 the colour the counted object has (any of the mask, read
+from the walked signature after layer 5, 105.2, 613.1e: "each white permanent you control"),
+bit 13 `EXT_ATTACHED_SOURCE` the counted object is attached to the effect's source (301.5,
+303.4: "each Aura attached to it"; a phased-out object is not counted, and an attach or detach
+dirties the `ATTACH` facet, which the walk reads), bit 14 `EXT_TOKEN` the counted object is a
+token (111.1), bit 15 `EXT_COUNTERS` the count is the counters of the kind `arg` names (bits 0 to 7) on the
+effect's source and no set of objects (122.1, 604.3: "for each charge counter on it"; a static
+pump's alone). A counter put on or taken off the source dirties its `COUNTERS` facet, which
+`ce` reads (`SLOT_INPUTS`), and a counted entry then re-walks the battlefield as for any
+counted size. Bits 5 and 6 are free. A walk tests `ext` only when it is not zero. The bit table is one module,
 `gx_prog::count`; bit 22 stays where it is. A count of untapped objects reads a
 status bit, so `ce` sets `head::special::STATUS_SCOPE` for it and a tap alone re-walks the
 board rather than patching the slot's status (611.3a, 110.5). Phased-out permanents are not counted
@@ -1198,10 +1208,15 @@ within one store.
   type and the follower comparison excludes such a game as `i16-bound`
   (`tools/xengine/parity/parity.py`, #3015) instead of counting it as a
   difference.
-- **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
-  filters that depend on same-layer writes — layer-7 P/T compares (see
-  [Static scopes](#static-scopes)) — remain refused at compile time until the
-  dependency graph is built.
+- **A static filter comparing power or toughness refused in layers 1 to 7 (CR 613.8a).**
+  `chars` orders layers 2, 4, 5, 6 and 7 by dependency (trial application,
+  loops by timestamp, a re-test after each application, 613.8, 613.8a to
+  613.8c), but the compiler still refuses a static filter that compares power
+  or toughness in a layer 1 to 7 part (`engine:static filter compare`, see
+  [Static scopes](#static-scopes)); a rules-layer part takes it. The walk
+  enters the dependency path only when `ce` sets one of five header bits;
+  `tests/dependency_gates.rs` derives seeded random boards with the bits as
+  `ce` sets them and with all five forced open and compares every `ChEntry`.
 
 ## How the reference engines do it
 

@@ -94,6 +94,9 @@ pub enum Act {
         /// Optional spell alias from `cast $card as $spell`.
         alias: Option<String>,
         targets: Vec<Target>,
+        /// The size of each `target_group`, in order (empty for `targeting`);
+        /// a group that takes fewer than it allows is closed before the next.
+        groups: Vec<usize>,
         modes: Vec<u32>,
         choices: Vec<(u32, CastChoice)>,
         costs: Vec<(&'static str, String)>,

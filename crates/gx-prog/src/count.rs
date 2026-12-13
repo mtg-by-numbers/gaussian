@@ -7,8 +7,10 @@
 //! types counted, 16..18 the relation, then the flags below, 32..48 a subtype id
 //! and 48..64 the types counted objects must not have. `ext` is the second word,
 //! which costs no bytes (it sits in the padding of `Part` and `Operand`):
-//! bits 0..8 are [`EXT_SUPERTYPES`], 8..16 are free. A reader tests `ext` only
-//! when it is not zero.
+//! bits 0..5 are [`EXT_SUPERTYPES`], bit 7 is [`EXT_FLAGS`] (set, bits 8..16 are
+//! the colour, token, attachment and counters tests below; clear, bits 8..16 are the
+//! `ModPtCount` multipliers of [`pack_scale`]), bits 5 and 6 are free. A
+//! reader tests `ext` only when it is not zero.
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -80,16 +82,45 @@ pub const COUNT_TYPES_NOT_SHIFT: u32 = 48;
 /// The bits of a count `arg` that send the walk to graveyards.
 pub const COUNT_YARDS: u64 = COUNT_YARD | COUNT_PLUS_YARD;
 
-/// Bits 0..8 of a count `ext`: the supertypes the counted object must have, in
+/// Bits 0..5 of a count `ext`: the supertypes the counted object must have, in
 /// the signature's supertype byte (`docs/hld/layouts/02-signature.toml`: basic,
 /// legendary, ongoing, snow, world); an object counts when it has every bit
 /// set here. 0 none.
-pub const EXT_SUPERTYPES: u16 = 0x00FF;
+pub const EXT_SUPERTYPES: u16 = 0x001F;
 
-/// The `ext` bits carrying signed 4-bit `(power, toughness)` count multipliers
-/// (`-8..=7`, not both 0) on `Op::ModPtCount` when non-zero; `0` keeps `Part`'s
-/// default `(p, t)`.
-pub const FREE_EXT: u16 = 0xFF00;
+/// Bit 7 of a count `ext`: bits 8..16 hold the tests below, not the signed
+/// multipliers of [`pack_scale`] (a count with a non-default multiplier and one
+/// of these tests is not one `ext` can carry).
+pub const EXT_FLAGS: u16 = 1 << 7;
+
+/// Bits 8..13 of a count `ext` under [`EXT_FLAGS`]: the colours (CR 105.1) the
+/// counted object must have any of, in the signature's colour byte (W, U, B,
+/// R, G). 0 none.
+pub const EXT_COLOURS: u16 = 0x1F00;
+
+/// Shift of [`EXT_COLOURS`].
+pub const EXT_COLOURS_SHIFT: u32 = 8;
+
+/// Bit 13 of a count `ext` under [`EXT_FLAGS`]: the counted objects are
+/// attached to the effect's source ("each Aura attached to it"; CR 301.5,
+/// 303.4, 301.5f).
+pub const EXT_ATTACHED_SOURCE: u16 = 1 << 13;
+
+/// Bit 14 of a count `ext` under [`EXT_FLAGS`]: the counted objects are tokens
+/// (CR 111.1).
+pub const EXT_TOKEN: u16 = 1 << 14;
+
+/// Bit 15 of a count `ext` under [`EXT_FLAGS`]: the count is the number of
+/// counters of the kind in `arg` bits 0..8 on the effect's source (CR 122.1,
+/// 604.3; "for each charge counter on it"). No other `arg` bit is read.
+pub const EXT_COUNTERS: u16 = 1 << 15;
+
+/// The `ext` bits no count uses: bits 5 and 6.
+pub const FREE_EXT: u16 = 0x0060;
+
+/// The `ext` bits that hold [`pack_scale`]'s multipliers when [`EXT_FLAGS`] is
+/// clear.
+pub const SCALE_EXT: u16 = 0xFF00;
 
 /// Smallest signed multiplier packed into `ext`'s high byte.
 pub const SCALE_MIN: i32 = -8;
@@ -97,7 +128,7 @@ pub const SCALE_MIN: i32 = -8;
 pub const SCALE_MAX: i32 = 7;
 
 /// Packs signed `(p, t)` multipliers (`-8..=7`, not both 0) into `ext`'s high
-/// byte; `(+1, +1)` returns `0` so plain `+1/+1` counts keep `ext & FREE_EXT == 0`.
+/// byte; `(+1, +1)` returns `0` so plain `+1/+1` counts keep `ext & SCALE_EXT == 0`.
 pub const fn pack_scale(p: i8, t: i8) -> u16 {
     if p == 1 && t == 1 {
         0
@@ -113,7 +144,7 @@ pub const fn unpack_scale(ext: u16, default_p: i16, default_t: i16) -> (i16, i16
         let v = (n & 0x0F) as i16;
         if v & 8 != 0 { v - 16 } else { v }
     }
-    if ext & FREE_EXT == 0 {
+    if ext & SCALE_EXT == 0 || ext & EXT_FLAGS != 0 {
         return (default_p, default_t);
     }
     (sext(ext >> 8), sext(ext >> 12))

@@ -103,3 +103,42 @@ fn a_gate_reading_power_or_status_refuses() {
         Some("engine:static controls where reads")
     );
 }
+
+/// The row of a gate whose whole filter is `f`.
+fn whole(f: Filter) -> StaticRow {
+    let s = StaticAbility {
+        scope: Scope::This,
+        changes: vec![pump()],
+        cond: Some(StaticCond::ControlsWhere {
+            filter: Box::new(f),
+            n: 1,
+        }),
+    };
+    row(&s, &Subtypes::default(), &mut Vec::new()).expect("the gate compiles")
+}
+
+/// CR 611.3a, 109.4: the gate's filter picks the controller, so an opponent
+/// form and an either-controller form compile, each to its own filter; a
+/// filter that names no controller is the "you" form, and means what the
+/// explicit one does.
+#[test]
+fn the_gate_filter_picks_the_controller() {
+    let of = |who: Option<Filter>| {
+        let mut v = vec![Filter::Permanent, wizard()];
+        v.extend(who);
+        Filter::AllOf(v)
+    };
+    let yours = whole(of(Some(Filter::Controller(Relation::You))));
+    let theirs = whole(of(Some(Filter::Controller(Relation::Opponent))));
+    let either = whole(of(Some(Filter::AnyOf(vec![
+        Filter::Controller(Relation::You),
+        Filter::Controller(Relation::Opponent),
+    ]))));
+    assert_eq!(whole(of(None)).cond_filter, yours.cond_filter);
+    assert_ne!(theirs.cond_filter, yours.cond_filter);
+    assert_ne!(either.cond_filter, yours.cond_filter);
+    assert_ne!(either.cond_filter, theirs.cond_filter);
+    for r in [yours, theirs, either] {
+        assert_eq!((r.cond, r.arg), (cond::CONTROLS_AT_LEAST, (0, 1)));
+    }
+}

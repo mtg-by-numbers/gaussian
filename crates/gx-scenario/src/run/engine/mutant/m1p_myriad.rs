@@ -4,6 +4,8 @@
 //! behind `toggle::on("name")`, turned on while the scenario's `oracle` card
 //! table is built ([`toggle`] names it).
 
+#![allow(clippy::enum_variant_names)]
+
 group! {
     M1pMyriad;
     /// The defending player is offered a token too, as if every opponent were
@@ -11,6 +13,8 @@ group! {
     MyriadCopiesDefender,
     /// The tokens are never exiled at end of combat (wrong, CR 702.116a).
     MyriadTokensStay,
+    /// Each token gets its own delayed exile (wrong, CR 702.116a, 603.7a).
+    MyriadExilePerToken,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -29,12 +33,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.116", "702.116a"],
         &["a-real-myriad-creature-makes-a-token-for-each-other-opponent"],
     ),
+    (
+        M::MyriadExilePerToken,
+        &["702.116", "702.116a"],
+        &["a-real-myriad-creature-makes-two-copies-for-two-opponents"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::MyriadCopiesDefender, "gx-compile::mech::myriad"),
     (M::MyriadTokensStay, "gx-compile::mech::myriad"),
+    (M::MyriadExilePerToken, "gx-compile::mech::myriad"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -42,5 +52,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::MyriadCopiesDefender => "myriad-copies-defender",
         M::MyriadTokensStay => "myriad-tokens-stay",
+        M::MyriadExilePerToken => "myriad-exile-per-token",
     }
 }

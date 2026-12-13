@@ -557,7 +557,10 @@ R 11-patch size=24
 F 11-patch parent off=0 bits=8 kind=link
 F 11-patch refs off=8 bits=8 kind=status
 F 11-patch template off=16 bits=16 kind=chars
-F 11-patch reserve off=32 bits=160 kind=reserve
+F 11-patch power off=32 bits=16 kind=chars
+F 11-patch toughness off=48 bits=16 kind=chars
+F 11-patch flags off=64 bits=8 kind=chars
+F 11-patch reserve off=72 bits=120 kind=reserve
 R 11-pile size=48
 F 11-pile obj off=0 bits=32 kind=identity
 F 11-pile len off=32 bits=8 kind=link

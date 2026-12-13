@@ -6,5 +6,8 @@ fields = [
   { name = "parent", bytes = 1, type = "u8 patch id", kind = "link", note = "the patch this one applies on top of, 0 for none" },
   { name = "refs", bytes = 1, type = "u8 count", kind = "status", note = "holders: CeRecords, slot bases, LKI records, child patches; the fold that drops it to 0 frees the patch" },
   { name = "template", bytes = 2, type = "u16 template id", kind = "chars", note = "program copy-exception template id (Program::copy_except, CR 707.9b)" },
-  { name = "reserve", bytes = 20, kind = "reserve", note = "reserved for a run-time exception" },
+  { name = "power", bytes = 2, type = "i16", kind = "chars", note = "a token's size set when it is made (CR 111.3, 208.2, 707.2): power, read when the flag is set" },
+  { name = "toughness", bytes = 2, type = "i16", kind = "chars", note = "a token's size set when it is made: toughness, read when the flag is set" },
+  { name = "flags", bytes = 1, type = "u8 flags", kind = "chars", note = "bit 0: the patch holds a size (power and toughness); a size and no template (template 0) is allowed" },
+  { name = "reserve", bytes = 15, kind = "reserve", note = "reserved for a run-time exception" },
 ]

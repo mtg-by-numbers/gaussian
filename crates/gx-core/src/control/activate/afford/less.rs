@@ -1,11 +1,17 @@
 //! `gx-core::control::activate::afford::less`: the potential less the sources
-//! an activation cannot tap for mana, by a second walk over the seat's sources
-//! (CR 601.2h, 602.2b, 602.5a).
+//! an activation cannot tap for mana (CR 601.2h, 602.2b, 602.5a): read off the full
+//! potential where that is exact, else by a second walk over the seat's sources.
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_view::act_sets;
+use gx_view::derive::{Buffer, ViewId};
 
-use crate::control::activate::{Ctx, GameStore, StepError, bar::Lost, try_potential_into_without};
+use crate::control::activate::potential::{MultiShape, SlotMana, shares, slot_mana, unmerge_unit};
+use crate::control::activate::{
+    Ctx, GameStore, Met, SLOT_WORDS, StepError, ability_of, bar::Lost, mana_mask,
+    try_potential_into_without,
+};
 use crate::mana::Supply;
 
 /// `seat`'s potential with the `reserved` slots and the sacrifice abilities of
@@ -20,3 +26,81 @@ pub(super) fn walk_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 ) -> Result<(), StepError> {
     try_potential_into_without(cx, seat, (reserved, lost), s)
 }
+
+/// What `pays` answers of the supply [`walk_less`] would write, without the
+/// walk; `None` when only the walk tells. `pot` is the exact full potential, which
+/// pays, and `met` what its walk met.
+///
+/// # Why it is exact
+///
+/// The walk less some slots differs from the full one where it comes to such a
+/// slot: as a mana source, or as something a mana ability's cost leg may pay with
+/// ([`Met::saw`]). With none of them either, both walks take the same steps and
+/// the supply is `pot`.
+///
+/// With one slot left out that is a source, no leg looked at it, and none of its
+/// abilities takes a thing sources share ([`shares`]: life or an object). Then the
+/// other sources find the same things to take with it and without it, and
+/// the supply is `pot` less what that source added. A source that cannot be taken
+/// out as one unit or one bucket is left to the walk.
+#[inline(never)]
+pub(super) fn known<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (reserved, lost): (Option<u16>, Option<&Lost>),
+    (pot, met): (&Supply, &Met),
+    pays: impl Fn(&Supply) -> bool,
+) -> Result<Option<bool>, StepError> {
+    let mut gone = [0u32; SLOT_WORDS];
+    if let Some(l) = lost {
+        let (a, b) = l.split_at(SLOT_WORDS);
+        for (g, (a, b)) in gone.iter_mut().zip(a.iter().zip(b)) {
+            *g = a | b;
+        }
+    }
+    if let Some(s) = reserved
+        && let Some(w) = gone.get_mut(usize::from(s) / 32)
+    {
+        *w |= 1 << (s % 32);
+    }
+    cx.pull(ViewId::SbaCand)?;
+    let v = cx.d.view();
+    let sources = act_sets::walked(&v, usize::from(seat), true);
+    let is_source = gone
+        .iter()
+        .enumerate()
+        .any(|(k, &g)| g != 0 && g & sources.word(k) != 0);
+    if !is_source {
+        return Ok((!met.saw(&gone)).then_some(true));
+    }
+    let Some(slot) = reserved else {
+        return Ok(None);
+    };
+    let one = gone.iter().map(|w| w.count_ones()).sum::<u32>() == 1;
+    if !one || met.saw(&gone) || pot.coupled.len != 0 {
+        return Ok(None);
+    }
+    let (prog, mut want) = (cx.env.derive.prog, mana_mask(cx, slot)?);
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        if ability_of(cx.g, &*cx.d, prog, slot, i).is_none_or(|ab| shares(&ab)) {
+            return Ok(None);
+        }
+    }
+    let (mut s, flex) = (*pot, cx.env.derive.prog.features().flex_mana);
+    let out = match slot_mana(cx, seat, slot, u128::MAX)? {
+        SlotMana::None => false,
+        SlotMana::SingleFixed { key } => unmerge_unit(&mut s.cells, key),
+        // A program without flexible sources takes a source's first free ability
+        // alone, where `slot_mana` reads them all.
+        _ if !flex => false,
+        SlotMana::SingleFlex { key, mask } => s.flex.remove_one(key, mask),
+        SlotMana::Multi(MultiShape::Other) => false,
+        SlotMana::Multi(shape) => shape.take_out(&mut s),
+    };
+    Ok(out.then(|| pays(&s)))
+}
+
+#[cfg(test)]
+mod tests;

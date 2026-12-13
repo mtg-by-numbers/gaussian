@@ -1,0 +1,40 @@
+# Two seats. A real creature that, whenever its controller sacrifices an
+# artifact, gets a +1/+1 counter and adds {R} (Oracle id
+# 5996b1d0-7fe3-4fec-8730-9db901d887b1): a triggered mana ability (CR 605.1b).
+# A real artifact creature (Oracle id 784970de-ef8c-4672-b5d0-24a4b0a978a3)
+# sacrifices itself for five mana, one of each colour, and a real {5}{R}
+# creature (Oracle id ee11cecc-4772-4bb2-9af8-a2a99eb037f9) costs six: only
+# with the trigger's {R} can it be paid. The listing counts that {R}
+# (CR 601.2g), so the cast is offered; activating the artifact adds all six at
+# once, with nothing on the stack (CR 605.4a).
+scenario a-real-sacrifice-mana-trigger-pays-a-cast-with-the-artifact-sacrificed
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana trigger sacrifice oracle
+def "Page Turner" oracle 5996b1d0-7fe3-4fec-8730-9db901d887b1
+def "Gem Golem" oracle 784970de-ef8c-4672-b5d0-24a4b0a978a3
+def "Red Beast" oracle ee11cecc-4772-4bb2-9af8-a2a99eb037f9
+
+[setup]
+card p1 battlefield "Page Turner" as @turner
+card p1 battlefield "Gem Golem" as @golem
+card p1 hand "Red Beast" as @beast
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @beast
+
+[actions]
+p1 cast @beast
+p1 activate @golem
+
+[expect]
+zone @golem graveyard
+zone @beast stack
+pool p1 0
+count p1 stack 1

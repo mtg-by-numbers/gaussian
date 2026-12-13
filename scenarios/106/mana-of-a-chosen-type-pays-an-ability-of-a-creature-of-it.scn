@@ -1,0 +1,46 @@
+# Mana limited to creature spells of its source's chosen type, with the ability
+# clause, also pays an ability of a creature of that type (CR 106.6, 205.3m,
+# 607.2d). Goblin chosen: it pays the {1} ability of a Goblin and of a changeling,
+# not of a creature of another type or of a noncreature permanent.
+scenario mana-of-a-chosen-type-pays-an-ability-of-a-creature-of-it
+cites 106.6 205.3m 607.2d
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana chosen
+def "Stand-in Courtyard" artifact cost {0} enters-choose-type mana chosen-type-ability
+def "Cinder Smith" creature 2/2 subtype Goblin activated {1} "GAIN_LIFE ctx.controller, #1; RET"
+def "Tide Smith" creature 2/2 subtype Merfolk activated {1} "GAIN_LIFE ctx.controller, #1; RET"
+def "Shifting Smith" creature 2/2 keywords changeling activated {1} "GAIN_LIFE ctx.controller, #1; RET"
+def "Tin Canon" artifact activated {1} "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Stand-in Courtyard" as @yard
+card p1 battlefield "Cinder Smith" as @gob
+card p1 battlefield "Tide Smith" as @mer
+card p1 battlefield "Shifting Smith" as @kin
+card p1 battlefield "Tin Canon" as @canon
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @yard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+p1 activate @yard
+
+[expect]
+chosen-type @yard Goblin
+tapped @yard
+pool p1 1
+offered activate @gob 0
+offered activate @kin 0
+not-offered activate @mer
+not-offered activate @canon

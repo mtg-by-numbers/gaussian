@@ -162,6 +162,41 @@ fn unknown_parts_refuse_by_name() {
     ok(&own, &["LookTake"]);
 }
 
+/// A chain of the reveal of four, any number of legendary cards to the hand
+/// and the rest to the graveyard, then a gain of life counting the cards
+/// `result` moved from the library to `to` (CR 608.2c, 401.4, 400.7j).
+fn counted(result: u32, to: &str) -> String {
+    let count = format!(
+        r#"{{"kind":"CountObjects","args":{{"kind":"TransitionWhere","args":{{"from":"Library","phase":"Before","result":{result},"to":"{to}"}}}}}}"#
+    );
+    let gain = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"GainLife","args":{{"amount":{count},"players":{{"kind":"One","args":{YOU}}}}}}}}}}}"#
+    );
+    let (up, any) = (r#"{"kind":"Constant","args":4}"#, r#""AnyNumber""#);
+    let c = chain(&[("@HEAD@", "Reveal"), ("@PLAYER@", ""), ("@NODE@", up), ("@COUNT@", any), ("@PICK@", "MATCHING")]);
+    // The rest is the fourth instruction: its result is the one counted.
+    let c = c.replace(r#""result":4294967295,"operation":{"kind":"Move""#, r#""result":3,"operation":{"kind":"Move""#);
+    format!("{},{gain}]", c.trim_end().trim_end_matches(']'))
+}
+
+/// The count of the cards a look put into the graveyard names the look's
+/// rest, one effect after the look: the cards taken are no part of it.
+#[test]
+fn the_rest_of_a_look_is_counted() {
+    let s = lowered(&counted(3, "Graveyard")).unwrap_or_else(|e| panic!("must lower: {e}"));
+    has(&s, &["RevealArrange", "Count(Moved(0))"]);
+}
+
+/// Any other count of a look refuses by name: the cards taken, or the rest
+/// somewhere it did not go.
+#[test]
+fn another_count_of_a_look_refuses() {
+    for (r, to) in [(2, "Hand"), (3, "Exile")] {
+        let e = lowered(&counted(r, to)).expect_err("must refuse");
+        assert!(e.contains("this way source") || e.contains("TransitionWhere"), "{r}: {e}");
+    }
+}
+
 fn has(s: &str, parts: &[&str]) {
     for p in parts {
         assert!(s.contains(p), "{p} not in {s}");

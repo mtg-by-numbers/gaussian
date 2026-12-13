@@ -12,7 +12,9 @@
 //! every reflexive trigger in a spell, a trigger or an activated ability's own
 //! body before the shared lowering runs, as the "this way" lane does
 //! (`m1_thisway`): it finds the instruction, lowers the list's prefix to learn
-//! its effect index, and hands the shared lowering a copy whose trigger carries
+//! its effect index (for an act that lowers together with the choice it acts
+//! on, the prefix ends before the choice, CR 608.2d), and hands the shared
+//! lowering a copy whose trigger carries
 //! the index in an `after` member. The `effect` hook reads the member; a trigger
 //! without one (no such earlier instruction, an instruction that lowers to more
 //! than one effect, a trigger inside another reflexive trigger's body) refuses
@@ -164,12 +166,38 @@ fn index(ins: &[Value], j: usize, r: Option<i64>) -> Result<i64, Refusal> {
             })
         })
         .ok_or_else(|| shape("reflexive index"))?;
-    let before = instructions(&ins[..at])?.len();
+    // CR 608.2d: the act of a chosen set lowers together with its choice, so
+    // the prefix ends before the choice, never between the two.
+    let from = if chose(ins, at) { at - 1 } else { at };
+    let before = instructions(&ins[..from])?.len();
     let through = instructions(&ins[..=at])?.len();
     if through != before + 1 {
         return Err(shape("reflexive index"));
     }
     i64::try_from(before).map_err(|_| shape("reflexive index"))
+}
+
+/// Whether the instruction `ins[at]` acts on the set the instruction right
+/// before it chose (`ChooseObjects`, then an operation on `Selected` of it).
+fn chose(ins: &[Value], at: usize) -> bool {
+    let Some(prev) = at.checked_sub(1).map(|i| &ins[i]) else {
+        return false;
+    };
+    let result = |x: &Value| args(x).get("result").and_then(Value::int);
+    let op = |x: &Value| args(x).get("operation").cloned().unwrap_or(Value::Null);
+    kind(prev) == Some("Effect")
+        && kind(&op(prev)) == Some("ChooseObjects")
+        && result(prev).is_some_and(|c| reads_selected(&op(&ins[at]), c))
+}
+
+/// Whether `v` holds `Selected(c)`.
+fn reads_selected(v: &Value, c: i64) -> bool {
+    (kind(v) == Some("Selected") && args(v).int() == Some(c))
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| reads_selected(x, c)),
+            Value::Arr(xs) => xs.iter().any(|x| reads_selected(x, c)),
+            _ => false,
+        }
 }
 
 /// Whether the instruction before `j` whose `result` is `r` is a payment.

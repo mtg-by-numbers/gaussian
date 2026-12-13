@@ -157,7 +157,9 @@
 //!    for stay decisions.
 //!    A source whose mana ability costs mana (CR 605.1a) counts as one source together with the
 //!    sources that pay its cost: they count as their sum in (a) and (b), they are keyed by its own
-//!    ref, and the sources that pay its cost are chosen by this same rule.
+//!    ref, and the sources that pay its cost are chosen by this same rule. Its yield is the mana it
+//!    states, or the count it adds for each permanent of a kind (CR 605.3b), read from the board as
+//!    the ability would resolve (CR 608.2h); a count of none adds none.
 //!    Where a chosen source has two or more abilities that could pay, the abilities used are the
 //!    ones that cost the payer the least life over the whole payment (life costs and damage the
 //!    abilities deal them, CR 119.4, 120.3a), then one that sacrifices nothing, then the first

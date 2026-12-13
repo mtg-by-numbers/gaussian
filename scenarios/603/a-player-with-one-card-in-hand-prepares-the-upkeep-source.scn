@@ -1,0 +1,62 @@
+# A real creature (Oracle id c78783e5-868d-4a8b-a4f8-95a92853cf0a) becomes
+# prepared at its controller's upkeep when a player has one card or fewer in
+# hand, an intervening "if" tested as the step begins (CR 603.4, 402.3,
+# 102.1). A player is its controller or an opponent, one player's hand being
+# the test and never the sum of the table's. Four seats: the third seat has
+# one card in hand at that upkeep (it drew one), every other hand holds
+# several cards, so the table's sum is far above one. A round later every
+# hand holds two cards or more and nothing triggers again.
+scenario a-player-with-one-card-in-hand-prepares-the-upkeep-source
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger hand multiplayer oracle
+def "Stand-in Spinner" oracle c78783e5-868d-4a8b-a4f8-95a92853cf0a
+
+[setup]
+card p1 battlefield "Stand-in Spinner" as @spinner
+card p1 hand "Filler Card" x 3
+card p1 library "Filler Card" x 8
+card p2 hand "Filler Card" x 3
+card p2 library "Filler Card" x 8
+card p3 hand "Filler Card" as @x
+card p3 hand "Filler Card" as @y
+card p3 library "Filler Card" x 8
+card p4 hand "Filler Card" x 3
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 op MOVE @x graveyard
+p1 op MOVE @y graveyard
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+not-prepared @spinner
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+prepared @spinner
+
+# A round later every hand holds two cards or more: nothing triggers again.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1

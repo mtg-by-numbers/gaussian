@@ -47,7 +47,7 @@ mod operand;
 use image::{Before, facts_before, lki_image, put_image, stage};
 pub mod inherent;
 pub(crate) mod link;
-pub use link::{delay, reflexive, reflexive_with};
+pub use link::{delay, reflexive, reflexive_for, reflexive_with};
 pub mod keyword;
 pub(crate) mod layer6;
 pub mod madness;
@@ -295,7 +295,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         batch,
         source_lki: NO_LKI,
         subject_lki: NO_LKI,
-        controller: x.ctl & !group::BATCH_CONT,
+        controller: x.ctl & !(group::BATCH_CONT | group::MANA_NOW),
         flags: fl,
         group_at: 0,
         reserve: player::subject_byte(e, ev, x, obj_ctl),
@@ -333,6 +333,10 @@ where
             let live_unattach = live_unattach(&e, &ev);
             let obj_ctl = player::event_controller(&*d, &e, &ev);
             let mut p = record(&e, &ev, batch, x, obj_ctl);
+            // CR 605.4a: the activation runs this row at once, after its ability.
+            if x.ctl & group::MANA_NOW != 0 {
+                p.flags |= pflag::ONE_SHOT;
+            }
             // CR 120.3, 120.10: a grouped damage trigger's summed amount, or an
             // excess-damage trigger's excess, carried on the match.
             if ev.kind == K::DamageDealt as u8 && x.amount != 0 {

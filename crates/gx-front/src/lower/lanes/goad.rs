@@ -18,22 +18,29 @@
 //! and a goader that is not the ability's controller keep their kind
 //! refusals (none of those kinds is in [`KINDS`]).
 //!
+//! `Keyword`'s sibling `KeywordEach` of `Goad` (an object set, "goad each creature
+//! your opponents control") lowers the same way over [`Recipient::Objects`]
+//! ([`each`]): the effect fixes the set as it resolves and holds one record for it
+//! (CR 611.2c), so a creature that enters later is not goaded. Only a one-object
+//! reference or a battlefield set, the controller as the goader and no `until`
+//! lower; any other actor, an `until` or another set refuses by shape.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::effects::{check_effect, on, read_as, recipient};
-use super::super::filter::obj_ref;
-use super::super::{args, kind, shape};
+use super::super::filter::{obj_ref, set};
+use super::super::{Refusal, args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::rule::Rule;
 
 /// The parser kinds this lane lowers (the one action; the pair's kinds are in
 /// the rule family's list).
-pub const KINDS: &[&str] = &["KeywordAction::Goad"];
+pub const KINDS: &[&str] = &["KeywordAction::Goad", "ObjectKeywordAction::Goad"];
 
 /// This lane's hooks: the keyword action and the written-out pair.
 pub const HOOKS: Hooks = Hooks {
@@ -93,6 +100,37 @@ fn keyword(a: &Value) -> Answer<Effect> {
         let o = obj_ref(at(x, "object"))?;
         Ok(goaded(recipient(ObjSet::One(o))))
     })())
+}
+
+/// `Operation::KeywordEach` of `Goad` (CR 701.15a): the objects of the set are
+/// goaded until your next turn, by the ability's controller. The caller is
+/// `keyword_act::keyword_each`.
+pub(crate) fn each(a: &Value) -> Result<Effect, Refusal> {
+    let x = at(at(a, "action"), "Goad");
+    let plain = super::super::statics::check_keys(x, &["until"]).is_ok()
+        && matches!(x.get("until"), None | Some(Value::Null));
+    if !plain || super::super::statics::check_keys(a, &["action", "actor", "objects"]).is_err() {
+        return Err(shape("goad"));
+    }
+    let actor = at(a, "actor");
+    if kind(actor) != Some("One") || !you(args(actor)) {
+        return Err(shape("goad actor"));
+    }
+    let s = set(at(a, "objects"))?;
+    match s {
+        // Wrong on purpose under a mutant: the set is read as it stands, so a
+        // creature that enters later is goaded too (CR 611.2c).
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            ..
+        } if crate::toggle::on("set-goad-holds-later-creatures") => Ok(goaded(Recipient::Live(s))),
+        ObjSet::One(_)
+        | ObjSet::Zone {
+            zone: Zone::Battlefield,
+            ..
+        } => Ok(goaded(recipient(s))),
+        _ => Err(shape("goad objects")),
+    }
 }
 
 /// The `RequireCombat` of change `c` with an at-least-one amount, and its

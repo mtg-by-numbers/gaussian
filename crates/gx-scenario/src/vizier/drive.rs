@@ -285,6 +285,14 @@ impl Driver<'_> {
         if !directive && !matches!(a, Act::Choose { .. } | Act::ChooseMany { .. }) {
             self.snapshot_auto_choice()?;
         }
+        if !directive
+            && !matches!(
+                a,
+                Act::Choose { .. } | Act::ChooseMany { .. } | Act::ChooseNumber { .. }
+            )
+        {
+            self.snapshot_shields();
+        }
         self.answer_unscripted_before(a)?;
         Ok(resume)
     }
@@ -354,6 +362,9 @@ impl Driver<'_> {
     fn choose_one(&mut self, by: usize, value: &Target) -> Result<(), Refusal> {
         let one = std::slice::from_ref(value);
         if self.already_auto_chosen(by, one)? {
+            return Ok(());
+        }
+        if self.answer_opponent(by, value)? {
             return Ok(());
         }
         let v = self.target(value)?;
@@ -688,7 +699,13 @@ impl Driver<'_> {
                     if window.passed(r.turn, r.step)? {
                         return Ok(false);
                     }
+                    let before = self.pass_snapshot()?;
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?;
+                    // A cost nobody could pay is declined by the engine on the way
+                    // (CR 118.12): the case's `payment cancel` accepts it once.
+                    if self.pass_started_resolution(before)? {
+                        self.auto_declined = true;
+                    }
                 }
                 // The other side's empty declaration on the way (a block step with no blocks).
                 Some((p, "blockers")) if kind == "attackers" => {

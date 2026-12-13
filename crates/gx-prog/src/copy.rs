@@ -61,3 +61,18 @@ pub const fn op_tapped(a: u16) -> bool {
 pub const fn op_template(a: u16) -> u16 {
     a >> 4
 }
+
+/// Packs `(dst, size)` registers into `CREATE_TOKEN_SIZED`'s first operand
+/// (CR 111.3, 208.2): `dst` receives the token, `size` holds its power and
+/// toughness, read once (a negative number is 0, CR 107.1b).
+pub const fn pack_sized(dst: u8, size: u8) -> u16 {
+    (dst as u16 & 7) | ((size as u16 & 7) << 3)
+}
+/// The register that receives the token (`CREATE_TOKEN_SIZED`).
+pub const fn sized_dst(a: u16) -> u8 {
+    (a & 7) as u8
+}
+/// The register that holds the token's size (`CREATE_TOKEN_SIZED`).
+pub const fn sized_reg(a: u16) -> u8 {
+    ((a >> 3) & 7) as u8
+}

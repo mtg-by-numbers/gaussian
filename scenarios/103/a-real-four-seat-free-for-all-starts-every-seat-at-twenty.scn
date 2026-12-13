@@ -1,0 +1,41 @@
+# Four seats in a free-for-all that is not Commander: each seat begins at 20
+# life, the same as a duel (CR 103.4); only a format's own row raises it. A real
+# creature (Oracle id 0e0d40a6-e0a4-4fb2-be72-314f7d66b7eb) is in the first
+# seat's library and changes no seat's starting total.
+# Real Oracle card:
+# - Gain Beast (0e0d40a6-e0a4-4fb2-be72-314f7d66b7eb): a 2/1 that gains its
+#   controller 2 life when it dies.
+scenario a-real-four-seat-free-for-all-starts-every-seat-at-twenty
+cites 103.4
+source cr-rule 103.4
+seats 4
+format duel
+start game
+tag game start multiplayer oracle
+
+def "Gain Beast" oracle 0e0d40a6-e0a4-4fb2-be72-314f7d66b7eb
+
+[setup]
+card p1 library "Gain Beast" x 2
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+tape shuffle p2 1 2 3 4 5 6 7 8 9
+tape shuffle p3 1 2 3 4 5 6 7 8 9
+tape shuffle p4 1 2 3 4 5 6 7 8 9
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+life p1 20
+life p2 20
+life p3 20
+life p4 20
+count p1 hand 7

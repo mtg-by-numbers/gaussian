@@ -1,0 +1,40 @@
+# Four seats. The same real creature (Oracle id b6e3af71-0d68-4bf0-b886-c29dae15e9ae)
+# at the start of p3's combat, while p1 has only one untapped creature. Tapping
+# two is offered only if it can be paid in full (CR 118.12): nothing is asked.
+scenario a-real-optional-tap-of-two-with-one-untapped-asks-nothing
+cites 118.12
+source cr-rule 118.12
+seats 4
+format duel
+tag trigger choice reflexive oracle
+def "Rally Marshal" oracle b6e3af71-0d68-4bf0-b886-c29dae15e9ae
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Rally Marshal" as @marshal
+card p1 battlefield "Ash Bear" as @a tapped
+card p3 battlefield "Ash Bear" as @raider
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 pass-to p3 begin-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+untapped @marshal
+tapped @a
+count p1 stack 0
+power @raider 2

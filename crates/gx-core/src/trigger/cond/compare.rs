@@ -37,6 +37,45 @@ fn opponent_ahead<G: EmitStore + ?Sized>(
     (0..n).any(|s| s != ctl && gone >> s & 1 == 0 && of(g, s) > mine)
 }
 
+/// Whether some opponent of `ctl` still in the game has a count of the objects
+/// passing `c`'s filter (read with that seat as "you": the cards it owns, the
+/// permanents it controls) that compares as `c` says (CR 102.2, 402.3,
+/// 800.4a). Each seat's own count is tested alone.
+#[cold]
+#[inline(never)]
+fn opponent_count<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    cx: &FilterCx,
+    ctl: u8,
+) -> bool {
+    let (n, gone) = seats_and_left(g);
+    let read = |g: &mut G, seat: u8| {
+        let cx = FilterCx {
+            controller: seat,
+            ..*cx
+        };
+        super::tally(g, v, prog, &c.filter, &cx, false)
+    };
+    // Engine point: the opponents' counts added up, so two opponents with
+    // three cards each are one with six (wrong, CR 102.2).
+    if gx_state::mutant::on("some-opponent-sums-the-table") {
+        let sum: i32 = (0..n)
+            .filter(|&s| s != ctl && gone >> s & 1 == 0)
+            .map(|s| read(g, s))
+            .sum();
+        return super::compare(sum, c.cmp, c.value);
+    }
+    // Engine point: a seat that left is read like any other, its empty hand
+    // an opponent's (wrong, CR 800.4a).
+    let departed = gx_state::mutant::on("a-departed-hand-is-empty");
+    (0..n).any(|s| {
+        s != ctl && (departed || gone >> s & 1 == 0) && super::compare(read(g, s), c.cmp, c.value)
+    })
+}
+
 /// A seat's life total, 0 for no such seat (CR 119.1).
 fn life<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> i32 {
     g.regions()
@@ -158,6 +197,7 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
             super::tally(g, v, prog, &c.filter, &cx, false)
         }),
         cond::HIGHEST_OF => highest(g, v, prog, c, cx, ctl),
+        cond::OPP_COUNT => opponent_count(g, v, prog, c, cx, ctl),
         _ => false,
     }
 }

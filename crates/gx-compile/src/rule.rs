@@ -31,6 +31,12 @@ pub const BLOCKED_BY_ALL: u16 = 32;
 /// The object must be blocked if able, from an effect
 /// (`ch_flag::spare::BE_BLOCKED << ch_flag::RULE_SPARE_SHIFT`, CR 509.1c).
 pub const BE_BLOCKED: u16 = 64;
+/// An effect: the object attacks a named player if able
+/// (`ch_flag::spare::ATTACK_PLAYER << ch_flag::RULE_SPARE_SHIFT`, CR 508.1d),
+/// marked `gx_core::control::combat::require::ATTACK_PLAYER`.
+pub const ATTACK_PLAYER: u16 = 512;
+/// The register of the routine that holds an [`ATTACK_PLAYER`] part's seat.
+pub const ATTACK_PLAYER_REG: i16 = 7;
 /// An effect's goad: [`MUST_ATTACK`] and a `p` of the goad marker
 /// (`gx_core::control::combat::require::GOAD`), which the program's part table
 /// reads off this bit (CR 701.15a, 701.15b).

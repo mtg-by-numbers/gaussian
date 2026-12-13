@@ -81,6 +81,8 @@ impl Exec<'_> {
             return Ok(());
         };
         let s = Self::seat(g, who, pc, op)?;
+        // CR 107.1b: a negative number of sides is 0, a die nobody can roll.
+        let sides = if coin { sides } else { super::amount(sides) };
         if sides == 0 {
             return Err(ExecError::Operand { pc, op });
         }

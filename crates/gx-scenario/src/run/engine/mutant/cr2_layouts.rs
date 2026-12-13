@@ -135,6 +135,9 @@ group! {
     /// A token copy of a prototyped permanent takes the card's normal values
     /// instead of its prototype characteristics (CR 719.2a).
     PrototypeNotCopiable,
+    /// A flip card not yet flipped shows its flipped half's power and toughness
+    /// (CR 710.1a).
+    FlipShowsBottomHalf,
     /// A card-name choice stops at the in-game shortlist `S` instead of
     /// offering the format card-name universe (CR 201.4).
     NameUniverseCapped,
@@ -164,6 +167,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FrontCostDropped, &["710.1c"]),
     (M::FlipNoop, &["710.1", "710.1b", "710.1c", "710.2", "710.4"]),
     (M::FlipsBack, &["710.4"]),
+    (M::FlipShowsBottomHalf, &["710.1a"]),
     (M::StaleTransformRuns, &["701.27g", "701.28f"]),
     (
         M::PutTransformedIgnored,

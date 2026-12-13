@@ -78,7 +78,7 @@ impl SacCache {
                 seat,
                 ([Some(slot), bar.reserved()], bar.lost.as_ref()),
                 extra_life,
-                &mut sup,
+                (&mut sup, None),
             )?;
             self.cached = Some((slot, extra_life, sup));
             return Ok(sup);
@@ -131,6 +131,12 @@ impl SacCache {
             Some(slot),
             (chosen, snow),
         );
+        // CR 605.1b: the sacrifice runs the "sacrifice" mana triggers that
+        // hear it, and their mana is in the pool before the payment goes on.
+        if super::costs::sacrifices_self(ab) {
+            let into = if paid { &mut added } else { &mut s.cells };
+            super::potential::manatrig::sacrifice_units(cx, seat, slot, into)?;
+        }
         let ok = |s: &Supply, t: &crate::cost::WidePips| {
             if paid {
                 mana::coupled::pays_after(s, (&ab.cost, &added), t, self.admit)
@@ -489,7 +495,7 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                             seat,
                             ([Some(slot), bar.reserved()], Some(&all)),
                             u32::MAX,
-                            &mut sup,
+                            (&mut sup, None),
                         )?;
                         free_slot.insert((slot, sup)).1
                     }

@@ -1,0 +1,118 @@
+//! A copy of a spell or ability on the stack lowers from the card data (CR 707.10,
+//! 707.10c, 112.2): `CopyOnStack` of a target or the source, new targets
+//! "May" be chosen, one to three copies, by one player. Every other shape
+//! refuses by name.
+
+gx_alloc::install!();
+
+use gx_front::json::{self, Value};
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+use gx_ir::ability::Ability;
+use gx_ir::effect::{CopySpell, Effect};
+use gx_ir::filter::{ObjRef, PlayerRef};
+use gx_ir::value::Value as Num;
+
+fn json(s: &str) -> Value {
+    json::parse(s.as_bytes()).unwrap_or_else(|e| panic!("sample JSON parses: {e:?}\n{s}"))
+}
+
+fn face_rec(card_json: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Test".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json(card_json),
+    }
+}
+
+/// An instant with one spell target and the one `operation`.
+fn spell(operation: &str) -> String {
+    format!(
+        r#"{{"characteristics":{{"card_types":["Instant"],"supertypes":[],"subtypes":[],
+        "mana_cost":[{{"Generic":1}}],"power_toughness":null}},
+        "abilities":[{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[
+        {{"chooser":null,"constraints":[],"count":{{"Exactly":{{"kind":"Constant","args":1}}}},
+        "distribute":null,"filter":{{"kind":"Any"}},"kind":{{"Object":{{"kind":"Spell","zones":["Stack"]}}}},
+        "players":null,"slot":0}}]}},
+        "body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,
+        "operation":{operation}}}}}]}}}}}}]}}"#
+    )
+}
+
+const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+const TARGET: &str = r#"{"kind":"Target","args":{"slot":0,"index":0}}"#;
+const SOURCE: &str = r#"{"kind":"Source"}"#;
+const ONE: &str = r#"{"kind":"Constant","args":1}"#;
+
+/// A `CopyOnStack` with every member given.
+fn copy(actor: &str, object: &str, targets: &str, times: &str, exceptions: &str) -> String {
+    format!(
+        r#"{{"kind":"CopyOnStack","args":{{"actor":{actor},"card":null,"exceptions":{exceptions},
+        "object":{object},"targets":"{targets}","times":{times}}}}}"#
+    )
+}
+
+fn effects(sample: &str) -> Vec<Effect> {
+    let card = lower::lower(&face_rec(sample)).expect("the sample lowers");
+    let [Ability::Spell(body)] = card.abilities.as_slice() else {
+        panic!("one spell: {:?}", card.abilities);
+    };
+    body.effects.clone()
+}
+
+fn refusal(operation: &str) -> String {
+    lower::lower(&face_rec(&spell(operation))).unwrap_err()
+}
+
+fn copy_of(spell: ObjRef, controller: PlayerRef, n: i32) -> Effect {
+    Effect::CopySpell(Box::new(CopySpell {
+        spell,
+        controller,
+        times: Num::Fixed(n),
+        retarget: true,
+    }))
+}
+
+/// CR 707.10c: copy a target spell, new targets may be chosen.
+#[test]
+fn a_target_spell_is_copied_with_new_targets() {
+    let op = copy(YOU, TARGET, "May", ONE, "[]");
+    assert_eq!(
+        effects(&spell(&op)),
+        vec![copy_of(ObjRef::Target(0), PlayerRef::You, 1)]
+    );
+}
+
+/// CR 707.10, 112.2: the source itself, three times, for the target's controller.
+#[test]
+fn the_source_is_copied_for_another_player() {
+    let who = format!(r#"{{"kind":"One","args":{{"kind":"ControllerOf","args":{TARGET}}}}}"#);
+    let op = copy(&who, SOURCE, "May", r#"{"kind":"Constant","args":3}"#, "[]");
+    let by = PlayerRef::ControllerOf(ObjRef::Target(0));
+    assert_eq!(effects(&spell(&op)), vec![copy_of(ObjRef::Source, by, 3)]);
+}
+
+/// Every other shape refuses by name.
+#[test]
+fn other_shapes_refuse_by_name() {
+    let bad = |t: &str| format!(r#"{{"kind":"Constant","args":{t}}}"#);
+    let (x, no) = (r#"{"kind":"AnnouncedX"}"#.to_string(), r#"{"kind":"All"}"#);
+    let cases = [
+        (copy(YOU, r#"{"kind":"EventSubject"}"#, "May", ONE, "[]"), "object"),
+        (copy(YOU, TARGET, "May", &bad("4"), "[]"), "times"),
+        (copy(YOU, TARGET, "May", &x, "[]"), "times"),
+        (copy(YOU, TARGET, "Same", ONE, "[]"), "targets"),
+        (copy(YOU, TARGET, "Each", ONE, "[]"), "targets"),
+        (copy(YOU, TARGET, "May", ONE, r#"[{"kind":"NotLegendary"}]"#), "exceptions"),
+        (copy(no, TARGET, "May", ONE, "[]"), "actor"),
+    ];
+    for (op, what) in cases {
+        assert_eq!(refusal(&op), format!("shape:copy spell {what}"), "{op}");
+    }
+}

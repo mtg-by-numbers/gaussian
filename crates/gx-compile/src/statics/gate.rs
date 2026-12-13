@@ -6,7 +6,9 @@
 //! compiled filter rides beside it ([`super::StaticRow::cond_filter`]): the
 //! layer walk counts the battlefield permanents the static's controller
 //! controls that pass it, so every dependency and refresh path the card-type
-//! count takes serves this count too.
+//! count takes serves this count too. The count visits every controller's
+//! permanents and the filter picks them: "you", an opponent, or either (a
+//! filter that names no controller is "you").
 //!
 //! The count is taken as the walk applies the static. That is the final
 //! answer only when every characteristic the filter reads is final by then
@@ -20,7 +22,7 @@
 
 use super::{Op, PartRow};
 use crate::filter::{Refusal, Site, Subtypes};
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, Relation};
 use gx_prog::op::spec::chars_field::{self as cf, FieldMask};
 use gx_prog::op::spec::facet as f;
 
@@ -46,6 +48,16 @@ fn late(op: Op) -> bool {
     )
 }
 
+/// Whether `f` names a controller (CR 109.4) at any depth.
+fn names_controller(f: &Filter) -> bool {
+    match f {
+        Filter::Controller(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(names_controller),
+        Filter::Not(x) => names_controller(x),
+        _ => false,
+    }
+}
+
 /// The compiled gate filter of a `ControlsWhere` static (`what` is
 /// "controls where") or a `HostMatches` one ("host matches", the filter the
 /// host passes, CR 611.3a, 303.4) whose parts are `parts`, or its refusal
@@ -60,6 +72,15 @@ pub(super) fn filter(
     if !parts.iter().all(|p| late(p.op)) {
         return Err(format!("engine:static {what} layer"));
     }
+    // The layer walk counts every controller's permanents and lets the filter
+    // pick them, so a filter that names no controller is "yours" (CR 109.4).
+    let yours;
+    let filter = if what == "controls where" && !names_controller(filter) {
+        yours = Filter::AllOf(vec![filter.clone(), Filter::Controller(Relation::You)]);
+        &yours
+    } else {
+        filter
+    };
     let pf = crate::filter::compile_with(filter, Site::Static, st, 0)?;
     let reads_ok = pf.chars_reads & !CHARS == 0
         && pf.self_reads & !(f::ZONE | f::CHARS_BASE) == 0

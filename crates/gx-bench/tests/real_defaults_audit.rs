@@ -117,3 +117,46 @@ fn a_class_level_record_outside_the_gated_tables_is_refused() {
     let err = compile_class(&card, &[bar], &Subtypes::default()).expect_err("a level-2 face-wide ability is refused");
     assert!(err.contains("class level-gated ability"), "{err}");
 }
+
+/// Real cards with mana limited to creature spells of the type their source chose (CR 106.6,
+/// 205.3m, 607.2d), by Oracle id.
+const CHOSEN_TYPE_CARDS: [&str; 2] = [
+    "584b15f2-6ae9-413a-8b8d-9244dbea4878",
+    "9e62f30d-3130-416e-b459-48b5f71f8be9",
+];
+
+/// `creature_rank` and `chosen_type_mana` are overridden in `RealBook`: a plain program built
+/// from a real card with such mana (no wrapper) has the mana, ranks its creature types from 1 and
+/// leaves a land type unranked. Without the override a real game gives the mana the default.
+#[test]
+fn a_real_cards_chosen_type_mana_reaches_a_plain_real_book() {
+    let Some(rel) = pinned::release("real_defaults_audit") else { return };
+    let pool = lower::cached(&rel).expect("the faces decode");
+    let st = Subtypes::default();
+    let creature = pool
+        .iter()
+        .find(|l| {
+            l.card.types.contains(&gx_front::ir::filter::CardType::Creature)
+                && !l.card.subtypes.is_empty()
+                && !matches!(l.layout, Layout::Meld | Layout::Room)
+                && compile_row(l, &st).is_ok()
+        })
+        .expect("a creature with a type compiles");
+    let mut cards = pinned::lower_with_basics(&rel, &CHOSEN_TYPE_CARDS);
+    cards.push(creature.clone());
+    let book = RealBook::of(&cards.iter().collect::<Vec<_>>()).expect("the cards compile");
+    assert!(book.has_restricted_mana(), "the class byte 1 marks the program restricted");
+    assert!(book.chosen_type_mana(), "the program has mana of the chosen type");
+    let ranks: Vec<u8> = (1..book.subtype_id_end()).map(|id| book.creature_rank(id)).collect();
+    // A type no card names can be chosen too: it has the last rank, and its mana pays for a
+    // creature of every type (CR 702.73a).
+    let unnamed = (1..).zip(&ranks).filter(|&(_, &r)| r == 127).count();
+    assert!(unnamed > 200, "the unnamed creature types share the last rank: {unnamed}");
+    assert!((1..).zip(&ranks).all(|(id, &r)| r != 0 || !book.is_creature_subtype(id)), "every creature type has a rank");
+    let mut seen: Vec<u8> = ranks.iter().copied().filter(|&r| r != 0 && r != 127).collect();
+    assert!(!seen.is_empty(), "a creature type has a rank");
+    seen.sort_unstable();
+    assert_eq!(seen, (1..=seen.len() as u8).collect::<Vec<_>>(), "ranks run from 1, each once");
+    let land = |r: &u8, id: u16| *r == 0 || !["Plains", "Island", "Swamp"].contains(&book.subtype_name(id).unwrap_or(""));
+    assert!((1..).zip(&ranks).all(|(id, r)| land(r, id)), "a land type has no rank");
+}

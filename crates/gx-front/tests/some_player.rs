@@ -12,6 +12,7 @@ use gx_front::json;
 use gx_front::lower;
 use gx_ir::arith::{Expr, History};
 use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{Filter, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -132,18 +133,82 @@ fn a_life_total_of_some_player_is_the_lowest() {
 }
 
 /// CR 102.2: the opponents of another player are not the controller's
-/// (Oracle id 68f81fcf), and a hand or graveyard size of some player stays
-/// refused (Oracle ids c78783e5, c68964df): the refusal is the players.
+/// (Oracle id 68f81fcf), and the sizes the next test accepts are never read
+/// through that set: the refusal is the players.
 #[test]
 fn the_other_sets_and_measures_refuse() {
     let damaged = r#"{"args":{"left":{"args":{"event":{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":{"Players":{"args":{"args":0,"kind":"Bound"},"kind":"One"}},"source_kind":"Any","sources":{"kind":"Any"},"subject":"Recipient"}},"measure":"TotalAmount","window":"ThisTurn"},"kind":"EventHistory"},"test":{"args":{"comparison":"GreaterOrEqual","value":{"args":1,"kind":"Constant"}},"kind":"Compare"}},"kind":"Compare"}"#;
     let e = lower(&exists(OF_ANOTHER, damaged)).unwrap_err();
     assert!(e.contains("exists player players"), "{e}");
     assert!(lower(&exists(OPPONENTS, damaged)).is_ok());
-    for c in [
-        cards("Hand", "LessOrEqual", 1),
-        cards("Graveyard", "GreaterOrEqual", 20),
-    ] {
-        assert!(lower(&exists(ALL, &c)).is_err(), "{c}");
+    let e = lower(&exists(OF_ANOTHER, &cards("Hand", "LessOrEqual", 1))).unwrap_err();
+    assert!(e.contains("exists player players"), "{e}");
+}
+
+/// A count of the bound player's permanents of `ty` (a card type), compared with `n`.
+fn permanents(ty: &str, cmp: &str, n: i32) -> String {
+    format!(
+        r#"{{"args":{{"left":{{"args":{{"args":{{"filter":{{"args":[{{"args":"{ty}","kind":"CardType"}},{{"args":{{"args":{{"args":0,"kind":"Bound"}},"kind":"One"}},"kind":"ControlledBy"}}],"kind":"AllOf"}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}},"kind":"CountObjects"}},"test":{{"args":{{"comparison":"{cmp}","value":{{"args":{n},"kind":"Constant"}}}},"kind":"Compare"}}}},"kind":"Compare"}}"#
+    )
+}
+
+/// The filter of one opponent's count the front end names: the zone, then
+/// what it holds, then whose it is (the engine reads each seat as "you").
+fn opp(c: Result<Cond, String>) -> (Filter, Cmp, Num) {
+    match c {
+        Ok(Cond::OpponentCount(f, op, n)) => (f, op, n),
+        other => panic!("not an opponent's count: {other:?}"),
     }
+}
+
+/// CR 402.3, 800.4a, 102.2 (Oracle ids f290c2e4, c78783e5): one opponent's
+/// hand or graveyard against a constant, at least or at most; "a player" is
+/// the controller's own count or one opponent's.
+#[test]
+fn one_opponents_hand_or_graveyard_against_a_constant() {
+    let (f, op, n) = opp(lower(&exists(OPPONENTS, &cards("Graveyard", "GreaterOrEqual", 7))));
+    assert_eq!((op, n), (Cmp::Ge, Num::Fixed(7)));
+    let Filter::AllOf(v) = f else { panic!("{f:?}") };
+    assert!(v.contains(&Filter::Zone(Zone::Graveyard)), "{v:?}");
+    assert!(v.contains(&Filter::Owner(Relation::You)), "{v:?}");
+    // The other players are the opponents; every player is Any of both.
+    assert_eq!(
+        lower(&exists(OTHERS, &cards("Hand", "LessOrEqual", 1))),
+        lower(&exists(OPPONENTS, &cards("Hand", "LessOrEqual", 1)))
+    );
+    let all = lower(&exists(ALL, &cards("Hand", "LessOrEqual", 1)));
+    let Ok(Cond::Any(v)) = all else { panic!("not Any: {all:?}") };
+    assert!(matches!(v.as_slice(), [Cond::Compare(..), Cond::OpponentCount(..)]), "{v:?}");
+}
+
+/// CR 109.1, 102.2: the permanents one opponent controls against a constant.
+#[test]
+fn one_opponents_permanents_against_a_constant() {
+    let (f, op, n) = opp(lower(&exists(OPPONENTS, &permanents("Land", "GreaterOrEqual", 7))));
+    assert_eq!((op, n), (Cmp::Ge, Num::Fixed(7)));
+    assert!(format!("{f:?}").contains("Controller(You)"), "{f:?}");
+}
+
+/// CR 402.3: a hand's size is public, what is in it is not: a filter on the
+/// cards of a hand refuses; so do the zones this does not take (a library,
+/// exile), a bound player's count against a number that mentions another
+/// player, and the controller's count plus a number.
+#[test]
+fn what_is_in_a_hand_and_the_other_zones_refuse() {
+    let typed = cards("Hand", "LessOrEqual", 1).replace(
+        r#"{"kind":"Any"}"#,
+        r#"{"args":"Creature","kind":"CardType"}"#,
+    );
+    let e = lower(&exists(OPPONENTS, &typed)).unwrap_err();
+    assert!(e.contains("hand filter"), "{e}");
+    for z in ["Library", "Exile"] {
+        let c = cards(z, "LessOrEqual", 1);
+        assert!(lower(&exists(OPPONENTS, &c)).is_err(), "{z}");
+        assert!(lower(&exists(ALL, &c)).is_err(), "{z}");
+    }
+    let plus = cards("Hand", "GreaterOrEqual", 1).replace(
+        r#"{"args":1,"kind":"Constant"}"#,
+        r#"{"args":{"left":{"args":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"},"kind":"CountObjects"},"right":{"args":4,"kind":"Constant"}},"kind":"Add"}"#,
+    );
+    assert!(lower(&exists(OPPONENTS, &plus)).is_err(), "{plus}");
 }

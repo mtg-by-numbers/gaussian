@@ -69,8 +69,17 @@ pub const EXILE_FROM_HAND: u8 = 38;
 /// the engine writes that number into the ability's X as the object is paid
 /// (CR 400.7j, 602.2b, 608.2h): a discarded or exiled card's mana value or power
 /// as it was in its zone, a tapped creature's power as it was tapped. The
-/// leg paid is the one chosen leg of that kind in the cost.
+/// leg paid is the one chosen leg of that kind in the cost. With [`SECOND`]
+/// set in the code the number goes into word 0 of the activation's choice run
+/// instead of X: a second number of the same object (CR 602.2b).
 pub const RECORD_PAID: u8 = 40;
+/// The flag bit of a [`RECORD_PAID`] code: write the number into choice word 0.
+pub const SECOND: u8 = 0x80;
+/// The flag bit of a [`RECORD_PAID`] code: write the paid object itself into
+/// choice word 0, not a number; the effect reads the code's property of it as
+/// it resolves while it is on the battlefield, else the number the leg also
+/// wrote as X (CR 608.2h, 400.7j).
+pub const OBJECT: u8 = 0x40;
 /// Discards every card of the activator's hand at once as a cost, in one
 /// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).
 pub const DISCARD_HAND: u8 = 41;
@@ -84,3 +93,13 @@ pub const COULD_PRODUCE: u8 = 42;
 /// 107.3a), which no mana symbol shows. `n` is how many each X taps (1); the
 /// cost stage pays it as the [`crate::spell::leg::TAP_UNTAPPED`] leg of `n` times X.
 pub const TAP_UNTAPPED_X: u8 = 43;
+/// Never paid: activate only if the activator controls permanents passing the
+/// filter whose total power is at least `n` (CR 602.5b, 208.1); a negative
+/// power lowers the total (CR 107.1b).
+pub const REQUIRES_POWER_SUM: u8 = 44;
+/// Never paid: activate only if the activator controls permanents passing the
+/// filter that show at least `n` different powers (CR 602.5b, 208.1).
+pub const REQUIRES_POWERS: u8 = 45;
+/// Never paid: activate only if the activator's graveyard holds at least `n`
+/// cards passing the filter (CR 602.5b, 404.1).
+pub const REQUIRES_YARD: u8 = 46;

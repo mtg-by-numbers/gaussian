@@ -33,7 +33,7 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::{ActCond, Limits};
 use gx_ir::arith::{Expr, History};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -187,7 +187,7 @@ fn every_player(bound: &Value, cond: &Value, b: i64) -> Result<Cond, Refusal> {
         };
     }
     let theirs = opponent_form(bound, cond)?;
-    if !matches!(theirs, Cond::OpponentHistory(..)) {
+    if !matches!(theirs, Cond::OpponentHistory(..) | Cond::OpponentCount(..)) {
         return Err(shape("exists player players"));
     }
     let yours = super::super::flow::condition(&unbound(cond, b))?;
@@ -216,7 +216,67 @@ fn opponent_form(bound: &Value, cond: &Value) -> Result<Cond, Refusal> {
     if kind(cond) == Some("Compare") && kind(field(args(cond), "left")) == Some("CountCounters") {
         return opponent_counters(bound, cond);
     }
+    if let Some(c) = opponent_count(bound, cond)? {
+        return Ok(c);
+    }
     measure(bound, cond).map(Cond::OpponentHasMore)
+}
+
+/// "An opponent has N or more cards in their hand (or graveyard)" and "an
+/// opponent controls N or more permanents" (CR 402.3, 404.1, 109.1, 102.2): a
+/// count of the bound player's, compared with a constant that does not
+/// mention the bound player. `None` when the other side is not a constant (the
+/// controller's own measure: [`measure`]).
+///
+/// A hand is a hidden zone: its size is public, what it holds is not, so a
+/// filter on the cards of a hand refuses (CR 402.3). Any other zone (a library,
+/// exile) refuses by its shape.
+fn opponent_count(bound: &Value, cond: &Value) -> Result<Option<Cond>, Refusal> {
+    let b = bound.int().ok_or_else(|| shape("exists player binding"))?;
+    let a = args(cond);
+    let t = field(a, "test");
+    let (left, right) = (field(a, "left"), field(args(t), "value"));
+    if kind(cond) != Some("Compare") || kind(t) != Some("Compare") {
+        return Ok(None);
+    }
+    let n = match number(right) {
+        Ok(n @ Num::Fixed(_)) if unbound(right, b) == *right => n,
+        _ => return Ok(None),
+    };
+    if unbound(left, b) == *left {
+        return Err(shape("exists player binding unused"));
+    }
+    let op = comparison(field(args(t), "comparison"))?;
+    let Num::Count(set) = number(&unbound(left, b))? else {
+        return Err(shape("exists player measure"));
+    };
+    let ObjSet::Zone {
+        zone,
+        players,
+        filter,
+    } = &*set
+    else {
+        return Err(shape("measure set"));
+    };
+    match (zone, players) {
+        (Zone::Hand, Some(_)) if !matches!(filter, Filter::Any | Filter::Card) => {
+            return Err(shape("exists player hand filter"));
+        }
+        (Zone::Hand | Zone::Graveyard, Some(_)) => {}
+        (Zone::Battlefield, None) if controlled(filter) => {}
+        _ => return Err(shape("exists player zone")),
+    }
+    Ok(Some(Cond::OpponentCount(counted(&set)?, op, n)))
+}
+
+/// `f` holds a "you control" test at its top (the bound player's, read as
+/// "you").
+fn controlled(f: &Filter) -> bool {
+    match f {
+        Filter::Controller(Relation::You) => true,
+        Filter::AllOf(v) => v.iter().any(controlled),
+        _ => false,
+    }
 }
 
 /// If `c` is an `ExistsPlayer` over the controller's opponents comparing a

@@ -33,7 +33,7 @@ use gx_state::rng::ChanceSource;
 
 use super::{Ctx, GameStore, StepError, used};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
-pub use crate::marks::routine::{MYRIAD_EXILE, UNTIL_RETURN};
+pub use crate::marks::routine::{ENCORE_SAC, MYRIAD_EXILE, UNTIL_RETURN};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Mode, Opcode};
 
@@ -79,22 +79,58 @@ pub fn spell() -> gx_prog::spell::Spell<'static> {
     }
 }
 
-/// The exile of [`MYRIAD_EXILE`] (CR 702.116a): `EXILE ctx.event_a; RET`, the
-/// token the delayed record names, if it is still the same object (CR 400.7).
-pub const MYRIAD_EXILE_OPS: [Op; 2] = [
-    Op::new(Opcode::Exile, Mode::Ctx as u8, Slot::EventA as u16, 0, 0),
+/// The exile of [`MYRIAD_EXILE`] (CR 702.116a, 603.7a): every token the one
+/// delayed record holds, exiled together in one batch (`BATCH_OPEN; FOR_EACH_OBJ
+/// r0, EVENT_GROUP; EXILE r0; NEXT; BATCH_CLOSE; RET`). A member that left
+/// the battlefield and came back is another object (CR 400.7) and is not in
+/// the group.
+pub const MYRIAD_EXILE_OPS: [Op; 6] = [
+    Op::new(Opcode::BatchOpen, 0, 0, 0, 0),
+    Op::new(
+        Opcode::ForEachObj,
+        (Mode::Reg as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
+        0,
+        0,
+        4,
+    ),
+    Op::new(Opcode::Exile, Mode::Reg as u8, 0, 0, 0),
+    Op::new(Opcode::Next, Mode::Imm as u8, 1, 0, 0),
+    Op::new(Opcode::BatchClose, 0, 0, 0, 0),
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
+/// [`Filter::EVENT_GROUP`](gx_prog::filter::Filter::EVENT_GROUP) encoded, the
+/// constant pool of [`MYRIAD_EXILE_OPS`] (a test pins it to `encode`).
+pub(super) const EVENT_GROUP_WORDS: [u32; 3] = [0x0000_0100, 0x00ff_0008, 1];
+
 /// The [`MYRIAD_EXILE`] routine as a stack object's effect: myriad's
 /// "exile the tokens at end of combat" is a delayed triggered ability
-/// (CR 603.7a, 702.116a), the token in `ctx.event_a`.
+/// (CR 603.7a, 702.116a), the tokens its record holds read as the event group.
 pub fn exile_spell() -> gx_prog::spell::Spell<'static> {
     gx_prog::spell::Spell {
         ops: &MYRIAD_EXILE_OPS,
-        regs: 0,
+        consts: &EVENT_GROUP_WORDS,
+        regs: 1,
         routine: MYRIAD_EXILE,
         ..spell()
+    }
+}
+
+/// [`ENCORE_SAC`] (CR 702.141a): `MYRIAD_EXILE_OPS` with `SACRIFICE` (CR 701.21a).
+pub const ENCORE_SAC_OPS: [Op; 6] = [
+    MYRIAD_EXILE_OPS[0],
+    MYRIAD_EXILE_OPS[1],
+    Op::new(Opcode::Sacrifice, Mode::Reg as u8, 0, 0, 0),
+    MYRIAD_EXILE_OPS[3],
+    MYRIAD_EXILE_OPS[4],
+    MYRIAD_EXILE_OPS[5],
+];
+
+pub fn sacrifice_spell() -> gx_prog::spell::Spell<'static> {
+    gx_prog::spell::Spell {
+        ops: &ENCORE_SAC_OPS,
+        routine: ENCORE_SAC,
+        ..exile_spell()
     }
 }
 
@@ -216,4 +252,17 @@ fn run_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     ex.flush_held::<J, L, G>(cx.g, cx.d, cx.log)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EVENT_GROUP_WORDS;
+
+    /// The exile routine's constant pool is the encoded event-group filter.
+    #[test]
+    fn the_exile_pool_is_the_event_group_filter() {
+        let mut w = [0u32; 3];
+        assert_eq!(gx_prog::filter::Filter::EVENT_GROUP.encode(&mut w), 3);
+        assert_eq!(w, EVENT_GROUP_WORDS);
+    }
 }

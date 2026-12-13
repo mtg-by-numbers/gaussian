@@ -156,6 +156,11 @@ fn planned(e: &Effect, seen: &mut Seen) {
         | Effect::Venture(p)
         | Effect::Populate(p)
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
+        // CR 707.10: the spell copied may be a target; its controller may be too.
+        Effect::CopySpell(x) => {
+            obj_ref(x.spell, seen);
+            player_ref(x.controller, seen);
+        }
         Effect::FightEach { fighters, others } => {
             obj_set(fighters, seen);
             obj_set(others, seen);

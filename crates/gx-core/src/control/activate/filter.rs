@@ -10,7 +10,7 @@
 //!
 //! 1. A **filter** is a mana ability of the coupled shape (a mana cost,
 //!    optional `{T}`, a self sacrifice, counter removal or a limit) that is
-//!    ready, adds constant mana and, for a `{T}` one, whose source can pay it.
+//!    ready, adds constant mana (or one counted amount) and, for a `{T}` one, whose source can pay it.
 //! 2. A filter whose cost the pool pays now is activated when the pool the
 //!    payment leaves, its yield and what every other source could add still pay
 //!    the locked total.
@@ -257,7 +257,7 @@ fn refuted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         kept.s = Supply::of([0; unit::CELLS]);
         let skip = skipped(p, (slot, cap), &[]);
         let lost = p.bar.lost.as_ref();
-        try_potential_into_without_life(cx, p.seat, (skip, lost), of.2, &mut kept.s)?;
+        try_potential_into_without_life(cx, p.seat, (skip, lost), of.2, (&mut kept.s, None))?;
         kept.whole = approx == cx.env.mana_approx;
         kept.of = Some(of);
     }
@@ -373,7 +373,7 @@ impl After {
             added: [0; unit::CELLS],
         };
         let without = (skipped(p, (slot, cap), floated), p.bar.lost.as_ref());
-        try_potential_into_without_life(cx, p.seat, without, life_cost(ab), &mut to.s)?;
+        try_potential_into_without_life(cx, p.seat, without, life_cost(ab), (&mut to.s, None))?;
         let prog = cx.env.derive.prog;
         for &(fs, fi) in floated {
             if let Some(xab) = ability_of(cx.g, &*cx.d, prog, fs, fi) {

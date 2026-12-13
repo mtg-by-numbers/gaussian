@@ -285,7 +285,7 @@ impl Exec<'_> {
         let Some(rem) = self.val(routine, b, pc, op)? else {
             return Ok(());
         };
-        let remaining = u16::try_from(rem).map_err(|_| bad)?;
+        let remaining = u16::try_from(super::amount(rem)).map_err(|_| bad)?; // CR 107.1b
         // A plain prevention shield of 0 prevents nothing, and `ShieldAdd`
         // rejects `remaining == 0` when `BODY` is clear (CR 615.7).
         if plain && remaining == 0 {
@@ -401,6 +401,12 @@ impl Exec<'_> {
                         .get(r)
                         .map(|&v| gx_prog::filter::sat_i16(v as i32)))
                 };
+                // The marked part names its register in `t`: seat to `regs[1]`.
+                if p.op == gx_view::ce::part::Op::Rule
+                    && p.p == crate::control::combat::require::ATTACK_PLAYER
+                {
+                    return Ok(reg(p.t)?.map(|y| [0, y, 0]));
+                }
                 return Ok(match (reg(p.p)?, reg(p.t)?) {
                     (Some(x), Some(y)) => Some([x, y, 0]),
                     _ => None,

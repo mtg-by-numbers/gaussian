@@ -4,8 +4,10 @@
 //! `token N "NAME"` gives the spell the effect "create N tokens": each a
 //! new object with the characteristics of the def named NAME, created by
 //! the spell's controller, who owns and controls it (CR 111.2, 111.3).
-//! `token x "NAME"` creates X of them (CR 107.3). Parsing is tooling: it
-//! allocates.
+//! `token x "NAME"` creates X of them (CR 107.3). `token own "NAME"` only
+//! binds the def as a token face and writes no routine: the spell's `does`
+//! text creates the token itself, such as with `CREATE_TOKEN_SIZED` (CR 111.3).
+//! Parsing is tooling: it allocates.
 
 use super::Word;
 use crate::dsl::{Cur, Def, Problem, err};
@@ -20,12 +22,18 @@ pub struct TokenWords {
     pub name: String,
     /// `attached`: target one creature and attach each created token to it.
     pub attached: bool,
+    /// `own`: the face is bound and the spell's own text makes the token.
+    pub own: bool,
 }
 
 /// `token (N | x) "NAME" [attached]`, after the word `token`.
 fn token_words(c: &mut Cur<'_>) -> Result<TokenWords, Problem> {
     let line = c.line;
-    let count = if c.peek_word() == Some("x") {
+    let own = c.peek_word() == Some("own");
+    let count = if own {
+        c.i += 1;
+        Some(0)
+    } else if c.peek_word() == Some("x") {
         c.i += 1;
         None
     } else {
@@ -46,6 +54,7 @@ fn token_words(c: &mut Cur<'_>) -> Result<TokenWords, Problem> {
         count,
         name,
         attached,
+        own,
     })
 }
 
@@ -66,5 +75,5 @@ fn token(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 pub const WORDS: &[Word] = &[Word {
     name: "token",
     parse: token,
-    help: "token N|x \"NAME\" [attached]: create tokens of that def (CR 701.7a)",
+    help: "token N|x|own \"NAME\" [attached]: create tokens of that def (CR 701.7a); own only binds the face",
 }];

@@ -1,0 +1,47 @@
+# Four seats. A real haste creature (Oracle id 51d9564b-44fc-4de1-9119-09d7b4089378):
+# when it attacks, the defending player reveals their top card; a land goes to
+# their hand. p1 attacks p3, whose top card is a real basic land (Oracle id
+# 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d): it is p3's library revealed, and p3's card
+# goes to p3's hand, not p1's.
+scenario a-defending-seats-revealed-land-goes-to-its-owners-hand
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag trigger zone combat oracle multiplayer
+def "Quick Raider" oracle 51d9564b-44fc-4de1-9119-09d7b4089378
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Quick Raider" as @raider
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Plain Forest" as @land
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p3
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land hand
+count p3 hand 1
+count p3 library 5
+count p1 hand 0
+count p1 library 5

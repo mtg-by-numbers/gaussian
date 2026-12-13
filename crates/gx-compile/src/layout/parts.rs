@@ -190,6 +190,23 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             filter: gx_prog::filter::Filter::ANY,
         }),
         // CR 602.5b, 102.1, 404.1, 402.1, 702.178a: turn, card-count, history and max-speed modes.
+        // CR 602.5b, 208.1, 404.1: a total or distinct power of the activator's
+        // permanents, or a count of cards in their graveyard.
+        ActCond::TotalPower { n, filter: f } => Ok(spell::Leg {
+            kind: gx_prog::spell_legs::REQUIRES_POWER_SUM,
+            n: *n,
+            filter: filter::compile(f, Site::Other, st)?,
+        }),
+        ActCond::DifferentPowers { n, filter: f } => Ok(spell::Leg {
+            kind: gx_prog::spell_legs::REQUIRES_POWERS,
+            n: u16::from(*n),
+            filter: filter::compile(f, Site::Other, st)?,
+        }),
+        ActCond::YardWhere { n, filter: f } => Ok(spell::Leg {
+            kind: gx_prog::spell_legs::REQUIRES_YARD,
+            n: u16::from(*n),
+            filter: filter::compile(f, Site::Other, st)?,
+        }),
         // CR 106.7: the leg needs the body's type; `could_produce` makes it.
         ActCond::CouldProduce(_) => Err("engine:could-produce body".into()),
         c @ (ActCond::YourTurn
@@ -518,4 +535,12 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.copy_names = r.copy_names;
     row.watches = r.watches;
     Ok(())
+}
+
+/// Whether `cost` is a loyalty ability's (CR 605.1a: never a mana ability).
+pub(super) fn loyalty(cost: &gx_ir::cost::Cost) -> bool {
+    use gx_ir::cost::CostPart;
+    cost.parts
+        .iter()
+        .any(|p| matches!(p, CostPart::Loyalty(_) | CostPart::LoyaltyX))
 }

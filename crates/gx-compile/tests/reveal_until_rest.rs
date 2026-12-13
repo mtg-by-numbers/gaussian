@@ -140,6 +140,40 @@ fn cascade_casts_under_a_computed_cap_else_bottoms_the_found_card_too() {
     assert_eq!(ops_of(&b), want(text));
 }
 
+/// CR 107.1b, 608.2h: a computed discover number is read once, clamped at 0
+/// (a creature with toughness below 0 gives 0, else no card passes and the
+/// library is exiled), and the search's filter and the free cast name that
+/// one register.
+#[test]
+fn discover_of_a_computed_number_reads_it_once_and_clamps_it() {
+    let n = || {
+        Value::Expr(Box::new(Expr::Of(
+            Prop::Toughness,
+            gx_ir::filter::ObjRef::Source,
+        )))
+    };
+    let f = Filter::AllOf(vec![
+        Filter::Not(Box::new(Filter::Type(CardType::Land))),
+        Filter::Compare(Prop::ManaValue, gx_ir::value::Cmp::Le, n()),
+    ]);
+    let l = Library::RevealUntilRest {
+        player: PlayerRef::You,
+        filter: f,
+        to: HAND,
+        rest: Rest::Bottom,
+        cast_free: Some(n()),
+        into: 0,
+    };
+    let ops = ops_of(&body(vec![l]));
+    let text = "GET r0, ctx.self, #2; ADD r1, r0, #0; MAX r1, r1, #0; SET_OP s1, s1, #0; \
+        LOAD r4, #0; LOAD r2, #256; MUL r2, r2, #256; ADD r2, r2, #1; \
+        TAKE_TOP s0, ctx.controller, r2; FOR_EACH_IN r3, s0, #19; TEST r4, #0, r3; \
+        MOVE r3, #5, #0; SET_ADD s1, r3, #0; JUMP_IF_NOT r4, #8; SET_ADD s1, r3, #1; \
+        GET r4, r3, #3; SET_ADD s0, r3, #0; CAST s0, #3, r1; MOVE r3, #1, #0; \
+        MOVE_SET s1, #1024, #0; RET";
+    assert_eq!(ops, want(text));
+}
+
 /// CR 702.85a: the bottom takes a found card only beside a cast and with the
 /// rest on the bottom too.
 #[test]

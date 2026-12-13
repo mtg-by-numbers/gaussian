@@ -78,6 +78,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::Draws",
     "PlayerEvent::EntersUnderControl",
     "SpellEvent::Cast",
+    // "Whenever you copy a spell" (CR 707.10), `TriggerEvent::Copies`.
+    "SpellEvent::Copy",
     "Keyword::WithReminder",
     "Keyword::Flying",
     "Keyword::Reach",

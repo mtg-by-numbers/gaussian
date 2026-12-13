@@ -746,3 +746,5 @@ fn a_held_condition_asks_the_seats_tally() {
 
 #[path = "impulse/face_down.rs"]
 mod face_down;
+#[path = "impulse/number.rs"]
+mod number;

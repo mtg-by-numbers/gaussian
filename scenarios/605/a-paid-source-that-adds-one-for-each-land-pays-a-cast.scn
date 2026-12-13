@@ -1,0 +1,43 @@
+# A mana ability that costs one generic mana and a tap, and adds one green
+# mana per land its controller has, converts: with three lands one pays the
+# generic cost and the source adds three, so a three-green spell is castable
+# and is paid; a four-green spell needs one more land than there is and is not
+# (CR 601.2g, 605.1a, 605.3a, 605.3b, 608.2h).
+scenario a-paid-source-that-adds-one-for-each-land-pays-a-cast
+cites 605.3b 601.2g
+source cr-rule 605.3b
+seats 2
+format duel
+tag cast mana
+def "Pale Flat" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Count Prism" artifact activated {1}{T} "COUNT r0, #0; MUL r1, r0, #256; MUL r1, r1, #256; ADD r1, r1, #9216; ADD_MANA ctx.controller, r1; RET" filter "land"
+def "Green Trio" creature 3/3 cost {G}{G}{G}
+def "Green Quad" creature 4/4 cost {G}{G}{G}{G}
+
+[setup]
+card p1 battlefield "Pale Flat" as @l1
+card p1 battlefield "Pale Flat" x 2
+card p1 battlefield "Count Prism" as @prism
+card p1 hand "Green Trio" as @trio
+card p1 hand "Green Quad" as @quad
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @trio
+not-castable @quad
+
+# The payment window floats the `{1}` from a land, then the source adds three
+# units, which pay the whole cost.
+[actions]
+p1 cast @trio
+p1 activate @l1
+p1 activate @prism
+
+[expect]
+zone @trio stack
+tapped @prism
+pool p1 3
+decision p1 choose

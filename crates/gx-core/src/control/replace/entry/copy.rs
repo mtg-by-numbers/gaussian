@@ -2,12 +2,14 @@
 //! frame: its options, the answer none, and the restage once answered (docs/hld/07-replacement.md,
 //! "Entering as a copy"; CR 614.1c, 707.2).
 
+use gx_state::event::emit::RECORD_WORDS;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::Buffer as _;
 
 use super::super::{Ctx, FrameRef, GameStore, Off, StepError, act, step_error};
 use super::{frame_row, mark_seat, pending_mark, rebuilt_ahead};
+use crate::act::entering::copying::Chain;
 use crate::replace::Rows;
 
 /// The row and seat of the "may enter as a copy" choice the entry-stage frame `f` asks now
@@ -51,7 +53,12 @@ pub(in crate::control) fn copy_options<
             && gx_state::store::ObjRef::from_u32(m.a).slot == slot
     })?;
     let (card, face) = crate::act::entering::chapter::move_face(cx.g, prog, &mv)?;
-    let entry = prog.entry(card, face);
+    // An ask that follows an answer is the copied card's ability (CR 707.5, 614.12).
+    let mut entry = prog.entry(card, face);
+    let chain = answers(cx, f, row, &entry);
+    if let Some(v) = chain.last() {
+        entry = crate::act::entering::copying::copied_entry(prog, v);
+    }
     let (c, _) = entry.copies()?;
     cx.pull(gx_view::derive::ViewId::Chars).ok()?;
     let v = cx.d.view();
@@ -80,7 +87,7 @@ pub(in crate::control) fn copy_options<
         .to_u32();
         let mut cand = gx_view::chars::candidate(prog, &e, obj, &c.filter, Some(s));
         crate::facts::fill_turn_history(&mut cand, &c.filter, &r, h);
-        if gx_prog::filter::test(&c.filter, &cand, &fcx) {
+        if gx_prog::filter::test(&c.filter, &cand, &fcx) && !chain.had(prog, e.copy) {
             n += 1;
             if !each(h) {
                 break;
@@ -88,6 +95,34 @@ pub(in crate::control) fn copy_options<
         }
     }
     Some(n)
+}
+
+/// The answers the object of mark `row` of `f` was already given, read from the records staged
+/// before the mark; `printed` is the entry of the card that enters.
+fn answers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+    printed: &gx_prog::enter::Entry,
+) -> Chain {
+    let o = Off::at(G::SLOTS);
+    let at = f.at as usize;
+    let me = frame_row(cx, f, &o, row).a;
+    let (k, m) = (cx.read(at + o.count(), 2), cx.read(at + o.runs(), 1));
+    let pay = at + o.run(k as usize, m as usize);
+    let mut chain = Chain::new(printed);
+    for i in 0..row {
+        let ev = frame_row(cx, f, &o, i);
+        if ev.event_kind() != Some(gx_state::event::EventKind::CeAdd) {
+            continue;
+        }
+        let mut words = [0u16; RECORD_WORDS];
+        for (j, w) in words.iter_mut().enumerate() {
+            *w = cx.read(pay + 2 * (ev.a as usize + j), 2) as u16;
+        }
+        chain.take(me, &words);
+    }
+    chain
 }
 
 /// Stages the entries of the moves whose "enter as a copy" mark is answered

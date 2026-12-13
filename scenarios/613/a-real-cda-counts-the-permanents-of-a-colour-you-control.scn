@@ -1,0 +1,53 @@
+# A real creature (Oracle id 17386f88-dbf0-47ae-91d1-6b1aaceee05f) has power
+# and toughness each equal to the number of white permanents you control
+# (CR 604.3a, 613.4a, 105.2): it counts itself, not an opponent's white
+# permanent, and the count reads colours after layer 5, so a permanent made
+# white counts (CR 613.1e).
+scenario a-real-cda-counts-the-permanents-of-a-colour-you-control
+cites 613.1e
+source cr-rule 613.1e
+seats 2
+format duel
+tag layers count colour oracle
+def "White Throng" oracle 17386f88-dbf0-47ae-91d1-6b1aaceee05f
+def "White Tint" oracle 3773001a-8868-49ec-a406-298cf72359c2
+def "Ember Imp" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "White Throng" as @throng
+card p1 battlefield "Ember Imp" as @imp
+card p2 battlefield "Moss Bear" as @knight
+card p1 hand "White Tint" as @tint1
+card p1 hand "White Tint" as @tint2
+mana p1 {W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Only the creature itself is white.
+[expect]
+power @throng 1
+toughness @throng 1
+
+[actions]
+p1 cast @tint1 target @imp
+p1 pass
+p2 pass
+
+[expect]
+colour @imp W
+power @throng 2
+toughness @throng 2
+
+[actions]
+p1 cast @tint2 target @knight
+p1 pass
+p2 pass
+
+# An opponent's white permanent does not count.
+[expect]
+colour @knight W
+power @throng 2
+toughness @throng 2

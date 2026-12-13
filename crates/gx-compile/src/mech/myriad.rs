@@ -12,8 +12,10 @@
 //!    (`CREATE_TOKEN_COPY_TAPPED` of the source, its last known values when it
 //!    left, CR 608.2h) so they enter together, collected into `s0` (`COLLECT_NEXT`).
 //! 3. Each token, in creation order, `ENTER_ATTACKING` its seat (never
-//!    declared, so no attack trigger, CR 508.4), is linked and delayed to
-//!    `MYRIAD_EXILE` at the next end of combat step, once (CR 603.7a).
+//!    declared, so no attack trigger, CR 508.4). Then, when any token was made,
+//!    one `DELAY` of `MYRIAD_EXILE` at the next end of combat step, once, holds
+//!    all of them (`s0`): one delayed triggered ability exiles the tokens
+//!    together (CR 702.116a, 603.7a).
 //!
 //! Attacking a planeswalker the opponent controls is not offered: the token
 //! attacks the player. Design: [10 combat](../../../../docs/hld/10-combat.md).
@@ -30,6 +32,9 @@ pub const ROUTINE: u16 = 0x7F44;
 const STEP_BEGIN: u16 = 39;
 /// `gx-core::control::step::id::END_COMBAT`, plus one (the key's qualifier).
 const END_COMBAT: u16 = 8 + 1;
+/// The key bit that makes the delayed record hold the objects of set register
+/// `s0` (bits 12 to 14 name the register; `gx-core::exec::delay::HELD_ENGINE`).
+pub const HELD: u16 = 1 << 15;
 /// The delayed record's key: a `StepBegin` of the end of combat step, once
 /// (bit 7, CR 603.7b).
 pub const KEY: u16 = STEP_BEGIN | 1 << 7 | END_COMBAT << 8;
@@ -88,13 +93,20 @@ fn text() -> String {
     pop(&mut l);
     l.push("SUB r7, r7, #1".into());
     l.push("ENTER_ATTACKING r5, r7".into());
+    // Scoped wrong compile (CR 702.116a, 603.7a): a delayed exile per token.
+    let each = crate::toggle::on("myriad-exile-per-token");
     // Scoped wrong compile (CR 702.116a): the tokens are never exiled.
-    if !crate::toggle::on("myriad-tokens-stay") {
-        l.push(format!("LINK r5, #{ROUTINE}"));
-        l.push(format!("DELAY #{ROUTINE}, #0, #{KEY}"));
+    let stay = crate::toggle::on("myriad-tokens-stay");
+    if each && !stay {
+        l.push(format!("DELAY #{ROUTINE}, #0, #{}", KEY | HELD));
     }
     l.push(format!("NEXT #{head}"));
     l[head] = format!("FOR_EACH_IN r5, s0, #{}", l.len());
+    if !each && !stay {
+        // No token, no delayed trigger: `r1` lists the seats that got one.
+        l.push(format!("JUMP_IF_NOT r1, #{}", l.len() + 2));
+        l.push(format!("DELAY #{ROUTINE}, #0, #{}", KEY | HELD));
+    }
     l.push("RET".into());
     l.join("\n")
 }

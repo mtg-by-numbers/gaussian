@@ -1,0 +1,80 @@
+# CR 702.116a: a real creature with myriad (Oracle id
+# 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd) attacks p2 in a four-seat game and p1
+# says yes for p3 and p4. p2 then takes control of one copy (p2 has five lands
+# besides it). The delayed exile is p1's and names the objects the one
+# resolution made, not "the copies p1 controls": both are exiled all the same,
+# and the original stays.
+scenario a-myriad-copy-under-another-players-control-is-exiled-all-the-same
+cites 702.116a
+source cr-rule 702.116a
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer
+def "Void Wing" oracle 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Sudden Seizure" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 battlefield "Void Wing" as @wing
+card p2 hand "Sudden Seizure" as @pact
+card p2 battlefield "Red Land" as @l1
+card p2 battlefield "Red Land" as @l2
+card p2 battlefield "Red Land" as @l3
+card p2 battlefield "Red Land" as @l4
+card p2 battlefield "Red Land" as @l5
+await-copy @c1 @wing
+await-copy @c2 @wing
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wing p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose yes
+p1 pass
+p2 cast @pact target @c1 pay @l1 pay @l2 pay @l3 pay @l4 pay @l5
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @c1 p2
+count p1 battlefield 2
+count p2 battlefield 6
+
+[actions]
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+count p2 battlefield 6
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 1
+count p2 battlefield 5
+stale @c1
+stale @c2
+zone @wing battlefield

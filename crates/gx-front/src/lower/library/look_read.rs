@@ -21,8 +21,10 @@ use super::look::{
 };
 use super::{field, plain};
 use crate::json::Value;
+use crate::lower::ability::instructions;
+use crate::lower::lanes::m1_thisway::{EFFECT, Swap, with};
 use crate::lower::lanes::m1p_look::{count_node, top_take_of};
-use crate::lower::{args, empty, kind};
+use crate::lower::{args, empty, kind, shape};
 use gx_ir::effect::Destination;
 use gx_ir::library::Dest;
 
@@ -349,4 +351,41 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
         out.push(("reveal_all", Value::Bool(true)));
     }
     Some((used, Ok(out)))
+}
+
+/// Whether `n` is `TransitionWhere { Before, from: Library, to: Graveyard }`
+/// not yet marked with an effect index: the count of a look's rest.
+pub(in crate::lower) fn is_rest(n: &Value) -> bool {
+    let a = args(n);
+    let at = |k: &str| a.get(k).and_then(Value::str);
+    kind(n) == Some("TransitionWhere")
+        && n.get(EFFECT).is_none()
+        && (at("phase"), at("from"), at("to"))
+            == (Some("Before"), Some("Library"), Some("Graveyard"))
+}
+
+/// `n` (see [`is_rest`]) marked with the effect index of the look whose rest
+/// is the earlier `Move` of result `r` in `ins[..j]`: a look is one effect, and
+/// for it `ObjSet::Moved` is the rest, never the cards taken (CR 608.2c, 401.4,
+/// 400.7j, 701.20a). `Ok(None)` for any other read of a look, which keeps its
+/// refusal.
+pub(in crate::lower) fn rest_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let Some(r) = args(n).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let Some(i) = ins[..j].iter().position(|x| {
+        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
+    }) else {
+        return Ok(None);
+    };
+    // The chain that ends with that instruction, and nothing shorter.
+    let Some(start) = (0..i).find(|&k| {
+        matches!(read(ins, k), Some((used, Ok(p))) if k + used == i + 1
+            && p.iter().any(|(n, v)| *n == "rest" && v.str() == Some("Graveyard")))
+    }) else {
+        return Ok(None);
+    };
+    let before = instructions(&ins[..start])?.len();
+    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
+    Ok(Some(with(n, EFFECT, Value::Int(idx))))
 }

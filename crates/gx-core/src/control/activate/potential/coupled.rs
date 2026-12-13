@@ -10,7 +10,8 @@
 //! environment flag ([`note`]) when the source can pay `{T}`, so a board with
 //! no coupled source pays no second walk; then [`fill`] walks the mana
 //! sources once more and pushes each source with a ready `{T}` ability of that
-//! shape (mana and `{T}` alone, constant words) into `s.coupled`. A source
+//! shape (mana and `{T}` alone, constant words or one amount counted from the
+//! board, [`counted_words`]) into `s.coupled`. A source
 //! that also has a ready cost-free mana ability adds that ability's mana to
 //! the cells as before, and its entry carries that word: activating the entry
 //! takes it out first (one `{T}`, CR 605.3a), so the source is never counted
@@ -26,8 +27,8 @@ use gx_state::rng::ChanceSource;
 use super::super::{class, costs, flex, hand, identity, pay};
 use super::slot::LifeBudget;
 use super::{
-    Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, free, is_flow_op, life_cost,
-    lost_ab, try_ready, walk, yield_chosen,
+    Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, counted_yield, free, has_branch,
+    is_flow_op, life_cost, lost_ab, try_ready, walk, yield_chosen,
 };
 use crate::mana::coupled::{INDEPENDENT, REPEAT, flex_word};
 use crate::mana::{COUPLED_WORDS, Supply};
@@ -156,7 +157,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab0) = ability_of(cx.g, &*cx.d, prog, slot, i0) else {
             continue;
         };
-        let Some(words) = group_yield(cx, slot, (chosen, snow), &ab0, &mut cmask) else {
+        let Some(words) = group_yield(cx, (seat, slot), (chosen, snow), &ab0, &mut cmask) else {
             continue;
         };
         let self_sac = costs::sacrifices_self(&ab0);
@@ -202,7 +203,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
+    (seat, slot): (u8, u16),
     src: (u16, bool),
     ab0: &Ability<'_>,
     cmask: &mut u64,
@@ -217,7 +218,7 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             (*cmask, peers) = (*cmask & !(1u64 << j), peers | (1u64 << j));
         }
     }
-    let first = const_words(ab0, src)?;
+    let first = first_words(cx, (seat, slot), src, ab0, peers != 0)?;
     let all = peers;
     if peers == 0 || gx_state::mutant::on("coupled-filter-first-colour-only") {
         return Some(first);
@@ -317,6 +318,66 @@ fn bundle_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .all(|(i, a)| found.iter().take(i).all(|b| a != b));
     let rest = rest?;
     (k >= 2 && ways == len && distinct).then(|| flex_word(rest, mask, total) | INDEPENDENT)
+}
+
+/// The words `ab0` adds: constants, else (with no `peers` of the same cost) one
+/// amount counted from the board, read as the ability resolves (CR 605.3b,
+/// 608.2h); a peer of the same cost keeps today's answer.
+fn first_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    src: (u16, bool),
+    ab0: &Ability<'_>,
+    peers: bool,
+) -> Option<[u32; COUPLED_WORDS]> {
+    match const_words(ab0, src) {
+        Some(w) => Some(w),
+        None if !peers => counted_words(cx, seat, slot, ab0, src.1),
+        None => None,
+    }
+}
+
+/// The one word `ab` adds when its one `ADD_MANA` counts permanents or
+/// counters (`mana::coupled`'s yield, read now as the cost-free walks read it:
+/// [`counted_yield`]); `None` for any other shape, a second `ADD_MANA`, a
+/// branch, a count of none (CR 106.5) or a count the payment can change: a
+/// source whose routine reads tapped or sacrificed permanents keeps today's
+/// answer (CR 605.3b, 608.2h).
+#[cold]
+#[inline(never)]
+fn counted_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    snow: bool,
+) -> Option<[u32; COUPLED_WORDS]> {
+    let ops = ab.effect.ops;
+    let mut adds = ops
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| o.is(gx_prog::op::Opcode::AddMana));
+    let ((pc, _), None) = (adds.next()?, adds.next()) else {
+        return None;
+    };
+    if has_branch(ops)
+        || !ab.costs.is_empty() && ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)
+    {
+        return None;
+    }
+    let w = counted_yield(cx, ops, ab.effect.consts, seat, Some(slot), pc)?;
+    let (k, n) = (unit::key_of(w), ((w >> 16) & 0xff) as u8);
+    if n == 0 || usize::from(unit::ty(k)) >= unit::TYPES {
+        return None;
+    }
+    let w = if gx_state::mutant::on("coupled-counted-adds-one") {
+        w & 0xffff | 1 << 16
+    } else {
+        w
+    };
+    let mut out = [0u32; COUPLED_WORDS];
+    *out.first_mut()? = crate::mana::with_snow(w, snow);
+    Some(out)
 }
 
 /// What the walks merged into the cells for `slot`'s ready cost-free mana

@@ -87,6 +87,10 @@ pub const FLYING_LURE: u16 = 124;
 pub const HOST_MARK: u16 = 125;
 
 const MUST_ATK_ROUTINE: u16 = 0x2010;
+/// The routine of an effect's goad (CR 701.15b): `Op::Rule` with the goad marker.
+pub const GOAD_ROUTINE: u16 = 0x2011;
+/// The routine of "attacks that player if able" (CR 508.1d): the spare bit and marker.
+pub const ATTACK_PLAYER_ROUTINE: u16 = 0x2012;
 const MANA_ROUTINES: u16 = 200;
 
 const GREEN: [u32; 1] = [emana::word(emana::key(0, 4, emana::GENERIC), 1)];
@@ -375,16 +379,30 @@ impl Program for Book {
     }
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
-        (routine == MUST_ATK_ROUTINE && part == 0).then_some(Part {
+        if routine == ATTACK_PLAYER_ROUTINE && part == 0 {
+            return Some(Part {
+                ext: 0,
+                layer: layer::RULES,
+                op: PartOp::Rule,
+                arg: u64::from(ch_flag::spare::ATTACK_PLAYER) << ch_flag::RULE_SPARE_SHIFT,
+                p: gx_core::control::combat::require::ATTACK_PLAYER,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: Filter::default(),
+            });
+        }
+        let goad = routine == GOAD_ROUTINE;
+        ((routine == MUST_ATK_ROUTINE || goad) && part == 0).then_some(Part {
             ext: 0,
             layer: layer::RULES,
             op: PartOp::Rule,
             arg: u64::from(ch_flag::MUST_ATTACK >> ch_flag::RULE_SHIFT),
-            p: 0,
+            p: if goad { gx_core::control::combat::require::GOAD } else { 0 },
             t: 0,
             from_regs: false,
             cda: false,
-            filter: Filter::SELF,
+            filter: if goad { Filter::default() } else { Filter::SELF },
         })
     }
 

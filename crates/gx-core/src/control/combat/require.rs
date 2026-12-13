@@ -26,6 +26,7 @@
 //! Cost: a flag read per candidate when the program has a rule; a scan of
 //! the effect records only for a creature with the requirement.
 
+use gx_state::event::emit::ce_scope;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::ce::part::Op;
@@ -46,6 +47,9 @@ pub const RING_BEARER: i16 = 3;
 /// 611.2a): its record's object is the attacker, its blocker filter is
 /// `Program::effect_block`'s.
 pub const BLOCKED_BY: i16 = 4;
+/// A rule part's `p` that marks "attacks that player this turn if able" made
+/// by an effect (CR 508.1d, 702.141a): the seat sits in its record's `regs[1]`.
+pub const ATTACK_PLAYER: i16 = 5;
 /// `UNDESIGNATE` object id that ends suspect (CR 701.60a).
 pub const OBJ_SUSPECT: u8 = 11;
 /// `DESIGNATE` seat id that grants or advances The Ring emblem (CR 701.54a, 701.54c).
@@ -236,6 +240,24 @@ pub(super) fn must_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     chars::get(&v, usize::from(u.obj.slot)).is_some_and(|e| e.flags & ch_flag::MUST_ATTACK != 0)
 }
 
+/// Whether an effect says `u` attacks a named player if able (CR 508.1d).
+#[inline]
+pub(super) fn attack_player<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    cx.env.derive.prog.has_rules() && chars::attack_player(&cx.d.view(), usize::from(u.obj.slot))
+}
+
+/// Whether `u` must attack, or must attack a named player (CR 508.1d).
+#[inline]
+pub(super) fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    must_attack(cx, u) || attack_player(cx, u)
+}
+
 /// Which targets a required attacker may be sent at: the ones that obey at
 /// least as many requirements as the best tax-free target does
 /// (CR 701.15b, 508.1d). `best` counts the base attack requirement (+1) plus
@@ -280,10 +302,32 @@ impl Pref {
     }
 }
 
-/// Records distinct goaders of `me` from live effect records (CR 701.15b, 701.15d).
+/// Whether the locked set of scope `scope` holds slot `slot` (CR 611.2c): a
+/// move off its zone clears the bit, so a slot reused by another object is
+/// not a member.
+#[inline]
+fn in_set(locked: &[u32], scope: u32, slot: usize) -> bool {
+    // Engine point (CR 701.15b): the wrong engine reads a goad only off a
+    // record of one object, so a creature goaded as one of a set may attack its goader.
+    if gx_state::mutant::on("set-goad-forgets-the-goader") {
+        return false;
+    }
+    ce_scope::set(scope).is_some_and(|s| {
+        let words = locked.len() / ce_scope::SETS as usize;
+        slot / 32 < words
+            && locked
+                .get(s * words + slot / 32)
+                .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+    })
+}
+
+/// Records distinct goaders of `me`, whose slot is `slot`, from live effect
+/// records: a record of the one object, or of a locked set that holds it
+/// (CR 701.15b, 701.15d).
 fn collect_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     me: u32,
+    slot: usize,
     p: &mut Pref,
 ) {
     let prog = cx.env.derive.prog;
@@ -293,7 +337,7 @@ fn collect_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             .ce_free
             .get(k / 32)
             .is_some_and(|w| w & (1 << (k % 32)) != 0);
-        if free || rec.scope != me {
+        if free || (rec.scope != me && !in_set(r.locked, rec.scope, slot)) {
             continue;
         }
         let goad = prog
@@ -305,6 +349,42 @@ fn collect_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         {
             *c = 1;
             p.total += 1;
+        }
+    }
+}
+
+/// Adds a player-directed requirement for each live record of [`ATTACK_PLAYER`]
+/// on creature `me`, its seat in `regs[1]` (CR 508.1d, 702.141a).
+#[cold]
+#[inline(never)]
+fn collect_attack_players<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u32,
+    p: &mut Pref,
+) {
+    // Engine point (CR 508.1d): the wrong engine reads no such requirement.
+    if gx_state::mutant::on("encore-attacks-anybody") {
+        return;
+    }
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    for (k, rec) in r.ce.iter().enumerate() {
+        let free = r
+            .ce_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) != 0);
+        if free || rec.scope != me {
+            continue;
+        }
+        let marked = prog
+            .part(rec.routine, rec.part)
+            .is_some_and(|x| x.op == Op::Rule && x.p == ATTACK_PLAYER);
+        if marked
+            && let Some(c) = usize::try_from(rec.regs[1])
+                .ok()
+                .and_then(|s| p.target_reqs.get_mut(s))
+        {
+            *c = c.saturating_add(1);
         }
     }
 }
@@ -324,7 +404,10 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         ..Pref::default()
     };
     if p.base != 0 {
-        collect_goads(cx, u.obj.to_u32(), &mut p);
+        collect_goads(cx, u.obj.to_u32(), usize::from(u.obj.slot), &mut p);
+    }
+    if attack_player(cx, u) {
+        collect_attack_players(cx, u.obj.to_u32(), &mut p);
     }
     let live = cx.live_mask();
     // Engine point (CR 802.3a): the wrong engine reads a requirement that

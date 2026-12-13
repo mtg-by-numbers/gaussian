@@ -270,6 +270,7 @@ impl Att {
             damage: 0,
             keywords: 0,
             commander: false,
+            by_toughness: false,
         },
         pos: 0,
         clock: false,

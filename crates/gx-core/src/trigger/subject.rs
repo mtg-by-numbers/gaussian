@@ -82,6 +82,7 @@ fn names_object(ev: &Event) -> bool {
                 | K::DeclareAttacker
                 | K::DeclareBlocker
                 | K::CastCommitted
+                | K::CopyStack
                 | K::SetFace
                 | K::TurnFaceUp
                 | K::Unattach

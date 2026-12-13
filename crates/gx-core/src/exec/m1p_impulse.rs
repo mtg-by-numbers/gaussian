@@ -67,7 +67,14 @@ impl Exec<'_> {
         ) else {
             return Ok(());
         };
-        let n = n as usize;
+        // CR 107.1b: a count below zero (a power of -1) is zero cards, never
+        // the register's bits read as a huge unsigned number.
+        let n = if gx_state::mutant::on("impulse-negative-takes-all") {
+            // Engine point: the register read as unsigned, a power of -1 all of the library.
+            n as usize
+        } else {
+            (n as i32).max(0) as usize
+        };
         let seat = Self::seat(g, who, pc, op)?;
         let window = Self::imm(c);
         let until = w::UNTIL.get(window) as u8;

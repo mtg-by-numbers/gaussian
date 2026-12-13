@@ -1,0 +1,29 @@
+# A static gated on "an opponent controls" a permanent of a colour is off
+# while only its own controller has one (CR 611.3a, 109.4, 102.1): a real
+# creature (Oracle id 48e2f2c3-9d99-4535-915f-551fbb59ade5, a 2/3) stays its
+# base size next to its controller's black permanent, and an opponent's
+# permanent of another colour does not count either.
+scenario a-static-on-an-opponents-permanent-ignores-your-own
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers oracle
+def "Gated Spirit" oracle 48e2f2c3-9d99-4535-915f-551fbb59ade5
+def "Dark Pawn" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Light Pawn" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Gated Spirit" as @spirit
+card p1 battlefield "Dark Pawn" as @mine
+card p2 battlefield "Light Pawn" as @light
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @spirit 2
+toughness @spirit 3

@@ -1,0 +1,129 @@
+# A real "choose up to five pawprints worth of modes" sorcery (Oracle id
+# 8e013e51-1684-4f58-8fe1-3588b6fbb5b5; CR 107.18, 700.2i, 700.2d): the token
+# mode is worth one, so it can be chosen five times and then the budget is
+# spent and no other mode is offered; chosen once, the spell makes one token;
+# chosen no time, it resolves doing nothing; and a mode worth three with one
+# worth two is the budget too: the one-pawprint mode is no longer offered.
+# Every copy is offered only after the copy before it.
+scenario a-real-pawprint-spell-spends-all-some-or-none-of-its-budget
+cites 700.2i 107.18 700.2d
+source cr-rule 700.2i
+seats 4
+format commander
+tag cast modes multiplayer oracle
+def "Burrow Season" oracle 8e013e51-1684-4f58-8fe1-3588b6fbb5b5
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Burrow Season" as @all
+card p1 hand "Burrow Season" as @some
+card p1 hand "Burrow Season" as @none
+card p1 hand "Burrow Season" as @over
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 graveyard "Ash Bear" as @gone
+card p2 battlefield "Ash Bear" as @theirs
+card p1 library "Ash Bear" x 5
+card p2 library "Ash Bear" x 5
+card p3 library "Ash Bear" x 5
+card p4 library "Ash Bear" x 5
+turn p1 main1
+priority p1
+
+# Five copies of the one-pawprint mode spend the whole budget of five.
+[actions]
+p1 cast @all
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+not-offered mode 4
+
+[actions]
+p1 choose 0
+p1 choose 1
+p1 choose 2
+p1 choose 3
+
+[expect]
+offered mode 4
+offered mode done
+
+[actions]
+p1 choose 4
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @all graveyard
+count p1 battlefield 5
+
+# One copy spends one of the five.
+[actions]
+p1 cast @some
+p1 choose 0
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @some graveyard
+count p1 battlefield 6
+
+# No mode at all is a legal choice (CR 700.2i): the spell does nothing.
+[actions]
+p1 cast @none
+
+[expect]
+offered mode done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @none graveyard
+count p1 battlefield 6
+
+# A mode worth three and a mode worth two spend the five: the mode worth one
+# would take the sum to six, so it is not offered, and `done` is.
+[actions]
+p1 cast @over
+p1 choose 7
+
+[expect]
+offered mode 0
+offered mode 5
+
+[actions]
+p1 choose 5
+
+[expect]
+not-offered mode 0
+offered mode done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 choose
+offered target @theirs
+
+[actions]
+p1 choose target @theirs
+
+[expect]
+decision p1 choose
+offered target @gone

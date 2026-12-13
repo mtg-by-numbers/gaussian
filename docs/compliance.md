@@ -173,8 +173,8 @@ An outside corpus of expected outcomes (Apache-2.0; each case a starting state, 
 and the facts that must hold after them) runs against gaussian through
 `gx-vizier`, an adapter that speaks the corpus's adapter protocol, version 2. The corpus is pinned
 below and never vendored. It runs on the project's own machines, from a checkout outside this
-repository (owner decision, 2026-12-11; before that, on a throwaway box). Its results and its case
-names are private: no tracked file, issue or pull request names a case.
+repository (owner decision, 2026-12-11; before that, on a throwaway box). The corpus is a public
+project, so an issue or a pull request may name a case and give our results.
 
 ![One corpus case through the adapter: the case file, pinned outside the repository, is read by gx-oracle, built as a game by gx-scenario, driven to the profile's resting points and read whole into an observation for the corpus runner; a case or fact gaussian cannot state is refused as unsupported under a kind](img/compliance-corpus-adapter.svg)
 

@@ -7,6 +7,7 @@ use gx_state::zone::status;
 
 use super::{Forced, GROUPS, PAIRS, Plan, Taken};
 use crate::hbot::board::Board;
+use crate::hbot::combat;
 
 impl Plan {
     /// AR9: per defender, in the order the pairs list it, the smallest set by
@@ -65,7 +66,7 @@ impl Plan {
                 continue;
             };
             let g = self.atts[gi];
-            if i32::from(g.cre.power) <= 0 {
+            if combat::power(&g.cre) <= 0 {
                 break;
             }
             if taken[gi] || g.clock {
@@ -75,7 +76,7 @@ impl Plan {
             n_prefix += 1;
             out += 1;
             if out > k {
-                through += i64::from(g.cre.power);
+                through += i64::from(combat::power(&g.cre));
                 if through >= i64::from(life) {
                     for &pair in &prefix[..n_prefix] {
                         let at = self.opts[usize::from(pair)].at;
@@ -122,6 +123,6 @@ impl Plan {
         self.atts[..self.n_atts]
             .iter()
             .find(|g| g.at == at)
-            .map_or(0, |g| i32::from(g.cre.power))
+            .map_or(0, |g| combat::power(&g.cre))
     }
 }

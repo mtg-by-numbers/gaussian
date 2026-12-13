@@ -21,6 +21,7 @@
 //! An `op` naming several objects runs as one event batch. Verbs `control`
 //! has no frame for, and ops `exec` does not run, are [`Refusal::NotImpl`].
 
+mod ask;
 mod combat;
 mod commander;
 mod control;
@@ -46,6 +47,7 @@ mod tape;
 mod verbs;
 mod views;
 
+pub use ask::ShieldGroup;
 pub use combat::{CombatDivision, ExcessTarget};
 pub use counts::Counts;
 pub use mutant::Mutation;
