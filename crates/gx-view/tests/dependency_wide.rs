@@ -187,6 +187,9 @@ enum Step {
     Enter(u16),
     /// The land at this index is animated until end of turn, by this routine.
     Animate(usize, u16),
+    /// A record of the land at this index: routine, first part, layer, `regs`
+    /// word and controller.
+    Rec(usize, u16, (u8, u8), (i16, u8)),
 }
 
 /// Plays the steps in time order into an empty store.
@@ -203,26 +206,34 @@ fn build(g: &mut St, d: &mut Dv, steps: &[Step]) {
                 emit_one(g, d, ev, &[]);
                 slot += 1;
             }
-            Step::Animate(o, r) => {
-                let obj = o as u32 | (u32::from(g.slots[o].incarnation) << 16);
-                let mut rec = CeRecord {
-                    src: obj,
-                    scope: obj,
-                    routine: r,
-                    part: 0,
-                    layer: layer::L4,
-                    dur_kind: dur::END_OF_TURN,
-                    ..CeRecord::ZERO
-                };
-                rec.set_flags(ce_flag::LOCKED);
-                let mut pl = [0u16; RECORD_WORDS];
-                assert!(record_to_words(&rec, &mut pl));
-                emit_one(g, d, Event::new(K::CeAdd, 0).with_a(0).with_c(k), &pl);
-                k += 1;
-            }
+            Step::Animate(o, r) => add_record(g, d, &mut k, (o, r, (0, layer::L4), (0, 0))),
+            Step::Rec(o, r, pl, tag) => add_record(g, d, &mut k, (o, r, pl, tag)),
         }
     }
 }
+
+/// Adds one end-of-turn record on land `o`.
+fn add_record(g: &mut St, d: &mut Dv, k: &mut u32, (o, r, (part, lay), (regs, ctl)): Rec) {
+    let obj = o as u32 | (u32::from(g.slots[o].incarnation) << 16);
+    let mut rec = CeRecord {
+        src: obj,
+        scope: obj,
+        routine: r,
+        part,
+        layer: lay,
+        dur_kind: dur::END_OF_TURN,
+        regs: [regs, 0, 0],
+        ..CeRecord::ZERO
+    };
+    rec.set_controller(ctl);
+    rec.set_flags(ce_flag::LOCKED);
+    let mut pl = [0u16; RECORD_WORDS];
+    assert!(record_to_words(&rec, &mut pl));
+    emit_one(g, d, Event::new(K::CeAdd, 0).with_a(0).with_c(*k), &pl);
+    *k += 1;
+}
+
+type Rec = (usize, u16, (u8, u8), (i16, u8));
 
 /// Every characteristics row, apart from the generation and the changed mask.
 fn walk(g: &St, d: &mut Dv, x: &mut Scratch, prog: &Prog) -> Result<Vec<ChEntry>, DeriveError> {
@@ -300,4 +311,152 @@ fn wide_order_equals_the_order_with_every_row_tried() {
     let after = rounds();
     assert!(after[1] > before[1], "no narrow round picked a later group");
     assert!(after[3] > before[3], "no wide round picked a later group");
+}
+
+/// Derives `steps` with every row tried and with the twins, and returns the
+/// board of the second after checking that it equals the first.
+fn same_both_ways(steps: &[Step], what: &str) -> Option<Vec<ChEntry>> {
+    let prog = Prog {
+        has_vigilance: has(kw::VIGILANCE),
+        has_flying: has(kw::FLYING),
+    };
+    let (mut g, mut d, mut x) = (Box::new(St::EMPTY), Box::new(Dv::ZERO), Box::new(Scratch::ZERO));
+    build(&mut g, &mut d, steps);
+    refmode::ON.store(true, Relaxed);
+    let every = walk(&g, &mut d, &mut x, &prog);
+    refmode::ON.store(false, Relaxed);
+    match (every, walk(&g, &mut d, &mut x, &prog)) {
+        (Ok(a), Ok(b)) => {
+            assert!(a == b, "{what}: the twins changed a board");
+            Some(b)
+        }
+        (Err(_), Err(_)) => None,
+        _ => panic!("{what}: one order stalled and the other did not"),
+    }
+}
+
+/// Lands, then `steps` in time order.
+fn lands_then(lands: usize, steps: impl IntoIterator<Item = Step>) -> Vec<Step> {
+    let mut v: Vec<Step> = (0..lands).map(|_| Step::Enter(PLOT)).collect();
+    v.extend(steps);
+    v
+}
+
+/// CR 613.8a: twins that provide for each other wait for each other, so the
+/// first of them is not forced out of its place; boards of animations of one
+/// land beside statics that read what an animation adds come out as with
+/// every row tried.
+#[test]
+fn twins_wait_for_each_other_when_one_provides_for_the_other() {
+    gx_alloc::alone!();
+    let _g = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rng = Xoshiro256::from_seed(0x6138c);
+    let mut agree = 0;
+    for i in 0..600u64 {
+        let mut r = |n: u64| rng.next_u64() % n;
+        let anims = 2 + r(8) as usize;
+        let mut v = lands_then(1, []);
+        for k in 0..anims + 1 {
+            if r(3) == 0 || k == anims {
+                v.push(Step::Enter(FIRST + r(u64::from(N_ST)) as u16));
+            }
+            if k < anims {
+                v.push(Step::Animate(0, ANIM));
+            }
+        }
+        agree += usize::from(same_both_ways(&v, &format!("board {i}")).is_some());
+    }
+    assert!(agree > 500, "{agree} boards agreed");
+}
+
+/// CR 613.8c: an older static that reads what the animation adds goes between
+/// two equal animations of a land, and the second still shows.
+#[test]
+fn an_older_static_goes_between_two_equal_effects() {
+    gx_alloc::alone!();
+    let _g = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+    // "Creatures are artifacts only", then two equal animations.
+    let v = [
+        Step::Enter(PLOT),
+        Step::Enter(FIRST + 2),
+        Step::Animate(0, ANIM),
+        Step::Animate(0, ANIM),
+    ];
+    let board = same_both_ways(&v, "static between").expect("no stall");
+    assert_eq!(chars::types(&board[0]) & CREATURE, CREATURE, "the land is a creature");
+    assert_eq!(chars::types(&board[0]) & LAND, 0, "the static set its types");
+}
+
+/// Trials one derive of `steps` ran (debug builds count them).
+fn trials(steps: &[Step]) -> u32 {
+    let prog = Prog {
+        has_vigilance: has(kw::VIGILANCE),
+        has_flying: has(kw::FLYING),
+    };
+    let (mut g, mut d, mut x) = (Box::new(St::EMPTY), Box::new(Dv::ZERO), Box::new(Scratch::ZERO));
+    build(&mut g, &mut d, steps);
+    let before = chars::trial_count();
+    walk(&g, &mut d, &mut x, &prog).expect("derive");
+    chars::trial_count() - before
+}
+
+/// Records of one routine whose `regs` or controller differ are not twins:
+/// each is asked for alone, so the trials pass what equal ones cost.
+#[test]
+fn effects_with_other_values_are_not_twins() {
+    gx_alloc::alone!();
+    let _g = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+    let n = 17;
+    let rec = |_k: usize, tag: (i16, u8)| Step::Rec(0, ANIM, (0, layer::L4), (tag.0, tag.1));
+    let equal = trials(&lands_then(1, (0..n).map(|k| rec(k, (0, 0)))));
+    let regs = trials(&lands_then(1, (0..n).map(|k| rec(k, (k as i16, 0)))));
+    let ctl = trials(&lands_then(1, (0..n).map(|k| rec(k, (0, k as u8 % 2)))));
+    assert!(equal <= 2 * n as u32, "equal records: {equal} trials");
+    assert!(regs > 2 * equal, "other regs: {regs} trials against {equal}");
+    assert!(ctl > equal, "other controllers: {ctl} trials against {equal}");
+    for tag in [(1i16, 0u8), (0, 1)] {
+        let v = lands_then(1, (0..20).map(|k| rec(k, if k % 2 == 0 { tag } else { (0, 0) })));
+        same_both_ways(&v, "other values");
+    }
+}
+
+/// An effect that began in an earlier layer is no twin of an equal one that
+/// has not: the second is asked about before it applies a part, the first
+/// after.
+#[test]
+fn an_effect_started_in_an_earlier_layer_is_no_twin_of_one_that_is_not() {
+    gx_alloc::alone!();
+    let _g = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rng = Xoshiro256::from_seed(0x6138d);
+    let mut agree = 0;
+    for i in 0..300u64 {
+        let mut r = |n: u64| rng.next_u64() % n;
+        let mut v = lands_then(1 + r(2) as usize, []);
+        for _ in 0..16 + r(24) {
+            v.push(if r(2) == 0 {
+                Step::Animate(0, ANIM_V)
+            } else {
+                // The same routine, begun at its last layer.
+                Step::Rec(0, ANIM_V, (3, layer::L7B), (0, 0))
+            });
+            if r(8) == 0 {
+                v.push(Step::Enter(FIRST + r(u64::from(N_ST)) as u16));
+            }
+        }
+        agree += usize::from(same_both_ways(&v, &format!("board {i}")).is_some());
+    }
+    assert!(agree > 200, "{agree} boards agreed");
+}
+
+/// The trials of one derive of `n` equal two-part animations of one land: the
+/// gated bench rows hold no board over 32 entries in one layer, so this is the
+/// check that a repeat of one effect costs one trial and not one per pair.
+#[test]
+fn repeats_of_one_effect_cost_one_trial_each() {
+    gx_alloc::alone!();
+    let _g = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+    for n in [17usize, 40, 60] {
+        let t = trials(&lands_then(1, (0..n).map(|_| Step::Animate(0, ANIM))));
+        assert!(t <= 2 * n as u32, "{n} equal animations: {t} trials");
+    }
 }
