@@ -11,6 +11,7 @@ use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
+use gx_ir::play::PlayCards;
 use gx_ir::value::{Cmp, Value};
 
 fn compile(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
@@ -70,4 +71,50 @@ fn a_mana_value_is_read_from_the_card() {
     let lose = Effect::LoseLife(PlayerSet::One(PlayerRef::You), mv);
     let got = compile(vec![reveal(), move_it(Destination::Hand), lose]).expect("compiles");
     assert!(codes(&got).contains(&code("GET r0, r0, #2")));
+}
+
+fn cast(set: ObjSet) -> Effect {
+    Effect::PlayCards(Box::new(PlayCards {
+        set,
+        free: true,
+        count: 1,
+    }))
+}
+
+/// "If it is still on top, draw a card."
+fn draw_if_on_top() -> Effect {
+    let top = ObjSet::MovedWhere(0, Box::new(Filter::Zone(gx_ir::filter::Zone::Library)));
+    Effect::If {
+        cond: Cond::Compare(Value::Count(Box::new(top)), Cmp::Ge, Value::Fixed(1)),
+        then: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+        otherwise: vec![],
+    }
+}
+
+/// CR 118.9, 202.3, 608.2g: a cast within a cap is offered only when a face fits it
+/// (`CAST_FREE | CAST_MAY`), of a copy of the reveal's set, which stays for the later test.
+#[test]
+fn a_capped_cast_is_of_a_copy_of_the_set() {
+    let cap = Value::Expr(Box::new(Expr::Distinct(
+        ObjSet::Zone {
+            zone: gx_ir::filter::Zone::Battlefield,
+            players: None,
+            filter: Filter::Type(CardType::Land),
+        },
+        gx_ir::arith::DistinctProp::Names,
+    )));
+    let capped = ObjSet::MovedWhere(0, Box::new(Filter::Compare(Prop::ManaValue, Cmp::Le, cap)));
+    let got = compile(vec![reveal(), cast(capped), draw_if_on_top()]).expect("compiles");
+    let c = codes(&got);
+    assert!(c.contains(&code("SET_OP s1, s0, #1")), "{c:?}");
+    assert!(c.contains(&code("CAST s1, #3, r1")), "{c:?}");
+    let plain = compile(vec![reveal(), cast(ObjSet::Moved(0))]).expect("compiles");
+    assert!(codes(&plain).contains(&code("CAST s1, #65, #65535")), "{:?}", codes(&plain));
+}
+
+/// A cap that is no mana value test refuses.
+#[test]
+fn another_cap_refuses() {
+    let bad = ObjSet::MovedWhere(0, Box::new(Filter::Type(CardType::Land)));
+    assert!(compile(vec![reveal(), cast(bad)]).is_err());
 }

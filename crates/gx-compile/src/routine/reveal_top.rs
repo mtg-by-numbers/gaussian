@@ -9,12 +9,25 @@
 //! library leaves an empty set. A reveal in a mana ability, in a batch or with no
 //! set register to spare refuses.
 //!
+//! `PlayCards { set: Moved(i) }` (the cast of the revealed card, inside a "you may"): the
+//! reveal's set copied into a free set register (`SET_OP sP, sN, #1`, so `sN` stays the
+//! reveal's and a later reader still finds it), `CAST sP, #(CAST_FREE | CAST_ONE), #65535`.
+//! `PlayCards { set: MovedWhere(i, ManaValue <= v) }` ("you may cast it if its mana value is
+//! at most `v`"): the same copy, the number `v` read once as the cast is offered
+//! ([`cast_cap`](super::m1p::reveal::cast_cap), CR 608.2h), `CAST sP, #(CAST_FREE | CAST_MAY), v`:
+//! the cap is of the spell as cast (CR 202.3, 118.9), so a card with two halves is cast as the
+//! half that fits, and nothing is offered when no face does. A card cast is a new object
+//! (CR 400.7): a later reader of the set finds it no more; one not cast is found in the library.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::library::look::{ALL, each_in};
 use super::{Compiled, Text, player, sacrifice};
+use crate::effects::{CAST_FREE, CAST_MAY, CAST_ONE};
 use crate::filter::Refusal;
-use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop};
+use gx_ir::play::PlayCards;
+use gx_ir::value::Cmp;
 
 /// Compiles `Library::RevealTop { player, n }`.
 pub(super) fn line(
@@ -75,5 +88,43 @@ fn mutant(reg: u8, seat: &str, n: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
         return Ok(());
     }
     t.lines.push(format!("TAKE_TOP s{reg}, {seat}, #{n}"));
+    Ok(())
+}
+
+/// Compiles `PlayCards`: of the cards a reveal left in a set register ([`cast`]), else the
+/// cast of a zone's cards.
+pub(super) fn play(x: &PlayCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match x.set {
+        ObjSet::Moved(_) | ObjSet::MovedWhere(..) => cast(x, c, t),
+        _ => crate::effects::play_cards(x, c, t),
+    }
+}
+
+/// Compiles a `PlayCards` of the cards a reveal left in set register `sN`.
+fn cast(x: &PlayCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !x.free || x.count != 1 || t.batched || !c.adds.is_empty() {
+        return Err("engine:play cards set".into());
+    }
+    let (k, cap) = match &x.set {
+        ObjSet::Moved(k) => (*k, None),
+        ObjSet::MovedWhere(k, f) => match &**f {
+            Filter::Compare(Prop::ManaValue, Cmp::Le, v) => (*k, Some(v)),
+            _ => return Err("engine:play cards set".into()),
+        },
+        _ => return Err("engine:play cards set".into()),
+    };
+    let reg = sacrifice::moved_reg(k, t)?;
+    let pick = sacrifice::free_set(t, "play cards")?;
+    let (cap, flags) = match cap {
+        // CR 118.9, 608.2g: one cast of the card, the caster's choice.
+        None => ("#65535".to_owned(), CAST_FREE | CAST_ONE),
+        Some(v) => {
+            let (cap, _) = super::m1p::reveal::cast_cap(Some(v), c, t)?;
+            let cap = cap.ok_or_else(|| Refusal::from("engine:play cards set"))?;
+            (cap, CAST_FREE | CAST_MAY)
+        }
+    };
+    t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
+    t.lines.push(format!("CAST s{pick}, #{flags}, {cap}"));
     Ok(())
 }

@@ -1,0 +1,40 @@
+# Four seats. A real legendary creature (Oracle id 60644afe-9645-45a1-9eac-70f327daa6a7): on attack, reveal
+# the top card; cast it free up to p1's count of different land names (here 2); draw if it is still on top.
+# The top card is a real creature of mana value 3, over the 2 names counted once each (three lands, not three names): no offer; it is still on top and p1 draws it.
+scenario a-revealed-card-over-the-cap-is-not-offered-and-is-drawn
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger zone combat oracle multiplayer decision
+def "Wide Walker" oracle 60644afe-9645-45a1-9eac-70f327daa6a7
+def "Big Fox" oracle 67330f45-d08c-4fe2-8ae3-8d18939c512a
+def "Moss Plot" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Hill Plot" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Wide Walker" as @walker
+card p1 battlefield "Moss Plot" x 2
+card p1 battlefield "Hill Plot"
+card p1 library "Big Fox" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @walker p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top hand
