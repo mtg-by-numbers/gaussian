@@ -208,7 +208,11 @@ fn pair_kinds(c: &Card) -> gx_prog::card::Kinds {
     {
         k = k.or(Kinds::BACKGROUND);
     }
-    if c.is(CardType::Creature) && has("Time Lord") && has("Doctor") && c.subtypes.len() == 2 {
+    // Wrong compile (CR 702.124m): any creature is a Time Lord Doctor.
+    if c.is(CardType::Creature)
+        && ((has("Time Lord") && has("Doctor") && c.subtypes.len() == 2)
+            || crate::toggle::on("doctor-kind-any-creature"))
+    {
         k = k.or(Kinds::TIME_LORD_DOCTOR);
     }
     // CR 903.3a: "[this card] can be your commander".

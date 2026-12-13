@@ -613,6 +613,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(on, seen);
             value(count, seen);
         }
+        Effect::DrawUpTo { player, n } => {
+            player_ref(*player, seen);
+            value(n, seen);
+        }
         Effect::Draw(p, n)
         | Effect::GainLife(p, n)
         | Effect::LoseLife(p, n)

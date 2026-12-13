@@ -499,6 +499,11 @@ impl Walk<'_, '_> {
     fn commander_casts(&self, ctl: u8) -> i32 {
         let casts = self.f.seats.get(usize::from(ctl));
         casts.map_or(0, |s| {
+            // Engine point `commander-casts-first-only` (wrong, CR 702.124): a
+            // player with two commanders counts the first one's casts alone.
+            if gx_state::mutant::on("commander-casts-first-only") {
+                return i32::from(gx_state::event::emit::commander::casts(s, 0));
+            }
             gx_state::event::emit::commander::total_casts(s) as i32
         })
     }

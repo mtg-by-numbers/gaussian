@@ -83,3 +83,23 @@ fn ninjutsu_presentation_face_and_real_face_lower() {
         .expect("lowers");
     assert!(lowered.card.abilities.iter().any(is_hand));
 }
+
+#[test]
+fn commander_ninjutsu_lowers_to_a_hand_or_command_scoped_ability() {
+    assert!(mech::MECHANICS.contains(&"CommanderNinjutsu"));
+    let v = json(
+        r#"{"kind":"Mechanic","args":{"mechanic":"CommanderNinjutsu","filter":null,"amount":null,"cost":{"parts":[{"Mana":[{"Color":"Blue"},{"Color":"Black"}]}]}}}"#,
+    );
+    let ab = mech::ability(&v)
+        .expect("handled")
+        .expect("CommanderNinjutsu lowers");
+    assert!(matches!(
+        ab,
+        Ability::Scoped(s) if s.zone == ScopeZone::HandOrCommand && matches!(s.ability, Ability::Activated { .. })
+    ));
+    let bad = r#"{"kind":"Mechanic","args":{"mechanic":"CommanderNinjutsu","filter":null,"amount":null,"cost":null}}"#;
+    assert_eq!(
+        mech::ability(&json(bad)),
+        Some(Err("engine:mechanic CommanderNinjutsu".to_owned()))
+    );
+}

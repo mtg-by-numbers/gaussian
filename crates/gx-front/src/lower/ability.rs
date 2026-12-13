@@ -310,6 +310,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             }
         }
         Some("Draw") => Effect::Draw(players()?, n("amount")?),
+        Some("DrawUpTo") => draw_up_to(players()?, n("amount")?)?,
         Some("GainLife") => Effect::GainLife(players()?, n("amount")?),
         Some("LoseLife") => Effect::LoseLife(players()?, n("amount")?),
         Some("Mill") => Effect::Mill(players()?, n("amount")?),
@@ -321,6 +322,15 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("PlayCards") => super::play::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
     })
+}
+
+/// CR 121.2: "draw up to N" is one player's choice of how many; a set of
+/// players refuses.
+fn draw_up_to(p: PlayerSet, n: gx_ir::value::Value) -> Result<Effect, Refusal> {
+    match p {
+        PlayerSet::One(player) => Ok(Effect::DrawUpTo { player, n }),
+        _ => Err(shape("players")),
+    }
 }
 
 /// CR 120.4a: a `DealDamage` whose `ExcessTo` rider sends the part above

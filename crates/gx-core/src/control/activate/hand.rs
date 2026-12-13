@@ -58,12 +58,20 @@ const GRAVEYARD: u8 = 2;
 /// CR 113.6j: its cost can be paid only there).
 const HAND: u8 = 1;
 
+/// `Ability.zone` bit that adds the command zone to a hand ability
+/// (`gx_compile::cycling::COMMAND`, CR 702.49d): the commander its owner has
+/// there works it too.
+pub(super) const COMMAND: u8 = 1 << 3;
+
 /// The `Ability.zone` an ability of a card in `zone` must have to work
 /// there: 1 in a hand, 2 in a graveyard (index 2 mod 3 below the
-/// battlefield's), else 0, the battlefield's (CR 113.6, 113.6b).
+/// battlefield's), [`COMMAND`] in the command zone, else 0, the
+/// battlefield's (CR 113.6, 113.6b).
 pub(super) fn zone_of(zone: u8, bf: u8) -> u8 {
     if zone < bf && !zone.is_multiple_of(3) {
         zone % 3
+    } else if zone == bf + 3 {
+        COMMAND
     } else {
         0
     }
@@ -73,10 +81,15 @@ pub(super) fn zone_of(zone: u8, bf: u8) -> u8 {
 /// `zone` (CR 113.6b: an ability that says where it works works only there).
 pub(super) fn zone_ok(ab_zone: u8, zone: u8, bf: u8) -> bool {
     let want = ab_zone & !(CYCLING | REINFORCE);
-    if want == HAND && gx_state::mutant::on("hand-ability-battlefield-only") {
+    if want & !COMMAND == HAND && gx_state::mutant::on("hand-ability-battlefield-only") {
         return zone_of(zone, bf) == 0;
     }
-    want == zone_of(zone, bf)
+    // CR 702.49d: a hand ability that also names the command zone.
+    let at = zone_of(zone, bf);
+    if want & COMMAND != 0 && !gx_state::mutant::on("command-ability-hand-only") {
+        return at == COMMAND || at == want & !COMMAND;
+    }
+    want & !COMMAND == at
         || (want == GRAVEYARD && gx_state::mutant::on("graveyard-ability-anywhere"))
 }
 use crate::control::cast::SlotWalk;
@@ -94,9 +107,13 @@ fn printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(slot)).copied()?;
     // CR 113.6b, 702.84a: an ability that works from a graveyard works from
-    // its owner's, and a graveyard is its owner's (CR 404.1).
+    // its owner's, and a graveyard is its owner's (CR 404.1). CR 702.49d: a
+    // commander its owner has in the command zone works one too.
+    let in_command = s.zone == zone::command(cx.g.regions().n)
+        && crate::control::commander::from_command(cx.g, seat, slot);
     let seat = usize::from(seat);
     if s.zone != zone::hand(seat)
+        && !in_command
         && !(s.zone == zone::graveyard(seat) && prog.has_graveyard_abilities())
     {
         return None;
@@ -160,6 +177,11 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             walk.insert(s);
         }
     }
+    // CR 702.49d: the seat's commanders in the command zone.
+    let r = cx.g.regions();
+    for &s in zone::segment(r.order, r.zones, r.index, zone::command(r.n)) {
+        walk.insert(s);
+    }
     let mut af = Afford::new();
     while let Some(slot) = walk.pop() {
         let Some((card, face, mut want)) = printed(cx, seat, slot) else {
@@ -197,4 +219,56 @@ pub(super) fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     }
     cx.pull(ViewId::Chars)?;
     Ok(printed(cx, seat, slot).is_some())
+}
+
+/// CR 702.49b: the card whose hand ability is announced (it stays in the hand
+/// while the ability is on the stack, unless the cost discards it) is
+/// revealed to every player from then on. Nothing for an ability that is not
+/// a hand ability, or whose cost discards its source.
+pub(super) fn reveal_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: gx_state::store::ObjRef,
+    ab: &gx_prog::spell::Ability<'_>,
+) -> Result<(), StepError> {
+    use gx_prog::spell::leg;
+    if ab.zone == 0
+        || ab.zone & (CYCLING | REINFORCE) != 0
+        || ab.costs.iter().any(|l| l.kind == leg::DISCARD)
+        || gx_state::mutant::on("ninjutsu-source-unrevealed")
+    {
+        return Ok(());
+    }
+    let r = cx.g.regions();
+    let n = r.n;
+    let in_hand = gx_state::store::resolve(r.slots, src)
+        .and_then(|si| r.slots.get(si as usize))
+        .is_some_and(|s| s.zone == zone::hand(usize::from(s.owner())));
+    if !in_hand {
+        return Ok(());
+    }
+    let b = cx.batch()?;
+    let ev = gx_state::event::Event::new(gx_state::event::EventKind::Reveal, b)
+        .with_a(src.to_u32())
+        .with_b((1u32 << n) - 1);
+    cx.emit_with(&ev, &[]).map(|_| ())
+}
+
+/// The seats a [`reveal_source`] made know the card `src`, hidden again as
+/// the ability leaves the stack (CR 702.49b) while the card is still in its
+/// owner's hand: every seat but the owner. A card that moved is another object
+/// (CR 400.7), so nothing is hidden for it.
+pub(in crate::control) fn conceal_mask<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    src: gx_state::store::ObjRef,
+) -> Option<(gx_state::store::ObjRef, u32)> {
+    if gx_state::mutant::on("ninjutsu-reveal-persists") {
+        return None;
+    }
+    let r = g.regions();
+    let all = (1u32 << r.n) - 1;
+    let si = gx_state::store::resolve(r.slots, src)?;
+    let s = r.slots.get(si as usize)?;
+    let others = all & !(1u32 << s.owner());
+    (s.zone == zone::hand(usize::from(s.owner())) && u32::from(s.known) & others != 0)
+        .then_some((src, others))
 }

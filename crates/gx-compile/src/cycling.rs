@@ -47,6 +47,11 @@ pub const GRAVEYARD: u8 = 2;
 /// the battlefield, a permanent's copy too (CR 113.6b, 903.6, 707.2).
 pub const COMMAND_OR_BATTLEFIELD: u8 = 4;
 
+/// The bit of `AbilityRow.zone` that adds the command zone to a hand ability
+/// (CR 702.49d, commander ninjutsu): the ability works from a hand or from
+/// the command zone, for a commander its owner has there.
+pub const COMMAND: u8 = 1 << 3;
+
 /// The bit of `AbilityRow.zone` that marks a reinforce ability (CR 702.77a,
 /// 702.77b): the ability exists in every zone, so a filter asking for a card
 /// with reinforce finds it anywhere.
@@ -90,6 +95,8 @@ pub fn row(
         ScopeZone::Hand => {
             HAND | if x.cycling { CYCLING } else { 0 } | if x.reinforce { REINFORCE } else { 0 }
         }
+        // CR 702.49d: a hand, or the command zone.
+        ScopeZone::HandOrCommand => HAND | COMMAND,
         // CR 113.6b, 404.1: its owner's graveyard; the listing walks it
         // (`Program::has_graveyard_abilities`), as unearth's row.
         ScopeZone::Graveyard if !crate::toggle::on("yard-ability-from-hand") => GRAVEYARD,
@@ -144,7 +151,7 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
         Ability::Scoped(x) if matches!(x.ability, Ability::Triggered { .. }) => match x.zone {
             ScopeZone::Graveyard => GRAVEYARD,
             ScopeZone::CommandOrBattlefield => COMMAND_OR_BATTLEFIELD,
-            ScopeZone::Hand => 0,
+            ScopeZone::Hand | ScopeZone::HandOrCommand => 0,
         },
         _ => 0,
     };

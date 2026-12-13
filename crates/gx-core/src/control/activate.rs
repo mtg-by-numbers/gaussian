@@ -196,6 +196,15 @@ fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }))
 }
 
+/// The hiding of a card a hand ability showed (CR 702.49b), as the ability
+/// leaves the stack: [`hand::conceal_mask`].
+pub(crate) fn hand_conceal<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    src: ObjRef,
+) -> Option<(ObjRef, u32)> {
+    hand::conceal_mask(g, src)
+}
+
 /// The set bits of `set`, ascending.
 pub(crate) fn bits(set: &[u32]) -> impl Iterator<Item = u16> + '_ {
     set.iter().enumerate().flat_map(|(k, &w)| {
