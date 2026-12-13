@@ -1,0 +1,34 @@
+# A host with seven attached objects dies with its own "when this dies" trigger
+# waiting. The trigger counts nothing that was attached, so the game plays on
+# and the trigger resolves; only an ability that reads what was attached to its
+# source stalls on such a host (CR 608.2h, 113.7a).
+scenario a-host-with-seven-attached-leaves-and-its-plain-trigger-resolves
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+def "Ember Spawn" creature 1/1 triggered dies this "GAIN_LIFE ctx.controller, #2; RET"
+def "Spur A" artifact equipment
+
+[setup]
+card p1 battlefield "Ember Spawn" as @src
+card p1 battlefield "Spur A" as @e1 attached @src
+card p1 battlefield "Spur A" as @e2 attached @src
+card p1 battlefield "Spur A" as @e3 attached @src
+card p1 battlefield "Spur A" as @e4 attached @src
+card p1 battlefield "Spur A" as @e5 attached @src
+card p1 battlefield "Spur A" as @e6 attached @src
+card p1 battlefield "Spur A" as @e7 attached @src
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @src
+p1 pass
+p2 pass
+
+[expect]
+zone @src graveyard
+life p1 22

@@ -83,9 +83,13 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: u16,
     ) -> Result<(), EmitError> {
         if plan.is_some_and(|(_, fresh)| fresh)
-            && (s.ncells != 0 || s.nspell != 0 || facts.is_some_and(|w| w != 0))
+            && (s.ncells != 0 || s.nspell != 0 || s.natt != 0 || facts.is_some_and(|w| w != 0))
         {
-            self.spill_reserve(s, super::spill::entries_for(facts, s.ncells, s.nspell), ev)?;
+            self.spill_reserve(
+                s,
+                super::spill::entries_for(facts, s.ncells, s.nspell, s.natt),
+                ev,
+            )?;
         }
         Ok(())
     }
@@ -121,6 +125,11 @@ impl<B: MarkOps> Regions<'_, B> {
             id
         } else {
             self.lki_spill_take_cells(s, id)
+        };
+        let id = if s.natt == 0 {
+            id
+        } else {
+            self.lki_spill_take_attached(s, id)
         };
         let id = if s.nspell == 0 {
             id
@@ -300,6 +309,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let mut spills = Spills::EMPTY;
         if fresh {
             self.spills_counters(&mut spills, lki_from_bytes(&img).old)?;
+            self.spills_attached(&mut spills, lki_from_bytes(&img).old)?;
         }
         self.spills_save(&mut spills, Some((lki_row, fresh)), facts, ev.batch)?;
         self.patch_hold_save(lki_img_patch_fresh(fresh, &img), K::PendingLki, ev.batch)?;
