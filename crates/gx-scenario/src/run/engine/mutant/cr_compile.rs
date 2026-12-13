@@ -208,6 +208,7 @@ impl super::Mutation {
             // real "you may" choice of one card of a set gets its yes or no
             // back (`gx-compile::routine::flow`).
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
+            Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
             // 608.2a) break a real card's compile the way they break a
             // card-table word: the row test dropped, or the resolution test.
