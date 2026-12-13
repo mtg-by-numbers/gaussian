@@ -10,10 +10,12 @@
 //!
 //! Nothing here allocates (`tests/op_alloc.rs`).
 
+mod amount;
 mod code;
 mod enc;
 mod text;
 
+pub use amount::{AMOUNTS, NOT_AMOUNTS, amount_operand};
 pub use code::{
     COUNT, DEFERRED, FREE, Mode, OpGroup, OpInfo, Opcode, ROWS, Slot, TABLE, is_deferred,
 };

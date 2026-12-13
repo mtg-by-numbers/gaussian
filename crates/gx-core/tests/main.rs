@@ -28,6 +28,7 @@ files! {
     alternative_cost_legs = "alternative_cost_legs.rs",
     alternative_cost_paths = "alternative_cost_paths.rs",
     alternative_cost_taps = "alternative_cost_taps.rs",
+    amount_negative = "amount_negative.rs",
     anchor_words = "anchor_words.rs",
     another_target = "another_target.rs",
     ascend_lapsed = "ascend_lapsed.rs",
