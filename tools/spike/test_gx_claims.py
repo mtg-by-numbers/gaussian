@@ -123,6 +123,30 @@ class Fix(unittest.TestCase):
         self.assertEqual(gx_claims.main(["--fix", "untailed-follows", "--files", "x"]), 2)
 
 
+class SaysUncited(unittest.TestCase):
+    def row(self, status, ids="700.8"):
+        return f"| {ids} | Party | `gx-core::exec` | `op` | {status} |"
+
+    def test_a_row_that_says_no_scenario_cites_it_fails_when_one_does(self):
+        root = tree([self.row("follows; gx not-impl: no scenario cites it")], ["700.8"], ["700.8"])
+        self.assertEqual(classes(root), ["says-uncited"])
+        self.assertEqual(len(gx_claims.check(root)), 1)
+
+    def test_the_same_row_passes_when_none_does(self):
+        root = tree([self.row("follows; gx not-impl: no scenario cites it")])
+        self.assertEqual(classes(root), [])
+
+    def test_a_range_counts_each_id(self):
+        row = self.row("partial; gx partial: no scenario cites it", "700.8a-700.8c")
+        root = tree([row], ["700.8b"])
+        self.assertEqual(classes(root), ["says-uncited"])
+
+    def test_a_named_list_fails_only_for_a_cited_name(self):
+        row = self.row("partial; gx partial: no scenario cites 700.8c, 700.8d", "700.8-700.8d")
+        self.assertEqual(classes(tree([row], ["700.8a"])), [])
+        self.assertEqual(classes(tree([row], ["700.8d"])), ["says-uncited"])
+
+
 class Findings(unittest.TestCase):
     def test_gx_follows_without_a_citing_scenario_fails(self):
         root = tree(["| 700.8 | Party | `gx-core::exec` | `op` | follows; gx follows |"])
