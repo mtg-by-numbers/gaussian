@@ -91,7 +91,8 @@ pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3
         ],
         layout::SPLIT => [
             Some((1, cast_as::HALF)),
-            Some((2, cast_as::HALF)),
+            // Engine point (`gx-scenario` `mutant::eng_split_one_card`).
+            (!gx_state::mutant::on("split-lists-one-half")).then_some((2, cast_as::HALF)),
             (flags & split::FUSE != 0 && !in_yard).then_some((0, cast_as::FUSED)),
         ],
         // Engine points (CR 721.1, 721.3): an Omen card lists no inset, or lists
