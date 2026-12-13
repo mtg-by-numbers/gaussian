@@ -1,6 +1,6 @@
 // group: Cr45Ledger + HOMES + SCOPED + POINTS + PLAN
 //! `gx-scenario::run::engine::mutant::cr_4_5_ledger`: a wrong engine of its own
-//! for each of the sections 4 and 5 of the CR ids whose only kill belonged to a neighbour id
+//! for each of the ids of sections 4 and 5 whose only kill belonged to a neighbour id
 //! (#4806). Each row names exactly one id. Store breaks run in the `after` hook;
 //! engine points sit in `gx-core` behind `gx_state::mutant::on("name")`
 //! (debug builds only).
