@@ -266,8 +266,15 @@ fn put_set_battlefield(
         } else {
             player(controller, t)?
         };
-        super::mill_this_way::each_moved(k, f, !t.batched, c, t, |o| {
-            format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}")
+        // CR 400.7, 400.7j: the one target an earlier move of this routine
+        // took names the object it is now, as the put leaves it.
+        let follow = super::mill_this_way::target_of(k, t)
+            .filter(|_| !crate::toggle::on("put-return-leaves-target-register"));
+        super::mill_this_way::each_moved_ops(k, f, !t.batched, c, t, |o, lines| {
+            lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}"));
+            if let Some(i) = follow {
+                lines.push(format!("LOAD r{i}, {o}"));
+            }
         })?;
         c.regs = c.regs.max(t.next);
         t.next = mark;
