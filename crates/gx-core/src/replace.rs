@@ -181,7 +181,12 @@ impl<'a> Rows<'a> {
 
     /// Inserts `ev` after row `at`, inheriting its applied set (CR 614.5).
     fn insert_child(&mut self, at: usize, ev: Event) -> Result<(), ReplError> {
-        let applied = self.applied_of(at);
+        // Engine point (CR 616.1f, 614.5): a child starts with nothing applied.
+        let applied = if gx_state::mutant::on("replace-children-start-unapplied") {
+            EMPTY
+        } else {
+            self.applied_of(at)
+        };
         self.push(ev)?;
         let end = self.n;
         if let Some(t) = self.ev.get_mut(at + 1..end) {

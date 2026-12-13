@@ -1,0 +1,35 @@
+# Two "if you would draw" replacements on one draw of the third seat during the
+# first seat's turn: the choice of which applies first is the drawing player's
+# (CR 616.1e), not the active player's. The third seat is asked, and its
+# draw-two first makes both draws each a life gain, so it gains 2 and draws
+# nothing.
+scenario the-affected-player-orders-replacements-not-the-active-one
+cites 616.1 616.1e
+source cr-rule 616.1e
+seats 4
+format duel
+tag replace draw
+
+[setup]
+card p3 battlefield "Stub Draw Two" as @two
+card p3 battlefield "Stub Draw To Life"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p3 1
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @two
+
+[expect]
+life p3 22
+count p3 hand 0
+events Draw 0
