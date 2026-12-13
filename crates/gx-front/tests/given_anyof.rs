@@ -24,7 +24,7 @@ const SPELL_GIVES: &str = "b623e61a-cdb9-46b0-a443-547be05db877";
 const LIFE_IN_YOUR_TURN: &str = "426dbe89-0cbb-4a3b-8812-d9761d063373";
 /// Its own trigger on attacking or blocking, only while a condition holds.
 const ATTACKS_OR_BLOCKS_IF: &str = "9da7e8b5-887d-4174-b7aa-982fd052fcd1";
-/// The same, once each turn: the two events would not share the one limit.
+/// The same, once each turn: one limit over the two events.
 const LIFE_ONCE_EACH_TURN: &str = "fcae4f9d";
 
 fn lowered(id: &str) -> Option<Result<Card, Vec<String>>> {
@@ -131,10 +131,16 @@ fn a_condition_on_the_whole_event_is_on_each_event() {
     }
 }
 
-/// A limit of one for the ability would be one for each event, so it keeps its refusal.
+/// A limit on the whole ability is on each of its events (CR 603.2h): the rows
+/// share it when compiled (`gx-compile`'s `census_shared_limit`).
 #[test]
-fn a_once_each_turn_limit_over_two_events_keeps_its_refusal() {
+fn a_once_each_turn_limit_over_two_events_is_on_each_event() {
     let Some(r) = lowered(LIFE_ONCE_EACH_TURN) else { return };
-    let e = r.expect_err("refused");
-    assert!(e.iter().any(|k| k == "shape:any of shared limit"), "{e:?}");
+    let card = r.expect("the card lowers");
+    let t = triggers(&card);
+    assert_eq!(t.len(), 2, "{t:?}");
+    assert_eq!(body(t[0]), body(t[1]));
+    for e in events(&t) {
+        assert!(matches!(e, TriggerEvent::OnceEachTurn(_)), "{e:?}");
+    }
 }

@@ -10,7 +10,7 @@ use gx_state::event::emit::{
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::d08_triggers::{Pending, TrigEntry};
-use gx_view::derive::{Buffer, Source};
+use gx_view::derive::{Buffer, Program, Source};
 use gx_view::trig_index::{self, ABILITY_RECORD, TrigIndex, flags};
 
 /// Bit 7 of `Match.ctl`: this match is a continuation member of an earlier
@@ -306,6 +306,44 @@ pub(super) fn batch_in_pending<G: EmitStore + ?Sized>(
             && p.source == e.source
             && p.ability == e.ability
             && p.batch == batch
+    })
+}
+
+/// The routines of the printed ability whose once-each-turn limit routine
+/// `ability` has (CR 603.2h): the rows an "or" trigger split into, one after
+/// another, each but the first saying it shares the limit of the one before
+/// it (`Program::once_with_prev`). `ability..=ability` for a row of its own.
+pub(super) fn limit_group(prog: &dyn Program, ability: u16) -> core::ops::RangeInclusive<u16> {
+    // Engine point (CR 603.2h): each event has a limit of its own.
+    if gx_state::mutant::on("shared-limit-counts-each-event") || ability >= ABILITY_RECORD {
+        return ability..=ability;
+    }
+    let (mut lo, mut hi) = (ability, ability);
+    while prog.once_with_prev(lo) && lo > 0 {
+        lo -= 1;
+    }
+    while hi < ABILITY_RECORD - 1 && prog.once_with_prev(hi + 1) {
+        hi += 1;
+    }
+    lo..=hi
+}
+
+/// Whether another row of `e`'s limit group `group` already triggers in this
+/// batch: it is pending for it, or matched in `m` (CR 603.2h).
+pub(super) fn limit_mate_taken<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &TrigIndex<'_>,
+    e: &TrigEntry,
+    group: core::ops::RangeInclusive<u16>,
+    (batch, m): (u16, &Matches),
+) -> bool {
+    let mate = |a: u16| a != e.ability && group.contains(&a);
+    let r = g.regions();
+    r.pending.iter().enumerate().any(|(i, p)| {
+        !is_free(r.pending_free, i) && p.source == e.source && mate(p.ability) && p.batch == batch
+    }) || m.as_slice().iter().any(|x| {
+        let o = idx.entry(x.entry as usize);
+        o.source == e.source && mate(o.ability)
     })
 }
 

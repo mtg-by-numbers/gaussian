@@ -147,6 +147,10 @@ struct TrigTables {
     /// right after it (one event of an "or" trigger, CR 603.2c) shares the
     /// limit (CR 603.2h).
     last_once: Option<(usize, u8, Body)>,
+    /// The last trigger with a once-each-turn limit on its event: its face
+    /// index and body, so the next one that is the same body right after it
+    /// (one event of an "or" trigger) has the same limit (CR 603.2h).
+    last_limit: Option<(usize, Body)>,
 }
 
 impl TrigTables {
@@ -157,6 +161,7 @@ impl TrigTables {
             tt: Vec::new(),
             et: Vec::new(),
             last_once: None,
+            last_limit: None,
         }
     }
     fn pad(&mut self, len: usize) {
@@ -188,6 +193,13 @@ impl TrigTables {
         } else {
             row.triggers.push(trigger_row(event, body, st)?);
         }
+        let limit = matches!(event, gx_ir::ability::TriggerEvent::OnceEachTurn(_))
+            || matches!(event, gx_ir::ability::TriggerEvent::Batch(i) if matches!(**i, gx_ir::ability::TriggerEvent::OnceEachTurn(_)));
+        let same = matches!(&self.last_limit, Some((at, b)) if *at + 1 == idx && b == body);
+        if let Some(t) = row.triggers.last_mut() {
+            t.once_with_prev = limit && same;
+        }
+        self.last_limit = limit.then(|| (idx, body.clone()));
         self.tt.push(self.tok.next().unwrap_or_default());
         self.et.push(self.eff.next().unwrap_or_default());
         chapter::note(event, row);

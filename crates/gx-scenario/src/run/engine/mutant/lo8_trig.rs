@@ -31,11 +31,16 @@ group! {
     /// the condition on the first event only, so the others trigger whenever
     /// they occur (wrong, CR 603.2, 603.4).
     OrTriggerDropsTheCondition,
+    /// The events of one trigger on any of several, with "only once each
+    /// turn", each count the limit apart, so the one ability triggers once for
+    /// each event in a turn (wrong, CR 603.2h).
+    SharedLimitCountsEachEvent,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tapped-state"),
     (M::FaceDownSourceTriggers, "face-down-source-triggers"),
+    (M::SharedLimitCountsEachEvent, "shared-limit-counts-each-event"),
     (
         M::TriggerModeListedWithoutTarget,
         "trigger-mode-listed-without-target",
@@ -86,6 +91,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["a-trigger-on-either-of-two-events-under-a-condition-keeps-it-on-both"],
     ),
+    (
+        M::SharedLimitCountsEachEvent,
+        &["603.2h"],
+        &["a-trigger-on-either-of-two-events-once-each-turn-triggers-once-for-both"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -100,6 +110,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OrTriggerDropsUpTo, "gx-front::lower::anyof"),
     (M::GivenOrTriggerFirstEventOnly, "gx-front::lower::grant"),
     (M::OrTriggerDropsTheCondition, "gx-front::lower::anyof"),
+    (M::SharedLimitCountsEachEvent, "gx-core::trigger::group"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
