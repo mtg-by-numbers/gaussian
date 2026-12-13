@@ -100,6 +100,7 @@ pub(crate) mod meld;
 pub(super) mod own;
 mod prepared;
 mod remove_all;
+pub(crate) mod retype;
 mod spell_entry;
 mod spell_fact;
 pub(crate) mod stamps;
@@ -644,14 +645,7 @@ where
         if let Some(gs) = granters.as_mut()
             && let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, &ev, down)
         {
-            // CR 614.12, 701.7b: the grant reads the object as it would exist
-            // on the battlefield, continuous effects included.
-            if ent.is_printed()
-                && !gx_state::mutant::on("entry-grant-reads-printed-only")
-                && let Some((p, _)) = remove_all::project(g, d, pcx, (si, mf), &ev)?
-            {
-                ent.project(p);
-            }
+            retype::project(g, d, pcx, &mut ent, (si, mf), &ev)?;
             acc = grant::counters(&mut *g, &*d, gs, pcx.prog, &ent, acc)?;
         }
         for (id, n) in acc {

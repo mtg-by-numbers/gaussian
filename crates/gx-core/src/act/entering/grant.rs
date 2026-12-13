@@ -120,6 +120,16 @@ impl Entering {
         self.changeling = p.changeling;
     }
 
+    /// Adds creature type `id` to what it enters as (CR 614.12, 205.3m): the
+    /// type its own static makes it, in addition to its others.
+    pub(super) fn with_subtype(&mut self, id: u16) {
+        if !self.subtypes.contains(&id)
+            && let Some(cell) = self.subtypes.iter_mut().find(|c| **c == 0)
+        {
+            *cell = id;
+        }
+    }
+
     /// Face-down profile `profile` under `ctl` (CR 708.2a, 701.58a): a 2/2
     /// creature with no subtypes and no abilities, changeling included.
     fn face_down(prog: &dyn Program, profile: u8, ctl: u8) -> Self {
