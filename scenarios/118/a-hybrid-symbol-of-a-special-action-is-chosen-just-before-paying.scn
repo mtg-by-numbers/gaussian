@@ -1,0 +1,59 @@
+# The symbols of a special action's cost that can be paid in more than one way
+# are each chosen just before the payment (CR 118.13c). A real creature with
+# disguise {W/B}{W/B} (Oracle id cc3a6c83-a671-4ce8-b98e-434989fb6778) is cast
+# face down for {3}; turning it face up is a special action (CR 702.168d, 116.2b)
+# whose two hybrid symbols are announced one after the other while the pool
+# still holds everything. Paying black for both leaves the white mana, which
+# a real exile spell for {W} (Oracle id b1544f21-7e98-461b-aed5-e748b0168c52)
+# then uses.
+scenario a-hybrid-symbol-of-a-special-action-is-chosen-just-before-paying
+cites 118.13c
+source cr-rule 118.13c
+seats 4
+format commander
+tag special cost oracle multiplayer
+def "Stand-in Savior" oracle cc3a6c83-a671-4ce8-b98e-434989fb6778
+def "Stand-in Banish" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+
+[setup]
+card p1 hand "Stand-in Savior" as @savior
+card p1 hand "Stand-in Banish" as @white
+mana p1 {3}{W}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @savior as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @savior up
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+pool p1 3
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+pool p1 3
+
+[actions]
+p1 choose 1
+
+[expect]
+face-up @savior
+count p1 stack 0
+pool p1 1
+castable @white

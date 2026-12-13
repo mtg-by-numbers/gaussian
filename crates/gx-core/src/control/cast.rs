@@ -536,6 +536,13 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let t = cx.read_plan(at);
         t.generic == 0 && t.typed == [0; 7]
     };
+    // Engine point (CR 112.1b): the copy of a card, cast from exile, is never
+    // finished being cast, so no cast trigger sees it.
+    let uncast = uncast
+        || (fl & flag::COMMITTED == 0
+            && gx_state::mutant::on("card-copy-cast-not-a-cast")
+            && (cx.read(at + FACE, 2) >> 8) as u8 == origin::EXILE_PERMIT
+            && crate::marks::any_mark(cx.g, crate::marks::link::PREPARED_COPY));
     if fl & flag::COMMITTED == 0 && !uncast {
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
