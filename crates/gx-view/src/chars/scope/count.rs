@@ -22,7 +22,9 @@ use crate::ce::part::{
 use crate::chars::{ChEntry, Walk, field, has_subtype, keyword, sig, sig_of};
 use crate::derive;
 use crate::derive::Facts;
-use gx_prog::count::EXT_SUPERTYPES;
+use gx_prog::count::{
+    EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_FLAGS, EXT_SUPERTYPES, EXT_TOKEN,
+};
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone;
@@ -435,7 +437,7 @@ impl Walk<'_, '_> {
                 None if e.layer >= layer::L7A => self.count_plain(types_any, rel, ctl, subtype),
                 None => self.count(types_any, rel, ctl, subtype),
                 Some(x) => self.count_if(types_any, rel, ctl, |w, o| {
-                    x.passes(w, o) && (!check_sub || has_subtype(prog, w, subtype))
+                    x.passes(self.f, w, o) && (!check_sub || has_subtype(prog, w, subtype))
                 }),
             }
         };
@@ -443,7 +445,7 @@ impl Walk<'_, '_> {
             n += match &extra {
                 None => self.count_yards(types_any, rel, ctl, subtype),
                 Some(x) => self.count_yards_if(types_any, rel, ctl, |w, o| {
-                    x.passes(w, o) && (!check_sub || has_subtype(prog, w, subtype))
+                    x.passes(self.f, w, o) && (!check_sub || has_subtype(prog, w, subtype))
                 }),
             };
         }
@@ -585,6 +587,14 @@ struct Extra {
     /// The one slot the count skips: the effect's source or its host
     /// ([`COUNT_OTHER_SOURCE`], [`COUNT_OTHER_ATTACHED`]).
     skip: Option<usize>,
+    /// The colour bits the counted object has any of (0 none; `ext` under
+    /// `EXT_FLAGS`, CR 105.2).
+    colours: u8,
+    /// The counted object must be a token (CR 111.1).
+    token: bool,
+    /// The counted object must be attached to the effect's source (CR 301.5);
+    /// the source's slot, `None` when it is gone.
+    attached: Option<Option<usize>>,
 }
 
 impl Extra {
@@ -607,22 +617,60 @@ impl Extra {
         } else {
             None
         };
-        let any = not_types != 0 || supers != 0 || keyword != 0 || untapped || skip.is_some();
+        let (colours, token, attached) = if ext & EXT_FLAGS != 0 {
+            (
+                if gx_state::mutant::on("count-colour-test-ignored") {
+                    0
+                } else {
+                    ((ext & EXT_COLOURS) >> EXT_COLOURS_SHIFT) as u8
+                },
+                ext & EXT_TOKEN != 0,
+                (ext & EXT_ATTACHED_SOURCE != 0
+                    && !gx_state::mutant::on("count-attached-test-ignored"))
+                .then(|| f.resolve(e.src)),
+            )
+        } else {
+            (0, false, None)
+        };
+        let any = not_types != 0
+            || supers != 0
+            || keyword != 0
+            || untapped
+            || skip.is_some()
+            || colours != 0
+            || token
+            || attached.is_some();
         any.then_some(Self {
             not_types,
             supers,
             untapped,
             keyword,
             skip,
+            colours,
+            token,
+            attached,
         })
     }
 
     /// Whether slot `o`'s walked entry `w` passes these tests (CR 611.3a).
-    fn passes(&self, w: &ChEntry, o: usize) -> bool {
+    fn passes(&self, f: &Facts<'_>, w: &ChEntry, o: usize) -> bool {
         if self.skip == Some(o) {
             return false;
         }
         let s = sig_of(w);
+        // The walked colours: layer 5 is done when a layer-7 count reads them
+        // (CR 613.1e), and a face-down permanent has none (CR 708.2).
+        if self.colours != 0 && field(s, sig::COLOURS, 8) as u8 & self.colours == 0 {
+            return false;
+        }
+        if self.token && field(s, sig::STATUS, 16) & (1 << pf::status::TOKEN) == 0 {
+            return false;
+        }
+        if let Some(src) = self.attached
+            && (src.is_none() || f.slots.get(o).and_then(|x| f.resolve(x.attached)) != src)
+        {
+            return false;
+        }
         if self.not_types != 0 && field(s, sig::TYPES, 16) as u16 & self.not_types != 0 {
             return false;
         }

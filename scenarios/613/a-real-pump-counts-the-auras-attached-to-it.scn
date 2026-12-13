@@ -1,0 +1,50 @@
+# A real creature (Oracle id 3b19054c-ba33-44b4-b328-bb8ea3f52dab) gets +1/+1
+# for each Aura attached to it (CR 613.4c, 301.5, 303.4): an Aura of either
+# player counts, an Aura attached to another creature does not, and the size
+# drops at once when an Aura leaves the battlefield (CR 611.3a).
+scenario a-real-pump-counts-the-auras-attached-to-it
+cites 613.4c
+source cr-rule 613.4c
+seats 2
+format duel
+tag layers count attach oracle
+def "Aura Keeper" oracle 3b19054c-ba33-44b4-b328-bb8ea3f52dab
+def "Wing Mantle" oracle 06413d87-d119-4c04-93d5-5ced7ad4a858
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Aura Keeper" as @keeper counter +1/+1 1
+card p1 battlefield "Moss Bear" as @bystander
+card p1 battlefield "Wing Mantle" attached @keeper as @mine
+card p2 battlefield "Wing Mantle" attached @keeper as @theirs
+card p1 battlefield "Wing Mantle" attached @bystander as @elsewhere
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# An Aura of either player counts, and the one on another creature does not.
+# Each Aura here also gives +1/+0 itself (Oracle id
+# 06413d87-d119-4c04-93d5-5ced7ad4a858): a 1/2 with a +1/+1 counter and two of them is a 6/5.
+[expect]
+attached @mine @keeper
+attached @theirs @keeper
+attached @elsewhere @bystander
+power @keeper 6
+toughness @keeper 5
+
+[actions]
+p1 op MOVE @mine graveyard
+
+# An Aura that left stops counting at once.
+[expect]
+zone @mine graveyard
+power @keeper 4
+toughness @keeper 4
+
+[actions]
+p1 op MOVE @theirs graveyard
+
+[expect]
+power @keeper 2
+toughness @keeper 3

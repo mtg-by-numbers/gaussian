@@ -19,7 +19,9 @@ use crate::ce::part::{
     COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS, Program, zone_bit,
 };
 use crate::derive::{self, View};
-use gx_prog::count::EXT_SUPERTYPES;
+use gx_prog::count::{
+    EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_FLAGS, EXT_SUPERTYPES, EXT_TOKEN,
+};
 
 use gx_prog::filter::{atom, status};
 use gx_state::zone;
@@ -143,6 +145,8 @@ fn each(
     } else {
         (rel, who.ctl)
     };
+    // The tests under `EXT_FLAGS`: a count of ext 0 pays for none of them.
+    let more = (ext & EXT_FLAGS != 0).then(|| More::of(ext, who));
     let subtype = (arg >> 32) as u16;
     let not_types = (arg >> COUNT_TYPES_NOT_SHIFT) as u16;
     let keyword_at = ((arg >> COUNT_KEYWORD_SHIFT) & 0x3F) as u8;
@@ -164,6 +168,7 @@ fn each(
             // A count of ext 0 pays no read of the supertypes byte.
             && (supers == 0 || field(s, sig::SUPER, 8) & supers == supers)
             && (keyword_at == 0 || keyword::has(w, 1u64 << (keyword_at - 1)))
+            && more.as_ref().is_none_or(|m| m.passes(f, si, s))
     };
     let typed =
         |w: &ChEntry| types_any == 0 || field(sig_of(w), sig::TYPES, 16) as u16 & types_any != 0;
@@ -219,5 +224,38 @@ fn each(
                 visit(si, &w);
             }
         }
+    }
+}
+
+/// The tests of a count `ext` under `EXT_FLAGS`: a colour, "is a token" and
+/// "attached to the effect's source" (CR 105.2, 111.1, 301.5).
+struct More {
+    /// The colour bits the counted object has any of (0 none).
+    colours: u64,
+    token: bool,
+    /// Whether the counted object must be attached to the source.
+    attached: bool,
+    /// The slot of the source, `None` when it is gone.
+    source: Option<usize>,
+}
+
+impl More {
+    fn of(ext: u16, who: Whose) -> Self {
+        Self {
+            colours: u64::from((ext & EXT_COLOURS) >> EXT_COLOURS_SHIFT),
+            token: ext & EXT_TOKEN != 0,
+            attached: ext & EXT_ATTACHED_SOURCE != 0,
+            source: who.source,
+        }
+    }
+
+    /// Whether slot `si`, whose signature is `s`, passes.
+    fn passes(&self, f: &Facts<'_>, si: usize, s: u128) -> bool {
+        (self.colours == 0 || field(s, sig::COLOURS, 8) & self.colours != 0)
+            && (!self.token || field(s, sig::STATUS, 16) & (1 << status::TOKEN) != 0)
+            && (!self.attached
+                || self.source.is_some_and(|src| {
+                    f.slots.get(si).and_then(|x| f.resolve(x.attached)) == Some(src)
+                }))
     }
 }
