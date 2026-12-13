@@ -8,7 +8,14 @@
 //! permanent or of its destruction. One counter per event, whatever the count
 //! (CR 122.1c: one shield counter replaces the whole event).
 
-use super::{Affected, Event, K, ReplError, Rows, affected, result};
+use super::{Affected, Event, K, ReplError, Rows, affected, amount, result};
+use gx_view::repl_index::routine;
+
+/// A `PREVENT` of all the damage that also removes one +1/+1 counter (CR 615.5);
+/// never a real amount, those fit a byte. The compile's `routine` has the same.
+const ALL_REMOVE_COUNTER: u16 = 0xFFE;
+/// A `PREVENT` of all the damage that also puts a +1/+1 counter for each damage.
+const ALL_PUT_COUNTERS: u16 = 0xFFD;
 
 /// Applies counter kind `kind`'s "remove a counter instead" to row `at`
 /// (CR 122.1c): the row is replaced by the removal of one counter from the
@@ -27,4 +34,146 @@ pub(super) fn remove_instead(rows: &mut Rows<'_>, at: usize, kind: u16) -> Resul
         *r = counter;
     }
     Ok(result::INSTEAD)
+}
+
+/// The row of one +1/+1 counter change a prevention staged on object `obj`
+/// (CR 615.5): the removal of one counter, or the putting of `n`.
+fn plus_one(batch: u16, obj: u32, put: bool, n: u32) -> Event {
+    let kind = u32::from(gx_view::sba_cand::counter::PLUS_ONE);
+    let k = if put {
+        K::AddCounters
+    } else {
+        K::RemoveCounters
+    };
+    Event::new(k, batch)
+        .with_a(obj)
+        .with_c(kind | n.min(0xFFFF) << 8)
+}
+
+/// Applies a prevention of all the damage with a counter rider
+/// (`ALL_REMOVE_COUNTER`, `ALL_PUT_COUNTERS`, CR 615.5) to
+/// damage row `at`: the damage is gone, and its row becomes the change of the
+/// damaged permanent's +1/+1 counters, one removed whatever the damage was, or
+/// one put for each 1 damage prevented. A recipient that is not a permanent
+/// has no counters: the damage is only prevented.
+pub(super) fn prevent_and_change(
+    rows: &mut Rows<'_>,
+    at: usize,
+    arg: u16,
+) -> Result<u8, ReplError> {
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let put = arg == ALL_PUT_COUNTERS;
+    let change_staged = matches!(affected(&ev), Affected::Obj(o) if staged_change(rows, at, o));
+    // Engine point (CR 615.5, wrong): the counters are left out.
+    if gx_state::mutant::on("prevention-counters-dropped") {
+        rows.remove(at);
+        return Ok(result::PREVENTED);
+    }
+    // Engine point (CR 615.5, wrong): a putting rider puts one counter.
+    let n = if !put {
+        rider_count(&ev)
+    } else if gx_state::mutant::on("prevention-rider-one-per-event") {
+        amount(&ev).min(1)
+    } else {
+        amount(&ev)
+    };
+    match affected(&ev) {
+        // One change for all simultaneous damage: an earlier row holds it.
+        Affected::Obj(_) if change_staged => rows.remove(at),
+        Affected::Obj(obj) => {
+            let n = n.saturating_add(absorb_simultaneous(rows, at, obj, put));
+            if n == 0 {
+                rows.remove(at);
+                return Ok(result::PREVENTED);
+            }
+            if let Some(r) = rows.ev.get_mut(at) {
+                *r = plus_one(ev.batch, obj, put, n);
+            }
+        }
+        _ => rows.remove(at),
+    }
+    Ok(result::PREVENTED)
+}
+
+/// How many counters a removal rider takes: one for the event.
+fn rider_count(ev: &Event) -> u32 {
+    // Engine point (CR 615.5, wrong): one counter for each 1 damage.
+    if gx_state::mutant::on("prevention-rider-once-for-each-damage") {
+        amount(ev)
+    } else {
+        1
+    }
+}
+
+/// A counter rider's prevention that cannot prevent (CR 615.12): the damage
+/// stays, and the removal rider still takes its counter, as a row after it;
+/// nothing was prevented, so a putting rider puts none.
+pub(super) fn unprevented(rows: &mut Rows<'_>, at: usize, arg: u16) -> Result<u8, ReplError> {
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    // Engine point (CR 615.12, 615.5, wrong): unpreventable damage skips it.
+    if gx_state::mutant::on("prevention-rider-skipped-when-unpreventable") {
+        return Ok(0);
+    }
+    if let (Affected::Obj(obj), true) = (affected(&ev), arg == ALL_REMOVE_COUNTER)
+        && !staged_change(rows, at, obj)
+    {
+        rows.insert_child(at, plus_one(ev.batch, obj, false, 1))?;
+    }
+    Ok(0)
+}
+
+/// Whether routine `id` is a prevention of all the damage with a counter rider.
+pub(super) const fn is_rider(id: u16) -> bool {
+    routine::form(id) == routine::PREVENT
+        && matches!(routine::arg(id), ALL_REMOVE_COUNTER | ALL_PUT_COUNTERS)
+}
+
+/// Engine point (CR 615.5, wrong): each source takes its own counter change.
+fn per_source() -> bool {
+    gx_state::mutant::on("prevention-rider-per-source")
+}
+
+/// Whether a row before `at` already holds this prevention's +1/+1 counter
+/// change for `obj` in the batch: simultaneous damage on one object is one
+/// event for the rider (CR 615.5, 615.13). Shared with shield counters.
+pub(super) fn staged_change(rows: &Rows<'_>, at: usize, obj: u32) -> bool {
+    if per_source() {
+        return false;
+    }
+    let (Some(me), Some(before)) = (rows.ev.get(at), rows.ev.get(..at)) else {
+        return false;
+    };
+    let kind = u32::from(gx_view::sba_cand::counter::PLUS_ONE);
+    before.iter().any(|r| {
+        matches!(r.event_kind(), Some(K::AddCounters | K::RemoveCounters))
+            && r.batch == me.batch
+            && r.a == obj
+            && u32::from(r.c[0]) == kind
+    })
+}
+
+/// Removes the later preventable damage rows on `obj` (this application
+/// prevents them); returns their damage when `sum`. Unpreventable stays.
+pub(super) fn absorb_simultaneous(rows: &mut Rows<'_>, at: usize, obj: u32, sum: bool) -> u32 {
+    if per_source() {
+        return 0;
+    }
+    let mut total = 0u32;
+    let mut j = at + 1;
+    while j < rows.n {
+        match rows.ev.get(j).copied() {
+            Some(r)
+                if r.event_kind() == Some(K::DamageDealt)
+                    && matches!(affected(&r), Affected::Obj(o) if o == obj)
+                    && !super::shield::unpreventable(Some(&r)) =>
+            {
+                if sum {
+                    total = total.saturating_add(amount(&r));
+                }
+                rows.remove(j);
+            }
+            _ => j += 1,
+        }
+    }
+    total
 }

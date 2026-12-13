@@ -1,0 +1,32 @@
+# Four seats. A real Equipment (Oracle id 75ec25b3-ae91-46be-af8b-2649727638f4)
+# prevents all damage to the creature it equips and puts as many +1/+1
+# counters on it as the damage was. p3's 3 damage to the equipped creature
+# becomes three counters, and 1 damage to the other creature is marked
+# (CR 615.1, 615.5, 122.1).
+scenario a-real-equipment-prevention-puts-counters-on-the-equipped-creature
+cites 615.5 615.1
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage counters attach oracle
+def "Stand-in Habit" oracle 75ec25b3-ae91-46be-af8b-2649727638f4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Moss Bear" as @host
+card p1 battlefield "Moss Bear" as @other
+card p1 battlefield "Stand-in Habit" attached @host as @habit
+card p3 battlefield "Ember Drake" as @drake
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake @host 3
+p3 op DEAL_DAMAGE @drake @other 1
+
+[expect]
+damage @host 0
+counter @host +1/+1 3
+damage @other 1
+counter @other +1/+1 0

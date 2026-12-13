@@ -16,7 +16,7 @@
 //! its controller or their opponents (see [`game_end`]).
 
 use crate::filter::{Refusal, Subtypes};
-use gx_ir::ability::{DamageClass, RedirectTo, Repl};
+use gx_ir::ability::{CounterRider, DamageClass, RedirectTo, Repl};
 use gx_ir::change::Change;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::shield::CreatedShield;
@@ -227,6 +227,12 @@ pub mod routine {
     pub const DAMAGE_TO_CONTROLLER: u16 = 2;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
+    /// A [`PREVENT`] of all the damage that also removes one +1/+1 counter
+    /// from the damaged permanent, as one replacement (CR 615.5).
+    pub const ALL_REMOVE_COUNTER: u16 = 0xFFE;
+    /// A [`PREVENT`] of all the damage that also puts a +1/+1 counter on the
+    /// damaged permanent for each 1 damage prevented (CR 615.5).
+    pub const ALL_PUT_COUNTERS: u16 = 0xFFD;
 
     /// The routine id of `form` with `arg` (12 bits).
     pub const fn code(form: u8, arg: u16) -> u16 {
@@ -465,6 +471,46 @@ fn redirect(
     })
 }
 
+/// "If damage would be dealt to this (the object it is attached to, another
+/// creature you control), prevent it and change its +1/+1 counters" (CR 615.1,
+/// 615.5): one prevention row of the damaged object, whose routine argument
+/// names the counters. The row is of any source.
+fn prevent_counters(
+    objects: &Filter,
+    dk: DamageClass,
+    rider: CounterRider,
+) -> Result<ReplDef, Refusal> {
+    let others = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
+    let affected = match objects {
+        Filter::SameObject(ObjRef::Source) => filter::SELF,
+        Filter::SameObject(ObjRef::AttachedToSource) => filter::HOST,
+        o if *o == others => filter::OTHER_CREATURE_YOU,
+        _ => return Err("engine:prevention counters recipients".into()),
+    };
+    let arg = match rider {
+        CounterRider::RemoveOne => routine::ALL_REMOVE_COUNTER,
+        CounterRider::PutPerPrevented => routine::ALL_PUT_COUNTERS,
+    };
+    Ok(ReplDef {
+        kind: kind::DAMAGE_DEALT,
+        zq: 0,
+        qualifier: match dk {
+            DamageClass::Any => qual::ANY,
+            DamageClass::Combat => qual::COMBAT,
+            DamageClass::Noncombat => qual::NONCOMBAT,
+        },
+        class: class::OTHER,
+        flags: flags::PREVENTION,
+        routine: routine::code(routine::PREVENT, arg),
+        affected,
+        source: filter::ANY,
+    })
+}
+
 /// Compiles `r` into `out`, a face's replacement definitions in printed
 /// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider
 /// index, the order of the face's token faces (`crate::tokens::Rows::repl`).
@@ -516,6 +562,11 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
                 source: filter::ANY,
             }
         }
+        Repl::PreventDamageCounters {
+            objects,
+            kind: dk,
+            rider,
+        } => prevent_counters(objects, *dk, *rider)?,
         Repl::PreventCombatDamageToSelf => ReplDef {
             kind: kind::DAMAGE_DEALT,
             zq: 0,

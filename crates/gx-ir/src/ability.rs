@@ -13,6 +13,7 @@ use crate::cost::{Cost, ManaCost};
 use crate::effect::Body;
 use crate::filter::{Filter, ObjSet, PlayerSet, Zone};
 use crate::keyword::Keyword;
+pub use crate::shield::{CounterRider, DamageClass, RedirectTo};
 use crate::value::Cmp;
 
 /// A step or main phase whose beginning a trigger waits for (CR 500.1,
@@ -586,26 +587,20 @@ pub enum Repl {
         /// Where the damage goes.
         to: RedirectTo,
     },
-}
-
-/// The destination of a [`Repl::RedirectDamage`] (CR 614.9). #3479.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum RedirectTo {
-    /// The permanent the replacement belongs to.
-    Source,
-    /// The controller of the replacement's source.
-    Controller,
-}
-
-/// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum DamageClass {
-    /// Combat and noncombat damage.
-    Any,
-    /// Combat damage only (CR 510.2).
-    Combat,
-    /// Noncombat damage only.
-    Noncombat,
+    // #2726 (D-LABEL append)
+    /// "If damage would be dealt to an object passing `objects`, prevent that
+    /// damage" and change the +1/+1 counters on that object (`rider`): one
+    /// replacement, so the counters change even when nothing is left to
+    /// prevent, and one damage event changes them once (CR 615.1, 615.5,
+    /// 615.12, 122.1).
+    PreventDamageCounters {
+        /// The objects it applies to as recipients.
+        objects: Filter,
+        /// Combat damage, noncombat damage or both (CR 120.2).
+        kind: DamageClass,
+        /// What it does to the recipient's counters.
+        rider: CounterRider,
+    },
 }
 
 /// One ability of a face.

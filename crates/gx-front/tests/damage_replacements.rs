@@ -13,7 +13,7 @@ use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relat
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability};
 use gx_front::ogram;
-use gx_ir::ability::{Ability, DamageClass, RedirectTo, Repl};
+use gx_ir::ability::{Ability, CounterRider, DamageClass, RedirectTo, Repl};
 
 /// The `Replacement` abilities of a face, as the release writes them.
 fn replacements(card: &Value) -> Vec<Value> {
@@ -210,6 +210,48 @@ fn all_damage_to_this_by_creatures_lowers() {
             kind: DamageClass::Any,
         }
     );
+}
+
+/// CR 615.1, 615.5, 122.1: a prevention of all the damage and a change of the
+/// damaged object's +1/+1 counters is one replacement, whichever way the
+/// release names the object the counters go on.
+#[test]
+fn prevention_with_a_counter_change_lowers_to_one_replacement() {
+    let this = Filter::SameObject(ObjRef::Source);
+    let creature_you = vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ];
+    let others = [creature_you.clone(), vec![Filter::Not(Box::new(this.clone()))]].concat();
+    let cases = [
+        ("1755b3d4", this.clone(), DamageClass::Any, CounterRider::RemoveOne),
+        ("2e83e8c8", this, DamageClass::Noncombat, CounterRider::PutPerPrevented),
+        ("70787d8b", Filter::AllOf(others), DamageClass::Any, CounterRider::PutPerPrevented),
+        (
+            "75ec25b3",
+            Filter::SameObject(ObjRef::AttachedToSource),
+            DamageClass::Any,
+            CounterRider::PutPerPrevented,
+        ),
+    ];
+    for (prefix, objects, kind, rider) in cases {
+        let want = Repl::PreventDamageCounters {
+            objects,
+            kind,
+            rider,
+        };
+        // The card may hold other replacements (how it enters); one is this.
+        visit(prefix, |_, f| {
+            let got: Vec<_> = replacements(&f.card)
+                .iter()
+                .filter_map(|r| ability::ability(r).ok())
+                .collect();
+            assert!(
+                got.contains(&Ability::Replacement(want.clone())),
+                "{prefix}: {got:?}"
+            );
+        });
+    }
 }
 
 fn json(s: &str) -> Value {

@@ -1,0 +1,34 @@
+# Four seats. A real creature (Oracle id 1755b3d4-0e40-40c4-b913-0960d55d411b)
+# prevents damage to itself and loses one +1/+1 counter. With three counters,
+# p3's 4 damage is prevented and takes one counter, not four; 1 more damage
+# takes one more (CR 615.1, 615.5, 122.1). Prevention and counters are one
+# replacement.
+scenario a-real-self-prevention-takes-one-counter-whatever-the-damage
+cites 615.5 615.1
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage counters oracle
+def "Stand-in Tiger" oracle 1755b3d4-0e40-40c4-b913-0960d55d411b
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Tiger" as @tiger counter +1/+1 3
+card p3 battlefield "Ember Drake" as @drake
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake @tiger 4
+
+[expect]
+zone @tiger battlefield
+damage @tiger 0
+counter @tiger +1/+1 2
+
+[actions]
+p3 op DEAL_DAMAGE @drake @tiger 1
+
+[expect]
+damage @tiger 0
+counter @tiger +1/+1 1
