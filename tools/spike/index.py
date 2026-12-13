@@ -28,6 +28,13 @@ def load_pins():
     return pins
 
 
+def rule_line(line):
+    """(id, text) of a rule line, or None. The full stop after the number is optional
+    for every shape (`606.5 text` as well as `606.5. text` and `606.5a text`)."""
+    m = re.match(r"^(\d{3}\.\d+[a-z]?)\.? (.*)$", line)
+    return (m.group(1), m.group(2).strip()) if m else None
+
+
 def parse_cr(path):
     t = open(path, encoding="utf-8-sig").read().replace("\r", "")
     starts = [m.start() for m in re.finditer(r"^1\. Game Concepts", t, re.M)]
@@ -41,9 +48,9 @@ def parse_cr(path):
             rules[rid] = {"id": rid, "kind": "group", "title": m.group(2).strip(), "text": ""}
             order.append(rid)
             continue
-        m = re.match(r"^(\d{3}\.\d+)\. (.*)$", line) or re.match(r"^(\d{3}\.\d+[a-z])\.? (.*)$", line)
+        m = rule_line(line)
         if m:
-            rid, txt = m.group(1), m.group(2).strip()
+            rid, txt = m
             kind = "subrule" if rid[-1].isalpha() else "rule"
             r = {"id": rid, "kind": kind, "group": rid[:3], "text": txt}
             if kind == "rule" and len(txt) < 60 and not txt.endswith("."):
