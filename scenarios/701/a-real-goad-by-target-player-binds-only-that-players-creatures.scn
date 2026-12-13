@@ -1,0 +1,59 @@
+# A real creature (Oracle id 3969d1d6-0aed-4fa8-aa09-d9be50576fb4) goads each
+# creature a target player controls when a land enters (CR 701.15a). p1 targets
+# p3: p3's Field Hound must attack and avoids p1 (CR 701.15b); p2's is free.
+scenario a-real-goad-by-target-player-binds-only-that-players-creatures
+cites 701.15a 701.15b
+source cr-rule 701.15a
+seats 4
+format duel
+tag combat designation multiplayer oracle
+def "Stand-in Landfall Provoker" oracle 3969d1d6-0aed-4fa8-aa09-d9be50576fb4
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Landfall Provoker" as @provoker
+card p1 hand "Stand-in Mountain" as @land
+card p2 battlefield "Field Hound" as @two
+card p3 battlefield "Field Hound" as @three
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main2
+priority p1
+
+[actions]
+p1 play @land
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-offered
+
+[actions]
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-not-offered
+offered attack @three p2
+offered attack @three p4
+not-offered attack @three p1

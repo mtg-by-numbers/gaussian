@@ -10,7 +10,7 @@ use gx_front::ir::continuous::{Continuous, Duration};
 use gx_front::ir::effect::{Effect, Recipient};
 use gx_front::ir::rule::Rule;
 use gx_front::json::{Value, parse};
-use gx_front::lower::ability::{effect as lower_op, effects};
+use gx_front::lower::ability::{effect as lower_op, effects, effects_of};
 use gx_front::lower::{self};
 use gx_front::ogram::{self, Release};
 
@@ -152,3 +152,70 @@ fn real_cards_lower_with_the_goad() {
         assert!(text.contains("UntilYourNextTurn"), "{id} lasts until your next turn");
     }
 }
+
+// Goad of a set, and "those creatures" after an effect on a set (CR 701.15a,
+// 608.2c, 611.2c).
+
+const SET: &str = r#"{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"CardType","args":"Creature"}}}"#;
+
+/// `KeywordEach` of a goad by `actor` over `objects`, with `until`.
+fn each(actor: &str, until: &str, objects: &str) -> Result<Vec<Effect>, String> {
+    let a = format!(
+        r#"{{"action":{{"Goad":{{"until":{until}}}}},"actor":{actor},"objects":{objects}}}"#
+    );
+    effects_of(&op("KeywordEach", &a))
+}
+
+/// "Goad each creature": one effect over the set the ability fixes as it
+/// resolves (CR 701.15a, 611.2c). Another goader, an end the action names or a
+/// union of sets refuse by shape.
+#[test]
+fn goad_of_a_battlefield_set_lowers_over_the_set() {
+    let you = format!(r#"{{"kind":"One","args":{YOU}}}"#);
+    let e = each(&you, "null", SET).expect("lowers");
+    let [Effect::Continuous(c)] = e.as_slice() else { panic!("one effect, got {e:?}") };
+    assert_eq!(c.duration, Duration::UntilYourNextTurn);
+    assert_eq!(c.changes, vec![Change::Rule(Box::new(Rule::Goad))]);
+    assert!(matches!(c.on, Recipient::Objects(ObjSet::Zone { zone: Zone::Battlefield, .. })));
+    assert_eq!(each(r#"{"kind":"All"}"#, "null", SET), Err("shape:goad actor".to_owned()));
+    assert_eq!(each(&you, r#""EndOfTurn""#, SET), Err("shape:goad".to_owned()));
+    let union = format!(r#"{{"kind":"Union","args":[{SET},{SET}]}}"#);
+    assert!(each(&you, "null", &union).is_err());
+}
+
+/// The cards of the issue: a goad of a set, a goad of a target player's
+/// creatures, "those creatures" after one (a snapshot of the same set though the
+/// card writes it as live) and a control change whose filter names no controller
+/// lower; two whose filters name a controller or a size stay refused.
+#[test]
+fn real_cards_with_a_set_goad_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("goad: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let all = lower::cached(&rel).expect("census");
+    let card = |id: &str| all.iter().find(|l| l.oracle_id == id).map(|l| &l.card);
+    for id in [
+        "9b084cd4-cc21-4f3a-9ac5-1e1160a31aa6",
+        "3969d1d6-0aed-4fa8-aa09-d9be50576fb4",
+        "cd83f886-c651-4ad7-82ca-2446c60c8f94",
+    ] {
+        let c = card(id).unwrap_or_else(|| panic!("{id} lowers"));
+        assert!(!format!("{:?}", c.abilities).contains("Live("), "{id}");
+    }
+    let c = card("9138a768-d01d-4603-9bae-d3bff6cd2f61").expect("those creatures lowers");
+    let Some(gx_front::ir::ability::Ability::Spell(b)) = c.abilities.first() else {
+        panic!("a spell");
+    };
+    let [Effect::Continuous(g), Effect::Continuous(n)] = b.effects.as_slice() else {
+        panic!("a goad and a block rule, got {:?}", b.effects);
+    };
+    assert!(matches!(g.on, Recipient::Objects(_)), "{:?}", g.on);
+    assert_eq!(n.on, g.on, "the same fixed group, never live");
+    for id in ["e0d221da-16cd-4399-830f-eecc9a0912eb", "acca2128-6ebb-48a5-a6a2-1bc5e4aa86ce"] {
+        assert!(card(id).is_none(), "{id} stays refused");
+    }
+}
+
+use gx_front::ir::filter::{ObjSet, Zone};

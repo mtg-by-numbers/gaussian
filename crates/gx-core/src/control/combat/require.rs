@@ -26,6 +26,7 @@
 //! Cost: a flag read per candidate when the program has a rule; a scan of
 //! the effect records only for a creature with the requirement.
 
+use gx_state::event::emit::ce_scope;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::ce::part::Op;
@@ -280,10 +281,32 @@ impl Pref {
     }
 }
 
-/// Records distinct goaders of `me` from live effect records (CR 701.15b, 701.15d).
+/// Whether the locked set of scope `scope` holds slot `slot` (CR 611.2c): a
+/// move off its zone clears the bit, so a slot reused by another object is
+/// not a member.
+#[inline]
+fn in_set(locked: &[u32], scope: u32, slot: usize) -> bool {
+    // Engine point (CR 701.15b): the wrong engine reads a goad only off a
+    // record of one object, so a creature goaded as one of a set may attack its goader.
+    if gx_state::mutant::on("set-goad-forgets-the-goader") {
+        return false;
+    }
+    ce_scope::set(scope).is_some_and(|s| {
+        let words = locked.len() / ce_scope::SETS as usize;
+        slot / 32 < words
+            && locked
+                .get(s * words + slot / 32)
+                .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+    })
+}
+
+/// Records distinct goaders of `me`, whose slot is `slot`, from live effect
+/// records: a record of the one object, or of a locked set that holds it
+/// (CR 701.15b, 701.15d).
 fn collect_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     me: u32,
+    slot: usize,
     p: &mut Pref,
 ) {
     let prog = cx.env.derive.prog;
@@ -293,7 +316,7 @@ fn collect_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             .ce_free
             .get(k / 32)
             .is_some_and(|w| w & (1 << (k % 32)) != 0);
-        if free || rec.scope != me {
+        if free || (rec.scope != me && !in_set(r.locked, rec.scope, slot)) {
             continue;
         }
         let goad = prog
@@ -324,7 +347,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         ..Pref::default()
     };
     if p.base != 0 {
-        collect_goads(cx, u.obj.to_u32(), &mut p);
+        collect_goads(cx, u.obj.to_u32(), usize::from(u.obj.slot), &mut p);
     }
     let live = cx.live_mask();
     // Engine point (CR 802.3a): the wrong engine reads a requirement that

@@ -179,6 +179,7 @@ files! {
     game_env = "game_env.rs",
     game_over_alone = "game_over_alone.rs",
     gift = "gift.rs",
+    goad_set = "goad_set.rs",
     granted_leaves_trigger = "granted_leaves_trigger.rs",
     granted_trigger_attack = "granted_trigger_attack.rs",
     held_set = "held_set.rs",
