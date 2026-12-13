@@ -1,6 +1,5 @@
-//! Surge (CR 702.117a): "Surge [cost]" means "You may cast this spell by paying
-//! [cost] rather than paying its mana cost if you or a teammate has cast
-//! another spell this turn."
+//! Surge (CR 702.117a): a second cost for the spell, open once its caster's
+//! side has cast something else in the same turn.
 //!
 //! One printed ability lowers to a conditional alternative cost
 //! (`Casting::If(Compare(TurnHistory(One(You), SpellsCast), Ge, 1),
