@@ -7,6 +7,9 @@
 
 gx_alloc::install!();
 
+use gx_state::event::emit::patch::{
+    PATCH_SIZE, PatchBody, patch_body_to_words, patch_from_bytes, patch_to_bytes,
+};
 use gx_state::event::emit::{
     CREATE_COPY, CREATE_PATCH, CREATE_TOKEN, LAYER_L1A, NO_LKI, PATCH_WORDS, RECORD_WORDS,
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, copy_val, lki_to_bytes, patch_to_words,
@@ -178,7 +181,7 @@ fn a_patch_without_holder_is_an_error() {
     let (mut g, mut d, _) = board();
     let before = g.clone();
     let armed = gx_alloc::check::arm();
-    let mut w = [0u16; 8];
+    let mut w = [0u16; 16];
     let (e1, _) = patch_add(1, 0, 99, &mut w);
     let mut rows = [e1];
     let res = emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w, &mut []);
@@ -188,8 +191,8 @@ fn a_patch_without_holder_is_an_error() {
 
     // A chain: the child holds its parent, but nothing holds the child.
     let (e1, _) = patch_add(1, 0, 1, &mut w[0..]);
-    let (e2, _) = patch_add(2, 1, 2, &mut w[2..]);
-    let mut rows = [e1, e2.with_a(2)];
+    let (e2, _) = patch_add(2, 1, 2, &mut w[PATCH_WORDS..]);
+    let mut rows = [e1, e2.with_a(PATCH_WORDS as u32)];
     let res = emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w, &mut []);
     assert_eq!(res, Err((1, EmitError::PatchWithoutHolder)));
     assert!(*g == *before, "failed batch leaves store unchanged");
@@ -204,10 +207,10 @@ fn a_copy_record_holds_its_patch_and_its_end_frees_it() {
     let mut w = [0u16; 32];
 
     let (e1, _) = patch_add(1, 0, 11, &mut w[0..]);
-    let (e2, _) = patch_add(2, 1, 22, &mut w[2..]);
-    let e2 = e2.with_a(2);
-    let (e3, _) = l1a_ce(0, perm.to_u32(), 2, &mut w[4..]);
-    let e3 = e3.with_a(4);
+    let (e2, _) = patch_add(2, 1, 22, &mut w[PATCH_WORDS..]);
+    let e2 = e2.with_a(PATCH_WORDS as u32);
+    let (e3, _) = l1a_ce(0, perm.to_u32(), 2, &mut w[2 * PATCH_WORDS..]);
+    let e3 = e3.with_a(2 * PATCH_WORDS as u32);
     let mut rows = [e1, e2, e3];
     emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w, &mut []).unwrap();
 
@@ -356,8 +359,8 @@ fn an_lki_image_keeps_the_patch_after_the_copy_ends() {
     let mut w = [0u16; 128];
 
     let (e1, _) = patch_add(1, 0, 44, &mut w[0..]);
-    let (e2, _) = l1a_ce(0, perm.to_u32(), 1, &mut w[2..]);
-    let e2 = e2.with_a(2);
+    let (e2, _) = l1a_ce(0, perm.to_u32(), 1, &mut w[PATCH_WORDS..]);
+    let e2 = e2.with_a(PATCH_WORDS as u32);
     let mut rows = [e1, e2];
     emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w, &mut []).unwrap();
     assert_eq!(g.patches[0].refs, 1);
@@ -414,12 +417,12 @@ fn undo_restores_a_freed_chain() {
     let mut w = [0u16; 32];
 
     let (e1, _) = patch_add(1, 0, 10, &mut w[0..]);
-    let (e2, _) = patch_add(2, 1, 20, &mut w[2..]);
-    let e2 = e2.with_a(2);
-    let (e3, _) = patch_add(3, 2, 30, &mut w[4..]);
-    let e3 = e3.with_a(4);
-    let (e4, _) = l1a_ce(0, perm.to_u32(), 3, &mut w[6..]);
-    let e4 = e4.with_a(6);
+    let (e2, _) = patch_add(2, 1, 20, &mut w[PATCH_WORDS..]);
+    let e2 = e2.with_a(PATCH_WORDS as u32);
+    let (e3, _) = patch_add(3, 2, 30, &mut w[2 * PATCH_WORDS..]);
+    let e3 = e3.with_a(2 * PATCH_WORDS as u32);
+    let (e4, _) = l1a_ce(0, perm.to_u32(), 3, &mut w[3 * PATCH_WORDS..]);
+    let e4 = e4.with_a(3 * PATCH_WORDS as u32);
     let mut rows = [e1, e2, e3, e4];
     emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w, &mut []).unwrap();
     assert_eq!(taken_patches(&g), 3);
@@ -453,8 +456,8 @@ fn patch_ref_overflow_is_a_named_capacity_stall() {
     let (mut g, mut d, perm) = board();
     let mut w = [0u16; 32];
     let (e1, _) = patch_add(1, 0, 7, &mut w[0..]);
-    let (e2, _) = l1a_ce(0, perm.to_u32(), 1, &mut w[2..]);
-    let e2 = e2.with_a(2);
+    let (e2, _) = l1a_ce(0, perm.to_u32(), 1, &mut w[PATCH_WORDS..]);
+    let e2 = e2.with_a(PATCH_WORDS as u32);
     let mut rows = [e1, e2];
     emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w, &mut []).unwrap();
     g.patches[0].refs = u8::MAX;
@@ -496,8 +499,8 @@ fn refs_scan_matches_holders() {
                     continue;
                 };
                 let (e1, _) = patch_add(id, parent, step + 1, &mut w[0..]);
-                let (e2, _) = l1a_ce(ce_row as u32, perm.to_u32(), id, &mut w[2..]);
-                let e2 = e2.with_a(2);
+                let (e2, _) = l1a_ce(ce_row as u32, perm.to_u32(), id, &mut w[PATCH_WORDS..]);
+                let e2 = e2.with_a(PATCH_WORDS as u32);
                 let mut rows = [e1, e2];
                 emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w, &mut [])
                     .unwrap();
@@ -634,8 +637,8 @@ fn refs_scan_covers_the_two_seat_layout() {
 
     let mut w = [0u16; 128];
     let (e1, _) = patch_add(1, 0, 7, &mut w[0..]);
-    let (e2, _) = l1a_ce(0, perm.to_u32(), 1, &mut w[2..]);
-    let mut rows = [e1, e2.with_a(2)];
+    let (e2, _) = l1a_ce(0, perm.to_u32(), 1, &mut w[PATCH_WORDS..]);
+    let mut rows = [e1, e2.with_a(PATCH_WORDS as u32)];
     emit_batch::<NoJournal, (), S2>(&mut g, &mut d, &mut (), &mut rows, &w, &mut []).unwrap();
     assert_eq!(g.patches[0].refs, 1);
     assert_eq!(g.check_patches(), Ok(()));
@@ -649,4 +652,62 @@ fn refs_scan_covers_the_two_seat_layout() {
             counted: 1
         })
     );
+}
+
+fn sized_add(id: u8, parent: u8, template: u16, size: (i16, i16), out: &mut [u16]) -> (Event, usize) {
+    let body = PatchBody { parent, template, size: Some(size) };
+    assert!(patch_body_to_words(&body, out));
+    (Event::new(K::PatchAdd, 1).with_c(u32::from(id)).with_a(0), PATCH_WORDS)
+}
+
+/// CR 111.3, 707.2: a size is in the patch (a size with no template is
+/// allowed), the 24 bytes carry it both ways, and a negative power keeps its sign.
+#[test]
+fn a_patch_with_a_size_round_trips_its_words_and_bytes() {
+    let (mut g, mut d, _) = board();
+    let mut w = [0u16; 8];
+    let (e, n) = sized_add(1, 0, 0, (-3, 7), &mut w);
+    em(&mut g, &mut d, e, &w[..n]).unwrap();
+    let p = g.patches[0];
+    assert_eq!((p.template, p.power, p.toughness, p.flags), (0, -3, 7, PATCH_SIZE));
+    assert_eq!(patch_from_bytes(&patch_to_bytes(&p)), Some(p));
+    // A patch without a size has the flag clear and a size of 0 in the words.
+    let (e, n) = patch_add(2, 0, 9, &mut w);
+    em(&mut g, &mut d, e, &w[..n]).unwrap();
+    assert_eq!((g.patches[1].flags, g.patches[1].power), (0, 0));
+    // A free row with a size left in it is a fault `check_patches` names.
+    g.patches[2].power = 5;
+    assert_eq!(g.check_patches(), Err(PatchError::FreeNotZero(3)));
+    g.patches[2].power = 0;
+    // A flag word other than 0 or 1 is refused.
+    let (e, _) = sized_add(3, 0, 0, (1, 1), &mut w);
+    w[4] = 2;
+    assert_eq!(em(&mut g, &mut d, e, &w[..PATCH_WORDS]), Err(EmitError::BadOperand(K::PatchAdd)));
+}
+
+/// A size is lost nowhere: the rollback of a freed sized row puts the size back.
+#[test]
+fn a_sized_patch_survives_undo_and_free() {
+    let (mut g, mut d, _) = board();
+    let mut w = [0u16; 8];
+    // Add, hold by a token, mark, free by ceasing, undo: the size is back.
+    let (e, n) = sized_add(1, 0, 0, (4, 4), &mut w);
+    let mut rows = [
+        e,
+        Event::zone_move(1, 1 | (13u32 << 16), pack_dest(zone::battlefield(N), Pos::Top), Cause::Create)
+            .with_b(13 | (1 << 24))
+            .with_seat(0)
+            .with_flags(CREATE_TOKEN | CREATE_PATCH),
+    ];
+    let mut out = [ObjRef::NONE; 2];
+    emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w[..n], &mut out).unwrap();
+    let held = g.clone();
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let cease = Event::zone_move(0, out[1].to_u32(), pack_dest(zone::NONE, Pos::Top), Cause::Cease);
+    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &cease, &[]).unwrap();
+    assert_eq!(g.patches[0], Patch::ZERO);
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!((g.patches[0].power, g.patches[0].toughness), (4, 4));
+    assert!(*g == *held);
+    assert_eq!(g.check_patches(), Ok(()));
 }

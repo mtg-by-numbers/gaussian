@@ -1,0 +1,58 @@
+# An effect that sets a token's power and toughness to a number reads the
+# number once, as the token is made (CR 111.3, 208.2, 608.2h): two creatures
+# make a 2/2, when both are gone the token is still a 2/2, and a +1/+1 counter
+# (CR 122.1b) adds to the size it was made with.
+scenario a-token-made-with-a-count-keeps-its-size-when-the-count-changes
+cites 608.2h
+source cr-rule 111.3
+seats 4
+format duel
+tag token size
+def "Gnat Swarm" creature 1/1
+def "Swarm Rite" sorcery cost {G} token own "Gnat Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Marsh Vole" creature 2/2 subtype Vole
+def "Vole Sweep" sorcery cost {B} filter "creature subtype Vole" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET"
+
+[setup]
+card p1 battlefield "Marsh Vole" as @a
+card p1 battlefield "Marsh Vole" as @b
+card p1 hand "Swarm Rite" as @rite
+card p1 hand "Vole Sweep" as @sweep
+mana p1 {G}{B}
+await @swarm "Gnat Swarm"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stats @swarm 2 2
+
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+count p1 battlefield 1
+stats @swarm 2 2
+
+[actions]
+p1 op ADD_COUNTERS @swarm +1/+1 1
+
+[expect]
+stats @swarm 3 3
