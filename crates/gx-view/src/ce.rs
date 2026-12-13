@@ -26,6 +26,7 @@ mod builtin;
 pub(crate) mod cond;
 pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
 mod delta;
+pub mod ending;
 pub(crate) mod head;
 pub use builtin::{
     BUILTIN_CONTROL_ROUTINE, BUILTIN_ENTRY_COPY_ROUTINE, BUILTIN_HONE_ROUTINE,
