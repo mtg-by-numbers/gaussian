@@ -208,8 +208,14 @@ where
             take_batch(g, batch)?;
             lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch)?;
         }
-        // A ceased token's patch outlives its row for the batch's triggers.
-        let held = patch_hold::Held::take(g, rows)?;
+        // A ceased token's patch outlives its row for the batch's triggers:
+        // only a batch some trigger looks back at can need it, so any other
+        // batch scans nothing.
+        let held = if matches.as_slice().is_empty() {
+            patch_hold::Held::none()
+        } else {
+            patch_hold::Held::take(g, rows)?
+        };
         if !held.is_empty() {
             take_batch(g, batch)?;
             held.emit::<J, L, G>((g, d, log), batch, false)?;

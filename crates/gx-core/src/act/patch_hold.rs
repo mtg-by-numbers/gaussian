@@ -15,32 +15,33 @@
 //! [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_state::event::emit::copy_val;
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit};
-use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit};
+use gx_state::journal::{FullLog, Journal};
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{Cause, status};
 
 use super::ActError;
 
-/// Distinct patches one batch can hold; a batch naming more is a counted
-/// capacity stall.
-const MAX_HELD: usize = 8;
-
-/// The patches a batch's ceasing rows name, each once.
+/// The patches a batch's ceasing rows name: one bit per patch id (ids are
+/// `u8`, so four words cover the whole pool), so a batch holds any number of
+/// distinct patches and a repeated one costs nothing.
 pub(super) struct Held {
-    ids: [u8; MAX_HELD],
-    n: usize,
+    bits: [u64; 4],
 }
 
 impl Held {
+    /// The empty set.
+    pub(super) const fn none() -> Self {
+        Self { bits: [0; 4] }
+    }
+
     /// The patch of every `ZoneMove` of cause `Cease` in `rows` whose object
     /// is a token or copy with one, read before the batch's rows fold.
     /// Nothing for a batch with no such row (one scan of `rows`).
+    #[cold]
+    #[inline(never)]
     pub(super) fn take<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> Result<Self, ActError> {
-        let mut held = Self {
-            ids: [0; MAX_HELD],
-            n: 0,
-        };
+        let mut held = Self::none();
         for ev in rows {
             if ev.kind != K::ZoneMove as u8 || ev.cause != Cause::Cease as u8 {
                 continue;
@@ -56,27 +57,25 @@ impl Held {
             } else {
                 0
             };
-            if id == 0 || held.ids.iter().take(held.n).any(|&x| x == id) {
-                continue;
+            if id != 0
+                && let Some(w) = held.bits.get_mut(usize::from(id >> 6))
+            {
+                *w |= 1 << (id & 63);
             }
-            let full = EmitError::Capacity(CapacityExceeded {
-                what: Capacity::Pool,
-                need: held.n as u32 + 1,
-                free: MAX_HELD as u32,
-            });
-            let at = held
-                .ids
-                .get_mut(held.n)
-                .ok_or(ActError::Emit { row: 0, err: full })?;
-            *at = id;
-            held.n += 1;
         }
         Ok(held)
     }
 
+    /// Whether patch `id` is in the set.
+    fn has(&self, id: u8) -> bool {
+        self.bits
+            .get(usize::from(id >> 6))
+            .is_some_and(|w| w >> (id & 63) & 1 != 0)
+    }
+
     /// Whether the batch ceases nothing with a patch.
     pub(super) fn is_empty(&self) -> bool {
-        self.n == 0
+        self.bits.iter().all(|&w| w == 0)
     }
 
     /// Takes (`release` false) or gives back (`release` true) one reference
@@ -87,7 +86,7 @@ impl Held {
         batch: u16,
         release: bool,
     ) -> Result<(), ActError> {
-        for &id in self.ids.iter().take(self.n) {
+        for id in (1..=u8::MAX).filter(|&id| self.has(id)) {
             let ev = Event::new(K::PatchRef, batch)
                 .with_c(u32::from(id))
                 .with_cause(u8::from(release));
