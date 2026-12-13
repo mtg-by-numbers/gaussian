@@ -109,6 +109,17 @@ impl Build<'_> {
     }
 }
 
+/// Engine points (CR 113.2c, 603.2, 702.123b, 702.135b), cold: every later
+/// trigger of a face, or only a later enters trigger, or only a later dies
+/// trigger, is unlisted. Debug builds only.
+#[cold]
+fn unlisted_second(on: gx_prog::spell::On) -> bool {
+    use gx_prog::spell::On;
+    gx_state::mutant::on("second-instance-trigger-unlisted")
+        || (on == On::Enter && gx_state::mutant::on("second-enter-trigger-unlisted"))
+        || (on == On::Die && gx_state::mutant::on("second-die-trigger-unlisted"))
+}
+
 /// Adds the entry of one program trigger `t` of a source at `src`, slot `si`,
 /// with its batch flag (08 "Data").
 fn add_trigger(
@@ -299,7 +310,7 @@ fn add_program_triggers(
             break;
         };
         // Engine point (CR 113.2c, 603.2): a card lists only its first trigger.
-        if k > 0 && gx_state::mutant::on("second-instance-trigger-unlisted") {
+        if k > 0 && unlisted_second(t.on) {
             continue;
         }
         let code = prog.trigger_zone(card, face, k);
