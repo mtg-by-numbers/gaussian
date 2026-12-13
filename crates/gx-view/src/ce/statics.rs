@@ -103,23 +103,30 @@ fn entry_copy(f: &Facts<'_>, slot: &Slot, si: usize) -> Option<u32> {
         incarnation: slot.incarnation,
     }
     .to_u32();
-    let (_, v) =
-        f.ce.iter()
-            .enumerate()
-            .filter(|&(k, r)| {
-                !crate::derive::has(f.ce_free, k)
-                    && r.routine == BUILTIN_ENTRY_COPY_ROUTINE
-                    && r.scope == me
-            })
-            .map(|(_, r)| (r.ts, copy_val::from_regs(r.regs)))
-            .max_by_key(|&(ts, _)| ts)?;
+    let mut best: Option<(u32, u32)> = None;
+    // Only the live rows: a board with no record reads the free mask alone.
+    for (w, &free) in f.ce_free.iter().enumerate() {
+        let mut live = !free;
+        while live != 0 {
+            let k = w * 32 + live.trailing_zeros() as usize;
+            live &= live - 1;
+            if let Some(r) = f.ce.get(k)
+                && r.routine == BUILTIN_ENTRY_COPY_ROUTINE
+                && r.scope == me
+                && best.is_none_or(|(ts, _)| r.ts >= ts)
+            {
+                best = Some((r.ts, copy_val::from_regs(r.regs)));
+            }
+        }
+    }
+    let (_, v) = best?;
     (copy_val::face(v) & copy_val::PROFILE == 0).then_some(v)
 }
 
 /// [`source_face`] when a copy effect exists (CR 707.2: a copy has the statics of the card it
 /// copies, not its own), else the printed face with no record read.
 #[inline(always)]
-fn face_for(
+pub(super) fn face_for(
     f: &Facts<'_>,
     prog: &dyn Program,
     (si, slot): (usize, &Slot),

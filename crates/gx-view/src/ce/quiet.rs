@@ -249,6 +249,9 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     // flag test, not one `statics` lookup per dirty slot
     // (`Program::has_statics`).
     let statics_on = r.prog.has_statics();
+    // No record came or went since the last build (tested first), so its
+    // header tells whether an entry copy can be live (CR 707.2).
+    let copying = sp & head::special::COPY != 0;
     // CR 702.136a: a slot that entered with riot's haste since the last build.
     let riot_on = crate::ce::riot::possible(r.facts, r.prog);
     // One pass over the dirty summary: a slot dirty in `COUNTERS` is loud
@@ -269,7 +272,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
         d & watch != 0
             && ((reached && d & facet::ATTACH != 0)
                 || locked
-                || (statics_on && functions(r.facts, r.prog, si))
+                || (statics_on && functions(r.facts, r.prog, si, copying))
                 || (riot_on && crate::ce::riot::here(r.facts, si))
                 || ctl_base_moves(r, si, ctl, entry))
     })
@@ -307,7 +310,7 @@ fn ctl_base_moves(r: &Refresh<'_, '_, '_>, si: usize, ctl: bool, entry: bool) ->
 /// not phased out or face down, with a static that functions in its zone
 /// (CR 604.5, 604.6; the same tests as [`add_statics`]).
 #[inline(never)]
-fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
+fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize, copying: bool) -> bool {
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let Some(slot) = f.slots.get(si) else {
         return false;
@@ -319,7 +322,7 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     if here == 0 {
         return false;
     }
-    let (card, face) = super::statics::source_face(f, prog, slot, si);
+    let (card, face) = super::statics::face_for(f, prog, (si, slot), copying);
     let statics = prog.statics(card, face);
     if statics.is_empty() {
         return false;
