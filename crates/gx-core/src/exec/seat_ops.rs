@@ -60,7 +60,7 @@ impl Exec<'_> {
         }
         // A count past every slot only repeats drawing from an empty library;
         // capped so a draw loop stays inside the op budget.
-        let count = amount(n).min(g.regions().slots.len() as u32 + 1);
+        let mut count = amount(n).min(g.regions().slots.len() as u32 + 1);
         if count > 0 {
             self.need_flush(pc)?;
         }
@@ -81,6 +81,18 @@ impl Exec<'_> {
             };
             self.stage(Event::draw(0, s, top.map_or(0, ObjRef::to_u32)), pc)?;
             self.flush::<J, L, G>(g, d, log, pc)?;
+            // Engine point (`gx-scenario` `mutant::eng_split_one_card`): a
+            // split card drawn counts as two cards drawn.
+            if gx_state::mutant::on("split-draw-counts-two")
+                && top.is_some_and(|o| {
+                    let card = g.regions().slots.get(o.slot as usize).map(|sl| sl.card);
+                    card.is_some_and(|c| {
+                        self.work.derive.prog.layout(c) == gx_view::ce::part::layout::SPLIT
+                    })
+                })
+            {
+                count += 1;
+            }
             // CR 121.6c, 614.11b: a draw a replacement touched leaves no
             // card for an additional action; an empty library has none.
             // Engine point (`gx-scenario` `mutant::rules_scn_609_616`).
