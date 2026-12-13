@@ -123,7 +123,7 @@ impl Exec<'_> {
                     return Ok(());
                 }
                 let card = Self::imm(a);
-                self.stage_create(g, card, seat, pc)
+                self.stage_create(g, card, seat, (pc, false))
             }
             Opcode::Manifest => {
                 let kind = Self::imm(c);
@@ -156,7 +156,7 @@ impl Exec<'_> {
         g: &mut G,
         card: u16,
         seat: u8,
-        pc: u16,
+        (pc, dungeon): (u16, bool),
     ) -> Result<(), ExecError> {
         // CR 111.1, 114.1: in an open batch, slots staged by earlier creations
         // are still marked free in the store, so start past `create_floor`.
@@ -165,7 +165,14 @@ impl Exec<'_> {
             let r = g.regions();
             let slot = free_scan::first_set_from(r.free, floor, r.slots.len())
                 .ok_or(ExecError::Staging(pc))?;
-            (slot, zone::command(r.n))
+            // Engine point `dungeon-card-exiled` (CR 309.2b): wrong, a dungeon
+            // card brought into the game is put into exile.
+            let to = if dungeon && gx_state::mutant::on("dungeon-card-exiled") {
+                zone::exile(r.n)
+            } else {
+                zone::command(r.n)
+            };
+            (slot, to)
         };
         let ev = Event::zone_move(
             0,

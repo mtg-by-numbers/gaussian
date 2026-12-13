@@ -226,7 +226,7 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
         let t = e.toughness;
         if t <= 0 {
             b |= 1 << obj::TOUGHNESS;
-        } else if !indestructible && i32::from(s.damage) >= i32::from(t) {
+        } else if !indestructible && i32::from(s.damage) >= lethal_line(e.power, t) {
             b |= 1 << obj::LETHAL;
         }
         // CR 704.5h: the mark is read by this check, destroyed or not.
@@ -599,4 +599,15 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 #[inline(always)]
 pub(crate) fn region_fits(len: usize, s: usize) -> bool {
     Layout::of(len).is_some_and(|l| l.set_bytes * 8 == s)
+}
+
+/// The damage that is lethal to a creature of toughness `t` (CR 302.7). Engine
+/// point `lethal-line-is-power` (wrong): its power instead. Cold; debug only.
+#[inline(always)]
+fn lethal_line(power: i16, t: i16) -> i32 {
+    if gx_state::mutant::on("lethal-line-is-power") {
+        i32::from(power)
+    } else {
+        i32::from(t)
+    }
 }

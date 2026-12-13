@@ -153,7 +153,11 @@ fn host_fits_face(
                 && (chars::types(e) & ty::CREATURE == 0
                     || gx_state::mutant::on("equipment-creature-equips"))
         }
-        attach::FORTIFICATION => ht & LAND != 0,
+        // Engine point `fortification-stays-on-nonland` (CR 301.6): wrong, it
+        // stays on any permanent.
+        attach::FORTIFICATION => {
+            ht & LAND != 0 || gx_state::mutant::on("fortification-stays-on-nonland")
+        }
         _ => false,
     };
     fits && !protected
