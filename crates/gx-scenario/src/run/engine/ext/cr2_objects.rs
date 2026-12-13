@@ -44,6 +44,17 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         {
             g.playable(h, land::action::TURN_FACE_UP_BY_MANA as u8, f.word == "playable")
         }
+        ("graveyard-order", [Arg::Seat(s), rest @ ..]) => {
+            let want: Vec<Option<usize>> = rest
+                .iter()
+                .map(|a| if let Arg::Handle(h) = a { g.follow(h) } else { None })
+                .collect();
+            let r = g.g.regions();
+            let seg = zone::segment(r.order, r.zones, r.index, zone::graveyard(usize::from(s.0)));
+            let got: Vec<usize> = seg.iter().take(want.len()).map(|&x| usize::from(x)).collect();
+            let ok = got.len() == want.len() && got.iter().zip(&want).all(|(a, b)| Some(*a) == *b);
+            verdict(ok, format!("graveyard slots {got:?}"))
+        }
         ("lands-played", [Arg::Seat(s), Arg::Int(n)]) => {
             let got = g
                 .g

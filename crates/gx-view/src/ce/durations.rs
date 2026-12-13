@@ -48,6 +48,13 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
         {
             true
         }
+        // Engine point (CR 701.10a, 611.2a): an effect with no stated duration ends at
+        // cleanup.
+        (dur::INDEFINITE, Point::Cleanup)
+            if gx_state::mutant::on("indefinite-effect-ends-at-cleanup") =>
+        {
+            true
+        }
         (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => rec.controller() == s,
         (dur::WHILE_ON_BATTLEFIELD, _) => on_bf(rec.until).is_none(),
         // The controller is layer 2's, from `chars` (D12, 611.2b).
