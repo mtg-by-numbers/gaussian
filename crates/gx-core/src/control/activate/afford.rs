@@ -18,7 +18,9 @@ use gx_prog::spell::{Ability, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{Ctx, GameStore, Met, StepError, costs, try_potential_met};
+use super::{
+    Ctx, GameStore, Met, StepError, costs, try_potential_into_without_life, try_potential_met,
+};
 use crate::mana::{self, Supply};
 use gx_state::zone::{self, status};
 use gx_view::act_sets;
@@ -288,6 +290,21 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let reserved = (ab.tap
         && (is_source(cx, seat, slot)? || Afford::has_tap_pool(&mut af.tap_pool, cx, seat)?))
     .then_some(slot);
+    // The energy the ability's own cost takes is not there for a mana
+    // ability to pay (CR 118.10, 107.14): its supply is walked without it.
+    let energy = super::potential::spend(ab).1;
+    // Engine point (CR 118.10): wrong, the walk sees the whole count.
+    if energy > 0 && !gx_state::mutant::on("energy-ability-not-reserved") {
+        let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
+        try_potential_into_without_life(
+            cx,
+            seat,
+            ([reserved, None], lost.as_ref()),
+            (0, energy),
+            (&mut s, None),
+        )?;
+        return Ok(mana::pays(&s, &t, admit));
+    }
     if reserved.is_some() || lost.is_some() {
         // Is there another supply without these sources? `known` tells from `pot`
         // where the walk less them is the same one, a built-short `pot` too.

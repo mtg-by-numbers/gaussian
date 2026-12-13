@@ -14,6 +14,10 @@ group! {
     /// Two mana abilities that each cost energy are each judged against the
     /// whole count, not the one count they share (wrong, CR 118.10, 107.14).
     ManaEnergyBudgetIgnored,
+    /// An activated ability's own energy is not taken from what its mana
+    /// abilities may spend, so the one count is spent twice (wrong,
+    /// CR 118.10, 107.14).
+    AbilityEnergyNotReserved,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -21,6 +25,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EnergyCostOfferedShort, "energy-cost-offered-short"),
     (M::EnergyCostTakesOne, "energy-cost-takes-one"),
     (M::ManaEnergyBudgetIgnored, "energy-budget-ignored"),
+    (M::AbilityEnergyNotReserved, "energy-ability-not-reserved"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -49,6 +54,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.10", "107.14"],
         &["two-energy-lands-with-one-energy-make-one-mana"],
     ),
+    (
+        M::AbilityEnergyNotReserved,
+        &["118.10", "107.14"],
+        &["an-energy-ability-leaves-the-energy-its-own-mana-needs"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -56,4 +66,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnergyCostOfferedShort, "gx-core::control::activate"),
     (M::EnergyCostTakesOne, "gx-core::control::activate"),
     (M::ManaEnergyBudgetIgnored, "gx-core::control::activate"),
+    (M::AbilityEnergyNotReserved, "gx-core::control::activate"),
 ];

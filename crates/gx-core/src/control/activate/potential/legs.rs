@@ -156,7 +156,7 @@ impl<'a> Budget<'a> {
     pub(super) const fn new(extra_life: u32) -> Budget<'static> {
         Budget {
             life: LifeBudget::new(extra_life),
-            energy: EnergyBudget::new(),
+            energy: EnergyBudget::new(0),
             legs_touched: false,
             skip: None,
             pools: None,
@@ -165,11 +165,18 @@ impl<'a> Budget<'a> {
             n_starved: 0,
         }
     }
+    /// The walk with `n` energy counters already claimed by an ability's own
+    /// cost (CR 118.10).
+    #[inline]
+    pub(super) const fn spent_energy(mut self, n: u32) -> Self {
+        self.energy = EnergyBudget::new(n);
+        self
+    }
     #[inline]
     pub(super) fn with_skip(extra_life: u32, skip: &'a dyn SkipCheck) -> Self {
         Self {
             life: LifeBudget::new(extra_life),
-            energy: EnergyBudget::new(),
+            energy: EnergyBudget::new(0),
             legs_touched: false,
             skip: Some(skip),
             pools: None,
