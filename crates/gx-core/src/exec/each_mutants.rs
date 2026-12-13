@@ -48,3 +48,14 @@ pub(super) fn lost_creature<D: Buffer + ?Sized>(d: &D, si: usize) -> bool {
 pub(super) fn group_recheck() -> bool {
     gx_state::mutant::on("group-member-rechecks-type")
 }
+
+/// Whether the `each` loop skips slot `s`: an empty slot or a phased-out
+/// object, and, as a wrong engine (`library-count-own-only`, CR 401.3), a
+/// card in a library other than the counting controller's.
+pub(super) fn unseen(s: &gx_state::store::d01_store_identity_zones::Slot, controller: u8) -> bool {
+    s.zone == gx_state::zone::NONE
+        || s.status & gx_state::zone::status::PHASED_OUT != 0
+        || (s.zone == gx_state::zone::library(usize::from(s.owner()))
+            && s.owner() != controller
+            && gx_state::mutant::on("library-count-own-only"))
+}
