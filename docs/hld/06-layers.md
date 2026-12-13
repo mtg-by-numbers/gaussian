@@ -1,6 +1,6 @@
 # Continuous effects and layers
 
-`chars` is refreshed, never rebuilt: only the re-derive set is walked through the CR 613 layers (target: dependency order; see [Approximations](#approximations)). A transition that writes nothing a layer reads costs one AND.
+`chars` is refreshed, never rebuilt: only the re-derive set is walked through the CR 613 layers (dependency order for layers 2, 4, 5, 6 and 7; see [Approximations](#approximations)). A transition that writes nothing a layer reads costs one AND.
 
 <div class="stats"><div class="stat"><span class="stat-q">Cost when nothing moved</span><span class="stat-v">1</span><span class="stat-u">64-bit AND</span></div><div class="stat"><span class="stat-q">Entries</span><span class="stat-v">1</span><span class="stat-u">per slot, with a signature</span></div><div class="stat"><span class="stat-q">Refresh order</span><span class="stat-v">3</span><span class="stat-u">ce, then chars, then indexes</span></div><div class="stat"><span class="stat-q">Dependency graph</span><span class="stat-v">613.8</span><span class="stat-u">target: per layer</span></div></div>
 
@@ -1198,10 +1198,15 @@ within one store.
   type and the follower comparison excludes such a game as `i16-bound`
   (`tools/xengine/parity/parity.py`, #3015) instead of counting it as a
   difference.
-- **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
-  filters that depend on same-layer writes — layer-7 P/T compares (see
-  [Static scopes](#static-scopes)) — remain refused at compile time until the
-  dependency graph is built.
+- **A static filter comparing power or toughness refused in layers 1 to 7 (CR 613.8a).**
+  `chars` orders layers 2, 4, 5, 6 and 7 by dependency (trial application,
+  loops by timestamp, a re-test after each application, 613.8, 613.8a to
+  613.8c), but the compiler still refuses a static filter that compares power
+  or toughness in a layer 1 to 7 part (`engine:static filter compare`, see
+  [Static scopes](#static-scopes)); a rules-layer part takes it. The walk
+  enters the dependency path only when `ce` sets one of five header bits;
+  `tests/dependency_gates.rs` derives seeded random boards with the bits as
+  `ce` sets them and with all five forced open and compares every `ChEntry`.
 
 ## How the reference engines do it
 
