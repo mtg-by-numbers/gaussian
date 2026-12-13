@@ -93,7 +93,7 @@ use crate::json::Value;
 use crate::ogram::{FaceRec, Release};
 use cache::verdicts_cache_path;
 pub use case::CaseMarks;
-use census::{MEMO_INIT, MEMO_VERDICTS, census_beside, memo_get, memo_put};
+use census::{MEMO_INIT, MEMO_LOWERED, MEMO_VERDICTS, census_beside, memo_get, memo_put};
 pub use census_out::census_into;
 pub use class::ClassLevel;
 pub(crate) use dedup::{keyword_redundant, push_ability};
@@ -107,7 +107,7 @@ pub use index::cached_shared;
 pub use kinds::LOWERED;
 use kinds::{LOWERED_PREFIX, lowered};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// A refusal: the kind name (or shape reason) that stops a card.
 pub type Refusal = String;
@@ -394,6 +394,47 @@ pub fn census(rel: &Release) -> Result<(Census, Vec<Lowered>), crate::ogram::Err
 pub fn census_with_tokens(rel: &Release) -> Result<CensusRun, crate::ogram::Error> {
     census_beside(rel, true)
 }
+
+/// [`CensusRun`] as the process's one shared pass (the cards and verdicts are
+/// the same allocations [`cached_shared`] and [`verdicts_shared`] return).
+pub struct SharedRun {
+    /// Aggregate census counts and refusing kinds.
+    pub census: Census,
+    /// Every lowered pool card, in Oracle-id order.
+    pub cards: Arc<Vec<Lowered>>,
+    /// Every pool card's refusal kinds by Oracle id (empty when lowered).
+    pub verdicts: Arc<Verdicts>,
+    /// Non-empty token-making profiles per pool face: `(oracle_id, profiles)`.
+    pub token_faces: Vec<(String, Vec<String>)>,
+}
+
+/// [`census_with_tokens`] once per process and release directory: the first
+/// call walks the pool faces, later calls (concurrent ones wait for it) return
+/// the same run, so a test program holds one census, not one per test.
+pub fn census_with_tokens_shared(rel: &Release) -> Result<Arc<SharedRun>, crate::ogram::Error> {
+    type Memo = Vec<(std::path::PathBuf, Arc<SharedRun>)>;
+    static RUNS: Mutex<Memo> = Mutex::new(Vec::new());
+    let find = || memo_get(&RUNS, rel.dir());
+    if let Some(r) = find() {
+        return Ok(r);
+    }
+    let _guard = RUNS_INIT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(r) = find() {
+        return Ok(r);
+    }
+    let run = census_with_tokens(rel)?;
+    let cards = memo_get(&MEMO_LOWERED, rel.dir()).unwrap_or_else(|| Arc::new(run.cards));
+    let verdicts = memo_get(&MEMO_VERDICTS, rel.dir()).unwrap_or_else(|| Arc::new(run.verdicts));
+    let shared = Arc::new(SharedRun {
+        census: run.census,
+        cards,
+        verdicts,
+        token_faces: run.token_faces,
+    });
+    memo_put(&RUNS, rel.dir(), Arc::clone(&shared));
+    Ok(shared)
+}
+static RUNS_INIT: Mutex<()> = Mutex::new(());
 
 /// Every pool card's refusal kinds by Oracle id, empty when it lowers: the
 /// same verdicts as [`census`], per card, for the per-card status writer

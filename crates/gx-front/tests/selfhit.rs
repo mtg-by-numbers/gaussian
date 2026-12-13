@@ -88,7 +88,7 @@ fn pool_has_no_unlisted_self_damage() {
         return;
     };
     let rel = gx_front::ogram::Release::open(&dir).expect("pinned release");
-    let text = rel.rules_text().expect("rules text");
+    let text = rel.rules_text_shared().expect("rules text");
     let mut seen = Vec::new();
     let mut corrected = false;
     rel.faces(|f, _| {

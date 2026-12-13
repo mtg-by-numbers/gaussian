@@ -18,7 +18,7 @@ fn no_pool_card_loses_the_controller_of_its_tap_choice() {
         return;
     };
     let rel = gx_front::ogram::Release::open(&dir).expect("pinned release");
-    let text = rel.rules_text().expect("rules text");
+    let text = rel.rules_text_shared().expect("rules text");
     let (mut lost, mut read) = (Vec::new(), false);
     rel.faces(|f, _| match lower::lower(f) {
         Err(e) if e.starts_with("shape:tap any controller") => lost.push(f.oracle_id.clone()),

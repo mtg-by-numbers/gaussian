@@ -13,7 +13,8 @@ fn census_of_the_pool() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let (c, cards) = lower::census(&rel).expect("the faces decode");
+    let run = lower::census_with_tokens_shared(&rel).expect("the faces decode");
+    let (c, cards) = (&run.census, &run.cards);
     print!("{}", c.report(20));
     assert_eq!(c.lowerable, cards.len());
     assert_eq!(

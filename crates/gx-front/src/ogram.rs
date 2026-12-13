@@ -73,6 +73,12 @@ pub enum Error {
     Gzip(inflate::Error),
 }
 
+impl From<inflate::Error> for Error {
+    fn from(e: inflate::Error) -> Self {
+        Self::Gzip(e)
+    }
+}
+
 /// The run-time variable naming the release directory (absolute; it holds
 /// `manifest.json`), used by Cargo, developer shells and tools.
 pub const DIR_ENV: &str = "GX_ORACLE_DIR";
@@ -310,23 +316,73 @@ impl Release {
         })
     }
 
+    /// The packed bytes of `file`, their hash checked against `sha`: read and
+    /// hashed once per process and directory, then shared (the packed archives
+    /// are small; the inflated text is the large thing and is never held).
+    fn packed(&self, file: &'static str, sha: &str) -> Result<Arc<Vec<u8>>, Error> {
+        type Memo = Vec<(PathBuf, &'static str, Arc<Vec<u8>>)>;
+        static MEMO: Mutex<Memo> = Mutex::new(Vec::new());
+        let find = || {
+            MEMO.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .find(|(d, f, _)| d == &self.dir && *f == file)
+                .map(|(_, _, v)| Arc::clone(v))
+        };
+        if let Some(v) = find() {
+            return Ok(v);
+        }
+        let gz = read(&self.dir.join(file))?;
+        if sha256::hex(&gz) != sha {
+            return Err(Error::Hash(file));
+        }
+        // The bytes hash to the pin, so a held copy of the same file from
+        // another directory is these bytes: share it, hold one per process.
+        let mut memo = MEMO.lock().unwrap_or_else(|e| e.into_inner());
+        let held = memo
+            .iter()
+            .find(|(_, f, _)| *f == file)
+            .map(|(_, _, v)| Arc::clone(v));
+        let gz = held.unwrap_or_else(|| Arc::new(gz));
+        memo.push((self.dir.clone(), file, Arc::clone(&gz)));
+        Ok(gz)
+    }
+
+    /// Calls `f` on each line of `file`, parsed, in order. The packed bytes'
+    /// hash is checked before the first line is handed out; the archive is
+    /// inflated in pieces, so a call holds one piece, one partial line and
+    /// the value in hand, never the whole text.
     fn lines(
         &self,
         file: &'static str,
         sha: &str,
         mut f: impl FnMut(Value, &[u8]) -> Result<(), Error>,
     ) -> Result<usize, Error> {
-        let gz = read(&self.dir.join(file))?;
-        if sha256::hex(&gz) != sha {
-            return Err(Error::Hash(file));
-        }
-        let text = inflate::gunzip(&gz).map_err(Error::Gzip)?;
-        drop(gz);
-        let mut n = 0;
-        for line in text.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
-            f(json::parse(line).map_err(|e| Error::Json(file, e))?, line)?;
-            n += 1;
-        }
+        let gz = self.packed(file, sha)?;
+        let (mut n, mut carry) = (0, Vec::new());
+        let mut each = |line: &[u8]| -> Result<(), Error> {
+            if !line.is_empty() {
+                f(json::parse(line).map_err(|e| Error::Json(file, e))?, line)?;
+                n += 1;
+            }
+            Ok(())
+        };
+        inflate::gunzip_with(&gz, |piece: &[u8]| -> Result<(), Error> {
+            let mut rest = piece;
+            while let Some(i) = rest.iter().position(|&c| c == b'\n') {
+                if carry.is_empty() {
+                    each(&rest[..i])?;
+                } else {
+                    carry.extend_from_slice(&rest[..i]);
+                    each(&carry)?;
+                    carry.clear();
+                }
+                rest = &rest[i + 1..];
+            }
+            carry.extend_from_slice(rest);
+            Ok(())
+        })?;
+        each(&carry)?;
         Ok(n)
     }
 
@@ -407,10 +463,10 @@ impl Release {
             Ok(())
         })?;
         let index = SourceIndex {
-            pool,
-            legalities,
-            rules_text,
-            color_identities,
+            pool: Arc::new(pool),
+            legalities: Arc::new(legalities),
+            rules_text: Arc::new(rules_text),
+            color_identities: Arc::new(color_identities),
         };
         source_cache::write(&self.dir, &index);
         let index = Arc::new(index);
@@ -422,8 +478,10 @@ impl Release {
 
     /// The pool: Oracle ids of the snapshot's cards that have a `legal`,
     /// `restricted` or `banned` status in any of [`LEGALITY_FORMATS`] (per D23).
+    ///
+    /// An owned copy (cloned per call); [`Release::pool_shared`] shares one.
     pub fn pool(&self) -> Result<BTreeSet<String>, Error> {
-        Ok(self.source_index()?.pool.clone())
+        Ok((*self.source_index()?.pool).clone())
     }
 
     /// Each snapshot card's legality status codes by Oracle id (the
@@ -431,19 +489,40 @@ impl Release {
     /// order (the legality word's field order, 15 "Legality word"): `legal`
     /// 1, `restricted` 2, `banned` 3, anything else (or absent) 0.
     pub fn legalities(&self) -> Result<BTreeMap<String, [u8; 7]>, Error> {
-        Ok(self.source_index()?.legalities.clone())
+        Ok((*self.source_index()?.legalities).clone())
     }
 
     /// Rules text by Oracle id for every pool card (multi-face cards joined by
     /// `\n//\n`), from the same cached snapshot pass as [`Release::pool`].
     pub fn rules_text(&self) -> Result<BTreeMap<String, String>, Error> {
-        Ok(self.source_index()?.rules_text.clone())
+        Ok((*self.source_index()?.rules_text).clone())
     }
 
     /// WUBRG colour-identity bits by Oracle id for every pool card, from the
     /// same cached snapshot pass as [`Release::pool`].
     pub fn color_identities(&self) -> Result<BTreeMap<String, u8>, Error> {
-        Ok(self.source_index()?.color_identities.clone())
+        Ok((*self.source_index()?.color_identities).clone())
+    }
+
+    /// [`Release::pool`] as the process's one shared copy: every call returns the
+    /// same allocation, nothing is cloned.
+    pub fn pool_shared(&self) -> Result<Arc<BTreeSet<String>>, Error> {
+        Ok(Arc::clone(&self.source_index()?.pool))
+    }
+
+    /// [`Release::legalities`] as the shared copy (see [`Release::pool_shared`]).
+    pub fn legalities_shared(&self) -> Result<Arc<BTreeMap<String, [u8; 7]>>, Error> {
+        Ok(Arc::clone(&self.source_index()?.legalities))
+    }
+
+    /// [`Release::rules_text`] as the shared copy (see [`Release::pool_shared`]).
+    pub fn rules_text_shared(&self) -> Result<Arc<BTreeMap<String, String>>, Error> {
+        Ok(Arc::clone(&self.source_index()?.rules_text))
+    }
+
+    /// [`Release::color_identities`] as the shared copy (see [`Release::pool_shared`]).
+    pub fn color_identities_shared(&self) -> Result<Arc<BTreeMap<String, u8>>, Error> {
+        Ok(Arc::clone(&self.source_index()?.color_identities))
     }
 
     /// The directory the release was opened from.
@@ -475,10 +554,10 @@ pub fn in_pool(codes: [u8; 7]) -> bool {
 }
 
 struct SourceIndex {
-    pool: BTreeSet<String>,
-    legalities: BTreeMap<String, [u8; 7]>,
-    rules_text: BTreeMap<String, String>,
-    color_identities: BTreeMap<String, u8>,
+    pool: Arc<BTreeSet<String>>,
+    legalities: Arc<BTreeMap<String, [u8; 7]>>,
+    rules_text: Arc<BTreeMap<String, String>>,
+    color_identities: Arc<BTreeMap<String, u8>>,
 }
 
 fn source_color_identity(r: &Value) -> Option<u8> {

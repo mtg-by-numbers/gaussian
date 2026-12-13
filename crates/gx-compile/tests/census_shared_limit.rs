@@ -25,10 +25,10 @@ fn a_split_ability_with_a_limit_has_rows_that_share_it() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let run = lower::census_with_tokens(&rel).expect("the faces decode");
+    let run = lower::census_with_tokens_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let (mut split, mut broken) = (0, Vec::new());
-    for l in &run.cards {
+    for l in run.cards.iter() {
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels

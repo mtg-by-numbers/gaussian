@@ -14,6 +14,7 @@ use super::{SOURCE_SHA256, SourceIndex};
 use crate::lower::cache::{seal, unseal, write_atomic};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// The pool rule the cache holds; a new rule renames the file, so a cache built
 /// under an older rule is never read (`p3`: any tracked paper format, legal,
@@ -42,7 +43,7 @@ pub(super) fn read(dir: &Path) -> Option<SourceIndex> {
 /// silently (a read-only release keeps reading without one).
 pub(super) fn write(dir: &Path, index: &SourceIndex) {
     let mut body = String::new();
-    for (id, codes) in &index.legalities {
+    for (id, codes) in index.legalities.iter() {
         body.push_str("L\t");
         escape(&mut body, id);
         body.push('\t');
@@ -51,19 +52,19 @@ pub(super) fn write(dir: &Path, index: &SourceIndex) {
         }
         body.push('\n');
     }
-    for id in &index.pool {
+    for id in index.pool.iter() {
         body.push_str("P\t");
         escape(&mut body, id);
         body.push('\n');
     }
-    for (id, bits) in &index.color_identities {
+    for (id, bits) in index.color_identities.iter() {
         body.push_str("C\t");
         escape(&mut body, id);
         body.push('\t');
         body.push_str(&format!("{bits:02x}"));
         body.push('\n');
     }
-    for (id, text) in &index.rules_text {
+    for (id, text) in index.rules_text.iter() {
         body.push_str("R\t");
         escape(&mut body, id);
         body.push('\t');
@@ -151,9 +152,9 @@ fn parse(text: &str) -> Option<SourceIndex> {
         }
     }
     (!pool.is_empty() && !legalities.is_empty()).then_some(SourceIndex {
-        pool,
-        legalities,
-        rules_text,
-        color_identities,
+        pool: Arc::new(pool),
+        legalities: Arc::new(legalities),
+        rules_text: Arc::new(rules_text),
+        color_identities: Arc::new(color_identities),
     })
 }

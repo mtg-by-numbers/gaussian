@@ -66,6 +66,53 @@ mod inflate {
         bad[22] ^= 1;
         assert_eq!(gunzip(&bad), Err(Error::Check));
     }
+
+    /// A gzip of `data` as stored blocks (65535 bytes each), several members.
+    fn stored_members(data: &[u8], per_member: usize) -> Vec<u8> {
+        let mut g = Vec::new();
+        for member in data.chunks(per_member) {
+            g.extend_from_slice(&[0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3]);
+            let blocks: Vec<&[u8]> = member.chunks(65535).collect();
+            for (i, b) in blocks.iter().enumerate() {
+                g.push(u8::from(i + 1 == blocks.len()));
+                g.extend_from_slice(&(b.len() as u16).to_le_bytes());
+                g.extend_from_slice(&(!(b.len() as u16)).to_le_bytes());
+                g.extend_from_slice(b);
+            }
+            g.extend_from_slice(&crc32(member).to_le_bytes());
+            g.extend_from_slice(&(member.len() as u32).to_le_bytes());
+        }
+        g
+    }
+
+    /// The text comes out in pieces, in order, none of them the whole text:
+    /// a reader holds a window, not the inflated archive.
+    #[test]
+    fn a_large_member_comes_out_in_pieces() {
+        let data: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();
+        let g = stored_members(&data, 1_700_000);
+        let (mut back, mut biggest, mut pieces) = (Vec::new(), 0, 0);
+        gunzip_with(&g, |p| {
+            back.extend_from_slice(p);
+            biggest = biggest.max(p.len());
+            pieces += 1;
+            Ok::<(), Error>(())
+        })
+        .expect("the members decode");
+        assert_eq!(back, data);
+        assert!(pieces > 4, "the text arrives in {pieces} pieces");
+        assert!(biggest < 600_000, "a piece is {biggest} bytes");
+        assert_eq!(gunzip(&g).as_deref(), Ok(&data[..]));
+    }
+
+    #[test]
+    fn a_damaged_late_member_is_still_refused() {
+        let data: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();
+        let mut g = stored_members(&data, 1_700_000);
+        let n = g.len();
+        g[n - 8] ^= 1;
+        assert_eq!(gunzip(&g), Err(Error::Check));
+    }
 }
 
 mod sha256 {

@@ -21,6 +21,7 @@ gx_alloc::install!();
 use gx_front::census::Census;
 use gx_front::{lower, ogram};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// Top refusing kinds printed.
 const TOP: usize = 20;
@@ -108,8 +109,8 @@ fn census_ratchet() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let run = lower::census_with_tokens(&rel).expect("the faces decode");
-    let (front, cards) = (run.census, run.cards);
+    let run = lower::census_with_tokens_shared(&rel).expect("the faces decode");
+    let (front, cards) = (&run.census, Arc::clone(&run.cards));
     // The pipeline census: the front end's refusals, then the compiler's.
     let mut c = Census::default();
     for (k, n) in &front.refusing {
@@ -121,7 +122,7 @@ fn census_ratchet() {
     let mut families = std::collections::BTreeMap::<&str, usize>::new();
     let mut layouts = std::collections::BTreeMap::<gx_ir::card::Layout, usize>::new();
     let st = gx_compile::filter::Subtypes::default();
-    for l in &cards {
+    for l in cards.iter() {
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels

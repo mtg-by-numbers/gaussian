@@ -19,12 +19,12 @@ fn pool_matches_any_tracked_format_status() {
         return;
     };
     let rel = Release::open(&dir).expect("the pinned release checks");
-    let pool = rel.pool().expect("the pool builds");
-    let legalities = rel.legalities().expect("legalities build");
+    let pool = rel.pool_shared().expect("the pool builds");
+    let legalities = rel.legalities_shared().expect("legalities build");
 
     let mut commander_banned_in_pool = 0usize;
     let mut outside_pool = 0usize;
-    for (id, codes) in &legalities {
+    for (id, codes) in legalities.iter() {
         let tracked = codes.iter().any(|&c| c != 0);
         assert_eq!(
             pool.contains(id),
