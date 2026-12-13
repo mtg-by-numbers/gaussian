@@ -7,13 +7,13 @@ use super::snapshot::{resolve_dest, resolve_obj};
 use super::{CoreEngine, Either, Game, Layout};
 use gx_core::control as ctl;
 
-/// A regeneration shield row's recipient (an `ObjRef` word) and how many rows
-/// equal to it stand.
+/// A permanent with regeneration shields (an `ObjRef` word) and how many: the
+/// engine never asks which one is used, whatever made them (CR 701.19a).
 pub type ShieldGroup = (u32, u8);
 
 impl CoreEngine {
-    /// The regeneration shields standing now, grouped by recipient and by
-    /// equal rows; `None` before a setup.
+    /// The regeneration shields standing now, counted by recipient; `None`
+    /// before a setup.
     pub fn regen_shields(&mut self) -> Option<Vec<ShieldGroup>> {
         match &mut self.game {
             Some(Either::N2(g)) => Some(g.regen_shields()),
@@ -75,7 +75,7 @@ impl<G: Layout> Game<G> {
     fn regen_shields(&mut self) -> Vec<ShieldGroup> {
         use gx_state::event::emit::shield_flag;
         let r = self.g.regions();
-        let live: Vec<_> = r
+        let live = r
             .shields
             .iter()
             .enumerate()
@@ -86,15 +86,13 @@ impl<G: Layout> Game<G> {
                         .get(k / 32)
                         .is_some_and(|w| w & (1 << (k % 32)) == 0)
             })
-            .map(|(_, s)| *s)
-            .collect();
+            .map(|(_, s)| s.recipient);
         let mut out: Vec<ShieldGroup> = Vec::new();
-        for (i, s) in live.iter().enumerate() {
-            if live[..i].iter().any(|p| p == s) {
-                continue;
+        for who in live {
+            match out.iter_mut().find(|g| g.0 == who) {
+                Some(g) => g.1 = g.1.saturating_add(1),
+                None => out.push((who, 1)),
             }
-            let n = live.iter().filter(|p| *p == s).count();
-            out.push((s.recipient, u8::try_from(n).unwrap_or(u8::MAX)));
         }
         out
     }
