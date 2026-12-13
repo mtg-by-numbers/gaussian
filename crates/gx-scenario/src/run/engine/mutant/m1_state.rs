@@ -17,12 +17,17 @@ group! {
     /// "when you control no other creatures" never holds while the source is
     /// in play (wrong, CR 603.8, 109.2).
     StateCountKeepsSource,
+    /// A state trigger is checked only when a player would get priority, not
+    /// after each batch: a state that lasts between two batches of one
+    /// resolution is never heard (wrong, CR 603.8).
+    StateAtPriorityOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::StateRepends, "state-trigger-repends"),
     (M::MovesGoneSource, "pay-moves-gone-source"),
+    (M::StateAtPriorityOnly, "state-trigger-only-at-priority"),
 ];
 
 /// The `gx_compile::toggle` name of the wrong compile (`cr_compile`'s
@@ -30,7 +35,7 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::StateCountKeepsSource => Some("state-count-keeps-source"),
-        M::StateRepends | M::MovesGoneSource => None,
+        M::StateRepends | M::MovesGoneSource | M::StateAtPriorityOnly => None,
     }
 }
 
@@ -55,6 +60,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-state-trigger-over-a-count-pends-once-and-still-resolves"],
     ),
     (
+        M::StateAtPriorityOnly,
+        &["603.8"],
+        &["a-state-trigger-hears-a-state-that-lasts-only-during-a-resolution"],
+    ),
+    (
         M::MovesGoneSource,
         &["400.7"],
         &["a-state-trigger-whose-source-left-in-response-gains-nothing"],
@@ -64,6 +74,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::StateRepends, "gx-core::trigger::check_state"),
+    (M::StateAtPriorityOnly, "gx-core::act::commit"),
     (M::MovesGoneSource, "gx-core::exec::pay::pay_resolve"),
     (M::StateCountKeepsSource, "gx-compile::layout::statetrig"),
 ];

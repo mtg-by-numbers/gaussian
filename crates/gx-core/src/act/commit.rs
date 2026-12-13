@@ -60,7 +60,19 @@ where
     let mut watch_died = None;
     let mut pre = tally::Pre::none(&mut watch_died);
     tally::scan(g, d, pcx, rows, &mut pre)?;
-    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre))
+    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre))?;
+    // CR 603.8: a state trigger hears the state after each batch, not only at
+    // priority; a state true between two batches of one resolution counts.
+    // Costs one word read while no state entry is live.
+    if !rows.is_empty()
+        && crate::trigger::state_live(&*d)
+        && !gx_state::mutant::on("state-trigger-only-at-priority")
+        // The wrong hold test of `StateRepends` is measured at priority alone.
+        && !crate::trigger::program::repends()
+    {
+        crate::trigger::check_state::<J, L, G>(g, d, log, pcx).map_err(ActError::Trigger)?;
+    }
+    Ok(())
 }
 
 fn commit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(

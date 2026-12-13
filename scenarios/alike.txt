@@ -26,7 +26,6 @@ CommanderRangeOfInfluenceOne FfaAttacksLeftOnly CommanderRangeOfInfluenceOne: bo
 CommanderReturnLost CommanderReturnNotRecorded CommanderReturnLost: return bit cleared after each action; CommanderReturnNotRecorded: return bit never set at the move
 ConstructedSizeIgnored DeckMinFiftyNine ConstructedSizeIgnored: no deck size limits; DeckMinFiftyNine: deck minimum one card short
 ControllerKeptOffBattlefield GraveyardControllerNotOwner ControllerKeptOffBattlefield: old controller kept off the battlefield; GraveyardControllerNotOwner: controller set to the next seat after a move
-CopyFreesStateMark StateRepends CopyFreesStateMark: copy leaving frees the original mark; StateRepends: hold test lets a second copy pend
 CountsWalkers OnceACreature CountsWalkers: planeswalker attack counts as a player; OnceACreature: trigger opens for each attacking creature
 CoupledFilterFirstColourOnly CoupledFilterTapOnly CoupledFilterFirstColourOnly: reads only the first colour row; CoupledFilterTapOnly: requires tap and empty cost legs
 CreatureSagaNoChapters CreatureSagaNoLoreCounter CreatureSagaNoChapters: chapter triggers skipped for a creature saga; CreatureSagaNoLoreCounter: no lore counter at precombat main

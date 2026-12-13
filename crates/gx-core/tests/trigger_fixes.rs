@@ -293,7 +293,13 @@ fn trigger_state_record_is_freed_after_it_resolves() {
     w.place();
     assert_eq!(w.stack().len(), 1);
     assert_eq!(w.g.trig_free[0] & 1, 0, "the record is held on the stack");
-    let top = w.top();
+    // The state is false when it resolves: the pop's own check pends nothing.
+    w.create(0, stub::VANILLA);
+    let top = w.stack()[0];
+    let top = ObjRef {
+        slot: top,
+        incarnation: w.g.slots[top as usize].incarnation,
+    };
     let mut pcx = PullCx::new(&PROG, &mut *w.x);
     let _ = trigger::resolve::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx, top);
     assert_eq!(armed.disarm(), 0);
@@ -519,6 +525,16 @@ impl gx_state::journal::FullLog for PendCount {
     }
 }
 
+/// Used pending rows (no allocation).
+fn pend_rows(w: &World) -> u32 {
+    w.g.pending_free.iter().map(|x| x.count_zeros()).sum::<u32>() - tail_bits(w)
+}
+
+/// The unused high bits of the last pending-free word.
+fn tail_bits(w: &World) -> u32 {
+    (w.g.pending_free.len() * 32 - w.g.pending.len()) as u32
+}
+
 /// CR 603.8, 707.10: a copy of a state trigger on the stack carries the
 /// original's `stack_source` and `stack_ability` plus `status::COPY`. When
 /// the copy leaves the stack, `PopStack` leaves the source's `on_stack` mark
@@ -531,15 +547,8 @@ fn popping_state_trigger_copy_keeps_mark_until_original_leaves() {
     w.create(0, stub::NO_CREATURES);
     let mut log = PendCount(0);
     let armed = gx_alloc::check::arm();
-    {
-        let mut pcx = PullCx::new(&PROG, &mut *w.x);
-        let pended = trigger::check_state::<gx_state::journal::Full, PendCount, St>(
-            &mut w.g, &mut w.d, &mut log, &mut pcx,
-        )
-        .expect("initial check_state");
-        assert_eq!(pended, 1);
-    }
-    assert_eq!(log.0, 1);
+    // The batch that created the source checked the state itself (CR 603.8).
+    assert_eq!(pend_rows(&w), 1);
     w.place();
     assert_eq!(w.stack().len(), 1);
     let orig = w.top();
@@ -577,29 +586,14 @@ fn popping_state_trigger_copy_keeps_mark_until_original_leaves() {
             "copy leaving must not free the state-trigger mark"
         );
     }
-    assert_eq!(
-        log.0, 1,
-        "TriggerPend count stays 1 while original is on stack"
-    );
-    assert!(w.used().is_empty());
+    assert_eq!(pend_rows(&w), 0);
 
     let pop_orig = Event::new(K::PopStack, 0)
         .with_a(orig.to_u32())
         .with_cause(Cause::Resolve as u8);
     w.act(&[pop_orig]);
     assert!(w.stack().is_empty());
-    {
-        let mut pcx = PullCx::new(&PROG, &mut *w.x);
-        let pended = trigger::check_state::<gx_state::journal::Full, PendCount, St>(
-            &mut w.g, &mut w.d, &mut log, &mut pcx,
-        )
-        .expect("check_state after original left");
-        assert_eq!(
-            pended, 1,
-            "original leaving clears the mark so it pends again"
-        );
-    }
+    // The batch that popped the original cleared the mark and pended again.
+    assert_eq!(pend_rows(&w), 1, "original leaving: it pends again");
     assert_eq!(armed.disarm(), 0);
-    assert_eq!(log.0, 2);
-    assert_eq!(w.used().len(), 1);
 }

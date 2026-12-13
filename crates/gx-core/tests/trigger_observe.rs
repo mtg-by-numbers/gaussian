@@ -450,6 +450,9 @@ fn trigger_state_once_until_it_leaves() {
         let mut pcx = PullCx::new(&Prog, &mut *w.x);
         trigger::check_state::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx).unwrap()
     };
+    // The batch that created the source pended it (CR 603.8): one row.
+    let rows = |w: &World| w.g.pending_free.iter().map(|x| x.count_zeros()).sum::<u32>();
+    let tail = rows(&w) - 1;
     let first = state(&mut w);
     let again = state(&mut w);
     {
@@ -470,7 +473,9 @@ fn trigger_state_once_until_it_leaves() {
     trigger::resolve::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx, obj).unwrap();
     let after = state(&mut w);
     assert_eq!(armed.disarm(), 0);
-    assert_eq!((first, again, on_stack, after), (1, 0, 0, 1));
+    // The batch that pops the ability checks the state itself and pends again.
+    assert_eq!(rows(&w) - tail, 1);
+    assert_eq!((first, again, on_stack, after), (0, 0, 0, 0));
 }
 
 /// CR 603.12: a reflexive trigger pends from the resolving routine.

@@ -82,7 +82,7 @@ controller, subject is not the source) against the dying creature's pre-batch `c
 | Delayed triggers and trigger records | store records (`DelayedAdd`, `DelayedEnd`; trigger records written by `TriggerPend`) | entries only in the index | [D1](00-decisions.md): `verify` rebuild and undo must not lose them |
 | Placement | `control::trigger` after the `Sba` frame, APNAP, `TriggerOrder` decision per seat with two or more | auto-order | CR 603.3b, 117.5 |
 | Intervening "if" | the condition routine runs at observe and again when the Resolve frame starts | once | CR 603.4 |
-| State triggers | entries keyed by a `state` flag, evaluated when the `Sba` frame is idle | a scan at every check (XMage) | CR 603.8 |
+| State triggers | entries keyed by a `state` flag, evaluated when the `Sba` frame is idle and after each batch (`act::commit`) while a `state` entry is live | a scan at every check (XMage) | CR 603.8 |
 | Reflexive triggers | the resolving routine emits `TriggerPend` directly | an index entry | CR 603.12: the trigger event is in the same resolution |
 
 </details>
@@ -427,7 +427,10 @@ output and of the view itself. When the `Sba` frame is idle, `control::trigger`
 returns at once if the stored stamp equals that sum, and otherwise runs the
 condition of each live `state` entry whose trigger record has `on_stack` clear,
 then stores the sum (after its pends, so their generations are in it). A zeroed
-region never matches, so it re-runs every condition and changes no answer. `on_stack`
+region never matches, so it re-runs every condition and changes no answer. The same
+check runs after each committed batch while the `state` count is not 0 (one word read
+without a pull; CR 603.8 has no priority limit): a state true only between two batches of one
+resolution pends, and one that no batch ever shows (both moves in one batch) does not. `on_stack`
 is set by `TriggerPend` and cleared by `PopStack` of its stack object or by
 `TriggerPut` dropping the row, so it triggers once and not again until its
 ability leaves the stack.
