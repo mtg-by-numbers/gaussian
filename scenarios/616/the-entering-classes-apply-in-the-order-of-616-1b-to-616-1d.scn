@@ -1,0 +1,57 @@
+# Four seats: p2, p3 and p4 each control a permanent whose effect applies to a
+# permanent that would enter the battlefield, in the control, copy and back
+# face classes, and p1 one in the other class. Each sends the entering card
+# somewhere else. The earliest class present applies and nobody is asked
+# (CR 616.1b, 616.1c, 616.1d): the control class first (graveyard),
+# then, with it gone, the copy class (exile), the back face class (hand) and
+# the other class (library).
+scenario the-entering-classes-apply-in-the-order-of-616-1b-to-616-1d
+cites 616.1b 616.1c 616.1d
+source cr-rule 616.1b
+seats 4
+format commander
+tag replace multiplayer
+def "Moss Vole" creature 1/1
+
+[setup]
+card p2 battlefield "Stub Enter Control To Graveyard" as @control
+card p3 battlefield "Stub Enter Copy To Exile" as @copy
+card p4 battlefield "Stub Enter Back Face To Hand" as @back
+card p1 battlefield "Stub Enter Other To Library" as @other
+card p1 hand "Moss Vole" as @first
+card p1 hand "Moss Vole" as @second
+card p1 graveyard "Moss Vole" as @third
+card p1 hand "Moss Vole" as @fourth
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @first p1 0
+
+[expect]
+zone @first graveyard
+
+[actions]
+p1 op EXILE @control
+p1 op PUT_ONTO_BATTLEFIELD @second p1 0
+
+[expect]
+zone @second exile
+
+[actions]
+p1 op EXILE @copy
+p1 op PUT_ONTO_BATTLEFIELD @third p1 0
+
+[expect]
+zone @third hand
+
+[actions]
+p1 op EXILE @back
+p1 op PUT_ONTO_BATTLEFIELD @fourth p1 0
+
+[expect]
+zone @fourth library
