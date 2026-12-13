@@ -9,7 +9,7 @@ group! {
     EnterCounters;
     /// Fading enters with one fade counter, whatever its number is (wrong,
     /// CR 702.32a).
-    FadingEntersOne,
+    EntersWithOneFadeCounter,
     /// Fading sacrifices the permanent as its last counter would go, one
     /// upkeep early (wrong, CR 702.32a).
     FadingSacrificesAtLast,
@@ -21,7 +21,7 @@ group! {
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
-        M::FadingEntersOne => "fading-enters-one",
+        M::EntersWithOneFadeCounter => "fading-enters-one",
         M::FadingSacrificesAtLast => "fading-sacrifices-at-last",
         M::FadingNoSacrifice => "fading-no-sacrifice",
     }
@@ -34,7 +34,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
-        M::FadingEntersOne,
+        M::EntersWithOneFadeCounter,
         &["702.32", "702.32a"],
         &["a-real-fading-creature-enters-with-its-fade-counters"],
     ),
@@ -52,7 +52,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong lowering breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::FadingEntersOne, "gx-front::lower::mech::kw3::ent_counters"),
+    (M::EntersWithOneFadeCounter, "gx-front::lower::mech::kw3::ent_counters"),
     (M::FadingSacrificesAtLast, "gx-front::lower::mech::kw3::ent_counters"),
     (M::FadingNoSacrifice, "gx-front::lower::mech::kw3::ent_counters"),
 ];
