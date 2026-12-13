@@ -19,7 +19,7 @@ use super::{Matches, slot_of};
 /// Pre-batch context passed into LKI image construction: phase 2's match list
 /// (with `BeforeRow`s), the batch's final events, and the optional cold
 /// pre-batch host slice (`&[]` when no moving object in the batch was attached).
-pub(super) type Before<'a> = (&'a Matches, &'a [Event], &'a [u32]);
+pub(super) type Before<'a> = (&'a Matches<'a>, &'a [Event], &'a [u32]);
 
 /// The staged `TriggerPend` payload: the record, then LKI images and their
 /// facts words (D-ARCH1).

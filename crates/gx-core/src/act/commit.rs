@@ -168,30 +168,32 @@ where
     } else {
         None
     };
-    let mut matches = crate::trigger::Matches::new();
-    let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches)
-        .map_err(ActError::Trigger)?;
-    let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
-    let flags = (flags.0, flags.1, flags.2, flags.3, (room, taken));
-    if any_attached && !matches.as_slice().is_empty() {
-        lki::with_hosts(g, rows, |g, hosts| {
+    crate::trigger::with_matches(rows.len(), |matches| -> Result<(), ActError> {
+        let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, matches)
+            .map_err(ActError::Trigger)?;
+        let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
+        let flags = (flags.0, flags.1, flags.2, flags.3, (room, taken));
+        if any_attached && !matches.as_slice().is_empty() {
+            lki::with_hosts(g, rows, |g, hosts| {
+                commit_phases::<J, L, G>(
+                    (g, d, log, pcx),
+                    (rows, hosts, batch),
+                    (pay, snaps, pre),
+                    flags,
+                    matches,
+                )
+            })?;
+        } else {
             commit_phases::<J, L, G>(
                 (g, d, log, pcx),
-                (rows, hosts, batch),
+                (rows, &[], batch),
                 (pay, snaps, pre),
                 flags,
-                &mut matches,
-            )
-        })?;
-    } else {
-        commit_phases::<J, L, G>(
-            (g, d, log, pcx),
-            (rows, &[], batch),
-            (pay, snaps, pre),
-            flags,
-            &mut matches,
-        )?;
-    }
+                matches,
+            )?;
+        }
+        Ok(())
+    })?;
     for ev in rows {
         run.obs.after_write(&stamped(ev));
     }
