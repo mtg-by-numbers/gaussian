@@ -104,6 +104,7 @@ impl<G: Layout> Game<G> {
             Expect::Offered(..)
             | Expect::Poison(..)
             | Expect::Rad(..)
+            | Expect::Energy(..)
             | Expect::Winner(..)
             | Expect::CmdDamage(..)
             | Expect::Deck(..)
@@ -284,6 +285,18 @@ impl<G: Layout> Game<G> {
         })
     }
 
+    /// Whether `seat`'s counter of kind `what`, read by `of`, is `want`.
+    fn seat_count(
+        &mut self,
+        what: &str,
+        seat: crate::dsl::Seat,
+        want: u32,
+        of: fn(&gx_state::store::d01_store_identity_zones::Seat) -> u16,
+    ) -> Observed {
+        let n = self.g.regions().seats.get(seat.0 as usize).map_or(0, of);
+        check(u32::from(n) == want, format!("{what} {n}"))
+    }
+
     /// `offered`, `not-offered`, `poison` and `winner` (16 "Grammar").
     fn observe_keyword(&mut self, e: &Expect) -> Observed {
         match e {
@@ -338,24 +351,9 @@ impl<G: Layout> Game<G> {
                     None => Observed::Differs("not a commander".into()),
                 }
             }
-            Expect::Poison(s, v) => {
-                let p = self
-                    .g
-                    .regions()
-                    .seats
-                    .get(s.0 as usize)
-                    .map_or(0, |x| x.poison);
-                check(u32::from(p) == *v, format!("poison {p}"))
-            }
-            Expect::Rad(s, v) => {
-                let r = self
-                    .g
-                    .regions()
-                    .seats
-                    .get(s.0 as usize)
-                    .map_or(0, |x| x.rad);
-                check(u32::from(r) == *v, format!("rad {r}"))
-            }
+            Expect::Poison(s, v) => self.seat_count("poison", *s, *v, |x| x.poison),
+            Expect::Rad(s, v) => self.seat_count("rad", *s, *v, |x| x.rad),
+            Expect::Energy(s, v) => self.seat_count("energy", *s, *v, |x| x.energy),
             Expect::Winner(s) => {
                 use gx_state::store::d13_multiplayer::SeatHeader;
                 let r = self.g.regions();

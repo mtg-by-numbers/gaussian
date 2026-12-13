@@ -174,7 +174,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "picked" (@h | "hidden")*
            | "attacking" @h | "blocking" @h | "blocked" @h | "out-of-combat" @h
            | "castable" @h | "not-castable" @h
-           | ("offered" | "not-offered") OFFER | "poison" SEAT N | "rad" SEAT N
+           | ("offered" | "not-offered") OFFER | "poison" SEAT N | "rad" SEAT N | "energy" SEAT N
            | "cmd-damage" SEAT @h N
            | "attached" @h @h | "unattached" @h | "controller" @h SEAT
            | "winner" (SEAT | "none")
@@ -381,7 +381,7 @@ now, so it proves the store follows layer 2 (06 "Control follow").
 
 After an `activated` word, `cost sacrifice this`, `cost sacrifice N "F"`,
 `cost sacrifice-another-as-x "F"`, `cost discard N ["F"]` and
-`cost pay life N` are its cost parts past mana and
+`cost pay life N` and `cost pay energy N` are its cost parts past mana and
 `{T}` (CR 602.2b, 118.3), in printed order: `gx_prog::spell::Leg`s of
 `Ability::costs`, paid at the Activate frame's cost stage (701.21a, 701.9a,
 119.4). A chosen part is one decision per object, answered by the

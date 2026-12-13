@@ -119,6 +119,7 @@ pub const LOWERED: &[&str] = &[
     "CostPart::Discard",
     "CostPart::DiscardHand",
     "CostPart::Life",
+    "CostPart::Energy",
     // A tap of other permanents (CR 602.2b) and crew's total-power tap
     // (CR 702.122a); the constraint is crew's own.
     "CostPart::Constrained",
@@ -235,6 +236,7 @@ pub const LOWERED: &[&str] = &[
     "PlayCost::Free",
     "Operation::Keyword",
     "KeywordAction::Investigate",
+    "KeywordAction::GainEnergy",
     "KeywordAction::Incubate",
     "KeywordAction::BecomeMonarch",
     "KeywordAction::Venture",

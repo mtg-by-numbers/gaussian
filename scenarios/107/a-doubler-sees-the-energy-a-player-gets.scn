@@ -1,0 +1,34 @@
+# Energy is a counter put on a player (CR 107.14, 122.1), so a replacement
+# that doubles the counters its controller puts sees the gain: a real instant
+# (Oracle id 4262a726-d1da-4bdc-ab14-73212aa83f9c) that gives two energy
+# leaves its controller with four under a stand-in doubler. Another seat, with
+# no doubler, gets nothing. Four seats.
+scenario a-doubler-sees-the-energy-a-player-gets
+cites 107.14
+source cr-rule 122.1
+seats 4
+format commander
+tag counters energy oracle replacement multiplayer
+def "Stand-in Insight" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+
+[setup]
+card p1 battlefield "Stub Double Counters"
+card p1 hand "Stand-in Insight" as @one
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 4
+energy p2 0

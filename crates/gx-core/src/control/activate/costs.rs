@@ -43,6 +43,7 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 pub(crate) mod could;
 mod counters;
 mod discard_hand;
+mod energy;
 mod grant;
 pub(super) use counters::remove_reps;
 pub(super) use grant::KEY as GRANT_KEY;
@@ -242,13 +243,10 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             // CR 601.2h: the discard legs are tested together below.
             leg::DISCARD_RANDOM => {}
             // CR 118.3, 701.9a: an empty hand pays it, so it is always payable.
-            spell_legs::DISCARD_HAND
-                if gx_state::mutant::on("discard-hand-needs-a-card")
-                    && discard_hand::hand_len(cx, seat) == 0 =>
-            {
-                return false;
-            }
-            spell_legs::DISCARD_HAND | spell_legs::TAP_UNTAPPED_X => {}
+            spell_legs::DISCARD_HAND if !discard_hand::payable(cx, seat) => return false,
+            // CR 107.14, 118.3: every energy leg together, summed.
+            spell_legs::PAY_ENERGY if !energy::payable(cx, seat, ab.costs) => return false,
+            spell_legs::DISCARD_HAND | spell_legs::TAP_UNTAPPED_X | spell_legs::PAY_ENERGY => {}
             // CR 118.13: its options are tested together by `flex::pays`.
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
@@ -416,6 +414,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::DISCARD_RANDOM => return random::pay(cx, f, seat, (ab, l), nx),
         // CR 701.9a, 118.3: the whole hand, one batch, no decision.
         spell_legs::DISCARD_HAND => return discard_hand::pay(cx, f, seat, nx),
+        // CR 107.14, 118.3: energy counters leave the payer.
+        spell_legs::PAY_ENERGY => return energy::pay(cx, f, seat, l.n, nx),
         // CR 107.6: the source untaps.
         spell_legs::UNTAP_SELF => return untap::pay(cx, f, src, nx),
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),

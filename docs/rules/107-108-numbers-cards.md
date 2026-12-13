@@ -39,7 +39,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 107.9-107.10 | Tombstone and type icons (no rules meaning) | none | `definition` | unknown |
 | 107.11-107.12 | Planeswalker and chaos die faces | `gx-state::rng` planar die | `op` | unknown |
 | 107.13 | Colour indicator | `gx-prog::card` face colour | `table` | unknown; gx partial: the engine colours a face by its indicator (scenario `a-colour-indicator-gives-its-colour`); the card front end refuses a printed indicator `ColorIndicator` (`gx-front::lower` `characteristics`) |
-| 107.14 | Energy symbol | `gx-state::store` seat energy count; `gx-core::cost` | `table` | follows; gx not-impl: no scenario cites it |
+| 107.14 | Energy symbol | `gx-state::store` seat energy count; getting energy is a seat-counter placement (`Effect::PutPlayerCounters` of `Counter::Energy`, lowered by `gx-front::lower::keyword_act`, compiled by `gx-compile::routine::counter::add_player_counters`, so a counter replacement sees it, CR 122.1; scenarios `a-real-card-gains-the-energy-it-names`, `a-doubler-sees-the-energy-a-player-gets`, `a-real-counterspell-gives-energy-for-the-mana-value-it-countered`, engine point `EnergyGainIsOne`); paying it as an activated cost is `CostPart::PayEnergy`, compiled to `spell_legs::PAY_ENERGY` (`gx-compile::layout::parts::legs`) and paid in the cost stage by one `RemoveCounters` row (`gx-core::control::activate::costs::energy`); several legs sum, a payer holding less is not offered the ability (scenarios `a-real-energy-cost-takes-the-energy-it-names`, `an-energy-cost-is-not-offered-without-the-energy`, `a-real-land-pays-energy-for-mana-of-any-colour`, engine points `EnergyCostOfferedShort`, `EnergyCostTakesOne`, `EnergyCostPaysNothing`); undo returns the counters (`gx-view` `rollback_catalogue`, `gx-core` `fx8_costs`). Paid inside an effect ("you may pay", "any amount"), "whenever you get energy" and a number that is not fixed in a cost are not lowered yet (#4986) | `table` | follows; gx follows |
 | 107.15-107.15b | Saga chapter symbols | `gx-compile::keyword` chapter triggers | `compile` | follows; gx not-impl: no scenario cites them |
 | 107.16-107.16a | Class level bars | `gx-compile::keyword` level abilities | `compile` | follows; gx not-impl: no scenario cites them |
 | 107.17-107.17a | Ticket symbol and cost | `gx-core::cost` ticket counters in `SEAT_COUNTERS`; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
@@ -83,5 +83,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Each of the three loyalty symbols (+2, 0, -2) adds, leaves or removes loyalty counters as the ability is activated | 107.7 |
 | X in an activated cost is announced from 0 to what can be paid, paid once per {X}, and read on resolution | 107.3k |
 | A card the opponent controls on the battlefield returns to its owner's hand | 108.3, 108.4 |
+| A real instant that says "you get two energy" puts two on its controller and no one else | 107.14 |
+| Under a counter doubler the same gain is four | 107.14 |
+| A real counterspell gives energy equal to the mana value of the spell it countered | 107.14 |
+| A real artifact creature's "pay three energy" takes three of five, and is not offered with two left | 107.14 |
+| An ability costing two energy is not offered with one counter and is offered with two | 107.14, 118.3, 602.2b |
+| A real land's "tap, pay one energy: add one mana" takes the counter and adds the mana | 107.14, 605.3b |
 
 </details>

@@ -669,7 +669,7 @@ fn the_second_fold_branches_roll_back_to_a_rebuild() {
                 .with_a(host)
                 .with_c(pack_dest(z, Pos::Top))
         };
-        let cases: [(Option<Event>, Event); 11] = [
+        let cases: [(Option<Event>, Event); 12] = [
             (None, cnt(K::AddCounters, SEAT_NONE, 5, 2)),
             (
                 None,
@@ -679,6 +679,11 @@ fn the_second_fold_branches_roll_back_to_a_rebuild() {
             (None, cnt(K::AddCounters, 1, counter::POISON, 3)),
             (None, cnt(K::RemoveCounters, 1, counter::POISON, 1)),
             (None, cnt(K::AddCounters, 2, counter::ENERGY, 4)),
+            // CR 107.14: paying energy removes counters the seat holds.
+            (
+                Some(cnt(K::AddCounters, 3, counter::ENERGY, 5)),
+                cnt(K::RemoveCounters, 3, counter::ENERGY, 2),
+            ),
             (
                 Some(attack),
                 Event::new(K::ControlChange, 1).with_a(host).with_seat(2),

@@ -409,6 +409,7 @@ fn expect_uses<'a>(e: &'a Expect, used: &mut Vec<&'a str>, seats: &mut Vec<dsl::
         | Expect::Alive(s)
         | Expect::Poison(s, _)
         | Expect::Rad(s, _)
+        | Expect::Energy(s, _)
         | Expect::Deck(s, _)
         | Expect::Winner(Some(s)) => seats.push(*s),
         Expect::Offered(_, _, args) | Expect::Ext(dsl::ExtFact { args, .. }) => {

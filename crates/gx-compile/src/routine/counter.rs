@@ -76,6 +76,7 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
         }
         Counter::Keyword(i) => keyword(i)?,
         Counter::Poison => return Err("engine:poison counter on object".into()),
+        Counter::Energy => return Err("engine:energy counter on object".into()),
     })
 }
 
@@ -83,6 +84,7 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
 pub fn seat_of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
     match k {
         gx_ir::effect::Counter::Poison => Ok(SEAT_POISON),
+        gx_ir::effect::Counter::Energy => Ok(SEAT_ENERGY),
         _ => Err("engine:player counter kind".into()),
     }
 }

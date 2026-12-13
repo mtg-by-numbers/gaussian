@@ -101,6 +101,11 @@ group! {
     /// it as an add is lowered as read, so the target keeps its creature
     /// types (wrong, CR 205.1a, 613.1d).
     BecomesTypeKeepsOthers,
+    /// "Get N energy" puts one counter whatever the amount (wrong, CR 107.14).
+    EnergyGainIsOne,
+    /// The `{E}` cost leg names no energy, so the ability costs nothing of it
+    /// (wrong, CR 107.14, 118.3).
+    EnergyCostPaysNothing,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -260,6 +265,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["205.3m"],
         &["becoming-a-creature-type-replaces-the-creature-types"],
     ),
+    (
+        M::EnergyGainIsOne,
+        &["107.14"],
+        &[
+            "a-real-card-gains-the-energy-it-names",
+            "a-doubler-sees-the-energy-a-player-gets",
+            "a-real-counterspell-gives-energy-for-the-mana-value-it-countered",
+        ],
+    ),
+    (
+        M::EnergyCostPaysNothing,
+        &["107.14", "605.3b"],
+        &[
+            "a-real-energy-cost-takes-the-energy-it-names",
+            "a-real-land-pays-energy-for-mana-of-any-colour",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -300,6 +322,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),
     (M::TapChoiceDropsController, "gx-front::lower::lanes::m1p_choose"),
     (M::BecomesTypeKeepsOthers, "gx-front::lower::becomes"),
+    (M::EnergyGainIsOne, "gx-front::lower::keyword_act"),
+    (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -333,5 +357,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ModalShiftSkipsExternalTarget => "modal-shift-skips-external-target",
         M::TapChoiceDropsController => "tap-choice-drops-controller",
         M::BecomesTypeKeepsOthers => "becomes-type-keeps-others",
+        M::EnergyGainIsOne => "energy-gain-is-one",
+        M::EnergyCostPaysNothing => "energy-cost-pays-nothing",
     }
 }
