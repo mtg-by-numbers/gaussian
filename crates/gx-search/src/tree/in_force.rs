@@ -167,6 +167,15 @@ fn shape(g: &St, prog: &dyn Program, code: u32) -> Option<Shape> {
 
 /// Whether a record in a layer of `mask` stamped after `ts` is live, other
 /// than the `mine` records (item 4), or a static that works now writes one.
+/// The slots a game has used: the ones below the store's high-water mark
+/// (01 "Slot high-water mark"). Every slot past it is still the free slot
+/// (zone `NONE`), which every walk here skips, so a walk of these misses no
+/// object; a rollback restores the mark with the slots, a fork copies both.
+fn used(g: &St) -> &[gx_state::store::d01_store_identity_zones::Slot] {
+    let hi = usize::from(g.header.slot_high).min(g.slots.len());
+    g.slots.get(..hi).unwrap_or(&[])
+}
+
 fn blocked(g: &St, prog: &dyn Program, hit: &[(usize, u32, u16)]) -> bool {
     let later = g.ce.iter().enumerate().any(|(j, o)| {
         live(&g.ce_free, j)
@@ -186,7 +195,7 @@ fn blocked(g: &St, prog: &dyn Program, hit: &[(usize, u32, u16)]) -> bool {
     let field = zone::battlefield(SEATS);
     later
         || (prog.has_statics()
-            && g.slots.iter().any(|x| {
+            && used(g).iter().any(|x| {
                 x.zone != zone::NONE
                     && prog.statics(x.card, x.face).iter().any(|st| {
                         (st.zones != 0 || x.zone == field)
@@ -206,7 +215,7 @@ pub fn in_force(g: &St, prog: &dyn Program, code: u32) -> bool {
     };
     // The same ability of the same object waits on the stack: its effect is
     // made when it resolves, whatever the board says now.
-    let waits = g.slots.iter().any(|x| {
+    let waits = used(g).iter().any(|x| {
         x.zone == zone::stack(SEATS)
             && x.stack_source == sh.me
             && x.stack_ability == sh.routine

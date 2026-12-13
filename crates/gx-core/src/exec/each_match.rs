@@ -95,7 +95,10 @@ impl Exec<'_> {
         let v = d.view();
         let r = g.regions();
         let named = f.only_zone(zone_bit::BATTLEFIELD);
-        for (si, s) in r.slots.iter().enumerate().skip(from) {
+        // A slot at or past the high-water mark was never used: it is the free
+        // slot (zone `NONE`), which `unseen` skips and `held` never names.
+        let hi = usize::from(r.header.slot_high);
+        for (si, s) in r.slots.iter().take(hi).enumerate().skip(from) {
             if unseen(s, cx.controller) {
                 continue;
             }

@@ -83,6 +83,42 @@ fn narrow_record(rec: &CeRecord, prog: &dyn Program) -> bool {
     })
 }
 
+/// FNV-1a's multiplier.
+const PRIME: u32 = 0x0100_0193;
+
+/// [`checksum`] of `n` zero bytes onto `h`: a zero byte only multiplies, so
+/// this is `h` times the prime to the `n`, in a few steps, not `n`.
+fn zeros(h: u32, n: usize) -> u32 {
+    let (mut p, mut e, mut m) = (PRIME, n, 1u32);
+    while e != 0 {
+        if e & 1 != 0 {
+            m = m.wrapping_mul(p);
+        }
+        p = p.wrapping_mul(p);
+        e >>= 1;
+    }
+    h.wrapping_mul(m)
+}
+
+/// [`checksum`] of every word of the locked set `words` onto `h`, hashing
+/// only the words that cover the `high` slots in use (the store's slot
+/// high-water mark): a set holds only slots that were allocated, so each word
+/// past them is zero (a debug build checks it) and folds as the zero bytes it
+/// is. The same value as hashing the whole set, whatever `high` is, so a mark
+/// that moved does not change a set that did not.
+fn locked_sum(mut h: u32, words: &[u32], high: usize) -> u32 {
+    let used = high.div_ceil(32).min(words.len());
+    let (head, tail) = words.split_at(used);
+    debug_assert!(
+        tail.iter().all(|&w| w == 0),
+        "a locked bit past the slot mark"
+    );
+    for w in head {
+        h = checksum(h, &w.to_le_bytes());
+    }
+    zeros(h, 4 * tail.len())
+}
+
 /// The header checksum: the [`RISKY`] state, then every live record (bytes
 /// and locked set) that is not [`narrow_record`], or every one while `risky`.
 pub(super) fn record_sum(f: &Facts<'_>, prog: &dyn Program, risky: bool) -> u32 {
@@ -94,10 +130,53 @@ pub(super) fn record_sum(f: &Facts<'_>, prog: &dyn Program, risky: bool) -> u32 
         }
         h = checksum(h, &record_to_bytes(rec));
         if let Some(set) = ce_scope::set(rec.scope) {
-            for w in f.locked.get(set * words..(set + 1) * words).unwrap_or(&[]) {
-                h = checksum(h, &w.to_le_bytes());
-            }
+            h = locked_sum(
+                h,
+                f.locked.get(set * words..(set + 1) * words).unwrap_or(&[]),
+                f.slot_high,
+            );
         }
     }
     h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn whole(mut h: u32, words: &[u32]) -> u32 {
+        for w in words {
+            h = checksum(h, &w.to_le_bytes());
+        }
+        h
+    }
+
+    #[test]
+    fn zeros_fold_as_zero_bytes() {
+        for n in [0, 1, 4, 7, 64, 80, 333] {
+            assert_eq!(zeros(FNV, n), checksum(FNV, &[0u8; 400][..n]), "{n}");
+        }
+    }
+
+    /// A set with a member in the highest slot in use, whatever the mark
+    /// (every mark that covers it) hashes as the whole set does.
+    #[test]
+    fn a_member_in_the_highest_slot_is_hashed() {
+        let mut set = [0u32; 20];
+        for high in [1usize, 31, 32, 33, 64, 100, 640] {
+            set.fill(0);
+            let top = high - 1;
+            set[top / 32] |= 1 << (top % 32);
+            set[0] |= 1;
+            for mark in high..=640 {
+                assert_eq!(
+                    locked_sum(FNV, &set, mark),
+                    whole(FNV, &set),
+                    "{high} {mark}"
+                );
+            }
+        }
+        // An empty set, and a mark of no slots.
+        assert_eq!(locked_sum(FNV, &[0; 20], 0), whole(FNV, &[0; 20]));
+    }
 }
