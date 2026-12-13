@@ -34,6 +34,9 @@ use super::{ID, cf, entry_at, grants_at, put_entry};
 use crate::derive::{self, DeriveError, Refresh};
 use gx_state::facts::chars_spill_kind;
 
+mod pool;
+use pool::write_pool;
+
 /// Bytes of one `ChSpill` entry (`06-ch-spill.toml`).
 const ENTRY: usize = 16;
 /// Routines one entry holds (`items`, u16 x 6).
@@ -333,8 +336,8 @@ pub(super) fn after_commit(r: &mut Refresh<'_, '_, '_>, pool: bool) -> Result<bo
 /// Keeps the pool when no list of R changed ([`lists_kept`]). Otherwise
 /// rewrites it canonically and writes each slot's head and count into
 /// `chars` (CR 113.10, 613.1f). Called after `refresh` committed R: the list
-/// of a slot in R is this walk's, and the list of every other slot is read
-/// back from the pool. Returns whether any slot's list content changed.
+/// of a slot in R is this walk's, and the list of every other slot stays in the
+/// pool and moves with it. Returns whether any slot's list content changed.
 ///
 /// The records are put in slot order once ([`sort`]), and each pass below
 /// walks slots and records together ([`take_run`]): the work is the slots plus
@@ -348,9 +351,9 @@ pub(super) fn commit(r: &mut Refresh<'_, '_, '_>) -> Result<bool, DeriveError> {
     if !r.full && lists_kept(r, hi, old_hw)? {
         return Ok(false);
     }
-    // The walk's records, then every other slot's read back from the pool.
-    let mut len = len(r.work.grants);
-    read_back(r, hi, old_hw, &mut len)?;
+    // The table holds the walk's records only: a slot outside R keeps its
+    // chain in the pool and moves with it (`write_pool`), so a game's grants
+    // are bounded by the pool and a walk's by the table (#4865).
     sort(r.work.grants)?;
     let (changed, used) = account(r, hi, old_hw);
     // The header takes entry 0, so the pool holds one chain entry fewer than
@@ -360,7 +363,7 @@ pub(super) fn commit(r: &mut Refresh<'_, '_, '_>) -> Result<bool, DeriveError> {
     }
     #[cfg(debug_assertions)]
     POOL_WRITES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    write_pool(r, hi, old_hw);
+    write_pool(r, hi, (old_hw, used));
     Ok(changed)
 }
 
@@ -407,37 +410,6 @@ fn lists_kept(r: &mut Refresh<'_, '_, '_>, hi: usize, hw: usize) -> Result<bool,
     Ok(at == len(r.work.grants))
 }
 
-/// Reads back the chain of every slot outside R: its list is unchanged, so it
-/// is packed as a walk record would have been, while the pool still holds the
-/// old image.
-fn read_back(
-    r: &mut Refresh<'_, '_, '_>,
-    hi: usize,
-    old_hw: usize,
-    len: &mut usize,
-) -> Result<(), DeriveError> {
-    for si in 0..hi {
-        if derive::has(r.work.sets, si) {
-            continue;
-        }
-        let (head, count) = grants_at(r.parts.chars, si);
-        let chain = Chain {
-            b: r.parts.chars_spill,
-            cur: usize::from(head),
-            next: 0,
-            left: usize::from(count),
-            i: 0,
-            k: 0,
-            kind: 0,
-            hw: old_hw,
-        };
-        for item in chain {
-            push(r.work.grants, len, si, item)?;
-        }
-    }
-    Ok(())
-}
-
 /// A slot whose list content moved: bumps its `gen`, marks the abilities bit
 /// and owes every index a re-test, as `chars::commit` does for `LOST_ALL`. A
 /// head id that moves only because another slot's chain grew is not a change,
@@ -447,12 +419,13 @@ fn read_back(
 fn account(r: &mut Refresh<'_, '_, '_>, hi: usize, old_hw: usize) -> (bool, usize) {
     let (mut changed, mut used, mut at) = (false, 0usize, 0);
     for si in 0..hi {
-        let run = take_run(r.work.grants, &mut at, si);
-        used += Runs(run).count();
+        let (head, count) = grants_at(r.parts.chars, si);
         if !derive::has(r.work.sets, si) {
+            used += chain_entries(r.parts.chars_spill, (head, count));
             continue;
         }
-        let (head, count) = grants_at(r.parts.chars, si);
+        let run = take_run(r.work.grants, &mut at, si);
+        used += Runs(run).count();
         let same = usize::from(count) == run.len().min(u8::MAX as usize)
             && unchanged(r.parts.chars_spill, run, (old_hw, head, count));
         if !same {
@@ -463,35 +436,19 @@ fn account(r: &mut Refresh<'_, '_, '_>, hi: usize, old_hw: usize) -> (bool, usiz
     (changed, used)
 }
 
-/// Writes the chains in ascending slot order and every slot's head and count.
-/// Every byte past the new high-water mark goes back to zero, so a pool that
-/// just emptied is all zero again. The records are sorted.
-fn write_pool(r: &mut Refresh<'_, '_, '_>, hi: usize, old_hw: usize) {
-    let (mut at, mut next) = (0, 1usize);
-    for si in 0..hi {
-        let run = take_run(r.work.grants, &mut at, si);
-        let head = if run.is_empty() { 0 } else { next as u16 };
-        let count = run.len().min(u8::MAX as usize) as u8;
-        let (old_head, old_count) = grants_at(r.parts.chars, si);
-        if old_head != head || old_count != count {
-            let mut e = entry_at(r.parts.chars, si);
-            e.spill = head;
-            e.granted = count;
-            put_entry(r.parts.chars, si, &e);
-        }
-        next = write_chain(r.parts.chars_spill, run, next);
+/// The entries of the committed chain from `head` that hold its `count`
+/// grants: 0 for no grant, whatever `head` still names.
+fn chain_entries(spill: &[u8], (head, count): (u16, u8)) -> usize {
+    let (mut cur, mut n, mut left) = (usize::from(head), 0, usize::from(count));
+    while cur != 0 && left != 0 && n < spill.len() / ENTRY {
+        let Some(e) = spill.get(ENTRY * cur..ENTRY * cur + ENTRY) else {
+            break;
+        };
+        n += 1;
+        left = left.saturating_sub(usize::from(byte_at(e, 3)).max(1));
+        cur = usize::from(word_at(e, 0));
     }
-    let hw = if next > 1 { next } else { 0 };
-    let from = ENTRY * hw;
-    let to = (ENTRY * old_hw).min(r.parts.chars_spill.len());
-    if from < to
-        && let Some(tail) = r.parts.chars_spill.get_mut(from..to)
-    {
-        tail.fill(0);
-    }
-    if let Some(h) = r.parts.chars_spill.get_mut(..2) {
-        h.copy_from_slice(&(hw as u16).to_le_bytes());
-    }
+    n
 }
 
 /// Writes one slot's records from entry `at` on, one entry for each run of at

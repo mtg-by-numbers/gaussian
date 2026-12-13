@@ -200,7 +200,7 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 | layer walk copies | working `ChEntry` per object in R, started bits | [06](06-layers.md) | 56 B x S + S/2 bits | 35,880 | 71,760 | every object can be in R (CR 613) |
 | walk-made entries | statics a layer-1b copy or layer-3 text change made during the walk | [06](06-layers.md) | 32 B x 64 | 2,048 | 2,048 | 64 at once (*stated*) |
 | walk member sets | working member set of each effect started in the walk, up to 64 | [06](06-layers.md) | S bits x 64 | 5,120 | 10,240 | as walk-made entries |
-| grant records | layer 6's granted routines, in walk order: one word a grant, word 0 the count | [06](06-layers.md) | 4 B x S/2 | 1,280 | 2,560 | a grant a slot is the pool's own bound ([06](06-layers.md#granted-abilities)) |
+| grant records | layer 6's granted routines, in walk order: one word a grant, word 0 the count | [06](06-layers.md) | 4 B x S/2 | 1,280 | 2,560 | one record for each grant the walk makes; a game's grants are the pool's bound, a walk's are this table's ([06](06-layers.md#granted-abilities)) |
 | can't-have masks | per object in R: abilities it can't have or gain, built at layer 6 | [06](06-layers.md) | 16 B x S | 10,240 | 20,480 | one per object in R (CR 613.1f) |
 | solver nodes | min-cost flow nodes | [10](10-combat.md) | 12 B x S | 7,680 | 15,360 | one node per object (CR 509.1) |
 | solver arcs | min-cost flow arcs | [10](10-combat.md) | 12 B x 8S | 61,440 | 122,880 | eight arcs per node (*stated*) |
