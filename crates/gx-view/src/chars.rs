@@ -102,15 +102,15 @@ pub mod count;
 mod dep;
 pub mod party;
 pub use copy::{ability_face, copies, face_of, face_of_patched, printed_face};
-#[cfg(debug_assertions)]
-#[doc(hidden)]
-pub use dep::trial_count;
 pub(crate) use dep::{
     reads_colours as dep_reads_colours, reads_keywords as dep_reads_keywords,
     reads_pt as dep_reads_pt, reads_types as dep_reads_types, writes_colours as dep_writes_colours,
     writes_keywords as dep_writes_keywords, writes_pt as dep_writes_pt,
     writes_types as dep_writes_types,
 };
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub use dep::{refmode, trial_count};
 mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};

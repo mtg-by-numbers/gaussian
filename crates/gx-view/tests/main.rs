@@ -48,6 +48,7 @@ files! {
     dep_loop_preemption = "dep_loop_preemption.rs",
     dependency_gates = "dependency_gates.rs",
     dependency_reach = "dependency_reach.rs",
+    dependency_wide = "dependency_wide.rs",
     derive_fixes = "derive_fixes.rs",
     dynamic_quiet = "dynamic_quiet.rs",
     dynamic_static_conds = "dynamic_static_conds.rs",
