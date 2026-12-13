@@ -1,0 +1,33 @@
+# A real artifact creature (Oracle id 79676f10-9fca-4bca-acc5-6994955142b4)
+# has an ability that costs three energy and pumps it by its own power. The
+# three counters leave its controller as the ability is activated (CR 107.14):
+# five become two, and with two left the ability is no longer offered
+# (CR 118.3). Four seats.
+scenario a-real-energy-cost-takes-the-energy-it-names
+cites 107.14
+source cr-rule 107.14
+seats 4
+format commander
+tag activate cost energy oracle multiplayer
+def "Stand-in Construct" oracle 79676f10-9fca-4bca-acc5-6994955142b4
+
+[setup]
+card p1 battlefield "Stand-in Construct" as @golem
+energy p1 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @golem 0
+energy p1 5
+
+[actions]
+p1 activate @golem
+
+[expect]
+energy p1 2
+not-offered activate @golem 0

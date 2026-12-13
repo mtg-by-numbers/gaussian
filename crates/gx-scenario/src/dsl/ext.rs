@@ -139,6 +139,7 @@ pub const BASE_EXPECTS: &[&str] = &[
     "not-offered",
     "poison",
     "rad",
+    "energy",
     "cmd-damage",
     "winner",
     "castable",

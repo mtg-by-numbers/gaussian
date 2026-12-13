@@ -116,8 +116,18 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
         "add-counter" => super::cost_counters::leg(c, true)?,
         "remove-counter" => super::cost_counters::leg(c, false)?,
         "pay" => {
-            if c.word("life")? != "life" {
-                return err(line, "cost pay life N");
+            match c.word("life or energy")? {
+                "life" => {}
+                "energy" => {
+                    let n = u8::try_from(c.uint("energy to pay")?)
+                        .ok()
+                        .filter(|n| *n > 0);
+                    return n.map(LegWord::Energy).ok_or_else(|| Problem {
+                        line,
+                        msg: "cost pay energy: 1 to 255".into(),
+                    });
+                }
+                _ => return err(line, "cost pay life N or pay energy N"),
             }
             if c.peek_word() == Some("identity") {
                 c.i += 1;

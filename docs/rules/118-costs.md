@@ -40,7 +40,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118 | Group title | none | `definition` | none |
 | 118.1 | What a cost is; paying it | `gx-ir::cost` cost parts | `front` | follows; gx follows |
 | 118.2 | Mana payment opens the mana window | `gx-core::control::cast` stage 6 | `frame` | follows; gx follows |
-| 118.3 | A cost needs the resources to pay it fully | `gx-core::cost` payability check per part | `check` | follows; gx partial (118.3 partial) |
+| 118.3 | A cost needs the resources to pay it fully | `gx-core::cost` payability check per part (an energy leg needs as many counters as it names, summed over the legs, `gx-core::control::activate::costs::energy`; scenario `an-energy-cost-is-not-offered-without-the-energy`) | `check` | follows; gx partial (118.3 partial) |
 | 118.3a | Paying mana removes it from the pool | `gx-core::mana` `SpendMana` | `event` | follows; gx follows |
 | 118.3b | Paying life subtracts it | `gx-core::cost` life part, `LoseLife` with the paid flag | `event` | follows; gx follows |
 | 118.3c | Activating mana abilities is never mandatory | `gx-core::control::cast` mana window offers pay at once | `decision` | follows; gx partial (118.3c partial) |
@@ -75,7 +75,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.13 | Pips payable in several ways (hybrid, Phyrexian) | `gx-front::lower::ability` (`FlexPip`) to `gx-compile::mech` (`flex_pips`); `gx-core::cost` pip split | `op` | follows; gx partial (open: 118.13b, 118.13c); the title's own part follows: `gx-front::lower::ability` to `gx-compile::mech`; scenarios a-hybrid-or-phyrexian-symbol-can-be-paid-in-more-than-one-way |
 | 118.13a | Split chosen while casting or activating | `gx-core::control::cast` stage 1 (601.2b); scenario `a-hybrid-symbol-is-split-while-casting`, mutant `FlexChoiceIgnored` | `decision` | follows; gx follows: `gx-compile::mech` (`flex_pips`) to `gx-core::control::cast::flex` |
 | 118.13b | Split chosen at payment for resolution costs | `PAY_COST` in `Resolve` | `decision` | follows; gx not-impl: no scenario cites it |
-| 118.13c | Split chosen for special-action costs | `gx-core::legal` special action frame | `decision` | follows; gx not-impl: no scenario cites it |
+| 118.13c | Split chosen for special-action costs | `gx-core::legal` special action frame | `decision` | follows; gx follows: scenario a-hybrid-symbol-of-a-special-action-is-chosen-just-before-paying (a disguised permanent turned face up) |
 | 118.14 | "Mana of any type can be spent" | `gx-core::mana` accept mask widened to all six | `check` | unknown: not reached; gx not-impl: no "mana of any type can be spent" permission (`gx-core::control::admit` reads restriction classes only) |
 
 ## How the reference engines do it

@@ -442,6 +442,16 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     Ok(Expect::Offered(want, verb, vec![Arg::Handle(h), rest]))
 }
 
+/// `poison|rad|energy SEAT N`: a seat's counters of that kind.
+fn seat_counters(c: &mut Cur<'_>, kw: &str) -> Result<Expect, Problem> {
+    let (s, n) = (c.seat()?, c.uint("counters")?);
+    Ok(match kw {
+        "poison" => Expect::Poison(s, n),
+        "rad" => Expect::Rad(s, n),
+        _ => Expect::Energy(s, n),
+    })
+}
+
 pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
     let line = c.line;
     let kw = c.word("an expectation")?;
@@ -484,8 +494,7 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "blocked" => Expect::Combat(c.handle()?, CombatFact::Blocked),
         "out-of-combat" => Expect::Combat(c.handle()?, CombatFact::OutOfCombat),
         "offered" | "not-offered" => offered(c, kw == "offered")?,
-        "poison" => Expect::Poison(c.seat()?, c.uint("poison counters")?),
-        "rad" => Expect::Rad(c.seat()?, c.uint("rad counters")?),
+        "poison" | "rad" | "energy" => seat_counters(c, kw)?,
         "cmd-damage" => Expect::CmdDamage(c.seat()?, c.handle()?, c.uint("damage")?),
         "winner" if c.peek_word() == Some("none") => {
             c.i += 1;

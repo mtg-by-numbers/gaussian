@@ -1,0 +1,33 @@
+# A real land (Oracle id 61c89b11-65c9-4fda-bbcd-d84de25df801) has a mana
+# ability that taps it and costs one energy to add a mana of any colour. With
+# one counter it is offered, adds the mana and takes the counter as it is
+# activated (CR 107.14, 605.3b, 118.3). Four seats.
+scenario a-real-land-pays-energy-for-mana-of-any-colour
+cites 107.14 605.3b
+source cr-rule 107.14
+seats 4
+format commander
+tag mana cost energy oracle multiplayer
+def "Stand-in Hub" oracle 61c89b11-65c9-4fda-bbcd-d84de25df801
+
+[setup]
+card p1 battlefield "Stand-in Hub" as @hub
+energy p1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hub 1
+energy p1 1
+pool p1 0
+
+[actions]
+p1 activate @hub ability 1
+
+[expect]
+energy p1 0
+pool p1 1

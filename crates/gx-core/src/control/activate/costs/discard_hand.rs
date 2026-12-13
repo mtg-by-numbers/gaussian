@@ -29,6 +29,15 @@ pub(super) fn hand_len<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat))).len()
 }
 
+/// Whether the leg can be paid by `seat`: an empty hand pays it (CR 118.3).
+pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    // Engine point (CR 118.3): wrong, an empty hand cannot pay it.
+    !(gx_state::mutant::on("discard-hand-needs-a-card") && hand_len(cx, seat) == 0)
+}
+
 /// Discards the whole hand of `seat` as one batch and moves past the leg
 /// (`nx`). A batch every row of which a replacement skips fails the cost.
 pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

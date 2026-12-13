@@ -245,6 +245,17 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             count, filter: f, ..
         } => random_discard(*count, f, st)?,
         CostPart::PayLife(v) => life_leg(v)?,
+        // CR 107.14, 118.3: `n` energy counters off the activator.
+        CostPart::PayEnergy(n) => spell::Leg {
+            kind: gx_prog::spell_legs::PAY_ENERGY,
+            // Mutant: the leg pays nothing.
+            n: if crate::toggle::on("energy-cost-pays-nothing") {
+                0
+            } else {
+                u16::from(*n)
+            },
+            filter: gx_prog::filter::Filter::ANY,
+        },
         // CR 118.3, 701.9a: the whole hand, one batch, no decision.
         CostPart::DiscardHand => spell::Leg {
             kind: gx_prog::spell_legs::DISCARD_HAND,
@@ -331,6 +342,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::Discard { .. } => "engine:cost part discard",
         CostPart::DiscardHand => "engine:cost part discard hand",
         CostPart::PayLife(_) => "engine:cost part life",
+        CostPart::PayEnergy(_) => "engine:cost part energy",
         CostPart::RemoveCounters { .. } => "engine:cost part remove counters",
         CostPart::TapUntapped { .. } => "engine:cost part tap untapped",
         CostPart::TapPower { .. } => "engine:cost part tap power",

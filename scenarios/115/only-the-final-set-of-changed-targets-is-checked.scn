@@ -1,0 +1,63 @@
+# When an effect changes the targets of a spell, only the final set of targets
+# is checked (CR 115.7e): a target may become an object another target of the
+# same spell is leaving. Made-up cards: p1's spell has two different targets,
+# one of p2's creatures each; p2's response changes them. The first new target
+# may be the creature that was the second one, and the second new target the
+# creature that was the first: the pair is legal as a whole, so both lists offer
+# the swapped creatures, the third creature is spared and the swapped pair dies.
+scenario only-the-final-set-of-changed-targets-is-checked
+cites 115.7e
+source cr-rule 115.7e
+seats 2
+format duel
+tag target stack choose
+def "Twin Drain" instant cost {R} target creature target creature where another-target-0 does "DESTROY r0; DESTROY r1; RET"
+def "Stand-in AZ" instant cost {U} target spell does "CHANGE_TARGETS r0; RET"
+def "Stone Ox" creature 2/4
+def "Mist Lynx" creature 2/2
+def "Fen Rat" creature 1/1
+
+[setup]
+card p1 hand "Twin Drain" as @drain
+card p2 hand "Stand-in AZ" as @aside
+card p2 battlefield "Stone Ox" as @ox
+card p2 battlefield "Mist Lynx" as @lynx
+card p2 battlefield "Fen Rat" as @rat
+mana p1 {R}
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @drain target @ox target @lynx
+p1 pass
+p2 cast @aside target @drain
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @ox
+offered choose @lynx
+offered choose @rat
+
+[actions]
+p2 choose target @lynx
+
+[expect]
+decision p2 choose
+offered choose @ox
+offered choose @rat
+not-offered choose @lynx
+
+[actions]
+p2 choose target @ox
+p1 pass
+p2 pass
+
+[expect]
+zone @lynx graveyard
+zone @ox graveyard
+zone @rat battlefield

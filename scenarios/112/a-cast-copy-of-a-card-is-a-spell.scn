@@ -1,0 +1,42 @@
+# A copy of a card that a player casts is a spell as well (CR 112.1b, 707.12),
+# so what watches casts sees it. A real creature (Oracle id
+# 02125db4-4507-467a-ac0c-406de2c7d533) enters prepared; its prepare spell,
+# a copy of a card, is cast from exile for {B} beside a real creature with
+# extort (Oracle id 1c4561d1-377c-4a6a-b7a2-8ce81efa39c6). The extort ability
+# triggers on that cast, so one trigger waits above the copy, and the
+# copy is on the stack for its caster, who controls both.
+scenario a-cast-copy-of-a-card-is-a-spell
+cites 112.1b
+source cr-rule 112.1b
+seats 4
+format commander
+tag copy cast oracle multiplayer
+def "Stand-in Eater" oracle 02125db4-4507-467a-ac0c-406de2c7d533
+def "Tithe Thrull" oracle 1c4561d1-377c-4a6a-b7a2-8ce81efa39c6
+
+[setup]
+card p1 battlefield "Stand-in Eater" as @eater
+card p1 battlefield "Tithe Thrull" as @thrull
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @eater prepared 0
+
+[expect]
+prepared @eater
+castable-as @eater prepared
+events TriggerPend 0
+
+[actions]
+p1 cast @eater as prepared target @thrull
+
+[expect]
+not-prepared @eater
+events TriggerPend 1
+count p1 stack 2

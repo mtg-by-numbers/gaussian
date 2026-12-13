@@ -122,6 +122,7 @@ files! {
     embalm = "embalm.rs",
     emblem = "emblem.rs",
     encore = "encore.rs",
+    energy = "energy.rs",
     enter_attached = "enter_attached.rs",
     entry_copy = "entry_copy.rs",
     entry_grant = "entry_grant.rs",

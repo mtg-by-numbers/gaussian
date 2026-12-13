@@ -1,0 +1,40 @@
+# An activated ability whose cost is two energy (CR 107.14, 118.3) is not
+# offered to a player holding one energy counter, and is offered to the next
+# player holding two: a payment that cannot be made in full is no payment.
+# Four seats; each of the first two holds a stand-in artifact, and the third
+# holds none and no energy.
+scenario an-energy-cost-is-not-offered-without-the-energy
+cites 107.14 118.3 602.2b
+source cr-rule 107.14
+seats 4
+format commander
+tag activate cost energy multiplayer
+def "Stand-in Cell" artifact activated {T} "GAIN_LIFE ctx.controller, #1; RET" cost pay energy 2
+
+[setup]
+card p1 battlefield "Stand-in Cell" as @short
+card p2 battlefield "Stand-in Cell" as @ripe
+energy p1 1
+energy p2 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @short
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @ripe
+energy p1 1
+
+[actions]
+p2 activate @ripe
+
+[expect]
+energy p2 0
