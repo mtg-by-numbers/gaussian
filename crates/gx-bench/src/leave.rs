@@ -23,6 +23,10 @@ const LEAVER: u8 = 1;
 struct LeaveCards;
 
 impl cpart::Program for LeaveCards {
+    /// No part of the program is rare (`gx_prog::rare`): no dungeon, Saga, state trigger and the like.
+    fn rare(&self) -> u32 {
+        0
+    }
     fn face(&self, card: u16, _face: u8) -> cpart::Face {
         if card != LEAVE_BEAR {
             return cpart::Face::default();

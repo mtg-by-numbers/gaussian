@@ -110,6 +110,10 @@ pub(crate) struct Rare {
     pub(crate) mana_spent: bool,
     /// `Program::has_spell_copy`: some row copies a stack object (CR 707.10).
     pub(crate) spell_copy: bool,
+    /// `Program::rare`: the word, set once the book is whole ([`Rare::with_word`]).
+    pub(crate) word: u32,
+    /// Some row has a state trigger (CR 603.8).
+    state: bool,
 }
 
 impl Rare {
@@ -120,7 +124,19 @@ impl Rare {
             turn_rules: turn_rules(rows),
             mana_spent: rows.iter().any(Row::reads_mana_spent),
             spell_copy: rows.iter().any(Row::copies_spell),
+            word: 0,
+            state: rows
+                .iter()
+                .any(|r| r.triggers.iter().any(|t| t.on == gx_prog::spell::On::State)),
         }
+    }
+
+    /// These facts with the word `scan` read off the whole book: the state
+    /// bit is the rows' own, since the scan cannot tell it.
+    pub(crate) fn with_word(mut self, scan: u32) -> Self {
+        let state = if self.state { gx_prog::rare::STATE } else { 0 };
+        self.word = (scan & !gx_prog::rare::STATE) | state;
+        self
     }
 }
 
@@ -138,6 +154,9 @@ macro_rules! rare_methods {
         }
         fn has_spell_copy(&$s) -> bool {
             $s.rare.spell_copy
+        }
+        fn rare(&$s) -> u32 {
+            $s.rare.word
         }
     };
 }
@@ -166,4 +185,14 @@ pub(crate) fn tally(rows: &[Row]) -> gx_prog::spell::tally::Clamp {
     let mut all = gx_prog::spell::tally::Clamp::MASKED;
     rows.iter().for_each(|r| all.merge(&r.tally_clamp()));
     all
+}
+
+impl super::RealBook {
+    /// The book with its rare-parts word made (`Program::rare`), once, from
+    /// the methods of the whole book.
+    pub(super) fn sealed(mut self) -> Self {
+        let scan = gx_view::ce::part::Program::rare_scan(&self);
+        self.rare = self.rare.with_word(scan);
+        self
+    }
 }

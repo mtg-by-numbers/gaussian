@@ -60,11 +60,13 @@ where
     let mut watch_died = None;
     let mut pre = tally::Pre::none(&mut watch_died);
     tally::scan(g, d, pcx, rows, &mut pre)?;
-    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre))?;
+    let rare = pcx.prog.rare();
+    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre, rare))?;
     // CR 603.8: a state trigger hears the state after each batch, not only at
     // priority; a state true between two batches of one resolution counts.
-    // Costs one word read while no state entry is live.
+    // Costs one bit test while the program has no state trigger.
     if !rows.is_empty()
+        && rare & gx_prog::rare::STATE != 0
         && crate::trigger::state_live(&*d)
         && !gx_state::mutant::on("state-trigger-only-at-priority")
         // The wrong hold test of `StateRepends` is measured at priority alone.
@@ -82,7 +84,7 @@ fn commit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat, pre): (Run<'_, O>, bool, &tally::Pre<'_>),
+    (run, combat, pre, rare): (Run<'_, O>, bool, &tally::Pre<'_>, u32),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -93,7 +95,7 @@ where
     }
     if lki::watching(g, rows) {
         return lki::with_snapshots(g, d, pcx, rows, |g, d, pcx, snaps| {
-            commit_body::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, snaps, pre))
+            commit_body::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, snaps, pre, rare))
         });
     }
     commit_body::<J, L, G, O>(
@@ -103,7 +105,7 @@ where
         pcx,
         rows,
         batch,
-        (run, combat, lki::Snaps::EMPTY, pre),
+        (run, combat, lki::Snaps::EMPTY, pre, rare),
     )
 }
 
@@ -114,7 +116,7 @@ fn commit_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat, snaps, pre): (Run<'_, O>, bool, lki::Snaps<'_>, &tally::Pre<'_>),
+    (run, combat, snaps, pre, rare): (Run<'_, O>, bool, lki::Snaps<'_>, &tally::Pre<'_>, u32),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -133,21 +135,25 @@ where
     let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
         && crate::trigger::inherent::has_combat_damage(g, rows);
     let speed_loss = crate::trigger::inherent::has_speed_loss(g, rows);
-    let siege_rem = crate::trigger::siege::has_defense_removal(pcx.prog, rows);
-    let room = crate::trigger::room::any(pcx.prog, rows);
-    let taken = crate::trigger::initiative::any_taken(pcx.prog, rows);
+    // One test of the rare-parts word; each rule asks its rows behind it.
+    let rare_rows = rare & gx_prog::rare::ROWS != 0;
+    let siege_rem = rare_rows && crate::trigger::siege::has_defense_removal(pcx.prog, rows);
+    let room = rare_rows && crate::trigger::room::any(pcx.prog, rows);
+    let taken = rare_rows && crate::trigger::initiative::any_taken(pcx.prog, rows);
+    let held = rare_rows
+        && (crate::trigger::suspend::any(pcx.prog, rows)
+            || crate::trigger::madness::any(pcx.prog, rows));
     // CR 715.2b: a Saga's lore rows are one per object per batch.
-    if pcx.prog.has_sagas() {
+    if rare & gx_prog::rare::SAGA != 0 {
         crate::trigger::program::chapter::one_lore_row_each(rows).map_err(ActError::Trigger)?;
     }
     if !combat
-        && !crate::trigger::suspend::any(pcx.prog, rows)
         && !inherent_dmg
         && !speed_loss
         && !siege_rem
         && !room
         && !taken
-        && !crate::trigger::madness::any(pcx.prog, rows)
+        && !held
         && snaps.is_empty()
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
     {
@@ -166,7 +172,7 @@ where
     let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches)
         .map_err(ActError::Trigger)?;
     let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
-    let flags = (flags.0, flags.1, flags.2, flags.3, room);
+    let flags = (flags.0, flags.1, flags.2, flags.3, (room, taken));
     if any_attached && !matches.as_slice().is_empty() {
         lki::with_hosts(g, rows, |g, hosts| {
             commit_phases::<J, L, G>(
@@ -198,12 +204,12 @@ fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     (rows, hosts, batch): (&[Event], &[u32], u16),
     (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, &tally::Pre<'_>),
-    (combat, inherent_dmg, speed_loss, siege_watch, room): (
+    (combat, inherent_dmg, speed_loss, siege_watch, (room, taken)): (
         bool,
         bool,
         bool,
         Option<&crate::trigger::siege::SiegeWatch>,
-        bool,
+        (bool, bool),
     ),
     matches: &mut crate::trigger::Matches,
 ) -> Result<(), ActError>
@@ -266,7 +272,7 @@ where
                 crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)?;
             }
             crate::trigger::madness::pend_exiled::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
-            if crate::trigger::initiative::any_taken(pcx.prog, rows) {
+            if taken {
                 crate::trigger::initiative::pend_taken::<J, L, G>(g, d, log, rows, batch)?;
             }
             if room {

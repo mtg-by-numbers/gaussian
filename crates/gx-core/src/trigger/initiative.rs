@@ -54,7 +54,7 @@ pub fn spell() -> Spell<'static> {
 
 /// Whether the program has a dungeon only a named venture begins.
 fn any_named(prog: &dyn Program) -> bool {
-    prog.dungeons().iter().any(|d| d.named)
+    prog.rare() & gx_prog::rare::NAMED != 0
 }
 
 /// Whether `rows` holds a seat taking the initiative.

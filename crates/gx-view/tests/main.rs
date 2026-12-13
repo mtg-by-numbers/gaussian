@@ -88,6 +88,7 @@ files! {
     program_forward = "program_forward.rs",
     program_repl_defs = "program_repl_defs.rs",
     prototype_abilities = "prototype_abilities.rs",
+    rare_word = "rare_word.rs",
     refresh_stall = "refresh_stall.rs",
     remove_all_reach = "remove_all_reach.rs",
     repeat_type_change = "repeat_type_change.rs",

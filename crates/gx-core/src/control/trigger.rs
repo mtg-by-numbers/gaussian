@@ -169,8 +169,11 @@ fn drop_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
-    crate::trigger::check_state::<J, L, G>(cx.g, cx.d, cx.log, &mut cx.env.derive)
-        .map_err(crate::trigger::step_error)?;
+    // A program with no state trigger skips the check and its view pull.
+    if cx.env.derive.prog.rare() & gx_prog::rare::STATE != 0 {
+        crate::trigger::check_state::<J, L, G>(cx.g, cx.d, cx.log, &mut cx.env.derive)
+            .map_err(crate::trigger::step_error)?;
+    }
     if !any_pending(cx) {
         return Ok(None);
     }

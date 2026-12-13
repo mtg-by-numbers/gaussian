@@ -62,6 +62,10 @@ impl Book {
 }
 
 impl Program for Book {
+    /// No part of the program is rare (`gx_prog::rare`): no dungeon, Saga, state trigger and the like.
+    fn rare(&self) -> u32 {
+        0
+    }
     fn face(&self, card: u16, _face: u8) -> Face {
         Face {
             types: CREATURE,

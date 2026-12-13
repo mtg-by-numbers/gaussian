@@ -93,11 +93,13 @@ const fn shows(now: u8, keyword: u8) -> bool {
 /// the face the designation does not call for is turned over, all in one batch
 /// (not a state-based action: no pass is owed for it). Costs one byte read
 /// while the game is neither day nor night.
-#[inline]
+#[inline(always)]
 pub(super) fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
-    if cx.g.regions().header.day_night == day_night::NEITHER || !cx.env.derive.prog.has_entries() {
+    if cx.g.regions().header.day_night == day_night::NEITHER
+        || cx.env.derive.prog.rare() & gx_prog::rare::BOUND == 0
+    {
         return Ok(None);
     }
     hook_cold(cx)

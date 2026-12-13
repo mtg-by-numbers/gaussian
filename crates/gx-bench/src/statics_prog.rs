@@ -109,6 +109,10 @@ impl StaticsBook {
 }
 
 impl Program for StaticsBook {
+    /// No part of the program is rare (`gx_prog::rare`): no dungeon, Saga, state trigger and the like.
+    fn rare(&self) -> u32 {
+        0
+    }
     fn face(&self, card: u16, face: u8) -> Face {
         match card {
             LORD | PUMP => Face {

@@ -472,6 +472,12 @@ macro_rules! forward_program {
         fn repl_routine_at(&$s, routine: u16, index: u16) -> Option<$crate::repl_index::ReplDef> {
             $inner.repl_routine_at(routine, index)
         }
+        fn rare(&$s) -> u32 {
+            $inner.rare()
+        }
+        fn rare_scan(&$s) -> u32 {
+            $inner.rare_scan()
+        }
         fn has_sagas(&$s) -> bool {
             $inner.has_sagas()
         }
