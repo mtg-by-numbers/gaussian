@@ -1,0 +1,54 @@
+# Oracle id abc3f55e-5fc6-44b3-a2f5-b8f49d93249f is an Equipment with two equip
+# abilities: a cheap one that may only be aimed at a Hero creature, and a dear
+# one that may be aimed at any creature its controller controls. Each limit
+# binds only its own ability, and the dear one stays open (CR 702.6a, 702.6c,
+# 702.6d). With three mana, the cheap ability offers the Hero (Oracle id
+# 1e4cf4a4-50a4-4856-bf7e-20899e8affd1) and not the Bear (0994d596-0b15-4156-8e94-5b566dcad6cd)
+# nor a Hero of another seat, and the dear one is not offered.
+scenario an-equip-with-a-limit-offers-only-a-creature-with-the-quality
+cites 702.6c 702.6d
+source cr-rule 702.6c
+seats 4
+format commander
+tag attach keyword oracle
+def "Hero Blade" oracle abc3f55e-5fc6-44b3-a2f5-b8f49d93249f
+def "Field Hero" oracle 1e4cf4a4-50a4-4856-bf7e-20899e8affd1
+def "Field Hound" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Hero Blade" as @blade
+card p1 battlefield "Field Hero" as @hero
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Field Hero" as @rival
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @blade 0
+not-offered activate @blade 1
+unattached @blade
+
+[actions]
+p1 activate @blade ability 0
+
+[expect]
+decision p1 choose
+offered target @hero
+not-offered target @hound
+not-offered target @rival
+
+[actions]
+p1 choose target @hero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @blade @hero
+pool p1 0
