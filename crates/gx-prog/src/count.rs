@@ -51,6 +51,13 @@ pub const COUNT_CMDR_MV: u64 = 1 << 21;
 /// that a sum and a maximum differ (CR 903.3c).
 pub const COUNT_CMDR_MV_SUM: u64 = 1 << 22;
 
+/// Bit 16 of a count `arg`: under [`COUNT_CMDR_MV`], the amount is the number
+/// of times the effect controller cast a commander of theirs from the command
+/// zone this game (CR 903.8, 601.2i), not a mana value. The seat's casts are
+/// read from the seat record, a cause the walk must rebuild for: the entry
+/// records `TURN_HISTORY` (`gx_view::ce::head::dyn_code`).
+pub const COUNT_CMDR_CASTS: u64 = 1 << 16;
+
 /// Bit 23 of a count `arg`: the counted objects must be untapped (CR 110.5,
 /// "each untapped permanent your opponents control"): the walk tests the
 /// signature's tapped bit, so `gx_view::ce::head::special::STATUS_SCOPE` is set

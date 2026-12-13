@@ -88,6 +88,7 @@ gx_tests(
         "charge_counters",
         "chosen_value",
         "class_layout",
+        "commander_casts",
         "devoid_cda",
         "draw_history",
         "dungeon_cards",

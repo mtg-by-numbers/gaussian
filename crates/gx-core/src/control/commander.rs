@@ -64,6 +64,15 @@ pub fn tax<G: EmitStore>(g: &mut G, slot: u16) -> u8 {
         .map_or(0, |x| cmdr::casts(x, k).saturating_mul(TAX_PER_CAST))
 }
 
+/// The times `seat` cast a commander of its own from the command zone this
+/// game, both added (CR 903.8, 601.2i): a count of casts, never the tax.
+pub fn casts<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> u32 {
+    g.regions()
+        .seats
+        .get(usize::from(seat))
+        .map_or(0, cmdr::total_casts)
+}
+
 /// The next slot after `last` that `seat` may try to cast from the command
 /// zone (ascending; the command zone's segment, never every slot).
 pub fn next_in_command<G: EmitStore>(g: &mut G, seat: u8, last: Option<u16>) -> Option<u16> {

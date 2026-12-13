@@ -499,6 +499,7 @@ impl Exec<'_> {
                 | prop::SPEED
                 | prop::MAX_SPEED
                 | prop::STEP
+                | prop::CMDR_CASTS
         ) {
             return None;
         }
@@ -510,8 +511,8 @@ impl Exec<'_> {
                 s.map(|i| u32::from(crate::trigger::cond::attacked_this_turn(g, i as u8)))
             }
             prop::SPEED => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed))),
-            // CR 500.1: the turn's step now; the seat only has to exist.
-            prop::STEP => s.map(|_| u32::from(g.regions().turn_plan.cursor)),
+            prop::STEP => s.map(|_| u32::from(g.regions().turn_plan.cursor)), // CR 500.1
+            prop::CMDR_CASTS => s.map(|i| crate::control::commander::casts(g, i as u8)),
             _ => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed >= 4))),
         })
     }

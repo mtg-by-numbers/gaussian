@@ -535,6 +535,12 @@ fn push_static_parts(
         }
         if p.op.is_pt_count() || walk_full {
             flags |= flag::FULL_WALK;
+            // CR 903.8: a count of commander casts moves with the seat's record.
+            if p.reads_commander_casts()
+                && !gx_state::mutant::on("commander-casts-static-not-rewalked")
+            {
+                b.dyn_codes |= head::dyn_code::TURN_HISTORY;
+            }
         }
         b.mark(prog, Some(&p), p.layer);
         b.push(CeEntry {

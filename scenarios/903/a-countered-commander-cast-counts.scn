@@ -1,0 +1,51 @@
+# A countered cast counts (CR 701.6a, 903.8): it counts when committed, not
+# when it resolves. The 2/2 equipped creature is 3/3, then 4/4 on the second
+# cast from the command zone, which pays the tax of the first.
+scenario a-countered-commander-cast-counts
+cites 903.8 701.6a
+source cr-rule 903.8
+seats 4
+format commander
+tag commander cast counter
+def "Stub Banner" artifact equipment static pump-per commander-casts attached
+def "Field Hound" creature 2/2
+def "Quill Regent" instant cost {1} does "RET"
+def "Hush Snare" instant cost {U} target spell where opponent-controls does "COUNTER r0; RET"
+
+[setup]
+commander p1 "Quill Regent" as @regent
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Stub Banner" as @banner attached @hound
+card p2 hand "Hush Snare" as @snare
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {4}
+mana p2 {U}
+
+[actions]
+p1 cast @regent
+p1 pass
+p2 cast @snare target @regent
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @snare graveyard
+zone @regent graveyard
+power @hound 3
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 cast @regent
+
+[expect]
+zone @regent stack
+pool p1 0
+power @hound 4

@@ -55,6 +55,18 @@ pub fn casts(seat: &Seat, k: usize) -> u8 {
     seat.commander.get(CASTS + (k & 1)).copied().unwrap_or(0)
 }
 
+/// The times seat `s` cast a commander from the command zone (CR 903.8, 601.2i),
+/// both commanders added: a count of casts, whatever they cost.
+pub fn total_casts(seat: &Seat) -> u32 {
+    let n = u32::from(casts(seat, 0)) + u32::from(casts(seat, 1));
+    // Engine point: the number read is the tax (2 for each cast), not the casts.
+    if crate::mutant::on("commander-casts-read-the-tax") {
+        n * 2
+    } else {
+        n
+    }
+}
+
 /// Seat `s`'s `cmdr_flags` byte (13-seat-cmdr).
 pub fn flags(seat: &Seat) -> u8 {
     seat.commander.get(FLAGS).copied().unwrap_or(0)
@@ -83,7 +95,8 @@ impl<B: MarkOps> Regions<'_, B> {
     /// owner's count for that commander. Saves, then writes; returns the
     /// owner's seat bit, or 0 when nothing changed.
     pub(super) fn commander_cast(&mut self, si: usize, ev: &Event) -> Result<u16, EmitError> {
-        if ev.cause != cast_zone::COMMAND {
+        // Engine point: a commander cast from any zone adds to the count.
+        if ev.cause != cast_zone::COMMAND && !crate::mutant::on("commander-casts-count-the-hand") {
             return Ok(0);
         }
         let Some(sl) = self.slots.get(si) else {

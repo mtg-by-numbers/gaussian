@@ -82,6 +82,9 @@ pub mod prop {
     /// turn plan's cursor holds, as `spell::cond::STEP` compares it. The
     /// operand is any seat and is ignored.
     pub const STEP: u8 = 27;
+    /// The times a seat cast a commander of its own from the command zone this
+    /// game, both commanders added (CR 903.8, 601.2i); the operand is a seat.
+    pub const CMDR_CASTS: u8 = 28;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in

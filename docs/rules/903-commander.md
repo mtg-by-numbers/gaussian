@@ -62,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.5f | No sideboards (was 903.5e before the 2026-11-06 pin) | `gx-prog::format` sideboard size 0 | `table` | follows; gx follows (1 scn) |
 | 903.6 | Commander starts in the command zone; shuffle the rest | `gx-core::control::game` start | `frame` | follows; gx follows (1 scn) |
 | 903.7 | Life 40, hand of seven | `gx-prog::format` starting life and hand | `table` | follows; gx follows (1 scn) |
-| 903.8 | Cast from the command zone with tax {2} per previous cast | `gx-core::cost` tax from `CAST_TALLY` | `op` | follows; gx follows (2 scn) |
+| 903.8 | Cast from the command zone with tax {2} per previous cast; the casts themselves are a number too (`Expr::CommanderCasts`, read as seat property `CMDR_CASTS`, or `COUNT_CMDR_CASTS` in a static pump, which records `TURN_HISTORY` so a cast committed makes the static be walked again) | `gx-core::cost` tax from `CAST_TALLY`; `gx-state::event::emit::commander::total_casts` | `op` | follows; gx follows (2 scn) |
 | 903.9 | A commander may return to the command zone | none | `definition` | partial: see 903.9a and 903.9b; gx n/a: definition, proved by 903.9a and 903.9b |
 | 903.9a | From graveyard or exile, at state-based check time | `gx-core::control::sba` owner's choice | `check` | follows; gx follows (1 scn) |
 | 903.9b | Instead of hand or library: a replacement | `gx-core::replace` with a rules entry in `gx-view::repl_index` | `index` | partial: always applied first; gx follows (1 scn) |

@@ -220,7 +220,10 @@ fn counted_pump(power: &Value, toughness: &Value) -> Option<Result<Change, Refus
 fn countable(n: &Num) -> bool {
     match n {
         Num::Count(_) => true,
-        Num::Expr(e) => matches!(**e, Expr::CountersOn(Some(_), ObjRef::Source)),
+        Num::Expr(e) => matches!(
+            **e,
+            Expr::CountersOn(Some(_), ObjRef::Source) | Expr::CommanderCasts(PlayerRef::You)
+        ),
         _ => false,
     }
 }

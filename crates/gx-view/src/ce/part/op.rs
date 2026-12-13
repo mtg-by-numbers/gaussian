@@ -97,9 +97,9 @@ pub enum Op {
 }
 
 pub use gx_prog::count::{
-    COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT,
-    COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_PLUS_YARD, COUNT_TYPES_NOT_SHIFT,
-    COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS,
+    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST,
+    COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_PLUS_YARD,
+    COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS,
 };
 
 impl Op {
@@ -224,6 +224,13 @@ const _: () = assert!(core::mem::size_of::<Part>() == 24);
 impl Part {
     /// [`Op::Control`]'s `arg` for "the effect's controller".
     pub const EFFECT_CONTROLLER: u64 = u64::MAX;
+
+    /// Whether this part's amount is the controller's commander casts (CR
+    /// 903.8, [`COUNT_CMDR_CASTS`]), which a cast's commit writes to the seat.
+    pub const fn reads_commander_casts(&self) -> bool {
+        const BOTH: u64 = COUNT_CMDR_MV | COUNT_CMDR_CASTS;
+        matches!(self.op, Op::ModPtCount) && self.arg & BOTH == BOTH
+    }
 }
 
 /// A static ability of a face (CR 604): a routine whose parts are layer parts.
