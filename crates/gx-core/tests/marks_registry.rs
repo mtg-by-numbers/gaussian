@@ -380,3 +380,59 @@ fn no_engine_id_is_written_outside_the_registry() {
 fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
     assert_eq!(gx_prog::spell::ATTACKS_TURN, gx_core::marks::link::ATTACKS_TURN);
 }
+
+/// Engine ids the turn sweep frees with their object without being in
+/// `OBJECT_MARKS`: `chosen::is_mark_record`'s.
+const CHOSEN_SWEPT: [u16; 6] = [
+    link::CHOSEN_TYPE,
+    link::CHOSEN_COLOUR,
+    link::CHOSEN_WORD,
+    link::RIOT,
+    link::REVEAL,
+    link::UNLEASH,
+];
+
+/// Engine ids not freed by the turn sweep's object rule, each with the reason
+/// it is not. A new engine mark is in the sweep, or here with its reason.
+const NOT_SWEPT: &[(u16, &str)] = &[
+    (link::UNEARTHED, "retired, never written"),
+    (link::ECHO, "retired, never written"),
+    (link::RING_LEVEL, "retired, never written"),
+    (link::ENTRY_COPY, "staged, taken out by the entry stage"),
+    (link::HELD, "its delayed record frees it (trigger::held)"),
+    (link::EXILE_PERMIT, "the exile permit sweep frees it"),
+    (link::EXILE_HELD, "the exile permit sweep frees it"),
+    (link::EXERT, "the untap step frees it"),
+    // Known gaps: each is one row for an object that used the feature, never
+    // swept. Move one into `OBJECT_MARKS` in its own change, with its test.
+    (link::CHOSEN_SIZE, "gap"),
+    (link::MADNESS, "gap"),
+    (link::SUSPEND_HASTE, "gap"),
+    (link::FORETOLD, "gap"),
+    (link::PLOTTED, "gap"),
+    (link::ALT_HASTE, "gap"),
+    (link::MANA_RIDER, "gap"),
+    (link::WARPED, "gap"),
+    (link::PREPARED_COPY, "gap"),
+];
+
+/// A mark that lasts as long as its object is freed by the turn sweep or
+/// named, with its reason, in `NOT_SWEPT`: the next mark cannot leak silently.
+#[test]
+fn every_engine_mark_is_swept_or_says_why_not() {
+    use gx_core::control::activate::OBJECT_MARKS;
+    for &(id, name) in link::ALL {
+        if !in_range(id, link::ENGINE) {
+            continue;
+        }
+        let swept = OBJECT_MARKS.contains(&id) || CHOSEN_SWEPT.contains(&id);
+        let listed = NOT_SWEPT.iter().any(|&(n, _)| n == id);
+        assert!(
+            swept != listed,
+            "{name} ({id:#06X}): in the sweep or in NOT_SWEPT, exactly one"
+        );
+    }
+    for &(id, _) in NOT_SWEPT {
+        assert!(link::ALL.iter().any(|&(a, _)| a == id), "{id:#06X} unknown");
+    }
+}
