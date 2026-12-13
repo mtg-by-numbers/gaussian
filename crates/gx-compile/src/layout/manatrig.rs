@@ -31,15 +31,29 @@ pub(super) fn marks(ev: &TriggerEvent, batch: bool, nth: Option<u8>) -> Result<b
     Ok(true)
 }
 
-/// The row's routine checks: no X in a trigger (CR 107.3a), and, for a
-/// "tapped for mana" row, no target and exactly one unit of the mana type it
-/// hears (CR 605.1b).
+/// Whether `ev` is the source's own entering the battlefield, the one event
+/// whose trigger reads the X its spell was cast with (CR 107.3m).
+fn own_enters(ev: &TriggerEvent) -> bool {
+    use gx_ir::filter::{Filter, ObjRef, Zone};
+    matches!(
+        ev,
+        TriggerEvent::ZoneChange {
+            to: Zone::Battlefield,
+            objects: Filter::SameObject(ObjRef::Source),
+            ..
+        }
+    )
+}
+
+/// The row's routine checks: no X in a trigger but the source's own enters
+/// trigger (CR 107.3a, 107.3m), and, for a "tapped for mana" row, no target
+/// and exactly one unit of the mana type it hears (CR 605.1b).
 pub(super) fn row_shape(
-    c: &crate::routine::Compiled,
+    (c, ev): (&crate::routine::Compiled, &TriggerEvent),
     targets: usize,
     for_mana: bool,
 ) -> Result<(), Refusal> {
-    if c.x {
+    if c.x && !own_enters(ev) {
         return Err("compile:X in a trigger".into());
     }
     if !for_mana {

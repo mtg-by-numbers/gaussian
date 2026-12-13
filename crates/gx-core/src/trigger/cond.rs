@@ -25,6 +25,8 @@
 //! observe step does before it tests a subject.
 
 mod arms;
+
+pub(crate) use arms::source_cast_x;
 mod compare;
 mod nth;
 mod some_player;
@@ -617,6 +619,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::EVENT_N => ev.is_some_and(|e| arms::event_n_holds(c, e)),
         cond::GIFT_PROMISED => gift_promised(g, source),
         cond::MANA_SPENT => arms::mana_spent_holds(g, c, source, ev),
+        // CR 107.3m, 603.4: "if X is 5 or more" on the source's own enters trigger.
+        cond::CAST_X => compare(arms::source_cast_x(g, source), c.cmp, c.value),
         // CR 702.74a, 603.4: "if its evoke cost was paid".
         cond::ALT_PAID => alt_paid(g, source),
         // CR 601.2a, 603.4: "if you cast it (from your hand)".

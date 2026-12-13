@@ -188,6 +188,10 @@ pub const LOWEST_LIFE: u8 = 43;
 /// with `value` (CR 102.2, 402.3, 800.4a): "an opponent has N or more cards in
 /// their graveyard". One opponent's count, never the sum of them.
 pub const OPP_COUNT: u8 = 44;
+/// The X the source's spell was cast with (CR 107.3m; 0 for a permanent that
+/// was not cast) compares by `cmp` with `value` (CR 603.4): "if X is 5 or
+/// more" on an enters trigger.
+pub const CAST_X: u8 = 45;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -237,4 +241,5 @@ pub const ALL: &[(u8, &str)] = &[
     (EVENT_CAST_FROM, "EVENT_CAST_FROM"),
     (LOWEST_LIFE, "LOWEST_LIFE"),
     (OPP_COUNT, "OPP_COUNT"),
+    (CAST_X, "CAST_X"),
 ];

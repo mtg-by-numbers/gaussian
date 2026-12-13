@@ -138,7 +138,7 @@ pub(super) fn trigger_row_with(
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
-    manatrig::row_shape(&c, targets.len(), for_mana)?;
+    manatrig::row_shape((&c, ev), targets.len(), for_mana)?;
     routine::counters_lki(ev, batch || nth.is_some(), &c)?;
     routine::source_counters(ev, &c)?;
     check_event_reads(ev, &c, (&on, seat), batch, held)?;
