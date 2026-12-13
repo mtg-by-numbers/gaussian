@@ -210,6 +210,7 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
         // A copy word is [`copy_part`]'s; `part` never sees one.
         LayerOp::CopyOf { .. } => return copy_part(l, m),
     };
+    let (op, p, t) = crate::run::engine::mutant::cr_2xx_3xx_a::part(l.cda, op, p, t, m);
     Some(Part {
         ext: 0,
         layer: lay,

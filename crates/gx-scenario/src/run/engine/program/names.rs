@@ -60,8 +60,12 @@ impl ScenarioProgram {
                 layout::PROTOTYPE => {
                     excluded.extend(row.faces.iter().copied());
                 }
-                _ => {
-                    if drop_back {
+                lay => {
+                    if crate::run::engine::mutant::cr_2xx_3xx_a::drops_back_name(
+                        lay,
+                        drop_back,
+                        self.mutation,
+                    ) {
                         excluded.extend(row.faces.iter().copied());
                     }
                 }

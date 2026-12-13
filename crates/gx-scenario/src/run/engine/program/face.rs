@@ -91,6 +91,7 @@ pub(in crate::run::engine) fn mutate(
     }
     mutant::cr_702b::face(face, mutation);
     mutant::cr_2_3::face(face, mutation);
+    mutant::cr_2xx_3xx_a::face(ctx, face, mutation);
     *timing = mutant::cr_2_3::timing(*timing, orig_types, mutation);
     mutation.ext_row(ctx, face, timing);
 }

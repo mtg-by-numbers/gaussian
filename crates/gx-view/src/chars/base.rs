@@ -40,6 +40,16 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize, sizes: bool) ->
     if copy_val::patch(copy) != 0 {
         copy::apply_patch_face(prog, f.patches, copy, &mut face, Some(&mut e));
     }
+    // Test-only wrong engines (CR 200.3, 205.2c): a token reads no colour, or
+    // no card type.
+    if slot.status & zone::status::TOKEN != 0 {
+        if gx_state::mutant::on("token-colour-unread") {
+            face.colours = 0;
+        }
+        if gx_state::mutant::on("token-types-unread") {
+            face.types = 0;
+        }
+    }
     let zb = ce::zone_bit_of(slot.zone, f.n);
     let mut s = 0u128;
     set_field(&mut s, sig::TYPES, 16, face.types as u64);
