@@ -242,6 +242,7 @@ files! {
     resolution_choices = "resolution_choices.rs",
     retain_mana = "retain_mana.rs",
     retrace = "retrace.rs",
+    reveal_top = "reveal_top.rs",
     reveal_until_rest = "reveal_until_rest.rs",
     ring_tempts = "ring_tempts.rs",
     rule_untap = "rule_untap.rs",

@@ -153,7 +153,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             player_ref(*player, seen);
             filter(f, seen);
         }
-        Library::RevealFound(_) => {}
+        Library::RevealFound(_) | Library::RevealTop { .. } => {}
         // CR 702.75a: `n` and `link` are numbers, so no target is named.
         Library::Hideaway { .. } => {}
         // M1P-0b (seam M1P): the lanes refuse these in compile; the walk reads the

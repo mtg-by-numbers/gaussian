@@ -104,6 +104,7 @@ gx_tests(
         "pool_digital_default",
         "prepare_cards",
         "reselect_trigger",
+        "reveal_top",
         "reveal_until_rest",
         "search_pair",
         "selfhit",
