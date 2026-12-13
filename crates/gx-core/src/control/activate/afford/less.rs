@@ -28,15 +28,16 @@ pub(super) fn walk_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 }
 
 /// What `pays` answers of the supply [`walk_less`] would write, without the
-/// walk; `None` when only the walk tells. `pot` is the exact full potential, which
-/// pays, and `met` what its walk met.
+/// walk; `None` when only the walk tells. `pot` is the full potential (`exact`:
+/// it holds every unit, and then it pays), and `met` what its walk met.
 ///
 /// # Why it is exact
 ///
 /// The walk less some slots differs from the full one where it comes to such a
 /// slot: as a mana source, or as something a mana ability's cost leg may pay with
-/// ([`Met::saw`]). With none of them either, both walks take the same steps and
-/// the supply is `pot`.
+/// ([`Met::took`]; a "tapped for mana" trigger adds only what its own legs
+/// looked at). With none of them either, both walks take the same steps and
+/// the supply is `pot`, built short or not.
 ///
 /// With one slot left out that is a source, no leg looked at it, and none of its
 /// abilities takes a thing sources share ([`shares`]: life or an object). Then the
@@ -48,7 +49,7 @@ pub(super) fn known<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (reserved, lost): (Option<u16>, Option<&Lost>),
-    (pot, met): (&Supply, &Met),
+    (pot, met, exact): (&Supply, &Met, bool),
     pays: impl Fn(&Supply) -> bool,
 ) -> Result<Option<bool>, StepError> {
     let mut gone = [0u32; SLOT_WORDS];
@@ -71,7 +72,12 @@ pub(super) fn known<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         .enumerate()
         .any(|(k, &g)| g != 0 && g & sources.word(k) != 0);
     if !is_source {
-        return Ok((!met.saw(&gone)).then_some(true));
+        // Both walks take the same steps, so the supply is the same one: a `pot`
+        // built short is asked, an exact one is known to pay.
+        return Ok((!met.took(&gone)).then(|| exact || pays(pot)));
+    }
+    if !exact {
+        return Ok(None);
     }
     let Some(slot) = reserved else {
         return Ok(None);
