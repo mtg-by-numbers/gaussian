@@ -53,14 +53,18 @@ fn set_size(f: &mut Face, size: Option<(i16, i16)>) {
 
 /// Types and keywords added, supertypes removed (CR 707.9b), before the
 /// subtypes are tested against `f.types`.
-fn add_values(ex: &gx_prog::copy::CopyExcept, f: &mut Face) {
+fn add_values(ex: &gx_prog::copy::CopyExcept, f: &mut Face, shared: bool) {
     if !gx_state::mutant::on("copy-exception-type-dropped") {
         f.types |= ex.add_types;
     }
     if !gx_state::mutant::on("copy-exception-legend-kept") {
         f.supertypes &= !ex.remove_supertypes;
     }
-    f.keywords |= ex.add_keywords;
+    // Engine point: an ability a copy effect gave stays on the first copy but
+    // is lost when the patch has gone on to a second holder (CR 707.9a).
+    if !(shared && gx_state::mutant::on("copy-exception-keyword-lost-on-recopy")) {
+        f.keywords |= ex.add_keywords;
+    }
     if ex.name != 0 && !gx_state::mutant::on("copy-exception-name-dropped") {
         f.name = ex.name;
     }
@@ -81,6 +85,9 @@ pub(super) fn apply_patch_face(
     if len == 0 {
         return;
     }
+    let shared = patches
+        .get(usize::from(copy_val::patch(v)).wrapping_sub(1))
+        .is_some_and(|p| p.refs > 1);
     let fi = copy_val::face(v);
     let mut cur = if x.is_none() || fi & copy_val::PROFILE != 0 {
         [0; OBJECT_SUBTYPE_CELLS]
@@ -102,7 +109,7 @@ pub(super) fn apply_patch_face(
         if ex.flags & copy_flag::NO_COST != 0 {
             (f.mana_value, f.no_cost) = (0, true);
         }
-        add_values(&ex, f);
+        add_values(&ex, f, shared);
         if x.is_some() {
             for id in ex.add_subtypes.into_iter().filter(|&i| i != 0) {
                 let kind = prog.subtype_types(id);

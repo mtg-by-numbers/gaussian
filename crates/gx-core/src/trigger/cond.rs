@@ -498,6 +498,18 @@ fn life<G: EmitStore + ?Sized>(
 /// still there (CR 603.10a).
 fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
     let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
+    // Engine point: a token copy's anchored ability reads no anchor, so it
+    // functions whatever word the copy chose.
+    if gx_state::mutant::on("copy-anchored-ability-unlinked")
+        && si.is_some_and(|si| {
+            g.regions()
+                .slots
+                .get(usize::from(si))
+                .is_some_and(|s| s.status & status::TOKEN != 0)
+        })
+    {
+        return true;
+    }
     si.and_then(|si| crate::chosen::chosen_word(g, usize::from(si)))
         .is_some_and(|w| i16::from(w) == value)
 }
