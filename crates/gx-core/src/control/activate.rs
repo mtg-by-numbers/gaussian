@@ -88,6 +88,7 @@ pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(crate) use filter::try_first_filter;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list, try_list_paying_bar};
+pub(crate) use mana_trigger::paying_mana_ability;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
 pub(crate) use potential::{
     Met, SlotMana, buckets, claimed_pools, counted_yield, fold_end, one_unit, potential_cells_only,

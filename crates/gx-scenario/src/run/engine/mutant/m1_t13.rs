@@ -6,7 +6,9 @@
 //!   the mana potential (601.2g), so the scenario's `castable` fails.
 //! - `ForManaTriggerUsesStack` drops the row's marker, so the `Tap` event
 //!   pends it as an ordinary trigger (605.1b) that resolves from the stack
-//!   (605.4a), so the activation leaves one `{C}` in the pool, not two.
+//!   (605.4a), so the activation leaves one `{C}` in the pool, not two. It
+//!   drops the same marker from a "sacrifice" mana trigger, which then waits
+//!   on the stack while its sacrifice pays a mana ability.
 
 use super::hooks::Hooks;
 

@@ -190,6 +190,27 @@ pub fn condition_holds<G: Source + ?Sized, D: Buffer + ?Sized>(
     }
 }
 
+/// [`group::MANA_NOW`] when `e` is a sacrifice row marked as a mana ability
+/// and a mana ability's frame is on top, whether the sacrifice is its cost or
+/// its effect (CR 605.1b); 0 otherwise. One flag test in a game with no such row.
+fn mana_now<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, e: &TrigEntry) -> u8 {
+    if e.subject_filter & filter::PROGRAM == 0
+        || !prog.has_mana_trigger()
+        || !crate::control::activate::paying_mana_ability(g)
+    {
+        return 0;
+    }
+    match prog.trigger_by_routine(e.ability) {
+        Some(t)
+            if t.on == gx_prog::spell::On::Sacrifice
+                && t.this & gx_prog::spell::this::FOR_MANA != 0 =>
+        {
+            group::MANA_NOW
+        }
+        _ => 0,
+    }
+}
+
 /// One phase's matching over `rows` (08 "Observe"); `back` selects phase 2.
 pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
@@ -254,7 +275,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         entry: i as u16,
                         row: ri as u16,
                         from,
-                        ctl,
+                        ctl: ctl | mana_now(g, prog, &e),
                         subject,
                         amount,
                     };

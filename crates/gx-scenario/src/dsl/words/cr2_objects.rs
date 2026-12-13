@@ -26,6 +26,7 @@ pub const TRIGGERS: &[&str] = &[
     "phases-out",
     "damage-prevented",
     "you-sacrifice",
+    "you-sacrifice-mana",
     "leaves-your-graveyard",
     "leaves-opponents-graveyard",
     "opponent-sacrifices",

@@ -17,6 +17,13 @@
 //! relation and tapper relation are the program row's own; the intervening
 //! "if" a triggered mana ability may not have is refused at compile time.
 //!
+//! A "sacrifice" row marked [`this::FOR_MANA`] is the same kind of ability for
+//! a sacrifice made while a mana ability's frame is on top, as a cost or as
+//! its effect resolves (CR 605.1b). The ordinary pend takes it, flagged
+//! `ONE_SHOT` (`trigger::group::MANA_NOW`), and [`sacrificed_for_mana`] runs
+//! each such row right after the ability, in pending order (CR 605.4a); a
+//! sacrifice outside a mana ability puts it on the stack (CR 603.3).
+//!
 //! Every row that hears the tap runs, in index order (CR 603.2); the potential
 //! counts the same rows through [`hears`].
 //!
@@ -26,12 +33,13 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{On, Trigger, seat, this};
+use gx_state::event::emit::{pflag, trig_put};
 use gx_state::event::mana as unit;
-use gx_state::event::{EmitStore, EventKind as K, bucket};
+use gx_state::event::{EmitStore, Event, EventKind as K, bucket, emit_control};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::store::d08_triggers::TrigEntry;
+use gx_state::store::d08_triggers::{Pending, TrigEntry};
 use gx_state::zone::ZoneClass;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, ViewId, Work as Walk};
@@ -97,6 +105,80 @@ pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         run_row(cx, seat, routine, ctl, source)?;
     }
     Ok(())
+}
+
+/// Whether the top frame is a mana ability's `Activate` frame (CR 605.3b): a
+/// sacrifice emitted now is a cost or an effect of it, so a sacrifice row marked
+/// [`this::FOR_MANA`] is flagged to run from [`sacrificed_for_mana`]
+/// (`trigger::observe::mana_now`).
+pub(crate) fn paying_mana_ability<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    let r = g.regions();
+    if r.control.depth == 0 {
+        return false;
+    }
+    let Some(f) = crate::control::frame_at(r.frames, r.control.used, r.control.top) else {
+        return false;
+    };
+    f.kind == crate::control::FrameKind::Activate
+        && r.frames
+            .get(usize::from(f.at) + super::FLAGS)
+            .is_some_and(|b| b & super::flag::NO_STACK != 0)
+}
+
+/// Runs the waiting "sacrifice" rows marked [`this::FOR_MANA`] that the
+/// mana ability just finished pended (CR 605.1b, 605.4a): each resolves at
+/// once, right after the ability that triggered it, in pending order, and its
+/// row leaves unplaced. The ordinary pend took them, so the look-back, the
+/// filter on the sacrificed object and every row are as for any sacrifice; a
+/// row that cannot run stalls by name, it is never dropped. A sacrifice that
+/// paid no mana ability pended an ordinary row, which keeps its stack place.
+pub(super) fn sacrificed_for_mana<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    if !cx.env.derive.prog.has_mana_trigger() {
+        return Ok(());
+    }
+    let mut at = 0;
+    // A row run may pend another (its own sacrifice), so the scan goes on to
+    // the end of the area each time, from the row after the last one run.
+    while let Some((i, p)) = waiting(cx, at) {
+        at = i + 1;
+        let drop = cx.batch()?;
+        let ev = Event::new(K::TriggerPut, drop)
+            .with_c(i as u32)
+            .with_cause(trig_put::DROP);
+        emit_control::<J, L, G>(cx.g, cx.d, cx.log, &ev, &[])?;
+        run_row(cx, seat, p.ability, p.controller, p.source)?;
+    }
+    Ok(())
+}
+
+/// The first pending row at or after `from` that is a "sacrifice" mana
+/// ability waiting for its activation to end: its index and the row.
+fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    from: usize,
+) -> Option<(usize, Pending)> {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    (from..r.pending.len()).find_map(|i| {
+        let p = *r.pending.get(i)?;
+        let free = r
+            .pending_free
+            .get(i / 32)
+            .is_none_or(|w| w & (1 << (i % 32)) != 0);
+        let mana = p.flags & pflag::ONE_SHOT != 0
+            && prog
+                .trigger_by_routine(p.ability)
+                .is_some_and(|t| t.on == On::Sacrifice && t.this & this::FOR_MANA != 0);
+        (!free && mana).then_some((i, p))
+    })
 }
 
 /// The row's routine, at once and with no stack (CR 605.4a): its controller
