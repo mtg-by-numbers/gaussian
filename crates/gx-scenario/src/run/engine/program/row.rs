@@ -139,7 +139,8 @@ pub(super) fn row_ops(d: &crate::dsl::Def, mutation: Mutation) -> Result<Vec<Op>
         ))?,
         // CR 707.10 broken: the copy op does nothing.
         (Mutation::SpellCopyLost, Some(t)) => super::routine(Some(
-            &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
+            &t.replace("COPY_STACK_OBJECT_SAME r1, r0, ctx.controller", "RET")
+                .replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
         ))?,
         (Mutation::ChooseOneAlwaysFirst, Some(t)) => {
             super::routine(Some(&super::super::mutant::rules::choose_first(t)))?
