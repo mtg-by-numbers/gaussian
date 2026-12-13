@@ -381,6 +381,8 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let over = trample_recipient(cx, c, &u);
     let deathtouch = u.any(kw::DEATHTOUCH);
     let m = damage::live_blockers(cx, i);
+    // Engine point (CR 702.19d): wrong, no blocker left assigns nothing.
+    let over = over.filter(|_| m != 0 || !gx_state::mutant::on("trample-no-blocker-assigns-none"));
     let (mut left, mut short, mut seen) = (power, false, 0);
     for p in 0..super::n_pairs(cx.g) {
         let Some((b, obj)) = damage::pair_blocker(cx, p, i) else {

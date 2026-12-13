@@ -1,0 +1,44 @@
+# Menace limits who may block the creature that has it, not what that creature
+# may block: a defender with menace is offered a lone block on a plain attacker
+# and the attacker is stopped (CR 702.111a).
+scenario a-creature-with-menace-may-block-alone
+cites 702.111 702.111a
+source cr-rule 702.111a
+seats 4
+format duel
+tag combat keyword
+def "Grim Brute" creature 3/3 keywords menace
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Grim Brute" as @brute
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @brute @bear
+
+[actions]
+p2 block @brute @bear
+p1 pass-to p1 main2
+
+[expect]
+life p2 20
+zone @bear graveyard
+zone @brute battlefield
