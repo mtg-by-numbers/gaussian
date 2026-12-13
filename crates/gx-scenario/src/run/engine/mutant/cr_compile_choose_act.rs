@@ -11,6 +11,10 @@ group! {
     /// The choice takes every candidate, not the `n` the text names (wrong,
     /// CR 609.3).
     ChooseActMovesAll,
+    /// The permanents chosen are acted on with the rest (wrong, CR 608.2d).
+    ChooseRestIncludesPicks,
+    /// Only the controller chooses when each player should (wrong, CR 101.4).
+    ChooseRestControllerOnly,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -27,12 +31,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["609.1"],
         &["a-real-two-lands-return-as-one-pick-list-of-two"],
     ),
+    (
+        M::ChooseRestIncludesPicks,
+        &["609.1", "101.4"],
+        &[
+            "a-real-up-to-one-choice-of-any-creature-spares-it-and-destroys-the-rest",
+            "each-player-keeps-one-creature-and-the-rest-are-destroyed",
+        ],
+    ),
+    (
+        M::ChooseRestControllerOnly,
+        &["101.4"],
+        &["each-player-keeps-one-creature-and-the-rest-are-destroyed"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ChooserIsController, "gx-compile::routine::choose_act"),
     (M::ChooseActMovesAll, "gx-compile::routine::choose_act"),
+    (M::ChooseRestIncludesPicks, "gx-compile::routine::choose_act::rest"),
+    (M::ChooseRestControllerOnly, "gx-compile::routine::choose_act::rest"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -40,5 +59,7 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ChooserIsController => "chooser-is-controller",
         M::ChooseActMovesAll => "choose-act-moves-all",
+        M::ChooseRestIncludesPicks => "choose-rest-includes-picks",
+        M::ChooseRestControllerOnly => "choose-rest-controller-only",
     }
 }

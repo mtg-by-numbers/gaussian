@@ -174,3 +174,35 @@ fn every_other_shape_after_a_choice_keeps_its_refusal() {
         assert!(got.as_ref().is_err_and(|e| e.starts_with("engine:")), "{got:?}");
     }
 }
+
+// "Choose some, act on the rest" (CR 608.2d, 609.3, 101.4): the picks are taken
+// out of a set of every permanent the act names, then the act is one batch.
+
+use gx_ir::effect::{ChooseRest, RestChooser};
+
+fn rest(chooser: RestChooser, n: u8, up_to: bool, act: ChooseActKind) -> Body {
+    body(
+        Vec::new(),
+        vec![Effect::ChooseRest(Box::new(ChooseRest {
+            chooser,
+            pick: creatures(),
+            rest: creatures(),
+            n,
+            up_to,
+            act,
+        }))],
+    )
+}
+
+#[test]
+fn each_player_picks_in_one_round_and_the_rest_are_returned() {
+    same(
+        &rest(
+            RestChooser::EachControls,
+            1,
+            false,
+            ChooseActKind::Move(Destination::Hand),
+        ),
+        "LOAD r0, #511\nCHOOSE_OBJ r0, #0, r0\nSET_OP s1, s1, #0\nFOR_EACH_OBJ r1, #10, #6\nSET_ADD s1, r1, #0\nNEXT #3\nSET_OP s1, s0, #3\nMOVE_SET s1, #1, #0\nRET",
+    );
+}

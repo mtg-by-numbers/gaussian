@@ -6,6 +6,11 @@
 //! |---|---|
 //! | `ChooseObjects { player: p, objects: battlefield Permanent set (p controls), count: AsManyAsCan n \| Exactly n }` then `Move \| Destroy \| SetTapped { Selected(r) }` | `Effect::ChooseAct { player: p, set (without the control conjunct), n, act }` |
 //!
+//! A second shape acts on the rest: `ChooseObjects` (or a `ForEachPlayer` of
+//! `All` around one, each player choosing among what they control, CR 101.4)
+//! then an act on a battlefield set that leaves out `Selected` (a `Not(InSet)`
+//! or `Not(SameObject(Result))` conjunct) lowers to `Effect::ChooseRest`.
+//!
 //! The set's `ControlledBy(One(p))` conjunct is taken out: the choice offers only
 //! the chooser's own permanents. A set that does not say `p` controls them
 //! refuses `shape:choose another player's permanents`; a later read of either
@@ -20,7 +25,7 @@ use crate::json::Value;
 use crate::lower::ability::destination;
 use crate::lower::filter::{player_ref, set};
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::effect::{ChooseAct, ChooseActKind, Effect};
+use gx_ir::effect::{ChooseAct, ChooseActKind, ChooseRest, Effect, RestChooser};
 use gx_ir::filter::ObjSet;
 
 /// None: the pair is accepted through [`exempt`].
@@ -118,25 +123,20 @@ fn reads(v: &Value, r: i64, trigger_ok: bool) -> bool {
     }
 }
 
-/// `objects` with the `ControlledBy(One(chooser))` conjunct taken out of its
-/// filter, or `None` when the filter holds none.
-fn without_control(objects: &Value, chooser: &Value) -> Option<Value> {
+/// `objects` with the conjuncts of its filter that `is` names taken out, or
+/// `None` when the filter holds none.
+fn strip(objects: &Value, is: impl Fn(&Value) -> bool) -> Option<Value> {
     let zone = args(objects);
     let f = field(zone, "filter");
-    let is_control = |x: &Value| {
-        kind(x) == Some("ControlledBy")
-            && kind(args(x)) == Some("One")
-            && args(args(x)) == chooser
-    };
     let rest: Vec<Value> = match kind(f) {
         Some("AllOf") => {
             let xs = args(f).arr()?;
-            if !xs.iter().any(is_control) {
+            if !xs.iter().any(&is) {
                 return None;
             }
-            xs.iter().filter(|x| !is_control(x)).cloned().collect()
+            xs.iter().filter(|x| !is(x)).cloned().collect()
         }
-        _ if is_control(f) => Vec::new(),
+        _ if is(f) => Vec::new(),
         _ => return None,
     };
     let node = |k: &str, a: Value| Value::Obj(vec![("kind".into(), Value::Str(k.into())), ("args".into(), a)]);
@@ -151,6 +151,15 @@ fn without_control(objects: &Value, chooser: &Value) -> Option<Value> {
         .map(|(k, x)| (k.clone(), if k == "filter" { new.clone() } else { x.clone() }))
         .collect();
     Some(node("Zone", Value::Obj(kv)))
+}
+
+/// `objects` with the `ControlledBy(One(chooser))` conjunct taken out.
+fn without_control(objects: &Value, chooser: &Value) -> Option<Value> {
+    strip(objects, |x| {
+        kind(x) == Some("ControlledBy")
+            && kind(args(x)) == Some("One")
+            && args(args(x)) == chooser
+    })
 }
 
 /// Whether any filter node of `v` is a `ControlledBy`.
@@ -173,23 +182,7 @@ fn lower(p: &Pair<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
     if has_control(&stripped) {
         return Err(refused());
     }
-    let act = match p.act_kind {
-        "Move" => {
-            let dest = field(p.act, "destination");
-            if dest.get("Battlefield").is_some() {
-                return Err(shape("choose act onto the battlefield"));
-            }
-            ChooseActKind::Move(destination(dest)?)
-        }
-        "Destroy" if matches!(p.act.get("regeneration"), Some(Value::Bool(false))) => {
-            ChooseActKind::DestroyNoRegen
-        }
-        "Destroy" => ChooseActKind::Destroy,
-        _ => match p.act.get("tapped") {
-            Some(Value::Bool(true)) => ChooseActKind::Tap,
-            _ => ChooseActKind::Untap,
-        },
-    };
+    let act = act_kind(p.act_kind, p.act)?;
     let set = set(&stripped)?;
     if !matches!(set, ObjSet::Zone { players: None, .. }) {
         return Err(shape("choose objects set"));
@@ -202,10 +195,162 @@ fn lower(p: &Pair<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
     })))
 }
 
+/// What the act `act` of kind `k` does to the permanents it names.
+fn act_kind(k: &str, act: &Value) -> Result<ChooseActKind, Refusal> {
+    Ok(match k {
+        "Move" => {
+            let dest = field(act, "destination");
+            if dest.get("Battlefield").is_some() {
+                return Err(shape("choose act onto the battlefield"));
+            }
+            ChooseActKind::Move(destination(dest)?)
+        }
+        "Destroy" if matches!(act.get("regeneration"), Some(Value::Bool(false))) => {
+            ChooseActKind::DestroyNoRegen
+        }
+        "Destroy" => ChooseActKind::Destroy,
+        _ => match act.get("tapped") {
+            Some(Value::Bool(true)) => ChooseActKind::Tap,
+            _ => ChooseActKind::Untap,
+        },
+    })
+}
+
 /// The effect the pair at `ins[at]` lowers to and the instructions it uses.
 pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    if let Some(r) = matched_rest(ins, at) {
+        return Some((2, lower_rest(&r, &ins[at + 2..])));
+    }
     let p = matched(ins, at)?;
     Some((2, lower(&p, &ins[at + 2..])))
+}
+
+/// A choice and an act on the rest of a set (module docs).
+struct Rest<'a> {
+    player: &'a Value,
+    each: bool,
+    objects: &'a Value,
+    n: u8,
+    up_to: bool,
+    act_kind: &'a str,
+    act: &'a Value,
+    res: i64,
+    /// The act's set without the leave-out conjunct.
+    rest: Value,
+}
+
+/// "up to n" (`true`), "as many as can" or "exactly n".
+fn count_up(v: &Value) -> Option<(u8, bool)> {
+    let [(k, x)] = v.obj()? else { return None };
+    if k != "UpTo" {
+        return count(v).map(|n| (n, false));
+    }
+    let n = (kind(x) == Some("Constant")).then(|| args(x).int()).flatten()?;
+    (1..=MAX_N).contains(&n).then_some((n as u8, true))
+}
+
+fn battlefield(objects: &Value) -> bool {
+    kind(objects) == Some("Zone")
+        && kind(args(objects)) == Some("Permanent")
+        && field(field(args(objects), "scope"), "Shared").str() == Some("Battlefield")
+}
+
+/// Whether `x` is "not the chosen ones" of result `res`: `Not(InSet(Selected))`
+/// or `Not(SameObject(Result))`.
+fn leaves_out(x: &Value, res: i64) -> bool {
+    if kind(x) != Some("Not") {
+        return false;
+    }
+    let inner = args(x);
+    match kind(inner) {
+        Some("InSet") => kind(args(inner)) == Some("Selected") && args(args(inner)).int() == Some(res),
+        Some("SameObject") => {
+            kind(args(inner)) == Some("Result") && field(args(args(inner)), "result").int() == Some(res)
+        }
+        _ => false,
+    }
+}
+
+fn matched_rest(ins: &[Value], at: usize) -> Option<Rest<'_>> {
+    let first = ins.get(at)?;
+    let (each, choose) = if kind(first) == Some("ForEachPlayer") {
+        let a = args(first);
+        let body = field(field(a, "body"), "instructions").arr()?;
+        let ok = kind(field(a, "players")) == Some("All")
+            && field(a, "starting_with").is_null()
+            && !matches!(a.get("in_chosen_direction"), Some(Value::Bool(true)))
+            && body.len() == 1;
+        (ok.then_some(true)?, body.first()?)
+    } else {
+        (false, first)
+    };
+    let (res, "ChooseObjects", ca) = effect_op(choose)? else {
+        return None;
+    };
+    let (_, act_kind, act) = effect_op(ins.get(at + 1)?)?;
+    let objects = field(ca, "objects");
+    let target = field(act, "objects");
+    let act_ok = match act_kind {
+        "Move" => empty(act.get("qualifiers")),
+        "Destroy" => true,
+        "SetTapped" => matches!(act.get("tapped"), Some(Value::Bool(_))),
+        _ => false,
+    };
+    if !(battlefield(objects) && battlefield(target) && act_ok && empty(ca.get("constraints"))) {
+        return None;
+    }
+    let rest = strip(target, |x| leaves_out(x, res))?;
+    let (n, up_to) = count_up(field(ca, "count"))?;
+    Some(Rest {
+        player: field(ca, "player"),
+        each,
+        objects,
+        n,
+        up_to,
+        act_kind,
+        act,
+        res,
+        rest,
+    })
+}
+
+fn lower_rest(r: &Rest<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
+    if tail.iter().any(|x| reads(x, r.res, false)) || reads(&r.rest, r.res, false) {
+        return Err(shape("choose rest result read"));
+    }
+    let refused = || shape("choose another player's permanents");
+    let you = r.player.get("kind").is_some_and(|k| k.str() == Some("AbilityController"));
+    let (chooser, pick) = match (r.each, without_control(r.objects, r.player)) {
+        // Each player: the loop's own player is the chooser.
+        (true, Some(p)) if kind(r.player) == Some("Bound") => (RestChooser::EachControls, p),
+        (true, _) => return Err(refused()),
+        (false, Some(p)) => (RestChooser::Controls(player_ref(r.player)?), p),
+        (false, None) if you && !has_control(r.objects) => {
+            if !r.up_to {
+                return Err(shape("choose rest of any controller, not up to"));
+            }
+            (RestChooser::Any, r.objects.clone())
+        }
+        (false, None) => return Err(refused()),
+    };
+    if has_control(&pick) && chooser != RestChooser::Any {
+        return Err(refused());
+    }
+    let act = act_kind(r.act_kind, r.act)?;
+    let (pick, rest) = (set(&pick)?, set(&r.rest)?);
+    for s in [&pick, &rest] {
+        if !matches!(s, ObjSet::Zone { players: None, .. }) {
+            return Err(shape("choose objects set"));
+        }
+    }
+    Ok(Effect::ChooseRest(Box::new(ChooseRest {
+        chooser,
+        pick,
+        rest,
+        n: r.n,
+        up_to: r.up_to,
+        act,
+    })))
 }
 
 /// Whether the kind `k` is lowered here inside ability `a`: every
@@ -218,6 +363,10 @@ fn all_paired(v: &Value) -> bool {
     if let Some(xs) = v.arr() {
         let mut i = 0;
         while i < xs.len() {
+            if matched_rest(xs, i).is_some() {
+                i += 2;
+                continue;
+            }
             if matches!(effect_op(&xs[i]), Some((_, "ChooseObjects", _))) {
                 if matched(xs, i).is_none() {
                     return false;

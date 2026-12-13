@@ -3,7 +3,7 @@
 //! lane may still refuse it in compile. Moved out of `targets.rs` whole.
 
 use super::{Seen, filter, obj_ref, obj_set, player_ref, player_set, value};
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, RestChooser};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 /// CR 610.3a: the returning objects and the object whose leaving returns them.
@@ -132,6 +132,13 @@ fn planned(e: &Effect, seen: &mut Seen) {
         Effect::ChooseAct(x) => {
             player_ref(x.player, seen);
             obj_set(&x.set, seen);
+        }
+        Effect::ChooseRest(x) => {
+            if let RestChooser::Controls(p) = x.chooser {
+                player_ref(p, seen);
+            }
+            obj_set(&x.pick, seen);
+            obj_set(&x.rest, seen);
         }
         // CR 603.7c: the target a delayed trigger's event follows or the set it
         // holds; its body is its own routine's (`routine::delayed_trigger`).

@@ -1,0 +1,59 @@
+# Four seats. A real sorcery (Oracle id 15d8b339-7520-43c9-b2dc-4a936357042b):
+# each player chooses a creature they control and the rest are destroyed. Every
+# seat is asked, the active seat first, each among its own creatures only, and
+# the destruction waits for the last seat (CR 101.4, 608.2d).
+scenario each-player-keeps-one-creature-and-the-rest-are-destroyed
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag multiplayer apnap choose oracle
+def "Even Hand" oracle 15d8b339-7520-43c9-b2dc-4a936357042b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Cub" as @a1
+card p1 battlefield "Plain Cub" as @a2
+card p2 battlefield "Plain Cub" as @b1
+card p2 battlefield "Plain Cub" as @b2
+card p3 battlefield "Plain Cub" as @d1
+card p3 battlefield "Plain Cub" as @d2
+card p4 battlefield "Plain Cub" as @e1
+card p4 battlefield "Plain Cub" as @e2
+card p1 library "Chalk Flat" x 10
+card p1 hand "Even Hand" as @spell
+mana p1 {2}{W}{W}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a2
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b1
+p3 choose @d2
+p4 choose @e1
+
+[expect]
+zone @a2 battlefield
+zone @b1 battlefield
+zone @d2 battlefield
+zone @e1 battlefield
+zone @e2 graveyard
+zone @a1 graveyard
+zone @b2 graveyard
+zone @d1 graveyard
+zone @spell graveyard
