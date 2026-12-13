@@ -2,7 +2,7 @@
 //! one" lowers to one `Effect::Modal` whose modes' targets are
 //! concatenated in mode order and renumbered by their offset (CR 700.2,
 //! 700.2a, 700.2c, 601.2b, 601.2c). Every other count and shape refuses by
-//! name; a triggered or activated modal ability keeps `ModeSelection`. The
+//! name; a triggered or activated modal ability lowers alike. The
 //! modal family edits this file alone.
 //!
 //! The samples are written by hand in the parser's shape: no card text.
@@ -245,8 +245,7 @@ fn the_engine_limits_refuse() {
     );
 }
 
-/// A triggered or activated modal ability is the next wave's: its mode
-/// stage is in the trigger and activate frames.
+/// A triggered ability with an invalid mode count refuses.
 #[test]
 fn a_modal_triggered_ability_is_not_lowered() {
     let a = json(
@@ -254,6 +253,32 @@ fn a_modal_triggered_ability_is_not_lowered() {
         "body":{"instructions":[]},"event":{"kind":"Nothing"},"limits":{}}}"#,
     );
     assert!(!refusal(ability::ability(&a)).is_empty());
+}
+
+/// CR 602.2b, 700.2a: an activated ability whose cost is a {1} and whose
+/// body is "choose one" lowers to its cost and one modal effect, the modes'
+/// targets in mode order, as a triggered one does.
+#[test]
+fn an_activated_modal_ability_lowers_to_one_modal_effect() {
+    let a = json(&format!(
+        r#"{{"kind":"Activated","args":{{"announcement":{{"modes":{{"budget":null,
+        "count":{{"maximum":{},"minimum":{}}},
+        "mechanism":{{"Announced":{{"chooser":"Controller","method":"PlayerChoice"}}}},
+        "options":[{}],"rules":{RULES}}},"targets":[]}},"body":{{"instructions":[]}},
+        "cost":{{"parts":[{{"Mana":[{{"Generic":1}}]}}]}},"origin":"Ordinary",
+        "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,
+        "once_each_turn":false,"sorcery":false}}}}}}"#,
+        count(1),
+        count(1),
+        fork_charm().join(",")
+    ));
+    match ability::ability(&a) {
+        Ok(Ability::Activated { body, .. }) => {
+            assert_eq!(body.targets.len(), 3);
+            assert!(matches!(body.effects.as_slice(), [Effect::Modal(m)] if m.modes.len() == 3));
+        }
+        other => panic!("not an activated ability: {other:?}"),
+    }
 }
 
 #[test]

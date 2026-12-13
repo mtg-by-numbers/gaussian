@@ -52,15 +52,28 @@ fn reads(ts: &[spell::Target]) -> bool {
 /// `{X}` the activator announces first (CR 602.2b, 601.2b).
 pub(in crate::layout) fn ability_targets(
     ts: &[IrTarget],
-    legs: &[spell::Leg],
+    (legs, in_modal): (&[spell::Leg], bool),
     st: &Subtypes,
 ) -> Result<(Vec<spell::Target>, u16), Refusal> {
-    let (out, extra) = targets(ts, Site::Other, false, st)?;
+    let (out, extra) = targets(ts, Site::Other, in_modal, st)?;
     if reads(&out) && !legs.iter().any(announces_x) {
         return Err(NUMBER.into());
     }
     no_event_player(&out)?;
     Ok((out, extra))
+}
+
+/// A modal activated ability's mode count and offsets (CR 602.2b, 700.2c),
+/// then its targets as [`ability_targets`] judges them, a mode's reading no X.
+pub(in crate::layout) fn ability_modal_targets(
+    body: &gx_ir::effect::Body,
+    legs: &[spell::Leg],
+    st: &Subtypes,
+) -> Result<(u8, Vec<u8>, Vec<spell::Target>, u16), Refusal> {
+    let (modes, offsets) = super::trigger_modes(body, body.targets.len())?;
+    let (out, extra) = ability_targets(&body.targets, (legs, modes > 0), st)?;
+    modal_check(modes, &out)?;
+    Ok((modes, offsets, out, extra))
 }
 
 /// A triggered ability's targets: none may read X, which a trigger does not

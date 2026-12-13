@@ -66,10 +66,8 @@ pub(crate) fn ability_row(
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
-    if parts::has_modal_pick(&body.effects) {
-        return Err("engine:modes pick".into());
-    }
-    let (targets, extra_up_to) = parts::ability_targets(&body.targets, &legs, st)?;
+    let (modes, mode_targets, targets, extra_up_to) =
+        parts::ability_modal_targets(body, &legs, st)?;
     let c = routine::compile(body, st)?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
@@ -127,6 +125,8 @@ pub(crate) fn ability_row(
         legs,
         identity,
         up_to: upto::mask(&body.targets) | extra_up_to,
+        modes,
+        mode_targets,
         tally: Box::new(tally),
         created: crate::replace::finish_ability(c.created, mana)?,
         copy_excepts: c.copy_excepts,

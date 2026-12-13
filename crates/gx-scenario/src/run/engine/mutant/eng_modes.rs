@@ -15,6 +15,12 @@ group! {
     /// A mode is listed although none of its own targets has a legal
     /// candidate (CR 700.2f).
     ModeIgnoresOwnTargets,
+    /// A modal activated ability skips its mode stage: it goes on the stack
+    /// with no mode chosen (CR 602.2b, 700.2b).
+    ActivateSkipsModeStage,
+    /// An activated ability lists a mode none of whose targets has a legal
+    /// candidate (CR 700.2f).
+    ActivateModeListedWithoutTarget,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,6 +28,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ModalTriggerSkipsModeStage, "modal-trigger-skips-mode-stage"),
     (M::ModalRangeTakesEveryTarget, "modal-range-takes-every-target"),
     (M::ModeIgnoresOwnTargets, "mode-ignores-own-targets"),
+    (M::ActivateSkipsModeStage, "activate-skips-mode-stage"),
+    (M::ActivateModeListedWithoutTarget, "activate-mode-listed-without-target"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -45,6 +53,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.2f"],
         &["a-mode-asks-targets-only-for-itself"],
     ),
+    (
+        M::ActivateSkipsModeStage,
+        &["700.2b"],
+        &["a-modal-ability-is-chosen-as-it-is-activated"],
+    ),
+    (
+        M::ActivateModeListedWithoutTarget,
+        &["700.2f"],
+        &["an-activated-mode-with-no-target-is-not-offered"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -61,4 +79,6 @@ pub const HOMES: &[(M, &str)] = &[
         M::ModeIgnoresOwnTargets,
         "gx-core::control::cast::modes::feasible_mode",
     ),
+    (M::ActivateSkipsModeStage, "gx-core::control::activate"),
+    (M::ActivateModeListedWithoutTarget, "gx-core::control::activate"),
 ];

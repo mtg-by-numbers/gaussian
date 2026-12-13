@@ -1,0 +1,49 @@
+# A real creature (Oracle id 1962d9b3-f057-4d2c-9c5b-386d9a66148a) has an
+# activated "choose one" ability: damage to a creature, or destroy a colourless
+# nonland permanent. With only coloured creatures on the table the second mode
+# has no legal target, so only the first is offered (CR 700.2f), and its target
+# is chosen from the creatures alone. Four seats.
+scenario an-activated-mode-with-no-target-is-not-offered
+cites 700.2f
+source cr-rule 700.2f
+seats 4
+format commander
+tag activate modes oracle multiplayer
+def "Stand-in Trapper" oracle 1962d9b3-f057-4d2c-9c5b-386d9a66148a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Trapper" as @trap
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @trap
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+
+[actions]
+p1 choose 0
+
+[expect]
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+zone @trap graveyard
