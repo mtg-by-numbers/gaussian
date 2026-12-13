@@ -17,7 +17,7 @@ use gx_view::ce::part::{
     Face, Filter, Op, Part, Program, Rel, Static, attach, layer, static_cond,
 };
 use gx_view::chars;
-use gx_view::derive::Buffer;
+use gx_view::derive::{self, Buffer, Pull, ViewId};
 
 /// A 2/2 creature.
 const BEAR: u16 = 1;
@@ -238,4 +238,45 @@ fn it_follows_the_sources_attachments() {
     assert_eq!(w.pt(0), (3, 3), "the source is equipped");
     w.flip(EventKind::Unattach, 2);
     assert_eq!(w.pt(0), (2, 2), "the source is bare again");
+}
+
+/// Entries `ce` tested in a pull of `ce` alone: `0` for a quiet refresh.
+fn tested(w: &mut World) -> u32 {
+    match derive::pull(&*w.g, &mut *w.d, &w.prog, &mut *w.w, ViewId::Ce).expect("ce") {
+        Pull::Refreshed { entries, .. } => entries,
+        Pull::Fresh => 0,
+    }
+}
+
+/// A refresh from zero holds what the pulled views hold.
+fn matches_zero(w: &mut World, what: &str) {
+    let _ = w.pt(0);
+    let mut full = Box::new(Dv::ZERO);
+    derive::pull(&*w.g, &mut *full, &w.prog, &mut *w.w, ViewId::Chars).expect("full");
+    let (a, b) = (w.d.view(), full.view());
+    for s in 0..gx_state::store::n4::S {
+        let z = gx_state::store::d06_layers::ChEntry::ZERO;
+        let mut x = chars::get(&a, s).unwrap_or(z);
+        let mut y = chars::get(&b, s).unwrap_or(z);
+        (x.r#gen, x.changed, y.r#gen, y.changed) = (0, 0, 0, 0);
+        assert_eq!(x, y, "{what}: chars of slot {s}");
+    }
+    assert_eq!(w.d.ce_entries, full.ce_entries, "{what}: ce entries");
+    assert_eq!(w.d.ce_orders, full.ce_orders, "{what}: ce header");
+}
+
+/// CR 611.3a: the walk decides this condition, so its source keeps its entry
+/// tapped or not: the source tapping changes the size and no entry, and `ce`
+/// tests none. (A condition decided at the build rebuilds, as its entry comes
+/// and goes: `only_its_own_source_tapping_rebuilds_an_untapped_gate`.)
+#[test]
+fn a_tapped_source_whose_condition_the_walk_decides() {
+    let mut w = board();
+    assert_eq!(w.pt(0), (2, 2));
+    for (kind, want) in [(EventKind::Tap, (3, 3)), (EventKind::Untap, (2, 2))] {
+        w.flip(kind, 2);
+        assert_eq!(tested(&mut w), 0, "{kind:?}: ce is quiet");
+        assert_eq!(w.pt(0), want, "{kind:?}");
+        matches_zero(&mut w, &format!("{kind:?}"));
+    }
 }

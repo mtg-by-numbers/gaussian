@@ -19,8 +19,9 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::{ChEntry, CeRecord};
 use gx_state::store::n4::{Derived as Dv, N, S, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_prog::filter::{Atom, Filter as ProgFilter, atom, cmp};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
-use gx_view::derive::{self, Buffer as _, ViewId};
+use gx_view::derive::{self, Buffer as _, Pull, ViewId};
 use gx_view::chars;
 
 /// A 2/2 creature; the same with an anthem (the other creatures you control
@@ -33,9 +34,30 @@ const PUMP: u16 = 100;
 const HUSH: u16 = 101;
 const CONTROL: u16 = 102;
 const COUNTED: u16 = 103;
+/// A narrow effect (a colour added, nothing reads it), a layer-4 type added,
+/// and the built-in routine of a permanent that entered as a copy.
+const NARROW: u16 = 106;
+const TYPER: u16 = 105;
+const COPYING: u16 = 0xFFFA;
+/// Creatures with a static whose scope filter reads power (+1/+1 at layer 7c)
+/// or card types (a type added at layer 4): each depends on the effect that
+/// writes what it reads (CR 613.8a).
+const READS_POWER: u16 = 3;
+const READS_TYPES: u16 = 4;
 
 const S_LORD: [Static; 1] = [Static {
     routine: 2,
+    parts: 1,
+    zones: 0,
+}];
+
+const S_READS_POWER: [Static; 1] = [Static {
+    routine: READS_POWER,
+    parts: 1,
+    zones: 0,
+}];
+const S_READS_TYPES: [Static; 1] = [Static {
+    routine: READS_TYPES,
     parts: 1,
     zones: 0,
 }];
@@ -65,6 +87,21 @@ const CREATURES: Filter = Filter {
 struct Prog {
     /// Slots asked for statics: a rebuild asks every used one.
     asked: Cell<u64>,
+    power: ProgFilter,
+    typed: ProgFilter,
+}
+
+/// A filter of one atom of `kind`, with the reads it implies.
+fn reading(kind: u8, value: i16) -> ProgFilter {
+    let mut f = ProgFilter::ANY;
+    f.atoms[0] = Atom {
+        kind,
+        cmp: cmp::GE,
+        value,
+        clauses: 0,
+    };
+    f.atoms_n = 1;
+    f.with_reads()
 }
 
 impl Program for Prog {
@@ -79,7 +116,22 @@ impl Program for Prog {
     }
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
         self.asked.set(self.asked.get() + 1);
-        if card == LORD { &S_LORD } else { &[] }
+        match card {
+            LORD => &S_LORD,
+            READS_POWER => &S_READS_POWER,
+            READS_TYPES => &S_READS_TYPES,
+            _ => &[],
+        }
+    }
+    fn has_part_filters(&self) -> bool {
+        true
+    }
+    fn part_filter(&self, routine: u16, _part: u8) -> Option<&ProgFilter> {
+        match routine {
+            READS_POWER => Some(&self.power),
+            READS_TYPES => Some(&self.typed),
+            _ => None,
+        }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         if i != 0 {
@@ -97,7 +149,9 @@ impl Program for Prog {
                     ..CREATURES
                 },
             ),
-            PUMP => part(layer::L7C, Op::ModPt, 0, 3, CREATURES),
+            PUMP | READS_POWER => part(layer::L7C, Op::ModPt, 0, 3, CREATURES),
+            NARROW => part(layer::L5, Op::AddColors, 1, 0, CREATURES),
+            TYPER | READS_TYPES => part(layer::L4, Op::AddTypes, 1, 0, CREATURES),
             HUSH => part(layer::L6, Op::RemoveAll, 0, 0, CREATURES),
             CONTROL => Part {
                 arg: Part::EFFECT_CONTROLLER,
@@ -126,15 +180,31 @@ struct World {
 
 impl World {
     fn new() -> Self {
+        Self::with(PLAIN)
+    }
+
+    /// The board with `card` in slot 8, where the others are plain.
+    fn with(card8: u16) -> Self {
         let mut w = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             w: Box::new(Scratch::ZERO),
-            p: Prog { asked: Cell::new(0) },
+            p: Prog {
+                asked: Cell::new(0),
+                power: reading(atom::POWER, 0),
+                typed: reading(atom::TYPE_ANY, CREATURE as i16),
+            },
             marked: false,
         };
         for s in 0..10u32 {
-            let (card, seat) = (if s == 9 { LORD } else { PLAIN }, s % N as u32);
+            let card = match s {
+                // The lord's +1/+1 is a power writer in the reader's layer: it
+                // would keep the dependency bit set for good.
+                9 if card8 != READS_POWER => LORD,
+                8 => card8,
+                _ => PLAIN,
+            };
+            let seat = s % N as u32;
             let to = pack_dest(zone::battlefield(N), Pos::Bottom);
             let ev = Event::zone_move(0, s, to, Cause::Create).with_b(u32::from(card) | seat << 24);
             w.em(ev, &[]);
@@ -185,15 +255,19 @@ impl World {
         self.move_to(slot, zone::battlefield(N));
     }
 
-    /// Pulls `ce` and `chars`: whether `ce` rebuilt.
+    /// Pulls `ce` and `chars`: whether `ce` rebuilt (a quiet refresh tests no
+    /// entry; a build reports its count).
     fn pull(&mut self) -> bool {
-        let before = self.p.asked.get();
         let armed = gx_alloc::check::arm();
+        let mut rebuilt = false;
         for v in [ViewId::Ce, ViewId::Chars] {
-            derive::pull(&*self.g, &mut *self.d, &self.p, &mut *self.w, v).expect("pull");
+            let got = derive::pull(&*self.g, &mut *self.d, &self.p, &mut *self.w, v).expect("pull");
+            if v == ViewId::Ce {
+                rebuilt = matches!(got, Pull::Refreshed { entries, .. } if entries > 0);
+            }
         }
         assert_eq!(armed.disarm(), 0, "a pull allocated");
-        self.p.asked.get() - before > 4
+        rebuilt
     }
 
     /// The pulled `ce` and `chars` equal a refresh from zero.
@@ -327,4 +401,45 @@ fn a_rollback_over_a_locked_set() {
     w.pull();
     w.matches_zero("rolled back");
     assert_eq!(w.power(3), 5, "the member is back");
+}
+
+/// Each header bit that makes every set part of the checksum: a copy (CR
+/// 707.2, 613.2a) and the layer dependencies of 613.8a, here power and types
+/// (a reader of what an effect writes, with that effect present). A member
+/// leaving rebuilds while the bit is set, and is quiet once its record ends.
+#[test]
+fn a_locked_set_under_a_copy_or_a_layer_dependency_still_rebuilds() {
+    for (reader, risky) in [
+        (PLAIN, COPYING),
+        (READS_POWER, PUMP),
+        (READS_TYPES, TYPER),
+    ] {
+        let mut w = World::with(reader);
+        w.record(1, risky, 1 << 6);
+        w.record(0, NARROW, 0b1_1100);
+        assert!(w.pull(), "{risky}: the first pull builds");
+        w.matches_zero("open");
+        w.leave(3);
+        assert!(w.pull(), "{risky}: a member left quietly");
+        w.matches_zero("risky");
+        w.end(1);
+        assert!(w.pull(), "{risky}: the record's end rebuilds");
+        w.matches_zero("risky record ended");
+        w.leave(2);
+        assert!(!w.pull(), "{risky}: quiet again without the bit");
+        w.matches_zero("after the risky record");
+    }
+}
+
+/// The same board with no reader: a power effect alone sets no bit, so the
+/// narrow set stays quiet beside it.
+#[test]
+fn a_power_effect_with_no_reader_leaves_a_locked_set_quiet() {
+    let mut w = World::new();
+    w.record(1, PUMP, 1 << 6);
+    w.record(0, NARROW, 0b1_1100);
+    assert!(w.pull());
+    w.leave(3);
+    assert!(!w.pull(), "no reader, no risky bit");
+    w.matches_zero("no reader");
 }

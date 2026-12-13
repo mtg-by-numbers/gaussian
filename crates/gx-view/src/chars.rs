@@ -181,6 +181,14 @@ pub fn get_named(v: &View<'_>, named: bool, slot: usize) -> Option<ChEntry> {
     (!named || here()).then(|| get(v, slot)).flatten()
 }
 
+/// The zone byte (one-hot zone bits, 02-signature) the committed entry of
+/// slot `slot` in `chars` holds: what the last `chars` build saw, not the
+/// slot's zone now. `0` for a slot never built.
+#[inline]
+pub(crate) fn zone_of(chars: &[u8], slot: usize) -> u8 {
+    field(sig_of(&entry_at(chars, slot)), sig::ZONE, 8) as u8
+}
+
 /// The entry a 56-byte copy holds (an LKI record's `chars_copy`, D17).
 pub fn from_bytes(b: &[u8]) -> ChEntry {
     entry_at(b, 0)
