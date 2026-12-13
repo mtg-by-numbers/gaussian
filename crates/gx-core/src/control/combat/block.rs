@@ -76,6 +76,7 @@ const PAY_LAYOUT: PayLayout = PayLayout {
     plan: PLAN,
     marked_bit: flag::MARKED,
     pay_pc: pc::PAY,
+    block: true,
 };
 
 /// Returns the open undo mark handle of the `DeclareBlockers` frame at
