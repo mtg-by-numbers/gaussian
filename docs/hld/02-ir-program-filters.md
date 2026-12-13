@@ -9,7 +9,7 @@ one residual routine, so the common predicate ("creature you control") costs two
 each one expands at compile time into abilities, statics, replacements, checks
 or cast options, under one contract that every CR 702 doc fills in. Terms: [glossary](../glossary.md).
 
-> **Front end powered by [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar):** `gaussian` reads pinned, checksummed **face releases** from [`vishvananda/oracle-grammar`](https://github.com/vishvananda/oracle-grammar) (Apache-2.0) rather than hand-scripting cards or parsing raw English in the engine; cards upstream cannot parse unambiguously are refused, never silently guessed.
+> **Front end powered by [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar):** `gaussian` reads pinned, checksummed **face releases** from [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar) (Apache-2.0) rather than hand-scripting cards or parsing raw English in the engine; cards upstream cannot parse unambiguously are refused, never silently guessed.
 
 ## Rules designed here
 

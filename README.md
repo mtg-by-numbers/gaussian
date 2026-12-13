@@ -6,7 +6,7 @@ A rules-first Magic: The Gathering engine suite in Rust. Every rule of the Compr
 
 ![gaussian suite architecture: build-time crates consume oracle-grammar into gx-prog; no_std zero-alloc core crates step games; signed-off edge crates handle replication, search, serving and proof, aligned beside specs, step loop, and gx-alloc.](docs/img/quickstart-architecture.svg)
 
-> **Front end powered by [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar):** `gaussian` does not hand-script card definitions or parse raw English inside the core. Every card enters through pinned, SHA-verified Apache-2.0 **face releases** from [`vishvananda/oracle-grammar`](https://github.com/vishvananda/oracle-grammar) (<!--num census.cards-->31,593<!--/num--> cards in census), which parses Oracle text into structured IR and refuses ambiguous cards rather than guessing; `gx-front` lowers `oracle-ir` into `gx-ir`, and `gx-compile` emits immutable `gx-prog` tables.
+> **Front end powered by [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar):** `gaussian` does not hand-script card definitions or parse raw English inside the core. Every card enters through pinned, SHA-verified Apache-2.0 **face releases** from [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar) (<!--num census.cards-->31,593<!--/num--> cards in census), which parses Oracle text into structured IR and refuses ambiguous cards rather than guessing; `gx-front` lowers `oracle-ir` into `gx-ir`, and `gx-compile` emits immutable `gx-prog` tables.
 
 ## Why gaussian's architecture is distinctive
 

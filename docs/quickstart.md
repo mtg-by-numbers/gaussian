@@ -4,7 +4,7 @@
 
 ![gaussian suite architecture: build-time crates consume oracle-grammar into gx-prog; no_std zero-alloc core crates step games; signed-off edge crates handle replication, search, serving and proof, aligned beside specs, step loop, and gx-alloc.](img/quickstart-architecture.svg)
 
-> **Front end powered by [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar):** `gaussian` never hand-scripts card definitions or parses raw English inside the runtime. Every card enters through pinned, immutable, SHA-verified **face releases** from [`vishvananda/oracle-grammar`](https://github.com/vishvananda/oracle-grammar) (Apache-2.0), which parses Oracle text into structured `oracle-ir` and refuses ambiguous text rather than guessing; `gx-front` absorbs schema churn into `gx-ir`, and `gx-compile` emits immutable 8-byte `gx-prog` ops ([02](hld/02-ir-program-filters.md)).
+> **Front end powered by [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar):** `gaussian` never hand-scripts card definitions or parses raw English inside the runtime. Every card enters through pinned, immutable, SHA-verified **face releases** from [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar) (Apache-2.0), which parses Oracle text into structured `oracle-ir` and refuses ambiguous text rather than guessing; `gx-front` absorbs schema churn into `gx-ir`, and `gx-compile` emits immutable 8-byte `gx-prog` ops ([02](hld/02-ir-program-filters.md)).
 
 ## Repository layout
 
