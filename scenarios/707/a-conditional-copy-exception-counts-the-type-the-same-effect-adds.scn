@@ -1,0 +1,52 @@
+# An exception that applies only if the copy is a creature takes into account
+# the other changes the same effect makes (CR 707.9f): a token copy of an
+# artifact that is no creature, made a creature by the effect's own type
+# exception, is a creature, so it gets the keyword. The same conditional
+# exception without that type leaves a copy of the artifact no creature and
+# no keyword.
+scenario a-conditional-copy-exception-counts-the-type-the-same-effect-adds
+cites 707.9f
+source cr-rule 707.9f
+seats 4
+format commander
+tag copy token
+def "Moss Pebble" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Living Echo Rite" sorcery cost {B} target permanent token-copy-except pt 2/2 add-type creature keyword flying if-creature
+def "Plain Echo Rite" sorcery cost {U} target permanent token-copy-except keyword flying if-creature
+
+[setup]
+card p1 battlefield "Moss Pebble" as @orig
+card p1 hand "Living Echo Rite" as @living
+card p1 hand "Plain Echo Rite" as @plain
+mana p1 {B}{U}
+await-copy @first @orig
+await-copy @second @orig
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @living target @orig
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @first creature
+has-keyword @first flying
+not-keyword @orig flying
+
+[actions]
+p1 cast @plain target @orig
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-type @second creature
+not-keyword @second flying

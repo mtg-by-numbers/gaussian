@@ -348,6 +348,9 @@ fn link_copy_except(
         if ex.no_cost {
             tmpl.flags |= flag::NO_COST;
         }
+        if ex.if_creature {
+            tmpl.flags |= flag::IF_CREATURE;
+        }
         tmpl.add_types = ex.add_types;
         tmpl.remove_supertypes = u8::from(ex.not_legendary) << 1;
         tmpl.add_keywords = ex.keywords;

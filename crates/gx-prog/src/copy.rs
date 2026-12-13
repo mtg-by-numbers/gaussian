@@ -14,6 +14,10 @@ pub mod flag {
     pub const SET_PT: u8 = 2;
     /// Removes mana cost (`no_cost = true`, `mana_value = 0`; CR 707.9b, 202.3a).
     pub const NO_COST: u8 = 4;
+    /// The keywords of [`super::CopyExcept::add_keywords`] are the copy's only
+    /// when the copy, with the exception's other changes, is a creature
+    /// (CR 707.9f).
+    pub const IF_CREATURE: u8 = 8;
 }
 
 /// One copy-exception template served by `Program::copy_except` (CR 707.9b).
