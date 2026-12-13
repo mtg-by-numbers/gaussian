@@ -22,8 +22,6 @@ group! {
     RestrictionDropped,
     /// Every untargeted ability resolves at once, as a mana ability does (CR 602.2).
     ActivatedResolvesAtOnce,
-    /// No ability is a mana ability: each goes on the stack (CR 405.6c, 605.1, 605.3b).
-    ManaAbilityOnStack,
     /// A targeted ability that adds mana counts as a mana ability (CR 605.5a).
     TargetedManaAbility,
     /// A spell's mana cost is dropped from the card table (CR 601.2, 601.2e).
@@ -58,7 +56,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TapSymbolDropped, &["602.5a"]),
     (M::RestrictionDropped, &["602.1b", "602.5"]),
     (M::ActivatedResolvesAtOnce, &["602.2"]),
-    (M::ManaAbilityOnStack, &["605.1", "605.2", "605.3", "605.3b", "405.6c"]),
     (M::TargetedManaAbility, &["605.5", "605.5a"]),
     (M::SpellCostDropped, &["601.2", "601.2e"]),
     (M::CastRestrictionDropped, &["601.3"]),

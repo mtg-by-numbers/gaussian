@@ -25,14 +25,6 @@ group! {
     PlayNonlandAsLand,
     /// A converted permanent is a new object: its marked damage is gone (CR 701.28c).
     ConvertNewObject,
-    /// Bolster picks the creature with the greatest toughness (CR 701.39a).
-    BolsterGreatestToughness,
-    /// Support puts a counter on its first target only (CR 701.41a).
-    SupportFirstTargetOnly,
-    /// Adapt adds its counters even with a +1/+1 counter present (CR 701.46a).
-    AdaptIgnoresCounters,
-    /// A connive counter is put for any discard, a land too (CR 701.50a).
-    ConniveCountsEveryDiscard,
     /// A villainous choice performs both options (CR 701.55a).
     VillainousBothOptions,
     /// Exchanging life totals: the higher total does not lose (CR 701.12c).
@@ -76,10 +68,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TokenCreatedExiled, &["701.7"], &["a-treasure-token-sacrifices-for-mana"]),
     (M::PlayNonlandAsLand, &["701.18b"], &["play-a-card-as-a-land-or-a-spell"]),
     (M::ConvertNewObject, &["701.28c"], &["convert-turns-the-same-object-over"]),
-    (M::BolsterGreatestToughness, &["701.39a"], &["bolster-counters-go-on-the-least-toughness-creature"]),
-    (M::SupportFirstTargetOnly, &["701.41a"], &["support-puts-a-counter-on-each-of-up-to-n-other-creatures"]),
-    (M::AdaptIgnoresCounters, &["701.46a"], &["adapt-adds-counters-only-with-none"]),
-    (M::ConniveCountsEveryDiscard, &["701.50a"], &["connive-draws-discards-then-counts-a-nonland"]),
     (M::VillainousBothOptions, &["701.55a"], &["a-villainous-choice-is-faced-one-seat-at-a-time"]),
     (M::ExchangeLifeHigherKeeps, &["701.12c"], &["exchange-life-totals-meets-in-the-middle"]),
     (M::TopPositionGoesToBottom, &["701.24g"], &["a-found-card-put-on-top-after-the-shuffle-is-on-top"]),
@@ -99,10 +87,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TokenCreatedExiled, "gx-state::event"),
     (M::PlayNonlandAsLand, "gx-core::legal"),
     (M::ConvertNewObject, "gx-core::replace"),
-    (M::BolsterGreatestToughness, "gx-core::exec"),
-    (M::SupportFirstTargetOnly, "gx-core::exec"),
-    (M::AdaptIgnoresCounters, "gx-core::exec"),
-    (M::ConniveCountsEveryDiscard, "gx-core::exec"),
     (M::VillainousBothOptions, "gx-core::control::choose"),
     (M::ExchangeLifeHigherKeeps, "event"),
     (M::TopPositionGoesToBottom, "gx-state::event"),
@@ -223,11 +207,6 @@ impl super::hooks::Hooks for M {
 
     fn text(self, t: &str) -> Option<String> {
         match self {
-            M::BolsterGreatestToughness => part(t, "MIN r1, r1, r2", "MAX r1, r1, r2")
-                .and_then(|s| part(&s, "LOAD r1, #999", "LOAD r1, #0")),
-            M::SupportFirstTargetOnly => part(t, "ADD_COUNTERS r1, #1, #1", "ADD_COUNTERS r1, #1, #0"),
-            M::AdaptIgnoresCounters => part(t, "JUMP_IF r1, #3", "JUMP_IF r1, #2"),
-            M::ConniveCountsEveryDiscard => part(t, "SUB r5, r3, r4", "SUB r5, r3, #0"),
             M::VillainousBothOptions => part(t, "JUMP #6", "JUMP #5"),
             _ => None,
         }

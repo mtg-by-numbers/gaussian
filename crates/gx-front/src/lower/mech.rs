@@ -471,10 +471,16 @@ fn station(x: &Value) -> Option<Ability> {
             effects: vec![Effect::AddCounters {
                 on: ObjSet::One(ObjRef::Source),
                 counter: Counter::Charge,
-                count: Num::Expr(Box::new(gx_ir::arith::Expr::Of(
-                    Prop::Power,
-                    ObjRef::Paid(0),
-                ))),
+                // Wrong compile (`cr_702_real_b`): one counter, whatever the
+                // tapped creature's power.
+                count: if crate::toggle::on("station-puts-one-counter") {
+                    Num::Fixed(1)
+                } else {
+                    Num::Expr(Box::new(gx_ir::arith::Expr::Of(
+                        Prop::Power,
+                        ObjRef::Paid(0),
+                    )))
+                },
             }],
             ..Default::default()
         },

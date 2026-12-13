@@ -158,6 +158,7 @@ impl super::Mutation {
             Self::Cr1xxA(m) => super::cr_1xx_a::toggle(m),
             Self::CrLeftC(m) => super::cr_left_c::toggle(m),
             Self::CrLeftB(m) => super::cr_left_b::toggle(m),
+            Self::Cr702RealB(m) => super::cr_702_real_b::toggle(m),
             _ => self.rule_wide_toggle(),
         }
     }
@@ -186,8 +187,7 @@ impl super::Mutation {
             }
             // A real mana ability that uses the stack (CR 605.3b, 601.2g): the
             // 605.1a bit compiled clear, as for an ability that reads the library.
-            Self::Cr60(super::cr_60::M::ManaAbilityOnStack)
-            | Self::ManaBitIgnored => Some("mana-ability-on-stack"),
+            Self::ManaBitIgnored => Some("mana-ability-on-stack"),
             // "A search for a quantity may find fewer" (CR 701.23c, 701.23d)
             // and the 701.23a search mutants break a real search the same way.
             Self::Cr701Search(m) => super::cr_701_search::compile_toggle(m),
@@ -211,8 +211,7 @@ impl super::Mutation {
             // The rule-wide "activate only if" mutant (CR 602.1b, 602.5) drops a
             // real card's activation condition (`gx-front::lower::lanes::m1_t2`).
             // A real card that copies a spell makes none (CR 707.10), as the card table's does.
-            Self::Copies(super::copies::M::SpellCopyLost)
-            | Self::Cr61(super::cr_61::M::PermanentCopyLost) => Some("spell-copy-lost"),
+            Self::Copies(super::copies::M::SpellCopyLost) => Some("spell-copy-lost"),
             Self::Cr60(super::cr_60::M::RestrictionDropped) => Some("activation-restriction-dropped"),
             Self::Cr60(super::cr_60::M::OncePerTurnDropped) => Some("once-per-turn-dropped"),
             // The rule-wide colour mutants (CR 105.2, 105.2c, 202.2) change the

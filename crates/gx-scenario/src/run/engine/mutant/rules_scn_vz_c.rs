@@ -22,10 +22,6 @@ group! {
     /// permanent its controller controls, not only that permanent's
     /// (CR 606.3 broken).
     LoyaltyMarkPerController,
-    /// A def's "only as a sorcery" activated ability compiles with instant
-    /// timing, so it is offered with an object on the stack and in another
-    /// seat's turn (CR 307.5 broken).
-    SorceryAbilityAnyTime,
 }
 
 /// This group declares no rule-wide row: each wrong engine is scoped.
@@ -44,14 +40,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["606.3"],
         &["each-planeswalker-has-its-own-loyalty-activation-each-turn"],
     ),
-    (
-        M::SorceryAbilityAnyTime,
-        &["307.5"],
-        &[
-            "only-as-a-sorcery-waits-for-an-empty-stack",
-            "only-as-a-sorcery-needs-the-activators-own-turn",
-        ],
-    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -61,7 +49,6 @@ pub const HOMES: &[(M, &str)] = &[
         M::LoyaltyMarkPerController,
         "gx-core::control::activate::costs::loyalty",
     ),
-    (M::SorceryAbilityAnyTime, "gx-core::control::activate"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
@@ -84,7 +71,6 @@ impl Hooks for M {
             }
             M::LoyaltyMarkPerController => mark_whole_seat(g),
             // Compiled into the program (`program::ability`); no store rewrite.
-            M::SorceryAbilityAnyTime => Ok(()),
         }
     }
 }

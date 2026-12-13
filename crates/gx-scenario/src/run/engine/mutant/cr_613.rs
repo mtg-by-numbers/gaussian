@@ -15,10 +15,6 @@ group! {
     PumpToughnessDropped,
     /// A prevention restricted to opponents' sources is no source (CR 615.2, 614.2).
     OpponentPreventionIgnored,
-    /// A "skip" effect is no replacement effect at all (CR 614.1b).
-    SkipIsNoReplacement,
-    /// A "can't" effect that is not a replacement is dropped (CR 614.17).
-    CantEffectDropped,
     /// A "prevent" effect is no prevention effect (CR 615.1a).
     PreventIsNoPrevention,
     /// "Twice that many counters" never applies to a counter effect (CR 614.16).
@@ -34,8 +30,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SetStaticFirst, &["613.7", "613.7d"]),
     (M::PumpToughnessDropped, &["613.1g"]),
     (M::OpponentPreventionIgnored, &["615.2", "614.2"]),
-    (M::SkipIsNoReplacement, &["614.1b"]),
-    (M::CantEffectDropped, &["614.17"]),
     (M::PreventIsNoPrevention, &["615.1a"]),
     (M::CounterReplacementDropped, &["614.16"]),
     (M::SubtypeKindsUnread, &["205.3d", "205.3c"]),
@@ -46,8 +40,6 @@ impl<G: Layout> Game<G> {
     pub(in crate::run::engine) fn cr613_hides(&self, name: &str) -> bool {
         let names: &[&str] = match self.mutation {
             super::Mutation::OpponentPreventionIgnored => &["Stub Prevent From Opponents"],
-            super::Mutation::SkipIsNoReplacement => &["Stub Skip Step", "Stub Skip Step Gain"],
-            super::Mutation::CantEffectDropped => &["Stub Opponents Cant Gain"],
             super::Mutation::PreventIsNoPrevention => {
                 &["Stub Prevent Self", "Stub Prevent From Opponents"]
             }

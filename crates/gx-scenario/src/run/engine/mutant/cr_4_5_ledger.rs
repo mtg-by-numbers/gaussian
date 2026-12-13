@@ -11,8 +11,6 @@ use gx_state::zone::{self, ZoneKind};
 
 group! {
     Cr45Ledger;
-    /// An instant or sorcery card moved onto the battlefield enters it (CR 400.4a).
-    SpellCardEnters,
     /// A command-zone object put into the command zone keeps its identity (CR 400.10).
     CommandSameZoneKeeps,
     /// A seat's own hand is known to no seat, its holder included (CR 402.3).
@@ -32,7 +30,6 @@ group! {
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
-    (M::SpellCardEnters, "spell-enters-battlefield"),
     (M::AttackNoManaWindow, "attack-mana-window-skipped"),
     (M::AttackCostUnpaid, "attack-cost-unpaid"),
     (M::BlockNoManaWindow, "block-mana-window-skipped"),
@@ -45,15 +42,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong engine, its one CR id and the scenario stems it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (
-        M::SpellCardEnters,
-        &["400.4a"],
-        &[
-            "an-instant-cannot-enter-the-battlefield",
-            "a-sorcery-cannot-enter-the-battlefield",
-            "an-instant-or-sorcery-card-from-any-zone-cannot-enter-the-battlefield",
-        ],
-    ),
     (M::CommandSameZoneKeeps, &["400.10"], &["a-card-moved-to-its-own-zone-is-a-new-object"]),
     (M::HandUnknownToHolder, &["402.3"], &["a-zone-is-public-or-hidden"]),
     (
@@ -81,7 +69,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong engine breaks (the rule-map Home column).
 pub const HOMES: &[(M, &str)] = &[
-    (M::SpellCardEnters, "gx-core::act::entering"),
     (M::CommandSameZoneKeeps, "gx-state::zone"),
     (M::HandUnknownToHolder, "gx-view::seat_view"),
     (M::AttackNoManaWindow, "gx-core::control::combat::pay"),

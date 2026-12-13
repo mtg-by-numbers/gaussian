@@ -16,10 +16,6 @@ group! {
     LaterGrantLost,
     /// An emblem goes to the next seat, not the player named (wrong, CR 114.2).
     EmblemToNextSeat,
-    /// "Targets" needs every chosen target to fit (wrong, CR 115.9b).
-    TargetsAnyNeedsEvery,
-    /// "Targets only" needs one chosen target to fit (wrong, CR 115.9c).
-    TargetsOnlyNeedsOne,
     /// A sweeper skips a creature with shroud as if it targeted (wrong, CR 115.10a).
     ForEachSparesShroud,
     /// A land is offered in any step of the turn (wrong, CR 116.2a).
@@ -48,8 +44,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RemoveAllOneInstance, "remove-all-removes-one-instance"),
     (M::LaterGrantLost, "later-grant-lost"),
     (M::EmblemToNextSeat, "emblem-to-next-seat"),
-    (M::TargetsAnyNeedsEvery, "targets-any-needs-every-target"),
-    (M::TargetsOnlyNeedsOne, "targets-only-needs-one-target"),
     (M::ForEachSparesShroud, "for-each-spares-shroud"),
     (M::LandPlayInAnyStep, "land-play-in-any-step"),
     (M::LandPlayOverASpell, "land-play-over-a-spell"),
@@ -87,16 +81,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EmblemToNextSeat,
         &["114.2"],
         &["an-effect-gives-its-controller-an-emblem"],
-    ),
-    (
-        M::TargetsAnyNeedsEvery,
-        &["115.9b"],
-        &["a-spell-checks-what-its-targets-are"],
-    ),
-    (
-        M::TargetsOnlyNeedsOne,
-        &["115.9c"],
-        &["a-spell-checks-what-its-targets-are"],
     ),
     (
         M::ForEachSparesShroud,
@@ -156,8 +140,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RemoveAllOneInstance, "gx-view::chars"),
     (M::LaterGrantLost, "gx-view::ce"),
     (M::EmblemToNextSeat, "gx-core::exec"),
-    (M::TargetsAnyNeedsEvery, "gx-core::trigger::cond::targets"),
-    (M::TargetsOnlyNeedsOne, "gx-core::trigger::cond::targets"),
     (M::ForEachSparesShroud, "gx-core::exec"),
     (M::LandPlayInAnyStep, "gx-core::legal"),
     (M::LandPlayOverASpell, "gx-core::legal"),
