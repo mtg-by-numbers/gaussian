@@ -198,10 +198,12 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
                 .map_or("?", |(k, _)| k.as_str());
             return Err(format!("TokenRecipe::{k}"));
         };
+        let mut made_face = face(d)?;
+        super::predefined::complete(&mut made_face, field(t, "words"));
         let made = Box::new(CreateTokens {
             count: number(field(t, "amount"))?,
             who,
-            face: face(d)?,
+            face: made_face,
         });
         out.push(if let Some(h) = host {
             Effect::CreateTokensAttached(made, h, tapped)

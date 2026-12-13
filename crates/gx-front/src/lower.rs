@@ -34,6 +34,7 @@ mod keyword_act;
 mod kinds;
 pub mod mech;
 pub mod play;
+pub mod predefined;
 pub mod proto;
 pub mod saga;
 pub mod selfhit;
