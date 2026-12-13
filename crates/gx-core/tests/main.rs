@@ -52,6 +52,7 @@ files! {
     basic_land_replace = "basic_land_replace.rs",
     battle_protector = "battle_protector.rs",
     blessing_layer2_controller = "blessing_layer2_controller.rs",
+    block_attackers_once = "block_attackers_once.rs",
     blocked_by_filter = "blocked_by_filter.rs",
     candidate_scan_pulls = "candidate_scan_pulls.rs",
     cant_untap = "cant_untap.rs",
