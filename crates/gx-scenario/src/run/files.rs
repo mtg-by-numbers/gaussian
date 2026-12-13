@@ -58,15 +58,55 @@ fn stem(r: &RunResult) -> &str {
 /// each run on a fresh [`CoreEngine::mutant`]. A mutant that panics counts as
 /// [`Failure::Panic`].
 pub fn prove(root: &Path, pin: &Pin, good: Vec<RunResult>) -> Vec<RunResult> {
+    prove_recording(root, pin, good, &mut |_, _, _| {})
+}
+
+/// The first `[expect]` fact a failed run found differing, as one line
+/// (`expected <fact>, engine has <value>`), or `None` when no fact differed.
+pub fn first_differing(res: &RunResult) -> Option<String> {
+    let Outcome::Fail(ps) = &res.outcome else {
+        return None;
+    };
+    ps.iter()
+        .find(|p| p.msg.starts_with("expected ") && p.msg.contains(", engine has "))
+        .map(|p| p.msg.clone())
+}
+
+/// [`prove`], telling `sink` each run it makes: the wrong engine, the scenario
+/// path and, when the run failed on an expectation, [`first_differing`]
+/// (`gx-ledger --alike` reads these runs, and makes no other).
+pub fn prove_recording(
+    root: &Path,
+    pin: &Pin,
+    good: Vec<RunResult>,
+    sink: &mut dyn FnMut(engine::Mutation, &str, Option<String>),
+) -> Vec<RunResult> {
     let mutants: Vec<(engine::Mutation, &[&str])> = engine::Mutation::all().collect();
     let scoped: Vec<(engine::Mutation, &[&str], &[&str])> = engine::Mutation::scoped().collect();
     prove_by(good, &mutants, &scoped, |m, r| {
-        let path = root.join(&r.path);
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run_file_traced(root, &path, pin, &mut CoreEngine::mutant(m)).1
-        }))
-        .unwrap_or(Some(Failure::Panic))
+        let (cause, fact) = run_mutant(root, pin, &r.path, m);
+        sink(m, &r.path, fact);
+        cause
     })
+}
+
+/// One scenario on one wrong engine: the cause (a panic is [`Failure::Panic`])
+/// and, for an expectation failure, [`first_differing`].
+pub fn run_mutant(
+    root: &Path,
+    pin: &Pin,
+    rel: &str,
+    m: engine::Mutation,
+) -> (Option<Failure>, Option<String>) {
+    let path = root.join(rel);
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let (res, cause) = run_file_traced(root, &path, pin, &mut CoreEngine::mutant(m));
+        let fact = (cause == Some(Failure::Expectation))
+            .then(|| first_differing(&res))
+            .flatten();
+        (cause, fact)
+    }))
+    .unwrap_or((Some(Failure::Panic), None))
 }
 
 /// The mutation check (#807): a passing scenario proves a

@@ -11,6 +11,7 @@
 //! cargo run -p gx-scenario --bin gx-ledger -- --suggest-cites
 //! cargo run -p gx-scenario --bin gx-ledger -- --titles
 //! cargo run -p gx-scenario --bin gx-ledger -- --synthetic-ids
+//! cargo run -p gx-scenario --bin gx-ledger -- --alike
 //! cargo run -p gx-scenario --bin gx-ledger -- --files scenarios/119/a-duel-starts-at-twenty.scn
 //! ```
 //!
@@ -26,7 +27,8 @@
 //! stdout, one sorted `scenario<TAB>id<TAB>mutant` line wherever a mutant whose row names
 //! an id (rule-wide or claim-scoped) fails a passing scenario on an expectation, the
 //! scenario does not cite the id, and the id is not `follows`, `n/a` or `deferred`.
-//! `--titles` does the same derivation and prints, in CR order, one
+//! `--alike` prints the wrong engines that are copies of one another (see
+//! [`ledger::alike`]): one line per group, largest first. `--titles` does the same derivation and prints, in CR order, one
 //! `id<TAB>subrules<TAB>scenarios` line per uncited bare title that is open while every
 //! subrule follows, is `n/a` or is `deferred` (at least one follows): the titles a
 //! scenario could close. Both print the usual summary to stderr, and reject every other
@@ -79,6 +81,7 @@ struct Args {
     suggest_cites: bool,
     titles: bool,
     synthetic_ids: bool,
+    alike: bool,
 }
 
 fn reject_mode_flags(mode: &str, a: &Args, affected_seen: bool) -> Result<(), String> {
@@ -122,6 +125,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--suggest-cites" => a.suggest_cites = true,
             "--titles" => a.titles = true,
             "--synthetic-ids" => a.synthetic_ids = true,
+            "--alike" => a.alike = true,
             "--mutant" => {
                 a.mutant = Some(it.next().ok_or("--mutant needs a name")?.clone());
             }
@@ -131,11 +135,13 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if a.affected.iter().any(|x| x == "--files") {
         return Err("--files cannot be combined with --affected".into());
     }
-    for (on, mode) in [
+    let modes = [
         (a.suggest_cites, "--suggest-cites"),
         (a.titles, "--titles"),
         (a.synthetic_ids, "--synthetic-ids"),
-    ] {
+        (a.alike, "--alike"),
+    ];
+    for (on, mode) in modes {
         if !on {
             continue;
         }
@@ -147,7 +153,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         if a.run_only {
             return Err(format!("{mode} cannot be combined with --run-only"));
         }
-        if usize::from(a.suggest_cites) + usize::from(a.titles) + usize::from(a.synthetic_ids) > 1 {
+        if modes.iter().filter(|m| m.0).count() > 1 {
             return Err(format!(
                 "{mode} cannot be combined with another report mode"
             ));
@@ -304,6 +310,54 @@ fn suggest_cites(root: &Path, pin: &ledger::Pin, results: &[run::RunResult], row
     }
 }
 
+/// The runs the mutation check made: wrong engine, scenario path, first differing fact.
+type Seen = Vec<(String, String, Option<String>)>;
+
+/// The mutation check over `results`, with every run it made when `record` is set.
+fn prove(
+    root: &Path,
+    pin: &ledger::Pin,
+    results: &[run::RunResult],
+    record: bool,
+) -> (Vec<run::RunResult>, Seen) {
+    let mut seen = Vec::new();
+    let proved = run::prove_recording(root, pin, results.to_vec(), &mut |m, p, f| {
+        if record {
+            seen.push((m.to_string(), p.to_string(), f));
+        }
+    });
+    (proved, seen)
+}
+
+/// Runs `--alike`: the wrong engines that fail the same scenarios on the same
+/// first facts, from the runs the mutation check made plus each candidate pair's
+/// runs on one another's scenarios. One line per group, largest first:
+/// `members<TAB>scenarios failed<TAB>scenario<TAB>fact<TAB>name [ids]...`.
+fn alike(root: &Path, pin: &ledger::Pin, seen: Seen, bad: usize) -> ExitCode {
+    let rows = run::engine::Mutation::all()
+        .chain(run::engine::Mutation::scoped().map(|(m, ids, _)| (m, ids)))
+        .map(|(m, ids)| {
+            (
+                m.to_string(),
+                ids.iter().map(|s| (*s).to_string()).collect(),
+            )
+        });
+    let mut wrongs = ledger::alike::collect(rows, seen);
+    let found = ledger::alike::find(&mut wrongs, |name, path| {
+        let m = run::engine::Mutation::by_name(name)?;
+        run::run_mutant(root, pin, path, m).1
+    });
+    for l in ledger::alike::lines(&wrongs, &found) {
+        println!("{l}");
+    }
+    eprintln!(
+        "{} wrong engines, {} alike groups",
+        wrongs.len(),
+        found.len()
+    );
+    status(bad)
+}
+
 /// Runs `--synthetic-ids`: parses every scenario and prints the synthetic-only CR ids.
 fn synthetic_ids(root: &Path, inputs: &ledger::Inputs) -> ExitCode {
     let rep = match ledger::synthetic::scan(root, &inputs.pin) {
@@ -400,7 +454,10 @@ fn main() -> ExitCode {
     }
     // Only the ids a mutation proves on an expectation count toward
     // `follows` (#807).
-    let proved = run::prove(&root, &inputs.pin, results.clone());
+    let (proved, seen) = prove(&root, &inputs.pin, &results, args.alike);
+    if args.alike {
+        return alike(&root, &inputs.pin, seen, bad);
+    }
     report(
         &proved
             .iter()
@@ -535,6 +592,23 @@ mod tests {
         }
         assert!(parse_args(&s(&["--suggest-cites", "--titles"])).is_err());
         assert!(parse_args(&s(&["--titles", "--suggest-cites"])).is_err());
+    }
+
+    #[test]
+    fn parse_alike_is_a_report_mode() {
+        assert!(parse_args(&s(&["--alike"])).expect("alone").alike);
+        assert!(runs_mutants(&parse_args(&s(&["--alike"])).expect("alone")));
+        for other in [
+            "--titles",
+            "--suggest-cites",
+            "--synthetic-ids",
+            "--run-only",
+        ] {
+            assert!(parse_args(&s(&["--alike", other])).is_err(), "{other}");
+            assert!(parse_args(&s(&[other, "--alike"])).is_err(), "{other}");
+        }
+        assert!(parse_args(&s(&["--alike", "--out", "o"])).is_err());
+        assert!(parse_args(&s(&["--alike", "--files", "a.scn"])).is_err());
     }
 
     #[test]

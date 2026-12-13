@@ -9,6 +9,7 @@
 //! (`scenarios/multiplayer.txt`) and the run results. Output: one row per id, a
 //! TSV report and one ticket per id that does not `follow`.
 
+pub mod alike;
 pub mod suggest;
 pub mod synthetic;
 mod unobservable;
