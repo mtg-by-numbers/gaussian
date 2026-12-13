@@ -1,0 +1,48 @@
+// group: EngLinked607 + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::eng_linked_607`: engine points for the
+//! linked abilities of CR 607 that a made-up card shows (607.1b, 607.5a). A
+//! variant is a one-line wrong branch in `gx-core` behind
+//! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
+//! each engine call (docs/hld/16-scenarios.md, "Engine points"). Debug builds
+//! only.
+
+group! {
+    EngLinked607;
+    /// An object that made no choice reads the type another object chose, so
+    /// a copy with the choosing ability but no choice of its own is bound by
+    /// the original's (wrong, CR 607.5a).
+    ChoiceBorrowedFromAnother,
+    /// An ability on the back face of a double-faced permanent reads nothing
+    /// of the choice made as its front face entered (wrong, CR 607.1b).
+    BackFaceReadsNoChoice,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::ChoiceBorrowedFromAnother, "choice-borrowed-from-another"),
+    (M::BackFaceReadsNoChoice, "back-face-reads-no-choice"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ChoiceBorrowedFromAnother,
+        &["607.5a"],
+        &["a-copy-of-a-chosen-ability-has-no-choice-to-read"],
+    ),
+    (
+        M::BackFaceReadsNoChoice,
+        &["607.1b"],
+        &["a-choice-on-the-front-face-is-read-by-the-back-face"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::ChoiceBorrowedFromAnother, "gx-core::chosen"),
+    (M::BackFaceReadsNoChoice, "gx-core::target"),
+];
