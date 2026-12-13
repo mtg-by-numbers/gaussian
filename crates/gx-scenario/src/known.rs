@@ -116,13 +116,14 @@ const STEP_KEYS: [(&str, &[&str]); 9] = [
     ("play", &["seat", "card"]),
     ("pass-to", &["seat", "active", "step"]),
 ];
-const EXPECT_KEYS: [(&str, &[&str]); 10] = [
+const EXPECT_KEYS: [(&str, &[&str]); 11] = [
     ("count", &["zone", "is"]),
     ("zone", &["is"]),
     ("life", &["is"]),
     ("pool", &["is"]),
     ("power", &["is"]),
     ("toughness", &["is"]),
+    ("damage", &["is"]),
     ("pt", &["is"]),
     ("tapped", &[]),
     ("untapped", &[]),
@@ -465,7 +466,7 @@ fn expect_line(e: &Value, h: &Handles, t: &mut String) -> Res<()> {
             writeln!(t, "count {} {z} {}", h.seat(e, "count")?, n()?).unwrap();
         }
         "life" | "pool" => writeln!(t, "{key} {} {}", h.seat(e, key)?, n()?).unwrap(),
-        "power" | "toughness" => writeln!(t, "{key} {} {}", name()?, n()?).unwrap(),
+        "power" | "toughness" | "damage" => writeln!(t, "{key} {} {}", name()?, n()?).unwrap(),
         "pt" => {
             let pt = e.get("is").and_then(Value::arr).unwrap_or(&[]);
             let [p, q] = [0, 1].map(|i| pt.get(i).and_then(Value::int));

@@ -449,7 +449,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   `mana::ALTS` alternatives and `u8::MAX` identical sources). When
   `s.multi.len != 0`, `mana::pays` calls `mana::multi::pays_multi`, which
   checks the upper bound `s.units()` against the pips' total and the group-set
-  bound, then fills one table (`mana::multi::table`, fixed array, no
+  bound, then, for a table of over 32 states, first takes each source once onto
+  the open pips (`Table::greedy`: a "yes" is a real payment, a "no" says
+  nothing), and else fills one table (`mana::multi::table`, fixed array, no
   allocation). It holds, for each number of pips paid of each typed and `{S}`
   group, the most generic pips the sources so far pay beside them; every
   source, fixed and flexible units included, updates it once. The work is

@@ -71,6 +71,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Keyword(_) => return Err(atom("keyword")),
         Filter::Spell => return Err(atom("spell")),
         Filter::Commander => return Err(atom("commander")),
+        Filter::Named(_) => return Err(atom("name")),
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
         Filter::AttackingPlayer(_) | Filter::AttackingPlayerOrWalker(_) => {

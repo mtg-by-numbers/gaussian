@@ -72,6 +72,7 @@ pub fn size(prog: &dyn Program, f: &Facts<'_>, v: &View<'_>, seat: u8) -> u8 {
     let mut counts = [0u16; 16];
     // Wrong rules the scenario crate turns on (docs/hld/16-scenarios.md).
     let greedy = gx_state::mutant::on("party-greedy-first-type");
+    let any_owner = gx_state::mutant::on("party-reads-any-controller");
     let mut taken = 0u8;
     let bf = zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n));
     for &si in bf {
@@ -88,7 +89,7 @@ pub fn size(prog: &dyn Program, f: &Facts<'_>, v: &View<'_>, seat: u8) -> u8 {
         let s = sig_of(&w);
         if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD
             || field(s, sig::TYPES, 16) as u16 & CREATURE == 0
-            || w.controller() != seat
+            || (w.controller() != seat && !any_owner)
         {
             continue;
         }
@@ -107,7 +108,11 @@ pub fn size(prog: &dyn Program, f: &Facts<'_>, v: &View<'_>, seat: u8) -> u8 {
         let n: u16 = counts.iter().skip(1).sum();
         return n.min(4) as u8;
     }
-    matching(&counts)
+    let full = matching(&counts);
+    if gx_state::mutant::on("party-full-at-three") {
+        return full.min(3);
+    }
+    full
 }
 
 #[cfg(test)]

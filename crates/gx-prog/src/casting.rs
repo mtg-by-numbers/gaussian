@@ -108,9 +108,8 @@ pub mod flag {
     /// Cast only during the declare attackers step, and only if a creature
     /// was declared as an attacker against the caster in it (CR 601.3, 508.1).
     pub const WHEN_ATTACKED: u32 = 2097152;
-    /// CR 702.133a: jump-start — its owner may cast this card from their
-    /// graveyard by discarding a card as an additional cost to cast it; it is
-    /// exiled when it leaves the stack.
+    /// Jump-start (CR 702.133a): a graveyard cast for the card's own cost plus
+    /// one discard of any card, and exile for the spell once off the stack.
     pub const JUMP_START: u32 = 4194304;
 }
 

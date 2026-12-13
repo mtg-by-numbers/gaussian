@@ -1,0 +1,52 @@
+# CR 702.32a: at the beginning of its controller's upkeep a fade counter is
+# removed from the permanent; if that cannot be done, it is sacrificed. Two
+# real creatures with fading 2 (Oracle id 34a160bc-5d7e-483c-b24c-ab30b7d313b0)
+# sit under the first seat at its upkeep: one with a single fade counter loses
+# it and stays, the other has none and is sacrificed. A third under the second
+# seat has a counter and is not touched, as it is not that seat's upkeep.
+scenario a-real-fading-creature-loses-a-counter-and-is-sacrificed-when-it-cannot
+cites 702.32a
+source cr-rule 702.32a
+seats 4
+format commander
+tag keyword trigger counter oracle multiplayer
+def "Fading Sprite" oracle 34a160bc-5d7e-483c-b24c-ab30b7d313b0
+
+[setup]
+card p1 battlefield "Fading Sprite" as @last counter fade 1
+card p1 battlefield "Fading Sprite" as @spent
+card p2 battlefield "Fading Sprite" as @other counter fade 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @last battlefield
+counter @last fade 0
+zone @spent graveyard
+zone @other battlefield
+counter @other fade 1

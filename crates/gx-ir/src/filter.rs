@@ -354,6 +354,9 @@ pub enum Filter {
     /// 508.1b, 506.4c): a battle is neither (CR 310.8), and a planeswalker
     /// that has left or changed controller is no longer one of theirs.
     AttackingPlayerOrWalker(Relation),
+    // #3940 (D-LABEL append)
+    /// The object's name is exactly `.0` (a name: vocabulary, not text).
+    Named(String),
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

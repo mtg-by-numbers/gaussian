@@ -120,6 +120,67 @@ impl Table {
         })
     }
 
+    /// Whether the table is big enough for [`greedy`](Self::greedy) to be worth
+    /// asking first: below this the table is cheaper than the question.
+    pub(super) const fn wide(&self) -> bool {
+        self.len > 32
+    }
+
+    /// One payment found by taking each source once, its units on the typed and
+    /// `{S}` pips still open and the rest on generic: `true` is a real payment,
+    /// `false` says nothing. Pool cells go first, then the buckets, then the
+    /// flexible units.
+    pub(super) fn greedy(&self, s: &Supply, admit: u128) -> bool {
+        let (mut open, mut spare) = (self.need, 0u32);
+        let mut take = |c: &Choices, n: u32| {
+            for _ in 0..n {
+                // The choice that covers most open pips, then the one that
+                // keeps generic, then the larger one.
+                let best = c.of.iter().take(c.len).max_by_key(|y| {
+                    let room: u32 = (0..G_GENERIC)
+                        .filter(|&g| (y.groups >> g) & 1 != 0)
+                        .map(|g| u32::from(open.get(g).copied().unwrap_or(0)))
+                        .sum();
+                    (room.min(y.amt.into()), y.groups >> G_GENERIC, y.amt)
+                });
+                let Some(&y) = best else { return };
+                let mut amt = y.amt;
+                while amt > 0 {
+                    let fullest = (0..G_GENERIC)
+                        .filter(|&g| (y.groups >> g) & 1 != 0)
+                        .max_by_key(|&g| open.get(g).copied().unwrap_or(0));
+                    match fullest.and_then(|g| open.get_mut(g)) {
+                        Some(n) if *n > 0 => *n -= 1,
+                        _ => break,
+                    }
+                    amt -= 1;
+                }
+                if (y.groups >> G_GENERIC) & 1 != 0 {
+                    spare += u32::from(amt);
+                }
+            }
+        };
+        for &c in &s.cells {
+            let key = mana::key_of(c);
+            if mana::count(c) > 0 && admits(admit, key) {
+                take(&self.one(key, type_mask(key), mana::count(c)), 1);
+            }
+        }
+        for b in 0..usize::from(s.multi.len).min(MULTI) {
+            let n = u32::from(s.multi.count.get(b).copied().unwrap_or(0));
+            take(&self.choices(s, b, admit), n.min(self.pips));
+        }
+        let flex = s.flex.keys.iter().zip(&s.flex.masks).zip(&s.flex.counts);
+        for ((&key, &mask), &n) in flex.take(usize::from(s.flex.len).min(FLEX)) {
+            let mask = mask & TYPE_BITS;
+            if mask != 0 && admits(admit, key) {
+                take(&self.one(key, mask, 1), u32::from(n).min(self.pips));
+            }
+        }
+        let (typed, generic) = open.split_at(G_GENERIC);
+        typed.iter().all(|&n| n == 0) && spare >= u32::from(generic.first().copied().unwrap_or(0))
+    }
+
     /// Whether the sources of `s`, coupled ones left out, pay the cost under
     /// `admit`: fixed and flexible units first, then the buckets.
     pub(super) fn pays(&mut self, s: &Supply, admit: u128) -> bool {

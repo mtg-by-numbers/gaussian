@@ -637,6 +637,16 @@ pub enum Effect {
         /// The most they may draw.
         n: Value,
     },
+    // #3940 (D-LABEL append)
+    /// Two cards meld into the one named `into` (CR 701.42a): `objects` is the
+    /// pair, found by name; if either is not a card the same player owns and
+    /// controls, nothing melds (CR 701.42b).
+    Meld {
+        /// The cards to meld.
+        objects: crate::filter::ObjSet,
+        /// The name of the melded card they become.
+        into: String,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

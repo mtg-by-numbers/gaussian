@@ -80,6 +80,7 @@ pub const PLAIN_COUNTERS: &[&str] = &[
     "Void",
     "Winch",
     "Age",
+    "Fade",
 ];
 
 /// The first counter-pool id of a [`super::Counter::Plain`]: the named kinds below

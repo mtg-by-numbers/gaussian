@@ -124,8 +124,17 @@ pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3
         // CR 702.103a: the card, or bestowed (face 1, the bestowed Aura, whose
         // cost is the bestow cost).
         layout::BESTOW => [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None],
+        layout::ROOM => room_options(),
         _ => [Some((0, cast_as::NORMAL)), None, None],
     }
+}
+
+/// A Room is cast as either half, never fused (CR 709.5d). Out of line, so a
+/// game with no Room pays nothing for it.
+#[cold]
+#[inline(never)]
+fn room_options() -> [Option<(u8, u8)>; 3] {
+    [Some((1, cast_as::HALF)), Some((2, cast_as::HALF)), None]
 }
 
 /// The card in `slot`: its id, whether `seat` may cast it from where it is
