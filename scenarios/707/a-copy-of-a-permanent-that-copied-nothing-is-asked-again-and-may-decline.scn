@@ -2,7 +2,8 @@
 # raises its size. Another one that enters as a copy of it has the same "may enter as a copy"
 # ability among its copiable values (CR 707.2), and that copied ability is a different ability from
 # the one just applied (CR 614.5), so once the entry is modified to be that card its controller
-# is asked again (CR 707.5, 614.12, 616.2). The second choice may be none: the entry stays
+# is asked again (CR 707.5, 614.12, 616.2). Copying the first one again would change
+# nothing (CR 733.2), so it is not offered a second time. The second choice may be none: the entry stays
 # the card it already is, as printed, a 0/0 that dies (CR 704.5f).
 scenario a-copy-of-a-permanent-that-copied-nothing-is-asked-again-and-may-decline
 cites 707.5 614.12
@@ -42,7 +43,7 @@ p1 choose @first
 
 [expect]
 decision p1 choose
-offered choose @first
+not-offered choose @first
 offered choose @hulk
 
 [actions]

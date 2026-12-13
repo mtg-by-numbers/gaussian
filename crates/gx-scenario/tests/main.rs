@@ -38,6 +38,7 @@ files! {
     engine_core = "engine_core.rs",
     engine_review = "engine_review.rs",
     engine_review_main = "engine_review_main.rs",
+    entry_copy_chain = "entry_copy_chain.rs",
     follows_edges_a = "follows_edges_a.rs",
     follows_edges_b = "follows_edges_b.rs",
     fuse_mutants = "fuse_mutants.rs",
