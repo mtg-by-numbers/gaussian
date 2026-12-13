@@ -15,6 +15,7 @@ use gx_view::derive::{Buffer, Program, ViewId};
 mod convert;
 
 use super::alts::Alts;
+use super::energy::EnergyBudget;
 use super::slot::{LifeBudget, emit_pool_unit, life_cost, lost_ab};
 use super::{Ctx, GameStore, StepError, chosen_ty};
 use crate::control::activate::bar::{self, Lost};
@@ -89,15 +90,15 @@ pub(super) fn is_free_leg(kind: u8) -> bool {
     is_pool_leg(kind)
         || (kind == leg::REMOVE_COUNTERS_SELF
             && !gx_state::mutant::on("counter-mana-potential-ignored"))
-        || [leg::SACRIFICE_SELF, leg::LIFE].contains(&kind)
+        || [leg::SACRIFICE_SELF, leg::LIFE, spell_legs::PAY_ENERGY].contains(&kind)
         || (kind != leg::REQUIRES_SAME_NAME && is_per_ab_leg(kind))
 }
 /// Whether `ab` takes something from what the seat's sources share: an object
-/// another leg may take (CR 118.10), or life (CR 119.4).
+/// another leg may take (CR 118.10), life (CR 119.4), or energy (CR 107.14).
 pub(crate) fn shares(ab: &Ability<'_>) -> bool {
     ab.costs
         .iter()
-        .any(|l| is_pool_leg(l.kind) || l.kind == leg::LIFE)
+        .any(|l| is_pool_leg(l.kind) || l.kind == leg::LIFE || l.kind == spell_legs::PAY_ENERGY)
 }
 /// Whether `ab` carries any pool-budgeted cost leg.
 #[inline]
@@ -138,6 +139,7 @@ pub(super) fn uncacheable_leg(ab: &Ability<'_>) -> bool {
 /// (plain-land walks stay `None` and never zero the slot bitsets).
 pub(super) struct Budget<'a> {
     pub(super) life: LifeBudget,
+    energy: EnergyBudget,
     legs_touched: bool,
     skip: Skip<'a>,
     pools: Option<Pools>,
@@ -154,6 +156,7 @@ impl<'a> Budget<'a> {
     pub(super) const fn new(extra_life: u32) -> Budget<'static> {
         Budget {
             life: LifeBudget::new(extra_life),
+            energy: EnergyBudget::new(),
             legs_touched: false,
             skip: None,
             pools: None,
@@ -166,6 +169,7 @@ impl<'a> Budget<'a> {
     pub(super) fn with_skip(extra_life: u32, skip: &'a dyn SkipCheck) -> Self {
         Self {
             life: LifeBudget::new(extra_life),
+            energy: EnergyBudget::new(),
             legs_touched: false,
             skip: Some(skip),
             pools: None,
@@ -176,7 +180,7 @@ impl<'a> Budget<'a> {
     }
     #[inline]
     pub(super) const fn touched(&self) -> bool {
-        self.life.touched || self.legs_touched
+        self.life.touched || self.energy.touched || self.legs_touched
     }
     /// The objects the walk's legs looked at, when some leg asked.
     #[inline]
@@ -226,12 +230,13 @@ impl<'a> Budget<'a> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         who: (u8, u16),
-        (ab, life, pooled, self_sac): (&Ability<'_>, u32, bool, bool),
+        (ab, (life, energy), pooled, self_sac): (&Ability<'_>, (u32, u32), bool, bool),
         lost: Option<&Lost>,
     ) -> Result<bool, StepError> {
         Ok((!ab.tap || self.can_tap_self(who.1))
             && (!self_sac || self.can_self_sac(who.1))
             && self.life.fits(cx, who.0, life)
+            && self.energy.fits(cx, who.0, energy)
             && (!pooled || self.claim_or_starve(cx, who, (ab, lost))?))
     }
     fn claim_or_starve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -251,10 +256,11 @@ impl<'a> Budget<'a> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         who: (u8, u16, Option<(u16, u8)>),
-        (max_life, self_sac, mask): (u32, bool, u64),
+        ((max_life, max_energy), self_sac, mask): ((u32, u32), bool, u64),
         lost: Option<&Lost>,
     ) -> Result<(), StepError> {
         self.life.charge(max_life);
+        self.energy.charge(max_energy);
         if self_sac || mask != 0 {
             self.commit_tap(cx, who, (self_sac, mask), lost)?;
         }
@@ -266,10 +272,11 @@ impl<'a> Budget<'a> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (seat, slot): (u8, u16),
-        (ab, life, pooled, self_sac): (&Ability<'_>, u32, bool, bool),
+        (ab, (life, energy), pooled, self_sac): (&Ability<'_>, (u32, u32), bool, bool),
         lost: Option<&Lost>,
     ) -> Result<(), StepError> {
         self.life.charge(life);
+        self.energy.charge(energy);
         if pooled {
             let _ = self.claim(cx, (seat, slot), (ab, lost), (1, true))?;
         }

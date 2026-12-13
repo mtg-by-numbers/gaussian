@@ -13,6 +13,7 @@ use gx_view::derive::Buffer;
 
 use super::alts::Alts;
 use super::branch::unmerge_units;
+use super::energy::spend;
 use super::legs::{self, Budget};
 use super::{Ctx, GameStore, StepError, chosen_ty, mana_mask, merge_all};
 use crate::control::activate::bar::{self, Lost};
@@ -170,7 +171,8 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // A face-down permanent has no face, only granted abilities (CR 708.2a).
     let at = face_of(cx.g, &*cx.d, prog, slot);
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
-    let (mut max_life, mut has_self_sac, mut pool_mask, mut tap_pool) = (0u32, false, 0u64, 0u64);
+    let (mut max_spend, mut has_self_sac) = ((0u32, 0u32), false);
+    let (mut pool_mask, mut tap_pool) = (0u64, 0u64);
     // CR 607.2, 106.1: lazily read the colour the source chose at most once.
     let (mut chosen, mut alt, mut ok, mut saw) = (None, Alts::new(), [None; 2], 0u8);
     let mut want = want.map_or_else(|| mana_mask(cx, slot), Ok)?;
@@ -190,14 +192,14 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             continue;
         }
         let pooled = legs::has_pool_leg(&ab);
-        let (self_sac, life) = (costs::sacrifices_self(&ab), life_cost(&ab));
+        let (self_sac, sp) = (costs::sacrifices_self(&ab), spend(&ab));
         let k = usize::from(ab.tap);
         // The cache holds the answer for an instant-speed, targetless
         // ability only; any other ability neither reads nor writes it.
         // An identity ability's answer is its own (CR 903.4), a life cost
         // reads life/replacements (CR 119.4, 119.8), and a restriction reads
         // the board, so each is asked on its own too (CR 602.5).
-        let plain = life == 0
+        let plain = sp == (0, 0)
             && !pooled
             && ab.effect.targets.is_empty()
             && ab.effect.timing == gx_prog::spell::Timing::Instant
@@ -213,12 +215,12 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 r
             }
         };
-        if !r || !budget.tap_fits(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)? {
+        if !r || !budget.tap_fits(cx, (seat, slot), (&ab, sp, pooled, self_sac), lost)? {
             continue;
         }
         tap_pool |= u64::from(pooled) << i;
         has_self_sac |= self_sac;
-        max_life = max_life.max(life);
+        max_spend = (max_spend.0.max(sp.0), max_spend.1.max(sp.1));
         n += 1;
         // A source's units are read only once it has a second ability, so
         // a one-ability source costs what it did before (no decode).
@@ -248,7 +250,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         budget.finish_source(
             cx,
             (seat, slot, at),
-            (max_life, has_self_sac, tap_pool),
+            (max_spend, has_self_sac, tap_pool),
             lost,
         )?;
     }
