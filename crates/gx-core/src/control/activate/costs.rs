@@ -44,6 +44,7 @@ pub(crate) mod could;
 mod counters;
 mod discard_hand;
 mod energy;
+pub(super) use energy::most as energy_most;
 mod grant;
 pub(super) use counters::remove_reps;
 pub(super) use grant::KEY as GRANT_KEY;

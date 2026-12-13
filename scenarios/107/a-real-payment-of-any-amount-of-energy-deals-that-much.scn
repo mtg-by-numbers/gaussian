@@ -1,0 +1,71 @@
+# Four seats. A real instant (Oracle id d8dd7e7f-0053-44bb-bac0-1a08843d4c49)
+# gives its controller three energy, then lets them pay any amount of energy,
+# and deals that much damage to a chosen creature. The seat holds one energy
+# first, so four after the gain. The payer picks one number, none up to what
+# they hold (CR 107.14, 107.1c), with no yes-or-no before it, and the damage is
+# the number paid (CR 608.2c). The first pick is 1: one counter leaves and the
+# two-toughness creature has one damage and lives. The second copy targets
+# another creature and gives three more (six held); it picks 2 and that
+# creature dies.
+scenario a-real-payment-of-any-amount-of-energy-deals-that-much
+cites 107.14 107.1c
+source cr-rule 107.14
+seats 4
+format commander
+tag spell energy cost oracle multiplayer
+def "Stand-in Bolt" oracle d8dd7e7f-0053-44bb-bac0-1a08843d4c49
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Bolt" as @first
+card p1 hand "Stand-in Bolt" as @second
+card p2 battlefield "Moss Bear" as @bear
+card p3 battlefield "Moss Bear" as @other
+mana p1 {1}{R}{1}{R}
+energy p1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 4
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+energy p1 3
+damage @bear 1
+count p2 graveyard 0
+
+[actions]
+p1 cast @second
+p1 choose target @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 6
+decision p1 choose
+
+[actions]
+p1 choose 2
+
+[expect]
+energy p1 4
+count p3 graveyard 1
+count p2 graveyard 0

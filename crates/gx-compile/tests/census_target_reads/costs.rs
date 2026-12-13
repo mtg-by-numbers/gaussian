@@ -11,7 +11,8 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::Tap
             | CostPart::Untap
             | CostPart::DiscardHand
-            | CostPart::PayEnergy(_) => {}
+            | CostPart::PayEnergy(_)
+            | CostPart::PayEnergyAnyAmount => {}
             // CR 118.3: counters on the source name no target.
             CostPart::PutCountersOnSource { .. } => {}
             CostPart::Sacrifice { set, .. } => obj_set(set, seen),

@@ -106,6 +106,9 @@ group! {
     /// The `{E}` cost leg names no energy, so the ability costs nothing of it
     /// (wrong, CR 107.14, 118.3).
     EnergyCostPaysNothing,
+    /// A later instruction reads a payment of any amount as 1 when anything
+    /// was paid, not as the number paid (wrong, CR 107.14).
+    PayAnyPerformedIsFlag,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -285,6 +288,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-required-energy-payment-that-cannot-be-made-returns-the-creature",
         ],
     ),
+    (
+        M::PayAnyPerformedIsFlag,
+        &["107.14"],
+        &["a-real-payment-of-any-amount-of-energy-deals-that-much"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -327,6 +335,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BecomesTypeKeepsOthers, "gx-front::lower::becomes"),
     (M::EnergyGainIsOne, "gx-front::lower::keyword_act"),
     (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),
+    (M::PayAnyPerformedIsFlag, "gx-compile::routine::pay_any"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -362,5 +371,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::BecomesTypeKeepsOthers => "becomes-type-keeps-others",
         M::EnergyGainIsOne => "energy-gain-is-one",
         M::EnergyCostPaysNothing => "energy-cost-pays-nothing",
+        M::PayAnyPerformedIsFlag => "pay-any-performed-is-flag",
     }
 }

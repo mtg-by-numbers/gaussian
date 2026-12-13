@@ -32,22 +32,28 @@ pub const PAY_ANY: u16 = 1 << 12;
 
 /// Whether payment `x` has a part of this kind.
 pub(super) fn is(x: &Pay) -> bool {
-    x.cost
-        .parts
-        .iter()
-        .any(|p| matches!(p, CostPart::ManaAnyNumberOfTimes(_)))
+    x.cost.parts.iter().any(|p| {
+        matches!(
+            p,
+            CostPart::ManaAnyNumberOfTimes(_) | CostPart::PayEnergyAnyAmount
+        )
+    })
 }
 
 /// Compiles payment `x` of any amount into `t` (the module docs).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let [CostPart::ManaAnyNumberOfTimes(m)] = x.cost.parts.as_slice() else {
-        return Err("engine:pay any amount part".into());
-    };
-    if m.x > 0 {
-        return Err("engine:pay X".into());
-    }
-    if !m.flex.is_empty() {
-        return Err("engine:flex pip in resolving payment".into());
+    match x.cost.parts.as_slice() {
+        [CostPart::ManaAnyNumberOfTimes(m)] => {
+            if m.x > 0 {
+                return Err("engine:pay X".into());
+            }
+            if !m.flex.is_empty() {
+                return Err("engine:flex pip in resolving payment".into());
+            }
+        }
+        // CR 107.14: one energy a unit, the same pick of a number.
+        [CostPart::PayEnergyAnyAmount] => {}
+        _ => return Err("engine:pay any amount part".into()),
     }
     let n = t.reg()?;
     let k = entry_pair(
@@ -69,5 +75,15 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     let a = t.reg()?;
     t.lines.push(format!("MUL r{a}, r{n}, r{k}"));
     t.pay_any = Some((k, a));
+    // CR 608.2c: a later instruction of the body reads the number paid.
+    let at = t.this_way.at;
+    // Test-only wrong compile (`PayAnyPerformedIsFlag`): the amount read later
+    // is whether anything was paid, not how much.
+    let read = if crate::toggle::on("pay-any-performed-is-flag") {
+        k
+    } else {
+        a
+    };
+    t.performed.record(at, read);
     Ok(())
 }

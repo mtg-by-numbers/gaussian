@@ -55,7 +55,45 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     n == 0 || enough(cx, seat, n)
 }
 
-/// Removes `n` energy counters from `seat` and moves past the leg (`nx`).
+/// How many times the cost-only frame `f` pays its energy: the number a
+/// payment of "any amount" picked (CR 107.14, 107.1b, `exec::pay::SCALE_AT`),
+/// else once.
+fn times<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u32 {
+    use crate::exec::pay::{SCALE_AT, SCALE_ON};
+    if cx.read(f.at as usize + super::super::FLAGS, 1) as u8 & super::super::flag::COST_ONLY == 0 {
+        return 1;
+    }
+    let s = cx.read(f.at as usize + SCALE_AT, 2) as u16;
+    if s & SCALE_ON == 0 {
+        return 1;
+    }
+    // Engine point (CR 107.14, 107.1b): wrong, the pick pays one counter.
+    if gx_state::mutant::on("energy-any-pays-one") {
+        return 1;
+    }
+    u32::from(s & !SCALE_ON)
+}
+
+/// The most times `costs`' energy can be paid by `seat`, a bound for a pick
+/// of "any amount" (CR 107.14, 118.3); `None` when it has no energy leg.
+pub(crate) fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    costs: &[Leg],
+) -> Option<u32> {
+    let each: u32 = costs
+        .iter()
+        .filter(|l| l.kind == spell_legs::PAY_ENERGY)
+        .map(|l| u32::from(l.n))
+        .sum();
+    (each > 0).then(|| held(cx, seat) / each)
+}
+
+/// Removes `n` energy counters from `seat` (once for each unit of the
+/// frame's pick, CR 107.1b) and moves past the leg (`nx`).
 pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -63,7 +101,8 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     n: u16,
     nx: u8,
 ) -> Result<Paid, StepError> {
-    if !enough(cx, seat, u32::from(n)) {
+    let n = u32::from(n).saturating_mul(times(cx, f));
+    if !enough(cx, seat, n) {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(nx))?;
@@ -73,9 +112,10 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     } else {
         n
     };
+    let take = take.min(0xff_ffff);
     let ev = Event::new(EventKind::RemoveCounters, 0)
         .with_seat(seat)
-        .with_c(u32::from(counter::ENERGY) | u32::from(take) << 8);
+        .with_c(u32::from(counter::ENERGY) | take << 8);
     if !emit(cx, f, &ev)? {
         return Ok(Paid::Fail);
     }
