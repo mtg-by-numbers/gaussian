@@ -86,7 +86,8 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::AttacksDefender { .. }
         | TriggerEvent::Blocks(_)
-        | TriggerEvent::Cast { .. } => true,
+        | TriggerEvent::Cast { .. }
+        | TriggerEvent::CastGiven { .. } => true,
         // The group names the dealing source for a source's trigger (one
         // source unless several deal at once, `Per::Recipient`) and the
         // recipient object for a recipient's (one unless it is dealt to

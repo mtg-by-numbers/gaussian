@@ -93,6 +93,9 @@ group! {
     /// `MOVE_SET` with `Cause::Discard` drops discarded members that a
     /// replacement exiled (CR 701.50a, 702.35a).
     DiscardBatchDropsRedirected,
+    /// An ability a permanent gives to the spells cast keeps the permanent as
+    /// its source instead of the spell (CR 113.7, 702.85a).
+    GivenAbilitySourceIsTheGiver,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -127,6 +130,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UmbraAuraCountedInBatch, "umbra-aura-counted-in-batch"),
     (M::DestroyBatchDropsRedirected, "destroy-batch-drops-redirected"),
     (M::DiscardBatchDropsRedirected, "discard-batch-drops-redirected"),
+    (M::GivenAbilitySourceIsTheGiver, "given-ability-source-is-the-giver"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -301,6 +305,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.35a"],
         &["a-card-with-madness-discarded-to-connive-still-counts"],
     ),
+    (
+        M::GivenAbilitySourceIsTheGiver,
+        &["113.7"],
+        &["the-cascade-given-to-a-spell-has-that-spell-as-its-source"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -335,4 +344,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UmbraAuraCountedInBatch, "gx-core::replace::regen"),
     (M::DestroyBatchDropsRedirected, "gx-core::exec::sets"),
     (M::DiscardBatchDropsRedirected, "gx-core::exec::sets"),
+    (M::GivenAbilitySourceIsTheGiver, "gx-core::trigger::observe"),
 ];

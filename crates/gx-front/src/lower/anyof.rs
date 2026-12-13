@@ -300,7 +300,7 @@ fn class(e: &TriggerEvent) -> Class {
         // disjoint from it.
         T::TappedForMana { .. } => Class::Other(2),
         // CR 601.2: a cast that must target is the same cast event.
-        T::Cast { .. } | T::CastTargeting { .. } => Class::Other(3),
+        T::Cast { .. } | T::CastGiven { .. } | T::CastTargeting { .. } => Class::Other(3),
         T::Draws(_) => Class::Other(4),
         T::GainsLife(_) => Class::Other(5),
         T::LosesLife(_) => Class::Other(6),

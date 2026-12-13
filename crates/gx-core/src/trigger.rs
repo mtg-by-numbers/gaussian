@@ -289,14 +289,19 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     };
     let amount = u16::try_from(amount).unwrap_or(u16::MAX);
     Pending {
-        source: e.source,
+        // CR 113.7: an ability given to a spell is the spell's own.
+        source: if x.ctl & group::SPELL_SOURCE != 0 && x.subject != 0 {
+            x.subject
+        } else {
+            e.source
+        },
         subject: x.subject,
         ability: e.ability,
         amount,
         batch,
         source_lki: NO_LKI,
         subject_lki: NO_LKI,
-        controller: x.ctl & !(group::BATCH_CONT | group::MANA_NOW),
+        controller: x.ctl & !(group::BATCH_CONT | group::MANA_NOW | group::SPELL_SOURCE),
         flags: fl,
         group_at: 0,
         reserve: player::subject_byte(e, ev, x, obj_ctl),

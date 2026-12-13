@@ -10,6 +10,8 @@
 //! - `now-tapped @h`, `now-untapped @h`, `now-counter @h KIND N`: a fact about the
 //!   object the handle's card is now, wherever a move or a cast put it
 //!   (CR 400.7: the old handle is stale, the card is found by `follow`).
+//! - `stack-source N @h`: the Nth stack object from the top is an ability whose source
+//!   is the object the handle's card is now (CR 113.7, 603.7e).
 //! - `new-object @h`: binds `@h` to that object, so a later action names it.
 
 use super::ExtWord;
@@ -73,6 +75,11 @@ fn counter(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     ])
 }
 
+fn index_handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let n = i64::from(c.uint("a depth from the top of the stack")?);
+    Ok(vec![Arg::Int(n), Arg::Handle(c.handle()?)])
+}
+
 /// Expectation words of the `objects` lane.
 pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
@@ -109,6 +116,11 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "new-object",
         parse: handle,
         help: "new-object @h: re-aim @h at the object its card is now (CR 400.7); holds when the card is in a zone",
+    },
+    ExtWord {
+        name: "stack-source",
+        parse: index_handle,
+        help: "stack-source N @h: the Nth stack object from the top (0 is the top) is an ability whose source is the object the card of @h is now (CR 113.7, 603.7e)",
     },
     ExtWord {
         name: "now-counter",

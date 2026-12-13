@@ -220,6 +220,26 @@ fn mana_now<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, e: &TrigEntry)
     }
 }
 
+/// [`group::SPELL_SOURCE`] when `e` is a cast row of an ability a permanent
+/// gives to the spells it hears (CR 113.7, 702.85a); 0 otherwise.
+fn spell_source(prog: &dyn Program, e: &TrigEntry) -> u8 {
+    if e.subject_filter & filter::PROGRAM == 0
+        // Engine point (CR 113.7): a given ability keeps the permanent as its source.
+        || gx_state::mutant::on("given-ability-source-is-the-giver")
+    {
+        return 0;
+    }
+    match prog.trigger_by_routine(e.ability) {
+        Some(t)
+            if t.on == gx_prog::spell::On::Cast
+                && t.this & gx_prog::spell::this::SPELL_SOURCE != 0 =>
+        {
+            group::SPELL_SOURCE
+        }
+        _ => 0,
+    }
+}
+
 /// One phase's matching over `rows` (08 "Observe"); `back` selects phase 2.
 pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
@@ -293,7 +313,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         entry: i as u16,
                         row: ri as u16,
                         from,
-                        ctl: ctl | mana_now(g, prog, &e),
+                        ctl: ctl | mana_now(g, prog, &e) | spell_source(prog, &e),
                         subject,
                         amount,
                     };

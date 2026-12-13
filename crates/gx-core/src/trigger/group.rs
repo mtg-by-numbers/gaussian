@@ -23,6 +23,11 @@ pub(super) const BATCH_CONT: u8 = 0x80;
 /// `ONE_SHOT` and the activation runs it at once (CR 605.4a).
 pub(super) const MANA_NOW: u8 = 0x40;
 
+/// Bit 5 of `Match.ctl`: a cast row of an ability a permanent gives to the
+/// spells it hears (CR 113.7, 702.85a), so the pending row's source is the
+/// spell cast, not the permanent that lists the row.
+pub(super) const SPELL_SOURCE: u8 = 0x20;
+
 /// Maximum staged words for a grouped `TriggerPend`: record + subject/source
 /// LKI and their facts words + count + 32 member `ObjRef`s + 32 member LKI
 /// images and their facts words.

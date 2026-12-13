@@ -90,3 +90,21 @@ fn the_real_faces_compile() {
         assert_eq!(tests, n, "{oid}");
     }
 }
+
+/// An ability a permanent gives to the spells cast is a cast row marked
+/// `SPELL_SOURCE`, so its source is the spell (CR 113.7); a plain cast row is
+/// not.
+#[test]
+fn a_given_cast_row_names_the_spell_as_its_source() {
+    let mut given = card(Zone::Hand);
+    let Ability::Triggered { event, .. } = &mut given.abilities[0] else {
+        unreachable!()
+    };
+    let TriggerEvent::Cast { players, spells } = event.clone() else {
+        unreachable!()
+    };
+    *event = TriggerEvent::CastGiven { players, spells };
+    let bit = gx_prog::spell::this::SPELL_SOURCE;
+    assert_eq!(row(&given).triggers[0].this & bit, bit);
+    assert_eq!(row(&card(Zone::Hand)).triggers[0].this & bit, 0);
+}

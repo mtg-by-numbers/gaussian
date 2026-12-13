@@ -15,6 +15,12 @@ pub const RELATION_MASK: u8 = 0x03;
 /// engine reads the move's source zone; the subject's filter is tested as the
 /// object is on the battlefield.
 pub const FROM_GRAVEYARD: u8 = 0x04;
+/// A cast row (`On::Cast`) of an ability a permanent gives to the spells it
+/// hears (CR 113.7, 702.85a): the pending ability's source is the spell cast,
+/// not the permanent that lists the row. It shares a bit with
+/// [`FROM_GRAVEYARD`] (only on `On::Enter`) and [`EXCESS`] (only on
+/// `On::Damage`): every test of this bit also checks `On::Cast`.
+pub const SPELL_SOURCE: u8 = 0x04;
 /// A damage row (`On::Damage`) that hears only the damage a recipient is
 /// dealt beyond its lethal damage, read over the whole event batch (CR 120.10);
 /// its event amount is that excess. It shares a bit with [`FROM_GRAVEYARD`],

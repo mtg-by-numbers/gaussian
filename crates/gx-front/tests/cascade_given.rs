@@ -51,7 +51,7 @@ fn a_static_giving_cascade_is_one_cast_trigger_for_each_instance() {
                 panic!("a triggered ability");
             };
             assert!(
-                matches!(event, TriggerEvent::Cast { spells, .. } if !matches!(spells, Filter::SameObject(_)))
+                matches!(event, TriggerEvent::CastGiven { spells, .. } if !matches!(spells, Filter::SameObject(_)))
             );
             assert_eq!(
                 body.effects.first(),
@@ -90,7 +90,7 @@ fn the_real_faces_lower() {
     let casts = |abs: &[Ability]| {
         abs.iter()
             .filter(|a| {
-                matches!(a, Ability::Triggered { event: TriggerEvent::Cast { .. }, body }
+                matches!(a, Ability::Triggered { event: TriggerEvent::CastGiven { .. }, body }
                     if body.effects.first() == Some(&Effect::Intervening(Cond::OnEvent(
                         Box::new(Cond::SpellCastFrom(Zone::Hand))))))
             })
@@ -103,7 +103,7 @@ fn the_real_faces_lower() {
     let abs = lowered(ANYWHERE).expect("lowers");
     assert!(abs
         .iter()
-        .any(|a| matches!(a, Ability::Triggered { event: TriggerEvent::Cast { .. }, .. })));
+        .any(|a| matches!(a, Ability::Triggered { event: TriggerEvent::CastGiven { .. }, .. })));
     // The first cast of the turn from exile stays refused.
     assert!(lowered(NTH).is_none());
 }
