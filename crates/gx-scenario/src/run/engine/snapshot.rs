@@ -294,9 +294,7 @@ impl<G: Layout> Game<G> {
         x: Option<u32>,
     ) -> Result<(), Refusal> {
         use gx_view::ce::part::Program;
-        if self.pool_units(usize::from(seat)) > 0 {
-            return Ok(());
-        }
+        let floating = self.pool_units(usize::from(seat)) > 0;
         let Ok(slot) = self.slot_of(handle) else {
             return Ok(());
         };
@@ -328,6 +326,14 @@ impl<G: Layout> Game<G> {
         if units.iter().all(|&n| n == 0) || self.potential_pays(seat, &pips)? {
             return Ok(());
         }
+        let units = if floating {
+            let Some(missing) = self.missing_units(seat, units) else {
+                return Ok(());
+            };
+            missing
+        } else {
+            units
+        };
         self.add_mana_units(seat, units)?;
         self.control(|g, d, log, env| {
             let mut cx =

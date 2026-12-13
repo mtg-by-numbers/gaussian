@@ -65,6 +65,29 @@ impl CoreEngine {
 }
 
 impl<G: Layout> Game<G> {
+    /// What `seat`'s floating mana cannot pay of `units` (`W, U, B, R, G, C`): mana
+    /// floating pays first (CR 601.2h), and units of another type pay generic, so
+    /// they count against the colourless part. `None` when nothing is missing.
+    pub(super) fn missing_units(
+        &mut self,
+        seat: u8,
+        units: [u8; mana::TYPES],
+    ) -> Option<[u8; mana::TYPES]> {
+        let mut have = [0u32; mana::TYPES];
+        for c in gx_core::mana::pool(&mut *self.g, seat) {
+            have[usize::from(mana::ty(mana::key_of(c)))] += u32::from(mana::count(c));
+        }
+        let (mut missing, mut spare) = (units, 0u32);
+        for t in 0..5 {
+            let used = have[t].min(u32::from(units[t]));
+            missing[t] = units[t] - used as u8;
+            spare += have[t] - used;
+        }
+        let used = (have[5] + spare).min(u32::from(units[5]));
+        missing[5] = units[5] - used as u8;
+        missing.iter().any(|&n| n != 0).then_some(missing)
+    }
+
     fn printed_pips(&mut self, handle: &str, face: u8, x: Option<u32>) -> Option<Pips> {
         let slot = self.slot_of(handle).ok()?;
         let s = self.g.regions().slots.get(slot as usize).copied()?;
