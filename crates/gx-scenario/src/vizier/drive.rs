@@ -329,9 +329,9 @@ impl Driver<'_> {
                 }
                 self.apply(*by, Verb::Play, args)
             }
-            Act::Choose { by, value } => self.choose_one(*by, value),
-            Act::ChooseMany { by, picks } => self.choose_many(at, *by, picks),
-            Act::ChooseOrdered { by, picks } => self.choose_ordered(*by, picks),
+            Act::Choose { by, value } => self.library_choose(*by, value),
+            Act::ChooseMany { by, picks } => self.library_choose_many(at, *by, picks),
+            Act::ChooseOrdered { by, picks } => self.choose_ordered_library(*by, picks),
             Act::ChooseNumber { by, n } => self.choose_number(*by, *n),
             Act::ChooseWord { by, word } => self.choose_word(at, *by, word),
             Act::Payment { by, kind } => self.payment(at, *by, kind),
@@ -359,7 +359,7 @@ impl Driver<'_> {
     }
 
     /// `choose for $x choice 0 = $v` (CR 101.3, 608.2d, 701.25a, 702.35a).
-    fn choose_one(&mut self, by: usize, value: &Target) -> Result<(), Refusal> {
+    pub(super) fn choose_one(&mut self, by: usize, value: &Target) -> Result<(), Refusal> {
         let one = std::slice::from_ref(value);
         if self.already_auto_chosen(by, one)? {
             return Ok(());

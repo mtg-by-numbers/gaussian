@@ -231,7 +231,9 @@ impl<G: Layout> Game<G> {
     }
 
     /// Counts a card picked out of a library (`want` a `CHOOSE` code at a
-    /// `Library` decision) toward the answering seat's library epoch.
+    /// `Library` decision) toward the answering seat's library epoch, and
+    /// tracks the library decisions of a scry or a surveil (CR 701.22a), so
+    /// the answers of its ordering loop count from the top.
     pub(in crate::run::engine) fn note_library_pick(&mut self, dec: &ctl::Decision, want: u32) {
         if dec.kind == ctl::DecisionKind::Choose
             && dec.topic == ctl::Topic::Library
@@ -239,6 +241,50 @@ impl<G: Layout> Game<G> {
         {
             self.log.note_pick(dec.answerer);
         }
+        if dec.kind == ctl::DecisionKind::Choose && dec.topic != ctl::Topic::Library {
+            self.log.scry_offered = None;
+        } else if dec.kind == ctl::DecisionKind::Choose {
+            self.note_any_number(dec);
+        }
+    }
+
+    /// Remembers the cards of an any-number library choice over all of them
+    /// (a scry's or a surveil's look), and forgets it at any other choice
+    /// that is not its ordering loop.
+    #[cold]
+    #[inline(never)]
+    fn note_any_number(&mut self, dec: &ctl::Decision) {
+        let bounds = self.choose_frame_bounds(dec);
+        let offered: Vec<u32> = self
+            .legal_codes(dec)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|&c| class_of(c) == class::CHOOSE)
+            .collect();
+        match bounds {
+            Some((1, 1, 0)) => {}
+            Some((0, max, 0)) if usize::from(max) == offered.len() => {
+                self.log.scry_offered = Some(offered);
+            }
+            Some((0, _, picked)) if picked > 0 => {}
+            _ => self.log.scry_offered = None,
+        }
+    }
+
+    /// Whether the pending decision is the ordering loop of a scry or a
+    /// surveil (CR 701.22a, 701.25a): its cards are the look's.
+    pub(in crate::run::engine) fn scry_loop_pending(&mut self) -> Result<bool, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        let Some(looked) = self.log.scry_offered.clone() else {
+            return Ok(false);
+        };
+        let offered = self.legal_codes(&dec)?;
+        Ok(offered
+            .into_iter()
+            .filter(|&c| class_of(c) == class::CHOOSE)
+            .all(|c| looked.contains(&c)))
     }
 
     /// `(min, max, picked)` when `dec`'s posing frame is `FrameKind::Choose`.

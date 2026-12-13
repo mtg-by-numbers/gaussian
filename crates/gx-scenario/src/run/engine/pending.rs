@@ -65,6 +65,32 @@ impl CoreEngine {
 }
 
 impl CoreEngine {
+    /// Whether the card in `slot` was last put into a graveyard by an effect
+    /// or a mill; `false` before a setup.
+    pub fn put_into_graveyard(&self, slot: usize) -> bool {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.put_into_graveyard(slot),
+            Some(Either::N4(g)) => g.log.put_into_graveyard(slot),
+            Some(Either::N8(g)) => g.log.put_into_graveyard(slot),
+            None => false,
+        }
+    }
+}
+
+impl CoreEngine {
+    /// Whether the pending decision is the ordering loop of a scry or a
+    /// surveil (CR 701.22a); `false` before a setup.
+    pub fn scry_loop_pending(&mut self) -> Result<bool, Refusal> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.scry_loop_pending(),
+            Some(Either::N4(g)) => g.scry_loop_pending(),
+            Some(Either::N8(g)) => g.scry_loop_pending(),
+            None => Ok(false),
+        }
+    }
+}
+
+impl CoreEngine {
     /// Whether `handle` is the source of the pending `Choose` decision (the
     /// ability or spell that poses it); `None` before a setup.
     pub fn is_decision_source(&mut self, handle: &str) -> Option<Result<bool, Refusal>> {

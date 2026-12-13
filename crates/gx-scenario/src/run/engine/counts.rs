@@ -9,10 +9,14 @@
 use gx_state::event::{Event, EventKind, emit::leave_cause};
 use gx_state::journal::{FullLog, FullLogError, FullMark};
 use gx_state::store::ObjRef;
-use gx_state::zone::Cause;
+use gx_state::zone::{self, Cause};
 
 /// Rows the ring holds: a mark older than this many rows cannot roll back.
 const RING: usize = 4096;
+
+/// A ring row's marker: a move into a graveyard by an effect or a mill, the
+/// object's slot in the low bits.
+const MOVE_GRAVE: u16 = 0x2000;
 
 /// Event counts by kind since the first action, over a ring of row kinds.
 #[derive(Clone, Debug)]
@@ -27,6 +31,12 @@ pub struct Counts {
     /// finds, a look's choice; CR 701.23, 701.20e), each a change of the
     /// library's hidden contents.
     picks: [u32; 8],
+    /// The seats of the game, to tell a graveyard from another zone.
+    seats: u8,
+    /// The cards of the last any-number library choice over all its cards (a
+    /// scry's or a surveil's look, CR 701.22a): its ordering loops count from
+    /// the top, not from the outer end.
+    pub(super) scry_offered: Option<Vec<u32>>,
     /// `(batch, seat_mask)` from the most recent `SbaChecked` row (CR 704.5b).
     sba_drew: Option<(u16, u8)>,
     /// Seats that left via a `SeatLeaves(LOSE)` in the same batch as `SbaChecked`.
@@ -49,6 +59,8 @@ impl Default for Counts {
             shuffles: [0; 8],
             bottoms: [0; 8],
             picks: [0; 8],
+            seats: 0,
+            scry_offered: None,
             sba_drew: None,
             drew_empty_lost: 0,
             resolutions: 0,
@@ -82,6 +94,42 @@ impl Counts {
             } else {
                 0
             }
+    }
+
+    /// A count for a game of `seats` seats.
+    pub(super) fn with_seats(seats: u8) -> Self {
+        Counts {
+            seats,
+            ..Counts::default()
+        }
+    }
+
+    /// Whether the card in `slot` was last put into a graveyard by an effect
+    /// or a mill (CR 701.17), not discarded or destroyed.
+    pub fn put_into_graveyard(&self, slot: usize) -> bool {
+        let low = self.tail.saturating_sub(RING as u64);
+        (low..self.tail).rev().any(|t| {
+            self.at(t)
+                .and_then(|i| self.rows.get(i))
+                .is_some_and(|&(k, _, _, s)| {
+                    k == EventKind::ZoneMove as u8
+                        && s & MOVE_GRAVE != 0
+                        && usize::from(s & !MOVE_GRAVE) == slot
+                })
+        })
+    }
+
+    /// The marker of a move into a graveyard by an effect or a mill.
+    fn graveyard_marker(&self, ev: &Event) -> u16 {
+        let into = (ev.cause == Cause::Effect as u8 || ev.cause == Cause::Mill as u8)
+            && ev.c[0] != zone::NONE
+            && ev.c[0] % 3 == 2
+            && ev.c[0] / 3 < self.seats;
+        if into {
+            MOVE_GRAVE | ObjRef::from_u32(ev.a).slot
+        } else {
+            0
+        }
     }
 
     /// Records one card picked out of `seat`'s library.
@@ -187,6 +235,8 @@ impl FullLog for Counts {
                 self.resolutions = self.resolutions.saturating_add(1);
             } else if k == EventKind::ZoneMove as u8 && ev.cause == Cause::Discard as u8 {
                 slot = ObjRef::from_u32(ev.a).slot;
+            } else if k == EventKind::ZoneMove as u8 {
+                slot = self.graveyard_marker(ev);
             }
         }
         if let Some(l) = self.last.get_mut(usize::from(k)) {
@@ -321,5 +371,22 @@ mod tests {
         log.clear();
         assert_eq!(log.resolutions(), 0);
         assert!(log.discarded_since(0).is_empty());
+    }
+
+    #[test]
+    fn a_card_put_into_a_graveyard_by_an_effect_is_told_from_a_discard() {
+        let mut log = Counts::with_seats(2);
+        let obj = |slot: u16| {
+            ObjRef {
+                slot,
+                incarnation: 1,
+            }
+            .to_u32()
+        };
+        let grave = u32::from(zone::graveyard(0));
+        log.append(&Event::zone_move(1, obj(3), grave, Cause::Effect));
+        log.append(&Event::zone_move(1, obj(4), grave, Cause::Discard));
+        assert!(log.put_into_graveyard(3));
+        assert!(!log.put_into_graveyard(4));
     }
 }
