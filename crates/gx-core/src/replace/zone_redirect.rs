@@ -31,7 +31,6 @@ use super::{
 };
 use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::Program;
@@ -84,9 +83,7 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
             let Some(you) = you_of(g, ch, e) else {
                 return Some(false);
             };
-            let si = ObjRef::from_u32(ev.a).slot as usize;
-            let down = crate::act::entering::face_down_profile(staged, ev);
-            crate::act::entering::grant::entering_info(g, prog, staged, si, ev, down)
+            crate::act::entering::grant::entering_read(g, prog, ch, staged, ev)
                 .is_some_and(|i| i.is_creature() && i.controller() != you)
         }
         _ => return None,

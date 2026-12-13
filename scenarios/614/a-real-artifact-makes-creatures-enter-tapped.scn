@@ -1,0 +1,39 @@
+# Four seats. A real artifact (Oracle id f6828a87-eebe-48dd-873e-251624107e38)
+# says creatures enter tapped: a replacement effect of another permanent over a
+# filter (CR 614.1d). The object is read as it would exist on the battlefield
+# (CR 614.12), so a creature card put onto it from a hand, an opponent's as
+# well as its controller's, enters tapped, and an artifact that is no creature
+# enters untapped. A token copy of a creature, which comes from no zone at all,
+# enters tapped too.
+scenario a-real-artifact-makes-creatures-enter-tapped
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag replace entry oracle
+def "Stand-in Floor" oracle f6828a87-eebe-48dd-873e-251624107e38
+def "Grizzly Stand-in" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+card p1 battlefield "Stand-in Floor" as @floor
+card p1 hand "Grizzly Stand-in" as @mine
+card p3 hand "Grizzly Stand-in" as @theirs
+card p1 hand "Rune Brace" as @brace
+card p1 battlefield "Grizzly Stand-in" as @old
+await-copy @copy @old
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @mine battlefield
+p3 op MOVE @theirs battlefield
+p1 op MOVE @brace battlefield
+p1 op CREATE_TOKEN_COPY @old p1
+
+[expect]
+tapped @mine
+tapped @theirs
+untapped @brace
+untapped @old
+tapped @copy

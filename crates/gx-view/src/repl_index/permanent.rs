@@ -10,14 +10,19 @@ pub const UMBRA: u16 = 0;
 pub const DAMAGE_TO_SOURCE: u16 = 1;
 /// The same, dealt to the entry's controller (CR 614.9).
 pub const DAMAGE_TO_CONTROLLER: u16 = 2;
+/// The same, dealt to the permanent the entry's source is attached to (CR 614.9).
+pub const DAMAGE_TO_HOST: u16 = 3;
 
 /// The routine id of a damage redirect with sub-code `sub`.
 pub const fn damage_to(sub: u16) -> u16 {
     routine::code(routine::UMBRA_ARMOR, sub)
 }
 
-/// Whether routine id `id` is a damage redirect (form 15, sub-code 1 or 2).
+/// Whether routine id `id` is a damage redirect (form 15, sub-code 1 to 3).
 pub const fn is_damage_to(id: u16) -> bool {
     routine::form(id) == routine::UMBRA_ARMOR
-        && matches!(routine::arg(id), DAMAGE_TO_SOURCE | DAMAGE_TO_CONTROLLER)
+        && matches!(
+            routine::arg(id),
+            DAMAGE_TO_SOURCE | DAMAGE_TO_CONTROLLER | DAMAGE_TO_HOST
+        )
 }

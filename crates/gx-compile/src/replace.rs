@@ -225,6 +225,8 @@ pub mod routine {
     pub const DAMAGE_TO_SOURCE: u16 = 1;
     /// The sub-code that deals it to the entry's controller instead.
     pub const DAMAGE_TO_CONTROLLER: u16 = 2;
+    /// The sub-code that deals it to the permanent the source is attached to.
+    pub const DAMAGE_TO_HOST: u16 = 3;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
     /// A [`PREVENT`] of all the damage that also removes one +1/+1 counter
@@ -233,6 +235,8 @@ pub mod routine {
     /// A [`PREVENT`] of all the damage that also puts a +1/+1 counter on the
     /// damaged permanent for each 1 damage prevented (CR 615.5).
     pub const ALL_PUT_COUNTERS: u16 = 0xFFD;
+    /// A [`PREVENT`] of half the damage, rounded up (CR 615.1).
+    pub const HALF_UP: u16 = 0xFFC;
 
     /// The routine id of `form` with `arg` (12 bits).
     pub const fn code(form: u8, arg: u16) -> u16 {
@@ -447,6 +451,9 @@ fn redirect(
                 routine::DAMAGE_TO_SOURCE,
             )
         }
+        (RedirectTo::AttachedHost, Some(PlayerSet::One(PlayerRef::You))) if *objects == none => {
+            (filter::YOU, routine::DAMAGE_TO_HOST)
+        }
         (RedirectTo::Controller, None) if *objects == me => {
             (filter::SELF, routine::DAMAGE_TO_CONTROLLER)
         }
@@ -520,7 +527,8 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         Repl::DamageMultiply { .. }
         | Repl::DamagePlus { .. }
         | Repl::PreventDamage { .. }
-        | Repl::PreventDamageAmount { .. } => {
+        | Repl::PreventDamageAmount { .. }
+        | Repl::DamageEdit(_) => {
             return crate::routine::m1p::dmgrepl::row(r, out, pf);
         }
         Repl::EntersTapped(_)
@@ -528,7 +536,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::DiesInstead { .. }
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::RegenerateSelf => {
-            return crate::routine::m1p::zonerepl::row(r, out);
+            return crate::routine::m1p::zonerepl::row(r, out, pf);
         }
         Repl::RedirectDamage {
             sources,

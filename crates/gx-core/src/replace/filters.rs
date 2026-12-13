@@ -196,7 +196,7 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
     // A program code fails every fixed relation: its cold arm comes last.
     relation_ok(e.affected_filter, itself, seat, you)
         || (program::is_program(e.affected_filter)
-            && program_filter::affected_ok(g, prog, ch, e, ev))
+            && program_filter::affected_ok(g, prog, ch, e, (ev, staged)))
 }
 
 /// Whether `obj` is a creature on the battlefield (`filter::CREATURE` as an

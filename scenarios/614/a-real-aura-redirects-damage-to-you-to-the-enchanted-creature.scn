@@ -1,0 +1,30 @@
+# Four seats. A real Aura (Oracle id 2c5c8250-1860-42a1-a335-071f54830d37):
+# damage that would be dealt to its controller is dealt to the enchanted
+# creature instead (CR 614.9). The creature is an opponent's, so p1's damage
+# lands on a creature of p2: 3 damage aimed at p1 marks it and costs p1
+# nothing, while damage aimed at p3 is dealt to p3 as usual.
+scenario a-real-aura-redirects-damage-to-you-to-the-enchanted-creature
+cites 614.9
+source cr-rule 614.9
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Stand-in Aura" oracle 2c5c8250-1860-42a1-a335-071f54830d37
+def "Deep Titan" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+card p2 battlefield "Deep Titan" as @titan
+card p1 battlefield "Stand-in Aura" attached @titan as @aura
+card p4 battlefield "Rune Brace" as @rod
+turn p1 main1
+priority p1
+
+[actions]
+p4 op DEAL_DAMAGE @rod p1 3
+p4 op DEAL_DAMAGE @rod p3 2
+
+[expect]
+life p1 40
+life p3 38
+damage @titan 3

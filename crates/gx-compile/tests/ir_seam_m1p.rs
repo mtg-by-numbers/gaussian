@@ -493,7 +493,8 @@ fn prevent_to_and_by_compiles() {
 }
 
 /// `Repl::EntersTapped` (CR 614.1c, 614.12): "a creature an opponent
-/// controls" compiles (M1P-8b); any other filter refuses by name.
+/// controls" compiles (M1P-8b), as does a filter over a compiled row (issue
+/// 2726); one that reads what an entering object lacks refuses by name.
 #[test]
 fn enters_tapped_compiles() {
     let opponents = Filter::AllOf(vec![
@@ -501,8 +502,9 @@ fn enters_tapped_compiles() {
         Filter::Controller(Relation::Opponent),
     ]);
     assert_eq!(repl(Repl::EntersTapped(opponents)), None);
-    let got = repl(Repl::EntersTapped(Filter::Type(CardType::Creature)));
-    assert_eq!(got, want("engine:zonerepl entering objects"));
+    assert_eq!(repl(Repl::EntersTapped(Filter::Type(CardType::Creature))), None);
+    let got = repl(Repl::EntersTapped(Filter::Token));
+    assert_eq!(got, want("engine:zonerepl entering filter reads"));
 }
 
 /// `Repl::ToGraveyardInstead` (CR 614.1a): an instant or sorcery card that is

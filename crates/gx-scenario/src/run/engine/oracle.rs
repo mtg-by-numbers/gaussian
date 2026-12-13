@@ -486,11 +486,25 @@ pub(super) fn build(
                 Err(e) => return Err(at(i, refused(format!("oracle id {id}: {e:?}")))),
             }
         }
+        if mutation == Mutation::PreventionIgnored {
+            use gx_front::ir::ability::{Ability, Repl};
+            use gx_front::ir::shield::DamageHow;
+            // A card that also changes damage keeps those rows: only its prevention goes.
+            for l in &mut cards {
+                l.card.abilities.retain(|a| {
+                    !matches!(a, Ability::Replacement(Repl::DamageEdit(e)) if e.how == DamageHow::PreventHalfUp)
+                });
+            }
+        }
         if mutation == Mutation::InsteadIgnored {
             use gx_front::ir::ability::{Ability, Repl};
+            use gx_front::ir::shield::DamageHow;
             for l in &mut cards {
                 l.card.abilities.retain(|a| {
                     !matches!(
+                        a,
+                        Ability::Replacement(Repl::DamageEdit(e)) if matches!(e.how, DamageHow::Times(_))
+                    ) && !matches!(
                         a,
                         Ability::Replacement(
                             Repl::DamageMultiply { .. }
