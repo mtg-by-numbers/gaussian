@@ -26,6 +26,12 @@ pub(super) struct Row {
     pub place: f64,
 }
 
+/// The decisions the played games took, stalled games left out.
+pub(super) fn decisions(rows: &[Row]) -> u64 {
+    let played = rows.iter().filter_map(|r| r.played.as_ref());
+    played.map(|p| p.decisions).sum()
+}
+
 /// One seed's rotations for two-arm mode.
 pub(super) fn seed_rows(
     policies: &Policies,

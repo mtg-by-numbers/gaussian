@@ -14,7 +14,7 @@ pub fn act_error(e: crate::act::ActError, bad: StepError) -> StepError {
     match e {
         ActError::Frame(e) => e,
         ActError::Replace(ReplError::Staging) => StepError::Stall(CapacityExceeded {
-            what: Capacity::Staging,
+            what: Capacity::ReplStaging,
             need: 1,
             free: 0,
         }),
@@ -33,7 +33,7 @@ pub fn exec_error(e: crate::exec::ExecError, pc: u16) -> StepError {
     use crate::exec::ExecError;
     let s = match e {
         ExecError::Staging(_) => StepError::Stall(CapacityExceeded {
-            what: Capacity::Staging,
+            what: Capacity::ExecStaging,
             need: 1,
             free: 0,
         }),
@@ -51,7 +51,7 @@ pub fn list_count(n: u32) -> Result<u16, StepError> {
         .ok()
         .filter(|&c| c < u16::MAX)
         .ok_or(StepError::Stall(CapacityExceeded {
-            what: Capacity::Record,
+            what: Capacity::ListSize,
             need: n,
             free: u32::from(u16::MAX) - 1,
         }))

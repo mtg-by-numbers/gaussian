@@ -109,7 +109,7 @@ impl Rows<'_> {
 
 fn full(n: usize) -> gx_state::journal::CapacityExceeded {
     gx_state::journal::CapacityExceeded {
-        what: gx_state::journal::Capacity::Record,
+        what: gx_state::journal::Capacity::LeaveRows,
         need: n as u32 + 1,
         free: n as u32,
     }

@@ -600,7 +600,7 @@ impl Live {
         let mut env = Env::new(&mut src, program, &mut *self.x);
         let o =
             apply::<J, L, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env, self.dec.tag, i)
-                .map_err(|e| format!("apply refused at decision {decisions}: {e:?}"))?;
+                .map_err(|e| super::stall::refusal(decisions, &e))?;
         note_left(&self.g, decisions, &mut self.left_at);
         match o {
             Outcome::Decision(next) => {

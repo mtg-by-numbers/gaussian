@@ -166,7 +166,7 @@ pub(super) fn returns<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             return Err(match e {
                 ExecError::Emit { err, .. } => err.into(),
                 ExecError::Staging(_) => StepError::Stall(gx_state::journal::CapacityExceeded {
-                    what: gx_state::journal::Capacity::Record,
+                    what: gx_state::journal::Capacity::ExecStaging,
                     need: 1,
                     free: 0,
                 }),

@@ -25,6 +25,8 @@
 
 use crate::event::Event;
 
+mod capacity;
+pub use capacity::Capacity;
 mod marks;
 mod ops;
 mod rollback;
@@ -220,43 +222,6 @@ impl Journal for Full {
 }
 
 // ---------------------------------------------------------------- errors
-
-/// Which capacity ran out.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Capacity {
-    /// The mark buffer's record bytes (`CapacityExceeded{undo}`, D6).
-    Undo,
-    /// The four-deep mark stack.
-    Marks,
-    /// One record's prior bytes or keep events (at most 255).
-    Record,
-    /// The caller's keep output is shorter than the keep records to re-emit.
-    KeepOut,
-    /// The counter spill pool (01, "counter cell": a fourth kind past the inline cells).
-    Counters,
-    /// The control stack's `6 x S` frame bytes, or its depth (04, D7).
-    Frames,
-    /// The turn plan's eight inserted steps or eight queued extra turns (04, CR 500.7 to 500.10).
-    TurnPlan,
-    /// Every slot is live: a new object (a token, a copy, an ability on the
-    /// stack) has no free slot (01 "Failure modes": more than S objects).
-    Slots,
-    /// A mana pool's 12 unit cells or a cell's u16 count (05 "Data",
-    /// CR 106.6), or the targets pool (05).
-    Pool,
-    /// A slot's u16 incarnation would wrap, so an old ObjRef would resolve again (01 "Failure modes", CR 400.7).
-    Incarnation,
-    /// A derived view's pool ran out (06 "Cost and allocation"); `need` is
-    /// the view's id.
-    View,
-    /// The patch pool ran out or a patch's `refs` count reached 255 (11 "Patch lifetime").
-    Patch,
-    /// The pile pool ran out (11 "Failure modes", CR 713, 731).
-    Pile,
-    /// A transition's staged rows (`Scratch`'s event batch or the
-    /// replacement staging) are full (03 "Event batches", 07).
-    Staging,
-}
 
 /// A capacity stall: counted and shown to the gate, never a fork (D6).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -536,7 +501,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         if events.len() > MAX_PRIOR {
             let need = events.len() as u32;
             return Err(CapacityExceeded {
-                what: Capacity::Record,
+                what: Capacity::KeepRecord,
                 need,
                 free: MAX_PRIOR as u32,
             });
@@ -578,7 +543,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         let len = 2 * words.len();
         if len > MAX_PRIOR {
             return Err(CapacityExceeded {
-                what: Capacity::Record,
+                what: Capacity::KeepRecord,
                 need: len as u32,
                 free: MAX_PRIOR as u32,
             });

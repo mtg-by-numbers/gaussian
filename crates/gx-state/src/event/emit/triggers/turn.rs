@@ -18,11 +18,11 @@ impl<B: MarkOps> Regions<'_, B> {
         let (row, take) = match self.mark_of(source, ability) {
             Some(r) => (r, false),
             None => (
-                lowest_free(self.trig_free, self.trig_records.len()).ok_or(full(1))?,
+                lowest_free(self.trig_free, self.trig_records.len()).ok_or(trig_full())?,
                 true,
             ),
         };
-        let prior = self.trig_records.get(row).copied().ok_or(full(1))?;
+        let prior = self.trig_records.get(row).copied().ok_or(trig_full())?;
         self.mark_src_save(source, ev)?;
         if take {
             self.free_word::<{ region::PENDING }>(target::MARKS_FREE, row / 32, ev)?;

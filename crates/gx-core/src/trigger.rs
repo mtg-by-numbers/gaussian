@@ -84,7 +84,7 @@ pub fn step_error(e: TrigError) -> crate::control::StepError {
     match e {
         TrigError::Emit(err) => err.into(),
         TrigError::Full => crate::control::StepError::Stall(gx_state::journal::CapacityExceeded {
-            what: gx_state::journal::Capacity::Record,
+            what: gx_state::journal::Capacity::Matches,
             need: MAX_MATCHES as u32 + 1,
             free: MAX_MATCHES as u32,
         }),

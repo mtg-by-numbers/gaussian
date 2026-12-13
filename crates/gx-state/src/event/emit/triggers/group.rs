@@ -202,8 +202,8 @@ impl HoldPlan {
         }
         let (row, fresh) = r
             .lki_find_not(img, self.slots.get(..self.len).unwrap_or(&[]))
-            .ok_or(full(1))?;
-        let slot = self.slots.get_mut(self.len).ok_or(full(1))?;
+            .ok_or(lki_full(1))?;
+        let slot = self.slots.get_mut(self.len).ok_or(hold_full())?;
         *slot = HoldSlot {
             row,
             fresh,
@@ -506,7 +506,11 @@ impl<B: MarkOps> Regions<'_, B> {
         for i in first..first + count {
             self.save_word(pool::TARGETS, i, ev.batch)?;
         }
-        let prior = self.pending.get(row).map(pending_to_bytes).ok_or(full(1))?;
+        let prior = self
+            .pending
+            .get(row)
+            .map(pending_to_bytes)
+            .ok_or(pend_full())?;
         self.save_row::<{ region::PENDING }>(
             target::PENDING,
             Pending::SIZE * row,

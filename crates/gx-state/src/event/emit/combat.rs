@@ -150,7 +150,7 @@ fn u16_of(b: &[u8], at: usize) -> u16 {
 
 fn full(n: usize) -> EmitError {
     EmitError::Capacity(CapacityExceeded {
-        what: Capacity::Record,
+        what: Capacity::CombatRows,
         need: n as u32 + 1,
         free: n as u32,
     })
