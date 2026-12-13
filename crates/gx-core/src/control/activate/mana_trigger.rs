@@ -98,13 +98,28 @@ pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     cx.pull(ViewId::TrigIndex)?;
     cx.pull(ViewId::Chars)?;
-    let mut heard = [(0u16, 0u8, 0u32); MAX_FOR_MANA];
-    let n = hearing(cx, seat, src, produced, &mut heard)?;
+    let mut heard = [(0u16, 0u8, 0u32); MAX_RUN];
+    let total = hearing(cx, seat, src, produced, &mut heard)?;
+    // A row the table cannot hold is a stall by name, never a row left out.
+    if total > MAX_RUN {
+        return Err(too_many(total));
+    }
     // CR 603.2, 605.4a: every row that hears the tap runs, in index order.
-    for &(routine, ctl, source) in heard.get(..n).unwrap_or(&[]) {
+    for &(routine, ctl, source) in heard.get(..total).unwrap_or(&[]) {
         run_row(cx, seat, routine, ctl, source)?;
     }
     Ok(())
+}
+
+/// The stall for a tap that more "tapped for mana" rows hear than [`MAX_RUN`]
+/// hold: counted in `env.stalls`, never a trigger lost.
+#[cold]
+fn too_many(need: usize) -> StepError {
+    StepError::Stall(gx_state::journal::CapacityExceeded {
+        what: gx_state::journal::Capacity::Staging,
+        need: need as u32,
+        free: MAX_RUN as u32,
+    })
 }
 
 /// Whether the top frame is a mana ability's `Activate` frame (CR 605.3b): a
@@ -234,13 +249,13 @@ fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The rows that hear this activation, into `out` in index order (slot then
 /// ability order, canonical): `(routine, controller, source)` each (CR 106.12a).
-/// Returns how many; rows past [`MAX_FOR_MANA`] are not run.
+/// Returns how many hear it; rows past [`MAX_RUN`] are counted, not stored.
 fn hearing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     src: ObjRef,
     produced: u8,
-    out: &mut [(u16, u8, u32); MAX_FOR_MANA],
+    out: &mut [(u16, u8, u32); MAX_RUN],
 ) -> Result<usize, StepError> {
     let prog = cx.env.derive.prog;
     let g = &mut *cx.g;
@@ -256,18 +271,20 @@ fn hearing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(h) = hears(g, d, prog, &e, seat, src, produced) else {
             continue;
         };
-        let Some(slot) = out.get_mut(n) else {
-            break;
-        };
-        *slot = h;
+        if let Some(slot) = out.get_mut(n) {
+            *slot = h;
+        }
         n += 1;
     }
     Ok(n)
 }
 
-/// The most "tapped for mana" rows one activation or one potential walk
-/// handles (CR 106.12a); a seat with more is under-counted, never over-.
+/// The most "tapped for mana" rows one potential walk handles (CR 106.12a); a
+/// seat with more is under-counted, never over-.
 pub(crate) const MAX_FOR_MANA: usize = 8;
+
+/// The most rows one activation runs; a tap heard by more stalls by name.
+const MAX_RUN: usize = 64;
 
 /// Whether the `Tap`-bucket entry `e` hears `seat` tapping `src` for the mana types
 /// `produced` (CR 106.12a): `(routine, controller, source)`. The one test the
