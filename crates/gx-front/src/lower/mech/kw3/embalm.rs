@@ -52,6 +52,9 @@ fn exceptions(eternalize: bool) -> CopyExcept {
     // Mutant: the token keeps the card's colours.
     let colours = if toggle::on("embalm-colour-kept") {
         None
+    } else if eternalize && toggle::on("eternalize-colour-white") {
+        // Mutant (CR 702.129a): eternalize makes the white token of embalm.
+        Some(vec![Colour::W])
     } else if eternalize {
         Some(vec![Colour::B])
     } else {
@@ -65,7 +68,12 @@ fn exceptions(eternalize: bool) -> CopyExcept {
     };
     CopyExcept {
         set_colours: colours,
-        add_subtypes: vec!["Zombie".to_owned()],
+        // Mutant (CR 702.128a): the token is no Zombie.
+        add_subtypes: if toggle::on("embalm-no-zombie") {
+            Vec::new()
+        } else {
+            vec!["Zombie".to_owned()]
+        },
         set_pt,
         // Mutant: the token keeps the card's mana cost.
         no_mana_cost: !toggle::on("embalm-cost-kept"),

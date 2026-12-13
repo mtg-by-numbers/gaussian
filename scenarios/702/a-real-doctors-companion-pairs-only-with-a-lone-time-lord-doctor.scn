@@ -1,0 +1,36 @@
+# Four seats. "Doctor's companion" (CR 702.124m): a deck may designate this
+# card (a real legendary creature, Oracle id
+# da268892-b190-4eee-9a2b-b0b9bb763033, white) and a legendary Time Lord
+# Doctor creature with no other creature types (992ddd9f-e0db-4383-909c-6dacca41d188,
+# white and blue) as its two commanders: p1 is legal. p2 pairs it with a
+# legendary Doctor that is a Human, not a Time Lord (686d8449-e132-4478-b4f5-f5cadc8971c8),
+# refused. p3 pairs two cards with "Doctor's companion"
+# (da268892-b190-4eee-9a2b-b0b9bb763033 and 93637599-d9b4-4f7e-a5c0-5a92656e941e),
+# refused: neither is a Doctor.
+scenario a-real-doctors-companion-pairs-only-with-a-lone-time-lord-doctor
+cites 702.124m
+source cr-rule 702.124m
+seats 4
+format commander
+tag commander deck oracle
+def "Stand-in Companion" oracle da268892-b190-4eee-9a2b-b0b9bb763033
+def "Stand-in Time Lord" oracle 992ddd9f-e0db-4383-909c-6dacca41d188
+def "Stand-in Human Doctor" oracle 686d8449-e132-4478-b4f5-f5cadc8971c8
+def "Stand-in Second Companion" oracle 93637599-d9b4-4f7e-a5c0-5a92656e941e
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+commander p1 "Stand-in Companion"
+commander p1 "Stand-in Time Lord"
+card p1 library "Pale Field" x 98
+commander p2 "Stand-in Companion"
+commander p2 "Stand-in Human Doctor"
+commander p3 "Stand-in Companion"
+commander p3 "Stand-in Second Companion"
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 pairing
+deck p3 pairing

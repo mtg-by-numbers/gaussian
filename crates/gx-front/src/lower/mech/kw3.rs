@@ -252,7 +252,15 @@ fn mentor() -> Ability {
                 filter: Filter::AllOf(filter),
                 players: Players::All,
             }],
-            effects: vec![counter(ObjRef::Target(0), 1)],
+            // Wrong compile (CR 702.134a): the mentor grows itself, not its target.
+            effects: vec![counter(
+                if toggle::on("mentor-counter-on-self") {
+                    ObjRef::Source
+                } else {
+                    ObjRef::Target(0)
+                },
+                1,
+            )],
             ..Default::default()
         },
     }
