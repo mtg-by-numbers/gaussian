@@ -8,7 +8,6 @@
 //! name a spell on the stack, compile in `program`.
 
 use super::super::mutant::Mutation;
-use super::super::mutant::rules_scn_vz_c::M as VzC;
 use super::{Ids, ScenarioProgram, pips, regs_of, routine, words};
 use crate::dsl::{Activated, Def, LegWord, Triggered};
 use gx_prog::filter::Filter;
@@ -367,7 +366,7 @@ fn mana_ability_of(ops: &[Op], targets: bool, loyalty: bool, mutation: Mutation)
         )
     });
     match mutation {
-        Mutation::ManaBitIgnored | Mutation::ManaAbilityOnStack => false,
+        Mutation::ManaBitIgnored => false,
         Mutation::AbilityWithoutStack | Mutation::ActivatedResolvesAtOnce => !targets,
         Mutation::TargetedManaAbility => mana_bit(false, adds, loyalty, library),
         _ => mana_bit(targets, adds, loyalty, library),
@@ -464,8 +463,7 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
             && !matches!(
                 mutation,
                 Mutation::ActivateAnyTime | Mutation::RestrictionDropped | Mutation::OutlastAnyTime
-            )
-            && mutation != Mutation::RulesScnVzC(VzC::SorceryAbilityAnyTime))
+            ))
             || mutation == Mutation::ActivatedAsSorceryOnly
             || (a.instant && mutation == Mutation::InstantAbilityAsSorcery)
         {

@@ -674,6 +674,16 @@ needs no table: a kill proves the fact the scenario was written for, not every
 neighbour the row lists. A `partial` from a shared mutant is not `dry`; the
 `shared` count is kept apart from it.
 
+**Copies** (#4836). A wrong engine renamed and credited for a new id gets round the
+rule. Two wrong engines are **alike** when they fail the same scenarios and, in each,
+the same first `[expect]` fact with the same value read (`gx-ledger --alike`; each of
+a candidate pair is also run on the other's scenarios, and no more). Alike is a
+suspicion: a copy (the same mistake at the same place) is taken out, and the ids only
+it proved go back to `partial` or `not-impl`; two mistakes that show one fact are one
+line each in `scenarios/alike.txt` (both names, what each does). The `alike_check`
+test of `gx-scenario` fails on an alike pair that is not listed and on a listed pair
+that is not alike any more.
+
 **Switch-off only** (#3481). A mutant that switches its whole rule off (no
 haste at all, a shuffle that does nothing) proves the rule is present, not that
 its edges are right. The ledger reads this from the mutant's bare name

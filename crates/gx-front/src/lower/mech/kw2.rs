@@ -44,6 +44,15 @@ pub(super) fn soulshift_bound(n: i32) -> i32 {
     n
 }
 
+/// Where a Soulshift return puts the card (CR 702.46a: to its owner's hand);
+/// the wrong compile (`cr_702_real_a`) exiles it.
+pub(super) fn soulshift_to() -> gx_ir::effect::Destination {
+    if toggle::on("soulshift-to-exile") {
+        return gx_ir::effect::Destination::Exile;
+    }
+    gx_ir::effect::Destination::Hand
+}
+
 /// The Living weapon effect (CR 702.92a): create the Germ, "then attach this
 /// Equipment to it"; the wrong compile only creates it.
 pub(super) fn living_weapon_effect(tokens: CreateTokens) -> Effect {
