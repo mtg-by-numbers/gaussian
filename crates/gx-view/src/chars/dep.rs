@@ -32,6 +32,36 @@ pub(crate) use pt::{reads as reads_pt, writes as writes_pt};
 pub use trial::count as trial_count;
 pub(crate) use types::{reads as reads_types, writes as writes_types};
 
+/// A debug-only switch for the tests: with it on, every round fills every row
+/// (the order as the rule is written) and counts the rounds; with it off, the
+/// early pick runs. Release builds have neither.
+pub mod refmode {
+    #[cfg(debug_assertions)]
+    mod imp {
+        use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+        pub static ON: AtomicBool = AtomicBool::new(false);
+        pub static ROUNDS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+        pub fn on() -> bool {
+            ON.load(Relaxed)
+        }
+        pub fn round(wide: bool, later: bool) {
+            if let Some(c) = ROUNDS.get(usize::from(wide) * 2 + usize::from(later)) {
+                c.fetch_add(1, Relaxed);
+            }
+        }
+    }
+    #[cfg(debug_assertions)]
+    pub use imp::{ON, ROUNDS};
+    #[cfg(debug_assertions)]
+    pub(super) use imp::{on, round};
+    #[cfg(not(debug_assertions))]
+    pub(super) const fn on() -> bool {
+        false
+    }
+    #[cfg(not(debug_assertions))]
+    pub(super) const fn round(_wide: bool, _later: bool) {}
+}
+
 /// Most entries one hot-path layer run orders by dependency, and most scratch
 /// copies one trial holds on the stack.
 pub const MAX: usize = 32;
@@ -295,7 +325,7 @@ pub(super) fn layer(
             (provider, &gate),
             (earliest, &mut waits),
         )?;
-        if waits_once() || waits.get(earliest).is_some_and(|&m| m != 0) {
+        if refmode::on() || waits_once() || waits.get(earliest).is_some_and(|&m| m != 0) {
             for gx in (earliest + 1)..ng {
                 if applied & (1 << gx) == 0 {
                     fill_waits(
@@ -313,6 +343,7 @@ pub(super) fn layer(
             waits = *first.get_or_insert(waits);
         }
         let chosen = pick(&waits, applied, ng);
+        refmode::round(false, chosen != earliest);
         let mask = groups.get(chosen).copied().unwrap_or(0);
         apply_group(w, &buf, mask, &mut kw_from, mem)?;
         applied |= 1 << chosen;
@@ -543,7 +574,7 @@ fn pick_wide(waits: &[u64; MAX_GROUPS], applied: u64, n: usize) -> usize {
         .unwrap_or_else(|| open.trailing_zeros() as usize)
 }
 
-/// Computes `waits` over `0..ng` for the cold wide `u64` layer pass.
+/// Fills the row of group `gx` over `0..ng` for the cold wide `u64` layer pass.
 #[cold]
 fn fill_waits_wide(
     w: &Walk<'_, '_>,
@@ -551,25 +582,17 @@ fn fill_waits_wide(
     groups: &[(u16, u16); MAX_GROUPS],
     (ng, applied): (usize, u64),
     provider: Provider,
-    waits: &mut [u64; MAX_GROUPS],
+    (gx, waits): (usize, &mut [u64; MAX_GROUPS]),
 ) -> Result<(), DeriveError> {
-    if let Some(ws) = waits.get_mut(..ng) {
-        ws.fill(0);
-    }
-    for gx in 0..ng {
-        if applied & (1u64 << gx) != 0 {
-            continue;
-        }
-        let xr = groups.get(gx).copied().unwrap_or((0, 0));
-        for gy in 0..ng {
-            if gy != gx
-                && applied & (1u64 << gy) == 0
-                && let Some(&yr) = groups.get(gy)
-                && pair_provides(w, entries, yr, xr, provider)?
-                && let Some(wx) = waits.get_mut(gx)
-            {
-                *wx |= 1u64 << gy;
-            }
+    let xr = groups.get(gx).copied().unwrap_or((0, 0));
+    for gy in 0..ng {
+        if gy != gx
+            && applied & (1u64 << gy) == 0
+            && let Some(&yr) = groups.get(gy)
+            && pair_provides(w, entries, yr, xr, provider)?
+            && let Some(wx) = waits.get_mut(gx)
+        {
+            *wx |= 1u64 << gy;
         }
     }
     Ok(())
@@ -609,13 +632,25 @@ fn layer_wide(
     };
     let mut applied = 0u64;
     let mut first: Option<[u64; MAX_GROUPS]> = None;
-    let mut waits = [0u64; MAX_GROUPS];
     while applied != all {
-        fill_waits_wide(w, entries, &groups, (ng, applied), provider, &mut waits)?;
+        // As in [`layer`]: the earliest open group is the pick when it waits
+        // for nothing, whatever the later ones wait for (CR 613.7, 613.8a).
+        let earliest = (!applied).trailing_zeros() as usize;
+        let mut waits = [0u64; MAX_GROUPS];
+        let args = (ng, applied);
+        fill_waits_wide(w, entries, &groups, args, provider, (earliest, &mut waits))?;
+        if refmode::on() || waits_once() || waits.get(earliest).is_some_and(|&m| m != 0) {
+            for gx in (earliest + 1)..ng {
+                if applied & (1u64 << gx) == 0 {
+                    fill_waits_wide(w, entries, &groups, args, provider, (gx, &mut waits))?;
+                }
+            }
+        }
         if waits_once() {
             waits = *first.get_or_insert(waits);
         }
         let chosen = pick_wide(&waits, applied, ng);
+        refmode::round(true, chosen != earliest);
         let (lo, hi) = groups.get(chosen).copied().unwrap_or((0, 0));
         let group = entries.get(usize::from(lo)..usize::from(hi)).unwrap_or(&[]);
         if let Some(kf) = kw_from.as_deref_mut()
@@ -708,38 +743,4 @@ fn pick(waits: &[u32; MAX], applied: u32, n: usize) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{MAX, pick};
-
-    #[test]
-    fn pick_prefers_earlier_sink_loop_over_newer_independent() {
-        let mut waits = [0u32; MAX];
-        waits[0] = 1 << 1;
-        waits[1] = 1 << 0;
-        // 2 is independent; {0, 1} is a sink loop with earliest index 0 < 2.
-        assert_eq!(pick(&waits, 0, 3), 0);
-        // Once 0 is applied, 1's wait on 0 is closed so 1 is ready before 2.
-        assert_eq!(pick(&waits, 1 << 0, 3), 1);
-    }
-
-    #[test]
-    fn pick_waits_when_loop_transitively_depends_on_independent() {
-        let mut waits = [0u32; MAX];
-        waits[0] = 1 << 1;
-        waits[1] = (1 << 0) | (1 << 2);
-        // {0, 1} reaches 2 via 1 -> 2, so {0, 1} is not a sink SCC.
-        assert_eq!(pick(&waits, 0, 3), 2);
-        // Once 2 is applied, {0, 1} becomes a sink SCC.
-        assert_eq!(pick(&waits, 1 << 2, 3), 0);
-    }
-
-    #[test]
-    fn pick_runs_sink_loop_before_newer_independent_when_earlier_entry_depends_on_loop() {
-        let mut waits = [0u32; MAX];
-        waits[0] = (1 << 1) | (1 << 2);
-        waits[1] = 1 << 2;
-        waits[2] = 1 << 1;
-        // 0 waits on sink loop {1, 2}; 3 is independent; 1 < 3 so 1 goes first.
-        assert_eq!(pick(&waits, 0, 4), 1);
-    }
-}
+mod tests;
