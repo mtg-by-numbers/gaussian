@@ -11,7 +11,13 @@ use gx_prog::cda::Cda;
 /// Cost: one program read.
 pub fn level_of(prog: &dyn Program, ctl_base: u8) -> u8 {
     if prog.has_class_levels() {
-        gx_state::event::emit::class_level(ctl_base)
+        let level = gx_state::event::emit::class_level(ctl_base);
+        // Engine point (CR 717.2d): a permanent with no level set is no level at
+        // all, and every ability it has works.
+        if level == 1 && gx_state::mutant::on("levelless-class-has-every-ability") {
+            return 0;
+        }
+        level
     } else {
         0
     }

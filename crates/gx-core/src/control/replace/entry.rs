@@ -423,6 +423,13 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     // CR 702.155b: the answer's index i is chapter i + 1 (never 0), and the
     // Saga enters with that many lore counters.
     let n = value.saturating_add(1);
+    // Engine point (CR 715.3b): the Saga enters with one lore counter, whatever
+    // chapter was chosen.
+    let n = if gx_state::mutant::on("read-ahead-enters-with-one") {
+        1
+    } else {
+        n
+    };
     cx.set(at, 4, u64::from(link) | u64::from(n) << 16)?;
     raise_lore(cx, f, row, n)
 }

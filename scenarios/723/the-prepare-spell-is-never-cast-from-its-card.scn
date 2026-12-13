@@ -2,7 +2,8 @@
 # never cast from the card itself (CR 723.3, 723.4), in hand or anywhere else.
 # The real card (Oracle id 84bb960c-c34e-4979-8c0f-893c85cee27d) in hand lists
 # as a cast of its main face only; its prepare spell lists as none, and nothing
-# lists for a copy of the card in the graveyard.
+# lists for a copy of the card in the graveyard. In hand and in the graveyard it
+# has only its normal characteristics (723.4): a creature, not a spell.
 scenario the-prepare-spell-is-never-cast-from-its-card
 cites 723.3 723.4
 source cr-rule 723.3
@@ -28,3 +29,7 @@ not-castable-face @buried 1
 not-castable-yard @buried
 castable-face @real 0
 not-castable-face @real 1
+has-type @real creature
+not-type @real sorcery
+not-type @real instant
+has-type @buried creature

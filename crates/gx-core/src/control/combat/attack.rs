@@ -396,6 +396,18 @@ fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::rule::may_attack(cx, u, seat, unless) && super::attack_ext::extra(cx, u, seat)
 }
 
+/// Engine points (CR 806.2b, 903.2): attack left (only the next seat is
+/// attacked); a range of influence of one (only the seats beside the attacker).
+#[inline(always)]
+fn wrong_range(from: u8, s: u8, n: usize) -> bool {
+    let (from, s, n) = (usize::from(from), usize::from(s), n.max(1));
+    let left = (from + 1) % n == s;
+    (gx_state::mutant::on("ffa-attacks-left-only") && !left)
+        || (gx_state::mutant::on("commander-range-of-influence-one")
+            && !left
+            && (s + 1) % n != from)
+}
+
 /// Pushes `slot`'s `ATTACK` codes: each live opponent, then each planeswalker
 /// an opponent controls, in slot order (CR 508.1b).
 fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -413,6 +425,7 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let ok = |t: u32| pref.as_ref().is_none_or(|p| p.allows(t));
     for s in 0..n as u8 {
         if s == scan.seat
+            || wrong_range(scan.seat, s, n)
             || live & (1 << s) == 0
             || !ok(s as u32)
             || !scan.active.may_attack(cx, u, checks::Defending::Player(s))

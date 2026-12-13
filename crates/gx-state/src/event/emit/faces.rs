@@ -174,6 +174,10 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         self.save_slot(si, slot_at::FACE, 1, ev.batch)?;
         self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        // Engine point (CR 712.15): turning over makes a new object, no damage on it.
+        if bit == status::TRANSFORMED && crate::mutant::on("transform-clears-damage") {
+            self.forget_damage(si, ev)?;
+        }
         let ts = self.stamp(si, ev)?;
         let s = self.slot_mut(si, ev)?;
         s.face = face;
@@ -184,6 +188,17 @@ impl<B: MarkOps> Regions<'_, B> {
             s.status ^= bit;
         }
         Ok(touched(si))
+    }
+
+    /// Wrong engine of `SetFace`: the damage marked on slot `si` is dropped.
+    #[cold]
+    fn forget_damage(&mut self, si: usize, ev: &Event) -> Result<(), EmitError> {
+        let hurt = self.slots.get(si).is_some_and(|s| s.damage > 0);
+        let n = self.damaged_after(hurt, false, K::SetFace, ev.batch)?;
+        self.save_slot(si, slot_at::STATUS, 4, ev.batch)?;
+        self.header.damaged = n;
+        self.slot_mut(si, ev)?.damage = 0;
+        Ok(())
     }
 
     /// Takes the next timestamp for slot `si`'s face change (CR 613.7f,

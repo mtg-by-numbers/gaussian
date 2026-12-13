@@ -37,7 +37,15 @@ pub(super) fn active_entry(prog: &dyn Program, card: u16, face: u8) -> Option<En
         return None;
     }
     let face = chars::printed_face(prog, card, face);
-    let e = prog.entry(card, face);
+    let mut e = prog.entry(card, face);
+    // Engine point (CR 715.3a): a Saga enters with two lore counters, not one.
+    if gx_state::mutant::on("saga-enters-with-two-lore") {
+        for p in &mut e.counters {
+            if p.0 == gx_view::sba_cand::counter::LORE {
+                p.1 = p.1.saturating_add(1);
+            }
+        }
+    }
     // CR 702.155b: a read-ahead Saga has an entry with no counters of its own.
     if !e.any() && !chapter::face_ahead(prog, card, face) {
         return None;

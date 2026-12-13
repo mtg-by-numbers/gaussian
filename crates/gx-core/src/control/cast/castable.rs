@@ -45,6 +45,15 @@ pub(super) fn castable_card<
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let (card, in_hand) = at;
+    // Engine point (CR 712.8c): a modal card's back face is judged by its front.
+    let face = if face == 1
+        && gx_state::mutant::on("castable-judges-front-face")
+        && cx.env.derive.prog.layout(card) == gx_view::ce::part::layout::MODAL
+    {
+        0
+    } else {
+        face
+    };
     // 903.8: a commander its owner may cast from the command zone.
     let command = !in_hand && commander::from_command(cx.g, seat, slot);
     // The printed checks and locked total depend only on (card, face) and the
