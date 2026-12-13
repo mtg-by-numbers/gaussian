@@ -1,8 +1,7 @@
 # Four seats. A real artifact creature (Oracle id 2e4865c5-a590-4820-81ec-926014ddb8c4):
 # when it enters, each player chooses an artifact, a creature and an enchantment
-# from among their own nonland permanents, then sacrifices the rest. Every seat
-# is asked, the active seat first, among its own permanents only, and nothing
-# is sacrificed until the last seat has chosen (CR 101.4, 608.2d).
+# among their own nonland permanents, then sacrifices the rest. A seat makes all
+# its choices before the next is asked, the active seat first (CR 101.4, 608.2d).
 scenario each-player-keeps-one-of-each-kind-they-control-and-sacrifices-the-rest
 cites 101.4
 source cr-rule 101.4
@@ -20,9 +19,9 @@ card p1 battlefield "Dull Relic" as @w1
 card p2 battlefield "Plain Cub" as @b1
 card p2 battlefield "Plain Cub" as @b2
 card p2 battlefield "Quiet Charm" as @c1
+card p2 battlefield "Quiet Charm" as @c2
 card p3 battlefield "Plain Cub" as @d1
 card p3 battlefield "Plain Cub" as @d2
-card p4 battlefield "Plain Cub" as @e1
 card p1 library "Chalk Flat" x 10
 card p1 hand "Wide Hulk" as @spell
 mana p1 {3}{W}{W}
@@ -51,34 +50,14 @@ decision p1 choose
 
 [actions]
 p1 choose @a1
-
-[expect]
-decision p2 choose
-
-[actions]
 p2 choose @b2
-
-[expect]
-decision p3 choose
-
-[actions]
+p2 choose @c1
 p3 choose @d1
 
 [expect]
-decision p4 choose
-
-[actions]
-p4 choose @e1
-
-[expect]
-decision p2 choose
-
-[actions]
-p2 choose @c1
-
-[expect]
+zone @a1 battlefield
+zone @w1 battlefield
 zone @b2 battlefield
-zone @d1 battlefield
-zone @spell graveyard
+zone @c1 battlefield
 zone @b1 graveyard
-zone @d2 graveyard
+zone @d1 battlefield

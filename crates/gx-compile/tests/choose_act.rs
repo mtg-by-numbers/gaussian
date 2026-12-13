@@ -238,8 +238,9 @@ fn each_player_picks_one_list_per_kind_and_the_rest_is_sacrificed() {
     // sacrifice (cause 2) with one `MOVE_SET` (opcode 86).
     assert_eq!(got.matches("opcode: 50,").count(), 2, "{got}");
     assert_eq!(got.matches("opcode: 86, modes: 21, a: 2, b: 3, c: 2").count(), 1, "{got}");
-    // Both picks name every live seat (`LOAD r0, #511`: seat 255, one pick).
-    assert_eq!(got.matches("opcode: 16, modes: 4, a: 0, b: 511").count(), 2, "{got}");
+    // One `FOR_EACH_SEAT` (opcode 8) holds both picks, each by the loop's seat.
+    assert_eq!(got.matches("opcode: 8,").count(), 1, "{got}");
+    assert_eq!(got.matches("opcode: 19, modes: 16, a: 1, b: 0, c: 256").count(), 2, "{got}");
 }
 
 #[test]

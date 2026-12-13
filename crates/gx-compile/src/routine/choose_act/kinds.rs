@@ -3,13 +3,15 @@
 //! a set is then acted on at once (CR 608.2d, 101.4).
 //!
 //! One pick list per kind, each into a scratch set that is added to the picks
-//! (`SET_OP #2`). `EachControls`: `CHOOSE_OBJ` with seat `#255`, so every live
-//! seat picks among what it controls, the active seat first. `ForEachPlayer`:
-//! the controller picks (`CHOOSE_OBJS`, any controller's permanents), once per seat offset of the table (`Controller(You)`,
-//! then `OpponentSeat(i)`, which matches nothing past the seats in the game).
-//! The rest is `rest::finish`. Refusals: `engine:choose kinds in a mana
-//! ability`, `... in a batch` (a suspension would split it, D4), `engine:choose
-//! kinds set` and `engine:choose kinds beside a set register`.
+//! (`SET_OP #2`). `EachControls`: `FOR_EACH_SEAT` over the live seats with the
+//! kinds inside, each a `CHOOSE_OBJ` by the loop's seat among what it controls:
+//! a seat makes all its choices before the next (CR 101.4). `ForEachPlayer`: the
+//! controller picks (`CHOOSE_OBJS`, any controller's permanents), once per seat
+//! offset of the table (`Controller(You)`, then `OpponentSeat(i)`, which matches
+//! nothing past the seats in the game). The rest is `rest::finish`. Refusals:
+//! `engine:choose kinds in a mana ability`, `... in a batch` (a suspension
+//! would split it, D4), `engine:choose kinds set` and `engine:choose kinds
+//! beside a set register`.
 
 use super as choose_act;
 use super::super::{Compiled, Text, filter_ref_regs, player, sacrifice};
@@ -17,6 +19,7 @@ use super::rest;
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseKinds, KindsChooser};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Relation, Zone};
+use gx_prog::filter::seats;
 
 /// Most seats a game has (`gx-encode::view::MAX_SEATS`): the offsets a
 /// controller's pick list per player is unrolled over.
@@ -59,11 +62,17 @@ pub(super) fn line(x: &ChooseKinds, c: &mut Compiled, t: &mut Text<'_>) -> Resul
     };
     t.lines.push(format!("SET_OP s{picks}, s{picks}, #0"));
     let tmp = sacrifice::free_set(t, "choose kinds")?;
+    // Test-only wrong compile: no seat loop, a round of seats per kind.
+    let by_kind = crate::toggle::on("choose-kinds-by-kind");
+    let seat = (x.chooser == KindsChooser::EachControls && !by_kind)
+        .then(|| t.reg())
+        .transpose()?;
     let l = Lists {
         picks,
         tmp,
         mark,
         up_to: x.up_to,
+        seat,
     };
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): one
     // kind gets a pick list.
@@ -72,13 +81,26 @@ pub(super) fn line(x: &ChooseKinds, c: &mut Compiled, t: &mut Text<'_>) -> Resul
     } else {
         x.kinds.len()
     };
+    let head = t.pc();
+    if seat.is_some() {
+        t.lines.push(String::new());
+    }
+    let body = t.next;
     for kind in x.kinds.iter().take(shown) {
         match x.chooser {
             KindsChooser::EachControls => each_list(&of_kind(pick, kind, None), &l, c, t)?,
             KindsChooser::ForEachPlayer => controller_lists(pick, kind, &l, c, t)?,
         }
-        t.next = mark;
+        t.next = body;
     }
+    if let Some(s) = seat {
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        if let Some(h) = t.lines.get_mut(head) {
+            *h = format!("FOR_EACH_SEAT r{s}, #{}, #{end}", seats::ALL);
+        }
+    }
+    t.next = mark;
     rest::finish(picks, &x.rest, x.act, moved, mark, c, t)
 }
 
@@ -88,9 +110,11 @@ struct Lists {
     tmp: u8,
     mark: u8,
     up_to: bool,
+    seat: Option<u8>,
 }
 
-/// One pick list in which every live seat picks among what it controls.
+/// One pick list in which the loop's seat picks among what it controls (no
+/// loop: every seat in one round, the wrong compile).
 fn each_list(f: &Filter, l: &Lists, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let bits = (1u32 << 8)
         | if l.up_to {
@@ -100,8 +124,12 @@ fn each_list(f: &Filter, l: &Lists, c: &mut Compiled, t: &mut Text<'_>) -> Resul
         };
     let f = filter_ref_regs(c, f, t)?;
     let k = t.reg()?;
-    t.lines
-        .push(format!("LOAD r{k}, #{}", rest::ALL_SEATS | bits));
+    match l.seat {
+        Some(s) => t.lines.push(format!("ADD r{k}, r{s}, #{bits}")),
+        None => t
+            .lines
+            .push(format!("LOAD r{k}, #{}", rest::ALL_SEATS | bits)),
+    }
     t.lines.push(format!("CHOOSE_OBJ r{}, {f}, r{k}", l.tmp));
     t.lines.push(format!("SET_OP s{}, s{}, #2", l.picks, l.tmp));
     c.regs = c.regs.max(t.next);

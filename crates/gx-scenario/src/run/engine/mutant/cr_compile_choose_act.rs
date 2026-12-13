@@ -21,6 +21,8 @@ group! {
     /// The controller picks only among their own permanents, not each
     /// player's (wrong, CR 608.2d).
     ChooseKindsOwnOnly,
+    /// The choices go round once per kind, not once per player (wrong, CR 101.4).
+    ChooseKindsByKind,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -59,6 +61,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ChooseKindsByKind,
+        &["101.4"],
+        &["each-player-chooses-in-turn-order-from-the-active-seat-not-the-first-seat"],
+    ),
+    (
         M::ChooseKindsOwnOnly,
         &["101.4"],
         &["the-controller-picks-one-of-each-kind-for-every-player-and-the-rest-are-sacrificed"],
@@ -73,6 +80,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChooseRestControllerOnly, "gx-compile::routine::choose_act::rest"),
     (M::ChooseKindsFirstOnly, "gx-compile::routine::choose_act::kinds"),
     (M::ChooseKindsOwnOnly, "gx-compile::routine::choose_act::kinds"),
+    (M::ChooseKindsByKind, "gx-compile::routine::choose_act::kinds"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -84,5 +92,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChooseRestControllerOnly => "choose-rest-controller-only",
         M::ChooseKindsFirstOnly => "choose-kinds-first-only",
         M::ChooseKindsOwnOnly => "choose-kinds-own-only",
+        M::ChooseKindsByKind => "choose-kinds-by-kind",
     }
 }
