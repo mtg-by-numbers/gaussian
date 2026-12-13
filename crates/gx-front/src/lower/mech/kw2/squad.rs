@@ -10,6 +10,7 @@ use super::kickcopy;
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::tokens::CopyExcept;
 use gx_ir::value::Value as Num;
 
@@ -21,6 +22,9 @@ pub const NAME: &str = "Squad";
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, super::super::Refusal>> {
     let count = if toggle::on("squad-makes-one") {
         Num::Fixed(1)
+    } else if toggle::on("squad-copies-doubled") {
+        // Scoped wrong lowering (CR 702.157): twice a copy for each payment.
+        Num::Expr(Box::new(Expr::Mul(Num::Kicks, Num::Fixed(2))))
     } else {
         Num::Kicks
     };

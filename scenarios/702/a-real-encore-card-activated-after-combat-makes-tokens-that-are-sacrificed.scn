@@ -3,7 +3,7 @@
 # A real red 1/1 card with encore {3}{R} (Oracle id
 # 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8): three tokens, all sacrificed.
 scenario a-real-encore-card-activated-after-combat-makes-tokens-that-are-sacrificed
-cites 702.141a
+cites 702.141 702.141a
 source cr-rule 702.141a
 seats 4
 format commander
@@ -28,6 +28,7 @@ p3 pass
 p4 pass
 
 [expect]
+zone @enc exile
 tokens p1 3 creature
 
 [actions]
