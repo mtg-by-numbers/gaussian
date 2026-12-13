@@ -57,9 +57,9 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let &At { routine, ins, pc } = at;
+        let &At { ins, pc, .. } = at;
         if (Self::imm(ins.args[1]) >> 8) as u8 != position::RANDOM {
-            return self.set_step::<J, L, G>(g, d, log, routine, ins, pc);
+            return self.move_set::<J, L, G, C>(g, d, log, chance, ins, pc);
         }
         self.random_bottom::<J, L, G, C>(g, d, log, chance, ins, pc)
     }

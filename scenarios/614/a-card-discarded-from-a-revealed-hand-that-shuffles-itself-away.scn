@@ -1,0 +1,31 @@
+# A chosen card "would be put into a graveyard from anywhere: shuffle it into
+# its owner's library instead" (CR 614.6).
+scenario a-card-discarded-from-a-revealed-hand-that-shuffles-itself-away
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+def "Card A" oracle 7bb1b48b-aa6b-4064-9355-c43b0f509388
+def "Card B" oracle 2d7e00b6-12f0-4b03-82a6-50e3d1b5395e
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @spell
+card p2 hand "Card B" as @big
+card p2 hand "Card C" as @bear
+mana p1 {B}{B}
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p1 choose @big
+
+[expect]
+count p2 graveyard 0
+count p2 hand 1
