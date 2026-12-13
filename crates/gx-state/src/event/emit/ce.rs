@@ -362,6 +362,10 @@ impl<B: MarkOps> Regions<'_, B> {
                 && let Some(r) = self.ce.get_mut(k)
                 && r.scope == old
             {
+                // Wrong engine (CR 112.4): only a control effect carries (layer 2).
+                if r.layer != 3 && crate::mutant::on("ce-carry-control-only") {
+                    continue;
+                }
                 r.scope = new.to_u32();
                 any = true;
             }

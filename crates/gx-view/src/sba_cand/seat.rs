@@ -113,7 +113,9 @@ pub fn seat_bits(f: &Facts<'_>, seat: usize) -> u8 {
     let row = 2 * f.n;
     if let Some(t) = commander_threshold(f.format)
         && let Some(cells) = f.cmd_damage.get(seat * row..seat * row + row)
-        && cells.iter().any(|&c| c >= t)
+        && cells.iter().any(|&c| {
+            c >= t.saturating_add(u8::from(gx_state::mutant::on("commander-damage-needs-22")))
+        })
     {
         b |= 1 << SeatCheck::CommanderDamage as u8;
     }

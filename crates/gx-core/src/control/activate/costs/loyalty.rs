@@ -108,7 +108,8 @@ pub(super) fn used<G: GameStore>(g: &mut G, slot: u16, link: u16) -> bool {
 /// removed may be activated by `seat` now (CR 209.2, 306.5d, 606.3, 606.6).
 pub(super) fn ready<G: GameStore>(g: &mut G, seat: u8, slot: u16, remove: u32) -> bool {
     super::super::targets::sorcery_now(g, seat)
-        && !used(g, slot, LOYALTY_LINK)
+        && (!used(g, slot, LOYALTY_LINK)
+            || (remove > 0 && gx_state::mutant::on("loyalty-limit-plus-only")))
         && (remove == 0 || counters(g, slot) >= remove)
 }
 

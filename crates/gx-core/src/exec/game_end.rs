@@ -58,7 +58,9 @@ impl Exec<'_> {
             _ if flags & verify::GAME_OVER != 0 => Ok(()),
             Opcode::DrawGame => {
                 // CR 104.4c: the game is a draw, no seat wins.
-                self.stage(Event::new(K::GameOver, 0).with_b(0), pc)
+                // Wrong engine (CR 104.4c): the first seat wins the "draw".
+                let winner = u32::from(gx_state::mutant::on("draw-effect-seat-one-wins"));
+                self.stage(Event::new(K::GameOver, 0).with_b(winner), pc)
             }
             _ => {
                 let Some(w) = self.val(routine, ins.args[0], pc, op)? else {

@@ -49,7 +49,11 @@ impl<G: crate::run::engine::Layout> crate::run::engine::Game<G> {
 
 impl<G: Layout> Game<G> {
     /// Breaks the deal after `control::game` dealt (CR 103.5).
-    pub(in crate::run::engine) fn mutate_deal(&mut self) -> Result<(), crate::run::Refusal> {
+    pub(in crate::run::engine) fn mutate_deal(
+        &mut self,
+        sc: &crate::dsl::Scenario,
+    ) -> Result<(), crate::run::Refusal> {
+        self.mutate_deal_1xx(sc)?;
         if self.mutation != Mutation::DealShort {
             return Ok(());
         }

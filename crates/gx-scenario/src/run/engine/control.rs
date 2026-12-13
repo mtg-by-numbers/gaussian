@@ -168,7 +168,7 @@ impl<G: Layout> Game<G> {
             };
             self.handles.insert(h, Bound { obj, card });
         }
-        self.mutate_deal().map_err(at(0))?;
+        self.mutate_deal(sc).map_err(at(0))?;
         self.ext_dealt().map_err(at(0))
     }
 
