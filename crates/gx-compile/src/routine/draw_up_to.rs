@@ -8,7 +8,7 @@
 //! One decision with the answers 0 to `n`, asked of the player who draws (not
 //! the controller unless they are the same seat); `rD` is the answer, so the
 //! draw is as many cards as chosen, one at a time. A player who left is not
-//! asked (`OPTION_LIVE`, CR 800.4a: the choice does not pass to another seat)
+//! asked (`OPTION_LIVE`, CR 800.4g would pass the choice on, but no answer could change the draw)
 //! and delivers no answer, so `rD` stays 0 and the `DRAW` of a departed seat does nothing
 //! (CR 800.4a). An answer of 0 draws nothing: no `Draw` event is made.
 //! Refused: a count that is not a fixed number from 1 to `OPTION_MAX - 1`, and

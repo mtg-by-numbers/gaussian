@@ -8,7 +8,7 @@
 //! [`kind::OPTION`] at the op after it, carrying `n` in `max`. Inside an open
 //! batch it refuses with [`ExecError::BatchNested`] (D4). A dead seat register
 //! skips cleanly with `dst = 0` (CR 608.2b), and so does a seat that has left
-//! the game when the immediate carries [`OPTION_LIVE`] (CR 800.4a).
+//! the game when the immediate carries [`OPTION_LIVE`] (no CR 800.4g pass-on: the caller says no answer matters).
 //!
 //! [`option_resolve`] suspends the `Resolve` frame at `pc` and pushes a
 //! `kind::OPTION` `Choose` frame above it, with `n` kept in the frame; the
