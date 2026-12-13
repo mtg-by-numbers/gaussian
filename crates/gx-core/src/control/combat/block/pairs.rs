@@ -219,10 +219,22 @@ pub(super) fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Some(a) = attacker_unit(cx, row, seat) else {
         return false;
     };
-    if !pair_may_block(cx, &a, u, mine, active) {
+    can_block_unit(cx, u, &a, row, mine, active)
+}
+
+/// [`can_block`] with attacker `a`, which the caller read from row `row`.
+pub(super) fn can_block_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+    a: &Unit,
+    row: usize,
+    mine: &Blockers,
+    active: &Active,
+) -> bool {
+    if !pair_may_block(cx, a, u, mine, active) {
         return false;
     }
-    if active.has_max_blockers() && !active.room(cx, &a, row) {
+    if active.has_max_blockers() && !active.room(cx, a, row) {
         return false;
     }
     if !(a.any(kw::MENACE) || menace_blocker_point(u)) || blockers_of(cx, row) > 0 {
@@ -230,13 +242,71 @@ pub(super) fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     for slot in super::super::members(&mine.slots, 0) {
         if slot != u.obj.slot as usize
-            && super::super::unit(cx, slot)
-                .is_some_and(|b| pair_may_block(cx, &a, &b, mine, active))
+            && super::super::unit(cx, slot).is_some_and(|b| pair_may_block(cx, a, &b, mine, active))
         {
             return true;
         }
     }
     false
+}
+
+/// Attackers one block list reads once: the rows that attack `seat`, in row
+/// order. A row's answer depends on the combat row and the defending seat
+/// only, and nothing between two pairs of one list changes either, so the
+/// list reads it here and not once per blocker. It lives for one call of
+/// `options`.
+pub(super) struct Attackers {
+    units: [Option<(u16, Unit)>; WIDTH],
+    n: usize,
+    /// The first row that did not fit; rows from here are read pair by pair.
+    rest: usize,
+}
+
+/// Attackers [`Attackers`] keeps (about 3 KB on the stack).
+const WIDTH: usize = 64;
+
+impl Attackers {
+    /// Reads the attackers of `seat`, only row `only` when it is `Some`.
+    #[inline(never)]
+    pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        only: Option<usize>,
+    ) -> Self {
+        let rows = super::super::n_rows(cx.g);
+        let mut out = Self {
+            units: [None; WIDTH],
+            n: 0,
+            rest: rows,
+        };
+        for row in 0..rows {
+            if only.is_some_and(|o| o != row) {
+                continue;
+            }
+            let Some(a) = attacker_unit(cx, row, seat) else {
+                continue;
+            };
+            let Some(at) = out.units.get_mut(out.n) else {
+                out.rest = row;
+                break;
+            };
+            *at = Some((row as u16, a));
+            out.n += 1;
+        }
+        out
+    }
+
+    /// The `k`-th attacker's row and unit; `None` past the last.
+    #[inline]
+    pub(super) fn get(&self, k: usize) -> Option<&(u16, Unit)> {
+        self.units.get(k).and_then(Option::as_ref)
+    }
+
+    /// The first row not kept.
+    #[inline]
+    pub(super) const fn rest(&self) -> usize {
+        self.rest
+    }
 }
 
 /// The creatures on the battlefield that may block for `seat` now (CR 509.1a),

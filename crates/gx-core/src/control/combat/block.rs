@@ -36,7 +36,9 @@ mod send;
 
 pub(super) use pairs::blocker_counts;
 pub use pairs::evasion_allows;
-use pairs::{blockers, build_solver, can_block, owed_menace, pair_allowed};
+use pairs::{
+    Attackers, blockers, build_solver, can_block, can_block_unit, owed_menace, pair_allowed,
+};
 
 /// The frame's stages (its header `pc`).
 pub mod pc {
@@ -257,11 +259,27 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .then(|| build_solver(cx, seat, &mine, &active));
     let req = solved.as_ref().map(|(p, m)| (p, *m));
     let owes_req = solved.as_ref().is_some_and(|(_, m)| *m > 0);
+    // Built at the first blocker: a seat with none pays nothing.
+    let mut att: Option<Attackers> = None;
     for slot in super::members(&mine.slots, 0) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        for row in 0..super::n_rows(cx.g) {
+        let att = att.get_or_insert_with(|| Attackers::of(cx, seat, owed));
+        for k in 0.. {
+            let Some(&(row, ref a)) = att.get(k) else {
+                break;
+            };
+            let row = usize::from(row);
+            if can_block_unit(cx, &u, a, row, &mine, &active)
+                && pair_allowed(cx, &u, row, &mine, &active, &base_cost, req)?
+                && super::solver::block_extendable(slot as u16, row as u32)
+                && !sink.push(code(class::BLOCK, operand(slot as u16, row as u32)))
+            {
+                return Ok(false);
+            }
+        }
+        for row in att.rest()..super::n_rows(cx.g) {
             if owed.is_some_and(|o| o != row) {
                 continue;
             }
