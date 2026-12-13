@@ -288,7 +288,8 @@ pub(super) fn row(
             }
             CheckKind::AttackHostController
             | CheckKind::CantAttackYou
-            | CheckKind::CantAttackUnless => false,
+            | CheckKind::CantAttackUnless
+            | CheckKind::GoadedBySource => false,
             CheckKind::None => true,
         };
         if drop {

@@ -15,8 +15,17 @@ use gx_front::ogram::FaceRec;
 
 /// "Creatures target player controls get +2/+2 until end of turn" (result 0).
 fn pump(change: &str, result: u32) -> String {
+    with_filter(
+        r#"{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}}}]}"#,
+        change,
+        result,
+    )
+}
+
+/// The same effect over the battlefield creatures that pass `filter`.
+fn with_filter(filter: &str, change: &str, result: u32) -> String {
     format!(
-        r#"{{"kind":"Effect","args":{{"result":{result},"operation":{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Objects":{{"kind":"Zone","args":{{"filter":{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{{"kind":"ControlledBy","args":{{"kind":"One","args":{{"kind":"Target","args":{{"index":0,"slot":0}}}}}}}}]}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}}}}}},"changes":[{change}],"duration":"EndOfTurn","evaluation":"Snapshot","source":{{"kind":"Source"}}}}}}}}}}"#
+        r#"{{"kind":"Effect","args":{{"result":{result},"operation":{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Objects":{{"kind":"Zone","args":{{"filter":{filter},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}}}}}},"changes":[{change}],"duration":"EndOfTurn","evaluation":"Snapshot","source":{{"kind":"Source"}}}}}}}}}}"#
     )
 }
 
@@ -82,4 +91,23 @@ fn a_reference_to_another_result_refuses() {
 fn a_control_change_refuses() {
     let r = effects(&[pump(CONTROL, 0), untap(0)]);
     assert!(r.is_err(), "refuses: {r:?}");
+}
+
+/// A first that sets what its own filter reads keeps the refusal ("green creatures
+/// become black", "each creature becomes an artifact"; CR 613.1d, 613.1e, 608.2c);
+/// one that only adds does not; a colour change leaves a subtype test alone.
+#[test]
+fn a_change_of_what_the_filter_reads_keeps_the_refusal() {
+    let t = |kind: &str, test: &str, change: &str| {
+        let f = format!(r#"{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{{"kind":"{kind}","args":"{test}"}}]}}"#);
+        effects(&[with_filter(&f, change, 0), untap(0)]).is_ok()
+    };
+    let set = |k: &str, a: &str, mode: &str| format!(r#"{{"kind":"{k}","args":{a}{mode}}}"#);
+    let colours = |m: &str| format!(r#"{{"kind":"Colors","args":{{"mode":"{m}","colors":["Black"]}}}}"#);
+    assert!(!t("Color", "Green", &colours("Set")) && t("Color", "Green", &colours("Add")));
+    assert!(!t("CardType", "Creature", &set("SetCardTypes", r#"["Artifact"]"#, "")));
+    assert!(t("CardType", "Creature", &set("AddCardType", r#""Artifact""#, "")));
+    assert!(!t("Subtype", "Elf", &set("Subtypes", r#"{"Replace":{"Creature":["Goblin"]}}"#, "")));
+    assert!(t("Subtype", "Elf", &set("Subtypes", r#"{"Add":["Goblin"]}"#, "")));
+    assert!(t("Subtype", "Elf", &colours("Set")));
 }
