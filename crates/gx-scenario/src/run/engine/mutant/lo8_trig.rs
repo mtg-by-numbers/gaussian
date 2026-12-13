@@ -23,6 +23,14 @@ group! {
     /// ability hooks, so "up to one target" refuses there (wrong, CR 601.2c,
     /// 603.1b).
     OrTriggerDropsUpTo,
+    /// A trigger on any of several events, given to an object, gives only its
+    /// first event, so the object never triggers on the others (wrong, CR
+    /// 603.1b, 613.1f).
+    GivenOrTriggerFirstEventOnly,
+    /// A trigger on any of several events under a condition on the event keeps
+    /// the condition on the first event only, so the others trigger whenever
+    /// they occur (wrong, CR 603.2, 603.4).
+    OrTriggerDropsTheCondition,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -65,6 +73,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.1b"],
         &["a-trigger-on-either-of-two-events-keeps-its-up-to-target"],
     ),
+    (
+        M::GivenOrTriggerFirstEventOnly,
+        &["603.1b"],
+        &[
+            "a-given-trigger-on-either-of-two-events-triggers-on-each",
+            "a-trigger-given-by-a-spell-on-either-of-two-events-triggers-on-each",
+        ],
+    ),
+    (
+        M::OrTriggerDropsTheCondition,
+        &["603.4"],
+        &["a-trigger-on-either-of-two-events-under-a-condition-keeps-it-on-both"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -77,6 +98,8 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::AnyOfFirstAlternativeOnly, "gx-front::lower::anyof"),
     (M::OrTriggerDropsUpTo, "gx-front::lower::anyof"),
+    (M::GivenOrTriggerFirstEventOnly, "gx-front::lower::grant"),
+    (M::OrTriggerDropsTheCondition, "gx-front::lower::anyof"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -85,6 +108,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::AnyOfFirstAlternativeOnly => Some("anyof-first-alternative-only"),
         M::OrTriggerDropsUpTo => Some("or-trigger-drops-up-to"),
+        M::GivenOrTriggerFirstEventOnly => Some("given-or-trigger-first-event-only"),
+        M::OrTriggerDropsTheCondition => Some("or-trigger-drops-the-condition"),
         _ => None,
     }
 }

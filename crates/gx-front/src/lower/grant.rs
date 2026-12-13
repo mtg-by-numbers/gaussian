@@ -35,6 +35,33 @@ fn mechanic_name(mut a: &Value) -> Option<&str> {
     (kind(a) == Some("Mechanic")).then(|| args(a).get("mechanic").and_then(Value::str))?
 }
 
+/// The changes one change node `c` of a static or an effect lowers to: `one`
+/// for every node but a `GrantAbility` whose payload triggers on any of several
+/// events ("whenever this creature attacks or blocks, ...", CR 603.2), which is
+/// one given ability for each event, split as a printed one is
+/// (`super::anyof::abilities`, `shape:any of overlap` when one occurrence could
+/// match two). All of them are changes of the one static or effect, so they
+/// apply and end together (CR 611.2a, 113.1c). Wrong lowering (scenario
+/// mutant): only the first event is given.
+pub(super) fn expand(
+    c: &Value,
+    one: fn(&Value) -> Result<Change, Refusal>,
+) -> Result<Vec<Change>, Refusal> {
+    if kind(c) == Some("GrantAbility")
+        && let Some(abs) = super::anyof::abilities(args(c))
+    {
+        let mut abs = abs?;
+        if crate::toggle::on("given-or-trigger-first-event-only") {
+            abs.truncate(1);
+        }
+        return Ok(abs
+            .into_iter()
+            .map(|x| Change::GrantAbility(Box::new(x)))
+            .collect());
+    }
+    one(c).map(|x| vec![x])
+}
+
 /// The change a `GrantAbility` node's payload `a` lowers to.
 pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
     match kind(a) {
