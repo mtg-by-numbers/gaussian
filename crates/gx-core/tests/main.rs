@@ -133,6 +133,7 @@ files! {
     entry_choice_copy_remove_all = "entry_choice_copy_remove_all.rs",
     entry_choice_sweep_apnap = "entry_choice_sweep_apnap.rs",
     entry_copy = "entry_copy.rs",
+    entry_effect_undo = "entry_effect_undo.rs",
     entry_grant_controller = "entry_grant_controller.rs",
     entry_grants = "entry_grants.rs",
     entry_grants_cost = "entry_grants_cost.rs",

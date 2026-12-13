@@ -522,3 +522,42 @@ fn owner_of_source_became_compiles_for_dies_trigger() {
         .expect_err("ControllerOf(SourceBecame) stays refused");
     assert_eq!(why, "engine:object after a move not built: operand source");
 }
+
+/// CR 611.2e, 614.12: the put and the effects on the object it made are one
+/// batch, so the effects are on the permanent as its entry is seen; a put with
+/// no effect after it, or an effect after another kind of move, has none.
+#[test]
+fn a_put_and_the_effects_on_what_it_made_are_one_batch() {
+    let put = || {
+        Effect::Library(Box::new(Library::Put {
+            from: Chosen::Set(one(ObjRef::Target(0))),
+            to: Dest::Battlefield,
+            tapped: false,
+            controller: PlayerRef::You,
+        }))
+    };
+    let on_it = |change| {
+        Effect::Continuous(Continuous {
+            on: Recipient::Objects(one(ObjRef::TargetBecame(0))),
+            changes: vec![change],
+            duration: Duration::EndOfTurn,
+        })
+    };
+    let kinds = |effects| {
+        let k = codes(&compile(effects).expect("compiles"));
+        k[..k.len() - 2].to_vec() // the RET and the end word
+    };
+    let op = |o: Opcode| o as u16;
+    let haste = || on_it(Change::GrantKeyword(Keyword::Haste));
+    assert_eq!(
+        kinds(vec![put(), haste(), haste()]),
+        [
+            op(Opcode::BatchOpen),
+            op(Opcode::PutOntoBattlefield),
+            op(Opcode::AddEffect),
+            op(Opcode::AddEffect),
+            op(Opcode::BatchClose)
+        ]
+    );
+    assert_eq!(kinds(vec![put()]), [op(Opcode::PutOntoBattlefield)]);
+}
