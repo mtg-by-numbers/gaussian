@@ -1,0 +1,65 @@
+// group: Cr6xxOwnC + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::cr_6xx_own_c`: a wrong engine of its own
+//! for ids of CR 601 to 605 whose only kill the ledger credited to a neighbour
+//! (#4806; one id per kill, #3507). Each variant turns on an engine point that
+//! breaks the one rule and nothing else the scenario cites. Debug builds only.
+
+group! {
+    Cr6xxOwnC;
+    /// A "tapped for mana" trigger hears every player's tap, not only the
+    /// ones its seat relation names (wrong, CR 605.4, 603.2).
+    ForManaTriggerAnySeat,
+    /// An activation cost is paid from the active player's pool, not the
+    /// activating player's (wrong, CR 602.1a).
+    ActivationPaidByActive,
+    /// An ordinary triggered ability is the active player's, whoever
+    /// controlled its source when it triggered (wrong, CR 603.3a).
+    TriggerControllerActive,
+    /// After a mana ability, priority goes to the active player, not back to
+    /// the one who activated it (wrong, CR 605.3, 602.2).
+    ManaAbilityPriorityToActive,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::ForManaTriggerAnySeat, "for-mana-trigger-any-seat"),
+    (M::ActivationPaidByActive, "activation-paid-by-active"),
+    (M::TriggerControllerActive, "trigger-controller-active"),
+    (M::ManaAbilityPriorityToActive, "mana-ability-priority-to-active"),
+];
+
+/// No point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: the one CR id and the scenario stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ForManaTriggerAnySeat,
+        &["605.4"],
+        &["tapping-for-colourless-adds-one-more"],
+    ),
+    (
+        M::ActivationPaidByActive,
+        &["602.1a"],
+        &["the-player-activating-pays-the-activation-cost"],
+    ),
+    (
+        M::TriggerControllerActive,
+        &["603.3a"],
+        &["a-triggered-ability-is-controlled-by-its-sources-controller"],
+    ),
+    (
+        M::ManaAbilityPriorityToActive,
+        &["605.3"],
+        &["a-mana-ability-leaves-priority-with-its-player"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::ForManaTriggerAnySeat, "gx-core::control::activate::mana_trigger"),
+    (M::ActivationPaidByActive, "gx-core::control::activate"),
+    (M::TriggerControllerActive, "gx-core::trigger"),
+    (M::ManaAbilityPriorityToActive, "gx-core::control::activate"),
+];

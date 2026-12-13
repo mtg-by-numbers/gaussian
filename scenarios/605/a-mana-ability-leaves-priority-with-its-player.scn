@@ -1,0 +1,33 @@
+# Activating an activated mana ability follows the rules for activating any
+# ability: the player who activated it receives priority afterwards. The
+# second player, holding priority on the first player's turn, taps for mana in
+# response to nothing and keeps priority, with nothing on the stack (CR 605.3,
+# 605.3b).
+scenario a-mana-ability-leaves-priority-with-its-player
+cites 605.3 605.3b
+source cr-rule 605.3
+seats 4
+format duel
+tag activate mana multiplayer
+def "Ember Stone" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p2 battlefield "Ember Stone" as @stone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[actions]
+p2 activate @stone
+
+[expect]
+tapped @stone
+pool p2 1
+count p2 stack 0
+decision p2 priority main1
