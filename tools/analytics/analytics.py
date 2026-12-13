@@ -885,6 +885,16 @@ def finish(data):
     subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "bound_numbers.py"), "--write"], check=True)
 
 
+def evidence_module():
+    """tools/analytics/evidence.py, which imports this module. `python3 -I`, how every workflow runs this file,
+    leaves the script's own directory off the path."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import evidence
+    return evidence
+
+
 def snapshot(args):
     opt = {"--commit": None, "--date": None, "--pr": None}
     for k in opt:
@@ -918,8 +928,7 @@ def snapshot(args):
     print(f"analytics: {commit[:12]}: {len(data['rows'])} rows")
     if "--no-run" not in args and "--commit" not in args:  # tools/bench/refresh.py names its commit, and commits the pages
         # The compliance page's table and figure, from the same ledger run: the site publishes them with the tiles.
-        import evidence  # evidence imports this module
-        evidence.live(ROOT, LEDGER_TSV, opt["--date"])
+        evidence_module().live(ROOT, LEDGER_TSV, opt["--date"])
     return 0
 
 
