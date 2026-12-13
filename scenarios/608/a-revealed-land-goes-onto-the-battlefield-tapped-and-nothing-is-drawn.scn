@@ -1,0 +1,43 @@
+# Four seats. A real legendary creature (Oracle id 60644afe-9645-45a1-9eac-70f327daa6a7): on attack, reveal
+# the top card; cast it free up to p1's count of different land names (here 2); draw if it is still on top.
+# The top card is a real basic land: p1 puts it onto the battlefield tapped (no land drop used); the card is no longer on top, so nothing is drawn.
+scenario a-revealed-land-goes-onto-the-battlefield-tapped-and-nothing-is-drawn
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag trigger zone combat oracle multiplayer decision
+def "Wide Walker" oracle 60644afe-9645-45a1-9eac-70f327daa6a7
+def "Wet Plot" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Moss Plot" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Hill Plot" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Wide Walker" as @walker
+card p1 battlefield "Moss Plot" x 2
+card p1 battlefield "Hill Plot"
+card p1 library "Wet Plot" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @walker p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @top battlefield
+count p1 hand 0
+tapped @top

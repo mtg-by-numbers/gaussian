@@ -11,6 +11,12 @@ group! {
     TopCardOfTheController,
     /// The card revealed is the second from the top (wrong, CR 701.20a).
     SecondCardIsRevealed,
+    /// "Still on top" holds even for a card that was cast (wrong, CR 701.20b, 400.7).
+    StillOnTopAlways,
+    /// The cap counts the lands, not their different names (wrong, CR 201.2, 202.3).
+    LandNamesCountedAsLands,
+    /// "Still on top" never holds, so the card kept is never drawn (wrong, CR 701.20b).
+    StillOnTopNever,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -32,6 +38,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["you-lose-life-equal-to-the-mana-value-of-the-card-now-in-your-hand"],
     ),
+    (
+        M::StillOnTopAlways,
+        &["608.2g"],
+        &["a-revealed-card-within-the-cap-is-cast-and-not-drawn"],
+    ),
+    (
+        M::LandNamesCountedAsLands,
+        &["608.2h"],
+        &["a-revealed-card-over-the-cap-is-not-offered-and-is-drawn"],
+    ),
+    (
+        M::StillOnTopNever,
+        &["608.2g"],
+        &["a-kept-castable-card-is-drawn"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -39,6 +60,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TestOfTopCardIgnored, "gx-front::lower::lanes::reveal_top"),
     (M::TopCardOfTheController, "gx-compile::routine::reveal_top"),
     (M::SecondCardIsRevealed, "gx-compile::routine::reveal_top"),
+    (M::StillOnTopAlways, "gx-front::lower::lanes::reveal_top"),
+    (M::LandNamesCountedAsLands, "gx-front::lower::lanes::reveal_top"),
+    (M::StillOnTopNever, "gx-front::lower::lanes::reveal_top"),
 ];
 
 /// The toggle name a wrong lowering or compile turns on.
@@ -47,5 +71,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::TestOfTopCardIgnored => "reveal-top-test-ignored",
         M::TopCardOfTheController => "reveal-top-of-the-controller",
         M::SecondCardIsRevealed => "reveal-top-reads-the-next-card",
+        M::StillOnTopAlways => "reveal-top-still-on-top-always",
+        M::LandNamesCountedAsLands => "reveal-top-land-names-counted-as-lands",
+        M::StillOnTopNever => "reveal-top-still-on-top-never",
     }
 }

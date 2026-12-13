@@ -178,7 +178,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
 
 /// The cast cap's operand, and the register holding a computed number with its
 /// value, for the filter to share.
-type Cap<'a> = (Option<String>, Option<(&'a Value, u8)>);
+pub(in crate::routine) type Cap<'a> = (Option<String>, Option<(&'a Value, u8)>);
 
 /// The cast leg's mana value cap operand: a constant of 0 to 65535, or a
 /// number computed once before the loop (CR 702.85a: one less than the
@@ -187,7 +187,7 @@ type Cap<'a> = (Option<String>, Option<(&'a Value, u8)>);
 /// is 0, else no card passes and the library is exiled); the register is also
 /// returned with the value, for the search's filter to name (CR 608.2h: one
 /// number, read once).
-fn cast_cap<'a>(
+pub(in crate::routine) fn cast_cap<'a>(
     v: Option<&'a Value>,
     c: &mut Compiled,
     t: &mut Text<'_>,
