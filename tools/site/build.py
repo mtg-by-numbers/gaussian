@@ -941,7 +941,8 @@ class Site:
         rows = [
             ("design", "Design", f"The invariants, the lead decisions and {hld} design docs, from the store's bytes to the web "
              "client; how the docs are written; the reviews and audits of every change.",
-             [("hld/00-invariants.md", "Invariants"), ("hld/00-decisions.md", "Decisions"), ("glossary.md", "Glossary")]),
+             [("quickstart.md", "Quickstart"), ("hld/00-invariants.md", "Invariants"),
+              ("hld/00-decisions.md", "Decisions"), ("hld/00-overview.md", "Overview"), ("glossary.md", "Glossary")]),
             ("compliance", "Compliance", f"{led['follows']:,} of {led['ids']:,} rule ids proven by a scenario a wrong engine fails. "
              "How a rule is proved, the CR ledger, and the rule groups that give every rule id one home.",
              [("compliance.md", "How rules are proved")]),
@@ -963,9 +964,17 @@ class Site:
             more = "".join(f'<a href="{out_path(r)}">{t}</a>' for r, t in links if r in self.known)
             first = next(sec.first() for sec in self.sections if sec.key == key)
             secs.append(f'<li><h2><a href="{out_path(first)}">{name}</a></h2><p>{blurb}</p><p class="links">{more}</p></li>')
+        actions = (
+            f'<div class="hero-actions">'
+            f'<a class="btn-primary" href="{out_path("quickstart.md")}">Quickstart</a>'
+            f'<a href="{out_path("hld/00-overview.md")}">Architecture overview</a>'
+            f'<a href="{out_path("compliance.md")}">Compliance ledger</a>'
+            f'<a href="{out_path("bench/README.md")}">Benchmarks</a>'
+            f'</div>'
+        )
         body = (f'<div class="hero"><h1>gaussian</h1><p class="lede">A rules-first Magic: The Gathering engine suite in Rust. '
                 f'Every rule of the Comprehensive Rules has one home in the engine, and counts as followed only when it has '
-                f'a passing scenario that a deliberately wrong engine fails.</p></div>'
+                f'a passing scenario that a deliberately wrong engine fails.</p>{actions}</div>'
                 f'<section class="home-inv" aria-labelledby="inv-h"><h2 id="inv-h"><a href="{out_path("hld/00-invariants.md")}">'
                 f'The invariants</a></h2><p>What every change keeps, and the check that fails when one is broken.</p>'
                 f'<ol class="invlist">{inv_html}</ol></section>'

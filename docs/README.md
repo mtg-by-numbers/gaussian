@@ -17,12 +17,13 @@ every rule id has exactly one home.
 
 ## Reading order
 
-1. [hld/00-invariants.md](hld/00-invariants.md): the fourteen invariants every change keeps, and what enforces each.
-2. [glossary.md](glossary.md): the vocabulary, facet catalogue, chars fields, frames and event kinds. Every doc uses these words and no synonyms.
-3. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D30. Where a topic disagrees, the decision wins.
-4. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
-5. `hld/` design docs: the hard mechanisms, each from the overview down to the bytes.
-6. `rules/`: one doc per CR rule group, mapping every rule id to its home ([compliance](compliance.md)).
+1. [quickstart.md](quickstart.md): suite layout, 23-crate architecture, core patterns, and commands to run locally.
+2. [hld/00-invariants.md](hld/00-invariants.md): the fourteen invariants every change keeps, and what enforces each.
+3. [glossary.md](glossary.md): the vocabulary, facet catalogue, chars fields, frames and event kinds. Every doc uses these words and no synonyms.
+4. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D31. Where a topic disagrees, the decision wins.
+5. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
+6. `hld/` design docs: the hard mechanisms, each from the overview down to the bytes.
+7. `rules/`: one doc per CR rule group, mapping every rule id to its home ([compliance](compliance.md)).
 
 ## Site navigation
 
@@ -34,7 +35,7 @@ are records of finished waves, kept as filed and never the spec.
 
 | Section | Holds | Status |
 |---|---|---|
-| Design | `hld/`, the glossary, the contributor pages, [measurements](reports/README.md) | live |
+| Design | [quickstart](quickstart.md), `hld/`, the glossary, the contributor pages, [measurements](reports/README.md) | live |
 | Compliance | [compliance](compliance.md), [proving](proving.md), `rules/` | live |
 | Roadmap | the build chart and the measures kept on every merge | live |
 | Articles | [blog](blog/README.md) | live |
