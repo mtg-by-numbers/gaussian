@@ -32,7 +32,7 @@ fn attached_to_source_compiles_pos_and_neg_and_evaluates() {
     let cx = FilterCx { source: host, ..FilterCx::default() };
 
     let pos_ir = Filter::AllOf(vec![Filter::Type(CardType::Enchantment), Filter::AttachedTo(ObjRef::Source)]);
-    let pos = compile(&pos_ir, Site::Other, &st).expect("positive compiles");
+    let pos = compile_with(&pos_ir, Site::Other, &st, fills::SCOPE).expect("positive compiles");
     assert_eq!((pos.atoms_n, pos.atoms[0].kind, pos.atoms[0].cmp, pos.needs), (1, atom::ATTACHED_TO_SOURCE, cmp::EQ, needs::ATTACHED));
     assert_ne!(pos.self_reads & facet::ATTACH, 0);
     assert_ne!(pos.ctx_reads & facet::ZONE, 0);
@@ -41,7 +41,7 @@ fn attached_to_source_compiles_pos_and_neg_and_evaluates() {
     assert!(!pf::test(&pos, &aura_cand(0), &cx));
 
     let neg_ir = Filter::AllOf(vec![Filter::Type(CardType::Enchantment), Filter::Not(Box::new(Filter::AttachedTo(ObjRef::Source)))]);
-    let neg = compile(&neg_ir, Site::Other, &st).expect("negated compiles");
+    let neg = compile_with(&neg_ir, Site::Other, &st, fills::SCOPE).expect("negated compiles");
     assert_eq!((neg.atoms[0].kind, neg.atoms[0].cmp), (atom::ATTACHED_TO_SOURCE, cmp::NE));
     assert!(!pf::test(&neg, &aura_cand(host), &cx));
     assert!(pf::test(&neg, &aura_cand(other), &cx));

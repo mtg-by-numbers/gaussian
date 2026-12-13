@@ -131,13 +131,13 @@ pub mod filter {
 
 /// The reads of a filter's [`needs`](gx_prog::filter::needs) the replacement probe
 /// does not fill: the event's group, the combat marks, the protector, the new
-/// object a move makes, the printed face and the object an ability is attached to.
+/// object a move makes and the printed face. The object an ability is attached
+/// to is a fact of the site table (`fills::REPLACEMENT` does not fill it).
 const UNFILLED: u16 = gx_prog::filter::needs::EVENT_GROUP
     | gx_prog::filter::needs::MARK
     | gx_prog::filter::needs::PROTECTOR
     | gx_prog::filter::needs::SOURCE_CARD
-    | gx_prog::filter::needs::PRINTED
-    | gx_prog::filter::needs::ATTACHED;
+    | gx_prog::filter::needs::PRINTED;
 
 /// A face's compiled replacement filter rows, served by `Program::repl_filter`
 /// and named by [`filter::PROGRAM`] codes (CR 614.1, 615.1).
@@ -158,7 +158,7 @@ impl<'a> ProgFilters<'a> {
     /// is compiled onto a new row (`crate::filter::compile`), refused by its
     /// own name when the compiler refuses it.
     pub fn code(&mut self, f: &Filter) -> Result<u16, Refusal> {
-        self.build(f, crate::filter::fills::SCOPE)
+        self.build(f, crate::filter::fills::REPLACEMENT)
     }
 
     /// [`code`](Self::code) for a damage source, which may have left the
