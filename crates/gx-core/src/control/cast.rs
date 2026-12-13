@@ -50,6 +50,7 @@ mod announce;
 pub mod autopay;
 pub mod candidates;
 pub mod convoke;
+pub(crate) mod cost_link;
 mod costmods;
 pub(crate) mod costs;
 pub(crate) mod count;

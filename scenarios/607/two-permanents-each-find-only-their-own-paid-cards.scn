@@ -1,0 +1,48 @@
+# Two permanents of the real card (Oracle id 8f5495d7), each paid for with its own
+# creature and each exiling its own: one leaves and puts back only its cards (CR 607.2q).
+scenario two-permanents-each-find-only-their-own-paid-cards
+cites 607.2q
+source cr-rule 607.2q
+seats 2
+format duel
+tag cast linked exile oracle
+def "Cost Taker" oracle 8f5495d7-ac44-47cd-aa39-48a35034b390
+def "Paying Beast" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Held Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Cost Taker" as @taker1
+card p1 hand "Cost Taker" as @taker2
+card p1 battlefield "Paying Beast" as @paid1
+card p1 battlefield "Paying Beast" as @paid2
+card p2 battlefield "Held Scorpion" as @held1
+card p2 battlefield "Held Scorpion" as @held2
+turn p1 main1
+priority p1
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+
+[actions]
+p1 cast @taker1
+p1 choose @paid1
+p1 pass
+p2 pass
+p1 choose target @held1
+p1 pass
+p2 pass
+p1 cast @taker2
+p1 choose @paid2
+p1 pass
+p2 pass
+p1 choose target @held2
+p1 pass
+p2 pass
+p1 op DESTROY @taker1
+p1 pass
+p2 pass
+
+[expect]
+zone @taker1 graveyard
+zone @paid1 hand
+zone @held1 hand
+zone @paid2 exile
+zone @held2 exile

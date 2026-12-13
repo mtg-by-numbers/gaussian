@@ -103,6 +103,7 @@ files! {
     copy_manifest_dead_reg = "copy_manifest_dead_reg.rs",
     copy_stack = "copy_stack.rs",
     copy_value = "copy_value.rs",
+    cost_exile_link = "cost_exile_link.rs",
     counter_ability = "counter_ability.rs",
     countered_trigger = "countered_trigger.rs",
     counters_put_trigger = "counters_put_trigger.rs",

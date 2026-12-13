@@ -1,0 +1,47 @@
+# A made-up delve permanent whose leaves ability returns each card exiled with it:
+# the nine cards delve exiled to pay (CR 702.66a, 607.2q) all come back.
+scenario cards-delved-to-pay-are-all-found-by-the-permanent
+cites 607.2q 702.66a
+source cr-rule 607.2q
+seats 2
+format duel
+tag cast linked exile delve
+def "Hungry Hulk" creature 3/3 cost {9}{B} delve triggered dies this "LINKED_SET s0, #0; MOVE_SET s0, #1, #0; RET"
+def "Dust Card" creature 1/1 colour B
+
+[setup]
+card p1 hand "Hungry Hulk" as @hulk
+card p1 graveyard "Dust Card" as @g1
+card p1 graveyard "Dust Card" as @g2
+card p1 graveyard "Dust Card" as @g3
+card p1 graveyard "Dust Card" as @g4
+card p1 graveyard "Dust Card" as @g5
+card p1 graveyard "Dust Card" as @g6
+card p1 graveyard "Dust Card" as @g7
+card p1 graveyard "Dust Card" as @g8
+card p1 graveyard "Dust Card" as @g9
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hulk
+p1 delve
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 choose @g5
+p1 choose @g6
+p1 choose @g7
+p1 choose @g8
+p1 choose @g9
+p1 pass
+p2 pass
+p1 op DESTROY @hulk
+p1 pass
+p2 pass
+
+[expect]
+zone @hulk graveyard
+count p1 hand 9

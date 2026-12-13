@@ -586,7 +586,10 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let acted = crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
         .map_err(|e| super::super::replace::step_error(e, f))?;
     match acted {
-        Acted::Done { .. } => paid(cx, f, acted),
+        Acted::Done { .. } => {
+            super::cost_link::write(cx, o, usize::from(si))?;
+            paid(cx, f, acted)
+        }
         Acted::Suspended { .. } => Ok(()),
     }
 }
@@ -637,6 +640,10 @@ pub(crate) fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                 if emitted > 0 && result & crate::replace::result::SKIPPED == 0
         );
         return cx.set(f.at as usize + CURSOR, 1, if ok { 1 } else { 2 });
+    }
+    if matches!(acted, Acted::Done { .. }) {
+        let slot = cx.read(f.at as usize + PENDING, 1) as usize - 1;
+        super::cost_link::write(cx, o, slot)?;
     }
     paid(cx, f, acted)
 }

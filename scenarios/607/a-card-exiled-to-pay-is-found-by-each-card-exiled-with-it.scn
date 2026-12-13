@@ -1,0 +1,54 @@
+# A real enchantment creature (Oracle id 8f5495d7) with the additional cost "exile a
+# creature you control" returns each card exiled with it when it leaves: the card that
+# paid (CR 607.2q, 400.7) and its trigger's card, not one another spell exiled.
+scenario a-card-exiled-to-pay-is-found-by-each-card-exiled-with-it
+cites 607.2q 400.7
+source cr-rule 607.2q
+seats 2
+format duel
+tag cast linked exile oracle
+def "Cost Taker" oracle 8f5495d7-ac44-47cd-aa39-48a35034b390
+def "Paying Beast" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Held Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Other Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Kill Spell" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Cost Taker" as @taker
+card p1 hand "Kill Spell" as @kill
+card p1 battlefield "Paying Beast" as @paid
+card p2 battlefield "Held Scorpion" as @held
+card p2 exile "Other Wurm" as @other
+turn p1 main1
+priority p1
+mana p1 {4}{W}{W}{1}{B}{B}
+
+[actions]
+p1 cast @taker
+p1 choose @paid
+p1 pass
+p2 pass
+p1 choose target @held
+p1 pass
+p2 pass
+
+[expect]
+zone @held exile
+zone @paid exile
+zone @other exile
+
+# The permanent is destroyed: it puts each card exiled with it into its owner's
+# hand, the paid card among them, and leaves the other spell's card alone.
+[actions]
+p1 cast @kill
+p1 choose target @taker
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @taker graveyard
+zone @held hand
+zone @paid hand
+zone @other exile
