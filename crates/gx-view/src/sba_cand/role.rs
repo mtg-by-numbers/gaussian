@@ -31,7 +31,11 @@ pub(super) fn bits(
     s: &Slot,
     e: &ChEntry,
 ) -> u32 {
-    if s.attached == ObjRef::NONE.to_u32() || prog.role_subtype() == 0 {
+    // Engine point `role-subtype-unrecognised` (CR 303.7): wrong, no Aura is a Role.
+    if s.attached == ObjRef::NONE.to_u32()
+        || prog.role_subtype() == 0
+        || gx_state::mutant::on("role-subtype-unrecognised")
+    {
         0
     } else {
         bits_slow(f, v, prog, si, s, e)

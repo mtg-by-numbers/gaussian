@@ -21,6 +21,7 @@ card p1 battlefield "Old Mill" as @mill
 card p1 battlefield "Old Mill" as @mill2
 card p1 battlefield "Old Mill" as @mill3
 card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Stone Bastion" as @stray attached @hound
 card p2 battlefield "Sunlit Plain" as @opp_plain
 card p1 hand "Quick Spark" as @spark
 card p1 library "Filler Card" x 5
@@ -48,10 +49,12 @@ not-offered activate @bastion
 p1 pass
 p2 pass
 
+# A Fortification on a creature does not stay attached (CR 301.6).
 [expect]
 pool p1 1
 offered activate @bastion
 unattached @bastion
+unattached @stray
 
 [actions]
 p1 activate @bastion
