@@ -1,0 +1,39 @@
+# A graveyard is one pile in its own order, and nothing changes that order
+# (CR 404.2): a card put into it goes on top and the cards below keep the
+# order they had. Four seats; the pile is p1's.
+scenario a-graveyard-keeps-its-order
+cites 404.2
+source cr-rule 404.2
+seats 4
+format commander
+tag zone order
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 graveyard "Field Hound" as @old1
+card p1 graveyard "Field Hound" as @old2
+card p1 battlefield "Field Hound" as @fresh
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+graveyard-order p1 @old1 @old2
+known-to @old1 p1
+known-to @old1 p2
+known-to @old1 p3
+known-to @old1 p4
+
+[actions]
+p1 op DESTROY @fresh
+
+[expect]
+zone @fresh graveyard
+count p1 graveyard 3
+graveyard-order p1 @fresh @old1 @old2
+known-to @fresh p2
+known-to @fresh p3
+known-to @fresh p4

@@ -1,0 +1,43 @@
+# Four seats. The fourth seat's creature blocks across the table. By the second
+# main phase it is blocking nothing (CR 509.1g). The third seat's creature,
+# which never blocked, is the control.
+scenario a-blocker-stops-blocking-as-the-combat-phase-ends
+cites 509.1g
+source cr-rule 509.1g
+seats 4
+format duel
+tag combat multiplayer
+def "Marsh Vole" creature 1/3
+def "Reed Guard" creature 2/4
+
+[setup]
+card p1 battlefield "Marsh Vole" as @vole
+card p3 battlefield "Reed Guard" as @idle
+card p4 battlefield "Reed Guard" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @vole p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p4 block @guard @vole
+
+[expect]
+blocking @guard
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+out-of-combat @guard
+out-of-combat @idle

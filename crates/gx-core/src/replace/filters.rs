@@ -271,7 +271,16 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
         return r;
     }
     let you = you_of(g, ch, e);
-    let seat = controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src));
+    let mut seat = controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src));
+    // Engine point (CR 614.2): a replacement of damage "from a source" judges
+    // the one the damage hits, not the source that deals it.
+    if gx_state::mutant::on("damage-source-filter-reads-the-recipient") {
+        seat = match affected(ev) {
+            Affected::Obj(v) => controller_of(g, ch, v),
+            Affected::Seat(s) => Some(s),
+            _ => seat,
+        };
+    }
     relation_ok(e.source_filter, src == e.source, seat, you)
         || (program::is_program(e.source_filter) && program_filter::source_ok(g, prog, ch, e, src))
 }
