@@ -255,7 +255,12 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // CR 702.37e: a morph card turns up for its morph cost, even with no mana
     // cost; any other face-down creature card (manifest, cloak) needs a mana
     // cost to pay (CR 701.40b, 701.58b).
-    let morph = morph_cost(prog, s.card);
+    // Engine point (CR 702.168d): a disguised permanent turns up for its mana
+    // cost, not its disguise cost.
+    let morph = morph_cost(prog, s.card).filter(|_| {
+        !(down(gx_view::ce::part::face_down::DISGUISE)
+            && gx_state::mutant::on("disguise-turns-up-for-mana-cost"))
+    });
     // CR 701.40c, 701.40d: a manifested card with morph or disguise turns up
     // either way too.
     let both_ways = cloaked

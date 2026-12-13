@@ -1,0 +1,57 @@
+# Four seats. A real instant with spree (Oracle id
+# 0db20037-35b3-4b1f-8dd6-3ee797c421ca, cost {U}) offers its modes with a cost
+# each: a 2/2 flying Spirit for {3}, a counter-unless-paid for {1} (which has no
+# spell to aim at here). Choosing
+# the first mode is an additional cost (CR 702.172a): p1 pays {U} and {3}, the
+# whole pool of four, and the token is made. At least one mode must be
+# chosen, so the spell cannot be finished with none chosen.
+scenario a-real-spree-spell-adds-the-cost-of-each-chosen-mode
+cites 702.172
+source cr-rule 702.172a
+seats 4
+format commander
+tag cast modes cost oracle multiplayer
+def "Spree Spell" oracle 0db20037-35b3-4b1f-8dd6-3ee797c421ca
+
+[setup]
+card p1 hand "Spree Spell" as @spree
+mana p1 {U}{3}
+await @spirit "2/2"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spree
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode done
+
+[actions]
+p1 choose 0
+
+[expect]
+offered mode done
+
+[actions]
+p1 choose done
+
+[expect]
+mode @spree 0
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spree graveyard
+tokens p1 1 creature
+has-keyword @spirit flying

@@ -327,7 +327,10 @@ fn add_program_triggers(
         }) || solved.is_some_and(|s| {
             !crate::ce::part::case_gate::active(
                 prog.trigger_case_gate(card, face, k),
-                s || gx_state::mutant::on("solved-gate-ignores-designation"),
+                s || gx_state::mutant::on("solved-gate-ignores-designation")
+                    // Engine point (CR 702.169c): an unsolved Case's solved
+                    // trigger works.
+                    || gx_state::mutant::on("case-solved-trigger-ungated"),
             )
         }) {
             continue;

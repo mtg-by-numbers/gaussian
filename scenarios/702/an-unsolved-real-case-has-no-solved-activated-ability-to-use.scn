@@ -1,0 +1,33 @@
+# A "Solved" activated ability is "activate only if this Case is solved" (CR
+# 702.169d). A real Case (Oracle id 33b31fb0-71ce-408a-a256-2a5a3b085cb6) has
+# one: pay {2}{U}, sacrifice it. Three mana artifacts are in
+# play and pay for it, but the Case is not solved until its controller's
+# end step, so before that the ability is not offered; after the end-step
+# trigger solves it, the ability is offered.
+scenario an-unsolved-real-case-has-no-solved-activated-ability-to-use
+cites 702.169d
+source cr-rule 702.169d
+seats 2
+format duel
+tag faces layouts activate oracle
+def "Clue Case" oracle 33b31fb0-71ce-408a-a256-2a5a3b085cb6
+def "Brass Relic" oracle 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7
+
+[setup]
+card p1 battlefield "Clue Case" as @case
+card p1 battlefield "Brass Relic" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[expect]
+not-offered activate @case
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+offered activate @case
