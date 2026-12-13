@@ -18,10 +18,10 @@ fn kicked_only_faces_compile_with_marked_targets_last() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let (mut found, mut compiled, mut after_always) = (0usize, 0usize, 0usize);
-    for l in &cards {
+    for l in cards.iter() {
         let has = l.card.abilities.iter().any(|a| match a {
             Ability::Spell(b) => b
                 .targets

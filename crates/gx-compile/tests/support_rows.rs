@@ -32,11 +32,11 @@ fn support_rows() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let verdicts = lower::verdicts(&rel).expect("the faces decode");
-    let lowered = lower::cached(&rel).expect("the faces decode");
+    let verdicts = lower::verdicts_shared(&rel).expect("the faces decode");
+    let lowered = lower::cached_shared(&rel).expect("the faces decode");
     let mut rows = String::from("oracle_id\tengine\tstatus\twhy\n");
     let mut li = lowered.iter().peekable();
-    for (id, refusals) in &verdicts {
+    for (id, refusals) in verdicts.iter() {
         let card = li.next_if(|l| &l.oracle_id == id);
         let (status, why) = match (refusals.first(), card) {
             (Some(k), _) => ("not_lowered", k.clone()),

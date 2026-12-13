@@ -30,7 +30,7 @@ fn is_batch(e: &Effect) -> Option<&[Effect]> {
 fn the_parts_of_one_damage_instruction_are_one_batch_of_acts() {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let (cards, verdicts) = lower::cached_with_verdicts(&rel).expect("the faces decode");
+    let (cards, verdicts) = lower::cached_with_verdicts_shared(&rel).expect("the faces decode");
     for id in PARTS {
         let l = cards
             .iter()

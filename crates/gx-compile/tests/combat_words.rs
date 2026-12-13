@@ -23,7 +23,7 @@ fn one_or_more_creatures_attack_is_one_counted_declaration() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let (cards, verdicts) = lower::cached_with_verdicts(&rel).expect("the faces decode");
+    let (cards, verdicts) = lower::cached_with_verdicts_shared(&rel).expect("the faces decode");
     assert_eq!(
         verdicts.get(ONE_OR_MORE_ATTACK).map(Vec::as_slice),
         Some(&[][..]),

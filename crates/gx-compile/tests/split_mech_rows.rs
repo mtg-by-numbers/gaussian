@@ -24,7 +24,7 @@ const FUSE_NO_TARGETS: &str = "44c7c6bb-2592-4d7c-8485-1815093e70be";
 fn rows(id: &str) -> Vec<Row> {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let l = cards
         .iter()
         .find(|l| l.oracle_id == id)

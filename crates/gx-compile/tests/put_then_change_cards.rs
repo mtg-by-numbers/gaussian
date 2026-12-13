@@ -25,7 +25,7 @@ fn routines(id: &str) -> Option<Vec<Vec<u16>>> {
         return None;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let l = cards.iter().find(|l| l.oracle_id == id).expect("lowers");
     let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
     let rows = compile_card(&faces, l.layout, &Subtypes::default()).expect("the card compiles");

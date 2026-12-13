@@ -28,14 +28,14 @@ fn real_command_zone_triggers_compile_with_their_zone() {
         panic!("{}", ogram::ABSENT);
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     for id in CARDS {
         let l = cards
             .iter()
             .find(|l| l.oracle_id == id)
             .unwrap_or_else(|| {
-                let why = lower::verdicts(&rel).ok().and_then(|v| v.get(id).cloned());
+                let why = lower::verdicts_shared(&rel).ok().and_then(|v| v.get(id).cloned());
                 panic!("{id} lowers: {why:?}")
             });
         let scoped = l

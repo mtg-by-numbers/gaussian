@@ -16,7 +16,7 @@ use std::sync::{Arc, OnceLock};
 
 struct Fixture {
     rel: Release,
-    cards: Vec<Lowered>,
+    cards: std::sync::Arc<Vec<Lowered>>,
     index: Index,
     cached_ns: u64,
     index_plus_200_ns: u64,
@@ -38,13 +38,13 @@ fn fixture() -> Option<&'static Fixture> {
             let rel = Release::open(&dir).expect("the pinned release checks");
 
             let t0 = cpu_ns();
-            let cards = lower::cached(&rel).expect("cached lowered cards");
+            let cards = lower::cached_shared(&rel).expect("cached lowered cards");
             let cached_ns = cpu_ns().saturating_sub(t0);
             // Under Cargo every test file shares one process (tests/main.rs), and another
             // file may have made the first load already: a second call costs what that
             // one did, and the timing then compares nothing (0 skips the check).
             let t_again = cpu_ns();
-            drop(lower::cached(&rel).expect("cached lowered cards"));
+            drop(lower::cached_shared(&rel).expect("cached lowered cards"));
             let again_ns = cpu_ns().saturating_sub(t_again);
             let cached_ns = if cached_ns > 2 * again_ns { cached_ns } else { 0 };
 
@@ -197,6 +197,20 @@ fn cached_shared_returns_pointer_equal_arcs() {
     let b = lower::cached_shared(&f.rel).expect("second cached_shared");
     assert!(Arc::ptr_eq(&a, &b));
     assert_eq!(a.len(), f.cards.len());
+}
+
+#[test]
+fn the_shared_readers_hand_out_one_allocation() {
+    let Some(f) = fixture() else { return skip() };
+    let (c1, v1) = lower::cached_with_verdicts_shared(&f.rel).expect("first call");
+    let (c2, v2) = lower::cached_with_verdicts_shared(&f.rel).expect("second call");
+    assert!(Arc::ptr_eq(&c1, &c2), "a second call copied the cards again");
+    assert!(Arc::ptr_eq(&v1, &v2), "a second call copied the verdicts again");
+    assert!(Arc::ptr_eq(&v1, &lower::verdicts_shared(&f.rel).expect("verdicts")));
+    assert!(Arc::ptr_eq(&c1, &f.cards));
+    // The owned readers stay deep copies of the same tables.
+    assert_eq!(lower::cached(&f.rel).expect("owned").len(), c1.len());
+    assert_eq!(lower::verdicts(&f.rel).expect("owned"), *v1);
 }
 
 #[test]

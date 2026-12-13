@@ -76,7 +76,7 @@ fn snow_symbol_is_listed_as_lowered() {
 #[test]
 fn sample_snow_oracle_cards_lower_snow_pips() {
     let Some(rel) = release() else { return };
-    let verdicts = lower::verdicts(&rel).expect("verdicts");
+    let verdicts = lower::verdicts_shared(&rel).expect("verdicts");
     for id in [
         SNOW_SPELL_ID,
         SNOW_ACTIVATE_ID,
@@ -89,7 +89,7 @@ fn sample_snow_oracle_cards_lower_snow_pips() {
             "{id} still refused with ManaSymbol::Snow: {reasons:?}"
         );
     }
-    let lowered = lower::cached(&rel).expect("cached");
+    let lowered = lower::cached_shared(&rel).expect("cached");
     let find = |id: &str| {
         lowered
             .iter()

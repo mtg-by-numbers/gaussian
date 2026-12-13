@@ -59,7 +59,7 @@ fn real_cards_lower_with_the_rule() {
         return;
     };
     let rel = Release::open(&dir).expect("the pinned release checks");
-    let all = lower::cached(&rel).expect("census");
+    let all = lower::cached_shared(&rel).expect("census");
     for (id, name) in CARDS {
         let c = all
             .iter()

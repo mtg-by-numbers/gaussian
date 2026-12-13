@@ -85,7 +85,7 @@ fn real_cards_lower_with_the_duration() {
         return;
     };
     let rel = Release::open(&dir).expect("the pinned release checks");
-    let all = lower::cached(&rel).expect("census");
+    let all = lower::cached_shared(&rel).expect("census");
     for id in CARDS {
         assert!(all.iter().any(|l| l.oracle_id == id), "{id} lowers");
     }

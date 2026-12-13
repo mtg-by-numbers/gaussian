@@ -184,7 +184,7 @@ fn every_pool_loyalty_ability_is_a_stack_ability() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let all = lower::cached(&rel).expect("the release lowers");
+    let all = lower::cached_shared(&rel).expect("the release lowers");
     let st = Subtypes::default();
     let (mut seen, mut adding, mut ids) = (0, 0, Vec::new());
     for l in all.iter() {

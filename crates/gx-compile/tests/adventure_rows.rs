@@ -16,10 +16,10 @@ use gx_prog::spell::Timing;
 const SORCERY_INSET: &str = "04fbb7aa-0dd4-4ac6-837d-822227fb6356";
 const OTHER: &str = "4cc014f3-05e0-442e-9dee-03eab1aa65a3";
 
-fn pool() -> Vec<lower::Lowered> {
+fn pool() -> std::sync::Arc<Vec<lower::Lowered>> {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    lower::cached(&rel).expect("the faces decode")
+    lower::cached_shared(&rel).expect("the faces decode")
 }
 
 fn try_rows(l: &lower::Lowered) -> Result<Vec<gx_compile::layout::Row>, String> {

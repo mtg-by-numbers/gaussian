@@ -35,10 +35,11 @@ fn release() -> Option<Release> {
 }
 
 fn lowered(rel: &Release, id: &str) -> lower::Lowered {
-    lower::cached(rel)
+    lower::cached_shared(rel)
         .expect("census")
-        .into_iter()
+        .iter()
         .find(|l| l.oracle_id == id)
+        .cloned()
         .unwrap_or_else(|| panic!("{id} lowers"))
 }
 
@@ -88,7 +89,7 @@ fn the_cache_round_trips_a_two_faced_card() {
 #[test]
 fn a_transform_card_with_day_and_night_lowers() {
     let Some(rel) = release() else { return };
-    let v = lower::verdicts(&rel).expect("verdicts");
+    let v = lower::verdicts_shared(&rel).expect("verdicts");
     let ks = &v[DAYBOUND];
     // CR 702.145a: both keywords lower; the card refuses on neither them nor its layout.
     assert!(ks.iter().all(|k| !k.contains("ybound")), "{ks:?}");
@@ -99,14 +100,14 @@ fn a_transform_card_with_day_and_night_lowers() {
 #[test]
 fn a_flip_card_still_refuses_its_layout() {
     let Some(rel) = release() else { return };
-    let v = lower::verdicts(&rel).expect("verdicts");
+    let v = lower::verdicts_shared(&rel).expect("verdicts");
     assert_eq!(v[FLIP], vec!["Layout::flip".to_owned()]);
 }
 
 #[test]
 fn two_faced_cards_lower_over_the_release() {
     let Some(rel) = release() else { return };
-    let cards = lower::cached(&rel).expect("census");
+    let cards = lower::cached_shared(&rel).expect("census");
     let n = |l| cards.iter().filter(|c| c.layout == l).count();
     println!(
         "two_faced: lowered Transforming {} Modal {}",

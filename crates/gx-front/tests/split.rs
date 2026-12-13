@@ -26,10 +26,11 @@ fn release() -> Option<Release> {
 }
 
 fn lowered(rel: &Release, id: &str) -> lower::Lowered {
-    lower::cached(rel)
+    lower::cached_shared(rel)
         .expect("census")
-        .into_iter()
+        .iter()
         .find(|l| l.oracle_id == id)
+        .cloned()
         .unwrap_or_else(|| panic!("{id} lowers"))
 }
 
@@ -76,7 +77,7 @@ fn a_mixed_split_card_has_both_types() {
 #[test]
 fn a_room_refuses_its_layout() {
     let Some(rel) = release() else { return };
-    let v = lower::verdicts(&rel).expect("verdicts");
+    let v = lower::verdicts_shared(&rel).expect("verdicts");
     assert_eq!(v[ROOM], vec!["Layout::room".to_owned()]);
 }
 
@@ -96,7 +97,7 @@ fn the_cache_round_trips_a_split_card() {
 #[test]
 fn split_cards_lower_over_the_release() {
     let Some(rel) = release() else { return };
-    let cards = lower::cached(&rel).expect("census");
+    let cards = lower::cached_shared(&rel).expect("census");
     let n = cards.iter().filter(|c| c.layout == Layout::Split).count();
     println!("split: lowered Split {n}");
     assert!(n > 0);

@@ -37,10 +37,10 @@ const PLACEMENTS: [&str; 3] = [
 /// Two placements (of two kinds of counter) that name one object.
 const ONE_OBJECT: &str = "00f1d167-c143-471d-bd52-da2a65d087c4";
 
-fn release() -> (Vec<lower::Lowered>, lower::Verdicts) {
+fn release() -> (std::sync::Arc<Vec<lower::Lowered>>, std::sync::Arc<lower::Verdicts>) {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    lower::cached_with_verdicts(&rel).expect("the faces decode")
+    lower::cached_with_verdicts_shared(&rel).expect("the faces decode")
 }
 
 fn walk(es: &[Effect], f: &mut impl FnMut(&Effect)) {
