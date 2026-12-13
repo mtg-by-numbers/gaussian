@@ -297,10 +297,6 @@ class Verbs(unittest.TestCase):
             self.assertEqual(e.main(["--check"], root=self.root), 1)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def lrow(date, proven=None, partial=None, not_impl=None, **more):
     led = {"proven": proven, "ids": 3329, "partial": partial, "not_impl": not_impl, **more}
     return {"commit": "c" * 40, "date": date + "T10:00:00Z", "ledger": {k: v for k, v in led.items() if v is not None}}
@@ -342,6 +338,12 @@ class Burndown(unittest.TestCase):
         text = e.render({"rows": [lrow("2026-12-12", 8, 2, 3, sections=sec)]}, [])
         self.assertIn("| Section | Proven | Partial | Not-impl | N/a | Deferred |", text)
         self.assertIn("| 7xx Additional rules | 5 | 2 | 3 | 1 | 4 |", text)
+
+    def test_nine_sections_are_folded(self):
+        # An open table of over five rows fails the docs check (docs/README.md "Folds").
+        sec = {str(k): {"proven": k, "partial": 2, "not_impl": 3, "na": 1, "deferred": 4} for k in range(1, 10)}
+        text = e.render({"rows": [lrow("2026-12-12", 8, 2, 3, sections=sec)]}, [])
+        self.assertIn("<details>\n<summary>By CR section: 9 rows</summary>\n\n| Section |", text)
 
     def test_no_section_split_says_not_measured(self):
         text = e.render({"rows": [lrow("2026-12-12", 8, 2, 3)]}, [])
@@ -386,3 +388,7 @@ class Burndown(unittest.TestCase):
                 self.assertEqual(e.main(["--check"], root=root), 1)
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
