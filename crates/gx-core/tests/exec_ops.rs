@@ -656,7 +656,7 @@ fn manifest_turns_the_top_card_face_down() {
     assert_eq!(s.known, 1 << 1, "only its controller may look (708.5)");
     assert_eq!(t.g.zone_slots(zone::library(1)).len(), 2);
     assert_eq!(t.log.of(K::TurnFaceDown), 1);
-    assert_eq!(s.down, gx_view::ce::part::face_down::PLAIN);
+    assert_eq!(s.down, gx_view::ce::part::face_down::MANIFEST);
     // Cloak (kind 1, CR 701.58a) puts the next card face down with the cloak profile.
     let next = t.g.zone_slots(zone::library(1))[0];
     let (_, regs) = t.run("MANIFEST r0, r1, #1\nRET", &[0, 1]).unwrap();

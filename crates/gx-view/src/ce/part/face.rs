@@ -76,6 +76,11 @@ pub mod face_down {
     /// face with cloak, but is distinct from `CLOAK` so turning face up does
     /// not offer the cloak's mana-cost way (CR 701.58c).
     pub const DISGUISE: u8 = 2;
+    /// A manifested 2/2 creature with no abilities (CR 701.40a): the plain
+    /// face of 708.2a, but distinct from `PLAIN` so turning face up offers the
+    /// mana-cost way even for a card with morph or disguise (CR 701.40c,
+    /// 701.40d).
+    pub const MANIFEST: u8 = 3;
 }
 
 impl Face {
