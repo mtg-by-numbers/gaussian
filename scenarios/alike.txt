@@ -32,6 +32,7 @@ CoupledFilterFirstColourOnly CoupledFilterTapOnly CoupledFilterFirstColourOnly: 
 CreatureSagaNoChapters CreatureSagaNoLoreCounter CreatureSagaNoChapters: chapter triggers skipped for a creature saga; CreatureSagaNoLoreCounter: no lore counter at precombat main
 CumulativeUpkeepPaysOnce PayScaleIgnored CumulativeUpkeepPaysOnce: front lowering emits a single payment; PayScaleIgnored: core forces payment scale to one
 DamageEventPlayerIsSource DamageTriggersNeverListed DamageEventPlayerIsSource: damage event player read as the source; DamageTriggersNeverListed: damage triggers never listed in the index
+DamageSourceReadsRecipient OpponentPreventionIgnored DamageSourceReadsRecipient: the source filter judges what the damage hits; OpponentPreventionIgnored: the prevention is not there at all
 DeathReadsGraveyardCard DeathReadsOwner DeathReadsGraveyardCard: death read as the graveyard card; DeathReadsOwner: death counted for the owner
 EchoAskedNotRecorded EchoDueIgnored EchoAskedNotRecorded: asked fact cleared; EchoDueIgnored: due test dropped
 EmblemNoneMade EmblemToNextSeat EmblemNoneMade: routine makes no emblem; EmblemToNextSeat: emblem goes to the next seat
