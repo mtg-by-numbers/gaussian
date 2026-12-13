@@ -90,6 +90,15 @@ impl Driver<'_> {
                 Some((p, "priority")) if in_combat => {
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?
                 }
+                // Waiting triggers of one controller and one ability (myriad's
+                // exile of each copy, CR 702.116a) are placed in any order: the
+                // case names none, so they go in their row order (CR 603.3b).
+                Some((p, "trigger-order")) if in_combat && r.pending_alike => {
+                    let n = i64::try_from(r.pending_triggers).unwrap_or(0);
+                    let mut args = vec![Arg::Word("ordered-ordinals".into())];
+                    args.extend((1..=n).map(Arg::Int));
+                    self.apply(usize::from(p), Verb::Choose, args)?;
+                }
                 _ => return Ok(()),
             }
         }

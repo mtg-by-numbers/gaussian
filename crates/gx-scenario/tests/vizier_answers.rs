@@ -119,6 +119,20 @@ fn myriad_names_the_opponent_it_says_yes_to_and_an_empty_list_says_no() {
 }
 
 #[test]
+fn myriad_two_copies_leave_no_trigger_waiting_at_the_end_of_combat() {
+    if !have_release() {
+        return;
+    }
+    // Both yes: the two exile triggers wait together at the end of combat
+    // step (CR 603.3b, 702.116a); they are alike, so the order is no one's
+    // answer and combat runs on to the second main phase.
+    let (code, out) = myriad("A choose for $subject choice 0 = C;\nA choose for $subject choice 1 = D;");
+    assert_eq!(code, Code::Legal, "{out}");
+    // Each copy hit its own player, the original B, and no copy is left.
+    has(&out, &["B.life = 17", "C.life = 17", "D.life = 17"]);
+}
+
+#[test]
 fn myriad_another_player_than_the_one_asked_is_illegal() {
     if !have_release() {
         return;

@@ -1,0 +1,92 @@
+# CR 702.116a, 508.4: a real creature with myriad (Oracle id
+# 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd) attacks p2 in a four-seat game. p1 is
+# asked for p3 and then p4 (never the defending player p2): p1 accepts for
+# both. One trigger makes two copies, each tapped and attacking its own
+# player, and each copy has its own delayed exile. Nothing waits after they
+# enter; at the beginning of the end of combat step both delayed triggers
+# trigger together, their controller orders them (CR 603.3b), and both copies
+# are exiled. Each copy dealt its combat damage to its own player; the
+# original stays.
+scenario a-real-myriad-creature-makes-two-copies-for-two-opponents
+cites 702.116 702.116a 508.4
+source cr-rule 702.116a
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer
+def "Void Wing" oracle 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd
+
+[setup]
+card p1 battlefield "Void Wing" as @wing
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+
+[actions]
+p1 attack @wing p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 battlefield 3
+events DeclareAttacker 3
+events DelayedAdd 2
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass-to p1 damage
+
+[expect]
+life p2 37
+life p3 37
+life p4 37
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+events TriggerPend 3
+
+[actions]
+p1 choose ordered-ordinals 1 2
+
+[expect]
+count p1 battlefield 3
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+count p1 battlefield 1
+zone @wing battlefield
