@@ -240,6 +240,10 @@ pub(super) fn verdicts(
     // Real cards: the compiler's facts stand in for the def words'.
     for (slot, f) in pool.iter_mut().zip(real.unwrap_or_default()) {
         *slot = *f;
+        // A rule-wide wrong engine of the deck check breaks a real card's facts
+        // the way it breaks a def's.
+        super::mutant::cr_8_903::deck_facts(mutation, slot);
+        mutation.ext_deck_facts(slot);
     }
     deck_rules(sc, mutation, &names, &mut pool);
     decks

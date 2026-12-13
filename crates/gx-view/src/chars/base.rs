@@ -22,6 +22,25 @@ pub(crate) fn printed_supertypes(f: &Facts<'_>, prog: &dyn Program, si: usize) -
     })
 }
 
+/// Engine point `fused-colours-first-half` (CR 709.4d), cold: a fused split
+/// spell on the stack has the colours of its first half alone, not of both
+/// halves combined. Debug builds only.
+#[inline(always)]
+fn fused_colours_first_half(
+    prog: &dyn Program,
+    slot: &gx_state::store::d01_store_identity_zones::Slot,
+    copy: u32,
+    face: &mut crate::ce::part::Face,
+    n: usize,
+) {
+    if gx_state::mutant::on("fused-colours-first-half") && slot.zone == zone::stack(n) {
+        let card = copy_val::card(copy);
+        if copy_val::face(copy) == 0 && prog.split_flags(card) & crate::ce::part::split::FUSE != 0 {
+            face.colours = prog.face(card, 1).colours;
+        }
+    }
+}
+
 /// Layer 0 of slot `si`: the face's values and the store's controller,
 /// owner, zone and status (06 "Layers and sublayers"). The controller is
 /// the slot's base (`ctl_base`, CR 110.2) while the store controller follows
@@ -50,6 +69,7 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize, sizes: bool) ->
             face.types = 0;
         }
     }
+    fused_colours_first_half(prog, slot, copy, &mut face, f.n);
     let zb = ce::zone_bit_of(slot.zone, f.n);
     let mut s = 0u128;
     set_field(&mut s, sig::TYPES, 16, face.types as u64);

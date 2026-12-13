@@ -4,7 +4,7 @@
 # second one is not offered after it. A land its filter does not pass is not
 # offered, and an opponent's graveyard never is.
 scenario play-lands-from-your-graveyard
-cites 305.1 305.2
+cites 305.1 305.2 305.2b
 source cr-rule 305.2
 seats 2
 format duel
