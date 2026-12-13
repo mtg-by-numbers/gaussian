@@ -1,0 +1,226 @@
+# A seat that leaves owns more than eight tokens whose sizes differ, so the
+# batch that ceases them holds more than eight distinct patches (CR 111.3,
+# 707.2). Every one of them ceases with the owner (CR 800.4a), each
+# carries an "until this leaves the battlefield" ability that looks back at it
+# (CR 603.10a, 608.2h), and the departure goes through: the patches a batch
+# holds are not capped.
+scenario a-seat-leaving-with-many-differently-sized-tokens-goes-through
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag effect delayed multiplayer token size leave
+def "Gate Swarm" creature 1/1 triggered enters this "RET" target creature where opponent-controls until leaves exile
+def "Swarm Rite 0" sorcery cost {G} token own "Gate Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Swarm Rite 1" sorcery cost {G} token own "Gate Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Swarm Rite 2" sorcery cost {G} token own "Gate Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Swarm Rite 3" sorcery cost {G} token own "Gate Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Swarm Rite 4" sorcery cost {G} token own "Gate Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Swarm Rite 5" sorcery cost {G} token own "Gate Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Swarm Rite 6" sorcery cost {G} token own "Gate Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Swarm Rite 7" sorcery cost {G} token own "Gate Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Swarm Rite 8" sorcery cost {G} token own "Gate Swarm" filter "creature you-control" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; COUNT_SET r1, s0, #0; CREATE_TOKEN_SIZED #10, #61439, ctx.controller; RET"
+def "Field Hound" creature 2/2 keywords defender
+def "Marsh Vole" creature 2/2 subtype Vole
+
+[setup]
+card p1 battlefield "Marsh Vole" as @vole
+card p1 hand "Swarm Rite 0" as @rite0
+card p1 hand "Swarm Rite 1" as @rite1
+card p1 hand "Swarm Rite 2" as @rite2
+card p1 hand "Swarm Rite 3" as @rite3
+card p1 hand "Swarm Rite 4" as @rite4
+card p1 hand "Swarm Rite 5" as @rite5
+card p1 hand "Swarm Rite 6" as @rite6
+card p1 hand "Swarm Rite 7" as @rite7
+card p1 hand "Swarm Rite 8" as @rite8
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p2 battlefield "Field Hound" as @hound0
+card p2 battlefield "Field Hound" as @hound1
+card p2 battlefield "Field Hound" as @hound2
+card p2 battlefield "Field Hound" as @hound3
+card p2 battlefield "Field Hound" as @hound4
+card p2 battlefield "Field Hound" as @hound5
+card p2 battlefield "Field Hound" as @hound6
+card p2 battlefield "Field Hound" as @hound7
+card p2 battlefield "Field Hound" as @hound8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+
+[actions]
+p1 cast @rite1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @rite2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @rite3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @rite4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @rite5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @rite6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @rite7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @rite8
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound8
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hound0 exile
+zone @hound1 exile
+zone @hound2 exile
+zone @hound3 exile
+zone @hound4 exile
+zone @hound5 exile
+zone @hound6 exile
+zone @hound7 exile
+zone @hound8 exile
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+alive p2
+events TriggerPend 18
+count p1 battlefield 0

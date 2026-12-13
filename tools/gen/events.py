@@ -174,6 +174,8 @@ def generate(spec_dir):
     internal = [k for k in kinds if k.get("internal")]
     kinds_lo = [k for k in kinds if not k.get("internal")]
     ifrom = row.get("internal_from", 128)
+    # the kinds 0..lead, with no free ordinal between them
+    lead = next((i for i, k in enumerate(kinds) if k["ordinal"] != i), len(kinds))
     o += doc(["An event kind: the `kind` byte of the 16-byte event row (docs/hld/layouts/03-event.toml).",
               f"Ordinals are frozen and append-only; at most {row['max_used']} ordinary, below {row['reserved_from']} or in "
               f"{row['ordinary_from']} to {row['ordinary_to']}; the rest of {row['reserved_from']} to 127 is reserved for deferred mechanics (D24).",
@@ -199,8 +201,13 @@ def generate(spec_dir):
           f"    pub const ORDINARY_HIGH: (u8, u8) = ({row['ordinary_from']}, {row['ordinary_to']});", "    /// Every kind in ordinal order.",
           f"    pub const ALL: [EventKind; Self::COUNT] = [{', '.join('EventKind::' + k['name'] for k in kinds)}];",
           "", "    /// The kind with this ordinal, if one is defined.", "    #[inline]", "    pub const fn from_u8(v: u8) -> Option<Self> {",
-          "        match v {"]
-    o += [f"            {k['ordinal']} => Some(EventKind::{k['name']})," for k in kinds]
+          f"        if v >= {lead} {{", "            return Self::from_high(v);", "        }", "        match v {"]
+    o += [f"            {k['ordinal']} => Some(EventKind::{k['name']})," for k in kinds[:lead]]
+    o += ["            _ => None,", "        }", "    }",
+          f"    /// [`Self::from_u8`] from ordinal {lead}, the first free one, on. Apart, so that a kind added past the gap",
+          "    /// does not turn the test of the common kinds into a table read.",
+          "    const fn from_high(v: u8) -> Option<Self> {", "        match v {"]
+    o += [f"            {k['ordinal']} => Some(EventKind::{k['name']})," for k in kinds[lead:]]
     o += ["            _ => None,", "        }", "    }", "",
           "    /// The ordinal.", "    pub const fn ordinal(self) -> u8 { self as u8 }",
           "    /// This kind's bit in a kind mask; empty for an internal kind (D5), never an aliased bit.",

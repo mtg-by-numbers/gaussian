@@ -266,6 +266,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 104 to 119 | none | free | | | ordinary growth (D24 amended) |
 | 120 to 127 | none | reserved, free | | | slack for a deferred group; claimed only by amending [15](15-everything-in.md) (D23, D24) |
 | 128 | effect | `PatchAdd` | c patch record id (1-based; 0 none), a payload offset of the staged {parent u8, template u16} | `CHARS_BASE` | 707.9b; internal (D5) |
+| 129 | effect | `PatchRef` | c patch record id (1-based), cause 0 hold (+1) or 1 release (-1) | `CHARS_BASE` | 608.2h, 603.10a, 800.4a; internal (D5): a batch that ceases a token or copy holds its patch across the batch's `TriggerPend` rows |
 
 </details>
 

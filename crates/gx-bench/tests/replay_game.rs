@@ -99,6 +99,7 @@ const NEVER_LOGGED: &[&str] = &[
     "SourceLki",
     "ReselectAttack",
     "PatchAdd",
+    "PatchRef",
 ];
 
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());

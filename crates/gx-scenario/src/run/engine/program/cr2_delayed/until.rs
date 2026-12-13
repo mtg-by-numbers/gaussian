@@ -53,7 +53,12 @@ pub(super) fn row(d: &Def, i: usize, mutation: Mutation, row: &mut Row) -> Resul
                 UntilAction::Phase,
                 Mutation::Cr2Delayed(M::UntilPhaseWhenAlreadyLeft)
             )
-        );
+        ) || (u.action == UntilAction::Phase
+            && matches!(u.owner, Owner::Triggered(_))
+            && mutation
+                == Mutation::RulesSortD2(
+                    super::super::super::mutant::rules_sort_d2::M::PhaseTriggerGuardDropped,
+                ));
         let mut lines: Vec<String> = Vec::new();
         if u.when == UntilWhen::Leaves && !skip_guard {
             // CR 610.3a: the specified event has already occurred when the
