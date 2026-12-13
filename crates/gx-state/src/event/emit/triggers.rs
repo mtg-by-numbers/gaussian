@@ -170,8 +170,8 @@ pub fn delayed_to_bytes(p: &Delayed) -> [u8; Delayed::SIZE] {
     w.put(&p.subject_filter.to_le_bytes());
     w.put(&p.named_lki.to_le_bytes());
     w.put(&p.expires.to_le_bytes());
-    w.put(&[p.kind, p.qualifier, p.controller, p.flags]);
-    w.put(&p.reserve.to_le_bytes());
+    w.put(&[p.kind, p.qualifier, p.controller, p.flags, p.player]);
+    w.put(&p.reserve);
     b
 }
 
@@ -189,7 +189,8 @@ pub fn delayed_from_bytes(b: &[u8]) -> Delayed {
         qualifier: r.u8(),
         controller: r.u8(),
         flags: r.u8(),
-        reserve: r.u32(),
+        player: r.u8(),
+        reserve: [r.u8(), r.u8(), r.u8()],
     }
 }
 

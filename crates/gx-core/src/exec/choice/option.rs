@@ -7,7 +7,8 @@
 //! zeroes `dst` and stops the run with [`ExecError::Choose`] of kind
 //! [`kind::OPTION`] at the op after it, carrying `n` in `max`. Inside an open
 //! batch it refuses with [`ExecError::BatchNested`] (D4). A dead seat register
-//! skips cleanly with `dst = 0` (CR 608.2b).
+//! skips cleanly with `dst = 0` (CR 608.2b), and so does a seat that has left
+//! the game when the immediate carries [`OPTION_LIVE`] (no CR 800.4g pass-on: the caller says no answer matters).
 //!
 //! [`option_resolve`] suspends the `Resolve` frame at `pc` and pushes a
 //! `kind::OPTION` `Choose` frame above it, with `n` kept in the frame; the
@@ -23,9 +24,18 @@ use super::super::{Exec, ExecError, Regs, Routine};
 use crate::control::choose::kind;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
-pub use gx_prog::op::{OPTION_BASE, OPTION_MAX};
+pub use gx_prog::op::{OPTION_BASE, OPTION_LIVE, OPTION_MAX};
 
 impl Exec<'_> {
+    /// Whether `seat` has left the game (the header's left mask, CR 800.4a).
+    #[cold]
+    #[inline(never)]
+    fn left<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> bool {
+        let at = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
+        let mask = g.regions().header.seat_fields.get(at).copied().unwrap_or(0);
+        mask >> seat & 1 != 0
+    }
+
     /// Runs `CHOOSE_VALUE dst, #(OPTION_BASE + n), seat` (module docs).
     pub(super) fn choose_option_step<G: EmitStore + Source>(
         &mut self,
@@ -42,7 +52,8 @@ impl Exec<'_> {
         let (Arg::Reg(reg), Arg::Imm(i)) = (a, b) else {
             return Err(ExecError::Operand { pc, op });
         };
-        let n = i.wrapping_sub(OPTION_BASE);
+        let live_only = i & OPTION_LIVE != 0;
+        let n = (i & !OPTION_LIVE).wrapping_sub(OPTION_BASE);
         if !(2..=OPTION_MAX).contains(&n) {
             return Err(ExecError::Operand { pc, op });
         }
@@ -56,6 +67,9 @@ impl Exec<'_> {
         };
         let seat = Self::seat(g, s, pc, op)?;
         self.set(a, 0);
+        if live_only && Self::left(g, seat) {
+            return Ok(());
+        }
         Err(ExecError::Choose {
             pc: pc.wrapping_add(1),
             kind: kind::OPTION,

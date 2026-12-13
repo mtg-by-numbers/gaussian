@@ -48,6 +48,9 @@ pub const OPTION_BASE: u16 = 0x100;
 pub const CHOICE_TYPE: u16 = 1;
 /// The most options a `CHOOSE_VALUE` option choice offers.
 pub const OPTION_MAX: u16 = 8;
+/// A flag of the option immediate: a seat that has left is not asked and the
+/// answer stays 0, where otherwise its choice passes to a live seat (CR 800.4g).
+pub const OPTION_LIVE: u16 = 0x200;
 /// `SHIELD`'s `form` operand (02 "Op catalogue"; CR 615.7): `0x00..=0x7F` stages
 /// a body row (definition index on the creating routine); `SHIELD_PLAIN` (`0x80`)
 /// stages a plain prevention shield row (`flags = 0`, `rider = 0`);

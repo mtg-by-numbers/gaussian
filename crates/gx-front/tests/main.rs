@@ -102,6 +102,7 @@ files! {
     defender_toughness = "defender_toughness.rs",
     defending_player = "defending_player.rs",
     delayed_hold = "delayed_hold.rs",
+    delayed_player = "delayed_player.rs",
     delayed_return = "delayed_return.rs",
     delve = "delve.rs",
     departed_attacker = "departed_attacker.rs",

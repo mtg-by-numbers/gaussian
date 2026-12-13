@@ -124,6 +124,7 @@ pub fn record(controller: u8, named: u32) -> Delayed {
         // CR 603.7b: once only; the wrong engine (scoped point
         // `ReboundNotOnce`) keeps the record after it fires.
         flags: u8::from(!gx_state::mutant::on("rebound-not-once")),
-        reserve: 0,
+        player: 0,
+        reserve: [0; 3],
     }
 }

@@ -40,7 +40,7 @@ use crate::lower::ability::{ability as lower_ability, instructions};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::{Ability, DelayedTrigger};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -209,6 +209,7 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
             once: true,
             next,
             hold,
+            player: None,
         }))),
         _ => Err(denied()),
     }
@@ -231,16 +232,30 @@ fn is_next_upkeep(d: &Value) -> bool {
         && t.get("players").is_some_and(|p| kind(p) == Some("All"))
 }
 
-/// Whether `v` holds any `Target` or `Targets` reference (CR 603.7c).
-fn has_target_ref(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(has_target_ref),
-        Value::Obj(kv) => {
-            matches!(kind(v), Some("Target" | "Targets"))
-                || kv.iter().any(|(_, x)| has_target_ref(x))
+/// Internal `PlayerRef` marker [`keep_player`] writes for `PlayerRef::Held`.
+pub const HELD_PLAYER: &str = "DelayedHeldPlayer";
+
+/// `body` with each "the controller of target `i`" (one `i`) replaced by [`HELD_PLAYER`],
+/// and `i` (CR 603.7c, 608.2h); `None` for any other reference to the creating ability.
+fn keep_player(body: &Value) -> Option<(Value, Option<u8>)> {
+    fn walk(v: &Value, seen: &mut Option<u8>) -> Option<Value> {
+        let all = |xs: &[Value], seen: &mut Option<u8>| xs.iter().map(|x| walk(x, seen)).collect::<Option<Vec<_>>>();
+        match v {
+            Value::Arr(xs) => all(xs, seen).map(Value::Arr),
+            Value::Obj(kv) if kind(v) == Some("ControllerOf") && kind(args(v)) == Some("Target") => {
+                let i = crate::lower::filter::target_index(args(args(v))).ok()?;
+                if seen.replace(i).is_some_and(|p| p != i) {
+                    return None;
+                }
+                Some(Value::Obj(vec![("kind".to_owned(), Value::Str(HELD_PLAYER.into()))]))
+            }
+            Value::Obj(_) if matches!(kind(v), Some("Target" | "Targets" | "EventSubject")) => None,
+            Value::Obj(kv) => kv.iter().map(|(k, x)| Some((k.clone(), walk(x, seen)?))).collect::<Option<Vec<_>>>().map(Value::Obj),
+            other => Some(other.clone()),
         }
-        _ => false,
     }
+    let mut seen = None;
+    walk(body, &mut seen).map(|b| (b, seen))
 }
 
 /// Counts `NextTurn` `CreateDelayedTrigger` nodes in `v`: `(total, lowered)`.
@@ -251,7 +266,7 @@ fn scan_next_turn(v: &Value, total: &mut usize, ok: &mut usize) {
         {
             *total += 1;
             let d = args(v);
-            if is_next_upkeep(d) && !has_target_ref(d.get("body").unwrap_or(&Value::Null)) {
+            if is_next_upkeep(d) && keep_player(d.get("body").unwrap_or(&Value::Null)).is_some() {
                 *ok += 1;
             }
         }
@@ -273,11 +288,12 @@ fn exempt(a: &Value, k: &str) -> bool {
 }
 
 fn lower_next_upkeep(d: &Value) -> Result<Effect, Refusal> {
-    if has_target_ref(d.get("body").unwrap_or(&Value::Null)) {
+    let Some((body, kept)) = keep_player(d.get("body").unwrap_or(&Value::Null)) else {
         return Err(shape("delayed trigger reads the creating targets"));
-    }
+    };
+    let d = with(d, "body", body);
     let ev = d.get("event").unwrap_or(&Value::Null);
-    match crate::lower::ability::triggered(d, ev)? {
+    match crate::lower::ability::triggered(&d, ev)? {
         Ability::Triggered { event, body } => Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
             event,
             body,
@@ -285,6 +301,7 @@ fn lower_next_upkeep(d: &Value) -> Result<Effect, Refusal> {
             once: true,
             next: true,
             hold: None,
+            player: kept.map(|i| PlayerRef::ControllerOf(ObjRef::Target(i))),
         }))),
         _ => Err(shape("delayed trigger ability")),
     }

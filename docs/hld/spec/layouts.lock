@@ -443,7 +443,8 @@ F 08-delayed kind off=128 bits=8 kind=index
 F 08-delayed qualifier off=136 bits=8 kind=index
 F 08-delayed controller off=144 bits=8 kind=seats
 F 08-delayed flags off=152 bits=8 kind=status
-F 08-delayed reserve off=160 bits=32 kind=reserve
+F 08-delayed player off=160 bits=8 kind=seats
+F 08-delayed reserve off=168 bits=24 kind=reserve
 R 08-pending size=24
 F 08-pending source off=0 bits=32 kind=identity
 F 08-pending subject off=32 bits=32 kind=identity

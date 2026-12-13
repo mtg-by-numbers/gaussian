@@ -439,6 +439,12 @@ ability's controller and source (CR 603.7d, 603.7e). Its `named` ObjRef keeps
 naming the object across characteristic changes and fails once the object
 changes zones (CR 603.7c by incarnation, CR 400.7).
 
+A delayed trigger with `gx_prog::delayed::PLAYER` keeps a player (CR 603.7c, 608.2h):
+the creating routine reads it into a register as the trigger is made, and `DELAY`
+writes `Delayed.player`, `seat + 1` (0 for none; no seat, no record, CR 608.2b).
+When it fires, the pending row's event player is that seat, which `PlayerRef::Held`
+reads as `ctx.event_a`. A kept player who has left is not asked: CR 800.4g would pass the choice on, but that player can draw nothing (CR 800.4a).
+
 A compiled card's delayed trigger (`filter == gx_prog::delayed::PROGRAM`) with
 `gx_prog::delayed::HELD` owns its own held-object set in the store's links pool
 (`gx-core::trigger::held`; CR 603.7c, 400.7): `DELAY` reads the live objects of

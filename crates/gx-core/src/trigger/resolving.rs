@@ -130,7 +130,8 @@ where
                 qualifier: crate::control::step::id::END_COMBAT + 1,
                 controller: ctl,
                 flags: 1,
-                reserve: 0,
+                player: 0,
+                reserve: [0; 3],
             };
             let batch =
                 next_batch(g).map_err(|e| crate::act::ActError::Trigger(TrigError::Emit(e)))?;

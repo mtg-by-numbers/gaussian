@@ -12,11 +12,14 @@
 //! | its body holds `Created(_)` or `Moved(k)` | `DELAY #part, #PROGRAM, #(key \| held(reg))` over the existing set register |
 //! | its body holds `One(Target(i))` | `SET_OP sR, sR, #0`; `SET_ADD sR, rSrc, #0`; `DELAY #part, #PROGRAM, #(key \| held(R))` |
 //! | its body holds `One(TargetBecame(i))` or `One(EventDestination)` | the same, over the register the move left (`FOLLOW` for the event's new object) |
+//! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
 //!
 //! The key (`gx_prog::delayed`) sets `THIS_TURN` when `!d.next`, `NAMED` when
-//! `d.subject.is_some()`, `HELD` when `d.hold.is_some()`, and `ONCE` when
-//! `d.once`. An illegal target writes no link (or an empty held set), so the
+//! `d.subject.is_some()`, `HELD` when `d.hold.is_some()`, `PLAYER` (with the seat's
+//! register) when `d.player.is_some()`, and `ONCE` when `d.once`. The record
+//! stores the seat; the trigger's pending row names it as its event player, which
+//! `PlayerRef::Held` reads as `ctx.event_a` (CR 603.7c). An illegal target writes no link (or an empty held set), so the
 //! delayed trigger cannot affect it (CR 608.2b).
 
 use super::{Compiled, Text};
@@ -92,6 +95,19 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
         }
         Some(_) => return Err("engine:held set".into()),
     };
+    // CR 603.7c: the kept player, read now (through the copy register, CR 608.2h).
+    let player_reg = match &d.player {
+        None => None,
+        Some(p) => {
+            if d.subject.is_some() || t.batched {
+                return Err("engine:held player".into());
+            }
+            let seat = super::value::player(p, t)?;
+            let r = t.reg()?;
+            t.lines.push(format!("ADD r{r}, {seat}, #0"));
+            Some(r)
+        }
+    };
     let part = crate::effects::next_part(t)?;
     if let Some(i) = d.subject {
         c.targets = c.targets.max(i + 1);
@@ -102,6 +118,9 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
     let mut key = delayed::key(!d.next, d.subject.is_some(), once);
     if let Some(reg) = held_reg {
         key |= delayed::held(reg);
+    }
+    if let Some(r) = player_reg {
+        key = delayed::with_player(key, r);
     }
     t.lines
         .push(format!("DELAY #{part}, #{}, #{key}", delayed::PROGRAM));

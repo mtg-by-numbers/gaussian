@@ -292,7 +292,8 @@ fn trigger_delayed_fires_once() {
         qualifier: 0,
         controller: 0,
         flags: 1,
-        reserve: 0,
+        player: 0,
+        reserve: [0; 3],
     };
     let gain = Event::new(K::GainLife, 0).with_seat(0).with_b(1);
     let armed = gx_alloc::check::arm();
