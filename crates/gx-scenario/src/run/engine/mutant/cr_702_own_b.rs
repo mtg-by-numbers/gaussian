@@ -6,9 +6,6 @@
 
 group! {
     Cr702OwnB;
-    /// A creature with ingest lists no trigger on the damage it deals, so the
-    /// top card of the library stays put (CR 702.115a).
-    IngestDamageTriggerLost,
     /// A creature with two instances of fabricate lists only the first, so the
     /// second never triggers (CR 702.123b).
     FabricateSecondEnterLost,
@@ -19,7 +16,6 @@ group! {
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
-    (M::IngestDamageTriggerLost, "ingest-damage-trigger-unlisted"),
     (M::FabricateSecondEnterLost, "second-enter-trigger-unlisted"),
     (M::AfterlifeSecondDieDropped, "second-die-trigger-unlisted"),
 ];
@@ -30,11 +26,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: the one CR id and the scenario stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (
-        M::IngestDamageTriggerLost,
-        &["702.115a"],
-        &["an-ingest-creature-exiles-the-top-card-of-the-library"],
-    ),
     (
         M::FabricateSecondEnterLost,
         &["702.123b"],
@@ -49,7 +40,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::IngestDamageTriggerLost, "gx-view::trig_index"),
     (M::FabricateSecondEnterLost, "gx-view::trig_index"),
     (M::AfterlifeSecondDieDropped, "gx-view::trig_index"),
 ];

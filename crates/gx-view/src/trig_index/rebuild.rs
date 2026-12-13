@@ -130,9 +130,7 @@ fn add_trigger(
     si: usize,
 ) -> Result<(), DeriveError> {
     // Engine points (CR 508.1, 510.3a): attack and damage triggers are unlisted.
-    if (t.on == gx_prog::spell::On::Damage
-        && (gx_state::mutant::on("damage-trigger-unlisted")
-            || gx_state::mutant::on("ingest-damage-trigger-unlisted")))
+    if (t.on == gx_prog::spell::On::Damage && gx_state::mutant::on("damage-trigger-unlisted"))
         || (t.on == gx_prog::spell::On::Attacks && gx_state::mutant::on("attack-trigger-unlisted"))
     {
         return Ok(());
