@@ -66,6 +66,10 @@ pub struct Cr2StatusWords {
     /// their own source having `n` or more counters of any kind (CR 611.3a,
     /// 122.1).
     pub source_counter_statics: Vec<(usize, u8)>,
+    /// `while-source-level LO [HI]`: `(static index, lo, hi)` of statics gated
+    /// on their own source having `lo..=hi` level counters (`hi` 0: no upper
+    /// end), a leveler's band (CR 711.2a, 711.2b).
+    pub level_band_statics: Vec<(usize, u8, u8)>,
     /// `ascend`: permanent static ability granting the city's blessing at ten
     /// or more permanents (CR 702.131b).
     pub ascend: bool,
@@ -312,6 +316,24 @@ fn while_source_counters(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn while_source_level(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-source-level must follow a static word");
+    };
+    let lo = c.uint("a least level")?;
+    let hi = match c.peek_word().map(str::parse::<u32>) {
+        Some(Ok(_)) => c.uint("a greatest level")?,
+        _ => 0,
+    };
+    match (u8::try_from(lo), u8::try_from(hi)) {
+        (Ok(lo), Ok(hi)) if lo >= 1 && (hi == 0 || hi >= lo) && hi < 127 => {
+            d.cr2_status.level_band_statics.push((idx, lo, hi));
+            Ok(())
+        }
+        _ => crate::dsl::err(c.line, "while-source-level LO [HI]: 1 <= LO <= HI < 127"),
+    }
+}
+
 fn while_host_monarch(c: &mut Cur<'_>, d: &mut Def, is: bool) -> Result<(), Problem> {
     let Some(idx) = d.statics.list.len().checked_sub(1) else {
         return crate::dsl::err(c.line, "while-host-controller-* must follow a static word");
@@ -486,6 +508,11 @@ pub const WORDS: &[Word] = &[
         name: "while-source-counters",
         parse: while_source_counters,
         help: "while-source-counters N: gates the preceding static ability on its own source having N or more counters of any kind (CR 611.3a, 122.1)",
+    },
+    Word {
+        name: "while-source-level",
+        parse: while_source_level,
+        help: "while-source-level LO [HI]: gates the preceding static ability on its own source having LO to HI level counters, or LO or more without HI (CR 711.2a, 711.2b)",
     },
     Word {
         name: "while-host-colour",

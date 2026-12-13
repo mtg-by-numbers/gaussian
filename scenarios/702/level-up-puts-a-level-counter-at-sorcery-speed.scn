@@ -1,0 +1,58 @@
+# Level up is an activated ability that puts a level counter on its source, and
+# only as a sorcery (CR 702.87a); the creature's other abilities work as they
+# always do. A made-up 2/2 with vigilance and "Level up {1}": it
+# is offered in the main phase with an empty stack, not while its own
+# activation is on the stack, and each resolution adds one counter.
+# Made-up card: no real leveler compiles in the pinned release.
+scenario level-up-puts-a-level-counter-at-sorcery-speed
+cites 702.87a
+source cr-rule 702.87a
+seats 4
+format commander
+tag activated counters
+def "Stand-in Leveler" creature 2/2 static grant vigilance this activated {1} "ADD_COUNTERS ctx.self, #11, #1; RET" as-sorcery
+
+[setup]
+card p1 battlefield "Stand-in Leveler" as @lv
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @lv 0
+has-keyword @lv vigilance
+counter @lv level 0
+
+[actions]
+p1 activate @lv ability 0
+
+# On the stack: not at sorcery speed any more.
+[expect]
+not-offered activate @lv 0
+counter @lv level 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @lv level 1
+offered activate @lv 0
+has-keyword @lv vigilance
+
+[actions]
+p1 activate @lv ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @lv level 2
+not-offered activate @lv 0

@@ -168,5 +168,20 @@ pub fn filter_count(pool: &[CounterCell], s: &Slot, kind: u8) -> i16 {
     } else {
         counters_in(pool, s, kind)
     };
+    // Leveler wrong engines (CR 711.2a, 711.2b, 711.5), each one misreads the
+    // level count: one high (the first band starts early), never past three
+    // (a band's upper end is never passed), back to zero past five (an open
+    // band stops).
+    let n = if kind != LEVEL {
+        n
+    } else if gx_state::mutant::on("level-counters-read-one-high") {
+        n.saturating_add(1)
+    } else if gx_state::mutant::on("level-counters-stop-at-three") {
+        n.min(3)
+    } else if gx_state::mutant::on("level-counters-wrap-past-five") && n > 5 {
+        0
+    } else {
+        n
+    };
     i16::try_from(n).unwrap_or(i16::MAX)
 }
