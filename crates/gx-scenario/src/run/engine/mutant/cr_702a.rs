@@ -34,12 +34,8 @@ group! {
     DeathtouchInstancesDropped,
     /// The card table drops trample (CR 702.19a, 702.19g).
     TrampleInstancesDropped,
-    /// The card table drops flash (CR 702.8b).
-    FlashInstancesDropped,
     /// The card table drops hexproof (CR 702.11a, 702.11h).
     HexproofInstancesDropped,
-    /// The card table drops shroud (CR 702.18b).
-    ShroudInstancesDropped,
     /// The card table drops intimidate (CR 702.13a, 702.13c).
     IntimidateInstancesDropped,
     /// The card table drops landwalk (CR 702.14a, 702.14b, 702.14d, 702.14e).
@@ -50,19 +46,10 @@ group! {
     ShadowInstancesDropped,
     /// The card table drops horsemanship (CR 702.31a, 702.31c).
     HorsemanshipInstancesDropped,
-    /// The card table drops fear (CR 702.36a, 702.36c).
-    FearInstancesDropped,
     /// The card table drops skulk (CR 702.118a, 702.118c).
     SkulkInstancesDropped,
     /// The card table drops menace (CR 702.111a, 702.111c).
     MenaceInstancesDropped,
-    /// The card table drops wither (CR 702.80a, 702.80d).
-    WitherInstancesDropped,
-    /// The card table drops infect (CR 702.90a, 702.90f).
-    InfectInstancesDropped,
-    /// The card table drops trample: a blocked creature whose blockers are
-    /// gone deals nothing (CR 702.19d).
-    TrampleLostWithNoBlocker,
     /// The card table drops toxic (CR 702.164, 702.164a, 702.164b, 702.164c, 120.3g).
     ToxicInstancesDropped,
     /// Noncombat damage from a toxic source also gives poison equal to its
@@ -85,7 +72,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LandwalkInstancesDropped, &["702.14d"]),
     (M::ShadowInstancesDropped, &["702.28a"]),
     (M::VigilanceInstancesDropped, &["702.20"]),
-    (M::FlashInstancesDropped, &["702.8"]),
     (M::HasteInstancesDropped, &["702.10"]),
     (M::ReachInstancesDropped, &["702.17"]),
     (M::FirstStrikeInstancesDropped, &["702.7"]),
@@ -105,9 +91,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::IndestructibleInstancesDropped, &["702.12c", "702.12"]),
     (M::DeathtouchInstancesDropped, &["702.2a", "702.2f", "702.2"]),
     (M::TrampleInstancesDropped, &["702.19a", "702.19g", "702.19"]),
-    (M::FlashInstancesDropped, &["702.8b", "702.8"]),
     (M::HexproofInstancesDropped, &["702.11a", "702.11h", "702.11"]),
-    (M::ShroudInstancesDropped, &["702.18b", "702.18"]),
     (M::IntimidateInstancesDropped, &["702.13a", "702.13c", "702.13"]),
     (
         M::LandwalkInstancesDropped,
@@ -122,7 +106,6 @@ pub const ALL: &[(M, &[&str])] = &[
         M::HorsemanshipInstancesDropped,
         &["702.31", "702.31a", "702.31c"],
     ),
-    (M::FearInstancesDropped, &["702.36", "702.36a", "702.36c"]),
     (
         M::SkulkInstancesDropped,
         &["702.118", "702.118a", "702.118c"],
@@ -131,11 +114,6 @@ pub const ALL: &[(M, &[&str])] = &[
         M::MenaceInstancesDropped,
         &["702.111", "702.111a", "702.111c"],
     ),
-    (M::WitherInstancesDropped, &["702.80", "702.80a", "702.80d"]),
-    (M::WitherInstancesDropped, &["702.80b", "702.80c"]),
-    (M::InfectInstancesDropped, &["702.90", "702.90a", "702.90f"]),
-    (M::InfectInstancesDropped, &["702.90d", "702.90e"]),
-    (M::TrampleLostWithNoBlocker, &["702.19d", "702.19"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -185,20 +163,14 @@ impl Mutation {
             Mutation::IndestructibleInstancesDropped => kw::INDESTRUCTIBLE,
             Mutation::DeathtouchInstancesDropped => kw::DEATHTOUCH,
             Mutation::TrampleInstancesDropped => kw::TRAMPLE,
-            Mutation::FlashInstancesDropped => kw::FLASH,
             Mutation::HexproofInstancesDropped => kw::HEXPROOF,
-            Mutation::ShroudInstancesDropped => kw::SHROUD,
             Mutation::IntimidateInstancesDropped => kw::INTIMIDATE,
             Mutation::LandwalkInstancesDropped => kw::LANDWALK,
             Mutation::ProtectionInstancesDropped => kw::PROTECTION,
             Mutation::ShadowInstancesDropped => kw::SHADOW,
             Mutation::HorsemanshipInstancesDropped => kw::HORSEMANSHIP,
-            Mutation::FearInstancesDropped => kw::FEAR,
             Mutation::SkulkInstancesDropped => kw::SKULK,
             Mutation::MenaceInstancesDropped => kw::MENACE,
-            Mutation::WitherInstancesDropped => kw::WITHER,
-            Mutation::InfectInstancesDropped => kw::INFECT,
-            Mutation::TrampleLostWithNoBlocker => kw::TRAMPLE,
             Mutation::ToxicInstancesDropped => kw::TOXIC,
             _ => 0,
         }

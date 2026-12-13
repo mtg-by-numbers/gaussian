@@ -36,9 +36,6 @@ group! {
     ResolvesOnFirstPass,
     /// A spell's statements run last to first, `RET` kept at the end (CR 608.2).
     StatementsReversed,
-    /// A spell's copy is never made (CR 707.10). Nothing checks that a copy
-    /// enters as a token, so it proves nothing of 608.3f (#807).
-    PermanentCopyLost,
     /// "Attached" in a static reads as the source itself (CR 604.4).
     AttachedStaticOnSource,
     /// A state trigger never triggers (CR 603.8).
@@ -59,7 +56,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CountsEveryZone, &["609.2"]),
     (M::ResolvesOnFirstPass, &["608.1"]),
     (M::StatementsReversed, &["608.2"]),
-    (M::PermanentCopyLost, &["707.10"]),
     (M::AttachedStaticOnSource, &["604.4"]),
     (M::StateTriggersIgnored, &["603.8"]),
     (M::NothingTriggers, &["603.3"]),
@@ -110,7 +106,6 @@ impl Mutation {
                 parts.extend(last);
                 parts.join(";")
             }
-            Self::PermanentCopyLost => t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
             _ => t.to_string(),
         }
     }

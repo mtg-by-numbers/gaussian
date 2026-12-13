@@ -9,7 +9,10 @@
 //! different mistakes can show one fact. The pure part is here; the runs are the
 //! caller's.
 
+use super::Pin;
+use crate::run::{self, RunResult, engine::Mutation};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 /// One wrong engine: its name, the CR ids its rows name, and every scenario it was
 /// run on, with the first differing `[expect]` fact when it failed on one.
@@ -98,7 +101,7 @@ fn cross_run(
 }
 
 /// Joins alike pairs into groups, largest first (then by first name).
-fn group(wrongs: &[Wrong], pairs: &[((usize, usize), usize)]) -> Vec<Group> {
+pub fn group(wrongs: &[Wrong], pairs: &[((usize, usize), usize)]) -> Vec<Group> {
     let mut root: Vec<usize> = (0..wrongs.len()).collect();
     fn top(root: &[usize], mut i: usize) -> usize {
         while root[i] != i {
@@ -149,15 +152,24 @@ fn group(wrongs: &[Wrong], pairs: &[((usize, usize), usize)]) -> Vec<Group> {
 /// A pair is a candidate when the two already fail one shared scenario on the same
 /// fact and agree on every shared scenario; each of the two is then run on the
 /// other's scenarios, and no more than that, before the pair is judged.
-pub fn find(wrongs: &mut [Wrong], mut run: impl FnMut(&str, &str) -> Option<String>) -> Vec<Group> {
-    let mut pairs: Vec<((usize, usize), usize)> = Vec::new();
+pub fn find(wrongs: &mut [Wrong], run: impl FnMut(&str, &str) -> Option<String>) -> Vec<Group> {
+    let pairs = pairs(wrongs, run);
+    group(wrongs, &pairs)
+}
+
+/// An alike pair (indexes into the wrong engines) and the scenarios it fails.
+pub type Pair = ((usize, usize), usize);
+
+/// The alike pairs, judged as [`find`] does, before they are joined into groups.
+pub fn pairs(wrongs: &mut [Wrong], mut run: impl FnMut(&str, &str) -> Option<String>) -> Vec<Pair> {
+    let mut pairs = Vec::new();
     for c in candidates(wrongs) {
         cross_run(wrongs, c, &mut run);
         if let Some(n) = agree(&wrongs[c.0], &wrongs[c.1]) {
             pairs.push((c, n));
         }
     }
-    group(wrongs, &pairs)
+    pairs
 }
 
 /// One report line per group: size, scenarios failed, then the first failed scenario and fact, then each member with its ids.
@@ -208,3 +220,120 @@ pub fn collect(
     }
     by.into_values().filter(|w| !w.ran.is_empty()).collect()
 }
+
+/// One line of `scenarios/alike.txt`: two wrong engines judged to be two mistakes
+/// that show one fact, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    /// The two names, in name order.
+    pub names: (String, String),
+    pub reason: String,
+    /// `file:line`.
+    pub at: String,
+}
+
+/// Parses `scenarios/alike.txt`: `NAME NAME reason` per line, `#` comments. A line
+/// with no reason, one that names a wrong engine twice and a pair listed twice are
+/// problems naming `file:N`.
+pub fn parse_listed(text: &str, file: &str) -> (Vec<Listed>, Vec<String>) {
+    let (mut out, mut problems): (Vec<Listed>, Vec<String>) = (Vec::new(), Vec::new());
+    for (n, l) in text.lines().enumerate() {
+        let l = l.trim();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        let at = format!("{file}:{}", n + 1);
+        let mut w = l.splitn(3, char::is_whitespace);
+        let (a, b) = (w.next().unwrap_or(""), w.next().unwrap_or(""));
+        let reason = w.next().unwrap_or("").trim();
+        if b.is_empty() || a == b {
+            problems.push(format!("{at}: want two different names and a reason"));
+        } else if reason.is_empty() {
+            problems.push(format!("{at}: {a} {b} needs a reason"));
+        } else {
+            let (a, b) = if a < b { (a, b) } else { (b, a) };
+            let names = (a.to_string(), b.to_string());
+            if out.iter().any(|x| x.names == names) {
+                problems.push(format!("{at}: {a} {b} listed twice"));
+            } else {
+                out.push(Listed {
+                    names,
+                    reason: reason.into(),
+                    at,
+                });
+            }
+        }
+    }
+    (out, problems)
+}
+
+/// Judges the alike pairs against the list: the groups the unlisted pairs join (for
+/// [`lines`]) and a problem for every listed line whose pair is no longer alike (a
+/// name that is gone, or two that now differ).
+pub fn unlisted(wrongs: &[Wrong], pairs: &[Pair], listed: &[Listed]) -> (Vec<Group>, Vec<String>) {
+    let key = |&((i, j), _): &Pair| {
+        let (a, b) = (wrongs[i].name.clone(), wrongs[j].name.clone());
+        if a < b { (a, b) } else { (b, a) }
+    };
+    let alike: BTreeSet<(String, String)> = pairs.iter().map(key).collect();
+    let stale = listed
+        .iter()
+        .filter(|l| !alike.contains(&l.names))
+        .map(|l| {
+            let gone = [&l.names.0, &l.names.1]
+                .into_iter()
+                .any(|n| !wrongs.iter().any(|w| &w.name == n));
+            let why = if gone {
+                "a wrong engine of that name is gone"
+            } else {
+                "they are no longer alike"
+            };
+            format!(
+                "{}: {} {}: {why}; remove the line",
+                l.at, l.names.0, l.names.1
+            )
+        })
+        .collect();
+    let open: Vec<Pair> = pairs
+        .iter()
+        .filter(|p| !listed.iter().any(|l| l.names == key(p)))
+        .copied()
+        .collect();
+    (group(wrongs, &open), stale)
+}
+
+/// Runs the mutation check over `results` (the clean corpus run) and finds the alike
+/// pairs: every wrong engine's runs, then each candidate pair on one another's
+/// scenarios. Needs a debug build (engine points live). Both `gx-ledger --alike` and the
+/// `alike_check` test read it.
+pub fn scan(root: &Path, pin: &Pin, results: &[RunResult]) -> (Vec<Wrong>, Vec<Pair>) {
+    let mut seen = Vec::new();
+    run::prove_recording(root, pin, results.to_vec(), &mut |m, p, f| {
+        seen.push((m.to_string(), p.to_string(), f));
+    });
+    let rows = Mutation::all()
+        .chain(Mutation::scoped().map(|(m, ids, _)| (m, ids)))
+        .map(|(m, ids)| {
+            (
+                m.to_string(),
+                ids.iter().map(|s| (*s).to_string()).collect(),
+            )
+        });
+    let mut wrongs = collect(rows, seen);
+    let pairs = pairs(&mut wrongs, |name, path| {
+        let m = Mutation::by_name(name)?;
+        run::run_mutant(root, pin, path, m).1
+    });
+    (wrongs, pairs)
+}
+
+/// `scenarios/alike.txt`, parsed; a missing file is a problem.
+pub fn read_listed(root: &Path) -> (Vec<Listed>, Vec<String>) {
+    match std::fs::read_to_string(root.join(FILE)) {
+        Ok(t) => parse_listed(&t, FILE),
+        Err(e) => (Vec::new(), vec![format!("{FILE}: {e}")]),
+    }
+}
+
+/// The list of pairs judged to be two mistakes (beside the ledger's other lists).
+pub const FILE: &str = "scenarios/alike.txt";

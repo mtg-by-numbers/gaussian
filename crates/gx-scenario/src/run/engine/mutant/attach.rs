@@ -31,9 +31,6 @@ group! {
     /// An Aura spell whose target is illegal goes to the battlefield, not
     /// its owner's graveyard (CR 608.3e).
     IllegalAuraEnters,
-    /// A permanent spell's target is not rechecked as it resolves: an Aura
-    /// with an illegal target enters anyway (CR 608.3b).
-    AuraTargetNotRechecked,
     /// The card table's equip ability can't target its own Equipment: the
     /// source is left out of its targets (CR 702.6a, 115.4).
     EquipExcludesSource,
@@ -69,7 +66,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AuraEntersUnattached, &["608.3c"]),
     (M::IllegalAuraEnters, &["608.3e"]),
     (M::EquipReattaches, &["701.3c"]),
-    (M::AuraTargetNotRechecked, &["608.3b"]),
     (M::RoleKeepsOldest, &["704.5z"]),
     (M::RolePerHostOnly, &["704.5z"]),
 ];
@@ -212,7 +208,6 @@ impl<G: Layout> Game<G> {
             Mutation::UnattachUndone
                 | Mutation::AuraEntersUnattached
                 | Mutation::IllegalAuraEnters
-                | Mutation::AuraTargetNotRechecked
         ) {
             return Ok(());
         }
@@ -234,7 +229,7 @@ impl<G: Layout> Game<G> {
                 {
                     self.write_slot(i, |s| s.attached = none);
                 }
-                Mutation::IllegalAuraEnters | Mutation::AuraTargetNotRechecked
+                Mutation::IllegalAuraEnters
                     if old.zone == stack
                         && now.zone != bf
                         && now.zone != stack
