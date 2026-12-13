@@ -31,6 +31,7 @@
 use gx_prog::spell::{Ability, Timing};
 use gx_state::event::EmitStore;
 use gx_state::zone;
+use gx_view::act_sets::{self, Reader};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
@@ -60,6 +61,12 @@ pub(crate) fn face_of<G: EmitStore, D: Buffer + ?Sized>(
     chars::ability_face(prog, copies, &s, v.chars, slot.into())
 }
 
+/// The broken-engine point that drops the granted abilities of mana sources.
+#[inline]
+fn mana_grants_ignored() -> bool {
+    gx_state::mutant::on("granted-mana-ability-ignored")
+}
+
 /// Ability `i` of the permanent in `slot` whose face is `at` ([`face_of`]),
 /// and whether it is printed: the face's own, else past them a granted one
 /// (`act_sets::ability_at`; CR 113.10a, 605.1a). A face-down permanent has
@@ -81,10 +88,90 @@ pub(crate) fn ability_in<'p, D: Buffer + ?Sized>(
     {
         return Some((ab, true));
     }
-    if gx_state::mutant::on("granted-mana-ability-ignored") {
+    if mana_grants_ignored() {
         return None;
     }
     gx_view::act_sets::ability_at(prog, &v, at, slot.into(), i).map(|ab| (ab, false))
+}
+
+/// One slot's abilities past its printed ones, read once for the indices a
+/// loop asks in turn (`act_sets::ability_at` decodes the granted ones from the
+/// first for each ask). A [`Reader`] is made at the first index past the
+/// printed ones when the caller will ask another; where none can be made,
+/// `ability_at` answers. It lives inside one slot's loop, which writes nothing
+/// to the board: never keep it longer. Stack only.
+pub(crate) struct Past(Option<Option<Reader>>);
+
+impl Past {
+    pub(crate) const fn new() -> Self {
+        Self(None)
+    }
+
+    /// [`ability_in`], the ability alone. `more`: the caller will ask another
+    /// index of this slot.
+    pub(crate) fn ability_in<'p, D: Buffer + ?Sized>(
+        &mut self,
+        d: &D,
+        prog: &'p dyn Program,
+        at: Option<(u16, u8)>,
+        (slot, i, more): (u16, u8, bool),
+    ) -> Option<Ability<'p>> {
+        let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
+        if printed.is_none() && mana_grants_ignored() {
+            return None;
+        }
+        self.get_with(d, prog, at, (slot, i, more), printed)
+    }
+
+    /// `act_sets::ability_at` of index `i`; `more` as for [`Self::ability_in`].
+    pub(crate) fn get<'p, D: Buffer + ?Sized>(
+        &mut self,
+        d: &D,
+        prog: &'p dyn Program,
+        at: Option<(u16, u8)>,
+        (slot, i, more): (u16, u8, bool),
+    ) -> Option<Ability<'p>> {
+        let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
+        self.get_with(d, prog, at, (slot, i, more), printed)
+    }
+
+    fn get_with<'p, D: Buffer + ?Sized>(
+        &mut self,
+        d: &D,
+        prog: &'p dyn Program,
+        at: Option<(u16, u8)>,
+        (slot, i, more): (u16, u8, bool),
+        printed: Option<Ability<'p>>,
+    ) -> Option<Ability<'p>> {
+        // A printed ability is suppressed when all are lost (CR 613.1f).
+        if printed.is_some() {
+            let flags = chars::flags_at(d.view().chars, usize::from(slot));
+            return printed.filter(|_| flags & chars::ch_flag::LOST_ALL == 0);
+        }
+        self.beyond(d, prog, at, (slot, i, more))
+    }
+
+    /// [`Self::get`] for an index the face prints no ability at: the granted
+    /// ones, then the basic land types' (CR 113.10a, 305.6).
+    pub(crate) fn beyond<'p, D: Buffer + ?Sized>(
+        &mut self,
+        d: &D,
+        prog: &'p dyn Program,
+        at: Option<(u16, u8)>,
+        (slot, i, more): (u16, u8, bool),
+    ) -> Option<Ability<'p>> {
+        let v = d.view();
+        if self.0.is_none() && !more {
+            return act_sets::ability_at(prog, &v, at, slot.into(), i);
+        }
+        let reader = self
+            .0
+            .get_or_insert_with(|| Reader::of(prog, &v, at, slot.into()));
+        match reader {
+            Some(r) => r.get(prog, at, i),
+            None => act_sets::ability_at(prog, &v, at, slot.into(), i),
+        }
+    }
 }
 
 /// The memo key of ability `i` of face `face` of `card`.

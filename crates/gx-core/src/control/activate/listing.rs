@@ -13,8 +13,6 @@ use super::bar::Bar;
 use super::{hand, operand, others, pay, plain, try_ready_in, walk};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, code};
-use gx_view::act_sets;
-use gx_view::derive::Buffer;
 
 /// Appends `seat`'s activations of class `cls` (`class::MANA` for mana
 /// abilities, `class::ACTIVATE` for the rest; `paying` lists mana abilities
@@ -126,6 +124,7 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         // A face-down permanent has none of its own, only granted ones.
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
         let (card, face) = at.unwrap_or((0, u8::MAX));
+        let mut past = plain::Past::new();
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
@@ -136,7 +135,7 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             if !(mana_class && memo.get(key).is_some()) {
                 let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
                 let own = printed.is_some();
-                let granted = || act_sets::ability_at(prog, &cx.d.view(), at, slot.into(), i);
+                let granted = || past.beyond(&*cx.d, prog, at, (slot, i, want != 0));
                 let Some(ab) = printed.or_else(granted) else {
                     break;
                 };

@@ -26,7 +26,7 @@ use super::super::super::{Ctx, GameStore, StepError};
 use super::super::bar::{self, Lost};
 use super::super::potential::has_tap_pool;
 use super::super::walk::decode_overflow_slot;
-use super::super::{SLOT_WORDS, ability_of, bits, try_controlled};
+use super::super::{SLOT_WORDS, bits, plain, try_controlled};
 use super::{Who, each_unordered, needs_candidates, payable_without, removes_self, tap};
 
 mod spare;
@@ -53,10 +53,12 @@ fn barrable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             decode_overflow_slot(cx, slot, true, false)
         };
         let mut halves = [false; 2];
+        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+        let mut past = plain::Past::new();
         while want != 0 && !(halves[0] && halves[1]) {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+            let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
                 break;
             };
             let [sacs, taps] = bar::lost_halves(&ab);
