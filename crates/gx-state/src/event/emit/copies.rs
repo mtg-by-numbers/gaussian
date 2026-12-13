@@ -185,7 +185,11 @@ impl<B: MarkOps> Regions<'_, B> {
         if o.stack_source != 0 {
             sl.counters_1 = o.amount;
         }
-        sl.stack_source = o.stack_source;
+        // Engine point: the copy of an ability names no source of its own.
+        sl.stack_source = match crate::mutant::on("copied-ability-source-dropped") {
+            true => 0,
+            false => o.stack_source,
+        };
         sl.stack_ability = o.stack_ability;
         sl.base = o.base;
         sl.status |= status::COPY;
