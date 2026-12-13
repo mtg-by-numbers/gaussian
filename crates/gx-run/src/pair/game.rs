@@ -28,10 +28,10 @@ use gx_policy::Ctx as PolCtx;
 use gx_policy::seed::decision_seed;
 use gx_prog::format::{FORMATS, FormatId};
 use gx_state::journal::{FullLog, Journal, NoJournal};
+use gx_state::play::scratch::Scratch;
+use gx_state::play::store;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_state::store::n4;
 use gx_view::derive::Buffer;
 
 use crate::pair::arm::{Arm, Pos};
@@ -40,11 +40,11 @@ use crate::pair::train::{Asked, Trainer};
 use crate::pair::{cost, live as lv};
 
 /// The store the four-seat layout is built for.
-pub type St = n4::Store;
+pub type St = store::Store;
 /// Its `derived` buffer.
-pub type Dv = n4::Derived;
+pub type Dv = store::Derived;
 /// Seats of the four-seat layout.
-pub const N: usize = n4::N;
+pub const N: usize = store::N;
 /// The format row every game plays.
 const FORMAT: u8 = FormatId::Commander as u8;
 /// Where the header keeps the seats that left (CR 800.4a).
@@ -70,7 +70,7 @@ pub struct Tables {
     /// Each deck's commander.
     pub commanders: [u16; N],
     /// The game's seat count, 2 to [`N`] (`--game-seats`, issue #4180): seat
-    /// `k < seats` plays deck `k`; the layout stays n4 and the rest are empty.
+    /// `k < seats` plays deck `k`; the layout's other seats are empty.
     pub seats: usize,
     /// Where the lists came from, for the output header.
     pub source: Source,
@@ -133,14 +133,14 @@ fn missing(m: &Missing) -> String {
     }
 }
 
-/// The four Commander decks `gx-bench`'s benches play.
+/// The four Commander decks `gx-bench`'s benches play; the first two in the two-seat build.
 pub fn fixed() -> Result<Tables, String> {
     let c = real_cmdr::load_fixed().map_err(|m| missing(&m))?;
     Ok(Tables {
         facts: facts_of(&c.book, &c.oracle_ids)?,
         book: c.book,
-        decks: c.decks,
-        commanders: c.commanders,
+        decks: core::array::from_fn(|k| c.decks[k].clone()),
+        commanders: core::array::from_fn(|k| c.commanders[k]),
         seats: N,
         source: Source::Fixed,
         standins: Stamp::none(N),

@@ -14,15 +14,15 @@ use gx_prog::format::FormatId;
 use gx_state::event::emit::frame::NONE_BELOW;
 use gx_state::event::{EmitStore, Event, EventKind, emit, open_mark};
 use gx_state::journal::{NoJournal, Undo};
+use gx_state::play::scratch::Scratch;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos};
 use gx_view::ce::part::Program;
 
-pub type St = gx_state::store::n4::Store;
-pub type Dv = gx_state::store::n4::Derived;
-pub const N: usize = gx_state::store::n4::N;
+pub type St = gx_state::play::store::Store;
+pub type Dv = gx_state::play::store::Derived;
+pub const N: usize = gx_state::play::store::N;
 
 const SEED: u64 = 3;
 const TURN_CAP: u32 = 40;
@@ -283,7 +283,7 @@ fn emit_one(g: &mut St, d: &mut Dv, ev: &Event) -> bool {
 
 /// The slot owned by `seat` whose commander marker is set, if any.
 fn commander_of(g: &St, seat: usize) -> Option<u16> {
-    (0..gx_state::store::n4::S as u16).find(|&s| {
+    (0..gx_state::play::store::S as u16).find(|&s| {
         let x = &g.slots[usize::from(s)];
         x.zone != zone::NONE && usize::from(x.owner()) == seat && x.cmdr & 3 != 0
     })

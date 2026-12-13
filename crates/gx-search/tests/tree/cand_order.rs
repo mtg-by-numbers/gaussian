@@ -20,7 +20,7 @@ use gx_search::tree::key::{Cands, EdgeKey, candidates_in, key};
 use gx_search::tree::pay::Ask;
 use gx_search::tree::rank::Ranker;
 use gx_search::tree::scored::{Held, wider};
-use gx_state::store::n4;
+use gx_state::play::store;
 use gx_state::zone;
 
 const ME: u8 = 0;
@@ -36,7 +36,7 @@ struct Board {
 /// 2's too. Seat 2 has the least life.
 fn board() -> Board {
     let mut g = Box::new(St::EMPTY);
-    let bf = zone::battlefield(n4::N);
+    let bf = zone::battlefield(store::N);
     let mut size = [0u32; 16];
     #[allow(clippy::needless_range_loop)]
     for i in 0..=usize::from(BIG) {

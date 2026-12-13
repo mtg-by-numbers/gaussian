@@ -17,17 +17,17 @@ use gx_prog::subtype_kinds::ty;
 use gx_state::event::{Event, mana};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::{scratch::Scratch, store as lay};
 use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_state::store::{ObjRef, n4};
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Program};
 
 use gx_run::mistakes::{Arms, SeatCounts, Tracker, table};
 
-type St = n4::Store;
-type Dv = n4::Derived;
-const N: usize = n4::N;
+type St = lay::Store;
+type Dv = lay::Derived;
+const N: usize = lay::N;
 
 const MOSS: u16 = 1;
 const BEAR: u16 = 2; // {G} 2/2 creature

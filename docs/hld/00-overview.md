@@ -99,7 +99,7 @@ not listed here does not exist.
 | | `event` | event kinds, write-sets, `emit`, event batches | `event` |
 | | `journal` | `NoJournal`, `Undo`, `Full`; the undo mark and mark buffer | `event` |
 | | `fork` | the live-bytes fork of every store and `derived` region | `table` |
-| | `play` | **planned** (D30): the play layout, the one layout the crates outside the core name (`n4`, or `n2` under the two-seat build) | `table` |
+| | `play` | the play layout, the one layout the crates outside the core name: `n4`, or `n2` under the Cargo feature `two-seat` (the two-seat build, D30) | `table` |
 | | `facts` | the registry of the facts word and seat facts: fields, carry mask, designation ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `rng` | `ChanceSource`: `Rng` live, `Tape` scripted, `Search`; `Chance` events | `event`, `op` |
 | | `scratch` | the per-thread `Scratch` layout (walk, solver, staging) | `table` |

@@ -26,7 +26,7 @@ use gx_policy::seed;
 use gx_search::determinise::Redeal;
 use gx_search::eval::{COUNT, Evaluator, Mixer, Normalise, Signal, signals};
 use gx_search::sim::{Config, SEATS};
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use gx_view::ce::part::Program;

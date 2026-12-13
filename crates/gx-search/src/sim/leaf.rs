@@ -48,7 +48,7 @@ use gx_core::control::GAME_OVER_FLAG;
 use gx_core::control::activate::MAX_ABILITIES;
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::verify::TAIL_OWED;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use gx_view::ce::part::Program;

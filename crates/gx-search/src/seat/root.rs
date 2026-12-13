@@ -59,9 +59,9 @@
 
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{DerivedRegions, EmitDerived};
-use gx_state::fork::n4;
-use gx_state::scratch::n4::Scratch;
-use gx_state::store::n4 as lay;
+use gx_state::play::fork;
+use gx_state::play::scratch::Scratch;
+use gx_state::play::store as lay;
 use gx_view::derive::{self, DeriveError, Program, ViewId};
 use gx_view::seat_view::{self, PUBLIC_STATUS};
 
@@ -225,7 +225,7 @@ impl SeatRoot {
     ) -> Result<Fenced, Unmade> {
         let Truth { g, d } = root.truth;
         if sight != Sight::Masked {
-            n4::fork(g, d, &mut self.g, &mut self.d);
+            fork::fork(g, d, &mut self.g, &mut self.d);
             self.seat = root.answerer();
             self.lists = Lists::Exact;
             self.dealable = true;
@@ -253,7 +253,7 @@ impl SeatRoot {
         self.lists = lists;
         self.dealable = false;
         let (sg, sd) = (&mut *self.g, &mut *self.d);
-        n4::fork(g, d, sg, sd);
+        fork::fork(g, d, sg, sd);
         let refused = self.re.check_marks(sg, seat).err();
         let status_cleared = clear_status(sg, sd, seat);
         let frame_bits =

@@ -47,7 +47,7 @@ use gx_policy::seed::{self, tag};
 use gx_policy::{Ctx as PolCtx, Policy, answer_with_names};
 use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 

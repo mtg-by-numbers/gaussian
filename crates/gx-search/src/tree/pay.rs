@@ -42,7 +42,7 @@ use gx_state::event::EmitStore;
 use gx_state::event::emit::cast_as;
 use gx_state::event::mana as unit;
 use gx_state::journal::NoJournal;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 use gx_view::seat_view::PUBLIC_STATUS;

@@ -23,10 +23,10 @@ use gx_blob::redact::{N4, redact};
 use gx_search::determinise::{Redeal, world_seed};
 use gx_search::seat::root::{Fenced, Lists, SeatRoot};
 use gx_state::event::emit::{CHOOSE_KIND, MAX_SETS, RESOLVE_KIND, choose_pick, frame, set_tail};
-use gx_state::fork::n4 as fk;
+use gx_state::play::fork as fk;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve};
-use gx_state::store::n4::S;
+use gx_state::play::store::S;
 use gx_view::derive::Buffer;
 use gx_view::seat_view::{self, PUBLIC_STATUS};
 

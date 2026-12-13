@@ -16,7 +16,8 @@ use gx_core::legal::{self, class};
 use gx_search::determinise::{Dv, Redeal, St, world_seed};
 use gx_search::sim::{Config, MAX_CANDIDATES};
 use gx_search::tree::key::{EdgeKey, candidates, key};
-use gx_state::store::{ObjRef, n4};
+use gx_state::play::store as lay;
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, ZoneKind};
 
 use super::SEED;
@@ -122,7 +123,7 @@ fn bench() -> Option<Bench> {
 /// Makes two battlefield slots one seat controls two copies of one card with
 /// no public state, and returns them with a third battlefield permanent.
 fn twins(g: &mut St) -> Option<(u16, u16, u16, u8)> {
-    let bf = zone::battlefield(n4::N);
+    let bf = zone::battlefield(lay::N);
     let mut first: [Option<u16>; 8] = [None; 8];
     let mut pair: Option<(u16, u16, u8)> = None;
     let mut all: Vec<u16> = Vec::new();
@@ -172,7 +173,7 @@ fn identical_public_state_is_one_edge() {
         return;
     };
     assert_eq!(
-        zone::kind(b.g.slots[usize::from(b.a)].zone, n4::N),
+        zone::kind(b.g.slots[usize::from(b.a)].zone, lay::N),
         ZoneKind::Battlefield
     );
     for (label, dec, codes) in [

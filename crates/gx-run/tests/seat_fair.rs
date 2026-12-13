@@ -38,7 +38,7 @@ use gx_run::pair::search_arm::{self, Kind, Walk};
 use gx_search::sim::walk::searched;
 use gx_search::sim::{Config, Never, Root, SearchCtx};
 use gx_search::tree;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 
 /// The game seed every test plays.
 const SEED: u64 = 0x5ea7_fa17;

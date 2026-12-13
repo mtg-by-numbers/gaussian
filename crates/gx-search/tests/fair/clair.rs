@@ -4,7 +4,7 @@
 
 use gx_search::clair::{Sight, redeal};
 use gx_search::determinise::{Redeal, world_seed};
-use gx_state::fork::n4 as fk;
+use gx_state::play::fork as fk;
 use gx_state::zone::{self, ZoneKind};
 
 use super::roots::{Dv, Fixture, N, St};

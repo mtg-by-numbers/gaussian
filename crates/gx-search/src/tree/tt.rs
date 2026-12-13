@@ -11,7 +11,7 @@
 //! measure it.
 //!
 //! The key is [`key`](Tt::key): a copy of the world through
-//! [`copy_store`](gx_state::fork::n4::copy_store), every slot hidden from the
+//! [`copy_store`](gx_state::play::fork::copy_store), every slot hidden from the
 //! searching seat redacted to the unknown card
 //! ([`redact_slots`](gx_view::seat_view::redact_slots)), the header generator
 //! reset, and the canonical state's
@@ -30,7 +30,7 @@
 
 use gx_core::control::loops::fingerprint_redacted;
 use gx_prog::spell::tally::Clamp;
-use gx_state::fork::n4;
+use gx_state::play::fork;
 
 use crate::determinise::St;
 use crate::sim::SEATS;
@@ -116,7 +116,7 @@ impl Tt {
     /// Zero-copy when called via [`Tt::key_mut`]; `key` copies once into
     /// `self.scratch` for immutable callers (e.g. the root).
     pub fn key(&mut self, g: &St, clamp: &Clamp, searching: u8) -> u64 {
-        n4::copy_store(g, &mut self.scratch);
+        fork::copy_store(g, &mut self.scratch);
         fingerprint_redacted(&mut *self.scratch, clamp, searching, SEATS)
     }
 

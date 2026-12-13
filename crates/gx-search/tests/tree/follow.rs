@@ -19,8 +19,8 @@ use gx_search::tree::Searcher;
 use gx_search::tree::follow::{Follow, Live};
 use gx_search::tree::macros::Variant;
 use gx_state::event::EmitStore;
-use gx_state::scratch::n4::Scratch;
-use gx_state::store::n4 as lay;
+use gx_state::play::scratch::Scratch;
+use gx_state::play::store as lay;
 use gx_state::zone;
 
 use super::pay::{answer, plan_edges, plans_at, played_on, source_set};

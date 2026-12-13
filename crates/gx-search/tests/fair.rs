@@ -29,7 +29,7 @@ mod world;
 
 use gx_search::determinise::{Dealt, Redeal, Refused, world_seed};
 use gx_state::event::rollback;
-use gx_state::fork::n4 as fk;
+use gx_state::play::fork as fk;
 use gx_state::journal::Undo;
 use gx_state::zone;
 use roots::{Dv, Fixture, N, Root, St};

@@ -18,8 +18,8 @@ use gx_core::control::game::{self, Options};
 use gx_core::control::{Decision, DecisionKind, Env, Outcome, StepError, StoreRng};
 use gx_state::event::EmitStore;
 use gx_state::journal::Full;
+use gx_state::play::store as lay;
 use gx_state::rng::Xoshiro256;
-use gx_state::store::n4 as lay;
 use gx_view::ce::part::Program;
 
 mod deferred;
@@ -46,7 +46,7 @@ pub type St = lay::Store;
 /// Its `derived`.
 pub type Dv = lay::Derived;
 /// Its `Scratch`.
-pub use gx_state::scratch::n4::Scratch;
+pub use gx_state::play::scratch::Scratch;
 /// Seats of the layout.
 pub const N: usize = lay::N;
 

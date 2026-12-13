@@ -31,10 +31,10 @@ use crate::clair::Sight;
 use gx_policy::seed::{self, tag};
 use gx_state::event::facet;
 use gx_state::event::{DerivedRegions, EmitDerived, EmitStore};
-use gx_state::fork::n4;
+use gx_state::play::fork;
+use gx_state::play::store as lay;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::n4 as lay;
 use gx_state::zone::{self, ZoneKind};
 use gx_view::chars::adopt;
 use gx_view::derive::{Buffer, Source};
@@ -199,7 +199,7 @@ impl Redeal {
         ws: u64,
     ) -> Result<Dealt, Refused> {
         self.cache_stamp = 0;
-        n4::fork(root_g, root_d, g, d);
+        fork::fork(root_g, root_d, g, d);
         self.check_marks(g, seat)?;
         let (hidden, moved) = self.deal_identities(g, seat, ws);
         reseed_chance(g, ws);
@@ -231,7 +231,7 @@ impl Redeal {
             && self.cache_seat == seat
             && self.cache_sight == self.sight
             && self.cache_move_rows == self.move_rows;
-        n4::fork(root_g, root_d, g, d);
+        fork::fork(root_g, root_d, g, d);
         let (hidden, moved) = if hit {
             self.deal_from_cache(g, ws)
         } else {

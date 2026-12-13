@@ -26,7 +26,7 @@ use gx_search::sim::walk::{self, At};
 use gx_search::sim::world::World;
 use gx_search::sim::{Config, Never, Root, SEATS, SearchCtx, Settle, flat};
 use gx_search::tree::Searcher;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_view::ce::part::Program;
 
 use super::{SEED, outcome, roots};

@@ -2,9 +2,9 @@
 
 use super::{Redeal, St};
 use gx_state::event::EmitStore;
+use gx_state::play::store as lay;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::n4 as lay;
 
 /// Owners dealt: the layout's seats. A slot owned past them is not dealt.
 pub(crate) const OWNERS: usize = lay::N;

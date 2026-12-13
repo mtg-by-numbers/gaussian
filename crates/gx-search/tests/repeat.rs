@@ -23,14 +23,14 @@ use gx_search::tree;
 use gx_state::event::Event;
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
-use gx_state::store::n4;
+use gx_state::play::scratch::Scratch;
+use gx_state::play::store;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::Buffer as _;
 
-type St = n4::Store;
-type Dv = n4::Derived;
+type St = store::Store;
+type Dv = store::Derived;
 type J = NoJournal;
 
 const FILLER: u16 = 1;

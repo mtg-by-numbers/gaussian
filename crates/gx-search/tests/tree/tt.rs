@@ -27,7 +27,7 @@ use gx_search::tree::tt::Tt;
 use gx_search::tree::{Outcome, Searcher};
 use gx_prog::spell::tally::{CASTS, Clamp};
 use gx_state::event::EmitStore;
-use gx_state::fork::n4;
+use gx_state::play::fork;
 
 use super::roots;
 use super::{GATE, SEED, outcome};
@@ -279,7 +279,7 @@ fn key_tells_a_tally_threshold_apart_under_the_programs_cap() {
     let seat = r.dec.answerer;
     let mut tt = Tt::new(64);
     let mut g = Box::new(St::EMPTY);
-    n4::copy_store(&r.g, &mut g);
+    fork::copy_store(&r.g, &mut g);
     let id = usize::from(CASTS);
     let s = usize::from(seat);
     g.regions().history[s][id] = 1;

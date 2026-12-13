@@ -142,7 +142,10 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
     let session = Session::new(book, names, setup)?;
-    let tokens: [String; N] = [token()?, token()?, token()?, token()?];
+    let mut tokens: [String; N] = Default::default();
+    for t in &mut tokens {
+        *t = token()?;
+    }
     let gi = host.add(&a.game, session, tokens.clone());
     let shared = Shared::new(host);
     net::start_bots(&shared);

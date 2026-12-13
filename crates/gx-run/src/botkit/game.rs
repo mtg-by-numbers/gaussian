@@ -8,15 +8,15 @@ use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, 
 use gx_core::legal;
 use gx_encode::facts::CardFacts;
 use gx_state::journal::NoJournal;
+use gx_state::play::scratch::Scratch;
+use gx_state::play::store;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
-use gx_state::store::n4;
 use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, View};
 
-pub(super) type St = n4::Store;
-type Dv = n4::Derived;
-pub(super) const N: usize = n4::N;
+pub(super) type St = store::Store;
+type Dv = store::Derived;
+pub(super) const N: usize = store::N;
 
 /// Mono-coloured Commander lists of fully lowered cards, by Oracle id.
 const DECKS: &str = include_str!("decks.tsv");

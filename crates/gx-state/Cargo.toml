@@ -9,6 +9,11 @@ publish = false
 # Every tests/*.rs is a module of one binary, tests/main.rs (tools/static/test_binaries.py).
 autotests = false
 
+[features]
+# The two-seat build (D30): `gx_state::play` names the `n2` layout in place of `n4`. Off by default;
+# command line only (`--features gx-state/two-seat`), never enabled by a manifest.
+two-seat = []
+
 [dependencies]
 
 [dev-dependencies]

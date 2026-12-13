@@ -9,7 +9,7 @@ use gx_search::tree::Searcher;
 use gx_search::tree::key::MACRO;
 use gx_search::tree::macros::{NO_STEP, Variant, macro_step};
 use gx_state::journal::NoJournal;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 
 use super::roots::{self, St};
 

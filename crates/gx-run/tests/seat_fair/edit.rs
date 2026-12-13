@@ -15,7 +15,7 @@ use gx_state::event::emit::{CHOOSE_KIND, MAX_SETS, RESOLVE_KIND, choose_pick, fr
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve};
-use gx_state::store::n4::S;
+use gx_state::play::store::S;
 use gx_state::zone;
 use gx_view::seat_view::{self, PUBLIC_STATUS};
 

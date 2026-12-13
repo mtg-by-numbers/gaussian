@@ -73,7 +73,7 @@ use gx_run::judge::{self, Playouts, candidates};
 use gx_run::pair::{game, search_arm, stats};
 use gx_search::sim::leaf::{Leaf, POT, signals, value_with};
 use gx_search::sim::walk::searched;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_state::zone;
 use metrics::Mean;
 use rows::{settle, sibling_point};

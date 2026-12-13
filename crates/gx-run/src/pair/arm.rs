@@ -14,11 +14,11 @@ use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
 use gx_policy::Policies;
 use gx_policy::{Attach, Policy, answer_with_facts};
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
-use crate::pair::game::{Dv, St};
+use crate::pair::game::{Dv, N, St};
 use crate::pair::{clair_arm, search_arm};
 
 /// The position an arm answers from: the store, the `derived` buffer, the
@@ -197,7 +197,7 @@ pub fn check_seats(name: &str, seats: usize) -> Result<(), String> {
     }
 }
 
-/// Four fresh arms, one per seat: `candidate` at seat `seat`, `field` at the
+/// Fresh arms, one per seat of the layout: `candidate` at seat `seat`, `field` at the
 /// other three.
 ///
 /// Each is its own instance, so each is reset for its own seat and no arm
@@ -209,8 +209,8 @@ pub fn table<'p>(
     seat: usize,
     program: &'p dyn Program,
     facts: &'p CardFacts,
-) -> Result<[Box<dyn Arm + 'p>; 4], String> {
-    let names: [&str; 4] = core::array::from_fn(|s| if s == seat { candidate } else { field });
+) -> Result<[Box<dyn Arm + 'p>; N], String> {
+    let names: [&str; N] = core::array::from_fn(|s| if s == seat { candidate } else { field });
     seated(policies, names, program, facts)
 }
 
@@ -228,15 +228,15 @@ pub fn seated_for<'p>(
         .collect()
 }
 
-/// Four fresh arms, one per seat: `names[s]` at seat `s`, built in seat
+/// Fresh arms, one per seat of the layout: `names[s]` at seat `s`, built in seat
 /// order, each its own instance as in [`table`].
 pub fn seated<'p>(
     policies: &Policies,
-    names: [&str; 4],
+    names: [&str; N],
     program: &'p dyn Program,
     facts: &'p CardFacts,
-) -> Result<[Box<dyn Arm + 'p>; 4], String> {
+) -> Result<[Box<dyn Arm + 'p>; N], String> {
     seated_for(policies, &names, program, facts)?
         .try_into()
-        .map_err(|_| "four arms".to_owned())
+        .map_err(|_| format!("{N} arms"))
 }

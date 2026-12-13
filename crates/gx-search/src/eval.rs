@@ -54,7 +54,7 @@ use std::sync::Arc;
 use gx_encode::SeatView;
 use gx_encode::facts::CardFacts;
 use gx_encode::view::Board;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::chars;
 

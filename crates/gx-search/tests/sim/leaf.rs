@@ -19,9 +19,9 @@ use gx_search::sim::leaf::{
 use gx_search::sim::{Config, SEATS};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_state::store::n4 as lay;
+use gx_state::play::store as lay;
 use gx_view::ce::part::NoProgram;
 
 type St = lay::Store;

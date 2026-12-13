@@ -3,9 +3,9 @@
 
 use super::roots::{Dv, N, St};
 use gx_search::determinise::{Dealt, Redeal, Refused, reseed_chance};
-use gx_state::fork::n4 as fk;
+use gx_state::play::fork as fk;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::ChEntry;
 use gx_view::ce::part::Program;
@@ -40,7 +40,7 @@ pub fn world(
     s: Steps,
 ) -> Result<Dealt, Refused> {
     let (g, d) = out;
-    gx_state::fork::n4::fork(root.0, root.1, g, d);
+    gx_state::play::fork::fork(root.0, root.1, g, d);
     if s.marks {
         re.check_marks(g, seat)?;
     }

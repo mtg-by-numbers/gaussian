@@ -18,7 +18,7 @@ use gx_search::sim::leaf::Leaf;
 use gx_search::sim::{Config, Never, Root, SEATS, SearchCtx, flat};
 use gx_search::tree::{Outcome, Searcher};
 use gx_simd::Level;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 
 use super::{SEED, perm, roots};
 

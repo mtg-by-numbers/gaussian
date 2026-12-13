@@ -67,6 +67,7 @@ files! {
     monstrous = "monstrous.rs",
     mutant_switch = "mutant_switch.rs",
     patch_pool = "patch_pool.rs",
+    play_layout = "play_layout.rs",
     push_spell_damaged = "push_spell_damaged.rs",
     reselect_attack_fold = "reselect_attack_fold.rs",
     review_fixc = "review_fixc.rs",

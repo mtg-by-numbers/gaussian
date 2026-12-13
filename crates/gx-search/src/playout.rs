@@ -62,11 +62,11 @@ use gx_encode::facts::CardFacts;
 use gx_policy::seed::{self, tag};
 use gx_policy::{Attach, Ctx as PolCtx, Policy, answer_with_facts};
 use gx_state::event::{EmitStore, Event, open_mark, rollback};
-use gx_state::fork::n4 as fk;
 use gx_state::journal::{Journal, NoJournal, Undo};
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::fork as fk;
+use gx_state::play::scratch::Scratch;
+use gx_state::play::store as lay;
 use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_state::store::n4 as lay;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 

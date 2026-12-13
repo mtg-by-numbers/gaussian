@@ -26,11 +26,11 @@ use gx_policy::{Ctx as PolCtx, Random, answer_with_names};
 use gx_prog::format::FormatId;
 use gx_search::playout::{Cfg, Child, POT, Plan, Planner, Root};
 use gx_state::event::{EmitStore, Event, emit};
-use gx_state::fork::n4 as fk;
+use gx_state::play::fork as fk;
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
-use gx_state::store::n4 as lay;
+use gx_state::play::scratch::Scratch;
+use gx_state::play::store as lay;
 use gx_view::ce::part::Program;
 
 /// The HB8 checks: the printed card facts the walk hands its rollouts.

@@ -55,7 +55,7 @@ use gx_log::game::End;
 use gx_log::train::{self as rec, Ending, Header, Shape};
 use gx_search::sim::leaf::POT;
 use gx_search::tree::Outcome;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 

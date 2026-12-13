@@ -24,13 +24,13 @@ use gx_prog::format::FormatId;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::frame::NONE_BELOW;
 use gx_state::journal::NoJournal;
+use gx_state::play::scratch::Scratch;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::Program;
 
-pub type St = gx_state::store::n4::Store;
-pub type Dv = gx_state::store::n4::Derived;
-pub const N: usize = gx_state::store::n4::N;
+pub type St = gx_state::play::store::Store;
+pub type Dv = gx_state::play::store::Derived;
+pub const N: usize = gx_state::play::store::N;
 
 const SEED: u64 = 3;
 const TURN_CAP: u32 = 40;
@@ -299,5 +299,5 @@ fn take(g: &St, d: &Dv, dec: Decision, codes: &[u32], label: String) -> Root {
 
 /// Whether two stores hold the same live bytes.
 pub fn same_store(a: &St, b: &St) -> bool {
-    gx_state::fork::n4::live_eq(a, b)
+    gx_state::play::fork::live_eq(a, b)
 }

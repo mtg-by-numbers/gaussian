@@ -49,9 +49,9 @@ use gx_search::tree::pay::{self, Facts};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::cast_as;
 use gx_state::journal::NoJournal;
+use gx_state::play::scratch::Scratch;
+use gx_state::play::store as lay;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
-use gx_state::store::n4 as lay;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
@@ -288,7 +288,7 @@ fn measure(
         report.approx += 1;
         locked_total(&spell, &[0; 8])
     };
-    gx_state::fork::n4::fork(&w.g, &w.d, &mut w.fg, &mut w.fd);
+    gx_state::play::fork::fork(&w.g, &w.d, &mut w.fg, &mut w.fd);
     let mut cands = [Cand::EMPTY; MAX_CANDS];
     let mut sigs = [[0u64; 2]; MAX_CANDS];
     let mut held = [(FACE_DOWN_COST, false); pay::MAX_HELD];

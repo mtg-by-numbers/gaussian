@@ -25,7 +25,7 @@ use gx_search::sim::{Config, Never, Root, SEATS, SearchCtx, flat};
 use gx_search::tree::Searcher;
 use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_view::ce::part::Program;
 
 use super::{perm, roots};

@@ -21,14 +21,14 @@ use gx_search::tree::{self, in_force::in_force};
 use gx_state::event::Event;
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
-use gx_state::store::n4;
+use gx_state::play::scratch::Scratch;
+use gx_state::play::store;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::Buffer as _;
 use gx_view::ce::part::{Face, Filter, Op as P, Part, Program, Static, layer};
 
-type St = n4::Store;
-type Dv = n4::Derived;
+type St = store::Store;
+type Dv = store::Derived;
 
 const CREATURE: u64 = 1 << 3;
 const ANIM: u16 = 2;
