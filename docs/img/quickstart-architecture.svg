@@ -6,9 +6,9 @@
 
 <!-- Band 1: Build time (left) -->
 <rect x="10" y="14" width="606" height="86" rx="10" class="c1b"/>
-<rect x="20" y="6" width="304" height="16" rx="3" class="chip"/><text x="24" y="18" class="s c1t">Build time · Oracle text to immutable program</text>
+<rect x="20" y="6" width="328" height="16" rx="3" class="chip"/><text x="24" y="18" class="s c1t">Build time · oracle-grammar to immutable program</text>
 
-<rect x="24" y="34" width="112" height="48" rx="6" class="c1n"/><text x="80" y="54" text-anchor="middle" class="b">gx-front</text><text x="80" y="70" text-anchor="middle" class="mu">Oracle grammar</text>
+<rect x="24" y="34" width="112" height="48" rx="6" class="c1n"/><text x="80" y="54" text-anchor="middle" class="b">gx-front</text><text x="80" y="70" text-anchor="middle" class="mu">oracle-grammar</text>
 <path d="M136 58H166" class="ln" marker-end="url(#qsa1-a)"/>
 <rect x="166" y="34" width="100" height="48" rx="6" class="c1n"/><text x="216" y="54" text-anchor="middle" class="b">gx-ir</text><text x="216" y="70" text-anchor="middle" class="mu">typed IR</text>
 <path d="M266 58H296" class="ln" marker-end="url(#qsa1-a)"/>

@@ -2,7 +2,9 @@
 
 `gaussian` is a rules-first Magic: The Gathering engine suite in Rust where every rule of the Comprehensive Rules (pin `2026-11-06`, <!--num ledger.ids-->3,329<!--/num--> ids) maps to exactly one module and counts as followed only when a passing scenario fails on a deliberately wrong engine. The runtime splits into a `no_std`, zero-allocation core operating on pointer-free `Copy` state and checked edge crates for replication, search, serving, and verification.
 
-![gaussian suite architecture: build-time crates compile Oracle text into gx-prog; no_std zero-alloc core crates step games; signed-off edge crates handle replication, search, serving and proof, aligned beside specs, step loop, and gx-alloc.](img/quickstart-architecture.svg)
+![gaussian suite architecture: build-time crates consume oracle-grammar into gx-prog; no_std zero-alloc core crates step games; signed-off edge crates handle replication, search, serving and proof, aligned beside specs, step loop, and gx-alloc.](img/quickstart-architecture.svg)
+
+> **Front end powered by [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar):** `gaussian` never hand-scripts card definitions or parses raw English inside the runtime. Every card enters through pinned, immutable, SHA-verified **face releases** from [`vishvananda/oracle-grammar`](https://github.com/vishvananda/oracle-grammar) (Apache-2.0), which parses Oracle text into structured `oracle-ir` and refuses ambiguous text rather than guessing; `gx-front` absorbs schema churn into `gx-ir`, and `gx-compile` emits immutable 8-byte `gx-prog` ops ([02](hld/02-ir-program-filters.md)).
 
 ## Repository layout
 
@@ -21,7 +23,7 @@ All 23 workspace crates follow a strict acyclic dependency graph ([`Cargo.toml`]
 <!-- main-table -->
 | Tier | Crate | Target | Role | Doc |
 |---|---|---|---|---|
-| Build | `gx-front` | `std` | Oracle grammar parser into typed IR; test-only toggles | [02](hld/02-ir-program-filters.md) |
+| Build | `gx-front` | `std` | Lowers [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) face releases into typed IR | [02](hld/02-ir-program-filters.md) |
 | Build | `gx-ir` | `std` | Typed card definition and ability intermediate representation | [02](hld/02-ir-program-filters.md) |
 | Build | `gx-compile` | `std` | IR lowering, filter compilation, static program table emitter | [02](hld/02-ir-program-filters.md) |
 | Core | `gx-prog` | `no_std` | Immutable 8-byte `op` words, card definitions, filters, formats | [02](hld/02-ir-program-filters.md) |
@@ -59,7 +61,7 @@ flowchart TD
   ST -->|"Canonical snapshot"| BLOB["gx-blob / gx-encode"]:::data
 ```
 
-1. **Card compilation (`gx-front` -> `gx-ir` -> `gx-compile` -> `gx-prog`)**: Oracle text parses into typed IR (`gx-front` covers <!--num census.cards-->31,593<!--/num--> unique cards in the census) and lowers into fixed 8-byte `op` words, filters, and immutable card definitions (`gx-prog`).
+1. **Card compilation ([`oracle-grammar`](https://github.com/vishvananda/oracle-grammar) -> `gx-front` -> `gx-ir` -> `gx-compile` -> `gx-prog`)**: Upstream [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) parses Oracle text into pinned **face releases** (covering <!--num census.cards-->31,593<!--/num--> unique cards in the census); `gx-front` lowers accepted readings into typed `gx-ir`, and `gx-compile` emits fixed 8-byte `op` words, filters, and immutable card definitions (`gx-prog`).
 2. **One transition (`step()` / `act()`)**: `gx-core` executes ability `op` sequences against frames on the `control stack`, runs `CR 614` replacement effects, and mutates state exclusively through `emit` in `gx-state`.
 3. **Incremental refresh (`derive()`)**: Each `emit` call updates compact store facets and sets dirty bits instead of eagerly recomputing continuous effects (`CR 613`); `gx-view` recomputes only invalidated slices of `chars`, trigger indexes, and replacement indexes when read.
 4. **Crossing the edge**: Forks clone `store` and `derived` directly without touching `Scratch`; `gx-blob` serializes redacted, order-canonical state snapshots for clients, replays (`gx-log`), search evaluators (`gx-encode` / `gx-infer`), and lockstep reference-engine comparisons (`gx-oracle`).
