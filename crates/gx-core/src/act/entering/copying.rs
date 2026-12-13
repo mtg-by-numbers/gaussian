@@ -33,6 +33,7 @@ use gx_view::ce::part::{copy_val, layer};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
+use super::aura::Outcome;
 use super::{chosen, grant, insert, own};
 use crate::chosen::ENTRY_COPY_LINK;
 use crate::replace::{ReplError, Rows};
@@ -363,6 +364,68 @@ where
     Ok(())
 }
 
+/// Whether the entering move `mi` of `rows` ends before its entry is staged: its object is
+/// removed with the rest of its name ([`super::remove_all::check`]), or it is a copy of an Aura
+/// with nothing to enchant ([`copied_aura`]).
+fn gone<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (si, mi, first, at): (usize, usize, usize, usize),
+    last: Option<u32>,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let mv = *rows.ev.get(mi).ok_or(ReplError::Staging)?;
+    let face = super::meld::face(rows.rows(), &mv);
+    Ok(super::remove_all::check(g, d, pcx, (si, face), &mv)?
+        || !copied_aura(g, d, pcx, rows, (mi, first, at), last)?)
+}
+
+/// What a copy of the Aura value `v` does to the move `mi` of `rows` (CR 707.5, 303.4f, 303.4g),
+/// its record at `first..at` and the last copied value `last`. A legal object to enchant stages the pending host row at `at`, the
+/// one its controller answers (the rows the entry adds go before it); nothing to enchant drops the
+/// record and the move, or sends it to its owner's graveyard, so the object does not become a copy
+/// and the entry goes no further: false.
+fn copied_aura<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (mi, first, at): (usize, usize, usize),
+    last: Option<u32>,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    // No record staged (no one to choose): the object is no copy.
+    let Some(v) = last.filter(|_| at > first) else {
+        return Ok(true);
+    };
+    let mv = *rows.ev.get(mi).ok_or(ReplError::Staging)?;
+    let out = super::aura::after_copy(g, d, pcx, &mv, v)?;
+    match out {
+        Outcome::Keep => return Ok(true),
+        Outcome::Choose => {
+            insert(rows, at, super::aura::host_row(mv.batch, &mv))?;
+            return Ok(true);
+        }
+        Outcome::To(dest) => {
+            *rows.ev.get_mut(mi).ok_or(ReplError::Staging)? = mv.with_c(dest);
+        }
+        Outcome::Stay => rows.result |= crate::replace::result::SKIPPED,
+    }
+    for _ in first..at {
+        rows.remove(first);
+    }
+    if out == Outcome::Stay {
+        rows.remove(mi);
+    }
+    Ok(false)
+}
+
 /// Stages move `mi`'s entry for the answer `value`; returns the payload words in use after it.
 #[inline(never)]
 fn one<G: EmitStore + Source>(
@@ -427,7 +490,7 @@ where
         rows.remove(first);
         at -= 1;
     }
-    if super::remove_all::check(g, d, pcx, (si, super::meld::face(rows.rows(), &mv)), &mv)? {
+    if gone(g, d, pcx, rows, (si, mi, first, at), chain.last())? {
         return Ok(used);
     }
     let seat = super::entry_seat(g, pcx.prog, si, &mv);

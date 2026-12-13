@@ -97,6 +97,17 @@ pub(in crate::control) fn copy_options<
     Some(n)
 }
 
+/// The copiable value the object of the staged row `row` of `f` enters with, when an answer to
+/// its "enter as a copy" mark is staged before the row (CR 707.5, 303.4f): the value an Aura's
+/// host choice reads the enchant restriction from.
+pub(super) fn copied_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+) -> Option<u32> {
+    answers(cx, f, row, &gx_prog::enter::Entry::NONE).last()
+}
+
 /// The answers the object of mark `row` of `f` was already given, read from the records staged
 /// before the mark; `printed` is the entry of the card that enters.
 fn answers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
