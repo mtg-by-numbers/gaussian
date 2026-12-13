@@ -1,0 +1,52 @@
+# The same "gain 2 life for each creature in your party" angel (Oracle id
+# 6a732900-6529-4d5c-ab94-52bd0048d483; CR 700.8): a party holds creatures its
+# own player controls. The caster has a Cleric and a Rogue; the Warrior and
+# the Wizard sit under opponents, so the party is two and the gain is 4.
+scenario a-real-party-counter-ignores-the-roles-opponents-hold
+cites 700.8
+source cr-rule 700.8
+seats 4
+format commander
+tag filter subtype multiplayer oracle
+def "Party Angel" oracle 6a732900-6529-4d5c-ab94-52bd0048d483
+def "Stand-in Cleric" oracle 6ddc1256-a166-464f-8136-bd111cba6327
+def "Stand-in Rogue" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Warrior" oracle 2ef2f417-2061-4796-974a-92f800ef05e4
+def "Stand-in Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p1 20
+card p1 battlefield "Stand-in Cleric"
+card p1 battlefield "Stand-in Rogue"
+card p2 battlefield "Stand-in Warrior"
+card p3 battlefield "Stand-in Wizard"
+card p4 battlefield "Stand-in Cleric"
+card p1 hand "Party Angel" as @angel
+mana p1 {4}{W}
+card p1 library "Ash Bear" x 5
+card p2 library "Ash Bear" x 5
+card p3 library "Ash Bear" x 5
+card p4 library "Ash Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @angel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @angel battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 24
