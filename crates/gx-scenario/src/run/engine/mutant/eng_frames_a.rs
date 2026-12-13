@@ -30,10 +30,12 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CopySpellFaceDropped,
-        &["716.2b", "719.3c"],
+        &["716.2b", "719.3c", "721.3c", "723.3d"],
         &[
             "a-copy-of-an-adventure-spell-is-an-adventure",
             "a-copy-of-a-prototyped-spell-is-prototyped",
+            "a-copy-of-an-omen-spell-is-an-omen",
+            "a-copy-of-a-prepare-spell-is-a-prepare-spell",
         ],
     ),
     (

@@ -166,6 +166,22 @@ fn wrong_layer0(n: usize, prog: &dyn Program, slot: &Slot, (mut f, v): (Face, u3
     {
         (f.power, f.toughness) = (front.power, front.toughness);
     }
+    // CR 721.2, 721.3b, 721.4: an Omen spell has only the inset's values, and
+    // an omen card anywhere but the stack has only its own.
+    if prog.layout(slot.card) == layout::OMEN {
+        if slot.cast_as == cast_as::INSET {
+            if gx_state::mutant::on("omen-spell-keeps-card-cost") {
+                f.mana_value = front.mana_value;
+            }
+            if gx_state::mutant::on("omen-spell-keeps-card-types") {
+                f.types |= front.types;
+            }
+        } else if slot.zone != gx_state::zone::stack(n)
+            && gx_state::mutant::on("omen-shows-inset-off-stack")
+        {
+            (f.types, f.mana_value) = (back.types, back.mana_value);
+        }
+    }
     (f, v)
 }
 

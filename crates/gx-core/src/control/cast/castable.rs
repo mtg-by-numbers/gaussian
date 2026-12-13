@@ -54,6 +54,15 @@ pub(super) fn castable_card<
     } else {
         face
     };
+    // Engine point (CR 721.3a): an Omen's inset is judged by the card's own face.
+    let face = if face == 1
+        && gx_state::mutant::on("omen-castable-judges-card")
+        && cx.env.derive.prog.layout(card) == gx_view::ce::part::layout::OMEN
+    {
+        0
+    } else {
+        face
+    };
     // 903.8: a commander its owner may cast from the command zone.
     let command = !in_hand && commander::from_command(cx.g, seat, slot);
     // The printed checks and locked total depend only on (card, face) and the

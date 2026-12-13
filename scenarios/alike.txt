@@ -77,6 +77,7 @@ SbaActiveSeatOnly SbaSkipped SbaActiveSeatOnly: life hidden from SBA only when a
 ShuffleDropsSetMembers TopPositionGoesToBottom ShuffleDropsSetMembers: shuffle empties the set registers; TopPositionGoesToBottom: put on top goes to the bottom
 SourcesMandatory ZeroNoAck SourcesMandatory: no done while a mana source is listed; ZeroNoAck: no done when the locked total is zero
 SpectacleHistoryReadsController SpectacleUnconditional SpectacleHistoryReadsController: reads the caster life lost, not an opponent; SpectacleUnconditional: lowers with no condition
+StormCountsItself StormReadsTallyAtResolution StormCountsItself: the count includes the storm spell itself; StormReadsTallyAtResolution: the count is read as the trigger resolves, so a response is in it
 SuspendLastCounterIgnored SuspendUpkeepIgnored SuspendLastCounterIgnored: last counter removed, no cast trigger; SuspendUpkeepIgnored: upkeep never removes a time counter
 TargetZonesWidened TypeWordNamesGraveyard TargetZonesWidened: type word targets also find hand and exile; TypeWordNamesGraveyard: battlefield-only type word also names graveyards
 TokenFilterReadsSpell TokenIsACard TokenFilterReadsSpell: token atom matches spells on the stack; TokenIsACard: token atom matches nothing

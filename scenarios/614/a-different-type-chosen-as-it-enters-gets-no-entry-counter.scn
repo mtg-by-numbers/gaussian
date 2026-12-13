@@ -1,0 +1,31 @@
+# The second copy chooses a type the first one did not choose, so the first
+# one's "enters with an additional counter" does not apply to it (CR 614.12).
+scenario a-different-type-chosen-as-it-enters-gets-no-entry-counter
+cites 614.12
+source cr-rule 614.12
+seats 2
+format duel
+def "Card A" oracle 1f91297a-ec2b-4ea8-9198-aa1daac20ff8
+
+[setup]
+card p1 hand "Card A" as @one
+card p1 hand "Card A" as @two
+mana p1 {4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p1 choose Bear
+p1 cast @two
+p1 pass
+p2 pass
+p1 choose Elf
+
+[expect]
+power @two 2
+toughness @two 1

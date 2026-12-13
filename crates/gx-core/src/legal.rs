@@ -366,6 +366,34 @@ pub fn hit(tag: &[u8; 16], id: Id, count: u16) -> bool {
     count != u16::MAX && *tag != [0; 16] && *tag == id.bytes(count)
 }
 
+/// The last eight bytes of the tag of a list its handler made before the
+/// decision is posed: no [`Id`] has them (a frame at the last offset, the
+/// highest generation and the largest count at once), the first four hold
+/// the count.
+const LISTED: [u8; 8] = [0xFF; 8];
+
+/// Tells `control::pose` that `env.legal` holds the list of the decision the
+/// handler returns next, `n` codes long. Last thing before `Flow::Decide`:
+/// whatever can fail runs before it, or the marker would meet the next
+/// decision of another frame.
+pub(crate) fn keep_listed(tag: &mut [u8; 16], n: u32) {
+    *tag = [0xFF; 16];
+    if let Some(x) = tag.first_chunk_mut::<4>() {
+        *x = n.to_le_bytes();
+    }
+}
+
+/// Takes what [`keep_listed`] left: the count, and the tag is forgotten.
+#[inline]
+pub(crate) fn take_listed(tag: &mut [u8; 16]) -> Option<u32> {
+    if tag.last_chunk::<8>() != Some(&LISTED) {
+        return None;
+    }
+    let n = tag.first_chunk::<4>().map_or(0, |x| u32::from_le_bytes(*x));
+    clear_tag(tag);
+    Some(n)
+}
+
 /// Forgets the list (the decision it served was answered).
 pub fn clear_tag(tag: &mut [u8; 16]) {
     *tag = [0; 16];
@@ -620,6 +648,22 @@ pub(crate) fn try_fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let out = core::mem::take(&mut cx.env.legal);
     let mut s = Sink::all(out);
     let res = try_enumerate(cx, posing, kind, &mut s);
+    let n = s.count();
+    cx.env.legal = s.out;
+    res.map(|()| n)
+}
+
+/// Fills `cx.env.legal` by `list` for a handler that has to know whether its
+/// list is empty before it asks, so the list is made once; returns the count.
+/// The handler calls [`keep_listed`] right before it returns `Decide`.
+pub(crate) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    list: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>, &mut Sink) -> Result<(), StepError>,
+) -> Result<u32, StepError> {
+    clear_tag(cx.env.legal_tag);
+    let out = core::mem::take(&mut cx.env.legal);
+    let mut s = Sink::all(out);
+    let res = list(cx, &mut s);
     let n = s.count();
     cx.env.legal = s.out;
     res.map(|()| n)

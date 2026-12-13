@@ -80,6 +80,7 @@ files! {
     class_sources = "class_sources.rs",
     combat_checks = "combat_checks.rs",
     combat_frames = "combat_frames.rs",
+    combat_list_once = "combat_list_once.rs",
     combat_mark = "combat_mark.rs",
     combat_menace_req = "combat_menace_req.rs",
     combat_options_legal = "combat_options_legal.rs",

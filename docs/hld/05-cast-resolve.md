@@ -370,6 +370,15 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   `crates/gx-core/tests/mana_window_exact.rs`). The cast and activation
   window, the attack and block cost window and the answer path read the one
   listing, so an answer naming an unlisted ability is refused.
+- **The potential less an activation's own sources is read off the full one
+  where both walks take the same steps.** An exact full potential that pays
+  answers for every permanent left out that is no mana source and that no cost
+  leg of any walk looked at (`afford::less::known`, `Met::took`): a source
+  changed for another (`convert`) or a leg of a "tapped for mana" trigger's walk
+  that looked at the slot makes the question a walk; the trigger alone does not,
+  as it adds only what its own legs read. A potential built short is asked again
+  (`pays` of it), not walked, and a source left out still walks until it is told
+  from the full potential unit by unit.
 - **A choice is several abilities.** "Add one mana of any one of these
   types" compiles to one mana ability per type, W U B R G then C order,
   each with the source ability's cost and the 605.1a bit (CR 106.1,

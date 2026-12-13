@@ -1,0 +1,35 @@
+# A split card has two card faces on one card (CR 709.1): the one card in a
+# hand offers both of its halves to cast, and casting one half uses up that
+# one card.
+scenario a-split-card-is-one-card-with-two-castable-halves
+cites 709.1
+source cr-rule 709.1
+seats 2
+format duel
+tag faces cast
+def "Ember and Frost" instant sorcery cost {R}{U} half "Ember Half" half "Frost Half" layout split
+def "Ember Half" sorcery cost {R} target player does "LOSE_LIFE r0, #5; RET"
+def "Frost Half" instant cost {U} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Ember and Frost" as @ef
+mana p1 {R}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+count p1 hand 1
+castable-face @ef 1 half
+castable-face @ef 2 half
+
+[actions]
+p1 cast @ef face 2 as half target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+count p1 hand 0
+zone @ef graveyard

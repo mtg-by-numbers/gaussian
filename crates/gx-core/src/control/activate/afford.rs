@@ -289,13 +289,15 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         && (is_source(cx, seat, slot)? || Afford::has_tap_pool(&mut af.tap_pool, cx, seat)?))
     .then_some(slot);
     if reserved.is_some() || lost.is_some() {
-        // An exact `pot` pays: is there another supply without these sources?
-        if af.exact
-            && let Some(ok) =
-                less::known(cx, seat, (reserved, lost.as_ref()), (pot, &af.met), |s| {
-                    mana::pays(s, &t, admit)
-                })?
-        {
+        // Is there another supply without these sources? `known` tells from `pot`
+        // where the walk less them is the same one, a built-short `pot` too.
+        if let Some(ok) = less::known(
+            cx,
+            seat,
+            (reserved, lost.as_ref()),
+            (pot, &af.met, af.exact),
+            |s| mana::pays(s, &t, admit),
+        )? {
             return Ok(ok);
         }
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);

@@ -299,13 +299,18 @@ const MUST_ATK_STATIC: [Static; 1] = [Static {
 
 pub struct Book {
     add_mana: [Op; 3],
+    /// How many times the engine asked for a card's combat checks.
+    pub check_calls: core::cell::Cell<u32>,
 }
 
 impl Book {
     pub fn new() -> Self {
         let mut add_mana = [Op::ZERO; 3];
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add_mana).unwrap();
-        Self { add_mana }
+        Self {
+            add_mana,
+            check_calls: core::cell::Cell::new(0),
+        }
     }
 
     fn mana_ab(&self, card: u16, i: u8) -> Option<Ability<'_>> {
@@ -470,6 +475,7 @@ impl Program for Book {
     }
 
     fn combat_checks(&self, card: u16, _: u8) -> &[Check] {
+        self.check_calls.set(self.check_calls.get() + 1);
         match card {
             DUTY_GUARD => &CHK_MUST_BLK,
             LURE_BEAST => &CHK_LURE,

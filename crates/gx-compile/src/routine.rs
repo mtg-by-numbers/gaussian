@@ -54,7 +54,7 @@ mod choose_act;
 mod choose_among;
 mod choose_type;
 mod chosen;
-mod copy_spell;
+pub(crate) mod copy_spell;
 mod counters_each;
 mod counters_on;
 pub(crate) mod created;

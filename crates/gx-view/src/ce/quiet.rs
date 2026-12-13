@@ -3,8 +3,8 @@
 //! keeps them.
 
 use super::{
-    BUILTIN_HONE_ROUTINE, CeEntry, NO_RECORD, SLOT_INPUTS, cond, count_raw, entry_from_bytes, head,
-    part, records, special, zone_bit_of,
+    BUILTIN_HONE_ROUTINE, CeEntry, NO_RECORD, SLOT_INPUTS, cond, count_raw, entry_from_bytes, flag,
+    head, part, records, special, sum, u32_at, zone_bit_of,
 };
 use crate::derive::{self, Facts, Program, Refresh};
 use gx_state::event::emit::ce_scope;
@@ -185,6 +185,32 @@ fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
     own != 0 && derive::any_dirty(dr, own, |si| cond::status_source(r.facts, r.prog, si))
 }
 
+/// Whether the live records read their locked sets as the last build did,
+/// so a moved member of a set (CR 400.7, 611.2c) changes neither the entries
+/// nor the header: no [`sum::RISKY`] bit is set, the header's checksum (which
+/// holds the sets of the records that cannot change narrowly) equals a fresh
+/// one, and each record entry's off-battlefield flag equals what its set holds
+/// now. Asked once, only when some entry has a locked set and a slot is dirty.
+#[cold]
+#[inline(never)]
+fn locked_as_built(r: &Refresh<'_, '_, '_>, sp: u32) -> bool {
+    if sp & sum::RISKY != 0 {
+        return false;
+    }
+    let o = &*r.parts.ce_orders;
+    if sum::record_sum(r.facts, r.prog, false) != u32_at(o, head::SUM) {
+        return false;
+    }
+    (0..count_raw(o)).all(|i| {
+        let e = entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+        ce_scope::set(e.scope).is_none()
+            || r.facts
+                .ce
+                .get(usize::from(e.record))
+                .is_some_and(|rec| sum::off_field(r.facts, rec) == e.flags & flag::OFF_FIELD)
+    })
+}
+
 /// Whether a rebuild would write the entries and header `ce` holds (06
 /// "Incremental behaviour", quiet refresh): built before; no record or
 /// locked set written since (the record-write count equals
@@ -244,6 +270,8 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
         }
         locked |= ce_scope::set(e.scope).is_some();
     }
+    // A set read as the last build read it is no reason to rebuild.
+    let locked = locked && !locked_as_built(r, sp);
     let watch = if reached { inputs } else { base };
     // A program with no static ability has no slot that is a source: one
     // flag test, not one `statics` lookup per dirty slot

@@ -134,51 +134,6 @@ pub(super) fn uncacheable_leg(ab: &Ability<'_>) -> bool {
         .any(|l| is_per_ab_leg(l.kind) || l.kind == leg::REMOVE_COUNTERS_SELF)
 }
 
-/// What a potential walk read besides the seat's mana sources, so that a caller
-/// knows whether the walk less some slots would be another one
-/// (`afford::less`).
-pub(crate) struct Met {
-    /// The permanents and cards some cost leg of a mana ability looked at as
-    /// something to pay with (CR 118.10); `None` when no leg asked.
-    seen: Option<[u32; SLOT_WORDS]>,
-    /// Whether the walk read more than this says: a source changed for another
-    /// ([`convert`]), or "tapped for mana" triggers (`manatrig::bonus`).
-    more: bool,
-}
-impl Met {
-    /// Nothing walked yet. No constant: a constant's unused set would be copied.
-    #[inline]
-    pub(crate) const fn new() -> Self {
-        Self {
-            seen: None,
-            more: true,
-        }
-    }
-    /// Notes a walk over sources with no cost leg at all.
-    #[inline]
-    pub(crate) fn note_plain(&mut self) {
-        self.more = false;
-        self.seen = None;
-    }
-    /// Notes what the walk with `budget` met. In place: the set is copied only
-    /// when a leg asked, and most walks have no such leg.
-    #[inline]
-    pub(super) fn note(met: Option<&mut Self>, budget: &Budget<'_>, triggers: bool) {
-        let Some(m) = met else { return };
-        m.more = triggers || budget.n_starved != 0;
-        match &budget.pools {
-            Some(p) => m.seen = Some(p.seen),
-            None => m.seen = None,
-        }
-    }
-    /// Whether some slot of `set` was looked at as something to pay with, or may
-    /// have been.
-    pub(crate) fn saw(&self, set: &[u32; SLOT_WORDS]) -> bool {
-        let hit = |s: &[u32; SLOT_WORDS]| s.iter().zip(set).any(|(a, b)| a & b != 0);
-        self.more || self.seen.as_ref().is_some_and(hit)
-    }
-}
-
 /// Per-walk budget combining life and lazily initialized consumption pools
 /// (plain-land walks stay `None` and never zero the slot bitsets).
 pub(super) struct Budget<'a> {
@@ -222,6 +177,16 @@ impl<'a> Budget<'a> {
     #[inline]
     pub(super) const fn touched(&self) -> bool {
         self.life.touched || self.legs_touched
+    }
+    /// The objects the walk's legs looked at, when some leg asked.
+    #[inline]
+    pub(super) fn seen(&self) -> Option<[u32; SLOT_WORDS]> {
+        self.pools.as_ref().map(|p| p.seen)
+    }
+    /// Whether a ready tap-leg ability found no free helper.
+    #[inline]
+    pub(super) const fn starved(&self) -> bool {
+        self.n_starved != 0
     }
     #[inline]
     fn can_self_sac(&self, slot: u16) -> bool {

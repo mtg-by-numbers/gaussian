@@ -6,20 +6,23 @@
 //! | `CopySpell { spell, controller, times: n, retarget: true }` | `COPY_STACK_OBJECT rD, <spell>, <seat>`, `n` times, each into its own `rD` | 707.10, 707.10c |
 //!
 //! `<spell>` is the register of the target, or `ctx.self` for the resolving
-//! spell or ability itself (still on the stack while it resolves, CR 608.2n);
+//! spell or ability itself (still on the stack while it resolves, CR 608.2n), or,
+//! in the cast trigger of the spell itself, its member of the event group
+//! (`FOR_EACH_OBJ`), which holds the spell's image once it leaves the stack;
 //! `<seat>` is the copy's controller, who chooses its new targets (CR 707.10c).
-//! The op makes no copy of an object that has left the stack, and a seat that
-//! has left the game makes none (CR 608.2b, 800.4a); the routine goes on. A
-//! copy is put on the stack, never cast, so the op counts no cast (CR 707.10).
+//! The op makes no copy of an object that has left the stack unless an event
+//! group holds its image, and a seat that has left the game makes none (CR
+//! 608.2b, 800.4a); the routine goes on. A copy is put on the stack, never
+//! cast, so the op counts no cast (CR 707.10).
 //!
 //! Refusals: `engine:copy spell in a mana ability`, `engine:copy spell in a
-//! batch`, `engine:copy spell from a trigger` (a trigger of the spell itself
-//! copies it as it last existed once it left the stack, CR 608.2h, 707.10; the
-//! op would make none) and `engine:copy spell in a loop` (the op flushes and suspends for
-//! a replacement choice and for the new targets, so it cannot sit in an open
-//! batch or a loop's body), `engine:copy spell same targets` (`retarget:
-//! false` waits for the op's flag), `engine:copy spell times` (not a constant)
-//! and `compile:registers`.
+//! batch`, `engine:copy spell from a trigger` (any trigger but the cast trigger of
+//! the spell itself: no group holds the spell, CR 608.2h, 707.10) and
+//! `engine:copy spell in a loop` (the op flushes and suspends for a replacement
+//! choice and for the new targets, so it cannot sit in an open batch or a
+//! loop's body), `engine:copy spell same targets` (`retarget: false` waits for
+//! the op's flag), `engine:copy spell times` (neither a constant of 1 to 3 nor
+//! a count) and `compile:registers`.
 
 use super::guards::resolve_obj;
 use super::{Compiled, Text, player};
@@ -27,6 +30,20 @@ use crate::filter::Refusal;
 use gx_ir::effect::CopySpell;
 use gx_ir::filter::{ObjRef, PlayerRef};
 use gx_ir::value::Value;
+
+thread_local! {
+    /// Set while the cast trigger of the spell itself compiles (CR 702.40a).
+    static OWN_CAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f`, a compile of the cast trigger of the spell itself: its source is
+/// still on the stack under the trigger, so a copy of it is made.
+pub(crate) fn own_cast<T>(f: impl FnOnce() -> T) -> T {
+    OWN_CAST.set(true);
+    let r = f();
+    OWN_CAST.set(false);
+    r
+}
 
 /// Compiles `Effect::CopySpell` into `t`.
 pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -43,17 +60,19 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         return Err("engine:copy spell same targets".into());
     }
     // An ordinary, granted, delayed or reflexive trigger: the spell may be gone.
-    if t.trigger && x.spell == ObjRef::Source {
+    if t.trigger && !OWN_CAST.get() && x.spell == ObjRef::Source {
         return Err("engine:copy spell from a trigger".into());
     }
-    let Value::Fixed(n @ 1..=3) = x.times else {
-        return Err("engine:copy spell times".into());
+    let n = match x.times {
+        Value::Fixed(n @ 1..=3) => Some(n),
+        // A count read as the ability resolves (storm): a loop below.
+        Value::Expr(_) => None,
+        _ => return Err("engine:copy spell times".into()),
     };
     // Scoped wrong compile (CR 707.10): the copy is never made.
     if crate::toggle::on("spell-copy-lost") {
         return Ok(());
     }
-    let spell = resolve_obj(x.spell, t)?;
     // Scoped wrong compile (CR 707.10, 112.2): the spell's controller is the
     // copy's, not the player the card names.
     let who = if crate::toggle::on("copy-spell-for-the-caster") {
@@ -61,10 +80,50 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     } else {
         player(&x.controller, t)?
     };
-    for _ in 0..n {
-        let d = t.reg()?;
-        t.lines
-            .push(format!("COPY_STACK_OBJECT r{d}, {spell}, {who}"));
+    let make = |c: &mut Compiled, t: &mut Text<'_>, spell: &str| {
+        let Some(n) = n else {
+            return counted(x, spell, &who, c, t);
+        };
+        for _ in 0..n {
+            let d = t.reg()?;
+            t.lines
+                .push(format!("COPY_STACK_OBJECT r{d}, {spell}, {who}"));
+        }
+        Ok(())
+    };
+    // The cast trigger of the spell itself copies its member of the event group,
+    // which holds the image of a spell countered in response (CR 608.2h, 707.10).
+    if t.trigger && OWN_CAST.get() && x.spell == ObjRef::Source {
+        return super::evmember::each(c, t, make);
+    }
+    let spell = resolve_obj(x.spell, t)?;
+    make(c, t, &spell)
+}
+
+/// The copies of a count read at resolution (CR 702.40a): the count is held in
+/// a register and one copy is made per step until it is spent; a count below
+/// zero makes none.
+fn counted(
+    x: &CopySpell,
+    spell: &str,
+    who: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let n = super::amount(&x.times, c, t)?;
+    let left = t.reg()?;
+    t.lines.push(format!("ADD r{left}, {n}, #0"));
+    t.lines.push(format!("MAX r{left}, r{left}, #0"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    let d = t.reg()?;
+    t.lines
+        .push(format!("COPY_STACK_OBJECT r{d}, {spell}, {who}"));
+    t.lines.push(format!("SUB r{left}, r{left}, #1"));
+    t.lines.push(format!("JUMP #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("JUMP_IF_NOT r{left}, #{end}");
     }
     Ok(())
 }

@@ -33,6 +33,11 @@ path = "bin/ledger.rs"
 name = "gx-vizier"
 path = "bin/vizier.rs"
 
+# Scenarios with known results from another source (docs/compliance.md).
+[[bin]]
+name = "gx-known"
+path = "bin/known.rs"
+
 # Relations over the tracked scenarios (docs/hld/16-scenarios.md, "Templates and relations").
 [[bin]]
 name = "gx-template"

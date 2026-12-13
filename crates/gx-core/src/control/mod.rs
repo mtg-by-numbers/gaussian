@@ -695,7 +695,11 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.frame(top.at).is_none_or(|f| f.pc == top.pc),
         "a decision posed at a stage its frame has left"
     );
-    let n = legal::try_fill(cx, top, ask.kind)?;
+    // A handler that listed the decision for its own test left the list.
+    let n = match legal::take_listed(cx.env.legal_tag) {
+        Some(n) => n,
+        None => legal::try_fill(cx, top, ask.kind)?,
+    };
     let count = errmap::list_count(n)?;
     let (a, b) = set_decision(ask.seat, ask.answerer, ask.kind as u8, 0, top.at, count);
     cx.emit_with(&Event::new(K::SetDecision, 0).with_a(a).with_b(b), &[])?;

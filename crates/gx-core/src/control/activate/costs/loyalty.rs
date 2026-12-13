@@ -21,6 +21,8 @@ use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
+use gx_state::store::d08_triggers::Delayed;
 use gx_view::sba_cand::{counter, counters_in};
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -35,11 +37,20 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// Object-lifetime link marks cleared by the turn sweep once their owner
 /// `ObjRef` no longer resolves to a live object (CR 400.7). The
 /// chosen-type and chosen-colour marks (`crate::chosen::is_mark_record`) go
-/// with their object the same way (CR 400.7, 614.1c).
-pub const OBJECT_MARKS: [u16; 3] = [
+/// with their object the same way (CR 400.7, 614.1c). The mana-spent marks
+/// (`mana::spent`, `mana::rider`) are written for every spell cast in a
+/// program that reads them, so they must not outlive the spell and the
+/// permanent it became; a delayed trigger that names the object may still read
+/// them (see `delayed_reads`).
+pub const OBJECT_MARKS: [u16; 8] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
+    crate::marks::link::SPENT_WU,
+    crate::marks::link::SPENT_BR,
+    crate::marks::link::SPENT_GC,
+    crate::marks::link::SPENT_SNOW,
+    crate::marks::link::MANA_WHEN_SPENT,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
@@ -274,6 +285,19 @@ pub fn clear_turn_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     clear_turn_marks_slow(cx)
 }
 
+/// Whether a waiting delayed trigger may still read the spend row `rec` of a
+/// gone object: the trigger made by that spell asks what was spent on it, on
+/// a later turn (CR 603.7c, 608.2h). Other marks never wait on a trigger.
+fn delayed_reads(delayed: &[Delayed], free: &[u32], rec: &LinkedAbilityRecord) -> bool {
+    use crate::marks::link::{SPENT_SNOW, SPENT_WU};
+    (SPENT_WU..=SPENT_SNOW).contains(&rec.link)
+        && crate::marks::used_rows(free, delayed.len()).any(|i| {
+            delayed
+                .get(i)
+                .is_some_and(|d| d.source == rec.owner || d.named == rec.owner)
+        })
+}
+
 #[cold]
 #[inline(never)]
 fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -311,7 +335,8 @@ fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                             || ((OBJECT_MARKS.contains(&rec.link)
                                 || crate::chosen::is_mark_record(rec))
                                 && gx_state::store::resolve(r.slots, ObjRef::from_u32(rec.owner))
-                                    .is_none())
+                                    .is_none()
+                                && !delayed_reads(r.delayed, r.delayed_free, rec))
                     }) {
                         found = Some(i);
                         break;

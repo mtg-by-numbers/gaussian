@@ -1,0 +1,58 @@
+# A permanent that enters as a copy of an Aura is an Aura as it enters
+# (CR 707.5), and it did not resolve as an Aura spell, so its controller
+# chooses what it enchants as it enters (CR 303.4f). The first seat's copier
+# takes the Aura the second seat's creature wears; the first seat is then
+# asked for a host among the creatures of every seat, and picks its own. The
+# copier stays on the battlefield, attached, and gives that creature the
+# bonus.
+scenario a-card-that-enters-as-a-copy-of-an-aura-is-attached-as-it-enters
+cites 303.4f 707.5
+source cr-rule 303.4f
+seats 4
+format commander
+tag attach copy choice oracle
+def "Stand-in Mimic" oracle 87bc0b1f-49ef-4c06-9049-2c148b467882
+def "Stand-in Boon" oracle 9357de36-f8be-4f49-b2c8-9fe9eaf82b07
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Mimic" as @copier
+card p2 battlefield "Stand-in Bear" as @theirs
+card p2 battlefield "Stand-in Boon" as @aura attached @theirs
+card p3 battlefield "Stand-in Bear" as @third
+mana p1 {2}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copier
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @aura
+
+[actions]
+p1 choose @aura
+
+[expect]
+decision p1 choose
+offered choose @bear
+offered choose @theirs
+offered choose @third
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @copier battlefield
+power @bear 3
+toughness @bear 4
