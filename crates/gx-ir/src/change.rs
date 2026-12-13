@@ -132,4 +132,13 @@ pub enum Change {
         /// Only during the controller's turns.
         your_turn: bool,
     },
+    /// Layer 7b: base power and toughness become computed numbers evaluated
+    /// when the effect is made (CR 611.2c, 613.4b), as [`Change::PumpExpr`]'s are.
+    /// Appended under D-LABEL (#4988).
+    SetBasePtExpr {
+        /// The base power.
+        power: crate::value::Value,
+        /// The base toughness.
+        toughness: crate::value::Value,
+    },
 }

@@ -381,7 +381,10 @@ fn source_candidate<G: EmitStore + Source + ?Sized>(
         return (!f.reads_worn()).then_some(c);
     };
     let r = g.regions();
-    chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+    // A wrong read: the source's counters are never counted.
+    if !gx_state::mutant::on("damage-source-counters-unread") {
+        chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+    }
     chars::fill_worn(&mut c, f, (v, prog), (r.slots, r.counter_spill), si);
     let wrong = (
         gx_state::mutant::on("worn-damage-any-creature"),

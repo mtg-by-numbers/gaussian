@@ -599,7 +599,9 @@ source and whose `cda` flag sorts it first within its layer (613.3). The
 front end lowers a counted size of its own source (`gx-front::lower::cda::size_count`)
 when the printed size is a count; any other counted size there refuses
 `shape:variable cda`, and the printed `*` base is 0/0 until the ability applies
-(208.2a). The engine reads a counted size as a pair of walk ops that multiply a `(p, t)`
+(208.2a). A resolved effect that sets base size to a number it works out as it is made
+("base power and toughness X/X", a count) is `Change::SetBasePtExpr`: the number is read
+into the effect's two registers and `Op::SetPt` takes it at layer 7b (613.4b, 611.2c). The engine reads a counted size as a pair of walk ops that multiply a `(p, t)`
 pair by a count of the effect controller's permanents or hand: `Op::SetPtCount` sets
 power and toughness at layer 7a (a counted CDA, 604.3, 613.4a), `Op::ModPtCount`
 adds them at 7c ("gets +1/+1 for each ...", 613.4c, 107.1a; a static pump of one

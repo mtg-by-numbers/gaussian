@@ -13,6 +13,12 @@ group! {
     /// "Each opponent other than that player" compiles with no skip of the
     /// named seat: the damaged player takes the damage too (wrong, CR 102.3).
     OtherOpponentsIncludeNamed,
+    /// "You win the game" compiles to the controller leaving the game: the
+    /// seat that should win loses (wrong, CR 104.2b, 104.3e).
+    WinGameLosesInstead,
+    /// The base size an effect sets to a number it works out is added to the
+    /// size the object has, as a pump is (wrong, CR 613.4b against 613.4c).
+    SetBasePtIsAPump,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -32,6 +38,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["102.3"],
         &["each-other-opponent-takes-the-damage-and-a-mode-is-chosen-once-a-turn"],
     ),
+    (
+        M::WinGameLosesInstead,
+        &["104"],
+        &["a-real-upkeep-card-makes-its-controller-win-at-fifty-life"],
+    ),
+    (
+        M::SetBasePtIsAPump,
+        &["613"],
+        &[
+            "a-real-spell-sets-base-size-to-its-x-for-the-creatures-you-control",
+            "a-real-ability-sets-base-size-to-the-cards-in-hand-as-it-resolves",
+            "a-real-x-ability-sets-base-size-and-gives-every-creature-type",
+            "a-real-attack-trigger-sets-the-others-base-size-to-its-own",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -41,6 +62,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::m1p_fight",
     ),
     (M::OtherOpponentsIncludeNamed, "gx-compile::routine::seats"),
+    (M::WinGameLosesInstead, "gx-compile::routine::m1p_fight"),
+    (M::SetBasePtIsAPump, "gx-compile::effects::dynamic"),
 ];
 
 /// The wrong-compile toggle each turns on in `gx_compile::toggle`.
@@ -48,6 +71,8 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::UnchosenModesForgotten => "unchosen-modes-forgotten",
         M::OtherOpponentsIncludeNamed => "other-opponents-include-named",
+        M::WinGameLosesInstead => "win-game-loses-instead",
+        M::SetBasePtIsAPump => "set-base-pt-is-a-pump",
     }
 }
 

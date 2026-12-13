@@ -99,7 +99,7 @@ const FACES: [(&str, &[&str]); 4] = [
     ("5564c782", &[]),
     ("67f0cef6", &[]),
     ("88d0a394", &["shape:copy spell object"]),
-    ("ead75ea4", &["shape:counter filter in a trigger event"]),
+    ("ead75ea4", &[]),
 ];
 
 #[test]

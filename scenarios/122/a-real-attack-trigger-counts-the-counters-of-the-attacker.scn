@@ -1,0 +1,54 @@
+# A real creature (Oracle id 780536da-2923-48e7-916a-61c701382d28): whenever a
+# creature its controller controls with a +1/+1 counter attacks, each opponent
+# loses 1 life and they gain 1 (CR 603.2, 122.1). Four seats: of two attackers
+# only the one with a counter triggers it, once.
+scenario a-real-attack-trigger-counts-the-counters-of-the-attacker
+cites 122
+source cr-rule 122
+seats 4
+format commander
+tag trigger counters attack multiplayer oracle
+def "Stand-in Scribe" oracle 780536da-2923-48e7-916a-61c701382d28
+def "Big Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Scribe"
+card p1 battlefield "Big Wurm" as @grown counter +1/+1 1
+card p1 battlefield "Big Wurm" as @bare
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+
+[actions]
+p1 attack @grown p2
+p1 attack @bare p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+life p2 39
+life p3 39
+life p4 39

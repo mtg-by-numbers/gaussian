@@ -243,6 +243,8 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             },
             None,
         ),
+        // The values hold no bits in the key, as `PumpExpr`'s.
+        Change::SetBasePtExpr { .. } => (25, 0, 0, None),
     }
 }
 

@@ -381,7 +381,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
 /// CR 603.10a, 700.9, 122.1: a damage row reads its subject as it is or by last
 /// known information, which keeps neither its counters nor the attachment chain
 /// of a departed one: opening the trigger site to both must not let the row
-/// answer no.
+/// answer no. A combat-damage row on its source reads both live.
 fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(), Refusal> {
     let TriggerEvent::Damage(x) = ev else {
         return Ok(());
@@ -393,7 +393,7 @@ fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(
         return Err("engine:keyword family of a gone object".into());
     }
     // "Modified" counts counters as part of the attachment test (CR 700.9).
-    if filter.reads_counters() && !(filter.reads_worn() && live_source(x)) {
+    if filter.reads_counters() && !live_source(x) {
         return Err("engine:counter filter site".into());
     }
     Ok(())
@@ -458,8 +458,14 @@ mod tests {
             r.recipients = Recipients::Objects(creature.clone());
         }
         assert_eq!(worn_subject(&site(&worn), &on_recipient), refused);
+        // Counters of a combat damage source are read live too (CR 122.1).
+        assert_eq!(worn_subject(&site(&counted), &damage()), Ok(()));
         assert_eq!(
-            worn_subject(&site(&counted), &damage()),
+            worn_subject(&site(&counted), &noncombat),
+            Err("engine:counter filter site".to_owned())
+        );
+        assert_eq!(
+            worn_subject(&site(&counted), &on_recipient),
             Err("engine:counter filter site".to_owned())
         );
         let dies = TriggerEvent::Leaves(Filter::Any);

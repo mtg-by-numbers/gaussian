@@ -237,6 +237,8 @@ fn parts(
                         true,
                     )
                 }
+                // Layer 7b: the base size is the two registers (CR 611.2c, 613.4b).
+                Change::SetBasePtExpr { .. } => dynamic::set_base_part(regs)?,
                 Change::GrantKeyword(gx_ir::keyword::Keyword::Annihilator(n)) => {
                     let ab = Ability::Keyword(gx_ir::keyword::Keyword::Annihilator(n));
                     grant_part(&ab, st, granted, &mut more)?

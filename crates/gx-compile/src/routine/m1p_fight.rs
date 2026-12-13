@@ -14,6 +14,7 @@
 //! already use `s4` or `s5` refuses `shape:fight sets`.
 //!
 //! | `Effect::LoseGame(One(You))` | `LOSE_GAME ctx.controller` | 104.3e |
+//! | `Effect::WinGame(One(You))` | `WIN_GAME ctx.controller` | 104.2b |
 //! | `Effect::ModesUnchosen { this_turn }` | none: [`mode_history`] | 700.2b, 603.3c |
 //!
 //! "You lose the game" stages the controller's departure (`gx-core::exec::
@@ -62,7 +63,20 @@ pub(crate) fn mode_history(b: &Body) -> Result<u8, Refusal> {
     }
 }
 
-/// Compiles `Effect::Fight`, `Effect::LoseGame` and `Effect::ModesUnchosen`.
+/// Whether [`line`] compiles `e`: a fight, a loss or a win of the game, or the
+/// mode memory of a "choose one that hasn't been chosen".
+pub(crate) fn owns(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::Fight { .. }
+            | Effect::LoseGame(_)
+            | Effect::WinGame(_)
+            | Effect::ModesUnchosen { .. }
+    )
+}
+
+/// Compiles `Effect::Fight`, `Effect::LoseGame`, `Effect::WinGame` and
+/// `Effect::ModesUnchosen`.
 pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::LoseGame(PlayerSet::One(PlayerRef::You)) => {
@@ -71,6 +85,18 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             return Ok(());
         }
         Effect::LoseGame(_) => return Err("engine:lose game players".into()),
+        Effect::WinGame(PlayerSet::One(PlayerRef::You)) => {
+            let you = player(&PlayerRef::You, t)?;
+            // Scoped wrong compile (CR 104.2b): the winner loses instead.
+            let op = if crate::toggle::on("win-game-loses-instead") {
+                "LOSE_GAME"
+            } else {
+                "WIN_GAME"
+            };
+            t.lines.push(format!("{op} {you}"));
+            return Ok(());
+        }
+        Effect::WinGame(_) => return Err("engine:win game players".into()),
         // Only a trigger body's first effect ([`mode_history`] reads it).
         Effect::ModesUnchosen { .. } if t.trigger && t.lines.len() == t.prologue => {
             return Ok(());

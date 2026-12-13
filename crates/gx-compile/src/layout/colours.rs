@@ -154,7 +154,8 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         | E::CreateTokensAttached(t, ..)
         | E::CreateTokensAttacking(t, ..) => value_mana_spent_colours(&t.count),
         E::Continuous(x) => x.changes.iter().fold(0, |b, c| match c {
-            gx_ir::change::Change::PumpExpr { power, toughness } => {
+            gx_ir::change::Change::PumpExpr { power, toughness }
+            | gx_ir::change::Change::SetBasePtExpr { power, toughness } => {
                 b | value_mana_spent_colours(power) | value_mana_spent_colours(toughness)
             }
             _ => b,

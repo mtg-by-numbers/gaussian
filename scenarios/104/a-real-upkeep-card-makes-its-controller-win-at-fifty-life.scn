@@ -1,0 +1,46 @@
+# A real enchantment (Oracle id ffdad8fb-69ee-40d3-b2eb-b0aee0a5becc): at its
+# controller's upkeep, if they have 50 or more life, they win the game (CR
+# 104.2b, 603.4). At 49 nothing triggers; at 50 only that seat wins, whatever
+# another seat's life is.
+scenario a-real-upkeep-card-makes-its-controller-win-at-fifty-life
+cites 104
+source cr-rule 104
+seats 4
+format commander
+tag game trigger multiplayer oracle
+def "Stand-in Vow" oracle ffdad8fb-69ee-40d3-b2eb-b0aee0a5becc
+
+[setup]
+card p1 battlefield "Stand-in Vow" as @vow
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+life p1 49
+life p3 90
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 0
+events GameOver 0
+
+[actions]
+p1 op GAIN_LIFE p1 1
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+winner p1

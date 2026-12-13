@@ -9,7 +9,9 @@
 //!
 //! `Keyword { action: LoseGame, actor: One(AbilityController) }` ("you lose
 //! the game") lowers to [`Effect::LoseGame`] of the controller (CR 104.3e);
-//! any other actor refuses `shape:lose game actor`.
+//! any other actor refuses `shape:lose game actor`. "You win the game" by the
+//! controller lowers to [`Effect::WinGame`] (CR 104.2b); any other actor
+//! refuses `shape:win game actor`.
 //!
 //! A "choose one" triggered ability whose modes' availability is
 //! `Unchosen(ThisTurn | ThisGame)` ("choose one that hasn't been chosen
@@ -31,6 +33,7 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 pub const KINDS: &[&str] = &[
     "KeywordAction::Fight",
     "KeywordAction::LoseGame",
+    "KeywordAction::WinGame",
     "ModeAvailability::Unchosen",
     "ModeHistory::ThisTurn",
     "ModeHistory::ThisGame",
@@ -62,6 +65,12 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             return Some(Err(shape("lose game actor")));
         }
         return Some(Ok(Effect::LoseGame(PlayerSet::One(PlayerRef::You))));
+    }
+    if action.str() == Some("WinGame") {
+        if !by_controller(a) {
+            return Some(Err(shape("win game actor")));
+        }
+        return Some(Ok(Effect::WinGame(PlayerSet::One(PlayerRef::You))));
     }
     let fight = action.get("Fight")?;
     if !by_controller(a) {

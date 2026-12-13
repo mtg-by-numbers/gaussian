@@ -654,6 +654,7 @@ pub fn row_with(
                 continue;
             }
             Change::Pump { .. } => return Err("engine:static amount".to_owned()),
+            Change::SetBasePtExpr { .. } => return Err("engine:static set pt expr".to_owned()),
             Change::Double => Op::Double,
             Change::GrantAbility(ref a) => {
                 let ops = crate::layout::granted::grant_all(a, st, granted)?;

@@ -1,0 +1,56 @@
+# A real enchantment (Oracle id fc7cda6f-7e5e-4a56-8d67-ffdea7edf269): whenever a
+# creature its controller controls with a +1/+1 counter deals combat damage to
+# a player, they may draw (CR 120.2, 122.1, 510.2). Four seats: a creature with
+# a counter and one without attack; only the counted one triggers.
+scenario a-real-combat-damage-trigger-counts-the-counters-of-the-damaging-creature
+cites 122
+source cr-rule 122
+seats 4
+format commander
+tag combat damage trigger counters multiplayer oracle
+def "Stand-in Hunt" oracle fc7cda6f-7e5e-4a56-8d67-ffdea7edf269
+def "Big Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Hunt"
+card p1 battlefield "Big Wurm" as @grown counter +1/+1 1
+card p1 battlefield "Big Wurm" as @bare
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @grown p2
+p1 attack @bare p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 0
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 hand 1

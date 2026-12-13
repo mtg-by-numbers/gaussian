@@ -215,7 +215,9 @@ pub(super) fn tokens(k: &gx_ir::tokens::CreateTokens, seen: &mut Seen) {
 pub(super) fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
     recipient(&ce.on, seen);
     for ch in &ce.changes {
-        if let gx_ir::change::Change::PumpExpr { power, toughness } = ch {
+        if let gx_ir::change::Change::PumpExpr { power, toughness }
+        | gx_ir::change::Change::SetBasePtExpr { power, toughness } = ch
+        {
             value(power, seen);
             value(toughness, seen);
         }
