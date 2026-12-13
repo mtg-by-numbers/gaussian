@@ -32,6 +32,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.10", "608.2h"],
         &[
             "a-spell-that-left-the-stack-is-copied-as-it-last-was",
+            "a-real-casualty-spell-sacrificing-a-big-enough-creature-is-copied",
+            "a-real-storm-spell-copies-once-per-spell-cast-before-it-by-any-player",
         ],
     ),
     (

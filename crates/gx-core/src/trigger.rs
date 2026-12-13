@@ -302,6 +302,26 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     }
 }
 
+/// CR 702.40a: a cast's pending row carries the spells cast this turn by every
+/// player through that cast (`ctx.event_n`), so a later one is not in it: the
+/// tally of the folded batch, less the casts after this one in the batch.
+fn cast_amount<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ev: &Event,
+    at: (&[Event], usize),
+    p: &mut Pending,
+) {
+    if ev.kind != K::CastCommitted as u8 || p.amount != 0 {
+        return;
+    }
+    let col = usize::from(gx_prog::spell::tally::CASTS);
+    let all: usize = (g.regions().history.iter())
+        .map(|r| usize::from(r.get(col).copied().unwrap_or(0)))
+        .sum();
+    let later = at.0.iter().skip(at.1 + 1).filter(|e| e.kind == ev.kind);
+    p.amount = u16::try_from(all.saturating_sub(later.count())).unwrap_or(u16::MAX);
+}
+
 /// Sets `p`'s event player (`reserve` byte 0, `seat + 1`) to the player delayed
 /// record `row` keeps, if any (CR 603.7c).
 #[cold]
@@ -363,6 +383,7 @@ where
             if ev.kind == K::DamageDealt as u8 && x.amount != 0 {
                 p.amount = x.amount;
             }
+            cast_amount(g, &ev, (rows, x.row as usize), &mut p);
             (e, live_unattach, p)
         };
         let named = link::named_of(g, &e, &mut p);
