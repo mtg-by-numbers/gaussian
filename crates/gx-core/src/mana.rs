@@ -634,7 +634,7 @@ fn pays_cells_pips(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool
         }
         need_gen += p.saturating_sub(ng);
     }
-    gen_total >= need_gen
+    gen_total >= need_gen || spent::generic_waived()
 }
 
 /// Whether `s` pays `pips` (CR 601.2g): direct count check on cells with no
@@ -720,7 +720,7 @@ pub(crate) fn pay_cells<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 ) -> Result<Option<Paid>, StepError> {
     let cells = pool(cx.g, seat);
     match plan(&cells, pips, admit) {
-        Some(take) => spend(cx, seat, (cells, take)).map(Some),
+        Some(take) => spend(cx, seat, (cells, spent::whole_cells(take, &cells))).map(Some),
         None => Ok(None),
     }
 }
