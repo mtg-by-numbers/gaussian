@@ -18,11 +18,7 @@ use gx_state::zone::status;
 /// The Class level in `ctl_base` (CR 717.2d), `0` in a program with no Class.
 #[inline(always)]
 fn class_level(prog: &dyn Program, ctl_base: u8) -> u8 {
-    if prog.has_class_levels() {
-        gx_state::event::emit::class_level(ctl_base)
-    } else {
-        0
-    }
+    crate::chars::level_of(prog, ctl_base)
 }
 
 /// The zones static `idx` of `slot`'s face functions in (CR 604.5, 604.6), if

@@ -153,6 +153,29 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
+    /// Engine points (CR 712.10, 712.11): a spell enters with the back face up
+    /// whichever face was cast; a card put onto the battlefield from another
+    /// zone enters with its back face up.
+    #[cold]
+    fn entry_face_mutants(&mut self, si: usize, (from, to): (u8, u8), b: u32, create: bool) {
+        if !crate::mutant::LIVE || create || to != zone::battlefield(self.n) {
+            return;
+        }
+        let stack = from == zone::stack(self.n);
+        let Some(sl) = self.slots.get_mut(si) else {
+            return;
+        };
+        let back = if stack {
+            crate::mutant::on("spell-enters-back-face")
+        } else {
+            b == 0 && crate::mutant::on("put-dfc-enters-back-face")
+        };
+        if back {
+            sl.face = 1;
+            sl.status |= status::TRANSFORMED;
+        }
+    }
+
     pub(super) fn fold_zone_move<const PILE: bool>(
         &mut self,
         ev: &Event,
@@ -254,6 +277,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.face_carry_put(si, carry);
         self.facts_move_put(si, facts);
         self.enter_face_put(si, ev.b, ev.flags(), to, create);
+        self.entry_face_mutants(si, (from, to), ev.b, create);
         self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16, patch);
         self.patch_move_put(patch, cease);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
@@ -493,6 +517,11 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.
         sl.face = ev.c() as u8;
         sl.cast_as = (ev.c() >> 8) as u8;
+        // Engine point (CR 712.8): a spell cast with no face named goes on the
+        // stack back face up.
+        if sl.face == 0 && sl.cast_as == 0 && crate::mutant::on("dfc-cast-back-by-default") {
+            sl.face = 1;
+        }
         // CR 708.4, 702.168b: a spell cast face down is face down with the
         // profile in `c` bits 16..23 (0 the plain 2/2, 2 disguised with ward
         // {2}) as it is put on the stack; the carry resolves it so.
