@@ -15,6 +15,7 @@
 pub(super) mod count;
 pub(super) mod entries;
 mod host;
+mod locked;
 mod negate;
 
 use super::dep::trial;
@@ -126,20 +127,6 @@ impl Cx<'_, '_> {
             Rel::Opponent => entry.controller() != you,
         };
         ctl && pf.is_none_or(|filter| self.program_filter(filter, e, entry, you, o))
-    }
-
-    /// Engine points (debug builds only), both wrong: `live-effect-locked`
-    /// (CR 611.2c) locks a live effect as it is made, and
-    /// `static-locked-at-entry` (CR 611.3b) fixes a static ability's effect
-    /// to the objects on the battlefield before its source; an object that
-    /// came later is outside it.
-    fn locked_out(&self, e: &CeEntry, o: usize) -> bool {
-        let wrong = if e.record != NO_RECORD {
-            gx_state::mutant::on("live-effect-locked")
-        } else {
-            gx_state::mutant::on("static-locked-at-entry")
-        };
-        wrong && self.f.slots.get(o).is_some_and(|x| x.timestamp > e.ts)
     }
 
     /// Whether slot `o`'s entry `w` passes `e`'s program filter `f`, as
