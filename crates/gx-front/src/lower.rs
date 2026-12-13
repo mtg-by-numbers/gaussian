@@ -62,6 +62,7 @@ pub mod grant;
 pub mod kicker_branch;
 pub mod lanes;
 pub mod library;
+pub mod lossactive;
 pub mod modal;
 pub mod mostlife;
 // Wave 11.
@@ -521,6 +522,7 @@ pub(crate) fn judge_as(
                 && !((grant_ok || replace_ok) && k == "ReplacementActive::Battlefield")
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
+                && !lossactive::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)
             {
                 missing_set.insert(k.clone());

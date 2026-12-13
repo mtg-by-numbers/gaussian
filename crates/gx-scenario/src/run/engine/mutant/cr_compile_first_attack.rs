@@ -14,6 +14,10 @@ group! {
     /// The row counts no attacks: every declared attack of the creature
     /// triggers, in the second combat of a turn too (wrong, CR 603.2, 508.1).
     FirstAttackCountsEveryAttack,
+    /// "The first time a player loses life this turn" is "this triggers only
+    /// once each turn": a loss before the source arrived leaves the next one
+    /// the first (wrong, CR 603.2, against 603.2h).
+    LifeLossIsOnceEachTurn,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -30,12 +34,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2h"],
         &["a-real-first-attack-each-turn-triggers-in-one-combat-only"],
     ),
+    (
+        M::LifeLossIsOnceEachTurn,
+        &["603.2h"],
+        &["a-life-loss-before-the-source-arrived-is-not-the-first-of-the-turn"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::FirstAttackIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::FirstAttackCountsEveryAttack, "gx-compile::layout::nth"),
+    (M::LifeLossIsOnceEachTurn, "gx-compile::layout::nth"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -43,5 +53,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::FirstAttackIsOnceEachTurn => "first-attack-is-once-each-turn",
         M::FirstAttackCountsEveryAttack => "first-attack-counts-every-attack",
+        M::LifeLossIsOnceEachTurn => "first-life-loss-is-once-each-turn",
     }
 }

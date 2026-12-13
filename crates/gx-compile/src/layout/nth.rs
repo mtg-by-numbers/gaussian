@@ -2,8 +2,8 @@
 //! and "this ability triggers only once each turn" (`TriggerEvent::
 //! NthEachTurn`, CR 603.2, 603.2h).
 //!
-//! A draw, a life gain and a spell cast counts the tally of the event's
-//! player (CR 603.2, 121.2, 119.9, 601.2i): a cast of "not a creature"
+//! A draw, a life gain or loss and a spell cast counts the tally of the event's
+//! player (CR 603.2, 121.2, 119.9, 119.3, 601.2i): a cast of "not a creature"
 //! or of "an instant or a sorcery" its own tally, never the all-spells one. "This ability triggers only once each turn"
 //! (`TriggerEvent::OnceEachTurn`, CR 603.2h) on any event, a draw or a life
 //! gain included, and any other event wrapped with a count of one, carry
@@ -74,15 +74,21 @@ fn tally(
         (On::Draw, _) => spell::tally::DRAWS,
         (On::Cast, TriggerEvent::Cast { spells, .. }) => cast_tally(spells)?,
         (On::GainLife, _) if n == 1 => spell::tally::LIFE_GAINED,
+        (On::LoseLife, _) if n == 1 => spell::tally::LIFE_LOST,
         // No M1 card gains or loses life a second or later time in a turn:
         // the tally counts points, so "the second time" is not the tally's `2`.
         (On::GainLife, _) => return Err("engine:nth life gain".into()),
+        (On::LoseLife, _) => return Err("engine:nth life loss".into()),
         _ => return Err("engine:nth each turn".into()),
     };
-    // CR 102.1: "during each of your turns" rides on the tally row as a flag.
+    // CR 102.1: "during each of your turns" rides on the tally row as a flag,
+    // "during each of their turns" (the event's player) as another.
     let id = match routine::trigger_cond_on(body, on, st)? {
         c if c.kind == spell::cond::NONE => id,
         c if c.kind == spell::cond::ACTIVE && c.value == 1 => id | spell::tally::YOUR_TURN,
+        c if c.kind == spell::cond::ACTIVE && c.value == 3 && on == On::LoseLife => {
+            id | spell::tally::EVENT_TURN
+        }
         _ => return Err("engine:nth each turn with an intervening if".into()),
     };
     Ok(spell::tally_nth(id, i16::from(n)))
@@ -113,7 +119,15 @@ pub(super) fn cond(
             routine::trigger_cond_on(body, on, st)?,
             this::ONCE_EACH_TURN,
         ),
-        Some(n) if matches!(on, On::Draw | On::GainLife | On::Cast) => {
+        // Wrong compile (scenario mutant): "the first time" as the once-each-turn
+        // mark (CR 603.2h: a loss before the source arrived leaves the next first).
+        Some(1) if on == On::LoseLife && crate::toggle::on("first-life-loss-is-once-each-turn") => {
+            (
+                routine::trigger_cond_on(body, on, st)?,
+                this::ONCE_EACH_TURN,
+            )
+        }
+        Some(n) if matches!(on, On::Draw | On::GainLife | On::LoseLife | On::Cast) => {
             (tally(on, n, ev, body, st)?, 0)
         }
         // CR 603.2h, 603.4: once each turn, and any intervening "if" too.
