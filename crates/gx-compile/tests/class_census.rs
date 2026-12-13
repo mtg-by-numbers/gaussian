@@ -22,7 +22,7 @@ fn class_with_level_trigger_compiles_through_census_dispatch() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let l = cards
         .iter()
         .find(|l| l.oracle_id == CLASS_WITH_LEVEL_TRIGGER)

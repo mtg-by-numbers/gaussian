@@ -119,12 +119,12 @@ fn choice_bits(c: &Card) -> u8 {
 fn every_row_carries_its_own_ability_tables() {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let release = rel.color_identities().expect("the source decodes");
     let (mut off_before, mut off_after) = (0, 0);
     let (mut faces, mut bad, mut choice, mut moved) = (0, 0, 0, 0);
-    for l in &cards {
+    for l in cards.iter() {
         let mut bare = l.card.clone();
         bare.abilities
             .retain(|a| {

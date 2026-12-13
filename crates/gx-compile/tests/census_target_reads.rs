@@ -619,10 +619,10 @@ fn target_reads_census() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let mut all = Vec::new();
-    for c in &cards {
+    for c in cards.iter() {
         bodies(&c.card, &st, &mut all);
     }
     let (mut of, mut controller, mut owner, mut total) = (0, 0, 0, 0);

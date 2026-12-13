@@ -23,10 +23,10 @@ const ACTIVATED: &str = "b3cc2ed9-1da3-4ad2-a9a7-de7665d800ff";
 /// Backup 1, one static ability below it.
 const STATIC: &str = "20a362c3-d278-437f-881c-e7d9fe78fc2d";
 
-fn release() -> (Vec<lower::Lowered>, lower::Verdicts) {
+fn release() -> (std::sync::Arc<Vec<lower::Lowered>>, std::sync::Arc<lower::Verdicts>) {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    lower::cached_with_verdicts(&rel).expect("the faces decode")
+    lower::cached_with_verdicts_shared(&rel).expect("the faces decode")
 }
 
 /// The backup trigger of `l`: its enter ability ending in the continuous effect.

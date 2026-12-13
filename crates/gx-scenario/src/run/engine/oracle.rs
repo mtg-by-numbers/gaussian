@@ -310,7 +310,7 @@ struct Opened {
     membership: OnceLock<Result<Membership, String>>,
     /// The per-card refusal kinds (the verdicts cache), loaded on the first
     /// not-lowered miss; `None` when the cache cannot be read.
-    verdicts: OnceLock<Option<Verdicts>>,
+    verdicts: OnceLock<Option<std::sync::Arc<Verdicts>>>,
     /// The rules text by Oracle id, loaded on the first face with two keywords.
     texts: OnceLock<Option<BTreeMap<String, String>>>,
 }
@@ -384,7 +384,7 @@ impl Opened {
             Ok(m) => {
                 let verdicts = self
                     .verdicts
-                    .get_or_init(|| gx_front::lower::verdicts(&self.release).ok());
+                    .get_or_init(|| gx_front::lower::verdicts_shared(&self.release).ok());
                 let kinds = verdicts.as_ref().and_then(|v| v.get(id));
                 classify_missing(id, &m.snapshot, &m.pool, kinds.map(Vec::as_slice))
             }

@@ -138,7 +138,7 @@ fn snow_inline_payment_and_keyword_cost_emit_snow_pip() {
 #[test]
 fn real_snow_cards_compile_with_snow_pips() {
     let Some(rel) = release() else { return };
-    let lowered = lower::cached(&rel).expect("cached");
+    let lowered = lower::cached_shared(&rel).expect("cached");
     let find = |id: &str| {
         lowered
             .iter()

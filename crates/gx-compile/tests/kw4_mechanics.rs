@@ -53,11 +53,11 @@ fn real_keyword_trigger_cards_compile() {
         panic!("{}", ogram::ABSENT);
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let mut tally: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
-    for l in &cards {
+    for l in cards.iter() {
         let Some(m) = gx_front::lower::mech::kw3::kw4::MECHANICS
             .iter()
             .find(|m| l.kinds.contains(&format!("Mechanic::{m}")))

@@ -51,7 +51,7 @@ fn pool_matches_any_tracked_format_status() {
         "release still has cards outside every tracked format"
     );
 
-    let verdicts = lower::verdicts(&rel).expect("verdicts build");
+    let verdicts = lower::verdicts_shared(&rel).expect("verdicts build");
     assert!(
         verdicts.contains_key(COMMANDER_BANNED_TRACKED),
         "widened pool card {COMMANDER_BANNED_TRACKED} is judged by the census"

@@ -29,10 +29,11 @@ fn release() -> Option<Release> {
 
 /// The card's front face and back faces, as one debug text of their abilities.
 fn text(rel: &Release, id: &str) -> (Layout, String) {
-    let l = lower::cached(rel)
+    let l = lower::cached_shared(rel)
         .expect("census")
-        .into_iter()
+        .iter()
         .find(|l| l.oracle_id == id)
+        .cloned()
         .unwrap_or_else(|| panic!("{id} lowers"));
     (l.layout, format!("{:?}", l.card.abilities))
 }
@@ -58,7 +59,7 @@ fn a_transforms_trigger_lowers() {
 fn convert_this_no_longer_refuses_on_convert() {
     let Some(rel) = release() else { return };
     // CR 701.28a: the instruction lowers; the card may refuse on other kinds.
-    let v = lower::verdicts(&rel).expect("verdicts");
+    let v = lower::verdicts_shared(&rel).expect("verdicts");
     assert!(
         v[CONVERT_THIS]
             .iter()
@@ -71,7 +72,7 @@ fn convert_this_no_longer_refuses_on_convert() {
 #[test]
 fn entering_transformed_still_refuses_by_name() {
     let Some(rel) = release() else { return };
-    let v = lower::verdicts(&rel).expect("verdicts");
+    let v = lower::verdicts_shared(&rel).expect("verdicts");
     let ks = &v[ENTERS_TRANSFORMED];
     assert_eq!(ks, &vec!["BattlefieldState::Transformed".to_string()]);
 }
@@ -79,7 +80,7 @@ fn entering_transformed_still_refuses_by_name() {
 #[test]
 fn two_faced_counts() {
     let Some(rel) = release() else { return };
-    let cards = lower::cached(&rel).expect("census");
+    let cards = lower::cached_shared(&rel).expect("census");
     let n = |l| cards.iter().filter(|c| c.layout == l).count();
     println!(
         "transform: lowered Transforming {} Modal {}",
