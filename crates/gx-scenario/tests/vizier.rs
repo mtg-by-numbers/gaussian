@@ -246,7 +246,8 @@ fn completion_mana_supplies_exact_unique_normal_cost() {
     let (code, out) = run("", &format!("A cast oracle \"{HYBRID}\" as $h;"));
     assert_eq!(code, Code::Illegal, "hybrid cost is not unique: {out}");
 
-    // Mana already in the pool from an earlier mana ability is not topped up by completion.
+    // Mana floating from an earlier mana ability that cannot pay is topped up by what
+    // is missing only (CR 601.2h): the green unit stays, the red one is supplied.
     let forest = format!(
         "card oracle \"{FOREST}\" as $f {{ owner = A; controller = A; zone = battlefield; }}"
     );
@@ -254,11 +255,8 @@ fn completion_mana_supplies_exact_unique_normal_cost() {
         &forest,
         &format!("A activate $f ability printed 1;\nA cast oracle \"{JAB}\" as $j targeting B;"),
     );
-    assert_eq!(
-        code,
-        Code::Illegal,
-        "non-empty pool from mana ability must not trigger completion: {out}"
-    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["B.life = 18", "A.mana[0].kind = green"]);
 }
 
 #[test]

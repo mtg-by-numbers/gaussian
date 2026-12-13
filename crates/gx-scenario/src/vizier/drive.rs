@@ -699,7 +699,13 @@ impl Driver<'_> {
                     if window.passed(r.turn, r.step)? {
                         return Ok(false);
                     }
+                    let before = self.pass_snapshot()?;
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?;
+                    // A cost nobody could pay is declined by the engine on the way
+                    // (CR 118.12): the case's `payment cancel` accepts it once.
+                    if self.pass_started_resolution(before)? {
+                        self.auto_declined = true;
+                    }
                 }
                 // The other side's empty declaration on the way (a block step with no blocks).
                 Some((p, "blockers")) if kind == "attackers" => {
