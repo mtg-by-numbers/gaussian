@@ -174,11 +174,12 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // CR 607.2, 106.1: lazily read the colour the source chose at most once.
     let (mut chosen, mut alt, mut ok, mut saw) = (None, Alts::new(), [None; 2], 0u8);
     let mut want = want.map_or_else(|| mana_mask(cx, slot), Ok)?;
+    let mut past = plain::Past::new();
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
         // CR 605.1a: a granted mana ability is one too, past the printed.
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+        let Some(ab) = past.ability_in(&*cx.d, prog, at, (slot, i, want != 0)) else {
             break;
         };
         if !ab.mana || lost_ab(lost, slot, &ab) || !super::coupled::free_or_mark(&ab, &mut saw) {
@@ -626,10 +627,12 @@ pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     mut want: u64,
 ) -> bool {
     let prog = cx.env.derive.prog;
+    let at = face_of(cx.g, &*cx.d, prog, slot);
+    let mut past = plain::Past::new();
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some(ab) = super::ability_of(cx.g, &*cx.d, prog, slot, i) else {
+        let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
             break;
         };
         // Any legged free mana ability, or a layer-4 intrinsic basic-land mana

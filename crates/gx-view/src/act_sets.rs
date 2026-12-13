@@ -311,6 +311,79 @@ pub fn ability_at<'p>(
     granted.chain(basic_abilities(basic)).nth(j)
 }
 
+/// The most granted abilities a [`Reader`] holds.
+const READER_MAX: usize = 24;
+
+/// One slot's ability list, read once for a caller that asks several indices
+/// in a row ([`ability_at`] decodes the granted ones from the first for each
+/// ask: `k` granted cost `k * k`). It holds the board as it was when made:
+/// use it inside one loop that writes nothing, never longer.
+pub struct Reader {
+    own: u8,
+    lost: bool,
+    basic: u8,
+    n: u8,
+    routines: [u16; READER_MAX],
+}
+
+impl Reader {
+    /// The list of slot `si`, printed face `face`. `None` (ask [`ability_at`])
+    /// when the slot has no grant and no type-given ability, more than
+    /// [`READER_MAX`] granted ones, or the `granted-ability-ignored` point is on.
+    pub fn of(
+        prog: &dyn Program,
+        v: &View<'_>,
+        face: Option<(u16, u8)>,
+        si: usize,
+    ) -> Option<Self> {
+        let flags = chars::flags_at(v.chars, si);
+        let (head, count) = chars::grants_at(v.chars, si);
+        let has_sub = flags & ch_flag::SUBTYPES != 0;
+        if (count == 0 && !has_sub) || granted_ignored() {
+            return None;
+        }
+        let mut out = Self {
+            own: face.map_or(0, |(card, f)| own_count(prog, card, f)),
+            lost: flags & ch_flag::LOST_ALL != 0,
+            basic: 0,
+            n: 0,
+            routines: [0; READER_MAX],
+        };
+        for r in chars::granted_routines(v.chars_spill, head, count) {
+            if prog.ability_by_routine(r).is_some() {
+                *out.routines.get_mut(usize::from(out.n))? = r;
+                out.n += 1;
+            }
+        }
+        if has_sub {
+            out.basic = chars::get(v, si).map_or(0, |e| basic_mana_mask(prog, &e, face));
+        }
+        Some(out)
+    }
+
+    /// Ability `i`, as [`ability_at`] answers it for the same `face`.
+    pub fn get<'p>(
+        &self,
+        prog: &'p dyn Program,
+        face: Option<(u16, u8)>,
+        i: u8,
+    ) -> Option<Ability<'p>> {
+        let Some(j) = i.checked_sub(self.own) else {
+            return face
+                .and_then(|(card, f)| prog.ability(card, f, i))
+                .filter(|_| !self.lost);
+        };
+        match self
+            .routines
+            .get(..usize::from(self.n))
+            .and_then(|r| r.get(usize::from(j)))
+        {
+            Some(&r) => prog.ability_by_routine(r),
+            None => basic_abilities(self.basic).nth(usize::from(j.saturating_sub(self.n))),
+        }
+    }
+}
+
 /// Whether slot `si` is a face-down permanent on the battlefield (CR 708.2).
 pub fn is_face_down(f: &Facts<'_>, si: usize) -> bool {
     f.slots.get(si).is_some_and(|s| {

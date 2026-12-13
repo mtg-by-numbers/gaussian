@@ -24,7 +24,7 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::super::{class, costs, flex, hand, identity, pay};
+use super::super::{class, costs, flex, hand, identity, pay, plain};
 use super::slot::LifeBudget;
 use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, counted_yield, free, has_branch,
@@ -118,10 +118,12 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         let prog = cx.env.derive.prog;
         let (mut frees, mut cmask) = (0u64, 0u64);
+        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+        let mut past = plain::Past::new();
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+            let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
                 break;
             };
             if !ab.mana || lost_ab(lost, slot, &ab) {
