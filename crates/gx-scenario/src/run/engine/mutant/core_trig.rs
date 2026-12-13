@@ -26,10 +26,18 @@ group! {
     /// Engine point `to-graveyard-misses-mill` in
     /// `gx-view::trig_index::zone_classes`.
     ToGraveyardMissesMill,
-    /// A "put into a graveyard from anywhere" row about any card looks back, as
-    /// a leaves-the-battlefield ability does (CR 603.6c, 603.10a). Engine point
+    /// A "put into a graveyard from anywhere" row looks back, as a
+    /// leaves-the-battlefield ability does, though 603.6c says it never is one
+    /// (CR 603.6c, 603.10a): a card's own row is then read on the battlefield
+    /// it left, where the graveyard row is not listed. Engine point
     /// `to-graveyard-looks-back` in `gx-view::trig_index::event_entry`.
     ToGraveyardLooksBack,
+    /// A card's own "put into a graveyard from anywhere" row looks back when the
+    /// card leaves the battlefield, as a leaves-the-battlefield ability does,
+    /// and reads the state after the event from any other zone (CR 603.6c).
+    /// Engine point `to-graveyard-own-looks-back` in
+    /// `gx-view::trig_index::event_entry`.
+    ToGraveyardOwnLooksBack,
     /// "That player controls" in a trigger's target reads the ability's
     /// controller instead of the player the event names (CR 603.2). Engine
     /// point `event-player-is-controller` in `gx-core::trigger::player`.
@@ -51,6 +59,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CounteredStackRowUnlisted, "countered-stack-row-unlisted"),
     (M::ToGraveyardMissesMill, "to-graveyard-misses-mill"),
     (M::ToGraveyardLooksBack, "to-graveyard-looks-back"),
+    (M::ToGraveyardOwnLooksBack, "to-graveyard-own-looks-back"),
     (M::EventPlayerIsController, "event-player-is-controller"),
     (M::StampsInSlotOrder, "stamps-in-slot-order"),
     (M::EnterFromAnyZone, "enter-from-any-zone"),
@@ -89,6 +98,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-card-put-into-a-graveyard-from-anywhere-does-not-look-back",
             "a-card-put-into-a-graveyard-from-anywhere-leaving-with-its-source-hears-neither",
+            "a-card-with-a-from-anywhere-trigger-in-the-graveyard-hears-its-own-move",
+            "a-card-with-a-from-anywhere-trigger-hears-its-own-move-from-the-hand",
+            "a-card-with-a-from-anywhere-trigger-hears-its-own-move-under-another-controller",
+            "a-card-with-a-from-anywhere-trigger-that-lost-its-abilities-still-hears-its-own-move",
+        ],
+    ),
+    (
+        M::ToGraveyardOwnLooksBack,
+        &["603.6c"],
+        &[
+            "a-card-with-a-from-anywhere-trigger-in-the-graveyard-hears-its-own-move",
+            "a-card-with-a-from-anywhere-trigger-hears-its-own-move-under-another-controller",
+            "a-card-with-a-from-anywhere-trigger-that-lost-its-abilities-still-hears-its-own-move",
         ],
     ),
     (
@@ -118,6 +140,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CounteredStackRowUnlisted, "gx-view::trig_index"),
     (M::ToGraveyardMissesMill, "gx-view::trig_index"),
     (M::ToGraveyardLooksBack, "gx-view::trig_index"),
+    (M::ToGraveyardOwnLooksBack, "gx-view::trig_index"),
     (M::EventPlayerIsController, "gx-core::trigger::player"),
     (M::StampsInSlotOrder, "gx-core::act::entering::stamps"),
     (M::EnterFromAnyZone, "gx-core::trigger::program"),

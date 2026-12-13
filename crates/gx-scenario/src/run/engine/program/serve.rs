@@ -9,11 +9,13 @@ use super::ability::{ABILITIES, TRIGGER_ROUTINES, TriggerRow};
 use gx_prog::spell::{Spell, Trigger, this};
 
 /// Whether the row works from its owner's graveyard: "when you cycle this
-/// card" triggers from wherever the card winds up (CR 702.29c, 113.6b).
+/// card" triggers from wherever the card winds up (CR 702.29c, 113.6b), and a
+/// card's own "when this is put into a graveyard from anywhere" is read where
+/// the card is after the event (CR 603.6c).
 pub(super) fn from_yard(t: &TriggerRow) -> bool {
-    t.on == gx_prog::spell::On::Discard
-        && t.this & this::CYCLE != 0
-        && t.this & this::RELATION_MASK == this::SOURCE
+    let own = t.this & this::RELATION_MASK == this::SOURCE;
+    own && (t.on == gx_prog::spell::On::ToGraveyard
+        || (t.on == gx_prog::spell::On::Discard && t.this & this::CYCLE != 0))
 }
 
 impl ScenarioProgram {
