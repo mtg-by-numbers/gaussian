@@ -104,7 +104,7 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             zm
         };
         crate::control::step::stage(cx, 0, ev)?;
-        let mut staged = 1;
+        let mut staged = 1 + hide_shown(cx, si, ability, 1)?;
         if let Some(h) = host {
             crate::control::step::stage(cx, staged, bestow::entering_attach(o, h))?;
             staged += 1;
@@ -201,4 +201,29 @@ fn enchantment_spell_dies(t: u16) -> bool {
     gx_state::mutant::on("enchantment-spell-to-graveyard")
         && t & ENCHANTMENT != 0
         && t & CREATURE == 0
+}
+
+/// CR 702.49b: stages the hiding of the card an ability showed from its
+/// announcement, as the ability (the stack object in slot `si`) leaves the
+/// stack, when the card is still in its owner's hand, as row `at`; the rows
+/// staged (0 or 1).
+fn hide_shown<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: Option<usize>,
+    ability: bool,
+    at: usize,
+) -> Result<usize, StepError> {
+    let src = si
+        .filter(|_| ability)
+        .and_then(|i| cx.g.regions().slots.get(i).map(|s| s.stack_source))
+        .map(ObjRef::from_u32);
+    let Some((src, others)) = src.and_then(|src| crate::control::activate::hand_conceal(cx.g, src))
+    else {
+        return Ok(0);
+    };
+    let hide = Event::new(K::Conceal, 0)
+        .with_a(src.to_u32())
+        .with_b(others);
+    crate::control::step::stage(cx, at, hide)?;
+    Ok(1)
 }

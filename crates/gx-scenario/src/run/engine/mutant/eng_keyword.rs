@@ -78,6 +78,12 @@ group! {
     NinjutsuAllowsBlocked,
     /// Ninjutsu's cost skips binding the returned attacker's defender (CR 702.49c).
     NinjutsuDropsDefender,
+    /// Commander ninjutsu works from a hand alone, not the command zone (CR 702.49d).
+    CommandAbilityHandOnly,
+    /// A ninjutsu card is not shown when its ability is announced (CR 702.49b).
+    NinjutsuSourceUnrevealed,
+    /// A ninjutsu card stays shown after its ability leaves the stack (CR 702.49b).
+    NinjutsuRevealPersists,
     /// Umbra armor's replacement-destroyed Aura is collected into a `MOVE_SET`
     /// destroy batch as if it were an original member (CR 702.89a, 608.2c).
     UmbraAuraCountedInBatch,
@@ -112,6 +118,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NinjutsuBeforeBlockers, "ninjutsu-before-blockers"),
     (M::NinjutsuAllowsBlocked, "ninjutsu-allows-blocked"),
     (M::NinjutsuDropsDefender, "ninjutsu-drops-defender"),
+    (M::CommandAbilityHandOnly, "command-ability-hand-only"),
+    (M::NinjutsuSourceUnrevealed, "ninjutsu-source-unrevealed"),
+    (M::NinjutsuRevealPersists, "ninjutsu-reveal-persists"),
     (M::UmbraAuraCountedInBatch, "umbra-aura-counted-in-batch"),
     (M::DestroyBatchDropsRedirected, "destroy-batch-drops-redirected"),
 ];
@@ -223,6 +232,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-ninjutsu-creature-enters-attacking-a-planeswalker-unblocked"],
     ),
     (
+        M::CommandAbilityHandOnly,
+        &["702.49d"],
+        &["a-real-commander-ninjutsu-works-from-the-command-zone"],
+    ),
+    (
+        M::NinjutsuSourceUnrevealed,
+        &["702.49b"],
+        &["a-real-ninjutsu-card-is-shown-while-its-ability-is-on-the-stack"],
+    ),
+    (
+        M::NinjutsuRevealPersists,
+        &["702.49b"],
+        &["a-real-ninjutsu-card-is-shown-while-its-ability-is-on-the-stack"],
+    ),
+    (
         M::AltHasteIgnored,
         &["702.109a", "702.152a"],
         &[
@@ -296,6 +320,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NinjutsuBeforeBlockers, "gx-core::control::combat::defended"),
     (M::NinjutsuAllowsBlocked, "gx-core::control::combat::defended"),
     (M::NinjutsuDropsDefender, "gx-core::control::activate::costs::power_x"),
+    (M::CommandAbilityHandOnly, "gx-core::control::activate::hand"),
+    (M::NinjutsuSourceUnrevealed, "gx-core::control::activate::hand"),
+    (M::NinjutsuRevealPersists, "gx-core::control::activate::hand"),
     (M::UmbraAuraCountedInBatch, "gx-core::replace::regen"),
     (M::DestroyBatchDropsRedirected, "gx-core::exec::sets"),
 ];

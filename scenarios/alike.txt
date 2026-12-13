@@ -1,0 +1,88 @@
+# Wrong engines that gx-ledger --alike finds alike (they fail the same scenarios, each on
+# the same first [expect] fact) and that were judged two different mistakes, not a copy
+# (docs/hld/16-scenarios.md, One id per kill). One pair per line: the two names, then what
+# each does in a few words. A pair that is not alike any more is an error: remove its line.
+# A new wrong engine alike to another is a copy until it is shown to be one more mistake:
+# take it out or give the pair a line here (the alike_check test).
+ActivationTimeTriggersAreLost CastTimeTriggersAreLost ActivationTimeTriggersAreLost: triggers put on stack by an activation are popped; CastTimeTriggersAreLost: triggers put on stack by a cast are popped
+AdventureInsetTakesMainTypes InsetSpellKeepsCardFace AdventureInsetTakesMainTypes: compile gives the inset the main face types; InsetSpellKeepsCardFace: inset spell on the stack reads face 0
+AppliedSetsDropped ChildrenStartUnapplied AppliedSetsDropped: applied sets of waiting runs cleared after a decision; ChildrenStartUnapplied: new child rows start with an empty applied set
+AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
+AttackWatchCountsAny ConditionIgnored AttackWatchCountsAny: attack tally counts every attacker, filter ignored; ConditionIgnored: held permission never asks its condition
+BattleCryInstancesRedundant OnlyFirstInstanceTriggers BattleCryInstancesRedundant: program build keeps only the first trigger row; OnlyFirstInstanceTriggers: trigger index skips every trigger after the first
+BoastAttackGateDropped BoastOnceEachTurnDropped BoastAttackGateDropped: attacked-this-turn condition dropped; BoastOnceEachTurnDropped: once-each-turn limit dropped
+BoundCountClobbered InvestigateCountedOnce BoundCountClobbered: compile branch test reuses the bound count register; InvestigateCountedOnce: lowering makes one clue for each-opponent count
+BrawlNoCommanderRule BrawlNoPlaneswalker BrawlNoCommanderRule: Brawl has no commander rule; BrawlNoPlaneswalker: Brawl commander cannot be a planeswalker
+CaseSolveSkipped SolvedDesignationDropped CaseSolveSkipped: solve trigger resolves to nothing; SolvedDesignationDropped: solve event emitted, solved bit cleared
+CastPassesPriority ResolvePassesPriority CastPassesPriority: seat passes priority at once after a cast; ResolvePassesPriority: seat passes priority again after a resolution
+CastSpellNotANewSource OwnCastStackRowUnlisted CastSpellNotANewSource: new spell is not a trigger source; OwnCastStackRowUnlisted: spell lists no own cast row
+CastTargetsDropped CastTargetsNegated CastTargetsDropped: cast trigger drops its target test; CastTargetsNegated: cast trigger target test inverted
+ClashBeatsOnlyOne ClashWinsTies ClashBeatsOnlyOne: clash compares against the last card only; ClashWinsTies: clash tie in mana value wins
+ClashCasterDecides ClashControllerFirst ClashCasterDecides: caster chooses for every seat; ClashControllerFirst: each seat chooses, caster first
+CloakHasNoWard CloakNoWard CloakHasNoWard: core cloaks with the manifest profile; CloakNoWard: test program maps cloak profile to a plain face
+ColourlessNotMana GreenNotMana ColourlessNotMana: colourless units vanish from the pool; GreenNotMana: green units vanish from the pool
+CommandCardListsNothing TriggerListedFromYards CommandCardListsNothing: command-zone triggers never listed; TriggerListedFromYards: triggers also listed from graveyards
+CommanderRangeOfInfluenceOne FfaAttacksLeftOnly CommanderRangeOfInfluenceOne: both neighbours attackable, none further; FfaAttacksLeftOnly: only the left neighbour attackable
+CommanderReturnLost CommanderReturnNotRecorded CommanderReturnLost: return bit cleared after each action; CommanderReturnNotRecorded: return bit never set at the move
+ConstructedSizeIgnored DeckMinFiftyNine ConstructedSizeIgnored: no deck size limits; DeckMinFiftyNine: deck minimum one card short
+ControllerKeptOffBattlefield GraveyardControllerNotOwner ControllerKeptOffBattlefield: old controller kept off the battlefield; GraveyardControllerNotOwner: controller set to the next seat after a move
+CopyFreesStateMark StateRepends CopyFreesStateMark: copy leaving frees the original mark; StateRepends: hold test lets a second copy pend
+CountsWalkers OnceACreature CountsWalkers: planeswalker attack counts as a player; OnceACreature: trigger opens for each attacking creature
+CoupledFilterFirstColourOnly CoupledFilterTapOnly CoupledFilterFirstColourOnly: reads only the first colour row; CoupledFilterTapOnly: requires tap and empty cost legs
+CreatureSagaNoChapters CreatureSagaNoLoreCounter CreatureSagaNoChapters: chapter triggers skipped for a creature saga; CreatureSagaNoLoreCounter: no lore counter at precombat main
+CumulativeUpkeepPaysOnce PayScaleIgnored CumulativeUpkeepPaysOnce: front lowering emits a single payment; PayScaleIgnored: core forces payment scale to one
+DamageEventPlayerIsSource DamageTriggersNeverListed DamageEventPlayerIsSource: damage event player read as the source; DamageTriggersNeverListed: damage triggers never listed in the index
+DamageSourceReadsRecipient OpponentPreventionIgnored DamageSourceReadsRecipient: the source filter judges what the damage hits; OpponentPreventionIgnored: the prevention is not there at all
+DeathReadsGraveyardCard DeathReadsOwner DeathReadsGraveyardCard: death read as the graveyard card; DeathReadsOwner: death counted for the owner
+EchoAskedNotRecorded EchoDueIgnored EchoAskedNotRecorded: asked fact cleared; EchoDueIgnored: due test dropped
+EmblemNoneMade EmblemToNextSeat EmblemNoneMade: routine makes no emblem; EmblemToNextSeat: emblem goes to the next seat
+EvolveNoResolutionTest EvolveTwoCounters EvolveNoResolutionTest: the size is not compared again on resolution; EvolveTwoCounters: one trigger puts two counters
+ExertTwiceCancels ExertUntappedIgnored ExertTwiceCancels: second exert clears the mark; ExertUntappedIgnored: untapped permanent is not exerted
+FaceUpNeedsEmptyStack TurnUpNeedsEmptyStack FaceUpNeedsEmptyStack: engine legal check lists no turn-up with a non-empty stack; TurnUpNeedsEmptyStack: observer lists no turn-up with a card on the stack
+FamilyFilterAsksIfConvoked FamilyFilterReadsNothing FamilyFilterAsksIfConvoked: family empty only when nothing is tapped; FamilyFilterReadsNothing: family never filled
+FightEachNeverFights FightEachPairsTheTokens FightEachNeverFights: fight is a no-op; FightEachPairsTheTokens: each fights itself
+FinalChapterIsChapterCount SagaFinalIsFirstChapter FinalChapterIsChapterCount: final chapter is the count of chapters; SagaFinalIsFirstChapter: final chapter is the lowest number
+FlankingExtraInstanceDropped FlankingOneInstance FlankingExtraInstanceDropped: one instance dropped when several; FlankingOneInstance: always counts one instance
+FlashListedOnlyInMainPhases NoFlash FlashListedOnlyInMainPhases: flash cast hidden outside main phases; NoFlash: card table drops flash
+ForManaTriggerUsesStack PotentialMissesForManaTrigger ForManaTriggerUsesStack: mana trigger row loses its marker, uses the stack; PotentialMissesForManaTrigger: potential leaves out the trigger extra mana
+FrontUpShowsBackSize PutDfcEntersBackFace FrontUpShowsBackSize: front face shows the back face size; PutDfcEntersBackFace: put double-faced card enters back face
+GrantTriggerOnRole SorcererNoScry GrantTriggerOnRole: role scope filter grants the trigger wrongly; SorcererNoScry: sorcerer role grants nothing
+HeldEndsWithTurn HeldForTheOwner HeldEndsWithTurn: held permission expires at end of turn; HeldForTheOwner: held permission goes to the owner
+IncubatorAtSorcerySpeed IncubatorTransformCostsThree IncubatorAtSorcerySpeed: incubator transform at sorcery speed; IncubatorTransformCostsThree: incubator transform costs one more
+KindTypesLost TokenCreatedExiled KindTypesLost: token card types wiped; TokenCreatedExiled: created token put in exile
+LandPlayUsesStack SpecialActionUsesStack LandPlayUsesStack: engine puts a played land on the stack; SpecialActionUsesStack: harness moves the entered land to the stack
+LoreStepAddsNothing LoreStepPutsPlusOne LoreStepAddsNothing: lore step adds no counter; LoreStepPutsPlusOne: lore step adds a plus counter
+LoseGameIgnored LossKeepsSeat LoseGameIgnored: lose-game effect does nothing; LossKeepsSeat: departed-seat mask cleared after the loss
+ManaAddedColourless ManaAddedTwice ManaAddedColourless: doubled mana all added as colourless; ManaAddedTwice: doubled mana factor one too many
+MaxSpeedAtThree MaxSpeedStaticGateDropped MaxSpeedAtThree: max speed threshold three; MaxSpeedStaticGateDropped: static max-speed condition dropped
+MonarchNotHandedOver MonarchToNextSeat MonarchNotHandedOver: crown dropped, nobody gets it; MonarchToNextSeat: crown given to the seat after the leaver
+NinjutsuDropsDefender NinjutsuNotAttacking NinjutsuDropsDefender: attacked target not recorded; NinjutsuNotAttacking: compile omits enter-attacking
+NoShroud ShroudReadAsHexproof NoShroud: card table drops shroud; ShroudReadAsHexproof: shroud swapped for hexproof
+NoWither WitherAsDamage NoWither: card table drops wither; WitherAsDamage: wither dealt as damage, not counters
+OneAtATime UnionArmsSplit OneAtATime: batch open and close removed; UnionArmsSplit: batch open moved just before the loop
+OpponentHistoryEvery OpponentHistoryStrict OpponentHistoryEvery: needs every opponent, not some; OpponentHistoryStrict: at-least compared as more-than
+OwnReductionNotInHand SelfStaticOnlyOnBattlefield OwnReductionNotInHand: engine zeroes in-hand own reduction; SelfStaticOnlyOnBattlefield: program drops the reduce casting rows
+PaidNumbersSwapped PaidSecondNumberIsTheFirst PaidNumbersSwapped: second number takes the other of power and toughness; PaidSecondNumberIsTheFirst: second number repeats the first
+PendingSourceIsFirstPermanent StackedSourceIsFirstPermanent PendingSourceIsFirstPermanent: waiting trigger row source rewritten; StackedSourceIsFirstPermanent: stack object source rewritten
+PoolKeptBetweenSteps PoolSurvivesStep PoolKeptBetweenSteps: whole pool reset to a step snapshot; PoolSurvivesStep: lost amounts added back when the cursor moves
+PrototypeNotCopiable TokenCopyFaceDropped PrototypeNotCopiable: prototype token copy reset to face 0 afterwards; TokenCopyFaceDropped: every token copy drops its face
+RealGoadByTargetController RealGoadIsMustAttack RealGoadByTargetController: goader set to the goaded creature controller; RealGoadIsMustAttack: goad lowered to a plain must-attack
+ReduceIfIgnored ReduceIfPooled ReduceIfIgnored: opponent test skipped, reduction always applies; ReduceIfPooled: opponents permanents counted together
+ReplAnotherForgotten ReplProgramFilterIgnored ReplAnotherForgotten: compile drops another, own damage changed too; ReplProgramFilterIgnored: engine skips the row filter test
+RuleKeepsAll RuleKeepsOldest RuleKeepsAll: no world permanent ever leaves; RuleKeepsOldest: newest world permanent goes, older stay
+RuleKeepsAll SupertypeIgnored RuleKeepsAll: no world permanent ever leaves; SupertypeIgnored: world supertype is not read
+RuleKeepsOldest SupertypeIgnored RuleKeepsOldest: newest world permanent goes, older stay; SupertypeIgnored: world supertype is not read
+SbaActiveSeatOnly SbaSkipped SbaActiveSeatOnly: life hidden from SBA only when active seat holds priority; SbaSkipped: life always hidden from SBA checks
+ShuffleDropsSetMembers TopPositionGoesToBottom ShuffleDropsSetMembers: shuffle empties the set registers; TopPositionGoesToBottom: put on top goes to the bottom
+SourcesMandatory ZeroNoAck SourcesMandatory: no done while a mana source is listed; ZeroNoAck: no done when the locked total is zero
+SpectacleHistoryReadsController SpectacleUnconditional SpectacleHistoryReadsController: reads the caster life lost, not an opponent; SpectacleUnconditional: lowers with no condition
+SuspendLastCounterIgnored SuspendUpkeepIgnored SuspendLastCounterIgnored: last counter removed, no cast trigger; SuspendUpkeepIgnored: upkeep never removes a time counter
+TargetZonesWidened TypeWordNamesGraveyard TargetZonesWidened: type word targets also find hand and exile; TypeWordNamesGraveyard: battlefield-only type word also names graveyards
+TokenFilterReadsSpell TokenIsACard TokenFilterReadsSpell: token atom matches spells on the stack; TokenIsACard: token atom matches nothing
+ToxicInstancesDropped ToxicPoisonToController ToxicInstancesDropped: toxic keyword removed from the card table; ToxicPoisonToController: poison goes to the controller
+UnlessDropped UnlessThresholdOffByOne UnlessDropped: unless never lifts the restriction; UnlessThresholdOffByOne: needs one more power than printed
+UnlessFlagOff UnlessIgnoresZoneAndSelfOnly UnlessFlagOff: program reports no unless statics; UnlessIgnoresZoneAndSelfOnly: unless static gets wrong zone and scope
+UntapNextSeat UntapStepLost UntapNextSeat: active seat re-tapped, next seat untapped; UntapStepLost: untapped permanents re-tapped
+UntilNextTurnEndsAnyTurn UntilNextTurnEndsAtCleanup UntilNextTurnEndsAnyTurn: ends when any turn begins; UntilNextTurnEndsAtCleanup: ends at this turn cleanup
+UntilPhaseInAtUntap UntilPhaseNeverReturns UntilPhaseInAtUntap: phases in early, at the controller untap; UntilPhaseNeverReturns: never phases back in
+XTapCountsTheSource XTapTapsOne XTapCountsTheSource: source own tap counts toward X; XTapTapsOne: tap-X cost taps one permanent

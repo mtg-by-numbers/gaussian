@@ -8,7 +8,7 @@
 # evolver by +3/+3 in response: on resolution the 1/4 is no longer greater, so
 # the intervening "if" fails and no counter is put (CR 603.4). Four seats.
 scenario a-real-evolve-creature-grows-on-greater-power-or-toughness
-cites 702.100a
+cites 702.100 702.100a
 source cr-rule 702.100a
 seats 4
 format commander

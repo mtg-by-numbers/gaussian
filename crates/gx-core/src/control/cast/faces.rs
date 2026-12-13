@@ -185,6 +185,12 @@ pub(super) fn list_card<
         // a face-down cast too.
         let morph = cx.env.derive.prog.has_face_down_cast(card)
             || gx_state::mutant::on("face-down-cast-without-morph");
+        // Engine point (CR 702.168a, 702.168c): a card with disguise is not
+        // offered the face-down cast it allows.
+        let morph = morph
+            && !(cx.env.derive.prog.face_down_profile(card)
+                == gx_view::ce::part::face_down::DISGUISE
+                && gx_state::mutant::on("disguise-face-down-unoffered"));
         if !printed || away || !morph {
             return printed;
         }

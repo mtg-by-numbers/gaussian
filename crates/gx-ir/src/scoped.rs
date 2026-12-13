@@ -22,6 +22,10 @@ pub enum ScopeZone {
     /// The command zone or the battlefield (CR 113.6b, 903.6): a triggered
     /// ability that says it works in both. Appended (D-LABEL).
     CommandOrBattlefield,
+    /// A hand, or the command zone for a commander its owner has there
+    /// (CR 702.49d, 903.3): the activated ability of commander ninjutsu.
+    /// Appended (D-LABEL).
+    HandOrCommand,
 }
 
 /// An ability that works from a zone other than the battlefield.

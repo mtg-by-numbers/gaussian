@@ -1,0 +1,47 @@
+# Four seats. A real creature with disguise (Oracle id
+# 07d830a7-f0a2-4d46-9a53-101dca681603, printed cost {3}{B}, disguise cost
+# {B}{B}, and an enters trigger that costs its controller 3 life) is cast face
+# down for {3}. With {B}{B} left, its controller may turn it face up (CR
+# 702.168d): that is a special action, so the stack stays empty, the cost
+# is the disguise cost and not the printed one, the permanent regains its
+# printed characteristics, and its enters trigger does not fire because it did
+# not enter.
+scenario a-real-disguised-permanent-turns-up-for-its-disguise-cost
+cites 702.168d
+source cr-rule 702.168d
+seats 4
+format commander
+tag faces cast special oracle multiplayer
+def "Dusk Fang" oracle 07d830a7-f0a2-4d46-9a53-101dca681603
+
+[setup]
+card p1 hand "Dusk Fang" as @fang
+mana p1 {3}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fang as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fang battlefield
+face-down @fang
+pool p1 2
+playable @fang up
+
+[actions]
+p1 play @fang up
+
+[expect]
+face-up @fang
+stats @fang 4 2
+pool p1 0
+life p1 40

@@ -58,7 +58,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 34] = [
+pub const MECHANICS: [&str; 35] = [
     renown::NAME,
     "Annihilator",
     "StartYourEngines",
@@ -92,6 +92,7 @@ pub const MECHANICS: [&str; 34] = [
     "SplitSecond",
     "UmbraArmor",
     "Ninjutsu",
+    "CommanderNinjutsu",
     "Station",
 ];
 
@@ -146,7 +147,8 @@ fn prowess() -> Ability {
                 duration: gx_ir::continuous::Duration::EndOfTurn,
                 changes: vec![Change::Pump {
                     power: Amount::Fixed(1),
-                    toughness: Amount::Fixed(1),
+                    // The wrong compile gives no toughness (CR 702.108a).
+                    toughness: Amount::Fixed(i16::from(!crate::toggle::on("prowess-no-toughness"))),
                 }],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],
@@ -471,10 +473,16 @@ fn station(x: &Value) -> Option<Ability> {
             effects: vec![Effect::AddCounters {
                 on: ObjSet::One(ObjRef::Source),
                 counter: Counter::Charge,
-                count: Num::Expr(Box::new(gx_ir::arith::Expr::Of(
-                    Prop::Power,
-                    ObjRef::Paid(0),
-                ))),
+                // Wrong compile (`cr_702_real_b`): one counter, whatever the
+                // tapped creature's power.
+                count: if crate::toggle::on("station-puts-one-counter") {
+                    Num::Fixed(1)
+                } else {
+                    Num::Expr(Box::new(gx_ir::arith::Expr::Of(
+                        Prop::Power,
+                        ObjRef::Paid(0),
+                    )))
+                },
             }],
             ..Default::default()
         },
@@ -561,7 +569,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // CR 702.49a, 702.49c: "[Cost], Return an unblocked attacker you
         // control to hand: Put this card onto the battlefield from your hand
         // tapped and attacking."
-        "Ninjutsu" => ninjutsu(x, &refused, &c),
+        // 702.49d: the commander form also works from the command zone.
+        "Ninjutsu" | "CommanderNinjutsu" => ninjutsu(x, &refused, &c, name == "CommanderNinjutsu"),
         // CR 702.135a: "When this permanent is put into a graveyard from the
         // battlefield, create N 1/1 white and black Spirit creature tokens
         // with flying."

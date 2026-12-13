@@ -439,9 +439,18 @@ fn only_alternative_mana(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::
     {
         return Err("engine:alternative cost".into());
     }
+    // Wrong compiles (CR 702.96a): the overload cost compiles free, or one
+    // generic mana less than printed.
+    let mut pips = pips_of(m)?;
+    if crate::toggle::on("overload-cost-free") {
+        pips = [0; 8];
+    }
+    if crate::toggle::on("overload-cost-one-less") {
+        pips[GENERIC] = pips[GENERIC].saturating_sub(1);
+    }
     Ok(prog::Casting {
         flags: flag::ALTERNATIVE,
-        pips: pips_of(m)?,
+        pips,
         ..Default::default()
     })
 }

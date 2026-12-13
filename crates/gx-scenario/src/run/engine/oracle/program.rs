@@ -67,10 +67,7 @@ impl OracleBook {
         let mut f = self.book.face(card, face);
         let ctx = self.face_ctx(card, face, &f, Some(&s.cost));
         program::face::mutate(self.mutation, &ctx, &mut f, &mut s.timing);
-        if matches!(
-            self.mutation,
-            Mutation::ManaCostFree | Mutation::SpellCostDropped
-        ) {
+        if self.mutation == Mutation::SpellCostDropped {
             s.cost = [0; 8];
         }
         if self.mutation == Mutation::SpellTargetsDropped {

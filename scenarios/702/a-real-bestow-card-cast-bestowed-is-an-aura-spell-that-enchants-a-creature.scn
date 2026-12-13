@@ -4,7 +4,7 @@
 # a creature (its mana value stays its mana cost's); it targets a creature and
 # resolves attached to it, a bestowed Aura that is not a creature.
 scenario a-real-bestow-card-cast-bestowed-is-an-aura-spell-that-enchants-a-creature
-cites 702.103a 702.103b
+cites 702.103 702.103a 702.103b
 source cr-rule 702.103b
 seats 4
 format commander

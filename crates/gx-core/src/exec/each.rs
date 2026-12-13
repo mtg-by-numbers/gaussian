@@ -624,10 +624,7 @@ impl Exec<'_> {
                 | prop::RENOWNED
                 | prop::MONSTROUS
                 | prop::CAST_FROM => crate::facts::flag_prop(w, p),
-                _ => match gx_state::facts::get(w, gx_state::facts::REF_SEAT) {
-                    0 => u32::from(gx_state::event::SEAT_NONE),
-                    s => (s - 1) as u32,
-                },
+                _ => crate::facts::gifted(w, g.regions().n as u32),
             }));
         }
         let Some(si) = live(g, v) else {

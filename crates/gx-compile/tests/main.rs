@@ -132,6 +132,7 @@ files! {
     dmgtrig_per_recipient = "dmgtrig_per_recipient.rs",
     dmgtrig_per_source = "dmgtrig_per_source.rs",
     double_per_object = "double_per_object.rs",
+    draw_up_to = "draw_up_to.rs",
     drawn_follow_up = "drawn_follow_up.rs",
     dungeon_rows = "dungeon_rows.rs",
     dynamic_pump = "dynamic_pump.rs",

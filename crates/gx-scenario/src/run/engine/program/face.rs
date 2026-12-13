@@ -71,15 +71,11 @@ pub(in crate::run::engine) fn mutate(
         Mutation::LandwalkIgnored => {
             face.landwalk = 0;
         }
-        Mutation::NoProtection => {
-            face.protection = 0;
-            face.keywords &= !gx_view::chars::kw::PROTECTION;
-        }
         Mutation::NoLegendRule => face.supertypes &= !LEGENDARY,
         Mutation::NoLoyaltyCheck => face.types &= !PLANESWALKER,
         Mutation::ToughnessFloor => face.toughness = face.toughness.max(1),
         Mutation::NoncreaturesAttack => face.types |= CREATURE,
-        Mutation::ManaCostFree | Mutation::SpellCostDropped => face.mana_value = 0,
+        Mutation::SpellCostDropped => face.mana_value = 0,
         Mutation::AuraNotAura if face.attach == attach::AURA => face.attach = attach::NONE,
         Mutation::EquipmentAsAura if face.attach == attach::EQUIPMENT => {
             face.attach = attach::AURA;

@@ -430,6 +430,10 @@ impl Walk<'_, '_> {
             if slot.status & made != 0
                 || slot.owner() != ctl
                 || gx_state::event::emit::commander::index_of(slot.cmdr).is_none()
+                // Engine point `second-commander-ignored` (wrong, CR 702.124e):
+                // only the first designated commander is "your commander".
+                || (gx_state::mutant::on("second-commander-ignored")
+                    && gx_state::event::emit::commander::index_of(slot.cmdr) != Some(0))
             {
                 continue;
             }

@@ -3,7 +3,7 @@
 # creature gets nothing from casting a creature spell and +1/+1 from casting
 # an instant.
 scenario prowess-pumps-only-on-a-noncreature-spell
-cites 702.108a
+cites 702.108 702.108a
 source cr-rule 702.108a
 seats 4
 format commander

@@ -67,7 +67,11 @@ pub(super) fn castable<
     }
     // Engine point (CR 702.37c): the face-down cast costs the printed mana
     // cost, not {3}.
-    if !gx_state::mutant::on("face-down-cast-costs-printed") {
+    if !gx_state::mutant::on("face-down-cast-costs-printed")
+        // Engine point (CR 702.168a): a disguise cast pays the printed cost too.
+        && !(prog.face_down_profile(card) == gx_view::ce::part::face_down::DISGUISE
+            && gx_state::mutant::on("disguise-cast-costs-printed"))
+    {
         spell.cost = COST;
     }
     spell.additional = [0; 8];

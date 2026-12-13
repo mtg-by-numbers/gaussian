@@ -232,6 +232,11 @@ pub(crate) fn inactive_alt_mask<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     o: ObjRef,
 ) -> u8 {
+    // Engine point (CR 702.96b): an overloaded spell keeps the targets of its
+    // printed text.
+    if gx_state::mutant::on("overload-asks-targets") {
+        return 0;
+    }
     let Some((card, face)) = g
         .regions()
         .slots

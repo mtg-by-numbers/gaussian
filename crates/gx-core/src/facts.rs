@@ -33,11 +33,27 @@ pub fn flag_prop(w: u64, p: u8) -> u32 {
     use gx_prog::filter::prop;
     match p {
         prop::GIFT_PROMISED => u32::from(get(w, gx_state::facts::GIFT) != 0),
-        prop::ALT_PAID => u32::from(get(w, gx_state::facts::ALT) != 0),
+        // Engine point (CR 702.96c): an overloaded spell reads as not cast for
+        // its alternative cost, so its printed text, "target", is the one used.
+        prop::ALT_PAID => u32::from(
+            get(w, gx_state::facts::ALT) != 0 && !gx_state::mutant::on("overload-text-unchanged"),
+        ),
         // CR 601.2a: the zone the spell was cast from + 1, 0 when never cast.
         prop::CAST_FROM => get(w, gx_state::facts::ZONE) as u32,
         prop::MONSTROUS => u32::from(get(w, gx_state::facts::MONSTROUS) != 0),
         _ => renowned(w),
+    }
+}
+
+/// `GET #GIFTED` of a facts word (CR 702.174a): the chosen seat, or
+/// `SEAT_NONE` when no gift was promised, among `n` seats.
+pub fn gifted(w: u64, n: u32) -> u32 {
+    match get(w, gx_state::facts::REF_SEAT) {
+        0 => u32::from(gx_state::event::SEAT_NONE),
+        // Engine point (CR 702.174i): the gift goes to the seat after the
+        // chosen player.
+        s if gx_state::mutant::on("gifted-seat-is-next") => (s as u32) % n,
+        s => (s - 1) as u32,
     }
 }
 

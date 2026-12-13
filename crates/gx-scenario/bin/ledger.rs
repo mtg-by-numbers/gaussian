@@ -28,7 +28,8 @@
 //! an id (rule-wide or claim-scoped) fails a passing scenario on an expectation, the
 //! scenario does not cite the id, and the id is not `follows`, `n/a` or `deferred`.
 //! `--alike` prints the wrong engines that are copies of one another (see
-//! [`ledger::alike`]): one line per group, largest first. `--titles` does the same derivation and prints, in CR order, one
+//! [`ledger::alike`]): one line per group, largest first, less the pairs
+//! `scenarios/alike.txt` lists as two mistakes; a listed pair that is gone is exit 1. `--titles` does the same derivation and prints, in CR order, one
 //! `id<TAB>subrules<TAB>scenarios` line per uncited bare title that is open while every
 //! subrule follows, is `n/a` or is `deferred` (at least one follows): the titles a
 //! scenario could close. Both print the usual summary to stderr, and reject every other
@@ -310,52 +311,31 @@ fn suggest_cites(root: &Path, pin: &ledger::Pin, results: &[run::RunResult], row
     }
 }
 
-/// The runs the mutation check made: wrong engine, scenario path, first differing fact.
-type Seen = Vec<(String, String, Option<String>)>;
-
-/// The mutation check over `results`, with every run it made when `record` is set.
-fn prove(
-    root: &Path,
-    pin: &ledger::Pin,
-    results: &[run::RunResult],
-    record: bool,
-) -> (Vec<run::RunResult>, Seen) {
-    let mut seen = Vec::new();
-    let proved = run::prove_recording(root, pin, results.to_vec(), &mut |m, p, f| {
-        if record {
-            seen.push((m.to_string(), p.to_string(), f));
-        }
-    });
-    (proved, seen)
-}
-
 /// Runs `--alike`: the wrong engines that fail the same scenarios on the same
 /// first facts, from the runs the mutation check made plus each candidate pair's
-/// runs on one another's scenarios. One line per group, largest first:
+/// runs on one another's scenarios, less the pairs `scenarios/alike.txt` lists.
+/// One line per group, largest first:
 /// `members<TAB>scenarios failed<TAB>scenario<TAB>fact<TAB>name [ids]...`.
-fn alike(root: &Path, pin: &ledger::Pin, seen: Seen, bad: usize) -> ExitCode {
-    let rows = run::engine::Mutation::all()
-        .chain(run::engine::Mutation::scoped().map(|(m, ids, _)| (m, ids)))
-        .map(|(m, ids)| {
-            (
-                m.to_string(),
-                ids.iter().map(|s| (*s).to_string()).collect(),
-            )
-        });
-    let mut wrongs = ledger::alike::collect(rows, seen);
-    let found = ledger::alike::find(&mut wrongs, |name, path| {
-        let m = run::engine::Mutation::by_name(name)?;
-        run::run_mutant(root, pin, path, m).1
-    });
+/// A listed line whose pair is gone is a problem (exit 1).
+fn alike(root: &Path, pin: &ledger::Pin, results: &[run::RunResult], bad: usize) -> ExitCode {
+    let (wrongs, pairs) = ledger::alike::scan(root, pin, results);
+    let (listed, mut problems) = ledger::alike::read_listed(root);
+    let (found, stale) = ledger::alike::unlisted(&wrongs, &pairs, &listed);
+    problems.extend(stale);
     for l in ledger::alike::lines(&wrongs, &found) {
         println!("{l}");
     }
+    for p in &problems {
+        eprintln!("{p}");
+    }
     eprintln!(
-        "{} wrong engines, {} alike groups",
+        "{} wrong engines, {} alike pairs, {} listed, {} groups not listed",
         wrongs.len(),
+        pairs.len(),
+        listed.len(),
         found.len()
     );
-    status(bad)
+    status(bad + problems.len())
 }
 
 /// Runs `--synthetic-ids`: parses every scenario and prints the synthetic-only CR ids.
@@ -454,10 +434,10 @@ fn main() -> ExitCode {
     }
     // Only the ids a mutation proves on an expectation count toward
     // `follows` (#807).
-    let (proved, seen) = prove(&root, &inputs.pin, &results, args.alike);
     if args.alike {
-        return alike(&root, &inputs.pin, seen, bad);
+        return alike(&root, &inputs.pin, &results, bad);
     }
+    let proved = run::prove(&root, &inputs.pin, results.clone());
     report(
         &proved
             .iter()
