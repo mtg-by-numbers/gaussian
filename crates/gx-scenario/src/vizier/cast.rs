@@ -27,6 +27,7 @@ fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
         (L::MODAL, Some(m @ (1 | 2))) if m0 == 0 => ((m - 1) as u8, 0, &[], None),
         (L::MODAL, None) if m0 == 0 => (0, 0, &[], None),
         (_, Some(m @ (1 | 2))) if alt && m0 == 0 => (0, 0, &[], Some(m == 2)),
+        (L::NORMAL, Some(1 | 2)) if m0 == 0 && i.2 == 1 => (0, 0, &[], None),
         _ => (0, 0, ms, None),
     }
 }
@@ -50,6 +51,45 @@ fn pick_ch(cs: &[(u32, CC)], used: &mut [bool], idx: u32, gift: bool) -> Result<
         (false, CC::Bool(b)) => Ok(i64::from(*b)),
         (false, CC::Count(k)) => Ok(i64::from(*k)),
         _ => Err(Refusal::unsupported("action:choosing-choice", "choice")),
+    }
+}
+
+/// The answer a lone optional cost takes from the mode a fixture names on a
+/// spell with no modes: mode 1 declines it, mode 2 pays it (CR 702.175a).
+fn lone_cost_mode(i: CastInfo, ms: &[u32], alt: Option<bool>) -> Option<bool> {
+    match (
+        i.0 == L::NORMAL && i.3 == 0 && i.2 == 1 && alt.is_none(),
+        ms,
+    ) {
+        (true, [m @ (1 | 2)]) => Some(*m == 2),
+        _ => None,
+    }
+}
+
+/// The answer to a kicker, entwine or gift question: the fixture's `choice`,
+/// else the mode a lone cost is named by (CR 702.175a), else, for the cost that
+/// takes every mode, yes when every mode is listed (CR 702.42a).
+fn kick_answer(
+    choices: &[(u32, CC)],
+    used: &mut [bool],
+    (i, gift): (u8, bool),
+    (info, sp, km): (CastInfo, &[u32], Option<bool>),
+) -> Result<i64, Refusal> {
+    let v = pick_ch(choices, used, u32::from(i), gift)?;
+    if gift {
+        return Ok(v);
+    }
+    if !choices.iter().any(|(c, _)| *c == u32::from(i)) {
+        if let Some(w) = km {
+            return Ok(i64::from(w));
+        }
+        return Ok(i64::from(
+            info.5 >> i & 1 != 0 && all_modes_listed(sp, info.3),
+        ));
+    }
+    match km {
+        Some(w) if v != i64::from(w) => Err(Refusal::illegal("mode and choice disagree")),
+        _ => Ok(v),
     }
 }
 
@@ -143,6 +183,7 @@ impl Driver<'_> {
             by,
             card,
             targets,
+            groups,
             modes,
             choices,
             costs,
@@ -161,6 +202,7 @@ impl Driver<'_> {
         };
         let mut info = ok(self.eng.cast_info(*by as u8, &h))?;
         let (mut face, mut mode, sp, alt) = plan(info, modes);
+        let km = lone_cost_mode(info, modes, alt);
         if prep.is_none() && info.4 != (2, 12) {
             self.complete_mana(*by, card, face, sp.len(), *x)?;
             if info.0 == L::NORMAL {
@@ -200,7 +242,7 @@ impl Driver<'_> {
             let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
                 self.step_cast(
                     (at, *by, *x, &h, info, alt, defer_mana),
-                    sp,
+                    (sp, km, groups),
                     targets,
                     choices,
                     costs,
@@ -290,6 +332,45 @@ impl Driver<'_> {
         }
     }
 
+    /// Keeps the fixture's target groups in step with the engine's target
+    /// words: a group left short is closed with the open `DONE` before the next
+    /// group's target (CR 601.2c). True when it answered, so the loop probes again.
+    fn group_step(
+        &mut self,
+        by: usize,
+        dn: bool,
+        groups: &[usize],
+        (gi, gt, woff): (&mut usize, &mut usize, &mut Option<usize>),
+    ) -> Result<bool, Refusal> {
+        let Some(Ok(Some(w))) = self.eng.target_word() else {
+            return Ok(false);
+        };
+        let off = *woff.get_or_insert(w);
+        let w = w.max(off);
+        if w - off > *gi {
+            (*gi, *gt) = ((w - off).min(groups.len() - 1), 0);
+        }
+        if w - off == *gi && *gt >= groups[*gi] && *gi + 1 < groups.len() && dn {
+            self.pick(by, Arg::Word("done".into()))?;
+            (*gi, *gt) = (*gi + 1, 0);
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// A lone player target for a spell with no target slot is corpus skew.
+    fn untargeted_player(&mut self, h: &str, targets: &[Target], ti: usize) -> Result<(), Refusal> {
+        if let ([Target::Player(_)], 0) = (targets, ti)
+            && self.eng.spell_target_slots(h) == Some(0)
+        {
+            return Err(Refusal::unsupported(
+                "corpus:untargeted-spell-target",
+                "a player target for a spell with no target",
+            ));
+        }
+        Ok(())
+    }
+
     fn entwine_consumed(&mut self, h: &str, sp: &[u32], m0: u8) -> Result<bool, Refusal> {
         Ok(all_modes_listed(sp, m0) && ok(self.eng.cast_probe(h))?.0 != CP::Mode)
     }
@@ -305,12 +386,13 @@ impl Driver<'_> {
             Option<bool>,
             bool,
         ),
-        sp: &[u32],
+        (sp, km, groups): (&[u32], Option<bool>, &[usize]),
         targets: &[Target],
         choices: &[(u32, CC)],
         costs: &[(&'static str, String)],
     ) -> Result<(), Refusal> {
         let (ks, m0) = (info.2, info.3);
+        let (mut gi, mut gt, mut kmd, mut woff) = (0, 0, false, None);
         let mut used = vec![false; choices.len()];
         let (mut aok, mut ualt, mut mi, mut ti, mut ci) = (false, false, 0, 0, 0);
         let mut inferred = false;
@@ -330,7 +412,8 @@ impl Driver<'_> {
                     } else {
                         (ks, true)
                     };
-                    let v = pick_ch(choices, &mut used, u32::from(i), g)?;
+                    let v = kick_answer(choices, &mut used, (i, g), (info, sp, km))?;
+                    kmd = true;
                     self.pick(by, Arg::Int(v))?;
                     if !g && v == 1 && mi == 0 && self.entwine_consumed(h, sp, m0)? {
                         mi = sp.len();
@@ -353,8 +436,12 @@ impl Driver<'_> {
                     Some(v) => self.pick(by, Arg::Int(i64::from(v)))?,
                     None => break,
                 },
+                CP::Target
+                    if groups.len() > 1
+                        && self.group_step(by, dn, groups, (&mut gi, &mut gt, &mut woff))? => {}
                 CP::Target if ti < targets.len() => {
                     ti += 1;
+                    gt += 1;
                     let t = self.target(&targets[ti - 1])?;
                     self.apply(by, Verb::Choose, vec![Arg::Word("target".into()), t])?;
                 }
@@ -371,15 +458,11 @@ impl Driver<'_> {
         if alt.is_some_and(|w| !aok && w != ualt) {
             return Err(Refusal::illegal("cast form illegal"));
         }
-        check_unused_choices(choices, &used, ks)?;
-        if let ([Target::Player(_)], 0) = (targets, ti)
-            && self.eng.spell_target_slots(h) == Some(0)
-        {
-            return Err(Refusal::unsupported(
-                "corpus:untargeted-spell-target",
-                "a player target for a spell with no target",
-            ));
+        if km == Some(true) && !kmd {
+            return Err(Refusal::illegal("the extra cost cannot be paid"));
         }
+        check_unused_choices(choices, &used, ks)?;
+        self.untargeted_player(h, targets, ti)?;
         unused_spell_choice(mi < sp.len(), ti < targets.len(), xl.is_some())?;
         if ci < costs.len() {
             return Err(Refusal::unsupported("action:cast-cost-choice", "cast cost"));

@@ -15,9 +15,10 @@ use gx_state::{journal::Full, store::ObjRef, zone};
 use gx_view::derive::Program;
 
 /// Casting facts for a handle: `(layout, flags, kickers, modes_f0, normal)`.
-/// `flags`: bit 0 aftermath, bit 1 in_graveyard, bit 2 has_alt.
+/// `flags`: bit 0 aftermath, bit 1 in_graveyard, bit 2 has_alt. The sixth field
+/// marks the kicker records that are entwine costs (bit `i` for record `i`).
 #[derive(Clone, Copy, Default)]
-pub struct CastInfo(pub u8, pub u8, pub u8, pub u8, pub (u8, u8));
+pub struct CastInfo(pub u8, pub u8, pub u8, pub u8, pub (u8, u8), pub u8);
 
 /// Pending `Cast` frame ask (CR 601.2b-h).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -414,6 +415,12 @@ impl<G: Layout> Game<G> {
         let ha = rows.iter().any(|c| c.alternative());
         let fl = u8::from(afm) | (u8::from(gy) << 1) | (u8::from(ha) << 2);
         let k = rows.iter().filter(|c| c.is_kick()).count() as u8;
+        let ent = rows
+            .iter()
+            .filter(|c| c.is_kick())
+            .take(8)
+            .enumerate()
+            .fold(0u8, |m, (i, c)| m | (u8::from(c.entwine()) << i));
         let m0 = self.prog.spell(card, 0).map_or(0, |sp| sp.modes);
         let mut nm = cs[0];
         if lay == L::NORMAL {
@@ -424,7 +431,7 @@ impl<G: Layout> Game<G> {
                 }
             }
         }
-        Ok(CastInfo(lay, fl, k, m0, nm))
+        Ok(CastInfo(lay, fl, k, m0, nm, ent))
     }
 
     /// Whether the announce stage's open decision is a hybrid or Phyrexian
