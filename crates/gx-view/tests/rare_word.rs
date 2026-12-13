@@ -1,11 +1,12 @@
 //! `Program::rare`: the word is read off the program's own methods unless the
 //! program keeps its own, and a forwarder passes the word through.
 
+gx_alloc::install!();
+
 use gx_prog::dungeon::Dungeon;
 use gx_prog::rare;
 use gx_view::ce::part::{Face, NoProgram, Part, Program, Static};
 
-gx_alloc::install!();
 
 /// A program with a named dungeon, a Saga and madness, by its methods alone.
 struct Some3(Vec<Dungeon>);
