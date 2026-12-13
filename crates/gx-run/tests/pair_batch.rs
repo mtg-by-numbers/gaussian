@@ -46,7 +46,7 @@ fn lists(dir: &Path) {
 }
 
 /// One job's command line: its own decks, net and output directory `out`.
-fn job(lists: &Path, out: &Path, which: usize, nets: &Path) -> Vec<String> {
+fn job(lists: &Path, out: &Path, which: usize, nets: &Path, record: bool) -> Vec<String> {
     let net = nets.join(format!("net{which}.gxnet"));
     let arm = format!(
         "search-tree-4[leaf=mix;net={};signals=net:value;weights=64]",
@@ -55,12 +55,15 @@ fn job(lists: &Path, out: &Path, which: usize, nets: &Path) -> Vec<String> {
     let dir = |d: &str| out.join(d).to_string_lossy().into_owned();
     let mut a: Vec<String> = [
         "--candidate", &arm, "--field", "hbot", "--lists", &lists.to_string_lossy(),
-        "--seeds", "1..2", "--cap", "40", "--commit", "test-commit", "--live", "0",
-        "--out", &dir("result.json"), "--record", &dir("rec"), "--train-record", &dir("train"),
+        "--seeds", "1..3", "--cap", "40", "--commit", "test-commit", "--live", "0",
+        "--out", &dir("result.json"), "--train-record", &dir("train"),
     ]
     .iter()
     .map(|s| (*s).to_owned())
     .collect();
+    if record {
+        a.extend(["--record".to_owned(), dir("rec")]);
+    }
     if which == 1 {
         a.extend(["--decks", "001,002,003,004"].map(str::to_owned));
     } else {
@@ -90,13 +93,15 @@ fn line(argv: &[String]) -> String {
     argv.iter().map(|a| format!("'{a}'")).collect::<Vec<_>>().join(" ")
 }
 
-#[test]
-fn a_batch_job_gives_what_the_same_job_gives_alone() {
+/// A batch of the two jobs (the four-seat one and the two-seat one) with a
+/// job that cannot start before them, played `width` games at once, against
+/// the same two jobs alone; `record` adds `--record`, which `--jobs` refuses.
+fn same_as_alone(width: &str, record: bool) {
     if gx_run::pair::game::fixed().is_err() {
         eprintln!("skipped: the pinned card release is not linked (tools/cards/fetch.sh)");
         return;
     }
-    let dir = scratch("batch");
+    let dir = scratch(&format!("batch{width}"));
     let (l, nets) = (dir.join("lists"), dir.join("nets"));
     lists(&l);
     std::fs::create_dir_all(&nets).unwrap();
@@ -105,7 +110,7 @@ fn a_batch_job_gives_what_the_same_job_gives_alone() {
 
     let (alone, batched) = (dir.join("alone"), dir.join("batched"));
     for which in [1, 2] {
-        let a = job(&l, &alone.join(which.to_string()), which, &nets);
+        let a = job(&l, &alone.join(which.to_string()), which, &nets, record);
         let a: Vec<&str> = a.iter().map(String::as_str).collect();
         run_pair(&a).expect("the job alone");
     }
@@ -117,10 +122,10 @@ fn a_batch_job_gives_what_the_same_job_gives_alone() {
     let text = format!(
         "# two jobs\n{}\n\n{}\n{}\n",
         line(&bad),
-        line(&job(&l, &batched.join("1"), 1, &nets)),
-        line(&job(&l, &batched.join("2"), 2, &nets)),
+        line(&job(&l, &batched.join("1"), 1, &nets, record)),
+        line(&job(&l, &batched.join("2"), 2, &nets, record)),
     );
-    let failed = gx_run::pair::run_batch(&Policies::builtin(), &text, None);
+    let failed = gx_run::pair::run_batch(&Policies::builtin(), &text, Some(width));
     assert_eq!(failed, 1);
 
     let doc = std::fs::read_to_string(batched.join("bad.json")).expect("the failed job's document");
@@ -128,7 +133,7 @@ fn a_batch_job_gives_what_the_same_job_gives_alone() {
 
     for which in ["1", "2"] {
         let (a, b) = (files(&alone.join(which)), files(&batched.join(which)));
-        assert!(a.iter().any(|(n, _)| n.ends_with(".gxgame")), "{a:?}");
+        assert_eq!(a.iter().any(|(n, _)| n.ends_with(".gxgame")), record, "{a:?}");
         assert!(a.iter().any(|(n, _)| n.ends_with(".gxtrain")), "{a:?}");
         let names = |f: &[(String, Vec<u8>)]| f.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
         assert_eq!(names(&a), names(&b), "job {which}: the same files");
@@ -137,16 +142,28 @@ fn a_batch_job_gives_what_the_same_job_gives_alone() {
             alone.join(which).to_string_lossy().into_owned(),
         );
         for ((name, x), (_, y)) in a.iter().zip(&b) {
-            // The command line names the output paths; nothing else differs.
+            // The command line names the output paths and its `--jobs`;
+            // nothing else differs.
             let y = if name.ends_with(".json") {
-                String::from_utf8(y.clone()).unwrap().replace(&from, &to).into_bytes()
+                let text = String::from_utf8(y.clone()).unwrap().replace(&from, &to);
+                text.replace(&format!(", \"--jobs\", \"{width}\""), "").into_bytes()
             } else {
                 y.clone()
             };
-            assert!(*x == y, "job {which}: {name} differs");
+            assert!(*x == y, "job {which}: {name} differs at {width} games at once");
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_batch_job_gives_what_the_same_job_gives_alone() {
+    same_as_alone("1", true);
+}
+
+#[test]
+fn jobs_side_by_side_give_what_the_same_jobs_give_alone() {
+    same_as_alone("8", false);
 }
 
 #[test]

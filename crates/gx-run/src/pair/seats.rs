@@ -136,6 +136,7 @@ fn schedule(
     let seeds = (a.seeds.1 - a.seeds.0 + 1) as usize;
     let mut games = Vec::with_capacity(seeds * a.rotations);
     for seed in a.seeds.0..=a.seeds.1 {
+        let _slot = super::slots::seed(seed == a.seeds.1);
         games.extend(seed_games(policies, a, names, t, seed, rotate_decks, w)?);
         if let Some(delta) = a.seq {
             let decided = (0..t.seats).all(|i| {
@@ -263,10 +264,10 @@ pub(super) fn execute(
     std::fs::write(&path, json::render_seats(&report))
         .map_err(|e| format!("{}: {e}", path.display()))?;
     summary(&report, a, &path, games.last().map(|g| g.seed));
-    if let Some(cost) = search_arm::report() {
+    if let Some(cost) = search_arm::report().filter(|_| !super::share::batch()) {
         println!("{cost}");
     }
-    if a.qgap {
+    if a.qgap && !super::share::batch() {
         println!("{}", search_arm::qgap::report());
     }
     for line in w.finish()? {
