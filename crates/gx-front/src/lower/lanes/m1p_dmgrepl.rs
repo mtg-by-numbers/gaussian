@@ -39,8 +39,8 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::replace::{DamageChange, add_constant, damage_any, prevents_all, prevents_up_to};
 use crate::lower::{args, filter, kind};
-use gx_ir::ability::{Ability, DamageClass, Repl};
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerSet, Relation};
+use gx_ir::ability::{Ability, DamageClass, RedirectTo, Repl};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -51,6 +51,9 @@ pub const KINDS: &[&str] = &[
     "DamageRecipients::ObjectsAndPlayers",
     "EventChange::SetAmount",
     "DamagePrevention::UpTo",
+    "EventChange::RedirectDamage",
+    "DamageRedirectAmount::All",
+    "DamageRecipients::Players",
 ];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -167,6 +170,9 @@ fn single(d: &Value, change: &Value) -> Option<Repl> {
     if !plain(d) {
         return None;
     }
+    if let Some(r) = change.get("RedirectDamage") {
+        return redirect(d, r);
+    }
     fixed(d, change).or_else(|| general(d, change))
 }
 
@@ -185,6 +191,34 @@ fn general(d: &Value, change: &Value) -> Option<Repl> {
         DamageChange::Times(factor(change)?)
     };
     damage_any(d, c)
+}
+
+/// "If a source would deal damage to you, it deals that damage to this
+/// permanent instead" (CR 614.9): any source, any kind, the whole amount.
+/// Another recipient or destination has no compile row yet and keeps its
+/// refusal.
+fn redirect(d: &Value, r: &Value) -> Option<Repl> {
+    let to = field(r, "recipients");
+    let dest = args(to);
+    if !keys(r, &["amount", "recipients"])
+        || field(r, "amount").str() != Some("All")
+        || kind(to) != Some("Objects")
+        || kind(dest) != Some("One")
+        || kind(args(dest)) != Some("Source")
+        || field(d, "source_kind").str() != Some("Any")
+        || field(d, "kind").str() != Some("Any")
+        || filter::filter(field(d, "sources")).ok()? != Filter::Any
+    {
+        return None;
+    }
+    let players = filter::player_set(field(field(d, "recipients"), "Players")).ok()?;
+    (players == PlayerSet::One(PlayerRef::You)).then(|| Repl::RedirectDamage {
+        sources: Filter::Any,
+        objects: Filter::Not(Box::new(Filter::Any)),
+        players: Some(players),
+        kind: DamageClass::Any,
+        to: RedirectTo::Source,
+    })
 }
 
 /// The shapes of the closed lists (each one has a fixed code in the compile).
