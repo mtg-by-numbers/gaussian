@@ -251,8 +251,12 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if ev.event_kind() == Some(gx_state::event::EventKind::ShieldUse) {
         return t.on == gx_prog::spell::On::DamagePrevented && ev.b != 0;
     }
-    // CR 120.8, 603.2g: no damage dealt, no occurrence.
-    if ev.c() == 0 || (fl & bits::COMBAT != 0 && ev.flags() & COMBAT == 0) {
+    // CR 120.8, 603.2g: no damage dealt, no occurrence. Engine point
+    // `prevented-damage-triggers` (wrong): a prevented, zero-damage row still
+    // counts as an occurrence.
+    if (ev.c() == 0 && !crate::replace::zero_damage_stays())
+        || (fl & bits::COMBAT != 0 && ev.flags() & COMBAT == 0)
+    {
         return false;
     }
     let to = ev.b;

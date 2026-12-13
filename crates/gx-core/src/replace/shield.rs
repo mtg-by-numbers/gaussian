@@ -80,6 +80,15 @@ pub(super) fn shield_serves<G: Source + ?Sized>(
         .all(|r| Some(r.a) == src)
 }
 
+/// Engine point `prevented-damage-triggers` (CR 120.8, 603.2g; wrong): fully
+/// prevented damage stays a zero-damage occurrence that damage triggers hear.
+/// One site for the three places that drop or ignore it (`use_shield`,
+/// `replace::advance`, `trigger::dmgtrig::matches`). Debug builds only.
+#[inline(always)]
+pub(crate) fn zero_damage_stays() -> bool {
+    gx_state::mutant::on("prevented-damage-triggers")
+}
+
 /// A shield's use on row `at` (CR 615.7, 07 "Shields"): prevents
 /// `min(chosen_amount, amount, left)` when `chosen_amount != 0` (a contested
 /// finite shield split), otherwise `min(amount, left)`, and stages a
@@ -131,7 +140,14 @@ pub(super) fn use_shield<G: Source + ?Sized>(
         .with_a(source(&ev).unwrap_or(0))
         .with_c(u32::from(e.shield))
         .with_b(used);
-    if used >= n {
+    if used >= n && zero_damage_stays() {
+        // Engine point (CR 603.2g, wrong): the fully prevented damage stays as
+        // a zero-damage occurrence beside the shield's use.
+        if let Some(r) = rows.ev.get_mut(at) {
+            *r = with_amount(&ev, 0);
+        }
+        rows.insert_child(at, shield_use)?;
+    } else if used >= n {
         if let Some(r) = rows.ev.get_mut(at) {
             *r = shield_use;
         }

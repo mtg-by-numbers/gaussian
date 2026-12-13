@@ -584,7 +584,9 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
     Ok(Limits {
         sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true)))
             && !crate::toggle::on("sorcery-restriction-dropped"),
-        once_each_turn,
+        // Scoped wrong compile (CR 702.142a): a boast ability has no once-each-turn limit.
+        once_each_turn: once_each_turn
+            && !(boast && crate::toggle::on("boast-once-each-turn-dropped")),
         cond,
         any_player,
         once,
