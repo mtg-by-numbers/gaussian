@@ -185,7 +185,8 @@ impl Exec<'_> {
                 .copied()
                 .unwrap_or(0),
         );
-        let active = self.ctx_of(Ctx::Active) as usize;
+        let seat0 = gx_state::mutant::on("each-seat-from-seat-zero"); // CR 701.38a
+        let active = self.ctx_of(Ctx::Active) as usize * usize::from(!seat0);
         let me = self.ctx_of(Ctx::Controller) as usize;
         (k..n)
             .map(|i| (active + i) % n.max(1))

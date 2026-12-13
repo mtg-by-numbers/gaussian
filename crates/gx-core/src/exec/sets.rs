@@ -479,6 +479,8 @@ impl Exec<'_> {
         }
         let by_library = (zop >> 8) as u8 == position::IN_LIBRARY_ORDER;
         let pos = match (zop >> 8) as u8 & !position::IN_LIBRARY_ORDER {
+            // Engine point `top-position-goes-to-bottom` (CR 701.24g).
+            position::TOP if gx_state::mutant::on("top-position-goes-to-bottom") => Pos::Bottom,
             position::TOP => Pos::Top,
             position::BOTTOM => Pos::Bottom,
             // Positions 2 and 3 (shuffled in, owner orders) are not built;

@@ -212,7 +212,10 @@ impl Exec<'_> {
         let b = if gx_state::mutant::on("heal-removes-all") {
             0
         } else if n < have {
-            n
+            // Engine point `heal-removes-one-more` (CR 701.69a).
+            n + u32::from(gx_state::mutant::on("heal-removes-one-more"))
+        } else if gx_state::mutant::on("heal-overheal-removes-nothing") {
+            return Ok(());
         } else if gx_state::mutant::on("heal-all-leaves-one") {
             have - 1
         } else {

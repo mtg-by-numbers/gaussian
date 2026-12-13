@@ -175,6 +175,11 @@ fn clear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(bit) = 1u16.checked_shl(seat as u32) else {
         return Ok(());
     };
+    // Engine point `exert-never-clears` (CR 701.43a): the exert mark outlasts
+    // the next untap step.
+    if gx_state::mutant::on("exert-never-clears") {
+        return Ok(());
+    }
     let mut ops = [(0usize, 0u32, 0u16); 16];
     loop {
         let k = next_clears(cx.g, bit, ctl_clear, &mut ops);

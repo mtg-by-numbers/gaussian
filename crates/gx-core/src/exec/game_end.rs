@@ -157,6 +157,10 @@ impl Exec<'_> {
             }
         }
         self.stage(gain, pc)?;
+        // Engine point `exchange-life-higher-keeps` (CR 701.12c).
+        if gx_state::mutant::on("exchange-life-higher-keeps") {
+            return Ok(());
+        }
         self.stage(lose, pc)
     }
 
