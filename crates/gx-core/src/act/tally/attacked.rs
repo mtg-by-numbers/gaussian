@@ -66,7 +66,8 @@ where
     }
     // Engine point: every attacker adds its seat's bit, a bit already held
     // too (it carries into the next seat's), so the number is of creatures.
-    let again = gx_state::mutant::on("opponents-attacked-counts-creatures");
+    let again = gx_state::mutant::on("opponents-attacked-counts-creatures")
+        || gx_state::mutant::on("impulse-counts-attackers");
     if let Some(c) = pre.attacked.get_mut(by)
         && (again || (stored | *c) & bit == 0)
     {
