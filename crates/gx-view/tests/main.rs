@@ -78,6 +78,7 @@ files! {
     layout_codes = "layout_codes.rs",
     linked_static = "linked_static.rs",
     live_links = "live_links.rs",
+    locked_quiet = "locked_quiet.rs",
     max_speed = "max_speed.rs",
     meld_chars = "meld_chars.rs",
     monarch_static = "monarch_static.rs",
