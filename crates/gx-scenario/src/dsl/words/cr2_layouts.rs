@@ -190,7 +190,7 @@ pub const WORDS: &[Word] = &[
 
 /// Trigger event words (`triggered WORD ...`) the `layouts` lane adds; the
 /// engine maps each in `run::engine::program::cr2_layouts::TRIGGERS`.
-pub const TRIGGERS: &[&str] = &["transforms"];
+pub const TRIGGERS: &[&str] = &["transforms", "unlocks", "fully-unlocks"];
 
 /// The `layouts` lane's check after the whole `def` line.
 pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {

@@ -28,6 +28,9 @@ use crate::store::d01_store_identity_zones::{CounterCell, Slot};
 use crate::store::d06_layers::{ChEntry, LkiSpill, LkiSpillPool};
 use crate::zone::END;
 
+mod attached;
+pub use attached::{MAX_ATTACHED, lki_row_attached};
+
 /// Most spill entries one fold takes: a subject, a source and one per group
 /// member ([`stack_word::MAX_RUN`]).
 pub(in crate::event::emit) const MAX_SPILL: usize = 2 + stack_word::MAX_RUN;
@@ -70,6 +73,10 @@ pub(in crate::event::emit) struct Spills {
     spell: u32,
     /// `SPELL` entries its image takes (0 none).
     pub(super) nspell: u8,
+    /// The departing host whose attached objects a fresh row keeps
+    /// ([`Regions::spills_attached`]), and how many it has (0 none).
+    host: u32,
+    pub(super) natt: u8,
 }
 
 impl Spills {
@@ -84,6 +91,8 @@ impl Spills {
         ncells: 0,
         spell: 0,
         nspell: 0,
+        host: 0,
+        natt: 0,
     };
 }
 
@@ -190,13 +199,14 @@ pub fn lki_row_counter(l: &Lki, spill: &[LkiSpill], id: u8) -> u32 {
     total
 }
 
-/// Spill entries a fresh row needs for facts word `facts`, the `ncells`
-/// counter cells and the `nspell` entries of a spell's image.
+/// Spill entries a fresh row needs for facts word `facts`, `ncells` counter
+/// cells, `nspell` spell-image entries and `natt` attached objects.
 #[inline(always)]
-pub(super) fn entries_for(facts: Option<u64>, ncells: u8, nspell: u8) -> usize {
+pub(super) fn entries_for(facts: Option<u64>, ncells: u8, nspell: u8, natt: u8) -> usize {
     usize::from(facts.is_some_and(|w| w != 0))
         + usize::from(ncells).div_ceil(CELLS_PER_ENTRY)
         + usize::from(nspell)
+        + attached::entries(natt)
 }
 
 /// Most words a spell's image takes: 8 entries of three, X and the flags, the

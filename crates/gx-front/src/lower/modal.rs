@@ -25,8 +25,10 @@
 //! `min != 1`), another shape (`shape:modes rules`, `shape:modes budget`: not a constant, or a mode that fits no copy,
 //! `shape:modes outer`, `shape:mode requires`), more than [`MAX_MODES`] modes
 //! (`engine:modes`) and more than [`MAX_TARGETS`] targets in all
-//! (`engine:mode targets`). A mode's "up to N target" (`1 <= N <= 4`) and fixed
-//! multi-target (`2 <= N <= 8`) words spread as in [`lanes::m1_t4`] (CR 601.2c).
+//! (`engine:mode targets`). A mode's "up to N target" (`1 <= N <= 8`) and fixed
+//! multi-target (`2 <= N <= 8`) words spread as in [`lanes::m1_t4`] (CR 601.2c); so does
+//! a modal spell's "X target" or "up to X target" word, which takes the places the
+//! other modes' targets leave of eight and keeps its count entry in the body (CR 107.3a).
 //! A pick with a budget (CR 107.18, 700.2i; `min` may be 0) or with repetition
 //! `MayRepeat` (CR 700.2d; `max > 1`) lowers to one [`Effect::ModalWeighted`]: each
 //! mode is written as copies next to each other (as many as its weight fits in the
@@ -43,7 +45,7 @@ use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::cost::ManaCost;
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Effect, TargetCount};
 use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -59,7 +61,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/10";
+pub const VERSION: &str = "modal/11";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -185,16 +187,19 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     if options.len() > MAX_MODES {
         return Err("engine:modes".into());
     }
-    let (mut targets, mut list) = (Vec::new(), Vec::new());
-    let (mut weights, mut same) = (Vec::new(), Vec::new());
     let shape_of = Copies {
         budget,
         repeat,
         max,
+        room: None,
     };
-    for o in options {
-        shape_of.add(o, (&mut targets, &mut list), (&mut weights, &mut same))?;
-    }
+    let Filled {
+        targets,
+        list,
+        counts,
+        weights,
+        same,
+    } = shape_of.fill(options, allow_pick)?;
     if list.len() < 2 || usize::from(max) > list.len() {
         return Err(shape("modes count"));
     }
@@ -225,9 +230,21 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     Ok(Body {
         targets,
         effects: vec![effect],
+        counts,
         ..Default::default()
     })
 }
+
+/// The target list, the modes' effects and the count entries a modal body fills.
+type Lists<'a> = (
+    &'a mut Vec<gx_ir::effect::Target>,
+    &'a mut Vec<(u8, Vec<Effect>)>,
+    &'a mut Vec<TargetCount>,
+);
+
+/// The targets of a modal spell that has a variable word: its routine keeps two
+/// scalar registers for the mode word beside the target registers (of eight).
+const WORD_ROOM: usize = 5;
 
 /// How a mode's copies are counted (CR 700.2d, 107.18, 700.2i): the budget (0:
 /// none), whether a mode may repeat, and the most modes chosen.
@@ -235,15 +252,51 @@ struct Copies {
     budget: u8,
     repeat: bool,
     max: u8,
+    /// The targets the modes' fixed words take in all, when a mode may carry a
+    /// variable word (see [`lower`]).
+    room: Option<usize>,
+}
+
+/// What a modal body's options lower to, in mode order.
+#[derive(Default)]
+struct Filled {
+    targets: Vec<gx_ir::effect::Target>,
+    list: Vec<(u8, Vec<Effect>)>,
+    counts: Vec<TargetCount>,
+    weights: Vec<u8>,
+    same: Vec<bool>,
 }
 
 impl Copies {
+    /// Lowers every option. A spell's mode may carry a word whose number X
+    /// sets (CR 601.2c, 107.3a), taking what the other modes leave of the
+    /// targets in all.
+    fn fill(mut self, options: &[Value], allow_pick: bool) -> Result<Filled, Refusal> {
+        let fixed: Vec<usize> = options
+            .iter()
+            .map(|o| {
+                o.get("announcement")
+                    .map_or(0, super::modeword::mode_places)
+            })
+            .collect();
+        self.room = (allow_pick && !self.repeat && self.budget == 0).then(|| fixed.iter().sum());
+        let mut f = Filled::default();
+        for (o, own) in options.iter().zip(fixed) {
+            self.add(
+                (o, own),
+                (&mut f.targets, &mut f.list, &mut f.counts),
+                (&mut f.weights, &mut f.same),
+            )?;
+        }
+        Ok(f)
+    }
+
     /// Lowers option `o` as its copies, each with its own targets, onto
     /// `(targets, list)`, with each copy's weight and same-as-before mark.
     fn add(
         &self,
-        o: &Value,
-        (targets, list): (&mut Vec<gx_ir::effect::Target>, &mut Vec<(u8, Vec<Effect>)>),
+        (o, own): (&Value, usize),
+        (targets, list, counts): Lists<'_>,
         (weights, same): (&mut Vec<u8>, &mut Vec<bool>),
     ) -> Result<(), Refusal> {
         let weight = o
@@ -264,7 +317,20 @@ impl Copies {
             return Err(shape("modes budget"));
         }
         for c in 0..copies {
-            list.push(one_mode(o.get("announcement"), o.get("body"), targets)?);
+            // The mode's word takes the places the other modes' targets leave
+            // of the six a modal routine can read beside its two mode registers.
+            let room = self
+                .room
+                .filter(|_| {
+                    o.get("announcement")
+                        .is_some_and(super::modeword::mode_has_word)
+                })
+                .and_then(|all| (WORD_ROOM + own).checked_sub(all));
+            list.push(one_mode_in(
+                (o.get("announcement"), o.get("body")),
+                targets,
+                room.map(|r| (r, &mut *counts)),
+            )?);
             weights.push(w);
             same.push(c > 0);
         }
@@ -282,11 +348,21 @@ pub(super) fn one_mode(
     mode_body: Option<&Value>,
     targets: &mut Vec<gx_ir::effect::Target>,
 ) -> Result<(u8, Vec<Effect>), Refusal> {
+    one_mode_in((ann, mode_body), targets, None)
+}
+
+/// [`one_mode`] with room for a variable word: the most targets the mode may
+/// have, and where its count entry goes (CR 601.2c, 107.3a).
+fn one_mode_in(
+    (ann, mode_body): (Option<&Value>, Option<&Value>),
+    targets: &mut Vec<gx_ir::effect::Target>,
+    word: Option<(usize, &mut Vec<TargetCount>)>,
+) -> Result<(u8, Vec<Effect>), Refusal> {
     let spread = ann
         .zip(mode_body)
-        .and_then(|(a, b)| lanes::m1_t4::spread_mode(a, b));
+        .and_then(|(a, b)| super::modeword::spread_mode(a, b, word.as_ref().map(|w| w.0)));
     let (ann, mode_body, places, distinct) = match &spread {
-        Some((a, b, p, d)) => (Some(a), Some(b), Some(p), Some(d)),
+        Some((a, b, p, d, _)) => (Some(a), Some(b), Some(p), Some(d)),
         None => (ann, mode_body, None, None),
     };
     let first = u8::try_from(targets.len()).map_err(|_| "engine:mode targets".to_owned())?;
@@ -304,6 +380,14 @@ pub(super) fn one_mode(
     }
     let shifted = mode_body.map(|b| shift(b, i64::from(first)));
     let effects = body(shifted.as_ref(), Vec::new())?.effects;
+    if let Some((_, _, _, _, Some(c))) = &spread
+        && let Some((_, counts)) = word
+    {
+        counts.push(TargetCount {
+            start: first + c.start,
+            ..*c
+        });
+    }
     targets.extend(own);
     Ok((first, effects))
 }

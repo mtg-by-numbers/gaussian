@@ -1,0 +1,70 @@
+# Four seats. A real creature (Oracle id 50d0d870-fe3d-44a2-ad6e-93307a1fb468): its
+# reflexive trigger fights "up to one target creature" (CR 601.2c). `done` is offered
+# beside the defenders' creatures; choosing one makes it fight that creature.
+scenario a-reflexive-up-to-one-target-is-offered-with-done-and-fights-the-one-chosen
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format duel
+tag trigger reflexive target oracle
+def "Rift Brawler" oracle 50d0d870-fe3d-44a2-ad6e-93307a1fb468
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Cairn" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Rift Brawler" as @ace
+card p1 battlefield "Twin Cairn" as @cairn
+card p2 battlefield "Ash Bear" as @c1
+card p2 battlefield "Ash Bear" as @c2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ace p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[expect]
+offered choose @cairn
+
+[actions]
+p1 choose @cairn
+
+[expect]
+zone @cairn graveyard
+count p1 stack 1
+decision p1 choose
+offered target @c1
+offered target @c2
+offered choose done
+
+[actions]
+p1 choose target @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @ace 3
+zone @c1 graveyard
+damage @ace 2
+zone @c2 battlefield

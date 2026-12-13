@@ -176,7 +176,8 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let (suspend, foretell, plot) = (prog.has_suspend(), prog.has_foretell(), prog.has_plot());
-    if !suspend && !foretell && !plot {
+    let rooms = prog.has_rooms();
+    if !suspend && !foretell && !plot && !rooms {
         return plain(cx, seat, stack_empty, sink);
     }
     let mut mine = [0u32; HELD];
@@ -201,6 +202,11 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
                 n += 1;
             }
         }
+    }
+    if rooms {
+        // CR 116.2m: a Room's unlock codes, sorted in with the hand's.
+        super::room::list(cx, seat, (&mut mine, &mut n))?;
+        mine.get_mut(..n).ok_or_else(full)?.sort_unstable();
     }
     let mut theirs = [0u32; HELD];
     let mut other = Sink::all(&mut theirs);
@@ -227,7 +233,7 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 }
 
 /// The merged listing's capacity stall.
-fn full() -> StepError {
+pub(super) fn full() -> StepError {
     StepError::Stall(gx_state::journal::CapacityExceeded {
         what: gx_state::journal::Capacity::Listing,
         need: HELD as u32 + 1,

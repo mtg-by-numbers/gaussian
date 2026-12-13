@@ -146,6 +146,26 @@ impl ScenarioProgram {
     }
 }
 
+/// `Program::has_rooms`: some def has the Room layout (CR 709.5).
+pub(super) fn has_room(p: &ScenarioProgram) -> bool {
+    p.rows
+        .iter()
+        .any(|r| r.layout == gx_view::ce::part::layout::ROOM)
+}
+
+/// `Program::trigger_door` (CR 709.5h): a half's unlock row belongs to that
+/// half's own door.
+pub(super) fn trigger_door(p: &ScenarioProgram, card: u16, face: u8, i: u8) -> u8 {
+    let unlock = p
+        .trigger_row(p.face_row(card, face).unwrap_or(usize::MAX), usize::from(i))
+        .is_some_and(|t| t.on == gx_prog::spell::On::Unlock);
+    if unlock && matches!(face, 1 | 2) {
+        face
+    } else {
+        0
+    }
+}
+
 /// The hybrid and Phyrexian symbols of face `face` of `card` (CR 107.4e, 107.4f).
 pub(super) fn flex(p: &ScenarioProgram, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
     p.face_at(card, face).map_or(&[], |r| &r.flex)

@@ -1,8 +1,10 @@
 //! "Up to N target" inside a mode of a modal spell (CR 700.2c, 601.2c, 115.1d):
 //! the M1T-4 lane's spread, applied to each mode's own targets. The modes'
 //! targets stay concatenated in mode order, so a later mode's targets move up
-//! by the places the earlier mode's word takes. Wider words and variable
-//! counts keep `shape:cost count`.
+//! by the places the earlier mode's word takes. A spell's mode may also carry
+//! an "X target" or "up to X target" word (CR 107.3a): it takes the places
+//! the other modes leave of five, and the body keeps its count entry. Wider
+//! words keep `shape:cost count`.
 //!
 //! The samples are written by hand in the parser's shape: no card text.
 
@@ -123,13 +125,42 @@ fn a_later_modes_references_follow_the_spread() {
     );
 }
 
-/// Wider words, variable counts and more than eight targets keep refusing.
+const EXACT_X: &str = r#"{"Exactly":{"kind":"AnnouncedX"}}"#;
+const UP_TO_X: &str = r#"{"UpTo":{"kind":"AnnouncedX"}}"#;
+
+/// CR 601.2c, 107.3a: an "X target" word in a mode is spread over the places
+/// the other modes leave, with a floor at X; "up to X" in a later mode has
+/// none, and its entry starts past the earlier modes' targets.
+#[test]
+fn a_mode_x_word_spreads_and_keeps_its_count_entry() {
+    let a = spell(&[
+        mode(&[spec(CARD, EXACT_X, 0)], MOVE_ALL),
+        mode(&[spec(PLAIN, "null", 0)], GAIN),
+    ]);
+    let b = lowered(&a);
+    assert_eq!(b.targets.len(), 5);
+    assert_eq!(b.counts.len(), 1);
+    let c = b.counts[0];
+    assert_eq!((c.start, c.places, c.min_x, c.max_x), (0, 4, true, true));
+    let a = spell(&[
+        mode(&[spec(PLAIN, "null", 0)], GAIN),
+        mode(&[spec(CARD, UP_TO_X, 0)], MOVE_ALL),
+    ]);
+    let b = lowered(&a);
+    let c = b.counts[0];
+    assert_eq!((c.start, c.places, c.min_x, c.max_x), (1, 4, false, true));
+    let [Effect::Modal(m)] = b.effects.as_slice() else {
+        panic!("not a modal")
+    };
+    assert_eq!(m.modes[1].0, 1);
+}
+
+/// Wider words, other counts and more than eight targets keep refusing.
 #[test]
 fn what_is_not_lowered_keeps_its_refusal() {
     for count in [
-        up_to(5),
-        r#"{"UpTo":{"args":null,"kind":"AnnouncedX"}}"#.to_owned(),
-        r#"{"Exactly":{"kind":"AnnouncedX"}}"#.to_owned(),
+        up_to(9),
+        r#"{"UpTo":{"args":{"kind":"Source"},"kind":"TimesKicked"}}"#.to_owned(),
     ] {
         let a = spell(&[
             mode(&[spec(CARD, &count, 0)], MOVE_ALL),

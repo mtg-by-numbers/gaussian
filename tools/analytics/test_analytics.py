@@ -7,6 +7,7 @@ the same paths at a commit), so no test runs git or cargo.
 """
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -378,6 +379,17 @@ class RowCheck(unittest.TestCase):
         self.assertEqual(a.row_problems(row), [])
         row["census"]["run"]["compile"] = [["x", 5]]
         self.assertTrue(any("compile refusal" in p for p in a.row_problems(row)))
+
+
+class AsTheWorkflowsRunIt(unittest.TestCase):
+    """`python3 -I` from another directory: the pages build failed on a sibling import for an hour (2026-12-13)."""
+
+    def test_the_evidence_module_loads_in_isolated_mode(self):
+        code = (f"import runpy; ns = runpy.run_path({a.__file__!r}, run_name='x'); "
+                "print(callable(ns['evidence_module']().live))")
+        with tempfile.TemporaryDirectory() as d:
+            p = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, cwd=d)
+        self.assertEqual((p.returncode, p.stdout.strip()), (0, "True"), p.stderr)
 
 
 if __name__ == "__main__":

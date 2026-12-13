@@ -156,6 +156,16 @@ a row freed takes its entries with it. The two pools share `ChSpill`'s kind
 numbering and name no code in common: `lki_spill_kind::FACTS` is 0 and
 `chars_spill_kind::GRANTED_TRIGGER` is 1.
 
+Kind `ATTACHED` (6) keeps what was attached to an object that left (CR 608.2h,
+113.7a): the fold that holds a departing source's row reads the host's
+`attach_head` chain before the batch moves it, and writes the attached objects'
+`ObjRef` words, three an entry, at most two entries (six objects). A host with
+more keeps the first six and sets bit 7 of the last entry's `count`: a record
+cut short, which no departure stalls on. A host with nothing attached has no
+chain and takes no entry. A count of "attached to this" whose source is gone
+reads that list, whichever zone its members are in now; a cut-short list is a
+pool capacity stall there, never a shortened count.
+
 <a id="granted-abilities"></a>**Granted abilities (CR 113.10, 613.1f).** The
 `chars` walk applies a layer-6 `GrantTrigger` part to each of its members and
 records the part's routine in walk order; a `RemoveAll` part applied to that

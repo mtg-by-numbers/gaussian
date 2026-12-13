@@ -1,0 +1,68 @@
+# Four seats. A real station vehicle (Oracle id 12e4e6b6-e684-49df-9373-d1e057664272)
+# with six charge counters: its attack trigger takes up to seven targets (CR 601.2c).
+# Six attack; five are chosen, `done` ends the word, and the five gain flying.
+scenario a-real-trigger-of-up-to-seven-targets-takes-each-chosen-and-no-more
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format duel
+tag trigger target oracle
+def "Stellar Skiff" oracle 12e4e6b6-e684-49df-9373-d1e057664272
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stellar Skiff" as @ship counter charge 6
+card p1 battlefield "Ash Bear" as @a
+card p1 battlefield "Ash Bear" as @b
+card p1 battlefield "Ash Bear" as @c
+card p1 battlefield "Ash Bear" as @d
+card p1 battlefield "Ash Bear" as @e
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ship p2
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p2
+p1 attack @d p2
+p1 attack @e p2
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @ship
+offered choose done
+
+[actions]
+p1 choose target @a
+p1 choose target @b
+p1 choose target @c
+p1 choose target @d
+p1 choose target @e
+
+[expect]
+decision p1 choose
+offered target @ship
+offered choose done
+not-offered target @a
+not-offered target @e
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @a flying
+has-keyword @c flying
+has-keyword @e flying

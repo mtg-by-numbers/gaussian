@@ -138,7 +138,9 @@ where
     // One test of the rare-parts word; each rule asks its rows behind it.
     let rare_rows = rare & gx_prog::rare::ROWS != 0;
     let siege_rem = rare_rows && crate::trigger::siege::has_defense_removal(pcx.prog, rows);
-    let room = rare_rows && crate::trigger::room::any(pcx.prog, rows);
+    let room = rare_rows
+        && (crate::trigger::room::any(pcx.prog, rows)
+            || crate::trigger::door::any(g, pcx.prog, rows));
     let taken = rare_rows && crate::trigger::initiative::any_taken(pcx.prog, rows);
     let held = rare_rows
         && (crate::trigger::suspend::any(pcx.prog, rows)
@@ -279,6 +281,7 @@ where
             }
             if room {
                 crate::trigger::room::pend_entered::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
+                crate::trigger::door::pend_opened::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
             }
             Ok(())
         })();

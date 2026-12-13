@@ -357,6 +357,13 @@ pub enum On {
     /// A copy of a spell is put on the stack (CR 707.10): a `CopyStack` row of
     /// a spell, never of an ability; `seat` is the copy's controller. Appended.
     CopiesSpell,
+    /// A door of this Room is unlocked (CR 709.5h), also as the Room enters
+    /// with a cast half: never heard from the event stream; the engine pends
+    /// it from the unlock (`gx-core::trigger::door`). Appended.
+    Unlock,
+    /// This Room becomes fully unlocked (CR 709.5i): pended like [`On::Unlock`]
+    /// when the last locked door opens, or both open together. Appended.
+    FullyUnlock,
 }
 
 impl On {

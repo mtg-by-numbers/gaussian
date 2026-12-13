@@ -24,6 +24,7 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::m1_thisway::{EFFECT, Swap, body_map, with};
+use super::m1_t4;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::{ability as lower_ability, announcement, body, instructions};
@@ -79,10 +80,24 @@ fn reflexive(a: &Value) -> Result<Effect, Refusal> {
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
         .ok_or_else(|| shape("reflexive index"))?;
-    let targets = announcement(a.get("announcement"))?;
+    // CR 601.2c, 603.12: its "up to N target" and fixed multi-target words
+    // spread as a mode's do (`modeword::spread_mode`).
+    let ann = a.get("announcement");
+    let spread = ann
+        .zip(a.get("body"))
+        .and_then(|(ann, b)| crate::lower::modeword::spread_mode(ann, b, None));
+    let (ann, bd) = match &spread {
+        Some((ann, b, ..)) => (Some(ann), a.get("body").map(|_| b)),
+        None => (ann, a.get("body")),
+    };
+    let mut targets = announcement(ann)?;
+    if let Some((_, _, places, distinct, _)) = &spread {
+        m1_t4::mark(&mut targets, places)?;
+        m1_t4::apply_distinct(&mut targets, distinct, 0);
+    }
     Ok(Effect::Reflexive {
         after,
-        body: Box::new(body(a.get("body"), targets)?),
+        body: Box::new(body(bd, targets)?),
     })
 }
 
