@@ -214,6 +214,23 @@ pub fn reflexive_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 where
     G::Derived: Buffer,
 {
+    reflexive_for::<J, L, G>(g, d, log, (source, routine, ctl), amount, None)
+}
+
+/// [`reflexive_with`] whose trigger also names a player as its event's, which
+/// its target filters read as "that player" (CR 603.12, 603.2: the second
+/// trigger takes the first one's player).
+pub fn reflexive_for<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    (source, routine, ctl): (u32, u16, u8),
+    amount: u32,
+    seat: Option<u8>,
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
     let batch = next_batch(g)?;
     let p = Pending {
         source,
@@ -226,7 +243,7 @@ where
         controller: ctl,
         flags: pflag::REFLEXIVE,
         group_at: 0,
-        reserve: 0,
+        reserve: seat.map_or(0, |s| u16::from(s) + 1),
     };
     let mut w = [0u16; TRIG_RECORD_WORDS + TRIG_LKI_WORDS];
     bytes_to_words(&pending_to_bytes(&p), &mut w);

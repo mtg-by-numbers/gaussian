@@ -132,7 +132,11 @@ impl Exec<'_> {
             let op = gx_prog::op::Opcode::Reflex;
             return Err(ExecError::Operand { pc, op });
         }
-        trigger::reflexive_with::<J, L, G>(g, d, log, source, routine, controller, amount)
+        // CR 603.12, 603.2: "that player" of the second trigger is the first
+        // one's event player (a step's player, a damaged player).
+        let seat = Some(crate::trigger::player::event_seat(g, self.stack_obj))
+            .filter(|&s| s < gx_prog::filter::NO_EVENT_PLAYER);
+        trigger::reflexive_for::<J, L, G>(g, d, log, (source, routine, controller), amount, seat)
             .map_err(|e| refused(pc, e))
     }
 

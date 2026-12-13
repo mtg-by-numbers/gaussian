@@ -1,0 +1,85 @@
+# Four seats. A real creature (Oracle id b6e3af71-0d68-4bf0-b886-c29dae15e9ae):
+# at the beginning of each player's combat its controller may tap two untapped
+# creatures they control; when they do, a second trigger takes a creature of
+# the player whose turn it is, which gets +2/+2 and trample and is goaded.
+# Here p1 controls the card in p3's turn. The tap is the payment of an optional
+# act, two or nothing (CR 118.12); the target is chosen after it (CR 603.12).
+scenario a-real-optional-tap-of-two-gives-the-second-trigger-after-the-tap
+cites 118.12
+source cr-rule 118.12
+seats 4
+format duel
+tag trigger choice reflexive oracle
+def "Rally Marshal" oracle b6e3af71-0d68-4bf0-b886-c29dae15e9ae
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Rally Marshal" as @marshal
+card p1 battlefield "Ash Bear" as @a
+card p1 battlefield "Ash Bear" as @b
+card p1 battlefield "Ash Bear" as @c tapped
+card p3 battlefield "Ash Bear" as @raider
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 pass-to p3 begin-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @a
+p1 choose @b
+
+[expect]
+tapped @a
+tapped @b
+decision p1 choose
+offered target @raider
+not-offered target @a
+
+[actions]
+p1 choose target @raider
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+power @raider 4
+toughness @raider 4
+count p1 stack 0
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+offered attack @raider p2
+offered attack @raider p4
+not-offered attack @raider p1

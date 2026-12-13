@@ -47,7 +47,7 @@ mod operand;
 use image::{Before, facts_before, lki_image, put_image, stage};
 pub mod inherent;
 pub(crate) mod link;
-pub use link::{delay, reflexive, reflexive_with};
+pub use link::{delay, reflexive, reflexive_for, reflexive_with};
 pub mod keyword;
 pub(crate) mod layer6;
 pub mod madness;

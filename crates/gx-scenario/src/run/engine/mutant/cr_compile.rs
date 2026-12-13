@@ -149,6 +149,7 @@ impl super::Mutation {
             Self::M1pEmblem(m) => Some(super::m1p_emblem::toggle(m)),
             Self::EngDefendingPlayer(m) => Some(super::eng_defending_player::toggle(m)),
             Self::PayByDoing(m) => Some(super::pay_by_doing::toggle(m)),
+            Self::ChooseWhenYouDo(m) => Some(super::choose_when_you_do::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }
