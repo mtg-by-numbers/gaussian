@@ -358,11 +358,7 @@ impl Walk<'_, '_> {
         if e.layer == layer::L6
             && let Some((target, visit)) = self.visit.as_mut()
         {
-            visit(L6Step {
-                op: p.op,
-                arg: p.arg,
-                reaches: derive::has(mem, *target),
-            });
+            visit(L6Step::new(&p, derive::has(mem, *target), e.ts));
         }
         let ctl = effect_controller(self.f, self.walk, e);
         if p.op.is_pt_count() {

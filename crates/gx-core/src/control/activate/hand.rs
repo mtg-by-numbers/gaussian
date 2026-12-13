@@ -194,7 +194,7 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 break;
             };
             if ab.zone != 0
-                && try_ready_in(cx, seat, slot, &ab, false, &mut af)?
+                && try_ready_in(cx, seat, slot, &ab, false, &mut af, 0)?
                 && !sink.push(code(class::ACTIVATE, operand(slot, i)))
             {
                 return Ok(());

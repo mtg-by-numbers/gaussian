@@ -143,7 +143,7 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                 if !(mana_class && own && plain::is_plain(prog, &ab)) {
                     if ab.mana == mana_class
                         && !bar.bars(slot, &ab)
-                        && try_ready_in(cx, seat, slot, &ab, paying, &mut af)?
+                        && try_ready_in(cx, seat, slot, &ab, paying, &mut af, i.saturating_add(1))?
                         && !sink.push(code(cls, operand(slot, i)))
                     {
                         return Ok(false);

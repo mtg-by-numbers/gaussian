@@ -252,7 +252,15 @@ pub(crate) fn try_activatable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
         return Ok(false);
     };
-    try_ready(cx, seat, slot, &ab, paying)
+    try_ready_in(
+        cx,
+        seat,
+        slot,
+        &ab,
+        paying,
+        &mut Afford::new(),
+        i.saturating_add(1),
+    )
 }
 
 /// Whether ability `ab` of the permanent in `slot`, which [`try_controlled`]
@@ -266,11 +274,13 @@ pub(crate) fn try_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     ab: &Ability<'_>,
     paying: bool,
 ) -> Result<bool, StepError> {
-    try_ready_in(cx, seat, slot, ab, paying, &mut Afford::new())
+    try_ready_in(cx, seat, slot, ab, paying, &mut Afford::new(), 0)
 }
 
 /// [`try_ready`] with the listing's [`Afford`], so one potential serves every
-/// ability the pool alone does not pay (CR 602.2b, 601.2g, 605.3a).
+/// ability the pool alone does not pay (CR 602.2b, 601.2g, 605.3a), and the
+/// ability's place `at` (its index plus one, 0 when the caller has none): an
+/// ability an effect granted keeps its "only once" mark by grant (CR 602.5c).
 #[inline]
 fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -279,6 +289,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
     paying: bool,
     af: &mut Afford,
+    at: u8,
 ) -> Result<bool, StepError> {
     if paying && (!ab.mana || costs::instant_only(ab)) {
         return Ok(false);
@@ -318,7 +329,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         [] => true,
         // A crew cost alone (CR 702.122a): one walk serves the whole listing.
         [l] if l.kind == leg::TAP_POWER => costs::crew_payable(cx, (seat, slot), l, &mut af.crew),
-        _ => costs::payable(cx, seat, slot, ab),
+        _ => costs::payable_at(cx, seat, slot, ab, at),
     };
     if !paid {
         return Ok(false);
@@ -458,9 +469,11 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(StepError::OutOfRange)?;
-    if !try_ready(cx, seat, slot, &ab, false)? {
+    let at = i.saturating_add(1);
+    if !try_ready_in(cx, seat, slot, &ab, false, &mut Afford::new(), at)? {
         return Err(StepError::OutOfRange);
     }
+    let grant = costs::grant_key(cx, slot, &ab, at);
     let inc =
         cx.g.regions()
             .slots
@@ -475,6 +488,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     put(&mut body, OBJ - H, &src.to_u32().to_le_bytes());
     put(&mut body, ABILITY - H, &ab.effect.routine.to_le_bytes());
     put(&mut body, SEAT - H, &[seat]);
+    put(&mut body, costs::GRANT_KEY - H, &grant.to_le_bytes());
     let source_snow = ab.mana && crate::mana::slot_is_snow(&*cx.d, slot);
     Ok(Ready {
         body,

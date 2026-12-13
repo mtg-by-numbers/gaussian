@@ -133,7 +133,7 @@ fn walk_others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 };
                 if ab.any_player
                     && !ab.mana
-                    && try_ready_in(cx, seat, slot, &ab, false, &mut af)?
+                    && try_ready_in(cx, seat, slot, &ab, false, &mut af, i.saturating_add(1))?
                     && !push(code(class::ACTIVATE, operand(slot, i)))
                 {
                     more = false;

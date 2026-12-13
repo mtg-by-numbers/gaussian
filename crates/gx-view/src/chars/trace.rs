@@ -29,6 +29,21 @@ pub struct L6Step {
     pub arg: u64,
     /// Whether `target` was in the member set the walk fixed for this entry.
     pub reaches: bool,
+    /// The timestamp of the effect that made it (CR 613.7): one per effect,
+    /// and not reused by another.
+    pub ts: u32,
+}
+
+impl L6Step {
+    /// The step of part `p` of the entry made at timestamp `ts`.
+    pub(super) fn new(p: &crate::ce::part::Part, reaches: bool, ts: u32) -> Self {
+        Self {
+            op: p.op,
+            arg: p.arg,
+            reaches,
+            ts,
+        }
+    }
 }
 
 /// The layer-6 steps of a from-zero `chars` walk, in the order the walk

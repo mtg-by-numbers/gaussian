@@ -232,7 +232,7 @@ impl<'a> Lister<'a> {
                 if !(own && plain::is_plain(prog, &ab)) {
                     if !ab.mana
                         || self.bar.bars(slot, &ab)
-                        || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af)?
+                        || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af, 0)?
                     {
                         continue;
                     }

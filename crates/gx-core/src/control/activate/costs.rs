@@ -43,7 +43,9 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 pub(crate) mod could;
 mod counters;
 mod discard_hand;
+mod grant;
 pub(super) use counters::remove_reps;
+pub(super) use grant::KEY as GRANT_KEY;
 mod identity_life;
 mod life;
 
@@ -128,20 +130,54 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
-    payable_without(cx, seat, slot, ab, (None, None))
+    payable_at(cx, seat, slot, ab, 0)
+}
+
+/// [`payable`] for the ability at place `at` of the permanent (its index plus
+/// one, 0 when unknown): an ability an effect granted is spent by its own
+/// grant (CR 602.5c, [`grant`]).
+pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    at: u8,
+) -> bool {
+    payable_without(cx, seat, slot, ab, (None, None), at)
+}
+
+/// The mark value of the "only once" ability `ab` at place `at` ([`grant::key`]):
+/// 0 unless an effect granted it, and for any other ability.
+pub(super) fn grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+    at: u8,
+) -> u16 {
+    if at == 0 || !ab.costs.iter().any(|l| l.kind == spell_legs::ONCE_EVER) {
+        return 0;
+    }
+    grant::key(cx, slot, ab.effect.routine, at)
 }
 
 /// The per-object key stored in a `ONCE_EVER` mark: a split mana ability shares
 /// its `n` (> 1) across every colour row so activating one exhausts all of them
 /// (CR 602.5b, 605.1a); a single row keeps its routine id.
 #[inline]
-fn once_ever_key(n: u16, routine: u16) -> u16 {
+fn once_ever_key(n: u16, routine: u16, grant: u16) -> u16 {
     // Engine point `exhaust-key-shared` (CR 702.177): wrong, every once-only
     // ability of one object reads and writes one shared mark.
     if gx_state::mutant::on("exhaust-key-shared") {
         return 0;
     }
-    if n > 1 { n } else { routine }
+    // CR 602.5c: an ability an effect granted has its own mark, by that grant.
+    if n > 1 {
+        n
+    } else if grant != 0 {
+        grant
+    } else {
+        routine
+    }
 }
 
 /// The per-object key for a `ONCE_PER_TURN` mark: a split mana ability shares
@@ -165,6 +201,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     slot: u16,
     ab: &Ability<'_>,
     (gone, tapped): (Option<u16>, Option<u16>),
+    at: u8,
 ) -> bool {
     if ab.costs.len() > NIBBLE {
         return false;
@@ -200,12 +237,12 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 return false;
             }
             leg::ONCE_PER_TURN => {}
-            spell_legs::ONCE_EVER
-                if loyalty::spent(cx.g, slot, once_ever_key(l.n, ab.effect.routine)) =>
-            {
-                return false;
+            spell_legs::ONCE_EVER => {
+                let grant = grant::key(cx, slot, ab.effect.routine, at);
+                if loyalty::spent(cx.g, slot, once_ever_key(l.n, ab.effect.routine, grant)) {
+                    return false;
+                }
             }
-            spell_legs::ONCE_EVER => {}
             // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
             spell_legs::UNTAP_SELF if !untap::payable(cx, slot) => return false,
             spell_legs::UNTAP_SELF => {}
@@ -399,7 +436,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return loyalty::pay_once(cx, f, src, once_per_turn_key(l.n, ab.effect.routine), nx);
         }
         spell_legs::ONCE_EVER => {
-            return loyalty::pay_once_ever(cx, f, src, once_ever_key(l.n, ab.effect.routine), nx);
+            let grant = cx.read(at + GRANT_KEY, 2) as u16;
+            let key = once_ever_key(l.n, ab.effect.routine, grant);
+            return loyalty::pay_once_ever(cx, f, src, key, nx);
         }
         // An activation instruction, not a cost: it was checked when the
         // ability was offered and is never paid; a permanent it counted may
