@@ -207,7 +207,9 @@ fn cycle_bit(word: &str) -> u8 {
 /// op does nothing, as a spell's does.
 fn copy_lost(text: &str, m: Mutation) -> String {
     match m == Mutation::SpellCopyLost {
-        true => text.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
+        true => text
+            .replace("COPY_STACK_OBJECT_SAME r1, r0, ctx.controller", "RET")
+            .replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
         false => text.to_string(),
     }
 }

@@ -160,8 +160,9 @@ fn double_faced_variants_refuse_by_name() {
         filter: Filter::Transformed,
     });
     assert_eq!(refusal(dies), None);
-    assert_eq!(kw(Keyword::Daybound), want("engine:daybound"));
-    assert_eq!(kw(Keyword::Nightbound), want("engine:daybound"));
+    // CR 702.145a: both keywords compile (the entry row carries them).
+    assert_eq!(kw(Keyword::Daybound), None);
+    assert_eq!(kw(Keyword::Nightbound), None);
 }
 
 // --- Layouts II (LAY-X1): CR 709.5f-i, 711.2, 722.2, 723.3, 702.140.

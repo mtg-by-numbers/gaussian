@@ -92,9 +92,18 @@ fn the_source_is_copied_for_another_player_twice() {
     assert_eq!(got, Ok(want(ops)));
 }
 
+/// CR 707.10: the same-targets form makes the copy with the op that never asks
+/// for new targets, once or counted.
+#[test]
+fn the_same_targets_form_uses_its_own_op() {
+    let got = compile(vec![copy(ObjRef::Target(0), PlayerRef::You, 2, false)]);
+    let ops = "COPY_STACK_OBJECT_SAME r1, r0, ctx.controller\n\
+               COPY_STACK_OBJECT_SAME r2, r0, ctx.controller\nRET";
+    assert_eq!(got, Ok(want(ops)));
+}
+
 /// Each refusal names its reason: the op flushes and suspends, so a loop's
-/// body cannot hold it; the same targets and a count that is not a constant
-/// wait for the op's flag and for a loop.
+/// body cannot hold it; a count that is not a constant waits for a loop.
 #[test]
 fn what_the_op_cannot_do_refuses_by_name() {
     let one = || copy(ObjRef::Target(0), PlayerRef::You, 1, true);
@@ -103,7 +112,6 @@ fn what_the_op_cannot_do_refuses_by_name() {
         seats: Seats::Opponents,
         body: vec![one()],
     }));
-    let same = copy(ObjRef::Target(0), PlayerRef::You, 1, false);
     let x = Effect::CopySpell(Box::new(CopySpell {
         times: Num::X,
         ..match one() {
@@ -113,7 +121,6 @@ fn what_the_op_cannot_do_refuses_by_name() {
     }));
     for (e, why) in [
         (in_loop, "engine:copy spell in a loop"),
-        (same, "engine:copy spell same targets"),
         (x, "engine:copy spell times"),
         (copy(ObjRef::Target(0), PlayerRef::You, 4, true), "engine:copy spell times"),
     ] {

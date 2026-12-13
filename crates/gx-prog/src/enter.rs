@@ -58,6 +58,17 @@ pub mod counted {
     ];
 }
 
+/// The values of [`Entry::bound`]: which of the day and night keywords the face
+/// carries (CR 702.145a).
+pub mod bound {
+    /// Neither keyword.
+    pub const NONE: u8 = 0;
+    /// Daybound: the face is the one that shows by day.
+    pub const DAY: u8 = 1;
+    /// Nightbound: the face is the one that shows by night.
+    pub const NIGHT: u8 = 2;
+}
+
 /// The bits of [`Entry::flags`].
 pub mod flags {
     /// It enters tapped (CR 614.1d).
@@ -143,6 +154,12 @@ pub struct Entry {
     /// permanents it may copy and whose `value` is 1 when it enters tapped (CR 614.1d); else
     /// [`cond::NONE`]. Every flag bit is taken, so it is a field of its own.
     pub copy: Cond,
+    /// The day and night keyword this face carries ([`bound`]; CR 702.145a).
+    /// A daybound card enters transformed at night (CR 702.145b, 614.1c), and
+    /// a bound face is turned over only by the day and night rules
+    /// (`gx_core::control::daynight`). Every flag bit is taken, so it is a
+    /// field of its own.
+    pub bound: u8,
 }
 
 impl Default for Entry {
@@ -165,6 +182,7 @@ impl Entry {
         except: 0,
         prepared: false,
         copy: Cond::NONE,
+        bound: bound::NONE,
     };
 
     /// Whether anything changes as it enters.
@@ -179,6 +197,7 @@ impl Entry {
             || self.reveal.kind != cond::NONE
             || self.unleash
             || self.prepared
+            || self.bound != bound::NONE
             || self.copy.kind != cond::NONE
     }
 

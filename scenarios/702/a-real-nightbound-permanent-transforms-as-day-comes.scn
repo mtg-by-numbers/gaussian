@@ -1,0 +1,44 @@
+# A real nightbound permanent (Oracle id 73a3b9a1-37a0-469a-9557-8c118a1ee78f) turns to its front face as night becomes day (CR 702.145f, 732.2b): p4 cast two spells in its own turn, so at p1's untap step it becomes day and the permanent transforms at once.
+scenario a-real-nightbound-permanent-transforms-as-day-comes
+cites 702.145f 732.2b
+source cr-rule 702.145f
+seats 4
+format commander
+tag keyword designation faces oracle
+def "Dusk Ruffian" oracle 73a3b9a1-37a0-469a-9557-8c118a1ee78f
+def "Small Boost" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+day-night night
+card p3 battlefield "Dusk Ruffian" as @r back-face
+card p4 hand "Small Boost" as @a
+mana p4 {G}{G}
+card p4 hand "Small Boost" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 upkeep
+priority p4
+
+[expect]
+back-face-up @r
+power @r 6
+
+[actions]
+p4 cast @a target @r
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 cast @b target @r
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass-to p1 upkeep
+
+[expect]
+day-night day
+front-face-up @r
+power @r 2

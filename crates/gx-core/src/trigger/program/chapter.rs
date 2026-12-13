@@ -40,7 +40,9 @@ pub(super) fn fires<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     e: &TrigEntry,
     at: &Seen<'_>,
 ) -> bool {
-    if at.subject != e.source {
+    // Engine point (CR 107.15a): a chapter row hears lore counters put onto
+    // any Saga, not only its own.
+    if at.subject != e.source && !gx_state::mutant::on("chapter-hears-any-saga") {
         return false;
     }
     let Some(si) = slot_of(g, e.source) else {
@@ -70,7 +72,14 @@ pub(super) fn fires<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if crate::chosen::read_ahead_of(r.links, r.links_free, e.source).is_some() {
         return n != 0 && after == n;
     }
-    let before = after.saturating_sub(at.ev.c() >> 8);
+    // Engine point (CR 107.15a): the count before is taken as one below the
+    // count after, whatever number of counters the batch put on.
+    let put = if gx_state::mutant::on("chapter-before-assumes-one-counter") {
+        1
+    } else {
+        at.ev.c() >> 8
+    };
+    let before = after.saturating_sub(put);
     if gx_state::mutant::on("chapter-exact-count") {
         return n != 0 && after == n;
     }

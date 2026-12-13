@@ -447,8 +447,10 @@ impl Row {
     /// (`Program::has_spell_copy`, CR 707.10).
     pub fn copies_spell(&self) -> bool {
         let has = |ops: &[Op]| {
-            ops.iter()
-                .any(|op| op.opcode == gx_prog::op::Opcode::CopyStackObject as u8)
+            ops.iter().any(|op| {
+                op.opcode == gx_prog::op::Opcode::CopyStackObject as u8
+                    || op.opcode == gx_prog::op::Opcode::CopyStackObjectSame as u8
+            })
         };
         has(&self.ops)
             || self.abilities.iter().any(|a| has(&a.ops))

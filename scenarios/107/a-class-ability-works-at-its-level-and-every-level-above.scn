@@ -1,0 +1,73 @@
+# A Class level bar means two things: an activated ability that sets the
+# Class to its level, and an ability that works while the Class is at that
+# level or any level above it (CR 107.16, 107.16a). Real Class (Oracle id
+# 134430b7-d566-485a-bd5c-7db8a285f4ca): its level 2 text gains 2 life when
+# a creature of yours with a counter leaves. At level 1 a creature with a
+# counter leaving gains nothing; at level 2 it gains 2; once the level 3 bar
+# is paid the level 2 text still works.
+scenario a-class-ability-works-at-its-level-and-every-level-above
+cites 107.16 107.16a
+source cr-rule 107.16a
+seats 4
+format commander
+tag class oracle multiplayer
+def "Stand-in Syllabus" oracle 134430b7-d566-485a-bd5c-7db8a285f4ca
+def "Stand-in Squire" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "Stand-in Syllabus" as @cls
+card p1 battlefield "Stand-in Squire" as @a counter +1/+1 1
+card p1 battlefield "Stand-in Squire" as @b counter +1/+1 1
+card p1 battlefield "Stand-in Squire" as @c counter +1/+1 1
+mana p1 {W}{W}{1}{1}{1}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a
+
+[expect]
+zone @a graveyard
+events TriggerPend 0
+life p1 40
+count p1 stack 0
+
+[actions]
+p1 activate @cls ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+life p1 42
+
+[actions]
+p1 activate @cls ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+life p1 44

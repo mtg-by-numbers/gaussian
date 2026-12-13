@@ -79,6 +79,22 @@ class Committed(unittest.TestCase):
             self.assertEqual(roadmap.milestone_problems(json.load(f)), [])
 
 
+class Drift(unittest.TestCase):
+    """`roadmap.py --drift` counts the rows that are late and the rows that link only closed issues."""
+
+    def test_late_and_closed_only(self):
+        import datetime as dt
+        d = data(row("LATE", end="2026-12-10", links={"issues": [1]}),
+                 row("OPEN", end="2026-12-10", open=True), row("DONE", state="done", end="2026-12-01"),
+                 row("FUTURE", end="2026-12-20", links={"issues": [2, 3]}))
+        today = dt.date(2026, 12, 13)
+        self.assertEqual(roadmap.late_rows(d, today), ["LATE"])
+        issues = {"1": {"state": "closed"}, "2": {"state": "closed"}, "3": {"state": "open"}}
+        self.assertEqual(roadmap.closed_only_rows(d, issues), ["LATE"])
+        self.assertEqual(roadmap.drift(d, today, issues)[1], "roadmap: 1 not done with only closed issues: LATE")
+        self.assertIn("not counted", roadmap.drift(d, today)[1])
+
+
 if __name__ == "__main__":
     unittest.main()
 

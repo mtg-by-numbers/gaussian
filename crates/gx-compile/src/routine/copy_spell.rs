@@ -4,6 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `CopySpell { spell, controller, times: n, retarget: true }` | `COPY_STACK_OBJECT rD, <spell>, <seat>`, `n` times, each into its own `rD` | 707.10, 707.10c |
+//! | the same with `retarget: false` | `COPY_STACK_OBJECT_SAME`, which never asks for new targets | 707.10 |
 //!
 //! `<spell>` is the register of the target, or `ctx.self` for the resolving
 //! spell or ability itself (still on the stack while it resolves, CR 608.2n), or,
@@ -20,8 +21,7 @@
 //! the spell itself: no group holds the spell, CR 608.2h, 707.10) and
 //! `engine:copy spell in a loop` (the op flushes and suspends for a replacement
 //! choice and for the new targets, so it cannot sit in an open batch or a
-//! loop's body), `engine:copy spell same targets` (`retarget: false` waits for
-//! the op's flag), `engine:copy spell times` (neither a constant of 1 to 3 nor
+//! loop's body), `engine:copy spell times` (neither a constant of 1 to 3 nor
 //! a count) and `compile:registers`.
 
 use super::guards::resolve_obj;
@@ -56,9 +56,6 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if !t.bound.is_empty() {
         return Err("engine:copy spell in a loop".into());
     }
-    if !x.retarget {
-        return Err("engine:copy spell same targets".into());
-    }
     // An ordinary, granted, delayed or reflexive trigger: the spell may be gone.
     if t.trigger && !OWN_CAST.get() && x.spell == ObjRef::Source {
         return Err("engine:copy spell from a trigger".into());
@@ -80,14 +77,18 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     } else {
         player(&x.controller, t)?
     };
+    let op = if x.retarget {
+        "COPY_STACK_OBJECT"
+    } else {
+        "COPY_STACK_OBJECT_SAME"
+    };
     let make = |c: &mut Compiled, t: &mut Text<'_>, spell: &str| {
         let Some(n) = n else {
-            return counted(x, spell, &who, c, t);
+            return counted(x, op, spell, &who, c, t);
         };
         for _ in 0..n {
             let d = t.reg()?;
-            t.lines
-                .push(format!("COPY_STACK_OBJECT r{d}, {spell}, {who}"));
+            t.lines.push(format!("{op} r{d}, {spell}, {who}"));
         }
         Ok(())
     };
@@ -105,6 +106,7 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
 /// zero makes none.
 fn counted(
     x: &CopySpell,
+    op: &str,
     spell: &str,
     who: &str,
     c: &mut Compiled,
@@ -117,8 +119,7 @@ fn counted(
     let head = t.pc();
     t.lines.push(String::new());
     let d = t.reg()?;
-    t.lines
-        .push(format!("COPY_STACK_OBJECT r{d}, {spell}, {who}"));
+    t.lines.push(format!("{op} r{d}, {spell}, {who}"));
     t.lines.push(format!("SUB r{left}, r{left}, #1"));
     t.lines.push(format!("JUMP #{head}"));
     let end = t.pc();

@@ -535,6 +535,17 @@ fn enchant_where(
     Ok(())
 }
 
+/// CR 702.145a: daybound or nightbound `b` ([`gx_prog::enter::bound`]) on the
+/// face's entry row, which the day and night rules read
+/// (`gx_core::control::daynight`). A face carries one of the two.
+fn day_night(b: u8, row: &mut Row) -> Result<(), Refusal> {
+    if row.enter.bound != 0 && row.enter.bound != b {
+        return Err("engine:daybound both".into());
+    }
+    row.enter.bound = b;
+    Ok(())
+}
+
 /// CR 702.179a: Start your engines! as a 0-part static row checked by SBAs.
 fn start_your_engines(row: &mut Row) -> Result<(), Refusal> {
     if crate::toggle::on("start-engines-not-compiled") {
@@ -629,7 +640,9 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         }
         Keyword::Fuse => return Err("engine:fuse".into()),
         Keyword::Aftermath => return Err("engine:aftermath".into()),
-        Keyword::Daybound | Keyword::Nightbound => return Err("engine:daybound".into()),
+        // CR 702.145a: the face's entry row names the keyword.
+        Keyword::Daybound => return day_night(gx_prog::enter::bound::DAY, row),
+        Keyword::Nightbound => return day_night(gx_prog::enter::bound::NIGHT, row),
         Keyword::Foretell(m) => return foretell::keyword(m, row),
         Keyword::Plot(m) => return plot::keyword(m, row),
         Keyword::Mutate(_) => return Err("engine:mutate".into()),

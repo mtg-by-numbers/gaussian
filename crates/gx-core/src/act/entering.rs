@@ -91,6 +91,7 @@ use super::echo;
 use crate::replace::{ReplError, Rows};
 
 pub(crate) mod aura;
+mod bound;
 pub(crate) mod chapter;
 pub(crate) mod chosen;
 pub(crate) mod copying;
@@ -666,6 +667,10 @@ where
         // CR 723.3a, 614.1c: designated in the batch that makes it, with its copy.
         if own_entry.is_some_and(|e| e.prepared) {
             at = prepared::rows(g, pcx.prog, rows, (at, si, me, &ev))?;
+        }
+        // CR 702.145b, 702.145d: a day or night face enters in its face for the designation.
+        if let Some(e) = own_entry.filter(|e| e.bound != 0) {
+            at = bound::rows(g, rows, (i, at, e.bound))?;
         }
         i = at;
     }
