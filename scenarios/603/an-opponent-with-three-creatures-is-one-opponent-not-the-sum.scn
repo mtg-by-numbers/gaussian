@@ -1,0 +1,51 @@
+# A real enchantment (Oracle id e7e1b166-9267-426d-897d-24903327b48d) whose
+# upkeep ability triggers when an opponent controls three or more creatures,
+# an intervening "if" tested as the step begins (CR 603.4). One opponent's
+# creatures are the test, never the sum: two opponents control two each (four
+# in all) and nothing triggers; a third returns to one of them and it does.
+scenario an-opponent-with-three-creatures-is-one-opponent-not-the-sum
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger count multiplayer oracle
+def "Stand-in Ward" oracle e7e1b166-9267-426d-897d-24903327b48d
+def "Stand-in Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Stand-in Ward" as @ward
+card p1 library "Filler Card" x 8
+card p2 battlefield "Stand-in Pup" x 2
+card p2 library "Filler Card" x 8
+card p3 battlefield "Stand-in Pup" x 2
+card p3 graveyard "Stand-in Pup" as @third
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 0
+zone @ward battlefield
+
+[actions]
+p1 op MOVE @third battlefield
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1

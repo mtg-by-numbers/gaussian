@@ -130,6 +130,14 @@ pub enum Cond {
     /// not again (it is not an intervening "if"). A copy is not cast
     /// (CR 707.10), so no event names it.
     SpellCastFrom(Zone),
+    // #4684 (D-LABEL append)
+    /// Some opponent of the controller still in the game has a count of
+    /// objects passing the filter (read for that opponent as "you": the
+    /// cards in their hand or graveyard, the permanents they control) that
+    /// compares as stated with the number (CR 102.2, 402.3, 800.4a): "if an
+    /// opponent has no cards in hand" is `(hand, Eq, Fixed(0))`. One
+    /// opponent's count, never the sum of them; a seat that left has none.
+    OpponentCount(Filter, Cmp, Value),
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

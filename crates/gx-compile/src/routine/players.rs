@@ -501,6 +501,53 @@ pub(super) fn opponent_more(
     Ok(format!("r{acc}"))
 }
 
+/// The register holding 1 when some opponent still in the game has a count
+/// of the objects passing `f` (read for that seat: the cards it owns or the
+/// permanents it controls) that compares with `n` as `op` says, else 0 (CR 102.2,
+/// 402.3, 800.4a): each seat's own count is tested alone, never summed.
+pub(super) fn opponent_count(
+    f: &Filter,
+    op: gx_ir::value::Cmp,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    use gx_ir::value::Cmp;
+    let mut by = None;
+    let theirs = strip(f, &mut by).unwrap_or(Filter::Any);
+    let by = by.ok_or_else(|| Refusal::from("compile:measure count of whom"))?;
+    let theirs = filter_ref(c, &theirs, t.st)?;
+    let bound = super::amount(n, c, t)?;
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (s, k, cnt, o) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let head = open(t);
+    t.lines.push(format!("LOAD r{cnt}, #0"));
+    let inner = open(t);
+    t.lines.push(format!("GET r{k}, r{o}, #{by}"));
+    t.lines.push(format!("EQ r{k}, r{k}, r{s}"));
+    t.lines.push(format!("ADD r{cnt}, r{cnt}, r{k}"));
+    close(inner, |e| format!("FOR_EACH_OBJ r{o}, {theirs}, #{e}"), t);
+    let (name, x, y) = match op {
+        Cmp::Lt => ("LT", format!("r{cnt}"), bound),
+        Cmp::Le => ("LE", format!("r{cnt}"), bound),
+        Cmp::Gt => ("LT", bound, format!("r{cnt}")),
+        Cmp::Ge => ("LE", bound, format!("r{cnt}")),
+        Cmp::Eq => ("EQ", format!("r{cnt}"), bound),
+        Cmp::Ne => ("NE", format!("r{cnt}"), bound),
+    };
+    t.lines.push(format!("{name} r{k}, {x}, {y}"));
+    t.lines.push(format!("MAX r{acc}, r{acc}, r{k}"));
+    close(
+        head,
+        |e| format!("FOR_EACH_SEAT r{s}, #{}, #{e}", seats::OPPONENTS),
+        t,
+    );
+    t.next = mark;
+    Ok(format!("r{acc}"))
+}
+
 /// The register holding 1 when the controller controls an object passing `f`
 /// whose property `p` is the greatest among all objects passing it, ties
 /// included (CR 603.4, 202.3), else 0.
@@ -561,6 +608,20 @@ pub(super) fn defender_most_life(t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(format!("r{acc}"))
 }
 
+/// The `gx_prog::filter::cmp` code of `op`.
+fn cmp_code(op: gx_ir::value::Cmp) -> u8 {
+    use gx_ir::value::Cmp;
+    use gx_prog::filter::cmp;
+    match op {
+        Cmp::Eq => cmp::EQ,
+        Cmp::Ne => cmp::NE,
+        Cmp::Lt => cmp::LT,
+        Cmp::Le => cmp::LE,
+        Cmp::Gt => cmp::GT,
+        Cmp::Ge => cmp::GE,
+    }
+}
+
 /// The trigger row's condition for `k` (CR 603.4), tested when the event
 /// occurs: [`cond::OPP_MORE_LIFE`], [`cond::OPP_MORE_COUNT`] or
 /// [`cond::HIGHEST_OF`] (its `value` the property's `GET` code).
@@ -571,6 +632,16 @@ pub(super) fn row(k: &Cond, st: &Subtypes) -> Result<gx_prog::spell::Cond, Refus
         Cond::HighestAmong(p, f) => (cond::HIGHEST_OF, Some(f), i16::from(code(*p))),
         // CR 702.105a, 506.2: the source's defending player (dethrone).
         Cond::DefenderHasMostLife => (cond::DEFENDER_MOST_LIFE, None, 0),
+        // CR 102.2, 402.3, 800.4a: one opponent's count against a constant.
+        Cond::OpponentCount(f, op, Value::Fixed(n)) => {
+            let value = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
+            return Ok(gx_prog::spell::Cond {
+                kind: cond::OPP_COUNT,
+                filter: filter::compile(f, Site::Other, st)?,
+                cmp: cmp_code(*op),
+                value,
+            });
+        }
         // CR 603.4, 500.4: a this-turn tally (the history lane).
         Cond::Compare(..) | Cond::OpponentHistory(..) | Cond::ActivePlayerIs(_) | Cond::Not(_) => {
             return super::m1p::history::row(k);

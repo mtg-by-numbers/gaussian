@@ -620,7 +620,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
         // CR 603.4: the controller against the other seats.
-        cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT | cond::HIGHEST_OF => {
+        cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT | cond::HIGHEST_OF | cond::OPP_COUNT => {
             compare::holds(g, &v, prog, c, &cx, ctl)
         }
         // CR 603.2: "the Nth time this turn", counted after the event's own

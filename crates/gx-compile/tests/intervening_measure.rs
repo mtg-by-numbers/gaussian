@@ -30,6 +30,12 @@ fn row_of(
     op: Cmp,
     n: i32,
 ) -> Result<gx_prog::spell::Cond, String> {
+    let k = Cond::Compare(Value::Expr(Box::new(measure)), op, Value::Fixed(n));
+    row_if(players, k)
+}
+
+/// The row of the same upkeep trigger under the intervening "if" `k`.
+fn row_if(players: PlayerSet, k: Cond) -> Result<gx_prog::spell::Cond, String> {
     let card = Card {
         types: vec![CardType::Enchantment],
         abilities: vec![Ability::Triggered {
@@ -40,11 +46,7 @@ fn row_of(
             body: Body {
                 targets: Vec::new(),
                 effects: vec![
-                    Effect::Intervening(Cond::Compare(
-                        Value::Expr(Box::new(measure)),
-                        op,
-                        Value::Fixed(n),
-                    )),
+                    Effect::Intervening(k),
                     Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
                 ],
                 ..Default::default()
@@ -128,4 +130,30 @@ fn the_lowest_life_total_is_its_own_row() {
     assert_eq!((c.kind, c.cmp, c.value), (cond::LOWEST_LIFE, cmp::LE, 13));
     let c = row_of(PlayerSet::All, Expr::LowestLife, Cmp::Gt, 13).expect("compiles");
     assert_eq!((c.kind, c.cmp, c.value), (cond::LOWEST_LIFE, cmp::GT, 13));
+}
+
+/// CR 102.2, 402.3, 800.4a, 603.4: "if an opponent has N or more cards in their
+/// graveyard" is a row of its own with the filter read for each opponent, its
+/// comparison and number; it compiles as the trigger's "if" and as the
+/// routine that tests it again on resolution.
+#[test]
+fn one_opponents_count_is_its_own_row() {
+    let yard = Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), Filter::Owner(Relation::You)]);
+    for op in [Cmp::Ge, Cmp::Le, Cmp::Eq] {
+        let k = Cond::OpponentCount(yard.clone(), op, Value::Fixed(7));
+        let c = row_if(PlayerSet::One(PlayerRef::You), k).expect("compiles");
+        assert_eq!((c.kind, c.value), (cond::OPP_COUNT, 7), "{op:?}");
+    }
+    let mine = Cond::Compare(
+        Value::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Hand,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            filter: Filter::Card,
+        })),
+        Cmp::Le,
+        Value::Fixed(1),
+    );
+    let hand = Filter::AllOf(vec![Filter::Zone(Zone::Hand), Filter::Owner(Relation::You)]);
+    let k = Cond::Any(vec![mine, Cond::OpponentCount(hand, Cmp::Le, Value::Fixed(1))]);
+    row_if(PlayerSet::One(PlayerRef::You), k).expect("both members compile");
 }

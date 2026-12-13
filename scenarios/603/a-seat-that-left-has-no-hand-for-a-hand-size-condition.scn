@@ -1,0 +1,34 @@
+# The same real creature (Oracle id c78783e5-868d-4a8b-a4f8-95a92853cf0a): a
+# seat that has left the game is no player (CR 800.4a), so its empty hand
+# never meets the small-hand test of the upkeep ability (CR 603.4). The
+# fourth seat holds nothing and concedes; every other hand holds several
+# cards. At the controller's next upkeep nothing triggers.
+scenario a-seat-that-left-has-no-hand-for-a-hand-size-condition
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger hand multiplayer oracle
+def "Stand-in Spinner" oracle c78783e5-868d-4a8b-a4f8-95a92853cf0a
+
+[setup]
+card p1 battlefield "Stand-in Spinner" as @spinner
+card p1 hand "Filler Card" x 3
+card p1 library "Filler Card" x 8
+card p2 hand "Filler Card" x 3
+card p2 library "Filler Card" x 8
+card p3 hand "Filler Card" x 3
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p4 concede
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+lost p4
+events TriggerPend 0
+not-prepared @spinner
