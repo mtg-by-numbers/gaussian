@@ -1,0 +1,40 @@
+# A real creature (Oracle id 17e905ca-c0bd-473d-95a7-e180ba5fea43): an {X}
+# ability sets its controller's creatures' base size to X/X and gives them every
+# creature type until end of turn (CR 613.4b, 613.1d). Another seat's is untouched.
+scenario a-real-x-ability-sets-base-size-and-gives-every-creature-type
+cites 613
+source cr-rule 613
+seats 4
+format commander
+tag layers x oracle multiplayer
+def "Stand-in Echo" oracle 17e905ca-c0bd-473d-95a7-e180ba5fea43
+def "Big Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Plain Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Stand-in Echo" as @mirror
+card p1 battlefield "Big Wurm" as @big
+card p3 battlefield "Plain Myr" as @theirs
+mana p1 {4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mirror
+p1 choose 4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @big 4
+toughness @big 4
+power @mirror 4
+subtype @big Elf
+power @theirs 2
+toughness @theirs 1

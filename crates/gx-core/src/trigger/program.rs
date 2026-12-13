@@ -736,7 +736,10 @@ fn fill_subject<B: ?Sized>(
         c.family = 0;
     }
     if let Some(si) = si {
-        chars::fill_counters(c, f, r.counter_spill, r.slots.get(si));
+        // A wrong read: the subject's counters are never counted.
+        if !gx_state::mutant::on("trigger-subject-counters-unread") {
+            chars::fill_counters(c, f, r.counter_spill, r.slots.get(si));
+        }
         chars::fill_worn(c, f, view, (r.slots, r.counter_spill), si);
     }
 }

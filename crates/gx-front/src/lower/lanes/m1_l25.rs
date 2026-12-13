@@ -17,7 +17,6 @@ use super::super::filter::number;
 use super::super::{args, counter, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use gx_ir::ability::Ability;
 use gx_ir::effect::Counter;
 use gx_ir::filter::Filter;
 use gx_ir::value::Cmp;
@@ -28,7 +27,6 @@ pub const KINDS: &[&str] = &["ObjectFilter::Counters"];
 /// This lane's hooks: an object filter's `Counters`.
 pub const HOOKS: Hooks = Hooks {
     filter: Some(counters),
-    triggered: Some(not_in_an_event),
     ..Hooks::NONE
 };
 
@@ -112,25 +110,4 @@ fn counters(v: &Value) -> Answer<Filter> {
             value: number(at(a, "value"))?,
         })
     })())
-}
-
-/// Whether `v` holds a counters filter anywhere.
-fn holds_counters(v: &Value) -> bool {
-    let own =
-        kind(v) == Some("Counters") && v.get("args").is_some_and(|a| a.get("comparison").is_some());
-    own || v.arr().is_some_and(|a| a.iter().any(holds_counters))
-        || v.obj()
-            .is_some_and(|o| o.iter().any(|(_, x)| holds_counters(x)))
-}
-
-/// A triggered ability whose event spec counts counters (CR 603.2, 122.1,
-/// 603.10a: "whenever a creature you control with a +1/+1 counter dies"):
-/// the event's subject has left, and last-known information keeps no count
-/// (CR 122.2), so no trigger site reads one. The card stays unlowered under a
-/// named shape refusal rather than lowering and failing to compile.
-fn not_in_an_event(_args: &Value, event: &Value) -> Answer<Ability> {
-    // CR 603.8: a state trigger reads the source as it is, not a departed
-    // subject (`m1_state`).
-    (holds_counters(event) && !super::m1_state::is_state(event))
-        .then(|| Err(shape("counter filter in a trigger event")))
 }

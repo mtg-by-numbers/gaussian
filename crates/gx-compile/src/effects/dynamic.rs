@@ -7,9 +7,10 @@
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
-use super::X_REGS;
+use super::{EffectPart, X_REGS};
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text, amount as routine_amount};
+use crate::statics::Op;
 use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
@@ -37,7 +38,9 @@ pub(super) fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
             Change::Pump { power, toughness } if *power == Amount::X || *toughness == Amount::X => {
                 Some(DynPump::X(*power, *toughness))
             }
-            Change::PumpExpr { power, toughness } => Some(DynPump::Expr(power, toughness)),
+            Change::PumpExpr { power, toughness } | Change::SetBasePtExpr { power, toughness } => {
+                Some(DynPump::Expr(power, toughness))
+            }
             _ => None,
         };
         if let Some(cur) = cur {
@@ -107,4 +110,18 @@ pub(super) fn signed_amount(
         },
         _ => routine_amount(v, c, t),
     }
+}
+
+/// The layer-7b part of a base size set to computed numbers: the two registers
+/// `emit_pump` loads, read as the effect is made (CR 611.2c, 613.4b).
+pub(super) fn set_base_part(regs: Option<(u8, u8)>) -> Result<EffectPart, Refusal> {
+    let (p, t) = regs.ok_or("engine:effect two X pumps")?;
+    let (p, t) = (i16::from(p), i16::from(t));
+    // Scoped wrong compile (CR 613.4b): a base size set is added.
+    let op = if crate::toggle::on("set-base-pt-is-a-pump") {
+        Op::ModPt { p, t }
+    } else {
+        Op::SetPt { p, t }
+    };
+    Ok(EffectPart::new(op, true))
 }

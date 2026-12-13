@@ -654,6 +654,9 @@ pub enum Effect {
     /// then acted on together: "choose up to one creature. Destroy the rest"
     /// (CR 608.2d, 609.3, 101.4).
     ChooseRest(Box<ChooseRest>),
+    // #4988 (D-LABEL append)
+    /// The players of the set win the game (CR 104.2b).
+    WinGame(PlayerSet),
 }
 
 /// An ability's announced targets and its effects in order.

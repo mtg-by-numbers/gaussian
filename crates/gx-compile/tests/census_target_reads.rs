@@ -413,7 +413,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Continuous(ce) => {
             recipient(&ce.on, seen);
             for ch in &ce.changes {
-                if let gx_ir::change::Change::PumpExpr { power, toughness } = ch {
+                if let gx_ir::change::Change::PumpExpr { power, toughness }
+                | gx_ir::change::Change::SetBasePtExpr { power, toughness } = ch
+                {
                     value(power, seen);
                     value(toughness, seen);
                 }
@@ -522,6 +524,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::AddCombatAfterThis
         | Effect::CreateEmblem(_)
         | Effect::LoseGame(_)
+        | Effect::WinGame(_)
         | Effect::ModesUnchosen { .. }
         | Effect::ChooseCreatureType => {}
         Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {

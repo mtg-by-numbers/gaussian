@@ -1,0 +1,52 @@
+# A real creature (Oracle id 73c44cf5-a601-4625-9550-e722fba2ec0b): when it
+# attacks, its controller may set their other creatures' base size to its own
+# until end of turn, counters included (CR 613.4b, 611.2c). Another seat's is untouched.
+scenario a-real-attack-trigger-sets-the-others-base-size-to-its-own
+cites 613
+source cr-rule 613
+seats 4
+format commander
+tag layers trigger attack oracle multiplayer
+def "Stand-in Surger" oracle 73c44cf5-a601-4625-9550-e722fba2ec0b
+def "Plain Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Stand-in Surger" as @lead counter +1/+1 1
+card p1 battlefield "Plain Myr" as @small
+card p3 battlefield "Plain Myr" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+
+[actions]
+p1 attack @lead p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+power @small 5
+toughness @small 5
+power @lead 5
+power @theirs 2
+toughness @theirs 1

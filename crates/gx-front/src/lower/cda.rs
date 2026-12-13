@@ -56,7 +56,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/9";
+pub const VERSION: &str = "cda/10";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -171,7 +171,33 @@ fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
 
 /// The change a static's `Change` `c` that no other arm takes lowers to, or `None` for today's `Change::` refusal (`super::statics`, `super::effects`).
 pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
+    if let Some(x) = counted_base(c) {
+        return Some(x);
+    }
     Some(lower(c)?.map(|change| Change::Cda(Box::new(Cda { change, cda: false }))))
+}
+
+/// "Base power and toughness X/X" with a number the effect works out as it is
+/// made (CR 611.2c, 613.4b): a base size with both sides given and one of them
+/// not a constant lowers to `Change::SetBasePtExpr`, so the number is fixed when
+/// the effect begins. `None` for every other change.
+fn counted_base(c: &Value) -> Option<Result<Change, Refusal>> {
+    if kind(c) != Some("SetBasePowerToughness") {
+        return None;
+    }
+    let a = args(c);
+    let (p, t) = (a.get("power")?, a.get("toughness")?);
+    if super::null(Some(p)) || super::null(Some(t)) || (constant(p).is_ok() && constant(t).is_ok())
+    {
+        return None;
+    }
+    let n = |v| number(v).map_err(|_| variable());
+    Some(n(p).and_then(|power| {
+        Ok(Change::SetBasePtExpr {
+            power,
+            toughness: n(t)?,
+        })
+    }))
 }
 
 /// The ability of a counted-size characteristic-defining static (CR 604.3,

@@ -1,0 +1,49 @@
+# A real creature (Oracle id 1c70b9d8-b04e-48f8-a4e0-12ce077d22f2): whenever a
+# creature its controller controls with a +1/+1 counter dies, they draw
+# (CR 603.10a, 122.1); the count is the one it had as it left. Four seats: a
+# bare one and another seat's with a +1/+1
+# counter die with no draw; the controller's own with a counter draws.
+scenario a-real-dies-trigger-counts-the-counters-the-creature-had
+cites 122
+source cr-rule 122
+seats 4
+format commander
+tag trigger counters multiplayer oracle
+def "Stand-in Mentor" oracle 1c70b9d8-b04e-48f8-a4e0-12ce077d22f2
+def "Big Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Mentor" as @mentor
+card p1 battlefield "Big Wurm" as @bare
+card p1 battlefield "Big Wurm" as @grown counter +1/+1 1
+card p3 battlefield "Big Wurm" as @theirs counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bare
+p1 op DESTROY @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bare graveyard
+zone @theirs graveyard
+count p1 hand 0
+
+[actions]
+p1 op DESTROY @grown
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @grown graveyard
+count p1 hand 1

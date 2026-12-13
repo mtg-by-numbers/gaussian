@@ -1,0 +1,48 @@
+# A real creature (Oracle id f8640899-2458-40f2-98a3-35c402ee9a7a): its ability
+# sets its controller's creatures' base size to the cards in their hand until
+# end of turn (CR 613.4b, 611.2c). The number is fixed as it resolves: a card
+# drawn later changes nothing.
+scenario a-real-ability-sets-base-size-to-the-cards-in-hand-as-it-resolves
+cites 613
+source cr-rule 613
+seats 4
+format commander
+tag layers count oracle multiplayer
+def "Stand-in Hermit" oracle f8640899-2458-40f2-98a3-35c402ee9a7a
+def "Big Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Plain Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Stand-in Hermit" as @hermit
+card p1 battlefield "Big Wurm" as @big
+card p3 battlefield "Plain Myr" as @theirs
+card p1 hand "Filler Card" x 3
+mana p1 {4}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hermit
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @big 3
+toughness @big 3
+power @hermit 3
+power @theirs 2
+toughness @theirs 1
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+count p1 hand 4
+power @big 3
+toughness @big 3
