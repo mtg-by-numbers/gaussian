@@ -11,6 +11,10 @@ group! {
     /// Afflict costs the defending player one life, whatever N (wrong, CR
     /// 702.130a).
     AfflictLossIgnoresN,
+    /// A choice between two payments leaves the arm not taken's result
+    /// register as it was, so a "paid" test reads the picked option's number
+    /// as a payment made (wrong, CR 118.3, 118.12).
+    ChooseArmPayUnzeroed,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -18,6 +22,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::ExtortGainIsOne => Some("extort-gains-one"),
         M::AfflictLossIgnoresN => Some("afflict-loses-one"),
+        M::ChooseArmPayUnzeroed => Some("choose-arm-pay-unzeroed"),
     }
 }
 
@@ -36,10 +41,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.130a"],
         &["a-real-afflict-creature-costs-the-defender-life-when-blocked"],
     ),
+    (
+        M::ChooseArmPayUnzeroed,
+        &["118.12"],
+        &["extort-picking-black-with-nothing-to-pay-drains-nothing"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ExtortGainIsOne, "gx-front::lower::mech::kw3::trig"),
     (M::AfflictLossIgnoresN, "gx-front::lower::mech::kw3::trig"),
+    (M::ChooseArmPayUnzeroed, "gx-compile::routine::flow"),
 ];
