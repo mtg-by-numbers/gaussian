@@ -54,6 +54,8 @@ pub enum Facts<'a> {
     Chars(View<'a>),
     /// A caller's own reader: `(controller, size)` of a slot.
     Given(&'a dyn Fn(u16) -> Option<(u8, u32)>),
+    /// The net's policy logit of each listed code, by index ([`CandOrder::Net`]).
+    Logits(&'a [i32]),
 }
 
 /// A candidate order bound to one decision's facts.
@@ -77,7 +79,9 @@ pub fn pull(
 
 /// Whether `order` ranks the candidates of `dec`.
 fn targets(order: CandOrder, dec: &Decision) -> bool {
-    order != CandOrder::Key && dec.kind == DecisionKind::Choose && dec.topic == Topic::Target
+    matches!(order, CandOrder::Rank | CandOrder::Side)
+        && dec.kind == DecisionKind::Choose
+        && dec.topic == Topic::Target
 }
 
 impl<'a> Ranker<'a> {
@@ -94,6 +98,14 @@ impl<'a> Ranker<'a> {
         Self {
             mode: order,
             facts: Facts::Given(read),
+        }
+    }
+
+    /// A ranker over the net's policy logits of the listed codes.
+    pub fn scored(logits: &'a [i32]) -> Self {
+        Self {
+            mode: CandOrder::Net,
+            facts: Facts::Logits(logits),
         }
     }
 
@@ -118,6 +130,7 @@ impl<'a> Ranker<'a> {
                 (e.controller(), sz)
             }),
             Facts::Given(f) => f(slot),
+            Facts::Logits(_) => None,
         };
         match read {
             Some((controller, size)) if usize::from(controller) < SEATS => {
@@ -131,6 +144,9 @@ impl<'a> Ranker<'a> {
     /// opposing seat.
     pub fn plan(&self, g: &St, ask: &Ask<'_>, lead: u32) -> Plan {
         let (dec, codes, searching) = (ask.dec, ask.codes, ask.searching);
+        if self.mode == CandOrder::Net {
+            return Plan::default();
+        }
         let me = dec.answerer;
         let own = |l: Look| match l {
             Look::Object { controller, .. } => Some(controller == me),
@@ -169,8 +185,14 @@ impl<'a> Ranker<'a> {
         }
     }
 
-    /// `code`'s place after the lead: smaller is first, `None` is left out.
-    pub fn rank(&self, g: &St, dec: &Decision, plan: &Plan, code: u32) -> Option<u64> {
+    /// The code at list index `at`'s place after the lead: smaller is first,
+    /// `None` is left out.
+    pub fn rank(&self, g: &St, dec: &Decision, plan: &Plan, at: usize, code: u32) -> Option<u64> {
+        if let Facts::Logits(l) = &self.facts {
+            // Highest logit first; a code the net gave no row sorts last.
+            let up = |x: i32| u64::from((i64::from(x) - i64::from(i32::MIN)) as u32);
+            return Some(l.get(at).map_or(u64::MAX, |&x| u64::from(u32::MAX) - up(x)));
+        }
         let me = dec.answerer;
         let look = self.look(g, me, code);
         let (own, inner, size) = match look {
@@ -193,7 +215,7 @@ impl<'a> Ranker<'a> {
 }
 
 /// One point's order, computed once by [`Ranker::plan`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Plan {
     /// Whether the lead is on the answerer's side; `None` when unreadable.
     pub lead_own: Option<bool>,
@@ -243,14 +265,14 @@ mod tests {
             weakest: None,
             drop_other: false,
         };
-        let at = |c| r.rank(&g, &dec, &p, c).unwrap();
+        let at = |c| r.rank(&g, &dec, &p, 0, c).unwrap();
         assert!(at(codes[1]) < at(codes[2]), "own side before the other");
         assert!(at(codes[3]) < at(codes[2]), "larger first on a side");
         let side = Plan {
             drop_other: true,
             ..p
         };
-        assert_eq!(r.rank(&g, &dec, &side, codes[2]), None);
-        assert!(r.rank(&g, &dec, &side, codes[1]).is_some());
+        assert_eq!(r.rank(&g, &dec, &side, 0, codes[2]), None);
+        assert!(r.rank(&g, &dec, &side, 0, codes[1]).is_some());
     }
 }

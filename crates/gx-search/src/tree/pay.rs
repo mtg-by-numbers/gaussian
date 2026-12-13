@@ -532,6 +532,7 @@ pub fn planned(
     program: &dyn Program,
     ask: &Ask<'_>,
     cfg: &Config,
+    net: Option<&Ranker<'_>>,
 ) -> (Cands, Plans) {
     let (max, order) = (cfg.payment_plans, cfg.cand_order);
     let Ask {
@@ -541,8 +542,8 @@ pub fn planned(
     // A plan is made at a cast, never at a target decision, but the order is
     // passed through so the rest of the list reads the same facts.
     let ranked = rank::pull(order, dec, &*buf.g, &mut *buf.d, program, &mut *buf.x);
-    let r = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
-    let first = candidates_in(&*buf.g, ask, r.as_ref());
+    let own = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
+    let first = candidates_in(&*buf.g, ask, net.or(own.as_ref()));
     if first.n == 0 || cap < 2 {
         return (first, Plans::default());
     }
@@ -564,12 +565,12 @@ pub fn planned(
     let k = usize::from(plans.n).min(cap - 1);
     // Re-list with room for the plan edges so `cut` counts what the cap left
     // out.
-    let r = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
+    let own = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
     let narrow = Ask {
         cap: cap - k,
         ..*ask
     };
-    let rest = candidates_in(&*buf.g, &narrow, r.as_ref());
+    let rest = candidates_in(&*buf.g, &narrow, net.or(own.as_ref()));
     let mut out = Cands {
         n: 1,
         c: rest.c,

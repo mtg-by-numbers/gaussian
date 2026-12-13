@@ -2,7 +2,9 @@
 //! ordered by side and size (`rank`) instead of by edge key, `side` also
 //! leaves out the other side, an object the answerer does not see ranks last,
 //! the order is a function of the position and the key set, and `key` is
-//! today's order.
+//! today's order. `net` orders by the network's policy score, highest first,
+//! ties by key: a move with a large key that the network rates highest is a
+//! candidate, and a shuffled list gives the same candidates.
 //!
 //! The position is built by hand on an empty four-seat store: seat 0 answers
 //! and searches, owns slots 0 to 4 (low card numbers, so low keys) and the
@@ -211,4 +213,91 @@ fn key_order_is_ascending_by_key_after_the_lead() {
     let c = cands(&b, CandOrder::Key, &crowded());
     let k = keys(&c);
     assert!(k[1..].windows(2).all(|w| w[0] < w[1]));
+}
+
+/// The network's score of each listed code: `BIG` highest, then the own
+/// objects by slot, every other opposing object lowest (a stand-in for a
+/// policy head, read per code and never per place in the list).
+fn score(code: u32) -> i32 {
+    match (0..=BIG).find(|&s| obj(s) == code) {
+        Some(BIG) => 1_000,
+        Some(s) if s <= 4 => 500 - i32::from(s),
+        _ => 0,
+    }
+}
+
+fn net_cands(b: &Board, codes: &[u32]) -> Cands {
+    let logits: Vec<i32> = codes.iter().map(|&c| score(c)).collect();
+    let d = dec();
+    let ask = Ask {
+        dec: &d,
+        searching: ME,
+        codes,
+        base: 0,
+        cap: MAX_CANDIDATES,
+        edge_state: true,
+    };
+    let r = Ranker::scored(&logits);
+    candidates_in(&b.g, &ask, Some(&r))
+}
+
+#[test]
+fn net_offers_the_move_the_network_rates_highest_whatever_its_key() {
+    let b = board();
+    let codes = crowded();
+    assert!(!has(&b, &cands(&b, CandOrder::Key, &codes), obj(BIG)));
+    let c = net_cands(&b, &codes);
+    assert_eq!(c.n as usize, MAX_CANDIDATES);
+    assert_eq!(c.c[0].code, 0, "the base answer leads");
+    assert_eq!(c.c[1].code, codes.iter().position(|&x| x == obj(BIG)).unwrap() as u16);
+    // Then the own objects, by score: slots 0 to 3 (slot 4 is cut).
+    let want: Vec<EdgeKey> = (0..=3).map(|s| key(&b.g, &dec(), ME, obj(s), true).0).collect();
+    assert_eq!(&keys(&c)[2..], &want[..]);
+    assert_eq!(c.cut as usize, codes.len() - MAX_CANDIDATES);
+}
+
+#[test]
+fn net_ties_fall_back_to_the_key_order() {
+    let b = board();
+    let codes = crowded();
+    let logits = vec![7; codes.len()];
+    let d = dec();
+    let ask = Ask { dec: &d, searching: ME, codes: &codes, base: 0, cap: MAX_CANDIDATES, edge_state: true };
+    let r = Ranker::scored(&logits);
+    let tied = candidates_in(&b.g, &ask, Some(&r));
+    assert_eq!(keys(&tied), keys(&cands(&b, CandOrder::Key, &codes)));
+}
+
+#[test]
+fn net_order_does_not_depend_on_the_list() {
+    let b = board();
+    let base = crowded();
+    let want = keys(&net_cands(&b, &base));
+    let mut rest = base[1..].to_vec();
+    for turn in 0..rest.len() {
+        rest.rotate_left(1);
+        let mut codes = vec![base[0]];
+        codes.extend(rest.iter().copied());
+        assert_eq!(keys(&net_cands(&b, &codes)), want, "turn {turn}");
+        codes[1..].reverse();
+        assert_eq!(keys(&net_cands(&b, &codes)), want, "reversed");
+    }
+}
+
+#[test]
+fn net_scores_one_key_by_its_best_code() {
+    // Two objects with one key (same card, same state): the better score of
+    // the two places the key, wherever each is listed.
+    let mut b = board();
+    b.g.slots[9] = b.g.slots[8];
+    let codes = [obj(5), obj(8), obj(9), obj(6), obj(7), obj(0), obj(1), obj(2)];
+    let at = |hi: u16| {
+        let d = dec();
+        let logits: Vec<i32> = codes.iter().map(|&c| if c == obj(hi) { 90 } else { 10 - i32::from(c == obj(0)) }).collect();
+        let ask = Ask { dec: &d, searching: ME, codes: &codes, base: 0, cap: 3, edge_state: true };
+        let r = Ranker::scored(&logits);
+        keys(&candidates_in(&b.g, &ask, Some(&r)))
+    };
+    assert_eq!(at(8), at(9));
+    assert_eq!(at(8)[1], key(&b.g, &dec(), ME, obj(8), true).0);
 }

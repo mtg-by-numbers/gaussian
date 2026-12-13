@@ -538,6 +538,14 @@ impl Read {
         self.shares(rows, cands, out)
     }
 
+    /// The policy logit of each option row of `p`, which `v`'s seat answers:
+    /// the scores [`Read::policy`] turns into shares, for every listed code.
+    pub fn logits(&mut self, v: &SeatView<'_>, p: &Pending<'_>) -> Result<&[i32], PriorError> {
+        let (i, at, _) = self.policy.ok_or(PriorError::NoPolicy)?;
+        let rows = self.run(v, Some(p), Heads::one(i))?;
+        Ok(&self.out[at..at + rows])
+    }
+
     /// [`Read::read`] and [`Read::policy`] from one `eval`, when `v`'s seat
     /// is the one that answers `p`. The heads are the bits `read` writes: a
     /// refused prior reads them alone, as `read` does.

@@ -31,7 +31,7 @@ use super::Outcome;
 use super::key::Cands;
 use super::macros::{Variant, declaration};
 use super::node::{NONE, Priors, Tree};
-use super::pay::{self, Ask, Buf, Plans};
+use super::pay::{Ask, Plans};
 use super::tt::Tt;
 
 mod clair;
@@ -534,9 +534,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 cap,
                 edge_state: cfg.edge_state,
             };
-            let World { g, d, x, .. } = &mut self.world;
-            let mut buf = Buf { g, d, x };
-            let (rc, p) = pay::planned(&mut buf, self.program, &ask, cfg);
+            let (rc, p) = self.root_planned(&ask, cfg);
             plans = p;
             rc
         };

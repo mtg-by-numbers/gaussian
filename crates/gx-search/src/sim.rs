@@ -174,6 +174,10 @@ pub enum CandOrder {
     /// [`CandOrder::Rank`], and the other side left out when the lead's side
     /// has two candidates or more.
     Side,
+    /// With `prior=net` and a list wider than the limit: the network's policy
+    /// score, highest first, ties by key (`tree::rank`). Without a net prior,
+    /// or at a decision that fits in the limit: the key order.
+    Net,
 }
 
 /// One search's settings: no other knobs.
