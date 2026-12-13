@@ -90,6 +90,67 @@ pub fn prove_recording(
     })
 }
 
+/// How many threads a run inside one test uses: `GX_RUN_THREADS`, else
+/// `RUST_TEST_THREADS` (Bazel sets it to what its `cpu:N` tag reserves), else the
+/// cores up to 8.
+pub fn threads() -> usize {
+    ["GX_RUN_THREADS", "RUST_TEST_THREADS"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok()?.parse().ok())
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get().min(8)))
+        .max(1)
+}
+
+/// `f` over `items` on `n` threads, results in the order of `items`.
+pub fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut got: Vec<(usize, R)> = std::thread::scope(|sc| {
+        let work = || {
+            let mut mine = Vec::new();
+            loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(x) = items.get(i) else { break mine };
+                mine.push((i, f(x)));
+            }
+        };
+        let hs: Vec<_> = (0..n.min(items.len()).max(1))
+            .map(|_| sc.spawn(work))
+            .collect();
+        hs.into_iter()
+            .flat_map(|h| h.join().expect("run thread"))
+            .collect()
+    });
+    got.sort_by_key(|g| g.0);
+    got.into_iter().map(|g| g.1).collect()
+}
+
+/// [`prove_recording`] with the wrong-engine runs spread over [`threads`]: a first
+/// pass of [`prove_by`] lists the runs it would make, they run in parallel, and a
+/// second pass reads them back, so what is run and what is credited stay the one rule.
+pub fn prove_recording_par(
+    root: &Path,
+    pin: &Pin,
+    good: Vec<RunResult>,
+    sink: &mut dyn FnMut(engine::Mutation, &str, Option<String>),
+) -> Vec<RunResult> {
+    let mutants: Vec<(engine::Mutation, &[&str])> = engine::Mutation::all().collect();
+    let scoped: Vec<(engine::Mutation, &[&str], &[&str])> = engine::Mutation::scoped().collect();
+    let mut jobs: Vec<(engine::Mutation, String)> = Vec::new();
+    prove_by(good.clone(), &mutants, &scoped, |m, r| {
+        jobs.push((m, r.path.clone()));
+        None
+    });
+    let done = par_map(&jobs, threads(), |(m, p)| run_mutant(root, pin, p, *m));
+    let mut at = 0;
+    prove_by(good, &mutants, &scoped, |m, r| {
+        let (cause, fact) = done[at].clone();
+        debug_assert!(jobs[at].1 == r.path && format!("{m}") == format!("{}", jobs[at].0));
+        at += 1;
+        sink(m, &r.path, fact);
+        cause
+    })
+}
+
 /// One scenario on one wrong engine: the cause (a panic is [`Failure::Panic`])
 /// and, for an expectation failure, [`first_differing`].
 pub fn run_mutant(
@@ -251,6 +312,13 @@ pub fn run_real(root: &Path, pin: &Pin) -> Vec<RunResult> {
         .iter()
         .map(|p| run_file(root, p, pin, &mut CoreEngine::new()))
         .collect()
+}
+
+/// [`run_real`] over [`threads`], results in file order.
+pub fn run_real_par(root: &Path, pin: &Pin) -> Vec<RunResult> {
+    par_map(&files(root), threads(), |p| {
+        run_file(root, p, pin, &mut CoreEngine::new())
+    })
 }
 
 /// Replaces tabs and line breaks with spaces so a verdict fits on one TSV line.

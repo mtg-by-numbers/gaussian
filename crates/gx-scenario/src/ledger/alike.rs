@@ -172,6 +172,25 @@ pub fn pairs(wrongs: &mut [Wrong], mut run: impl FnMut(&str, &str) -> Option<Str
     pairs
 }
 
+/// [`pairs`] with its runs spread over `n` threads, and the same pairs: a first
+/// pass over a copy lists the runs `pairs` would make (which scenarios a run
+/// still lacks does not depend on its facts), they run in parallel, and `pairs`
+/// then reads the facts back, judging in its own order.
+pub fn pairs_par(
+    wrongs: &mut [Wrong],
+    n: usize,
+    run: impl Fn(&str, &str) -> Option<String> + Sync,
+) -> Vec<Pair> {
+    let mut jobs: Vec<(String, String)> = Vec::new();
+    pairs(&mut wrongs.to_vec(), |w, p| {
+        jobs.push((w.into(), p.into()));
+        None
+    });
+    let facts = crate::run::par_map(&jobs, n, |(w, p)| run(w, p));
+    let done: BTreeMap<(String, String), Option<String>> = jobs.into_iter().zip(facts).collect();
+    pairs(wrongs, |w, p| done[&(w.to_string(), p.to_string())].clone())
+}
+
 /// One report line per group: size, scenarios failed, then the first failed scenario and fact, then each member with its ids.
 pub fn lines(wrongs: &[Wrong], groups: &[Group]) -> Vec<String> {
     groups
@@ -308,7 +327,7 @@ pub fn unlisted(wrongs: &[Wrong], pairs: &[Pair], listed: &[Listed]) -> (Vec<Gro
 /// `alike_check` test read it.
 pub fn scan(root: &Path, pin: &Pin, results: &[RunResult]) -> (Vec<Wrong>, Vec<Pair>) {
     let mut seen = Vec::new();
-    run::prove_recording(root, pin, results.to_vec(), &mut |m, p, f| {
+    run::prove_recording_par(root, pin, results.to_vec(), &mut |m, p, f| {
         seen.push((m.to_string(), p.to_string(), f));
     });
     let rows = Mutation::all()
@@ -320,7 +339,7 @@ pub fn scan(root: &Path, pin: &Pin, results: &[RunResult]) -> (Vec<Wrong>, Vec<P
             )
         });
     let mut wrongs = collect(rows, seen);
-    let pairs = pairs(&mut wrongs, |name, path| {
+    let pairs = pairs_par(&mut wrongs, run::threads(), |name, path| {
         let m = Mutation::by_name(name)?;
         run::run_mutant(root, pin, path, m).1
     });
