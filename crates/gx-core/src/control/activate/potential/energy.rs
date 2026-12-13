@@ -33,14 +33,17 @@ pub(crate) fn spend(ab: &Ability<'_>) -> (u32, u32) {
 /// first energy-cost ability seen.
 #[derive(Clone, Copy)]
 pub(super) struct EnergyBudget {
+    /// Counters an ability's own cost has already claimed (CR 118.10).
+    spent: u32,
     rem: Option<u32>,
     pub(super) touched: bool,
 }
 
 impl EnergyBudget {
     #[inline]
-    pub(super) const fn new() -> Self {
+    pub(super) const fn new(spent: u32) -> Self {
         Self {
+            spent,
             rem: None,
             touched: false,
         }
@@ -62,7 +65,7 @@ impl EnergyBudget {
             cx.g.regions()
                 .seats
                 .get(seat as usize)
-                .map_or(0, |s| u32::from(s.energy))
+                .map_or(0, |s| u32::from(s.energy).saturating_sub(self.spent))
         });
         // Engine point (CR 118.10): wrong, each land is judged on its own.
         cost <= rem || gx_state::mutant::on("energy-budget-ignored")

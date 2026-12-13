@@ -257,7 +257,7 @@ fn refuted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         kept.s = Supply::of([0; unit::CELLS]);
         let skip = skipped(p, (slot, cap), &[]);
         let lost = p.bar.lost.as_ref();
-        try_potential_into_without_life(cx, p.seat, (skip, lost), of.2, (&mut kept.s, None))?;
+        try_potential_into_without_life(cx, p.seat, (skip, lost), (of.2, 0), (&mut kept.s, None))?;
         kept.whole = approx == cx.env.mana_approx;
         kept.of = Some(of);
     }
@@ -373,7 +373,13 @@ impl After {
             added: [0; unit::CELLS],
         };
         let without = (skipped(p, (slot, cap), floated), p.bar.lost.as_ref());
-        try_potential_into_without_life(cx, p.seat, without, life_cost(ab), (&mut to.s, None))?;
+        try_potential_into_without_life(
+            cx,
+            p.seat,
+            without,
+            (life_cost(ab), 0),
+            (&mut to.s, None),
+        )?;
         let prog = cx.env.derive.prog;
         for &(fs, fi) in floated {
             if let Some(xab) = ability_of(cx.g, &*cx.d, prog, fs, fi) {

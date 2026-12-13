@@ -77,7 +77,7 @@ impl SacCache {
                 cx,
                 seat,
                 ([Some(slot), bar.reserved()], bar.lost.as_ref()),
-                extra_life,
+                (extra_life, 0),
                 (&mut sup, None),
             )?;
             self.cached = Some((slot, extra_life, sup));
@@ -494,7 +494,7 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                             cx,
                             seat,
                             ([Some(slot), bar.reserved()], Some(&all)),
-                            u32::MAX,
+                            (u32::MAX, 0),
                             (&mut sup, None),
                         )?;
                         free_slot.insert((slot, sup)).1

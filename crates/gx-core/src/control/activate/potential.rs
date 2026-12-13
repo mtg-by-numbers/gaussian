@@ -582,7 +582,7 @@ pub(crate) fn try_potential_into_without<
     without: (S, Option<&super::bar::Lost>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    try_potential_into_without_life(cx, seat, without, 0, (s, None))
+    try_potential_into_without_life(cx, seat, without, (0, 0), (s, None))
 }
 
 /// [`try_potential_into`], and into `met` what the walk met.
@@ -592,10 +592,12 @@ pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     s: &mut Supply,
     met: &mut Met,
 ) -> Result<(), StepError> {
-    try_potential_into_without_life(cx, seat, ([None, None], None), 0, (s, Some(met)))
+    try_potential_into_without_life(cx, seat, ([None, None], None), (0, 0), (s, Some(met)))
 }
 
-/// [`try_potential_into_without`] with `extra_life` already committed (CR 119.4),
+/// [`try_potential_into_without`] with `extra_life` already committed (CR 119.4)
+/// and `extra_energy` counters of the seat's one count (CR 118.10, 107.14: the
+/// energy an ability's own cost takes is not there for a mana ability to pay),
 /// and what the walk met into `met`, if the caller asks.
 #[inline]
 pub(crate) fn try_potential_into_without_life<
@@ -608,13 +610,13 @@ pub(crate) fn try_potential_into_without_life<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (skip, lost): (S, Option<&super::bar::Lost>),
-    extra_life: u32,
+    (extra_life, extra_energy): (u32, u32),
     (s, met): (&mut Supply, Option<&mut Met>),
 ) -> Result<(), StepError> {
     s.cells = mana::pool(cx.g, seat);
     (s.flex.len, s.multi.len, s.coupled.len) = (0, 0, 0);
     let note = coupled::begin(cx);
-    let mut budget = Budget::with_skip(extra_life, &skip);
+    let mut budget = Budget::with_skip(extra_life, &skip).spent_energy(extra_energy);
     if !cx.env.derive.prog.features().flex_mana {
         let mut memo = super::plain::Memo::new();
         walk(cx, seat, true, true, |cx, slot, mut want| {

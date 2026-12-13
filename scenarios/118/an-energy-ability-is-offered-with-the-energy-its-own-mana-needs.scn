@@ -1,0 +1,32 @@
+# A real black demon (Oracle id 2b2f2abd-6c0f-49a5-a44b-f366614c944d) has an
+# ability costing {2}{B} and four energy. The only black its controller can
+# make is from a real land (Oracle id 61c89b11-65c9-4fda-bbcd-d84de25df801)
+# that pays one energy for it; each such land also taps for {C} with no
+# energy. The ability's own four and the land's one come from the one count
+# (CR 118.10, 107.14): with five it is offered. Four seats.
+scenario an-energy-ability-is-offered-with-the-energy-its-own-mana-needs
+cites 118.10 107.14
+source cr-rule 118.10
+seats 4
+format commander
+tag mana cost energy activate oracle multiplayer
+def "Stand-in Hub" oracle 61c89b11-65c9-4fda-bbcd-d84de25df801
+def "Stand-in Demon" oracle 2b2f2abd-6c0f-49a5-a44b-f366614c944d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Demon" as @demon
+card p1 battlefield "Stand-in Hub" as @hub1
+card p1 battlefield "Stand-in Hub" as @hub2
+card p1 battlefield "Stand-in Hub" as @hub3
+card p2 graveyard "Moss Bear" as @bear
+energy p1 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @demon 0
