@@ -353,7 +353,6 @@ impl Exec<'_> {
                     Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
                 }
             }
-            Opcode::MoveSet => self.move_set::<J, L, G>(g, d, log, ins, pc)?,
             Opcode::TakeTop => self.take_top::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Cast => self.cast::<J, L, G>(g, d, log, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
@@ -455,11 +454,17 @@ impl Exec<'_> {
     /// For `Cause::Destroy`, only permanents on the battlefield that are not
     /// indestructible are staged (CR 701.8a, 702.12b); a phased-out member is
     /// staged for no cause at all (CR 702.26b).
-    fn move_set<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    pub(super) fn move_set<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: gx_state::rng::ChanceSource,
+    >(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
+        chance: &mut C,
         ins: &Instr,
         pc: u16,
     ) -> Result<(), ExecError>
@@ -542,8 +547,10 @@ impl Exec<'_> {
         let keep = !((0xffu64 << sh) | (0xffff_ffffu64 << bb));
         let head = (Self::word(g, t.at) & keep) | i << sh | batch << bb;
         Self::put_word::<J, L, G>(g, d, log, t.at, head, pc)?;
-        // A suspension leaves the collect set; the restart ends it.
-        self.flush::<J, L, G>(g, d, log, pc)?;
+        // A suspension leaves the collect set; the restart ends it. A
+        // replacement that shuffles its object in draws from `chance`
+        // (CR 614.6, 701.24a), as the one-object moves do.
+        self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
         self.end_collect::<J, L, G>(g, d, log, zop, cause, pc)
     }
 

@@ -1,0 +1,40 @@
+# "Target player discards two cards" while the target holds exactly two cards,
+# one of which carries a replacement that shuffles it into its owner's library
+# in place of the graveyard: the target chooses both, the replaced card goes to
+# the library, the other to the graveyard, and the shuffle takes its order from
+# the tape (CR 614.6, 701.24a).
+scenario two-discarded-cards-of-which-one-shuffles-itself-away-leave-the-other-discarded
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag effect discard replace oracle
+def "Stand-in Verdict" oracle 670b5dfb-ffdf-43ed-acc3-855006e352fc
+def "Stand-in Hydra" oracle 2d7e00b6-12f0-4b03-82a6-50e3d1b5395e
+def "Stand-in AA" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Verdict" as @verdict
+card p2 hand "Stand-in Hydra" as @big
+card p2 hand "Stand-in AA" as @bear
+mana p1 {W}{B}
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verdict target p2
+p1 pass
+p2 pass
+p2 choose @big
+p2 choose @bear
+
+[expect]
+zone @bear graveyard
+zone @big library
+count p2 graveyard 1
+count p2 library 10
+count p2 hand 0
+tape-empty
