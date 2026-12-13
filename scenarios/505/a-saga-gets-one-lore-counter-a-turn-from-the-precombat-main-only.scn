@@ -1,0 +1,37 @@
+# Four seats: the active seat's Saga gets its lore counter as its precombat
+# main phase begins, and only then (CR 505.4, 715.3c). The postcombat main
+# phase of the same turn adds nothing, and the Saga of a seat whose turn it
+# is not gets none.
+scenario a-saga-gets-one-lore-counter-a-turn-from-the-precombat-main-only
+cites 505.4
+source cr-rule 505.4
+seats 4
+format commander
+tag layouts saga multiplayer
+def "Tide Chronicle" enchantment subtype Saga cost {1}{U} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET" chapter 4 "GAIN_LIFE ctx.controller, #8; RET"
+
+[setup]
+card p1 battlefield "Tide Chronicle" as @mine counter lore 1
+card p3 battlefield "Tide Chronicle" as @theirs counter lore 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+counter @mine lore 2
+counter @theirs lore 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+counter @mine lore 2
+counter @theirs lore 1
