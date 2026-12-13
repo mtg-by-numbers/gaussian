@@ -26,6 +26,8 @@ live roadmap (tools/site/build.py), never committed.
 
   python3 tools/site/roadmap.py            write the SVG and the table
   python3 tools/site/roadmap.py --check    exit 1 if either is stale or a count is typed
+  python3 tools/site/roadmap.py --drift    print two counts and never fail: the rows that are not done and end
+                                           before today, and those that link only closed issues (GitHub, a token)
 """
 import collections
 import datetime as dt
@@ -375,7 +377,56 @@ def link_problems(data):
             for s in data["sections"] for r in s["rows"] if r["state"] != "done" and not link_items(r)]
 
 
+def late_rows(data, today):
+    """Ids of the rows that are not done, are not open-ended and end before `today` (a date)."""
+    return [r["id"] for s in data["sections"] for r in s["rows"]
+            if r["state"] != "done" and not r.get("open") and when(r["end"]).date() < today]
+
+
+def closed_only_rows(data, issues):
+    """Ids of the rows that are not done and link issues, every one of them closed. `issues` is
+    {"<number>": {"state": ...}} from GitHub (tools/site/roadmap_live.py's facts); a row with a milestone or
+    label link reads the facts' milestone and labels too."""
+    out = []
+    for s in data["sections"]:
+        for r in s["rows"]:
+            links = r.get("links") or {}
+            if r["state"] == "done" or not (links.get("issues") or links.get("milestone") or links.get("label")):
+                continue
+            nums = {str(n) for n in links.get("issues", [])}
+            nums |= {k for k, i in issues.items()
+                     if ("milestone" in links and i.get("milestone") == links["milestone"])
+                     or ("label" in links and links["label"] in i.get("labels", []))}
+            if nums and all(issues.get(n, {}).get("state") == "closed" for n in nums):
+                out.append(r["id"])
+    return out
+
+
+def drift(data, today, issues=None):
+    """The two lines `--drift` prints: how many rows are late, and how many link only closed issues."""
+    rows = [r for s in data["sections"] for r in s["rows"]]
+    late = late_rows(data, today)
+    lines = [f"roadmap: {len(rows)} rows; {len(late)} not done and ending before {today}: " + (", ".join(late) or "none")]
+    if issues is None:
+        lines.append("roadmap: rows with only closed issues not counted (no GitHub token or no network)")
+    else:
+        closed = closed_only_rows(data, issues)
+        lines.append(f"roadmap: {len(closed)} not done with only closed issues: " + (", ".join(closed) or "none"))
+    return lines
+
+
 def main():
+    if "--drift" in sys.argv:
+        import roadmap_live  # noqa: E402  (the GitHub reader; only this flag needs it)
+        data, issues = json.load(open(DATA)), None
+        tok = roadmap_live.waves.token()
+        if tok:
+            try:
+                issues = roadmap_live.fetch(tok)["issues"]
+            except Exception as e:  # noqa: BLE001  (a report never fails on the network)
+                sys.stderr.write(f"roadmap: {type(e).__name__}: {e}\n")
+        print("\n".join(drift(data, dt.date.today(), issues)))
+        return 0
     manifest.begin()
     data = measures(json.load(open(DATA)))
     picture, page = svg(data), open(PAGE).read()
