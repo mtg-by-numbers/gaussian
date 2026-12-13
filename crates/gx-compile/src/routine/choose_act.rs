@@ -12,13 +12,20 @@
 //! them). Refusals: `engine:choose act in a mana ability`, `... in a batch`
 //! (a suspension would split it, D4) and `engine:choose act set`.
 
+mod rest;
+
 use super::{Compiled, Text, dest, filter_ref_regs, player, sacrifice};
 use crate::filter::Refusal;
-use gx_ir::effect::{ChooseAct, ChooseActKind};
+use gx_ir::effect::{ChooseActKind, Effect};
 use gx_ir::filter::{ObjSet, Zone};
 
 /// Compiles `Effect::ChooseAct(x)` into `t`.
-pub(super) fn line(x: &ChooseAct, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let x = match e {
+        Effect::ChooseAct(x) => x,
+        Effect::ChooseRest(x) => return rest::line(x, c, t),
+        _ => return Ok(()),
+    };
     if !c.adds.is_empty() {
         return Err("engine:choose act in a mana ability".into());
     }
@@ -33,19 +40,7 @@ pub(super) fn line(x: &ChooseAct, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     else {
         return Err("engine:choose act set".into());
     };
-    let moved = match x.act {
-        ChooseActKind::Move(d) => {
-            let zc = dest::set_zone(d)?;
-            if matches!(
-                d,
-                gx_ir::effect::Destination::LibraryTop | gx_ir::effect::Destination::LibraryBottom
-            ) {
-                c.library = true;
-            }
-            Some(zc)
-        }
-        _ => None,
-    };
+    let moved = moved_to(x.act, c)?;
     let set_reg = sacrifice::free_set(t, "choose act")?;
     let mark = t.next;
     let f = filter_ref_regs(c, filter, t)?;
@@ -77,7 +72,32 @@ pub(super) fn line(x: &ChooseAct, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
         return Ok(());
     }
-    let op = match x.act {
+    act_on(x.act, set_reg, t)?;
+    t.next = mark;
+    Ok(())
+}
+
+/// The zone and cause a `Move` act sends its permanents to, or `None` for the
+/// acts `act_on` does.
+pub(super) fn moved_to(act: ChooseActKind, c: &mut Compiled) -> Result<Option<(u16, u8)>, Refusal> {
+    let ChooseActKind::Move(d) = act else {
+        return Ok(None);
+    };
+    let zc = dest::set_zone(d)?;
+    if matches!(
+        d,
+        gx_ir::effect::Destination::LibraryTop | gx_ir::effect::Destination::LibraryBottom
+    ) {
+        c.library = true;
+    }
+    Ok(Some(zc))
+}
+
+/// Emits the act on the permanents of set register `set_reg`: one batch of
+/// `DESTROY`, `DESTROY_NO_REGEN`, `TAP` or `UNTAP` over its members (CR 608.2d,
+/// 701.8a, 701.26). A move is the caller's `MOVE_SET`.
+pub(super) fn act_on(act: ChooseActKind, set_reg: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let op = match act {
         ChooseActKind::Destroy => "DESTROY",
         ChooseActKind::DestroyNoRegen => "DESTROY_NO_REGEN",
         ChooseActKind::Tap => "TAP",
@@ -94,6 +114,5 @@ pub(super) fn line(x: &ChooseAct, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s{set_reg}, #{end}");
     }
-    t.next = mark;
     Ok(())
 }

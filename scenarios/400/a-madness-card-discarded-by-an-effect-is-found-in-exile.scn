@@ -1,0 +1,51 @@
+# A discard that a replacement turned into an exile is still a discard, and
+# the rest of the same effect finds the card as the new object it became in
+# exile (CR 400.7j, 702.35a). A real sorcery that makes a target player
+# discard two cards and then draw as many as they discarded this way (Oracle
+# id 619ef7e1-33cd-4470-a1d4-83c5f1f5c31e) is cast by p1 on itself. Its hand
+# holds a real instant with madness {R} (Oracle id
+# f07bd49d-8e71-4d56-be2a-638514011318) and a real land (Oracle id
+# 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d), with no mana left for the madness
+# cost. The land goes to the graveyard and the madness card to exile, and p1
+# draws two, not one: the card that left for exile is in the set.
+scenario a-madness-card-discarded-by-an-effect-is-found-in-exile
+cites 400.7j 702.35a
+source cr-rule 400.7j
+seats 4
+format commander
+tag zone madness discard oracle
+def "Blank Memory" oracle 619ef7e1-33cd-4470-a1d4-83c5f1f5c31e
+def "Hot Temper" oracle f07bd49d-8e71-4d56-be2a-638514011318
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Blank Memory" as @spell
+card p1 hand "Hot Temper" as @temper
+card p1 hand "Plain Forest" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @temper
+p1 choose @land
+
+[expect]
+zone @temper exile
+zone @land graveyard
+count p1 hand 2
+count p1 library 3

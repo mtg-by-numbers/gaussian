@@ -13,6 +13,7 @@ pub mod ability;
 pub mod again;
 pub mod alt_tap;
 pub mod attach;
+pub mod copy_except;
 pub mod count_reduce;
 pub mod cr2_choose;
 pub mod cr2_combat;
