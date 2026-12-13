@@ -1517,6 +1517,9 @@ fn more_mana_for_a_tap_is_read_from_the_text() {
 fn more_mana_for_a_sacrifice_is_read_from_the_text() {
     assert_eq!(sacrifice_adds("Whenever you sacrifice an artifact, add {C}."), [("artifact", false, vec![COLORLESS])]);
     assert_eq!(sacrifice_adds("Goats get +5/-1.\nWhenever you sacrifice another creature, add {R}{G}."), [("creature", true, vec![color_bit(3), color_bit(4)])]);
+    // The mana after another effect of the same sentence counts; a choice or a condition does not.
+    assert_eq!(sacrifice_adds("Whenever you sacrifice an artifact, goats get +5/-1 until dawn and add {R}."), [("artifact", false, vec![color_bit(3)])]);
+    assert!(sacrifice_adds("Whenever you sacrifice an artifact, you may tap a Goat and add {R}.").is_empty());
     assert!(sacrifice_adds("Whenever you sacrifice an artifact, draw a card.").is_empty());
     assert!(sacrifice_adds("Whenever you sacrifice an artifact, add {C}. Goats gain 9 life.").is_empty());
     assert!(sacrifice_adds("Whenever an opponent sacrifices a land, add {C}.").is_empty());
