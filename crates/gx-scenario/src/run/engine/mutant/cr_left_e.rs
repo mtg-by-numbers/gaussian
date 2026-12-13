@@ -12,8 +12,6 @@ group! {
     AttacksWithOncePerCombat,
     /// A blocking creature stays one after the combat phase ends (CR 509.1g).
     BlockersOutlastCombat,
-    /// A reselect lists the defenders' seats last to first (CR 508.7).
-    ReselectListsLastFirst,
     /// A replacement of damage from a source judges the one the damage hits,
     /// not its source (CR 614.2).
     DamageSourceReadsRecipient,
@@ -29,7 +27,6 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::AttacksWithOncePerCombat, "attacks-with-a-creature-once-a-combat"),
     (M::BlockersOutlastCombat, "blockers-outlast-the-combat-phase"),
-    (M::ReselectListsLastFirst, "reselect-lists-seats-last-first"),
     (M::DamageSourceReadsRecipient, "damage-source-filter-reads-the-recipient"),
     (M::BlocksThisHearsAnyBlocker, "blocks-this-hears-any-blocker"),
     (M::BlockTriggersWaitForDamage, "block-triggers-wait-for-damage"),
@@ -49,14 +46,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::BlockersOutlastCombat,
         &["509.1g"],
         &["a-blocker-stops-blocking-as-the-combat-phase-ends"],
-    ),
-    (
-        M::ReselectListsLastFirst,
-        &["508.7"],
-        &[
-            "an-enchantment-making-an-attacking-token-asks-for-the-defender",
-            "two-tokens-entering-attacking-choose-two-different-players",
-        ],
     ),
     (
         M::DamageSourceReadsRecipient,
@@ -79,7 +68,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::AttacksWithOncePerCombat, "gx-core::trigger::program"),
     (M::BlockersOutlastCombat, "gx-core::control::combat"),
-    (M::ReselectListsLastFirst, "gx-core::control::combat::reselect"),
     (M::DamageSourceReadsRecipient, "gx-core::replace"),
     (M::BlocksThisHearsAnyBlocker, "gx-core::trigger::program"),
     (M::BlockTriggersWaitForDamage, "gx-core::control::trigger"),

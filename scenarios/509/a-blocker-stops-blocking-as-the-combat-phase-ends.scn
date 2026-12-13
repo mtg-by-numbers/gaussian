@@ -1,7 +1,6 @@
-# A chosen blocker is a blocking creature until it is removed from combat or
-# the combat phase ends, whichever comes first (CR 509.1g): the fourth seat's
-# creature blocks across the table and is out of combat in the second main
-# phase; the third seat's idle creature never was in it.
+# Four seats. The fourth seat's creature blocks across the table. By the second
+# main phase it is blocking nothing (CR 509.1g). The third seat's creature,
+# which never blocked, is the control.
 scenario a-blocker-stops-blocking-as-the-combat-phase-ends
 cites 509.1g
 source cr-rule 509.1g
