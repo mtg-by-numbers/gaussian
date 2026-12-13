@@ -297,7 +297,10 @@ impl SeatRoot {
 fn clear_status(g: &mut St, d: &mut Dv, seat: u8) -> u32 {
     let mut dr: DerivedRegions<'_> = d.regions();
     let mut k = 0;
-    for (i, s) in g.slots.iter_mut().enumerate() {
+    // Past the high-water mark every slot is free, and a free slot is not
+    // hidden (`hidden` needs a live one).
+    let hi = usize::from(g.header.slot_high);
+    for (i, s) in g.slots.iter_mut().enumerate().take(hi) {
         if seat_view::hidden(s, seat, lay::N) && s.status & !PUBLIC_STATUS != 0 {
             s.status &= PUBLIC_STATUS;
             dr.set_dirty_slot(i, STATUS_FACETS);

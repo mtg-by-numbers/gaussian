@@ -18,8 +18,9 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Pips, Spell};
 use gx_search::sim::{Config, Never, Root, SearchCtx};
 use gx_search::tree::{self, in_force::in_force};
-use gx_state::event::Event;
-use gx_state::journal::NoJournal;
+use gx_state::event::{Event, open_mark, rollback};
+use gx_state::fork::n4 as fk;
+use gx_state::journal::{NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
@@ -310,4 +311,47 @@ fn knob_off_is_bit_identical() {
     let r = Root::new(&s.g, &s.d, &s.book, dec, &codes);
     let by_default = tree::Searcher::new(&s.book).run(&r, &SearchCtx { seed: 7 }, &Config { sims: 12, ..d }, &mut Never);
     assert_eq!(gx, by_default);
+}
+
+/// The walk stops at the store's high-water mark (`in_force::used`): an ability waiting on the
+/// stack in the highest slot in use is still found, in a fork of the store, and after a rollback
+/// that took the slot (and the mark) away it is not.
+#[test]
+fn the_ability_in_the_highest_slot_is_found_in_a_fork_and_not_after_an_undo() {
+    let mut s = Game::new(ANIM);
+    s.mine();
+    let code = s.code_of(0);
+    // Fill every free slot below the mark (a bare edit: the objects are never read), so the
+    // ability's slot is a new, the highest, one.
+    for k in 0..usize::from(s.g.header.slot_high) {
+        if zone::bit(&s.g.free, k) {
+            zone::set_bit(&mut s.g.free, k, false);
+            s.g.slots[k].zone = zone::exile(4);
+        }
+    }
+    let before = (s.g.clone(), s.d.clone());
+    let high_before = s.g.header.slot_high;
+    assert!(!s.live(code));
+    let h = open_mark::<Undo, (), St>(&mut s.g, &()).expect("mark");
+    let dec = s.decision();
+    let i = s.codes().iter().position(|&c| c == code).unwrap();
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &s.book, &mut *s.x);
+        apply::<Undo, (), St, StoreRng>(&mut s.g, &mut s.d, &mut (), &mut env, dec.tag, i as u16).unwrap();
+    }
+    let hi = usize::from(s.g.header.slot_high);
+    assert!(hi > usize::from(high_before), "the ability took a new slot");
+    assert_eq!(s.g.slots[hi - 1].zone, zone::stack(4), "it is the highest slot in use");
+    assert!(s.live(code), "found in the highest slot");
+    let (mut fg, mut fd) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+    fk::fork(&s.g, &s.d, &mut fg, &mut fd);
+    assert!(in_force(&fg, &s.book, code), "found in a fork");
+    // A fork into a buffer that held a game with a higher mark.
+    let (mut og, mut od) = (s.g.clone(), s.d.clone());
+    fk::fork(&before.0, &before.1, &mut og, &mut od);
+    assert!(!in_force(&og, &s.book, code), "no ability waits in the fork of the earlier store");
+    rollback::<Undo, (), St>(&mut s.g, &mut s.d, &mut (), h, &mut [], &[]).expect("rollback");
+    assert_eq!(s.g.header.slot_high, high_before, "the mark came back");
+    assert!(!s.live(code), "not after the undo");
 }
