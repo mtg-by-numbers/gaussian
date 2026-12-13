@@ -423,10 +423,10 @@ jobs:
           done
           python3 -I tools/analytics/evidence.py sum-mutants .spike/mutants/*/mutants-summary.txt > .spike/mutants-sum.txt
           python3 -I tools/analytics/evidence.py append --date "$(git log -1 --format=%cI)" --nostall .spike/nostall.json --mutants .spike/mutants-sum.txt
-          git add -N -- docs/hld/spec/evidence.json docs/compliance.md
+          git add -N -- docs/hld/spec/evidence.json docs/compliance.md docs/img/analytics-burndown.svg
           git diff --name-only | python3 -I tools/ci/pins.py --only-ours
-          git diff --stat -- docs/hld/spec/evidence.json docs/compliance.md
-          git diff --binary -- docs/hld/spec/evidence.json docs/compliance.md > evidence.patch
+          git diff --stat -- docs/hld/spec/evidence.json docs/compliance.md docs/img/analytics-burndown.svg
+          git diff --binary -- docs/hld/spec/evidence.json docs/compliance.md docs/img/analytics-burndown.svg > evidence.patch
           if [ -s evidence.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "evidence: nothing changed"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
       - name: upload patch
         if: steps.d.outputs.changed == '1'
