@@ -161,6 +161,18 @@ pub(super) fn each_moved(
     t: &mut Text<'_>,
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
+    each_moved_ops(k, f, wrap, c, t, |o, lines| lines.push(op(o)))
+}
+
+/// [`each_moved`] with an `op` that may emit several lines per member.
+pub(super) fn each_moved_ops(
+    k: u8,
+    f: &Filter,
+    wrap: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    op: impl Fn(&str, &mut Vec<String>),
+) -> Result<(), Refusal> {
     let reg = sacrifice::moved_reg(k, t)?;
     let milled = t.this_way.is_milled(k);
     // Test-only wrong compile: drop the filter and move every milled card.
@@ -199,7 +211,7 @@ pub(super) fn each_moved(
     } else {
         None
     };
-    t.lines.push(op(&format!("r{o}")));
+    op(&format!("r{o}"), &mut t.lines);
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();

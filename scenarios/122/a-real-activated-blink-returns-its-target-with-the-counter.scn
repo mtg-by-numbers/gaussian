@@ -1,0 +1,29 @@
+# An activated ability exiles another creature you control, then returns it
+# under its owner's control with a +1/+1 counter (CR 122.6, 400.7j).
+scenario a-real-activated-blink-returns-its-target-with-the-counter
+cites 122.6 400.7j
+source cr-rule 122.6
+seats 2
+format duel
+tag entry counters exile oracle
+def "Card C" oracle 20194297-f2a4-4473-95bc-7c6835e5b6b3
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card C" as @mentor
+card p1 battlefield "Card B" as @bear
+mana p1 {1}{G}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mentor ability 0 target @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+count p1 battlefield 2
+events AddCounters 1
