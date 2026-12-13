@@ -190,6 +190,15 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     {
         return Err(StepError::OutOfRange);
     }
+    // Engine point (CR 702.174a): the gift goes to the first opponent in turn
+    // order, not to the opponent the caster chose.
+    let s = if gx_state::mutant::on("gift-to-first-opponent") {
+        (0..n as u8)
+            .find(|&x| x != seat && (cx.live_mask() >> x) & 1 != 0)
+            .unwrap_or(s)
+    } else {
+        s
+    };
     cx.set(at + FLAGS, 1, u64::from(fl | flag::GIFT_ASKED))?;
     let bt = cx.batch()?;
     let gift = Event::new(K::Designate, bt)

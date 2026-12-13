@@ -77,15 +77,40 @@ fn read_of(inst: &Value) -> Option<(Read, i64)> {
     }
 }
 
+/// What a change may take from or give to a member it changes, so that a filter
+/// reading it no longer names the same group: card types (and supertypes),
+/// subtypes, colours. A change that only adds keeps a positive test true.
+const TYPES: u8 = 1;
+const SUBTYPES: u8 = 2;
+const COLOURS: u8 = 4;
+
+/// Which tests the changes `cs` of an effect may flip (CR 613.1d, 613.1e): a
+/// type, subtype or colour set or replaced; an addition touches none.
+fn touched(cs: Option<&[Value]>) -> u8 {
+    let adds = |a: &Value| a.str() == Some("Add");
+    cs.unwrap_or(&[]).iter().fold(0, |t, c| {
+        let a = args(c);
+        t | match kind(c) {
+            Some("SetCardTypes" | "ReplaceCardTypes") => TYPES,
+            Some("Subtypes") if a.get("Add").is_none() => SUBTYPES,
+            Some("AllCreatureTypes") => SUBTYPES,
+            Some("Colors") if !adds(a.get("mode").unwrap_or(&Value::Null)) => COLOURS,
+            _ => 0,
+        }
+    })
+}
+
 /// The allow list over the parser's filter kinds: only tests an instruction of
 /// this lane cannot change (CR 205, 202.2, 111.1: type, supertype, subtype,
 /// colour, token), and a controller (CR 108.4) only when `controls` is false.
-fn filter_stable(v: &Value, controls: bool) -> bool {
+fn filter_stable(v: &Value, controls: bool, touched: u8) -> bool {
     match kind(v) {
-        Some("AllOf") => args(v)
-            .arr()
-            .is_some_and(|xs| !xs.is_empty() && xs.iter().all(|x| filter_stable(x, controls))),
-        Some("CardType" | "Supertype" | "Subtype" | "Color") => args(v).str().is_some(),
+        Some("AllOf") => args(v).arr().is_some_and(|xs| {
+            !xs.is_empty() && xs.iter().all(|x| filter_stable(x, controls, touched))
+        }),
+        Some("CardType" | "Supertype") => args(v).str().is_some() && touched & TYPES == 0,
+        Some("Subtype") => args(v).str().is_some() && touched & SUBTYPES == 0,
+        Some("Color") => args(v).str().is_some() && touched & COLOURS == 0,
         Some("Token") => true,
         Some("ControlledBy") => !controls,
         _ => false,
@@ -95,7 +120,7 @@ fn filter_stable(v: &Value, controls: bool) -> bool {
 /// Whether the objects `v`, read again after instructions that change control
 /// when `controls`, are the same ones: one reference, or a battlefield set
 /// under [`filter_stable`].
-fn stable(v: &Value, controls: bool) -> bool {
+fn stable(v: &Value, controls: bool, touched: u8) -> bool {
     match kind(v) {
         Some("Targets" | "One") => true,
         Some("Zone") => {
@@ -104,15 +129,20 @@ fn stable(v: &Value, controls: bool) -> bool {
                 && at(z, "scope").obj().is_some_and(
                     |m| matches!(m, [(k, s)] if k == "Shared" && s.str() == Some("Battlefield")),
                 )
-                && filter_stable(at(z, "filter"), controls)
+                && filter_stable(at(z, "filter"), controls, touched)
         }
         _ => false,
     }
 }
 
+/// The changes of a `CreateContinuousEffect`, if it has them.
+fn changes(o: &Value) -> Option<&[Value]> {
+    at(o, "changes").arr()
+}
+
 /// Whether the changes of a `CreateContinuousEffect` take control.
 fn moves(o: &Value) -> bool {
-    at(o, "changes").arr().is_some_and(|cs| {
+    changes(o).is_some_and(|cs| {
         cs.iter()
             .any(|c| matches!(kind(c), Some("SetController" | "SetControllerOf")))
     })
@@ -128,8 +158,9 @@ fn first_set(inst: &Value, untap: bool) -> Option<&Value> {
         "CreateContinuousEffect" => {
             let objects = at(at(o, "affected"), "Objects");
             let ctl = moves(o);
-            let ok = if ctl || !untap {
-                stable(objects, ctl)
+            let t = touched(changes(o));
+            let ok = if ctl || t != 0 || !untap {
+                stable(objects, ctl, t)
             } else {
                 kind(objects) != Some("Union") && !objects.is_null()
             };
@@ -137,11 +168,11 @@ fn first_set(inst: &Value, untap: bool) -> Option<&Value> {
         }
         "KeywordEach" if at(at(o, "action"), "Goad").obj().is_some() => {
             let objects = at(o, "objects");
-            stable(objects, false).then_some(objects)
+            stable(objects, false, 0).then_some(objects)
         }
         "SetTapped" => {
             let objects = at(o, "objects");
-            stable(objects, false).then_some(objects)
+            stable(objects, false, 0).then_some(objects)
         }
         _ => None,
     }
@@ -164,7 +195,9 @@ fn source(ins: &[Value], at_: usize) -> Option<(Read, &Value)> {
     let objects = first_set(&ins[first], read == Read::Untap)?;
     // A second that takes control too moves the set for any later reading.
     let o = args(at(args(&ins[at_]), "operation"));
-    (!(read == Read::Effect && moves(o)) || stable(objects, true)).then_some((read, objects))
+    let t = touched(changes(o));
+    (!(read == Read::Effect && (moves(o) || t != 0)) || stable(objects, moves(o), t))
+        .then_some((read, objects))
 }
 
 /// A node of kind `k` with the arguments `a`, member `key` replaced by `v` and,

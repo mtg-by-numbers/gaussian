@@ -88,6 +88,11 @@ pub(super) fn filter_attacked<G: EmitStore>(g: &mut G, body: &mut [u8], sb: usiz
         };
         let si = usize::from(slot);
         for chk in [obj::PROTECTOR_NONE, obj::PROTECTOR_ILLEGAL] {
+            // CR 704.5x: a wrong engine re-chooses a battle that is being attacked.
+            if chk == obj::PROTECTOR_NONE && gx_state::mutant::on("protector-chosen-while-attacked")
+            {
+                continue;
+            }
             let at = SETS - H + chk * sb;
             if let Some(set) = body.get_mut(at..at + sb) {
                 put_bit(set, si, false);

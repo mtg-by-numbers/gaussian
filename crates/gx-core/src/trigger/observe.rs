@@ -59,6 +59,11 @@ pub(super) fn controller_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             .get(e.row as usize)
             .map_or(0, |d| d.controller);
     }
+    // Engine point (CR 603.3a): the ability is the active player's, whoever
+    // controlled its source when it triggered.
+    if gx_state::mutant::on("trigger-controller-active") {
+        return g.regions().turn_plan.active;
+    }
     let Some(si) = slot_of(g, e.source) else {
         return 0;
     };
@@ -242,6 +247,15 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         for i in bits(&c) {
             let e = idx.entry(i);
             if (e.flags & flags::LOOK_BACK != 0) != back {
+                continue;
+            }
+            // CR 704.8: a wrong engine lets a leaver see the batch after the
+            // other leavers are gone, so it hears none of their departures.
+            if back
+                && at.subject != e.source
+                && gx_state::mutant::on("leaver-sees-state-after-others")
+                && rows.iter().any(|r| subject_of(g, r, back) == e.source)
+            {
                 continue;
             }
             match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {

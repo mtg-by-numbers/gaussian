@@ -369,6 +369,10 @@ fn bits(b: &[u64]) -> impl Iterator<Item = usize> + '_ {
 
 /// Whether `s` stands in relation `rel` to the trigger's controller `ctl`.
 fn seat_ok(rel: u8, s: u8, ctl: u8) -> bool {
+    // Engine point (CR 605.4, 603.2): the ability hears every player's tap.
+    if gx_state::mutant::on("for-mana-trigger-any-seat") {
+        return true;
+    }
     match rel {
         seat::YOU => s == ctl,
         seat::OPPONENT => s != ctl,

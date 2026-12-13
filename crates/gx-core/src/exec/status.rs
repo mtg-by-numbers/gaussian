@@ -364,6 +364,15 @@ impl Exec<'_> {
         if has(g, usize::from(seat)) == on && !again {
             return Ok(());
         }
+        // Engine point (CR 702.131a): ascend gives the blessing to every seat,
+        // not only the one that controls ten permanents.
+        if on && id == designation::CITYS_BLESSING && gx_state::mutant::on("blessing-to-every-seat")
+        {
+            for s in (0..n).filter(|&s| s != usize::from(seat) && !has(g, s)) {
+                let ev = Event::new(K::Designate, 0).with_seat(s as u8).with_c(word);
+                self.stage(ev, pc)?;
+            }
+        }
         // One holder at a time: the others lose it as this seat takes it.
         if on && matches!(id, designation::MONARCH | designation::INITIATIVE) {
             for s in 0..n {

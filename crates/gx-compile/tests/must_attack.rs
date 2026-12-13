@@ -163,10 +163,10 @@ fn continuous_must_attack_compiles_to_rule_bit_8() {
 }
 
 /// A goad is one effect's part (CR 701.15a): the rule's goad bit, until the
-/// ability's controller's next turn. A static one is refused by name: only an
-/// effect has a goader.
+/// ability's controller's next turn. A static one is a combat check whose goader
+/// is the controller of its source now (CR 701.15b).
 #[test]
-fn a_goad_effect_compiles_to_the_goad_part_and_a_static_one_refuses() {
+fn a_goad_effect_compiles_to_the_goad_part_and_a_static_one_to_a_check() {
     use gx_ir::ability::Ability;
     use gx_ir::card::Card;
     use gx_ir::change::Change;
@@ -217,6 +217,9 @@ fn a_goad_effect_compiles_to_the_goad_part_and_a_static_one_refuses() {
         })],
         ..Card::default()
     };
-    let err = layout::compile(&stat, &Subtypes::default()).expect_err("a static goad refuses");
-    assert_eq!(err, "engine:goad part");
+    // A static "is goaded" (CR 701.15b) is a combat check of its own beside the
+    // requirement; it never uses the effect's goad marker.
+    let row = layout::compile(&stat, &Subtypes::default()).expect("a static goad compiles");
+    assert_eq!(row.combat.len(), 1);
+    assert_eq!(row.combat[0].kind, gx_prog::combat::Kind::GoadedBySource);
 }

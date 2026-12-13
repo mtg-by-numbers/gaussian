@@ -25,6 +25,7 @@ use super::{Unit, kw};
 mod attack_where;
 mod effect_block;
 mod effect_reqs;
+mod goaded;
 use crate::control::{Ctx, GameStore, StepError, activate, admit};
 use crate::mana;
 pub(super) use attack_where::{Defending, defending};
@@ -94,6 +95,8 @@ pub(super) struct Active {
     max_blockers: bool,
     /// Some collected row is a [`Kind::CantAttackYou`] or [`Kind::CantAttackUnless`] (CR 508.1c).
     attack_where: bool,
+    /// Some collected row is a [`Kind::GoadedBySource`] (CR 701.15b).
+    goaded: bool,
     /// More rows than [`MAX_ACTIVE`] were offered: counted as a capacity stall
     /// by [`Self::collect`] (04 "Failure modes").
     overflow: bool,
@@ -121,6 +124,7 @@ impl Active {
         block_filters: false,
         max_blockers: false,
         attack_where: false,
+        goaded: false,
         overflow: false,
     };
 
@@ -240,6 +244,7 @@ impl Active {
                 Kind::CantBeBlockedBy => self.block_filters = true,
                 Kind::MaxBlockers => self.max_blockers = true,
                 Kind::CantAttackYou | Kind::CantAttackUnless => self.attack_where = true,
+                Kind::GoadedBySource => self.goaded = true,
                 _ => {}
             }
         }

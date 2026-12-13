@@ -185,6 +185,13 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;
         cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
     }
+    // Engine point (CR 605.3, 602.2): priority goes to the active player, not
+    // back to the one who activated the mana ability.
+    if gx_state::mutant::on("mana-ability-priority-to-active") {
+        let to = crate::control::step::active(cx.g);
+        let b = cx.batch()?;
+        cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;
+    }
     Ok(Flow::Continue)
 }
 

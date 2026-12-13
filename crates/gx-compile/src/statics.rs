@@ -723,7 +723,7 @@ pub fn row_with(
             | Change::RetainMana(_)
             | Change::NoLifeGain => crate::routine::m1p::change(c)?,
             Change::Rule(ref x) => {
-                parts.push(crate::rule::part(x, &sc)?);
+                parts.push(crate::rule::static_part(x, s, &sc, st, combat)?);
                 continue;
             }
         };

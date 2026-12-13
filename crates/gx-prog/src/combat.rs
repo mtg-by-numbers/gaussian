@@ -55,6 +55,11 @@ pub enum Kind {
     /// who controls no permanent that passes [`Check::by`], read with that
     /// defending player as "you" (CR 508.1c, 506.3).
     CantAttackUnless = 10,
+    /// Creatures in scope that pass [`Check::who`] are goaded by the source's
+    /// controller now: they attack another player than that controller if
+    /// able (CR 701.15b). A static's "is goaded"; the requirement to attack is
+    /// its own layer part.
+    GoadedBySource = 11,
 }
 
 /// Which creatures or pairs a combat check applies to, relative to its source

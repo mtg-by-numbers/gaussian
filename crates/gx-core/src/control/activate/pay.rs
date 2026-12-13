@@ -57,6 +57,12 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return Ok(false);
         }
     }
+    // Engine point (CR 602.1a): the active player pays, not the one activating.
+    let seat = if gx_state::mutant::on("activation-paid-by-active") {
+        super::super::step::active(cx.g)
+    } else {
+        seat
+    };
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let admit = super::super::admit::admit(cx, f)?;
     // Inside a payment, a mana ability's generic cost spares what the total

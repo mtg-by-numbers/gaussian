@@ -152,6 +152,11 @@ and a `Change::BlockedBy` into a `CantBeBlockedBy` record (CR 509.1b): the one
 restriction whose filter has no `chars` bit left to hold. A `Change::MaxBlockers`
 ("can't be blocked by more than N creatures", CR 509.1b) is a `MaxBlockers` record
 with N in its first pip byte.
+A static "is goaded" (`Rule::Goad` of a static, CR 701.15b) is two rows: the part
+`MUST_ATTACK`, and a `GoadedBySource` record (kind 11) over the same scope, which
+`combat::require::pref` reads beside the goads of effect records: the goader is the
+controller of the check's source now, one goad for each player however many statics
+or effects of theirs hold (CR 701.15d), and it ends with the static.
 A check's `flags` carry a game-state condition (CR 611.3a): `SOURCE_UNTAPPED`
 (CR 110.5) and `SOURCE_ATTACKING` (CR 506.4) are read by `combat::checks` when it
 collects the checks at a declaration step, and a check whose condition fails is
