@@ -52,7 +52,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/5";
+pub const VERSION: &str = "players/6";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -89,6 +89,10 @@ fn binding(v: &Value) -> Result<u8, Refusal> {
 
 /// A `ForEachPlayer`'s arguments `a` (CR 608.2c, 101.4).
 fn for_each(a: &Value) -> Result<Effect, Refusal> {
+    // CR 613.1b, 108.3: "each player gains control of all ... they own".
+    if let Some(r) = super::owners::regain(a) {
+        return r;
+    }
     let set = a.get("players").unwrap_or(&Value::Null);
     let (seats, only) = match matching(set) {
         Some((outer, m)) => (seats(outer)?, Some(poisoned(m, a)?)),

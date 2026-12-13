@@ -75,6 +75,7 @@ pub mod cycling;
 pub mod discard;
 pub mod dmgtrig;
 pub mod mana;
+pub mod owners;
 pub mod pay;
 pub mod player_rule;
 pub mod players;

@@ -427,6 +427,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::ChooseCreatureType
         | Effect::Explore(_)
         | Effect::KeywordAct(_)
+        | Effect::OwnersGainControl(_)
         | Effect::Amass { .. } => seam::line(e, c, t)?,
         // M1P-0b (seam M1P) and later effects: delegated to `m1p_line`.
         other => m1p_line(other, c, t)?,
