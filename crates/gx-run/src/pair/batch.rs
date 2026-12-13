@@ -3,10 +3,11 @@
 //! A training round starts hundreds of `pair` runs, and each one loaded the
 //! card data for itself. A batch file has one job a line, each line what the
 //! command line of one `pair` run says (seats, decks, seeds, output and
-//! record paths); one process plays them one after the other and loads the
-//! card pool once ([`share::share_pool`]). Each job's document, record and
-//! training file are what the same job gives alone, except for the command
-//! line it names and the timings.
+//! record paths); one process plays them and loads the card pool once
+//! ([`share::share_pool`]). Each job's document, record and training file are
+//! what the same job gives alone, except for the command line it names and
+//! the timings. The jobs' games play side by side (issue #5025, part 2): see
+//! [`slots`].
 //!
 //! ```sh
 //! pair --batch jobs.txt [--jobs N]
@@ -15,18 +16,23 @@
 //!
 //! A line is split at white space; `'...'` or `"..."` hold one word that has
 //! some (an arm's `[K=V;...]` block does). A blank line and a line starting
-//! with `#` are skipped. `--jobs N` beside `--batch` is the default of a line
-//! with no `--jobs` of its own. A job that fails ends its own document with
+//! with `#` are skipped. `--jobs N` beside `--batch` is the number of games
+//! at once for the whole process, and the cap of a line with no `--jobs` of its
+//! own; a line's own `--jobs` stays a cap on that job. Without it, the widest
+//! line's `--jobs` is the number. A job that fails ends its own document with
 //! the error (`"kind": "error"`) and the others still run; the exit status is
 //! 1 when any did.
 
+use std::collections::VecDeque;
 use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::Receiver;
 
 use gx_policy::Policies;
 
-use super::{cli, execute_live, json, share};
+use super::{cli, execute_live, json, share, slots};
 
 /// The batch source and the default `--jobs` of `argv`, or `None` when `argv`
 /// is not a batch run. `--batch` stands alone, with at most `--jobs N`.
@@ -151,36 +157,95 @@ fn fail(argv: &[String], error: &str) {
     }
 }
 
-/// Plays every job of the batch `text` in this process, in order; the number
-/// of jobs that failed.
+/// The games the batch plays at once: the batch's `--jobs`, else the widest
+/// `--jobs` a line names, else one.
+fn width(list: &[(usize, Result<Vec<String>, String>)], jobs: Option<&str>) -> usize {
+    let own = |w: &Vec<String>| {
+        let at = w.iter().position(|a| a == "--jobs")?;
+        w.get(at + 1)?.parse::<usize>().ok()
+    };
+    jobs.and_then(|n| n.parse().ok())
+        .or_else(|| list.iter().filter_map(|(_, j)| own(j.as_ref().ok()?)).max())
+        .unwrap_or(1)
+}
+
+/// One job, run here: its error, if it failed or panicked.
+fn run_job(policies: &Policies, argv: &[String]) -> Result<(), String> {
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        cli::parse(argv).and_then(|args| execute_live(policies, &args, argv))
+    }));
+    run.unwrap_or_else(|p| {
+        let why = p.downcast_ref::<String>().map(String::as_str);
+        let why = why.or_else(|| p.downcast_ref::<&str>().copied());
+        Err(format!("panicked: {}", why.unwrap_or("no message")))
+    })
+}
+
+/// Plays every job of the batch `text` in this process; the number of jobs
+/// that failed.
+///
+/// The jobs start in file order, each one when the one `OPEN` places before it
+/// has claimed its last seed ([`slots`]), and `--jobs` games play at once across them.
 pub fn run_text(policies: &Policies, text: &str, jobs: Option<&str>) -> usize {
     share::share_pool();
     let list = jobs_of(text, jobs);
     let total = list.len();
-    let mut failed = 0usize;
-    for (n, (line, job)) in list.into_iter().enumerate() {
-        let n = n + 1;
-        let argv = match job {
-            Ok(w) => w,
-            Err(e) => {
-                eprintln!("pair: batch job {n}/{total} (line {line}): {e}");
-                failed += 1;
-                continue;
+    slots::limit(Some(width(&list, jobs)));
+    println!(
+        "pair: batch: {total} jobs; the search cost row, --cpu-limit and --report qgap count \
+         the process, not a job, and are left out"
+    );
+    let failed = AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        let mut open: VecDeque<Receiver<()>> = VecDeque::new();
+        for (n, (line, job)) in list.into_iter().enumerate() {
+            // Ends when the oldest open job gives its signal, or is gone.
+            if open.len() >= OPEN
+                && let Some(rx) = open.pop_front()
+            {
+                let _ = rx.recv();
             }
-        };
-        let run = cli::parse(&argv).and_then(|args| execute_live(policies, &args, &argv));
-        if let Err(e) = run {
-            eprintln!("pair: batch job {n}/{total} (line {line}): {e}");
-            fail(&argv, &e);
-            failed += 1;
+            let n = n + 1;
+            let argv = match job {
+                Ok(w) => w,
+                Err(e) => {
+                    eprintln!("pair: batch job {n}/{total} (line {line}): {e}");
+                    failed.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
+            };
+            let (admit, next) = slots::pair();
+            open.push_back(next);
+            let failed = &failed;
+            let play = move || {
+                let _end = admit.enter();
+                if let Err(e) = run_job(policies, &argv) {
+                    eprintln!("pair: batch job {n}/{total} (line {line}): {e}");
+                    fail(&argv, &e);
+                    failed.fetch_add(1, Ordering::Relaxed);
+                }
+            };
+            std::thread::Builder::new()
+                .stack_size(JOB_STACK)
+                .spawn_scoped(sc, play)
+                .expect("a thread for the job");
         }
-    }
+    });
+    slots::limit(None);
+    let failed = failed.into_inner();
     println!(
         "pair: batch: {total} jobs, {} done, {failed} failed",
         total - failed
     );
     failed
 }
+
+/// The jobs open at once: each one prepares (its decks, its record files)
+/// while the ones before it play, and no more, however long the batch is.
+const OPEN: usize = 3;
+
+/// The stack of a job's thread: the main thread's, which ran one job before.
+const JOB_STACK: usize = 8 << 20;
 
 /// Plays the batch `source` (a file, or `-`) and returns the exit status.
 pub(super) fn main_with(policies: &Policies, source: &str, jobs: Option<&str>) -> ExitCode {

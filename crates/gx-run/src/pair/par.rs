@@ -96,16 +96,25 @@ pub(super) fn run_seeds<T: Send>(
     let slots: Vec<Mutex<Option<SeedOut<T>>>> = (0..count).map(|_| Mutex::new(None)).collect();
 
     let live = super::live::Run::current();
+    let admit = super::slots::Admit::here();
     std::thread::scope(|sc| {
         for _ in 0..workers {
-            let live = live.clone();
+            let (live, admit) = (live.clone(), admit.clone());
             let next = &next;
             let slots = &slots;
             let f = &f;
             sc.spawn(move || {
                 let _slot = live.as_ref().map(|r| r.install());
                 loop {
+                    // A slot of the process first, then the seed: the seeds
+                    // of the batch's earlier jobs start before a later job's.
+                    let _slot = super::slots::take();
                     let idx = next.fetch_add(1, Ordering::Relaxed);
+                    if idx + 1 >= count
+                        && let Some(a) = &admit
+                    {
+                        a.give();
+                    }
                     if idx >= count {
                         break;
                     }

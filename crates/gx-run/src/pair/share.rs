@@ -25,6 +25,12 @@ pub fn share_pool() {
     SHARING.store(true, Ordering::Relaxed);
 }
 
+/// Whether this process plays a batch: its jobs overlap, so a row counted for
+/// the process (search cost, `--cpu-limit`, `--report qgap`) belongs to no one job.
+pub(super) fn batch() -> bool {
+    SHARING.load(Ordering::Relaxed)
+}
+
 /// `f` over the card pool: the process's own when sharing, else one loaded
 /// for this call and dropped after it.
 pub(super) fn with_pool<R>(f: impl FnOnce(&Pool) -> Result<R, String>) -> Result<R, String> {
