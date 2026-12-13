@@ -183,6 +183,11 @@ pub const EVENT_CAST_FROM: u8 = 42;
 /// compared by `cmp` with `value`: "a player has N or less life". A seat that
 /// has left the game has no life total and is skipped.
 pub const LOWEST_LIFE: u8 = 43;
+/// Some opponent of the controller, still in the game, has a count of objects
+/// passing the filter (read for that seat as "you") that compares by `cmp`
+/// with `value` (CR 102.2, 402.3, 800.4a): "an opponent has N or more cards in
+/// their graveyard". One opponent's count, never the sum of them.
+pub const OPP_COUNT: u8 = 44;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -231,4 +236,5 @@ pub const ALL: &[(u8, &str)] = &[
     (ONCE_NOT_TAKEN, "ONCE_NOT_TAKEN"),
     (EVENT_CAST_FROM, "EVENT_CAST_FROM"),
     (LOWEST_LIFE, "LOWEST_LIFE"),
+    (OPP_COUNT, "OPP_COUNT"),
 ];

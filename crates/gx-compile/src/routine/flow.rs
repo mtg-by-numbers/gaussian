@@ -685,6 +685,8 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
         // CR 122.1f, 102.2, 800.4a: some living opponent's seat counters.
         C::OpponentCounters(k, op, n) => super::counter::opponent_counters(*k, *op, n, c, t)?,
+        // CR 102.2, 402.3, 800.4a: one living opponent's count of a filter.
+        C::OpponentCount(f, op, n) => super::players::opponent_count(f, *op, n, c, t)?,
         C::EchoDue | C::AltCostPaid | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
         // CR 603.2: a condition of the event, the row's alone.
         C::SpellCastFrom(_) => return cmps::not_built(),

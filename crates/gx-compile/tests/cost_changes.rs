@@ -119,6 +119,18 @@ fn own_graveyard_count_is_a_from_yard_at_least_record() {
     );
 }
 
+/// CR 601.2f, 102.2: one opponent's count as the cost is fixed is no counted
+/// record (they count the caster's, or every controller's): refused by name.
+#[test]
+fn one_opponents_count_is_refused_by_name() {
+    let lands = Filter::AllOf(vec![Filter::Zone(Zone::Battlefield), Filter::Type(CardType::Land)]);
+    let k = Cond::OpponentCount(lands, Cmp::Ge, Value::Fixed(7));
+    assert_eq!(
+        compiled(k, one_less()).err().as_deref(),
+        Some("engine:conditional cast cost condition")
+    );
+}
+
 #[test]
 fn other_shapes_are_refused_by_name() {
     let wizard = || at_least(count(yours(Filter::Subtype("Wizard".into()))), 1);

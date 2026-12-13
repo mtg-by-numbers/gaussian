@@ -50,7 +50,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/12";
+pub const VERSION: &str = "flow/13";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -350,7 +350,8 @@ fn tests_source(e: &Effect) -> bool {
             Cond::DuringStep(_)
             | Cond::ActivePlayerIs(_)
             | Cond::OpponentHistory(..)
-            | Cond::OpponentCounters(..) => false,
+            | Cond::OpponentCounters(..)
+            | Cond::OpponentCount(..) => false,
             // CR 702.30a: the source's echo-due mark.
             Cond::EchoDue => true,
             // CR 702.112b: the source's renowned designation.
