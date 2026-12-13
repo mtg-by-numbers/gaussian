@@ -402,6 +402,7 @@ impl Exec<'_> {
             | Opcode::CreateTokenCopy
             | Opcode::CreateTokenCopyTapped
             | Opcode::CopyStackObject
+            | Opcode::CopyStackObjectSame
                 if self.aux != 0 =>
             {
                 return self.restart_copy(g, a, pc);

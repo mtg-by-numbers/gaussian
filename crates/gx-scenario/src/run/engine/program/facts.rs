@@ -145,8 +145,10 @@ impl ScenarioProgram {
 /// Whether any routine of `r` copies a stack object (`Program::has_spell_copy`).
 fn copies_spell(r: &super::Row) -> bool {
     let has = |ops: &[gx_prog::op::d02_ir_program_filters::Op]| {
-        ops.iter()
-            .any(|op| op.opcode == gx_prog::op::Opcode::CopyStackObject as u8)
+        ops.iter().any(|op| {
+            op.opcode == gx_prog::op::Opcode::CopyStackObject as u8
+                || op.opcode == gx_prog::op::Opcode::CopyStackObjectSame as u8
+        })
     };
     has(&r.ops) || r.abilities.iter().any(|a| has(&a.ops)) || r.triggers.iter().any(|t| has(&t.ops))
 }

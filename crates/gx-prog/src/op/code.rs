@@ -444,6 +444,8 @@ ops! {
         reads [LKI CHARS_BASE] chars [CHARS_COPY] emits [ZoneMove];
     CreateTokenSized = 0x5D "CREATE_TOKEN_SIZED" Zone [Index Card Obj] reads [ZONE] chars []
         emits [ZoneMove];
+    CopyStackObjectSame = 0x5E "COPY_STACK_OBJECT_SAME" Zone [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
+        emits [CopyStack];
 
     Tap = 0x60 "TAP" Status [Obj None None] reads [TAPPED] chars [] emits [Tap];
     Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];

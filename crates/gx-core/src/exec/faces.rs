@@ -282,7 +282,7 @@ impl Exec<'_> {
     /// 601.2c. If `CopyStack` suspends in a `Replace` frame, `aux` carries
     /// `(slot + 1)` and [`COPY_HAS_TARGETS`] into [`Self::restart_copy`];
     /// after the `Cast` frame pops, `aux` is 0 so `restart` finishes the op.
-    fn copy_stack<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    pub(super) fn copy_stack<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
@@ -331,14 +331,17 @@ impl Exec<'_> {
         self.stage(orig.held(ev), pc)?;
         // Remember the slot and whether the original had targets across a
         // `Replace` suspension (CR 707.10, 707.10c, 616.1).
-        self.aux = (u32::from(o.slot) + 1) | if orig.targets { COPY_HAS_TARGETS } else { 0 };
+        // `COPY_STACK_OBJECT_SAME` keeps the original's targets and asks nothing.
+        let ask = orig.targets
+            && (op == Opcode::CopyStackObject || gx_state::mutant::on("copy-same-targets-asks"));
+        self.aux = (u32::from(o.slot) + 1) | if ask { COPY_HAS_TARGETS } else { 0 };
         self.flush::<J, L, G>(g, d, log, pc)?;
         self.aux = 0;
         // Engine point (CR 707.10): the copy is counted as cast.
         if gx_state::mutant::on("copy-spell-counts-as-cast") {
             self.count_as_cast::<J, L, G>(g, d, log, o.slot, pc)?;
         }
-        self.finish_copy(g, a, o.slot, orig.targets, pc)
+        self.finish_copy(g, a, o.slot, ask, pc)
     }
 
     /// The wrong engine of `copy-spell-counts-as-cast`: the copy in `slot`

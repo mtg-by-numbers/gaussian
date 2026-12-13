@@ -655,6 +655,9 @@ impl<'w> Exec<'w> {
             | Opcode::SetFace => self.face_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // CR 701.3: attach and unattach (`attach`).
             Opcode::AttachTo | Opcode::Unattach => self.attach_step(g, d, routine, ins, pc)?,
+            Opcode::CopyStackObjectSame => {
+                self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc)?
+            }
             // CR 608.2c, 608.2d: a test or a choice inside a resolution
             // (`choice`; the flow family's).
             Opcode::Test | Opcode::ChooseMay => self.choice_step(g, d, routine, ins, pc)?,
