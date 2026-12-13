@@ -55,6 +55,11 @@ use crate::trigger::{self, TrigError, link};
 /// engine mark registry).
 use crate::marks::routine::ROUTINE;
 
+/// A non-program `DELAY` key bit: the record holds the live objects of the set
+/// register in bits 12 to 14 (CR 603.7c), as [`delayed::HELD`] does for a card;
+/// the qualifier then has bits 8 to 11 only.
+pub const HELD_ENGINE: u32 = 1 << 15;
+
 /// The exec error of a refused trigger-record write at `pc`.
 fn refused(pc: u16, e: TrigError) -> ExecError {
     match e {
@@ -158,6 +163,33 @@ impl Exec<'_> {
             count += 1;
         }
         Ok((members, count))
+    }
+
+    /// The live objects a `DELAY` key holds, if it holds any (CR 603.7c): a
+    /// card's [`delayed::HELD`] key, or an engine routine's [`HELD_ENGINE`]
+    /// bit with its register in bits 12 to 14.
+    fn held_of_key<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        (program, named_key, key): (bool, bool, u32),
+        pc: u16,
+        op: Opcode,
+    ) -> Result<Option<([u32; stack_word::MAX_RUN], usize)>, ExecError> {
+        let bad = ExecError::Operand { pc, op };
+        let engine = !program && key & HELD_ENGINE != 0;
+        if !engine && !(program && key & u32::from(delayed::HELD) != 0) {
+            return Ok(None);
+        }
+        if named_key {
+            return Err(bad);
+        }
+        let reg = if engine {
+            u8::try_from((key >> 12) & 7).ok().filter(|&r| r <= 5)
+        } else {
+            delayed::held_of(key as u16)
+        };
+        let set = self.collect_held_set(g, reg.ok_or(bad)?, pc, op)?;
+        Ok(Some(set))
     }
 
     /// Resolves a non-held delayed record's linked object and whether it is
@@ -289,22 +321,14 @@ impl Exec<'_> {
             }
             self.program_row(g, routine, source, pc)?
         } else {
-            (routine, (key & 0x7F) as u8, ((key >> 8) & 0xFF) as u8)
+            let q = if key & HELD_ENGINE != 0 { 0xF } else { 0xFF };
+            (routine, (key & 0x7F) as u8, ((key >> 8) & q) as u8)
         };
         if program && key > u32::from(u16::MAX) {
             return Err(ExecError::Operand { pc, op });
         }
         let named_key = program && key & u32::from(delayed::NAMED) != 0;
-        let held_key = program && key & u32::from(delayed::HELD) != 0;
-        if held_key && named_key {
-            return Err(ExecError::Operand { pc, op });
-        }
-        let held_set = if held_key {
-            let reg = delayed::held_of(key as u16).ok_or(ExecError::Operand { pc, op })?;
-            Some(self.collect_held_set(g, reg, pc, op)?)
-        } else {
-            None
-        };
+        let held_set = self.held_of_key(g, (program, named_key, key), pc, op)?;
         let link_key = if named_key {
             delayed::link_of(key as u16)
         } else {
