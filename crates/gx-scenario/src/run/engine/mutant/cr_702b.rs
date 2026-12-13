@@ -16,10 +16,6 @@ use gx_view::derive::ViewId;
 
 group! {
     Cr702b;
-    /// The card table drops menace: it is no evasion ability (CR 702.111a, 702.111c).
-    MenaceNotEvasion,
-    /// The card table drops skulk: it is no evasion ability (CR 702.118a, 702.118c).
-    SkulkNotEvasion,
     /// The card table drops devoid: the face keeps its colours (CR 702.114a, 604.3).
     DevoidIgnored,
     /// The card table drops split second (CR 702.61, 702.61a, 702.61b, 702.61c).
@@ -73,10 +69,6 @@ group! {
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::HexproofFromIgnored, &["702.11f"]),
-    (M::MenaceNotEvasion, &["702.111"]),
-    (M::MenaceNotEvasion, &["702.111a"]),
-    (M::MenaceNotEvasion, &["702.111", "702.111a", "702.111c"]),
-    (M::SkulkNotEvasion, &["702.118", "702.118a", "702.118c"]),
     (M::DevoidIgnored, &["702.114", "702.114a"]),
     (
         M::SplitSecondIgnored,
@@ -200,8 +192,6 @@ impl Mutation {
     /// The keyword bits the card table drops under this mutation.
     pub(in crate::run::engine) fn cr702b_keywords(self) -> u64 {
         match self {
-            Mutation::MenaceNotEvasion => kw::MENACE,
-            Mutation::SkulkNotEvasion => kw::SKULK,
             Mutation::DevoidIgnored => kw::DEVOID,
             Mutation::SplitSecondIgnored => kw::SPLIT_SECOND,
             Mutation::ChangelingIgnored => kw::CHANGELING,

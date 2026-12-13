@@ -36,6 +36,12 @@ fn mobilize(x: &Value) -> Result<Ability, Refusal> {
         return Err(refused());
     }
     let count = number(x.get("amount").unwrap_or(&Value::Null)).map_err(|_| refused())?;
+    // Wrong compile (`cr_702_real_b`): N is never read, one token is made.
+    let count = if toggle::on("mobilize-amount-ignored") {
+        gx_ir::value::Value::Fixed(1)
+    } else {
+        count
+    };
     let warriors = Box::new(CreateTokens {
         count,
         who: PlayerRef::You,

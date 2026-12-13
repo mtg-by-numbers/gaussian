@@ -78,5 +78,9 @@ fn modular(n: i16) -> Vec<Ability> {
             ..Default::default()
         },
     };
+    // Wrong compile (`cr_702_real_a`): the creature enters with no counters.
+    if toggle::on("modular-enters-bare") {
+        return vec![dies];
+    }
     vec![enter, dies]
 }

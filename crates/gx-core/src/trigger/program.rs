@@ -203,6 +203,16 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return false;
     }
+    // Engine point (CR 508.3c): "whenever you attack with a creature" counts
+    // only the first declaration of the combat, as "whenever you attack" does.
+    if at.ev.event_kind() == Some(K::DeclareAttacker)
+        && t.seat & seat::FIRST == 0
+        && t.seat & seat::RELATION == seat::YOU
+        && gx_state::mutant::on("attacks-with-a-creature-once-a-combat")
+        && !super::attack::first(g, d, at, t.seat | seat::FIRST, ctl)
+    {
+        return false;
+    }
     // CR 603.10e, 701.6a: a spell cast by a player is countered, whatever zone
     // the counter sends it to.
     match t.on {
@@ -517,7 +527,11 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     let same = row_object(t, at) == e.source;
     let rel = t.this & this::RELATION_MASK;
-    if (rel == this::SOURCE && !same) || (rel == this::OTHER && same) {
+    // Engine point (CR 509.3a): "whenever this creature blocks" hears every
+    // blocker's declaration, not its own.
+    let any_blocker = ev.event_kind() == Some(K::DeclareBlocker)
+        && gx_state::mutant::on("blocks-this-hears-any-blocker");
+    if (rel == this::SOURCE && !same && !any_blocker) || (rel == this::OTHER && same) {
         return false;
     }
     // CR 603.10c: "whenever this becomes unattached" fires on leaving,

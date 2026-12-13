@@ -41,3 +41,5 @@ p2 block @guard @bear
 [expect]
 blocking @guard
 events TriggerPend 1
+count p2 stack 1
+decision p1 priority blockers

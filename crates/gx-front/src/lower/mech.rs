@@ -29,9 +29,7 @@ use gx_ir::casting::{Casting, Pips};
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{
-    Body, Counter, Destination, Effect, Mana, Players, Recipient, Target, TargetKind,
-};
+use gx_ir::effect::{Body, Counter, Effect, Mana, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::keyword::{Hosts, Keyword};
 use gx_ir::value::{Cmp, Value as Num};
@@ -474,10 +472,16 @@ fn station(x: &Value) -> Option<Ability> {
             effects: vec![Effect::AddCounters {
                 on: ObjSet::One(ObjRef::Source),
                 counter: Counter::Charge,
-                count: Num::Expr(Box::new(gx_ir::arith::Expr::Of(
-                    Prop::Power,
-                    ObjRef::Paid(0),
-                ))),
+                // Wrong compile (`cr_702_real_b`): one counter, whatever the
+                // tapped creature's power.
+                count: if crate::toggle::on("station-puts-one-counter") {
+                    Num::Fixed(1)
+                } else {
+                    Num::Expr(Box::new(gx_ir::arith::Expr::Of(
+                        Prop::Power,
+                        ObjRef::Paid(0),
+                    )))
+                },
             }],
             ..Default::default()
         },
@@ -552,7 +556,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                     }],
                     effects: vec![Effect::May(vec![Effect::Move(
                         ObjSet::One(ObjRef::Target(0)),
-                        Destination::Hand,
+                        kw2::soulshift_to(),
                     )])],
                     ..Default::default()
                 },

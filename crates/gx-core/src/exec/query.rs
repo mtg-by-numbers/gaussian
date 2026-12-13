@@ -530,21 +530,9 @@ impl Exec<'_> {
 }
 
 /// The answer of `TARGETS_ANY` (some of `n` chosen targets fit, `hits`) or
-/// `TARGETS_ONLY` (every one does; CR 115.9b, 115.9c). Engine points: "targets"
-/// wants every target to fit; "targets only" is content with one.
+/// `TARGETS_ONLY` (every one does; CR 115.9b, 115.9c).
 fn targets_pass(any: bool, hits: usize, n: usize) -> bool {
-    let every = n > 0 && hits == n;
-    if any {
-        if gx_state::mutant::on("targets-any-needs-every-target") {
-            every
-        } else {
-            hits > 0
-        }
-    } else if gx_state::mutant::on("targets-only-needs-one-target") {
-        hits > 0
-    } else {
-        every
-    }
+    if any { hits > 0 } else { n > 0 && hits == n }
 }
 
 /// Adds `v` to the first `*n` entries of `list` unless it is there (or `every`

@@ -48,8 +48,6 @@ group! {
     NonInstantAnyTime,
     /// An activated ability is activated only as a sorcery (CR 117.1b).
     ActivatedAsSorceryOnly,
-    /// A spell's mana cost is nothing (CR 118.3, 118.3a).
-    ManaCostFree,
     /// A cost's life payment is not made (CR 118.3b).
     LifePaymentSkipped,
     /// A cast card never leaves the hand for the stack (CR 112.1).
@@ -88,7 +86,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SpellTargetsDropped, &["115.1a", "115.1b"]),
     (M::NonInstantAnyTime, &["117.1a", "301.1", "302.1", "303.1"]),
     (M::ActivatedAsSorceryOnly, &["117.1b"]),
-    (M::ManaCostFree, &["118.3", "118.3a"]),
     (M::LifePaymentSkipped, &["118.3b"]),
     (M::SpellStaysInHand, &["112.1"]),
     (M::LossDeferred, &["117.5", "117.2d"]),

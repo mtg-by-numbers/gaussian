@@ -10,6 +10,7 @@ use super::kickcopy;
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::Ability;
+use gx_ir::casting::Casting;
 use gx_ir::tokens::CopyExcept;
 use gx_ir::value::Value as Num;
 
@@ -29,5 +30,16 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, super::super::Refusal
         set_pt,
         ..CopyExcept::default()
     };
-    kickcopy::abilities(a, NAME, false, Num::Fixed(1), except)
+    let mut out = kickcopy::abilities(a, NAME, false, Num::Fixed(1), except)?;
+    // Wrong compile (`cr_702_real_b`): the optional cost asks for nothing.
+    if toggle::on("offspring-cost-free") {
+        for ab in out.iter_mut().flatten() {
+            if let Ability::Casting(c) = ab
+                && matches!(**c, Casting::Kicker(_))
+            {
+                **c = Casting::Kicker(Vec::new());
+            }
+        }
+    }
+    Some(out)
 }
