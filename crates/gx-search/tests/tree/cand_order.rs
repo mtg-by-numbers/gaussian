@@ -19,6 +19,7 @@ use gx_search::sim::{CandOrder, MAX_CANDIDATES};
 use gx_search::tree::key::{Cands, EdgeKey, candidates_in, key};
 use gx_search::tree::pay::Ask;
 use gx_search::tree::rank::Ranker;
+use gx_search::tree::scored::{Held, wider};
 use gx_state::store::n4;
 use gx_state::zone;
 
@@ -300,4 +301,52 @@ fn net_scores_one_key_by_its_best_code() {
     };
     assert_eq!(at(8), at(9));
     assert_eq!(at(8)[1], key(&b.g, &dec(), ME, obj(8), true).0);
+}
+
+/// The net is read only where there is something to cut: a list longer than
+/// the limit made so by mana abilities and by codes of one key holds no more
+/// distinct moves than the limit, and a list with one more distinct move does.
+#[test]
+fn net_reads_only_where_more_distinct_moves_than_the_limit() {
+    let b = board();
+    let d = dec();
+    let ask = |codes: &'static [u32]| Ask {
+        dec: &d,
+        searching: ME,
+        codes,
+        base: 0,
+        cap: MAX_CANDIDATES,
+        edge_state: true,
+    };
+    let mana = legal::code(class::MANA, 0);
+    let mut one_key = vec![obj(0), obj(1), obj(2), obj(3), obj(4), obj(5)];
+    one_key.extend([mana, mana, obj(5), obj(5), obj(0)]);
+    assert!(one_key.len() > MAX_CANDIDATES);
+    let one_key: &'static [u32] = Box::leak(one_key.into_boxed_slice());
+    assert!(!wider(&b.g, &ask(one_key)), "six distinct moves fit");
+    let mut seven = one_key.to_vec();
+    seven.push(obj(6));
+    let seven: &'static [u32] = Box::leak(seven.into_boxed_slice());
+    assert!(wider(&b.g, &ask(seven)), "a seventh distinct move");
+    let a = Ask { cap: 3, ..ask(one_key) };
+    assert!(wider(&b.g, &a), "the limit is the caller's cap");
+}
+
+/// The default order holds no net reading, and the candidates the net picks
+/// hold the logit of each, found by code.
+#[test]
+fn held_logits_are_by_code_and_the_key_order_holds_none() {
+    let b = board();
+    let codes = crowded();
+    assert_eq!(cands(&b, CandOrder::Key, &codes).held, None);
+    let logits: Vec<i32> = codes.iter().map(|&c| score(c)).collect();
+    let c = net_cands(&b, &codes);
+    let h = Held::of(c.as_slice(), &logits, None).expect("every code has a row");
+    let want: Vec<i32> = c.as_slice().iter().map(|x| logits[usize::from(x.code)]).collect();
+    assert_eq!(&h.scores(c.as_slice()).unwrap()[..want.len()], &want[..]);
+    // A candidate the read did not score is not guessed.
+    let mut other = c;
+    other.c[1].code = 11;
+    assert_eq!(h.scores(other.as_slice()), None);
+    assert!(Held::of(c.as_slice(), &logits[..2], None).is_none());
 }

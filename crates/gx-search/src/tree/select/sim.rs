@@ -11,7 +11,7 @@ use gx_policy::Policy;
 
 use crate::sim::walk::{self, At, WalkCfg};
 use crate::sim::world::World;
-use crate::sim::{CODES, Config, MAX_CANDIDATES, Root};
+use crate::sim::{CODES, Config, Leaf, MAX_CANDIDATES, Root};
 use crate::tree::Outcome;
 use crate::tree::key::{Cand, Cands, EdgeKey, candidates_in, sole};
 use crate::tree::macros::{
@@ -20,6 +20,7 @@ use crate::tree::macros::{
 use crate::tree::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE};
 use crate::tree::pay::{self, Ask, Buf, Plan, Plans};
 use crate::tree::rank::{self, Ranker};
+use crate::tree::scored::Held;
 
 use super::prior;
 use super::resume::{NO_SNAP, ROOT};
@@ -395,7 +396,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 &d,
                 pt.codes,
             );
+            let reads = self.eval.evals();
             let (cands, plans, base) = self.point(&d, &pt.codes[..pt.n], sim);
+            out.net_reads += (self.eval.evals() - reads) as u32;
             pt.cands = cands;
             pt.plans = plans;
             pt.plan = Plan::default();
@@ -493,28 +496,33 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         };
         let max = sim.cfg.payment_plans;
         let order = sim.cfg.cand_order;
-        let net = prior::net_logits(
+        let heads = dec.answerer == searching
+            && self.eval.reads_net()
+            && sim.cfg.leaf == Leaf::Mix
+            && self.oracle.is_none();
+        let read = prior::net_read(
             &mut self.eval,
             &mut self.world,
             self.program,
-            (dec, codes, cap),
+            &ask,
             &sim.cfg,
-        )
-        .map(Ranker::scored);
+            heads,
+        );
+        let net = read.map(|(l, _)| Ranker::scored(l));
         let World { g, d, x, .. } = &mut self.world;
         let mut buf = Buf { g, d, x };
-        if max > 1 {
-            let (c, p) = pay::planned(&mut buf, self.program, &ask, &sim.cfg, net.as_ref());
-            (c, p, base)
+        let (mut c, p) = if max > 1 {
+            pay::planned(&mut buf, self.program, &ask, &sim.cfg, net.as_ref())
         } else {
             let ranked = rank::pull(order, dec, &*buf.g, &mut *buf.d, self.program, &mut *buf.x);
             let own = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
-            (
-                candidates_in(&*buf.g, &ask, net.as_ref().or(own.as_ref())),
-                Plans::default(),
-                base,
-            )
+            let c = candidates_in(&*buf.g, &ask, net.as_ref().or(own.as_ref()));
+            (c, Plans::default())
+        };
+        if let Some((l, h)) = read {
+            c.held = Held::of(c.as_slice(), l, h);
         }
+        (c, p, base)
     }
 
     /// Applies `c` at `dec`: one code, a declaration's macro, or a cast's

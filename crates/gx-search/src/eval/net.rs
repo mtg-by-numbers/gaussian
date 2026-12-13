@@ -346,6 +346,8 @@ pub struct Read {
     prior_temp: u32,
     /// Uniform-prior mixing fraction in Q16 (`0` = pure net prior, `ONE` = uniform).
     prior_mix: u32,
+    /// Net `eval`s run so far (a count for tests and the cost reports).
+    evals: u64,
 }
 
 impl Read {
@@ -396,6 +398,7 @@ impl Read {
             policy,
             prior_temp: prior_temp.max(1),
             prior_mix: prior_mix.min(ONE as u32),
+            evals: 0,
         }
     }
 
@@ -412,6 +415,7 @@ impl Read {
         p: Option<&Pending<'_>>,
         want: Heads,
     ) -> Result<usize, PriorError> {
+        self.evals += 1;
         let inner = self.net.0;
         if let Some(p) = p {
             let most = self.policy.map_or(0, |(_, _, m)| m);
@@ -486,16 +490,33 @@ impl Read {
     /// over the candidates that play it, at least 1 each.
     fn shares(&self, rows: usize, cands: &[u16], out: &mut [u32]) -> Result<(), PriorError> {
         let (_, at, _) = self.policy.ok_or(PriorError::NoPolicy)?;
-        let mut code = [0u16; MAX_CANDIDATES];
-        let mut logit = [0i32; MAX_CANDIDATES];
-        let mut m = 0;
-        for &c in cands.iter().take(MAX_CANDIDATES) {
+        let mut score = [0i32; MAX_CANDIDATES];
+        for (s, &c) in score.iter_mut().zip(cands) {
             if usize::from(c) >= rows {
                 return Err(PriorError::Code { code: c, rows });
             }
+            *s = self.out[at + usize::from(c)];
+        }
+        self.shares_of(cands, &score, out)
+    }
+
+    /// [`Read::shares`] from the policy logit `score[j]` of candidate `j`
+    /// (the logit of its code), held from an earlier read: the same shares,
+    /// bit for bit, for the same logits.
+    pub fn shares_of(
+        &self,
+        cands: &[u16],
+        score: &[i32],
+        out: &mut [u32],
+    ) -> Result<(), PriorError> {
+        self.policy.ok_or(PriorError::NoPolicy)?;
+        let mut code = [0u16; MAX_CANDIDATES];
+        let mut logit = [0i32; MAX_CANDIDATES];
+        let mut m = 0;
+        for (&c, &l) in cands.iter().zip(score).take(MAX_CANDIDATES) {
             if !code[..m].contains(&c) {
                 code[m] = c;
-                logit[m] = self.out[at + usize::from(c)];
+                logit[m] = l;
                 m += 1;
             }
         }
@@ -544,6 +565,26 @@ impl Read {
         let (i, at, _) = self.policy.ok_or(PriorError::NoPolicy)?;
         let rows = self.run(v, Some(p), Heads::one(i))?;
         Ok(&self.out[at..at + rows])
+    }
+
+    /// [`Read::logits`] and the value heads `read` writes from one `eval`
+    /// (as [`Read::both`] reads them), when `v`'s seat answers `p`.
+    pub fn logits_heads(
+        &mut self,
+        v: &SeatView<'_>,
+        p: &Pending<'_>,
+        heads: &mut [PerSeat; NETS],
+    ) -> Result<&[i32], PriorError> {
+        let (i, at, _) = self.policy.ok_or(PriorError::NoPolicy)?;
+        let want = Heads(self.want.0 | Heads::one(i).0);
+        let rows = self.run(v, Some(p), want)?;
+        self.heads(v, heads);
+        Ok(&self.out[at..at + rows])
+    }
+
+    /// How many net `eval`s it has run.
+    pub fn evals(&self) -> u64 {
+        self.evals
     }
 
     /// [`Read::read`] and [`Read::policy`] from one `eval`, when `v`'s seat

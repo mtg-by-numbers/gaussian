@@ -600,7 +600,7 @@ impl Evaluator {
         x: &mut Scratch,
         seat: u8,
     ) -> [i64; SEATS] {
-        self.value_with(g, d, program, x, seat, None).0
+        self.value_with(g, d, program, x, seat, (None, None)).0
     }
 
     /// The net prior at the decision `dec` over its legal list `codes`: one
@@ -656,11 +656,12 @@ impl Evaluator {
             let pr = self.prior(g, d, program, x, ask);
             return (self.value(g, d, program, x, seat), pr);
         }
-        self.value_with(g, d, program, x, seat, Some(ask))
+        self.value_with(g, d, program, x, seat, (Some(ask), None))
     }
 
     /// [`Evaluator::value`], and the prior at `ask` when given (its seat is
-    /// `seat`): one `eval` when the value reads the net.
+    /// `seat`): one `eval` when the value reads the net. Given `held` heads,
+    /// the net is not read.
     fn value_with(
         &mut self,
         g: &mut St,
@@ -668,7 +669,7 @@ impl Evaluator {
         program: &dyn Program,
         x: &mut Scratch,
         seat: u8,
-        ask: Option<Ask<'_>>,
+        (ask, held): (Option<Ask<'_>>, Option<&[PerSeat; NETS]>),
     ) -> ([i64; SEATS], Result<(), PriorError>) {
         let live = leaf::live(g);
         if let Some(v) = leaf::finished(g, live) {
@@ -685,6 +686,11 @@ impl Evaluator {
         // `direct` keeps the net's shares as they are; `shares` rounds to points.
         let direct = c.normalise == Normalise::Direct;
         let pts = |x| if direct { x } else { net_points(x) };
+        let add = |rel: &mut [i64; SEATS], h: &[PerSeat; NETS]| {
+            for (r, x) in rel.iter_mut().zip(c.mixer.score(h, &nw)) {
+                *r += pts(x);
+            }
+        };
         let read = signals::read(&v, program, current, c.on);
         let mut rel = c.mixer.score(&read, &w);
         let mut pr = Err(PriorError::NoPolicy);
@@ -710,16 +716,15 @@ impl Evaluator {
                 } else {
                     net.policy(&v, &p, cands, out)
                 };
-                for (r, x) in rel.iter_mut().zip(c.mixer.score(&heads, &nw)) {
-                    *r += pts(x);
-                }
+                add(&mut rel, &heads);
             }
             (Some(net), None) if current && reads => {
                 let mut heads: [PerSeat; NETS] = [[0; SEATS]; NETS];
-                net.read(&v, &mut heads);
-                for (r, x) in rel.iter_mut().zip(c.mixer.score(&heads, &nw)) {
-                    *r += pts(x);
+                match held {
+                    Some(h) => heads = *h,
+                    None => net.read(&v, &mut heads),
                 }
+                add(&mut rel, &heads);
             }
             (_, Some(_)) if !current => pr = Err(PriorError::Chars),
             _ => {}

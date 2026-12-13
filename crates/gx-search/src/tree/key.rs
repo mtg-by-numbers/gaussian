@@ -58,6 +58,8 @@ use gx_view::seat_view;
 use crate::determinise::St;
 use crate::sim::{MAX_CANDIDATES, SEATS};
 
+use super::scored::Held;
+
 use super::macros::Variant;
 use super::pay::Ask;
 use super::rank::Ranker;
@@ -290,6 +292,9 @@ pub struct Cands {
     pub cut: u16,
     /// Codes keyed by their raw operand.
     pub raw: u16,
+    /// The net's reading of this point, when the candidates were ordered by
+    /// it ([`super::scored`]).
+    pub held: Option<Held>,
 }
 
 impl Cands {
@@ -349,7 +354,7 @@ pub fn sole(codes: &[u32]) -> Option<u16> {
 /// code with the smallest key -- a priority list's pass, which no filter
 /// removes; `None` when the base answer is not in the list or every code in it
 /// is a mana ability.
-fn lead(
+pub(super) fn lead(
     g: &St,
     dec: &Decision,
     searching: u8,
