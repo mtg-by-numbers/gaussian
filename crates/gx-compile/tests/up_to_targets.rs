@@ -127,12 +127,14 @@ fn a_slot_after_an_up_to_word_moves_up() {
     assert_eq!(row.up_to, 0b011 | 1 << 9);
 }
 
-/// Counts this lane does not lower keep a refusal: a word of five, and an
-/// "up to" count that is not a constant.
+/// A word of five to eight is read as one gathered set (CR 601.2c, 608.2b); a
+/// ninth place, and an "up to" count that is not a constant, keep a refusal.
 #[test]
 fn other_up_to_counts_still_refuse() {
     let five = sorcery(&[spec(0, &up_to(5))], &[exile(&targets(0))]);
-    assert!(compile(&five).is_err());
+    assert_eq!(compile(&five).expect("compiles").targets.len(), 5);
+    let nine = sorcery(&[spec(0, &up_to(9))], &[exile(&targets(0))]);
+    assert!(compile(&nine).is_err());
     let x = r#"{"UpTo": {"kind": "AnnouncedX"}}"#;
     let face = sorcery(&[spec(0, x)], &[exile(&targets(0))]);
     assert!(compile(&face).is_err());

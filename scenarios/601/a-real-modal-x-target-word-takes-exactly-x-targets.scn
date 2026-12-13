@@ -1,0 +1,61 @@
+# Four seats. A real "choose one" instant whose first mode destroys "X target artifacts
+# and/or enchantments" (Oracle id e7564d66-767c-4cd9-a5f0-0f2488a4a74b), cast with X = 2:
+# `done` appears only after the second target, and the two chosen are destroyed.
+scenario a-real-modal-x-target-word-takes-exactly-x-targets
+cites 601.2c 107.3a
+source cr-rule 601.2c
+seats 4
+format commander
+tag modes target x oracle
+def "Sundering Rite" oracle e7564d66-767c-4cd9-a5f0-0f2488a4a74b
+def "Twin Cairn" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 hand "Sundering Rite" as @rite
+card p2 battlefield "Twin Cairn" as @a
+card p2 battlefield "Twin Cairn" as @b
+card p2 battlefield "Twin Cairn" as @c
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite mode 0 x 2
+
+[expect]
+decision p1 choose
+offered target @a
+not-offered choose done
+
+[actions]
+p1 choose target @a
+
+[expect]
+decision p1 choose
+not-offered choose done
+not-offered target @a
+
+[actions]
+p1 choose target @b
+
+[expect]
+decision p1 choose
+offered choose done
+not-offered target @c
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @a graveyard
+zone @b graveyard
+zone @c battlefield

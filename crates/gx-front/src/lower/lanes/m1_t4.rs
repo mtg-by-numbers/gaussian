@@ -2,7 +2,7 @@
 //!
 //! | Release shape | IR | CR |
 //! |---|---|---|
-//! | a `TargetSpec` with `count: UpTo(Constant n)`, `1 <= n <= 4`, no chooser, constraints or division, in a spell, activated or triggered ability with no modes | `n` targets, each `TargetKind::UpTo(base, k)` at its place `k` in the word | 115.1, 601.2c |
+//! | a `TargetSpec` with `count: UpTo(Constant n)`, `1 <= n <= 8`, no chooser, constraints or division, in a spell, activated or triggered ability with no modes | `n` targets, each `TargetKind::UpTo(base, k)` at its place `k` in the word; a word of `n >= 5` is read as one set ([`big_word`]) | 115.1, 601.2c |
 //! | a plain `TargetSpec` with `count: Exactly(Constant n)`, `2 <= n <= 8`, no chooser, constraints or division, in a spell, activated, triggered, or modal ability | `n` required targets, each later target `start + p` filtered with `Not(SameObject(Target(k)))` for `start <= k < start + p` | 115.1, 115.3, 601.2c |
 //! | `Targets(s)` of that word, `n > 1` | `ObjSet::Union` of its `n` targets (one batch, `routine::members`) | 608.2c, 608.2b |
 //! | `Target { slot: s, index: i }` of that word | target `start(s) + i` | 115.1 |
@@ -48,11 +48,12 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-/// The most targets of one "up to" word lowered (the engine reads up to four
-/// earlier targets back, `gx_prog::filter::MAX_TARGET_REFS`).
+/// The most targets of one word whose arms are read one each (the engine reads
+/// up to four earlier targets back, `gx_prog::filter::MAX_TARGET_REFS`); a
+/// longer "up to" word is read as one set.
 const MAX_WORD: i64 = 4;
 /// The most targets of one ability (`gx-compile` refuses more).
-const MAX_TARGETS: usize = 8;
+pub(in crate::lower) const MAX_TARGETS: usize = 8;
 /// The key that marks a union this lane wrote, so [`set`] lowers only it.
 const MARK: &str = "up_to_word";
 const WHOLE: &str = "up_to_set";
@@ -62,7 +63,7 @@ fn up_to(t: &Value) -> Option<i64> {
     let c = t.get("count")?.get("UpTo")?;
     let n = (c.get("kind")?.str()? == "Constant").then(|| c.get("args")?.int())??;
     let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
-    ((1..=MAX_WORD).contains(&n)
+    ((1..=MAX_TARGETS as i64).contains(&n)
         && plain("chooser")
         && (plain("constraints") || other(t).is_some())
         && plain("distribute"))
@@ -89,7 +90,7 @@ fn fixed_multi(t: &Value) -> Option<i64> {
 
 /// How a variable-count word's number of targets is fixed (CR 601.2c, 107.3a).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Var {
+pub(in crate::lower) enum Var {
     /// "X target ...".
     ExactX,
     /// "up to X target ...".
@@ -242,7 +243,7 @@ fn inner(a: &mut Value) -> Option<&mut Value> {
     inner(field_mut(field_mut(a, "args")?, "ability")?)
 }
 
-fn field_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut Value> {
+pub(in crate::lower) fn field_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut Value> {
     match v {
         Value::Obj(m) => m.iter_mut().find(|(n, _)| n == k).map(|(_, v)| v),
         _ => None,
@@ -258,7 +259,7 @@ fn node(k: &str, a: Value) -> Value {
 }
 
 /// Where each original slot's targets start and how many it has.
-struct Map {
+pub(in crate::lower) struct Map {
     start: Vec<i64>,
     count: Vec<i64>,
     /// Slots of a variable-count word, whose union is read as one set.
@@ -285,7 +286,7 @@ fn word_union(arms: Vec<Value>, whole: bool) -> Value {
 }
 
 /// Rewrites every reference to a target in `v` (see the module table).
-fn rewrite(v: &mut Value, m: &Map) {
+pub(in crate::lower) fn rewrite(v: &mut Value, m: &Map) {
     let kind = v.get("kind").and_then(Value::str).map(str::to_owned);
     let arg_int = v.get("args").and_then(Value::int);
     match (kind.as_deref(), arg_int) {
@@ -329,15 +330,15 @@ fn rewrite(v: &mut Value, m: &Map) {
     }
 }
 
-struct SpreadSpecs {
-    specs: Vec<Value>,
-    map: Map,
-    places: Vec<Option<u8>>,
-    opps: Vec<Option<u8>>,
+pub(in crate::lower) struct SpreadSpecs {
+    pub(in crate::lower) specs: Vec<Value>,
+    pub(in crate::lower) map: Map,
+    pub(in crate::lower) places: Vec<Option<u8>>,
+    pub(in crate::lower) opps: Vec<Option<u8>>,
     /// Earlier target slots `[lo..hi)` a spread required target must differ from (CR 115.3).
-    distinct: Vec<(u8, u8)>,
+    pub(in crate::lower) distinct: Vec<(u8, u8)>,
     /// The variable-count word, if any: (first target, places, count).
-    var: Option<(u8, u8, Var)>,
+    pub(in crate::lower) var: Option<(u8, u8, Var)>,
 }
 
 enum SpecKind {
@@ -360,17 +361,22 @@ fn places(kind: &SpecKind) -> i64 {
 }
 
 #[derive(Clone, Copy)]
-struct Allow {
-    per_player: bool,
-    fixed: bool,
-    var: bool,
+pub(in crate::lower) struct Allow {
+    pub(in crate::lower) per_player: bool,
+    pub(in crate::lower) fixed: bool,
+    pub(in crate::lower) var: bool,
     /// Only "any number of": a trigger's X is not one its controller announces.
-    any_only: bool,
+    pub(in crate::lower) any_only: bool,
 }
 
 /// The variable count of `t` this site lowers.
-fn var_of(t: &Value, allow: Allow) -> Option<Var> {
+pub(in crate::lower) fn var_of(t: &Value, allow: Allow) -> Option<Var> {
     variable(t).filter(|v| allow.var && (!allow.any_only || *v == Var::Any))
+}
+
+/// How many targets spec `s` of `specs` spreads to when it is no variable word.
+pub(in crate::lower) fn fixed_places(specs: &[Value], s: usize, allow: Allow) -> usize {
+    classify(specs, s, allow, 0).map_or(1, |k| places(&k) as usize)
 }
 
 fn classify(specs: &[Value], s: usize, allow: Allow, rest: i64) -> Option<SpecKind> {
@@ -403,7 +409,12 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
     let start = out.places.len();
     out.map.start.push(start as i64);
     out.map.count.push(n);
-    out.map.whole.push(matches!(kind, SpecKind::Var { .. }));
+    // A word of five or more targets is read as one set (`big_word`).
+    out.map.whole.push(match kind {
+        SpecKind::Var { .. } => true,
+        SpecKind::UpTo { .. } => n > MAX_WORD,
+        _ => false,
+    });
     for p in 0..n {
         let idx = out.places.len();
         let mut c = t.clone();
@@ -444,7 +455,7 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
 /// required target), its opponent seat index (`Some(k)` for per-opponent
 /// targets), and any earlier slots in the same fixed word it must differ from.
 /// `None`: no word this lane lowers, or more than eight targets.
-fn spread_specs(specs: &[Value], allow: Allow) -> Option<SpreadSpecs> {
+pub(in crate::lower) fn spread_specs(specs: &[Value], allow: Allow, room: usize) -> Option<SpreadSpecs> {
     let (allow_per_player, allow_fixed) = (allow.per_player, allow.fixed);
     if !specs.iter().any(|t| {
         up_to(t).is_some()
@@ -469,7 +480,7 @@ fn spread_specs(specs: &[Value], allow: Allow) -> Option<SpreadSpecs> {
             others += places(&classify(specs, s, allow, 0)?);
         }
     }
-    let rest = MAX_TARGETS as i64 - others;
+    let rest = room as i64 - others;
     if words == 1 && rest < 1 {
         return None;
     }
@@ -495,7 +506,7 @@ fn spread_specs(specs: &[Value], allow: Allow) -> Option<SpreadSpecs> {
         }
         push_spec(&mut out, t, kind);
     }
-    if out.places.len() > MAX_TARGETS {
+    if out.places.len() > room {
         return None;
     }
     for c in &mut out.specs {
@@ -504,22 +515,6 @@ fn spread_specs(specs: &[Value], allow: Allow) -> Option<SpreadSpecs> {
         }
     }
     Some(out)
-}
-
-/// Spread announcement, body, up-to places, and fixed distinctness ranges of a mode.
-pub type ModeSpread = (Value, Value, Vec<Option<u8>>, Vec<(u8, u8)>);
-
-/// One mode of a modal spell (CR 700.2c) with "up to" words: its announcement
-/// and body (each a mode option's member) with the words spread as for an
-/// ability (module table), and each spread target's place. `None`: the mode
-/// has no word this lane lowers, so the family lowers it as it is.
-pub fn spread_mode(ann: &Value, body: &Value) -> Option<ModeSpread> {
-    let specs = ann.get("targets")?.arr()?;
-    let spread = spread_specs(specs, Allow { per_player: false, fixed: true, var: false, any_only: false })?;
-    let (mut ann, mut body) = (ann.clone(), body.clone());
-    *field_mut(&mut ann, "targets")? = Value::Arr(spread.specs);
-    rewrite(&mut body, &spread.map);
-    Some((ann, body, spread.places, spread.distinct))
 }
 
 /// Attaches pairwise `Not(SameObject(Target(base + k)))` distinctness filters (CR 115.3).
@@ -586,7 +581,7 @@ fn spread(a: &Value) -> Option<SpreadAbility> {
         var: true,
         any_only: k == Some("Triggered"),
     };
-    let mut spread = spread_specs(&specs, allow)?;
+    let mut spread = spread_specs(&specs, allow, MAX_TARGETS)?;
     let Value::Obj(fields) = args else {
         return None;
     };

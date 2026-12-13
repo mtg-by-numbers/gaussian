@@ -22,7 +22,7 @@
 //! refusal when the word is read in any other way, or when a target of the word
 //! has its information read (CR 608.2h).
 
-use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::effect::{Body, Destination, Effect, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 use super::{Compiled, Text, targets};
@@ -45,12 +45,38 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         | Effect::Untap(s)
         | Effect::Move(s, _) => Some(s),
         Effect::AddCounters { on, .. } => Some(on),
+        Effect::Continuous(c) => match &mut c.on {
+            Recipient::Objects(s) => Some(s),
+            _ => None,
+        },
         Effect::KeywordAct(a) => match &mut **a {
             gx_ir::effect::KeywordAct::PhaseOut(s) => Some(s),
             _ => None,
         },
         _ => None,
     }
+}
+
+/// The effects of `list` and of every mode of a modal one among them (CR 700.2c).
+fn effects_mut(list: &mut [Effect]) -> Vec<&mut Effect> {
+    let mut out = Vec::new();
+    for e in list {
+        match e {
+            Effect::Modal(m) => out.extend(m.modes.iter_mut().flat_map(|(_, v)| v.iter_mut())),
+            Effect::ModalPick(m) => {
+                out.extend(m.modal.modes.iter_mut().flat_map(|(_, v)| v.iter_mut()))
+            }
+            Effect::ModalWeighted(m) => out.extend(
+                m.pick
+                    .modal
+                    .modes
+                    .iter_mut()
+                    .flat_map(|(_, v)| v.iter_mut()),
+            ),
+            e => out.push(e),
+        }
+    }
+    out
 }
 
 /// The distinct targets of `s`, when it is a union of two or more of them.
@@ -80,13 +106,20 @@ fn needle(word: &[u8]) -> String {
     format!("{:?}", ObjSet::Union(arms))
 }
 
+/// Whether refusal `e` of a body that has a word may be met by gathering it: the
+/// registers ran out, or an effect that names objects one at a time met the
+/// word as one set.
+pub(super) fn wants(e: &str) -> bool {
+    e == "compile:registers" || e == "compile:one object as a set"
+}
+
 /// The words of `b` to gather, or `None` when it has no word this form reads
 /// or reads one another way.
 pub(super) fn plan(b: &Body) -> Option<Plan> {
     let mut rest = b.clone();
     let mut words: Vec<Vec<u8>> = Vec::new();
     let mut top = Vec::new();
-    for e in &mut rest.effects {
+    for e in effects_mut(&mut rest.effects) {
         if let Some(s) = set_of(e)
             && let Some(w) = union_of(s)
         {

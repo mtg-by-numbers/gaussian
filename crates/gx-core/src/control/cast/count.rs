@@ -15,6 +15,7 @@
 use gx_prog::spell::Spell;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 
 use super::candidates::{self, upto};
 use super::{Ctx, GameStore, StepError, X_AT};
@@ -80,10 +81,25 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     let up_to = prog.up_to_targets(spell.routine);
     let n = spell.targets.len().min(8);
+    // CR 700.2c: only the chosen modes' targets are chosen, so a word of a
+    // mode left unchosen leaves X alone (modes are announced before X).
+    let picked = (spell.modes > 0)
+        .then(|| {
+            let incarnation = cx.g.regions().slots.get(usize::from(at.0))?.incarnation;
+            let o = ObjRef {
+                slot: at.0,
+                incarnation,
+            };
+            Some(super::modes::range_with(cx.g, prog, spell, o, false))
+        })
+        .flatten();
     let mut i = 0;
     while i < n {
         let end = upto::word_end(up_to, i, n);
-        if counts >> (8 + i) & 1 != 0 {
+        if counts >> (8 + i) & 1 != 0
+            && (picked.is_none_or(|p| p.has(i))
+                || gx_state::mutant::on("target-count-window-ignores-mode"))
+        {
             let places = end - i;
             let mut have = 0usize;
             if let Some(t) = spell.targets.get(i) {

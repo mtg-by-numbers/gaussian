@@ -66,6 +66,7 @@ pub mod lanes;
 pub mod library;
 pub mod lossactive;
 pub mod modal;
+mod modeword;
 pub mod mostlife;
 // Wave 11.
 pub mod casting;

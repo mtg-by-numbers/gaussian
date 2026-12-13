@@ -88,3 +88,37 @@ fn what_is_not_lowered_keeps_its_refusal() {
     let free = compile(&card("Spell", r#"{"Generic": 1}"#, &[spec(0, EXACT_X)], &[destroy(0)]));
     assert!(free.is_err(), "no {{X}}: {free:?}");
 }
+
+/// A modal spell's "X target" word (CR 700.2c, 601.2c, 107.3a): the word's
+/// places sit among the modes' targets, the row's count mask marks only them
+/// (the player mode's target is not bounded by X), and the body reads the word
+/// as one gathered set.
+#[test]
+fn a_mode_word_is_marked_among_the_modes_targets() {
+    let player = r#"{"chooser": null, "constraints": [], "count": {"Exactly": {"args": 1, "kind": "Constant"}},
+        "distribute": null, "filter": {"kind": "Any"}, "kind": "Player", "players": null, "slot": 0}"#;
+    let gain = r#"{"kind":"Effect","args":{"result":4294967294,"operation":{"kind":"GainLife","args":{
+        "amount":{"args":2,"kind":"Constant"},"players":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}}}}}"#;
+    let mode = |spec: &str, body: &str| {
+        format!(
+            r#"{{"announcement": {{"modes": null, "targets": [{spec}]}},
+            "body": {{"instructions": [{body}]}}, "requires": null, "weight": 1}}"#
+        )
+    };
+    let face = format!(
+        r#"{{"characteristics": {{"card_types": ["Instant"], "supertypes": [], "subtypes": [],
+            "mana_cost": ["X", {{"Generic": 1}}], "power_toughness": null, "loyalty": null}},
+            "abilities": [{{"kind": "Spell", "args": {{"announcement": {{"modes": {{"budget": null,
+            "count": {{"maximum": {{"args": 1, "kind": "Constant"}}, "minimum": {{"args": 1, "kind": "Constant"}}}},
+            "mechanism": {{"Announced": {{"chooser": "Controller", "method": "PlayerChoice"}}}},
+            "options": [{}, {}], "rules": {{"acceptance": "Required", "availability": "Any",
+            "repetition": "OnceEach", "surcharge": null, "targets": "MayShare"}}}}, "targets": []}},
+            "body": {{"instructions": []}}}}}}]}}"#,
+        mode(&spec(0, EXACT_X), &destroy(0)),
+        mode(player, gain)
+    );
+    let row = compile(&face).expect("compiles");
+    // Four places for the word, then the player mode's one target.
+    assert_eq!(row.targets.len(), 5);
+    assert_eq!(row.counts, 0x0F0F);
+}
