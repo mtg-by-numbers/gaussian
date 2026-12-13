@@ -15,8 +15,10 @@
 //! `ce_orders` holds this view's header: the entry count, a changed flag
 //! that `chars` consumes (the entry set differs from the one `chars` last
 //! walked), and a checksum of what the entries' record hashes do not cover
-//! ([`sum`]; the entries are compared one by one). The `ReadIndex`, member sets,
-//! dependency candidates and clusters (613.8) are not built.
+//! ([`sum`]; the entries are compared one by one). The `ReadIndex` and member
+//! sets are not built. The dependency candidates (613.8a) are five bits of the
+//! header's `special` word (`head::special`, set in `delta`): `chars::dep`
+//! orders a layer by trial application only when its bit is set.
 
 mod apart;
 mod build;
@@ -731,7 +733,7 @@ mod durations;
 pub use durations::{Point, Watch, next_turn_seats, reads_chars, records_unseen, watch};
 
 /// Whether any entry needs a layer the walk does not build (1b, 3,
-/// player effects; 613.8 dependencies are not built either).
+/// player effects).
 pub fn needs_unbuilt(v: &View<'_>) -> bool {
     entries(v).any(|e| !layer::built(e.layer))
 }
