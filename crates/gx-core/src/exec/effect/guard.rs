@@ -25,14 +25,20 @@ use gx_view::ce::part::{Program, layer};
 
 /// Whether record `o`, newer than the older twin when `newer`, has a part
 /// that stands in the way of a replacement: in a layer of `written` (bit
-/// `layer`), and either newer or not limited to its own object. A copy part
-/// (layer 1a) counts always: it can bring statics this scan cannot see.
+/// `layer`), and either newer or not limited to its own object.
 pub(super) fn in_the_way(prog: &dyn Program, o: &CeRecord, newer: bool, written: u16) -> bool {
     (0..gx_view::ce::RECORD_PARTS)
         .map_while(|i| gx_view::ce::part_of(prog, o.routine, o.part.wrapping_add(i)))
-        .any(|p| {
-            p.layer == layer::L1A || (written >> p.layer & 1 != 0 && (newer || !p.filter.self_only))
-        })
+        .any(|p| written >> p.layer & 1 != 0 && (newer || !p.filter.self_only))
+}
+
+/// Whether record `o` makes an object a copy (layer 1a), whatever object that
+/// is: the copy has the copied card's statics (CR 707.2), which
+/// [`static_in_the_way`] does not see, as it reads each slot's own card.
+pub(super) fn copies(prog: &dyn Program, o: &CeRecord) -> bool {
+    (0..gx_view::ce::RECORD_PARTS)
+        .map_while(|i| gx_view::ce::part_of(prog, o.routine, o.part.wrapping_add(i)))
+        .any(|p| p.layer == layer::L1A)
 }
 
 /// Whether a static ability that functions now has a part in a layer of

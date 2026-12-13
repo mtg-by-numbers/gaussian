@@ -366,6 +366,21 @@ fn an_older_static_that_reads_the_added_type_keeps_both() {
     assert_eq!(w.live(RT_BECOME), 2, "both stay");
 }
 
+/// An object that is a copy of the reader has its static (CR 707.2) though its
+/// own card has none, and its record is scoped to another object than the one
+/// the effect changes: both stay.
+#[test]
+fn a_copy_of_the_reader_keeps_both() {
+    let mut w = World::new();
+    let copy = w.put(G_FILLER, 0);
+    w.put(G_SHAPER, 0);
+    let value = G_READER as i16;
+    w.add_record(copy, gx_view::ce::BUILTIN_ENTRY_COPY_ROUTINE, [value, 0, 0]);
+    w.activate();
+    w.activate();
+    assert_eq!(w.live(RT_BECOME), 2, "both stay");
+}
+
 /// A static that comes between two repeats keeps both (CR 613.7).
 #[test]
 fn a_static_between_two_repeats_keeps_both() {

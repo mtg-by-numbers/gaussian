@@ -538,7 +538,6 @@ impl Exec<'_> {
     /// unchanged and `chars::dep::MAX` counts one effect, not one per
     /// activation. Layers 5, 6 and 7 parts go with the record: each is a set
     /// (never a count), so the later one covers them.
-    /// covers them; an effect in those layers between the two does not stop it.
     fn end_superseded<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -624,8 +623,8 @@ impl Exec<'_> {
                     || o.flags() & ce_flag::LOCKED == 0;
                 j != k
                     && !free(r.ce_free, j)
-                    && touches
-                    && guard::in_the_way(prog, o, o.ts > ts, written)
+                    && (guard::copies(prog, o)
+                        || touches && guard::in_the_way(prog, o, o.ts > ts, written))
             });
             if between || guard::static_in_the_way(r.slots, r.n, prog, rec.scope, written) {
                 return Ok(());
