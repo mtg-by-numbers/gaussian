@@ -67,6 +67,7 @@ fn a_case_reads_with_the_profile_defaults() {
             card: "bolt".into(),
             alias: None,
             targets: vec![Target::Player(2)],
+            groups: vec![],
             modes: vec![],
             choices: vec![],
             costs: vec![],
