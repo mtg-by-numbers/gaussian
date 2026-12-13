@@ -8,7 +8,7 @@
 //! | `RevealArrange { player, .. }` | the same, from `player`'s library (`TAKE_TOP s1, <player>, ..`), with a `REVEAL rK, #255` of every card taken from the top in place of the `LOOK_AT` (no second reveal of the picks); `player` chooses and the picks enter under their control | 701.20a, 110.2a |
 //! | take `Exactly(k)` | `LOAD rK, #k \| k << 8 \| 0x8000`: the choice's minimum is `k`, cut to the cards that pass | 701.20a |
 //! | rest `Bottom` | `MOVE_SET s1, #1024, #0` (the library at position 4, random) | 401.4 |
-//! | rest `Graveyard` | `MOVE_SET s1, #3, #0` | 701.20a |
+//! | rest `Graveyard` | `MOVE_SET s1, #3, #0`, its set kept for a later `Count(Moved(k))` of the look (the rest, never the cards taken) | 701.20a, 608.2c, 614.6 |
 //! | rest `Top`, `n` is 1 | none: the one card not taken is still on top | 401.4 |
 //! | rest `Top` of more cards, or `BottomChosen` | the order loop over `s1`: `COUNT_SET`, `SEARCH` with the look-choice bit (one card, unseen by the others), `SET_OP s1, s0, #3`, `MOVE_SET s0` to the top or bottom, until one is left, then `MOVE_SET s1` | 401.4 |
 //! | `PutFoundOnTop(0)` after a search of one card | `MOVE_SET s0, #0, #0` (the library, position 0: top) | 701.23a, 401.4 |
@@ -116,7 +116,13 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
     }
     match rest {
         Rest::Bottom => random_bottom(t),
-        Rest::Graveyard => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
+        Rest::Graveyard => {
+            t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0"));
+            // CR 608.2c, 614.6: a later count of "the cards put into the
+            // graveyard this way" reads the set that is left: a card a
+            // replacement sent elsewhere is no member.
+            crate::routine::sacrifice::record_this_way(t);
+        }
         // The one card not taken has not moved.
         Rest::Top if *n == Value::Fixed(1) => {}
         // CR 401.4: the looker orders the cards put back.

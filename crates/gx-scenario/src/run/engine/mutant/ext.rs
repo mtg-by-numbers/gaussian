@@ -258,6 +258,7 @@ ext_groups! {
     look_take::LookTake,
     until_next_turn::UntilNextTurn,
     goad_real::GoadReal,
+    look_rest::LookRest,
 }
 
 #[cfg(test)]
