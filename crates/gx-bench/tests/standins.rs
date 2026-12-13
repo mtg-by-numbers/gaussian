@@ -23,6 +23,7 @@ use gx_bench::real_cmdr::playable::{Reporter, play, unfit};
 use gx_bench::real_cmdr::stamp::{PICKER_VERSION, Stamp};
 use gx_bench::real_cmdr::standins::{Stock, StoodIn, stand_in};
 use gx_bench::real_cmdr::{self, RealCmdr};
+use gx_front::ir::filter::Supertype;
 
 const TURNS: u32 = 240;
 
@@ -251,6 +252,51 @@ fn a_commander_with_no_exact_identity_is_reported() {
     }
     println!("standins: commander identities stood in={yes} without={no}");
     assert!(yes > 0 && no > 0, "both cases are reached: {yes} {no}");
+}
+
+/// A stand-in's identity is its whole card's, back face included, as the deck
+/// check reads it (CR 903.4d, 903.5c): a commander of no colour or of one, with
+/// forty blocked lands and colourless basics, is a legal deck once stood in.
+#[test]
+fn stood_in_lands_keep_both_faces_inside_the_identity() {
+    let Some((pool, names, stock)) = deck_data() else {
+        return skip();
+    };
+    let mut reports = Reporter::new(pool);
+    let one = |name: &str, basics: u32| {
+        let t = format!("Commander:\n1 {name}\n\nDeck\n{basics} Wastes\n");
+        names.resolve_lines(&names::parse(&t), None)
+    };
+    let mut decks = 0;
+    for bound in [0u8, 1, 2, 4, 8, 16] {
+        let legend = pool
+            .all()
+            .filter(|l| {
+                l.faces.is_empty()
+                    && l.card.supertypes.contains(&Supertype::Legendary)
+                    && stock
+                        .facts(&l.oracle_id)
+                        .is_some_and(|f| f.primary == Some(1) && f.identity == bound)
+                    && pool.reasons(&l.oracle_id).is_empty()
+            })
+            .take(8)
+            .find(|l| reports.report("alone", &one(&l.name, 99)).playable());
+        let Some(legend) = legend else { continue };
+        let mut lines = one(&legend.name, 59);
+        let basics = lines.last().expect("the basics").clone();
+        for k in 0..40 {
+            let id = blocked_of(pool, stock, 0, bound, k).expect("forty blocked lands");
+            let mut l = swap(&basics, &id);
+            l.line.count = 1;
+            lines.push(l);
+        }
+        let s = stand_in(&lines, pool, stock);
+        assert!(s.complete(), "{:?}", s.failures);
+        let rep = reports.report("stood in", &s.lines);
+        assert!(rep.playable(), "identity {bound:05b}: {:?}", rep.why());
+        decks += 1;
+    }
+    assert!(decks > 0, "a commander compiles");
 }
 
 /// With `GX_DECKS_DIR` set, list `n`: a stand-in count and one seed played

@@ -329,7 +329,8 @@ impl Stock {
             let Ok(row) = compile(&l.card, &st) else {
                 continue;
             };
-            let deck_f = gx_compile::layout::deck_facts(NameId(0), &[&l.card]);
+            let faces: Vec<_> = core::iter::once(&l.card).chain(&l.faces).collect();
+            let deck_f = gx_compile::layout::deck_facts(NameId(0), &faces);
             let word = crate::real::legality_of(legal.get(&l.oracle_id));
             let status = word.get(LegalityField::Commander);
             let produces = deck_f.produces.or(deck_f.land_types.mana()).bits();
@@ -347,7 +348,7 @@ impl Stock {
                 name: l.name.clone(),
                 primary,
                 mana_value: row.mana_value,
-                identity: gx_compile::layout::identity_of(&[&l.card]),
+                identity: deck_f.identity.bits(),
                 produces,
                 typed: !deck_f.land_types.is_empty(),
                 basic: row.supertypes & 1 != 0,

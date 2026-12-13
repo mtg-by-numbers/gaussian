@@ -10,7 +10,7 @@ use super::standins::{Pair, StoodIn};
 /// The version of the rule [`super::standins::stand_in`] picks by. Bumped
 /// whenever the same list and release could get a different stand-in, so a
 /// run's [`Stamp`] says which rule built its decks.
-pub const PICKER_VERSION: u32 = 1;
+pub const PICKER_VERSION: u32 = 2;
 
 /// What a run's output header says about its stand-ins: always written, a
 /// run with none reads zeros (count 0, no commander, digest 0).
@@ -59,7 +59,7 @@ impl Stamp {
         }
     }
 
-    /// The stamp as one JSON object: `{"picker": 1, "per_deck": [..],
+    /// The stamp as one JSON object: `{"picker": 2, "per_deck": [..],
     /// "commander": [..], "digest": "<16 hex>"}`.
     pub fn json(&self) -> String {
         let list = |v: Vec<String>| v.join(", ");
@@ -101,7 +101,7 @@ mod tests {
         );
         assert_eq!(
             none.json(),
-            "{\"picker\": 1, \"per_deck\": [0, 0, 0, 0], \"commander\": [false, false, false, false], \"digest\": \"0000000000000000\"}"
+            "{\"picker\": 2, \"per_deck\": [0, 0, 0, 0], \"commander\": [false, false, false, false], \"digest\": \"0000000000000000\"}"
         );
     }
 
