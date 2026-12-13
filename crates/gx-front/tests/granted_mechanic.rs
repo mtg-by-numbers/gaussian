@@ -96,3 +96,19 @@ fn a_mechanic_that_is_not_a_trigger_keeps_the_refusal() {
         "Change::GrantAbility"
     );
 }
+
+/// CR 702.116a, 113.10, 613.1f: myriad lowers to the bare keyword (its trigger
+/// is built by the compile for each holder), so a grant of it is a granted
+/// keyword ability, bare or under a presentation.
+#[test]
+fn granted_myriad_lowers_to_the_keyword_ability() {
+    use gx_ir::keyword::Keyword;
+    let got = granted(&mech("Myriad", None)).unwrap_or_else(|e| panic!("myriad: {e}"));
+    assert!(matches!(got, Ability::Keyword(Keyword::Myriad)), "{got:?}");
+    let wrapped = format!(
+        r#"{{"kind":"WithPresentation","args":{{"ability":{},"presentation":null}}}}"#,
+        mech("Myriad", None)
+    );
+    let got = granted(&wrapped).unwrap_or_else(|e| panic!("myriad: {e}"));
+    assert!(matches!(got, Ability::Keyword(Keyword::Myriad)), "{got:?}");
+}

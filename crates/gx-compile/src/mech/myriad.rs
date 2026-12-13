@@ -116,15 +116,13 @@ fn text() -> String {
     l.join("\n")
 }
 
-/// Pushes one myriad trigger onto `row` (CR 702.116a, 702.116b).
-pub(crate) fn keyword(row: &mut Row) -> Result<(), Refusal> {
-    if row.triggers.len() == usize::from(MAX_TRIGGERS) {
-        return Err("engine:triggers per face".into());
-    }
+/// The trigger row of one myriad instance (CR 702.116a): printed on a card
+/// ([`keyword`]) or granted to it (CR 113.10, `layout::granted`).
+pub(crate) fn trigger_row() -> Result<TriggerRow, Refusal> {
     let pf = gx_prog::filter::Filter::ANY;
     let mut words = vec![0u32; pf.words()];
     pf.encode(&mut words);
-    row.triggers.push(TriggerRow {
+    Ok(TriggerRow {
         on: On::Attacks,
         seat: seat::ANY,
         this: this::SOURCE,
@@ -134,6 +132,14 @@ pub(crate) fn keyword(row: &mut Row) -> Result<(), Refusal> {
         // 1 set register (`s0`, high nibble), 8 scalar registers.
         regs: (1 << 4) | 8,
         ..TriggerRow::default()
-    });
+    })
+}
+
+/// Pushes one myriad trigger onto `row` (CR 702.116a, 702.116b).
+pub(crate) fn keyword(row: &mut Row) -> Result<(), Refusal> {
+    if row.triggers.len() == usize::from(MAX_TRIGGERS) {
+        return Err("engine:triggers per face".into());
+    }
+    row.triggers.push(trigger_row()?);
     Ok(())
 }

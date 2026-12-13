@@ -154,3 +154,61 @@ fn real_cards_granting_a_trigger_mechanic_compile() {
     .expect("faces decode");
     assert_eq!(seen, oids.len(), "every card is in the release");
 }
+
+/// CR 702.116a, 113.10, 613.1f: a static that grants myriad compiles the
+/// myriad trigger row (its own attack row, the grantee its source), named by a
+/// layer-6 `GrantTrigger`; a second grant of it shares that row.
+#[test]
+fn a_static_grant_of_myriad_compiles_its_trigger_row() {
+    let myriad = || grant(Ability::Keyword(gx_ir::keyword::Keyword::Myriad));
+    let r = compile(&card(vec![myriad()]), &Subtypes::default()).expect("compiles");
+    assert_eq!(r.own_triggers, 0);
+    assert_eq!(r.triggers.len(), 1);
+    assert_eq!(r.triggers[0].on, On::Attacks);
+    assert!(r.triggers[0].ops.len() > 8, "the myriad routine, not an inert row");
+    assert_eq!(r.statics[0].parts[0].op, Op::GrantTrigger(0));
+    let r = compile(&card(vec![myriad(), myriad()]), &Subtypes::default()).expect("compiles");
+    assert_eq!(r.triggers.len(), 1);
+    assert_eq!(r.statics[1].parts[0].op, Op::GrantTrigger(0));
+}
+
+/// Real cards that grant myriad (a static, an equipment, a creature's
+/// until-end-of-turn effect) lower and compile; the first three carry the
+/// layer-6 `GrantTrigger` part.
+#[test]
+fn real_cards_granting_myriad_compile() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("granted_trigger: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema types");
+    let oids = [
+        ("24e39d26-6a2b-461e-b194-bda575bcf898", true),
+        ("8d035688-089f-4d5c-bcad-9140a6c1681b", true),
+        ("9c329f3d-4d0a-4012-8aa6-92afdd120a52", true),
+        ("3ceffadd-c32d-4508-b307-e03bf3c8e7b8", false),
+        ("eee99fdc-b116-4f06-9f9f-7b7dda5743c1", false),
+    ];
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        let Some(&(_, statik)) = oids.iter().find(|(id, _)| f.oracle_id.starts_with(id)) else {
+            return;
+        };
+        if f.layout != "normal" || !f.pool {
+            return;
+        }
+        seen += 1;
+        let lowered = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{}: {e:?}", f.oracle_id));
+        let row = compile(&lowered.card, &Subtypes::default())
+            .unwrap_or_else(|e| panic!("{}: {e}", f.oracle_id));
+        let grants = row
+            .statics
+            .iter()
+            .flat_map(|s| &s.parts)
+            .any(|p| matches!(p.op, Op::GrantTrigger(_)));
+        assert_eq!(grants, statik, "{}", f.oracle_id);
+    })
+    .expect("faces decode");
+    assert_eq!(seen, oids.len(), "every card is in the release");
+}
