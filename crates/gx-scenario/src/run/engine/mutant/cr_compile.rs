@@ -124,6 +124,7 @@ impl super::Mutation {
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
             Self::DefenderToughness(m) => super::defender_toughness::toggle(m),
             Self::Cr702RealA(m) => super::cr_702_real_a::toggle(m),
+            Self::DrawUpTo(m) => Some(super::draw_up_to::toggle(m)),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),
             Self::EngAgainCompile(m) => Some(super::eng_again_compile::toggle(m)),
             Self::EngGrantedMechanic(m) => Some(super::eng_granted_mechanic::toggle(m)),

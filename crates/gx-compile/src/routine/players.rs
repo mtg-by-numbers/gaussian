@@ -217,6 +217,10 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             }
         }
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
+        Effect::DrawUpTo { player: p, n } => Effect::DrawUpTo {
+            player: player(p, k, r),
+            n: number(n, k, r),
+        },
         Effect::Mill(p, n) => Effect::Mill(set(p, k, r), number(n, k, r)),
         Effect::GainLife(p, n) => Effect::GainLife(set(p, k, r), number(n, k, r)),
         Effect::LoseLife(p, n) => Effect::LoseLife(set(p, k, r), number(n, k, r)),

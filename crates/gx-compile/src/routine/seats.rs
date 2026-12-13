@@ -247,3 +247,12 @@ fn except_seat(
     }
     Ok(())
 }
+
+/// Whether `e` is one of the four instructions [`super::seat_line`] emits for
+/// each seat: a draw, a mill, a life gain or a life loss.
+pub(super) fn is_seat_line(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::Draw(..) | Effect::Mill(..) | Effect::GainLife(..) | Effect::LoseLife(..)
+    )
+}

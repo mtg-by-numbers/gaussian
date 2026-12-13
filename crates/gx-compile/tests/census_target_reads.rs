@@ -629,7 +629,6 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
         }
         Effect::CreateShield(x) => filter(&x.sources, seen),
-        Effect::PlayHidden { .. } => {}
         Effect::Reflexive { body, .. } => effects(&body.effects, seen),
         Effect::PutFromHand { filter: f, .. } => filter(f, seen),
         Effect::ReturnAfter { objects, until } => {
@@ -662,7 +661,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
         }
         Effect::PutAttacking { from } => filter(from, seen),
-        Effect::PutSelfAttacking { .. } => {}
+        Effect::PlayHidden { .. } | Effect::PutSelfAttacking { .. } => {}
+        Effect::DrawUpTo { player, .. } => player_ref(*player, seen),
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
