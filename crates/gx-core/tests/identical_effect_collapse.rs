@@ -1,6 +1,7 @@
 //! A source and ability that make a layer-4 effect identical to one they
 //! already made on the same object drop the older record, unless another
-//! layer-4 effect was stamped between the two (CR 613.7, 611.2a; the effect is
+//! effect in a layer it writes stands in the way (stamped between the two, or
+//! a static that may read what it adds; CR 613.7, 613.8c, 611.2a; the effect is
 //! idempotent, so the result is unchanged). The p11 canon-random game 33
 //! activated one "becomes a creature" ability 33 times and stalled the view
 //! at `chars::dep::MAX` records (a counted capacity stall).
@@ -18,14 +19,14 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{Ability, Spell, Timing};
 use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{Event, EventKind as K, open_mark, rollback};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, layer};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -39,6 +40,16 @@ const G_FILLER: u16 = 3;
 const RT_BECOME: u16 = 200;
 /// A routine only the test's own records use: another layer-4 effect.
 const RT_OTHER: u16 = 201;
+/// A static that reads the type the shaper adds and sets types (layer 4).
+const RT_READER: u16 = 202;
+/// A static that grants a keyword to every permanent (layer 6, not written by
+/// the shaper's record).
+const RT_QUIET: u16 = 203;
+/// Permanents whose one static is `RT_READER` and `RT_QUIET`.
+const G_READER: u16 = 4;
+const G_QUIET: u16 = 5;
+const READER: [Static; 1] = [Static { routine: RT_READER, parts: 1, zones: 0 }];
+const QUIET: [Static; 1] = [Static { routine: RT_QUIET, parts: 1, zones: 0 }];
 
 const DECK: [u16; 20] = [G_FILLER; 20];
 
@@ -94,7 +105,37 @@ impl Program for Book {
         (routine == RT_BECOME).then(|| self.shape())
     }
 
+    fn statics(&self, card: u16, _face: u8) -> &[Static] {
+        match card {
+            G_READER => &READER,
+            G_QUIET => &QUIET,
+            _ => &[],
+        }
+    }
+
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        let wide = |layer, op, arg| Part {
+            ext: 0,
+            layer,
+            op,
+            arg,
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: Filter {
+                self_only: false,
+                types_any: 1 << 1,
+                ctl: Rel::Any,
+                other: false,
+                attached: false,
+            },
+        };
+        match (routine, i) {
+            (RT_READER, 0) => return Some(wide(layer::L4, Op::SetTypes, 1 << 3)),
+            (RT_QUIET, 0) => return Some(wide(layer::L6, Op::AddKeywords, 1)),
+            _ => {}
+        }
         (matches!(routine, RT_BECOME | RT_OTHER) && i == 0).then_some(Part {
             ext: 0,
             layer: layer::L4,
@@ -256,14 +297,20 @@ impl World {
 
     /// A raw layer-4 record of routine `RT_OTHER` on `scope` (another source).
     fn add_other(&mut self, scope: ObjRef) {
+        self.add_record(scope, RT_OTHER, [0; 3]);
+    }
+
+    /// A raw indefinite layer-4 record of `routine` with `regs` on `scope`.
+    fn add_record(&mut self, scope: ObjRef, routine: u16, regs: [i16; 3]) {
         let k = (0..self.g.ce.len())
             .find(|&k| self.g.ce_free[k / 32] & (1 << (k % 32)) != 0)
             .expect("a free record");
         let mut r = CeRecord {
             src: scope.to_u32(),
             scope: scope.to_u32(),
-            routine: RT_OTHER,
+            routine,
             part: 0,
+            regs,
             dur_kind: dur::INDEFINITE,
             ..CeRecord::ZERO
         };
@@ -305,4 +352,81 @@ fn another_layer_four_effect_between_two_repeats_keeps_both() {
     w.activate();
     assert_eq!(w.live(RT_BECOME), 2, "both stay");
     assert_eq!(w.live(RT_OTHER), 1);
+}
+
+/// An older static that reads the added type (CR 613.8c) keeps both: the
+/// second record must apply after it, as the first did before it.
+#[test]
+fn an_older_static_that_reads_the_added_type_keeps_both() {
+    let mut w = World::new();
+    w.put(G_READER, 0);
+    w.put(G_SHAPER, 0);
+    w.activate();
+    w.activate();
+    assert_eq!(w.live(RT_BECOME), 2, "both stay");
+}
+
+/// An object that is a copy of the reader has its static (CR 707.2) though its
+/// own card has none, and its record is scoped to another object than the one
+/// the effect changes: both stay.
+#[test]
+fn a_copy_of_the_reader_keeps_both() {
+    let mut w = World::new();
+    let copy = w.put(G_FILLER, 0);
+    w.put(G_SHAPER, 0);
+    let value = G_READER as i16;
+    w.add_record(copy, gx_view::ce::BUILTIN_ENTRY_COPY_ROUTINE, [value, 0, 0]);
+    w.activate();
+    w.activate();
+    assert_eq!(w.live(RT_BECOME), 2, "both stay");
+}
+
+/// A static that comes between two repeats keeps both (CR 613.7).
+#[test]
+fn a_static_between_two_repeats_keeps_both() {
+    let mut w = World::new();
+    w.put(G_SHAPER, 0);
+    w.activate();
+    w.put(G_READER, 0);
+    w.activate();
+    assert_eq!(w.live(RT_BECOME), 2, "both stay");
+}
+
+/// A static that works only in a layer the record does not write leaves the
+/// collapse alone, so the pool still does not fill.
+#[test]
+fn a_static_in_another_layer_still_collapses() {
+    let mut w = World::new();
+    w.put(G_QUIET, 0);
+    w.put(G_SHAPER, 0);
+    for _ in 0..40 {
+        w.activate();
+    }
+    assert_eq!(w.live(RT_BECOME), 1, "one record after 40 runs");
+}
+
+/// A live record of the same routine with other values is not the one the
+/// activation makes again: both stay.
+#[test]
+fn other_values_keep_both() {
+    let mut w = World::new();
+    let shaper = w.put(G_SHAPER, 0);
+    w.add_record(shaper, RT_BECOME, [5, 0, 0]);
+    w.activate();
+    assert_eq!(w.live(RT_BECOME), 2, "both stay");
+}
+
+/// A rollback past the second activation brings the older record back.
+#[test]
+fn a_rollback_restores_the_older_record() {
+    let mut w = World::new();
+    w.put(G_SHAPER, 0);
+    w.activate();
+    let snap = *w.g;
+    let m = open_mark::<J, Log, St>(&mut *w.g, &w.log).unwrap();
+    w.activate();
+    assert_eq!(w.live(RT_BECOME), 1);
+    rollback::<J, Log, St>(&mut w.g, &mut w.d, &mut w.log, m, &mut [], &[]).unwrap();
+    assert!(*w.g == snap, "the older record is back, byte for byte");
+    assert_eq!(w.live(RT_BECOME), 1);
 }

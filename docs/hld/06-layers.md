@@ -264,6 +264,19 @@ for each binary digit of `n`, each with its own amounts in `regs`. Additions in 
 commute (613.4c), so no P/T moves, and 16 sets become at most 5. Other effects
 that fill the pool, and a full record table, are a counted staging stall.
 
+A repeated indefinite effect (same source, routine, part, scope, controller and
+values) ends its older record when the part list only sets states and has a
+layer-4 part (`end_superseded`, #3203), so a source that animates a permanent
+again and again holds one record, not one for each activation. The older record
+stays when another live effect has a part in a layer the record writes and either
+was stamped after the older record or has a scope that may read a characteristic
+(a filter that is not its source alone): a record, or a static that functions now
+(`exec::effect::guard`). With two records the order is the first, the other
+effect, the second (613.7, 613.8c); with one it is the other effect last, so the
+result could differ. A copy effect on the board refuses too. Known gap: a static
+that is off at the time of the repeat and returns later with its older timestamp
+is not seen.
+
 A rules-only effect over a live set (`Recipient::Live`, `ADD_EFFECT` with the
 `LIVE_SCOPE` bit; 611.2c) makes an unlocked record instead: `scope` none, the
 `locked` flag clear, no set copied, and the part carries the five tests of
