@@ -158,9 +158,6 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         let (n, live) = (cx.seats().min(8), cx.live_mask());
         // "Target opponent": all but the controller's seat (CR 102.2, 115.1c).
         let live = spec.seats(live, by);
-        // Test-only wrong engine: "target opponent" also lists its own
-        // controller (CR 115.1c, 602.3).
-        let live = live | u8::from(gx_state::mutant::on("opponent-target-names-self")) << by;
         for s in 0..n as u32 {
             // CR 702.11c: an opponent's spell or ability can't target a seat
             // with hexproof.

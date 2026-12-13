@@ -1,6 +1,6 @@
 # A discard that a replacement turned into an exile is still a discard, and
 # the rest of the same effect finds the card as the new object it became in
-# exile (CR 400.7k, 400.7j, 702.35a). A real sorcery that makes a target player
+# exile (CR 400.7j, 702.35a). A real sorcery that makes a target player
 # discard two cards and then draw as many as they discarded this way (Oracle
 # id 619ef7e1-33cd-4470-a1d4-83c5f1f5c31e) is cast by p1 on itself. Its hand
 # holds a real instant with madness {R} (Oracle id
@@ -9,8 +9,8 @@
 # cost. The land goes to the graveyard and the madness card to exile, and p1
 # draws two, not one: the card that left for exile is in the set.
 scenario a-madness-card-discarded-by-an-effect-is-found-in-exile
-cites 400.7k 400.7j
-source cr-rule 400.7k
+cites 400.7j 702.35a
+source cr-rule 400.7j
 seats 4
 format commander
 tag zone madness discard oracle
