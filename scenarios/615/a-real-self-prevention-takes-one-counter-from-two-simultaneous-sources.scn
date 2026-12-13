@@ -1,7 +1,6 @@
 # Four seats. A real creature (Oracle id 1755b3d4-0e40-40c4-b913-0960d55d411b)
-# prevents damage to itself and loses one +1/+1 counter. Two blockers deal
-# combat damage to it at the same time: all of it is prevented and one counter
-# is removed, not one for each source (CR 615.5, 615.13).
+# prevents damage to itself and loses a +1/+1 counter: two blockers dealing
+# combat damage together are one event, one counter goes (CR 615.5, 615.13).
 scenario a-real-self-prevention-takes-one-counter-from-two-simultaneous-sources
 cites 615.5
 source cr-rule 615.5
@@ -16,7 +15,6 @@ card p1 battlefield "Stand-in Tiger" as @tiger counter +1/+1 5
 card p2 battlefield "Moss Bear" as @b1
 card p2 battlefield "Moss Bear" as @b2
 turn p1 begin-combat number 3
-priority p1
 
 [actions]
 p1 pass

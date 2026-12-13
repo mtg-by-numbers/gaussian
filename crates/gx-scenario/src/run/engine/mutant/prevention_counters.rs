@@ -17,8 +17,7 @@ group! {
     /// A removal rider skips damage that can't be prevented, though the
     /// replacement still applies to it (wrong, CR 615.12, 615.5).
     UnpreventableSkipped,
-    /// Each source of simultaneous damage on one permanent takes its own
-    /// counter change, not one for the whole event (wrong, CR 615.5, 615.13).
+    /// Each simultaneous source takes its own counter (wrong, CR 615.5).
     OneChangePerSource,
 }
 

@@ -78,8 +78,7 @@ pub(super) fn prevent_and_change(
         amount(&ev)
     };
     match affected(&ev) {
-        // The change is one for every simultaneous damage on the object: the
-        // earlier row already holds it.
+        // One change for all simultaneous damage: an earlier row holds it.
         Affected::Obj(_) if change_staged => rows.remove(at),
         Affected::Obj(obj) => {
             let n = n.saturating_add(absorb_simultaneous(rows, at, obj, put));
@@ -153,9 +152,8 @@ pub(super) fn staged_change(rows: &Rows<'_>, at: usize, obj: u32) -> bool {
     })
 }
 
-/// Removes the other preventable damage rows after `at` on `obj` (the same
-/// application prevents them) and returns their damage when `sum`, else 0.
-/// Unpreventable damage stays (CR 615.12).
+/// Removes the later preventable damage rows on `obj` (this application
+/// prevents them); returns their damage when `sum`. Unpreventable stays.
 pub(super) fn absorb_simultaneous(rows: &mut Rows<'_>, at: usize, obj: u32, sum: bool) -> u32 {
     if per_source() {
         return 0;
