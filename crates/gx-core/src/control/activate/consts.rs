@@ -54,6 +54,10 @@ pub mod stage {
     /// paid, a `Choose` decision each ([`super::flex`]), before the targets.
     /// A new number, so no earlier frame changes meaning.
     pub const ANNOUNCE: u16 = 10;
+    /// 602.2b, 601.2b, 700.2a: the mode of a modal ability, chosen before
+    /// its costs are announced and its targets chosen ([`super::modes`]).
+    /// A new number, so no earlier frame changes meaning.
+    pub const MODE: u16 = 11;
     /// 602.2b, 601.2i (605.3b: a mana ability's effect).
     pub const COMMIT: u16 = 8;
 }

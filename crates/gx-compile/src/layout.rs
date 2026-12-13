@@ -111,6 +111,12 @@ pub struct AbilityRow {
     pub zone: u8,
     /// Its up-to target mask (CR 601.2c, 602.2b; [`upto`]).
     pub up_to: u16,
+    /// How many modes it chooses one of as it is activated (CR 602.2b,
+    /// 700.2a); 0 when it is not modal.
+    pub modes: u8,
+    /// A modal ability's first target index of each mode, then the total
+    /// (CR 700.2c); empty when it is not modal.
+    pub mode_targets: Vec<u8>,
     /// Its target-count mask: the words whose number the announced X bounds
     /// (CR 601.2c, 602.2b, 107.3a; [`upto::counts`]).
     pub counts: u16,

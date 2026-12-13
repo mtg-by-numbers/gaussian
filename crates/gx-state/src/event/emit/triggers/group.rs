@@ -14,7 +14,6 @@
 //! run and takes its own LKI references.
 
 use super::*;
-use crate::event::push_ability::ACTIVATED;
 
 /// High-byte tag identifying an event-group handle word in a triggered
 /// ability's `choices` pool run.
@@ -45,11 +44,13 @@ pub const MAX_TAG_WORDS: usize = 2;
 /// The tag words of stack ability `si`'s `choices` run: a run of
 /// [`MAX_TAG_WORDS`] words at most, holding its [`MODE_TAG`] word, its
 /// event-group word ([`GROUP_TAG`]) or both (CR 603.3c, 700.2a). `None` for a
-/// stack object that is not a triggered ability, has no run, or holds a run of
-/// another shape.
+/// stack object that is not an ability, has no run, or holds a run of
+/// another shape. An activated ability's modal pick is a [`MODE_TAG`] word of
+/// its run too (CR 602.2b, 700.2a); no other word of an activated run carries
+/// a tag byte, so the tag search finds only that.
 fn tag_run<'a>(slots: &[Slot], choices: &'a [u32], si: usize) -> Option<(usize, &'a [u32])> {
     let s = slots.get(si)?;
-    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 || s.choice_at == 0 {
+    if s.stack_source == 0 || s.choice_at == 0 {
         return None;
     }
     let (first, count) = stack_word::run(s.choice_at)?;

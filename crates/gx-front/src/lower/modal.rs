@@ -33,7 +33,7 @@
 //! budget, else `max`), every copy with its own targets and marked as the same as
 //! the one before; more than [`MAX_MODES`] copies refuse by name. A weight other
 //! than 1 needs a budget.
-//! An activated modal ability keeps today's `ModeSelection`.
+//! An activated ability whose cost is paid first and whose modes are chosen as it is activated lowers like a triggered one (CR 602.2b, 700.2).
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -59,7 +59,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/9";
+pub const VERSION: &str = "modal/10";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -73,7 +73,7 @@ pub fn spell(x: &Value) -> Option<Result<Ability, Refusal>> {
     Some(lower(x, modes, true).map(Ability::Spell))
 }
 
-/// The body a `Triggered` ability's arguments `x` whose announcement has
+/// The body a `Triggered` or `Activated` ability's arguments `x` whose announcement has
 /// "choose one" modes lower to (CR 603.3c), or `None` when the announcement
 /// has no modes (`super::ability::triggered`).
 pub fn trigger(x: &Value) -> Option<Result<Body, Refusal>> {

@@ -821,6 +821,12 @@ are always offered.
   not chosen and ends past the last chosen one. Target `i` keeps its index
   `i` in the stack object's targets run and in register `ri`, so a routine
   reads its mode's targets from the registers whichever mode ran.
+- **Activated abilities.** A modal activated ability (CR 602.2b) has its mode asked
+  in the `Activate` frame's own stage (`activate::modes`, stage 11), after the ability is
+  on the stack and before the cost announcement and the targets: the same listing
+  test, the pick written as a mode word of the ability's choice run, and the cursor
+  set on the mode's first target. The compiled row carries `modes` and `mode_targets`
+  like a trigger's. A pick of several modes in an activation is not built.
 - **Resolution.** The recheck loads and tests the range only. "Has targets, none
   legal" counts the range, so a mode with none is never countered for another
   mode's targets.

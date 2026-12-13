@@ -1,0 +1,52 @@
+# A real artifact (Oracle id 49c0aac5-d650-4ada-a194-3bf77f104bc1) has an
+# activated ability costing {2} and a sacrifice, then "choose one": cloak the
+# top card, goad a creature, or draw a card. Choosing the draw mode asks for no
+# target (CR 700.2c): the ability is on the stack at once, the artifact is
+# sacrificed as a cost, and the card is drawn when the ability resolves.
+# Four seats.
+scenario an-activated-mode-without-a-target-asks-for-none
+cites 700.2c
+source cr-rule 700.2c
+seats 4
+format commander
+tag activate modes cost oracle multiplayer
+def "Stand-in Relic" oracle 49c0aac5-d650-4ada-a194-3bf77f104bc1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Relic" as @relic
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @relic
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+count p1 hand 0
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 priority main1
+zone @relic graveyard
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

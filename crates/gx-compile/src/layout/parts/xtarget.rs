@@ -23,6 +23,23 @@ pub(in crate::layout) fn announces_x(l: &spell::Leg) -> bool {
     )
 }
 
+/// Whether the leg `l` writes a number into the ability's choice run as it is
+/// announced or paid (`gx-core::control::activate::costs::records_x`).
+fn records_x(l: &spell::Leg) -> bool {
+    use gx_prog::spell_legs as k;
+    announces_x(l)
+        || matches!(
+            l.kind,
+            k::RECORD_PAID
+                | leg::SACRIFICE_OTHER_POWER
+                | k::SACRIFICE_POWER
+                | k::SACRIFICE_TOUGHNESS
+                | k::SACRIFICE_OTHER_TOUGHNESS
+                | k::SACRIFICE_MANA_VALUE
+                | k::SACRIFICE_OTHER_MANA_VALUE
+        )
+}
+
 /// A spell's targets: none may read the triggering event's player (CR 603.2).
 pub(in crate::layout) fn spell_targets(
     ts: &[IrTarget],
@@ -52,15 +69,38 @@ fn reads(ts: &[spell::Target]) -> bool {
 /// `{X}` the activator announces first (CR 602.2b, 601.2b).
 pub(in crate::layout) fn ability_targets(
     ts: &[IrTarget],
-    legs: &[spell::Leg],
+    (legs, in_modal): (&[spell::Leg], bool),
     st: &Subtypes,
 ) -> Result<(Vec<spell::Target>, u16), Refusal> {
-    let (out, extra) = targets(ts, Site::Other, false, st)?;
+    let (out, extra) = targets(ts, Site::Other, in_modal, st)?;
     if reads(&out) && !legs.iter().any(announces_x) {
         return Err(NUMBER.into());
     }
     no_event_player(&out)?;
     Ok((out, extra))
+}
+
+/// Refuses a modal ability (`modes` above 0) whose cost records a number: its
+/// choice run holds the mode word or that number, never both (CR 601.2b).
+fn refuse_recorded(modes: u8, legs: &[spell::Leg]) -> Result<(), Refusal> {
+    if modes > 0 && legs.iter().any(records_x) {
+        return Err("engine:modes with a recorded number".into());
+    }
+    Ok(())
+}
+
+/// A modal activated ability's mode count and offsets (CR 602.2b, 700.2c),
+/// then its targets as [`ability_targets`] judges them, a mode's reading no X.
+pub(in crate::layout) fn ability_modal_targets(
+    body: &gx_ir::effect::Body,
+    legs: &[spell::Leg],
+    st: &Subtypes,
+) -> Result<(u8, Vec<u8>, Vec<spell::Target>, u16), Refusal> {
+    let (modes, offsets) = super::trigger_modes(body, body.targets.len())?;
+    let (out, extra) = ability_targets(&body.targets, (legs, modes > 0), st)?;
+    modal_check(modes, &out)?;
+    refuse_recorded(modes, legs)?;
+    Ok((modes, offsets, out, extra))
 }
 
 /// A triggered ability's targets: none may read X, which a trigger does not
@@ -84,4 +124,28 @@ pub(in crate::layout) fn modal_check(modes: u8, ts: &[spell::Target]) -> Result<
         return Err(NUMBER.into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_modal_ability_with_a_recorded_number_refuses() {
+        let l = |kind| spell::Leg {
+            kind,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        };
+        let x = [l(leg::SACRIFICE_SELF), l(leg::X_MANA)];
+        assert!(refuse_recorded(2, &x).is_err());
+        assert!(refuse_recorded(0, &x).is_ok());
+        assert!(refuse_recorded(2, &x[..1]).is_ok());
+        for k in [
+            gx_prog::spell_legs::RECORD_PAID,
+            gx_prog::spell_legs::SACRIFICE_POWER,
+        ] {
+            assert!(refuse_recorded(3, &[l(k)]).is_err(), "{k}");
+        }
+    }
 }

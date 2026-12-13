@@ -183,7 +183,7 @@ fn triggered_choose_one_lowers() {
 /// Unsupported surcharges, invalid counts on triggers, and activated modal
 /// abilities refuse cleanly by name.
 #[test]
-fn refusals_match_shape_and_activated_keeps_mode_selection() {
+fn refusals_match_shape_and_activated_lowers() {
     let opts = vec![mode(&[], GAIN), mode(&[], DRAW), mode(&[], GAIN)];
     // Non-mana surcharge refuses `shape:modes surcharge`.
     let discard = r#"{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]}"#;
@@ -212,7 +212,7 @@ fn refusals_match_shape_and_activated_keeps_mode_selection() {
         "limits":{{}}}}}}"#
     ));
     assert_eq!(refusal(ability::ability(&trig2)), "shape:modes count");
-    // Activated modal ability keeps `ModeSelection`.
+    // An activated modal ability lowers like a triggered one (CR 602.2b).
     let m1 = modes_obj(&opts, 1, 1, "null");
     let act = json(&format!(
         r#"{{"kind":"Activated","args":{{"announcement":{{"modes":{m1},"targets":[]}},
@@ -220,5 +220,5 @@ fn refusals_match_shape_and_activated_keeps_mode_selection() {
         "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},
         "origin":"Ordinary"}}}}"#
     ));
-    assert_eq!(refusal(ability::ability(&act)), "ModeSelection");
+    assert!(ability::ability(&act).is_ok());
 }

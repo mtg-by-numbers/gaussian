@@ -12,6 +12,7 @@ use gx_scenario::{ledger, run};
 fn mutation(name: &str) -> Mutation {
     Mutation::all()
         .map(|(m, _)| m)
+        .chain(Mutation::scoped().map(|(m, _, _)| m))
         .find(|m| format!("{m:?}").contains(name))
         .unwrap_or_else(|| panic!("no mutation {name}"))
 }

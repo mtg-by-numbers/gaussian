@@ -22,6 +22,7 @@
 //! Cost: a row whose ability is a stub or a compiled trigger with no target
 //! and no mode pays one program lookup at placement; nothing runs per event.
 
+use gx_prog::spell::Spell;
 use gx_prog::spell::Trigger;
 use gx_state::event::emit::MODE_TAG;
 use gx_state::event::{
@@ -86,7 +87,7 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     if t.effect.modes > 0 {
         for m in 0..u32::from(t.effect.modes) {
-            if mode_viable(cx, &t, m, u16::MAX, by)? {
+            if mode_viable(cx, &t.effect, m, u16::MAX, by)? {
                 return Ok(true);
             }
         }
@@ -100,15 +101,11 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// (CR 700.2c, `Program::mode_targets`), at most 8.
 fn mode_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    t: &Trigger<'_>,
+    t: &Spell<'_>,
     m: u32,
 ) -> core::ops::Range<usize> {
     let prog = cx.env.derive.prog;
-    modes::target_range(
-        prog.mode_targets(t.effect.routine),
-        t.effect.targets.len().min(8),
-        m,
-    )
+    modes::target_range(prog.mode_targets(t.routine), t.targets.len().min(8), m)
 }
 
 /// Whether every target of mode `m` of `t` has a legal candidate for `by`
@@ -116,9 +113,9 @@ fn mode_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// the mode is not one the trigger's source already chose within the
 /// trigger's mode memory ("choose one that hasn't been chosen [this turn]",
 /// CR 700.2b; [`chosen_modes`]).
-fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    t: &Trigger<'_>,
+    t: &Spell<'_>,
     m: u32,
     slot: u16,
     by: (u8, u32),
@@ -127,21 +124,14 @@ fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     let rg = mode_targets(cx, t, m);
-    let up_to = cx.env.derive.prog.up_to_targets(t.effect.routine);
-    for (off, spec) in t
-        .effect
-        .targets
-        .get(rg.clone())
-        .unwrap_or(&[])
-        .iter()
-        .enumerate()
-    {
+    let up_to = cx.env.derive.prog.up_to_targets(t.routine);
+    for (off, spec) in t.targets.get(rg.clone()).unwrap_or(&[]).iter().enumerate() {
         let i = rg.start + off;
         if upto::optional(up_to, i) {
             continue;
         }
         let found = if spec.filter.needs & gx_prog::filter::needs::TARGETS != 0 {
-            joint::feasible_at(cx, t.effect.targets, i, (slot, by))?
+            joint::feasible_at(cx, t.targets, i, (slot, by))?
         } else {
             first_candidate(cx, spec, slot, by)?.is_some()
         };
@@ -150,7 +140,7 @@ fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     if upto::has_required_distinct_in(up_to, rg.clone()) {
-        return joint::distinct_words(cx, t.effect.targets, rg, up_to, 0, slot, by);
+        return joint::distinct_words(cx, t.targets, rg, up_to, 0, slot, by);
     }
     Ok(true)
 }
@@ -159,19 +149,19 @@ fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// `None` for a trigger with no memory (`Program::mode_history`).
 fn chosen_modes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    t: &Trigger<'_>,
+    t: &Spell<'_>,
     source: u32,
 ) -> Option<(u16, u16)> {
-    let id = crate::marks::modes_link(cx.env.derive.prog.mode_history(t.effect.routine))?;
+    let id = crate::marks::modes_link(cx.env.derive.prog.mode_history(t.routine))?;
     Some((id, crate::marks::link_value(cx.g, source, id)))
 }
 
 /// Marks mode `m` chosen on `source` when the trigger remembers its modes
 /// (CR 700.2b): one `LinkSet` of the mode bits so far. A source gone from its
 /// zone is a new object hereafter (CR 400.7): nothing is marked.
-fn mark_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn mark_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    t: &Trigger<'_>,
+    t: &Spell<'_>,
     source: u32,
     m: u32,
 ) -> Result<(), StepError> {
@@ -194,11 +184,11 @@ fn mark_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// 700.2a).
 fn any_mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    t: &Trigger<'_>,
+    t: &Spell<'_>,
     slot: u16,
     by: (u8, u32),
 ) -> Result<bool, StepError> {
-    for m in 0..u32::from(t.effect.modes) {
+    for m in 0..u32::from(t.modes) {
         if mode_viable(cx, t, m, slot, by)? {
             return Ok(true);
         }
@@ -254,7 +244,7 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         let Some((o, by, t)) = top(cx) else {
             return Ok(Stage::Done);
         };
-        if any_mode_viable(cx, &t, o.slot, by)? {
+        if any_mode_viable(cx, &t.effect, o.slot, by)? {
             return Ok(Stage::Ask(by.0));
         }
         return removed(cx, f, o);
@@ -394,7 +384,7 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             return Ok(());
         };
         for m in 0..u32::from(t.effect.modes) {
-            if (mode_viable(cx, &t, m, o.slot, by)?
+            if (mode_viable(cx, &t.effect, m, o.slot, by)?
                 || gx_state::mutant::on("trigger-mode-listed-without-target"))
                 && !sink.push(code(class::CHOOSE, m))
             {
@@ -436,11 +426,11 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let m = arg_of(action);
         if class_of(action) != class::CHOOSE
             || m >= u32::from(t.effect.modes)
-            || !mode_viable(cx, &t, m, o.slot, by)?
+            || !mode_viable(cx, &t.effect, m, o.slot, by)?
         {
             return Err(StepError::OutOfRange);
         }
-        mark_mode(cx, &t, by.1, m)?;
+        mark_mode(cx, &t.effect, by.1, m)?;
         write_mode(cx, o, MODE_TAG | 1u32 << m)?;
         let first = {
             let prog = cx.env.derive.prog;
@@ -508,7 +498,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// source-LKI snapshot when either is there — so neither is clobbered
 /// (D-ARCH1). A run that already exists is released and rewritten at its new
 /// length: `StackWord` rewrites only a run of the count it is given.
-fn write_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn write_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     word: u32,
