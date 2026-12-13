@@ -341,6 +341,11 @@ pub fn fill_printed(
             && s.zone != gx_state::zone::hand(usize::from(s.owner())))
     {
         c.printed = prog.printed_abilities(s.card, s.face);
+        // Engine point (CR 702.77b): reinforce is lost in a library and on the
+        // battlefield (zone numbers 3k).
+        if s.zone % 3 == 0 && gx_state::mutant::on("reinforce-lost-in-library-and-battlefield") {
+            c.printed &= !pf::atom::printed::REINFORCE;
+        }
     }
 }
 

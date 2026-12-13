@@ -80,7 +80,9 @@ where
     let Some(e) = chars::get(&v, si) else {
         return Some((obj.to_u32(), 0));
     };
-    if s.status & status::PHASED_OUT != 0 || e.controller() != seat || !chars::has(&e, kw::EXALTED)
+    if s.status & status::PHASED_OUT != 0
+        || (e.controller() != seat && !exalted_point())
+        || !chars::has(&e, kw::EXALTED)
     {
         return Some((obj.to_u32(), 0));
     }
@@ -154,4 +156,11 @@ where
     }
     let batch = next_batch(g)?;
     pend::<J, L, G>(g, d, log, seat, (attacker, 0), DECAYED_ATTACK, batch)
+}
+
+/// Engine point (CR 702.83a): exalted hears every player's lone attacker, not
+/// only its controller's. Debug builds only.
+#[cold]
+fn exalted_point() -> bool {
+    gx_state::mutant::on("exalted-any-controller")
 }
