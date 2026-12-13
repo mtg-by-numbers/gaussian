@@ -1,0 +1,69 @@
+//! What `end_superseded` reads of the other effects on the board before it
+//! lets a repeated record replace its older twin (CR 613.7, 613.8c; 06
+//! "Layers").
+//!
+//! Two records of one effect apply in order: the older one, then whatever was
+//! stamped after it (a record, or a static whose source came in later), then
+//! the newer one. One record applies at the newer place only. The two agree
+//! when nothing in a layer the record writes sits between them and nothing
+//! older reads what the record adds (a dependency, CR 613.8a, moves the
+//! reader after the writer; 613.8c puts it between the two). So the older
+//! record stays when another live effect has a part in one of the record's
+//! layers and either is newer than the older record or has a scope that may
+//! read a characteristic (a filter that is not the source alone).
+//!
+//! Known gap: a static that is off now (its ability lost, its source in a
+//! zone it does not work in, a control change) and comes back later with its
+//! older timestamp is not seen here; the replacement is then one a later
+//! layer walk could have ordered another way.
+
+use gx_state::event::emit::ce_scope;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d06_layers::CeRecord;
+use gx_state::zone;
+use gx_view::ce::part::{Program, layer};
+
+/// Whether record `o`, newer than the older twin when `newer`, has a part
+/// that stands in the way of a replacement: in a layer of `written` (bit
+/// `layer`), and either newer or not limited to its own object. A copy part
+/// (layer 1a) counts always: it can bring statics this scan cannot see.
+pub(super) fn in_the_way(prog: &dyn Program, o: &CeRecord, newer: bool, written: u16) -> bool {
+    (0..gx_view::ce::RECORD_PARTS)
+        .map_while(|i| gx_view::ce::part_of(prog, o.routine, o.part.wrapping_add(i)))
+        .any(|p| {
+            p.layer == layer::L1A || (written >> p.layer & 1 != 0 && (newer || !p.filter.self_only))
+        })
+}
+
+/// Whether a static ability that functions now has a part in a layer of
+/// `written` that could read the record's object, `scope` (a slot's object,
+/// or a locked set or no scope: any object). A static limited to its own
+/// source counts only when the source is that object. Costs one pass over the
+/// slots, only when an older twin exists and `has_statics` holds.
+pub(super) fn static_in_the_way(
+    slots: &[Slot],
+    n: usize,
+    prog: &dyn Program,
+    scope: u32,
+    written: u16,
+) -> bool {
+    if !prog.has_statics() {
+        return false;
+    }
+    let field = zone::battlefield(n);
+    let single = scope >= ce_scope::SET + ce_scope::SETS;
+    slots.iter().enumerate().any(|(si, s)| {
+        s.zone != zone::NONE
+            && prog.statics(s.card, s.face).iter().any(|st| {
+                // Zones 0 mean the battlefield only (CR 604.5, 604.6); any
+                // other statics are taken to work wherever the card is.
+                (st.zones != 0 || s.zone == field)
+                    && (0..st.parts).any(|i| {
+                        gx_view::ce::part_of(prog, st.routine, i).is_some_and(|p| {
+                            written >> p.layer & 1 != 0
+                                && (!p.filter.self_only || !single || si == scope as u16 as usize)
+                        })
+                    })
+            })
+    })
+}

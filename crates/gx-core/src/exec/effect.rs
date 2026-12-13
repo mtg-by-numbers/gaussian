@@ -46,6 +46,7 @@ use gx_view::derive::Source;
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
 mod full_sets;
+mod guard;
 
 /// u32 words of the largest locked set (S/32 at eight seats).
 const LOCKED_WORDS_MAX: usize = gx_state::store::n8::SET_WORDS;
@@ -525,15 +526,18 @@ impl Exec<'_> {
         self.stage_record(g, rec, set, pc)
     }
 
-    /// Ends the live record `rec` makes again (CR 613.7, 611.2a; #3203): the
-    /// same source, routine, part, scope and controller, indefinite, made of
-    /// parts that set a state (a later one re-sets it exactly), with a layer-4
-    /// part. It goes only when no other layer-4 record that could touch the
-    /// object is stamped after it (a locked set or no scope counts as
-    /// touching): the new record, stamped last, re-applies everything the old
-    /// one did, so the walk's result is unchanged and `chars::dep::MAX`
-    /// counts one effect, not one per activation. Layers 5, 6 and 7 parts of the
-    /// record go with it: each is a set (never a count), so the later one
+    /// Ends the live record `rec` makes again (CR 613.7, 613.8c, 611.2a;
+    /// #3203): the same source, routine, part, scope and controller,
+    /// indefinite, made of parts that set a state (a later one re-sets it
+    /// exactly), with a layer-4 part. It goes only when no other live effect
+    /// stands in the way (`guard`): one with a part in a layer the record
+    /// writes that was stamped after the old record or may read a
+    /// characteristic, be it a record (a locked set or no scope counts as
+    /// touching) or a static that functions now. The new record, stamped last,
+    /// then re-applies everything the old one did, so the walk's result is
+    /// unchanged and `chars::dep::MAX` counts one effect, not one per
+    /// activation. Layers 5, 6 and 7 parts go with the record: each is a set
+    /// (never a count), so the later one covers them.
     /// covers them; an effect in those layers between the two does not stop it.
     fn end_superseded<G: EmitStore + ?Sized>(
         &mut self,
@@ -569,6 +573,7 @@ impl Exec<'_> {
         };
         // The record's parts: all set a state, and one is layer 4.
         let mut l4 = false;
+        let mut written = 0u16;
         for i in 0..gx_view::ce::RECORD_PARTS {
             let Some(p) = prog.part(rec.routine, rec.part.wrapping_add(i)) else {
                 break;
@@ -577,6 +582,7 @@ impl Exec<'_> {
                 return Ok(());
             }
             l4 |= p.layer == gx_view::ce::part::layer::L4;
+            written |= 1 << p.layer;
         }
         // A `CeAdd` staged in this batch is stamped after the old record.
         if !l4 || self.claimed().0 != 0 {
@@ -618,13 +624,13 @@ impl Exec<'_> {
                     || o.flags() & ce_flag::LOCKED == 0;
                 j != k
                     && !free(r.ce_free, j)
-                    && o.ts > ts
                     && touches
-                    && (0..gx_view::ce::RECORD_PARTS)
-                        .map_while(|i| prog.part(o.routine, o.part.wrapping_add(i)))
-                        .any(|p| p.layer == gx_view::ce::part::layer::L4)
+                    && guard::in_the_way(prog, o, o.ts > ts, written)
             });
-            (!between).then_some(k)
+            if between || guard::static_in_the_way(r.slots, r.n, prog, rec.scope, written) {
+                return Ok(());
+            }
+            Some(k)
         };
         if let Some(k) = old {
             self.stage(Event::new(K::CeEnd, 0).with_c(k as u32), pc)?;
