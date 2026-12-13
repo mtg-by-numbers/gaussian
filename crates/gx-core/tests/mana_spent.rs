@@ -365,3 +365,106 @@ fn permanent_carries_spent_and_cast_trigger_checks_event_subject() {
         "facts::SPENT carried W|U|B to battlefield"
     );
 }
+
+/// The used link rows of `owner`.
+fn rows_of(w: &W, owner: u32) -> usize {
+    gx_core::marks::used_rows(&w.g.links_free, w.g.links.len())
+        .filter(|&i| w.g.links[i].owner == owner)
+        .count()
+}
+
+fn used(w: &W) -> usize {
+    gx_core::marks::used_rows(&w.g.links_free, w.g.links.len()).count()
+}
+
+/// Casts a creature spell paid with four mana; returns the permanent's
+/// `ObjRef` and the owner of the spell's own (now gone) spend record.
+fn cast_creature(w: &mut W) -> (u32, u32) {
+    let sl = w.put_card(4, zone::hand(0), 0);
+    w.add_mana(0, 0, mana::GENERIC, 1);
+    w.add_mana(0, 1, mana::GENERIC, 3);
+    w.cast_and_resolve(sl);
+    let now = gx_state::store::ObjRef {
+        slot: sl as u16,
+        incarnation: w.g.slots[sl].incarnation,
+    }
+    .to_u32();
+    let spell = gx_core::marks::used_rows(&w.g.links_free, w.g.links.len())
+        .map(|i| w.g.links[i].owner)
+        .find(|&o| o != now)
+        .expect("the spell's own spend record");
+    (now, spell)
+}
+
+fn sweep(w: &mut W) {
+    w.cx(|cx| gx_core::control::activate::clear_turn_marks(cx).unwrap());
+}
+
+/// CR 400.7: when a turn begins the spend record of a spell that is gone is
+/// freed, the one of the permanent it became stays.
+#[test]
+fn the_turn_sweep_frees_a_gone_spells_spend_record_only() {
+    let (mut w, _) = W::start(Book::new(q::ANY, q::ANY), 13);
+    let (now, spell) = cast_creature(&mut w);
+    assert_eq!(rows_of(&w, now), 1, "carried to the permanent");
+    assert!(rows_of(&w, spell) > 0, "the spell's own row is still there");
+    sweep(&mut w);
+    assert_eq!(rows_of(&w, now), 1, "the live permanent keeps its record");
+    assert_eq!(rows_of(&w, spell), 0, "the spell's row is freed");
+}
+
+/// CR 603.7c, 608.2h: a delayed trigger that names the gone spell may read
+/// the mana spent on it on a later turn, so the row stays until the record
+/// ends.
+#[test]
+fn a_delayed_trigger_of_a_gone_spell_still_reads_the_mana_spent_next_turn() {
+    let (mut w, _) = W::start(Book::new(q::ANY, q::ANY), 13);
+    let (_, spell) = cast_creature(&mut w);
+    let before = rows_of(&w, spell);
+    assert!(before > 0);
+    let mut d = w.g.delayed[0];
+    d.source = spell;
+    w.g.delayed[0] = d;
+    w.g.delayed_free[0] &= !1;
+    sweep(&mut w);
+    assert_eq!(rows_of(&w, spell), before, "kept while the record waits");
+    w.g.delayed_free[0] |= 1;
+    sweep(&mut w);
+    assert_eq!(rows_of(&w, spell), 0, "freed once the record has ended");
+}
+
+/// CR 603.10a: a dies trigger reads the mana spent on the permanent that
+/// just left; nothing frees the row before a turn begins.
+#[test]
+fn a_dies_trigger_reads_the_mana_spent_on_the_dead_permanent() {
+    let (mut w, _) = W::start(Book::new(q::ANY, q::ANY), 13);
+    let (now, _) = cast_creature(&mut w);
+    w.cx(|cx| {
+        let b = cx.batch().unwrap();
+        let ev = Event::zone_move(
+            b,
+            now,
+            pack_dest(zone::graveyard(0), Pos::Top),
+            Cause::Destroy,
+        );
+        cx.emit_with(&ev, &[]).unwrap();
+    });
+    assert_eq!(rows_of(&w, now), 1, "the row stays after the move");
+}
+
+/// CR 734.1: undoing over a turn start brings the swept rows back.
+#[test]
+fn an_undo_over_the_turn_start_brings_the_rows_back() {
+    let (mut w, _) = W::start(Book::new(q::ANY, q::ANY), 13);
+    let (_, spell) = cast_creature(&mut w);
+    let before = w.g.clone();
+    let rows = used(&w);
+    let m = gx_state::event::open_mark::<Undo, (), S>(&mut w.g, &()).unwrap();
+    sweep(&mut w);
+    assert!(used(&w) < rows, "the sweep freed rows");
+    gx_state::event::rollback::<Undo, (), S>(&mut w.g, &mut w.d, &mut (), m, &mut [], &[])
+        .unwrap();
+    assert_eq!(used(&w), rows);
+    assert!(rows_of(&w, spell) > 0);
+    assert!(*w.g == *before, "byte-equal after the undo");
+}
