@@ -1,0 +1,39 @@
+# Four seats. A real creature (Oracle id 70787d8b-0a40-43ea-837a-9617dc13e7e5)
+# prevents damage to each other creature its controller has and puts a +1/+1
+# counter on that creature for each 1 damage prevented. p3's 3 damage to
+# p1's other creature becomes three counters; damage to the creature itself
+# and to p2's creature is dealt as usual (CR 615.1, 615.5, 122.1).
+scenario a-real-prevention-puts-a-counter-for-each-damage-on-other-creatures-you-control
+cites 615.5 615.1
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage counters oracle
+def "Stand-in Vigor" oracle 70787d8b-0a40-43ea-837a-9617dc13e7e5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Vigor" as @vigor
+card p1 battlefield "Moss Bear" as @mine
+card p2 battlefield "Moss Bear" as @theirs
+card p3 battlefield "Ember Drake" as @drake
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake @mine 3
+p3 op DEAL_DAMAGE @drake @theirs 1
+p3 op DEAL_DAMAGE @drake @vigor 2
+
+[expect]
+damage @mine 0
+counter @mine +1/+1 3
+damage @theirs 1
+counter @theirs +1/+1 0
+damage @vigor 2
+counter @vigor +1/+1 0

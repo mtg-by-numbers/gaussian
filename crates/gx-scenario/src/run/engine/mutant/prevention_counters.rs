@@ -1,0 +1,78 @@
+// group: PreventionCounters + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::prevention_counters`: the engine points ([`POINTS`]) of a static prevention whose
+//! additional effect changes the damaged permanent's +1/+1 counters (issue
+//! 2726; CR 615.1, 615.5, 122.1).
+
+group! {
+    PreventionCounters;
+    /// The counters are left out: the damage is prevented and
+    /// no counter changes (wrong, CR 615.5).
+    CountersDropped,
+    /// A removal takes one counter for each 1 damage, not one for the event
+    /// (wrong, CR 615.5).
+    RemovalOneForEachDamage,
+    /// A putting rider puts one counter for the event, not one for each 1
+    /// damage prevented (wrong, CR 615.5).
+    PutOnePerEvent,
+    /// A removal rider skips damage that can't be prevented, though the
+    /// replacement still applies to it (wrong, CR 615.12, 615.5).
+    UnpreventableSkipped,
+}
+
+/// The `gx_state::mutant::on` name each engine-point variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::CountersDropped, "prevention-counters-dropped"),
+    (
+        M::RemovalOneForEachDamage,
+        "prevention-rider-once-for-each-damage",
+    ),
+    (
+        M::PutOnePerEvent,
+        "prevention-rider-one-per-event",
+    ),
+    (
+        M::UnpreventableSkipped,
+        "prevention-rider-skipped-when-unpreventable",
+    ),
+];
+
+/// No mutation here is rule-wide: each applies to its scoped scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CountersDropped,
+        &["615.5"],
+        &[
+            "a-real-self-prevention-takes-one-counter-whatever-the-damage",
+            "a-real-prevention-puts-a-counter-for-each-damage-on-other-creatures-you-control",
+        ],
+    ),
+    (
+        M::RemovalOneForEachDamage,
+        &["615.5"],
+        &["a-real-self-prevention-takes-one-counter-whatever-the-damage"],
+    ),
+    (
+        M::PutOnePerEvent,
+        &["615.5"],
+        &[
+            "a-real-prevention-puts-a-counter-for-each-damage-on-other-creatures-you-control",
+            "a-real-equipment-prevention-puts-counters-on-the-equipped-creature",
+        ],
+    ),
+    (
+        M::UnpreventableSkipped,
+        &["615.12"],
+        &["a-real-self-prevention-still-takes-its-counter-from-unpreventable-damage"],
+    ),
+];
+
+/// The module each mutation breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::CountersDropped, "gx-core::replace"),
+    (M::RemovalOneForEachDamage, "gx-core::replace"),
+    (M::PutOnePerEvent, "gx-core::replace"),
+    (M::UnpreventableSkipped, "gx-core::replace"),
+];

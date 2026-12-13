@@ -33,7 +33,7 @@
 
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
-use gx_ir::ability::{Ability, DamageClass, Repl};
+use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 
@@ -88,7 +88,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     }
     let event = x.get("event")?;
     let r = if let Some(damage) = event.get("Damage") {
-        prevent_combat_damage(damage, x)?
+        prevent_combat_damage(damage, x).or_else(|| prevent_counters(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {
         dies_exile_instead(zone, x)?
     } else {
@@ -191,6 +191,87 @@ fn prevent_combat_damage(damage: &Value, x: &Value) -> Option<Repl> {
     }
     let change = only_change(x)?;
     prevents_all(change).then_some(Repl::PreventCombatDamageToSelf)
+}
+
+/// "If damage would be dealt to this (the object it is attached to, other
+/// creatures you control), prevent that damage" and then "remove a +1/+1
+/// counter from it" or "put a +1/+1 counter on it for each 1 damage prevented
+/// this way" (CR 615.1, 615.5, 122.1): from any source.
+/// The two instructions are one replacement, so it lowers to
+/// [`Repl::PreventDamageCounters`]; the counters go on the damaged object (named as the event's
+/// subject, or as this permanent when that is the recipient).
+fn prevent_counters(damage: &Value, x: &Value) -> Option<Repl> {
+    let [first, second] = x.get("body")?.get("instructions")?.arr()? else {
+        return None;
+    };
+    if !prevents_all(change(first)?)
+        || field(damage, "grouping").str() != Some("SourceRecipient")
+        || field(damage, "subject").str() != Some("Recipient")
+        || field(damage, "source_kind").str() != Some("Any")
+        || filter::filter(field(damage, "sources")).ok()? != Filter::Any
+        || kind(second) != Some("Effect")
+    {
+        return None;
+    }
+    let dk = match field(damage, "kind").str()? {
+        "Any" => DamageClass::Any,
+        "Combat" => DamageClass::Combat,
+        "Noncombat" => DamageClass::Noncombat,
+        _ => return None,
+    };
+    let objects = filter::filter(field(damage, "recipients").get("Objects")?).ok()?;
+    let op = field(args(second), "operation");
+    let rider = match kind(op)? {
+        "RemoveCounters" => {
+            let [r] = field(args(op), "removals").arr()? else {
+                return None;
+            };
+            let one = field(field(field(r, "amount"), "Count"), "Exactly");
+            let ok = kind(one) == Some("Constant")
+                && args(one).int() == Some(1)
+                && kind(field(r, "player")) == Some("AbilityController")
+                && is_plus_one(field(r, "kind"))
+                && matches!(field(r, "selection"), Value::Null)
+                && objects_are(field(r, "recipients"), "Source")
+                && objects == Filter::SameObject(ObjRef::Source);
+            ok.then_some(CounterRider::RemoveOne)?
+        }
+        "PutCounters" => {
+            let [p] = field(args(op), "placements").arr()? else {
+                return None;
+            };
+            let amount = field(p, "amount");
+            let prevented = kind(amount) == Some("EventAmount")
+                || (kind(amount) == Some("Performed")
+                    && args(amount).int() == Some(0)
+                    && field(args(first), "result").int() == Some(0));
+            let ok = prevented
+                && is_plus_one(field(p, "kind"))
+                && matches!(field(p, "selection"), Value::Null)
+                && (objects_are(field(p, "recipients"), "EventSubject")
+                    || (objects_are(field(p, "recipients"), "Source")
+                        && objects == Filter::SameObject(ObjRef::Source)));
+            ok.then_some(CounterRider::PutPerPrevented)?
+        }
+        _ => return None,
+    };
+    Some(Repl::PreventDamageCounters {
+        objects,
+        kind: dk,
+        rider,
+    })
+}
+
+/// Whether counter kind `k` is the +1/+1 counter.
+fn is_plus_one(k: &Value) -> bool {
+    k.get("PowerToughness")
+        .and_then(Value::arr)
+        .is_some_and(|a| a.len() == 2 && a.iter().all(|n| n.int() == Some(1)))
+}
+
+/// Whether `v` names exactly the one object `what` (an `ObjectSet::One`).
+fn objects_are(v: &Value, what: &str) -> bool {
+    kind(v) == Some("Objects") && kind(args(v)) == Some("One") && kind(args(args(v))) == Some(what)
 }
 
 /// "If you would gain life, you gain that much plus N instead" (CR 614.1a):

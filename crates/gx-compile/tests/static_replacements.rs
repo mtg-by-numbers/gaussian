@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::compile;
 use gx_compile::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual, routine};
-use gx_ir::ability::{Ability, DamageClass, Repl};
+use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::card::Card;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
@@ -164,4 +164,52 @@ fn a_source_filter_that_reads_state_a_departed_source_lacks_refuses() {
         assert_eq!(prevent(Filter::Not(Box::new(f.clone())), me.clone()), want, "{f:?}");
     }
     assert!(prevent(Filter::Any, Filter::Tapped).is_ok());
+}
+
+/// CR 615.1, 615.5: a prevention with a counter rider is one row.
+#[test]
+fn prevention_with_counters_compiles() {
+    let others = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
+    let cases = [
+        (
+            Filter::SameObject(ObjRef::Source),
+            DamageClass::Any,
+            CounterRider::RemoveOne,
+            (qual::ANY, filter::SELF, routine::ALL_REMOVE_COUNTER),
+        ),
+        (
+            others,
+            DamageClass::Noncombat,
+            CounterRider::PutPerPrevented,
+            (
+                qual::NONCOMBAT,
+                filter::OTHER_CREATURE_YOU,
+                routine::ALL_PUT_COUNTERS,
+            ),
+        ),
+    ];
+    for (objects, kind, rider, (qualifier, affected, arg)) in cases {
+        let got = row(vec![Ability::Replacement(Repl::PreventDamageCounters {
+            objects,
+            kind,
+            rider,
+        })]);
+        assert_eq!(
+            got,
+            vec![ReplDef {
+                kind: kind::DAMAGE_DEALT,
+                zq: 0,
+                qualifier,
+                class: class::OTHER,
+                flags: flags::PREVENTION,
+                routine: routine::code(routine::PREVENT, arg),
+                affected,
+                source: filter::ANY,
+            }]
+        );
+    }
 }

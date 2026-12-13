@@ -33,3 +33,33 @@ pub struct PreventToObject {
     /// Only combat damage is prevented (CR 615.1a).
     pub combat_only: bool,
 }
+
+/// What a [`Repl::PreventDamageCounters`] does to the recipient's +1/+1
+/// counters (CR 615.5, 122.1). #2726.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CounterRider {
+    /// Remove one counter, however much damage it was.
+    RemoveOne,
+    /// Put one counter for each 1 damage prevented.
+    PutPerPrevented,
+}
+
+/// The destination of a [`Repl::RedirectDamage`] (CR 614.9). #3479.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum RedirectTo {
+    /// The permanent the replacement belongs to.
+    Source,
+    /// The controller of the replacement's source.
+    Controller,
+}
+
+/// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DamageClass {
+    /// Combat and noncombat damage.
+    Any,
+    /// Combat damage only (CR 510.2).
+    Combat,
+    /// Noncombat damage only.
+    Noncombat,
+}

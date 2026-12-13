@@ -1,0 +1,30 @@
+# Four seats. The real creature of Oracle id 1755b3d4-0e40-40c4-b913-0960d55d411b
+# prevents damage to itself and loses one +1/+1 counter. Damage that can't be
+# prevented is dealt in full, yet the replacement still applies once, so the
+# counter is still removed (CR 615.12, 615.12a, 615.5).
+scenario a-real-self-prevention-still-takes-its-counter-from-unpreventable-damage
+cites 615.12 615.5
+source cr-rule 615.12
+seats 4
+format commander
+tag replace damage counters oracle
+def "Stand-in Tiger" oracle 1755b3d4-0e40-40c4-b913-0960d55d411b
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Tiger" as @tiger counter +1/+1 5
+card p3 battlefield "Ember Drake" as @drake
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE_UNPREVENTABLE @drake @tiger 2
+
+[expect]
+zone @tiger battlefield
+damage @tiger 2
+counter @tiger +1/+1 4
