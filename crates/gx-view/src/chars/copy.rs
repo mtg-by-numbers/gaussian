@@ -175,7 +175,12 @@ fn wrong_layer0(n: usize, prog: &dyn Program, slot: &Slot, (mut f, v): (Face, u3
 pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     if slot.status & status::FACE_DOWN != 0 {
         let v = copy_val::pack(slot.card, copy_val::PROFILE | slot.down, 0);
-        return (prog.face_down(slot.down), v);
+        let mut f = prog.face_down(slot.down);
+        // Engine point (CR 702.37c): a face-down permanent keeps its mana value.
+        if gx_state::mutant::on("face-down-keeps-mana-value") {
+            f.mana_value = prog.face(slot.card, slot.face).mana_value;
+        }
+        return (f, v);
     }
     let patch = if slot.status & (status::TOKEN | status::COPY) != 0 {
         copy_val::patch(slot.base)

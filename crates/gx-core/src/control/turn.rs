@@ -227,6 +227,8 @@ fn dropped(s: u8, p: &Plan) -> bool {
     match s {
         id::BLOCKERS | id::DAMAGE => !p.attackers,
         id::DRAW => p.no_first_draw,
+        // Engine point (CR 505.1): a turn with an attack has no second main phase.
+        id::MAIN2 => p.attackers && gx_state::mutant::on("main2-dropped-after-attack"),
         _ => false,
     }
 }

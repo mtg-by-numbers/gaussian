@@ -181,7 +181,11 @@ pub(super) fn list_card<
             !listed::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, (card, ok), 0, memo)
                 .unwrap_or(false)
                 || sink.push(code(class::CAST, arg(slot, 0, 0)));
-        if !printed || away || !cx.env.derive.prog.has_face_down_cast(card) {
+        // Engine point (CR 702.37d): a card without a morph ability is offered
+        // a face-down cast too.
+        let morph = cx.env.derive.prog.has_face_down_cast(card)
+            || gx_state::mutant::on("face-down-cast-without-morph");
+        if !printed || away || !morph {
             return printed;
         }
         // CR 708.4: after the printed cast, the face-down cast for {3}.
