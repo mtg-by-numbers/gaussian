@@ -377,8 +377,13 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   changed for another (`convert`) or a leg of a "tapped for mana" trigger's walk
   that looked at the slot makes the question a walk; the trigger alone does not,
   as it adds only what its own legs read. A potential built short is asked again
-  (`pays` of it), not walked, and a source left out still walks until it is told
-  from the full potential unit by unit.
+  (`pays` of it), not walked. One mana source left out is taken out of the full
+  potential unit by unit, with what the "tapped for mana" rows add for it alone
+  (`manatrig::alone`); a coupled entry of the potential stays unless an ability
+  of that source is itself coupled-shaped, and a source with a life or object leg
+  (`shares`), or one whose unit is not found in the cells, still walks. One
+  priority list so reads the book in sources plus abilities, not their product
+  (`crates/gx-core/tests/mana_walks_scaling.rs`).
 - **A choice is several abilities.** "Add one mana of any one of these
   types" compiles to one mana ability per type, W U B R G then C order,
   each with the source ability's cost and the 605.1a bit (CR 106.1,

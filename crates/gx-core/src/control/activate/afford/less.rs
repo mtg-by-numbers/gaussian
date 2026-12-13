@@ -2,12 +2,15 @@
 //! an activation cannot tap for mana (CR 601.2h, 602.2b, 602.5a): read off the full
 //! potential where that is exact, else by a second walk over the seat's sources.
 
+use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
 use gx_view::derive::{Buffer, ViewId};
 
-use crate::control::activate::potential::{MultiShape, SlotMana, shares, slot_mana, unmerge_unit};
+use crate::control::activate::potential::{
+    MultiShape, SlotMana, coupled, manatrig, shares, slot_mana, unmerge_unit,
+};
 use crate::control::activate::{
     Ctx, GameStore, Met, SLOT_WORDS, StepError, ability_of, bar::Lost, mana_mask,
     try_potential_into_without,
@@ -76,21 +79,32 @@ pub(super) fn known<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // built short is asked, an exact one is known to pay.
         return Ok((!met.took(&gone)).then(|| exact || pays(pot)));
     }
-    if !exact {
+    if !exact || gone.iter().map(|w| w.count_ones()).sum::<u32>() != 1 || met.took(&gone) {
         return Ok(None);
     }
     let Some(slot) = reserved else {
         return Ok(None);
     };
-    let one = gone.iter().map(|w| w.count_ones()).sum::<u32>() == 1;
-    if !one || met.saw(&gone) || pot.coupled.len != 0 {
-        return Ok(None);
-    }
+    Ok(without(cx, seat, slot, (pot, met))?.map(|s| pays(&s)))
+}
+
+/// The exact potential `pot` less the one source in `slot`, taken out as its unit
+/// (and what the "tapped for mana" rows added for it), when that is all the walk
+/// without it would change; `None` when only the walk tells.
+fn without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    (pot, met): (&Supply, &Met),
+) -> Result<Option<Supply>, StepError> {
     let (prog, mut want) = (cx.env.derive.prog, mana_mask(cx, slot)?);
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        if ability_of(cx.g, &*cx.d, prog, slot, i).is_none_or(|ab| shares(&ab)) {
+        // A coupled entry of `pot` stays as it is unless it is this source's own.
+        if ability_of(cx.g, &*cx.d, prog, slot, i)
+            .is_none_or(|ab| shares(&ab) || (pot.coupled.len != 0 && coupled::shaped(&ab)))
+        {
             return Ok(None);
         }
     }
@@ -105,7 +119,18 @@ pub(super) fn known<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         SlotMana::Multi(MultiShape::Other) => false,
         SlotMana::Multi(shape) => shape.take_out(&mut s),
     };
-    Ok(out.then(|| pays(&s)))
+    if !out {
+        return Ok(None);
+    }
+    if met.triggers {
+        // What the "tapped for mana" rows added for this source goes with it.
+        for w in manatrig::alone(cx, seat, slot)? {
+            if !(0..unit::count(w)).all(|_| unmerge_unit(&mut s.cells, unit::key_of(w))) {
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some(s))
 }
 
 #[cfg(test)]

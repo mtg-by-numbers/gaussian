@@ -53,8 +53,8 @@ impl Met {
             s.iter_mut().zip(b).for_each(|(a, b)| *a |= b);
         }
     }
-    /// [`saw`](Self::saw) with the triggers left to the caller: whether a
-    /// source was changed for another, or some slot of `set` was looked at.
+    /// Whether a source was changed for another, or some slot of `set` was
+    /// looked at as something to pay with.
     pub(crate) fn took(&self, set: &[u32; SLOT_WORDS]) -> bool {
         self.starved || self.looked(set)
     }
@@ -62,10 +62,5 @@ impl Met {
         self.seen
             .as_ref()
             .is_some_and(|s| s.iter().zip(set).any(|(a, b)| a & b != 0))
-    }
-    /// Whether some slot of `set` was looked at as something to pay with, or may
-    /// have been.
-    pub(crate) fn saw(&self, set: &[u32; SLOT_WORDS]) -> bool {
-        self.triggers || self.took(set)
     }
 }

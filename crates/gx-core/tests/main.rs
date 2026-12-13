@@ -239,6 +239,7 @@ files! {
     mana_potential_sac = "mana_potential_sac.rs",
     mana_rider = "mana_rider.rs",
     mana_spent = "mana_spent.rs",
+    mana_walks_scaling = "mana_walks_scaling.rs",
     mana_window_exact = "mana_window_exact.rs",
     marks_registry = "marks_registry.rs",
     may_fight_impossible = "may_fight_impossible.rs",
