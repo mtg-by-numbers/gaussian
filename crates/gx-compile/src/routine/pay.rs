@@ -318,6 +318,34 @@ fn ops(t: &Text<'_>) -> Vec<(u8, bool, u16)> {
         .collect()
 }
 
+/// How many payment result registers `t` has so far, for [`results_since`].
+pub(super) fn results_mark(t: &Text<'_>) -> (usize, usize) {
+    (ops(t).iter().filter(|o| !o.1).count(), t.chosen_pays.len())
+}
+
+/// The result registers of the payments compiled since `mark`: what a
+/// branch that skips them must leave 0, because a later `Cond::Paid` reads
+/// them whether or not the branch ran (CR 118.12, 608.2c). A register is
+/// scratch released before its payment, so it can hold any earlier value.
+pub(super) fn results_since(t: &Text<'_>, mark: (usize, usize)) -> Vec<u8> {
+    let asks = ops(t).into_iter().filter(|o| !o.1).map(|o| o.0);
+    let chosen = t.chosen_pays.iter().map(|p| p.1);
+    let mut v: Vec<u8> = asks.skip(mark.0).chain(chosen.skip(mark.1)).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// Zeroes registers `regs`.
+pub(super) fn zero(regs: &[u8], t: &mut Text<'_>) {
+    if crate::toggle::on("choose-arm-pay-unzeroed") {
+        return;
+    }
+    for r in regs {
+        t.lines.push(format!("LOAD r{r}, #0"));
+    }
+}
+
 /// The number `Cond::Paid` gives the next payment compiled (the payments before it in order).
 pub(super) fn ordinal(t: &Text<'_>) -> usize {
     t.chosen_pays.len() + ops(t).iter().filter(|o| !o.1).count()

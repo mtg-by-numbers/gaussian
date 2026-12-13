@@ -454,22 +454,45 @@ fn choose_one(
     let second = hole(t);
     t.release(mark, c);
     let found_before = t.found_live;
+    let m0 = super::pay::results_mark(t);
     super::created::lines(&arms[0], c, t)?;
     let found_first = t.found_live;
+    let m1 = super::pay::results_mark(t);
     let skip = hole(t);
     let at_second = t.pc();
     t.found_live = found_before;
+    // A payment's result register is read by a later `Cond::Paid` whichever
+    // arm ran, so the arm not taken leaves its registers 0, not the choice's
+    // 1 or an earlier scratch value (CR 118.3, 118.12).
+    let first = super::pay::results_since(t, m0);
+    super::pay::zero(&first, t);
     super::created::lines(&arms[1], c, t)?;
+    let second_regs = super::pay::results_since(t, m1);
     t.found_live |= found_first;
     if neither {
         t.found_live |= found_before;
     }
+    let to_end = hole(t);
+    let at_zero_second = t.pc();
+    super::pay::zero(&second_regs, t);
+    let mut none_at = None;
+    if neither {
+        let over = hole(t);
+        none_at = Some((t.pc(), over));
+        super::pay::zero(&first, t);
+        super::pay::zero(&second_regs, t);
+    }
     let end = t.pc();
     if let Some((e, at)) = none {
-        fill(t, at, format!("JUMP_IF r{e}, #{end}"));
+        let target = none_at.map_or(end, |n| n.0);
+        fill(t, at, format!("JUMP_IF r{e}, #{target}"));
+    }
+    if let Some((_, over)) = none_at {
+        fill(t, over, format!("JUMP #{end}"));
     }
     fill(t, second, format!("JUMP_IF r{d}, #{at_second}"));
-    fill(t, skip, format!("JUMP #{end}"));
+    fill(t, skip, format!("JUMP #{at_zero_second}"));
+    fill(t, to_end, format!("JUMP #{end}"));
     Ok(())
 }
 
