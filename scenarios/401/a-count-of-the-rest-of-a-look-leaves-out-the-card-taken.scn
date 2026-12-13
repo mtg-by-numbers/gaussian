@@ -1,9 +1,9 @@
-# Reveal the top four cards of your library, put any number of legendary cards
-# from among them into your hand, put the rest into your graveyard, then gain
-# one life for each card put into the graveyard this way (CR 701.20a, 401.4,
-# 608.2c, 614.6). The count is of the rest only, read after the move: the
-# card taken is no part of it. The stand-in gains life where a real card makes
-# tokens: the number is the same.
+# A look at four cards, all shown: legendary ones may be taken, the others go to
+# the graveyard, and the spell then pays out once for each card that got there
+# (CR 701.20a, 401.4, 608.2c). The stand-in pays in life where a real card makes
+# tokens; the number is the same.
+# The count is of the others only, read after they moved: a card that was taken is
+# no part of it.
 scenario a-count-of-the-rest-of-a-look-leaves-out-the-card-taken
 cites 401.4
 source cr-rule 401.4

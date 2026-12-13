@@ -1,13 +1,10 @@
-# Reveal the top four cards of your library, put any number of legendary cards
-# from among them into your hand, put the rest into your graveyard, then gain
-# one life for each card put into the graveyard this way (CR 701.20a, 401.4,
-# 608.2c, 614.6). The count is of the rest only, read after the move: the
-# card taken is no part of it. The stand-in gains life where a real card makes
-# tokens: the number is the same. Here a permanent exiles an instant or
-# sorcery card that would be put into a graveyard instead: of the four, the
-# legendary card is taken, the two instant and sorcery cards are exiled
-# instead, and only the artifact card is put into the graveyard, so one life
-# is gained, not three (CR 614.1a, 614.6, 400.7j).
+# A look at four cards, all shown: legendary ones may be taken, the others go to
+# the graveyard, and the spell then pays out once for each card that got there
+# (CR 701.20a, 401.4, 608.2c). The stand-in pays in life where a real card makes
+# tokens; the number is the same.
+# Here another permanent exiles instants and sorceries that would reach a
+# graveyard (CR 614.1a, 614.6). Of the four, one legendary card is taken, two are
+# exiled, and only the artifact arrives: one life, not three (CR 400.7j).
 scenario a-count-of-the-rest-of-a-look-leaves-out-cards-sent-to-exile-instead
 cites 401.4
 source cr-rule 401.4
