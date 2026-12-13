@@ -16,12 +16,12 @@ use gx_view::ce::part::{
 const PART: &str = include_str!("../src/ce/part.rs");
 const FORWARD: &str = include_str!("../src/ce/part/forward.rs");
 
-/// The per-area groups the trait body is assembled from: each is one file under
-/// `part/program/` holding a `macro_rules! items` the trait body invokes as
-/// `program::<name>::items!();`.
+/// The per-area groups of the trait body: each is a file under `part/program/` holding
+/// a `macro_rules! items` the trait invokes as `program::<name>::items!();`.
 const GROUPS: &[(&str, &str)] = &[
     ("dungeon", include_str!("../src/ce/part/program/dungeon.rs")),
     ("levels", include_str!("../src/ce/part/program/levels.rs")),
+    ("once", include_str!("../src/ce/part/program/once.rs")),
     (
         "protection",
         include_str!("../src/ce/part/program/protection.rs"),

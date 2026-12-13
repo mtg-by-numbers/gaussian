@@ -193,6 +193,9 @@ macro_rules! forward_program {
         fn trigger_cond(&$s, routine: u16) -> gx_prog::spell::Cond {
             $inner.trigger_cond(routine)
         }
+        fn once_with_prev(&$s, routine: u16) -> bool {
+            $inner.once_with_prev(routine)
+        }
         fn trigger_cond_members(&$s, routine: u16) -> [gx_prog::spell::Cond; 2] {
             $inner.trigger_cond_members(routine)
         }

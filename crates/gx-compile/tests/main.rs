@@ -61,6 +61,7 @@ files! {
     census = "census.rs",
     census_cost_order = "census_cost_order.rs",
     census_mech = "census_mech.rs",
+    census_shared_limit = "census_shared_limit.rs",
     census_target_reads = "census_target_reads.rs",
     changeling = "changeling.rs",
     charge_counters = "charge_counters.rs",

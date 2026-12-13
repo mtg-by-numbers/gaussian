@@ -139,10 +139,15 @@ pub(crate) fn grant_all(
         }
         Ability::Triggered { event, body } => {
             paid::none(body)?;
-            vec![(
-                Kind::Trigger(Box::new(trigger_row(event, body, st)?)),
-                body.clone(),
-            )]
+            let mut tr = trigger_row(event, body, st)?;
+            // CR 603.2h: the next given event of one printed ability, with the
+            // same effect, has the limit of the one before it.
+            tr.once_with_prev = tr.this & gx_prog::spell::this::ONCE_EACH_TURN != 0
+                && matches!(list.last(), Some(Granted { row: Kind::Trigger(p), .. })
+                    if p.this & gx_prog::spell::this::ONCE_EACH_TURN != 0
+                        && (p.ops.as_slice(), &p.words, &p.targets, p.cond)
+                            == (tr.ops.as_slice(), &tr.words, &tr.targets, tr.cond));
+            vec![(Kind::Trigger(Box::new(tr)), body.clone())]
         }
         _ => return Err("engine:granted ability kind".into()),
     };

@@ -31,9 +31,8 @@ pub use printed::printed_counter;
 mod program;
 
 /// The program reads of `ce` and `chars` (F6): the one input besides the
-/// store, `derived` and `Scratch`. The trait body is assembled from the
-/// per-area groups under `program/` (invoked at its end) plus the methods
-/// below.
+/// store, `derived` and `Scratch`. The trait body is the per-area groups under
+/// `program/` (invoked at its end) plus the methods below.
 pub trait Program {
     /// Face `face` of card `card`, layer 0.
     fn face(&self, card: u16, face: u8) -> Face;
@@ -740,6 +739,7 @@ pub trait Program {
     program::protection::items!();
     program::repl::items!();
     program::counters::items!();
+    program::once::items!();
 }
 
 /// Whether a program counts crimes (CR 700.13, 500.4): it has a crime trigger,
