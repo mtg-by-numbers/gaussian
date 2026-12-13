@@ -494,14 +494,6 @@ where
     if let Some(n) = spell_fact::read(g, c, si, ev) {
         return Ok(n);
     }
-    if c.cmp == gx_prog::enter::counted::OPP_DAMAGE {
-        let ctl = if ev.cause == Cause::Create as u8 {
-            create_owner(ev)
-        } else {
-            g.regions().slots.get(si).map_or(0, |s| s.controller())
-        };
-        return Ok(spell_fact::opp_damage(g, ctl));
-    }
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let controller = if ev.cause == Cause::Create as u8 {
         create_owner(ev)
