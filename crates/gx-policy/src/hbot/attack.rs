@@ -146,6 +146,7 @@ impl Group {
             damage: 0,
             keywords: 0,
             commander: false,
+            by_toughness: false,
         },
         first: 0,
         n: 0,
@@ -367,7 +368,7 @@ impl Plan {
         }
         let threat = b.cre[..b.n_cre]
             .iter()
-            .any(|c| c.controller != 0 && i32::from(c.power) > 0);
+            .any(|c| c.controller != 0 && combat::power(c) > 0);
         let attacking = chosen
             .iter()
             .take(self.n_atts)

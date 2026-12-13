@@ -172,3 +172,27 @@ fn the_defender_and_toughness_bits_read_back_alone() {
     assert!(chars::toughness_damage(&v, at(tough)));
     assert!(!chars::cant_untap(&v, at(siege)) && !chars::cant_untap(&v, at(tough)));
 }
+
+/// CR 510.1c: the fact the seat view hands a bot (`view_fields`) is the one
+/// the engine reads (`toughness_damage`), slot for slot, and the shared
+/// damage function turns it into the same number: a 0/5 under the rule deals 5.
+#[test]
+fn the_bots_damage_fact_is_the_engines() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let slots = [1u16, 4, 5].map(|id| create(&mut g, &mut d, id, 0));
+    chars::pull(&*g, &mut *d, &Book, &mut *w).expect("chars builds");
+    let v = d.view();
+    for s in slots {
+        let at = usize::from(s);
+        let f = chars::view_fields(&v, at).expect("fields");
+        assert_eq!(f.by_toughness, chars::toughness_damage(&v, at));
+        let n = chars::combat_damage(i32::from(f.power), i32::from(f.toughness), f.by_toughness);
+        let want = if f.by_toughness { f.toughness } else { f.power };
+        assert_eq!(n, want.max(0) as u32);
+    }
+    assert_eq!(chars::combat_damage(0, 5, true), 5);
+    assert_eq!(chars::combat_damage(0, 5, false), 0);
+    assert_eq!(chars::combat_damage(-1, -2, true), 0);
+}
