@@ -21,9 +21,12 @@
 //! ```
 //!
 //! Seats count from 0. A card is named by its name, its second copy by
-//! `Name#2`. The steps are `cast`, `activate`, `pass`, `resolve` (every seat
-//! passes in turn), `choose` and `attack`; an expectation is a `zone` or a
-//! `life` or a `pool` fact.
+//! `Name#2`. The words (setup, steps, expectations) are the tables
+//! `SEAT_KEYS`, `STEP_KEYS` and `EXPECT_KEYS`; a key none of them knows
+//! refuses the case. [`regressions`] compares two reports.
+
+mod compare;
+pub use compare::{Regression, regressions, render};
 
 use crate::dsl::{self, Zone};
 use crate::ledger::Pin;
@@ -73,38 +76,121 @@ fn list(v: Option<&Value>) -> Vec<&str> {
         .collect()
 }
 
-/// A seat number as the scenario's `pN`: the case counts from 0, and a case
-/// has two seats.
-fn seat(v: &Value, k: &str) -> std::result::Result<String, String> {
-    match v.get(k).and_then(Value::int) {
-        Some(n @ 0..=1) => Ok(format!("p{}", n + 1)),
-        _ => Err(format!("`{k}` is not a seat of 0 or 1")),
+type Res<T> = std::result::Result<T, String>;
+
+/// Refuses a key the runner does not know, by name: a dropped key would run
+/// the case as another case.
+fn only_keys(v: &Value, ok: &[&str], at: &str) -> Res<()> {
+    match v
+        .obj()
+        .unwrap_or(&[])
+        .iter()
+        .find(|(k, _)| !ok.contains(&k.as_str()))
+    {
+        Some((k, _)) => Err(format!("unknown key `{k}` in {at}")),
+        None => Ok(()),
     }
 }
 
-/// The handles of a case's cards: a name, or `Name#2` for the second copy.
-struct Handles(BTreeMap<String, String>);
+/// The keys each setup seat, step (by op) and expectation (by its first key) may carry.
+const SEAT_KEYS: [&str; 10] = [
+    "life",
+    "battlefield",
+    "hand",
+    "graveyard",
+    "exile",
+    "library",
+    "mana",
+    "tapped",
+    "counters",
+    "tokens",
+];
+const STEP_KEYS: [(&str, &[&str]); 9] = [
+    ("cast", &["seat", "card", "targets", "x", "kicks", "modes"]),
+    ("activate", &["seat", "card", "targets", "ability"]),
+    ("pass", &["seat"]),
+    ("resolve", &[]),
+    ("choose", &["seat", "answer"]),
+    ("attack", &["seat", "card", "at"]),
+    ("block", &["seat", "card", "blocks"]),
+    ("play", &["seat", "card"]),
+    ("pass-to", &["seat", "active", "step"]),
+];
+const EXPECT_KEYS: [(&str, &[&str]); 10] = [
+    ("count", &["zone", "is"]),
+    ("zone", &["is"]),
+    ("life", &["is"]),
+    ("pool", &["is"]),
+    ("power", &["is"]),
+    ("toughness", &["is"]),
+    ("pt", &["is"]),
+    ("tapped", &[]),
+    ("untapped", &[]),
+    ("counter", &["kind", "is"]),
+];
+
+/// The handles of a case's cards (a name, or `Name#2` for the second copy)
+/// and the number of seats.
+struct Handles(BTreeMap<String, String>, u8);
 
 impl Handles {
-    fn get(&self, r: &str) -> std::result::Result<String, String> {
+    fn get(&self, r: &str) -> Res<String> {
         self.0
             .get(r)
             .map(|h| format!("@{h}"))
             .ok_or_else(|| format!("no card `{r}` in the setup"))
     }
-    /// A target: a seat (`p0`, `p1`) or a card.
-    fn target(&self, r: &str) -> std::result::Result<String, String> {
-        match r.strip_prefix('p').and_then(|n| n.parse::<u8>().ok()) {
-            Some(n @ 0..=1) => Ok(format!("p{}", n + 1)),
+    /// The key of the next card named `n`: `n`, or `n#2` for its second copy.
+    fn key(&self, n: &str) -> Res<String> {
+        if !name_ok(n) {
+            return Err(format!("card name `{n}` is not well formed"));
+        }
+        let copy = self
+            .0
+            .keys()
+            .filter(|k| k.split('#').next() == Some(n))
+            .count()
+            + 1;
+        Ok(if copy > 1 {
+            format!("{n}#{copy}")
+        } else {
+            n.to_string()
+        })
+    }
+    /// A seat as the scenario's `pN`: the case counts from 0.
+    fn seat(&self, v: &Value, k: &str) -> Res<String> {
+        match v.get(k).and_then(Value::int) {
+            Some(n) if (0..i64::from(self.1)).contains(&n) => Ok(format!("p{}", n + 1)),
+            _ => Err(format!("`{k}` is not a seat below {}", self.1)),
+        }
+    }
+    /// A target: a seat (`p0`, `p1`...) or a card.
+    fn target(&self, r: &str) -> Res<String> {
+        match r.strip_prefix('p').and_then(|n| n.parse::<i64>().ok()) {
+            Some(n) if (0..i64::from(self.1)).contains(&n) => Ok(format!("p{}", n + 1)),
             _ => self.get(r),
         }
     }
 }
 
 /// The case as scenario text, or why it cannot be said.
-pub fn translate(case: &Value) -> std::result::Result<String, String> {
-    let mut t = header(case)?;
-    let handles = setup_block(case, &mut t)?;
+pub fn translate(case: &Value) -> Res<String> {
+    only_keys(
+        case,
+        &[
+            "id", "cites", "cards", "defs", "seats", "setup", "steps", "expect",
+        ],
+        "the case",
+    )?;
+    let n = match case.get("seats") {
+        None => 2,
+        Some(s) => s
+            .int()
+            .filter(|n| (2..=8).contains(n))
+            .ok_or("`seats` is not 2 to 8")? as u8,
+    };
+    let mut t = header(case, n)?;
+    let handles = setup_block(case, n, &mut t)?;
     t.push_str("turn p1 main1\npriority p1\n[actions]\n");
     for step in case.get("steps").and_then(Value::arr).unwrap_or(&[]) {
         step_line(step, &handles, &mut t)?;
@@ -122,8 +208,8 @@ fn name_ok(n: &str) -> bool {
 }
 
 /// The scenario header and its `def` lines.
-fn header(case: &Value) -> std::result::Result<String, String> {
-    let mut t = String::from("scenario known\ncites 100.1\nsource import \"known\"\nseats 2\n");
+fn header(case: &Value, seats: u8) -> Res<String> {
+    let mut t = format!("scenario known\ncites 100.1\nsource import \"known\"\nseats {seats}\n");
     for (n, id) in case.get("cards").and_then(Value::obj).unwrap_or(&[]) {
         let id = id
             .str()
@@ -147,14 +233,72 @@ fn header(case: &Value) -> std::result::Result<String, String> {
     Ok(t)
 }
 
+/// A seat's `counters`: card key to counter kinds to numbers, as flag text.
+fn counter_flags(setup: &Value) -> Res<BTreeMap<String, String>> {
+    let mut out = BTreeMap::new();
+    for (card, kinds) in setup.get("counters").and_then(Value::obj).unwrap_or(&[]) {
+        let mut flags = String::new();
+        for (kind, n) in kinds.obj().unwrap_or(&[]) {
+            let word = !kind.is_empty()
+                && kind
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || "+-/".contains(c));
+            let n = n.int().filter(|n| *n >= 0).filter(|_| word);
+            write!(
+                flags,
+                " counter {kind} {}",
+                n.ok_or("a counter is not a kind and a number")?
+            )
+            .unwrap();
+        }
+        out.insert(card.clone(), flags);
+    }
+    Ok(out)
+}
+
+/// A card line's flags: its own, and the tapped and counters of a permanent.
+fn bf_flags(
+    z: &str,
+    extra: &str,
+    key: &str,
+    tapped: &[&str],
+    counters: &BTreeMap<String, String>,
+) -> String {
+    let bf = z == "battlefield";
+    let tap = if bf && tapped.contains(&key) {
+        " tapped"
+    } else {
+        ""
+    };
+    let ctr = counters.get(key).filter(|_| bf).map_or("", String::as_str);
+    format!("{extra}{tap}{ctr}")
+}
+
+/// A seat's starting mana, one unit a colour letter.
+fn mana_lines(mana: &str, p: u8, t: &mut String) -> Res<()> {
+    for c in mana.chars() {
+        if !"WUBRGC".contains(c) {
+            return Err(format!("mana `{c}` is not a colour"));
+        }
+        writeln!(t, "mana p{} {{{c}}}", p + 1).unwrap();
+    }
+    Ok(())
+}
+
 /// The `[setup]` block and the handles of its cards.
-fn setup_block(case: &Value, t: &mut String) -> std::result::Result<Handles, String> {
+fn setup_block(case: &Value, seats: u8, t: &mut String) -> Res<Handles> {
     t.push_str("[setup]\n");
-    let mut handles = Handles(BTreeMap::new());
-    for p in 0..2 {
-        let setup = case.get("setup").and_then(|s| s.get(&format!("p{p}")));
-        let empty = Value::Obj(Vec::new());
-        let setup = setup.unwrap_or(&empty);
+    let mut handles = Handles(BTreeMap::new(), seats);
+    let empty = Value::Obj(Vec::new());
+    let all = case.get("setup").unwrap_or(&empty);
+    let known: Vec<String> = (0..seats).map(|p| format!("p{p}")).collect();
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    only_keys(all, &known, "the setup")?;
+    for p in 0..seats {
+        let setup = all.get(&format!("p{p}")).unwrap_or(&empty);
+        only_keys(setup, &SEAT_KEYS, &format!("the setup of p{p}"))?;
+        let (tapped, counters) = (list(setup.get("tapped")), counter_flags(setup)?);
+        let mut placed = Vec::new();
         writeln!(
             t,
             "life p{} {}",
@@ -162,107 +306,186 @@ fn setup_block(case: &Value, t: &mut String) -> std::result::Result<Handles, Str
             setup.get("life").and_then(Value::int).unwrap_or(20)
         )
         .unwrap();
-        for z in ["battlefield", "hand", "graveyard", "exile", "library"] {
-            for n in list(setup.get(z)) {
-                if !name_ok(n) {
-                    return Err(format!("card name `{n}` is not well formed"));
-                }
-                let copy = handles
-                    .0
-                    .keys()
-                    .filter(|k| k.split('#').next() == Some(n))
-                    .count()
-                    + 1;
-                let key = if copy > 1 {
-                    format!("{n}#{copy}")
-                } else {
-                    n.to_string()
-                };
+        for (field, z, extra) in [
+            ("battlefield", "battlefield", ""),
+            ("tokens", "battlefield", " token"),
+            ("hand", "hand", ""),
+            ("graveyard", "graveyard", ""),
+            ("exile", "exile", ""),
+            ("library", "library", ""),
+        ] {
+            for n in list(setup.get(field)) {
+                let key = handles.key(n)?;
+                let flags = bf_flags(z, extra, &key, &tapped, &counters);
+                placed.push((key.clone(), z));
                 let h = format!("c{}", handles.0.len());
-                writeln!(t, "card p{} {z} \"{n}\" as @{h}", p + 1).unwrap();
+                writeln!(t, "card p{} {z} \"{n}\" as @{h}{flags}", p + 1).unwrap();
                 handles.0.insert(key, h);
             }
         }
-        writeln!(t, "card p{} library \"Filler Card\" x 5", p + 1).unwrap();
-        for c in str_of(setup, "mana").chars() {
-            if !"WUBRGC".contains(c) {
-                return Err(format!("mana `{c}` is not a colour"));
-            }
-            writeln!(t, "mana p{} {{{c}}}", p + 1).unwrap();
+        let named = tapped
+            .iter()
+            .copied()
+            .chain(counters.keys().map(String::as_str));
+        if let Some(n) = named
+            .into_iter()
+            .find(|n| !placed.iter().any(|(k, z)| k == n && *z == "battlefield"))
+        {
+            return Err(format!(
+                "`{n}` is tapped or has counters but is not on p{p}'s battlefield"
+            ));
         }
+        writeln!(t, "card p{} library \"Filler Card\" x 5", p + 1).unwrap();
+        mana_lines(str_of(setup, "mana"), p, t)?;
     }
     Ok(handles)
 }
 
-fn step_line(step: &Value, h: &Handles, t: &mut String) -> std::result::Result<(), String> {
+/// The words after a `cast` or `activate`: its `x`, kicks, modes and targets.
+fn cast_args(step: &Value, h: &Handles) -> Res<String> {
+    let mut out = String::new();
+    if let Some(n) = step.get("ability").and_then(Value::int) {
+        write!(out, " {n}").unwrap();
+    }
+    if let Some(x) = step.get("x") {
+        write!(
+            out,
+            " x {}",
+            x.int().filter(|n| *n >= 0).ok_or("`x` is not a number")?
+        )
+        .unwrap();
+    }
+    for (key, word) in [("kicks", "kick"), ("modes", "mode")] {
+        for n in step.get(key).and_then(Value::arr).unwrap_or(&[]) {
+            write!(
+                out,
+                " {word} {}",
+                n.int()
+                    .filter(|n| *n >= 0)
+                    .ok_or(format!("`{key}` holds a non-number"))?
+            )
+            .unwrap();
+        }
+    }
+    for tg in list(step.get("targets")) {
+        write!(out, " target {}", h.target(tg)?).unwrap();
+    }
+    Ok(out)
+}
+
+fn step_line(step: &Value, h: &Handles, t: &mut String) -> Res<()> {
     let op = str_of(step, "op");
+    let Some((_, keys)) = STEP_KEYS.iter().find(|(o, _)| *o == op) else {
+        return Err(format!("step `{op}` has no scenario word"));
+    };
+    let mut ok = vec!["op"];
+    ok.extend_from_slice(keys);
+    only_keys(step, &ok, &format!("a `{op}` step"))?;
+    let card = |k: &str| h.get(str_of(step, k));
     match op {
-        "resolve" => t.push_str("p1 pass\np2 pass\n"),
-        "pass" => writeln!(t, "{} pass", seat(step, "seat")?).unwrap(),
-        "cast" | "activate" => {
-            let mut line = format!(
-                "{} {op} {}",
-                seat(step, "seat")?,
-                h.get(str_of(step, "card"))?
-            );
-            match list(step.get("targets"))[..] {
-                [] => {}
-                [one] => write!(line, " target {}", h.target(one)?).unwrap(),
-                _ => return Err("more than one target".into()),
+        "resolve" => (1..=h.1).for_each(|s| writeln!(t, "p{s} pass").unwrap()),
+        "pass" => writeln!(t, "{} pass", h.seat(step, "seat")?).unwrap(),
+        "play" => writeln!(t, "{} play {}", h.seat(step, "seat")?, card("card")?).unwrap(),
+        "cast" | "activate" => writeln!(
+            t,
+            "{} {op} {}{}",
+            h.seat(step, "seat")?,
+            card("card")?,
+            cast_args(step, h)?
+        )
+        .unwrap(),
+        "attack" => writeln!(
+            t,
+            "{} attack {} {}",
+            h.seat(step, "seat")?,
+            card("card")?,
+            h.seat(step, "at")?
+        )
+        .unwrap(),
+        "block" => writeln!(
+            t,
+            "{} block {} {}",
+            h.seat(step, "seat")?,
+            card("card")?,
+            card("blocks")?
+        )
+        .unwrap(),
+        "pass-to" => {
+            let to = str_of(step, "step");
+            if !dsl::STEPS.contains(&to) {
+                return Err(format!("`{to}` is not a step"));
             }
-            writeln!(t, "{line}").unwrap();
+            writeln!(
+                t,
+                "{} pass-to {} {to}",
+                h.seat(step, "seat")?,
+                h.seat(step, "active")?
+            )
+            .unwrap();
         }
-        "attack" => {
-            let (s, card, at) = (
-                seat(step, "seat")?,
-                h.get(str_of(step, "card"))?,
-                seat(step, "at")?,
-            );
-            writeln!(t, "{s} attack {card} {at}").unwrap();
-        }
-        "choose" => {
+        _ => {
             let a = str_of(step, "answer");
             let word = a
                 .chars()
                 .all(|c| c.is_alphanumeric() || c == '-' || c == ' ')
                 && !a.is_empty();
             let a = if word { a.to_string() } else { h.get(a)? };
-            writeln!(t, "{} choose {a}", seat(step, "seat")?).unwrap();
+            writeln!(t, "{} choose {a}", h.seat(step, "seat")?).unwrap();
         }
-        other => return Err(format!("step `{other}` has no scenario word")),
     }
     Ok(())
 }
 
-fn expect_line(e: &Value, h: &Handles, t: &mut String) -> std::result::Result<(), String> {
-    let n = e.get("is").and_then(Value::int);
-    if let Some(card) = e.get("zone").and_then(Value::str) {
-        let z = Zone::parse(str_of(e, "is")).ok_or("`is` is not a zone")?;
-        writeln!(
-            t,
-            "zone {} {}",
-            h.get(card)?,
-            format!("{z:?}").to_lowercase()
-        )
-        .unwrap();
-    } else if e.get("life").is_some() {
-        writeln!(
-            t,
-            "life {} {}",
-            seat(e, "life")?,
-            n.ok_or("`is` is not a number")?
-        )
-        .unwrap();
-    } else if e.get("pool").is_some() {
-        writeln!(
-            t,
-            "pool {} {}",
-            seat(e, "pool")?,
-            n.ok_or("`is` is not a number")?
-        )
-        .unwrap();
-    } else {
-        return Err("an expectation names no zone, life or pool".into());
+fn expect_line(e: &Value, h: &Handles, t: &mut String) -> Res<()> {
+    let Some((key, extra)) = EXPECT_KEYS.iter().find(|(k, _)| e.get(k).is_some()) else {
+        let first = e.obj().and_then(|o| o.first());
+        return Err(
+            first.map_or("an expectation names no fact".into(), |(k, _)| {
+                format!("unknown key `{k}` in an expectation")
+            }),
+        );
+    };
+    let mut ok = vec![*key];
+    ok.extend_from_slice(extra);
+    only_keys(e, &ok, &format!("a `{key}` expectation"))?;
+    let n = || {
+        e.get("is")
+            .and_then(Value::int)
+            .ok_or("`is` is not a number")
+    };
+    let name = || h.get(str_of(e, key));
+    match *key {
+        "zone" => {
+            let z = Zone::parse(str_of(e, "is")).ok_or("`is` is not a zone")?;
+            writeln!(t, "zone {} {}", name()?, format!("{z:?}").to_lowercase()).unwrap();
+        }
+        "count" => {
+            let z = Zone::parse(str_of(e, "zone")).ok_or("`zone` is not a zone")?;
+            let z = format!("{z:?}").to_lowercase();
+            writeln!(t, "count {} {z} {}", h.seat(e, "count")?, n()?).unwrap();
+        }
+        "life" | "pool" => writeln!(t, "{key} {} {}", h.seat(e, key)?, n()?).unwrap(),
+        "power" | "toughness" => writeln!(t, "{key} {} {}", name()?, n()?).unwrap(),
+        "pt" => {
+            let pt = e.get("is").and_then(Value::arr).unwrap_or(&[]);
+            let [p, q] = [0, 1].map(|i| pt.get(i).and_then(Value::int));
+            let (Some(p), Some(q), 2) = (p, q, pt.len()) else {
+                return Err("`is` is not a power and a toughness".into());
+            };
+            writeln!(t, "power {0} {p}\ntoughness {0} {q}", name()?).unwrap();
+        }
+        "counter" => {
+            let kind = str_of(e, "kind");
+            if kind.is_empty()
+                || !kind
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || "+-/".contains(c))
+            {
+                return Err("`kind` is not a counter kind".into());
+            }
+            writeln!(t, "counter {} {kind} {}", name()?, n()?).unwrap();
+        }
+        _ => writeln!(t, "{key} {}", name()?).unwrap(),
     }
     Ok(())
 }

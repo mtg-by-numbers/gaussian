@@ -177,12 +177,37 @@ fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
     // recorded, the entry is not. Any other one's source has an entry, which
     // the quiet test finds as it finds an unconditional static's.
     if codes & dyn_code::BUILD_TIME != 0
-        && derive::any_dirty(dr, SLOT_INPUTS & !facet::COUNTERS, |_| true)
+        && derive::any_dirty(dr, SLOT_INPUTS & !facet::COUNTERS, |si| {
+            was_or_is_source(r, si)
+        })
     {
         return true;
     }
-    let own = cond::own_status_reads(codes);
+    // `SOURCE_STATE` is decided in the walk: its entries stay, true or false.
+    let own = cond::own_status_reads(codes & dyn_code::BUILD_TIME);
     own != 0 && derive::any_dirty(dr, own, |si| cond::status_source(r.facts, r.prog, si))
+}
+
+/// Whether dirty slot `si` is, or at the last build was, the source of a
+/// static, so a condition decided at the build (CR 611.3a) may have been
+/// recorded for it with no entry left to find it by: it has such a static now
+/// ([`cond::status_source`], which ignores zone, phasing and face), or the
+/// `chars` entry the last build committed put it outside library, hand and
+/// stack, the only zones where no static functions (CR 604.7; a card there
+/// is never a source here). A slot `chars` has not seen (a new object, zone
+/// byte 0) was nowhere, so it was no source; before `chars` built at all,
+/// every slot counts. The slot is
+/// dirty in a slot input, so any move since (zone, incarnation, base
+/// characteristics, face, phasing, controller) leaves it counted.
+#[cold]
+#[inline(never)]
+fn was_or_is_source(r: &Refresh<'_, '_, '_>, si: usize) -> bool {
+    use super::part::zone_bit::{HAND, LIBRARY, STACK};
+    if r.parts.dr.view_generation(derive::ViewId::Chars as usize) == 0 {
+        return true;
+    }
+    let z = crate::chars::zone_of(r.parts.chars, si);
+    z & !(LIBRARY | HAND | STACK) != 0 || cond::status_source(r.facts, r.prog, si)
 }
 
 /// Whether the live records read their locked sets as the last build did,

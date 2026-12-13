@@ -1015,7 +1015,14 @@ read the sets, unless the sets are read as the last build read them: no
 `RISKY` header bit is set, the checksum a fresh sum gives equals the header's
 (it holds only the records that cannot change narrowly) and each record
 entry's off-battlefield flag equals its set's now (`locked_as_built`, asked
-once, out of line). The test walks the dirty summary, never S. A game with no
+once, out of line). A condition decided at the build (`dyn_code::BUILD_TIME`)
+leaves its source with no entry while it is false, so while its code is recorded
+a slot dirty in a slot input is loud only if it is or was a source
+(`was_or_is_source`): it has such a static now, or the `chars` entry the last
+build committed put it outside library, hand and stack. A permanent that enters
+is none; one that stood on the battlefield and leaves is, unless looked up. A
+condition the walk decides keeps its entries true or false, so a source's own
+tap moves none. The test walks the dirty summary, never S. A game with no
 statics and no resolved effects never rebuilds `ce` after its first build.
 `incremental_oracle` proves the gate against a rebuild from zero, with
 statics, a CDA working in every zone, and plain and locked records.

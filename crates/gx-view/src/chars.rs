@@ -121,7 +121,7 @@ mod members;
 use members::{counter_pt_pass, seed_walk};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
-pub use {granted::pool_writes, members::words_visited};
+pub use {granted::pool_writes, granted::records_read, members::words_visited};
 mod patch;
 mod protect;
 pub use protect::{face_entry, protected_from};
@@ -179,6 +179,14 @@ pub fn get_named(v: &View<'_>, named: bool, slot: usize) -> Option<ChEntry> {
     let at = ChEntry::SIZE * slot + sig::ZONE as usize / 8;
     let here = || v.chars.get(at).copied().unwrap_or(0) & ce::part::zone_bit::BATTLEFIELD != 0;
     (!named || here()).then(|| get(v, slot)).flatten()
+}
+
+/// The zone byte (one-hot zone bits, 02-signature) the committed entry of
+/// slot `slot` in `chars` holds: what the last `chars` build saw, not the
+/// slot's zone now. `0` for a slot never built.
+#[inline]
+pub(crate) fn zone_of(chars: &[u8], slot: usize) -> u8 {
+    field(sig_of(&entry_at(chars, slot)), sig::ZONE, 8) as u8
 }
 
 /// The entry a 56-byte copy holds (an LKI record's `chars_copy`, D17).
