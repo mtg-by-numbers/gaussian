@@ -170,9 +170,14 @@ names its chain's head and `ChEntry.granted` counts its routines. A game with
 no grant therefore writes nothing — header 0, every link 0, every byte zero —
 and the same packing from an incremental walk and from a full rebuild is byte
 equal. `trig_index` lists each routine with the granted-to object as its
-source, so that object's controller controls the trigger (CR 603.3a). More
-grants than the `Scratch` table holds, or more chain entries than the pool
-holds, is a counted capacity stall.
+source, so that object's controller controls the trigger (CR 603.3a). The
+`Scratch` table holds the records of the walk alone: a slot outside R keeps
+its chain in the pool, and the rewrite moves that chain inside the pool
+(chains that move down first, in ascending order, then chains that move up, in
+descending order, then the chains of R from the walk's records), so a game's
+grants are bounded by the pool and a walk's by the table. More grants in one
+walk than the table holds (a full walk records every slot's), or more chain
+entries than the pool holds, is a counted capacity stall.
 
 A layer-6 `AddKeywords` part that grants protection from a quality a colours
 mask cannot hold (CR 702.16a, 613.1f) carries the id of its filter in `arg`

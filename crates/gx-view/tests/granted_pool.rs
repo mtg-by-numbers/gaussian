@@ -340,3 +340,63 @@ fn a_table_filled_to_its_last_word_at_eight_seats() {
     }
     assert!(b.same_as_rebuild());
 }
+
+/// CR 113.10, 613.1f: the grants a game holds are bounded by the pool, those a
+/// walk records by the table. 300 creatures hold one grant each (301 of the
+/// pool's 320 entries are free after the first walk); 25 more arrive through a
+/// walk of 25 creatures. The walk used to stage the 300 beside its own 25 and
+/// stall on the 320th record, though the pool had 20 entries to spare.
+#[test]
+fn a_small_walk_does_not_stage_the_grants_of_the_board() {
+    let held = gx_state::store::n4::S as u32 / 2 - 20;
+    let mut b = four::Board::new();
+    b.create(0, CARD_BANNER);
+    let bears: Vec<_> = (0..held).map(|k| b.create(1 + k, CARD_BEAR)).collect();
+    chars::pull(&*b.g, &mut *b.d, &Prog, &mut *b.w).expect("the first walk");
+    for (k, bear) in bears.iter().take(25).enumerate() {
+        let aura = b.create(1 + held + k as u32, CARD_AURA_GRANT);
+        b.attach(aura, *bear);
+    }
+    let r = chars::pull(&*b.g, &mut *b.d, &Prog, &mut *b.w);
+    assert_eq!(r.err(), None, "a walk of 25 creatures records 25 grants");
+    assert_eq!(b.routines(1), [R_TRIG, R_TRIG]);
+    assert_eq!(b.routines(25), [R_TRIG, R_TRIG]);
+    assert_eq!(b.routines(26), [R_TRIG]);
+    assert_eq!(b.routines(held as usize), [R_TRIG]);
+}
+
+/// A chain that gains an entry moves every later chain up, one that loses an
+/// entry moves them down, and a chain of R between two that stay is written
+/// in its place; each time the pool is a rebuild's, byte for byte.
+#[test]
+fn chains_outside_the_walk_move_with_the_pool() {
+    let mut b = four::Board::new();
+    b.create(0, CARD_BANNER);
+    let bears: Vec<_> = (0..40).map(|k| b.create(1 + k, CARD_BEAR)).collect();
+    b.pull().expect("pull");
+    // Six more grants on the second creature: its chain needs a second entry.
+    let auras: Vec<_> = (0..6).map(|k| b.create(50 + k, CARD_AURA_GRANT)).collect();
+    for a in &auras {
+        b.attach(*a, bears[1]);
+    }
+    b.pull().expect("grow");
+    assert_eq!(b.routines(2), [R_TRIG; 7]);
+    for s in [1, 3, 40] {
+        assert_eq!(b.routines(s), [R_TRIG], "slot {s} after the move up");
+    }
+    assert!(b.same_as_rebuild(), "grown");
+    // One of the six leaves with its grant; the chain keeps two entries.
+    let hush = b.create(60, CARD_AURA_HUSH);
+    b.attach(hush, bears[0]);
+    b.pull().expect("a list lost");
+    assert!(b.routines(1).is_empty());
+    assert!(b.same_as_rebuild(), "a head list lost");
+    let hush = b.create(61, CARD_AURA_HUSH);
+    b.attach(hush, bears[1]);
+    b.pull().expect("shrink by two entries");
+    assert!(b.routines(2).is_empty());
+    for s in [3, 40] {
+        assert_eq!(b.routines(s), [R_TRIG], "slot {s} after the move down");
+    }
+    assert!(b.same_as_rebuild(), "shrunk");
+}
