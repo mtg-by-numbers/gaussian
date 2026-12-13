@@ -1,0 +1,49 @@
+# The tracker (Oracle id be3dd4f6-794d-4bce-b71e-4b3477d5d388) triggers when its
+# controller loses life for the first time each turn. In p3's turn three
+# attackers deal combat damage to p1 at once: that is one loss of life event
+# batch and the first of the turn, so one trigger, not three and not none
+# (CR 603.2h).
+scenario three-attackers-hitting-a-players-first-loss-trigger-it-once
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger life combat multiplayer oracle
+def "Loss Tracker" oracle be3dd4f6-794d-4bce-b71e-4b3477d5d388
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Loss Tracker"
+card p3 battlefield "Plain Bear" as @a
+card p3 battlefield "Plain Bear" as @b
+card p3 battlefield "Plain Bear" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 begin-combat number 3
+priority p3
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers
+
+[actions]
+p3 attack @a p1
+p3 attack @b p1
+p3 attack @c p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 block done
+p3 pass-to p3 damage
+
+[expect]
+life p1 34
+events TriggerPend 1
