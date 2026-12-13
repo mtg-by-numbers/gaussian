@@ -54,7 +54,12 @@ fn bushido(n: i16) -> Vec<Ability> {
             duration: Duration::EndOfTurn,
             changes: vec![Change::Pump {
                 power: Amount::Fixed(n),
-                toughness: Amount::Fixed(n),
+                // Wrong compile (`cr_702_real_a`): the bonus is power only.
+                toughness: Amount::Fixed(if toggle::on("bushido-power-only") {
+                    0
+                } else {
+                    n
+                }),
             }],
             on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
         })],

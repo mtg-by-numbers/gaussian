@@ -39,7 +39,12 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
 /// CR 702.54a: the entry with `n` counters when an opponent was dealt damage
 /// this turn.
 fn bloodthirst(n: i32) -> Ability {
-    let n = Num::Fixed(n);
+    // Wrong compile (`cr_702_real_a`): it enters with one counter, not N.
+    let n = Num::Fixed(if toggle::on("bloodthirst-one-counter") {
+        1
+    } else {
+        n
+    });
     let amount = if toggle::on("bloodthirst-unconditional") {
         n
     } else {
