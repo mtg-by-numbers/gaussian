@@ -273,6 +273,7 @@ files! {
     protection_chosen = "protection_chosen.rs",
     protection_filters = "protection_filters.rs",
     prototype = "prototype.rs",
+    pump_records_full = "pump_records_full.rs",
     put_battlefield_counters = "put_battlefield_counters.rs",
     put_under_control = "put_under_control.rs",
     regen_batch = "regen_batch.rs",

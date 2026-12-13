@@ -34,7 +34,7 @@ const DIGITS: usize = 8;
 /// The P/T a record adds to each member of its locked set, when that is all
 /// it does: one layer-7c part with fixed amounts (CR 611.2d, 613.4c). The set
 /// alone says whom it affects, so the part's filter is not read.
-fn addition(prog: &dyn Program, r: &CeRecord) -> Option<(i16, i16)> {
+pub(super) fn addition(prog: &dyn Program, r: &CeRecord) -> Option<(i16, i16)> {
     let p = gx_view::ce::part_of(prog, r.routine, r.part)?;
     let alone = gx_view::ce::part_of(prog, r.routine, r.part.checked_add(1)?).is_none();
     let plain = p.op == Op::ModPt
