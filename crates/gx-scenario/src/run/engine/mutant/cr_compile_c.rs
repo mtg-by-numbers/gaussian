@@ -141,6 +141,13 @@ group! {
     /// A card an effect exiled and did not return is held at once by a later
     /// delayed ability, which exiles it again (wrong, CR 603.7c).
     DelayedHoldsCardLeftInExile,
+    /// A payment that moves "an enchantment" from the battlefield offers only
+    /// the payer's own permanents (wrong, CR 118.12a: the text names no
+    /// controller).
+    PayMoveYoursOnly,
+    /// A payment that moves one permanent from the battlefield offers every
+    /// permanent, whatever the text names (wrong, CR 118.12a).
+    PayMoveIgnoresFilter,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -373,6 +380,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.7c"],
         &["a-creature-left-in-exile-is-not-exiled-again-at-the-next-end-step"],
     ),
+    (
+        M::PayMoveYoursOnly,
+        &["118.12a"],
+        &["an-unless-cost-may-return-an-opponents-permanent"],
+    ),
+    (
+        M::PayMoveIgnoresFilter,
+        &["118.12a"],
+        &["an-unless-cost-naming-your-permanent-offers-no-rivals"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -419,6 +436,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChooseHostChooserOnly, "gx-compile::routine::attach"),
     (M::PutReturnLeavesTargetRegister, "gx-compile::routine::library"),
     (M::DelayedHoldsCardLeftInExile, "gx-compile::routine::mill_this_way"),
+    (M::PayMoveYoursOnly, "gx-compile::routine::pay_chosen"),
+    (M::PayMoveIgnoresFilter, "gx-compile::routine::pay_chosen"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -467,5 +486,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChooseHostChooserOnly => "choose-host-chooser-only",
         M::PutReturnLeavesTargetRegister => "put-return-leaves-target-register",
         M::DelayedHoldsCardLeftInExile => "delayed-holds-card-left-in-exile",
+        M::PayMoveYoursOnly => "pay-move-yours-only",
+        M::PayMoveIgnoresFilter => "pay-move-ignores-filter",
     }
 }
