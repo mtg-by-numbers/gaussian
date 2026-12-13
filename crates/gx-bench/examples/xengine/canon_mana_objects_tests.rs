@@ -62,6 +62,11 @@ const CHARGE: u32 = 9;
 /// Two picks between `k0` and `k1`, as `gx-compile` lays out a free pick for each mana.
 const EACH: &str = "CHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_IF_NOT r1, #5\nADD_MANA ctx.controller, k0\nJUMP #6\nADD_MANA ctx.controller, k1\nCHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_IF_NOT r1, #11\nADD_MANA ctx.controller, k0\nJUMP #12\nADD_MANA ctx.controller, k1\nRET";
 const ECHO_ROUTINE: u16 = 0x6100;
+/// Artifact: sacrifice this: add `{C}`.
+const FUSE: u16 = 30;
+/// Artifact: whenever you sacrifice an artifact, add `{C}` (CR 605.1b).
+const LISTEN: u16 = 31;
+const LISTEN_ROUTINE: u16 = 0x6101;
 /// Artifact: `{2}`, tap creatures with total power 4 or more: nothing.
 const WAGON: u16 = 21;
 /// Creature of power 4.
@@ -106,6 +111,7 @@ struct Book {
     each: [Op; 13],
     add_two: [Op; 3],
     sac_artifact: [Leg; 1],
+    sac_self: [Leg; 1],
     sac_creature: [Leg; 1],
     tap_creature: [Leg; 1],
     tap_two: [Leg; 1],
@@ -128,6 +134,7 @@ impl Book {
             each,
             add_two,
             sac_artifact: [takes(leg::SACRIFICE, types::ARTIFACT)],
+            sac_self: [takes(leg::SACRIFICE_SELF, 0)],
             sac_creature: [takes(leg::SACRIFICE, types::CREATURE)],
             tap_creature: [takes(leg::TAP_UNTAPPED, types::CREATURE)],
             tap_two: [Leg {
@@ -150,9 +157,8 @@ impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let types = match c {
             SP_1..=SP_3WU | SP_UUR => types::INSTANT,
-            SMELTER | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON | VIAL | SHELL => {
-                types::ARTIFACT
-            }
+            SMELTER | FUSE | LISTEN | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON | VIAL
+            | SHELL => types::ARTIFACT,
             DRONE | TEAM => types::ARTIFACT | types::CREATURE,
             STOKER | GIANT | WALL | BRAID | SAGE => types::CREATURE,
             _ => types::LAND,
@@ -183,21 +189,38 @@ impl Program for Book {
         true
     }
     fn trigger(&self, c: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
-        (c == ECHO && i == 0).then_some(Trigger {
-            on: On::Tapped,
+        let on = match c {
+            ECHO => On::Tapped,
+            LISTEN => On::Sacrifice,
+            _ => return None,
+        };
+        (i == 0).then_some(Trigger {
+            on,
             seat: seat::YOU,
             this: this::ANY | this::FOR_MANA,
-            filter: Filter::ANY,
+            filter: if c == LISTEN {
+                of_type(types::ARTIFACT)
+            } else {
+                Filter::ANY
+            },
             effect: Spell {
                 ops: &self.add,
                 consts: &C,
-                routine: ECHO_ROUTINE,
+                routine: if c == LISTEN {
+                    LISTEN_ROUTINE
+                } else {
+                    ECHO_ROUTINE
+                },
                 ..Spell::EMPTY
             },
         })
     }
     fn trigger_by_routine(&self, r: u16) -> Option<Trigger<'_>> {
-        (r == ECHO_ROUTINE).then(|| self.trigger(ECHO, 0, 0))?
+        match r {
+            ECHO_ROUTINE => self.trigger(ECHO, 0, 0),
+            LISTEN_ROUTINE => self.trigger(LISTEN, 0, 0),
+            _ => None,
+        }
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
         let cost = match c {
@@ -223,6 +246,7 @@ impl Program for Book {
     fn ability(&self, c: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         let (tap, costs, consts): (bool, &[Leg], &[u32]) = match (c, i) {
             (SMELTER, 0) => (false, &self.sac_artifact, &CC),
+            (FUSE, 0) => (false, &self.sac_self, &C),
             (PYRE, 0) => (false, &self.sac_creature, &W),
             (PYRE, 1) => (false, &self.sac_creature, &U),
             (HARNESS, 0) | (STABLE, 1) => (true, &self.tap_creature, &G),
@@ -406,6 +430,15 @@ fn the_extra_mana_of_a_tap_pays_where_nothing_else_does() {
         pay(SP_3, &[WASTE, WASTE, ECHO], false),
         paid(&[0, 1], &[], 0)
     );
+}
+
+/// `{2}` with a source that sacrifices itself for one mana and a permanent that adds one more whenever its controller
+/// sacrifices an artifact: the source alone pays, counted with what its sacrifice adds (CR 605.1b, 605.4a). Without that
+/// permanent no set pays.
+#[test]
+fn the_extra_mana_of_a_sacrifice_pays_where_nothing_else_does() {
+    let paid_by = pay(SP_2, &[FUSE, LISTEN], false);
+    assert_eq!(paid_by.given.len() + paid_by.tapped.len(), 0, "{paid_by:?}");
 }
 
 /// The types of a source that adds two mana in any combination are the plan's picks and no decision: one of each for

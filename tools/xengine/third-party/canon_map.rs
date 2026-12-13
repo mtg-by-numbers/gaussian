@@ -487,7 +487,13 @@ pub fn counted_noun(rest: &str) -> Option<(&str, bool)> {
 pub fn printed_yield(text: &str) -> Option<Vec<u8>> {
     let mut lines = text.lines().filter(|l| l.contains(": Add "));
     let (line, None) = (lines.next()?, lines.next()) else { return None };
-    let mut rest = line.split_once(": Add ")?.1;
+    let (units, rest) = symbol_units(line.split_once(": Add ")?.1)?;
+    (!units.is_empty() && rest.starts_with('.') && !line.contains(" instead")).then_some(units)
+}
+
+/// The mana symbols (`{G}`, `{C}`) a text starts with, a colour bit each, and what follows them. `None` for a symbol that
+/// names no one colour or `{C}`.
+fn symbol_units(mut rest: &str) -> Option<(Vec<u8>, &str)> {
     let mut units = Vec::new();
     while let Some((sym, more)) = rest.strip_prefix('{').and_then(|r| r.split_once('}')) {
         units.push(match sym {
@@ -501,7 +507,30 @@ pub fn printed_yield(text: &str) -> Option<Vec<u8>> {
         });
         rest = more;
     }
-    (!units.is_empty() && rest.starts_with('.') && !line.contains(" instead")).then_some(units)
+    Some((units, rest))
+}
+
+/// A permanent's "Whenever you sacrifice ..., add {X}." lines (CR 605.1b, 605.4a): the noun of what it hears (`artifact`,
+/// `creature`, `land`, `permanent`), whether that is "another" one, and the mana it adds, a colour bit per unit. A line
+/// that adds anything but fixed symbols, or adds them only by a choice or under a condition, is none.
+pub fn sacrifice_adds(text: &str) -> Vec<(&str, bool, Vec<u8>)> {
+    text.lines()
+        .filter_map(|l| {
+            let (_, rest) = l.split_once("henever you sacrifice ")?;
+            // "..., put a counter on this creature and add {R}." adds it as surely; a choice or a condition may not.
+            let (what, does) = rest.split_once(", ")?;
+            let add = does.strip_prefix("add ").or_else(|| does.split_once(" and add ").map(|(_, a)| a))?;
+            if [" if ", " may ", " unless ", "instead"].iter().any(|w| does.contains(w)) {
+                return None;
+            }
+            let (another, noun) = match what.strip_prefix("another ") {
+                Some(n) => (true, n),
+                None => (false, what.strip_prefix("an ").or_else(|| what.strip_prefix("a "))?),
+            };
+            let (units, rest) = symbol_units(add)?;
+            (!units.is_empty() && rest == "." && !noun.contains(' ')).then_some((noun, another, units))
+        })
+        .collect()
 }
 
 /// The units of a yield of two or more kinds of mana, a colour bit each, for `times` activations: `adds` is the amount of
