@@ -1,0 +1,28 @@
+# Four seats. A card cannot normally be cast face down; a morph ability allows
+# it (CR 702.37d). With {3} available, a real creature with morph (Oracle id
+# 0aab31b7-7196-4843-b4f1-c15e9e05dd86) is offered the face-down cast, and a
+# real creature with no morph ability (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is not.
+scenario only-a-morph-ability-casts-a-real-card-face-down
+cites 702.37d
+source cr-rule 702.37d
+seats 4
+format commander
+tag faces cast oracle multiplayer
+def "Slinger Stand-in" oracle 0aab31b7-7196-4843-b4f1-c15e9e05dd86
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Slinger Stand-in" as @morph
+card p1 hand "Plain Bear" as @plain
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @morph as face-down
+not-offered cast @plain as face-down

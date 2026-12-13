@@ -1,0 +1,48 @@
+# Four seats. A real creature with morph (Oracle id
+# 0aab31b7-7196-4843-b4f1-c15e9e05dd86, printed cost {3}{W}) is cast face down
+# (CR 702.37c): the first seat pays {3} and not the printed cost, the spell has
+# no mana cost, so its mana value is 0, and the permanent that resolves is a
+# 2/2 with no name, no subtypes and no mana cost: not a Human, not a Soldier.
+scenario a-real-morph-card-cast-face-down-is-a-nameless-two-two
+cites 702.37c
+source cr-rule 702.37c
+seats 4
+format commander
+tag faces cast oracle multiplayer
+def "Slinger Stand-in" oracle 0aab31b7-7196-4843-b4f1-c15e9e05dd86
+
+[setup]
+card p1 hand "Slinger Stand-in" as @c
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @c as face-down
+
+[actions]
+p1 cast @c as face-down
+
+[expect]
+zone @c stack
+face-down @c
+mana-value @c 0
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+face-down @c
+stats @c 2 2
+mana-value @c 0
+not-subtype @c Human
+not-subtype @c Soldier
