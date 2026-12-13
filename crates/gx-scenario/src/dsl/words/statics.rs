@@ -22,6 +22,7 @@ pub(super) const COUNT_PLUS_YARD: u64 = gx_view::ce::part::COUNT_PLUS_YARD;
 /// The greatest mana value among the controller's commanders (`commanders`;
 /// CR 202.3, 613.4c, 903.3).
 pub(super) const COUNT_CMDR_MV: u64 = gx_view::ce::part::COUNT_CMDR_MV;
+pub(super) const COUNT_CMDR_CASTS: u64 = gx_view::ce::part::COUNT_CMDR_CASTS;
 /// The counted objects are untapped (CR 110.5).
 pub(super) const COUNT_UNTAPPED: u64 = gx_view::ce::part::COUNT_UNTAPPED;
 /// The count skips the effect's source (CR 611.3a, 109.2).
@@ -157,11 +158,12 @@ fn set_pt(line: u32, w: &str) -> Result<SubOp, Problem> {
 /// (CR 205.2, a type it must not have). The `arg` `gx_view::ce::part` reads.
 /// `commanders` is the greatest mana value among the controller's commanders in
 /// whatever zone they are (CR 202.3, 903.3, 903.3e) and takes no relation or
-/// graveyard word.
+/// graveyard word; `commander-casts` is the times the controller cast a
+/// commander from the command zone (CR 903.8), likewise.
 pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<(u64, u16, String), Problem> {
     let line = c.line;
     let w = c.word(if commanders {
-        "a card type, permanent, card, hand, host-hand or commanders"
+        "a card type, permanent, card, hand, host-hand, commanders or commander-casts"
     } else {
         "a card type, permanent, card, hand or host-hand"
     })?;
@@ -170,6 +172,12 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<(u64, u16, 
             return err(line, "a counted size cannot read commanders");
         }
         return Ok((COUNT_CMDR_MV, 0, String::new()));
+    }
+    if w == "commander-casts" {
+        if !commanders {
+            return err(line, "a counted size cannot read commander casts");
+        }
+        return Ok((COUNT_CMDR_MV | COUNT_CMDR_CASTS, 0, String::new()));
     }
     let mut arg = if w == "host-hand" {
         COUNT_HAND | COUNT_HAND_HOST

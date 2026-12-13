@@ -12,6 +12,7 @@
 //! | 19 | `COUNT_YARD`: cards in graveyards, not battlefield permanents (CR 404.1) |
 //! | 20 | `COUNT_PLUS_YARD`: battlefield permanents and graveyard cards (CR 107.1a) |
 //! | 21 | `COUNT_CMDR_MV`: the greatest mana value among the controller's commanders in whatever zone they are (CR 202.3, 903.3, 903.3e) |
+//! | 16 (with 21) | `COUNT_CMDR_CASTS`: under `COUNT_CMDR_MV`, the times the controller cast a commander from the command zone this game (CR 903.8) |
 //! | 23 | `COUNT_UNTAPPED`: the counted objects are untapped (CR 110.5) |
 //! | 24 | `COUNT_OTHER_SOURCE`: the count excludes the effect's source (CR 611.3a) |
 //! | 25 | `COUNT_OTHER_ATTACHED`: the count excludes the object the source is attached to (CR 301.5f, 303.4m) |
@@ -46,9 +47,9 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation
 use gx_ir::value::Value;
 
 pub use gx_prog::count::{
-    COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED,
-    COUNT_OTHER_SOURCE, COUNT_PLUS_YARD, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD,
-    REL_HOST, REL_OPPONENT, REL_YOU,
+    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT,
+    COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_PLUS_YARD, COUNT_TYPES_NOT_SHIFT,
+    COUNT_UNTAPPED, COUNT_YARD, REL_HOST, REL_OPPONENT, REL_YOU,
 };
 use gx_prog::count::{
     EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_FLAGS, EXT_TOKEN, SCALE_EXT,
@@ -195,6 +196,7 @@ pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16
     };
     let (arg, ext) = packed(base, st)
         .or_else(|| counters_on_source(base))
+        .or_else(|| commander_casts(base).map(|a| (a, 0)))
         .or_else(|| {
             (sp == 1 && sm == 1)
                 .then(|| commander_mv(base).map(|a| (a, 0)))
@@ -220,6 +222,16 @@ fn counters_on_source(v: &Value) -> Option<(u64, u16)> {
     };
     let id = crate::routine::counter::of(*k).ok()?;
     Some((u64::from(id), EXT_FLAGS | EXT_COUNTERS))
+}
+
+/// The `arg` of "the times the controller cast a commander from the command
+/// zone" (CR 903.8, 604.3): `COUNT_CMDR_MV` with `COUNT_CMDR_CASTS`, which makes
+/// the walk read the seat's casts, not a mana value. Any other player is `None`.
+fn commander_casts(v: &Value) -> Option<u64> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    matches!(&**e, Expr::CommanderCasts(PlayerRef::You)).then_some(COUNT_CMDR_MV | COUNT_CMDR_CASTS)
 }
 
 /// The layer-7c part of a static pump `power`/`toughness` over one count

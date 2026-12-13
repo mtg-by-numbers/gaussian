@@ -200,6 +200,13 @@ pub enum Expr {
     /// 800.4a): a player who has left has none and is skipped. "A player has
     /// N or less life" is `Compare(LowestLife, Le, N)`.
     LowestLife,
+    // #4802 (D-LABEL append)
+    /// The number of times the player has cast a commander of theirs from the
+    /// command zone this game (CR 903.8, 601.2i): casts, not resolutions, so a
+    /// countered one counts; a cast from any other zone and a copy of a
+    /// commander do not (CR 903.3); with two commanders (CR 702.124) both are
+    /// added. The commander tax is two for each of them, never this count.
+    CommanderCasts(PlayerRef),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

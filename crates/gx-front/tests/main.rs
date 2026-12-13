@@ -71,6 +71,7 @@ files! {
     class_layout = "class_layout.rs",
     codecs = "codecs.rs",
     combat_tax = "combat_tax.rs",
+    commander_casts = "commander_casts.rs",
     commander_mv_and_cda_sum = "commander_mv_and_cda_sum.rs",
     commander_mv_pump = "commander_mv_pump.rs",
     commander_state = "commander_state.rs",

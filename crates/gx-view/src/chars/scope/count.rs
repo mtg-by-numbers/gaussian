@@ -15,9 +15,9 @@
 
 use super::trial;
 use crate::ce::part::{
-    COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT,
-    COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD,
-    COUNT_YARDS, Op, Part, layer, zone_bit,
+    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST,
+    COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_TYPES_NOT_SHIFT,
+    COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS, Op, Part, layer, zone_bit,
 };
 use crate::chars::{ChEntry, Walk, field, has_subtype, keyword, sig, sig_of};
 use crate::derive;
@@ -398,7 +398,7 @@ impl Walk<'_, '_> {
     #[cold]
     fn pt_count(&self, p: &Part, ctl: u8, e: &CeEntry) -> i32 {
         if p.arg & COUNT_CMDR_MV != 0 {
-            return self.commander_mv(ctl, p.arg & COUNT_CMDR_MV_SUM != 0);
+            return self.commander_count(ctl, p.arg);
         }
         if p.arg & COUNT_HAND != 0 {
             // CR 301.5f, 303.4m: an Aura counts its host's controller's hand.
@@ -481,6 +481,26 @@ impl Walk<'_, '_> {
             .get(src)
             .and_then(|x| self.f.resolve(x.attached))?;
         self.walk.get(host).map(ChEntry::controller)
+    }
+
+    /// The commander amount `arg` names: the casts ([`COUNT_CMDR_CASTS`]) or
+    /// the mana value ([`COUNT_CMDR_MV_SUM`] adds them).
+    fn commander_count(&self, ctl: u8, arg: u64) -> i32 {
+        if arg & COUNT_CMDR_CASTS != 0 {
+            return self.commander_casts(ctl);
+        }
+        self.commander_mv(ctl, arg & COUNT_CMDR_MV_SUM != 0)
+    }
+
+    /// The times `ctl` cast a commander from the command zone this game (CR
+    /// 903.8, 601.2i, 613.4c): the seat record's count, both commanders added,
+    /// so a cast counts from the moment it is committed. A seat that is not
+    /// there reads 0.
+    fn commander_casts(&self, ctl: u8) -> i32 {
+        let casts = self.f.seats.get(usize::from(ctl));
+        casts.map_or(0, |s| {
+            gx_state::event::emit::commander::total_casts(s) as i32
+        })
     }
 
     /// The greatest mana value among `ctl`'s commanders, wherever they are

@@ -99,7 +99,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/12";
+pub const VERSION: &str = "enter/13";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -623,7 +623,8 @@ fn change(c: Option<&Value>, e: &mut Entry) -> Result<(), Refusal> {
     }
     if let Some(a) = c.get("AddCounters") {
         let k = counter(a.get("kind").unwrap_or(&Value::Null))?;
-        let n = amount(a.get("amount").unwrap_or(&Value::Null))?;
+        let n = a.get("amount").unwrap_or(&Value::Null);
+        let n = super::lanes::cmdr_casts::entering(n).unwrap_or_else(|| amount(n))?;
         e.counters.push((k, n));
         return Ok(());
     }
