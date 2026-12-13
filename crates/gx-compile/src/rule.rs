@@ -112,6 +112,27 @@ pub const fn effect_op(x: &Rule) -> Option<Op> {
     }
 }
 
+/// [`part`] of a rule change `x` of the static `s` (whose layer scope is `sc`):
+/// "is goaded" (CR 701.15b) is the part `MUST_ATTACK` and, beside it, a combat
+/// check pushed on `combat` that names the source's controller as the goader.
+pub fn static_part(
+    x: &Rule,
+    s: &gx_ir::statics::StaticAbility,
+    sc: &Scope,
+    st: &crate::filter::Subtypes,
+    combat: &mut Vec<gx_prog::combat::Check>,
+) -> Result<PartRow, Refusal> {
+    if !matches!(x, Rule::Goad) {
+        return part(x, sc);
+    }
+    combat.push(crate::combat::goaded(&s.scope, s.cond.is_some(), st)?);
+    Ok(PartRow {
+        ext: 0,
+        op: Op::Rule(MUST_ATTACK),
+        scope: *sc,
+    })
+}
+
 /// Compiles a rule change `x` of a static whose scope is `sc` into one part
 /// row; a combat tax is [`crate::combat`]'s check, never a part.
 pub fn part(x: &Rule, sc: &Scope) -> Result<PartRow, Refusal> {

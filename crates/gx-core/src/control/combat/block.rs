@@ -76,6 +76,7 @@ const PAY_LAYOUT: PayLayout = PayLayout {
     plan: PLAN,
     marked_bit: flag::MARKED,
     pay_pc: pc::PAY,
+    block: true,
 };
 
 /// Returns the open undo mark handle of the `DeclareBlockers` frame at
@@ -99,6 +100,11 @@ fn next_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     done: u8,
 ) -> Option<u8> {
+    // Engine point (CR 802.2): only one opponent is a defending player; the
+    // seats after the first to declare never block.
+    if done != 0 && gx_state::mutant::on("one-defending-player") {
+        return None;
+    }
     let def = super::defending(cx.g) & cx.live_mask() & !done;
     let a = crate::control::step::active(cx.g);
     let n = cx.seats();

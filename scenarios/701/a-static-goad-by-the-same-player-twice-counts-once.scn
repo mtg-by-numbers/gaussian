@@ -1,0 +1,35 @@
+# One player who goads a creature twice counts once (CR 701.15b, 701.15d). p4 has left:
+# p3's creature carries two real Auras (Oracle id aae76e5c-f5e0-4d18-b465-e6a829be908a)
+# of p1 and one of p2, so p1 and p2 are avoided alike and either may be attacked.
+scenario a-static-goad-by-the-same-player-twice-counts-once
+cites 701.15b
+source cr-rule 701.15b
+seats 4
+format duel
+tag combat designation multiplayer oracle
+def "Stand-in Goad Aura" oracle aae76e5c-f5e0-4d18-b465-e6a829be908a
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Field Hound" as @hound
+card p1 battlefield "Stand-in Goad Aura" attached @hound as @one
+card p1 battlefield "Stand-in Goad Aura" attached @hound as @again
+card p2 battlefield "Stand-in Goad Aura" attached @hound as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 begin-combat
+priority p3
+
+[actions]
+p4 concede
+p3 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-not-offered
+offered attack @hound p1
+offered attack @hound p2

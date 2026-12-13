@@ -345,6 +345,11 @@ pub fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    // Engine point (CR 734.2): the seat whose cast was reversed loses priority.
+    if gx_state::mutant::on("reversal-passes-priority") {
+        let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+        super::priority::pass_after_reversal(cx, seat)?;
+    }
     Ok(Flow::Continue)
 }
 

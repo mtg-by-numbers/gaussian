@@ -415,6 +415,25 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
     })
 }
 
+/// The check of a static "is goaded" ([`Rule::Goad`] in a static, CR 701.15b):
+/// the creatures in the static's scope avoid attacking the source's controller
+/// while they can attack another player. Its other half, the attack
+/// requirement, is the part [`crate::rule::MUST_ATTACK`] (`crate::statics`).
+pub fn goaded(sc: &IrScope, conditional: bool, st: &Subtypes) -> Result<Check, Refusal> {
+    if conditional {
+        return Err("engine:goad condition".to_owned());
+    }
+    let (scope, who) = group(sc, st).map_err(|_| "engine:goad scope".to_owned())?;
+    Ok(Check {
+        kind: Kind::GoadedBySource,
+        scope,
+        flags: 0,
+        pips: [0; 8],
+        who,
+        by: Filter::ANY,
+    })
+}
+
 /// The check a [`Rule::MustBeBlockedByAll`] over static scope `sc` compiles
 /// to (CR 509.1c), gated by `flags` (CR 611.3a).
 pub fn lure_require(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {

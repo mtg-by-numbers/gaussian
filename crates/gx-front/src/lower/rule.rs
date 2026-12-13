@@ -71,6 +71,10 @@
 //! `CombatDamage` rules (`AsUnblocked`, `NoAssignment`) and the other
 //! `AttackCheck`s stay refused.
 //!
+//! A static `RuleChange::GoadedBy` of the ability's controller lowers to
+//! [`Rule::Goad`] (CR 701.15b); in an effect, and for any other goader, it
+//! keeps the `RuleChange::GoadedBy` refusal.
+//!
 //! Not in [`KINDS`], so refused by kind name: `ObjectAction::Counter` (no
 //! counterspell is built) and the other `RuleChange`s.
 //!
@@ -92,6 +96,7 @@ pub const KINDS: &[&str] = &[
     "RuleChange::Prohibit",
     "RuleChange::CombatCost",
     "RuleChange::RequireCombat",
+    "RuleChange::GoadedBy",
     "RuleChange::UntapStep",
     "RuleChange::AttackException",
     "RuleChange::CombatDamage",
@@ -111,7 +116,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/12";
+pub const VERSION: &str = "rule/13";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -485,6 +490,14 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some(("Prohibit", v)) => prohibit(v),
         Some(("CombatCost", v)) => combat_cost(v).map(|r| Change::Rule(Box::new(r))),
         Some(("RequireCombat", v)) => require_combat(v).map(|r| Change::Rule(Box::new(r))),
+        // CR 701.15b: "is goaded" by the source's controller, a static's (an effect
+        // refuses it by name: `super::effects`). Another goader refuses.
+        Some(("GoadedBy", v))
+            if kind(v) == Some("AbilityController") && v.obj().is_some_and(|p| p.len() == 1) =>
+        {
+            Ok(Change::Rule(Box::new(Rule::Goad)))
+        }
+        Some(("GoadedBy", _)) => Err("RuleChange::GoadedBy".into()),
         Some(("CombatGroup", v)) => combat_group(v),
         Some(("UntapStep", v)) => untap_step(v).map(|r| Change::Rule(Box::new(r))),
         Some(("AttackException", v)) => attack_exception(v).map(|r| Change::Rule(Box::new(r))),

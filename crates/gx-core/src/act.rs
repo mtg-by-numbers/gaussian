@@ -537,6 +537,7 @@ where
     if t & (ty::PLANESWALKER | BATTLE) != 0
         && !(t & BATTLE != 0 && gx_state::mutant::on("battle-damage-keeps-defense"))
     {
+        let n = battle_loss(t, n);
         let c = u32::from(counter::LOYALTY + u8::from(t & BATTLE != 0)) | n.min(0xFFFF) << 8;
         put(Event::new(K::RemoveCounters, ev.batch).with_a(to).with_c(c));
     }
@@ -547,4 +548,16 @@ where
         put(e);
     }
     Ok(k)
+}
+
+/// The counters damage `n` removes from a permanent of types `t` (CR 306.8,
+/// 310.6). Engine point `battle-damage-removes-one` (wrong): a battle loses one
+/// defense counter whatever the damage. Debug builds only.
+#[inline(always)]
+fn battle_loss(t: u16, n: u32) -> u32 {
+    if t & BATTLE != 0 && gx_state::mutant::on("battle-damage-removes-one") {
+        n.min(1)
+    } else {
+        n
+    }
 }

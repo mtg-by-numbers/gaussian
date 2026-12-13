@@ -1,0 +1,43 @@
+# A real creature (Oracle id 01b7ced9-5dcb-45ce-bcda-ffdc1afefb2a) makes every creature
+# of one subtype goaded by its controller (CR 701.15b): p2's (Oracle id
+# 1c1caf0f-9ee8-4eaa-b8e7-309ba9be9282) must attack and avoids p1; another kind is free.
+scenario a-static-goad-on-every-creature-of-a-type-avoids-its-controller
+cites 701.15b
+source cr-rule 701.15b
+seats 4
+format duel
+tag combat designation multiplayer oracle
+def "Stand-in Lord" oracle 01b7ced9-5dcb-45ce-bcda-ffdc1afefb2a
+def "Stand-in Small" oracle 1c1caf0f-9ee8-4eaa-b8e7-309ba9be9282
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Lord" as @lord
+card p2 battlefield "Stand-in Small" as @small
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+offered attack @small p3
+offered attack @small p4
+not-offered attack @small p1
+
+[actions]
+p2 attack @small p3
+
+[expect]
+decision p2 attackers attackers
+offered attack @hound p1

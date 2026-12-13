@@ -67,10 +67,10 @@ pub enum Rule {
     /// that passes the filter, read with that player as "you" (CR 508.1c,
     /// 802.3a).
     CantAttackUnless(Filter),
-    /// The objects are goaded by the controller of the effect that made this:
-    /// each attacks each combat if able and attacks a player other than that
-    /// controller if able (CR 701.15a, 701.15b). Only an effect makes it; a
-    /// static "is goaded" is refused by name.
+    /// The objects are goaded by the controller of the effect that made this, or
+    /// of the source of the static that does: each attacks each combat if able and
+    /// attacks a player other than that controller if able (CR 701.15a, 701.15b).
+    /// An effect's lasts as the effect says; a static's, as long as the static.
     Goad,
     /// The objects may attack although they have defender; they keep the
     /// keyword (CR 702.3b, 609.4, 508.1a).

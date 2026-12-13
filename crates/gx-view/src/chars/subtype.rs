@@ -38,7 +38,25 @@ pub fn of(prog: &dyn Program, e: &ChEntry) -> ObjectSubtypes {
     if face & copy_val::PROFILE != 0 {
         return NONE;
     }
-    object_subtypes(prog.subtypes(copy_val::card(e.copy), face))
+    let card = copy_val::card(e.copy);
+    if spell_type_unlisted(prog, card, face) {
+        return NONE;
+    }
+    object_subtypes(prog.subtypes(card, face))
+}
+
+/// Engine points (CR 304.3, 307.3), cold: an instant, or a sorcery, lists no
+/// subtype. Debug builds only.
+#[inline(always)]
+fn spell_type_unlisted(prog: &dyn Program, card: u16, face: u8) -> bool {
+    let (i, s) = (
+        gx_state::mutant::on("instant-subtypes-unlisted"),
+        gx_state::mutant::on("sorcery-subtypes-unlisted"),
+    );
+    (i || s) && {
+        let t = prog.face(card, face).types;
+        (i && t & ty::INSTANT != 0) || (s && t & ty::SORCERY != 0)
+    }
 }
 
 /// Whether subtype id `id` is a creature type (CR 205.3m): a list names

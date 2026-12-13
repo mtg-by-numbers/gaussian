@@ -405,6 +405,8 @@ pub(super) fn attacks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return false;
     };
     let n = cx.seats();
+    // Engine point (CR 802.4a): a blocker may block a creature attacking anyone.
     super::super::is(cx.g, &c, combat_role::ATTACKER)
-        && super::super::target_seat(cx, n, c.target) == Some(seat)
+        && (super::super::target_seat(cx, n, c.target) == Some(seat)
+            || gx_state::mutant::on("blocker-blocks-any-attacker"))
 }

@@ -113,6 +113,22 @@ fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Wrong engine (CR 734.2): priority goes to the seat after `seat` once its
+/// reversed action is undone.
+#[cold]
+pub(super) fn pass_after_reversal<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    let (live, n) = (cx.live_mask(), cx.seats());
+    give(cx, next_live(seat, live, n))
+}
+
 /// CR 117.5, run before each priority: SBAs (704.3), then triggered
 /// abilities put on the stack (603.3), repeated until neither happens. A
 /// hook that has work pushes its frame and returns `Some(flow)`; the

@@ -164,7 +164,10 @@ pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if active != Some(seat) || !main {
         return Ok(false);
     }
-    Ok(played(cx.g, seat) < limit(cx, seat)?)
+    let (played, limit) = (played(cx.g, seat), limit(cx, seat)?);
+    // Engine point `land-play-allows-equal` (CR 305.2a): wrong, a land play is
+    // legal while the lands played do not exceed the limit.
+    Ok(played < limit || (played == limit && gx_state::mutant::on("land-play-allows-equal")))
 }
 
 /// Whether `seat` may play a land now, cards aside (CR 305.1 to 305.3,

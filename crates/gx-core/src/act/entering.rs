@@ -100,10 +100,12 @@ pub(crate) mod meld;
 pub(super) mod own;
 mod prepared;
 mod remove_all;
+mod spell_entry;
 mod spell_fact;
 pub(crate) mod stamps;
 
 pub(crate) use own::create_owner;
+use spell_entry::is_spell_entry;
 
 /// What [`any`] saw in a single pass over a proposed batch.
 #[derive(Clone, Copy, Default)]
@@ -221,19 +223,6 @@ fn made_ref_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, si: usize) -> u32 {
 #[inline]
 fn is_stranded_slot(ev: &Event, s: &Slot, bf: u8) -> bool {
     ev.cause != Cause::Cease as u8 && s.status & zone::status::TOKEN != 0 && s.zone != bf
-}
-
-/// Whether non-`Create`, non-`Cease` `ZoneMove` `ev` of slot `s` onto the
-/// battlefield would put an instant or sorcery card onto the battlefield face
-/// up (CR 400.4a, 304.4, 307.4): dropped unless paired with a `TurnFaceDown`
-/// (manifest or cloak, CR 701.40a, 701.58a) or already face down on the stack
-/// (CR 708.2).
-#[inline]
-fn is_spell_entry(prog: &dyn Program, events: &[Event], ev: &Event, s: &Slot, n: usize) -> bool {
-    let (card, face) = meld::face(events, ev).unwrap_or((s.card, enter_face_of(ev, s)));
-    prog.face(card, face).types & crate::exec::faces::SPELL_TYPES != 0
-        && !(s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n))
-        && !turned_face_down(events, ev)
 }
 
 /// Whether non-`Create`, non-`Cease` `ZoneMove` `ev` of slot `s` onto the

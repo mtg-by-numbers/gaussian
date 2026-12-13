@@ -63,7 +63,9 @@ pub(super) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if opponents == 0 {
         return Ok(Choice::None);
     }
-    if opponents.count_ones() == 1 {
+    // Engine point `siege-protector-first-opponent` (CR 310.9a): wrong, the
+    // controller does not choose; the first opponent is the protector.
+    if opponents.count_ones() == 1 || gx_state::mutant::on("siege-protector-first-opponent") {
         return Ok(Choice::Set(opponents.trailing_zeros() as u8));
     }
     let next_fl = (fl & !flag::PROTECTOR_CHOSEN) | flag::CHOOSING_PROTECTOR;

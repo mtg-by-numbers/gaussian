@@ -20,8 +20,26 @@ pub fn final_of(prog: &dyn Program, v: &View<'_>, s: &Slot, si: usize, e: &ChEnt
     {
         return 0;
     }
-    chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si)
-        .map_or(0, |(card, face)| prog.final_chapter(card, face))
+    chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si).map_or(
+        0,
+        |(card, face)| {
+            let last = prog.final_chapter(card, face);
+            // Engine point (CR 715.2e): the final chapter is the first chapter ability.
+            if gx_state::mutant::on("saga-final-is-first-chapter") {
+                return first_chapter(prog, card, face).unwrap_or(last);
+            }
+            last
+        },
+    )
+}
+
+/// The lowest chapter number of `(card, face)`, if it has a chapter ability.
+#[cold]
+fn first_chapter(prog: &dyn Program, card: u16, face: u8) -> Option<u8> {
+    (0..gx_prog::spell::MAX_TRIGGERS)
+        .map(|k| prog.trigger_chapter(card, face, k))
+        .filter(|&n| n != 0)
+        .min()
 }
 
 /// CR 704.5s: the [`obj::SAGA_FINAL`] bit of a Saga permanent whose lore
