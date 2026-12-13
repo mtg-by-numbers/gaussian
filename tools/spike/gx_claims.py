@@ -24,6 +24,9 @@ Finding classes:
                     citing scenario. Fails (check.py step 12).
   follows-unproven  the gx tail says follows, every id is cited, but one has no mutant row naming
                     it (or, with --ledger, the run does not read follows). Report only.
+  says-uncited      the status cell says "no scenario cites it" (or "no scenario cites ID, ID") and
+                    a scenario cites an id the claim covers (each id of a range counts). Fails
+                    (check.py step 12): the row tells a reader work is missing when it is done.
   untailed-open     no gx tail, and an id of the row is open (estimate not-impl or partial): the
                     first word is the sister engine's, so the row says nothing true about
                     gaussian. Fails (check.py step 12).
@@ -53,16 +56,18 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import check as spike_check  # noqa: E402  (ids_in: the one reader of a CR id cell)
 
-CLASSES = ("follows-uncited", "follows-unproven", "untailed-open", "untailed-follows")
-FAILING = ("follows-uncited", "untailed-open", "untailed-follows")
+CLASSES = ("follows-uncited", "says-uncited", "follows-unproven", "untailed-open", "untailed-follows")
+FAILING = ("follows-uncited", "says-uncited", "untailed-open", "untailed-follows")
 FIX = {
     "follows-uncited": "say gx partial and name the uncited ids, or cite them in a scenario",
+    "says-uncited": "name the scenario that cites the id and what it still lacks, or say which part has no proof",
     "untailed-follows": "end the status cell with the gx tail the ledger run gives: gx_claims.py --fix untailed-follows --files GLOB --ledger .spike/ledger.tsv",
     "untailed-open": "end the status cell with a gx tail: gx not-impl, gx partial (<why>) or gx unbuilt (#issue)",
 }
 ROW = re.compile(r"^\|\s*`?\d{3}")
 GX = re.compile(r"\bgx\s+(follows|partial|not-impl|unbuilt|unproven|n/a|deferred|deviates)\b")
 CR_ID = re.compile(r'"(\d{3}(?:\.\d+[a-z]?)?)"')
+NO_CITE = re.compile(r"no scenario cites ((?:it|\d{3}(?:\.\d+[a-z]?)?(?:,\s*(?:and\s+)?\d{3}(?:\.\d+[a-z]?)?)*))")
 MUTANT_TABLE = re.compile(r"pub const (?:ALL|SCOPED): &\[\(M,[^=]*=(.*?)\];", re.S)
 
 
@@ -173,6 +178,12 @@ def findings(root=ROOT, ev=None):
             open_ids = [(i, *ev.status(i, mech)) for i in ids]
             open_ids = [(i, s, why) for i, s, why in open_ids if s in ("not-impl", "partial")]
             uncited = [i for i in ids if ev.status(i, mech)[0] not in ("n/a", "deferred") and not ev.cited(i)]
+            m = NO_CITE.search(status)
+            if m:
+                named = ids if m.group(1) == "it" else re.findall(r"\d{3}(?:\.\d+[a-z]?)?", m.group(1))
+                hit = [i for i in named if i in ev.cites]
+                if hit:
+                    out.append(("says-uncited", at, cells[0], "status says no scenario cites it, but one cites " + ", ".join(hit)))
             if word == "follows":
                 if uncited:
                     out.append(("follows-uncited", at, cells[0], "no scenario cites " + ", ".join(uncited)))
