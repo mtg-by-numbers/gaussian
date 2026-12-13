@@ -437,6 +437,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 /// M1P and later effects dispatched out of [`line`].
 fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
+        // 3c: the pair-by-name search and the `MELD` op are not wired yet.
+        Effect::Meld { .. } => return Err("engine:meld".into()),
         Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
         Effect::AddCombatAfterThis
         | Effect::PutAttacking { .. }

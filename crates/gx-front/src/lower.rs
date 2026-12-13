@@ -33,6 +33,7 @@ pub mod index;
 mod keyword_act;
 mod kinds;
 pub mod mech;
+pub mod meld;
 pub mod play;
 pub mod predefined;
 pub mod proto;

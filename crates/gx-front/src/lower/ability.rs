@@ -296,6 +296,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             set(field(a, "objects"))?,
             destination(field(a, "destination"))?,
         ),
+        Some("Meld") => super::meld::meld(a)?,
         Some("PutCounters") => {
             let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
                 return Err(shape("placements"));

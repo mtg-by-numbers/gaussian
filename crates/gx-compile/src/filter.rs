@@ -348,6 +348,8 @@ pub(super) fn literal(
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),
         // CR 903.3, 903.3d: the slot's commander marker, never a characteristic.
+        // 3c: the name test has no program atom yet.
+        Filter::Named(_) => return Err("engine:name filter".into()),
         Filter::Commander => Lit::Atom(atom::COMMANDER, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 607.2, 614.1c: the source's own entry choice, read through the
         // filter context (`FilterCx::chosen_type`, `chosen_colour`).

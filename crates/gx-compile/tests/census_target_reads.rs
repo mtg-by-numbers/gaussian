@@ -188,6 +188,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::Any
         | Filter::Type(_)
         | Filter::Subtype(_)
+        | Filter::Named(_)
         | Filter::Supertype(_)
         | Filter::Colour(_)
         | Filter::Colourless
@@ -663,6 +664,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::PutAttacking { from } => filter(from, seen),
         Effect::PlayHidden { .. } | Effect::PutSelfAttacking { .. } => {}
         Effect::DrawUpTo { player, .. } => player_ref(*player, seen),
+        Effect::Meld { objects, .. } => obj_set(objects, seen),
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
