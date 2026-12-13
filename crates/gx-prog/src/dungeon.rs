@@ -21,6 +21,9 @@ pub struct Dungeon {
     pub rooms: u8,
     /// Per room, the mask of the rooms its arrows lead to (bit `j` is room `j`).
     pub next: [u16; MAX_ROOMS],
+    /// Whether a venture may begin it only by naming it (CR 701.49d): a free
+    /// venture never offers it, a named one offers only these.
+    pub named: bool,
 }
 
 impl Dungeon {
@@ -44,7 +47,15 @@ impl Dungeon {
             card,
             rooms,
             next: cells,
+            named: false,
         })
+    }
+
+    /// The same dungeon, begun only by a venture that names it (CR 701.49d).
+    #[must_use]
+    pub const fn only_by_name(mut self) -> Self {
+        self.named = true;
+        self
     }
 
     /// The arrows of `room`, as a mask; none for a room the dungeon lacks.

@@ -2,7 +2,9 @@
 //! venture marker along an arrow, asking only among two or more (CR 101.3,
 //! 701.49b), or begins a dungeon: a seat with none, or on the bottom room of one,
 //! chooses among `Program::dungeons`, and the finished one goes first (CR 701.49a,
-//! 701.49c). `quality` is 0: naming a dungeon (CR 701.49d) is a later part of #3495.
+//! 701.49c). `quality` is 0 for a venture into the dungeon, which offers the
+//! dungeons a venture may begin freely, and 1 for one that names a dungeon
+//! (CR 701.49d), which offers only those begun by name (`Dungeon::named`).
 //! The marker is the seat facts `DUNGEON` (card id plus one: 0 is none whatever a
 //! card's id) and `ROOM`; the dungeon is an object in the command zone. A seat
 //! that left ventures nowhere (CR 800.4a). A choice answers into register
@@ -42,12 +44,17 @@ impl Exec<'_> {
         at: &At<'_, '_>,
     ) -> Result<(), ExecError> {
         let (op, pc) = (at.ins.op, at.pc);
-        let [a, _, _] = at.ins.args;
+        let [a, q, _] = at.ins.args;
         let pick = self.take_pick();
         let Some(x) = self.val(at.routine, a, pc, op)? else {
             return Ok(());
         };
         let seat = Self::seat(g, x, pc, op)?;
+        let Some(quality) = self.val(at.routine, q, pc, op)? else {
+            return Ok(());
+        };
+        // Engine point (CR 701.49d): the name is ignored, so only free dungeons are offered.
+        let named = quality != 0 && !gx_state::mutant::on("venture-ignores-name");
         if each::left(g, seat) {
             return Ok(());
         }
@@ -70,11 +77,13 @@ impl Exec<'_> {
             }
             return self.stage_fact(seat, id::ROOM, u16::from(to), pc);
         }
-        if ds.is_empty() {
+        let offered = || ds.iter().filter(|d| d.named == named);
+        let count = offered().count();
+        if count == 0 {
             return Ok(());
         }
-        let i = self.pick_of(pick, ds.len(), seat, pc)?;
-        let card = ds.get(i).ok_or(ExecError::Operand { pc, op })?.card;
+        let i = self.pick_of(pick, count, seat, pc)?;
+        let card = offered().nth(i).ok_or(ExecError::Operand { pc, op })?.card;
         // CR 701.49c, 704.5t: the dungeon whose last room was reached goes.
         if let Some(d) = held
             && let Some(obj) = Self::dungeon_obj(g, seat, d.card)

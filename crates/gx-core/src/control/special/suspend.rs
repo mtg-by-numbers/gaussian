@@ -292,5 +292,8 @@ pub(in crate::control) fn upkeep<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     crate::trigger::suspend::upkeep::<J, L, G>(cx.g, cx.d, cx.log, prog, seat)
+        .map_err(crate::trigger::step_error)?;
+    // CR 727.2: the initiative holder's venture.
+    crate::trigger::initiative::upkeep::<J, L, G>(cx.g, cx.d, cx.log, prog, seat)
         .map_err(crate::trigger::step_error)
 }

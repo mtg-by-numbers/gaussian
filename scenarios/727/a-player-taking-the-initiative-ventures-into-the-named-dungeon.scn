@@ -1,0 +1,47 @@
+# Whenever a player takes the initiative, that player ventures into the dungeon
+# the initiative names, never a dungeon a free venture could begin (CR 727.2), and
+# taking it again ventures again (CR 727.5). Four seats: the third takes it twice.
+scenario a-player-taking-the-initiative-ventures-into-the-named-dungeon
+cites 727.5
+source cr-rule 727.2
+seats 4
+format commander
+tag status multiplayer
+def "Stone Vault" dungeon dungeon-rooms "2;"
+def "Hollow Depths" dungeon dungeon-rooms "2;3;" dungeon-named
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DESIGNATE p3 initiative 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+designated p3 initiative
+venture-dungeon p3 "Hollow Depths"
+venture-room p3 1
+dungeon-cards p3 1
+dungeon-cards p1 0
+dungeon-cards p2 0
+dungeon-cards p4 0
+
+[actions]
+p3 op DESIGNATE p3 initiative 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+venture-room p3 2
+dungeon-cards p3 1
+dungeon-cards p4 0

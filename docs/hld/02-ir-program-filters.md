@@ -1802,8 +1802,9 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 
 A dungeon is a card of type Dungeon whose room graph is program data,
 `Program::dungeons` (`gx-prog::dungeon`): per room, the mask of the later rooms its
-arrows lead to (at most 16 rooms, 4 arrows). `VENTURE seat, quality`: `quality` is 0
-until a venture can name its dungeon (CR 701.49d). A seat's marker is the seat facts `DUNGEON` (card id plus
+arrows lead to (at most 16 rooms, 4 arrows), and whether a venture may begin it only by naming
+it (`Dungeon::named`, CR 701.49d). `VENTURE seat, quality`: `quality` 0 offers the dungeons not
+named, 1 only the named ones. A seat's marker is the seat facts `DUNGEON` (card id plus
 one, 0 for none) and `ROOM`, written by `Designate`; the dungeon is a command-zone
 object of its venturer (CR 309.2b), made as an emblem is, and no emblem.
 A choice (a dungeon, an arrow) is asked only among two or more, through the `OPTION`
@@ -1825,9 +1826,12 @@ engine pends a room's ability itself, above) and `Row::dungeon`, the mask of eac
 by room name. A face holds at most eight rooms (`spell::MAX_TRIGGERS`, one trigger each) and
 every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
 name. `RealBook::dungeons` lists the rows that hold a graph, the card id the row's. "Venture into
-the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`; naming a dungeon (CR
-701.49d) is not in the release's data and is not lowered. The initiative and the
-completed-dungeon conditions are later parts of #3495.
+the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`; the release's flag for
+a dungeon begun only by name is not read yet, so no real dungeon is `named`. The initiative's two
+ventures (CR 727.2: at its holder's upkeep, and whenever a player takes it, including again, CR 727.5)
+are one sourceless inherent ability, `INITIATIVE_VENTURE` (`gx-core::trigger::initiative`, routine
+`VENTURE ctx.controller, #1`); a program with no named dungeon pends nothing. Taking the initiative
+from a card and the completed-dungeon conditions are later parts of #3495.
 
 ### Read-sets and write-sets
 

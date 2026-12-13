@@ -1,0 +1,67 @@
+# At the beginning of the upkeep of the player who has the initiative, that player
+# ventures into the dungeon the initiative names (CR 727.2). The seat whose upkeep
+# it is without the initiative ventures nothing. Four seats: the second holds it.
+scenario the-initiative-holder-ventures-at-its-upkeep-alone
+cites 503.1a
+source cr-rule 727.2
+seats 4
+format commander
+tag status multiplayer
+def "Dawn Keeper" creature 1/1 triggered upkeep "GAIN_LIFE ctx.controller, #2; RET"
+def "Hollow Depths" dungeon dungeon-rooms "2;3;" dungeon-named
+
+[setup]
+card p3 battlefield "Dawn Keeper"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 main1
+priority p4
+
+[actions]
+p2 op DESIGNATE p2 initiative 1
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+venture-room p2 1
+dungeon-cards p1 0
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+dungeon-cards p1 0
+venture-room p2 1
+
+[actions]
+p1 pass-to p2 upkeep
+
+# p2's upkeep: the venture pends once (a second came as p2 took the initiative).
+[expect]
+events TriggerPend 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+venture-room p2 2
+dungeon-cards p3 0
+
+# p3 has its own upkeep trigger and no initiative: one more pend, no venture.
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+events TriggerPend 3
+dungeon-cards p3 0
