@@ -1,0 +1,62 @@
+# The symbol of a resolution cost that can be paid in more than one way is
+# chosen just before the cost is paid (CR 118.13b). A real creature (Oracle id
+# b11c250c-f191-4c52-ba02-a9176f163447) offers a {G/W} payment whenever
+# another creature of its controller enters, and has an ability that returns
+# a creature. It returns a real 2/2 (Oracle id
+# 1c4561d1-377c-4a6a-b7a2-8ce81efa39c6) while the pool holds {G}{W} beside the
+# {3}: the payment is asked, accepted, and only then is the symbol put to the
+# payer, who picks white. The green mana stays in the pool.
+scenario a-hybrid-symbol-of-a-resolution-cost-is-chosen-just-before-paying
+cites 118.13b
+source cr-rule 118.13b
+seats 4
+format commander
+tag trigger cost oracle multiplayer
+def "Stand-in Healer" oracle b11c250c-f191-4c52-ba02-a9176f163447
+def "Tithe Thrull" oracle 1c4561d1-377c-4a6a-b7a2-8ce81efa39c6
+
+[setup]
+card p1 battlefield "Stand-in Healer" as @healer
+card p1 battlefield "Tithe Thrull" as @thrull
+mana p1 {3}{G}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @healer target @thrull
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+pool p1 2
+
+[actions]
+p1 choose 1
+
+[expect]
+pool p1 1
