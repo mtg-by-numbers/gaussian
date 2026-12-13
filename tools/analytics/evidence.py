@@ -29,6 +29,9 @@ no cheap source stays "not yet measured", never a zero. Each number names the mi
   python3 -I tools/analytics/evidence.py sum-mutants FILE...
         print one mutants summary adding the `status=ok` ones (the pins workflow sums the day's report runs)
   python3 -I tools/analytics/evidence.py page     write that section from the history
+  python3 -I tools/analytics/evidence.py live [--ledger TSV] [--date ISO]
+        write the page and the figure with this tree's ledger as the newest day, the history untouched: what the
+        site build publishes (`analytics.py snapshot` runs it), so the table never lags main; not for a commit
   python3 -I tools/analytics/evidence.py --check  exit 1 when that section or the figure is stale
 
 The ledger number is the whole split: proven, partial (and how many of those are on a shared wrong
@@ -413,9 +416,10 @@ def where_it_stands(ser):
     return out
 
 
-def render(doc, seeds=()):
+def render(doc, seeds=(), now=()):
+    """The section from the history; `now`, rows with a ledger measured after it, count only in "where it stands"."""
     rows = doc["rows"]
-    out = where_it_stands(series(rows, seeds)) + [
+    out = where_it_stands(series([*rows, *now], seeds)) + [
         "## Evidence over time",
         "",
         "How much each milestone is proven, as numbers, one row per day. Each number is read from the tool",
@@ -475,6 +479,22 @@ def write(path, text):
 # ---------------------------------------------------------------- verbs
 
 
+def live(root, ledger_tsv=None, date=None):
+    """Write the page and the figure with the ledger report of this tree as the newest day. The history file is
+    not touched: the day's committed row still comes from the pins workflow. 1 when there is no report."""
+    led = ledger(read(ledger_tsv or os.path.join(root, ".spike", "ledger.tsv")))
+    if not led:
+        print("evidence: no ledger report: the page keeps its newest committed row")
+        return 1
+    doc, seeds = load(os.path.join(root, DATA_REL)), load_seeds(os.path.join(root, SEEDS_REL))
+    now = [{"date": date or git("log", "-1", "--format=%cI", root=root), "ledger": led}]
+    if not write_section(os.path.join(root, PAGE_REL), render(doc, seeds, now)):
+        return 1
+    write(os.path.join(root, FIGURE_REL), burndown_svg(series([*doc["rows"], *now], seeds)))
+    print(f"evidence: the page shows {led['proven']} proven of {led['ids']}")
+    return 0
+
+
 def main(argv=None, root=ROOT):
     argv = sys.argv[1:] if argv is None else argv
     data, page = os.path.join(root, DATA_REL), os.path.join(root, PAGE_REL)
@@ -493,7 +513,7 @@ def main(argv=None, root=ROOT):
             return 1
         return 0
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("verb", choices=("row", "append", "page", "sum-mutants"))
+    ap.add_argument("verb", choices=("row", "append", "page", "live", "sum-mutants"))
     ap.add_argument("files", nargs="*", help="sum-mutants: the mutants-summary.txt files to add")
     ap.add_argument("--ledger", help="gx-ledger's TSV (default .spike/ledger.tsv)")
     ap.add_argument("--mutants", help="report.sh's mutants-summary.txt (default under target/static-report)")
@@ -512,6 +532,8 @@ def main(argv=None, root=ROOT):
             return 1
         write(figure, figure_text(doc))
         return 0
+    if a.verb == "live":
+        return live(root, a.ledger, a.date)
     new = row(root, a.commit, a.date, a.ledger, a.mutants, a.parity, a.bench, a.nostall)
     if a.verb == "row":
         print(json.dumps(new, sort_keys=True))

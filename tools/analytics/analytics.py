@@ -916,6 +916,10 @@ def snapshot(args):
                   ledger, extra, counts), replace=True)
     finish(data)
     print(f"analytics: {commit[:12]}: {len(data['rows'])} rows")
+    if "--no-run" not in args and "--commit" not in args:  # tools/bench/refresh.py names its commit, and commits the pages
+        # The compliance page's table and figure, from the same ledger run: the site publishes them with the tiles.
+        import evidence  # evidence imports this module
+        evidence.live(ROOT, LEDGER_TSV, opt["--date"])
     return 0
 
 
