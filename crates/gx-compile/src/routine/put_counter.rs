@@ -14,10 +14,10 @@
 //! the counter in the move's own batch, so the permanent enters with it
 //! (CR 122.6, 614.1c) and no "a counter is put on it" follows the entry.
 
-use super::{Compiled, Text, amount, counter, each_obj, each_obj_ops, player};
+use super::{Compiled, Text, amount, counter, each_obj, each_obj_ops, mill_this_way, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
 use gx_ir::value::Value;
 
 /// `PUT_ONTO_BATTLEFIELD`'s flag bits this lowering sets (`gx-core::exec::library::put_flag`).
@@ -33,6 +33,12 @@ pub mod flag {
     /// `ADD_COUNTERS` entering flag (`gx-core::exec::ENTERING_COUNTER`, CR 122.6).
     pub const ENTERING: u16 = 0x100;
 }
+
+/// The controller a front end writes for "under its owner's control" over a
+/// moved set: each member enters under its own owner (CR 110.2a, 108.3). It
+/// stands for the owner of the card the source became, which no moved-set
+/// arrival otherwise names.
+pub const OWNER_EACH: PlayerRef = PlayerRef::OwnerOf(ObjRef::SourceCard);
 
 /// Dispatches `PutWithCounter` and `PutOntoBattlefieldWithCounters` into `t`.
 pub(super) fn effect(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -81,13 +87,40 @@ fn line_with(
 ) -> Result<(), Refusal> {
     let id = counter::of(kind)?;
     let enter_id = u16::from(id) | flag::ENTERING;
-    let who = player(&controller, t)?;
     let n = amount(count, c, t)?;
     let tap = if tapped { flag::TAPPED } else { 0 };
     c.library = true;
+    // Each member of a moved set returns under its own owner (CR 110.2a, 400.7j).
+    if controller == OWNER_EACH
+        && let Some((k, f)) = moved_filter(set, t)
+    {
+        let flags = tap | flag::OWNER;
+        let wrap = !t.batched;
+        return mill_this_way::each_moved_ops(k, f, wrap, c, t, |o, lines| {
+            lines.push(format!(
+                "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #{flags}"
+            ));
+            lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));
+        });
+    }
+    if controller == OWNER_EACH {
+        return Err("engine:put with a counter".into());
+    }
+    let who = player(&controller, t)?;
     let alone = t.batched;
     each_obj_ops(set, (alone, true, true), t, c, |o, lines| {
         lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}"));
         lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));
     })
+}
+
+/// A moved set read from effect `k`'s recorded register, with its filter.
+fn moved_filter<'a>(set: &'a ObjSet, t: &Text<'_>) -> Option<(u8, &'a Filter)> {
+    match set {
+        ObjSet::MovedWhere(k, f) => Some((*k, &**f)),
+        ObjSet::Moved(k) if super::sacrifice::drawn_reg(*k, t).is_none() => {
+            Some((*k, &Filter::Any))
+        }
+        _ => None,
+    }
 }

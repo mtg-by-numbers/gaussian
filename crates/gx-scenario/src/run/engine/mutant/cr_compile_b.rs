@@ -472,7 +472,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     (
         M::BattlefieldArrivalDropsCounters,
         &["122.6"],
-        &["a-real-return-enters-with-counters-and-keyword-counters"],
+        &[
+            "a-real-return-enters-with-counters-and-keyword-counters",
+            "a-blinked-card-returns-under-its-owner-with-the-counter",
+            "a-real-activated-blink-returns-its-target-with-the-counter",
+        ],
     ),
     (
         M::BattlefieldArrivalIgnoresTapped,

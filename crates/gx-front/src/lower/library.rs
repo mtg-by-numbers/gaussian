@@ -530,6 +530,11 @@ fn bf_controller(c: &Value, from: &ObjSet) -> Result<(Dest, PlayerRef), Refusal>
     }
 }
 
+/// The controller written for "under its owner's control" over a moved set:
+/// each member enters under its own owner (CR 110.2a, 108.3). `gx-compile`
+/// reads the same value (`routine::put_counter::OWNER_EACH`).
+const OWNER_EACH: PlayerRef = PlayerRef::OwnerOf(ObjRef::SourceCard);
+
 /// A `Move` of a non-selected object set onto the battlefield (CR 400.6,
 /// 110.2a, 122.1, 122.6, 614.1d).
 fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
@@ -551,6 +556,29 @@ fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
                 counter: *counter,
             });
         }
+        return Err(shape("arrival"));
+    }
+    // CR 110.2a, 122.6: any other set returning under its owners' control
+    // keeps the counters; each object's owner is its own seat.
+    if let Some((counter, count)) = counters.clone()
+        && to == Dest::BattlefieldUnderOwner
+        && !crate::toggle::on("bf-arrival-drops-counters")
+    {
+        let controller = match &from {
+            ObjSet::One(o) => PlayerRef::OwnerOf(*o),
+            ObjSet::Moved(_) | ObjSet::MovedWhere(..) => OWNER_EACH,
+            _ => return Err(shape("arrival")),
+        };
+        return Ok(Effect::PutOntoBattlefieldWithCounters {
+            set: from,
+            controller,
+            tapped,
+            counter,
+            count,
+        });
+    }
+    // A moved set's owner marker only comes from the arm above.
+    if counters.is_some() && controller == OWNER_EACH && !matches!(from, ObjSet::One(_)) {
         return Err(shape("arrival"));
     }
     // Wrong lowering (scenario mutant, CR 122.6): drop entering counters.

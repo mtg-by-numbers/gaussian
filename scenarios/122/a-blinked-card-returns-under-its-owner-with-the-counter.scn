@@ -1,0 +1,30 @@
+# A spell exiles a creature you control, then returns it under its owner's
+# control with a +1/+1 counter on it as it enters (CR 122.6, 400.7j): the
+# counter is put as the card arrives, not dropped.
+scenario a-blinked-card-returns-under-its-owner-with-the-counter
+cites 122.6 400.7j
+source cr-rule 122.6
+seats 2
+format duel
+tag entry counters exile oracle
+def "Card A" oracle 094c4486-6cae-4268-850e-ff0082e5ad10
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card B" as @bear
+card p1 hand "Card A" as @spell
+mana p1 {W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+count p1 battlefield 1
+events AddCounters 1
