@@ -257,7 +257,27 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     }
     t.lines
         .push(format!("GET r{w}, {o}, #{}", prop::CONTROLLER));
+    // Wrong compile (`cr_701_real_b`): the seat after the last controller of a
+    // permanent gone from the battlefield is the one who discards.
+    let mut shift = None;
+    if crate::toggle::on("connive-gone-next-seat") {
+        let (here, off) = (t.reg()?, t.reg()?);
+        shift = Some(off);
+        let live = Filter::AllOf(vec![
+            Filter::Zone(Zone::Battlefield),
+            Filter::SameObject(on),
+        ]);
+        let live = super::filter_ref_regs(c, &live, t)?;
+        t.lines.push(format!("LOAD r{off}, #1"));
+        let at = t.lines.len();
+        t.lines
+            .push(format!("FOR_EACH_OBJ r{here}, {live}, #{}", at + 2));
+        t.lines.push(format!("LOAD r{off}, #0"));
+    }
     t.lines.push(format!("DRAW r{w}, #{n}"));
+    if let Some(off) = shift {
+        t.lines.push(format!("ADD r{w}, r{w}, r{off}"));
+    }
     t.lines.push(format!("ADD r{k}, r{w}, #{}", n << 8));
     t.lines.push(format!("CHOOSE_HAND r{reg}, {any}, r{k}"));
     t.lines
