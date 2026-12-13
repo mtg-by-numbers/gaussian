@@ -40,7 +40,7 @@ pub mod part;
 mod quiet;
 pub mod riot;
 pub mod stamp;
-mod statics;
+pub(crate) mod statics;
 mod sum;
 mod worn;
 

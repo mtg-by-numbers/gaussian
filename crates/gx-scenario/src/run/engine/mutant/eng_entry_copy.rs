@@ -29,6 +29,9 @@ group! {
     /// A declined second question takes back the "enters tapped" of the first answer
     /// (wrong, CR 614.12).
     DeclinedLosesTapped,
+    /// The copy has the static abilities of its own printed card and not the copied card's, so a
+    /// copied "creatures you control get +1/+1" pumps nobody (wrong, CR 707.2, 707.5).
+    PrintedStatics,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,6 +43,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OffersHadStates, "entry-copy-offers-had-states"),
     (M::ChainBlindToTapped, "entry-copy-chain-blind-to-tapped"),
     (M::DeclinedLosesTapped, "entry-copy-declined-loses-tapped"),
+    (M::PrintedStatics, "entry-copy-statics-printed"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -49,6 +53,8 @@ const ASKED_AGAIN: &str = "a-copy-of-a-permanent-that-copied-nothing-is-asked-ag
 const ENDS: &str = "two-copiers-that-copied-nothing-are-each-copied-once-and-the-asking-ends";
 const ONCE_MORE: &str = "a-choice-that-adds-tapped-offers-the-same-permanent-once-more";
 const STAYS_TAPPED: &str = "a-tapped-copy-stays-tapped-when-the-copied-cards-own-copy-is-declined";
+const LORD_COPY: &str = "a-permanent-that-entered-as-a-copy-has-the-copied-static-ability";
+const LORD_SHAPE: &str = "a-creature-that-entered-as-a-copy-of-a-lord-pumps";
 const COPIED: &str = "a-permanent-that-enters-as-a-copy-has-the-entry-and-trigger-of-the-copied-card";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
@@ -61,6 +67,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::OffersHadStates, &["707.5"], &[ENDS]),
     (M::ChainBlindToTapped, &["707.5"], &[ONCE_MORE]),
     (M::DeclinedLosesTapped, &["614.12"], &[STAYS_TAPPED]),
+    (M::PrintedStatics, &["707.5"], &[LORD_COPY, LORD_SHAPE]),
 ];
 
 /// The module each engine point breaks.
@@ -72,4 +79,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OffersHadStates, "gx-core::act::entering::copying"),
     (M::ChainBlindToTapped, "gx-core::act::entering::copying"),
     (M::DeclinedLosesTapped, "gx-core::act::entering::copying"),
+    (M::PrintedStatics, "gx-view::ce::statics"),
 ];

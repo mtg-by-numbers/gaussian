@@ -107,18 +107,18 @@ pub(super) fn cond_reserve(
     f: &Facts<'_>,
     prog: &dyn Program,
     (si, slot): (usize, &Slot),
-    (face, idx): (u8, u8),
+    (card, face, idx): (u16, u8, u8),
     monarch: bool,
     dyn_codes: &mut u16,
 ) -> Option<u16> {
-    let code = prog.static_cond(slot.card, face, idx);
+    let code = prog.static_cond(card, face, idx);
     *dyn_codes |= head::dyn_code::bit(code);
     let walk = cond::walk_reserve(code, idx);
     if walk != 0 {
         return Some(walk);
     }
     if code >= part::static_cond::DYNAMIC {
-        let arg = prog.static_cond_arg(slot.card, face, idx);
+        let arg = prog.static_cond_arg(card, face, idx);
         return cond::dynamic_holds(f, si, slot, code, arg).then_some(0);
     }
     part::static_cond::active(code, monarch, true).then_some(0)
@@ -319,8 +319,8 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     if here == 0 {
         return false;
     }
-    let face = crate::chars::printed_face(prog, slot.card, slot.face);
-    let statics = prog.statics(slot.card, face);
+    let (card, face) = super::statics::source_face(f, prog, slot, si);
+    let statics = prog.statics(card, face);
     if statics.is_empty() {
         return false;
     }
@@ -334,10 +334,10 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     let conds = prog.has_static_conds();
     let monarch = conds && any_monarch(f);
     statics.iter().enumerate().any(|(idx, st)| {
-        if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
+        if level != 0 && level < prog.static_min_level(card, face, idx as u8) {
             return false;
         }
-        if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
+        if cases && !solved && prog.static_requires_solved(card, face, idx as u8) {
             return false;
         }
         if crate::emblem::static_zones(st.zones, slot, prog, f.n) & here == 0 {
@@ -345,7 +345,14 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
         }
         if conds {
             let mut dc = 0u16;
-            let kept = cond_reserve(f, prog, (si, slot), (face, idx as u8), monarch, &mut dc);
+            let kept = cond_reserve(
+                f,
+                prog,
+                (si, slot),
+                (card, face, idx as u8),
+                monarch,
+                &mut dc,
+            );
             // A live-zone dynamic static (even if currently false, e.g. a
             // tapped `SOURCE_UNTAPPED` source) must rebuild `ce` so
             // `DYN_CODES` and `DYN` stay accurate.

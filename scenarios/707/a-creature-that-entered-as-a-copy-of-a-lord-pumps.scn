@@ -1,0 +1,29 @@
+# The same with a creature that copies a lord; the original leaves afterwards.
+scenario a-creature-that-entered-as-a-copy-of-a-lord-pumps
+cites 707.5
+source cr-rule 707.2
+seats 2
+format duel
+def "Card A" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Card B" oracle d236b3fc-0d3f-4d99-875d-e32a33fe5767
+def "Card C" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+
+[setup]
+card p1 battlefield "Card C" as @small
+card p1 hand "Card A" as @shape
+card p2 battlefield "Card B" as @orig
+mana p1 {3}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @shape
+p1 pass
+p2 pass
+p1 choose @orig
+
+[expect]
+power @small 3
+toughness @small 3

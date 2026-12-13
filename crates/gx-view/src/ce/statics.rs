@@ -8,11 +8,14 @@
 //! these statics together (613.7 tie-break).
 
 use super::build::Builder;
+use super::builtin::BUILTIN_ENTRY_COPY_ROUTINE;
+use super::part::copy_val;
 use super::quiet::{cond_reserve, cond_state};
 use super::{ID, head, hone, push_static_parts, zone_bit_of};
 use crate::derive::{DeriveError, Facts, Program};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::status;
 
 /// The Class level in `ctl_base` (CR 717.2d), `0` in a program with no Class.
@@ -31,11 +34,11 @@ fn zones_now(
     f: &Facts<'_>,
     prog: &dyn Program,
     (slot, here): (&Slot, u8),
-    (face, idx, zones): (u8, u8, u8),
+    (card, face, idx, zones): (u16, u8, u8, u8),
     (level, unsolved): (u8, bool),
 ) -> Option<u8> {
-    if (level != 0 && level < prog.static_min_level(slot.card, face, idx))
-        || (unsolved && prog.static_requires_solved(slot.card, face, idx))
+    if (level != 0 && level < prog.static_min_level(card, face, idx))
+        || (unsolved && prog.static_requires_solved(card, face, idx))
     {
         return None;
     }
@@ -59,6 +62,79 @@ fn may_function(named: Option<&[u64]>, slot: &Slot, n: usize, hidden: u16) -> bo
         && (slot.zone >= gx_state::zone::battlefield(n) || named.is_none_or(here))
 }
 
+/// The card and face whose statics the object in slot `si` has (CR 707.2, 611.3a): the copiable
+/// values of the entry copy record that scopes it, else its own card and up face. A face-down
+/// copy has none of either (708.2a: `add` skips it first), and a face-down profile names no
+/// card. Cost: one scan of the records, which the callers that hold `ce`'s header bit
+/// (`copies`) skip when it is clear.
+#[inline]
+pub(crate) fn source_face(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> (u16, u8) {
+    let own = || {
+        (
+            slot.card,
+            crate::chars::printed_face(prog, slot.card, slot.face),
+        )
+    };
+    entry_copy(f, slot, si).map_or_else(own, |v| {
+        let card = copy_val::card(v);
+        (
+            card,
+            crate::chars::printed_face(prog, card, copy_val::face(v)),
+        )
+    })
+}
+
+/// [`source_face`] of the source slot of entry `e`.
+#[inline]
+pub(crate) fn entry_face(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &CeEntry) -> (u16, u8) {
+    source_face(f, prog, slot, e.src as u16 as usize)
+}
+
+/// The copy value of the newest live entry copy record scoped to slot `si`, if any and if it
+/// names a card face (a face-down profile does not).
+#[inline(never)]
+fn entry_copy(f: &Facts<'_>, slot: &Slot, si: usize) -> Option<u32> {
+    // Wrong engine (debug builds only): the copy's statics are the printed card's (CR 707.2).
+    if gx_state::mutant::on("entry-copy-statics-printed") {
+        return None;
+    }
+    let me = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    }
+    .to_u32();
+    let (_, v) =
+        f.ce.iter()
+            .enumerate()
+            .filter(|&(k, r)| {
+                !crate::derive::has(f.ce_free, k)
+                    && r.routine == BUILTIN_ENTRY_COPY_ROUTINE
+                    && r.scope == me
+            })
+            .map(|(_, r)| (r.ts, copy_val::from_regs(r.regs)))
+            .max_by_key(|&(ts, _)| ts)?;
+    (copy_val::face(v) & copy_val::PROFILE == 0).then_some(v)
+}
+
+/// [`source_face`] when a copy effect exists (CR 707.2: a copy has the statics of the card it
+/// copies, not its own), else the printed face with no record read.
+#[inline(always)]
+fn face_for(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (si, slot): (usize, &Slot),
+    copying: bool,
+) -> (u16, u8) {
+    if copying {
+        source_face(f, prog, slot, si)
+    } else {
+        (
+            slot.card,
+            crate::chars::printed_face(prog, slot.card, slot.face),
+        )
+    }
+}
+
 #[inline(never)]
 pub(super) fn add(
     f: &Facts<'_>,
@@ -79,8 +155,7 @@ pub(super) fn add(
     let mut bases = 0u8;
     // A program with no static ability answers no slot's statics: one flag
     // test, not one lookup per slot (`Program::has_statics`).
-    let statics_on = prog.has_statics();
-    let off_field = prog.statics_off_field();
+    let (statics_on, off_field) = (prog.has_statics(), prog.statics_off_field());
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
         // statics, and the zone bit is only needed for one that has some.
@@ -103,8 +178,8 @@ pub(super) fn add(
         if !statics_on || !may_function(off_field, slot, f.n, hidden) {
             continue;
         }
-        let face = crate::chars::printed_face(prog, slot.card, slot.face);
-        let statics = prog.statics(slot.card, face);
+        let (card, face) = face_for(f, prog, (si, slot), b.special & head::special::COPY != 0);
+        let statics = prog.statics(card, face);
         if statics.is_empty() {
             continue;
         }
@@ -121,8 +196,13 @@ pub(super) fn add(
         let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
         for (idx, st) in statics.iter().enumerate() {
             let gates = (level, cases && !solved);
-            let Some(zones) = zones_now(f, prog, (slot, here), (face, idx as u8, st.zones), gates)
-            else {
+            let Some(zones) = zones_now(
+                f,
+                prog,
+                (slot, here),
+                (card, face, idx as u8, st.zones),
+                gates,
+            ) else {
                 continue;
             };
             let codes = b.dyn_codes;
@@ -131,7 +211,7 @@ pub(super) fn add(
                     f,
                     prog,
                     (si, slot),
-                    (face, idx as u8),
+                    (card, face, idx as u8),
                     monarch,
                     &mut b.dyn_codes,
                 )

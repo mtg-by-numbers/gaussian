@@ -73,10 +73,10 @@ pub(crate) fn status_source(f: &Facts<'_>, prog: &dyn Program, si: usize) -> boo
     let Some(slot) = f.slots.get(si) else {
         return true;
     };
-    let face = crate::chars::printed_face(prog, slot.card, slot.face);
-    (0..prog.statics(slot.card, face).len()).any(|idx| {
+    let (card, face) = super::statics::source_face(f, prog, slot, si);
+    (0..prog.statics(card, face).len()).any(|idx| {
         matches!(
-            prog.static_cond(slot.card, face, idx as u8),
+            prog.static_cond(card, face, idx as u8),
             static_cond::SOURCE_UNTAPPED
                 | static_cond::SOURCE_ATTACKING
                 | static_cond::SOURCE_MATCHES
@@ -95,11 +95,10 @@ pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     let Some(slot) = f.slots.get(si) else {
         return true;
     };
-    let face = crate::chars::printed_face(prog, slot.card, slot.face);
+    let (card, face) = super::statics::source_face(f, prog, slot, si);
     slot.zone == gx_state::zone::exile(f.n)
-        || (0..prog.statics(slot.card, face).len()).any(|idx| {
-            prog.static_cond(slot.card, face, idx as u8) == static_cond::LINKED_CREATURE_CARD
-        })
+        || (0..prog.statics(card, face).len())
+            .any(|idx| prog.static_cond(card, face, idx as u8) == static_cond::LINKED_CREATURE_CARD)
 }
 
 /// Packs `CeEntry.reserve` for a walk-time static condition
