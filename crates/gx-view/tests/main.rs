@@ -40,6 +40,7 @@ files! {
     control_reach_header = "control_reach_header.rs",
     controls_at_least_dependency = "controls_at_least_dependency.rs",
     copy_abilities = "copy_abilities.rs",
+    copy_trigger_row = "copy_trigger_row.rs",
     counted_statics = "counted_statics.rs",
     counted_subtype_extra = "counted_subtype_extra.rs",
     counter_quiet = "counter_quiet.rs",

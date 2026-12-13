@@ -89,6 +89,7 @@ files! {
     copy_of = "copy_of.rs",
     copy_spell = "copy_spell.rs",
     copy_tokens = "copy_tokens.rs",
+    copy_trigger = "copy_trigger.rs",
     cost_changes = "cost_changes.rs",
     cost_object_power = "cost_object_power.rs",
     cost_order = "cost_order.rs",

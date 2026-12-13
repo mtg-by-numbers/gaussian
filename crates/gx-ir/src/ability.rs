@@ -300,6 +300,17 @@ pub enum TriggerEvent {
     /// neither ends "alone" nor is alone. Tested once, as attackers are
     /// declared; one that leaves afterwards undoes nothing.
     AttacksAlone(Filter),
+    // #4768 (D-LABEL, appended)
+    /// A player of a set puts a copy of a spell on the stack (CR 707.10, 603.2):
+    /// the set is who controls the copy, the filter what the copy must be. A copy
+    /// is never cast, so a cast event does not hear it; a copied ability is no
+    /// spell and is not heard. Each copy is its own occurrence (CR 603.2c).
+    Copies {
+        /// Who controls the copy.
+        players: PlayerSet,
+        /// What the copied spell must be.
+        spells: Filter,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
