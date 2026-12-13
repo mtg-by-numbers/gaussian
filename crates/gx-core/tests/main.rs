@@ -50,6 +50,7 @@ files! {
     autopay_mixed_class = "autopay_mixed_class.rs",
     autopay_plan = "autopay_plan.rs",
     basic_land_replace = "basic_land_replace.rs",
+    batch_rows = "batch_rows.rs",
     battle_protector = "battle_protector.rs",
     blessing_layer2_controller = "blessing_layer2_controller.rs",
     block_attackers_once = "block_attackers_once.rs",

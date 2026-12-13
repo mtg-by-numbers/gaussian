@@ -664,6 +664,14 @@ pub enum Effect {
     /// set is acted on together: "each player chooses an artifact, a creature,
     /// ... then sacrifices the rest" (CR 608.2d, 101.4).
     ChooseKinds(Box<ChooseKinds>),
+
+    // SIGN: #2913 slice D1, appended
+    /// Each player gains control of every permanent passing `filter` that they
+    /// own, all at once, indefinitely (CR 613.1b, 611.2c, 108.3, 302.6): one
+    /// layer-2 effect for each such permanent whose controller is not its
+    /// owner, the set fixed as the effect is made. `filter` names neither a
+    /// zone nor a controller; the battlefield is read.
+    OwnersGainControl(Filter),
 }
 
 /// An ability's announced targets and its effects in order.

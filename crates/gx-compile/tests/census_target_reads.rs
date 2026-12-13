@@ -555,7 +555,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_set(players, seen);
             filter(sources, seen);
         }
-        Effect::DieExileMatching { objects } => filter(objects, seen),
+        Effect::DieExileMatching { objects } | Effect::OwnersGainControl(objects) => {
+            filter(objects, seen)
+        }
         Effect::CreateTokenCopies(k) => {
             obj_ref(k.of, seen);
             player_ref(k.who, seen);

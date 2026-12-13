@@ -1,0 +1,50 @@
+# Four seats. A real legendary creature (Oracle id 9a2fdc0e-e0de-47fc-95e4-04e725ddf060):
+# at the beginning of its controller's end step each player gains control of
+# all creatures they own. Four creatures are held by another seat's control
+# (each owner differs from the controller, so each returns to its own owner,
+# not to the seat whose end step it is: CR 108.3, 613.1b), and one is already
+# under its owner's control and stays.
+scenario a-real-owners-regain-control-of-every-permanent-they-own
+cites 613.1b
+source cr-rule 613.1b
+seats 4
+format commander
+tag layer control multiplayer oracle
+def "Stand-in Discord" oracle 9a2fdc0e-e0de-47fc-95e4-04e725ddf060
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Discord" as @legend
+card p2 battlefield "Field Hound" as @a controller p1
+card p3 battlefield "Field Hound" as @b controller p2
+card p4 battlefield "Field Hound" as @c controller p3
+card p1 battlefield "Field Hound" as @d controller p4
+card p2 battlefield "Field Hound" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[expect]
+controller @a p1
+controller @b p2
+controller @c p3
+controller @d p4
+controller @e p2
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @d p1
+controller @a p2
+controller @b p3
+controller @c p4
+controller @e p2
+controller @legend p1

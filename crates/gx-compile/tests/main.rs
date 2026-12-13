@@ -267,6 +267,7 @@ files! {
     opponents_except = "opponents_except.rs",
     other_player_zone = "other_player_zone.rs",
     others_than = "others_than.rs",
+    owners_control = "owners_control.rs",
     pack_tactics = "pack_tactics.rs",
     paid_numbers = "paid_numbers.rs",
     paid_record = "paid_record.rs",
