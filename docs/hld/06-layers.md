@@ -997,8 +997,12 @@ layer-2 control entry holds; while `CONTROL_REACHED` is set, no slot is dirty in
 in `ATTACH`), so attachment moves re-decide `CONTROL_REACHED` while boards with
 no control entries stay quiet; and, while some live record has a locked scope
 (CR 611.2c), no slot is dirty in the non-attach inputs, since a zone move takes
-the moved slot out of every locked set (CR 400.7) and the header checksum reads
-the sets. The test walks the dirty summary, never S. A game with no
+the moved slot out of every locked set (CR 400.7) and the header checksum may
+read the sets, unless the sets are read as the last build read them: no
+`RISKY` header bit is set, the checksum a fresh sum gives equals the header's
+(it holds only the records that cannot change narrowly) and each record
+entry's off-battlefield flag equals its set's now (`locked_as_built`, asked
+once, out of line). The test walks the dirty summary, never S. A game with no
 statics and no resolved effects never rebuilds `ce` after its first build.
 `incremental_oracle` proves the gate against a rebuild from zero, with
 statics, a CDA working in every zone, and plain and locked records.
