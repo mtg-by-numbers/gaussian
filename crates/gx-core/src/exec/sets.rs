@@ -552,7 +552,7 @@ impl Exec<'_> {
     /// a replacement redirected its destination (e.g. exile instead of graveyard,
     /// CR 701.8a, 614.1a), while any battlefield object (such as a token created
     /// by an `EXILE_RIDER` replacement in the same batch) is dropped. For every
-    /// other cause, members not now in their owner's zone of code `zop` are
+    /// other cause (a discard keeps a redirected member too, CR 702.35a), members not now in their owner's zone of code `zop` are
     /// dropped (CR 614.1a).
     pub(super) fn end_collect<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         &mut self,
@@ -572,6 +572,11 @@ impl Exec<'_> {
         let reset = (head & !(0xff << sh)) | u64::from(COLLECT_NONE) << sh;
         let keep_redirected =
             cause == Cause::Destroy && !gx_state::mutant::on("destroy-batch-drops-redirected");
+        // CR 701.9a, 702.35a: a discarded card stays in the set when a
+        // replacement sent it to another zone (madness exiles it, and it was
+        // still discarded); only a card that never left the hand is dropped.
+        let keep_discarded =
+            cause == Cause::Discard && !gx_state::mutant::on("discard-batch-drops-redirected");
         if let Some(reg) = t.reg(i) {
             let n = g.regions().n;
             let bf = zone::battlefield(n);
@@ -581,7 +586,11 @@ impl Exec<'_> {
                 while bits != 0 {
                     let si = w * 8 + bits.trailing_zeros() as usize;
                     bits &= bits - 1;
-                    let keep = if keep_redirected {
+                    let keep = if keep_discarded {
+                        g.regions().slots.get(si).is_some_and(|s| {
+                            s.zone != zone::NONE && s.zone != zone::hand(s.owner() as usize)
+                        })
+                    } else if keep_redirected {
                         g.regions()
                             .slots
                             .get(si)

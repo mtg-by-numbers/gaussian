@@ -90,6 +90,9 @@ group! {
     /// `MOVE_SET` with `Cause::Destroy` drops destroyed members redirected to
     /// exile by a graveyard replacement (CR 701.8a, 614.1a).
     DestroyBatchDropsRedirected,
+    /// `MOVE_SET` with `Cause::Discard` drops discarded members that a
+    /// replacement exiled (CR 701.50a, 702.35a).
+    DiscardBatchDropsRedirected,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -123,6 +126,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NinjutsuRevealPersists, "ninjutsu-reveal-persists"),
     (M::UmbraAuraCountedInBatch, "umbra-aura-counted-in-batch"),
     (M::DestroyBatchDropsRedirected, "destroy-batch-drops-redirected"),
+    (M::DiscardBatchDropsRedirected, "discard-batch-drops-redirected"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -292,6 +296,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.8a", "614.1a"],
         &["redirected-destruction-still-counts-as-destroyed-this-way"],
     ),
+    (
+        M::DiscardBatchDropsRedirected,
+        &["702.35a"],
+        &["a-card-with-madness-discarded-to-connive-still-counts"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -325,4 +334,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NinjutsuRevealPersists, "gx-core::control::activate::hand"),
     (M::UmbraAuraCountedInBatch, "gx-core::replace::regen"),
     (M::DestroyBatchDropsRedirected, "gx-core::exec::sets"),
+    (M::DiscardBatchDropsRedirected, "gx-core::exec::sets"),
 ];

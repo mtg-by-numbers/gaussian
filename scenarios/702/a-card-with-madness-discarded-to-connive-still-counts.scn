@@ -1,0 +1,28 @@
+# A permanent connives and its controller discards a nonland card with madness:
+# the card is exiled instead, and it was still discarded (CR 702.35a).
+scenario a-card-with-madness-discarded-to-connive-still-counts
+cites 702.35a
+source cr-rule 701.50a
+seats 2
+format duel
+def "Card A" oracle 5df80355-b12a-4989-94e5-1e0fa27350e8
+def "Card B" oracle 2013a774-e6ab-4f2d-a84f-fd277a637d7e
+
+[setup]
+card p1 battlefield "Card A" as @src
+card p1 hand "Card B" as @card
+mana p1 {3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p1 choose @card
+
+[expect]
+zone @card exile
+counter @src +1/+1 1
