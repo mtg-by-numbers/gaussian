@@ -144,7 +144,8 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
     })
 }
 
-/// `record-paid discard|discard-random|tap|exile-from-graveyard power|mana-value`.
+/// `record-paid discard|discard-random|tap|exile-from-graveyard power|mana-value`,
+/// or `tap power-object` (the creature itself, read as the ability resolves).
 fn record_paid(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
     use gx_prog::{filter::prop, spell::leg, spell_legs};
     let line = c.line;
@@ -155,9 +156,10 @@ fn record_paid(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
         "exile-from-graveyard" => spell_legs::EXILE_FROM_GRAVEYARD,
         w => return err(line, format!("record-paid {w:?}")),
     };
-    let p = match c.word("power or mana-value")? {
+    let p = match c.word("power, mana-value or power-object")? {
         "power" => prop::POWER,
         "mana-value" => prop::MANA_VALUE,
+        "power-object" => prop::POWER | spell_legs::OBJECT,
         w => return err(line, format!("record-paid {w:?}")),
     };
     Ok(LegWord::RecordPaid(k, p))

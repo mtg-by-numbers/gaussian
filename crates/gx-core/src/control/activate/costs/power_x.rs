@@ -24,6 +24,11 @@
 //! ([`record_paid`]): the number is the object's as it is paid (CR 400.7j,
 //! 602.2b).
 //!
+//! A tapped creature is not moved by its cost, so the leg with the
+//! `OBJECT` flag writes the creature itself ([`write_object`]) and the effect
+//! reads its power as the ability resolves; the leg also writes the power as
+//! X, which stands if the creature has left (CR 608.2h).
+//!
 //! Cost: only an ability that carries the leg reaches this module.
 
 use gx_prog::spell::{Ability, Leg};
@@ -101,6 +106,14 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Ok(());
     };
     let p = (r.n & 0xFF) as u8;
+    if p & gx_prog::spell_legs::OBJECT != 0 {
+        // The number too: it stands if the creature has left (CR 608.2h).
+        write(cx, f, si, p & !gx_prog::spell_legs::OBJECT)?;
+        if gx_state::mutant::on("paid-object-unrecorded") {
+            return Ok(());
+        }
+        return write_object(cx, f, si);
+    }
     if p == gx_prog::filter::prop::ATTACKED {
         return write_attacked(cx, f, si);
     }
@@ -181,6 +194,34 @@ fn other_of(p: u8) -> u8 {
         prop::POWER => prop::TOUGHNESS,
         p => p,
     }
+}
+
+/// Writes the object in `si` itself, as it is paid, into word 0 of the
+/// ability's stack-object choice run; the routine reads its power as the
+/// ability resolves while it is on the battlefield (CR 608.2h).
+fn write_object<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    si: usize,
+) -> Result<(), StepError> {
+    let o = targets::stack_obj(cx, f);
+    let Some(inc) = cx.g.regions().slots.get(si).map(|s| s.incarnation) else {
+        return Ok(());
+    };
+    if o == gx_state::store::ObjRef::NONE {
+        return Ok(());
+    }
+    let r = gx_state::store::ObjRef {
+        slot: si as u16,
+        incarnation: inc,
+    };
+    let b = cx.batch()?;
+    let ev = Event::new(K::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(r.to_u32())
+        .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }
 
 /// Writes the attack target (player seat, planeswalker or battle `ObjRef`) of

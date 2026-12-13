@@ -33,7 +33,8 @@
 
 use super::{
     Compiled, Text, amount as operand, emit_guards, eval_guards, event_group_filter_ref,
-    filter_ref, owner_needs_live_guard, patch_guards, player, set_filter_owner, targets,
+    filter_ref, filter_ref_regs, owner_needs_live_guard, patch_guards, player, set_filter_owner,
+    targets,
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{DistinctProp, Expr, Round};
@@ -75,6 +76,10 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // CR 400.7j, 608.2h: the power (toughness, mana value) of the object
         // a cost moved is the number the activation leg wrote into X.
         // The second number of the same object is choice word 0 (CR 602.2b).
+        // CR 608.2h: the tapped creature itself rides in choice word 0; its
+        // power is read as it is now while it is on the battlefield, else the
+        // number the payment wrote into X stands (a gone object tests 0).
+        Expr::Of(p, ObjRef::Paid(_)) if t.paid_object => paid_live(*p, c, t),
         Expr::Of(p, ObjRef::Paid(_)) if t.paid_second == Some(*p) => Ok("ctx.event_a".into()),
         Expr::Of(_, ObjRef::Paid(_)) => {
             c.x = true;
@@ -587,4 +592,27 @@ fn performed(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
         .find(|d| d.0 == usize::from(i))
         .map(|d| format!("r{}", d.1))
         .ok_or_else(|| "compile:performed amount".into())
+}
+
+/// `GET` of the paid object's `p` while it is on the battlefield, else the
+/// number recorded at payment: `TEST rT, #battlefield, ctx.event_a`;
+/// `JUMP_IF_NOT rT, #rec`; `GET rD, ctx.event_a, #p`; `JUMP #end`;
+/// `rec: LOAD rD, ctx.x` (CR 608.2h, 400.7j).
+fn paid_live(p: Prop, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let f = filter_ref_regs(c, &Filter::Zone(Zone::Battlefield), t)?;
+    let (live, d) = (t.reg()?, t.reg()?);
+    c.x = true;
+    t.lines.push(format!("TEST r{live}, {f}, ctx.event_a"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("GET r{d}, ctx.event_a, #{}", prop_code(p)));
+    let jump = t.pc();
+    t.lines.push(String::new());
+    let rec = t.pc();
+    t.lines.push(format!("LOAD r{d}, ctx.x"));
+    let end = t.pc();
+    super::flow::fill(t, skip, format!("JUMP_IF_NOT r{live}, #{rec}"));
+    super::flow::fill(t, jump, format!("JUMP #{end}"));
+    Ok(format!("r{d}"))
 }

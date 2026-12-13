@@ -75,6 +75,11 @@ pub const EXILE_FROM_HAND: u8 = 38;
 pub const RECORD_PAID: u8 = 40;
 /// The flag bit of a [`RECORD_PAID`] code: write the number into choice word 0.
 pub const SECOND: u8 = 0x80;
+/// The flag bit of a [`RECORD_PAID`] code: write the paid object itself into
+/// choice word 0, not a number; the effect reads the code's property of it as
+/// it resolves while it is on the battlefield, else the number the leg also
+/// wrote as X (CR 608.2h, 400.7j).
+pub const OBJECT: u8 = 0x40;
 /// Discards every card of the activator's hand at once as a cost, in one
 /// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).
 pub const DISCARD_HAND: u8 = 41;

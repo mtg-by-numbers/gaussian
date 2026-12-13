@@ -519,3 +519,11 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.watches = r.watches;
     Ok(())
 }
+
+/// Whether `cost` is a loyalty ability's (CR 605.1a: never a mana ability).
+pub(super) fn loyalty(cost: &gx_ir::cost::Cost) -> bool {
+    use gx_ir::cost::CostPart;
+    cost.parts
+        .iter()
+        .any(|p| matches!(p, CostPart::Loyalty(_) | CostPart::LoyaltyX))
+}

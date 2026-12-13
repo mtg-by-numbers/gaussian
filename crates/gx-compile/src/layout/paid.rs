@@ -276,3 +276,28 @@ fn reads_departed_source(cost: &gx_ir::cost::Cost, body: &Body) -> Result<(), Re
     }
     Ok(())
 }
+
+/// Turns the `RECORD_PAID` leg of a tapped creature's power into one that
+/// writes the creature itself, so the effect reads its power as it resolves
+/// (CR 608.2h, 400.7j); whether there was one. A mana ability keeps the number
+/// (CR 605.3b: it has no stack object to hold the creature).
+pub(super) fn object_leg(legs: &mut [spell::Leg]) -> bool {
+    let want = u16::from(leg::TAP_UNTAPPED) << 8 | u16::from(gx_prog::filter::prop::POWER);
+    legs.iter_mut()
+        .find(|l| l.kind == gx_prog::spell_legs::RECORD_PAID && l.n == want)
+        .map(|l| l.n |= u16::from(gx_prog::spell_legs::OBJECT))
+        .is_some()
+}
+
+/// `c`, or the routine recompiled to read the tapped creature's power as the
+/// ability resolves when `on` and the cost has that leg (CR 608.2h).
+pub(super) fn object_read(
+    c: crate::routine::Compiled,
+    on: bool,
+    (legs, body, st): (&mut [spell::Leg], &Body, &crate::filter::Subtypes),
+) -> Result<crate::routine::Compiled, Refusal> {
+    if on && object_leg(legs) {
+        return crate::routine::compile_paid_object(body, st);
+    }
+    Ok(c)
+}
