@@ -97,11 +97,9 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<Flow, StepError> {
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     // Engine points: the mana window never opens (CR 508.1i, 509.1e).
-    if gx_state::mutant::on(if lay.block {
-        "block-mana-window-skipped"
-    } else {
-        "attack-mana-window-skipped"
-    }) {
+    if (lay.block && gx_state::mutant::on("block-mana-window-skipped"))
+        || (!lay.block && gx_state::mutant::on("attack-mana-window-skipped"))
+    {
         return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue);
     }
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
@@ -196,11 +194,8 @@ pub(super) fn pay_or_rollback<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let admit = combat_tax(cx);
     // Engine points: the locked cost is never taken from the pool
     // (CR 508.1j, 509.1f).
-    let unpaid = gx_state::mutant::on(if lay.block {
-        "block-cost-unpaid"
-    } else {
-        "attack-cost-unpaid"
-    });
+    let unpaid = (lay.block && gx_state::mutant::on("block-cost-unpaid"))
+        || (!lay.block && gx_state::mutant::on("attack-cost-unpaid"));
     // Engine point: a block paid in full is still rolled back (CR 509.1f).
     let paid = unpaid || mana::pay(cx, seat, &t, admit)?;
     if paid && !(lay.block && gx_state::mutant::on("block-paid-rolled-back")) {
