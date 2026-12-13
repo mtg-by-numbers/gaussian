@@ -13,7 +13,7 @@ use gx_state::zone::status;
 
 /// Every `chars` entry (its `gen` and `changed` aside: they count this
 /// buffer's history) and every `ce` byte.
-fn same(a: &Dv, b: &Dv) -> bool {
+pub(super) fn same(a: &Dv, b: &Dv) -> bool {
     let (va, vb) = (a.view(), b.view());
     (0..S).all(|s| {
         let z = gx_state::store::d06_layers::ChEntry::ZERO;

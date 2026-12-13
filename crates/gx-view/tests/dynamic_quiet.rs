@@ -272,7 +272,9 @@ fn the_source_leaving_rebuilds_and_the_host_leaving_does_not() {
 /// CR 611.3a: a permanent that is no source enters and leaves beside a
 /// condition the walk decides: its source keeps its entry, so nothing is
 /// rebuilt. A condition decided at the build may have dropped its entry, so
-/// beside one every move rebuilds. Either way the source's size is right.
+/// beside one a permanent that was on the battlefield and leaves rebuilds
+/// (it may have been the source); one that enters was nowhere before, and
+/// does not. Either way the source's size is right.
 #[test]
 fn a_bystander_moving_rebuilds_only_beside_a_build_time_condition() {
     for (card, build_time) in [
@@ -288,7 +290,7 @@ fn a_bystander_moving_rebuilds_only_beside_a_build_time_condition() {
         w.create(2, 2, BYSTANDER);
         let want = w.pt(0);
         w.create(1, 3, TAPPER);
-        assert_eq!(w.rebuilds(), build_time, "{card}: a creature enters");
+        assert!(!w.rebuilds(), "{card}: a creature enters");
         assert_eq!(w.pt(0), want, "{card}");
         w.leave(3);
         assert_eq!(w.rebuilds(), build_time, "{card}: it leaves");
@@ -583,6 +585,10 @@ mod linked;
 /// Changes on the stack alone.
 #[path = "dynamic_quiet/stack.rs"]
 mod stack;
+
+/// Sources whose condition is false and that leave, turn or are replaced.
+#[path = "dynamic_quiet/source_left.rs"]
+mod source_left;
 
 /// The random walk against a rebuild from zero.
 #[path = "dynamic_quiet/walk.rs"]
