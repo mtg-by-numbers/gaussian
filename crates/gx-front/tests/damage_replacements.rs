@@ -13,7 +13,7 @@ use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relat
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability};
 use gx_front::ogram;
-use gx_ir::ability::{Ability, DamageClass, Repl};
+use gx_ir::ability::{Ability, DamageClass, RedirectTo, Repl};
 
 /// The `Replacement` abilities of a face, as the release writes them.
 fn replacements(card: &Value) -> Vec<Value> {
@@ -484,4 +484,23 @@ fn prevention_from_creatures_with_a_keyword_lowers() {
         panic!("a creature filter")
     };
     assert!(parts.contains(&Filter::Type(CardType::Creature)), "{parts:?}");
+}
+
+/// CR 614.9: "damage that would be dealt to you is dealt to this creature
+/// instead" lowers to a redirect of the whole amount onto the source.
+#[test]
+fn the_redirect_to_this_lowers() {
+    let Some(got) = lowers("3a105959") else {
+        return;
+    };
+    assert_eq!(
+        got,
+        Repl::RedirectDamage {
+            sources: Filter::Any,
+            objects: Filter::Not(Box::new(Filter::Any)),
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            kind: DamageClass::Any,
+            to: RedirectTo::Source,
+        }
+    );
 }

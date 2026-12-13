@@ -9,7 +9,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_compile::routine::compile;
-use gx_ir::ability::{Ability, DamageClass, Limits, Repl};
+use gx_ir::ability::{Ability, DamageClass, Limits, RedirectTo, Repl};
 use gx_ir::arith::{Expr, History};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
@@ -621,4 +621,36 @@ fn prevent_an_amount_to_you_compiles() {
     // Any other kind is a program row (issue 2726).
     let r = some(Filter::Any, None, you, DamageClass::Combat, 1);
     assert_eq!(rows(r)[0].qualifier, 5);
+}
+
+/// "Damage that would be dealt to you is dealt to this permanent instead" is
+/// one `YOU` row of the other class whose routine is form 15 with sub-code 1;
+/// the same of this permanent's damage onto its controller is a `SELF` row with
+/// sub-code 2 (CR 614.9). Any other recipient or source refuses by name.
+#[test]
+fn a_damage_redirect_compiles() {
+    let none = Filter::Not(Box::new(Filter::Any));
+    let you = Some(PlayerSet::One(PlayerRef::You));
+    let redirect = |sources, objects, players, to| Repl::RedirectDamage {
+        sources,
+        objects,
+        players,
+        kind: DamageClass::Any,
+        to,
+    };
+    let got = rows(redirect(Filter::Any, none.clone(), you, RedirectTo::Source));
+    let got: Vec<_> = got
+        .iter()
+        .map(|d| (d.class, d.flags, d.affected, d.source, d.routine))
+        .collect();
+    assert_eq!(got, [(4, 0, 2, 0, 15 << 12 | 1)]);
+    let me = Filter::SameObject(ObjRef::Source);
+    let got = rows(redirect(Filter::Any, me, None, RedirectTo::Controller));
+    assert_eq!(got.len(), 1);
+    assert_eq!((got[0].affected, got[0].routine), (1, 15 << 12 | 2));
+    let bad = redirect(Filter::Colour(Colour::R), none, you, RedirectTo::Source);
+    assert_eq!(
+        face(Ability::Replacement(bad)),
+        want("engine:damage redirect sources")
+    );
 }

@@ -1,0 +1,35 @@
+# Four seats. A real creature (Oracle id 3a105959-dfce-4202-b37f-ae635dfcb30b):
+# damage that would be dealt to its controller is dealt to it instead
+# (CR 614.9). The third seat controls it: 4 damage aimed at that seat marks the
+# creature and costs the seat nothing, while damage aimed at the first seat, the
+# second seat and the fourth seat is dealt to them as usual.
+scenario a-real-redirect-of-damage-to-you-to-this-creature-leaves-the-other-seats-alone
+cites 614.9
+source cr-rule 614.9
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Wall Angel" oracle 3a105959-dfce-4202-b37f-ae635dfcb30b
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+card p3 battlefield "Wall Angel" as @angel
+card p2 battlefield "Rune Brace" as @rod
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DEAL_DAMAGE @rod p3 4
+p2 op DEAL_DAMAGE @rod p4 3
+p2 op DEAL_DAMAGE @rod p1 2
+
+[expect]
+life p3 40
+life p4 37
+life p1 38
+life p2 40
+damage @angel 4

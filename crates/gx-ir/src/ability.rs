@@ -566,6 +566,33 @@ pub enum Repl {
         /// How much extra damage is dealt.
         amount: u8,
     },
+    // #3479 (D-LABEL append)
+    /// "If a source passing `sources` would deal damage of `kind` to an object
+    /// passing `objects` or a player in `players`, it deals that damage to
+    /// `to` instead": the whole amount takes a new recipient (CR 614.9,
+    /// 614.5); a prevention or doubling of the new recipient still applies
+    /// to the changed event (CR 616.1f).
+    RedirectDamage {
+        /// The sources whose damage is redirected.
+        sources: Filter,
+        /// The objects it applies to as recipients.
+        objects: Filter,
+        /// The players it applies to as recipients, if any.
+        players: Option<PlayerSet>,
+        /// Combat damage, noncombat damage or both (CR 120.2).
+        kind: DamageClass,
+        /// Where the damage goes.
+        to: RedirectTo,
+    },
+}
+
+/// The destination of a [`Repl::RedirectDamage`] (CR 614.9). #3479.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum RedirectTo {
+    /// The permanent the replacement belongs to.
+    Source,
+    /// The controller of the replacement's source.
+    Controller,
 }
 
 /// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.

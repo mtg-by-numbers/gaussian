@@ -16,7 +16,7 @@
 //! its controller or their opponents (see [`game_end`]).
 
 use crate::filter::{Refusal, Subtypes};
-use gx_ir::ability::Repl;
+use gx_ir::ability::{DamageClass, RedirectTo, Repl};
 use gx_ir::change::Change;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::shield::CreatedShield;
@@ -220,6 +220,11 @@ pub mod routine {
     /// Umbra armor (CR 702.89a, 614.1a): remove all damage from the enchanted
     /// permanent and destroy the source Aura instead.
     pub const UMBRA_ARMOR: u8 = 15;
+    /// The [`UMBRA_ARMOR`] sub-code that deals the damage to the entry's source
+    /// permanent instead (CR 614.9; `gx_view::repl_index::permanent`).
+    pub const DAMAGE_TO_SOURCE: u16 = 1;
+    /// The sub-code that deals it to the entry's controller instead.
+    pub const DAMAGE_TO_CONTROLLER: u16 = 2;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -411,6 +416,55 @@ pub fn game_end(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bool, Refus
     Ok(true)
 }
 
+/// "If a source would deal damage to you, it deals that damage to this
+/// permanent instead" (CR 614.9), or the same of this permanent's damage onto
+/// its controller: one row of the other class whose routine is form
+/// `UMBRA_ARMOR` with the sub-code of the destination. Any other recipients,
+/// source or kind refuse by name.
+fn redirect(
+    sources: &Filter,
+    objects: &Filter,
+    players: Option<&PlayerSet>,
+    dk: DamageClass,
+    to: RedirectTo,
+) -> Result<ReplDef, Refusal> {
+    let none = Filter::Not(Box::new(Filter::Any));
+    let me = Filter::SameObject(ObjRef::Source);
+    let (affected, sub) = match (to, players) {
+        (RedirectTo::Source, Some(PlayerSet::One(PlayerRef::You))) if *objects == none => {
+            // Wrong compile (scenario mutant `RedirectAffectsEveryRecipient`):
+            // the affected clause is dropped, so every player's damage goes to
+            // the permanent.
+            let wide = crate::toggle::on("redirect-affects-every-recipient");
+            (
+                if wide { filter::ANY } else { filter::YOU },
+                routine::DAMAGE_TO_SOURCE,
+            )
+        }
+        (RedirectTo::Controller, None) if *objects == me => {
+            (filter::SELF, routine::DAMAGE_TO_CONTROLLER)
+        }
+        _ => return Err("engine:damage redirect recipients".into()),
+    };
+    if *sources != Filter::Any {
+        return Err("engine:damage redirect sources".into());
+    }
+    Ok(ReplDef {
+        kind: kind::DAMAGE_DEALT,
+        zq: 0,
+        qualifier: match dk {
+            DamageClass::Any => qual::ANY,
+            DamageClass::Combat => qual::COMBAT,
+            DamageClass::Noncombat => qual::NONCOMBAT,
+        },
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(routine::UMBRA_ARMOR, sub),
+        affected,
+        source: filter::ANY,
+    })
+}
+
 /// Compiles `r` into `out`, a face's replacement definitions in printed
 /// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider
 /// index, the order of the face's token faces (`crate::tokens::Rows::repl`).
@@ -430,6 +484,13 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::RegenerateSelf => {
             return crate::routine::m1p::zonerepl::row(r, out);
         }
+        Repl::RedirectDamage {
+            sources,
+            objects,
+            players,
+            kind: dk,
+            to,
+        } => redirect(sources, objects, players.as_ref(), *dk, *to)?,
         Repl::DiesExileInstead { objects, .. } => {
             let want = Filter::AllOf(vec![
                 Filter::Type(CardType::Creature),
