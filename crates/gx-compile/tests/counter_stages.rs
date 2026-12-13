@@ -137,3 +137,62 @@ fn a_bands_triggered_and_activated_abilities_carry_the_gate() {
     assert!(matches!(&limits.cond, Some(ActCond::SourceMatches(Filter::Counters { .. }))));
     layout::compile(&card, &Subtypes::default()).expect("compiles");
 }
+
+fn leveler(level_up: &str, stages: &str) -> String {
+    format!(
+        r#"{{"kind":"CounterStages","args":{{"counter":{{"Named":"LevelCounter"}},"level_up":{level_up},"stages":[{stages}]}}}}"#
+    )
+}
+
+const COST: &str = r#"{"parts":[{"Mana":[{"Generic":2}]}]}"#;
+
+/// CR 702.87a, 711.2a, 711.2b: level up, then one size static and one keyword
+/// static for each band, the first with both ends and the last open.
+#[test]
+fn a_leveler_is_level_up_and_its_gated_bands() {
+    let bands = format!(
+        "{},{}",
+        stage("2", "4", false, "[3,3]", FLYING),
+        stage("5", "null", false, "[5,5]", FIRST_STRIKE)
+    );
+    let card = lower::lower(&face(&leveler(COST, &bands))).expect("lowers");
+    let [Ability::Activated { limits, body, .. }, size1, fly, size2, first] = &card.abilities[..]
+    else {
+        panic!("level up and four statics, got {:?}", card.abilities);
+    };
+    assert!(limits.sorcery);
+    assert!(matches!(
+        body.effects[..],
+        [Effect::AddCounters { counter: Counter::Level, .. }]
+    ));
+    let gate = |a: &Ability| match a {
+        Ability::Static(s) => match &s.cond {
+            Some(StaticCond::SourceMatches(f)) => (**f).clone(),
+            c => panic!("gated on the source, got {c:?}"),
+        },
+        a => panic!("a static, got {a:?}"),
+    };
+    assert!(matches!(gate(size1), Filter::AllOf(v) if v.len() == 2));
+    assert_eq!(gate(size1), gate(fly));
+    assert!(matches!(gate(size2), Filter::Counters { .. }));
+    assert_eq!(gate(size2), gate(first));
+    layout::compile(&card, &Subtypes::default()).expect("compiles");
+}
+
+/// A level band that is not read refuses by name.
+#[test]
+fn a_leveler_that_is_not_read_refuses_by_name() {
+    let refused = |level_up: &str, band: String| lower::lower(&face(&leveler(level_up, &band))).unwrap_err();
+    assert_eq!(
+        refused("null", stage("1", "null", false, "null", FLYING)),
+        "shape:counter stages level up"
+    );
+    assert_eq!(
+        refused(COST, stage("3", "2", false, "null", FLYING)),
+        "shape:counter stages maximum"
+    );
+    assert_eq!(
+        refused(COST, stage("1", "null", true, "[1,1]", FLYING)),
+        "shape:counter stages animation"
+    );
+}

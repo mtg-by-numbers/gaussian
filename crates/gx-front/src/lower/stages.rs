@@ -13,8 +13,14 @@
 //! under the same gate. Nothing shows below the least count or in another
 //! zone (CR 722.2c).
 //!
-//! Refused by name: a stage with a greatest count, a level-up band, more than
-//! one stage, a size without the animation (or the reverse), and a stage
+//! Level bands (CR 702.87a, 711.2): the counter is the level counter, the cost is
+//! level up (an activated ability, a level counter as a sorcery) and each band
+//! has a least level and a greatest or none; its printed size is base power and
+//! toughness (layer 7b) under the band's gate, and the card's own size is the
+//! one printed (CR 711.4, 711.6).
+//!
+//! Refused by name: a Station band with a greatest count, more than
+//! one Station stage, a size without the animation (or the reverse), and a stage
 //! ability that is none of a keyword, a static, a triggered or an activated
 //! ability. A triggered one leads with an event-time condition that the
 //! source has the counters (CR 603.2, 603.6), an activated one limits itself
@@ -25,20 +31,20 @@
 use super::lanes::m1_l25::counter_id;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, ActCond};
+use gx_ir::ability::{Ability, ActCond, Limits};
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
-use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef};
+use gx_ir::effect::{Body, Counter, Effect};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet};
 use gx_ir::flow::Cond;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &["Ability::CounterStages"];
+pub const KINDS: &[&str] = &["Ability::CounterStages", "CounterName::LevelCounter"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "stages/1";
+pub const VERSION: &str = "stages/2";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -55,28 +61,88 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
 }
 
 fn stages(x: &Value) -> Result<Vec<Ability>, Refusal> {
-    if !null(x.get("level_up")) {
-        return Err(shape("counter stages level up"));
-    }
-    let [stage] = field(x, "stages").arr().unwrap_or(&[]) else {
-        return Err(shape("counter stages count"));
-    };
-    if !null(stage.get("maximum")) {
-        return Err(shape("counter stages maximum"));
-    }
     let counter = match super::counter::kind(field(x, "counter"))? {
         Counter::Keyword(_) | Counter::Poison => return Err(shape("counter stages counter")),
         c => c,
     };
-    let least = field(stage, "minimum")
-        .int()
-        .and_then(|n| i16::try_from(n).ok())
-        .filter(|n| *n >= 1)
-        .ok_or_else(|| shape("counter stages minimum"))?;
-    let held = Filter::Counters {
-        kind: counter_id(counter),
-        cmp: Cmp::Ge,
-        value: Num::Fixed(i32::from(least)),
+    // CR 702.87a, 711.1: a level-up band comes with its cost; a Station band
+    // has none.
+    let leveler = counter == Counter::Level;
+    if leveler == null(x.get("level_up")) {
+        return Err(shape("counter stages level up"));
+    }
+    let list = field(x, "stages").arr().unwrap_or(&[]);
+    if list.is_empty() || (!leveler && list.len() != 1) {
+        return Err(shape("counter stages count"));
+    }
+    let mut out = Vec::new();
+    if leveler {
+        out.push(level_up(field(x, "level_up"))?);
+    }
+    for stage in list {
+        band(stage, counter, leveler, &mut out)?;
+    }
+    Ok(out)
+}
+
+/// Level up (CR 702.87a): "{cost}: put a level counter on this permanent.
+/// Activate only as a sorcery."
+fn level_up(cost: &Value) -> Result<Ability, Refusal> {
+    Ok(Ability::Activated {
+        cost: super::ability::cost(cost)?,
+        limits: Limits {
+            sorcery: true,
+            ..Limits::default()
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::AddCounters {
+                on: ObjSet::One(ObjRef::Source),
+                counter: Counter::Level,
+                count: Num::Fixed(1),
+            }],
+            ..Default::default()
+        },
+    })
+}
+
+/// One band's statics, appended to `out`.
+fn band(
+    stage: &Value,
+    counter: Counter,
+    leveler: bool,
+    out: &mut Vec<Ability>,
+) -> Result<(), Refusal> {
+    let count = |k: &str| {
+        field(stage, k)
+            .int()
+            .and_then(|n| i16::try_from(n).ok())
+            .filter(|n| *n >= 1)
+    };
+    let least = count("minimum").ok_or_else(|| shape("counter stages minimum"))?;
+    // CR 711.2a: a level band has a greatest level, or none (CR 711.2b); a
+    // Station band never has one.
+    let most = match (null(stage.get("maximum")), leveler) {
+        (true, _) => None,
+        (false, true) => Some(
+            count("maximum")
+                .filter(|m| *m >= least)
+                .ok_or_else(|| shape("counter stages maximum"))?,
+        ),
+        (false, false) => return Err(shape("counter stages maximum")),
+    };
+    let kind = counter_id(counter);
+    let at = |cmp, n: i16| Filter::Counters {
+        kind,
+        cmp,
+        value: Num::Fixed(i32::from(n)),
+    };
+    // Wrong compile (`cr_711_real`): the greatest level is dropped, so a band
+    // never ends.
+    let upper = most.filter(|_| !crate::toggle::on("level-band-upper-dropped"));
+    let held = match upper {
+        Some(m) => Filter::AllOf(vec![at(Cmp::Ge, least), at(Cmp::Le, m)]),
+        None => at(Cmp::Ge, least),
     };
     let gate = StaticCond::SourceMatches(Box::new(held.clone()));
     let own = |changes| {
@@ -86,25 +152,32 @@ fn stages(x: &Value) -> Result<Vec<Ability>, Refusal> {
             cond: Some(gate.clone()),
         })
     };
-    let mut out = Vec::new();
-    // CR 722.2b: an artifact creature of the printed size.
-    let size = field(stage, "power_toughness").arr();
-    match (field(stage, "animates"), size) {
-        (Value::Bool(true), Some([p, t])) => {
+    let cda = |change| Change::Cda(Box::new(Cda { change, cda: false }));
+    let size = match field(stage, "power_toughness").arr() {
+        Some([p, t]) => {
             let (Some(p), Some(t)) = (p.int(), t.int()) else {
                 return Err(shape("counter stages size"));
             };
             let (Ok(p), Ok(t)) = (i16::try_from(p), i16::try_from(t)) else {
                 return Err(shape("counter stages size"));
             };
-            let cda = |change| Change::Cda(Box::new(Cda { change, cda: false }));
-            out.push(own(vec![
-                cda(CdaChange::AddTypes(vec![
-                    CardType::Artifact,
-                    CardType::Creature,
-                ])),
-                cda(CdaChange::SetBasePt(p, t)),
-            ]));
+            Some((p, t))
+        }
+        None => None,
+        Some(_) => return Err(shape("counter stages size")),
+    };
+    match (field(stage, "animates"), size) {
+        // CR 722.2b: an artifact creature of the printed size.
+        (Value::Bool(true), Some((p, t))) if !leveler => out.push(own(vec![
+            cda(CdaChange::AddTypes(vec![
+                CardType::Artifact,
+                CardType::Creature,
+            ])),
+            cda(CdaChange::SetBasePt(p, t)),
+        ])),
+        // CR 711.2a: a level band's size is the creature's base (layer 7b).
+        (Value::Bool(false), Some((p, t))) if leveler => {
+            out.push(own(vec![cda(CdaChange::SetBasePt(p, t))]));
         }
         (Value::Bool(false), None) => {}
         _ => return Err(shape("counter stages animation")),
@@ -112,7 +185,7 @@ fn stages(x: &Value) -> Result<Vec<Ability>, Refusal> {
     for one in field(stage, "abilities").arr().unwrap_or(&[]) {
         out.push(member(one, &gate, &held)?);
     }
-    Ok(out)
+    Ok(())
 }
 
 /// One ability of a stage as a static of the source under `gate`.
@@ -141,7 +214,11 @@ fn member(one: &Value, gate: &StaticCond, held: &Filter) -> Result<Ability, Refu
             mut limits,
             body,
         } if limits.cond.is_none() => {
-            limits.cond = Some(ActCond::SourceMatches(held.clone()));
+            // Wrong compile (`cr_711_real`): an activated ability of a band is
+            // offered at any level.
+            if !crate::toggle::on("level-band-activation-ungated") {
+                limits.cond = Some(ActCond::SourceMatches(held.clone()));
+            }
             Ok(Ability::Activated { cost, limits, body })
         }
         Ability::Triggered { event, mut body }
