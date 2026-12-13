@@ -26,6 +26,7 @@ files! {
     live_query = "live_query.rs",
     mistakes = "mistakes.rs",
     outside_bot = "outside_bot.rs",
+    pair_batch = "pair_batch.rs",
     regret_walk = "regret_walk.rs",
     seat_fair = "seat_fair.rs",
     train_record = "train_record.rs",

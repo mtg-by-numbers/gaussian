@@ -21,6 +21,13 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     rotate decks across seats per seed and rotation (self-play)
   --seats-self-check with --seats X,X,X,X: skip deck rotation and check the
                     pairing as --self-check does
+  --batch FILE      many jobs in one process: one job per line of FILE (`-`: standard
+                    input), each line what a command line above says for one job
+                    (`#` starts a comment line); the card data is loaded once for
+                    them all. Alone on the command line, with an optional --jobs N
+                    that a line without its own --jobs takes. A job that fails ends
+                    its own document with the error; the others still run, and the
+                    exit status is 1 if any failed
   --seeds A..B      the seed range, both ends included
   --commit SHA      the commit measured; the harness runs no git
   --cap N           decisions after which a game counts as capped (20000)
@@ -324,10 +331,22 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
     Ok(())
 }
 
-fn validate_raw(raw: &RawFlags, self_check: bool, seats: Option<&[String]>) -> Result<(), String> {
-    if raw.decks.is_some() && raw.lists.is_none() {
-        return Err("--decks names four lists of --lists DIR".to_owned());
+/// `--record` plays each game whole and alone, so `--jobs N` beside it would
+/// play one at a time and say nothing; `parallel`: the run would take the
+/// parallel path otherwise (no sequential read).
+fn refuse_parallel_record(raw: &RawFlags, parallel: bool) -> Result<(), String> {
+    if raw.jobs > 1 && raw.record.is_some() && parallel {
+        return Err(
+            "--record with --jobs N: a recorded game is played alone, so the two \
+             options together would play one game at a time and say nothing; use --jobs 1 \
+             with --record, or --jobs N with --train-record"
+                .to_owned(),
+        );
     }
+    Ok(())
+}
+
+fn validate_raw(raw: &RawFlags, self_check: bool, seats: Option<&[String]>) -> Result<(), String> {
     if raw.train.is_none() {
         if raw.encoder.is_some() {
             return Err("--train-encoder names the encoder of --train-record DIR".to_owned());
@@ -436,6 +455,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         raw.defaults.as_deref(),
     )?;
     validate_raw(&raw, self_check.is_some(), seats.as_deref())?;
+    refuse_parallel_record(&raw, self_check.is_some() || read.delta.is_none())?;
     // `--self-check` reads no sequence: the null is its only verdict.
     let checking = self_check.is_some();
     Ok(Args {

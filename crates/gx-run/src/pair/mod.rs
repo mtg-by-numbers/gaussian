@@ -47,6 +47,8 @@
 //! one beats the other. Neither picks an action.
 
 pub mod arm;
+mod batch;
+pub use batch::run_text as run_batch;
 pub mod census;
 pub mod census_doc;
 pub mod clair_arm;
@@ -64,6 +66,7 @@ pub mod record;
 pub mod search_arm;
 mod seats;
 mod seq;
+pub mod share;
 pub mod stall;
 pub mod stats;
 #[cfg(test)]
@@ -608,6 +611,14 @@ pub fn run(argv: &[String], policies: &Policies) -> Result<(), String> {
 /// for a bad command line and 1 for a failed run.
 pub fn main_with(policies: &Policies) -> ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
+    match batch::request(&argv) {
+        Ok(Some((source, jobs))) => return batch::main_with(policies, &source, jobs.as_deref()),
+        Ok(None) => {}
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    }
     let args = match parse(&argv) {
         Ok(a) => a,
         Err(e) => {
