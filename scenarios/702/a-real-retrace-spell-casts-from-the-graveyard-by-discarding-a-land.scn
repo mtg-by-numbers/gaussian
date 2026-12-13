@@ -40,6 +40,8 @@ p1 cast @poke as retrace target p2
 
 [expect]
 decision p1 choose
+offered choose @land
+not-offered choose @bear
 
 [actions]
 p1 choose @land

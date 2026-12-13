@@ -1,0 +1,47 @@
+# Four seats. Exalted pumps a lone attacker (CR 702.83a): only the permanents
+# with exalted that the attacker's controller controls trigger. The first seat
+# attacks alone with a real 2/2 and controls one real creature with exalted;
+# two other seats each control one too. One trigger is put on the stack and the
+# attacker ends as a 3/3, then is a 2/2 again after the turn.
+scenario a-real-exalted-hears-only-its-controllers-lone-attacker
+cites 702.83a 506.5
+source cr-rule 702.83a
+seats 4
+format commander
+tag keyword combat trigger oracle multiplayer
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Squire Stand-in" oracle 01518a87-6b16-4b7b-805d-b652404c6356
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Squire Stand-in" as @mine
+card p2 battlefield "Squire Stand-in" as @theirs
+card p3 battlefield "Squire Stand-in" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p4
+p1 attack done
+
+[expect]
+decision p1 priority
+events TriggerPend 1
+power @bear 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear 3
+toughness @bear 3

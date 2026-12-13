@@ -1,5 +1,6 @@
 # Horsemanship is an evasion ability; two instances are redundant, and the creature
 # can still be blocked only by a creature with horsemanship (the rule ids cited).
+# A creature with horsemanship may block a creature without it (CR 702.31b).
 scenario horsemanship-twice-blocked-only-by-riders
 cites 702.31 702.31a 702.31c 509.1b
 source cr-rule 702.31c
@@ -12,6 +13,7 @@ def "Filler Bear" creature 2/2
 
 [setup]
 card p1 battlefield "Plains Rider" as @a
+card p1 battlefield "Filler Bear" as @plain
 card p2 battlefield "Hill Rider" as @ok
 card p2 battlefield "Filler Bear" as @no
 card p1 library "Filler Card" x 5
@@ -22,6 +24,7 @@ turn p1 begin-combat
 p1 pass
 p2 pass
 p1 attack @a p2
+p1 attack @plain p2
 p1 pass
 p2 pass
 
@@ -29,3 +32,4 @@ p2 pass
 decision p2 blockers blockers
 offered block @ok @a
 not-offered block @no @a
+offered block @ok @plain

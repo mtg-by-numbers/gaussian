@@ -297,17 +297,35 @@ pub(super) fn attacker_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     super::super::unit(cx, s as usize)
 }
 
+/// Engine points (CR 702.31b, 702.36b): horsemanship read as shadow, or fear
+/// read as "black creatures only". Debug builds only.
+#[cold]
+fn horse_point() -> bool {
+    gx_state::mutant::on("horsemanship-blocks-only-riders")
+}
+
+/// See [`horse_point`].
+#[cold]
+fn fear_point() -> bool {
+    gx_state::mutant::on("fear-black-only")
+}
+
 /// CR 509.1b and the evasion keywords: whether `b` may block `a`.
 pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
     const ARTIFACT: u16 = 1;
     const BLACK: u8 = 1 << 2;
     // 702.9b flying, 702.17b reach; 702.31b horsemanship.
     let flying = !a.any(kw::FLYING) || b.any(kw::FLYING | kw::REACH);
-    let horse = !a.any(kw::HORSEMANSHIP) || b.any(kw::HORSEMANSHIP);
+    let horse = if horse_point() {
+        a.any(kw::HORSEMANSHIP) == b.any(kw::HORSEMANSHIP)
+    } else {
+        !a.any(kw::HORSEMANSHIP) || b.any(kw::HORSEMANSHIP)
+    };
     // 702.28b: shadow blocks and is blocked only by shadow.
     let shadow = a.any(kw::SHADOW) == b.any(kw::SHADOW);
     // 702.36b fear: artifact creatures and black creatures only.
-    let fear = !a.any(kw::FEAR) || b.types & ARTIFACT != 0 || b.colours & BLACK != 0;
+    let fear =
+        !a.any(kw::FEAR) || (b.types & ARTIFACT != 0 && !fear_point()) || b.colours & BLACK != 0;
     // 702.13b intimidate: artifact creatures and creatures sharing a colour.
     let intim =
         !a.any(kw::INTIMIDATE) || b.types & ARTIFACT != 0 || b.colours & a.colours & 0x1f != 0;
