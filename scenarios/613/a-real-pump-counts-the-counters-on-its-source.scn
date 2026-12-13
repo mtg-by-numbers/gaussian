@@ -1,0 +1,45 @@
+# A real creature (Oracle id 4fe38c9e-6fa0-4e05-9d3f-8fd635c457fb) is 0/0 and
+# gets +1/+1 for each oil counter on it (CR 122.1, 613.4c, 604.3): each copy
+# reads its own counters, a counter put on it grows it at once, and one
+# removed shrinks it at once (CR 611.3a).
+scenario a-real-pump-counts-the-counters-on-its-source
+cites 613.4c
+source cr-rule 613.4c
+seats 2
+format duel
+tag layers count oracle
+def "Oil Drake" oracle 4fe38c9e-6fa0-4e05-9d3f-8fd635c457fb
+
+[setup]
+card p1 battlefield "Oil Drake" as @small counter oil 1 counter +1/+1 1
+card p2 battlefield "Oil Drake" as @large counter oil 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Each copy counts the oil counters on itself (the small one also has a +1/+1
+# counter, which is its own pump, CR 122.1a).
+[expect]
+power @small 2
+toughness @small 2
+power @large 3
+toughness @large 3
+
+[actions]
+p1 op ADD_COUNTERS @small oil 2
+
+# A counter put on one copy moves that copy alone, in the same turn.
+[expect]
+power @small 4
+toughness @small 4
+power @large 3
+toughness @large 3
+
+[actions]
+p1 op REMOVE_COUNTERS @large oil 2
+
+[expect]
+power @small 4
+power @large 1
+toughness @large 1

@@ -22,9 +22,11 @@
 //! A second word `ext` (`Part.ext`, `Operand.ext`; [`packed`] returns it beside
 //! the `arg`) holds bits 0..8, the supertypes the counted object must have
 //! (CR 205.4, "each basic land"; the signature's supertype byte as a mask);
-//! bit 7 (`EXT_FLAGS`) says bits 8..15 hold more tests: the colour the counted
+//! bit 7 (`EXT_FLAGS`) says bits 8..16 hold more tests: the colour the counted
 //! object has (`EXT_COLOURS`, CR 105.2), "attached to the effect's source"
-//! (`EXT_ATTACHED_SOURCE`, CR 301.5) and "is a token" (`EXT_TOKEN`, CR 111.1).
+//! (`EXT_ATTACHED_SOURCE`, CR 301.5), "is a token" (`EXT_TOKEN`, CR 111.1) and,
+//! instead of a set of objects, the counters of one kind on the source (`EXT_COUNTERS`,
+//! CR 122.1; `arg` is then that kind's id, a static pump's alone).
 //! Without that bit bits 8..16 are a pump's signed multipliers.
 //!
 //! The relation is the counted object's controller's relation to the effect's
@@ -49,8 +51,8 @@ pub use gx_prog::count::{
     REL_HOST, REL_OPPONENT, REL_YOU,
 };
 use gx_prog::count::{
-    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_FLAGS, EXT_TOKEN, SCALE_EXT, SCALE_MAX, SCALE_MIN,
-    pack_scale,
+    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_FLAGS, EXT_TOKEN, SCALE_EXT,
+    SCALE_MAX, SCALE_MIN, pack_scale,
 };
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
@@ -191,17 +193,33 @@ pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16
         (Some(a), None) | (None, Some(a)) => a,
         _ => return None,
     };
-    let (arg, ext) = packed(base, st).or_else(|| {
-        (sp == 1 && sm == 1)
-            .then(|| commander_mv(base).map(|a| (a, 0)))
-            .flatten()
-    })?;
+    let (arg, ext) = packed(base, st)
+        .or_else(|| counters_on_source(base))
+        .or_else(|| {
+            (sp == 1 && sm == 1)
+                .then(|| commander_mv(base).map(|a| (a, 0)))
+                .flatten()
+        })?;
     let scale = pack_scale(sp, sm);
     // The multipliers and the flag tests share `ext`'s high byte.
     if ext & EXT_FLAGS != 0 && scale & SCALE_EXT != 0 {
         return None;
     }
     Some((arg, ext | scale))
+}
+
+/// The `(arg, ext)` of "the counters of one kind on the source" (CR 122.1,
+/// 604.3): the kind's counter id in `arg` and `EXT_COUNTERS`. A count of every
+/// kind, or of another object, is `None`.
+fn counters_on_source(v: &Value) -> Option<(u64, u16)> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    let Expr::CountersOn(Some(k), ObjRef::Source) = &**e else {
+        return None;
+    };
+    let id = crate::routine::counter::of(*k).ok()?;
+    Some((u64::from(id), EXT_FLAGS | EXT_COUNTERS))
 }
 
 /// The layer-7c part of a static pump `power`/`toughness` over one count
