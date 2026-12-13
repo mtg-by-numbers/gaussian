@@ -711,3 +711,40 @@ fn a_sized_patch_survives_undo_and_free() {
     assert!(*g == *held);
     assert_eq!(g.check_patches(), Ok(()));
 }
+
+/// `PatchRef` (CR 608.2h, 800.4a): hold `+1`, release `-1` (freeing the chain
+/// at zero); a patch not live or another cause is refused and changes nothing.
+#[test]
+fn patch_ref_holds_and_releases_a_live_patch() {
+    let (mut g, mut d, _) = board();
+    let armed = gx_alloc::check::arm();
+    let mut w = [0u16; 8];
+    let (e1, n1) = patch_add(1, 0, 0x101, &mut w);
+    em(&mut g, &mut d, e1, &w[..n1]).unwrap();
+    let (e2, n2) = patch_add(2, 1, 0x202, &mut w);
+    em(&mut g, &mut d, e2, &w[..n2]).unwrap();
+    let r = |id: u32, cause: u8| Event::new(K::PatchRef, 1).with_c(id).with_cause(cause);
+
+    let before = *g;
+    em(&mut g, &mut d, r(2, 0), &[]).unwrap();
+    assert_eq!(before.touched(&g), WRITES[K::PatchRef as usize]);
+    assert_eq!((g.patches[0].refs, g.patches[1].refs), (1, 1));
+    em(&mut g, &mut d, r(2, 0), &[]).unwrap();
+    assert_eq!(g.patches[1].refs, 2);
+    em(&mut g, &mut d, r(2, 1), &[]).unwrap();
+    assert_eq!(g.patches[1].refs, 1);
+
+    em(&mut g, &mut d, r(2, 1), &[]).unwrap();
+    assert_eq!(taken_patches(&g), 0);
+    assert!(bit(&g.patches_free, 0) && bit(&g.patches_free, 1));
+    assert_eq!(g.check_patches(), Ok(()));
+
+    let bad = Err(EmitError::BadOperand(K::PatchRef));
+    let after = *g;
+    assert_eq!(em(&mut g, &mut d, r(2, 0), &[]), bad, "a free patch");
+    assert_eq!(em(&mut g, &mut d, r(2, 1), &[]), bad, "a free patch");
+    assert_eq!(em(&mut g, &mut d, r(0, 0), &[]), bad, "no patch");
+    assert_eq!(em(&mut g, &mut d, r(1, 2), &[]), bad, "a cause that is neither");
+    assert!(*g == after, "a refused PatchRef changes nothing");
+    assert_eq!(armed.disarm(), 0);
+}

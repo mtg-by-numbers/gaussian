@@ -823,3 +823,12 @@ internal = true
 writes = ["CHARS_BASE"]
 payload = [{ operand = "c", width = 24, means = "patch record id (1-based; 0 none)" }, { operand = "a", width = 32, means = "payload offset of the staged {parent u8, template u16}" }]
 names = "707.9b"
+
+[[kind]]
+ordinal = 129
+name = "PatchRef"
+group = "effect"
+internal = true
+writes = ["CHARS_BASE"]
+payload = [{ operand = "c", width = 24, means = "patch record id (1-based)" }, { operand = "cause", width = 8, means = "0 hold (+1), 1 release (-1)" }]
+names = "608.2h, 603.10a, 800.4a: a batch that ceases a token or copy takes a reference on the patch its base names before the ceasing row folds, so a trigger's last-known image of it can hold the patch, and gives it back when the batch's triggers are pended"
