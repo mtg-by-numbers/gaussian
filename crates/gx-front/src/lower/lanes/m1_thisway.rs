@@ -694,7 +694,7 @@ fn exiles(op_args: &Value) -> bool {
 }
 
 /// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a).
-const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "DealDamage"];
+const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmount", "DealDamage"];
 
 /// The instruction before `j` whose `result` id is `r` when its operation is
 /// one of `kinds` and lowers to exactly one effect (so its effect index names

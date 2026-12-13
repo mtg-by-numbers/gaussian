@@ -13,8 +13,9 @@ mod files;
 
 pub use engine::CoreEngine;
 pub use files::{
-    Credit, RunResult, files, prove, prove_by, prove_recording, run_file, run_file_traced,
-    run_mutant, run_real, switch_off, verdict_line,
+    Credit, RunResult, files, par_map, prove, prove_by, prove_recording, prove_recording_par,
+    run_file, run_file_traced, run_mutant, run_real, run_real_par, switch_off, threads,
+    verdict_line,
 };
 
 use crate::dsl::{self, Arg, Expect, Lined, Problem, Scenario, Setup, Step, Verb};

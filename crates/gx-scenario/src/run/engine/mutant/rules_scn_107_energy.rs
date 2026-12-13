@@ -18,6 +18,9 @@ group! {
     /// abilities may spend, so the one count is spent twice (wrong,
     /// CR 118.10, 107.14).
     AbilityEnergyNotReserved,
+    /// A payment of any amount of energy takes one counter, whatever number
+    /// was picked (wrong, CR 107.14, 107.1c).
+    EnergyAnyPaysOne,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -26,6 +29,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EnergyCostTakesOne, "energy-cost-takes-one"),
     (M::ManaEnergyBudgetIgnored, "energy-budget-ignored"),
     (M::AbilityEnergyNotReserved, "energy-ability-not-reserved"),
+    (M::EnergyAnyPaysOne, "energy-any-pays-one"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -64,6 +68,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.10", "107.14"],
         &["an-energy-ability-leaves-the-energy-its-own-mana-needs"],
     ),
+    (
+        M::EnergyAnyPaysOne,
+        &["107.14", "107.1c"],
+        &["a-real-payment-of-any-amount-of-energy-deals-that-much"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -72,4 +81,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnergyCostTakesOne, "gx-core::control::activate"),
     (M::ManaEnergyBudgetIgnored, "gx-core::control::activate"),
     (M::AbilityEnergyNotReserved, "gx-core::control::activate"),
+    (M::EnergyAnyPaysOne, "gx-core::control::activate"),
 ];

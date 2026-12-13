@@ -153,3 +153,43 @@ fn the_list_wants_two_names_and_a_reason_once() {
     assert_eq!(problems.len(), 4, "{problems:?}");
     assert!(problems[2].contains("listed twice") && problems[2].starts_with("f:6:"));
 }
+
+/// Eight groups of wrong engines, each with one planted copy pair on scenarios the
+/// other of the pair was not run on, and a decoy that fails the same first fact but
+/// differs elsewhere. Run over several threads, `pairs_par` finds every
+/// planted pair and the same pairs, run for run, as the one-by-one `pairs`.
+#[test]
+fn a_planted_copy_in_each_thread_group_is_found() {
+    let build = || {
+        let mut ws = Vec::new();
+        for g in 0..8 {
+            let (a, b, d) = (format!("A{g}"), format!("B{g}"), format!("D{g}"));
+            let (s0, s1, s2) = (format!("s/{g}/0"), format!("s/{g}/1"), format!("s/{g}/2"));
+            ws.push(wrong(&a, &[&a], &[(&s0, Some("p=1")), (&s1, None)]));
+            ws.push(wrong(&b, &[&b], &[(&s0, Some("p=1")), (&s2, Some("q=1"))]));
+            ws.push(wrong(&d, &[&d], &[(&s0, Some("p=1")), (&s2, None)]));
+        }
+        ws
+    };
+    // A is run on s/g/2 (fails q) and B on s/g/1 (passes): a copy. D passes s/g/2: not.
+    let row = |w: &str, p: &str| match (w.as_bytes()[0], p.rsplit('/').next()) {
+        (b'A', Some("2")) => Some("q=1".to_string()),
+        _ => None,
+    };
+    let mut ws = build();
+    let found = alike::pairs_par(&mut ws, 4, row);
+    let names: Vec<(&str, &str)> = found
+        .iter()
+        .map(|&((i, j), _)| (ws[i].name.as_str(), ws[j].name.as_str()))
+        .collect();
+    let want: Vec<(String, String)> = (0..8).map(|g| (format!("A{g}"), format!("B{g}"))).collect();
+    for (a, b) in &want {
+        assert!(names.contains(&(a.as_str(), b.as_str())), "{a} {b} missing: {names:?}");
+    }
+    assert_eq!(found.len(), 8, "the decoys are no pair: {names:?}");
+    let mut seq = build();
+    let by_one = alike::pairs(&mut seq, row);
+    assert_eq!(found, by_one);
+    assert_eq!(ws, seq, "the same runs, in whatever order");
+}
+

@@ -25,16 +25,22 @@
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 use gx_ir::flow::Cond;
 use gx_ir::pay::{Pay, PayBy};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &["Operation::PayCost", "Condition::PaymentChosen"];
+pub const KINDS: &[&str] = &[
+    "Operation::PayCost",
+    "Operation::PayAnyAmount",
+    "PaidResource::Energy",
+    "Condition::PaymentChosen",
+];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "pay/4";
+pub const VERSION: &str = "pay/5";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -44,8 +50,15 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// `a`. [`effect`] answers `None` for every other op, so those keep today's
 /// arm; an op added here lowers through [`effect`] only.
 pub fn takes(kind: &str, a: &Value) -> bool {
-    let _ = a;
-    kind == "PayCost"
+    kind == "PayCost" || (kind == "PayAnyAmount" && energy_any(a))
+}
+
+/// Whether `a`, a `PayAnyAmount`, is the controller's payment of energy.
+fn energy_any(a: &Value) -> bool {
+    let actor = field(a, "actor");
+    field(a, "resource").str() == Some("Energy")
+        && kind(actor) == Some("One")
+        && kind(args(actor)) == Some("AbilityController")
 }
 
 /// The effect an operation of kind `kind` with arguments `a` lowers to, or
@@ -54,6 +67,13 @@ pub fn takes(kind: &str, a: &Value) -> bool {
 pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     if !takes(kind, a) {
         return None;
+    }
+    if kind == "PayAnyAmount" {
+        // CR 107.14, 118.12: the pick of a number, energy a unit.
+        let cost = Cost {
+            parts: vec![CostPart::PayEnergyAnyAmount],
+        };
+        return Some(Ok(Effect::Pay(Box::new(Pay { cost }))));
     }
     Some(pay(a))
 }

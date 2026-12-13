@@ -57,3 +57,47 @@ fn an_energy_cost_of_none_or_too_many_refuses() {
         assert!(cost(&json(&s)).is_err(), "{n}");
     }
 }
+
+fn any_amount(resource: &str, actor: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"PayAnyAmount","args":{{"actor":{{"kind":"One","args":{{"kind":"{actor}"}}}},
+        "resource":"{resource}"}}}}"#
+    ))
+}
+
+#[test]
+fn a_payment_of_any_amount_of_energy_is_one_pay_of_the_unit() {
+    use gx_front::ir::cost::Cost;
+    use gx_front::ir::pay::Pay;
+    let want = Effect::Pay(Box::new(Pay {
+        cost: Cost {
+            parts: vec![CostPart::PayEnergyAnyAmount],
+        },
+    }));
+    assert_eq!(
+        effects_of(&any_amount("Energy", "AbilityController")),
+        Ok(vec![want])
+    );
+}
+
+#[test]
+fn a_payment_of_any_amount_of_another_resource_or_by_another_player_stays_refused() {
+    assert!(effects_of(&any_amount("Life", "AbilityController")).is_err());
+    assert!(effects_of(&any_amount("Energy", "TargetPlayer")).is_err());
+}
+
+#[test]
+fn an_optional_payment_of_energy_names_its_counters() {
+    use gx_front::ir::cost::Cost;
+    use gx_front::ir::pay::Pay;
+    let op = json(
+        r#"{"kind":"PayCost","args":{"optional":true,"player":{"kind":"AbilityController"},
+        "cost":{"parts":[{"Energy":{"kind":"Constant","args":2}}]}}}"#,
+    );
+    let want = Effect::Pay(Box::new(Pay {
+        cost: Cost {
+            parts: vec![CostPart::PayEnergy(2)],
+        },
+    }));
+    assert_eq!(effects_of(&op), Ok(vec![want]));
+}

@@ -58,10 +58,16 @@ mod effect_payments {
     use gx_compile::filter::Subtypes;
     use gx_compile::routine::compile;
     use gx_ir::cost::{Cost, CostPart};
-    use gx_ir::effect::{Body, Effect};
+    use gx_ir::arith::Expr;
+    use gx_ir::effect::{Body, Effect, Recipient};
     use gx_ir::pay::Pay;
-    use gx_prog::op::{Instr, Opcode};
+    use gx_compile::routine::pay::{PAY_PHASE, PAY_SCALE};
+    use gx_ir::value::Value;
+    use gx_prog::op::{Arg, Instr, Opcode};
     use gx_prog::spell_legs::PAY_ENERGY;
+
+    /// The ask op's pick bit (`routine::pay_any::PAY_ANY`).
+    const PAY_ANY: u16 = 1 << 12;
 
     fn pay(part: CostPart) -> Box<Pay> {
         Box::new(Pay {
@@ -97,5 +103,51 @@ mod effect_payments {
             2,
             "ask and pay"
         );
+    }
+
+    /// CR 107.14, 107.1b: any amount is the scaled pair with the pick bit,
+    /// and its energy leg is one counter a unit.
+    #[test]
+    fn an_any_amount_energy_payment_is_the_scaled_pick() {
+        let effects = vec![Effect::Pay(pay(CostPart::PayEnergyAnyAmount))];
+        let ops = decoded(effects).expect("compiles");
+        let imm = |i: &Instr| match i.args[1] {
+            Arg::Imm(v) => v,
+            a => panic!("{a:?}"),
+        };
+        let pays: Vec<u16> = ops
+            .iter()
+            .filter(|i| i.op == Opcode::PayCost)
+            .map(imm)
+            .collect();
+        assert_eq!(pays.len(), 2, "{pays:?}");
+        assert_ne!(pays[0] & PAY_SCALE | PAY_ANY, 0);
+        assert_ne!(pays[1] & PAY_PHASE | PAY_SCALE, 0);
+    }
+
+    /// CR 107.14, 608.2c: a later instruction of the same body reads the
+    /// number paid (`Performed` of the payment). On main it refused
+    /// `compile:performed amount`.
+    #[test]
+    fn a_later_effect_reads_the_amount_of_energy_paid() {
+        let hit = Effect::Damage {
+            to: Recipient::Players(gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You)),
+            amount: Value::Expr(Box::new(Expr::Performed(0))),
+        };
+        let effects = vec![Effect::Pay(pay(CostPart::PayEnergyAnyAmount)), hit];
+        let ops = decoded(effects).expect("compiles");
+        assert!(ops.iter().any(|i| i.op == Opcode::Mul), "the amount is held");
+    }
+
+    /// CR 107.14: an any-amount beside another part stays refused by name.
+    #[test]
+    fn an_any_amount_of_energy_beside_another_part_refuses() {
+        let both = Box::new(Pay {
+            cost: Cost {
+                parts: vec![CostPart::PayEnergyAnyAmount, CostPart::PayEnergy(1)],
+            },
+        });
+        let e = decoded(vec![Effect::Pay(both)]).expect_err("refused");
+        assert_eq!(e, "engine:pay any amount part");
     }
 }

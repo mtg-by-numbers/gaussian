@@ -24,6 +24,7 @@
 //! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
 //! | `Performed(CARRIED)` in a reflexive trigger's body (`reflexive::CARRIED`) | `ctx.event_n`, the amount the payment of any amount it follows paid, carried by `REFLEX` (`routine::pay_any`) | 603.12, 107.1c |
 //! | `Performed(i)`, effect `i` a life loss or gain, a draw, or damage to players (the life it took) | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
+//! | `Performed(i)`, effect `i` a payment of any amount | the register holding the number the payer picked, 0 when nothing was paid (`routine::pay_any`) | 107.1b, 608.2c |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
 //! | `SubjectCountersLki(PlusOne)` | `ctx.event_n`, the +1/+1 counters the source had as its own leaves-the-battlefield event occurred (the pending row's amount) | 603.10a, 702.43a |
 //! | `CountersOn(k, o)` | `routine::counters_on`: `COUNT_COUNTERS` of a lone target, or `ctx.event_n` for the source's own +1/+1 counters on its leave | 122.1, 603.10a |
@@ -488,6 +489,12 @@ impl Performed {
         }
     }
 
+    /// Effect `i`'s amount is in register `r`: a payment of any amount holds
+    /// its own (`routine::pay_any`), so nothing is measured.
+    pub(super) fn record(&mut self, i: usize, r: u8) {
+        self.done.push((i, r));
+    }
+
     /// One past the highest scalar register holding a measured effect's difference.
     pub(super) fn live_floor(&self) -> u8 {
         self.done.iter().map(|&(_, r)| r + 1).max().unwrap_or(0)
@@ -558,6 +565,10 @@ pub(super) fn performed_before(
     t: &mut Text<'_>,
 ) -> Result<Option<(u8, u8, u8)>, Refusal> {
     if i >= 8 || t.performed.reads & (1 << i) == 0 {
+        return Ok(None);
+    }
+    // CR 107.1b, 608.2c: a payment of any amount keeps the number it paid.
+    if matches!(e, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x)) {
         return Ok(None);
     }
     let rises = measure(e)?;

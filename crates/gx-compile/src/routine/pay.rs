@@ -158,6 +158,12 @@ fn leg(part: &CostPart, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<spel
         // CR 107.14, 118.3, 118.12: energy counters off the payer, as an
         // activation's cost takes them (`gx-core` `activate::costs::energy`).
         CostPart::PayEnergy(_) => crate::layout::parts::leg(part, st)?,
+        // CR 107.14, 107.1b: one energy a unit; the count scales it (`pay_any`).
+        CostPart::PayEnergyAnyAmount => spell::Leg {
+            kind: gx_prog::spell_legs::PAY_ENERGY,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        },
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
             kind: leg::LIFE,
             n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,

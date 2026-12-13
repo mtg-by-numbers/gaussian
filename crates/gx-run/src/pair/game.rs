@@ -17,7 +17,7 @@ use gx_bench::real::RealBook;
 use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_bench::real_cmdr::names::{self, Line, Resolved, Section};
 use gx_bench::real_cmdr::stamp::Stamp;
-use gx_bench::real_cmdr::standins::{Stock, stand_in};
+use gx_bench::real_cmdr::standins::stand_in;
 use gx_bench::real_cmdr::{self};
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
@@ -36,6 +36,7 @@ use gx_view::derive::Buffer;
 
 use crate::pair::arm::{Arm, Pos};
 use crate::pair::record::Tape;
+use crate::pair::share;
 use crate::pair::train::{Asked, Trainer};
 use crate::pair::{cost, live as lv};
 
@@ -123,7 +124,7 @@ pub struct Played {
     pub seats: usize,
 }
 
-fn missing(m: &Missing) -> String {
+pub(super) fn missing(m: &Missing) -> String {
     match m {
         Missing::Absent => format!(
             "the pinned card release is absent: {}",
@@ -259,8 +260,7 @@ pub fn parse_decks(text: &str) -> Result<Vec<String>, String> {
 
 /// One deck pass over `found` (stem, path), then the link.
 fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, String> {
-    let pool = Pool::load().map_err(|m| missing(&m))?;
-    link_in(&pool, found, standins)
+    share::with_pool(|pool| link_in(pool, found, standins))
 }
 
 /// [`link_found`] over a loaded `pool`. The stand-in stock lowers the whole
@@ -276,8 +276,9 @@ pub(crate) fn link_in(
     for (_, path) in &found {
         texts.push(std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?);
     }
+    let mut owned = None;
     let stock = if standins && texts.iter().any(|t| needs_stand_in(pool, t)) {
-        Some(Stock::load(pool).map_err(|m| missing(&m))?)
+        Some(share::stock(pool, &mut owned)?)
     } else {
         None
     };
