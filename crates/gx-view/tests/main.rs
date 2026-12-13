@@ -21,6 +21,7 @@ files! {
     adopt_rows = "adopt_rows.rs",
     animate_subtype_order = "animate_subtype_order.rs",
     attach_views = "attach_views.rs",
+    attached_effect_walk = "attached_effect_walk.rs",
     attached_host = "attached_host.rs",
     attached_to_scope = "attached_to_scope.rs",
     basic_land_replace = "basic_land_replace.rs",

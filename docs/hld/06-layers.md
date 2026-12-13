@@ -827,7 +827,10 @@ no input changed there, so it is what a fresh walk would give it, and the three
 counters keep reading `walk`. A status-only patch on a battlefield slot the
 scope does not reach is kept. A reach the seed cannot decide before the walk (a
 started multi-part effect's fixed set, 613.6; a dependency among layer-2 control
-entries, see "Header bits") still puts the whole segment in R.
+entries, see "Header bits") still puts the whole segment in R, except a
+multi-part effect whose every part names one object (itself, what its source is
+attached to, or a characteristic-defining part, with no locked set): its fixed
+set can hold only that object (`seed::names_one`).
 
 **A slot no count reads.** A counted size and a static condition read the
 battlefield and, for a few, more: the length of a hand, the graveyards, the cards

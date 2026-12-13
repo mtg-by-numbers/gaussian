@@ -454,6 +454,20 @@ fn counted_members(rd: ReachRead<'_, '_>, e: &CeEntry, p: &Part, set: &mut [u32]
     }
 }
 
+/// Whether every entry of `effect` names one object only: its source, or what
+/// its source is attached to, with no set fixed yet (CR 301.5f, 303.4m, 613.6).
+/// Such an effect's fixed set can hold that object alone, and R already holds it.
+fn names_one(prog: &dyn Program, orders: &[u8], ents: &[u8], effect: u16) -> bool {
+    (0..ce::count_raw(orders))
+        .map(|i| ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[])))
+        .filter(|e| e.effect == effect)
+        .all(|e| {
+            e.scope == ce_scope::NONE
+                && ce::part_of(prog, e.routine, e.part)
+                    .is_some_and(|p| p.filter.attached || p.filter.self_only || p.cda)
+        })
+}
+
 /// Adds what a live counted size reads (CR 604.3, 613.4a) to R: every
 /// full-walk entry's source, the counting object, which may be in any zone,
 /// and the slots its scope reaches (its members), not the whole battlefield.
@@ -516,8 +530,9 @@ fn counted_reach(
             continue;
         };
         // A started multi-part effect's members are its fixed set, decided
-        // inside the walk (613.6), not before it.
-        if flags & flag::MULTI != 0 {
+        // inside the walk (613.6), not before it, unless every part names the
+        // source or its host, which the tests below put in R.
+        if flags & flag::MULTI != 0 && !names_one(rd.prog, orders, ents, e.effect) {
             counted_segment(facts, set, out);
             continue;
         }
