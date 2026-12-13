@@ -22,7 +22,7 @@ pub(crate) fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
 }
 
 /// [`yield_of`] with an `OF_TYPE` placeholder kept.
-fn yield_raw(op: Op, consts: &[u32]) -> Option<u32> {
+pub(in crate::control::activate) fn yield_raw(op: Op, consts: &[u32]) -> Option<u32> {
     use gx_prog::op::{Arg, Instr, Opcode};
     if !op.is(Opcode::AddMana) {
         return None;

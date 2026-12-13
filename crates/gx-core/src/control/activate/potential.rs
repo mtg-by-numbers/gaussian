@@ -22,7 +22,7 @@ use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
 };
 pub(crate) use word::yield_of;
-pub(super) use word::{chosen_ty, yield_chosen};
+pub(super) use word::{chosen_ty, yield_chosen, yield_raw};
 
 pub(crate) use branch::{counted_yield, fold_end};
 use branch::{

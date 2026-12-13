@@ -338,6 +338,8 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     asks: u64,
     /// The rest of the automatic payment's plan (`cast::autopay::kept`).
     kept: Option<cast::autopay::kept::Kept>,
+    /// What each permanent could make (`activate::costs::could`).
+    could: Option<activate::could_board::Board>,
     j: PhantomData<J>,
 }
 
@@ -358,6 +360,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             env,
             asks: 0,
             kept: None,
+            could: None,
             j: PhantomData,
         }
     }
