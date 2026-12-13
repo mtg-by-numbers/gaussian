@@ -48,7 +48,7 @@ use qual::qual_ok;
 pub use shield::add_event;
 pub(crate) use shield::{shield_answer_ok, shield_choice, shield_contested, zero_damage_stays};
 use shield::{shield_serves, use_shield};
-use values::{amount, redirect_zone, with_amount};
+use values::{HALF_UP, amount, half_left, redirect_zone, with_amount};
 
 /// Staged rows a batch may hold in phase 1 (07 "Failure modes"). A four-seat
 /// combat staged 225 (#1994); the control stack bounds a batch at a choice.
@@ -354,6 +354,9 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             // Engine point (CR 615.10): a fixed amount prevents the whole event.
             let left = if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {
                 0
+            } else if arg == HALF_UP {
+                // "Prevent half that damage, rounded up": the rest is rounded down.
+                half_left(amount(&ev))
             } else {
                 amount(&ev).saturating_sub(arg as u32)
             };

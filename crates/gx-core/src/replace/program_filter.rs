@@ -10,11 +10,12 @@
 //! seat and no object; a shield row and a source that is a seat pass no row.
 //! Nothing here allocates.
 
-use super::{Affected, affected, slot_of, source as source_mod, you_of};
+use super::{Affected, affected, filters::zone_class_of, slot_of, source as source_mod, you_of};
 use gx_prog::filter::{self as pf, Candidate, FilterCx};
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
+use gx_state::zone::ZoneClass;
 use gx_view::ce::part::Program;
 use gx_view::chars;
 use gx_view::derive::View;
@@ -28,7 +29,7 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     ch: &View<'_>,
     e: &ReplEntry,
-    ev: &Event,
+    (ev, staged): (&Event, &[Event]),
 ) -> bool {
     let code = e.affected_filter;
     if program::is_player(code) {
@@ -53,10 +54,37 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
     if ignored() {
         return matches!(affected(ev), Affected::Obj(_));
     }
+    // An object a move puts onto the battlefield is read as it would exist there
+    // (CR 614.12), never from the zone it leaves.
+    // Wrong engine (scenario mutant `ReplEnteringReadFromZone`): the object is read
+    // where it is, and a card in a hand has no characteristics to read.
+    if ev.event_kind() == Some(K::ZoneMove)
+        && zone_class_of(g, ev) == ZoneClass::Enter
+        && !gx_state::mutant::on("repl-entering-read-from-zone")
+    {
+        return entering_ok(g, prog, ch, (f, &fx), (ev, staged));
+    }
     match affected(ev) {
         Affected::Obj(v) => object_ok(g, prog, ch, (f, &fx), v),
         _ => false,
     }
+}
+
+/// Whether the object `ev` puts onto the battlefield passes `f` as it would
+/// exist there: its printed face (face down: a colourless creature) with the
+/// battlefield's effects on it, under the seat that will control it (CR 614.12).
+fn entering_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (f, fx): (&pf::Filter, &FilterCx),
+    (ev, staged): (&Event, &[Event]),
+) -> bool {
+    let Some(info) = crate::act::entering::grant::entering_read(g, prog, ch, staged, ev) else {
+        return false;
+    };
+    let entry = info.entry(prog);
+    pf::test(f, &chars::candidate(prog, &entry, ev.a, f, None), fx)
 }
 
 /// Whether damage source `src` passes `e`'s program source filter, as it is

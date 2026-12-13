@@ -37,7 +37,9 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::replace::{DamageChange, add_constant, damage_any, prevents_all, prevents_up_to};
+use crate::lower::replace::{
+    DamageChange, add_constant, damage_any, is_half_up, prevents_all, prevents_up_to,
+};
 use crate::lower::{args, filter, kind};
 use gx_ir::ability::{Ability, DamageClass, RedirectTo, Repl};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
@@ -181,10 +183,13 @@ fn general(d: &Value, change: &Value) -> Option<Repl> {
     let c = if prevents_all(change) {
         DamageChange::PreventAll
     } else if let Some(n) = prevents_up_to(change) {
-        if kind(n) != Some("Constant") {
+        if is_half_up(n) {
+            DamageChange::HalfUp
+        } else if kind(n) == Some("Constant") {
+            DamageChange::PreventUpTo(u8::try_from(args(n).int()?).ok().filter(|n| *n >= 1)?)
+        } else {
             return None;
         }
-        DamageChange::PreventUpTo(u8::try_from(args(n).int()?).ok().filter(|n| *n >= 1)?)
     } else if let Some(amount) = change.get("SetAmount").and_then(add_constant) {
         DamageChange::Plus(amount)
     } else {
@@ -204,20 +209,24 @@ fn redirect(d: &Value, r: &Value) -> Option<Repl> {
         || field(r, "amount").str() != Some("All")
         || kind(to) != Some("Objects")
         || kind(dest) != Some("One")
-        || kind(args(dest)) != Some("Source")
         || field(d, "source_kind").str() != Some("Any")
         || field(d, "kind").str() != Some("Any")
         || filter::filter(field(d, "sources")).ok()? != Filter::Any
     {
         return None;
     }
+    let to = match (kind(args(dest)), kind(args(args(dest)))) {
+        (Some("Source"), _) => RedirectTo::Source,
+        (Some("AttachedTo"), Some("Source")) => RedirectTo::AttachedHost,
+        _ => return None,
+    };
     let players = filter::player_set(field(field(d, "recipients"), "Players")).ok()?;
     (players == PlayerSet::One(PlayerRef::You)).then(|| Repl::RedirectDamage {
         sources: Filter::Any,
         objects: Filter::Not(Box::new(Filter::Any)),
         players: Some(players),
         kind: DamageClass::Any,
-        to: RedirectTo::Source,
+        to,
     })
 }
 

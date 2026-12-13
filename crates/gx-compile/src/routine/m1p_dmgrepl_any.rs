@@ -13,6 +13,7 @@ use crate::filter::Refusal;
 use crate::replace::{ProgFilters, ReplDef, filter, flags, routine};
 use gx_ir::ability::{DamageClass, Repl};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::shield::DamageHow;
 
 /// The refusal of a source filter that reads what a departed source no longer holds.
 const LEFT: &str = "engine:damage source reads state of a source that has left";
@@ -91,6 +92,21 @@ fn parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
             let times = routine::code(routine::MULTIPLY, u16::from(*factor));
             let t = template(DamageClass::Any, 0, times);
             (sources, Some(objects), Some(players), t)
+        }
+        Repl::DamageEdit(e) => {
+            // Wrong compile (scenario mutant `DamageEditKindDropped`): the class is dropped.
+            let dk = if crate::toggle::on("damage-edit-kind-dropped") {
+                DamageClass::Any
+            } else {
+                e.kind
+            };
+            let t = match e.how {
+                DamageHow::Times(n) => {
+                    template(dk, 0, routine::code(routine::MULTIPLY, u16::from(n)))
+                }
+                DamageHow::PreventHalfUp => prevent(dk, routine::HALF_UP),
+            };
+            (&e.sources, e.objects.as_ref(), e.players.as_ref(), t)
         }
         Repl::PreventDamageAmount { .. } => return Err("engine:damage prevention amount 0".into()),
         Repl::DamagePlus { .. } => return Err("engine:damage plus amount 0".into()),

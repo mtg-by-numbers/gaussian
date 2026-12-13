@@ -11,6 +11,7 @@ use gx_compile::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::card::Card;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::shield::{DamageEdit, DamageHow};
 
 fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
     let card = Card {
@@ -212,4 +213,56 @@ fn prevention_with_counters_compiles() {
             }]
         );
     }
+}
+
+/// CR 614.1a, 615.1: the combat-only doubler and the halved prevention are one
+/// damage row each, with the qualifier and routine of the change; "creatures enter
+/// tapped" is an entering row over a compiled filter (CR 614.12).
+#[test]
+fn damage_edits_and_a_filtered_entering_row_compile() {
+    let edit = |how, kind| {
+        Ability::Replacement(Repl::DamageEdit(Box::new(DamageEdit {
+            sources: Filter::SameObject(ObjRef::AttachedToSource),
+            objects: Some(Filter::Any),
+            players: Some(PlayerSet::All),
+            kind,
+            how,
+        })))
+    };
+    let times = row(vec![edit(DamageHow::Times(2), DamageClass::Combat)]);
+    let [t] = times.as_slice() else {
+        panic!("one row")
+    };
+    assert_eq!(
+        (t.qualifier, t.source, t.flags, t.routine),
+        (
+            qual::COMBAT,
+            filter::HOST,
+            0,
+            routine::code(routine::MULTIPLY, 2)
+        )
+    );
+    let half = row(vec![edit(DamageHow::PreventHalfUp, DamageClass::Any)]);
+    let [h] = half.as_slice() else {
+        panic!("one row")
+    };
+    assert_eq!(h.flags, flags::PREVENTION);
+    assert_eq!(h.routine, routine::code(routine::PREVENT, routine::HALF_UP));
+    let tapped = row(vec![Ability::Replacement(Repl::EntersTapped(Filter::Type(
+        CardType::Creature,
+    )))]);
+    let [e] = tapped.as_slice() else {
+        panic!("one row")
+    };
+    assert!(e.affected & filter::PROGRAM != 0, "a program row: {e:?}");
+    // What an entering object has not got yet is refused by name.
+    let refused = compile(
+        &Card {
+            types: vec![CardType::Artifact],
+            abilities: vec![Ability::Replacement(Repl::EntersTapped(Filter::Token))],
+            ..Card::default()
+        },
+        &Subtypes::default(),
+    );
+    assert!(refused.is_err());
 }

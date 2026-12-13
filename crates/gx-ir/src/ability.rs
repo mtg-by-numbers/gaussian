@@ -601,6 +601,9 @@ pub enum Repl {
         /// What it does to the recipient's counters.
         rider: CounterRider,
     },
+    // #2726 (D-LABEL append)
+    /// A static change of damage no other variant names (`shield::DamageEdit`).
+    DamageEdit(Box<crate::shield::DamageEdit>),
 }
 
 /// One ability of a face.

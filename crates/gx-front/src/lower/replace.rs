@@ -36,6 +36,7 @@ use crate::json::Value;
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::shield::{DamageEdit, DamageHow};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -431,6 +432,41 @@ pub(crate) enum DamageChange {
     Plus(u8),
     /// Multiply it by `n` (`n` from 2).
     Times(u8),
+    /// Prevent half of it, rounded up (CR 615.1).
+    HalfUp,
+}
+
+/// Whether `n`, what a prevention takes "up to", is half the event's amount
+/// rounded up.
+pub(crate) fn is_half_up(n: &Value) -> bool {
+    let a = args(n);
+    kind(n) == Some("Divide")
+        && is_event_amount(field(a, "numerator"))
+        && field(a, "rounding").str() == Some("Up")
+        && kind(field(a, "denominator")) == Some("Constant")
+        && args(field(a, "denominator")).int() == Some(2)
+}
+
+/// The object filter and the player set a damage event's recipients name.
+fn damage_recipients(recipients: &Value) -> Option<(Option<Filter>, Option<PlayerSet>)> {
+    if recipients.str() == Some("Any") {
+        return Some((Some(Filter::Any), Some(PlayerSet::All)));
+    }
+    if let Some(o) = recipients.get("Objects") {
+        return Some((Some(filter::filter(o).ok()?), None));
+    }
+    if let Some(p) = recipients.get("Players") {
+        return Some((None, Some(filter::player_set(p).ok()?)));
+    }
+    let r = recipients.get("ObjectsAndPlayers")?;
+    let both = r.obj().is_some_and(|m| m.len() == 2)
+        && r.get("objects").is_some()
+        && r.get("players").is_some();
+    both.then_some(())?;
+    Some((
+        Some(filter::filter(field(r, "objects")).ok()?),
+        Some(filter::player_set(field(r, "players")).ok()?),
+    ))
 }
 
 /// The general arm of the static damage replacements, asked after every fixed
@@ -446,26 +482,7 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
         _ => None,
     };
     let dk = kind_of(field(d, "kind").str()?)?;
-    let recipients = field(d, "recipients");
-    let (objects, players) = if recipients.str() == Some("Any") {
-        (Some(Filter::Any), Some(PlayerSet::All))
-    } else if let Some(o) = recipients.get("Objects") {
-        (Some(filter::filter(o).ok()?), None)
-    } else if let Some(p) = recipients.get("Players") {
-        (None, Some(filter::player_set(p).ok()?))
-    } else {
-        let r = recipients.get("ObjectsAndPlayers")?;
-        let both = r.obj().is_some_and(|m| m.len() == 2)
-            && r.get("objects").is_some()
-            && r.get("players").is_some();
-        if !both {
-            return None;
-        }
-        (
-            Some(filter::filter(field(r, "objects")).ok()?),
-            Some(filter::player_set(field(r, "players")).ok()?),
-        )
-    };
+    let (objects, players) = damage_recipients(field(d, "recipients"))?;
     let sources = filter::filter(field(d, "sources")).ok()?;
     let sources = match field(d, "source_kind").str()? {
         "Any" => sources,
@@ -512,7 +529,20 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
             players: players?,
             factor,
         }),
-        DamageChange::Times(_) => None,
+        // The other kinds of multiplier and the halved prevention (#2726).
+        DamageChange::Times(_) | DamageChange::HalfUp => {
+            let how = match change {
+                DamageChange::Times(n) => DamageHow::Times(n),
+                _ => DamageHow::PreventHalfUp,
+            };
+            Some(Repl::DamageEdit(Box::new(DamageEdit {
+                sources,
+                objects,
+                players,
+                kind: dk,
+                how,
+            })))
+        }
     }
 }
 
@@ -521,6 +551,9 @@ fn on_zone(f: Filter, z: Zone) -> Filter {
     let z = Filter::Zone(z);
     if f == Filter::Any {
         z
+    } else if matches!(f, Filter::SameObject(_)) {
+        // The source itself, or what it is attached to, is already a permanent.
+        f
     } else {
         Filter::AllOf(vec![f, z])
     }

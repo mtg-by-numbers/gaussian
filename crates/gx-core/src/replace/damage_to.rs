@@ -46,7 +46,17 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
     if ev.event_kind() != Some(K::DamageDealt) || gx_state::mutant::on("redirect-dropped") {
         return 0;
     }
-    let to = if gx_view::repl_index::routine::arg(e.routine) == permanent::DAMAGE_TO_SOURCE {
+    let sub = gx_view::repl_index::routine::arg(e.routine);
+    let to = if sub == permanent::DAMAGE_TO_HOST {
+        // CR 614.9, 303.4: the permanent the source is attached to, if it still takes damage.
+        let host = slot_of(g, e.source)
+            .and_then(|si| g.regions().slots.get(si).map(|s| s.attached))
+            .filter(|h| *h != gx_state::store::ObjRef::NONE.to_u32());
+        match host {
+            Some(h) if takes_damage(g, ch, h) => h,
+            _ => return 0,
+        }
+    } else if sub == permanent::DAMAGE_TO_SOURCE {
         // CR 614.9: a source that left, or stopped being a creature,
         // planeswalker or battle, is not a recipient any more.
         if !takes_damage(g, ch, e.source) && !gx_state::mutant::on("redirect-to-departed-lost") {

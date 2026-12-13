@@ -14,6 +14,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability};
 use gx_front::ogram;
 use gx_ir::ability::{Ability, CounterRider, DamageClass, RedirectTo, Repl};
+use gx_ir::shield::{DamageEdit, DamageHow};
 
 /// The `Replacement` abilities of a face, as the release writes them.
 fn replacements(card: &Value) -> Vec<Value> {
@@ -252,6 +253,49 @@ fn prevention_with_a_counter_change_lowers_to_one_replacement() {
             );
         });
     }
+}
+
+/// CR 614.1a, 615.1, 614.12: the combat-only multiplier, the halved prevention
+/// and "creatures enter tapped" lower to the shapes the compile reads.
+#[test]
+fn damage_edits_and_entering_tapped_lower_over_any_filter() {
+    let host = Filter::SameObject(ObjRef::AttachedToSource);
+    let edit = |how, kind, sources| {
+        let e = DamageEdit {
+            sources,
+            objects: Some(Filter::Any),
+            players: Some(PlayerSet::All),
+            kind,
+            how,
+        };
+        Ability::Replacement(Repl::DamageEdit(Box::new(e)))
+    };
+    let cases = [
+        ("0afcc646", edit(DamageHow::Times(2), DamageClass::Combat, host)),
+        (
+            "f6828a87",
+            Ability::Replacement(Repl::EntersTapped(Filter::Type(CardType::Creature))),
+        ),
+    ];
+    for (prefix, want) in cases {
+        visit(prefix, |_, f| {
+            let got: Vec<_> = replacements(&f.card)
+                .iter()
+                .filter_map(|r| ability::ability(r).ok())
+                .collect();
+            assert!(got.contains(&want), "{prefix}: {got:?}");
+        });
+    }
+    visit("66f9f325", |_, f| {
+        let got: Vec<_> = replacements(&f.card)
+            .iter()
+            .filter_map(|r| ability::ability(r).ok())
+            .collect();
+        let half = |a: &Ability| {
+            matches!(a, Ability::Replacement(Repl::DamageEdit(e)) if e.how == DamageHow::PreventHalfUp)
+        };
+        assert!(got.iter().any(half), "{got:?}");
+    });
 }
 
 fn json(s: &str) -> Value {

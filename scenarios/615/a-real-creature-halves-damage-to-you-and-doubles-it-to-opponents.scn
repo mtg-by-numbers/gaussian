@@ -1,0 +1,43 @@
+# Four seats. A real creature (Oracle id 66f9f325-5e8e-4ebf-b5b3-c6410d80f2c5):
+# damage to an opponent or their permanent is doubled, and half of the damage
+# to its controller or their permanents is prevented, rounded up (CR 614.1a,
+# 615.1). From a source of p3: 3 damage to p1 becomes 1 (2 prevented), 4 to its
+# controller's other creature becomes 2, and 3 to p2 becomes 6.
+scenario a-real-creature-halves-damage-to-you-and-doubles-it-to-opponents
+cites 615.1 614.1a
+source cr-rule 615.1
+seats 4
+format commander
+tag replace damage oracle
+def "Stand-in Angel" oracle 66f9f325-5e8e-4ebf-b5b3-c6410d80f2c5
+def "Grizzly Stand-in" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+def "Deep Titan" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Angel" as @angel
+card p1 battlefield "Deep Titan" as @mine
+card p2 battlefield "Deep Titan" as @theirs
+card p3 battlefield "Ember Drake" as @drake
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake p1 3
+
+[expect]
+life p1 39
+
+[actions]
+p3 op DEAL_DAMAGE @drake @mine 4
+
+[expect]
+damage @mine 2
+
+[actions]
+p3 op DEAL_DAMAGE @drake p2 3
+p3 op DEAL_DAMAGE @drake @theirs 2
+
+[expect]
+life p2 34
+damage @theirs 4

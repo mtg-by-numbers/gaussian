@@ -70,6 +70,16 @@ fn filtered(
         .any(test)
 }
 
+/// The entry of a colourless object of card types `types` and nothing else
+/// (a face-down object as it would enter, CR 708.2a).
+pub fn types_entry(types: u16) -> ChEntry {
+    let mut s = 0u128;
+    set_field(&mut s, sig::TYPES, 16, u64::from(types));
+    let mut e = ChEntry::ZERO;
+    e.signature = s.to_le_bytes();
+    e
+}
+
 /// The entry of a card with no `chars` entry (one in a hand, about to be
 /// cast), read from its printed face: what [`protected_from`] tests as a
 /// source (CR 702.16a, 105.1, 202.3).

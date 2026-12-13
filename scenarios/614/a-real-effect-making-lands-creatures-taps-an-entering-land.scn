@@ -1,0 +1,25 @@
+# Four seats. A real artifact (Oracle id f6828a87-eebe-48dd-873e-251624107e38) says
+# creatures enter tapped; a real enchantment (0df0503b-25e7-499b-a703-a867f2da790c)
+# makes every land a creature. A land enters as a creature (CR 614.12, 613.1d): tapped.
+scenario a-real-effect-making-lands-creatures-taps-an-entering-land
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag replace entry oracle
+def "Stand-in Floor" oracle f6828a87-eebe-48dd-873e-251624107e38
+def "Stand-in Revolt" oracle 0df0503b-25e7-499b-a703-a867f2da790c
+def "Stand-in Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Stand-in Floor" as @floor
+card p2 battlefield "Stand-in Revolt" as @revolt
+card p3 hand "Stand-in Waste" as @theirs
+turn p1 main1
+priority p1
+
+[actions]
+p3 op MOVE @theirs battlefield
+
+[expect]
+tapped @theirs

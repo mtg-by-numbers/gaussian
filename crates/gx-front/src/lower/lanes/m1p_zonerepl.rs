@@ -1,10 +1,9 @@
 //! `gx-front::lower::lanes::m1p_zonerepl`: the M1P-8b lane's lowering (CR 614.1a,
 //! 614.1c, 614.12, 113.6, 401.3). Four static `Replacement` abilities:
 //!
-//! - active `Battlefield`, event `Enter` of exactly `AllOf[Creature,
-//!   ControlledBy(OpponentsOf You)]`, body one `ModifyEvent` `SetTapped true`:
+//! - active `Battlefield`, event `Enter` of any filter but the source itself, body one `ModifyEvent` `SetTapped true`:
 //!   "creatures your opponents control enter tapped" is
-//!   [`Repl::EntersTapped`];
+//!   [`Repl::EntersTapped`], as is the same body over any other filter;
 //! - active `Battlefield`, event `ZoneChange` from nowhere in particular to
 //!   `Graveyard` of an instant or sorcery card (`AllOf[AnyOf[Instant, Sorcery],
 //!   OwnedBy(All), IsCard]` or `Not(Token)`), body one `ModifyEvent`
@@ -132,13 +131,10 @@ fn enters_tapped(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
         return None;
     }
     let objects = filter::filter(field(e, "objects")).ok()?;
-    let want = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::Controller(Relation::Opponent),
-    ]);
     let [one] = ins else { return None };
     let tapped = change(one)?.get("SetTapped")?;
-    ((objects == want || objects == Filter::Any) && matches!(tapped, Value::Bool(true)))
+    // The source itself is not on the battlefield as it enters: not this shape.
+    (matches!(tapped, Value::Bool(true)) && !matches!(objects, Filter::SameObject(_)))
         .then_some(Repl::EntersTapped(objects))
 }
 
