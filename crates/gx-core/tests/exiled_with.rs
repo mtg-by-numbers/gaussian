@@ -349,3 +349,58 @@ RET";
     assert_eq!(w.used_rows().len(), 0);
     assert_eq!(allocs, 0);
 }
+
+/// Fills `filler` rows with live rows of another source under link 0, then
+/// has this source exile a card, link it and read it back. Armed: zero
+/// allocations. Returns whether the read found the card.
+fn reads_after_filler(filler: usize) -> bool {
+    let text = "\
+LOAD r1, k0
+EXILE r1
+LINK r1, #0
+LINKED_SET s0, #0
+COUNT_SET r3, s0, #0
+LOSE_LIFE ctx.controller, r3
+RET";
+    let mut w = World::new(Book::new(text));
+    let a = put_card(&mut w, 300, 1, 0);
+    let theirs = put_card(&mut w, 302, 1, 1);
+    let their_source = put_card(&mut w, 303, 1, 1);
+    let tag = |o: ObjRef| (o.slot & 0x0FFF) | ((o.incarnation & 0x000F) << 12);
+    for _ in 0..filler {
+        w.write_row(theirs.to_u32(), 0, tag(their_source));
+    }
+    w.book.consts = [a.to_u32(), 0, 0, 0];
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    let p = decision(w.apply(&d, 1));
+    let armed = gx_alloc::check::arm();
+    let _ = resolve_all(&mut w, p);
+    let allocs = armed.disarm();
+    assert_eq!(allocs, 0);
+    assert_eq!(
+        w.used_rows().len(),
+        filler + 1,
+        "no row of the other source was freed"
+    );
+    w.life(caster) == life - 1
+}
+
+/// CR 607.2a: the source's own row lies past the first 128 used rows.
+#[test]
+fn linked_set_reads_a_row_past_the_first_128() {
+    assert!(reads_after_filler(140), "the card exiled was not found");
+}
+
+/// CR 607.2a: the source's own row is the last row of the pool.
+#[test]
+fn linked_set_reads_the_last_row_of_the_pool() {
+    let w = World::new(Book::new("RET"));
+    let rows = w.g.links.len();
+    assert!(rows > 128, "the pool is larger than 128 rows");
+    assert!(
+        reads_after_filler(rows - 1),
+        "the card exiled was not found"
+    );
+}
