@@ -202,6 +202,7 @@ impl Exec<'_> {
         let Some(count) = self.val(routine, b, pc, op)? else {
             return Ok(());
         };
+        let count = super::super::amount(count); // CR 107.1b: a negative count is 0
         let tail = usize::from(self.sets.ok_or(bad)?);
         if g.regions()
             .frames

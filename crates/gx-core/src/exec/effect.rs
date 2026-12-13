@@ -285,7 +285,7 @@ impl Exec<'_> {
         let Some(rem) = self.val(routine, b, pc, op)? else {
             return Ok(());
         };
-        let remaining = u16::try_from(rem).map_err(|_| bad)?;
+        let remaining = u16::try_from(super::amount(rem)).map_err(|_| bad)?; // CR 107.1b
         // A plain prevention shield of 0 prevents nothing, and `ShieldAdd`
         // rejects `remaining == 0` when `BODY` is clear (CR 615.7).
         if plain && remaining == 0 {
