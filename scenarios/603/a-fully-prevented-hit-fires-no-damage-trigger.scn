@@ -1,0 +1,63 @@
+# Damage that a shield stops altogether was never dealt, so nothing that
+# watches for it goes off (CR 603.2g, 615.1). p4's creature watches for damage
+# it deals to an opponent. p1's spell shields p1: 3 damage from that creature to
+# p1 costs no life and sets nothing off. Nor does a hit of 0 on p2. The control
+# is a hit of 3 on p2, whom the shield does not cover: it is dealt, and the
+# watcher goes off once.
+scenario a-fully-prevented-hit-fires-no-damage-trigger
+cites 603.2g
+source cr-rule 603.2g
+seats 4
+format commander
+tag replace damage trigger multiplayer
+def "Ash Fog" instant cost {0} does "SHIELD #0, #65535, #0; RET" replacement-routine damage prevent all affected=controller
+def "Spark Watcher" creature 2/2 triggered damage-opponent from "creature you-control" "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 hand "Ash Fog" as @fog
+card p4 battlefield "Spark Watcher" as @watcher
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fog
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 op DEAL_DAMAGE @watcher p1 3
+
+[expect]
+life p1 40
+life p4 40
+events TriggerPend 0
+count p1 stack 0
+
+[actions]
+p1 op DEAL_DAMAGE @watcher p2 0
+
+[expect]
+life p2 40
+events TriggerPend 0
+count p1 stack 0
+
+[actions]
+p1 op DEAL_DAMAGE @watcher p2 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p4 43
+count p1 stack 0

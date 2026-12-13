@@ -330,7 +330,13 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
     let intim =
         !a.any(kw::INTIMIDATE) || b.types & ARTIFACT != 0 || b.colours & a.colours & 0x1f != 0;
     // 702.118b skulk: no creature with greater power.
-    let skulk = !a.any(kw::SKULK) || b.power <= a.power;
+    // Engine point `skulk-blocked-by-less-only` (wrong): an equal power blocks no more.
+    let skulk = !a.any(kw::SKULK)
+        || if gx_state::mutant::on("skulk-blocked-by-less-only") {
+            b.power < a.power
+        } else {
+            b.power <= a.power
+        };
     // 702.16f, 702.16j: not by a creature with a colour it has protection from,
     // or any creature when it has protection from everything.
     let prot = a.protection & gx_view::chars::PROTECTION_EVERYTHING == 0

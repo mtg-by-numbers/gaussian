@@ -46,7 +46,7 @@ pub use numbering::numbering_ok;
 pub use phase1::phase1;
 use qual::qual_ok;
 pub use shield::add_event;
-pub(crate) use shield::{shield_answer_ok, shield_choice, shield_contested};
+pub(crate) use shield::{shield_answer_ok, shield_choice, shield_contested, zero_damage_stays};
 use shield::{shield_serves, use_shield};
 use values::{amount, redirect_zone, with_amount};
 
@@ -551,7 +551,9 @@ where
     }
     let mut out = [Event::ZERO; crate::act::MAX_RESULTS];
     let n = crate::act::damage_results(g, d, pcx, &ev, &mut out)?;
-    if n == 0 {
+    // Engine point `prevented-damage-triggers` (CR 120.8, 603.2g, wrong): a
+    // row that deals nothing stays as a zero-damage occurrence.
+    if n == 0 && !zero_damage_stays() {
         rows.remove(cursor);
         return Ok(cursor);
     }
