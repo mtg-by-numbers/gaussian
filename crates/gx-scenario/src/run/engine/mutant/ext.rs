@@ -161,6 +161,7 @@ ext_groups! {
     cr_613_stamp_transform::Cr613StampTransform,
     cr_701_scry::Cr701Scry,
     cr_701_ledger::Cr701Ledger,
+    cr_7xx_ledger_a::Cr7xxLedgerA,
     cr_4_5_ledger::Cr45Ledger,
     cr_701_surveil::Cr701Surveil,
     cr_701_search::Cr701Search,

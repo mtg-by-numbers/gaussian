@@ -94,7 +94,36 @@ impl Exec<'_> {
         )?;
         self.commit(0, next);
         // `chance` refused any x >= sides, so x + 1 <= sides (F24).
-        self.set(a, if coin { x } else { x.saturating_add(1) });
+        let mut res = if coin { x } else { x.saturating_add(1) };
+        if !coin {
+            res = wrong_die(res, sides);
+        }
+        self.set(a, res);
         Ok(())
     }
+}
+
+/// The result `res` of a die of `sides` as a wrong engine reads it (CR 706.1a:
+/// outcomes 1 to N; 706.3a: a range "N+" holds every higher result; 706.4:
+/// the effect reads the result rolled). Debug builds only.
+#[cfg(debug_assertions)]
+#[cold]
+#[inline(never)]
+fn wrong_die(res: u32, sides: u32) -> u32 {
+    if gx_state::mutant::on("die-numbered-from-zero") {
+        res - 1
+    } else if gx_state::mutant::on("die-reads-its-sides") {
+        sides
+    } else if gx_state::mutant::on("die-top-range-unreachable") {
+        res.min(sides - sides / 3)
+    } else {
+        res
+    }
+}
+
+/// The result as rolled: no wrong engine outside debug builds.
+#[cfg(not(debug_assertions))]
+#[inline(always)]
+fn wrong_die(res: u32, _sides: u32) -> u32 {
+    res
 }

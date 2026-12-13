@@ -249,6 +249,15 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             if (e.flags & flags::LOOK_BACK != 0) != back {
                 continue;
             }
+            // CR 704.8: a wrong engine lets a leaver see the batch after the
+            // other leavers are gone, so it hears none of their departures.
+            if back
+                && at.subject != e.source
+                && gx_state::mutant::on("leaver-sees-state-after-others")
+                && rows.iter().any(|r| subject_of(g, r, back) == e.source)
+            {
+                continue;
+            }
             match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
                 EntryMatch::Leader(ctl) => {
                     // CR 603.2, 603.2c, 510.2: a per-recipient or per-source

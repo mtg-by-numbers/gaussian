@@ -57,9 +57,15 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         if theirs || !chaptered || creature {
             continue;
         }
+        // CR 703.4f: a lore counter (a wrong engine puts a +1/+1 counter).
+        let kind = if gx_state::mutant::on("lore-step-puts-plus-one") {
+            counter::PLUS_ONE
+        } else {
+            counter::LORE
+        };
         let ev = Event::new(K::AddCounters, 0)
             .with_a(o.to_u32())
-            .with_c(1 << 8 | u32::from(counter::LORE));
+            .with_c(1 << 8 | u32::from(kind));
         stage(cx, n, ev)?;
         n += 1;
     }
