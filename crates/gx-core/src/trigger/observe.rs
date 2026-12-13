@@ -194,9 +194,13 @@ pub fn condition_holds<G: Source + ?Sized, D: Buffer + ?Sized>(
 /// and a mana ability's frame is on top, whether the sacrifice is its cost or
 /// its effect (CR 605.1b); 0 otherwise. One flag test in a game with no such row.
 fn mana_now<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, e: &TrigEntry) -> u8 {
+    // Engine points (CR 605.1b, 603.3): every sacrifice runs it at once, or
+    // none does.
     if e.subject_filter & filter::PROGRAM == 0
         || !prog.has_mana_trigger()
-        || !crate::control::activate::paying_mana_ability(g)
+        || gx_state::mutant::on("sacrifice-mana-counted-not-made")
+        || !(crate::control::activate::paying_mana_ability(g)
+            || gx_state::mutant::on("sacrifice-mana-at-once-always"))
     {
         return 0;
     }

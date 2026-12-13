@@ -185,6 +185,9 @@ pub struct Triggered {
     pub does: String,
     /// Its targets, `where` words and filters (CR 115.1d).
     pub aim: Aim,
+    /// The constant pool of a mana trigger: one mana word per `adds`
+    /// (CR 605.1b); a pool the mana potential reads (CR 601.2g).
+    pub adds: Vec<String>,
 }
 
 /// The event words of `triggered`.
@@ -344,6 +347,7 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         filter,
         does,
         aim: Aim::default(),
+        adds: Vec::new(),
     });
     d.last = Owner::Triggered(d.triggered.len() - 1);
     Ok(())
@@ -371,13 +375,15 @@ fn adds(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, format!("bad mana word {m:?}"));
     }
     // The open routine's, as `cost` and `target`.
-    let Some(a) = (match d.last {
-        Owner::Activated(i) => d.activated.get_mut(i),
-        _ => None,
-    }) else {
-        return err(line, "adds follows an activated ability");
+    let adds = match d.last {
+        Owner::Activated(i) => d.activated.get_mut(i).map(|a| &mut a.adds),
+        Owner::Triggered(i) => d.triggered.get_mut(i).map(|t| &mut t.adds),
+        Owner::Spell => None,
     };
-    a.adds.push(m.to_string());
+    let Some(adds) = adds else {
+        return err(line, "adds follows an activated or triggered ability");
+    };
+    adds.push(m.to_string());
     Ok(())
 }
 
@@ -582,7 +588,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "adds",
         parse: adds,
-        help: "adds MANA: a constant of the last activated ability",
+        help: "adds MANA: a constant of the last activated or triggered ability",
     },
     Word {
         name: "triggered",
