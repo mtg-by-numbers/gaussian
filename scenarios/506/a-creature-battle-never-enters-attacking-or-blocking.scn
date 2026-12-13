@@ -41,6 +41,8 @@ attacking @atk
 p2 block done
 p1 pass
 p2 activate @bell target @hound2 target @atk
+p2 pass
+p1 pass
 
 [expect]
 out-of-combat @hound2

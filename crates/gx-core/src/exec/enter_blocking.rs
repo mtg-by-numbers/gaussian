@@ -83,7 +83,9 @@ impl Exec<'_> {
             return Ok(());
         };
         // CR 506.3, 506.3a, 506.3f/g: a creature (and no battle) may block.
-        if types & ty::CREATURE == 0 || types & ty::BATTLE != 0 {
+        // Engine point (CR 506.3g): a creature battle may be made to block.
+        let battle = types & ty::BATTLE != 0 && !gx_state::mutant::on("battle-creature-blocks");
+        if types & ty::CREATURE == 0 || battle {
             return Ok(());
         }
         // CR 506.3e, 310.9c: attacker must be attacking blocker's controller,

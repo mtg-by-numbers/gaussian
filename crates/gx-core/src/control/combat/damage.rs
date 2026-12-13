@@ -304,6 +304,12 @@ pub(super) fn recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     t: u32,
 ) -> Option<u32> {
     if (t as usize) < cx.seats() {
+        // Engine point (CR 510.1b): the damage goes to the attacking seat.
+        let t = if gx_state::mutant::on("unblocked-hits-its-controller") {
+            u32::from(crate::control::step::active(cx.g))
+        } else {
+            t
+        };
         return (cx.live_mask() & (1 << t) != 0).then_some(t);
     }
     // CR 506.4c: an object receives it only while its `ATTACKED` row is in
