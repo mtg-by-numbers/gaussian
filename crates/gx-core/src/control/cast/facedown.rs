@@ -65,7 +65,11 @@ pub(super) fn castable<
     {
         return false;
     }
-    spell.cost = COST;
+    // Engine point (CR 702.37c): the face-down cast costs the printed mana
+    // cost, not {3}.
+    if !gx_state::mutant::on("face-down-cast-costs-printed") {
+        spell.cost = COST;
+    }
     spell.additional = [0; 8];
     let profile = prog.face_down_profile(card);
     let saved = memo.paid;

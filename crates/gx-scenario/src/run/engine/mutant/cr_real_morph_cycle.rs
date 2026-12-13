@@ -1,0 +1,52 @@
+// group: CrRealMorphCycle + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::cr_real_morph_cycle`: a wrong engine of
+//! its own for the morph ids shown on a real card (#4823). Each is a cold
+//! `gx_state::mutant::on` point in `gx-core` or `gx-view`, compiled in a
+//! debug build only.
+
+group! {
+    CrRealMorphCycle;
+    /// A card face down keeps its printed mana value (CR 702.37c).
+    HiddenKeepsManaValue,
+    /// The face-down cast costs the printed mana cost, not {3} (CR 702.37c).
+    MorphCastCostsPrinted,
+    /// A card with no morph ability is offered a face-down cast (CR 702.37d).
+    AnyCardCastsDown,
+}
+
+/// The `gx_state::mutant::on` name each engine-point variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::HiddenKeepsManaValue, "face-down-keeps-mana-value"),
+    (M::MorphCastCostsPrinted, "face-down-cast-costs-printed"),
+    (M::AnyCardCastsDown, "face-down-cast-without-morph"),
+];
+
+/// No row is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Each wrong engine, its one CR id and the scenario stems it must fail on an
+/// `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::HiddenKeepsManaValue,
+        &["702.37c"],
+        &["a-real-morph-card-cast-face-down-is-a-nameless-two-two"],
+    ),
+    (
+        M::MorphCastCostsPrinted,
+        &["702.37c"],
+        &["a-real-morph-card-cast-face-down-is-a-nameless-two-two"],
+    ),
+    (
+        M::AnyCardCastsDown,
+        &["702.37d"],
+        &["only-a-morph-ability-casts-a-real-card-face-down"],
+    ),
+];
+
+/// The module each wrong engine breaks (the rule-map Home column).
+pub const HOMES: &[(M, &str)] = &[
+    (M::HiddenKeepsManaValue, "gx-core::control::cast"),
+    (M::MorphCastCostsPrinted, "gx-core::control::cast"),
+    (M::AnyCardCastsDown, "gx-core::control::cast"),
+];
