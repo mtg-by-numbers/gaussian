@@ -256,7 +256,7 @@ fn the_release_sacrifice_or_mana_choice_compiles() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let l = cards
         .iter()
         .find(|l| l.oracle_id.starts_with("d437ecc2"))
@@ -284,10 +284,10 @@ fn every_release_additional_cost_face_compiles() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let (mut found, mut compiled) = (0usize, 0usize);
-    for l in &cards {
+    for l in cards.iter() {
         let has =
             l.card.abilities.iter().any(
                 |a| matches!(a, Ability::Casting(c) if matches!(**c, Casting::AdditionalCost(_)) && !is_choice(c)),

@@ -17,7 +17,7 @@ const KEYWORD_ONLY: &str = "79c90a68-1c31-4e16-be53-1304132da80f";
 fn a_keyword_only_backup_card_compiles() {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let l = cards
         .iter()
         .find(|l| l.oracle_id == KEYWORD_ONLY)
@@ -35,7 +35,7 @@ const WITH_TRIGGERED: &str = "d6c7d7a6-2d38-4c06-ab83-bee9cc18de52";
 fn a_backup_card_granting_a_trigger_compiles() {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let l = cards
         .iter()
         .find(|l| l.oracle_id == WITH_TRIGGERED)

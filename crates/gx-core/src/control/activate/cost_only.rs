@@ -50,6 +50,25 @@ pub(crate) fn ready_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     super::flex::pays(cx, seat, slot, ab, &mut super::afford::Afford::new())
 }
 
+/// [`ready`], or [`ready_flex`] when `ab` has a hybrid or Phyrexian symbol.
+pub(crate) fn ready_any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    if is_flex(ab) {
+        ready_flex(cx, seat, slot, ab)
+    } else {
+        ready(cx, seat, slot, ab)
+    }
+}
+
+/// Whether `ab` has a hybrid or Phyrexian symbol to announce (CR 118.13).
+pub(crate) fn is_flex(ab: &Ability<'_>) -> bool {
+    super::flex::any(ab)
+}
+
 /// Whether a cost of `ab` takes its own source away and `src` is no longer
 /// that object (CR 400.7: it left, so it is a new object): such a cost cannot
 /// be paid, whoever asks (a resolving trigger whose source was exiled).
@@ -78,6 +97,11 @@ pub(super) fn ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     if key == crate::control::special::plot::COST_KEY_PLOT {
         return crate::control::special::plot::cost_ability(cx, f);
+    }
+    if key == crate::control::special::room::COST_KEY_DOOR.0
+        || key == crate::control::special::room::COST_KEY_DOOR.1
+    {
+        return crate::control::special::room::cost_ability(cx, f, key);
     }
     crate::trigger::keyword::ward_cost_ability(cx.env.derive.prog, key)
         .or_else(|| cx.env.derive.prog.cost_ability(key))

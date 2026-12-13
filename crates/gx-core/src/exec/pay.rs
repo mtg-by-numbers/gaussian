@@ -51,6 +51,10 @@
 //!    back, which pops the frame and restores `rK` to 0: the `If` takes
 //!    its "otherwise" branch. No stack object, no priority, no pass reset.
 //!
+//! A hybrid or Phyrexian symbol of the cost (a `FLEX_PIP` leg, CR 118.13b) is
+//! chosen just before the payment: the frame starts at `ANNOUNCE`, not `TOTAL`,
+//! and the readiness test asks whether some choice of the symbols pays.
+//!
 //! Cost: none for a routine without the op. One affordability test per ask,
 //! one `Choose` frame; a yes adds one `Activate` frame and one mark. A
 //! must payment has no `Choose` frame, so it costs one decision less.
@@ -388,7 +392,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     };
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let gone = activate::cost_only::source_gone(cx, src, &ab);
-    if gone || !activate::cost_only::ready(cx, seat, src.slot, &ab)? {
+    if gone || !activate::cost_only::ready_any(cx, seat, src.slot, &ab)? {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         // Engine point (CR 400.7): a payment that moves a source that left
         // counts as made, though nothing moved.
@@ -406,21 +410,29 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     // and skips its paired pay op.
     if max == 3 {
         let alt_ready = match prog.cost_ability(entry_key(r, 1)) {
-            Some(alt) => activate::cost_only::ready(cx, seat, src.slot, &alt)?,
+            Some(alt) => activate::cost_only::ready_any(cx, seat, src.slot, &alt)?,
             None => false,
         };
         if alt_ready {
             crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-            push_pay_ask(cx, f.at, seat, reg, unless, ab.cost != [0; 8])?;
+            push_pay_ask(cx, f.at, seat, reg, unless, has_mana(&ab))?;
         } else {
             crate::control::resolve::suspend(cx, f, regs, pc.wrapping_add(1), kept)?;
-            begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg, 0)?;
+            begin(
+                cx,
+                f,
+                seat,
+                src,
+                (entry_key(r, u16::from(min)), flex_of(prog, r, min)),
+                reg,
+                0,
+            )?;
         }
         return Ok(Flow::Continue);
     }
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     if max == 0 {
-        push_pay_ask(cx, f.at, seat, reg, unless, ab.cost != [0; 8])?;
+        push_pay_ask(cx, f.at, seat, reg, unless, has_mana(&ab))?;
         return Ok(Flow::Continue);
     }
     // An X payment writes the raw X into the same field (never beside a scale).
@@ -428,8 +440,27 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         Some(x) => x as u16,
         None => n.map_or(0, |n| SCALE_ON | n.min(u32::from(!SCALE_ON)) as u16),
     };
-    begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg, scale)?;
+    begin(
+        cx,
+        f,
+        seat,
+        src,
+        (entry_key(r, u16::from(min)), flex_of(prog, r, min)),
+        reg,
+        scale,
+    )?;
     Ok(Flow::Continue)
+}
+
+/// Whether the payment `r`'s option `j` has a symbol to announce.
+fn flex_of(prog: &dyn gx_view::ce::part::Program, r: u16, j: u8) -> bool {
+    prog.cost_ability(entry_key(r, u16::from(j)))
+        .is_some_and(|ab| activate::cost_only::is_flex(&ab))
+}
+
+/// Whether the payment's cost has mana to pay (CR 605.3a).
+fn has_mana(ab: &Ability<'_>) -> bool {
+    ab.cost != [0; 8] || activate::cost_only::is_flex(ab)
 }
 
 /// Pushes a `kind::PAY` ask frame for `seat` above `Resolve` frame `dest`,
@@ -514,7 +545,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     seat: u8,
     src: ObjRef,
-    key: u16,
+    (key, flex): (u16, bool),
     reg: u8,
     scale: u16,
 ) -> Result<(), StepError> {
@@ -535,10 +566,17 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     );
     let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(offset_of!(CastFrame, mark), &h.0.to_le_bytes());
+    // CR 118.13b: a hybrid or Phyrexian symbol of the cost is chosen just
+    // before it is paid, at the announce stage.
+    let first = if flex && !gx_state::mutant::on("pay-hybrid-unasked") {
+        stage::ANNOUNCE
+    } else {
+        stage::TOTAL
+    };
     let at = f.at as usize + offset_of!(FrameResolve, regs) + 4 * usize::from(reg);
     // Inside the mark: a rollback puts 0 back (the "otherwise" branch).
     cx.set(at, 4, 1)?;
-    if let Err(e) = cx.push(FrameKind::Activate, stage::TOTAL, &body) {
+    if let Err(e) = cx.push(FrameKind::Activate, first, &body) {
         crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
     }

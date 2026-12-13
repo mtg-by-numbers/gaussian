@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The site's navigation: its six sections, their groups, every page's short nav title, and
+"""The site's navigation: its five sections, their groups, every page's short nav title, and
 the build checks that keep the menus and pages whole. Standard library only, so the unit tests
 (tools/site/test_nav.py) run without the site's one third-party package.
 
@@ -23,11 +23,25 @@ NAV_MAX = 26
 
 # (key, name) in the top bar's order.
 SECTIONS = [("design", "Design"), ("compliance", "Compliance"), ("roadmap", "Roadmap"),
-            ("articles", "Articles"), ("bench", "Benchmarks"), ("history", "History")]
+            ("articles", "Articles"), ("bench", "Benchmarks")]
+
+EXCLUDED_PREFIXES = ("agents/", "history/")
+EXCLUDED_EXACT = {"blog/08-building-with-agents.md", "analytics/bench-reviews.md"}
+
+
+def is_excluded(rel):
+    """Pages kept in the repository for contributors or CI that are omitted from the published site."""
+    rel = rel.replace("\\", "/")
+    if rel.startswith(EXCLUDED_PREFIXES) or rel in EXCLUDED_EXACT:
+        return True
+    if rel.startswith("reports/") and os.path.basename(rel).startswith("review-"):
+        return True
+    return False
 
 # Short nav titles, keyed by the path under docs/. A page not listed uses its `# ` title.
 TITLES = {
     "README.md": "How the docs work",
+    "quickstart.md": "Quickstart",
     "glossary.md": "Glossary",
     "compliance.md": "Overview",
     "proving.md": "How a rule is proven",
@@ -35,24 +49,16 @@ TITLES = {
     "analytics.md": "Measures over time",
     "analytics/rule-ledger.md": "Rule ledger",
     "analytics/card-reach.md": "Card reach",
-    "analytics/bench-reviews.md": "Bench, reviews, merges",
     "coverage.md": "Line coverage",
     "policies.md": "Bots overview",
     "bot-howto.md": "Writing a bot",
     "search-bot.md": "Search bot and nets",
     "seeding.md": "Seeding",
-    "agents/README.md": "Agent skills",
-    "agents/do-not.md": "Do not",
-    "agents/repo-map.md": "Repo map",
-    "agents/coverage.md": "Coverage table",
     "templates/core-topic.md": "Design doc template",
     "templates/rules-doc.md": "Rules doc template",
     "reports/README.md": "Measurements",
     "reports/scenario-real-defs.md": "Real-card scenario cover",
     "reports/follows-unproven.md": "Unproven follows",
-    "history/README.md": "All history",
-    "history/merge-queue-what-it-replaced-2026-11-30.md": "What the queue replaced",
-    "reports/review-main-870b6c6.md": "Review of main 870b6c6",
     "hld/00-invariants.md": "Invariants",
     "hld/00-decisions.md": "Decisions",
     "hld/00-overview.md": "Overview and modules",
@@ -86,7 +92,6 @@ TITLES = {
     "blog/01-gorge-lessons.md": "Lessons from gorge",
     "blog/04-effects-are-routines.md": "Effects are routines",
     "blog/07-proving-the-rules.md": "Proving the rules",
-    "blog/08-building-with-agents.md": "Building with agents",
     "blog/09-search-copy-undo-playout.md": "Copy, undo or play out",
     "blog/10-wire-protocol-and-clients.md": "Intents in, views out",
     "blog/12-from-reference-server-to-service.md": "Server to service",
@@ -106,7 +111,7 @@ TITLES = {
 
 # Design: each core topic's group, by its number.
 HLD_GROUPS = [
-    ("Start", ["00-invariants", "00-decisions", "00-overview"]),
+    ("Start", ["00-invariants", "00-decisions", "00-overview", "quickstart"]),
     ("Engine core", ["01", "02", "03", "04", "05"]),
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
     ("Proof and speed", ["12", "14", "16", "19", "25"]),
@@ -115,9 +120,9 @@ HLD_GROUPS = [
     ("Landing", ["23", "24"]),
 ]
 # Groups that start closed unless they hold the page being read.
-CLOSED = {"Contributing", "Wave audits", "Reviews of main", "Reviews of PRs"}
+CLOSED = {"Contributing"}
 
-# Articles: five sections, numbered in this order. The file names keep their old numbers
+# Articles: four sections, numbered in this order. The file names keep their old numbers
 # (other pages link them); the menu and the index number them by place.
 ARTICLE_GROUPS = [
     ("Why this design", ["01-gorge-lessons", "04-effects-are-routines",
@@ -125,7 +130,6 @@ ARTICLE_GROUPS = [
                          "10-wire-protocol-and-clients", "12-from-reference-server-to-service"]),
     ("Bot development", ["13-search-primer", "09-search-copy-undo-playout",
                          "23-cheaper-decisions", "27-cheaper-decisions-2", "30-cheaper-decisions-3"]),
-    ("How it is built", ["08-building-with-agents"]),
     ("How it works", ["07-proving-the-rules"]),
     ("Working with the engine", ["31-talking-to-the-engine", "32-using-the-engine",
                                  "33-extending-the-engine"]),
@@ -242,14 +246,14 @@ def report_title(title):
     return title
 
 
-def plan(exists, titles, reports):
+def plan(exists, titles, reports=()):
     """The five sections. `exists(rel)` says whether docs/rel exists; `titles[rel]` is a page's
-    `# ` title; `reports` lists the report pages, newest first. A page no group names lands in an
-    "Other" group (of Design, or of Articles for docs/blog/), so none is left out of the site."""
+    `# ` title. A page no group names lands in an "Other" group (of Design, or of Articles for
+    docs/blog/), so none is left out of the site."""
     def item(rel, num=""):
         return Item(rel, nav_title(rel, titles.get(rel, rel)), num)
 
-    pages = sorted(titles)
+    pages = sorted(r for r in titles if not is_excluded(r))
     hld = [r for r in pages if r.startswith("hld/")]
     placed = set()
 
@@ -268,7 +272,7 @@ def plan(exists, titles, reports):
         rels += [r for k in keys for r in pages if "/" not in r and r[:-3] == k]  # top-level pages named in the group
         design.append(Group(heading, [item(r) for r in take(rels)]))
     design[0].items += [item(r) for r in take(["glossary.md"])]
-    contributing = take(["README.md", "agents/README.md", "agents/do-not.md", "agents/repo-map.md", "agents/coverage.md"] + [r for r in pages if r.startswith("templates/")])
+    contributing = take(["README.md"] + [r for r in pages if r.startswith("templates/")])
     design.append(Group("Contributing", [item(r) for r in contributing], closed=True))
     # Current measurements stay in Design; reports/ holds nothing else.
     measured = [item(r) for r in take(["reports/README.md"] + [r for r in pages if r.startswith("reports/")])]
@@ -299,7 +303,7 @@ def plan(exists, titles, reports):
         "roadmap.md", "analytics.md",
     ])])]
     roadmap.append(Group("Analytics", [item(r) for r in take(
-        [f"analytics/{s}.md" for s in ("rule-ledger", "card-reach", "bench-reviews")])]))
+        [f"analytics/{s}.md" for s in ("rule-ledger", "card-reach")])]))
 
     blog = [r for r in pages if r.startswith("blog/")]
     articles = [Group(None, [item(r) for r in take(["blog/README.md"])])]
@@ -318,23 +322,10 @@ def plan(exists, titles, reports):
         ["bench/README.md"] + [r for r in pages if r.startswith("bench/")] + ["eval/README.md"]
     )])]
 
-    # History: the wave audits and reviews, apart from the live spec.
-    hist = [Group(None, [item(r) for r in take(["history/README.md"])])]
-    records = [r for r in pages if r.startswith("history/") and "/reports/" not in r and r != "history/README.md"]
-    if records:
-        hist.append(Group("Records", [item(r) for r in take(records)], closed=True))
-    pool = [r for r in reports if r.startswith("history/reports/")]
-    kinds = [("Wave audits", lambda t: "audit" in os.path.basename(t)),
-             ("Reviews of main", lambda t: "review-main" in os.path.basename(t)),
-             ("Reviews of PRs", lambda t: "review-pr" in os.path.basename(t))]
-    for heading, pick in kinds:
-        hist.append(Group(heading, [Item(r, report_title(titles.get(r, r))) for r in take([r for r in pool if pick(r)])],
-                          closed=True))
-
     other = [r for r in pages if r not in placed]
     if other:
         design.append(Group("Other", [item(r) for r in other]))
-    groups = {"design": design, "compliance": compliance, "roadmap": roadmap, "articles": articles, "bench": bench, "history": hist}
+    groups = {"design": design, "compliance": compliance, "roadmap": roadmap, "articles": articles, "bench": bench}
     return [Section(key, name, groups[key]) for key, name in SECTIONS if any(g.items for g in groups[key])]
 
 
@@ -402,18 +393,18 @@ def missing_h2(rel, text, body):
 
 
 def pages(docs):
-    """The site's pages: every .md file in docs/ and one directory down (deeper files, such as the
-    agent skills under docs/agents/skills/, are linked as repository files, not built)."""
+    """The site's pages: every published .md file in docs/ and one directory down."""
     out = []
     for name in sorted(os.listdir(docs)):
         path = os.path.join(docs, name)
         if name.endswith(".md") and os.path.isfile(path):
-            out.append(name)
+            if not is_excluded(name):
+                out.append(name)
         elif os.path.isdir(path):
-            out += [f"{name}/{f}" for f in sorted(os.listdir(path)) if f.endswith(".md") and os.path.isfile(os.path.join(path, f))]
-            sub = os.path.join(path, "reports")
-            if name == "history" and os.path.isdir(sub):  # the one directory below that is built, not linked
-                out += [f"{name}/reports/{f}" for f in sorted(os.listdir(sub)) if f.endswith(".md")]
+            for f in sorted(os.listdir(path)):
+                rel = f"{name}/{f}"
+                if f.endswith(".md") and os.path.isfile(os.path.join(path, f)) and not is_excluded(rel):
+                    out.append(rel)
     return out
 
 
@@ -423,8 +414,7 @@ def main():
     for rel in pages(root):
         with open(os.path.join(root, rel), encoding="utf-8") as fh:
             titles[rel] = page_title(fh.read(), rel)
-    reports = sorted((r for r in titles if r.startswith("history/reports/")), reverse=True)
-    sections = plan(lambda r: r in titles, titles, reports)
+    sections = plan(lambda r: r in titles, titles)
     for s in sections:
         print(s.name)
         for g in s.groups:

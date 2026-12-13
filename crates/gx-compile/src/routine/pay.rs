@@ -37,8 +37,8 @@
 //! part as the payment is made (`gx-core` `exec::pay`).
 //!
 //! Refused: a routine with more than two payments (`compile:pay count`), `{X}`
-//! of an any-number or per-counter payment (`engine:pay X`), a hybrid or Phyrexian symbol (`engine:flex pip in
-//! resolving payment`), a move of a target (`engine:cost names a target`), `{T}` or `{Q}` (`engine:pay tap`), counters other than
+//! of an any-number or per-counter payment (`engine:pay X`), `{X}` or a per-counter scale beside a hybrid or Phyrexian symbol (`engine:flex pip in
+//! resolving payment`), an any-amount payment of one (the same), a move of a target (`engine:cost names a target`), `{T}` or `{Q}` (`engine:pay tap`), counters other than
 //! a fixed number of one kind from the source (`engine:pay counters`), a sacrifice of a target or of
 //! the event group (`engine:cost sacrifice target`, `engine:cost sacrifice event group`: the frame
 //! reads neither; a payment of one card milled this way is a pick instead,
@@ -78,6 +78,20 @@ pub const PAYER_SHIFT: u16 = 8;
 /// the register numbered by the `index` operand's high byte, as for
 /// [`PAY_PAYER`] (`Effect::PayPerCounter`, CR 702.24a); never beside it.
 pub const PAY_SCALE: u16 = 1 << 13;
+
+/// A mana part with hybrid or Phyrexian symbols: its pips into `p`, its symbols
+/// into `legs`. `{X}` beside one is refused: the announce stage and the
+/// announced X are never met together.
+fn flex_part(m: &ManaCost, p: &mut Pips, legs: &mut Vec<spell::Leg>) -> Result<(), Refusal> {
+    if m.x > 0 {
+        return Err("engine:flex pip in resolving payment".into());
+    }
+    for (d, s) in p.iter_mut().zip(pips(m)) {
+        *d = d.saturating_add(s);
+    }
+    legs.extend(crate::mech::flex_legs(m)?);
+    Ok(())
+}
 
 /// The pips of a mana cost as the engine's eight bytes.
 fn pips(m: &ManaCost) -> Pips {
@@ -141,6 +155,9 @@ fn leg(part: &CostPart, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<spel
             filter: f,
             random: true,
         } => crate::layout::parts::random_discard(*count, f, st)?,
+        // CR 107.14, 118.3, 118.12: energy counters off the payer, as an
+        // activation's cost takes them (`gx-core` `activate::costs::energy`).
+        CostPart::PayEnergy(_) => crate::layout::parts::leg(part, st)?,
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
             kind: leg::LIFE,
             n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
@@ -228,12 +245,9 @@ fn entry(
     let mut legs = Vec::new();
     for part in &x.cost.parts {
         match part {
-            CostPart::Mana(m) if !m.flex.is_empty() => {
-                // CR 107.4e, 601.2b: an activation announces each symbol at its
-                // announce stage, which a payment's cost-only frame does not
-                // run (it starts at the total), so the choice is never made.
-                return Err("engine:flex pip in resolving payment".into());
-            }
+            // CR 107.4e, 118.13b: each hybrid or Phyrexian symbol is a
+            // `FLEX_PIP` leg the payment's frame announces just before it pays.
+            CostPart::Mana(m) if !m.flex.is_empty() => flex_part(m, &mut p, &mut legs)?,
             CostPart::Mana(m) => {
                 for (d, s) in p.iter_mut().zip(pips(m)) {
                     *d = d.saturating_add(s);
@@ -346,6 +360,14 @@ pub(super) fn zero(regs: &[u8], t: &mut Text<'_>) {
     }
 }
 
+/// Marks the payments of an `If`'s two arms, `at` their payment numbers at
+/// the start, between and at the end, as closed: a payment made in one arm
+/// writes its register only when that arm ran, so a `Cond::Paid` past the `If`
+/// would read scratch (CR 118.12, 608.2c) and [`cond`] refuses it.
+pub(super) fn close(c: &mut Compiled, at: [usize; 3]) {
+    c.closed.extend([at[0]..at[1], at[1]..at[2]]);
+}
+
 /// The number `Cond::Paid` gives the next payment compiled (the payments before it in order).
 pub(super) fn ordinal(t: &Text<'_>) -> usize {
     t.chosen_pays.len() + ops(t).iter().filter(|o| !o.1).count()
@@ -425,6 +447,15 @@ pub(super) fn line_per(
         .any(|p| matches!(p, CostPart::Mana(m) if m.x > 0))
     {
         return Err("engine:pay X".into());
+    }
+    // CR 118.13b: a symbol is chosen once, as the cost is paid; a cost paid
+    // once for each counter would announce it once for all of them.
+    if x.cost
+        .parts
+        .iter()
+        .any(|p| matches!(p, CostPart::Mana(m) if !m.flex.is_empty()))
+    {
+        return Err("engine:flex pip in resolving payment".into());
     }
     let id = super::counter::of(k)?;
     let r = t.reg()?;
@@ -566,7 +597,9 @@ fn ops_ix(l: &str) -> Option<u16> {
 /// The register that holds 1 when payment `n` was made, 0 otherwise (CR
 /// 118.12, 608.2c), for `Cond::Paid`: a copy of the payment's own.
 pub(super) fn cond(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
-    let _ = c;
+    if c.closed.iter().any(|r| r.contains(&usize::from(n))) {
+        return Err("compile:payment in a skipped branch".into());
+    }
     // A payment made by a pick (`pay_chosen`) is named by its effect index.
     if let Some(&(_, k)) = t.chosen_pays.iter().find(|p| p.0 == usize::from(n)) {
         let d = t.reg()?;

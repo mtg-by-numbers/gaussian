@@ -165,7 +165,7 @@ fn real_echo_triggers_compile() {
         panic!("{}", ogram::ABSENT);
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let (mut ok, mut no, mut seen) = (0, 0, 0);
     let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
@@ -221,7 +221,7 @@ fn real_cumulative_upkeep_triggers_compile() {
         panic!("{}", ogram::ABSENT);
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let (mut lowered, mut refused) = (0, 0);
     let scale = gx_compile::routine::pay::PAY_SCALE;

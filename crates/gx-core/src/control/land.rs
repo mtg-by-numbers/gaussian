@@ -73,6 +73,12 @@ pub mod action {
     /// Pay the plot cost and exile a card with plot from hand face up
     /// (CR 116.2k, 702.170a; `control::special::plot`).
     pub const PLOT: u32 = 6;
+    /// Pay the mana cost of a Room's locked left half to unlock it
+    /// (CR 116.2m, 709.5e; `control::special::room`); the right half is
+    /// [`UNLOCK_RIGHT`].
+    pub const UNLOCK_LEFT: u32 = 7;
+    /// Pay the mana cost of a Room's locked right half to unlock it.
+    pub const UNLOCK_RIGHT: u32 = 8;
 }
 
 /// The land card type bit (02-signature order).

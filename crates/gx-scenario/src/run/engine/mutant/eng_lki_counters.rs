@@ -14,12 +14,17 @@ group! {
     /// A count of the counters of every kind stops at the first kind the
     /// object holds, so an object with two kinds counts one (CR 122.1 broken).
     CountAllKindsFirstOnly,
+    /// A count of what is attached to an ability's source reads the live
+    /// board when the source is gone, not what was attached to it as it left
+    /// (CR 113.7a, 608.2h).
+    CountAttachedReadsLiveBoard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::LkiCountersDropped, "lki-counters-dropped"),
     (M::CountAllKindsFirstOnly, "count-all-kinds-first-only"),
+    (M::CountAttachedReadsLiveBoard, "count-attached-reads-live-board"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -41,6 +46,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["122.1a"],
         &["a-count-of-every-counter-kind-is-the-sum-over-the-kinds"],
     ),
+    (
+        M::CountAttachedReadsLiveBoard,
+        &["608.2h"],
+        &[
+            "a-count-of-what-was-attached-reads-last-known-information",
+            "a-count-of-what-was-attached-counts-one-that-left-since",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -50,4 +63,5 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-state::event::emit::triggers::spill",
     ),
     (M::CountAllKindsFirstOnly, "gx-core::exec::counters"),
+    (M::CountAttachedReadsLiveBoard, "gx-core::exec::each"),
 ];

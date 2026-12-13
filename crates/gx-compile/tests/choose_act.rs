@@ -206,3 +206,47 @@ fn each_player_picks_in_one_round_and_the_rest_are_returned() {
         "LOAD r0, #511\nCHOOSE_OBJ r0, #0, r0\nSET_OP s1, s1, #0\nFOR_EACH_OBJ r1, #10, #6\nSET_ADD s1, r1, #0\nNEXT #3\nSET_OP s1, s0, #3\nMOVE_SET s1, #1, #0\nRET",
     );
 }
+
+// "One of each kind, then act on the rest" (CR 608.2d, 101.4): one pick list per
+// kind added to the picks, then the rest taken out and sacrificed as one set.
+
+use gx_ir::effect::{ChooseKinds, KindsChooser};
+
+fn kinds(chooser: KindsChooser, up_to: bool) -> Body {
+    let any = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Permanent,
+    };
+    body(
+        Vec::new(),
+        vec![Effect::ChooseKinds(Box::new(ChooseKinds {
+            chooser,
+            kinds: vec![Filter::Type(CardType::Artifact), Filter::Type(CardType::Creature)],
+            pick: any.clone(),
+            rest: any,
+            up_to,
+            act: ChooseActKind::Sacrifice,
+        }))],
+    )
+}
+
+#[test]
+fn each_player_picks_one_list_per_kind_and_the_rest_is_sacrificed() {
+    let got = text(&kinds(KindsChooser::EachControls, false));
+    // Opcode 50 is `CHOOSE_OBJ`; the rest goes to the graveyard (zone 3) as a
+    // sacrifice (cause 2) with one `MOVE_SET` (opcode 86).
+    assert_eq!(got.matches("opcode: 50,").count(), 2, "{got}");
+    assert_eq!(got.matches("opcode: 86, modes: 21, a: 2, b: 3, c: 2").count(), 1, "{got}");
+    // One `FOR_EACH_SEAT` (opcode 8) holds both picks, each by the loop's seat.
+    assert_eq!(got.matches("opcode: 8,").count(), 1, "{got}");
+    assert_eq!(got.matches("opcode: 19, modes: 16, a: 1, b: 0, c: 256").count(), 2, "{got}");
+}
+
+#[test]
+fn the_controller_picks_per_seat_per_kind() {
+    let got = text(&kinds(KindsChooser::ForEachPlayer, true));
+    // Two kinds over the eight seat offsets, each a `CHOOSE_OBJS` (opcode 55):
+    // any controller's permanents are offered to the controller.
+    assert_eq!(got.matches("opcode: 55,").count(), 16, "{got}");
+}

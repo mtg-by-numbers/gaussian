@@ -557,7 +557,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_set(players, seen);
             filter(sources, seen);
         }
-        Effect::DieExileMatching { objects } => filter(objects, seen),
+        Effect::DieExileMatching { objects } | Effect::OwnersGainControl(objects) => {
+            filter(objects, seen)
+        }
         Effect::CreateTokenCopies(k) => {
             obj_ref(k.of, seen);
             player_ref(k.who, seen);
@@ -579,6 +581,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::ChooseAct(x) => {
             player_ref(x.player, seen);
             obj_set(&x.set, seen);
+        }
+        Effect::ChooseKinds(x) => {
+            obj_set(&x.pick, seen);
+            obj_set(&x.rest, seen);
         }
         Effect::ChooseRest(x) => {
             if let gx_ir::effect::RestChooser::Controls(p) = x.chooser {
@@ -619,10 +625,10 @@ fn target_reads_census() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let mut all = Vec::new();
-    for c in &cards {
+    for c in cards.iter() {
         bodies(&c.card, &st, &mut all);
     }
     let (mut of, mut controller, mut owner, mut total) = (0, 0, 0, 0);

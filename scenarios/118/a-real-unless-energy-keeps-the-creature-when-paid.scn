@@ -1,0 +1,44 @@
+# Four seats. A real creature (Oracle id 6dd71453-63ec-4f4c-87d2-34d207398b9a)
+# is sacrificed at its controller's end step unless they pay two energy.
+# Holding three, the controller is asked and pays: two counters leave
+# (CR 107.14), one stays and the creature stays (CR 118.12a).
+scenario a-real-unless-energy-keeps-the-creature-when-paid
+cites 118.12a 107.14
+source cr-rule 118.12a
+seats 4
+format commander
+tag trigger energy cost oracle multiplayer
+def "Stand-in Hellion" oracle 6dd71453-63ec-4f4c-87d2-34d207398b9a
+
+[setup]
+card p1 battlefield "Stand-in Hellion" as @hellion
+energy p1 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+energy p1 1
+count p1 battlefield 1
+count p1 graveyard 0

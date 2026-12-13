@@ -50,6 +50,7 @@ pub mod inherent;
 pub mod initiative;
 pub(crate) mod link;
 pub use link::{delay, reflexive, reflexive_for, reflexive_with};
+pub mod door;
 pub mod keyword;
 pub(crate) mod layer6;
 pub mod madness;
@@ -65,8 +66,14 @@ pub mod siege;
 pub mod suspend;
 pub use resolving::{Resolved, resolve, still_holds};
 
-/// The most matches one batch phase holds: the eight-seat pending area.
-pub const MAX_MATCHES: usize = gx_state::store::n8::PENDING_ROWS;
+/// The rows and matches an ordinary batch's list holds in place: the
+/// eight-seat pending area. A longer batch has a [`Spill`] ([`with_matches`]).
+pub const MATCHES_INLINE: usize = gx_state::store::n8::PENDING_ROWS;
+
+/// The most rows, and the most matches, one batch phase holds: a batch that
+/// moves every permanent of a full board (four event kinds each, 512 objects).
+/// Working memory of its own (D2), no layout; not the store's pending rows.
+pub const MAX_MATCHES: usize = 2048;
 
 /// Why the observe step stopped.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -121,7 +128,7 @@ pub struct Match {
 }
 
 mod matches;
-pub use matches::Matches;
+pub use matches::{Matches, Spill, with_matches};
 
 fn bits(b: &Bits) -> impl Iterator<Item = usize> + '_ {
     // Ascending, one step per set bit (not 64 tests per word).
@@ -184,7 +191,7 @@ pub fn look_back<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    if rows.len() > MAX_MATCHES {
+    if rows.len() > out.capacity() {
         return Err(TrigError::Full);
     }
     let mut any_kicks = false;

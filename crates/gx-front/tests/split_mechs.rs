@@ -20,10 +20,11 @@ fn lowered(id: &str) -> Option<lower::Lowered> {
     };
     let rel = Release::open(&dir).expect("the pinned release checks");
     Some(
-        lower::cached(&rel)
+        lower::cached_shared(&rel)
             .expect("census")
-            .into_iter()
+            .iter()
             .find(|l| l.oracle_id == id)
+            .cloned()
             .unwrap_or_else(|| panic!("{id} lowers")),
     )
 }

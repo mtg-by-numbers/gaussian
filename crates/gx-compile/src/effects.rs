@@ -416,8 +416,12 @@ pub(crate) fn table_with(
 
 /// The Ring-bearer's two parts of a tempt (CR 701.54a, 701.54c): the marked
 /// legendary part first (`replace_ring_bearer` reads the first), then the
-/// rules mark; `None` for any other effect.
+/// rules mark; the owners' control part; `None` for any other effect.
 fn ring_parts(e: &Effect) -> Option<Vec<EffectPart>> {
+    // CR 613.1b: `routine::seam::owners`' part reads its seat from `r0`.
+    if matches!(e, Effect::OwnersGainControl(_)) {
+        return Some(vec![EffectPart::new(Op::Control, true)]);
+    }
     let Effect::KeywordAct(a) = e else {
         return None;
     };

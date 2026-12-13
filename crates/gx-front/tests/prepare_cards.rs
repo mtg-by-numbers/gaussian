@@ -23,10 +23,11 @@ fn release() -> Option<Release> {
 #[test]
 fn a_prepare_card_lowers_with_its_prepare_spell() {
     let Some(rel) = release() else { return };
-    let cards = lower::cached(&rel).expect("census");
+    let cards = lower::cached_shared(&rel).expect("census");
     let l = cards
         .iter()
         .find(|l| l.oracle_id == COLLECTOR)
+        .cloned()
         .expect("a prepare card lowers");
     assert_eq!(l.layout, Layout::Prepare);
     assert_eq!(l.faces.len(), 1);
@@ -45,10 +46,11 @@ fn a_prepare_card_lowers_with_its_prepare_spell() {
 #[test]
 fn the_cache_round_trips_a_prepare_card() {
     let Some(rel) = release() else { return };
-    let want = lower::cached(&rel)
+    let want = lower::cached_shared(&rel)
         .expect("census")
-        .into_iter()
+        .iter()
         .find(|l| l.oracle_id == COLLECTOR)
+        .cloned()
         .expect("lowers");
     let idx = Index::open(&rel).expect("index");
     let got = idx.lower_one(COLLECTOR).expect("read").expect("indexed");
@@ -60,7 +62,7 @@ fn the_cache_round_trips_a_prepare_card() {
 #[test]
 fn prepare_cards_lower_over_the_release() {
     let Some(rel) = release() else { return };
-    let n = lower::cached(&rel)
+    let n = lower::cached_shared(&rel)
         .expect("census")
         .iter()
         .filter(|c| c.layout == Layout::Prepare)
@@ -75,10 +77,11 @@ const EATER: &str = "02125db4-4507-467a-ac0c-406de2c7d533";
 #[test]
 fn an_enters_prepared_card_lowers_to_the_entry_ability() {
     let Some(rel) = release() else { return };
-    let l = lower::cached(&rel)
+    let l = lower::cached_shared(&rel)
         .expect("census")
-        .into_iter()
+        .iter()
         .find(|l| l.oracle_id == EATER)
+        .cloned()
         .expect("an enters-prepared card lowers");
     assert_eq!(l.layout, Layout::Prepare);
     // CR 723.3a, 614.1c.

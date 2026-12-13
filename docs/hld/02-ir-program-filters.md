@@ -1,6 +1,6 @@
 # IR, program and filters
 
-Oracle text reaches the engine through one path: oracle-grammar parses it,
+Oracle text reaches the engine through one path: [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) parses it,
 `gx-front::ogram` lowers each accepted reading into `gx-ir`, and `gx-compile`
 turns the IR into a pointer-free **program** of 8-byte **ops**, **filters** and
 **card definitions**. A filter is at most four 128-bit **signature** tests plus
@@ -8,6 +8,8 @@ one residual routine, so the common predicate ("creature you control") costs two
 128-bit compares and no op dispatch. Keywords are not interpreted at run time:
 each one expands at compile time into abilities, statics, replacements, checks
 or cast options, under one contract that every CR 702 doc fills in. Terms: [glossary](../glossary.md).
+
+> **Front end powered by [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar):** `gaussian` reads pinned, checksummed **face releases** from [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar) (Apache-2.0) rather than hand-scripting cards or parsing raw English in the engine; cards upstream cannot parse unambiguously are refused, never silently guessed.
 
 ## Rules designed here
 
@@ -587,6 +589,7 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | `Optional` ("you may") | `CHOOSE_MAY` into a register, then `JUMP_IF_NOT` | 608.2d |
 | `Effect::Sacrifice` | `CHOOSE_OBJ` (seat `#255` for all players or one seat) then `MOVE_SET s0, #3, #2` when `one`; `FOR_EACH_OBJ` of `MOVE o, #3, #2` in one batch when not | 701.21a, 101.4 |
 | `Effect::ChooseRest` | `CHOOSE_OBJ` (seat `#255`: each player among what they control; one seat; or `CHOOSE_OBJS` up to `n` of any player's), `SET_OP s1, s1, #0`, the rest added by `SET_ADD`, `SET_OP s1, s0, #3` so the picks leave it, then `MOVE_SET` or one batch of the act | 608.2d, 609.3, 101.4 |
+| `Effect::ChooseKinds` | one pick list per kind: `FOR_EACH_SEAT` with a `CHOOSE_OBJ` of that seat for each kind inside, so a seat makes all its choices before the next, or the controller's `CHOOSE_OBJS` once per seat offset; each added to the picks by `SET_OP #2`; then as `ChooseRest`: the rest collected, the picks leave it, one `MOVE_SET` to the graveyard as a sacrifice | 608.2d, 101.4, 701.21a |
 | a target | a slot in the ability's target table, chosen by the `Cast` or `Activate` frame; read at resolution with `TARGET i`, which re-tests its filter | 601.2c, 608.2b |
 | a target you control | the same, with `Target::YOURS` (bit 7 of the spec's `zones`, which no zone code uses) set: the object's layer-2 controller must be the source's controller; kept in `zones` so the spec's fields and every literal of it stay as they are (w5-attach2) | 702.6a, 115.1 |
 | a set of objects or players ("each opponent") | `FOR_EACH_OBJ` or `FOR_EACH_SEAT` over a zone segment or index bucket, then `NEXT`; no list is built | 608.2c |

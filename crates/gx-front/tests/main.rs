@@ -215,6 +215,7 @@ files! {
     opponents_except = "opponents_except.rs",
     optional_decider = "optional_decider.rs",
     owned_by_all = "owned_by_all.rs",
+    owners_control = "owners_control.rs",
     pack_tactics = "pack_tactics.rs",
     page_cost_census = "page_cost_census.rs",
     pay_any = "pay_any.rs",

@@ -1,0 +1,38 @@
+# Four seats. The same real creature (Oracle id
+# 6dd71453-63ec-4f4c-87d2-34d207398b9a) with one energy held: the two it needs
+# cannot be paid in full (CR 107.14, 118.3), so no question is posed, the
+# energy stays and the creature is sacrificed (CR 118.12a).
+scenario an-unless-energy-payment-is-not-asked-without-the-energy
+cites 118.12a 107.14 118.3
+source cr-rule 118.12a
+seats 4
+format commander
+tag trigger energy cost oracle multiplayer
+def "Stand-in Hellion" oracle 6dd71453-63ec-4f4c-87d2-34d207398b9a
+
+[setup]
+card p1 battlefield "Stand-in Hellion" as @hellion
+energy p1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 1
+count p1 battlefield 0
+count p1 graveyard 1

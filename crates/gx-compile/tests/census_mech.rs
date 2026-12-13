@@ -90,7 +90,7 @@ fn mechanic_census() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let verdicts = lower::verdicts(&rel).expect("the faces decode");
+    let verdicts = lower::verdicts_shared(&rel).expect("the faces decode");
     let mut by_card: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     rel.faces(|f, _| {
         if f.pool {

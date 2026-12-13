@@ -182,6 +182,23 @@ pub fn get_named(v: &View<'_>, named: bool, slot: usize) -> Option<ChEntry> {
     (!named || here()).then(|| get(v, slot)).flatten()
 }
 
+/// `e` as it was on the battlefield: its signature's zone byte and its
+/// "on the battlefield" status bit (14) set. A count of what was attached to a source that is gone reads
+/// an object that has left since as it last stood (CR 608.2h).
+pub fn as_on_battlefield(mut e: ChEntry) -> ChEntry {
+    let mut s = sig_of(&e);
+    set_field(
+        &mut s,
+        sig::ZONE,
+        8,
+        u64::from(ce::part::zone_bit::BATTLEFIELD),
+    );
+    let st = field(s, sig::STATUS, 16) | 1 << 14;
+    set_field(&mut s, sig::STATUS, 16, st);
+    e.signature = s.to_le_bytes();
+    e
+}
+
 /// The zone byte (one-hot zone bits, 02-signature) the committed entry of
 /// slot `slot` in `chars` holds: what the last `chars` build saw, not the
 /// slot's zone now. `0` for a slot never built.

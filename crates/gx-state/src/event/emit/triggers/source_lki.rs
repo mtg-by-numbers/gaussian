@@ -59,6 +59,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let mut spills = Spills::EMPTY;
         if fresh {
             self.spills_counters(&mut spills, slot.stack_source)?;
+            self.spills_attached(&mut spills, slot.stack_source)?;
         }
         self.spills_save(&mut spills, Some((row, fresh)), facts, ev.batch)?;
         self.patch_hold_save(

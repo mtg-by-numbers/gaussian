@@ -1,6 +1,7 @@
 // group: DoorUnlock + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::door_unlock`: engine points for the
-//! unlocked designations of a Room (CR 709.5c, 709.5d; docs/hld/16-scenarios.md).
+//! unlocked designations of a Room, its unlock action and its door triggers
+//! (CR 709.5c, 709.5d, 709.5e, 709.5h, 709.5i, 116.2m; docs/hld/16-scenarios.md).
 
 group! {
     DoorUnlock;
@@ -8,12 +9,29 @@ group! {
     UnlockWritesNoDesignation,
     /// A Room whose half was cast enters with that door still locked (CR 709.5d).
     CastHalfEntersLocked,
+    /// Unlocking a door pays no mana (CR 709.5e).
+    UnlockCostUnpaid,
+    /// A half whose door is already unlocked is offered again (CR 709.5e).
+    UnlockOfferedWhenUnlocked,
+    /// The unlock is offered at any time, whoever's turn and whatever is on
+    /// the stack (CR 116.2m).
+    UnlockAnyTime,
+    /// A Room that enters with its cast half's door unlocked triggers nothing
+    /// for that door (CR 709.5h).
+    UnlockTriggerSkippedOnEntry,
+    /// A Room that becomes fully unlocked triggers nothing (CR 709.5i).
+    FullyUnlockNever,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::UnlockWritesNoDesignation, "unlock-writes-no-designation"),
     (M::CastHalfEntersLocked, "cast-half-enters-locked"),
+    (M::UnlockCostUnpaid, "unlock-cost-unpaid"),
+    (M::UnlockOfferedWhenUnlocked, "unlock-offered-when-unlocked"),
+    (M::UnlockAnyTime, "unlock-any-time"),
+    (M::UnlockTriggerSkippedOnEntry, "unlock-trigger-skipped-on-entry"),
+    (M::FullyUnlockNever, "fully-unlock-never"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -30,10 +48,40 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["709.5d"],
         &["a-room-enters-with-the-door-of-the-half-cast-unlocked"],
     ),
+    (
+        M::UnlockCostUnpaid,
+        &["709.5e"],
+        &["a-locked-half-is-unlocked-by-paying-its-cost-as-a-special-action"],
+    ),
+    (
+        M::UnlockOfferedWhenUnlocked,
+        &["709.5e"],
+        &["a-locked-half-is-unlocked-by-paying-its-cost-as-a-special-action"],
+    ),
+    (
+        M::UnlockAnyTime,
+        &["116.2m"],
+        &["an-unlock-waits-for-its-controllers-main-phase-and-an-empty-stack"],
+    ),
+    (
+        M::UnlockTriggerSkippedOnEntry,
+        &["709.5h"],
+        &["a-room-triggers-as-a-door-unlocks-and-when-it-is-fully-unlocked"],
+    ),
+    (
+        M::FullyUnlockNever,
+        &["709.5i"],
+        &["a-room-triggers-as-a-door-unlocks-and-when-it-is-fully-unlocked"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::UnlockWritesNoDesignation, "gx-state::event::emit::faces"),
     (M::CastHalfEntersLocked, "gx-state::event::emit::faces"),
+    (M::UnlockCostUnpaid, "gx-core::control::special::room"),
+    (M::UnlockOfferedWhenUnlocked, "gx-core::control::special::room"),
+    (M::UnlockAnyTime, "gx-core::control::special::room"),
+    (M::UnlockTriggerSkippedOnEntry, "gx-core::trigger::door"),
+    (M::FullyUnlockNever, "gx-core::trigger::door"),
 ];

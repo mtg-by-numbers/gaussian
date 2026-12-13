@@ -17,7 +17,7 @@ const BOTH_TYPES: &str = "19053c47-97ce-4a25-a92c-1f4061e85bf3";
 fn rows(id: &str) -> Vec<Row> {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let l = cards
         .iter()
         .find(|l| l.oracle_id == id)

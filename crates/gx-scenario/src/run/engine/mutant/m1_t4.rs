@@ -73,6 +73,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-six-target-spell-requires-six-distinct-creatures",
             "a-real-modal-two-target-mode-needs-two-distinct-creatures",
             "a-real-two-damage-recipient-spell-enforces-distinct-targets",
+            "a-real-trigger-of-up-to-seven-targets-takes-each-chosen-and-no-more",
         ],
     ),
     (
@@ -84,6 +85,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-up-to-two-other-targets-word-may-choose-none",
             "a-real-modal-up-to-two-targets-word-takes-zero-one-or-two",
             "an-up-to-player-target-left-unchosen-names-no-player",
+            "a-reflexive-up-to-one-target-is-offered-with-done-and-fights-the-one-chosen",
         ],
     ),
     (

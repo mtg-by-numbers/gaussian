@@ -47,7 +47,7 @@ fn a_case_lowers_its_to_solve_trigger_and_solved_abilities() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let all = lower::cached(&rel).expect("the release lowers");
+    let all = lower::cached_shared(&rel).expect("the release lowers");
     let l = all
         .iter()
         .find(|l| l.layout == Layout::Case)

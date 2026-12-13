@@ -102,7 +102,7 @@ fn the_release_card_whose_only_refusal_was_copy_of_now_lowers() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let v = lower::verdicts(&rel).expect("the faces decode");
+    let v = lower::verdicts_shared(&rel).expect("the faces decode");
     let got = v.get(MIRRORWEAVE);
     assert!(
         got.is_some_and(|r| r.is_empty()),

@@ -66,6 +66,7 @@ pub mod lanes;
 pub mod library;
 pub mod lossactive;
 pub mod modal;
+mod modeword;
 pub mod mostlife;
 // Wave 11.
 pub mod casting;
@@ -75,6 +76,7 @@ pub mod cycling;
 pub mod discard;
 pub mod dmgtrig;
 pub mod mana;
+pub mod owners;
 pub mod pay;
 pub mod player_rule;
 pub mod players;
@@ -91,7 +93,7 @@ use crate::json::Value;
 use crate::ogram::{FaceRec, Release};
 use cache::verdicts_cache_path;
 pub use case::CaseMarks;
-use census::{MEMO_INIT, MEMO_LOWERED, MEMO_VERDICTS, census_beside, memo_get, memo_put};
+use census::{MEMO_INIT, MEMO_VERDICTS, census_beside, memo_get, memo_put};
 pub use census_out::census_into;
 pub use class::ClassLevel;
 pub(crate) use dedup::{keyword_redundant, push_ability};
@@ -396,79 +398,64 @@ pub fn census_with_tokens(rel: &Release) -> Result<CensusRun, crate::ogram::Erro
 /// Every pool card's refusal kinds by Oracle id, empty when it lowers: the
 /// same verdicts as [`census`], per card, for the per-card status writer
 /// (`tools/analytics`, gitignored output; ids and kind names only).
+///
+/// A deep copy of the process's one table; a caller that only reads it takes
+/// [`verdicts_shared`].
 pub fn verdicts(rel: &Release) -> Result<Verdicts, crate::ogram::Error> {
+    Ok((*verdicts_shared(rel)?).clone())
+}
+
+/// [`verdicts`] as the process's one shared table: every call for one release
+/// directory returns the same allocation (a caller that changes its copy clones
+/// it, `Arc::make_mut`).
+pub fn verdicts_shared(rel: &Release) -> Result<Arc<Verdicts>, crate::ogram::Error> {
     if let Some(v) = memo_get(&MEMO_VERDICTS, rel.dir()) {
-        return Ok((*v).clone());
+        return Ok(v);
     }
     let _guard = MEMO_INIT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(v) = memo_get(&MEMO_VERDICTS, rel.dir()) {
-        return Ok((*v).clone());
+        return Ok(v);
     }
     if let Ok(bytes) = std::fs::read(verdicts_cache_path(rel.dir()))
         && let Some(out) = cache::parse_verdicts(&bytes)
     {
-        memo_put(&MEMO_VERDICTS, rel.dir(), Arc::new(out.clone()));
-        return Ok(out);
+        let arc = Arc::new(out);
+        memo_put(&MEMO_VERDICTS, rel.dir(), Arc::clone(&arc));
+        return Ok(arc);
     }
-    Ok(census_beside(rel, false)?.verdicts)
+    let run = census_beside(rel, false)?;
+    Ok(memo_get(&MEMO_VERDICTS, rel.dir()).unwrap_or_else(|| Arc::new(run.verdicts)))
 }
 
 /// The lowerable pool cards, from the cache [`census`] writes, else by
 /// running the census. Cards come back in Oracle-id order.
+///
+/// A deep copy of the process's one table; a caller that only reads it takes
+/// [`cached_shared`].
 pub fn cached(rel: &Release) -> Result<Vec<Lowered>, crate::ogram::Error> {
-    if let Some(v) = memo_get(&MEMO_LOWERED, rel.dir()) {
-        return Ok((*v).clone());
-    }
-    let _guard = MEMO_INIT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(v) = memo_get(&MEMO_LOWERED, rel.dir()) {
-        return Ok((*v).clone());
-    }
-    if let Some(out) = cache::read_lowered_cache(rel)? {
-        memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(out.clone()));
-        return Ok(out);
-    }
-    Ok(census_beside(rel, false)?.cards)
+    Ok((*cached_shared(rel)?).clone())
 }
 
 /// Lowered cards and per-card verdicts together: uses the caches when both
 /// are present, else computes both in one [`census`] pass so a cold release
-/// directory never decodes `faces.jsonl.gz` twice.
+/// directory never decodes `faces.jsonl.gz` twice. Deep copies; see
+/// [`cached_with_verdicts_shared`].
 pub fn cached_with_verdicts(
     rel: &Release,
 ) -> Result<(Vec<Lowered>, Verdicts), crate::ogram::Error> {
-    if let (Some(c), Some(v)) = (
-        memo_get(&MEMO_LOWERED, rel.dir()),
-        memo_get(&MEMO_VERDICTS, rel.dir()),
-    ) {
-        return Ok(((*c).clone(), (*v).clone()));
-    }
-    let _guard = MEMO_INIT.lock().unwrap_or_else(|e| e.into_inner());
-    let have_c = memo_get(&MEMO_LOWERED, rel.dir()).map(|v| (*v).clone());
-    let have_v = memo_get(&MEMO_VERDICTS, rel.dir()).map(|v| (*v).clone());
-    if let (Some(c), Some(v)) = (&have_c, &have_v) {
-        return Ok((c.clone(), v.clone()));
-    }
-    let disk_v = have_v.or_else(|| {
-        std::fs::read(verdicts_cache_path(rel.dir()))
-            .ok()
-            .and_then(|b| cache::parse_verdicts(&b))
-    });
-    if let Some(v) = disk_v {
-        memo_put(&MEMO_VERDICTS, rel.dir(), Arc::new(v.clone()));
-        let c = match have_c {
-            Some(c) => c,
-            None => match cache::read_lowered_cache(rel)? {
-                Some(c) => {
-                    memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(c.clone()));
-                    c
-                }
-                None => return census_beside(rel, false).map(|r| (r.cards, r.verdicts)),
-            },
-        };
-        return Ok((c, v));
-    }
-    let run = census_beside(rel, false)?;
-    Ok((run.cards, run.verdicts))
+    let (c, v) = cached_with_verdicts_shared(rel)?;
+    Ok(((*c).clone(), (*v).clone()))
+}
+
+/// [`cached_with_verdicts`] as the process's shared tables (no copy). The cards
+/// come first: a cold directory's census fills both memos, so the verdicts
+/// never run a second census.
+pub fn cached_with_verdicts_shared(
+    rel: &Release,
+) -> Result<(Arc<Vec<Lowered>>, Arc<Verdicts>), crate::ogram::Error> {
+    let c = cached_shared(rel)?;
+    let v = verdicts_shared(rel)?;
+    Ok((c, v))
 }
 
 /// The kinds that refuse one face, else its lowering (`Lowered`, with its

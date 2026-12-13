@@ -75,7 +75,7 @@ fn pool_faces_have_the_mana_abilities_of_their_basic_types() {
     let rel = Release::open(&dir).expect("the pinned release checks");
     let mut bad = Vec::new();
     let (mut cards, mut toks) = (0, 0);
-    for l in lower::cached(&rel).expect("the lowered table") {
+    for l in lower::cached_shared(&rel).expect("the lowered table").iter() {
         for (i, c) in std::iter::once(&l.card).chain(&l.faces).enumerate() {
             cards += 1;
             check(&l.oracle_id, &format!("card face {i}"), &c.types, &c.subtypes, &c.abilities, &mut bad);

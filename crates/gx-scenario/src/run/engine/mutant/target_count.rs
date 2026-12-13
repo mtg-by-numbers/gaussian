@@ -15,6 +15,9 @@ group! {
     /// An "up to X" word left unchosen does nothing: the spell is removed as
     /// if its targets were all illegal (CR 601.2c, 608.2b).
     UpToXNoneFizzles,
+    /// The "X target" word of a mode not chosen still holds X to its legal
+    /// targets: X is offered only up to them (CR 700.2c, 601.2c).
+    TargetCountWindowIgnoresMode,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +26,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetCountDoneEarly, "target-count-done-early"),
     (M::XWordAnyGoneFizzles, "target-count-any-gone-fizzles"),
     (M::UpToXNoneFizzles, "target-count-none-fizzles"),
+    (M::TargetCountWindowIgnoresMode, "target-count-window-ignores-mode"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -35,6 +39,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-x-target-word-takes-exactly-x-targets",
             "a-real-x-target-ability-takes-exactly-x-targets",
+            "a-real-modal-x-target-word-takes-exactly-x-targets",
         ],
     ),
     (
@@ -58,6 +63,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.3a"],
         &["an-up-to-x-spell-with-no-target-still-resolves"],
     ),
+    (
+        M::TargetCountWindowIgnoresMode,
+        &["601.2c", "700.2c"],
+        &["an-x-word-of-an-unchosen-mode-leaves-x-free"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -66,4 +76,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetCountDoneEarly, "gx-core::control::cast::count"),
     (M::XWordAnyGoneFizzles, "gx-core::control::resolve"),
     (M::UpToXNoneFizzles, "gx-core::control::resolve"),
+    (M::TargetCountWindowIgnoresMode, "gx-core::control::cast::count"),
 ];

@@ -276,10 +276,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EnergyCostPaysNothing,
-        &["107.14", "605.3b"],
+        &["107.14", "605.3b", "118.12", "118.12a"],
         &[
             "a-real-energy-cost-takes-the-energy-it-names",
             "a-real-land-pays-energy-for-mana-of-any-colour",
+            "a-real-optional-energy-payment-takes-what-it-names",
+            "a-real-unless-energy-keeps-the-creature-when-paid",
+            "a-real-required-energy-payment-that-cannot-be-made-returns-the-creature",
         ],
     ),
 ];

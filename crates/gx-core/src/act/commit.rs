@@ -138,7 +138,9 @@ where
     // One test of the rare-parts word; each rule asks its rows behind it.
     let rare_rows = rare & gx_prog::rare::ROWS != 0;
     let siege_rem = rare_rows && crate::trigger::siege::has_defense_removal(pcx.prog, rows);
-    let room = rare_rows && crate::trigger::room::any(pcx.prog, rows);
+    let room = rare_rows
+        && (crate::trigger::room::any(pcx.prog, rows)
+            || crate::trigger::door::any(g, pcx.prog, rows));
     let taken = rare_rows && crate::trigger::initiative::any_taken(pcx.prog, rows);
     let held = rare_rows
         && (crate::trigger::suspend::any(pcx.prog, rows)
@@ -168,30 +170,32 @@ where
     } else {
         None
     };
-    let mut matches = crate::trigger::Matches::new();
-    let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches)
-        .map_err(ActError::Trigger)?;
-    let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
-    let flags = (flags.0, flags.1, flags.2, flags.3, (room, taken));
-    if any_attached && !matches.as_slice().is_empty() {
-        lki::with_hosts(g, rows, |g, hosts| {
+    crate::trigger::with_matches(rows.len(), |matches| -> Result<(), ActError> {
+        let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, matches)
+            .map_err(ActError::Trigger)?;
+        let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
+        let flags = (flags.0, flags.1, flags.2, flags.3, (room, taken));
+        if any_attached && !matches.as_slice().is_empty() {
+            lki::with_hosts(g, rows, |g, hosts| {
+                commit_phases::<J, L, G>(
+                    (g, d, log, pcx),
+                    (rows, hosts, batch),
+                    (pay, snaps, pre),
+                    flags,
+                    matches,
+                )
+            })?;
+        } else {
             commit_phases::<J, L, G>(
                 (g, d, log, pcx),
-                (rows, hosts, batch),
+                (rows, &[], batch),
                 (pay, snaps, pre),
                 flags,
-                &mut matches,
-            )
-        })?;
-    } else {
-        commit_phases::<J, L, G>(
-            (g, d, log, pcx),
-            (rows, &[], batch),
-            (pay, snaps, pre),
-            flags,
-            &mut matches,
-        )?;
-    }
+                matches,
+            )?;
+        }
+        Ok(())
+    })?;
     for ev in rows {
         run.obs.after_write(&stamped(ev));
     }
@@ -277,6 +281,7 @@ where
             }
             if room {
                 crate::trigger::room::pend_entered::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
+                crate::trigger::door::pend_opened::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
             }
             Ok(())
         })();

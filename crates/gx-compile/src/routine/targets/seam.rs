@@ -75,7 +75,9 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             player_set(players, seen);
             filter(sources, seen);
         }
-        Effect::DieExileMatching { objects } => filter(objects, seen),
+        Effect::DieExileMatching { objects } | Effect::OwnersGainControl(objects) => {
+            filter(objects, seen)
+        }
         Effect::CreateTokenCopies(k) => {
             obj_ref(k.of, seen);
             player_ref(k.who, seen);
@@ -132,6 +134,10 @@ fn planned(e: &Effect, seen: &mut Seen) {
         Effect::ChooseAct(x) => {
             player_ref(x.player, seen);
             obj_set(&x.set, seen);
+        }
+        Effect::ChooseKinds(x) => {
+            obj_set(&x.pick, seen);
+            obj_set(&x.rest, seen);
         }
         Effect::ChooseRest(x) => {
             if let RestChooser::Controls(p) = x.chooser {

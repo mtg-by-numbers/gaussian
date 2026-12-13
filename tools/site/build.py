@@ -5,12 +5,13 @@
   python3 tools/site/build.py --check        # run every check without writing files (offline waves unless WAVES_FILE is set)
   python3 tools/site/build.py --write-index  # refresh docs/history/README.md's generated table and chart
 
-Six sections, in the top bar's order (tools/site/nav.py holds them, their groups and every
-page's short nav title): Design (docs/hld, the glossary, the contributor pages and the dev
+Five sections, in the top bar's order (tools/site/nav.py holds them, their groups and every
+page's short nav title): Design (docs/hld, the glossary, templates and the dev
 measurements of docs/reports/), Compliance (docs/compliance.md and the rule groups of
 docs/rules/), Roadmap, Articles (docs/blog/) and Benchmarks (docs/bench/: two generated pages
 that must match the bench JSON, tools/bench/page.py --check; the retired bench pages are
-redirects, MOVED) and History (docs/history/: the wave audits and reviews). Markdown, Mermaid fences and byte-layout SVGs go through
+redirects, MOVED). Internal agent, review, and history records are excluded from the published site.
+Markdown, Mermaid fences and byte-layout SVGs go through
 tools/spike/site.py's renderer; Mermaid renders in the browser from one pinned CDN build
 (MERMAID_URL, MERMAID_SRI). Generated on every build: the reports index (table and chart, so
 adding a report is a file drop: see docs/history/README.md), the bench page's core-scaling section
@@ -706,7 +707,7 @@ class Site:
         self.out = out
         self.offline = offline
         self._live_roadmap = False
-        self.metas = reports()
+        self.metas = []
         self.titles = all_titles()
         self.sections = plan(self.titles, self.metas)
         self.items = {i.rel: i for sec in self.sections for i in sec.items()}
@@ -724,6 +725,8 @@ class Site:
 
     def href(self, src, full, frag):
         """The href for a link in docs/src to `full` (relative to docs/), or None if broken."""
+        if nav.is_excluded(full):
+            return None
         if full.endswith(".md") and full in self.known:
             rel = os.path.relpath(out_path(full), os.path.dirname(out_path(src)))
             return rel + (f"#{frag}" if frag else "")
@@ -753,16 +756,58 @@ class Site:
             elif frag and full in self.known:
                 self.anchor_checks.append((where, full, frag, target))
 
+    @staticmethod
+    def public_markdown(rel, text):
+        """Filter internal agent/review references out of pinned/generated pages at render time."""
+        if rel == "blog/README.md":
+            text = text.replace("Fifteen articles for readers outside the project, in five sections.",
+                                "Fourteen articles for readers outside the project, in four sections.")
+            text = text.replace("the\nthird is how the code gets built; the fourth",
+                                "the\nthird")
+            text = text.replace("the fifth is a series", "the fourth is a series")
+            text = re.sub(r"\n## How it is built\n\n11\. \[Building with agents\]\(08-building-with-agents\.md\):[^\n]*\n",
+                          "\n", text)
+            for old, new in (("12. ", "11. "), ("13. ", "12. "), ("14. ", "13. "), ("15. ", "14. ")):
+                text = text.replace("\n" + old, "\n" + new)
+        elif rel == "analytics.md":
+            text = text.replace('class="stats cols3"', 'class="stats cols5"')
+            text = text.replace('href="analytics/bench-reviews.html#bench"', 'href="bench/index.html"')
+            text = re.sub(r'<a class="stat" href="analytics/bench-reviews\.html#reviews">.*?</a>', "", text)
+            text = text.replace("every measure: 9 rows", "every measure: 8 rows")
+            text = re.sub(r"\n\| Review reports, blockers filed \|[^\n]*", "", text)
+            text = re.sub(r"\n\| \[Bench, reviews and merges\]\(analytics/bench-reviews\.md\) \|[^\n]*", "", text)
+            text = text.replace(", the card census test and the review reports at that commit",
+                                " and the card census test at that commit")
+        elif rel == "blog/32-using-the-engine.md":
+            text = re.sub(r"\n+The mistakes behind these rules, with the pull requests that show them, are in\s+"
+                          r"\[Do not\]\(\.\./agents/do-not\.md\)\.\s*\Z", "\n", text)
+        elif rel == "blog/09-search-copy-undo-playout.md":
+            text = re.sub(r";\s+the dated \[performance review at 1b83484\]\(\.\./history/reports/audit-performance-1b83484\.md\)",
+                          "", text)
+        return text
+
+    @staticmethod
+    def strip_excluded_links(rel, text):
+        """Strip relative markdown links to excluded internal pages to plain text."""
+        base = os.path.dirname(rel)
+        masked = mask_code(re.sub(r"```mermaid\n.*?```", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S))
+        out, last = [], 0
+        for m in re.finditer(r"(!?)\[([^\]]+)\]\(([^)\s]+)\)", masked):
+            if m.group(1):
+                continue
+            target = m.group(3)
+            if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("#"):
+                continue
+            path, _, _ = target.partition("#")
+            full = os.path.normpath(os.path.join(base, path)) if path else rel
+            if nav.is_excluded(full):
+                out.append(text[last:m.start()])
+                out.append(text[m.start(2):m.end(2)])
+                last = m.end()
+        return "".join(out) + text[last:]
+
     def render(self, rel):
-        text = read(rel)
-        if rel.startswith("history/reports/"):  # the page title is the first H1; a report body repeats it as a second
-            h1 = [i for i, ln in enumerate(text.split("\n")) if ln.startswith("# ")]
-            lines = text.split("\n")
-            text = "\n".join(ln for i, ln in enumerate(lines) if i not in h1[1:])
-        chart = None
-        if rel == "history/README.md":
-            text = with_index(text, self.metas, CHART_MARK)
-            chart = chart_svg(self.metas, False)
+        text = self.strip_excluded_links(rel, self.public_markdown(rel, read(rel)))
         if rel == "compliance.md":
             text = roadmap_dates(text, self.live_roadmap())
         if rel == "bench/README.md" and os.path.exists(os.path.join(DOCS, CORE_SCALING)):
@@ -775,8 +820,6 @@ class Site:
         self.scan_links(rel, text)
         md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists", TocExtension(slugify=gh_slug)])
         body = spike.render(rel, self.known, link=lambda full, frag: self.href(rel, full, frag) or "#broken", md=md, text=text)
-        if chart:
-            body = body.replace(f"<p>{CHART_MARK}</p>", f'<figure class="chart">{chart}</figure>')
         if rel == "roadmap.md" and self.live_roadmap():
             body = body.replace(f"<p>{ROADMAP_SVG_MARK}</p>", live_roadmap_figure(self.live_roadmap()))
         if rel == "compliance.md":
@@ -795,9 +838,6 @@ class Site:
         for run in unbreakable(body):
             self.errors.append(f"docs/{rel}: a table cell holds a run of over {CELL_RUN} characters with no break "
                                f"point, which widens its column past the box: {run}")
-        if rel.startswith("history/reports/"):
-            sev = "|".join(SEVERITIES)
-            body = re.sub(rf"<td>(?:<strong>)?({sev})(?:</strong>)?</td>", r'<td><span class="sev sev-\1">\1</span></td>', body)
         self.anchors[rel] = set(re.findall(r'\bid="([^"]+)"', body))
         self.errors += nav.missing_h2(rel, text, body)
         toc = []
@@ -940,8 +980,9 @@ class Site:
         hld = len([r for r in self.pages if r.startswith("hld/") and not os.path.basename(r).startswith("00-")])
         rows = [
             ("design", "Design", f"The invariants, the lead decisions and {hld} design docs, from the store's bytes to the web "
-             "client; how the docs are written; the reviews and audits of every change.",
-             [("hld/00-invariants.md", "Invariants"), ("hld/00-decisions.md", "Decisions"), ("glossary.md", "Glossary")]),
+             "client; how the docs are written; and the current measurements.",
+             [("quickstart.md", "Quickstart"), ("hld/00-invariants.md", "Invariants"),
+              ("hld/00-decisions.md", "Decisions"), ("hld/00-overview.md", "Overview"), ("glossary.md", "Glossary")]),
             ("compliance", "Compliance", f"{led['follows']:,} of {led['ids']:,} rule ids proven by a scenario a wrong engine fails. "
              "How a rule is proved, the CR ledger, and the rule groups that give every rule id one home.",
              [("compliance.md", "How rules are proved")]),
@@ -953,8 +994,6 @@ class Site:
             ("bench", "Benchmarks", "How fast gaussian is against the reference engines, counted in instructions, and every "
              "method and number behind it.",
              [("bench/README.md", "How fast is gaussian"), ("bench/methods.md", "Methods and data")]),
-            ("history", "History", "Finished wave audits and reviews, kept as filed. Not the spec.",
-             [("history/README.md", "All history")]),
         ]
         secs = []
         for key, name, blurb, links in rows:
@@ -963,9 +1002,17 @@ class Site:
             more = "".join(f'<a href="{out_path(r)}">{t}</a>' for r, t in links if r in self.known)
             first = next(sec.first() for sec in self.sections if sec.key == key)
             secs.append(f'<li><h2><a href="{out_path(first)}">{name}</a></h2><p>{blurb}</p><p class="links">{more}</p></li>')
+        actions = (
+            f'<div class="hero-actions">'
+            f'<a class="btn-primary" href="{out_path("quickstart.md")}">Quickstart</a>'
+            f'<a href="{out_path("hld/00-overview.md")}">Architecture overview</a>'
+            f'<a href="{out_path("compliance.md")}">Compliance ledger</a>'
+            f'<a href="{out_path("bench/README.md")}">Benchmarks</a>'
+            f'</div>'
+        )
         body = (f'<div class="hero"><h1>gaussian</h1><p class="lede">A rules-first Magic: The Gathering engine suite in Rust. '
                 f'Every rule of the Comprehensive Rules has one home in the engine, and counts as followed only when it has '
-                f'a passing scenario that a deliberately wrong engine fails.</p></div>'
+                f'a passing scenario that a deliberately wrong engine fails.</p>{actions}</div>'
                 f'<section class="home-inv" aria-labelledby="inv-h"><h2 id="inv-h"><a href="{out_path("hld/00-invariants.md")}">'
                 f'The invariants</a></h2><p>What every change keeps, and the check that fails when one is broken.</p>'
                 f'<ol class="invlist">{inv_html}</ol></section>'

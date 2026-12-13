@@ -369,6 +369,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::RingTempts
             | On::CommitsCrime
             | On::Room
+            | On::Unlock
+            | On::FullyUnlock
             | On::Unblocked
             | On::BlockersDeclared
             | On::BecomesTarget => (EventKind::Act, 0),

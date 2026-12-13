@@ -141,7 +141,7 @@ fn real_cards_lower_with_the_goad() {
         return;
     };
     let rel = Release::open(&dir).expect("the pinned release checks");
-    let all = lower::cached(&rel).expect("census");
+    let all = lower::cached_shared(&rel).expect("census");
     for id in CARDS {
         let c = all
             .iter()
@@ -194,7 +194,7 @@ fn real_cards_with_a_set_goad_lower() {
         return;
     };
     let rel = Release::open(&dir).expect("the pinned release checks");
-    let all = lower::cached(&rel).expect("census");
+    let all = lower::cached_shared(&rel).expect("census");
     let card = |id: &str| all.iter().find(|l| l.oracle_id == id).map(|l| &l.card);
     for id in [
         "9b084cd4-cc21-4f3a-9ac5-1e1160a31aa6",
@@ -259,7 +259,7 @@ fn real_cards_with_a_static_goad_lower() {
         return;
     };
     let rel = Release::open(&dir).expect("the pinned release checks");
-    let all = lower::cached(&rel).expect("census");
+    let all = lower::cached_shared(&rel).expect("census");
     for id in [
         "aae76e5c-f5e0-4d18-b465-e6a829be908a",
         "b2747459-05ec-42a6-81be-e97e182bc778",

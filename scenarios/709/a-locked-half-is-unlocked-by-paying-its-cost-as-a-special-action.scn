@@ -1,0 +1,46 @@
+# A Room's controller may pay the mana cost of a locked half to unlock it, as a
+# special action: no stack, the cost leaves the pool, and a half already
+# unlocked is not offered again (CR 709.5e, 116.2m). Four seats.
+scenario a-locked-half-is-unlocked-by-paying-its-cost-as-a-special-action
+cites 709.5e 116.2m
+source cr-rule 709.5e
+seats 4
+format commander
+tag faces layouts special multiplayer
+def "Gate Hall" enchantment cost {R}{U}{U} half "Gate Left" half "Gate Right" layout room
+def "Gate Left" enchantment cost {R}
+def "Gate Right" enchantment cost {U}{U}
+
+[setup]
+card p1 battlefield "Gate Hall" as @room
+mana p1 {R}{R}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @room unlock-left
+playable @room unlock-right
+
+[actions]
+p1 play @room unlock-left
+
+[expect]
+mana-value @room 1
+pool p1 3
+count p1 stack 0
+decision p1 priority main1
+not-playable @room unlock-left
+playable @room unlock-right
+
+[actions]
+p1 play @room unlock-right
+
+[expect]
+mana-value @room 3
+pool p1 1
+not-playable @room unlock-left
+not-playable @room unlock-right

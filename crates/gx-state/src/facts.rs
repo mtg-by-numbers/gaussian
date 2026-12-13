@@ -78,6 +78,12 @@ pub mod lki_spill_kind {
     /// entries, at most 8 of them. Kind 3 belongs to the derived pool's
     /// `GRANTED_PROTECTION` and 4 to `GRANTED_LANDWALK`.
     pub const SPELL: u8 = 5;
+    /// The objects that were attached to an object that left (CR 608.2h,
+    /// 113.7a): `count` object references (at most 3) in `items`, two u16
+    /// each, low first, each an `ObjRef` word (slot 16 | incarnation 16) as
+    /// the object had them before the batch. Chained after the other
+    /// entries, at most 2 of them.
+    pub const ATTACHED: u8 = 6;
 }
 
 /// Kinds of the derived `chars` spill pool (`layouts/06-ch-spill.toml`, 06
@@ -534,6 +540,7 @@ mod tests {
             lki_spill_kind::FACTS,
             lki_spill_kind::COUNTERS,
             lki_spill_kind::SPELL,
+            lki_spill_kind::ATTACHED,
         ];
         assert!(
             chars.iter().all(|c| !lki.contains(c)),

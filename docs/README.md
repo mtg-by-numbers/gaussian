@@ -1,7 +1,7 @@
 # How the docs work
 
 Read them as a site: <https://mtg-by-numbers.github.io/gaussian/>
-(built by `tools/site/build.py`, with the [measurements](reports/README.md), the [history](history/README.md) and the
+(built by `tools/site/build.py`, with the [measurements](reports/README.md) and the
 [articles](blog/README.md)).
 
 Every rule of the game has exactly one home in gaussian. These docs say where,
@@ -17,31 +17,25 @@ every rule id has exactly one home.
 
 ## Reading order
 
-1. [hld/00-invariants.md](hld/00-invariants.md): the fourteen invariants every change keeps, and what enforces each.
-2. [glossary.md](glossary.md): the vocabulary, facet catalogue, chars fields, frames and event kinds. Every doc uses these words and no synonyms.
-3. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D30. Where a topic disagrees, the decision wins.
-4. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
-5. `hld/` design docs: the hard mechanisms, each from the overview down to the bytes.
-6. `rules/`: one doc per CR rule group, mapping every rule id to its home ([compliance](compliance.md)).
+1. [quickstart.md](quickstart.md): suite layout, 23-crate architecture, core patterns, and commands to run locally.
+2. [hld/00-invariants.md](hld/00-invariants.md): the fourteen invariants every change keeps, and what enforces each.
+3. [glossary.md](glossary.md): the vocabulary, facet catalogue, chars fields, frames and event kinds. Every doc uses these words and no synonyms.
+4. [hld/00-decisions.md](hld/00-decisions.md): the lead decisions D1 to D31. Where a topic disagrees, the decision wins.
+5. [hld/00-overview.md](hld/00-overview.md): the suite, the module map (the only legal values for a rule's home) and the step loop.
+6. `hld/` design docs: the hard mechanisms, each from the overview down to the bytes.
+7. `rules/`: one doc per CR rule group, mapping every rule id to its home ([compliance](compliance.md)).
 
 ## Site navigation
 
-The site has six sections. Live pages are the spec or a current measurement; history pages
-are records of finished waves, kept as filed and never the spec.
-
-<details>
-<summary>Full numbers: the sections and their status, 6 rows</summary>
+The site has five sections covering design, rule compliance, roadmap, articles, and benchmarks.
 
 | Section | Holds | Status |
 |---|---|---|
-| Design | `hld/`, the glossary, the contributor pages, [measurements](reports/README.md) | live |
+| Design | [quickstart](quickstart.md), `hld/`, the glossary, the doc templates, [measurements](reports/README.md) | live |
 | Compliance | [compliance](compliance.md), [proving](proving.md), `rules/` | live |
 | Roadmap | the build chart and the measures kept on every merge | live |
 | Articles | [blog](blog/README.md) | live |
 | Benchmarks | [bench](bench/README.md), [evaluation panel](eval/README.md) | live |
-| History | [wave audits and reviews](history/README.md) | history |
-
-</details>
 
 `tools/site/nav.py` places every page in one and gives it a **nav title** of at most
 `NAV_MAX` characters, so every menu item fits one line; a page's `# ` title can be longer.

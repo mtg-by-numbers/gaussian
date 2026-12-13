@@ -1,9 +1,9 @@
 //! A resolving payment ("you may [cost]. If you do, ...") takes the activation's
 //! object legs (CR 118.3, 118.12, 602.2b): a permanent you control returned to
 //! its owner's hand (CR 400.3) or exiled (CR 406.2), and untapped permanents
-//! tapped (CR 602.2b). A cost never targets, a hybrid or Phyrexian symbol is
-//! announced by an activation only, and "another" has no move leg: each of
-//! those refuses by name.
+//! tapped (CR 602.2b), and a hybrid or Phyrexian symbol is a `FLEX_PIP` leg (CR
+//! 118.13b). A cost never targets, `{X}` beside a symbol is not made, and
+//! "another" has no move leg: each of those refuses by name.
 
 gx_alloc::install!();
 
@@ -130,11 +130,25 @@ fn a_cost_that_names_a_target_refuses() {
     }
 }
 
-/// CR 107.4e: the announcement of a hybrid symbol is an activation's stage,
-/// which a payment's frame does not run; it refuses by name.
+/// CR 107.4e, 118.13b: a hybrid symbol of a payment is one `FLEX_PIP` leg, which
+/// the payment's frame announces just before it pays.
 #[test]
-fn a_hybrid_symbol_in_a_payment_refuses() {
+fn a_hybrid_symbol_in_a_payment_is_a_flex_leg() {
     let mut m = ManaCost::default();
+    assert!(m.flex.push(FlexPip::Hybrid(Colour::W, Colour::U)));
+    let w = words(CostPart::Mana(m));
+    assert_eq!(w.first(), Some(&1), "one leg: {w:?}");
+    assert_eq!(w.get(3).map(|h| h & 0xFFFF), Some(u32::from(leg::FLEX_PIP)));
+}
+
+/// CR 118.13b: `{X}` beside a symbol would meet the announce stage and the
+/// announced X together, which no payment makes: it refuses by name.
+#[test]
+fn a_hybrid_symbol_beside_x_refuses() {
+    let mut m = ManaCost {
+        x: 1,
+        ..ManaCost::default()
+    };
     assert!(m.flex.push(FlexPip::Hybrid(Colour::W, Colour::U)));
     assert_eq!(
         refusal(CostPart::Mana(m)),
@@ -160,4 +174,44 @@ fn another_compiles_and_other_destinations_refuse() {
         refusal(mv(ObjSet::One(ObjRef::Source), Destination::Graveyard)),
         "engine:cost move destination"
     );
+}
+
+fn pay_in_arm(read_inside: bool) -> Body {
+    let pay = Effect::Pay(Box::new(Pay {
+        cost: Cost {
+            parts: vec![CostPart::PayLife(Value::Fixed(1))],
+        },
+    }));
+    let draw = Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1));
+    let paid = Effect::If {
+        cond: Cond::Paid(0),
+        then: vec![draw.clone()],
+        otherwise: Vec::new(),
+    };
+    let (then, after) = if read_inside {
+        (vec![pay, paid], Vec::new())
+    } else {
+        (vec![pay], vec![paid])
+    };
+    let mut effects = vec![Effect::If {
+        cond: Cond::Kicked,
+        then,
+        otherwise: vec![draw],
+    }];
+    effects.extend(after);
+    Body {
+        targets: Vec::new(),
+        effects,
+        ..Default::default()
+    }
+}
+
+/// CR 118.12, 608.2c: a payment in an `If` arm writes its register only when
+/// the arm runs, so a `Cond::Paid` past the `If` would read scratch: it refuses
+/// by name. A `Cond::Paid` inside the arm that made the payment is fine.
+#[test]
+fn a_payment_in_a_skipped_branch_is_not_read_past_it() {
+    let past = routine::compile(&pay_in_arm(false), &Subtypes::default());
+    assert_eq!(past.unwrap_err(), "compile:payment in a skipped branch");
+    routine::compile(&pay_in_arm(true), &Subtypes::default()).expect("the arm reads its own");
 }

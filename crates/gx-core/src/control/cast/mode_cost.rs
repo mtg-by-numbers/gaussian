@@ -138,3 +138,44 @@ fn plain<
     }
     list_help::pays_plain(cx, memo, seat, (card, face), with, red)
 }
+
+/// The answer for a cast from another zone under a permission (`origin`),
+/// `None` when the plain path decides: a spell that must pay for one of its
+/// modes is a cast only while some feasible mode can be paid on top of the
+/// cost, as a cast from the hand is (CR 700.2h, 601.2f). The memo's answer for
+/// the card in the hand is kept.
+#[cold]
+#[inline(never)]
+pub(super) fn origin<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    (spell, priced): (&Spell<'_>, &Option<Spell<'_>>),
+    printed_cost: bool,
+) -> Result<Option<bool>, StepError> {
+    if !printed_cost
+        || !cx.env.has_casting
+        || spell.modes == 0
+        || gx_state::mutant::on("origin-mode-cost-unchecked")
+    {
+        return Ok(None);
+    }
+    let saved = memo.paid;
+    let ok = list(
+        cx,
+        memo,
+        seat,
+        (slot, card, face),
+        priced.as_ref().unwrap_or(spell),
+        false,
+    );
+    memo.paid = saved;
+    ok
+}

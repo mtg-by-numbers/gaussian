@@ -20,6 +20,7 @@ files! {
     adventures_mutants = "adventures_mutants.rs",
     aftermath_mutants = "aftermath_mutants.rs",
     alike_check = "alike_check.rs",
+    attached_lki_cut = "attached_lki_cut.rs",
     attacking_walker_mutants = "attacking_walker_mutants.rs",
     becomes_mutant = "becomes_mutant.rs",
     blob_link_tag = "blob_link_tag.rs",

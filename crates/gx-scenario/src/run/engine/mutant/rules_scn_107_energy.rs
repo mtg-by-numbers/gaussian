@@ -35,18 +35,23 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EnergyCostOfferedShort,
-        &["107.14", "118.3", "602.2b"],
+        &["107.14", "118.3", "602.2b", "118.12a"],
         &[
             "an-energy-cost-is-not-offered-without-the-energy",
             "a-real-energy-cost-takes-the-energy-it-names",
+            "an-optional-energy-payment-is-not-asked-without-the-energy",
+            "an-unless-energy-payment-is-not-asked-without-the-energy",
         ],
     ),
     (
         M::EnergyCostTakesOne,
-        &["107.14", "602.2b"],
+        &["107.14", "602.2b", "118.12", "118.12a"],
         &[
             "an-energy-cost-is-not-offered-without-the-energy",
             "a-real-energy-cost-takes-the-energy-it-names",
+            "a-real-optional-energy-payment-takes-what-it-names",
+            "a-real-unless-energy-keeps-the-creature-when-paid",
+            "a-real-required-energy-payment-that-cannot-be-made-returns-the-creature",
         ],
     ),
     (

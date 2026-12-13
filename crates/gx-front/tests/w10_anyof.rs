@@ -168,10 +168,10 @@ fn anyof_takes_nothing_that_lowers_today() {
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("the schema's types");
-    let lowers: BTreeSet<String> = lower::cached(&rel)
+    let lowers: BTreeSet<String> = lower::cached_shared(&rel)
         .expect("the faces decode")
-        .into_iter()
-        .map(|l| l.oracle_id)
+        .iter()
+        .map(|l| l.oracle_id.clone())
         .collect();
     let mut seen = 0usize;
     rel.faces(|f, _| {

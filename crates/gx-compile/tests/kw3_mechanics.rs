@@ -34,11 +34,11 @@ fn real_keyword_trigger_cards_compile() {
         panic!("{}", ogram::ABSENT);
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let mut tally: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
-    for l in &cards {
+    for l in cards.iter() {
         let Some(m) = MECHANICS
             .iter()
             .find(|m| l.kinds.contains(&format!("Mechanic::{m}")))
@@ -94,7 +94,7 @@ fn real_bushido_triggers_compile() {
         panic!("{}", ogram::ABSENT);
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let (mut ok, mut no, mut seen) = (0, 0, 0);
     let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
@@ -157,7 +157,7 @@ fn real_riot_entries_compile() {
         panic!("{}", ogram::ABSENT);
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let (mut ok, mut no, mut seen) = (0, 0, 0);
     let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
@@ -212,7 +212,7 @@ fn real_bloodthirst_entries_compile() {
         panic!("{}", ogram::ABSENT);
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let (mut seen, mut seen_x) = (0, 0);
     for l in cards
@@ -265,7 +265,7 @@ fn real_scavenge_cards_compile() {
         panic!("{}", ogram::ABSENT);
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let mut seen = 0;
     for l in cards
@@ -325,7 +325,7 @@ fn real_embalm_and_eternalize_cards_compile() {
         panic!("{}", ogram::ABSENT);
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let mut seen = [0usize; 2];
     for (i, (name, white)) in [("Embalm", true), ("Eternalize", false)].into_iter().enumerate() {

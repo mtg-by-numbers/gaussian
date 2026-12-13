@@ -14,10 +14,10 @@ use gx_ir::filter::CardType;
 
 const COLLECTOR: &str = "84bb960c-c34e-4979-8c0f-893c85cee27d";
 
-fn pool() -> Vec<lower::Lowered> {
+fn pool() -> std::sync::Arc<Vec<lower::Lowered>> {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    lower::cached(&rel).expect("the faces decode")
+    lower::cached_shared(&rel).expect("the faces decode")
 }
 
 fn rows_of(l: &lower::Lowered) -> Result<Vec<gx_compile::layout::Row>, String> {

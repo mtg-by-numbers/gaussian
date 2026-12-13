@@ -55,7 +55,7 @@ fn cost_order_census() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let (
         mut shape_in_pool,
@@ -66,7 +66,7 @@ fn cost_order_census() {
         mut other,
         mut total,
     ) = (0, 0, 0, 0, 0, 0, 0);
-    for c in &cards {
+    for c in cards.iter() {
         let compiles = layout::compile(&c.card, &st).is_ok();
         for a in &c.card.abilities {
             let Ability::Activated { cost, .. } = a else {

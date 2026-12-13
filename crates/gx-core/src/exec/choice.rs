@@ -81,12 +81,17 @@ impl Exec<'_> {
                 if self.open {
                     return Err(ExecError::BatchNested(pc));
                 }
-                let s = self
-                    .val(routine, b, pc, op)?
-                    .ok_or(ExecError::Operand { pc, op })?;
-                let seat = Self::seat(g, s, pc, op)?;
                 // No answer yet is "no": a seat that leaves first declines.
                 self.set(a, 0);
+                // CR 608.2b: a dead register (the controller of a target that
+                // is gone) names nobody to ask, so the instruction is not done.
+                let Some(s) = self.val(routine, b, pc, op)? else {
+                    if gx_state::mutant::on("may-of-dead-seat-errors") {
+                        self.set(a, 1);
+                    }
+                    return Ok(());
+                };
+                let seat = Self::seat(g, s, pc, op)?;
                 // CR 122.5, 608.2d, 702.58a: skip posing a `may` choice when
                 // its sole guarded counter move is impossible.
                 if self.skip_impossible_move_counters(g, routine, a, pc) {

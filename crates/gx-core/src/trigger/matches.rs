@@ -1,6 +1,6 @@
 //! The fixed match list of one observed batch (08 "Observe"; D2).
 
-use super::{MAX_MATCHES, Match, TrigError};
+use super::{MATCHES_INLINE, MAX_MATCHES, Match, TrigError};
 use crate::act::lki::BeforeRow;
 
 /// A fixed list of matches (D2: working memory; never crosses a decision).
@@ -13,7 +13,7 @@ use crate::act::lki::BeforeRow;
 /// short array reads as `BeforeRow::NONE`
 /// (`collect`'s `get`) or is never reached (`BeforeRow::find` zips with the
 /// rows of the same batch, or with `leave_combat`'s at most 16).
-pub struct Matches {
+pub struct Matches<'a> {
     pub(super) n: usize,
     /// Whether any `ZoneMove` row in phase 2 had nonzero kick bits (avoids a
     /// linear scan of `rows` inside `lki_image` on the common unkicked path).
@@ -25,12 +25,44 @@ pub struct Matches {
     /// live dynamic static condition): phase 4's no-pull test needs it.
     pub(super) fresh: bool,
     /// The matches, from the first push on.
-    m: Option<[Match; MAX_MATCHES]>,
+    m: Option<[Match; MATCHES_INLINE]>,
     /// Each batch row's pre-batch zone, owner byte and kick bits, for a
     /// batch of at most [`SMALL_ROWS`] rows.
     before_small: [BeforeRow; SMALL_ROWS],
     /// The same for a longer batch.
-    before_big: Option<[BeforeRow; MAX_MATCHES]>,
+    before_big: Option<[BeforeRow; MATCHES_INLINE]>,
+    /// The long batch's lists ([`Spill`]), when it has more than
+    /// [`MATCHES_INLINE`] rows: they replace the three above.
+    spill: Option<&'a mut Spill>,
+}
+
+/// The lists of a batch of up to [`MAX_MATCHES`] rows. A cold frame holds it
+/// ([`with_matches`]); no other batch has one (D2: working memory).
+pub struct Spill {
+    m: [Match; MAX_MATCHES],
+    before: [BeforeRow; MAX_MATCHES],
+}
+
+/// Runs `f` with the match list of a batch of `rows` rows: the inline one,
+/// or, past [`MATCHES_INLINE`] rows, one over a [`Spill`] made in a cold frame.
+#[inline(always)]
+pub fn with_matches<R>(rows: usize, f: impl FnOnce(&mut Matches<'_>) -> R) -> R {
+    if rows <= MATCHES_INLINE {
+        return f(&mut Matches::new());
+    }
+    spilled(f)
+}
+
+#[cold]
+#[inline(never)]
+fn spilled<R>(f: impl FnOnce(&mut Matches<'_>) -> R) -> R {
+    let mut sp = Spill {
+        m: [NO_MATCH; MAX_MATCHES],
+        before: [BeforeRow::NONE; MAX_MATCHES],
+    };
+    let mut m = Matches::new();
+    m.spill = Some(&mut sp);
+    f(&mut m)
 }
 
 /// Batch rows whose pre-batch rows [`Matches`] keeps without its full-size
@@ -46,7 +78,7 @@ const NO_MATCH: Match = Match {
     amount: 0,
 };
 
-impl Matches {
+impl Matches<'_> {
     /// No matches.
     #[inline(always)]
     pub fn new() -> Self {
@@ -58,21 +90,31 @@ impl Matches {
             m: None,
             before_small: [BeforeRow::NONE; SMALL_ROWS],
             before_big: None,
+            spill: None,
         }
     }
     /// The matches so far.
     pub fn as_slice(&self) -> &[Match] {
+        if let Some(sp) = &self.spill {
+            return sp.m.get(..self.n).unwrap_or(&[]);
+        }
         self.m.as_ref().and_then(|m| m.get(..self.n)).unwrap_or(&[])
     }
     /// The matches so far, mutably.
     pub(super) fn as_mut_slice(&mut self) -> &mut [Match] {
+        if let Some(sp) = &mut self.spill {
+            return sp.m.get_mut(..self.n).unwrap_or(&mut []);
+        }
         self.m
             .as_mut()
             .and_then(|m| m.get_mut(..self.n))
             .unwrap_or(&mut [])
     }
     pub(super) fn push(&mut self, x: Match) -> Result<(), TrigError> {
-        let m = self.m.get_or_insert([NO_MATCH; MAX_MATCHES]);
+        let m = match &mut self.spill {
+            Some(sp) => &mut sp.m[..],
+            None => &mut self.m.get_or_insert([NO_MATCH; MATCHES_INLINE])[..],
+        };
         let slot = m.get_mut(self.n).ok_or(TrigError::Full)?;
         *slot = x;
         self.n += 1;
@@ -80,6 +122,9 @@ impl Matches {
     }
     /// Each batch row's pre-batch row, as phase 2 recorded it.
     pub(crate) fn before(&self) -> &[BeforeRow] {
+        if let Some(sp) = &self.spill {
+            return &sp.before;
+        }
         match &self.before_big {
             Some(b) => b,
             None => &self.before_small,
@@ -87,23 +132,33 @@ impl Matches {
     }
     /// The pre-batch rows to fill for a batch of `rows` rows.
     pub(super) fn before_for(&mut self, rows: usize) -> &mut [BeforeRow] {
-        if rows <= SMALL_ROWS {
+        if let Some(sp) = &mut self.spill {
+            &mut sp.before
+        } else if rows <= SMALL_ROWS {
             &mut self.before_small
         } else {
             self.before_big
-                .get_or_insert([BeforeRow::NONE; MAX_MATCHES])
+                .get_or_insert([BeforeRow::NONE; MATCHES_INLINE])
+        }
+    }
+    /// The most rows (and matches) this list holds.
+    pub(super) fn capacity(&self) -> usize {
+        if self.spill.is_some() {
+            MAX_MATCHES
+        } else {
+            MATCHES_INLINE
         }
     }
 }
 
-impl Matches {
+impl Matches<'_> {
     /// Whether phase 2 left `trig_index` fresh by the fresh mask.
     pub(crate) fn fresh(&self) -> bool {
         self.fresh
     }
 }
 
-impl Default for Matches {
+impl Default for Matches<'_> {
     fn default() -> Self {
         Self::new()
     }

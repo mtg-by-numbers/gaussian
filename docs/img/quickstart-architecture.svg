@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="qsa1" viewBox="0 0 820 368" width="820" height="368" role="img" aria-label="gaussian suite architecture: build-time crates compile Oracle text into gx-prog; no_std zero-alloc core crates step games; signed-off edge crates handle replication, search, serving and proof, aligned beside specs, step loop, and gx-alloc."><title>gaussian suite architecture: build-time, zero-alloc core, and signed-off edge crates</title><style>.qsa1 text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.qsa1 .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.qsa1 .b{font-weight:600;font-size:12.5px}.qsa1 .s{font-weight:600;font-size:11.5px}.qsa1 .c1b{fill:color-mix(in srgb,#2f6fd6 5%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.qsa1 .c2b{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.4}.qsa1 .c3b{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 3%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.qsa1 .c1t{fill:#2f6fd6}.qsa1 .c2t{fill:var(--svg-accent,#0b6e69)}.qsa1 .c3t{fill:var(--svg-muted,#5d6570)}.qsa1 .chip{fill:var(--svg-bg,#ffffff)}.qsa1 .c1n{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.qsa1 .dat{fill:color-mix(in srgb,#1f8a4c 14%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.3}.qsa1 .key{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 18%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.8}.qsa1 .ed{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.qsa1 .al{fill:color-mix(in srgb,#b07d00 11%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.qsa1 .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.1;stroke-dasharray:4 3}.qsa1 .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.qsa1 .dsh{stroke:var(--svg-muted,#5d6570);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.qsa1 .ac{stroke:var(--svg-accent,#0b6e69);stroke-width:1.4;fill:none}.qsa1 .ah{fill:var(--svg-muted,#5d6570)}.qsa1 .aa{fill:var(--svg-accent,#0b6e69)}.qsa1 .ln0{stroke:#1f8a4c;stroke-width:1.1;fill:none}.qsa1 .el{font-size:10.5px;fill:var(--svg-muted,#5d6570);paint-order:stroke;stroke:var(--svg-bg,#ffffff);stroke-width:4px}@media (prefers-color-scheme: dark){.qsa1 text{fill:#dde2e7}.qsa1 .mu{fill:#9aa3ad}.qsa1 .c1b{fill:#10192b;stroke:#5d90e8}.qsa1 .c2b{fill:#0f2120;stroke:#5ec4bc}.qsa1 .c3b{fill:#161a1e;stroke:#353c43}.qsa1 .c1t{fill:#7fa8ee}.qsa1 .c2t{fill:#5ec4bc}.qsa1 .c3t{fill:#9aa3ad}.qsa1 .chip{fill:#111417}.qsa1 .c1n{fill:#1a2a45;stroke:#5d90e8}.qsa1 .dat{fill:#16301f;stroke:#4eb879}.qsa1 .key{fill:#15302e;stroke:#5ec4bc}.qsa1 .ed{fill:#1b2025;stroke:#353c43}.qsa1 .al{fill:#33280f;stroke:#d9a93a}.qsa1 .st{fill:#1c2126;stroke:#9aa3ad}.qsa1 .ln{stroke:#9aa3ad}.qsa1 .dsh{stroke:#9aa3ad}.qsa1 .ac{stroke:#5ec4bc}.qsa1 .ah{fill:#9aa3ad}.qsa1 .aa{fill:#5ec4bc}.qsa1 .ln0{stroke:#4eb879}.qsa1 .el{fill:#9aa3ad;stroke:#111417}}</style>
+<defs>
+<marker id="qsa1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+<marker id="qsa1-ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="aa"/></marker>
+</defs>
+
+<!-- Band 1: Build time (left) -->
+<rect x="10" y="14" width="606" height="86" rx="10" class="c1b"/>
+<rect x="20" y="6" width="328" height="16" rx="3" class="chip"/><text x="24" y="18" class="s c1t">Build time · oracle-grammar to immutable program</text>
+
+<rect x="24" y="34" width="112" height="48" rx="6" class="c1n"/><text x="80" y="54" text-anchor="middle" class="b">gx-front</text><text x="80" y="70" text-anchor="middle" class="mu">oracle-grammar</text>
+<path d="M136 58H166" class="ln" marker-end="url(#qsa1-a)"/>
+<rect x="166" y="34" width="100" height="48" rx="6" class="c1n"/><text x="216" y="54" text-anchor="middle" class="b">gx-ir</text><text x="216" y="70" text-anchor="middle" class="mu">typed IR</text>
+<path d="M266 58H296" class="ln" marker-end="url(#qsa1-a)"/>
+<rect x="296" y="34" width="118" height="48" rx="6" class="c1n"/><text x="355" y="54" text-anchor="middle" class="b">gx-compile</text><text x="355" y="70" text-anchor="middle" class="mu">lowering &amp; filters</text>
+<path d="M414 58H446" class="ln" marker-end="url(#qsa1-a)"/>
+
+<path d="M446 36A78 6 0 0 1 602 36V80A78 6 0 0 1 446 80z" class="dat"/>
+<path d="M446 36A78 6 0 0 0 602 36" class="ln0"/>
+<text x="524" y="56" text-anchor="middle" class="b">gx-prog</text>
+<text x="524" y="72" text-anchor="middle" class="mu">ops, card defs, tables</text>
+
+<!-- Right column 1: Spec & codegen -->
+<rect x="634" y="14" width="176" height="86" rx="10" class="st"/>
+<text x="648" y="34" class="b">Spec &amp; codegen</text>
+<text x="648" y="53" class="mu">docs/hld/layouts/*.toml</text>
+<text x="648" y="69" class="mu">spec/events.toml</text>
+<text x="648" y="85" class="mu">tools/gen/ -&gt; GX_GEN_*</text>
+<path d="M634 58H616" class="dsh" marker-end="url(#qsa1-a)"/>
+<path d="M634 82H625V136H616" class="dsh" marker-end="url(#qsa1-a)"/>
+
+<!-- Build to Core connectors (clear of Core chip x=20..308) -->
+<path d="M518 86V106H342V138" class="ln" marker-end="url(#qsa1-a)"/>
+<path d="M518 86V138" class="ln" marker-end="url(#qsa1-a)"/>
+
+<!-- Band 2: Core (left) -->
+<rect x="10" y="120" width="606" height="104" rx="10" class="c2b"/>
+<rect x="20" y="112" width="336" height="16" rx="3" class="chip"/><text x="24" y="124" class="s c2t">Core · #![no_std], zero alloc, #![forbid(unsafe_code)]</text>
+
+<rect x="24" y="138" width="170" height="64" rx="6" class="key"/>
+<text x="109" y="159" text-anchor="middle" class="b">gx-state</text>
+<text x="109" y="175" text-anchor="middle" class="mu">Copy store, events,</text>
+<text x="109" y="190" text-anchor="middle" class="mu">journal, Scratch</text>
+
+<rect x="230" y="138" width="168" height="64" rx="6" class="key"/>
+<text x="314" y="159" text-anchor="middle" class="b">gx-view</text>
+<text x="314" y="175" text-anchor="middle" class="mu">derive(), chars, CE,</text>
+<text x="314" y="190" text-anchor="middle" class="mu">trig &amp; repl indexes</text>
+
+<rect x="434" y="138" width="168" height="64" rx="6" class="key"/>
+<text x="518" y="159" text-anchor="middle" class="b">gx-core</text>
+<text x="518" y="175" text-anchor="middle" class="mu">act(), control stack,</text>
+<text x="518" y="190" text-anchor="middle" class="mu">layers, SBA, replace</text>
+
+<path d="M194 166H230" class="ac" marker-end="url(#qsa1-ac)"/>
+<text x="212" y="160" text-anchor="middle" class="el">facets</text>
+<path d="M398 166H434" class="ac" marker-end="url(#qsa1-ac)"/>
+<text x="416" y="160" text-anchor="middle" class="el">views</text>
+<path d="M518 202V214H109V202" class="ac" marker-end="url(#qsa1-ac)"/>
+<text x="314" y="213" text-anchor="middle" class="el">emit() + set dirty bits</text>
+
+<!-- Right column 2: Transition summary -->
+<rect x="634" y="120" width="176" height="104" rx="10" class="c3b"/>
+<text x="648" y="141" class="b">One step() call</text>
+<text x="648" y="161" class="mu">1. exec ops &amp; frames</text>
+<text x="648" y="178" class="mu">2. replace &amp; emit() batch</text>
+<text x="648" y="195" class="mu">3. derive() dirty views</text>
+<text x="648" y="211" class="mu">4. pose legal decision</text>
+
+<!-- Core to Edge connector -->
+<path d="M314 224V244" class="ln" marker-end="url(#qsa1-a)"/>
+
+<!-- Band 3: Edge (left) -->
+<rect x="10" y="246" width="606" height="110" rx="10" class="c3b"/>
+<rect x="20" y="238" width="256" height="16" rx="3" class="chip"/><text x="24" y="250" class="s c3t">Edge · std, checked alloc_scope! only</text>
+
+<rect x="24" y="262" width="136" height="82" rx="6" class="ed"/>
+<text x="35" y="280" class="b">State &amp; Replay</text>
+<text x="35" y="298" class="mu">gx-blob · gx-log</text>
+<text x="35" y="314" class="mu">gx-encode</text>
+<text x="35" y="330" class="mu">gx-oracle</text>
+
+<rect x="171" y="262" width="144" height="82" rx="6" class="ed"/>
+<text x="182" y="280" class="b">Search &amp; Bots</text>
+<text x="182" y="298" class="mu">gx-policy · gx-search</text>
+<text x="182" y="314" class="mu">gx-infer · gx-simd</text>
+<text x="182" y="330" class="mu">gx-train</text>
+
+<rect x="326" y="262" width="132" height="82" rx="6" class="ed"/>
+<text x="337" y="280" class="b">Serving &amp; UI</text>
+<text x="337" y="298" class="mu">gx-server</text>
+<text x="337" y="314" class="mu">gx-client</text>
+<text x="337" y="330" class="mu">gx-web</text>
+
+<rect x="469" y="262" width="133" height="82" rx="6" class="ed"/>
+<text x="480" y="280" class="b">Proof &amp; Bench</text>
+<text x="480" y="298" class="mu">gx-scenario</text>
+<text x="480" y="314" class="mu">gx-bench</text>
+<text x="480" y="330" class="mu">gx-run</text>
+
+<!-- Right column 3: gx-alloc -->
+<rect x="634" y="246" width="176" height="110" rx="10" class="al"/>
+<text x="648" y="268" class="b">gx-alloc</text>
+<text x="648" y="288" class="mu">alloc_scope! checks</text>
+<text x="648" y="305" class="mu">jemalloc arenas</text>
+<text x="648" y="322" class="mu">alloc/signoffs.toml</text>
+<text x="648" y="340" class="mu">core never links alloc</text>
+<path d="M634 301H616" class="dsh" marker-end="url(#qsa1-a)"/>
+</svg>

@@ -216,6 +216,38 @@ class SiteBuildCheck(unittest.TestCase):
         self.assertIn("site: ok (", p.stdout)
         self.assertFalse(os.path.exists(os.path.join(ROOT, "_site")))
 
+    def test_excluded_internal_pages_never_ship_and_links_to_them_strip_cleanly(self):
+        self._require_markdown()
+        site = self.build.Site(offline=True)
+        with redirect_stdout(io.StringIO()):
+            rendered, landing, search = site.check()
+        paths = [dst for dst, _ in rendered]
+        for dst in paths:
+            self.assertFalse(dst.startswith(("agents/", "history/")), dst)
+            self.assertNotRegex(dst, r"review|audit|08-building-with-agents|bench-reviews")
+        for hit in search:
+            self.assertFalse(hit["u"].startswith(("agents/", "history/")), hit)
+            self.assertNotRegex(hit["u"], r"review|audit|08-building-with-agents|bench-reviews")
+        self.assertNotIn("History", landing)
+        self.assertNotIn("reviews and audits of every change", landing)
+        self.assertIn("14 articles for readers outside the project", landing)
+
+        by_dst = dict(rendered)
+        self.assertNotIn("08-building-with-agents", by_dst["blog/index.html"])
+        self.assertNotIn("How it is built", by_dst["blog/index.html"])
+        self.assertNotIn("bench-reviews", by_dst["analytics.html"])
+        self.assertNotIn("Review reports", by_dst["analytics.html"])
+        self.assertNotIn("agents/do-not", by_dst["blog/32-using-the-engine.html"])
+        self.assertNotIn("audit-performance", by_dst["blog/09-search-copy-undo-playout.html"])
+        self.assertNotIn("../agents/", by_dst["hld/23-merge-queue.html"])
+        self.assertNotIn("../history/", by_dst["hld/23-merge-queue.html"])
+
+    def test_strip_excluded_links_turns_relative_internal_links_into_plain_text(self):
+        self._require_markdown()
+        src = "Read [the rules](00-invariants.md), [`do not`](../agents/do-not.md), and [hist](../history/README.md#x)."
+        out = self.build.Site.strip_excluded_links("hld/23-merge-queue.md", src)
+        self.assertEqual(out, "Read [the rules](00-invariants.md), `do not`, and hist.")
+
 
 class ComplianceTiles(unittest.TestCase):
     """The compliance page's tiles: the unproven one only when the ledger row carries the count."""

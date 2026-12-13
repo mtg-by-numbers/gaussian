@@ -1,0 +1,32 @@
+# "For each Equipment attached to this": the source dies with the trigger on the
+# stack and one of its two Equipment goes to the graveyard before the trigger
+# resolves. Both were attached the moment before the source left, so both are
+# counted (CR 608.2h); the ability exists apart from its source (CR 113.7a).
+scenario a-count-of-what-was-attached-counts-one-that-left-since
+cites 608.2h 113.7a
+source cr-rule 608.2h
+seats 2
+format duel
+def "Card A" oracle 499d5801-0c56-40f2-9a46-77025ed6cb87
+def "Card B" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 battlefield "Card A" as @src
+card p1 battlefield "Card B" as @eq1 attached @src
+card p1 battlefield "Card B" as @eq2 attached @src
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 end number 2
+priority p2
+
+[actions]
+p1 pass-to p1 upkeep
+p1 op MOVE @src graveyard
+p1 op MOVE @eq2 graveyard
+p1 pass
+p2 pass
+
+[expect]
+zone @src graveyard
+zone @eq2 graveyard
+count p1 battlefield 3

@@ -86,7 +86,7 @@ Reference source checkouts (read freely, link at these shas, copy nothing; `tool
 
 Link format: `https://github.com/<org>/<repo>/blob/<full sha>/<path>#L<line>` with
 orgs `adams-shaun/gorge`, `Card-Forge/forge`, `magefree/mage`, `phase-rs/phase`,
-`vishvananda/oracle-grammar`. `refs.py` prints these for you.
+`oracle-grammar`. `refs.py` prints these for you.
 
 ## How to judge an engine (rule 5)
 

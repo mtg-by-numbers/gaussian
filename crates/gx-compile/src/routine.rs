@@ -130,6 +130,7 @@ pub mod counter;
 /// them, and what the 605.1a bit reads.
 #[derive(Clone, Debug, Default)]
 pub struct Compiled {
+    pub(super) closed: Vec<core::ops::Range<usize>>, // payments of closed `If` arms (`pay::close`)
     /// The ops.
     pub ops: Vec<Op>,
     /// One `ADD_MANA` constant per entry: (mana type, amount).
@@ -268,8 +269,7 @@ pub(crate) struct Text<'s> {
     /// True while a `Library::Search`'s found set in `s0` has not yet been
     /// consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
-    /// Each payment made by a pick among the cards a mill took
-    /// (`pay_chosen`): (effect index, register that says it was made).
+    /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
@@ -404,7 +404,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
-        Effect::ChooseAct(_) | Effect::ChooseRest(_) => choose_act::line(e, c, t)?,
+        e if choose_act::takes(e) => choose_act::line(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => reveal_top::play(x, c, t)?,
         Effect::MayCastThisTurn(_)
@@ -427,6 +427,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::ChooseCreatureType
         | Effect::Explore(_)
         | Effect::KeywordAct(_)
+        | Effect::OwnersGainControl(_)
         | Effect::Amass { .. } => seam::line(e, c, t)?,
         // M1P-0b (seam M1P) and later effects: delegated to `m1p_line`.
         other => m1p_line(other, c, t)?,
@@ -623,7 +624,7 @@ fn compile_tried(
 ) -> Result<Compiled, Refusal> {
     let first = compile_at(b, st, (trigger, became, held_once), None);
     match (&first, word::plan(b)) {
-        (Err(e), Some(p)) if e == "compile:registers" => {
+        (Err(e), Some(p)) if word::wants(e) => {
             compile_at(b, st, (trigger, became, held_once), Some(&p)).or(first)
         }
         _ => first,

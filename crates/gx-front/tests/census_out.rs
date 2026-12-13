@@ -71,8 +71,8 @@ fn census_into_writes_the_four_files_the_census_returns() {
     // verdicts.tsv parses with the cache's codec to the census's verdicts.
     let vbytes = std::fs::read(out.join("verdicts.tsv")).expect("verdicts.tsv");
     let parsed = cache::parse_verdicts(&vbytes).expect("verdicts.tsv is sealed and parses");
-    let (_cards, verdicts) = lower::cached_with_verdicts(&rel).expect("verdicts");
-    assert_eq!(parsed, verdicts);
+    let (_cards, verdicts) = lower::cached_with_verdicts_shared(&rel).expect("verdicts");
+    assert_eq!(parsed, *verdicts);
 }
 
 #[test]

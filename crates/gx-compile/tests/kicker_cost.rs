@@ -84,10 +84,10 @@ fn every_release_sacrifice_kicker_compiles() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let cards = lower::cached(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
     let (mut found, mut compiled) = (0usize, 0usize);
-    for l in &cards {
+    for l in cards.iter() {
         let has = l
             .card
             .abilities
