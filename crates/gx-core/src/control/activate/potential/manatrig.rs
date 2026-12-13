@@ -264,7 +264,7 @@ pub(super) fn bonus<
                 break;
             };
             // CR 106.12a: a `{T}` in the cost is the tap the row hears.
-            let life = super::life_cost(&ab);
+            let life = super::spend(&ab);
             let pooled = super::legs::has_pool_leg(&ab);
             let self_sac = crate::control::activate::costs::sacrifices_self(&ab);
             // CR 605.1b: the tap, or the source sacrificing itself, is what a

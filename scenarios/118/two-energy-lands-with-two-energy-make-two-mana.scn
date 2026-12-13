@@ -1,0 +1,31 @@
+# Two real lands (Oracle id 61c89b11-65c9-4fda-bbcd-d84de25df801), each
+# tapping and paying one energy for a mana of any colour, draw on the one
+# count of energy counters their controller has (CR 118.10, 107.14).
+# With two counters they make two mana: castable.
+# The spell is a real creature costing {G}{G} (Oracle id
+# 5c2e0762-4994-4c34-b33f-909c2b3f0f43). Each land also taps for {C} with no
+# energy, so only the energy decides how many mana of a colour they make.
+# Four seats.
+scenario two-energy-lands-with-two-energy-make-two-mana
+cites 118.10 107.14 601.2g
+source cr-rule 118.10
+seats 4
+format commander
+tag mana cost energy oracle multiplayer
+def "Stand-in Hub" oracle 61c89b11-65c9-4fda-bbcd-d84de25df801
+def "Stand-in Centaur" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
+
+[setup]
+card p1 battlefield "Stand-in Hub" as @hub1
+card p1 battlefield "Stand-in Hub" as @hub2
+card p1 hand "Stand-in Centaur" as @cub
+energy p1 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @cub

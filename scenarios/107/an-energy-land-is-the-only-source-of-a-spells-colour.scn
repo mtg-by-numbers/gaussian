@@ -1,0 +1,30 @@
+# The only source of a spell's colour is a real land (Oracle id
+# 61c89b11-65c9-4fda-bbcd-d84de25df801) whose mana ability taps it and costs
+# one energy. A real exile spell for {W} (Oracle id
+# b1544f21-7e98-461b-aed5-e748b0168c52) is castable with one counter: the
+# mana the land can make counts (CR 601.2g, 605.3a, 107.14). Four seats.
+scenario an-energy-land-is-the-only-source-of-a-spells-colour
+cites 107.14 601.2g 605.3a
+source cr-rule 107.14
+seats 4
+format commander
+tag mana cost energy oracle multiplayer
+def "Stand-in Hub" oracle 61c89b11-65c9-4fda-bbcd-d84de25df801
+def "Stand-in Banish" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hub" as @hub
+card p1 hand "Stand-in Banish" as @white
+card p2 battlefield "Moss Bear" as @bear
+energy p1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hub 1
+castable @white
