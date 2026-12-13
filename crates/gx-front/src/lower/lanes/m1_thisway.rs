@@ -44,6 +44,7 @@ use gx_ir::value::Value as Num;
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
     "ObjectSet::Transition",
+    "ObjectSet::TransitionWhere",
     "ObjectSet::Matching",
     "ObjectSet::InZone",
     "Expr::Performed",
@@ -155,6 +156,8 @@ fn modal_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
 fn set(v: &Value) -> Answer<ObjSet> {
     match kind(v) {
         Some("Transition") => Some(moved(v)),
+        // Marked by `look_read::rest_mark`; any other keeps its kind refusal.
+        Some("TransitionWhere") if v.get(EFFECT).is_some() => Some(moved(v)),
         // A `Matching` around a reference the ability hook did not resolve.
         Some("Matching")
             if kind(args(v).get("objects").unwrap_or(&Value::Null)) == Some("Transition") =>

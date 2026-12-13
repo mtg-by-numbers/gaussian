@@ -9,7 +9,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
 use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, Prop, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Prop, Zone};
 use gx_ir::library::{Dest, Library, Rest, Take};
 use gx_ir::value::{Cmp, Value};
 
@@ -174,6 +174,24 @@ fn rest_to_the_graveyard_is_one_move() {
         FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
         MOVE_SET s0, #1, #0; MOVE_SET s1, #3, #0; RET";
     assert_eq!(ops_of(&b), want(text));
+}
+
+/// CR 608.2c, 401.4, 614.6: a later count of the cards put into the graveyard
+/// this way reads the set the rest's move left, counted after the move.
+#[test]
+fn the_rest_to_the_graveyard_is_counted_afterwards() {
+    let mut b = body(vec![arrange(Value::Fixed(4), Take::Any, HAND, Rest::Graveyard)]);
+    b.effects.push(Effect::GainLife(
+        gx_ir::filter::PlayerSet::One(PlayerRef::You),
+        Value::Count(Box::new(ObjSet::Moved(0))),
+    ));
+    // The rest's move, then the count of the set it left.
+    let pair = want("MOVE_SET s1, #3, #0; COUNT_SET r0, s1, #0");
+    let pair = pair.trim_start_matches('[').trim_end_matches(']');
+    // The assembler pads the text with one empty op.
+    let pair = pair.trim_end_matches(", Op { opcode: 0, modes: 0, a: 0, b: 0, c: 0 }");
+    let ops = ops_of(&b);
+    assert!(ops.contains(pair), "{ops}");
 }
 
 /// CR 107.1b: looking at no cards, or a negative number, does nothing.
