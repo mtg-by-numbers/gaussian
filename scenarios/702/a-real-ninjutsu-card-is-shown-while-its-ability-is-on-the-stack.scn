@@ -1,0 +1,76 @@
+# Four seats. A ninjutsu card shows itself while its ability is on the stack
+# (CR 702.49b): p1 activates ninjutsu from hand after blockers; from then on
+# p2, p3 and p4 know @ninja, which still sits in p1's hand. The ability is
+# countered, so it leaves the stack without resolving: the card is hidden
+# again from the other seats and stays in hand.
+scenario a-real-ninjutsu-card-is-shown-while-its-ability-is-on-the-stack
+cites 702.49 702.49b 702.49a
+source cr-rule 702.49b
+seats 4
+format commander
+tag keyword combat hand cost oracle multiplayer
+def "Shadow Stalker" oracle 1e79b7bf-8a2d-4585-81d0-755dce78a4ea
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Shadow Stalker" as @ninja
+card p1 battlefield "Ash Bear" as @scout
+card p1 battlefield "Black Mire" as @b1
+card p1 battlefield "Black Mire" as @b2
+card p1 battlefield "Black Mire" as @b3
+card p1 battlefield "Black Mire" as @b4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+offered activate @ninja 0
+not-known @ninja p2
+not-known @ninja p3
+not-known @ninja p4
+known-to @ninja p1
+
+[actions]
+p1 activate @b1
+p1 activate @b2
+p1 activate @b3
+p1 activate @b4
+p1 activate @ninja ability 0
+p1 choose @scout
+
+# The card stays in hand while the ability is on the stack, and everyone knows it.
+[expect]
+zone @ninja hand
+count p1 stack 1
+known-to @ninja p1
+known-to @ninja p2
+known-to @ninja p3
+known-to @ninja p4
+
+[actions]
+p2 op COUNTER stack-top
+
+[expect]
+count p1 stack 0
+zone @ninja hand
+known-to @ninja p1
+not-known @ninja p2
+not-known @ninja p3
+not-known @ninja p4

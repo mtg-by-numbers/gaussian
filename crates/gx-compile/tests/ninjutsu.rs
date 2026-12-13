@@ -102,3 +102,17 @@ fn unblocked_and_ninjutsu_compile_and_refuse_bad_sites() {
     let row = compile(&lowered.card, &st).expect("real face compiles");
     assert_eq!((row.abilities.len(), row.abilities[0].zone), (1, HAND));
 }
+
+#[test]
+fn commander_ninjutsu_row_works_from_a_hand_or_the_command_zone() {
+    let node = parse(br#"{"kind":"Mechanic","args":{"mechanic":"CommanderNinjutsu","filter":null,"amount":null,"cost":{"parts":[{"Mana":[{"Color":"Blue"},{"Color":"Black"}]}]}}}"#).expect("json");
+    let ab = mech::ability(&node).expect("handled").expect("lowers");
+    let card = Card {
+        types: vec![CardType::Creature],
+        pt: Some((1, 3)),
+        abilities: vec![ab],
+        ..Card::default()
+    };
+    let row = compile(&card, &Subtypes::default()).expect("commander ninjutsu compiles");
+    assert_eq!(row.abilities[0].zone, HAND | gx_compile::cycling::COMMAND);
+}

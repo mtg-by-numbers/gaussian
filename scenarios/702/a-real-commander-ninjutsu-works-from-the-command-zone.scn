@@ -1,0 +1,83 @@
+# Four seats. Commander ninjutsu (CR 702.49d, 702.49a, 508.4): p1's commander
+# waits in the command zone. p1 attacks p2 with @scout and p3 blocks nothing;
+# after blockers are declared the commander's ability is offered from the
+# command zone, costs only its own {U}{B} (no commander tax), returns the
+# unblocked @scout to hand and puts the commander onto the battlefield tapped
+# and attacking p2. A second seat's commander in the same zone is never offered
+# to p1 (the ability is its owner's).
+scenario a-real-commander-ninjutsu-works-from-the-command-zone
+cites 702.49 702.49a 702.49d
+source cr-rule 702.49d
+seats 4
+format commander
+tag keyword combat commander cost oracle multiplayer
+def "Tiger Standin" oracle a7043fbd-1dfd-42cf-be4b-cc343d0949e5
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+commander p1 "Tiger Standin" as @cmdr
+commander p2 "Tiger Standin" as @other
+card p1 battlefield "Ash Bear" as @scout
+card p1 battlefield "Blue Isle" as @i1
+card p1 battlefield "Black Mire" as @b1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @cmdr command
+not-offered activate @cmdr 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Declare blockers, nothing blocked: offered from the command zone, not
+# offered for p2's commander, and not offered before blockers.
+[expect]
+decision p1 priority blockers
+offered activate @cmdr 0
+not-offered activate @other 0
+
+[actions]
+p1 activate @i1
+p1 activate @b1
+p1 activate @cmdr ability 0
+
+[expect]
+decision p1 choose
+offered choose @scout
+
+[actions]
+p1 choose @scout
+
+[expect]
+zone @scout hand
+zone @cmdr command
+count p1 stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cmdr battlefield
+tapped @cmdr
+attacking @cmdr
+count p1 stack 0

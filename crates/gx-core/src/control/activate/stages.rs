@@ -74,7 +74,10 @@ pub(super) fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         // CR 602.2, 603.4: an activated ability, so Resolve skips the
         // trigger-only intervening-"if" recheck.
         .with_flags(gx_state::event::push_ability::ACTIVATED_FLAG);
-    cx.emit_with(&ev, &[])
+    let obj = cx.emit_with(&ev, &[])?;
+    // CR 702.49b: a hand ability that leaves its card in the hand shows it.
+    super::hand::reveal_source(cx, src, ab)?;
+    Ok(obj)
 }
 
 /// 605.3b: a mana ability's effect runs in the frame, from the op in

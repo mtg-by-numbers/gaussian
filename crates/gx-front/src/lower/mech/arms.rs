@@ -117,17 +117,23 @@ pub(super) fn afterlife(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Abil
 /// activated ability whose cost pays `[Cost]` and returns an unblocked
 /// attacking creature you control to its owner's hand, putting this card onto
 /// the battlefield tapped and attacking the same player, planeswalker or
-/// battle.
+/// battle. With `commander` (CR 702.49d) the ability works from the command
+/// zone as well as from a hand.
 pub(super) fn ninjutsu(
     x: &Value,
     refused: &dyn Fn() -> Refusal,
     c: &dyn Fn() -> Result<ManaCost, Refusal>,
+    commander: bool,
 ) -> Result<Ability, Refusal> {
     if !null(x.get("filter")) || !null(x.get("amount")) {
         return Err(refused());
     }
     Ok(Ability::Scoped(Box::new(Scoped {
-        zone: ScopeZone::Hand,
+        zone: if commander {
+            ScopeZone::HandOrCommand
+        } else {
+            ScopeZone::Hand
+        },
         cycling: false,
         reinforce: false,
         ability: Ability::Activated {
