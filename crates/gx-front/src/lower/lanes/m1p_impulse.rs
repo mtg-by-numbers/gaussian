@@ -8,8 +8,12 @@
 //! or land) for the cards of that result (`One(Result { index 0, After, r })`,
 //! `Transition { After, r }`, or the cards of exile in `InSet(Transition {
 //! After, r })`) from exile, `filter` `Any`. The count is a constant or a
-//! number the shared lowering reads (a count of objects: "the top X cards,
-//! where X is the number of ..."), read as the instruction runs.
+//! number the shared lowering reads, read as the instruction runs (CR 608.2h)
+//! and never below zero (CR 107.1b). The kinds taken: a count of objects ("the
+//! top X cards, where X is the number of ..."), the opponents you attacked this
+//! turn, a property of one object (power, mana value), X as announced, and a sum,
+//! difference or product of those. The number may not read the result of this
+//! same exile; any other kind refuses by name.
 //!
 //! | `duration` | `PlayUntil` | CR |
 //! |---|---|---|
@@ -341,12 +345,8 @@ fn take(inst: &Value) -> Option<Top<'_>> {
         return None;
     }
     let count = t.get("count")?;
-    match kind(count) {
-        Some("Constant") => {
-            args(count).int().filter(|n| *n >= 0)?;
-        }
-        Some("CountObjects") => {}
-        _ => return None,
+    if !counted(count) || mentions(count, r) {
+        return None;
     }
     let zone = t.get("objects")?;
     let z = args(zone);
@@ -363,6 +363,22 @@ fn take(inst: &Value) -> Option<Top<'_>> {
         result: r,
         face_down,
     })
+}
+
+/// Whether `count` is a kind of number this lane takes (the shared lowering
+/// then reads it as the instruction runs, CR 608.2h): a constant, a count of
+/// objects, the opponents you attacked, a property of one object, X and a sum,
+/// difference or product of those. Any other kind refuses by its own name.
+fn counted(count: &Value) -> bool {
+    match kind(count) {
+        Some("Constant") => args(count).int().is_some_and(|n| n >= 0),
+        Some("CountObjects" | "ObjectProperty" | "AnnouncedX") => true,
+        Some("CountPlayers") => kind(args(count)) == Some("OpponentsAttackedBy"),
+        Some("Add" | "Subtract" | "Multiply") => args(count)
+            .arr()
+            .is_some_and(|xs| xs.iter().all(counted)),
+        _ => false,
+    }
 }
 
 /// Whether an arrival changes nothing about how the card enters.

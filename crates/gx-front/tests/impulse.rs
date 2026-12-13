@@ -269,6 +269,49 @@ fn a_counted_exile() {
     assert_eq!(*until, PlayUntil::YourNextEndStep);
 }
 
+const SOURCE_POWER: &str = r#"{"kind":"ObjectProperty","args":{"information":"CurrentOrLastKnown","property":"Power","object":{"kind":"Source"}}}"#;
+const ATTACKED: &str = r#"{"args":{"args":{"attacker":{"kind":"AbilityController"},"window":"ThisTurn"},"kind":"OpponentsAttackedBy"},"kind":"CountPlayers"}"#;
+
+/// The permission pair of a count `count` until the next turn's end.
+fn counted_pair(count: &str) -> Result<Vec<Effect>, String> {
+    effects(&[
+        exile_counting(count),
+        permit("Either", IN_SET, "Exile", NEXT_TURN),
+    ])
+}
+
+/// CR 107.1b, 608.2h: "exile as many as ..." with a number the shared lowering
+/// reads as the instruction runs: the opponents attacked this turn (a7fcdbab),
+/// a sum with one more (10dda10f), the source's power (6677cd5a), X (f4aa0f64).
+#[test]
+fn a_computed_number_is_read_as_the_instruction_runs() {
+    let sum = format!(r#"{{"kind":"Add","args":[{SOURCE_POWER},{{"kind":"Constant","args":1}}]}}"#);
+    for count in [ATTACKED, SOURCE_POWER, r#"{"kind":"AnnouncedX"}"#, &sum] {
+        let got = counted_pair(count).unwrap_or_else(|e| panic!("{count}: {e}"));
+        let [Effect::Library(l)] = &got[..] else {
+            panic!("one library effect: {got:?}");
+        };
+        let Library::ExilePlayable { n, until, .. } = &**l else {
+            panic!("an impulse exile: {l:?}");
+        };
+        assert!(matches!(n, Num::Expr(_) | Num::X), "{count}: {n:?}");
+        assert_eq!(*until, PlayUntil::EndOfYourNextTurn);
+    }
+}
+
+/// Any other kind of number, one that reads the exile's own result and a
+/// negative constant refuse by name.
+#[test]
+fn another_number_refuses() {
+    let own = r#"{"kind":"CountObjects","args":{"kind":"Transition","args":{"result":0,"edge":"After"}}}"#;
+    let all = r#"{"args":{"kind":"All"},"kind":"CountPlayers"}"#;
+    let negative = r#"{"kind":"Constant","args":-1}"#;
+    for count in [own, all, negative, r#"{"kind":"EventAmount"}"#] {
+        let got = counted_pair(count);
+        assert!(got.is_err(), "{count}: {got:?}");
+    }
+}
+
 fn held(owner: PlayerRef, n: i32, until: HeldUntil, cast_only: bool, any: (bool, bool)) -> Vec<Effect> {
     vec![Effect::Library(Box::new(Library::ExileHeld {
         owner,
