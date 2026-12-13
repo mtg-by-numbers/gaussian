@@ -127,6 +127,15 @@ fn tapped_counters_tokens_power_and_toughness_are_set_up_and_read() {
 }
 
 #[test]
+fn damage_marked_on_a_creature_is_read() {
+    let body = |n: u32| format!(r#""setup":{{"p0":{{"battlefield":["Stand-in Bear"]}}}},"expect":[{{"damage":"Stand-in Bear","is":{n}}}]"#);
+    assert_eq!(run_one(&body(0)), (Verdict::Passed, String::new()));
+    let (v, note) = run_one(&body(2));
+    assert_eq!(v, Verdict::Different, "{note}");
+    assert!(note.ends_with("engine has damage 0"), "{note}");
+}
+
+#[test]
 fn a_count_reads_a_zone_and_a_third_seat_exists() {
     let body = r#""seats":3,"setup":{"p2":{"hand":["Stand-in Bear"],"life":7}},"steps":[],
 "expect":[{"count":2,"zone":"hand","is":1},{"count":0,"zone":"hand","is":0},{"life":2,"is":7}]"#

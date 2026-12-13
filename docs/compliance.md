@@ -196,7 +196,7 @@ Short scenarios with a known result exist outside this repository (cases that ci
 translated tests of other engines, states another engine reached). `gx-known CASES.jsonl`
 (`gx-scenario::known`) reads such cases as data, one JSON object a line: cards by Oracle id, a
 setup, steps and expectations (the tables `SEAT_KEYS`, `STEP_KEYS` and `EXPECT_KEYS` in
-`known.rs`: tapped, counters, tokens, P/T, several targets, modes, X, kicks, blocks, up to eight
+`known.rs`: tapped, counters, tokens, P/T, damage, several targets, modes, X, kicks, blocks, up to eight
 seats). A key the runner does not know makes the case `not-expressible`, and the note names it.
 Each becomes a scenario run on `CoreEngine`
 and gets one verdict: `passed`, `different`, `not-compiled` (a card or part is not built) or
