@@ -291,7 +291,7 @@ fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes, mode: u8) -> Re
 
 /// The counted mode and mana query byte of an amount that reads a fact of the
 /// entering permanent's spell or of the turn: times kicked (CR 702.33d), the
-/// damage dealt to an opponent (CR 702.54b), or mana and colours spent
+/// damage dealt to the opponents (CR 702.54b), or mana and colours spent
 /// (CR 601.2h, 702.44a).
 fn spell_fact(n: &Value) -> Option<(u8, u8)> {
     use gx_ir::arith::{Expr, History};

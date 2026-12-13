@@ -203,7 +203,7 @@ fn real_riot_entries_compile() {
 /// with a conditional +1/+1 amount, which compiles to counter pair 1 under the
 /// "an opponent was dealt damage this turn" test (`cond::TURN_HISTORY` with the
 /// any-opponent flag on the damage tally); bloodthirst X (702.54b) compiles to
-/// a counted entry that reads the damage dealt to one opponent.
+/// a counted entry that reads the damage dealt to the opponents.
 #[test]
 fn real_bloodthirst_entries_compile() {
     use gx_ir::ability::Ability;

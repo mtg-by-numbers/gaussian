@@ -9,9 +9,9 @@
 //! mutants, `cr_compile_a`) drops the test, so the counters always come.
 //!
 //! Bloodthirst X (CR 702.54b) lowers to the same entry with the amount "the
-//! damage dealt to the opponent this turn" ([`Expr::TurnHistory`] over the
-//! opponents), which the entry reads as the most any one living opponent
-//! took, and 0 (no counters) when none was dealt damage.
+//! damage dealt to the opponents this turn" ([`Expr::TurnHistory`] over the
+//! opponents), which the entry reads as their total, and 0 (no counters) when
+//! none was dealt damage.
 
 use super::amount;
 use crate::json::Value;
@@ -47,8 +47,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
     })
 }
 
-/// CR 702.54b: the entry with as many counters as the damage dealt to an
-/// opponent this turn.
+/// CR 702.54b: the entry with as many counters as the damage dealt to the
+/// opponents this turn, added up.
 fn bloodthirst_x() -> Ability {
     Ability::Enter(Box::new(Entry {
         counters: vec![(

@@ -45,8 +45,8 @@ pub mod counted {
     /// Times the entering permanent's spell was kicked (CR 702.33d, 614.1c,
     /// 122.6): "for each time it was kicked". A permanent not cast reads 0.
     pub const KICKS: u8 = 3;
-    /// The most damage dealt this turn to any one living opponent of the
-    /// entering permanent's controller, 0 for none (CR 702.54b, 614.1c).
+    /// The damage dealt this turn to the living opponents of the entering
+    /// permanent's controller, added up, 0 for none (CR 702.54b, 614.1c).
     pub const OPP_DAMAGE: u8 = 4;
     /// Every counted-amount kind, with its name: the registry `tests/id_registry.rs` checks.
     pub const ALL: &[(u8, &str)] = &[

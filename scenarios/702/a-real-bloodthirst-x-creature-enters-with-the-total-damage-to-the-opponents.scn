@@ -1,9 +1,9 @@
-# CR 702.54b: a bloodthirst X permanent enters with as many +1/+1 counters as
-# the damage one opponent took this turn, and with none when no opponent took
-# any. A real 3/3 with it is cast twice in one turn. The first enters before
-# any damage: no counters. Then two opponents are dealt 2 and 4: the second
-# enters with four counters (one player's damage), not six (the two summed).
-scenario a-real-bloodthirst-x-creature-enters-with-the-damage-dealt-to-one-opponent
+# CR 702.54b: a bloodthirst X permanent enters with a +1/+1 counter for each
+# point of damage the opponents took this turn, all of them added up, and with
+# none when no opponent took any. A real 3/3 with it is cast twice in one turn.
+# The first enters before any damage: no counters. Then two opponents are dealt
+# 2 and 4: the second enters with six counters, not four (the worst hit alone).
+scenario a-real-bloodthirst-x-creature-enters-with-the-total-damage-to-the-opponents
 cites 702.54 702.54b
 source cr-rule 702.54b
 seats 4
@@ -55,5 +55,5 @@ p4 pass
 [expect]
 zone @late battlefield
 new-object @late
-counter @late +1/+1 4
-stats @late 7 7
+counter @late +1/+1 6
+stats @late 9 9
