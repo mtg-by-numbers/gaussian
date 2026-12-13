@@ -181,4 +181,6 @@ pub(in crate::hbot) struct Creature {
     pub keywords: u64,
     /// Whether it is a commander (CR 903.3), for the commander clock.
     pub commander: bool,
+    /// A rule makes it assign combat damage by its toughness (CR 510.1c).
+    pub by_toughness: bool,
 }

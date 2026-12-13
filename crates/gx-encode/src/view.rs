@@ -141,6 +141,9 @@ pub struct Object {
     pub toughness: i16,
     /// Mana value, when readable and current.
     pub mana_value: u8,
+    /// A rule makes it assign combat damage by its toughness (CR 510.1c),
+    /// on the battlefield only.
+    pub by_toughness: bool,
 }
 
 mod scan;

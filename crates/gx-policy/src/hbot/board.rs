@@ -160,6 +160,7 @@ impl Board {
             damage: 0,
             keywords: 0,
             commander: false,
+            by_toughness: false,
         }; CREATURES],
         n_cre: 0,
         dmg: 0,
@@ -405,6 +406,7 @@ impl Board {
             damage: o.damage,
             keywords: o.keywords,
             commander: o.commander,
+            by_toughness: o.by_toughness,
         };
         self.n_cre += 1;
     }

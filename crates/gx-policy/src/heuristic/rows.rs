@@ -38,6 +38,8 @@ pub(super) struct Row {
     pub power: i16,
     /// Its toughness after layer 7.
     pub toughness: i16,
+    /// A rule makes it assign combat damage by its toughness (CR 510.1c).
+    pub by_toughness: bool,
 }
 
 impl Row {
@@ -51,6 +53,7 @@ impl Row {
             types: o.types,
             power: o.power,
             toughness: o.toughness,
+            by_toughness: o.by_toughness,
         }
     }
 }

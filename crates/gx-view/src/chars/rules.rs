@@ -44,6 +44,18 @@ pub fn toughness_damage(v: &View<'_>, slot: usize) -> bool {
     spare_bit(v, slot, ch_flag::spare::TOUGHNESS_DAMAGE)
 }
 
+/// Whether signature word `sig` carries the toughness-damage bit (CR 510.1c).
+pub(super) fn toughness_bit(sig: u128) -> bool {
+    field(sig, sig::SPARE, 8) as u8 & ch_flag::spare::TOUGHNESS_DAMAGE != 0
+}
+
+/// The combat damage a creature of `power` and `toughness` deals (CR 510.1a,
+/// 510.1c): its toughness when `by_toughness` (a rule), else its power, never
+/// below 0. The engine and the bots' estimates both read this.
+pub fn combat_damage(power: i32, toughness: i32, by_toughness: bool) -> u32 {
+    (if by_toughness { toughness } else { power }).max(0) as u32
+}
+
 /// Whether `bit` of the spare byte is set on the object at `slot`.
 fn spare_bit(v: &View<'_>, slot: usize, bit: u8) -> bool {
     get(v, slot).is_some_and(|e| field(sig_of(&e), sig::SPARE, 8) as u8 & bit != 0)

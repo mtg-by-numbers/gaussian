@@ -204,14 +204,9 @@ pub(super) fn dealt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
 ) -> u32 {
-    let n = if cx.env.derive.prog.has_rules()
-        && (by_toughness(cx, u) || gx_state::mutant::on("toughness-damage-sticks"))
-    {
-        u.toughness
-    } else {
-        u.power
-    };
-    n.max(0) as u32
+    let rule = cx.env.derive.prog.has_rules()
+        && (by_toughness(cx, u) || gx_state::mutant::on("toughness-damage-sticks"));
+    chars::combat_damage(i32::from(u.power), i32::from(u.toughness), rule)
 }
 
 /// Whether a rule makes `u` assign combat damage by its toughness.
