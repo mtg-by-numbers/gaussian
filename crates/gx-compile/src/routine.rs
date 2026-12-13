@@ -130,6 +130,7 @@ pub mod counter;
 /// them, and what the 605.1a bit reads.
 #[derive(Clone, Debug, Default)]
 pub struct Compiled {
+    pub(super) closed: Vec<core::ops::Range<usize>>, // payments of closed `If` arms (`pay::close`)
     /// The ops.
     pub ops: Vec<Op>,
     /// One `ADD_MANA` constant per entry: (mana type, amount).
@@ -268,8 +269,7 @@ pub(crate) struct Text<'s> {
     /// True while a `Library::Search`'s found set in `s0` has not yet been
     /// consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
-    /// Each payment made by a pick among the cards a mill took
-    /// (`pay_chosen`): (effect index, register that says it was made).
+    /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.

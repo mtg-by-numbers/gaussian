@@ -16,6 +16,9 @@ group! {
     /// The hybrid symbols of a special action's cost are not announced, so
     /// each is paid with its first option unasked (wrong, CR 118.13c).
     SpecialActionHybridUnasked,
+    /// The hybrid symbols of a resolution payment are not announced, so each
+    /// is paid with its first option unasked (wrong, CR 118.13b).
+    PayHybridUnasked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +26,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CardCopyCastNotACast, "card-copy-cast-not-a-cast"),
     (M::RetargetJudgedAgainstOldSet, "retarget-judged-against-old-set"),
     (M::SpecialActionHybridUnasked, "special-action-hybrid-unasked"),
+    (M::PayHybridUnasked, "pay-hybrid-unasked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -46,6 +50,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.13c"],
         &["a-hybrid-symbol-of-a-special-action-is-chosen-just-before-paying"],
     ),
+    (
+        M::PayHybridUnasked,
+        &["118.13b"],
+        &["a-hybrid-symbol-of-a-resolution-cost-is-chosen-just-before-paying"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -53,4 +62,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CardCopyCastNotACast, "gx-core::control::cast"),
     (M::RetargetJudgedAgainstOldSet, "gx-core::control::cast"),
     (M::SpecialActionHybridUnasked, "gx-core::control::special"),
+    (M::PayHybridUnasked, "gx-core::exec::pay"),
 ];
