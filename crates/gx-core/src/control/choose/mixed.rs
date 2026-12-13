@@ -110,6 +110,10 @@ pub(super) fn source_zone(sl: &Slot, n: usize) -> bool {
     if gx_state::mutant::on("source-pick-battlefield-only") {
         return sl.zone == zone::battlefield(n) && sl.status & zone::status::PHASED_OUT == 0;
     }
+    // Engine point (CR 120.7): no object of the command zone is a source.
+    if gx_state::mutant::on("source-pick-no-command-zone") && sl.zone == zone::command(n) {
+        return false;
+    }
     match sl.zone {
         z if z == zone::battlefield(n) => sl.status & zone::status::PHASED_OUT == 0,
         z if z == zone::stack(n) => sl.stack_source == 0,

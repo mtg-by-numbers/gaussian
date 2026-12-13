@@ -135,7 +135,11 @@ where
             .with_a(src)
             .with_b(u32::from(link::DAMAGE_SEAT) | u32::from(mask) << 16));
     }
-    put(hit);
+    // Engine point (CR 120.3g): a toxic source's combat damage gives poison
+    // instead of its other results (no life lost).
+    if kw & chars::kw::TOXIC == 0 || !gx_state::mutant::on("toxic-damage-loses-no-life") {
+        put(hit);
+    }
     if kw & chars::kw::TOXIC != 0
         && ev.flags() & 1 != 0
         && let Some(e) = event(g, d, pcx, src_ch, ev, to as u8)?

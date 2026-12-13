@@ -108,6 +108,15 @@ impl Exec<'_> {
                     return Ok(());
                 };
                 let seat = Self::seat(g, who, pc, op)?;
+                // Engine point (CR 114.2): the emblem goes to the next seat, not to
+                // the player the effect names.
+                let seat = if gx_state::mutant::on("emblem-to-next-seat") {
+                    (usize::from(seat) + 1)
+                        .checked_rem(g.regions().n)
+                        .map_or(seat, |s| s as u8)
+                } else {
+                    seat
+                };
                 // CR 800.4a, 101.3: a seat that left the game creates no emblem.
                 if each::left(g, seat) {
                     self.kill(a);

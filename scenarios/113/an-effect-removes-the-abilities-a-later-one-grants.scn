@@ -7,7 +7,7 @@ source cr-rule 113.10c
 seats 2
 format duel
 tag layer ability
-def "Quick Fox" creature 2/1 keywords first-strike
+def "Quick Fox" creature 2/1 keywords first-strike vigilance
 def "Dull Gem" enchantment lose-abilities your-creatures
 def "Spark Gem" enchantment static grant first-strike your-creatures
 
@@ -28,6 +28,7 @@ p1 op MOVE @dull battlefield
 
 [expect]
 not-keyword @fox first-strike
+not-keyword @fox vigilance
 
 [actions]
 p1 op MOVE @spark battlefield
