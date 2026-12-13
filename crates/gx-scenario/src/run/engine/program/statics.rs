@@ -82,6 +82,11 @@ fn granted_protection(
 /// The packed count argument of a `pump-per` static, with its optional subtype
 /// and active mutation applied (CR 613.4c, 107.1a).
 fn pump_per_arg(arg: u64, sub: &str, ids: &mut Ids, m: Mutation) -> u64 {
+    let arg = crate::run::engine::mutant::cr_2xx_3xx_a::count(
+        arg,
+        gx_view::ce::part::COUNT_TYPES_NOT_SHIFT,
+        m,
+    );
     let base = match m {
         // CR 611.3a, 109.2: the set's "other" and "other than the host" are dropped.
         Mutation::CountOtherIgnored => {

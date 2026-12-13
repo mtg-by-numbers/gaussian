@@ -16,12 +16,12 @@ use gx_view::ce::part::{
 const PART: &str = include_str!("../src/ce/part.rs");
 const FORWARD: &str = include_str!("../src/ce/part/forward.rs");
 
-/// The per-area groups the trait body is assembled from: each is one file under
-/// `part/program/` holding a `macro_rules! items` the trait body invokes as
-/// `program::<name>::items!();`.
+/// The per-area groups of the trait body: each is a file under `part/program/` holding
+/// a `macro_rules! items` the trait invokes as `program::<name>::items!();`.
 const GROUPS: &[(&str, &str)] = &[
     ("dungeon", include_str!("../src/ce/part/program/dungeon.rs")),
     ("levels", include_str!("../src/ce/part/program/levels.rs")),
+    ("once", include_str!("../src/ce/part/program/once.rs")),
     (
         "protection",
         include_str!("../src/ce/part/program/protection.rs"),
@@ -532,15 +532,14 @@ impl Program for NonDefault {
     fn has_player_rules(&self) -> bool {
         true
     }
-    fn has_play_permits(&self) -> bool {
-        true
-    }
-    fn has_retain_mana(&self) -> bool {
-        true
-    }
-    fn has_mana_spent(&self) -> bool {
-        true
-    }
+    #[rustfmt::skip]
+    fn has_play_permits(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn has_retain_mana(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn has_mana_spent(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn has_spell_copy(&self) -> bool { true }
     fn player_rules(&self, _: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
         &SAMPLE_PLAYER_RULES
     }
@@ -714,6 +713,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_play_permits());
     assert!(p.has_retain_mana());
     assert!(p.has_mana_spent());
+    assert!(p.has_spell_copy());
     assert_eq!(p.player_rules(1, 0), &SAMPLE_PLAYER_RULES);
     assert!(p.cant_be_countered(1, 0));
     assert!(p.has_class_levels());

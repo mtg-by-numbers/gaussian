@@ -468,3 +468,51 @@ fn a_first_loss_in_their_turn_carries_the_event_turn_flag() {
         Some(tally::LIFE_LOST | tally::EVENT_TURN)
     );
 }
+
+/// The rows of one printed "or" trigger with "only once each turn" share one
+/// limit (CR 603.2h, 603.2c): each row after the first says it has the limit of
+/// the row before it. Another body, a plain row between them, or a first row
+/// does not.
+#[test]
+fn the_rows_of_one_limited_or_trigger_share_the_limit() {
+    let once = |ev: TriggerEvent, body: Body| Ability::Triggered {
+        event: TriggerEvent::OnceEachTurn(Box::new(ev)),
+        body,
+    };
+    let gain = TriggerEvent::GainsLife(PlayerSet::One(PlayerRef::You));
+    let draw = TriggerEvent::Draws(PlayerSet::One(PlayerRef::You));
+    let mut other = you_gain_one();
+    other.effects.push(Effect::GainLife(
+        PlayerSet::One(PlayerRef::You),
+        Value::Fixed(2),
+    ));
+    let flags = |abilities: Vec<Ability>| -> Vec<bool> {
+        let card = Card {
+            types: vec![CardType::Enchantment],
+            abilities,
+            ..Card::default()
+        };
+        let r = layout::compile(&card, &Subtypes::default()).expect("compiles");
+        r.triggers.iter().map(|t| t.once_with_prev).collect()
+    };
+    let plain = Ability::Triggered {
+        event: gain.clone(),
+        body: you_gain_one(),
+    };
+    assert_eq!(
+        flags(vec![
+            once(gain.clone(), you_gain_one()),
+            once(draw.clone(), you_gain_one()),
+            once(gain.clone(), other.clone()),
+        ]),
+        [false, true, false]
+    );
+    assert_eq!(
+        flags(vec![
+            once(gain.clone(), you_gain_one()),
+            plain,
+            once(draw, you_gain_one()),
+        ]),
+        [false, false, false]
+    );
+}

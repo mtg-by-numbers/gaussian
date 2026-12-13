@@ -67,7 +67,13 @@ pub fn reset_transient(old: &Slot, from: ZoneKind, to: ZoneKind) -> Slot {
     // CR 110.2a, 608.3: a resolving permanent spell enters under its spell's
     // controller (110.2); any other move makes a new object its owner controls.
     let flip = old.zone == NONE && crate::mutant::on("created-controlled-by-another-seat");
-    let who = if spell { old.controller() } else { old.owner() };
+    let kept = matches!(from, ZoneKind::Battlefield)
+        && crate::mutant::on("controller-kept-off-battlefield");
+    let who = if spell || kept {
+        old.controller()
+    } else {
+        old.owner()
+    };
     s.set_controller(who ^ u8::from(flip));
     s.origin = old.origin;
     // Physical commander marker (bits 0-1, D20, CR 903.3) stays; transient

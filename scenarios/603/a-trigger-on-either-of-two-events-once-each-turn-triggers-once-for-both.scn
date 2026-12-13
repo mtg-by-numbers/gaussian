@@ -1,0 +1,84 @@
+# A creature card (Oracle id 75810ce7) has one ability that surveils when it
+# enters or when its controller gains life, limited to once each turn (CR
+# 603.2h). It is one ability with one limit: entering triggers it, and gaining
+# life in the same turn does not; gaining life in a later turn triggers it
+# again. A copy another seat controls has a limit of its own. The event counts
+# are totals since the start.
+scenario a-trigger-on-either-of-two-events-once-each-turn-triggers-once-for-both
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger life oracle multiplayer
+def "Stand-in Pilot" oracle 75810ce7-328c-4512-8e36-fd3badbd3997
+
+[setup]
+card p1 hand "Stand-in Pilot" as @a
+card p2 battlefield "Stand-in Pilot" as @b
+mana p1 {1}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# It enters: one trigger; gaining life the same turn adds none.
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+events TriggerPend 1
+
+[actions]
+p1 op GAIN_LIFE p1 2
+p1 op GAIN_LIFE p1 2
+
+[expect]
+events TriggerPend 1
+
+# The other copy has its own limit: its controller's gain triggers it once.
+[actions]
+p1 op GAIN_LIFE p2 2
+p1 op GAIN_LIFE p2 2
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+
+# The next turn a gain triggers each of them once more, never twice.
+[actions]
+p1 pass-to p2 upkeep
+p2 op GAIN_LIFE p1 2
+p2 op GAIN_LIFE p1 2
+p2 op GAIN_LIFE p2 2
+p2 op GAIN_LIFE p2 2
+
+[expect]
+events TriggerPend 4

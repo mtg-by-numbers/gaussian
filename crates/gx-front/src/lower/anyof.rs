@@ -4,7 +4,8 @@
 //! per alternative. One occurrence triggers an ability once (CR 603.2c), so
 //! the split is sound only when no occurrence matches two alternatives:
 //! [`overlap`] decides that, and a pair it cannot prove disjoint refuses
-//! `shape:any of overlap`.
+//! `shape:any of overlap`. A limit on the whole ability ("only once each turn")
+//! stays on each row, and `gx-compile::layout` makes the rows one limit (CR 603.2h).
 //!
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -18,7 +19,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/8";
+pub const VERSION: &str = "anyof/9";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -34,9 +35,6 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     }
     if k == "Filtered" {
         let alts = filtered(alts)?;
-        if let Err(e) = unshared(x) {
-            return Some(Err(e));
-        }
         return Some(split(x, &alts));
     }
     let alts = alts.arr().filter(|v| k == "AnyOf" && !v.is_empty())?;
@@ -50,27 +48,6 @@ fn triggered(a: &Value) -> Option<&Value> {
         a = args(a).get("ability")?;
     }
     (kind(a) == Some("Triggered")).then(|| args(a))
-}
-
-/// [`unshared`] for the ability `a` given to an object.
-pub(super) fn unshared_given(a: &Value) -> Result<(), Refusal> {
-    triggered(a).map_or(Ok(()), unshared)
-}
-
-/// "Once each turn" over several events is one limit of the one ability (CR
-/// 603.2h). Split, each event would have a limit of its own, so a limit on the
-/// trigger `x` refuses here, for one under a condition and one given to an
-/// object.
-fn unshared(x: &Value) -> Result<(), Refusal> {
-    let limited = |k: &str| {
-        x.get("limits")
-            .and_then(|l| l.get(k))
-            .is_some_and(|v| !v.is_null())
-    };
-    if limited("per_turn") || limited("total") {
-        return Err(shape("any of shared limit"));
-    }
-    Ok(())
 }
 
 /// "Whenever A or B, under a condition on the event" (`Filtered { c, AnyOf

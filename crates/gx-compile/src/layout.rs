@@ -194,6 +194,10 @@ pub struct TriggerRow {
     /// #4400), by index: a local id is `tally::watch_local(index)`. The
     /// program's link rewrites the ids and empties the list.
     pub watches: Vec<gx_prog::spell::tally::Watch>,
+    /// Its "this ability triggers only once each turn" limit (CR 603.2h) is
+    /// the previous row's: the two are events of one printed ability
+    /// (`Program::once_with_prev`).
+    pub once_with_prev: bool,
 }
 
 impl Default for TriggerRow {
@@ -223,6 +227,7 @@ impl Default for TriggerRow {
             copy_excepts: Vec::new(),
             copy_names: Vec::new(),
             watches: Vec::new(),
+            once_with_prev: false,
         }
     }
 }
@@ -436,6 +441,18 @@ impl Row {
                 .tapped_if
                 .as_ref()
                 .is_some_and(|pair| pair.iter().any(cond_cf))
+    }
+
+    /// Whether any routine of this face copies a stack object
+    /// (`Program::has_spell_copy`, CR 707.10).
+    pub fn copies_spell(&self) -> bool {
+        let has = |ops: &[Op]| {
+            ops.iter()
+                .any(|op| op.opcode == gx_prog::op::Opcode::CopyStackObject as u8)
+        };
+        has(&self.ops)
+            || self.abilities.iter().any(|a| has(&a.ops))
+            || self.triggers.iter().any(|t| has(&t.ops))
     }
 
     /// Whether any routine, trigger condition or entry modifier of this face

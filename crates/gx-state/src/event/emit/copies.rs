@@ -19,6 +19,14 @@
 //! runs in a game that copies nothing.
 
 use super::*;
+use crate::store::d06_layers::ChEntry;
+
+/// `CopyStack.cause` values.
+pub mod copy_cause {
+    /// The original has left the stack: `c` is the LKI row that holds its
+    /// image (`SPELL` entries, CR 608.2h) and `b` the object it was.
+    pub const HELD: u8 = 1;
+}
 
 /// The fields a copy takes from its original.
 #[derive(Clone, Copy)]
@@ -35,6 +43,11 @@ struct Original {
     base: u32,
     targets: Option<(usize, usize)>,
     choices: Option<(usize, usize)>,
+    /// The words of an original that left the stack, which the runs above
+    /// read instead of the store's pools.
+    image: Option<triggers::SpellImage>,
+    /// The facts word an original that left the stack had (D-ARCH1).
+    facts: u64,
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -43,21 +56,35 @@ impl<B: MarkOps> Regions<'_, B> {
     pub(super) fn fold_copy_stack(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::CopyStack;
         let s = self.seat(ev, k)?;
-        let src = self.live(ev.b)?;
         let si = ObjRef::from_u32(ev.a).slot as usize;
         let stack = zone::stack(self.n);
-        let o = self.original(src, stack).ok_or(EmitError::BadOperand(k))?;
-        if si >= self.slots.len() || si == src {
+        let held = ev.cause & copy_cause::HELD != 0;
+        // CR 608.2h: a spell that left the stack is copied as it last was.
+        let (src, o) = if held {
+            (None, self.original_held(ev.c() as usize))
+        } else {
+            let src = self.live(ev.b)?;
+            (Some(src), self.original(src, stack))
+        };
+        let o = o.ok_or(EmitError::BadOperand(k))?;
+        if si >= self.slots.len() || Some(si) == src {
             return Err(EmitError::BadOperand(k));
         }
-        let group = triggers::ability_group(self.slots, self.choices, src);
-        let group_off = triggers::ability_group_word_offset(self.slots, self.choices, src);
-        let lki = self.copy_lki_deltas(src, group)?;
+        let group = src.and_then(|x| triggers::ability_group(self.slots, self.choices, x));
+        let group_off =
+            src.and_then(|x| triggers::ability_group_word_offset(self.slots, self.choices, x));
+        let lki = match src {
+            Some(x) => self.copy_lki_deltas(x, group)?,
+            None => triggers::LkiDeltas::EMPTY,
+        };
         let plan = self.plan_move(si as u16, zone::NONE, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
         // CR 707.10: a copy keeps the choices made casting the original, the
         // carried bits of its facts word (D-ARCH1, 01 "Facts word").
-        let facts = self.facts_copy_save(si, src, ev.batch)?;
+        let facts = match src {
+            Some(x) => self.facts_copy_save(si, x, ev.batch)?,
+            None => self.facts_copy_word_save(si, o.facts, ev.batch)?,
+        };
         // The copy's runs: found and journalled before any write.
         let targets = match o.targets {
             Some((first, n)) => {
@@ -99,7 +126,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let r = self
             .parts()
             .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
-        self.copy_runs(si, targets, choices);
+        self.copy_runs(si, targets, choices, o.image.as_ref());
         if let Some((from, at, n, has_lki)) = group_run {
             for i in 0..n {
                 let v = self.targets.get(from + i).copied().unwrap_or(ObjRef::NONE);
@@ -117,15 +144,42 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.copy_lki_put(&lki, o.base);
         self.facts_copy_put(si, facts);
-        let ctl = self.copy_controller(src, s as u8);
-        let sl = self.slots.get_mut(si).ok_or(EmitError::BadOperand(k))?;
+        let ctl = src.map_or(s as u8, |x| self.copy_controller(x, s as u8));
+        self.copy_fields(si, &o, ctl, s as u8, held)?;
+        Ok((
+            r,
+            Touched {
+                slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// Sets the fields slot `si` takes from `o` as a copy controlled by `ctl`
+    /// and owned by `seat` (CR 707.10, 608.2h).
+    fn copy_fields(
+        &mut self,
+        si: usize,
+        o: &Original,
+        ctl: u8,
+        seat: u8,
+        held: bool,
+    ) -> Result<(), EmitError> {
+        let sl = self
+            .slots
+            .get_mut(si)
+            .ok_or(EmitError::BadOperand(K::CopyStack))?;
         sl.card = o.card;
         sl.face = match crate::mutant::on("copy-spell-face-dropped") {
             true => 0,
             false => o.face,
         };
         sl.cast_as = o.cast_as;
-        sl.cast_x = o.cast_x;
+        // Engine point: a copy of a spell that left the stack loses its X.
+        sl.cast_x = match held && crate::mutant::on("departed-spell-loses-x") {
+            true => 0,
+            false => o.cast_x,
+        };
         sl.cast_flags = o.cast_flags;
         // CR 707.10: a copy of a triggered ability has the original's event.
         if o.stack_source != 0 {
@@ -135,15 +189,20 @@ impl<B: MarkOps> Regions<'_, B> {
         sl.stack_ability = o.stack_ability;
         sl.base = o.base;
         sl.status |= status::COPY;
-        sl.set_owner(s as u8);
+        sl.set_owner(seat);
         sl.set_controller(ctl);
-        Ok((
-            r,
-            Touched {
-                slot: Some(si as u16),
-                ..Touched::default()
-            },
-        ))
+        Ok(())
+    }
+
+    /// Whether the original of `CopyStack` `ev` is still there to copy: a
+    /// live stack object, or the LKI row with the image of one that left it
+    /// (CR 608.2h).
+    pub(super) fn copy_resolves(&self, ev: &Event) -> bool {
+        if ev.cause & copy_cause::HELD == 0 {
+            return self.live(ev.b).is_ok();
+        }
+        self.lki_used(ev.c() as usize)
+            .is_some_and(|l| triggers::lki_row_spell(l, self.lki_spill).is_some())
     }
 
     /// The controller of a copy seat `seat` puts on the stack: that seat
@@ -178,6 +237,35 @@ impl<B: MarkOps> Regions<'_, B> {
             base,
             targets: stack_word::run(s.targets_at),
             choices: stack_word::run(s.choice_at),
+            image: None,
+            facts: 0,
+        })
+    }
+
+    /// What a copy of the spell LKI row `row` holds takes (CR 608.2h,
+    /// 707.10): its card, face and patch from the row's copied
+    /// characteristics, the rest from its `SPELL` image. None when the row is
+    /// not in use or holds no image.
+    fn original_held(&self, row: usize) -> Option<Original> {
+        let l = self.lki_used(row)?;
+        let img = triggers::lki_row_spell(l, self.lki_spill)?;
+        let at = core::mem::offset_of!(ChEntry, copy);
+        let base = u32::from_le_bytes(l.chars_copy.get(at..at + 4)?.try_into().ok()?);
+        let runs = |n: usize| (n != 0).then_some((0, n));
+        Some(Original {
+            card: base as u16,
+            face: (base >> 16) as u8,
+            cast_as: img.cast_as,
+            cast_x: img.cast_x,
+            cast_flags: img.cast_flags,
+            amount: 0,
+            stack_source: 0,
+            stack_ability: img.routine,
+            base,
+            targets: runs(img.targets().len()),
+            choices: runs(img.choices().len()),
+            image: Some(img),
+            facts: triggers::lki_row_facts(l, self.lki_spill).unwrap_or(0),
         })
     }
 
@@ -253,10 +341,17 @@ impl<B: MarkOps> Regions<'_, B> {
         si: usize,
         targets: Option<(usize, usize, usize)>,
         choices: Option<(usize, usize, usize)>,
+        image: Option<&triggers::SpellImage>,
     ) {
         if let Some((from, at, n)) = targets {
             for i in 0..n {
-                let v = self.targets.get(from + i).copied().unwrap_or(ObjRef::NONE);
+                let v = match image {
+                    Some(m) => m
+                        .targets()
+                        .get(i)
+                        .map_or(ObjRef::NONE, |&w| ObjRef::from_u32(w)),
+                    None => self.targets.get(from + i).copied().unwrap_or(ObjRef::NONE),
+                };
                 if let Some(t) = self.targets.get_mut(at + i) {
                     *t = v;
                 }
@@ -266,7 +361,10 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         if let Some((from, at, n)) = choices {
             for i in 0..n {
-                let v = self.choices.get(from + i).copied().unwrap_or(0);
+                let v = match image {
+                    Some(m) => m.choices().get(i).copied().unwrap_or(0),
+                    None => self.choices.get(from + i).copied().unwrap_or(0),
+                };
                 if let Some(w) = self.choices.get_mut(at + i) {
                     *w = v;
                 }

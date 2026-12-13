@@ -426,9 +426,19 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return EntryMatch::Fold;
     }
     // CR 603.2h: a once-each-turn row that fired this turn is spent (once a batch below).
+    // CR 603.2h: the events of one printed ability share the limit, so a row of
+    // its group that fired this turn, or that is matched in this batch, spends it.
     if e.flags & flags::ONCE_EACH_TURN != 0 {
         let turn = turn_no(g);
-        if turn != 0 && last_turn(g, e.source, e.ability) == Some(turn) {
+        let group = group::limit_group(prog, e.ability);
+        if turn != 0
+            && group
+                .clone()
+                .any(|a| last_turn(g, e.source, a) == Some(turn))
+        {
+            return EntryMatch::None;
+        }
+        if group::limit_mate_taken(g, idx, e, group, (batch, m)) {
             return EntryMatch::None;
         }
     }

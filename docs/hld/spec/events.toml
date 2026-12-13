@@ -692,7 +692,7 @@ ordinal = 76
 name = "CopyStack"
 group = "stack"
 writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "KNOWN", "CONTROLLER", "CONTROL", "CHARS_BASE", "LKI", "DESIGNATION"]
-payload = [{ operand = "a", width = 32, means = "new obj (a free slot)" }, { operand = "b", width = 32, means = "the copied stack object" }, { operand = "seat", width = 4, means = "the copy's controller and owner" }]
+payload = [{ operand = "a", width = 32, means = "new obj (a free slot)" }, { operand = "b", width = 32, means = "the copied stack object" }, { operand = "seat", width = 4, means = "the copy's controller and owner" }, { operand = "c", width = 24, means = "cause bit 0 set: the LKI row that holds the original's image" }, { operand = "cause", width = 8, means = "bit 0: the original has left the stack and `b` is the object it was; its image is the `SPELL` entries of LKI row `c` (608.2h)" }]
 names = "copy a spell or ability on the stack (707.10, 707.10b): the copy keeps the original's card, face, cast-as mode, X, modes and targets; not cast (707.10); a copied triggered ability takes its own reference to each LKI row it names (D17); the copy takes the original's facts word bits 0 to 27, the choices made casting it (707.10, D-ARCH1)"
 
 [[kind]]

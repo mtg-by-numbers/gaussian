@@ -1,0 +1,82 @@
+# An ability that copies the spell that triggered it still copies it when the
+# spell was countered first: the copy is made from the spell as it last was on
+# the stack (CR 608.2h, 707.10), with its X, its mode and both targets, and its
+# controller may choose new targets (CR 707.10c). The copy was never cast, so
+# the trigger does not hear it (CR 707.10).
+scenario a-spell-that-left-the-stack-is-copied-as-it-last-was
+cites 707.10 707.10c 608.2h
+source cr-rule 707.10
+seats 4
+format commander
+tag copy stack trigger
+def "Mirror Prism" enchantment triggered cast "FOR_EACH_OBJ r0, #0, #3; COPY_STACK_OBJECT r1, r0, ctx.controller; NEXT #0; RET" filter "event-group" filter "instant in-stack"
+def "Twin Surge" instant cost {R} x modes 2 target player target player does "MODE r2; LOSE_LIFE r0, ctx.x; LOSE_LIFE r1, r2; RET"
+def "Hush Snare" instant cost {U} target spell does "COUNTER r0; RET"
+
+[setup]
+card p1 battlefield "Mirror Prism"
+card p1 hand "Twin Surge" as @surge
+card p2 hand "Hush Snare" as @snare
+mana p1 {R}{1}{1}{1}
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The spell is cast with X = 3 and its second mode, at two other players; it
+# is countered while the trigger waits on the stack.
+[actions]
+p1 cast @surge x 3 mode 1 target p3 target p4
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 cast @snare target @surge
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @surge graveyard
+zone @snare graveyard
+
+# The trigger resolves: the copy is on the stack, and its controller is asked
+# about new targets.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+# It takes a new first target and keeps the second one it had last.
+[actions]
+p1 choose target p2
+p1 choose target p4
+
+[expect]
+zone @surge graveyard
+events CastCommitted 2
+
+# The copy resolves with X = 3 and the second mode: the new target loses 3, the
+# kept one loses 2, and the one the countered original had at first loses
+# nothing.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p3 40
+life p4 38
+events CastCommitted 2

@@ -52,6 +52,8 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
 
 /// Applies `token-kind` row mutations for a single predefined token def.
 fn mutate_kind(kind: &str, d: &Def, mutation: Mutation, row: &mut Row) -> Result<(), String> {
+    let first = row.abilities.first_mut().map(|a| &mut a.cost);
+    crate::run::engine::mutant::cr_1xx_a::token_kind_cost(kind, mutation, first);
     // CR 111.10w broken: a Vibranium token loses indestructible.
     if mutation == Mutation::Pb13b(MPb::PredefinedTokenWrong) && kind == "Vibranium" {
         row.face.keywords &= !gx_view::chars::kw::INDESTRUCTIBLE;

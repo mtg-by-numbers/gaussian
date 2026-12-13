@@ -306,6 +306,7 @@ impl Program for OracleBook {
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_faces(&self) -> bool;
         fn has_mana_spent(&self) -> bool;
+        fn has_spell_copy(&self) -> bool;
         fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>>;
         fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_triggers(&self) -> bool;
@@ -337,6 +338,7 @@ impl Program for OracleBook {
         fn mode_costs(&self, routine: u16) -> &[gx_prog::spell::Pips];
         fn mode_same(&self, routine: u16) -> u32;
         fn mode_history(&self, routine: u16) -> u8;
+        fn once_with_prev(&self, routine: u16) -> bool;
         fn trigger_cond_members(&self, routine: u16) -> [Cond; 2];
         fn has_hand_abilities(&self) -> bool;
         fn has_any_player_abilities(&self) -> bool;

@@ -244,9 +244,14 @@ fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     stack_empty: bool,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    // Engine point (CR 116.2a): a land is listed over a spell on the stack.
+    let stack_empty = stack_empty || gx_state::mutant::on("land-play-over-a-spell");
     match (stack_empty, super::any_face_down(cx)) {
         (true, true) => super::list_with_lands(cx, seat, sink),
         (true, false) => land::list_empty_stack(cx, seat, sink),
+        // Engine point (CR 117.1c): a face-down creature turns up only on an
+        // empty stack.
+        (false, true) if gx_state::mutant::on("face-up-needs-an-empty-stack") => Ok(()),
         (false, true) => super::try_list(cx, seat, sink),
         (false, false) => Ok(()),
     }

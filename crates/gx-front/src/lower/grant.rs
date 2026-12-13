@@ -50,7 +50,6 @@ pub(super) fn expand(
     if kind(c) == Some("GrantAbility")
         && let Some(abs) = super::anyof::abilities(args(c))
     {
-        super::anyof::unshared_given(args(c))?;
         let mut abs = abs?;
         if crate::toggle::on("given-or-trigger-first-event-only") {
             abs.truncate(1);

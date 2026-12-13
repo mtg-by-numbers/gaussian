@@ -220,7 +220,12 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         if v > 1 || (v == 1 && !can_pay_single(cx, seat, o, spell, &rec, &pay)?) {
             return Err(StepError::OutOfRange);
         }
-        if v == 1 {
+        // Engine point (CR 118.8b): a kicker that can be paid is paid, however
+        // the caster answers.
+        let forced = v == 0
+            && gx_state::mutant::on("kicker-paid-unasked")
+            && can_pay_single(cx, seat, o, spell, &rec, &pay)?;
+        if v == 1 || forced {
             prev | casting::kick::bit(idx)
         } else {
             prev

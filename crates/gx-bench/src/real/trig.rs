@@ -75,6 +75,15 @@ impl RealBook {
             .map_or(gx_prog::spell::Cond::NONE, |t| t.cond)
     }
 
+    /// Whether the row of `routine` shares its once-each-turn limit with the
+    /// row before it (`Program::once_with_prev`; CR 603.2h).
+    pub(super) fn once_with_prev_of(&self, routine: u16) -> bool {
+        routine
+            .checked_sub(TRIGGERS)
+            .and_then(|k| self.row(k / 8)?.triggers.get(usize::from(k % 8)))
+            .is_some_and(|t| t.once_with_prev)
+    }
+
     /// The members of that row's compound `cond`
     /// (`Program::trigger_cond_members`; CR 603.4).
     pub(super) fn trigger_members_of(&self, routine: u16) -> [gx_prog::spell::Cond; 2] {

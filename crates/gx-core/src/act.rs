@@ -98,7 +98,7 @@ use shuffle::ShuffleSource;
 pub mod observe;
 
 pub(crate) use lki::{
-    ability_source_lki, held_lki, held_lki_counters, held_lki_owner, lki_card_slot,
+    ability_source_lki, held_lki, held_lki_counters, held_lki_owner, held_spell_row, lki_card_slot,
     pending_source_lki,
 };
 
@@ -506,7 +506,9 @@ where
             k += 1;
         }
     };
-    let minus = kw & (chars::kw::INFECT | chars::kw::WITHER) != 0;
+    // Engine point (CR 120.3e): damage from any source is dealt as -1/-1 counters.
+    let minus = kw & (chars::kw::INFECT | chars::kw::WITHER) != 0
+        || (t & ty::CREATURE != 0 && gx_state::mutant::on("damage-dealt-as-counters"));
     if t & ty::CREATURE != 0 && minus {
         let c = u32::from(counter::MINUS_ONE) | n.min(0xFFFF) << 8;
         put(Event::new(K::AddCounters, ev.batch).with_a(to).with_c(c));
@@ -518,7 +520,11 @@ where
                 .with_b(src)
                 .with_flags(1));
         }
-    } else if t == 0 || t & ty::CREATURE != 0 {
+    } else if t == 0
+        || t & ty::CREATURE != 0
+        // Engine point (CR 120.1a): any permanent is dealt damage.
+        || gx_state::mutant::on("damage-marks-any-permanent")
+    {
         let dt = u8::from(kw & chars::kw::DEATHTOUCH != 0);
         put(Event::new(K::MarkDamage, ev.batch)
             .with_a(to)
@@ -526,7 +532,11 @@ where
             .with_c(n)
             .with_flags(dt));
     }
-    if t & (ty::PLANESWALKER | BATTLE) != 0 {
+    // Engine point (CR 120.3h): damage to a battle marks damage and leaves its
+    // defense counters.
+    if t & (ty::PLANESWALKER | BATTLE) != 0
+        && !(t & BATTLE != 0 && gx_state::mutant::on("battle-damage-keeps-defense"))
+    {
         let c = u32::from(counter::LOYALTY + u8::from(t & BATTLE != 0)) | n.min(0xFFFF) << 8;
         put(Event::new(K::RemoveCounters, ev.batch).with_a(to).with_c(c));
     }

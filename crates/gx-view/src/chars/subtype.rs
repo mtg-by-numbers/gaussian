@@ -273,7 +273,15 @@ pub fn candidate(
     f: &pf::Filter,
     slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
 ) -> Candidate {
-    let sig = u128::from_le_bytes(e.signature);
+    let mut sig = u128::from_le_bytes(e.signature);
+    // Test-only wrong engine (CR 205.2b): a type test reads one card type.
+    if gx_state::mutant::on("type-filter-reads-last-type") {
+        let t = (sig >> pf::sig::TYPES) & 0xFFFF;
+        if t != 0 {
+            let last = 1u128 << (127 - t.leading_zeros());
+            sig = sig & !(0xFFFFu128 << pf::sig::TYPES) | last << pf::sig::TYPES;
+        }
+    }
     Candidate {
         sig,
         power: e.power,

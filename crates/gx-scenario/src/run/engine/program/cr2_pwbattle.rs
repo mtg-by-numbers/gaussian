@@ -136,12 +136,22 @@ pub(super) fn row(
         && row.face.types & PLANESWALKER != 0
         && mutation != Mutation::Cr2Pwbattle(M::NoLoyaltyEntry)
     {
+        let n = crate::run::engine::mutant::cr_2xx_3xx_a::printed(
+            n,
+            row.face.mana_value,
+            (true, mutation),
+        );
         push_counter(&mut row.entry, obj::LOYALTY, n)?;
     }
     if let Some(n) = w.defense
         && row.face.types & BATTLE != 0
         && mutation != Mutation::Cr2Pwbattle(M::NoDefenseEntry)
     {
+        let n = crate::run::engine::mutant::cr_2xx_3xx_a::printed(
+            n,
+            row.face.mana_value,
+            (false, mutation),
+        );
         push_counter(&mut row.entry, obj::DEFENSE, n)?;
     }
     for (name, n) in &w.enters_with {
