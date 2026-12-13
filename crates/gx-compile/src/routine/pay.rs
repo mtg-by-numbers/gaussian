@@ -155,6 +155,9 @@ fn leg(part: &CostPart, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<spel
             filter: f,
             random: true,
         } => crate::layout::parts::random_discard(*count, f, st)?,
+        // CR 107.14, 118.3, 118.12: energy counters off the payer, as an
+        // activation's cost takes them (`gx-core` `activate::costs::energy`).
+        CostPart::PayEnergy(_) => crate::layout::parts::leg(part, st)?,
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
             kind: leg::LIFE,
             n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,

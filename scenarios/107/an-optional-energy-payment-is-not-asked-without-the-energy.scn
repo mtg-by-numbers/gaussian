@@ -1,0 +1,40 @@
+# Four seats. The same real creature (Oracle id
+# ea34ec71-2f3b-4119-937d-4629cbf7ac5e) with one energy held: the two it asks
+# for cannot be paid in full, so no question is posed, nothing is paid and no
+# card is drawn (CR 107.14, 118.3, 118.12).
+scenario an-optional-energy-payment-is-not-asked-without-the-energy
+cites 107.14 118.3 118.12
+source cr-rule 107.14
+seats 4
+format commander
+tag trigger energy cost oracle multiplayer
+def "Stand-in Rogue" oracle ea34ec71-2f3b-4119-937d-4629cbf7ac5e
+
+[setup]
+card p1 battlefield "Stand-in Rogue" as @rogue
+energy p1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+energy p1 1
+count p1 hand 0
+life p1 40
+count p1 stack 0

@@ -1,0 +1,45 @@
+# Four seats. A real creature (Oracle id ea34ec71-2f3b-4119-937d-4629cbf7ac5e)
+# has an upkeep trigger that lets its controller pay two energy for a card at
+# the cost of one life. Holding three, the controller is asked and agrees: two
+# counters leave (CR 107.14), one stays, a card is drawn and one life is lost
+# (CR 118.12).
+scenario a-real-optional-energy-payment-takes-what-it-names
+cites 107.14 118.12
+source cr-rule 107.14
+seats 4
+format commander
+tag trigger energy cost oracle multiplayer
+def "Stand-in Rogue" oracle ea34ec71-2f3b-4119-937d-4629cbf7ac5e
+
+[setup]
+card p1 battlefield "Stand-in Rogue" as @rogue
+energy p1 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+energy p1 1
+count p1 hand 1
+life p1 39
