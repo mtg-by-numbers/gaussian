@@ -374,14 +374,16 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::BecomesTarget => (EventKind::Act, 0),
         }
     };
-    // CR 603.6c, 603.10a: a card's own "put into a graveyard from anywhere" row
-    // is a leaves-the-battlefield ability when the card goes from the
-    // battlefield, so it looks back; the same row about any other card does not.
-    let own_move = t.on == On::ToGraveyard
-        && t.this & gx_prog::spell::this::RELATION_MASK == gx_prog::spell::this::SOURCE;
+    // CR 603.6c: a card's own "put into a graveyard from anywhere" row is never
+    // a leaves-the-battlefield ability, even from the battlefield: it reads the
+    // card where it is after the event and does not look back (603.10a).
     // Engine point (CR 603.6c): every "put into a graveyard" row looks back.
     let wrong = t.on == On::ToGraveyard && gx_state::mutant::on("to-graveyard-looks-back");
-    let mut f = if t.on.looks_back() || own_move || wrong {
+    // Engine point (CR 603.6c): a card's own row looks back from the battlefield.
+    let own = t.on == On::ToGraveyard
+        && t.this & gx_prog::spell::this::RELATION_MASK == gx_prog::spell::this::SOURCE
+        && gx_state::mutant::on("to-graveyard-own-looks-back");
+    let mut f = if t.on.looks_back() || wrong || own {
         flags::LOOK_BACK
     } else {
         0
