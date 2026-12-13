@@ -29,3 +29,12 @@ fn myriad_exile_ids_are_the_engine_ones() {
         1 << 7 | gx_state::event::EventKind::StepBegin as u16 | step << 8
     );
 }
+
+/// Encore's end-step sacrifice (CR 702.141a): the engine's routine id.
+#[test]
+fn encore_sacrifice_id_is_the_engine_one() {
+    assert_eq!(
+        gx_compile::mech::encore::ROUTINE,
+        gx_core::marks::routine::ENCORE_SAC
+    );
+}

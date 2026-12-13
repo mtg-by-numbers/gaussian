@@ -56,6 +56,12 @@ pub fn combat_damage(power: i32, toughness: i32, by_toughness: bool) -> u32 {
     (if by_toughness { toughness } else { power }).max(0) as u32
 }
 
+/// Whether an effect says the object attacks a named player if able
+/// (CR 508.1d): bit 5 of the signature's spare byte.
+pub fn attack_player(v: &View<'_>, slot: usize) -> bool {
+    spare_bit(v, slot, ch_flag::spare::ATTACK_PLAYER)
+}
+
 /// Whether `bit` of the spare byte is set on the object at `slot`.
 fn spare_bit(v: &View<'_>, slot: usize, bit: u8) -> bool {
     get(v, slot).is_some_and(|e| field(sig_of(&e), sig::SPARE, 8) as u8 & bit != 0)

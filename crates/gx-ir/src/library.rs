@@ -380,4 +380,16 @@ pub enum Library {
         /// The result register the found cards are kept in.
         into: u8,
     },
+    // SIGN: #4769 PR 1, appended
+    /// `player` reveals the top `n` cards of their library (CR 701.20a): every
+    /// seat sees each, and each stays in the library (CR 701.20b). The cards are
+    /// the instruction's own set, read by a later `ObjSet::Moved(i)` or
+    /// `ObjSet::MovedWhere(i, filter)`, as they are wherever they have gone
+    /// (CR 608.2c, 400.7); an empty library reveals none.
+    RevealTop {
+        /// Whose library.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: u8,
+    },
 }

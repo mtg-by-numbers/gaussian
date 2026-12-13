@@ -1,0 +1,42 @@
+# Four seats. A real creature (Oracle id 2068185c-1b50-47d0-aa3f-bf505d199428): at
+# your upkeep, reveal the top card, put it into your hand and lose life equal to its
+# mana value. p1's top card is a real creature card worth three (Oracle id
+# 67330f45-d08c-4fe2-8ae3-8d18939c512a), under it a real basic land (Oracle id
+# 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d): p1 loses 3, and the land stays on top.
+scenario you-lose-life-equal-to-the-mana-value-of-the-card-now-in-your-hand
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger zone life oracle multiplayer
+def "Gambler Stand-in" oracle 2068185c-1b50-47d0-aa3f-bf505d199428
+def "Stub Gorger" oracle 67330f45-d08c-4fe2-8ae3-8d18939c512a
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Gambler Stand-in"
+card p1 library "Stub Gorger" as @top
+card p1 library "Plain Forest" as @next
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top hand
+zone @next library
+count p1 hand 1
+life p1 37
+life p2 40

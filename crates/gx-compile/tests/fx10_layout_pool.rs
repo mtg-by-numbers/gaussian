@@ -32,7 +32,8 @@ fn rows_of(a: &Ability) -> usize {
             Keyword::Equip(_)
             | Keyword::EquipWhere { .. }
             | Keyword::Fortify(_)
-            | Keyword::Unearth(_),
+            | Keyword::Unearth(_)
+            | Keyword::Encore(_),
         )
         | Ability::Scoped(_) => 1,
         Ability::Activated { cost, limits, body } => {
@@ -75,6 +76,14 @@ fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
                 format!(
                     "{:?}",
                     gx_compile::cycling::unearth::table(st).expect("compiled")
+                ),
+            ),
+            // CR 702.141a: encore's row carries its haste grant and its attack part.
+            Ability::Keyword(Keyword::Encore(_)) => (
+                format!("{:?}", Vec::<()>::new()),
+                format!(
+                    "{:?}",
+                    gx_compile::mech::encore::table(st).expect("compiled")
                 ),
             ),
             _ => (

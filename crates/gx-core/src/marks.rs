@@ -426,6 +426,8 @@ pub mod routine {
     /// Myriad's end-of-combat exile (CR 702.116a, 603.7): the token the delayed
     /// record names is exiled.
     pub const MYRIAD_EXILE: u16 = 0x7F44;
+    /// Encore's end-step sacrifice of the tokens its record holds (CR 702.141a).
+    pub const ENCORE_SAC: u16 = 0x7F4A;
     /// The Siege defeat trigger (CR 310.12b).
     pub const SIEGE_DEFEAT: u16 = 0x7F40;
     /// The madness trigger (CR 702.35a): its owner may cast the exiled card
@@ -490,6 +492,7 @@ pub mod routine {
         (RAD_MILL, RAD_MILL, "RAD_MILL"),
         (UNTIL_RETURN, UNTIL_RETURN, "UNTIL_RETURN"),
         (MYRIAD_EXILE, MYRIAD_EXILE, "MYRIAD_EXILE"),
+        (ENCORE_SAC, ENCORE_SAC, "ENCORE_SAC"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (MADNESS, MADNESS, "MADNESS"),
         (REBOUND, REBOUND, "REBOUND"),

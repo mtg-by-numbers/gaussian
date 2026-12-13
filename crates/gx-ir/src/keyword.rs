@@ -203,6 +203,9 @@ pub enum Keyword {
     /// 702.179a: start your engines! (if you have no speed, it becomes 1 as a
     /// state-based action while you control a permanent with this ability).
     StartYourEngines,
+    // #4773 Encore (append)
+    /// 702.141a: encore, the cost to exile the card from its graveyard.
+    Encore(ManaCost),
     // #4792 equip variants (D-LABEL append)
     /// 702.6a, 702.6c: equip with a cost that is not plain mana, or with a
     /// limit on its target. `target` is the whole filter the one target must

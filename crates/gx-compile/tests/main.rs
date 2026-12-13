@@ -305,6 +305,7 @@ files! {
     reselect_trigger = "reselect_trigger.rs",
     retain_mana = "retain_mana.rs",
     retrace = "retrace.rs",
+    reveal_top = "reveal_top.rs",
     reveal_until_rest = "reveal_until_rest.rs",
     reveal_until_twice = "reveal_until_twice.rs",
     ring_tempts_routine = "ring_tempts_routine.rs",

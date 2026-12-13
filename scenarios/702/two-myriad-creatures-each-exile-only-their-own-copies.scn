@@ -1,0 +1,99 @@
+# CR 702.116a, 702.116b: two real creatures with myriad (Oracle id
+# 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd) attack p2 together in a four-seat game.
+# Each trigger makes one copy (yes for p3, no for p4). Each makes its own
+# delayed exile for the copies of that one resolution: when the first of the
+# two delayed triggers resolves one copy is exiled and the other stays, and
+# the second exiles it. Both originals stay.
+scenario two-myriad-creatures-each-exile-only-their-own-copies
+cites 702.116a 702.116b
+source cr-rule 702.116a
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer
+def "Void Wing" oracle 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd
+
+[setup]
+card p1 battlefield "Void Wing" as @w1
+card p1 battlefield "Void Wing" as @w2
+await-copy @c1 @w1
+await-copy @c2 @w1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w1 p2
+p1 attack @w2 p2
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose yes
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose yes
+p1 choose no
+
+[expect]
+count p1 battlefield 4
+events DelayedAdd 2
+
+[actions]
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 battlefield 4
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+zone @w1 battlefield
+zone @w2 battlefield
+stale @c1
+stale @c2

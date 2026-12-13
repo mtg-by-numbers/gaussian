@@ -54,6 +54,9 @@ pub(crate) fn keyword(
     st: &Subtypes,
     (ta, ea): Tables<'_>,
 ) -> Result<(), Refusal> {
+    if let Keyword::Encore(m) = k {
+        return crate::mech::encore::keyword(m, row, st, (ta, ea));
+    }
     let Keyword::Unearth(m) = k else {
         return crate::mech::keyword(k.clone(), c, row, st);
     };
