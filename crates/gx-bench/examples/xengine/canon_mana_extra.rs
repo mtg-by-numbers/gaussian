@@ -54,14 +54,14 @@ impl<P: Program> CanonSession<'_, P> {
             return own;
         };
         let before = gx_core::mana::pool(self.g, d.seat);
-        let saved = Box::new((*self.g, *self.d, *self.x));
+        let saved = crate::canon_state::Saved::take(self.g, self.d, self.x);
         let done = {
             let mut rng = CountingRng::new(0);
             let mut env = Env::new(&mut rng, self.book, &mut *self.x);
             apply::<NoJournal, (), St, CountingRng>(self.g, self.d, &mut (), &mut env, d.tag, idx)
         };
         let after = gx_core::mana::pool(self.g, d.seat);
-        (*self.g, *self.d, *self.x) = *saved;
+        saved.restore(self.g, self.d, self.x);
         let had = |key| {
             let same = before.iter().filter(|&&c| unit::key_of(c) == key);
             same.map(|&c| unit::count(c)).sum::<u16>()

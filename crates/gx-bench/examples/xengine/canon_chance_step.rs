@@ -109,7 +109,7 @@ impl<P: Program> CanonSession<'_, P> {
         if !self.out.chance.follow.as_ref().is_some_and(any) {
             return self.apply_own(d, idx);
         }
-        let saved = Box::new((*self.g, *self.d, *self.x));
+        let saved = crate::canon_state::Saved::take(self.g, self.d, self.x);
         let (rng, mark) = (self.rng.clone(), self.out.chance.mark());
         let first = self.apply_own(d, idx)?;
         let Some(draws) = self.out.chance.step_draws(mark) else {
@@ -132,7 +132,7 @@ impl<P: Program> CanonSession<'_, P> {
             return Ok(first);
         }
         let back = |s: &mut Self| {
-            (*s.g, *s.d, *s.x) = *saved;
+            saved.restore(s.g, s.d, s.x);
             s.rng = rng.clone();
             s.out.chance.restore(mark).is_ok()
         };
