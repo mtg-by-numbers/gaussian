@@ -1,0 +1,45 @@
+# A land is animated until end of turn by a printed ability that gives it one
+# creature type, then a later Aura makes it an enchantment and nothing else (CR 613.8a,
+# 613.8a, 205.3d). The Aura has the newest timestamp and nothing in it
+# depends on the animation, so it applies last whatever the number of
+# activations: the land is an enchantment only, no creature, with no creature type.
+scenario an-animation-made-once-is-set-aside-by-a-later-type-change
+cites 613.8a
+source cr-rule 613.8a
+seats 2
+format duel
+tag layer type oracle
+def "Dim Bastion" oracle cabf7953-0fac-4dbb-b3ae-05e85e02b3fc
+def "Plain Aura" oracle 0ab43fc3-53ec-4686-873d-8dbeee2634f4
+
+[setup]
+card p1 battlefield "Dim Bastion" as @bastion
+card p1 hand "Plain Aura" as @aura
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bastion ability 1
+p1 pass
+p2 pass
+
+[expect]
+has-type @bastion creature
+has-type @bastion land
+subtype @bastion Soldier
+
+[actions]
+p1 cast @aura target @bastion
+p1 pass
+p2 pass
+
+# The later effect has the newest timestamp and nothing in it depends on the
+# animations, so it applies last: an enchantment, no creature, no Soldier.
+[expect]
+has-type @bastion enchantment
+not-type @bastion creature
+not-type @bastion land
+not-subtype @bastion Soldier

@@ -209,21 +209,17 @@ where
             lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch)?;
         }
         // A ceased token's patch outlives its row for the batch's triggers:
-        // only a batch some trigger looks back at can need it, so any other
-        // batch scans nothing.
+        // only a batch some trigger looks back at can need it. The ordinary
+        // batch pays one test of `matches`.
         let held = if matches.as_slice().is_empty() {
-            patch_hold::Held::none()
+            None
         } else {
-            patch_hold::Held::take(g, rows)?
+            patch_hold::hold::<J, L, G>((g, d, log), rows, batch)?
         };
-        if !held.is_empty() {
-            take_batch(g, batch)?;
-            held.emit::<J, L, G>((g, d, log), batch, false)?;
-        }
         emit_rows::<J, L, G>(g, d, log, rows, batch, pay)?;
         tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
-            if held.is_empty() || !gx_state::mutant::on("ceased-token-trigger-lost") {
+            if held.is_none() || !gx_state::mutant::on("ceased-token-trigger-lost") {
                 crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
             }
             // Phase 4 with no pull when only the rows were written since
@@ -262,7 +258,7 @@ where
             Ok(())
         })();
         tri.map_err(ActError::Trigger)?;
-        if !held.is_empty() {
+        if let Some(held) = &held {
             held.emit::<J, L, G>((g, d, log), batch, true)?;
         }
         if combat {

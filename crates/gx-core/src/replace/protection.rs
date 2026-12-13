@@ -48,6 +48,15 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
     let Some(to) = to else {
         return false;
     };
+    // Engine point (CR 702.16e): wrong, damage a creature with protection
+    // deals is prevented too.
+    if gx_state::mutant::on("protection-prevents-its-own-damage")
+        && src_slot
+            .and_then(|s| chars::get(ch, usize::from(s)))
+            .is_some_and(|e| chars::protection(&e) != 0)
+    {
+        return true;
+    }
     let Some(prot) = chars::get(ch, usize::from(to)).filter(|e| chars::protection(e) != 0) else {
         return false;
     };

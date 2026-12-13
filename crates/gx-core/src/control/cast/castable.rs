@@ -15,7 +15,7 @@ use gx_state::rng::ChanceSource;
 use super::super::{Ctx, GameStore, StepError, admit, commander};
 use super::{
     Listing, UNCASTABLE, candidates, convoke, costmods, flash_for, flex, fused_cost, legend,
-    list_help, locked_total, mode_cost, origin, required_cost, total, turn_bound,
+    list_help, locked_total, mode_cost, origin, required_cost, stack_empty, total, turn_bound,
 };
 
 /// [`castable_in`](super::castable_in) for a card already read: `at` is its
@@ -169,7 +169,7 @@ fn printed<
     // CR 601.3c: a card's own flash-for permission prices its surcharge in.
     let mut ff = None;
     if (spell.timing == Timing::Sorcery || kindred_is_sorcery(printed.types))
-        && printed.keywords & gx_view::chars::kw::FLASH == 0
+        && (printed.keywords & gx_view::chars::kw::FLASH == 0 || flash_needs_empty_stack(cx))
         && !memo.sorcery_ok(cx, seat, (card, face))?
         && !(CASTING && flash_for::listed(cx, (card, face), spell, &mut ff))
     {
@@ -265,4 +265,13 @@ fn land_and_more(types: u16) -> bool {
 #[inline(always)]
 fn kindred_is_sorcery(types: u16) -> bool {
     gx_state::mutant::on("kindred-cast-as-sorcery") && types & (1 << 7) != 0
+}
+
+/// Engine point `flash-needs-empty-stack` (CR 702.8a): wrong, a card with flash
+/// keeps its quick timing only while the stack is empty.
+#[inline(always)]
+fn flash_needs_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    gx_state::mutant::on("flash-needs-empty-stack") && !stack_empty(cx.g)
 }

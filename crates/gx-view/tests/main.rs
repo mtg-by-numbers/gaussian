@@ -86,6 +86,7 @@ files! {
     prototype_abilities = "prototype_abilities.rs",
     refresh_stall = "refresh_stall.rs",
     remove_all_reach = "remove_all_reach.rs",
+    repeat_type_change = "repeat_type_change.rs",
     repl_cant_lose = "repl_cant_lose.rs",
     repl_cant_win = "repl_cant_win.rs",
     repl_index_edges = "repl_index_edges.rs",

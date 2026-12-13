@@ -178,6 +178,11 @@ pub(super) fn filter_protected<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     b: &Unit,
 ) -> bool {
     use gx_view::derive::Buffer as _;
+    // Engine point (CR 702.16f): wrong, protection from a quality that is no
+    // colour does not stop a block.
+    if gx_state::mutant::on("protection-block-colour-only") {
+        return false;
+    }
     let prog = cx.env.derive.prog;
     let v = cx.d.view();
     let (Some(ae), Some(be)) = (
@@ -220,7 +225,7 @@ pub(super) fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if active.has_max_blockers() && !active.room(cx, &a, row) {
         return false;
     }
-    if !a.any(kw::MENACE) || blockers_of(cx, row) > 0 {
+    if !(a.any(kw::MENACE) || menace_blocker_point(u)) || blockers_of(cx, row) > 0 {
         return true;
     }
     for slot in super::super::members(&mine.slots, 0) {
@@ -310,6 +315,20 @@ fn fear_point() -> bool {
     gx_state::mutant::on("fear-black-only")
 }
 
+/// Engine point (CR 702.111a): menace read as binding the creature that has
+/// it when it blocks, so a lone menace blocker is refused. Debug builds only.
+#[cold]
+fn menace_blocker_point(u: &Unit) -> bool {
+    u.any(kw::MENACE) && gx_state::mutant::on("menace-blocker-needs-partner")
+}
+
+/// Engine point (CR 702.36b): fear read as "artifact creatures only", so a
+/// black creature that is no artifact may not block. Debug builds only.
+#[cold]
+fn fear_artifact_point() -> bool {
+    gx_state::mutant::on("fear-artifact-only")
+}
+
 /// CR 509.1b and the evasion keywords: whether `b` may block `a`.
 pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
     const ARTIFACT: u16 = 1;
@@ -324,8 +343,9 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
     // 702.28b: shadow blocks and is blocked only by shadow.
     let shadow = a.any(kw::SHADOW) == b.any(kw::SHADOW);
     // 702.36b fear: artifact creatures and black creatures only.
-    let fear =
-        !a.any(kw::FEAR) || (b.types & ARTIFACT != 0 && !fear_point()) || b.colours & BLACK != 0;
+    let fear = !a.any(kw::FEAR)
+        || (b.types & ARTIFACT != 0 && !fear_point())
+        || (b.colours & BLACK != 0 && !fear_artifact_point());
     // 702.13b intimidate: artifact creatures and creatures sharing a colour.
     let intim =
         !a.any(kw::INTIMIDATE) || b.types & ARTIFACT != 0 || b.colours & a.colours & 0x1f != 0;
@@ -397,6 +417,7 @@ pub(super) fn blocker(u: &Unit, seat: u8) -> bool {
     u.controller == seat
         && u.types & ty::CREATURE != 0
         && (!u.any(kw::DECAYED) || gx_state::mutant::on("decayed-can-block"))
+        && !(u.any(kw::MENACE) && gx_state::mutant::on("menace-cannot-block"))
         && u.status & (status::TAPPED | status::ATTACKING | status::BLOCKING) == 0
 }
 

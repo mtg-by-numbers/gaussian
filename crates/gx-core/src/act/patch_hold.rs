@@ -5,9 +5,9 @@
 //! names, and a patch with no holder is freed in that same fold. A trigger
 //! pended by that move holds the patch again through its last-known image,
 //! after the move: so a batch that ceases such an object (a seat's departure
-//! does, 800.4a) first takes one reference on each patch ([`Held::take`],
+//! does, 800.4a) first takes one reference on each patch ([`hold`],
 //! `PatchRef` hold) and gives it back once its triggers are pended
-//! ([`Held::release`]). A patch an image held stays; one none held is freed
+//! ([`Held::emit`]). A patch an image held stays; one none held is freed
 //! by the release.
 //!
 //! Design: [11-copy-faces.md](../../../../docs/hld/11-copy-faces.md)
@@ -29,18 +29,35 @@ pub(super) struct Held {
     bits: [u64; 4],
 }
 
+/// Holds the patches of `rows`' ceasing tokens for `batch`, or `None` when the
+/// batch ceases nothing with a patch. Cold and out of line, so the batches that
+/// never need it stay as they were.
+#[cold]
+#[inline(never)]
+pub(super) fn hold<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    rows: &[Event],
+    batch: u16,
+) -> Result<Option<Held>, ActError> {
+    let held = Held::take(g, rows);
+    if held.is_empty() {
+        return Ok(None);
+    }
+    super::take_batch(g, batch)?;
+    held.emit::<J, L, G>((g, d, log), batch, false)?;
+    Ok(Some(held))
+}
+
 impl Held {
     /// The empty set.
-    pub(super) const fn none() -> Self {
+    const fn none() -> Self {
         Self { bits: [0; 4] }
     }
 
     /// The patch of every `ZoneMove` of cause `Cease` in `rows` whose object
     /// is a token or copy with one, read before the batch's rows fold.
     /// Nothing for a batch with no such row (one scan of `rows`).
-    #[cold]
-    #[inline(never)]
-    pub(super) fn take<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> Result<Self, ActError> {
+    fn take<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> Self {
         let mut held = Self::none();
         for ev in rows {
             if ev.kind != K::ZoneMove as u8 || ev.cause != Cause::Cease as u8 {
@@ -63,7 +80,7 @@ impl Held {
                 *w |= 1 << (id & 63);
             }
         }
-        Ok(held)
+        held
     }
 
     /// Whether patch `id` is in the set.
@@ -74,12 +91,14 @@ impl Held {
     }
 
     /// Whether the batch ceases nothing with a patch.
-    pub(super) fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.bits.iter().all(|&w| w == 0)
     }
 
     /// Takes (`release` false) or gives back (`release` true) one reference
     /// on each patch.
+    #[cold]
+    #[inline(never)]
     pub(super) fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         &self,
         (g, d, log): (&mut G, &mut G::Derived, &mut L),

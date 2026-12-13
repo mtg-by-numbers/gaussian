@@ -134,7 +134,9 @@ fn host_fits_face(
     if chars::protection(he) & chars::PROTECTION_CHOSEN != 0 {
         chars::chosen::set_cx(&mut cx, chosen);
     }
-    let protected = chars::protected_from(prog, spill, he, e, 0, &cx);
+    // Engine point (CR 702.16c): wrong, an Aura ignores the host's protection.
+    let protected = chars::protected_from(prog, spill, he, e, 0, &cx)
+        && !(f.attach == attach::AURA && gx_state::mutant::on("protection-lets-auras-stay"));
     let fits = match f.attach {
         attach::AURA => {
             ht & if f.enchant == 0 {
