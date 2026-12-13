@@ -578,6 +578,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(x.player, seen);
             obj_set(&x.set, seen);
         }
+        Effect::ChooseKinds(x) => {
+            obj_set(&x.pick, seen);
+            obj_set(&x.rest, seen);
+        }
         Effect::ChooseRest(x) => {
             if let gx_ir::effect::RestChooser::Controls(p) = x.chooser {
                 player_ref(p, seen);

@@ -293,3 +293,76 @@ fn a_rest_of_another_shape_keeps_its_refusal() {
         assert!(got.is_err(), "{got:?}");
     }
 }
+
+// "Each player chooses an artifact, a creature, ... then sacrifices the rest"
+// (CR 608.2d, 101.4): `OneForEach` and a sacrifice of what was not picked lower
+// to `Effect::ChooseKinds`.
+
+use gx_front::ir::effect::{ChooseKinds, KindsChooser};
+
+fn kinds_choose(player: &str, objects: &str, count: &str) -> String {
+    let c = format!(
+        r#"{{"kind":"Effect","args":{{"result":0,"operation":{{"kind":"ChooseObjects","args":{{"player":{player},"objects":{{"kind":"Zone","args":{{"kind":"Permanent","filter":{objects},"scope":{{"Shared":"Battlefield"}}}}}},"count":{count},"constraints":[{{"OneForEach":[{{"kind":"CardType","args":"Artifact"}},{{"kind":"CardType","args":"Creature"}}]}}]}}}}}}}}"#
+    );
+    format!(
+        r#"{{"kind":"ForEachPlayer","args":{{"binding":0,"players":{{"kind":"All"}},"starting_with":null,"in_chosen_direction":false,"body":{{"instructions":[{c}]}}}}}}"#
+    )
+}
+
+fn sacrifice(objects: &str) -> String {
+    act("Sacrifice", &format!(r#"{{"choose":null,"objects":{objects},"players":{{"kind":"All"}}}}"#))
+}
+
+const UNPICKED: &str = r#"{"kind":"Unselected","args":0}"#;
+
+fn kinds_one(ins: &[String]) -> ChooseKinds {
+    let got = body(ins);
+    let Ok(effects) = got else {
+        panic!("lowers: {got:?}");
+    };
+    let [Effect::ChooseKinds(x)] = effects.as_slice() else {
+        panic!("one ChooseKinds, got {effects:?}");
+    };
+    (**x).clone()
+}
+
+/// Each player picks among their own; the unpicked candidates are the rest.
+#[test]
+fn each_player_picks_one_of_each_kind_and_sacrifices_the_rest() {
+    let x = kinds_one(&[
+        kinds_choose(BOUND, &controlled_by(BOUND), &n_of(2)),
+        sacrifice(UNPICKED),
+    ]);
+    assert_eq!(x.chooser, KindsChooser::EachControls);
+    assert_eq!(x.kinds, vec![Filter::Type(CardType::Artifact), Filter::Type(CardType::Creature)]);
+    assert_eq!(x.pick, x.rest);
+    assert!(!x.up_to);
+    assert_eq!(x.act, ChooseActKind::Sacrifice);
+}
+
+/// The controller picks for every player, and the rest is a named set that
+/// leaves the picks out.
+#[test]
+fn the_controller_picks_for_each_player_and_the_rest_is_named() {
+    let named = format!(
+        r#"{{"kind":"Zone","args":{{"kind":"Permanent","filter":{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{NOT_CHOSEN}]}},"scope":{{"Shared":"Battlefield"}}}}}}"#
+    );
+    let x = kinds_one(&[
+        kinds_choose(YOU, &controlled_by(BOUND), &n_of(2)),
+        sacrifice(&named),
+    ]);
+    assert_eq!(x.chooser, KindsChooser::ForEachPlayer);
+    assert_eq!(x.rest, creatures());
+    assert_eq!(x.pick, ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: Filter::Permanent });
+}
+
+/// A count that is not one per kind, or a choice of another set, keeps its refusal.
+#[test]
+fn other_kind_choices_keep_their_refusal() {
+    for got in [
+        body(&[kinds_choose(BOUND, &controlled_by(BOUND), &n_of(3)), sacrifice(UNPICKED)]),
+        body(&[kinds_choose(BOUND, &controlled_by(YOU), &n_of(2)), sacrifice(UNPICKED)]),
+    ] {
+        assert!(got.is_err(), "{got:?}");
+    }
+}

@@ -21,6 +21,8 @@ mod choose_act;
 pub use choose_act::{ChooseAct, ChooseActKind};
 mod choose_rest;
 pub use choose_rest::{ChooseRest, RestChooser};
+mod choose_kinds;
+pub use choose_kinds::{ChooseKinds, KindsChooser};
 mod choose_cards;
 pub use choose_cards::ChooseCards;
 mod copy_spell;
@@ -657,6 +659,11 @@ pub enum Effect {
     // #4988 (D-LABEL append)
     /// The players of the set win the game (CR 104.2b).
     WinGame(PlayerSet),
+    // #2727 (D-LABEL append)
+    /// One permanent is picked for each of several kinds, then the rest of a
+    /// set is acted on together: "each player chooses an artifact, a creature,
+    /// ... then sacrifices the rest" (CR 608.2d, 101.4).
+    ChooseKinds(Box<ChooseKinds>),
 }
 
 /// An ability's announced targets and its effects in order.

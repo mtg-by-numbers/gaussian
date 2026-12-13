@@ -12,6 +12,7 @@
 //! them). Refusals: `engine:choose act in a mana ability`, `... in a batch`
 //! (a suspension would split it, D4) and `engine:choose act set`.
 
+mod kinds;
 mod rest;
 
 use super::{Compiled, Text, dest, filter_ref_regs, player, sacrifice};
@@ -19,11 +20,20 @@ use crate::filter::Refusal;
 use gx_ir::effect::{ChooseActKind, Effect};
 use gx_ir::filter::{ObjSet, Zone};
 
+/// Whether `e` is one of the choose-then-act effects [`line`] compiles.
+pub(super) fn takes(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::ChooseAct(_) | Effect::ChooseRest(_) | Effect::ChooseKinds(_)
+    )
+}
+
 /// Compiles `Effect::ChooseAct(x)` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let x = match e {
         Effect::ChooseAct(x) => x,
         Effect::ChooseRest(x) => return rest::line(x, c, t),
+        Effect::ChooseKinds(x) => return kinds::line(x, c, t),
         _ => return Ok(()),
     };
     if !c.adds.is_empty() {
@@ -80,6 +90,10 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 /// The zone and cause a `Move` act sends its permanents to, or `None` for the
 /// acts `act_on` does.
 pub(super) fn moved_to(act: ChooseActKind, c: &mut Compiled) -> Result<Option<(u16, u8)>, Refusal> {
+    // CR 701.21a: a sacrifice is a move to the graveyard with the sacrifice cause.
+    if act == ChooseActKind::Sacrifice {
+        return Ok(Some((3, 2)));
+    }
     let ChooseActKind::Move(d) = act else {
         return Ok(None);
     };

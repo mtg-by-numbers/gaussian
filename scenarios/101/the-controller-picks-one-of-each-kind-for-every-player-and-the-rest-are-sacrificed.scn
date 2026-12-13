@@ -1,0 +1,84 @@
+# Four seats. A real sorcery (Oracle id 8a29bd35-33ef-4317-9fe5-8aaff5d7d64d):
+# its controller chooses, for each player, an artifact, a creature and an
+# enchantment among that player's nonland permanents, then every other nonland
+# permanent is sacrificed. All the picks are the caster's, taken per player,
+# so a creature of another seat is kept or lost by the caster's say (CR 608.2d,
+# 101.4).
+scenario the-controller-picks-one-of-each-kind-for-every-player-and-the-rest-are-sacrificed
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag multiplayer choose oracle
+def "Grim Verdict" oracle 8a29bd35-33ef-4317-9fe5-8aaff5d7d64d
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dull Relic" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Quiet Charm" oracle 07ae1fe5-5c3e-4d94-b809-8defd2ef44e3
+
+[setup]
+card p1 battlefield "Plain Cub" as @a1
+card p1 battlefield "Plain Cub" as @a2
+card p1 battlefield "Dull Relic" as @w1
+card p1 battlefield "Dull Relic" as @w2
+card p2 battlefield "Plain Cub" as @b1
+card p2 battlefield "Plain Cub" as @b2
+card p3 battlefield "Plain Cub" as @d1
+card p3 battlefield "Quiet Charm" as @c1
+card p3 battlefield "Quiet Charm" as @c2
+card p4 battlefield "Plain Cub" as @e1
+card p1 library "Chalk Flat" x 10
+card p1 hand "Grim Verdict" as @spell
+mana p1 {3}{W}{W}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @w1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @b2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @d1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @e1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c2
+
+[expect]
+zone @w1 battlefield
+zone @d1 battlefield
+zone @c2 battlefield
+zone @a1 graveyard
+zone @c1 graveyard
+zone @spell graveyard
