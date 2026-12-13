@@ -232,6 +232,31 @@ class Verbs(unittest.TestCase):
         self.assertIn("150 compiled", page)
         self.assertTrue(page.startswith("# Compliance\n\nIntro.\n") and page.endswith("Tail.\n"))
 
+    def test_live_shows_this_trees_ledger_and_leaves_the_history(self):
+        page, data = os.path.join(self.root, e.PAGE_REL), os.path.join(self.root, e.DATA_REL)
+        with contextlib.redirect_stdout(io.StringIO()):
+            e.main(["append", "--commit", "c" * 40, "--date", "2026-12-06T10:00:00Z"], root=self.root)
+            before = e.read(data)
+            tsv = os.path.join(self.root, "new.tsv")
+            with open(tsv, "w") as f:
+                f.write(WIDE + "700.5\tfollows\th\tm\t1\t0\t0\t-\t-\ts\t-\n")
+            self.assertEqual(e.main(["live", "--ledger", tsv, "--date", "2026-12-08T10:00:00Z"], root=self.root), 0)
+            self.assertEqual(e.read(data), before)
+            text = e.read(page)
+            self.assertIn("On 2026-12-08: 3 proven, 2 partial (1 on a shared wrong engine), 1 not-impl", text)
+            self.assertIn("2 of 4 (50.0%)", text.split("### Trend")[1])
+            self.assertNotIn("2026-12-08", text.split("### Trend")[1])
+            # the same day as the newest row: the live numbers win
+            e.main(["live", "--ledger", tsv, "--date", "2026-12-06T22:00:00Z"], root=self.root)
+            self.assertIn("On 2026-12-06: 3 proven", e.read(page))
+
+    def test_live_without_a_report_changes_nothing(self):
+        page = os.path.join(self.root, e.PAGE_REL)
+        before = e.read(page)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(e.main(["live", "--ledger", os.path.join(self.root, "none.tsv")], root=self.root), 1)
+        self.assertEqual(e.read(page), before)
+
     def test_row_prints_one_json_line(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             e.main(["row", "--commit", "c" * 40, "--date", "2026-12-06T10:00:00Z"], root=self.root)
