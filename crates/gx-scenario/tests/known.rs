@@ -76,3 +76,105 @@ fn a_card_the_release_does_not_have_is_not_compiled() {
     let r = &known::run_lines(src, 1)[0];
     assert_eq!(r.verdict, Verdict::NotCompiled, "{}", r.note);
 }
+
+// ---- a key the runner does not know refuses the case, by name
+
+fn translate(src: &str) -> Result<String, String> {
+    known::translate(&gx_front::json::parse(src.as_bytes()).expect("json"))
+}
+
+fn refused(src: &str) -> String {
+    translate(src).expect_err("a refused case")
+}
+
+#[test]
+fn an_unknown_key_refuses_the_case_and_names_it() {
+    let bad = |at: &str, src: &str| assert_eq!(refused(src), format!("unknown key `zap` in {at}"));
+    bad("the case", r#"{"id":"k","zap":1}"#);
+    bad("the setup of p0", r#"{"id":"k","setup":{"p0":{"zap":[]}}}"#);
+    bad("the setup", r#"{"id":"k","setup":{"zap":{}}}"#);
+    bad("a `pass` step", r#"{"id":"k","steps":[{"op":"pass","seat":0,"zap":1}]}"#);
+    bad("a `life` expectation", r#"{"id":"k","expect":[{"life":0,"is":20,"zap":1}]}"#);
+    assert_eq!(
+        refused(r#"{"id":"k","expect":[{"zap":0}]}"#),
+        "unknown key `zap` in an expectation"
+    );
+}
+
+// ---- the words
+
+const DEFS: &str = r#""defs":{"Stand-in Bear":"creature 2/2","Stand-in Token":"creature 1/1"}"#;
+
+fn run_one(body: &str) -> (Verdict, String) {
+    let r = known::run_lines(&format!(r#"{{"id":"w",{DEFS},{body}}}"#), 1);
+    (r[0].verdict, r[0].note.clone())
+}
+
+#[test]
+fn tapped_counters_tokens_power_and_toughness_are_set_up_and_read() {
+    let (v, note) = run_one(
+        r#""setup":{"p0":{"battlefield":["Stand-in Bear"],"tokens":["Stand-in Token"],
+"tapped":["Stand-in Bear"],"counters":{"Stand-in Bear":{"+1/+1":2}}}},"steps":[],
+"expect":[{"tapped":"Stand-in Bear"},{"untapped":"Stand-in Token"},
+{"counter":"Stand-in Bear","kind":"+1/+1","is":2},{"pt":"Stand-in Bear","is":[4,4]},
+{"power":"Stand-in Token","is":1},{"toughness":"Stand-in Token","is":1}]"#
+            .replace('\n', "")
+            .as_str(),
+    );
+    assert_eq!((v, note.as_str()), (Verdict::Passed, ""));
+    let (v, _) = run_one(r#""setup":{"p0":{"battlefield":["Stand-in Bear"]}},"expect":[{"pt":"Stand-in Bear","is":[3,3]}]"#);
+    assert_eq!(v, Verdict::Different);
+}
+
+#[test]
+fn a_count_reads_a_zone_and_a_third_seat_exists() {
+    let body = r#""seats":3,"setup":{"p2":{"hand":["Stand-in Bear"],"life":7}},"steps":[],
+"expect":[{"count":2,"zone":"hand","is":1},{"count":0,"zone":"hand","is":0},{"life":2,"is":7}]"#
+        .replace('\n', "");
+    assert_eq!(run_one(&body), (Verdict::Passed, String::new()));
+    assert_eq!(refused(r#"{"id":"s","seats":9}"#), "`seats` is not 2 to 8");
+    assert!(refused(r#"{"id":"s","steps":[{"op":"pass","seat":2}]}"#).contains("not a seat below 2"));
+}
+
+#[test]
+fn tapped_or_counters_on_a_card_not_on_the_battlefield_are_refused() {
+    let e = refused(r#"{"id":"t","setup":{"p0":{"hand":["Stand-in Bear"],"tapped":["Stand-in Bear"]}}}"#);
+    assert!(e.contains("not on p0's battlefield"), "{e}");
+}
+
+#[test]
+fn the_steps_say_play_block_pass_to_and_the_options_of_a_cast() {
+    let t = translate(&format!(
+        r#"{{"id":"s",{DEFS},"seats":3,"setup":{{"p0":{{"hand":["Stand-in Bear"]}},"p1":{{"battlefield":["Stand-in Bear"]}}}},
+"steps":[{{"op":"play","seat":0,"card":"Stand-in Bear"}},
+{{"op":"pass-to","seat":0,"active":1,"step":"begin-combat"}},
+{{"op":"block","seat":2,"card":"Stand-in Bear#2","blocks":"Stand-in Bear"}},
+{{"op":"cast","seat":0,"card":"Stand-in Bear","x":3,"kicks":[0,1],"modes":[1],"targets":["p2","Stand-in Bear"]}},
+{{"op":"resolve"}}]}}"#
+    ).replace('\n', ""))
+    .unwrap();
+    for line in [
+        "p1 play @c0",
+        "p1 pass-to p2 begin-combat",
+        "p3 block @c1 @c0",
+        "p1 cast @c0 x 3 kick 0 kick 1 mode 1 target p3 target @c0",
+        "p3 pass",
+    ] {
+        assert!(t.lines().any(|l| l == line), "{line} in\n{t}");
+    }
+}
+
+// ---- the repeated run: two reports compared
+
+#[test]
+fn a_case_that_went_from_passed_to_another_verdict_is_a_regression() {
+    let line = |id: &str, v: &str| format!("{{\"id\":\"{id}\",\"verdict\":\"{v}\",\"note\":\"n\"}}\n");
+    let last = [line("a", "passed"), line("b", "passed"), line("c", "different"), line("d", "passed"),
+        "3 of 4 supported passed, 0 unsupported\n".into()].concat();
+    let now = [line("a", "passed"), line("b", "different"), line("c", "passed"), line("e", "passed")].concat();
+    let rs = known::regressions(&last, &now);
+    let got: Vec<(&str, &str)> = rs.iter().map(|r| (r.id.as_str(), r.now.as_str())).collect();
+    assert_eq!(got, [("b", "different"), ("d", "missing")]);
+    assert!(known::render(&rs).starts_with("passed -> different: b n\n"));
+    assert!(known::regressions(&now, &now).is_empty());
+}

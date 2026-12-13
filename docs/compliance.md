@@ -195,10 +195,15 @@ and what each phase must measure are in [Cross-engine parity](hld/12-state-blob.
 Short scenarios with a known result exist outside this repository (cases that cite CR ids,
 translated tests of other engines, states another engine reached). `gx-known CASES.jsonl`
 (`gx-scenario::known`) reads such cases as data, one JSON object a line: cards by Oracle id, a
-setup, steps (`cast`, `activate`, `pass`, `resolve`, `choose`, `attack`) and expectations
-(`zone`, `life`, `pool`). Each becomes a scenario run on `CoreEngine` and gets one verdict:
-`passed`, `different`, `not-compiled` (a card or part is not built) or `not-expressible` (the
-runner cannot say it as a scenario). The last line is `X of Y supported passed, Z unsupported`.
+setup, steps and expectations (the tables `SEAT_KEYS`, `STEP_KEYS` and `EXPECT_KEYS` in
+`known.rs`: tapped, counters, tokens, P/T, several targets, modes, X, kicks, blocks, up to eight
+seats). A key the runner does not know makes the case `not-expressible`, and the note names it.
+Each becomes a scenario run on `CoreEngine`
+and gets one verdict: `passed`, `different`, `not-compiled` (a card or part is not built) or
+`not-expressible` (the runner cannot say it as a scenario). The last line is
+`X of Y supported passed, Z unsupported`. `gx-known --compare LAST.jsonl NOW.jsonl` prints every
+case that passed in the first report and does not in the second (or is missing), and exits 1 if
+there is one: the repeated run after each wave of rules work.
 No case text, card name or source name enters the repository; the tests use invented cases
 (#4864). A cause of a difference is settled from the CR and filed as its own bug.
 
