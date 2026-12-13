@@ -22,6 +22,11 @@
 //!   0's settings ran at seat 0's root, and the other way round: searchers
 //!   share no state but the read-only program and card facts.
 //!
+//! - **Recorded inputs.** At the searched points of a clairvoyant seat
+//!   (`--train-record` writes the seat's own view, issue #5032), the hidden
+//!   cards shuffled (`P+`) change no encoded cell; the seat's own cards
+//!   swapped change some (the control).
+//!
 //! The card data must be present: a run without it fails, never skips.
 
 gx_alloc::install!();
@@ -39,6 +44,7 @@ use gx_search::sim::walk::searched;
 use gx_search::sim::{Config, Never, Root, SearchCtx};
 use gx_search::tree;
 use gx_state::scratch::n4::Scratch;
+use gx_view::derive::Buffer;
 
 /// The game seed every test plays.
 const SEED: u64 = 0x5ea7_fa17;
@@ -369,4 +375,45 @@ fn a_seats_outcome_does_not_depend_on_another_seat_searching_first() {
         zero_before, zero_after,
         "seat 0's outcome moved after seat 1 searched"
     );
+}
+
+/// `seat`'s `rows/2` inputs over `g`, from `derived` rebuilt on the store as it is.
+fn encoded(t: &Tables, g: &St, seat: u8) -> (Vec<i32>, Vec<u16>) {
+    let reg = gx_encode::registry::Registry::builtin();
+    let Some(gx_encode::registry::Entry::Seat(e)) = reg.lookup("rows/2") else {
+        panic!("rows/2 is a seat encoder");
+    };
+    let (mut g, mut dv, mut x) = (Box::new(*g), Box::new(Dv::ZERO), Box::new(Scratch::ZERO));
+    let program: &dyn gx_view::ce::part::Program = &t.book;
+    gx_view::chars::pull(&*g, &mut *dv, &program, &mut *x).unwrap_or_else(|_| panic!("chars"));
+    let s = e.schema();
+    let (mut cells, mut rows) = (vec![0; s.cells()], vec![0; s.blocks.len()]);
+    let board = gx_encode::view::Board::new(&mut *g, Some(dv.view()));
+    let v = gx_encode::view::SeatView::new(board, seat).with_facts(&t.facts);
+    let mut out = gx_encode::encoder::Out {
+        cells: &mut cells,
+        rows: &mut rows,
+    };
+    e.encode(&v, &mut out).unwrap_or_else(|_| panic!("encode"));
+    (cells, rows)
+}
+
+#[test]
+fn the_inputs_recorded_at_a_clairvoyant_seats_positions_do_not_see_the_hidden_cards() {
+    let t = tables();
+    let mut arms: [Box<dyn Arm + '_>; N] =
+        core::array::from_fn(|s| seat_arm(&t, if s == 0 { CLAIR } else { "hbot" }));
+    let rec = record(&t, &mut arms);
+    assert!(!rec.kept[0].is_empty(), "no searched point of the clairvoyant seat");
+    let mut moved = false;
+    for (i, k) in rec.kept[0].iter().enumerate() {
+        let truth = encoded(&t, &k.g, 0);
+        let mut p = *k.g;
+        edit::plus(&mut p, 0, i as u64);
+        assert_eq!(truth, encoded(&t, &p, 0), "point {i}: the shuffle changed an input");
+        let mut own = *k.g;
+        edit::known(&mut own, 0);
+        moved |= truth != encoded(&t, &own, 0);
+    }
+    assert!(moved, "the control never moved an input: the test cannot see a change");
 }
