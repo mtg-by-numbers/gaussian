@@ -51,10 +51,6 @@ group! {
     /// Source LKI captured onto a pending trigger before `TriggerPut` is dropped
     /// once the triggered ability reaches the stack (CR 702.33d, 608.2h).
     PendingLkiDropped,
-    /// An activated ability's reference on its departed source's `Lki` row is
-    /// dropped (CR 113.7a broken): the ability reads its source's live state,
-    /// which a departed source has none of.
-    ActivatedSourceLkiDropped,
     /// A spell's announced X is cleared on the stack (CR 202.3e).
     StackXForgotten,
     /// A spell cast with flashback goes to the graveyard, not exile, when it leaves the stack (CR 702.34a).
@@ -227,11 +223,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-kicked-enters-trigger-reads-kicks-after-sba-death"],
     ),
     (
-        M::ActivatedSourceLkiDropped,
-        &["113.7a"],
-        &["hexproof-from-reads-a-sacrificed-source"],
-    ),
-    (
         M::PowerReductionCountsNothing,
         &["601.2f"],
         &["reduce-by-total-power-of-your-creatures"],
@@ -306,7 +297,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module the rule-map `Home` column names for this group's ids
 /// (`corpus/cite_homes.rs`).
-pub const HOMES: &[(M, &str)] = &[(M::ActivatedSourceLkiDropped, "gx-state::store")];
+pub const HOMES: &[(M, &str)] = &[];
 
 impl super::hooks::Hooks for M {
     fn text(self, t: &str) -> Option<String> {
@@ -366,10 +357,6 @@ impl super::hooks::Hooks for M {
                         });
                     }
                 }
-            }
-            // CR 113.7a broken: an activated ability loses its source's row.
-            M::ActivatedSourceLkiDropped => {
-                super::cr2_combat::drop_ability_source_lki(g, true)?;
             }
             M::StackXForgotten => {
                 let stack = gx_state::zone::stack(g.n());
@@ -569,7 +556,7 @@ mod tests {
     #[test]
     fn an_activated_ability_that_loses_its_row_fails_the_hexproof_check() {
         let (msg, line) = killed(
-            "ActivatedSourceLkiDropped",
+            "AbilitySourceLkiDropped",
             "702/hexproof-from-reads-a-sacrificed-source.scn",
         );
         assert_eq!(line, 31, "{msg}");
