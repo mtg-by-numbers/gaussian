@@ -4,7 +4,7 @@
 # (CR 118.3c). The cost is acknowledged and the spell is on the stack
 # (CR 118.5).
 scenario a-zero-symbol-is-a-cost-paid-by-acknowledging-it
-cites 107.4d 118.5 118.5a 118.3c
+cites 107.4d 118.5 118.3c
 source cr-rule 107.4d
 seats 4
 format commander

@@ -3,7 +3,7 @@
 # that is not double-faced (701.28d), or one whose other face is an instant
 # or sorcery face (701.28e), does nothing.
 scenario convert-turns-the-same-object-over
-cites 701.28 701.28a 701.28c 701.28d 701.28e
+cites 701.28 701.28c 701.28d 701.28e
 source cr-rule 701.28a
 seats 2
 format duel

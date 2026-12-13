@@ -23,7 +23,7 @@ pub(crate) use feasible::joint::listed;
 
 /// The single shared zone `spec.zones` names, if it names only one shared zone.
 fn single_shared_zone(zones: u8, layout: usize) -> Option<u8> {
-    match zones & !Target::YOURS {
+    match target::widened(zones) & !Target::YOURS {
         z if z == 1 << zone_code::BATTLEFIELD => Some(zone::battlefield(layout)),
         z if z == 1 << zone_code::STACK => Some(zone::stack(layout)),
         z if z == 1 << zone_code::EXILE => Some(zone::exile(layout)),
@@ -40,6 +40,7 @@ fn named_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     zones: u8,
     layout: usize,
 ) -> [u32; SLOT_WORDS] {
+    let zones = target::widened(zones);
     let mut set = [0u32; SLOT_WORDS];
     let r = cx.g.regions();
     // The seats' zones come first, then the shared ones (`target::code_of`).
