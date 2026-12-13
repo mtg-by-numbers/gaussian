@@ -36,7 +36,7 @@ fn reads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return false;
     };
     let (p, c, f) = (cx.env.derive.prog, s.card, s.face);
-    let has = |ops: &[Op]| ops.iter().any(|op| op.opcode == Opcode::LinkedSet as u8);
+    let has = |ops: &[Op]| ops.iter().any(|op| op.is(Opcode::LinkedSet));
     p.spell(c, f).is_some_and(|x| has(x.ops))
         || (0..MAX_TRIGGERS)
             .map_while(|i| p.trigger(c, f, i))
@@ -52,9 +52,6 @@ pub(super) fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     o: ObjRef,
     si: usize,
 ) -> Result<(), StepError> {
-    if gx_state::mutant::on("cost-exile-unlinked") || !reads(cx, o) {
-        return Ok(());
-    }
     let r = cx.g.regions();
     let Some(s) = r.slots.get(si).filter(|s| s.zone == zone::exile(r.n)) else {
         return Ok(());
@@ -63,6 +60,9 @@ pub(super) fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         slot: si as u16,
         incarnation: s.incarnation,
     };
+    if gx_state::mutant::on("cost-exile-unlinked") || !reads(cx, o) {
+        return Ok(());
+    }
     let b = cx.batch()?;
     let to = FACE_LINK | u32::from(tag(o.to_u32())) << 16;
     cx.emit_with(
@@ -93,7 +93,7 @@ pub(crate) fn delve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     if done == Proposed::Suspended {
         return Err(StepError::Stall(gx_state::journal::CapacityExceeded {
-            what: gx_state::journal::Capacity::Record,
+            what: gx_state::journal::Capacity::ReplStaging,
             need: n as u32,
             free: 0,
         }));
